@@ -1,6 +1,6 @@
 {
   "name": "storybook",
-  "version": "11.0.0-beta.1",
+  "version": "11.0.0-beta.2",
   "description": "Storybook: Develop, document, and test UI components in isolation",
   "keywords": [
     "storybook",
@@ -341,6 +341,7 @@
     "bundle-require": "^5.1.0",
     "camelcase": "^9.0.0",
     "chai": "^6.3.0",
+    "chokidar": "^6.0.0",
     "commander": "^14.0.2",
     "comment-json": "^4.2.5",
     "comment-parser": "^1.4.1",
@@ -438,7 +439,6 @@
     "valibot": "^1.4.0",
     "vite": "^7.0.4",
     "vitest": "5.0.5",
-    "watchpack": "^2.5.0",
     "wrap-ansi": "^9.0.2",
     "ws": "^8.21.1",
     "wsl-utils": "^0.1.0",

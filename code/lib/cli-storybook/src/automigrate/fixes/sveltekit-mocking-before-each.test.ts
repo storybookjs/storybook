@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import Module from 'node:module';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { formatExistingFile, JsPackageManager } from 'storybook/internal/common';
 
@@ -13,6 +14,9 @@ import { sveltekitMockingBeforeEach } from './sveltekit-mocking-before-each.ts';
 
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
+
+// Rereads NODE_PATH, which Node otherwise reads only at startup.
+const initModulePaths = () => (Module as unknown as { _initPaths: () => void })._initPaths();
 
 const project = resolve('sveltekit-project');
 const previewConfigPath = resolve(project, '.storybook/preview.ts');
@@ -1050,6 +1054,16 @@ describe('sveltekit-mocking-before-each', () => {
     });
 
     it('reports a Svelte CSF file when the project has no svelte/compiler to read it with', async () => {
+      // pnpm's bin shims put the monorepo's packages on NODE_PATH, which `require` reads from any file.
+      const { NODE_PATH } = process.env;
+      delete process.env.NODE_PATH;
+      initModulePaths();
+      onTestFinished(() => {
+        if (NODE_PATH !== undefined) {
+          process.env.NODE_PATH = NODE_PATH;
+        }
+        initModulePaths();
+      });
       const outside = resolve('/', 'no-svelte-here', 'Page.stories.svelte');
       const story = '<Story parameters={{ sveltekit_experimental: {} }} />';
       vol.fromJSON({ [previewConfigPath]: '', [outside]: story });

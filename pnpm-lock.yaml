@@ -2453,6 +2453,9 @@ importers:
       slash:
         specifier: ^5.0.0
         version: 5.1.0
+      svelte:
+        specifier: ^5.39.5
+        version: 5.43.11(@typescript-eslint/types@8.60.0)
       tiny-invariant:
         specifier: ^1.3.3
         version: 1.3.3

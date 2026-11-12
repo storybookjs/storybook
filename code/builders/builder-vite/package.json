@@ -53,6 +53,7 @@
     "glob": "^10.5.0",
     "knitwork": "^1.1.0",
     "magic-string": "^1.1.0",
+    "memfs": "^4.11.1",
     "pathe": "^1.1.2",
     "picocolors": "^1.1.0",
     "rollup": "^4.43.0",

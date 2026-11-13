@@ -35,13 +35,15 @@ describe('isYarnBerryVersion', () => {
   });
 });
 
-describe('link', () => {
-  it.each([
-    ['a pnpm project, where corepack refuses to run Yarn', ''],
-    ['a Yarn 1 project', '1.22.22\n'],
-  ])('explains in one warning why it cannot link %s', async (_, yarnVersion) => {
+describe.each([
+  ['a pnpm project, where corepack refuses to run Yarn', ''],
+  ['a Yarn 1 project', '1.22.22\n'],
+])('link in %s', (_, yarnVersion) => {
+  beforeEach(() => {
     vi.mocked(spawnSync).mockReturnValue({ stdout: Buffer.from(yarnVersion) } as never);
+  });
 
+  it('explains in one warning why it cannot link the project', async () => {
     await link({ target: 'repro', local: true, start: false });
 
     expect(logger.warn).toHaveBeenCalledOnce();

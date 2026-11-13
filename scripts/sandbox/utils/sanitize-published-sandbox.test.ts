@@ -26,7 +26,7 @@ const exists = async (path: string) => {
 
 const GIT = 'git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false';
 
-/** The `.gitignore` of storybookjs/sandboxes on `next`, with the managed block for Yarn. */
+// The `.gitignore` of storybookjs/sandboxes on `next`, with the managed block for Yarn.
 const SANDBOXES_GITIGNORE = `node_modules
 .angular
 
@@ -284,7 +284,7 @@ describe('assertPublishedTree', () => {
     );
 
     await expect(stageAndAssert()).rejects.toThrow(
-      `${TEMPLATE}/before-storybook/pnpm-lock.yaml has tarball URLs`
+      `${TEMPLATE}/before-storybook/pnpm-lock.yaml has tarball URLs, which pin a registry`
     );
   });
 

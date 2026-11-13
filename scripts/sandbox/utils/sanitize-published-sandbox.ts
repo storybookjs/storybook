@@ -87,7 +87,6 @@ export type SanitizeResult = {
   removedPaths: number;
 };
 
-/** Remove the paths matching `EXCLUDE_GLOBS` from a tree about to be published. */
 export const sanitizePublishedSandboxes = async (rootDir: string): Promise<SanitizeResult> => {
   const excluded = await glob([...EXCLUDE_GLOBS], {
     cwd: rootDir,
@@ -114,14 +113,7 @@ const LOCAL_REGISTRY_HOSTS = [
 const git = (rootDir: string, args: string[]) =>
   execa('git', args, { cwd: rootDir, reject: false });
 
-/**
- * Check what `git add .` staged for the templates this run publishes, before it is committed:
- *
- * - every `before-storybook/pnpm-lock.yaml` is tracked;
- * - no tracked file points at the local registry;
- * - no `before-storybook` lockfile carries `tarball:` URLs, which would pin a registry;
- * - no folder tracks both a Yarn and a pnpm lockfile.
- */
+// Checks what `git add .` staged for the templates this run publishes, before it is committed.
 export const assertPublishedTree = async (rootDir: string, templates: string[]) => {
   if (!templates.length) {
     return;
@@ -143,7 +135,7 @@ export const assertPublishedTree = async (rootDir: string, templates: string[]) 
     if (!tracked.has(lockfile)) {
       problems.push(`${lockfile} is not tracked`);
     } else if (contents.includes('tarball:')) {
-      problems.push(`${lockfile} has tarball URLs`);
+      problems.push(`${lockfile} has tarball URLs, which pin a registry`);
     }
   }
 

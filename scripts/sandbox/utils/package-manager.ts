@@ -17,10 +17,9 @@ export {
 
 export const PUBLISHED_SANDBOX_PACKAGE_MANAGER: string = monorepoPackageManager;
 
-/** The user agent the pinned pnpm sends. */
+// The user agent the pinned pnpm sends.
 export const PUBLISHED_SANDBOX_USER_AGENT = `${PUBLISHED_SANDBOX_PACKAGE_MANAGER.split('+')[0].replace('@', '/')} npm/? node/${process.version} ${process.platform} ${process.arch}`;
 
-/** npm `min-release-age` is in days (npm 11.10+). */
 export const BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS = 7;
 
 export const AFTER_SANDBOX_MINIMUM_RELEASE_AGE = 1440;
@@ -37,7 +36,7 @@ export async function ensureNpmSupportsMinReleaseAge() {
   }
 }
 
-/** Writes the npm age-gate exclusions for a before-script, which environment variables cannot express. */
+// Environment variables cannot express npm's age-gate exclusions.
 export async function writeScaffoldNpmrc(cwd: string, minAgeGateExemptions: string[]) {
   if (!minAgeGateExemptions.length) {
     return;
@@ -83,11 +82,11 @@ const writeManifest = async (cwd: string, manifest: Manifest) => {
 interface RefreshLockfileOptions {
   cwd: string;
   debug?: boolean;
-  /** Packages or globs exempt from the age gate, including everything released in lockstep. */
+  // Names or globs, including everything released in lockstep.
   minAgeGateExemptions?: string[];
 }
 
-/** Turns a scaffolded before-storybook folder into the pnpm project the sandboxes repository publishes. */
+// Turns a scaffolded before-storybook folder into the pnpm project that gets published.
 export async function refreshBeforeStorybookLockfile({
   cwd,
   debug,
@@ -118,7 +117,6 @@ export async function refreshBeforeStorybookLockfile({
   await resolveUnderAgeGate({ cwd, debug });
 }
 
-/** Sets the 1-day age gate and pins the dependencies that `resolutions` names to its versions. */
 export async function finishAfterStorybook(cwd: string) {
   await updateWorkspaceConfig(cwd, (config) => ({
     ...config,
@@ -156,7 +154,6 @@ type PnpmErrorRecord = {
   pkgsStack?: unknown[];
 };
 
-/** The error records of pnpm's `--reporter=ndjson` output, without their registry documents. */
 export function parsePnpmErrorRecords(output: string): PnpmErrorRecord[] {
   return output.split('\n').flatMap((line) => {
     if (!line.startsWith('{')) {
@@ -212,7 +209,7 @@ function resolutionFailure(error: unknown, records: PnpmErrorRecord[]) {
 
 const UNREADABLE_GATE_ERROR = `Could not read the quarantined package out of pnpm's output. The age-gate workaround cannot run until this parser is updated.`;
 
-/** Resolves the lockfile under the age gate, widening each direct range with no mature release to its major. */
+// Widens each direct range that has no mature release to its major.
 export async function resolveUnderAgeGate({ cwd, debug }: { cwd: string; debug?: boolean }) {
   const env = { ...process.env, CI: 'true', COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' };
   const widened = new Map<string, string>();

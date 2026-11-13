@@ -2,11 +2,7 @@ import { readdir, stat } from 'node:fs/promises';
 
 import { join } from 'pathe';
 
-/**
- * Sums the sizes of the files under `dirPath`, counting a file that is hard linked under several
- * names once. npm runs esbuild's postinstall, which hard-links the platform binary to
- * `esbuild/bin/esbuild` unless Yarn is the installer.
- */
+// Counts a hard-linked file once, such as the binary esbuild's postinstall links into `esbuild/bin`.
 export async function getDirSize(dirPath: string) {
   const entries = await readdir(dirPath, { recursive: true, withFileTypes: true });
   const stats = await Promise.all(

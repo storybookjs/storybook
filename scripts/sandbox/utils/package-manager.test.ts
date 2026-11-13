@@ -34,7 +34,7 @@ const readManifest = () =>
 
 const commands = () => vi.mocked(runCommand).mock.calls.map(([script]) => script);
 
-/** A pnpm `--reporter=ndjson` line, as a failed resolution prints it on stdout. */
+// A pnpm `--reporter=ndjson` line, as a failed resolution prints it on stdout.
 const errorLine = (record: Record<string, unknown>) =>
   JSON.stringify({
     time: 1794406294255,
@@ -61,7 +61,7 @@ const gated = (name: string, version: string, pkgsStack: unknown[] = []) =>
 
 const PROGRESS = JSON.stringify({ level: 'debug', name: 'pnpm:progress', status: 'resolved' });
 
-/** A failed pnpm run, shaped like the error execa rejects with. */
+// A failed pnpm run, shaped like the error execa rejects with.
 const failed = (...lines: string[]) =>
   Object.assign(new Error(`Command failed with exit code 1: ${RESOLVE}\n\n${lines.join('\n')}`), {
     shortMessage: `Command failed with exit code 1: ${RESOLVE}`,
@@ -77,7 +77,6 @@ const refreshError = () =>
     (error: Error) => error
   );
 
-/** Fail the next resolutions with the given errors, then succeed. */
 const failResolutions = (...errors: Error[]) => {
   const queue = [...errors];
   vi.mocked(runCommand).mockImplementation((async (script: string) => {

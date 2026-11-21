@@ -1,7 +1,12 @@
 import React from 'react';
 
 import { PRELOAD_ENTRIES } from 'storybook/internal/core-events';
-import type { API_LeafEntry, API_Provider, StoryIndex } from 'storybook/internal/types';
+import type {
+  API_IndexHash,
+  API_LeafEntry,
+  API_Provider,
+  StoryIndex,
+} from 'storybook/internal/types';
 
 import type { API, State } from 'storybook/manager-api';
 import { ManagerContext } from 'storybook/manager-api';
@@ -301,7 +306,7 @@ const anchorIndex = {
     ...index['emails-introduction'],
     anchors: [{ id: 'usage', title: 'Usage' }],
   },
-};
+} as API_IndexHash;
 const anchorData = { [refId]: { ...data[refId], index: anchorIndex } };
 const anchorDataset = { hash: anchorData, entries: Object.entries(anchorData) };
 const lastViewedApi: Partial<API> = {
@@ -349,7 +354,11 @@ export const LastViewedOpensViewedStory = meta.story({
     const canvas = within(canvasElement);
     const preload = [
       PRELOAD_ENTRIES,
-      { ids: ['emails-buildnotification--with-error'], source: 'search', options: { target: refId } },
+      {
+        ids: ['emails-buildnotification--with-error'],
+        source: 'search',
+        options: { target: refId },
+      },
     ];
 
     await userEvent.click(canvas.getByRole('searchbox'));

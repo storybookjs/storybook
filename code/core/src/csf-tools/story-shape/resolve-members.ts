@@ -53,7 +53,15 @@ export interface ReferenceContext extends ReferenceModule {
    * leaving the reference that reached it unresolved.
    */
   externalize?: (node: Node) => Node | undefined;
+  /**
+   * Top-level names that code outside this module changes while the story file loads, as a Svelte
+   * instance script can change what its module script declares.
+   */
+  changedElsewhere?: ReadonlyMap<string, ChangeElsewhere>;
 }
+
+/** `reassigned` gives a name another value; `mutated` changes the value it holds. */
+export type ChangeElsewhere = 'reassigned' | 'mutated';
 
 /** The half of a {@link ReferenceContext} that is not specific to one story file. */
 export type StoryReferenceResolver = Pick<ReferenceContext, 'resolveModule' | 'externalize'>;
@@ -62,6 +70,8 @@ export type StoryReferenceResolver = Pick<ReferenceContext, 'resolveModule' | 'e
 export interface StoryReferences extends StoryReferenceResolver {
   /** Absolute path of the story file, which every import specifier resolves against. */
   filePath: string;
+  /** See {@link ReferenceContext.changedElsewhere}. */
+  changedElsewhere?: ReferenceContext['changedElsewhere'];
 }
 
 /** Source text of a node on one line, for naming an expression a static pass could not read. */
@@ -489,6 +499,10 @@ const unguardedBindingMembers = (
   }
 
   const rootName = localAliasRoot(ctx, name);
+  // Another script may give the object any members.
+  if ([...localAliases(ctx, rootName).keys()].some((alias) => ctx.changedElsewhere?.has(alias))) {
+    return undefined;
+  }
   const rootBinding = ctx.editor.scopes.program.bindings.get(rootName);
   const declared = declaredBindingMembers(ctx, rootBinding ?? binding, position, visited);
   if (declared === undefined) {
@@ -908,7 +922,8 @@ const resolveTargetModule = (
   specifier: string
 ): ReferenceContext | undefined => {
   const target = ctx.resolveModule?.(ctx.filePath, specifier);
-  return target ? { ...ctx, ...target } : undefined;
+  // What another script changes is in this story file's module, not in the ones it imports.
+  return target ? { ...ctx, ...target, changedElsewhere: undefined } : undefined;
 };
 
 /** The binding a module's export name reaches, following a re-export to the module that owns it. */

@@ -29,7 +29,7 @@ import { parseSvelteSource } from '../../svelte-csf/indexer/parser.ts';
 import { extractComponentComment } from '../component-docgen/component-comment.ts';
 import { resolveCsfComponent } from '../component-docgen/resolve-component/resolve-component.ts';
 import { printTemplate } from './print-template.ts';
-import { buildSnippetImportBlock } from './snippet-imports.ts';
+import { type StoryScripts, buildSnippetImportBlock, readStoryScripts } from './snippet-imports.ts';
 import { type StoryFile, readSvelteCsfFile } from './svelte-csf-file.ts';
 
 const openStoryReferences = createStoryReferenceResolver({ extensions: ['.svelte'] });
@@ -67,8 +67,10 @@ export async function buildStoryDocsPayload(
     componentName &&
     ((meta && jsDocTagsForNode(meta, csf.editor).import?.[0]) ??
       (await componentImportTag(filename, csf)));
+  const scripts = readScripts(file);
   const context: StoryContext = {
     file,
+    scripts,
     bindings: collectImportBindings(csf.program),
     importOverride:
       componentName && importStatement
@@ -76,7 +78,12 @@ export async function buildStoryDocsPayload(
         : undefined,
     componentName: svelte ? undefined : componentName,
   };
-  const resolver = createStoryArgsResolver(csf, { filePath: filename, ...openStoryReferences() });
+  const resolver = createStoryArgsResolver(csf, {
+    filePath: filename,
+    ...openStoryReferences(),
+    // What the instance script changes while it loads is not what the module script declares.
+    changedElsewhere: scripts instanceof Error ? undefined : scripts.changedElsewhere,
+  });
 
   const stories: Record<string, StoryDoc> = {};
   for (const [exportName, story] of Object.entries(csf._stories)) {
@@ -106,6 +113,15 @@ export async function buildStoryDocsPayload(
   };
 }
 
+// A script that scope analysis cannot read: each story warns on its own.
+function readScripts(file: StoryFile): StoryScripts | Error {
+  try {
+    return readStoryScripts(file);
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+}
+
 async function componentImportTag(storyPath: string, csf: CsfFile): Promise<string | undefined> {
   try {
     const component = resolveCsfComponent(storyPath, csf);
@@ -119,6 +135,7 @@ async function componentImportTag(storyPath: string, csf: CsfFile): Promise<stri
 
 interface StoryContext {
   file: StoryFile;
+  scripts: StoryScripts | Error;
   bindings: Map<string, ImportBinding>;
   importOverride?: { name: string; statement: string };
   // The meta component of a plain CSF file, which renders the args of a story without markup.
@@ -128,7 +145,7 @@ interface StoryContext {
 function storySnippet(
   exportName: string,
   resolved: ResolvedStoryArgs,
-  { file, bindings, importOverride, componentName }: StoryContext
+  { file, scripts, bindings, importOverride, componentName }: StoryContext
 ): Pick<StoryDoc, 'snippet' | 'warning' | 'template'> {
   const story = file.stories.get(exportName);
   const template =
@@ -154,12 +171,12 @@ function storySnippet(
   });
   let markup = printed.snippet;
   let holes = printed.template;
+  if (scripts instanceof Error) throw scripts;
   const importBlock = () =>
     buildSnippetImportBlock(markup, {
       bindings,
       importOverride,
-      instanceScript: file.instanceScript,
-      moduleScript: file.moduleScript,
+      scripts,
       imports: resolved.imports.filter(
         (ref) => !ref.localImportName || !bindings.has(ref.localImportName)
       ),
@@ -187,7 +204,10 @@ function storySnippet(
     imported.unresolvedIdentifiers
       ?.map((name) => `Identifier not resolved: \`${name}\`.`)
       .join(' '),
-    unresolvedWarning(resolved.unresolved.filter((name) => !imported.declared.includes(name))),
+    imported.changed
+      ?.map((name) => `The story file changes \`${name}\` while it loads, so it is not declared.`)
+      .join(' '),
+    unresolvedWarning(resolved.unresolved.filter((name) => !imported.accounted.includes(name))),
     renders ? RENDER_WARNING : undefined,
   ].filter(Boolean);
   const importCode = imported.block ? `${imported.block}\n\n` : '';

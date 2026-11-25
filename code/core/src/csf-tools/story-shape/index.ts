@@ -34,6 +34,7 @@ export {
   type StoryConstant,
   type StoryConstants,
 } from './story-constants.ts';
+export { isChangedThrough, isInStoryConfig, isVisiblyChanged } from './unchanging-binding.ts';
 export {
   resolveArgsRecord,
   resolveBindingMembers,
@@ -45,6 +46,7 @@ export {
   type ResolvedMembers,
   type StoryReferenceResolver,
   type StoryReferences,
+  type ChangeElsewhere,
 } from './resolve-members.ts';
 export {
   createStoryArgsResolver,

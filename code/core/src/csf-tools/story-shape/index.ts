@@ -22,7 +22,18 @@ export {
   parseReferenceModule,
   type StoryReferenceResolverOptions,
 } from './reference-context.ts';
-export { isSelfContained, resolveArgValue, type ResolvedArgValue } from './resolve-arg-value.ts';
+export {
+  freeNames,
+  isSelfContained,
+  resolveArgValue,
+  type ResolvedArgValue,
+} from './resolve-arg-value.ts';
+export {
+  NO_STORY_CONSTANTS,
+  collectStoryConstants,
+  type StoryConstant,
+  type StoryConstants,
+} from './story-constants.ts';
 export {
   resolveArgsRecord,
   resolveBindingMembers,

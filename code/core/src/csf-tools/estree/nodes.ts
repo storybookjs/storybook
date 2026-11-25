@@ -53,6 +53,16 @@ const WRAPPERS = new Set([
 /** Whether a node is a TS assertion, satisfies or non-null wrapper around an expression. */
 export const isTSWrapper = (node: { type: string }) => WRAPPERS.has(node.type);
 
+/** Whether a node wraps a value without changing it: parentheses, a `?.` chain or a TS wrapper. */
+export const isValueWrapper = (node: { type: string }) =>
+  node.type === 'ChainExpression' || node.type === 'ParenthesizedExpression' || isTSWrapper(node);
+
+/** Whether an identifier reads a value: `a` in `a.b` does, `b` in `a.b` or `{ b: 1 }` does not. */
+export const isValueRead = (node: Node, parent: Node | null): boolean =>
+  node.type === 'Identifier' &&
+  !(parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) &&
+  !(parent?.type === 'Property' && parent.key === node && !parent.computed && !parent.shorthand);
+
 /** Peel TS assertion/satisfies wrappers off an expression node. */
 export const unwrapExpression = <T extends { type: string } | null | undefined>(node: T): T => {
   let current: { type: string; expression?: { type: string } } | null | undefined = node;

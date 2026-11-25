@@ -29,7 +29,9 @@ export type { E as ESTree, Node as ESTreeNode, SourceLocation } from './estree/a
 export {
   isIdentifier,
   isStringLiteral,
+  calledMethodName,
   isTSWrapper,
+  isValidIdentifier,
   locationOf,
   normalizeLineEndings,
   objectProperty,

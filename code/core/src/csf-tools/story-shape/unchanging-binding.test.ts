@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { type Node, walk } from '../estree/ast.ts';
 import { SourceEditor } from '../estree/editor.ts';
-import { isVisiblyChanged, unchangingKind } from './unchanging-binding.ts';
+import { isChangedThrough, isVisiblyChanged, unchangingKind } from './unchanging-binding.ts';
 
 const bindingOf = (code: string, name = 'lines') => {
   const editor = new SourceEditor(code, 'entry.ts');
@@ -123,5 +124,74 @@ describe('isVisiblyChanged', () => {
   it('leaves a value alone when a copy of it is given a new one', () => {
     const { binding, ctx } = bindingOf(`const count = 0;\nlet copy = count;\ncopy = 1;`, 'count');
     expect(isVisiblyChanged(binding, ctx)).toBe(false);
+  });
+
+  it('sees only the changes the references it counts make', () => {
+    const { binding, ctx } = bindingOf(
+      `const count = [];\nfunction later() { count.push(1); }`,
+      'count'
+    );
+    expect(isVisiblyChanged(binding, ctx)).toBe(true);
+    expect(isVisiblyChanged(binding, ctx, (reference) => reference.start < 20)).toBe(false);
+  });
+
+  it('sees a change made outside the module', () => {
+    const { binding, ctx } = bindingOf(`const count = [];`, 'count');
+    expect(isVisiblyChanged(binding, ctx)).toBe(false);
+    expect(isVisiblyChanged(binding, { ...ctx, changedElsewhere: new Set(['count']) })).toBe(true);
+    expect(
+      unchangingKind(binding, { ...ctx, changedElsewhere: new Set(['count']) })
+    ).toBeUndefined();
+  });
+});
+
+describe('changedElsewhere', () => {
+  it('sees a change made elsewhere through a module alias', () => {
+    const { binding, ctx } = bindingOf(`const items = ['a'];\nconst alias = items;`, 'items');
+    expect(isVisiblyChanged(binding, { ...ctx, changedElsewhere: new Set(['alias']) })).toBe(true);
+  });
+
+  it('leaves a binding of a nested scope alone', () => {
+    const editor = new SourceEditor(
+      `function f() {\n  const count = [];\n  return count;\n}`,
+      'entry.ts'
+    );
+    editor.parentOf(editor.program);
+    let binding: ReturnType<typeof editor.scopes.bindingOf>;
+    walk(editor.program, (node) => {
+      if (node.type === 'Identifier' && node.name === 'count') {
+        binding ??= editor.scopes.bindingOf(node);
+      }
+    });
+    const ctx = { editor, filePath: 'entry.ts', changedElsewhere: new Set(['count']) };
+    expect(isVisiblyChanged(binding!, ctx)).toBe(false);
+  });
+});
+
+describe('isChangedThrough', () => {
+  const referencesOf = (code: string) => {
+    const editor = new SourceEditor(code, 'entry.ts');
+    editor.parentOf(editor.program);
+    const ctx = { editor, filePath: 'entry.ts' };
+    const references: Node[] = [];
+    walk(editor.program, (node) => {
+      if (node.type === 'Identifier' && node.name === 'items' && !editor.scopes.bindingOf(node)) {
+        references.push(node);
+      }
+    });
+    return references.map((reference) => isChangedThrough(reference, ctx));
+  };
+
+  it.each([
+    ['a method that changes it', `items.push(1);`],
+    ['a write to a member', `items[0] = 1;`],
+    ['Object.assign', `Object.assign(items, { a: 1 });`],
+    ['a change through an alias', `const alias = items;\nalias.push(1);`],
+  ])('sees %s, on a name the module does not declare', (_what, code) => {
+    expect(referencesOf(code)).toContain(true);
+  });
+
+  it('sees no change in a read', () => {
+    expect(referencesOf(`console.log(items.length, items.slice(1));`)).toEqual([false, false]);
   });
 });

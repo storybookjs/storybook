@@ -29,7 +29,7 @@ import { parseSvelteSource } from '../../svelte-csf/indexer/parser.ts';
 import { extractComponentComment } from '../component-docgen/component-comment.ts';
 import { resolveCsfComponent } from '../component-docgen/resolve-component/resolve-component.ts';
 import { printTemplate } from './print-template.ts';
-import { buildSnippetImportBlock } from './snippet-imports.ts';
+import { buildSnippetImportBlock, outsideUse } from './snippet-imports.ts';
 import { type StoryFile, readSvelteCsfFile } from './svelte-csf-file.ts';
 
 const openStoryReferences = createStoryReferenceResolver({ extensions: ['.svelte'] });
@@ -76,7 +76,12 @@ export async function buildStoryDocsPayload(
         : undefined,
     componentName: svelte ? undefined : componentName,
   };
-  const resolver = createStoryArgsResolver(csf, { filePath: filename, ...openStoryReferences() });
+  const resolver = createStoryArgsResolver(csf, {
+    filePath: filename,
+    ...openStoryReferences(),
+    // What the instance script changes while it loads is not what the module script declares.
+    changedElsewhere: instanceChanges(file),
+  });
 
   const stories: Record<string, StoryDoc> = {};
   for (const [exportName, story] of Object.entries(csf._stories)) {
@@ -104,6 +109,17 @@ export async function buildStoryDocsPayload(
     path,
     stories,
   };
+}
+
+// A script that scope analysis cannot read: each story warns on its own.
+function instanceChanges(file: StoryFile): ReadonlySet<string> | undefined {
+  try {
+    return file.instanceScript === undefined
+      ? undefined
+      : outsideUse(file.instanceScript, file.typescript).changes;
+  } catch {
+    return undefined;
+  }
 }
 
 async function componentImportTag(storyPath: string, csf: CsfFile): Promise<string | undefined> {
@@ -187,7 +203,17 @@ function storySnippet(
     imported.unresolvedIdentifiers
       ?.map((name) => `Identifier not resolved: \`${name}\`.`)
       .join(' '),
-    unresolvedWarning(resolved.unresolved.filter((name) => !imported.declared.includes(name))),
+    imported.changed
+      ?.map((name) => `The story file changes \`${name}\` while it loads, so it is not declared.`)
+      .join(' '),
+    unresolvedWarning(
+      resolved.unresolved.filter(
+        (name) =>
+          !imported.declared.includes(name) &&
+          !imported.unresolvedIdentifiers?.includes(name) &&
+          !imported.changed?.includes(name)
+      )
+    ),
     renders ? RENDER_WARNING : undefined,
   ].filter(Boolean);
   const importCode = imported.block ? `${imported.block}\n\n` : '';

@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type ESTreeNode,
+  type StoryArgsResolver,
+  collectStoryConstants,
   createStoryArgsResolver,
   createStoryReferenceResolver,
   loadCsf,
@@ -19,7 +21,7 @@ import {
 import type { IndexEntry } from 'storybook/internal/types';
 
 import { buildStoryDocsPayload } from '../../../../renderers/web-components/src/docgen/story-docs/build-story-docs.ts';
-import { evaluateArgValue } from '../../../../renderers/web-components/src/docgen/story-docs/arg-values.ts';
+import { argEvaluator } from '../../../../renderers/web-components/src/docgen/story-docs/arg-values.ts';
 import { printHole } from '../../../../renderers/web-components/src/docs/print-hole.ts';
 import type { HtmlSnippetTemplate } from '../../../../renderers/web-components/src/snippet-holes.ts';
 import { createFixtureDocgen } from './story-docs/docgen-fixture.ts';
@@ -79,13 +81,15 @@ const buildOnce = (testCase: Case) => {
 };
 
 // The args a story is written with, as their values, which is how the preview has them.
-const ownArgs = (args: Record<string, ESTreeNode>) =>
-  Object.fromEntries(
+const ownArgs = (args: Record<string, ESTreeNode>, resolver: StoryArgsResolver) => {
+  const evaluate = argEvaluator(collectStoryConstants(args, resolver.ctx));
+  return Object.fromEntries(
     Object.entries(args).flatMap(([key, node]) => {
-      const value = evaluateArgValue(node);
+      const value = evaluate(node);
       return value.kind === 'value' ? [[key, value.value]] : [];
     })
   );
+};
 
 async function build({ testDir, title }: Case) {
   const storyPath = join(testDir, 'input.stories.ts');
@@ -115,7 +119,7 @@ async function build({ testDir, title }: Case) {
   for (const [exportName, story] of storyExports) {
     const template = payload?.stories[story.id]?.template;
     if (template !== undefined) {
-      const initialArgs = ownArgs(resolver.resolve(exportName).args);
+      const initialArgs = ownArgs(resolver.resolve(exportName).args, resolver);
       const unmappedArgs = Object.fromEntries(
         Object.entries(initialArgs).map(([key, value]) => [key, changed(value)])
       );

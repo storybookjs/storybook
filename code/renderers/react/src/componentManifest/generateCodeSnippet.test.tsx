@@ -1842,3 +1842,180 @@ describe('an element too long for one line', () => {
     expect(fill(story, initialArgs, args)).toBe(snippetOf(story).replace('\n    Click me', ''));
   });
 });
+
+describe('args that read story-file constants', () => {
+  test('declares the constants the args read ahead of the story', () => {
+    const input = withCSF3(dedent`
+      const lines = ['a', 'b', 'c'];
+      const html = \`<pre>\${lines.join('\\n')}</pre>\`;
+      export const Default: Story = { args: { html, count: lines.length, selected: null } };
+    `);
+    expect(generateResolved(input)).toMatchInlineSnapshot(`
+      [
+        {
+          "imports": [],
+          "snippet": "const lines = ['a', 'b', 'c'];
+
+      const Default = () => (
+        <Button
+          html={\`<pre>\${lines.join('\\n')}</pre>\`}
+          count={lines.length}
+          selected={null}
+        >
+          Click me
+        </Button>
+      );",
+          "unresolved": [],
+        },
+      ]
+    `);
+  });
+
+  test('names a constant a render declares its own name for', () => {
+    const input = withCSF3(dedent`
+      const lines = ['a'];
+      export const Default: Story = {
+        args: { count: lines.length },
+        render: (args) => {
+          const lines = 5;
+          return <Button {...args} label={lines} />;
+        },
+      };
+    `);
+    const [story] = generateResolved(input);
+    expect(story.snippet).not.toContain("const lines = ['a'];");
+    expect(story.unresolved).toEqual(['lines']);
+  });
+
+  test('declares a constant that a function the snippet does not print declares again', () => {
+    const input = withCSF3(dedent`
+      const lines = ['a'];
+      const helper = () => {
+        const lines = 5;
+        return lines;
+      };
+      export const Default: Story = { args: { count: lines.length } };
+    `);
+    const [story] = generateResolved(input);
+    expect(story.unresolved).toEqual([]);
+    expect(story.snippet).toContain("const lines = ['a'];");
+  });
+
+  test('keeps the type a constant is declared with', () => {
+    const input = withCSF3(dedent`
+      const format: (value: string) => string = (value) => value.toUpperCase();
+      export const Default: Story = { args: { label: format('hello') } };
+    `);
+    const [story] = generateResolved(input);
+    expect(story.unresolved).toEqual([]);
+    expect(story.snippet).toContain(
+      'const format: (value: string) => string = (value) => value.toUpperCase();'
+    );
+  });
+
+  test.each([
+    ['an attribute name', '<Button lines={2} />'],
+    ['a string', '<Button label="lines" />'],
+    ['an object key', '<Button data={{ lines: 2 }} />'],
+    ['JSX text', '<Button>lines</Button>'],
+    ['a comment', '<Button>{/* lines */}</Button>'],
+  ])('declares no constant the snippet only spells as %s', (_what, jsx) => {
+    const input = withCSF3(dedent`
+      const lines = ['a'];
+      export const Default: Story = { args: { count: lines.length }, render: () => ${jsx} };
+    `);
+    const [story] = generateResolved(input);
+    expect(story.snippet).not.toContain('const lines');
+    expect(story.unresolved).toEqual([]);
+  });
+
+  test('declares a component constant an arg renders', () => {
+    const input = withCSF3(dedent`
+      const Icon = () => <svg />;
+      export const Default: Story = { args: { icon: <Icon /> } };
+    `);
+    const [story] = generateResolved(input);
+    expect(story.snippet).toContain('const Icon = () => <svg />;');
+    expect(story.unresolved).toEqual([]);
+  });
+
+  test('declares a constant an imported bound story reads', () => {
+    const input = dedent`
+      import { renderMatch as Match } from './match-helper';
+      export default { title: 'Match' };
+      const lines = ['a'];
+      const helper = () => {
+        const lines = 5;
+        return lines;
+      };
+      export const FirstHalf = Match.bind({});
+      FirstHalf.args = { count: lines.length };
+    `;
+    const [story] = generateResolved(input);
+    expect(story.unresolved).toEqual([]);
+    expect(story.snippet).toContain(
+      "const lines = ['a'];\n\nconst FirstHalf = () => Match.bind({})("
+    );
+  });
+
+  test('leaves out a type the story file declares', () => {
+    const input = withCSF3(dedent`
+      type Size = 'sm' | 'lg';
+      const size: Size = 'sm';
+      export const Default: Story = { args: { label: size.toUpperCase() } };
+    `);
+    const [story] = generateResolved(input);
+    expect(story.unresolved).toEqual([]);
+    expect(story.snippet).toContain("const size = 'sm';");
+  });
+
+  test('declares a constant an arg spreads', () => {
+    const input = withCSF3(dedent`
+      const lines = ['a', 'b'];
+      export const Default: Story = { args: { items: [...lines, 'c'] } };
+    `);
+    const [story] = generateResolved(input);
+    expect(story.unresolved).toEqual([]);
+    expect(story.snippet).toContain("const lines = ['a', 'b'];");
+  });
+
+  test('prints an arg written as a declared constant as its name', () => {
+    const input = withCSF3(dedent`
+      const user = { name: 'Ann' };
+      export const Default: Story = { args: { user, users: [user] } };
+    `);
+    const [story] = generateResolved(input);
+    expect(story.unresolved).toEqual([]);
+    expect(story.snippet).toContain('user={user} users={[user]}');
+  });
+
+  test('names a constant that renders a component the snippet cannot declare', () => {
+    const input = withCSF3(dedent`
+      import { Icon } from './Icon';
+      const renderIcon = () => <Icon />;
+      export const Default: Story = { args: { icon: renderIcon() } };
+    `);
+    const [story] = generateResolved(input);
+    expect(story.snippet).not.toContain('const renderIcon');
+    expect(story.unresolved).toEqual(['renderIcon']);
+  });
+
+  test('names a constant the story file changes instead of declaring it', () => {
+    const input = withCSF3(dedent`
+      const lines = ['a'];
+      lines.push('b');
+      export const Default: Story = { args: { count: lines.length } };
+    `);
+    expect(generateResolved(input)).toMatchInlineSnapshot(`
+      [
+        {
+          "imports": [],
+          "snippet": "const Default = () => <Button count={lines.length}>Click me</Button>;",
+          "unresolved": [
+            "lines",
+          ],
+        },
+      ]
+    `);
+  });
+});

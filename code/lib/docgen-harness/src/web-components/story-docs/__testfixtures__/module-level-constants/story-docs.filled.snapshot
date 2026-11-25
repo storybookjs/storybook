@@ -1,0 +1,17 @@
+{
+  "ChangedConstant": "<constants-viewer html="&lt;pre>a
+b
+c&lt;/pre> &amp; &lt;changed>" lines="4"></constants-viewer>",
+  "MetaArgs": "<constants-viewer html="&lt;pre>a
+b
+c&lt;/pre> &amp; &lt;changed>" lines="4"></constants-viewer>",
+  "RenderArgs": "`<constants-viewer selected-line="${3}"></constants-viewer>`",
+  "StoryArgs": "<constants-viewer
+  html="&lt;pre>a
+b
+c&lt;/pre> &amp; &lt;changed>"
+  lines="4"
+  selected-line="3"
+  heading="a &amp; &lt;changed>"
+></constants-viewer>",
+}

@@ -2,7 +2,7 @@
  * Vitest setup file that records which test files reach an OS-dependent API from repository code.
  * Enabled by `STORYBOOK_OS_PROBE_DIR`; each test file writes one JSON record into that directory.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import childProcess from 'node:child_process';
 import fs from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -230,7 +230,8 @@ if (outDir) {
     if (hasFailed(suite)) {
       hits.unshift({ api: 'failed on Linux', frame: relative });
     }
-    const name = createHash('sha1').update(relative).digest('hex');
+    // A file in two projects runs twice, maybe at once; each run gets its own record.
+    const name = `${createHash('sha1').update(relative).digest('hex')}-${randomUUID()}`;
     await mkdir(outDir, { recursive: true });
     await writeFile(`${outDir}/${name}.json`, JSON.stringify({ file: relative, hits }));
   });

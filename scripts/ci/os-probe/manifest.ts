@@ -48,17 +48,21 @@ const listTestFiles = async () => {
 };
 
 export async function buildManifest(probeDir: string): Promise<Manifest> {
-  const files: Record<string, ManifestEntry> = {};
+  const hitsByFile = new Map<string, Hit[]>();
   for (const name of (await readdir(probeDir)).sort()) {
     const record = JSON.parse(await readFile(join(probeDir, name), 'utf8')) as {
       file: string;
       hits: Hit[];
     };
-    const source = await readSource(record.file);
+    hitsByFile.set(record.file, [...(hitsByFile.get(record.file) ?? []), ...record.hits]);
+  }
+  const files: Record<string, ManifestEntry> = {};
+  for (const [file, recorded] of [...hitsByFile].sort(([a], [b]) => a.localeCompare(b))) {
+    const source = await readSource(file);
     const hits = MENTIONS_WINDOWS.test(source)
-      ? [{ api: 'source mentions Windows', frame: record.file }, ...record.hits]
-      : record.hits;
-    files[record.file] = { hash: hash(source), hits };
+      ? [{ api: 'source mentions Windows', frame: file }, ...recorded]
+      : recorded;
+    files[file] = { hash: hash(source), hits };
   }
   return { version: MANIFEST_VERSION, revision: process.env.CIRCLE_SHA1, files };
 }

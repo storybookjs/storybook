@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { once } from 'storybook/internal/client-logger';
+
 import { DEEPLY_EQUAL, buildArgsParam, deepDiff, getMatch, parsePath } from './utils.ts';
 
 vi.mock('storybook/internal/client-logger', () => ({
@@ -214,6 +216,22 @@ describe('buildArgsParam', () => {
   it('encodes Date objects as !date(ISO string)', () => {
     const param = buildArgsParam({}, { key: new Date('2001-02-03T04:05:06.789Z') });
     expect(param).toEqual('key:!date(2001-02-03T04:05:06.789Z)');
+  });
+
+  it('omits an arg holding a nested __proto__ key and warns', () => {
+    const warn = vi.mocked(once.warn);
+    warn.mockClear();
+
+    // JSON.parse keeps `__proto__` as an own key, where an object literal would set the prototype.
+    const param = buildArgsParam(
+      {},
+      JSON.parse('{"obj":{"__proto__":{"a":"x"},"b":"y"},"key":"val"}')
+    );
+
+    expect(param).toEqual('key:val');
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Omitted potentially unsafe URL args.')
+    );
   });
 
   describe('with initial state', () => {

@@ -5,7 +5,7 @@ import { isPlainObject } from 'es-toolkit/predicate';
 import { type Options, parse } from 'picoquery';
 import { dedent } from 'ts-dedent';
 
-// Keep this in sync with validateArgs in router/src/utils.ts
+// Keep this in sync with validateArgs in router/utils.ts
 const VALIDATION_REGEXP = /^[a-zA-Z0-9 _-]*$/;
 const NUMBER_REGEXP = /^-?[0-9]+(\.[0-9]+)?$/;
 const HEX_REGEXP = /^#([a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i;
@@ -16,13 +16,9 @@ const validateArgs = (key = '', value: unknown): boolean => {
     return false;
   }
 
-  if (key === '' || !VALIDATION_REGEXP.test(key)) {
-    return false;
-  }
-
-  // `__proto__` passes VALIDATION_REGEXP, but assigning it back reaches the
-  // setter inherited from `Object.prototype` instead of adding an entry.
-  if (key === '__proto__') {
+  // `__proto__` passes VALIDATION_REGEXP, but assigning it reaches the setter
+  // inherited from `Object.prototype` instead of adding an entry.
+  if (key === '' || key === '__proto__' || !VALIDATION_REGEXP.test(key)) {
     return false;
   }
 

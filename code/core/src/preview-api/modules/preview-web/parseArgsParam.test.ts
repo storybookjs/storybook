@@ -221,6 +221,9 @@ describe('parseArgsParam', () => {
 
       warn.mockClear();
       expect(parseArgsParam('__proto__[]:1;__proto__[]:2')).toStrictEqual({});
+      expect(Object.getPrototypeOf(parseArgsParam('__proto__[]:1;__proto__[]:2'))).toBe(
+        Object.prototype
+      );
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('Omitted potentially unsafe URL args.')
       );

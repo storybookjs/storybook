@@ -1,11 +1,11 @@
-import type { DecoratorFunction } from 'storybook/internal/types';
+import type { BeforeEach, DecoratorFunction } from 'storybook/internal/types';
 
 import { useEffect } from 'storybook/preview-api';
 
+import { isReduceMotionEnabled } from '../shared/utils/is-reduced-motion-enabled.ts';
 import { PARAM_KEY } from './constants.ts';
 import { DEFAULT_BACKGROUNDS } from './defaults.ts';
 import type { BackgroundsParameters, GridConfig } from './types.ts';
-import { isReduceMotionEnabled } from '../shared/utils/is-reduced-motion-enabled.ts';
 import { addBackgroundStyle, addGridStyle, clearStyles } from './utils.ts';
 
 const defaultGrid: GridConfig = {
@@ -17,7 +17,7 @@ const defaultGrid: GridConfig = {
 const BG_SELECTOR_BASE = `addon-backgrounds`;
 const GRID_SELECTOR_BASE = 'addon-backgrounds-grid';
 
-export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
+export const applyBackgroundAndGrid: BeforeEach = (context) => {
   const { globals = {}, parameters = {}, viewMode, id } = context;
   const {
     options = DEFAULT_BACKGROUNDS,
@@ -50,29 +50,24 @@ export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
     viewMode === 'docs' ? `${BG_SELECTOR_BASE}-docs-${id}` : `${BG_SELECTOR_BASE}-color`;
   const backgroundTarget = viewMode === 'docs' ? id : null;
 
-  useEffect(() => {
-    const transitionStyle = isReduceMotionEnabled() ? '' : 'transition: background-color 0.3s;';
-    const backgroundStyles = `
+  const transitionStyle = isReduceMotionEnabled() ? '' : 'transition: background-color 0.3s;';
+  const backgroundStyles = `
     ${backgroundSelector} {
       background: ${value} !important;
       ${transitionStyle}
       }`;
 
-    if (!shownBackground) {
-      clearStyles(backgroundSelectorId);
-      return;
-    }
-
+  if (!shownBackground) {
+    clearStyles(backgroundSelectorId);
+  } else {
     addBackgroundStyle(backgroundSelectorId, backgroundStyles, backgroundTarget);
-  }, [backgroundSelector, backgroundSelectorId, backgroundTarget, shownBackground, value]);
+  }
 
   const gridSelectorId =
     viewMode === 'docs' ? `${GRID_SELECTOR_BASE}-docs-${id}` : `${GRID_SELECTOR_BASE}`;
-  useEffect(() => {
-    if (!showGrid) {
-      clearStyles(gridSelectorId);
-      return;
-    }
+  if (!showGrid) {
+    clearStyles(gridSelectorId);
+  } else {
     const gridSize = [
       `${cellSize * cellAmount}px ${cellSize * cellAmount}px`,
       `${cellSize * cellAmount}px ${cellSize * cellAmount}px`,
@@ -95,7 +90,13 @@ export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
       `;
 
     addGridStyle(gridSelectorId, gridStyles);
-  }, [cellAmount, cellSize, gridSelector, gridSelectorId, showGrid, offsetX, offsetY, opacity]);
+  }
+};
+
+export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
+  useEffect(() => {
+    applyBackgroundAndGrid(context);
+  });
 
   return StoryFn();
 };

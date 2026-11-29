@@ -1,4 +1,5 @@
 import { findConfigFile, normalizeAddonName } from 'storybook/internal/common';
+import { getStoriesPathsFromConfig } from 'storybook/internal/core-server';
 import {
   type ConfigFile,
   type ESTreeNode,
@@ -9,7 +10,7 @@ import {
 } from 'storybook/internal/csf-tools';
 import type { Preset } from 'storybook/internal/types';
 
-import { basename } from 'pathe';
+import { basename, dirname, resolve } from 'pathe';
 import { gte, minVersion, validRange } from 'semver';
 
 import {
@@ -67,7 +68,11 @@ const literalEntryName = (element: ESTreeNode | null): string | undefined => {
   if (isStringLiteral(entry)) {
     return entry.value;
   }
-  if (entry?.type !== 'ObjectExpression') {
+  // A spread can replace the `name` written next to it.
+  const isReadable =
+    entry?.type === 'ObjectExpression' &&
+    entry.properties.every((property) => property.type !== 'SpreadElement');
+  if (!isReadable) {
     return undefined;
   }
   const name = objectProperty(entry, 'name')?.value;
@@ -97,11 +102,24 @@ const removableAddons = async (files: CheckOptions['files'], mainConfigPath: str
   }
 };
 
+// `storiesPaths` are the stories of the project being migrated, which a sibling main may not share.
+const storiesPathsOf = (
+  { configDir, mainConfigPath, config }: ReactNativeMainConfig,
+  project: Pick<CheckOptions, 'mainConfigPath' | 'storiesPaths'>
+) =>
+  project.mainConfigPath && resolve(project.mainConfigPath) === resolve(mainConfigPath)
+    ? project.storiesPaths
+    : getStoriesPathsFromConfig({
+        stories: config.stories,
+        configDir,
+        workingDir: dirname(configDir),
+      });
+
 // A project file can still import from a stub, such as `withBackgrounds`, which now does nothing.
 const importedPackages = async (
   packages: string[],
   mains: ReactNativeMainConfig[],
-  { storiesPaths, files }: Pick<CheckOptions, 'storiesPaths' | 'files'>
+  { files, ...project }: Pick<CheckOptions, 'mainConfigPath' | 'storiesPaths' | 'files'>
 ) => {
   const imported = new Set<string>();
   if (packages.length === 0) {
@@ -109,13 +127,13 @@ const importedPackages = async (
   }
 
   const projectFiles = await Promise.all(
-    mains.map(({ configDir, mainConfigPath }) =>
+    mains.map(async (main) =>
       collectFiles(
         {
-          configDir,
-          mainConfigPath,
-          previewConfigPath: findConfigFile('preview', configDir) ?? undefined,
-          storiesPaths,
+          configDir: main.configDir,
+          mainConfigPath: main.mainConfigPath,
+          previewConfigPath: findConfigFile('preview', main.configDir) ?? undefined,
+          storiesPaths: await storiesPathsOf(main, project),
         },
         IMPORTING_KINDS
       )
@@ -146,6 +164,9 @@ const providesBuiltInAddons = (versionSpec: string | undefined): boolean => {
   return min !== null && gte(min, BUILT_IN_SINCE);
 };
 
+const occurrences = (names: string[], name: string) =>
+  names.filter((other) => other === name).length;
+
 const quoted = (names: string[]) => names.map((name) => `\`${name}\``).join(', ');
 
 // `@storybook/react-native` registers Actions, Backgrounds and Controls itself, so the packages that
@@ -173,13 +194,19 @@ export const rnRemoveBuiltInOndeviceAddons: Fix<RnRemoveBuiltInOndeviceAddonsRes
       if (removable.length > 0) {
         targets.push({ mainConfigPath: main.mainConfigPath });
       }
-      listedBuiltInAddons(main)
-        .filter((name) => !removable.includes(name))
+      // An addon listed more often than it can be removed is still listed after the edit.
+      const listed = listedBuiltInAddons(main);
+      listed
+        .filter((name) => occurrences(listed, name) > occurrences(removable, name))
         .forEach((name) => unremovable.add(name));
     }
 
     const installed = BUILT_IN_ONDEVICE_ADDONS.filter((name) => dependencies[name]);
-    const imported = await importedPackages(installed, mains, { storiesPaths, files });
+    const imported = await importedPackages(installed, mains, {
+      mainConfigPath,
+      storiesPaths,
+      files,
+    });
     const uninstallable = installed.filter((name) => !imported.has(name) && !unremovable.has(name));
 
     if (targets.length === 0 && uninstallable.length === 0) {

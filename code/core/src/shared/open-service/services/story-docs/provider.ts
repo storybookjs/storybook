@@ -88,3 +88,17 @@ export function normalizeStoryDocsProvider(provider: unknown): StoryDocsProvider
   );
   return { extract: provider as StoryDocsProvider['extract'] };
 }
+
+/**
+ * Seeds the `experimental_storyDocsProvider` chain with a value that satisfies both the current
+ * `{ extract, printHole? }` contract and the legacy one the chain used to follow: a legacy preset
+ * receives the next link as a bare `extract` function and calls it as `next(input)`. The seed is
+ * callable and carries the provider's fields as own enumerable properties, so current presets can
+ * both read `.extract` and spread it into their result.
+ */
+export function createStoryDocsProviderSeed(provider: StoryDocsProvider): StoryDocsProvider {
+  return Object.assign(
+    (input: StoryDocsProviderInput) => provider.extract(input),
+    provider
+  ) as StoryDocsProvider;
+}

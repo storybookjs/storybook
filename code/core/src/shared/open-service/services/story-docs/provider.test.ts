@@ -4,7 +4,11 @@ import { logger } from 'storybook/internal/node-logger';
 
 import type { Options } from '../../../../types/modules/core-common.ts';
 import type { IndexEntry } from '../../../../types/modules/indexer.ts';
-import { createWorkerGatedStoryDocsProvider, normalizeStoryDocsProvider } from './provider.ts';
+import {
+  createWorkerGatedStoryDocsProvider,
+  createStoryDocsProviderSeed,
+  normalizeStoryDocsProvider,
+} from './provider.ts';
 import type { StoryDocsPayload, StoryDocsProvider, StoryDocsProviderInput } from './types.ts';
 
 vi.mock('storybook/internal/node-logger', { spy: true });
@@ -67,6 +71,31 @@ describe('normalizeStoryDocsProvider', () => {
 
   it('passes undefined through for the callers to fall back to noStoryDocs', () => {
     expect(normalizeStoryDocsProvider(undefined)).toBeUndefined();
+  });
+});
+
+describe('createStoryDocsProviderSeed', () => {
+  it('is callable as the bare extract function the legacy contract hands to presets', async () => {
+    const extract = vi.fn(async () => DOWNSTREAM);
+    const seed = createStoryDocsProviderSeed({ extract });
+
+    await expect(seed({ entry: entryFor('./Button.stories.ts') })).resolves.toBe(DOWNSTREAM);
+    expect(extract).toHaveBeenCalledWith({ entry: entryFor('./Button.stories.ts') });
+  });
+
+  it('carries the provider fields, readable and spreadable, for the current contract', () => {
+    const seed = createStoryDocsProviderSeed({
+      extract: async () => DOWNSTREAM,
+      printHole: '/x.js',
+    });
+
+    expect(seed.printHole).toBe('/x.js');
+    expect(typeof seed.extract).toBe('function');
+    // A current-shape preset spreads the next provider into its result.
+    expect({ ...seed, extract: async () => DOWNSTREAM }).toEqual({
+      extract: expect.any(Function),
+      printHole: '/x.js',
+    });
   });
 });
 

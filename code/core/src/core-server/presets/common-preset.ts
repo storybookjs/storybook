@@ -47,7 +47,10 @@ import {
   subscribeStoryDocsToModuleGraphChanges,
 } from '../../shared/open-service/services/story-docs/server.ts';
 import { createLocalDocsAccess } from '../../shared/open-service/toolsets/docs/access-local.ts';
-import { normalizeStoryDocsProvider } from '../../shared/open-service/services/story-docs/provider.ts';
+import {
+  createStoryDocsProviderSeed,
+  normalizeStoryDocsProvider,
+} from '../../shared/open-service/services/story-docs/provider.ts';
 import { sourceUrlManifestProvider } from '../../shared/open-service/toolsets/docs/access-provider.ts';
 import { registerToolset } from '../../shared/open-service/toolset-registry.ts';
 import { createDocsToolset } from '../../shared/open-service/toolsets/docs/definition.ts';
@@ -346,12 +349,25 @@ export const resolvedReact = async (existing: any) => {
 
 const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
 
+/**
+ * Applies the `experimental_storyDocsProvider` chain and returns the provider in the current
+ * `{ extract, printHole? }` shape. The chain is seeded with a value that both shapes can consume
+ * (see `createStoryDocsProviderSeed`), and a legacy export is normalized (see
+ * `normalizeStoryDocsProvider`). A seed no preset touched means nothing provides story docs.
+ */
+async function applyStoryDocsProvider(options: Options): Promise<StoryDocsProvider> {
+  const seed = createStoryDocsProviderSeed(noStoryDocs);
+  const composed = await options.presets.apply('experimental_storyDocsProvider', seed);
+  if (composed === seed) {
+    return noStoryDocs;
+  }
+  return normalizeStoryDocsProvider(composed) ?? noStoryDocs;
+}
+
 async function getPrintHoleModule(options: Options): Promise<string | undefined> {
   const features = await options.presets.apply('features');
   return features?.docgenServer && features.experimentalLiveServerSnippets
-    ? normalizeStoryDocsProvider(
-        await options.presets.apply('experimental_storyDocsProvider', noStoryDocs)
-      )?.printHole
+    ? (await applyStoryDocsProvider(options)).printHole
     : undefined;
 }
 
@@ -458,11 +474,10 @@ export const services = async (_value: void, options: Options): Promise<void> =>
   registerToolset(reviewToolset);
 
   if (features?.docgenServer) {
-    const [docgenDescriptors, composedStoryDocsProvider] = await Promise.all([
+    const [docgenDescriptors, storyDocsProvider] = await Promise.all([
       options.presets.apply<DocgenProviderDescriptor[]>('experimental_docgenProvider', []),
-      options.presets.apply('experimental_storyDocsProvider', noStoryDocs),
+      applyStoryDocsProvider(options),
     ]);
-    const storyDocsProvider = normalizeStoryDocsProvider(composedStoryDocsProvider) ?? noStoryDocs;
 
     // Docgen extraction runs in a long-lived worker so its CPU-bound TypeScript work never starves
     // the dev-server event loop. The worker composes the descriptor chain; here we forward one

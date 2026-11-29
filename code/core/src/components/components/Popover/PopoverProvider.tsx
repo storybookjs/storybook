@@ -84,8 +84,7 @@ function PopoverLabelScope({
     ) {
       return ctx;
     }
-    const next = { ...ctx };
-    delete (next as { 'aria-labelledby'?: string })['aria-labelledby'];
+    const { 'aria-labelledby': _ariaLabelledBy, ...next } = ctx;
     return next;
   }, [ctx, hasAriaLabel]);
 

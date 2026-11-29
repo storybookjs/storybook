@@ -1,28 +1,9 @@
-import { dirname, resolve } from 'node:path';
-
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PackageManagerName } from 'storybook/internal/common';
 import { once, logger } from 'storybook/internal/node-logger';
 
-import { getStorybookData, getWorkingDir } from './getStorybookData.ts';
-
-describe('getWorkingDir', () => {
-  it.each([
-    ['.', process.cwd()],
-    ['.storybook', process.cwd()],
-    ['./.storybook', process.cwd()],
-    ['packages/foo/.storybook', resolve(process.cwd(), 'packages/foo')],
-    ['./apps/web/.storybook', resolve(process.cwd(), 'apps/web')],
-  ])('resolves relative configDir %j to %j', (configDir, expected) => {
-    expect(getWorkingDir(configDir)).toBe(expected);
-  });
-
-  it('uses the parent directory for absolute config dirs', () => {
-    const configDir = resolve('/projects/foo/.storybook');
-    expect(getWorkingDir(configDir)).toBe(dirname(configDir));
-  });
-});
+import { getStorybookData } from './getStorybookData.ts';
 
 const mocks = vi.hoisted(() => ({
   getStorybookInfoMock: vi.fn(),

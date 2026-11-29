@@ -1,19 +1,15 @@
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { dirname } from 'node:path';
 
 import type { PackageManagerName } from 'storybook/internal/common';
-import { JsPackageManagerFactory, getStorybookInfo, warnOnYarn1 } from 'storybook/internal/common';
+import {
+  JsPackageManagerFactory,
+  getStorybookInfo,
+  getWorkingDir,
+  warnOnYarn1,
+} from 'storybook/internal/common';
 import { getStoriesPathsFromConfig } from 'storybook/internal/core-server';
 import { isCsfFactoryPreview, readConfig } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
-
-/**
- * The project directory the config dir lives in, used to resolve story globs and to locate
- * `tsconfig.json`/`jsconfig.json` for language detection. Taking `dirname` before resolving (not
- * after) keeps `--config-dir .` anchored to the project root instead of its parent.
- */
-export function getWorkingDir(configDir: string): string {
-  return isAbsolute(configDir) ? dirname(configDir) : resolve(process.cwd(), dirname(configDir));
-}
 
 /**
  * Gathers the project metadata CLI commands need from the target Storybook: config, framework,

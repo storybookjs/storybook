@@ -1,4 +1,4 @@
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import * as find from 'empathic/find';
 import * as walk from 'empathic/walk';
@@ -7,6 +7,15 @@ import { globSync } from 'tinyglobby';
 import { LOCK_FILES } from '../js-package-manager/constants.ts';
 
 let projectRoot: string | undefined;
+
+/**
+ * The project directory the config dir lives in, used to resolve story globs and to locate
+ * `tsconfig.json`/`jsconfig.json` for language detection. Taking `dirname` before resolving (not
+ * after) keeps `--config-dir .` anchored to the project root instead of its parent.
+ */
+export function getWorkingDir(configDir: string): string {
+  return isAbsolute(configDir) ? dirname(configDir) : resolve(process.cwd(), dirname(configDir));
+}
 
 export const getProjectRoot = () => {
   if (projectRoot) {

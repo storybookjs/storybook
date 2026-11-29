@@ -63,3 +63,42 @@ describe('getActualPackageJson', () => {
     });
   });
 });
+
+describe('getActualPackageVersion with an explicit cwd', () => {
+  let processCwd: string;
+  let otherDir: string;
+
+  const addPackage = (root: string, name: string, version: string) => {
+    const packageDir = join(root, 'node_modules', name);
+    mkdirSync(packageDir, { recursive: true });
+    writeFileSync(join(packageDir, 'package.json'), JSON.stringify({ name, version }));
+  };
+
+  beforeEach(() => {
+    processCwd = mkdtempSync(join(tmpdir(), 'sb-telemetry-cwd-process-'));
+    otherDir = mkdtempSync(join(tmpdir(), 'sb-telemetry-cwd-explicit-'));
+    addPackage(processCwd, 'react', '0.0.0-process-cwd');
+    addPackage(otherDir, 'react', '0.0.0-explicit-cwd');
+    vi.spyOn(process, 'cwd').mockReturnValue(processCwd);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(processCwd, { recursive: true, force: true });
+    rmSync(otherDir, { recursive: true, force: true });
+  });
+
+  it('resolves from the explicit cwd rather than process.cwd()', async () => {
+    await expect(getActualPackageVersion('react', otherDir)).resolves.toEqual({
+      name: 'react',
+      version: '0.0.0-explicit-cwd',
+    });
+  });
+
+  it('falls back to process.cwd() when no cwd is passed', async () => {
+    await expect(getActualPackageVersion('react')).resolves.toEqual({
+      name: 'react',
+      version: '0.0.0-process-cwd',
+    });
+  });
+});

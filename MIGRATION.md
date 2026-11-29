@@ -62,6 +62,7 @@
     - [Community packages that need a release](#community-packages-that-need-a-release)
     - [Changes for tooling that imports Storybook's internal entry points](#changes-for-tooling-that-imports-storybooks-internal-entry-points)
   - [Create React App support removed](#create-react-app-support-removed)
+  - [React Native: Actions, Backgrounds and Controls are built in](#react-native-actions-backgrounds-and-controls-are-built-in)
   - [`@storybook/angular-vite`: legacy animation modules are no longer auto-converted](#storybookangular-vite-legacy-animation-modules-are-no-longer-auto-converted)
   - [`storybook add` and `storybook remove` leave an `addons` they cannot edit safely](#storybook-add-and-storybook-remove-leave-an-addons-they-cannot-edit-safely)
   - [Internal CSF tools use the unified mutation API](#internal-csf-tools-use-the-unified-mutation-api)
@@ -1860,6 +1861,30 @@ Babel itself is still used where it compiles your code, for example by `@storybo
 Storybook 11 no longer publishes `@storybook/preset-create-react-app`, so Storybook setups that render Create React App projects through the CRA preset stop working, and `storybook upgrade` blocks upgrading while `@storybook/preset-create-react-app` is installed.
 
 Migrating off Create React App is not a hard requirement. To keep using Storybook with a Create React App project, run it with the Vite-based `@storybook/react-vite` framework instead of the CRA preset. `storybook init` scaffolds that setup for you: if it cannot detect a builder, it asks you to choose one (Vite, Webpack 5, or Rsbuild). Because Create React App does not use Vite itself, additional Vite configuration may be necessary to make your application work in Storybook. For example, mirroring the loaders, aliases, and environment variables your components rely on. If you prefer to migrate your app off Create React App entirely, [Vite's guide](https://vite.dev/guide/) covers the steps.
+
+### React Native: Actions, Backgrounds and Controls are built in
+
+`@storybook/react-native` 11 registers the Actions, Backgrounds and Controls addons itself. `@storybook/addon-ondevice-actions`, `@storybook/addon-ondevice-backgrounds` and `@storybook/addon-ondevice-controls` are now deprecated stubs that register nothing, and new projects no longer install them.
+
+The automigration (`rn-remove-built-in-ondevice-addons`) removes these packages from `deviceAddons` in your React Native config (`.rnstorybook/main.ts`, or a `.storybook/main.ts` whose framework is `@storybook/react-native`) and uninstalls them:
+
+```diff
+// .rnstorybook/main.ts
+const main: StorybookConfig = {
+  stories: ['../components/**/*.stories.?(ts|tsx|js|jsx)'],
+-  deviceAddons: [
+-    '@storybook/addon-ondevice-controls',
+-    '@storybook/addon-ondevice-backgrounds',
+-    '@storybook/addon-ondevice-actions',
+-    '@storybook/addon-ondevice-notes',
+-  ],
++  deviceAddons: ['@storybook/addon-ondevice-notes'],
+};
+```
+
+If your preview still imports from one of them, for example `withBackgrounds` from `@storybook/addon-ondevice-backgrounds`, the package is kept. That decorator no longer does anything because backgrounds are applied without it: remove the import and the decorator, then uninstall the package.
+
+Regenerate `storybook.requires.ts` afterwards (it's done for you when Metro starts with `withStorybook`), so it no longer imports the removed packages. `@storybook/addon-ondevice-notes` is not built in and stays where it is.
 
 ### `@storybook/angular-vite`: legacy animation modules are no longer auto-converted
 

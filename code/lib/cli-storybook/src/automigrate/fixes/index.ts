@@ -15,6 +15,7 @@ import { removeChangeDetectionFlag } from './remove-change-detection-flag.ts';
 import { removeLegacyFeatureFlags } from './remove-legacy-feature-flags.ts';
 import { removeExperimentalReview } from './remove-experimental-review.ts';
 import { rnOndeviceAddonsToDeviceAddons } from './rn-ondevice-addons-to-device-addons.ts';
+import { rnRemoveBuiltInOndeviceAddons } from './rn-remove-built-in-ondevice-addons.ts';
 import { storybookPackageNameConflict } from './storybook-package-name-conflict.ts';
 import { storySortToMain } from './story-sort-to-main.ts';
 import { setConfigLayout } from './set-config-layout.ts';
@@ -41,6 +42,7 @@ export const allFixes: Fix[] = [
   componentSubtitle,
   argtypesDefaultValue,
   rnOndeviceAddonsToDeviceAddons,
+  rnRemoveBuiltInOndeviceAddons,
   nextjsToNextjsVite,
   angularToAngularVite,
   angularViteRemoveCompodoc,

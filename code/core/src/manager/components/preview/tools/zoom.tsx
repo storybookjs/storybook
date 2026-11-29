@@ -4,6 +4,7 @@ import React, { Component, createContext, memo, useCallback, useEffect, useRef }
 import { ActionList, PopoverProvider, ToggleButton } from 'storybook/internal/components';
 import type { Addon_BaseType } from 'storybook/internal/types';
 
+import { announce } from '@react-aria/live-announcer';
 import { UndoIcon, ZoomIcon } from '@storybook/icons';
 
 import { types, useStorybookApi } from 'storybook/manager-api';
@@ -11,6 +12,10 @@ import { styled } from 'storybook/theming/emotion';
 
 import { Shortcut } from '../../Shortcut.tsx';
 import { NumericInput } from '../NumericInput.tsx';
+
+const announceZoomLevel = (zoomLevel: number) => {
+  announce(`Zoom: ${Math.round(zoomLevel * 100)}%`, 'polite');
+};
 
 const ZOOM_LEVELS = [0.25, 0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2, 3, 4, 8] as const;
 const INITIAL_ZOOM_LEVEL = 1;
@@ -65,6 +70,15 @@ export const Zoom = memo<{
   zoomBy: (delta: number) => void;
 }>(function Zoom({ value, zoomIn, zoomOut, zoomTo, zoomBy }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const previousValue = useRef(value);
+
+  useEffect(() => {
+    if (previousValue.current === value) {
+      return;
+    }
+    previousValue.current = value;
+    announceZoomLevel(value);
+  }, [value]);
 
   return (
     <PopoverProvider
@@ -230,8 +244,8 @@ const ZoomWrapper = memo<{
   );
 
   const zoomTo = useCallback(
-    (value: number) => {
-      set(value);
+    (zoomLevel: number) => {
+      set(zoomLevel);
     },
     [set]
   );

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import type { StoryContext } from '@storybook/react-vite';
+import { destroyAnnouncer } from '@react-aria/live-announcer';
 
 import { expect, fireEvent, fn, screen, waitFor, within } from 'storybook/test';
 
@@ -21,6 +22,9 @@ const meta = preview.meta({
     zoomOut: fn(),
     zoomTo: fn(),
     zoomBy: fn(),
+  },
+  beforeEach: async () => {
+    destroyAnnouncer();
   },
   render: (args: Parameters<typeof Zoom>[0]) => {
     const [value, setValue] = useState(args.value);
@@ -50,6 +54,9 @@ export const ZoomIn = meta.story({
     const dialog = await openDialog(context as any);
     const zoomIn = await within(dialog).findByRole('button', { name: 'Zoom in' });
     await context.userEvent.click(zoomIn);
+    await waitFor(() =>
+      expect(document.body).toHaveLiveRegion({ text: 'Zoom: 150%', level: 'polite' })
+    );
   },
 });
 
@@ -58,6 +65,9 @@ export const ZoomOut = meta.story({
     const dialog = await openDialog(context as any);
     const zoomOut = await within(dialog).findByRole('button', { name: 'Zoom out' });
     await context.userEvent.click(zoomOut);
+    await waitFor(() =>
+      expect(document.body).toHaveLiveRegion({ text: 'Zoom: 50%', level: 'polite' })
+    );
   },
 });
 
@@ -66,8 +76,14 @@ export const Undo = meta.story({
     const dialog = await openDialog(context as any);
     const zoomIn = await within(dialog).findByRole('button', { name: 'Zoom in' });
     await context.userEvent.click(zoomIn);
+    await waitFor(() =>
+      expect(document.body).toHaveLiveRegion({ text: 'Zoom: 150%', level: 'polite' })
+    );
     const undo = await within(dialog).findByRole('button', { name: 'Reset zoom' });
     await context.userEvent.click(undo);
+    await waitFor(() =>
+      expect(document.body).toHaveLiveRegion({ text: 'Zoom: 100%', level: 'polite' })
+    );
   },
 });
 

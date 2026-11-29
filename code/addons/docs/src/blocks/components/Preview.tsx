@@ -214,6 +214,7 @@ export const Preview: FC<PreviewProps> = ({
             border
             zoom={(z: number) => setScale(scale * z)}
             resetZoom={() => setScale(1)}
+            scale={scale}
             storyId={!isLoading && childProps ? getStoryId(childProps, context) : undefined}
             onReloadStory={onReloadStory}
           />

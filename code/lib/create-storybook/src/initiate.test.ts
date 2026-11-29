@@ -9,11 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProjectType } from 'storybook/internal/cli';
 import { HandledError, type JsPackageManager } from 'storybook/internal/common';
-import {
-  SupportedBuilder,
-  SupportedLanguage,
-  SupportedRenderer,
-} from 'storybook/internal/types';
+import { SupportedBuilder, SupportedLanguage, SupportedRenderer } from 'storybook/internal/types';
 
 import {
   executeAddonConfiguration,
@@ -113,8 +109,8 @@ describe('doInitiate', () => {
       shouldRunDev: true,
       extraAddons: [],
       postInstall: undefined,
-    } as never);
-    vi.mocked(executeAddonConfiguration).mockResolvedValue(undefined);
+    });
+    vi.mocked(executeAddonConfiguration).mockResolvedValue({ status: 'success' });
     vi.mocked(executeFinalization).mockResolvedValue(undefined);
   });
 

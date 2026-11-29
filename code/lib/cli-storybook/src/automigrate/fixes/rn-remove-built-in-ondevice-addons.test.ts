@@ -31,6 +31,15 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
+// The config directory is globbed, and globby walks the real disk unless it is handed memfs.
+vi.mock('globby', async (importOriginal) => {
+  const { globby } = await importOriginal<typeof import('globby')>();
+  return {
+    globby: (patterns: string, options: object) =>
+      globby(patterns, { ...options, fs: memfs.fs as never }),
+  };
+});
+
 vi.mock('storybook/internal/common', async (importOriginal) => {
   const mod = await importOriginal<typeof import('storybook/internal/common')>();
   return {
@@ -57,18 +66,26 @@ const mainConfig = (deviceAddons: unknown[], extra: Partial<StorybookConfigRaw> 
     ...extra,
   }) as StorybookConfigRaw;
 
+const seedMain = (deviceAddons: unknown[], field = 'deviceAddons') => {
+  vol.fromJSON({
+    [rnMainPath]: `export default { ${field}: ${JSON.stringify(deviceAddons)} };`,
+  });
+  return deviceAddons;
+};
+
 const check = (
   packageManager: JsPackageManager,
   config: StorybookConfigRaw,
-  options: { configDir?: string; mainConfigPath?: string } = {}
+  options: Partial<Parameters<typeof checkFix>[1]> = {}
 ) =>
   checkFix(rnRemoveBuiltInOndeviceAddons, {
     packageManager,
     mainConfig: config,
-    mainConfigPath: options.mainConfigPath ?? rnMainPath,
-    configDir: options.configDir ?? rnDir,
+    mainConfigPath: rnMainPath,
+    configDir: rnDir,
     storybookVersion: '11.0.0',
     storiesPaths: [],
+    ...options,
   });
 
 describe('rn-remove-built-in-ondevice-addons', () => {
@@ -108,7 +125,7 @@ describe('rn-remove-built-in-ondevice-addons', () => {
 
       const result = await check(
         packageManager,
-        mainConfig(['@storybook/addon-ondevice-controls'])
+        mainConfig(seedMain(['@storybook/addon-ondevice-controls']))
       );
 
       expect(result).toBeNull();
@@ -120,7 +137,10 @@ describe('rn-remove-built-in-ondevice-addons', () => {
         '@storybook/addon-ondevice-notes': '^11.0.0',
       });
 
-      const result = await check(packageManager, mainConfig(['@storybook/addon-ondevice-notes']));
+      const result = await check(
+        packageManager,
+        mainConfig(seedMain(['@storybook/addon-ondevice-notes']))
+      );
 
       expect(result).toBeNull();
     });
@@ -135,27 +155,21 @@ describe('rn-remove-built-in-ondevice-addons', () => {
 
       const result = await check(
         packageManager,
-        mainConfig([
-          '@storybook/addon-ondevice-notes',
-          { name: '@storybook/addon-ondevice-controls', options: {} },
-          '/repo/node_modules/@storybook/addon-ondevice-backgrounds/dist/index.js',
-          '@storybook/addon-ondevice-actions',
-        ])
+        mainConfig(
+          seedMain([
+            '@storybook/addon-ondevice-notes',
+            { name: '@storybook/addon-ondevice-controls', options: {} },
+            '/repo/node_modules/@storybook/addon-ondevice-backgrounds/dist/index.js',
+            '@storybook/addon-ondevice-actions',
+          ])
+        )
       );
 
       expect(result).toEqual({
-        targets: [
-          {
-            mainConfigPath: rnMainPath,
-            addons: [
-              '@storybook/addon-ondevice-controls',
-              '@storybook/addon-ondevice-backgrounds',
-              '@storybook/addon-ondevice-actions',
-            ],
-          },
-        ],
+        targets: [{ mainConfigPath: rnMainPath }],
         dependencies: ['@storybook/addon-ondevice-actions', '@storybook/addon-ondevice-controls'],
-        keptDependencies: [],
+        importedDependencies: [],
+        unremovableAddons: [],
       });
     });
 
@@ -164,12 +178,22 @@ describe('rn-remove-built-in-ondevice-addons', () => {
 
       const result = await check(packageManager, {
         stories: [],
-        addons: ['@storybook/addon-ondevice-controls'],
+        addons: seedMain(['@storybook/addon-ondevice-controls'], 'addons') as string[],
       });
 
-      expect(result?.targets).toEqual([
-        { mainConfigPath: rnMainPath, addons: ['@storybook/addon-ondevice-controls'] },
-      ]);
+      expect(result?.targets).toEqual([{ mainConfigPath: rnMainPath }]);
+    });
+
+    it('finds the main config next to `mainConfigPath` when there is no `configDir`', async () => {
+      const packageManager = makePackageManager({ '@storybook/react-native': '^11.0.0' });
+
+      const result = await check(
+        packageManager,
+        mainConfig(seedMain(['@storybook/addon-ondevice-controls'])),
+        { configDir: undefined }
+      );
+
+      expect(result?.targets).toEqual([{ mainConfigPath: rnMainPath }]);
     });
 
     it('uninstalls built-in addons that are installed but no longer listed', async () => {
@@ -178,13 +202,28 @@ describe('rn-remove-built-in-ondevice-addons', () => {
         '@storybook/addon-ondevice-actions': '^11.0.0',
       });
 
-      const result = await check(packageManager, mainConfig([]));
+      const result = await check(packageManager, mainConfig(seedMain([])));
 
       expect(result).toEqual({
         targets: [],
         dependencies: ['@storybook/addon-ondevice-actions'],
-        keptDependencies: [],
+        importedDependencies: [],
+        unremovableAddons: [],
       });
+    });
+
+    it('ignores an entry that is neither a string nor an object with a name', async () => {
+      const packageManager = makePackageManager({ '@storybook/react-native': '^11.0.0' });
+      vol.fromJSON({
+        [rnMainPath]: `export default { deviceAddons: [process.env.NOTES ? '@storybook/addon-ondevice-notes' : null, '@storybook/addon-ondevice-controls'] };`,
+      });
+
+      const result = await check(
+        packageManager,
+        mainConfig([null, '@storybook/addon-ondevice-controls'])
+      );
+
+      expect(result?.targets).toEqual([{ mainConfigPath: rnMainPath }]);
     });
 
     it('keeps an addon package that the preview still imports', async () => {
@@ -194,6 +233,10 @@ describe('rn-remove-built-in-ondevice-addons', () => {
         }
         return prefix === 'main' ? rnMainPath : prefix === 'preview' ? rnPreviewPath : null;
       });
+      const deviceAddons = seedMain([
+        '@storybook/addon-ondevice-backgrounds',
+        '@storybook/addon-ondevice-controls',
+      ]);
       vol.fromJSON({
         [rnPreviewPath]: `import { withBackgrounds } from '@storybook/addon-ondevice-backgrounds';\nexport default { decorators: [withBackgrounds] };`,
       });
@@ -203,21 +246,96 @@ describe('rn-remove-built-in-ondevice-addons', () => {
         '@storybook/addon-ondevice-controls': '^10.6.2',
       });
 
+      const result = await check(packageManager, mainConfig(deviceAddons));
+
+      expect(result).toEqual({
+        targets: [{ mainConfigPath: rnMainPath }],
+        dependencies: ['@storybook/addon-ondevice-controls'],
+        importedDependencies: ['@storybook/addon-ondevice-backgrounds'],
+        unremovableAddons: [],
+      });
+    });
+
+    it('keeps an addon package that a story or another config file imports', async () => {
+      const storyPath = join(process.cwd(), 'components', 'Button.stories.tsx');
+      const deviceAddons = seedMain([
+        '@storybook/addon-ondevice-actions',
+        '@storybook/addon-ondevice-backgrounds',
+        '@storybook/addon-ondevice-controls',
+      ]);
+      vol.fromJSON({
+        [storyPath]: `import { action } from '@storybook/addon-ondevice-actions';`,
+        [join(rnDir, 'decorators.tsx')]:
+          `export { withBackgrounds } from '@storybook/addon-ondevice-backgrounds';`,
+        [join(rnDir, 'storybook.requires.ts')]:
+          `import '@storybook/addon-ondevice-controls/register';`,
+      });
+      const packageManager = makePackageManager({
+        '@storybook/react-native': '^11.0.0',
+        '@storybook/addon-ondevice-actions': '^10.6.2',
+        '@storybook/addon-ondevice-backgrounds': '^10.6.2',
+        '@storybook/addon-ondevice-controls': '^10.6.2',
+      });
+
+      const result = await check(packageManager, mainConfig(deviceAddons), {
+        storiesPaths: [storyPath],
+      });
+
+      expect(result).toMatchObject({
+        dependencies: ['@storybook/addon-ondevice-controls'],
+        importedDependencies: [
+          '@storybook/addon-ondevice-actions',
+          '@storybook/addon-ondevice-backgrounds',
+        ],
+      });
+    });
+
+    it('keeps the package of an addon that the config lists through a spread', async () => {
+      vol.fromJSON({
+        [rnMainPath]: `import { shared } from './shared';\nexport default { deviceAddons: [...shared, '@storybook/addon-ondevice-actions'] };`,
+      });
+      const packageManager = makePackageManager({
+        '@storybook/react-native': '^11.0.0',
+        '@storybook/addon-ondevice-actions': '^10.6.2',
+        '@storybook/addon-ondevice-controls': '^10.6.2',
+      });
+
       const result = await check(
         packageManager,
-        mainConfig(['@storybook/addon-ondevice-backgrounds', '@storybook/addon-ondevice-controls'])
+        mainConfig(['@storybook/addon-ondevice-controls', '@storybook/addon-ondevice-actions'])
       );
 
       expect(result).toEqual({
-        targets: [
-          {
-            mainConfigPath: rnMainPath,
-            addons: ['@storybook/addon-ondevice-backgrounds', '@storybook/addon-ondevice-controls'],
-          },
-        ],
-        dependencies: ['@storybook/addon-ondevice-controls'],
-        keptDependencies: ['@storybook/addon-ondevice-backgrounds'],
+        targets: [{ mainConfigPath: rnMainPath }],
+        dependencies: ['@storybook/addon-ondevice-actions'],
+        importedDependencies: [],
+        unremovableAddons: ['@storybook/addon-ondevice-controls'],
       });
+    });
+
+    it('returns null when the only addons left are ones it cannot remove', async () => {
+      vi.mocked(storybookCommon.findConfigFile).mockImplementation((prefix, dir) => {
+        if (String(dir) !== rnDir) {
+          return null;
+        }
+        return prefix === 'main' ? rnMainPath : prefix === 'preview' ? rnPreviewPath : null;
+      });
+      vol.fromJSON({
+        [rnMainPath]: `import { shared } from './shared';\nexport default { deviceAddons: [...shared] };`,
+        [rnPreviewPath]: `import { withBackgrounds } from '@storybook/addon-ondevice-backgrounds';`,
+      });
+      const packageManager = makePackageManager({
+        '@storybook/react-native': '^11.0.0',
+        '@storybook/addon-ondevice-backgrounds': '^10.6.2',
+        '@storybook/addon-ondevice-controls': '^10.6.2',
+      });
+
+      const result = await check(
+        packageManager,
+        mainConfig(['@storybook/addon-ondevice-controls'])
+      );
+
+      expect(result).toBeNull();
     });
 
     it('ignores a web `.storybook/main.ts` and checks the paired `.rnstorybook/main.ts`', async () => {
@@ -230,7 +348,7 @@ describe('rn-remove-built-in-ondevice-addons', () => {
         return String(dir).endsWith('.rnstorybook') ? rnMainPath : webMainPath;
       });
       vi.mocked(storybookCommon.loadMainConfig).mockResolvedValue(
-        mainConfig(['@storybook/addon-ondevice-controls'])
+        mainConfig(seedMain(['@storybook/addon-ondevice-controls']))
       );
       const packageManager = makePackageManager({
         '@storybook/react-native': '^11.0.0',
@@ -248,9 +366,10 @@ describe('rn-remove-built-in-ondevice-addons', () => {
       );
 
       expect(result).toEqual({
-        targets: [{ mainConfigPath: rnMainPath, addons: ['@storybook/addon-ondevice-controls'] }],
+        targets: [{ mainConfigPath: rnMainPath }],
         dependencies: ['@storybook/addon-ondevice-controls'],
-        keptDependencies: [],
+        importedDependencies: [],
+        unremovableAddons: [],
       });
       expect(storybookCommon.loadMainConfig).toHaveBeenCalledWith({ configDir: rnDir });
     });
@@ -276,33 +395,49 @@ describe('rn-remove-built-in-ondevice-addons', () => {
   });
 
   describe('prompt', () => {
-    it('names the packages a preview still imports', () => {
+    it('describes the change when there is no check result', () => {
+      expect(rnRemoveBuiltInOndeviceAddons.prompt()).toMatchInlineSnapshot(
+        `"Actions, Backgrounds and Controls are built into \`@storybook/react-native\`. Removing their on-device addons from your React Native Storybook config."`
+      );
+    });
+
+    it('names the packages it keeps and the addons it cannot remove', () => {
       expect(
         rnRemoveBuiltInOndeviceAddons.prompt({
           targets: [],
-          dependencies: ['@storybook/addon-ondevice-controls'],
-          keptDependencies: ['@storybook/addon-ondevice-backgrounds'],
+          dependencies: ['@storybook/addon-ondevice-actions'],
+          importedDependencies: ['@storybook/addon-ondevice-backgrounds'],
+          unremovableAddons: ['@storybook/addon-ondevice-controls'],
         })
       ).toMatchInlineSnapshot(`
         "Actions, Backgrounds and Controls are built into \`@storybook/react-native\`. Removing their on-device addons from your React Native Storybook config and uninstalling them.
 
-        Keeping \`@storybook/addon-ondevice-backgrounds\` because your preview still imports it. Remove that import (for example \`withBackgrounds\`, which no longer does anything) and uninstall the package."
+        Keeping \`@storybook/addon-ondevice-backgrounds\` because your project still imports it. Remove that import (for example \`withBackgrounds\`, which no longer does anything) and uninstall the package.
+
+        Leaving \`@storybook/addon-ondevice-controls\` in your config, because it is not listed there as a plain entry (it may come from a spread or a variable). Remove it by hand and uninstall the package."
       `);
     });
   });
 
   describe('run', () => {
+    const mainPath = '/project/.rnstorybook/main.ts';
     const runOptions = {
-      mainConfigPath: '/project/.rnstorybook/main.ts',
+      mainConfigPath: mainPath,
       mainConfig: {} as StorybookConfigRaw,
       configDir: '/project/.rnstorybook',
       storybookVersion: '11.0.0',
       storiesPaths: [],
     };
+    const result = (dependencies: string[] = []) => ({
+      targets: [{ mainConfigPath: mainPath }],
+      dependencies,
+      importedDependencies: [],
+      unremovableAddons: [],
+    });
 
     it('removes the built-in addons from the config and uninstalls their packages', async () => {
       vol.fromJSON({
-        '/project/.rnstorybook/main.ts': [
+        [mainPath]: [
           `import type { StorybookConfig } from '@storybook/react-native';`,
           ``,
           `const main: StorybookConfig = {`,
@@ -311,7 +446,7 @@ describe('rn-remove-built-in-ondevice-addons', () => {
           `    '@storybook/addon-ondevice-controls',`,
           `    '@storybook/addon-ondevice-notes',`,
           `    { name: '@storybook/addon-ondevice-backgrounds' },`,
-          `    '@storybook/addon-ondevice-actions',`,
+          `    '/repo/node_modules/@storybook/addon-ondevice-actions/dist/index.js',`,
           `  ],`,
           `};`,
           ``,
@@ -324,23 +459,10 @@ describe('rn-remove-built-in-ondevice-addons', () => {
       await runFix(rnRemoveBuiltInOndeviceAddons, {
         ...runOptions,
         packageManager,
-        result: {
-          targets: [
-            {
-              mainConfigPath: '/project/.rnstorybook/main.ts',
-              addons: [
-                '@storybook/addon-ondevice-controls',
-                '@storybook/addon-ondevice-backgrounds',
-                '@storybook/addon-ondevice-actions',
-              ],
-            },
-          ],
-          dependencies: ['@storybook/addon-ondevice-actions', '@storybook/addon-ondevice-controls'],
-          keptDependencies: ['@storybook/addon-ondevice-backgrounds'],
-        },
+        result: result(['@storybook/addon-ondevice-actions', '@storybook/addon-ondevice-controls']),
       });
 
-      expect(vol.toJSON()['/project/.rnstorybook/main.ts']).toMatchInlineSnapshot(`
+      expect(vol.toJSON()[mainPath]).toMatchInlineSnapshot(`
         "import type { StorybookConfig } from '@storybook/react-native';
 
         const main: StorybookConfig = {
@@ -361,32 +483,40 @@ describe('rn-remove-built-in-ondevice-addons', () => {
 
     it('removes them from `addons` too', async () => {
       vol.fromJSON({
-        '/project/.rnstorybook/main.ts': `export default { addons: ['@storybook/addon-ondevice-actions', '@storybook/addon-ondevice-notes'] };`,
+        [mainPath]: `export default { addons: ['@storybook/addon-ondevice-actions', '@storybook/addon-ondevice-notes'] };`,
       });
       const packageManager = makePackageManager({});
 
       await runFix(rnRemoveBuiltInOndeviceAddons, {
         ...runOptions,
         packageManager,
-        result: {
-          targets: [
-            {
-              mainConfigPath: '/project/.rnstorybook/main.ts',
-              addons: ['@storybook/addon-ondevice-actions'],
-            },
-          ],
-          dependencies: [],
-          keptDependencies: [],
-        },
+        result: result(),
       });
 
-      expect(vol.toJSON()['/project/.rnstorybook/main.ts']).toMatchInlineSnapshot(
+      expect(vol.toJSON()[mainPath]).toMatchInlineSnapshot(
         `"export default { addons: ['@storybook/addon-ondevice-notes'] };"`
       );
       expect(packageManager.removeDependencies).not.toHaveBeenCalled();
     });
+
+    it('leaves entries it cannot read, such as a spread, where they are', async () => {
+      vol.fromJSON({
+        [mainPath]: `import { shared } from './shared';\nexport default { deviceAddons: [...shared, '@storybook/addon-ondevice-actions', condition && '@storybook/addon-ondevice-controls'] };`,
+      });
+
+      await runFix(rnRemoveBuiltInOndeviceAddons, {
+        ...runOptions,
+        packageManager: makePackageManager({}),
+        result: result(),
+      });
+
+      expect(vol.toJSON()[mainPath]).toMatchInlineSnapshot(`
+        "import { shared } from './shared';
+        export default { deviceAddons: [...shared, condition && '@storybook/addon-ondevice-controls'] };"
+      `);
+    });
+
     it('works with `rn-ondevice-addons-to-device-addons` in the same run', async () => {
-      const mainPath = '/project/.rnstorybook/main.ts';
       vol.fromJSON({
         [mainPath]: `export default { addons: ['@storybook/addon-ondevice-controls', '@storybook/addon-ondevice-notes'] };`,
       });
@@ -396,14 +526,7 @@ describe('rn-remove-built-in-ondevice-addons', () => {
           fix: rnOndeviceAddonsToDeviceAddons,
           result: { targets: [{ mainConfigPath: mainPath }] },
         },
-        {
-          fix: rnRemoveBuiltInOndeviceAddons,
-          result: {
-            targets: [{ mainConfigPath: mainPath, addons: ['@storybook/addon-ondevice-controls'] }],
-            dependencies: [],
-            keptDependencies: [],
-          },
-        },
+        { fix: rnRemoveBuiltInOndeviceAddons, result: result() },
       ]);
 
       expect([...outcomes.values()].map((outcome) => outcome.status)).toEqual([

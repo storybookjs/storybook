@@ -1,63 +1,139 @@
-import { existsSync } from 'node:fs';
-
+import { findConfigFile, normalizeAddonName } from 'storybook/internal/common';
 import {
-  findConfigFile,
-  getFrameworkPackageName,
-  loadMainConfig,
-  normalizeAddonName,
-} from 'storybook/internal/common';
-import { logger } from 'storybook/internal/node-logger';
-import type { StorybookConfigRaw } from 'storybook/internal/types';
+  type ConfigFile,
+  type ESTreeNode,
+  isStringLiteral,
+  loadConfig,
+  objectProperty,
+  unwrapExpression,
+} from 'storybook/internal/csf-tools';
+import type { Preset } from 'storybook/internal/types';
 
-import { basename, dirname, join, resolve } from 'pathe';
+import { basename } from 'pathe';
 import { gte, minVersion, validRange } from 'semver';
 
-import type { Fix } from '../types.ts';
 import {
-  RN_FRAMEWORK_PACKAGE,
-  RN_STORYBOOK_DIR,
-} from '../../../../../core/src/shared/constants/config-folder.ts';
+  type ReactNativeMainConfig,
+  findReactNativeMainConfigs,
+} from '../helpers/react-native-main-configs.ts';
+import { type FileKind, collectFiles } from '../pipeline.ts';
+import type { CheckOptions, Fix } from '../types.ts';
+import { RN_FRAMEWORK_PACKAGE } from '../../../../../core/src/shared/constants/config-folder.ts';
 
-const SIBLING_CONFIG_DIR: Record<string, string> = {
-  '.storybook': RN_STORYBOOK_DIR,
-  [RN_STORYBOOK_DIR]: '.storybook',
-};
+// The first `@storybook/react-native` version that registers these addons itself.
+const BUILT_IN_SINCE = '11.0.0-next.5';
 
-/** On-device addons that `@storybook/react-native` provides itself from this version. */
-export const BUILT_IN_ONDEVICE_ADDONS_SINCE = '11.0.0-next.5';
-
-export const BUILT_IN_ONDEVICE_ADDONS = [
+const BUILT_IN_ONDEVICE_ADDONS = [
   '@storybook/addon-ondevice-actions',
   '@storybook/addon-ondevice-backgrounds',
   '@storybook/addon-ondevice-controls',
-] as const;
+];
 
-// `addons` is still read here because `rn-ondevice-addons-to-device-addons` may rename it in the
-// same run, after this fix's check.
+// `rn-ondevice-addons-to-device-addons` may rename `addons` in the same run, after this fix's check.
 const ADDON_FIELDS = ['deviceAddons', 'addons'] as const;
 
-type AddonEntry = NonNullable<StorybookConfigRaw['addons']>[number];
+const IMPORTING_KINDS = new Set<FileKind>(['preview', 'config', 'story']);
 
 export interface RnRemoveBuiltInOndeviceAddonsResult {
-  /** Main configs that list a built-in addon, and the addons they list. */
-  targets: { mainConfigPath: string; addons: string[] }[];
-  /** Installed addon packages that nothing imports any more. */
+  targets: { mainConfigPath: string }[];
+  // Installed addon packages to uninstall.
   dependencies: string[];
-  /** Installed addon packages a preview file still imports, so they are kept. */
-  keptDependencies: string[];
+  // Installed addon packages a project file still imports.
+  importedDependencies: string[];
+  // Addons a main config lists in a way the source does not show, such as through a spread.
+  unremovableAddons: string[];
 }
 
-const isBuiltIn = (name: string | undefined): name is (typeof BUILT_IN_ONDEVICE_ADDONS)[number] =>
-  !!name && (BUILT_IN_ONDEVICE_ADDONS as readonly string[]).includes(name);
+const isBuiltIn = (name: string | undefined): name is string =>
+  name !== undefined && BUILT_IN_ONDEVICE_ADDONS.includes(name);
 
-const listedBuiltInAddons = (config: StorybookConfigRaw): string[] => {
-  const names = ADDON_FIELDS.flatMap((field) => {
-    const entries = (config as unknown as Record<string, unknown>)[field];
-    return Array.isArray(entries)
-      ? entries.map((entry) => normalizeAddonName(entry as AddonEntry))
-      : [];
+// A user's config can hold anything, such as the `null` of `condition ? 'addon' : null`.
+const isAddonEntry = (entry: unknown): entry is Preset =>
+  typeof entry === 'string' ||
+  (typeof entry === 'object' &&
+    entry !== null &&
+    'name' in entry &&
+    typeof entry.name === 'string');
+
+const listedBuiltInAddons = ({ config }: ReactNativeMainConfig): string[] =>
+  [config.deviceAddons, config.addons]
+    .flatMap((entries) => (Array.isArray(entries) ? entries : []))
+    .filter(isAddonEntry)
+    .map((entry) => normalizeAddonName(entry))
+    .filter(isBuiltIn);
+
+const literalEntryName = (element: ESTreeNode | null): string | undefined => {
+  const entry = unwrapExpression(element);
+  if (isStringLiteral(entry)) {
+    return entry.value;
+  }
+  if (entry?.type !== 'ObjectExpression') {
+    return undefined;
+  }
+  const name = objectProperty(entry, 'name')?.value;
+  return isStringLiteral(name) ? name.value : undefined;
+};
+
+// Only entries written as a string or as an object with a `name` string can be removed: a spread
+// or a variable holds addons the source does not show.
+const removableEntries = (main: ConfigFile, field: (typeof ADDON_FIELDS)[number]) => {
+  const list = main.inspectList([field]);
+  const elements =
+    list.kind === 'list' && list.node.type === 'ArrayExpression' ? list.node.elements : [];
+  return elements.flatMap((element, index) => {
+    const entry = literalEntryName(element);
+    const name = entry === undefined ? undefined : normalizeAddonName(entry);
+    return isBuiltIn(name) ? [{ index, name }] : [];
   });
-  return [...new Set(names.filter(isBuiltIn))];
+};
+
+const removableAddons = async (files: CheckOptions['files'], mainConfigPath: string) => {
+  try {
+    const main = loadConfig(await files.read(mainConfigPath), mainConfigPath).parse();
+    return ADDON_FIELDS.flatMap((field) => removableEntries(main, field).map(({ name }) => name));
+  } catch {
+    // A main config that cannot be read or parsed is one this fix cannot edit.
+    return [];
+  }
+};
+
+// A project file can still import from a stub, such as `withBackgrounds`, which now does nothing.
+const importedPackages = async (
+  packages: string[],
+  mains: ReactNativeMainConfig[],
+  { storiesPaths, files }: Pick<CheckOptions, 'storiesPaths' | 'files'>
+) => {
+  const imported = new Set<string>();
+  if (packages.length === 0) {
+    return imported;
+  }
+
+  const projectFiles = await Promise.all(
+    mains.map(({ configDir, mainConfigPath }) =>
+      collectFiles(
+        {
+          configDir,
+          mainConfigPath,
+          previewConfigPath: findConfigFile('preview', configDir) ?? undefined,
+          storiesPaths,
+        },
+        IMPORTING_KINDS
+      )
+    )
+  );
+
+  for (const id of new Set(projectFiles.flat().map((file) => file.id))) {
+    // `storybook.requires.ts` is generated from `deviceAddons`, so it imports every addon listed there.
+    if (basename(id).startsWith('storybook.requires.')) {
+      continue;
+    }
+    const source = await files.read(id).catch(() => '');
+    packages
+      .filter((name) => new RegExp(`['"]${name}(/[^'"]*)?['"]`).test(source))
+      .forEach((name) => imported.add(name));
+  }
+
+  return imported;
 };
 
 // A version range such as `^11.0.0` or `11.0.0-next.5`. Anything else (a dist-tag, `workspace:*`,
@@ -67,8 +143,10 @@ const providesBuiltInAddons = (versionSpec: string | undefined): boolean => {
     return false;
   }
   const min = minVersion(versionSpec);
-  return min !== null && gte(min, BUILT_IN_ONDEVICE_ADDONS_SINCE);
+  return min !== null && gte(min, BUILT_IN_SINCE);
 };
+
+const quoted = (names: string[]) => names.map((name) => `\`${name}\``).join(', ');
 
 // `@storybook/react-native` registers Actions, Backgrounds and Controls itself, so the packages that
 // used to provide them are deprecated stubs.
@@ -76,94 +154,62 @@ export const rnRemoveBuiltInOndeviceAddons: Fix<RnRemoveBuiltInOndeviceAddonsRes
   id: 'rn-remove-built-in-ondevice-addons',
   link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#react-native-actions-backgrounds-and-controls-are-built-in',
 
-  async check({ mainConfig, packageManager, configDir, mainConfigPath, files }) {
+  async check({ mainConfig, packageManager, configDir, mainConfigPath, storiesPaths, files }) {
     const dependencies = packageManager.getAllDependencies();
     if (!providesBuiltInAddons(dependencies[RN_FRAMEWORK_PACKAGE])) {
       return null;
     }
 
-    const configDirs: string[] = [];
-    if (configDir) {
-      const absConfigDir = resolve(configDir);
-      const siblingName = SIBLING_CONFIG_DIR[basename(absConfigDir)];
-      const siblingDir = siblingName && join(dirname(absConfigDir), siblingName);
-      configDirs.push(absConfigDir);
-      if (siblingDir && existsSync(siblingDir)) {
-        configDirs.push(siblingDir);
-      }
-    } else if (mainConfigPath) {
-      configDirs.push(dirname(resolve(mainConfigPath)));
+    const mains = await findReactNativeMainConfigs({ configDir, mainConfigPath, mainConfig });
+    // Without a React Native main config, the installed packages may belong to something else.
+    if (mains.length === 0) {
+      return null;
     }
 
     const targets: RnRemoveBuiltInOndeviceAddonsResult['targets'] = [];
-    const rnConfigDirs: string[] = [];
-
-    for (const dir of configDirs) {
-      const mainPath = findConfigFile('main', dir) ?? (configDir ? undefined : mainConfigPath);
-      if (!mainPath) {
-        continue;
+    const unremovable = new Set<string>();
+    for (const main of mains) {
+      const removable = await removableAddons(files, main.mainConfigPath);
+      if (removable.length > 0) {
+        targets.push({ mainConfigPath: main.mainConfigPath });
       }
-
-      let config = mainConfig;
-      if (!mainConfigPath || resolve(mainConfigPath) !== resolve(mainPath)) {
-        try {
-          config = (await loadMainConfig({ configDir: dir })) as StorybookConfigRaw;
-        } catch (e) {
-          logger.debug(
-            `Failed to load Storybook main config at ${dir}: ${e instanceof Error ? e.message : String(e)}`
-          );
-          continue;
-        }
-      }
-
-      // `@storybook/react-native-web-vite` mains are web mains with no on-device addons.
-      if (getFrameworkPackageName(config, dirname(mainPath)) !== RN_FRAMEWORK_PACKAGE) {
-        continue;
-      }
-      rnConfigDirs.push(dir);
-
-      const addons = listedBuiltInAddons(config);
-      if (addons.length > 0) {
-        targets.push({ mainConfigPath: mainPath, addons });
-      }
-    }
-
-    // Without a React Native main config, the installed packages may belong to something else.
-    if (rnConfigDirs.length === 0) {
-      return null;
+      listedBuiltInAddons(main)
+        .filter((name) => !removable.includes(name))
+        .forEach((name) => unremovable.add(name));
     }
 
     const installed = BUILT_IN_ONDEVICE_ADDONS.filter((name) => dependencies[name]);
+    const imported = await importedPackages(installed, mains, { storiesPaths, files });
+    const uninstallable = installed.filter((name) => !imported.has(name) && !unremovable.has(name));
 
-    // A preview can still import from a stub, such as `withBackgrounds`, which now does nothing.
-    const previewSources = await Promise.all(
-      rnConfigDirs.map(async (dir) => {
-        const previewPath = findConfigFile('preview', dir);
-        return previewPath ? files.read(previewPath).catch(() => '') : '';
-      })
-    );
-    const imported = (name: string) =>
-      previewSources.some((source) => new RegExp(`['"]${name}(/[^'"]*)?['"]`).test(source));
-
-    const keptDependencies = installed.filter(imported);
-    const removable = installed.filter((name) => !imported(name));
-
-    if (targets.length === 0 && removable.length === 0) {
+    if (targets.length === 0 && uninstallable.length === 0) {
       return null;
     }
 
-    return { targets, dependencies: removable, keptDependencies };
+    return {
+      targets,
+      dependencies: uninstallable,
+      importedDependencies: installed.filter((name) => imported.has(name)),
+      unremovableAddons: [...unremovable],
+    };
   },
 
   prompt(result) {
-    const { dependencies = [], keptDependencies = [] } = result ?? {};
-    const lines = [
-      'Actions, Backgrounds and Controls are built into `@storybook/react-native`. Removing their on-device addons from your React Native Storybook config' +
-        (dependencies.length > 0 ? ' and uninstalling them.' : '.'),
-    ];
-    if (keptDependencies.length > 0) {
+    const summary =
+      'Actions, Backgrounds and Controls are built into `@storybook/react-native`. Removing their on-device addons from your React Native Storybook config';
+    if (!result) {
+      return `${summary}.`;
+    }
+
+    const lines = [`${summary}${result.dependencies.length > 0 ? ' and uninstalling them' : ''}.`];
+    if (result.importedDependencies.length > 0) {
       lines.push(
-        `Keeping ${keptDependencies.map((name: string) => `\`${name}\``).join(', ')} because your preview still imports it. Remove that import (for example \`withBackgrounds\`, which no longer does anything) and uninstall the package.`
+        `Keeping ${quoted(result.importedDependencies)} because your project still imports it. Remove that import (for example \`withBackgrounds\`, which no longer does anything) and uninstall the package.`
+      );
+    }
+    if (result.unremovableAddons.length > 0) {
+      lines.push(
+        `Leaving ${quoted(result.unremovableAddons)} in your config, because it is not listed there as a plain entry (it may come from a spread or a variable). Remove it by hand and uninstall the package.`
       );
     }
     return lines.join('\n\n');
@@ -173,12 +219,10 @@ export const rnRemoveBuiltInOndeviceAddons: Fix<RnRemoveBuiltInOndeviceAddonsRes
     for (const { mainConfigPath } of result.targets) {
       await files.editConfig(mainConfigPath, (main) => {
         for (const field of ADDON_FIELDS) {
-          // `getNamesFromPath` reads one name per element, so the indexes match the array.
-          const indexes = (main.getNamesFromPath([field]) ?? []).flatMap((name, index) =>
-            isBuiltIn(normalizeAddonName(name)) ? [index] : []
-          );
           // From the last, so the indexes before it still address the same entries.
-          indexes.reverse().forEach((index) => main.remove([field, index]));
+          removableEntries(main, field)
+            .reverse()
+            .forEach(({ index }) => main.remove([field, index]));
         }
       });
     }

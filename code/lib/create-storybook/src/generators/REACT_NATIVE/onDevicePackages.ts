@@ -4,8 +4,6 @@ import { ReactNativeOnDevicePeerMismatchError } from 'storybook/internal/server-
 import { prerelease, satisfies, validRange } from 'semver';
 
 export const REACT_NATIVE_ON_DEVICE_PACKAGES = [
-  '@storybook/addon-ondevice-controls',
-  '@storybook/addon-ondevice-actions',
   '@storybook/react-native',
   '@storybook/react-native-ui-lite',
 ] as const;

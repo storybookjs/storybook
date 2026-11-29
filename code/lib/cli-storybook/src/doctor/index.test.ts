@@ -278,6 +278,59 @@ describe('collectDeduplicatedDiagnostics', () => {
       'apps/docs',
     ]);
   });
+
+  it('does not repeat a message that a later project already merged', async () => {
+    const projectResults = await collectDoctorResultsByProject([
+      {
+        configDir: 'apps/web',
+        packageManager: packageManagerWith({
+          storybook: '^11.0.0',
+          '@storybook/addon-notes': '^5.0.0',
+        }),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+      {
+        configDir: 'apps/docs',
+        packageManager: packageManagerWith({
+          storybook: '^11.0.0',
+          '@storybook/nextjs': '^11.0.0',
+        }),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+      {
+        configDir: 'apps/mobile',
+        packageManager: packageManagerWith({
+          storybook: '^11.0.0',
+          '@storybook/addon-notes': '^5.0.0',
+        }),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+    ]);
+
+    const deprecations = collectDeduplicatedDiagnostics(projectResults).filter(
+      ({ type }) => type === DiagnosticType.DEPRECATED_PACKAGES
+    );
+
+    expect(deprecations).toHaveLength(1);
+    const countOccurrences = (text: string, needle: string) => text.split(needle).length - 1;
+    expect(
+      countOccurrences(deprecations[0].message, '- @storybook/addon-notes is deprecated.')
+    ).toBe(1);
+    expect(
+      countOccurrences(
+        deprecations[0].message,
+        '- @storybook/nextjs is deprecated and will be removed in Storybook 12.'
+      )
+    ).toBe(1);
+    expect(deprecations[0].projects.map(({ configDir }) => configDir)).toEqual([
+      'apps/web',
+      'apps/docs',
+      'apps/mobile',
+    ]);
+  });
 });
 
 describe('doctor', () => {

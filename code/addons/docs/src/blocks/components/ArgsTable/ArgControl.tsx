@@ -19,6 +19,7 @@ import type { ArgType, Args } from './types';
 export interface ArgControlProps {
   row: ArgType;
   arg: any;
+  defaultValue?: any;
   updateArgs: (args: Args) => void;
   isRequired: boolean;
   storyId?: string;
@@ -48,6 +49,7 @@ const NoControl = () => <>-</>;
 export const ArgControl: FC<ArgControlProps> = ({
   row,
   arg,
+  defaultValue,
   updateArgs,
   isRequired,
   storyId,
@@ -109,6 +111,7 @@ export const ArgControl: FC<ArgControlProps> = ({
     controlsId,
     argType: row,
     value: boxedValue.value,
+    defaultValue,
     required: isRequired,
     onChange,
     onBlur,

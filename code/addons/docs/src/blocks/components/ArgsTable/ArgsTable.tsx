@@ -215,6 +215,7 @@ export interface ArgsTableOptionProps {
   compact?: boolean;
   inAddonPanel?: boolean;
   inTabPanel?: boolean;
+  initialArgs?: Args;
   initialExpandedArgs?: boolean;
   isLoading?: boolean;
   sort?: SortType;
@@ -341,6 +342,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
     compact,
     inAddonPanel,
     inTabPanel,
+    initialArgs,
     initialExpandedArgs,
     sort = 'none',
     isLoading,
@@ -476,6 +478,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
                 key={row.key}
                 row={row}
                 arg={args && args[row.key]}
+                defaultValue={initialArgs && initialArgs[row.key]}
                 docsLang={docsLang}
                 {...common}
               />
@@ -493,6 +496,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
                     key={row.key}
                     row={row}
                     arg={args && args[row.key]}
+                    defaultValue={initialArgs && initialArgs[row.key]}
                     expandable={expandable}
                     {...common}
                   />
@@ -503,7 +507,13 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
             {Object.entries(groups.sections).map(([category, section]) => (
               <SectionRow key={category} label={category} level="section" colSpan={colSpan}>
                 {section.ungrouped.map((row) => (
-                  <ArgRow key={row.key} row={row} arg={args && args[row.key]} {...common} />
+                  <ArgRow
+                    key={row.key}
+                    row={row}
+                    arg={args && args[row.key]}
+                    defaultValue={initialArgs && initialArgs[row.key]}
+                    {...common}
+                  />
                 ))}
                 {Object.entries(section.subsections).map(([subcategory, subsection]) => (
                   <SectionRow
@@ -517,6 +527,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
                         key={row.key}
                         row={row}
                         arg={args && args[row.key]}
+                        defaultValue={initialArgs && initialArgs[row.key]}
                         expandable={expandable}
                         {...common}
                       />

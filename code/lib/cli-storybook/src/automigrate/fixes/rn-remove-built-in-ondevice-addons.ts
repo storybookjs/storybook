@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
 
 import {
   findConfigFile,
@@ -10,6 +9,7 @@ import {
 import { logger } from 'storybook/internal/node-logger';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
+import { basename, dirname, join, resolve } from 'pathe';
 import { gte, minVersion, validRange } from 'semver';
 
 import type { Fix } from '../types.ts';

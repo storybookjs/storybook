@@ -25,8 +25,7 @@ export interface ReactNativeMainConfig {
   config: StorybookConfigRaw & { deviceAddons?: unknown };
 }
 
-// A project can keep its React Native config in `.rnstorybook` next to a web `.storybook`, or the
-// other way around, so the directory beside the one being migrated is looked at too.
+// A React Native `.rnstorybook` can sit next to a web `.storybook`, or the other way around.
 const candidateConfigDirs = ({ configDir, mainConfigPath }: ProjectConfig): string[] => {
   if (!configDir) {
     return mainConfigPath ? [dirname(resolve(mainConfigPath))] : [];

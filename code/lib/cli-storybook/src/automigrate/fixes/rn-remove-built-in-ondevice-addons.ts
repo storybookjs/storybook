@@ -21,7 +21,6 @@ import { type FileKind, collectFiles } from '../pipeline.ts';
 import type { CheckOptions, Fix } from '../types.ts';
 import { RN_FRAMEWORK_PACKAGE } from '../../../../../core/src/shared/constants/config-folder.ts';
 
-// The first `@storybook/react-native` version that registers these addons itself.
 const BUILT_IN_SINCE = '11.0.0-next.5';
 
 const BUILT_IN_ONDEVICE_ADDONS = [
@@ -37,18 +36,14 @@ const IMPORTING_KINDS = new Set<FileKind>(['preview', 'config', 'story']);
 
 export interface RnRemoveBuiltInOndeviceAddonsResult {
   targets: { mainConfigPath: string }[];
-  // Installed addon packages to uninstall.
   dependencies: string[];
-  // Installed addon packages a project file still imports.
   importedDependencies: string[];
-  // Addons a main config lists in a way the source does not show, such as through a spread.
   unremovableAddons: string[];
 }
 
 const isBuiltIn = (name: string | undefined): name is string =>
   name !== undefined && BUILT_IN_ONDEVICE_ADDONS.includes(name);
 
-// A user's config can hold anything, such as the `null` of `condition ? 'addon' : null`.
 const isAddonEntry = (entry: unknown): entry is Preset =>
   typeof entry === 'string' ||
   (typeof entry === 'object' &&
@@ -79,8 +74,6 @@ const literalEntryName = (element: ESTreeNode | null): string | undefined => {
   return isStringLiteral(name) ? name.value : undefined;
 };
 
-// Only entries written as a string or as an object with a `name` string can be removed: a spread
-// or a variable holds addons the source does not show.
 const removableEntries = (main: ConfigFile, field: (typeof ADDON_FIELDS)[number]) => {
   const list = main.inspectList([field]);
   const elements =
@@ -115,7 +108,6 @@ const storiesPathsOf = (
         workingDir: dirname(configDir),
       });
 
-// A project file can still import from a stub, such as `withBackgrounds`, which now does nothing.
 const importedPackages = async (
   packages: string[],
   mains: ReactNativeMainConfig[],
@@ -154,8 +146,6 @@ const importedPackages = async (
   return imported;
 };
 
-// A version range such as `^11.0.0` or `11.0.0-next.5`. Anything else (a dist-tag, `workspace:*`,
-// a file path) can't be compared, so the project is left alone.
 const providesBuiltInAddons = (versionSpec: string | undefined): boolean => {
   if (!versionSpec || !validRange(versionSpec)) {
     return false;
@@ -169,8 +159,6 @@ const occurrences = (names: string[], name: string) =>
 
 const quoted = (names: string[]) => names.map((name) => `\`${name}\``).join(', ');
 
-// `@storybook/react-native` registers Actions, Backgrounds and Controls itself, so the packages that
-// used to provide them are deprecated stubs.
 export const rnRemoveBuiltInOndeviceAddons: Fix<RnRemoveBuiltInOndeviceAddonsResult> = {
   id: 'rn-remove-built-in-ondevice-addons',
   link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#react-native-actions-backgrounds-and-controls-are-built-in',
@@ -182,7 +170,6 @@ export const rnRemoveBuiltInOndeviceAddons: Fix<RnRemoveBuiltInOndeviceAddonsRes
     }
 
     const mains = await findReactNativeMainConfigs({ configDir, mainConfigPath, mainConfig });
-    // Without a React Native main config, the installed packages may belong to something else.
     if (mains.length === 0) {
       return null;
     }

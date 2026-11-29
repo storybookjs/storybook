@@ -146,6 +146,8 @@ describe('vue-docgen-api fallback with tsconfig path aliases', () => {
   });
 
   it('should keep the fallback when an aliased type import points at a .vue file', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
     const [meta] = await applyVueDocgenApiTempFixes(
       fixturePath('aliased-types/aliased-sfc-type.vue'),
       [metaWithoutSlots()],
@@ -154,6 +156,28 @@ describe('vue-docgen-api fallback with tsconfig path aliases', () => {
     );
 
     expect(meta?.slots.map((slot) => slot.name)).toEqual(['footer']);
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('#fixture-types/base.vue'));
+  });
+
+  it('should keep the fallback when a relative type import points at a .vue file', async () => {
+    const [meta] = await applyVueDocgenApiTempFixes(
+      fixturePath('aliased-types/relative-sfc-type.vue'),
+      [metaWithoutSlots()],
+      ['default']
+    );
+
+    expect(meta?.slots.map((slot) => slot.name)).toEqual(['footer']);
+  });
+
+  it('should still read the other type sources of a file that imports a type from a .vue file', async () => {
+    const [meta] = await applyVueDocgenApiTempFixes(
+      fixturePath('aliased-types/mixed-type-sources.vue'),
+      [metaWithSaveEvent()],
+      ['default'],
+      { alias: { '#fixture-types': fixturePath('aliased-types/types') } }
+    );
+
+    expect(meta?.events[0]?.description).toBe('Fired when the value is saved.');
   });
 
   it('should resolve the aliases from the checker tsconfig without warning', async () => {

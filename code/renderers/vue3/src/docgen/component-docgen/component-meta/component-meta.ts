@@ -363,7 +363,7 @@ export async function applyVueDocgenApiTempFixes(
   }
 
   try {
-    const parsedComponentDocs = await parseMultiWithAliasFallback(filename, docgenOptions);
+    const parsedComponentDocs = await parseMultiForFallback(filename, docgenOptions);
 
     // vue-docgen-api reorders its docs (default export first), so positional pairing would attach
     // another export's events to this meta in multi-export files.
@@ -391,23 +391,26 @@ export async function applyVueDocgenApiTempFixes(
   return componentsMeta;
 }
 
+/** `vue-docgen-api`'s default `validExtends` (skip `node_modules`), minus `.vue` files. */
+const isParsableTypeSource = (fullFilePath: string) =>
+  !/[\\/]node_modules[\\/]/.test(fullFilePath) && !fullFilePath.endsWith('.vue');
+
 /**
- * Resolving an alias lets `vue-docgen-api` follow a type import into a `.vue` file, which it then
- * parses as plain TypeScript and throws on. Retrying without the options keeps such a file at what
- * it extracted before the aliases were passed, instead of losing the whole fallback.
+ * `vue-docgen-api` parses every imported type source as plain TypeScript, so a type imported from
+ * a `.vue` file (`import type { Props } from './Base.vue'`) makes `parseMulti` throw and the whole
+ * fallback is lost for that file. On a throw, parse again with `.vue` files rejected by
+ * `validExtends`, the check `vue-docgen-api` runs before it reads an imported type or `extends`
+ * source. A `.vue` type source then contributes nothing instead of failing the file; a `.vue`
+ * `extends` base in the same file is skipped too, which the throw already lost.
  */
-async function parseMultiWithAliasFallback(
+async function parseMultiForFallback(
   filename: string,
   docgenOptions: DocGenOptions | undefined
 ): Promise<ComponentDoc[]> {
-  if (!docgenOptions) {
-    return parseMulti(filename);
-  }
-
   try {
     return await parseMulti(filename, docgenOptions);
   } catch {
-    return parseMulti(filename);
+    return parseMulti(filename, { ...docgenOptions, validExtends: isParsableTypeSource });
   }
 }
 

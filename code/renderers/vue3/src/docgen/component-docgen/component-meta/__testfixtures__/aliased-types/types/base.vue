@@ -4,6 +4,12 @@ export type BaseEmits = {
   close: [];
 };
 
+export type BaseProps = {
+  /** Panel title. */
+  title?: string;
+};
+
+defineProps<BaseProps>();
 defineEmits<BaseEmits>();
 </script>
 

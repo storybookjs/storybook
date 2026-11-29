@@ -89,7 +89,7 @@ const RunButton = ({
 >) => (
   <ActionList.Button
     ariaLabel={isRunning ? 'Running...' : 'Run tests'}
-    tooltip={isRunning ? 'Running tests...' : 'Start all tests'}
+    tooltip={isRunning ? 'Running...' : 'Run tests'}
     disabled={isRunning}
     onClick={(e: SyntheticEvent) => {
       e.stopPropagation();
@@ -312,7 +312,11 @@ export const TestingWidget = ({
                 e.stopPropagation();
                 setErrorsActive(!errorsActive);
               }}
-              ariaLabel={`Filter main navigation to show ${errorCount} tests with errors`}
+              ariaLabel={
+                errorsActive
+                  ? 'Clear test error filter'
+                  : `Filter sidebar to show ${errorCount} tests with errors`
+              }
               tooltip={
                 errorsActive
                   ? 'Clear test error filter'
@@ -334,7 +338,11 @@ export const TestingWidget = ({
                 e.stopPropagation();
                 setWarningsActive(!warningsActive);
               }}
-              ariaLabel={`Filter main navigation to show ${warningCount} tests with warnings`}
+              ariaLabel={
+                warningsActive
+                  ? 'Clear test warning filter'
+                  : `Filter sidebar to show ${warningCount} tests with warnings`
+              }
               tooltip={
                 warningsActive
                   ? 'Clear test warning filter'

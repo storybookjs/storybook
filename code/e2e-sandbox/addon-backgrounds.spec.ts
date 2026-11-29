@@ -12,8 +12,8 @@ test.describe('addon-backgrounds', () => {
     await new SbPage(page, expect).waitUntilLoaded();
   });
 
-  const backgroundToolbarSelector = '[aria-label="Preview background"]';
-  const gridToolbarSelector = '[aria-label="Grid visibility"]';
+  const backgroundToolbarSelector = '[aria-label="Change background"]';
+  const gridToolbarSelector = '[aria-label="Toggle grid visibility"]';
 
   test('should have a dark background', async ({ page }) => {
     const sbPage = new SbPage(page, expect);

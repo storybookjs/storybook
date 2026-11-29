@@ -29,7 +29,7 @@ export const PseudoStateTool = () => {
       resetLabel="Reset pseudo states"
       onReset={() => updateGlobals({ [PARAM_KEY]: {} })}
       icon={<ButtonIcon />}
-      ariaLabel="CSS pseudo states"
+      ariaLabel="Apply CSS pseudo states"
       tooltip="Apply CSS pseudo states"
       defaultOptions={defaultOptions}
       options={options}

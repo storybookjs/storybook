@@ -70,9 +70,9 @@ export const ViewportTool = () => {
       onReset={reset}
       key="viewport"
       disabled={isLocked}
-      ariaLabel={isLocked ? 'Viewport size set by story parameters' : 'Viewport size'}
+      ariaLabel={isLocked ? 'Viewport size set by story parameters' : 'Change viewport'}
       ariaDescription="Select a viewport among predefined options for the preview area, or reset to the default viewport."
-      tooltip={isLocked ? 'Viewport set by story parameters' : 'Change viewport'}
+      tooltip={isLocked ? 'Viewport size set by story parameters' : 'Change viewport'}
       defaultOptions={value}
       options={options}
       onSelect={(selected) => select(selected as string)}

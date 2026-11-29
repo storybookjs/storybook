@@ -244,7 +244,7 @@ export const TestProviderRender: FC<TestProviderRenderProps> = ({
         <Actions>
           {!entry && (
             <ToggleButton
-              ariaLabel={isRunning ? 'Watch mode (cannot toggle while running)' : 'Watch mode'}
+              ariaLabel="Watch mode"
               tooltip={
                 isRunning
                   ? 'Watch mode unavailable while running'

@@ -193,7 +193,7 @@ export const RefIndicator = React.memo(
               <SubtleSelect
                 padding="small"
                 size="small"
-                ariaLabel="Version"
+                ariaLabel="Choose version"
                 tooltip="Choose version"
                 defaultOptions={currentVersion}
                 onSelect={(item) => {

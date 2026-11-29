@@ -1,57 +1,40 @@
-import React, { useState } from 'react';
+import React from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { destroyAnnouncer } from '@react-aria/live-announcer';
 
-import { expect, fn, waitFor } from 'storybook/test';
+import { expect, waitFor } from 'storybook/test';
 
-import { Toolbar } from './Toolbar';
+import { Preview } from './Preview.tsx';
 
 const meta = {
-  component: Toolbar,
+  component: Preview,
   beforeEach: async () => {
     destroyAnnouncer();
   },
   args: {
-    zoom: fn(),
-    resetZoom: fn(),
-    scale: 1,
+    inline: true,
+    withToolbar: true,
   },
-  render: (args) => {
-    const [scale, setScale] = useState(args.scale);
-    return (
-      <div style={{ position: 'relative', height: 40 }}>
-        <Toolbar
-          {...args}
-          scale={scale}
-          zoom={(factor) => {
-            args.zoom(factor);
-            setScale((current) => current * factor);
-          }}
-          resetZoom={() => {
-            args.resetZoom();
-            setScale(1);
-          }}
-        />
-      </div>
-    );
-  },
-} satisfies Meta<typeof Toolbar>;
+  render: (args) => (
+    <Preview {...args}>
+      <div style={{ height: 36, display: 'flex', alignItems: 'center' }}>Story</div>
+    </Preview>
+  ),
+} satisfies Meta<typeof Preview>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
 export const ZoomAnnouncements: Story = {
-  play: async ({ canvas, userEvent, args }) => {
+  play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Zoom in' }));
-    await expect(args.zoom).toHaveBeenCalledWith(0.8);
     await waitFor(() =>
       expect(document.body).toHaveLiveRegion({ text: 'Zoom: 125%', level: 'polite' })
     );
 
     await userEvent.click(canvas.getByRole('button', { name: 'Zoom out' }));
-    await expect(args.zoom).toHaveBeenCalledWith(1.25);
     await waitFor(() =>
       expect(document.body).toHaveLiveRegion({ text: 'Zoom: 100%', level: 'polite' })
     );
@@ -62,7 +45,6 @@ export const ZoomAnnouncements: Story = {
     );
 
     await userEvent.click(canvas.getByRole('button', { name: 'Reset zoom' }));
-    await expect(args.resetZoom).toHaveBeenCalled();
     await waitFor(() =>
       expect(document.body).toHaveLiveRegion({ text: 'Zoom: 100%', level: 'polite' })
     );

@@ -41,14 +41,28 @@ const ZoomInput = styled(NumericInput)({
 export const ZoomConsumer = Context.Consumer;
 
 export class ZoomProvider extends Component<
-  PropsWithChildren<{ shouldScale: boolean }>,
+  PropsWithChildren<{ shouldScale: boolean; initialZoom?: number }>,
   { value: number }
 > {
-  state = {
-    value: INITIAL_ZOOM_LEVEL,
-  };
+  constructor(props: PropsWithChildren<{ shouldScale: boolean; initialZoom?: number }>) {
+    super(props);
+    this.state = {
+      value: props.initialZoom ?? INITIAL_ZOOM_LEVEL,
+    };
+  }
 
-  set = (value: number) => this.setState({ value });
+  set = (value: number) => {
+    const { value: currentValue } = this.state;
+    const { shouldScale } = this.props;
+    if (value === currentValue) {
+      return;
+    }
+    this.setState({ value }, () => {
+      if (shouldScale) {
+        announceZoomLevel(value);
+      }
+    });
+  };
 
   render() {
     const { children, shouldScale } = this.props;
@@ -70,15 +84,6 @@ export const Zoom = memo<{
   zoomBy: (delta: number) => void;
 }>(function Zoom({ value, zoomIn, zoomOut, zoomTo, zoomBy }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const previousValue = useRef(value);
-
-  useEffect(() => {
-    if (previousValue.current === value) {
-      return;
-    }
-    previousValue.current = value;
-    announceZoomLevel(value);
-  }, [value]);
 
   return (
     <PopoverProvider

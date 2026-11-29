@@ -5,6 +5,7 @@ import { logger } from 'storybook/internal/client-logger';
 import type { ActionItem } from 'storybook/internal/components';
 import { Bar, Button, ToggleButton, Zoom } from 'storybook/internal/components';
 
+import { announce } from '@react-aria/live-announcer';
 import { CopyIcon, MarkupIcon } from '@storybook/icons';
 
 import { useId } from 'react-aria/useId';
@@ -18,8 +19,13 @@ import { getStoryId } from '../blocks/Story';
 import { getBlockBackgroundStyle } from './BlockBackgroundStyles';
 import { SnippetWarning } from './SnippetWarning';
 import { StorySkeleton } from './Story';
-import { TRAILING_INSET, Toolbar } from './Toolbar';
+import { TRAILING_INSET, Toolbar } from './Toolbar.tsx';
 import { ZoomContext } from './ZoomContext';
+
+const announceZoomLevel = (nextScale: number) => {
+  // Docs zoom uses an inverted scale factor (visual zoom = 1 / scale).
+  announce(`Zoom: ${Math.round((1 / nextScale) * 100)}%`, 'polite');
+};
 
 export type PreviewProps = PropsWithChildren<{
   isLoading?: true;
@@ -212,9 +218,15 @@ export const Preview: FC<PreviewProps> = ({
           <PositionedToolbar
             isLoading={isLoading}
             border
-            zoom={(z: number) => setScale(scale * z)}
-            resetZoom={() => setScale(1)}
-            scale={scale}
+            zoom={(z: number) => {
+              const nextScale = scale * z;
+              setScale(nextScale);
+              announceZoomLevel(nextScale);
+            }}
+            resetZoom={() => {
+              setScale(1);
+              announceZoomLevel(1);
+            }}
             storyId={!isLoading && childProps ? getStoryId(childProps, context) : undefined}
             onReloadStory={onReloadStory}
           />

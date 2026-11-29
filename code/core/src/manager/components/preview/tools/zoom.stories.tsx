@@ -1,12 +1,10 @@
-import { useState } from 'react';
-
 import type { StoryContext } from '@storybook/react-vite';
 import { destroyAnnouncer } from '@react-aria/live-announcer';
 
 import { expect, fireEvent, fn, screen, waitFor, within } from 'storybook/test';
 
 import preview from '../../../../../../.storybook/preview.tsx';
-import { Zoom } from './zoom.tsx';
+import { Zoom, ZoomConsumer, ZoomProvider } from './zoom.tsx';
 
 const openDialog = async (context: StoryContext<typeof Zoom>) => {
   const zoom = await context.canvas.findByRole('switch', { name: 'Change zoom level' });
@@ -27,17 +25,20 @@ const meta = preview.meta({
     destroyAnnouncer();
   },
   render: (args: Parameters<typeof Zoom>[0]) => {
-    const [value, setValue] = useState(args.value);
     return (
-      <Zoom
-        {...{
-          value,
-          zoomIn: () => setValue(value + 0.5),
-          zoomOut: () => setValue(value - 0.5),
-          zoomTo: setValue,
-          zoomBy: (delta: number) => setValue(Math.max(0.01, value + delta)),
-        }}
-      />
+      <ZoomProvider shouldScale initialZoom={args.value}>
+        <ZoomConsumer>
+          {({ value, set }) => (
+            <Zoom
+              value={value}
+              zoomIn={() => set(value + 0.5)}
+              zoomOut={() => set(value - 0.5)}
+              zoomTo={set}
+              zoomBy={(delta: number) => set(Math.max(0.01, value + delta))}
+            />
+          )}
+        </ZoomConsumer>
+      </ZoomProvider>
     );
   },
   play: async (context) => {

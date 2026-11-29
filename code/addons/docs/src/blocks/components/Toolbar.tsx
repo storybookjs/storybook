@@ -3,17 +3,15 @@ import React from 'react';
 
 import { Button, Toolbar as SharedToolbar } from 'storybook/internal/components';
 
-import { announce } from '@react-aria/live-announcer';
 import { ShareAltIcon, SyncIcon, ZoomIcon, ZoomOutIcon, ZoomResetIcon } from '@storybook/icons';
 
 import { styled } from 'storybook/theming/emotion';
 
-import { getStoryHref } from '../getStoryHref';
+import { getStoryHref } from '../getStoryHref.ts';
 
 interface ZoomProps {
   zoom: (val: number) => void;
   resetZoom: () => void;
-  scale: number;
 }
 
 interface EjectProps {
@@ -61,17 +59,11 @@ const IconPlaceholder = styled.div(({ theme }) => ({
   animation: `${theme.animation.glow} 1.5s ease-in-out infinite`,
 }));
 
-const announceZoomLevel = (nextScale: number) => {
-  // Docs zoom uses an inverted scale factor (visual zoom = 1 / scale).
-  announce(`Zoom: ${Math.round((1 / nextScale) * 100)}%`, 'polite');
-};
-
 export const Toolbar: FC<ToolbarProps> = ({
   isLoading,
   storyId,
   zoom,
   resetZoom,
-  scale,
   onReloadStory,
   ...rest
 }) => (
@@ -109,9 +101,7 @@ export const Toolbar: FC<ToolbarProps> = ({
             key="zoomin"
             onClick={(e: SyntheticEvent) => {
               e.preventDefault();
-              const nextScale = scale * 0.8;
               zoom(0.8);
-              announceZoomLevel(nextScale);
             }}
             ariaLabel="Zoom in"
           >
@@ -123,9 +113,7 @@ export const Toolbar: FC<ToolbarProps> = ({
             key="zoomout"
             onClick={(e: SyntheticEvent) => {
               e.preventDefault();
-              const nextScale = scale * 1.25;
               zoom(1.25);
-              announceZoomLevel(nextScale);
             }}
             ariaLabel="Zoom out"
           >
@@ -138,7 +126,6 @@ export const Toolbar: FC<ToolbarProps> = ({
             onClick={(e: SyntheticEvent) => {
               e.preventDefault();
               resetZoom();
-              announceZoomLevel(1);
             }}
             ariaLabel="Reset zoom"
           >

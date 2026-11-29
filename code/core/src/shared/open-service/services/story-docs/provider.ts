@@ -73,3 +73,18 @@ export function createWorkerGatedStoryDocsProvider({
     return { ...nextStoryDocs, extract, ...(printHole && { printHole }) };
   };
 }
+
+/**
+ * The preset chain used to resolve to a bare `extract` function, and community frameworks may
+ * still export that shape. Returns the current `{ extract, printHole? }` object either way, so a
+ * legacy export degrades to "no provider" instead of crashing extraction.
+ */
+export function normalizeStoryDocsProvider(provider: unknown): StoryDocsProvider | undefined {
+  if (typeof provider !== 'function') {
+    return provider as StoryDocsProvider | undefined;
+  }
+  logger.warn(
+    'A preset exported `experimental_storyDocsProvider` as a function. Since Storybook 11 the preset must return the `{ extract, printHole? }` object itself, as `StoryDocsProviderPreset` describes.'
+  );
+  return { extract: provider as StoryDocsProvider['extract'] };
+}

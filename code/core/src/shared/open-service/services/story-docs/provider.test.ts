@@ -4,8 +4,8 @@ import { logger } from 'storybook/internal/node-logger';
 
 import type { Options } from '../../../../types/modules/core-common.ts';
 import type { IndexEntry } from '../../../../types/modules/indexer.ts';
-import { createWorkerGatedStoryDocsProvider } from './provider.ts';
-import type { StoryDocsPayload, StoryDocsProviderInput } from './types.ts';
+import { createWorkerGatedStoryDocsProvider, normalizeStoryDocsProvider } from './provider.ts';
+import type { StoryDocsPayload, StoryDocsProvider, StoryDocsProviderInput } from './types.ts';
 
 vi.mock('storybook/internal/node-logger', { spy: true });
 
@@ -47,6 +47,27 @@ const optionsWith = (workers: string[]): Options =>
 
 beforeEach(() => {
   vi.mocked(logger.debug).mockImplementation(() => {});
+  vi.mocked(logger.warn).mockImplementation(() => {});
+});
+
+describe('normalizeStoryDocsProvider', () => {
+  it('wraps a legacy bare extract function and warns about the deprecated shape', () => {
+    const extract = async () => DOWNSTREAM;
+
+    expect(normalizeStoryDocsProvider(extract)).toEqual({ extract });
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the current object shape through unchanged', () => {
+    const provider: StoryDocsProvider = { extract: async () => DOWNSTREAM, printHole: '/x.js' };
+
+    expect(normalizeStoryDocsProvider(provider)).toBe(provider);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('passes undefined through for the callers to fall back to noStoryDocs', () => {
+    expect(normalizeStoryDocsProvider(undefined)).toBeUndefined();
+  });
 });
 
 describe('createWorkerGatedStoryDocsProvider', () => {

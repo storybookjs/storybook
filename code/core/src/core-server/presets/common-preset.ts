@@ -47,6 +47,7 @@ import {
   subscribeStoryDocsToModuleGraphChanges,
 } from '../../shared/open-service/services/story-docs/server.ts';
 import { createLocalDocsAccess } from '../../shared/open-service/toolsets/docs/access-local.ts';
+import { normalizeStoryDocsProvider } from '../../shared/open-service/services/story-docs/provider.ts';
 import { sourceUrlManifestProvider } from '../../shared/open-service/toolsets/docs/access-provider.ts';
 import { registerToolset } from '../../shared/open-service/toolset-registry.ts';
 import { createDocsToolset } from '../../shared/open-service/toolsets/docs/definition.ts';
@@ -348,7 +349,9 @@ const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
 async function getPrintHoleModule(options: Options): Promise<string | undefined> {
   const features = await options.presets.apply('features');
   return features?.docgenServer && features.experimentalLiveServerSnippets
-    ? (await options.presets.apply('experimental_storyDocsProvider', noStoryDocs)).printHole
+    ? normalizeStoryDocsProvider(
+        await options.presets.apply('experimental_storyDocsProvider', noStoryDocs)
+      )?.printHole
     : undefined;
 }
 
@@ -455,10 +458,11 @@ export const services = async (_value: void, options: Options): Promise<void> =>
   registerToolset(reviewToolset);
 
   if (features?.docgenServer) {
-    const [docgenDescriptors, storyDocsProvider] = await Promise.all([
+    const [docgenDescriptors, composedStoryDocsProvider] = await Promise.all([
       options.presets.apply<DocgenProviderDescriptor[]>('experimental_docgenProvider', []),
       options.presets.apply('experimental_storyDocsProvider', noStoryDocs),
     ]);
+    const storyDocsProvider = normalizeStoryDocsProvider(composedStoryDocsProvider) ?? noStoryDocs;
 
     // Docgen extraction runs in a long-lived worker so its CPU-bound TypeScript work never starves
     // the dev-server event loop. The worker composes the descriptor chain; here we forward one

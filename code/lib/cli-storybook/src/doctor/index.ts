@@ -54,7 +54,7 @@ export function collectDeduplicatedDiagnostics(
             existing.projects.push({ configDir });
             if (diagnosticType === DiagType.DEPRECATED_PACKAGES) {
               const seen = seenMessages.get(diagnosticType);
-              if (!seen.has(message)) {
+              if (seen && !seen.has(message)) {
                 seen.add(message);
                 existing.message = [existing.message, message].join('\n\n');
               }

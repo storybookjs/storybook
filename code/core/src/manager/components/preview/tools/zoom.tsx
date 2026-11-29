@@ -244,8 +244,8 @@ const ZoomWrapper = memo<{
   );
 
   const zoomTo = useCallback(
-    (zoomLevel: number) => {
-      set(zoomLevel);
+    (value: number) => {
+      set(value);
     },
     [set]
   );

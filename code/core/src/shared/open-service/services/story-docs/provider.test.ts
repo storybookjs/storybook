@@ -85,6 +85,18 @@ describe('normalizeStoryDocsProvider', () => {
   it('passes undefined through for the callers to fall back to noStoryDocs', () => {
     expect(normalizeStoryDocsProvider(undefined)).toBeUndefined();
   });
+
+  it('keeps an intentionally callable chain link intact, printHole included', () => {
+    // A callable chain link (seed or worker-gated provider) carries the current fields as own
+    // properties; wrapping it as a bare legacy extract would drop `printHole`.
+    const link = createStoryDocsProviderSeed({
+      extract: async () => DOWNSTREAM,
+      printHole: '/x.js',
+    });
+
+    expect(normalizeStoryDocsProvider(link)).toBe(link);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
 });
 
 describe('createStoryDocsProviderSeed', () => {

@@ -80,10 +80,12 @@ export function createWorkerGatedStoryDocsProvider({
 /**
  * The preset chain used to resolve to a bare `extract` function, and community frameworks may
  * still export that shape. Returns the current `{ extract, printHole? }` object either way, so a
- * legacy export degrades to "no provider" instead of crashing extraction.
+ * legacy export degrades to "no provider" instead of crashing extraction. A function that carries
+ * the current fields as own properties is an intentionally callable chain link (see
+ * `createStoryDocsProviderSeed`) and passes through unchanged, so its `printHole` is kept.
  */
 export function normalizeStoryDocsProvider(provider: unknown): StoryDocsProvider | undefined {
-  if (typeof provider !== 'function') {
+  if (typeof provider !== 'function' || Object.prototype.hasOwnProperty.call(provider, 'extract')) {
     return provider as StoryDocsProvider | undefined;
   }
   logger.warn(

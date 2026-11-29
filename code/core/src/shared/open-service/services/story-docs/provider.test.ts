@@ -13,6 +13,19 @@ import type { StoryDocsPayload, StoryDocsProvider, StoryDocsProviderInput } from
 
 vi.mock('storybook/internal/node-logger', { spy: true });
 
+// A legacy framework export: a function receiving the next link and returning a bare extract
+// function that calls `next(input)` and falls back to it, the shape Storybook 10 presets used.
+const legacyPreset =
+  (build: (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>) =>
+  async (next: unknown): Promise<StoryDocsProvider['extract']> =>
+  async (input) => {
+    const ours = await build(input);
+    const downstream = await (
+      next as (i: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>
+    )(input);
+    return ours ? { ...downstream, ...ours } : downstream;
+  };
+
 const WORKER = '/renderer/dist/docgen-worker.js';
 
 const DOWNSTREAM: StoryDocsPayload = {
@@ -186,5 +199,23 @@ describe('createWorkerGatedStoryDocsProvider', () => {
     expect(logger.debug).toHaveBeenCalledWith(
       'Test story snippets are unavailable for ./Button.stories.ts: parse failed'
     );
+  });
+
+  it('keeps its link callable for a legacy preset later in the chain', async () => {
+    const gated = await createWorkerGatedStoryDocsProvider({
+      label: 'Test',
+      docgenWorker: WORKER,
+      build: async () => OURS,
+    })(createStoryDocsProviderSeed({ extract: async () => DOWNSTREAM }), optionsWith([WORKER]));
+    // Core presets run before framework presets, so the legacy export receives the gated link.
+    const extract = await legacyPreset(async () => undefined)(gated);
+
+    // The legacy preset builds nothing and hands the story on to the gated link, which merges
+    // its payload over the seed's: the mixed chain resolves without a `next is not a function`
+    // crash.
+    await expect(extract({ entry: entryFor('./Button.stories.ts') })).resolves.toEqual({
+      ...OURS,
+      import: DOWNSTREAM.import,
+    });
   });
 });

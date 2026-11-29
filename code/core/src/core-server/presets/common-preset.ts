@@ -352,15 +352,15 @@ const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
 /**
  * Applies the `experimental_storyDocsProvider` chain and returns the provider in the current
  * `{ extract, printHole? }` shape. The chain is seeded with a value that both shapes can consume
- * (see `createStoryDocsProviderSeed`), and a legacy export is normalized (see
- * `normalizeStoryDocsProvider`). A seed no preset touched means nothing provides story docs.
+ * (see `createStoryDocsProviderSeed`), and the composed value is normalized (see
+ * `normalizeStoryDocsProvider`). An untouched seed is already a working no-op provider, so it
+ * needs no special case; `undefined` from a preset falls back to `noStoryDocs`.
  */
 async function applyStoryDocsProvider(options: Options): Promise<StoryDocsProvider> {
-  const seed = createStoryDocsProviderSeed(noStoryDocs);
-  const composed = await options.presets.apply('experimental_storyDocsProvider', seed);
-  if (composed === seed) {
-    return noStoryDocs;
-  }
+  const composed = await options.presets.apply(
+    'experimental_storyDocsProvider',
+    createStoryDocsProviderSeed(noStoryDocs)
+  );
   return normalizeStoryDocsProvider(composed) ?? noStoryDocs;
 }
 

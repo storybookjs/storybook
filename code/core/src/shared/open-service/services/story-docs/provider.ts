@@ -70,7 +70,10 @@ export function createWorkerGatedStoryDocsProvider({
       }
       return { ...(await nextStoryDocs.extract(input)), ...ours };
     };
-    return { ...nextStoryDocs, extract, ...(printHole && { printHole }) };
+    const provider = { ...nextStoryDocs, extract, ...(printHole && { printHole }) };
+    // Also callable, so a legacy function-shaped preset later in the chain can still call this
+    // link as `next(input)`; see `createStoryDocsProviderSeed`.
+    return Object.assign((input: StoryDocsProviderInput) => provider.extract(input), provider);
   };
 }
 
@@ -96,9 +99,6 @@ export function normalizeStoryDocsProvider(provider: unknown): StoryDocsProvider
  * callable and carries the provider's fields as own enumerable properties, so current presets can
  * both read `.extract` and spread it into their result.
  */
-export function createStoryDocsProviderSeed(provider: StoryDocsProvider): StoryDocsProvider {
-  return Object.assign(
-    (input: StoryDocsProviderInput) => provider.extract(input),
-    provider
-  ) as StoryDocsProvider;
+export function createStoryDocsProviderSeed(provider: StoryDocsProvider) {
+  return Object.assign((input: StoryDocsProviderInput) => provider.extract(input), provider);
 }

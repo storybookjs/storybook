@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,30 +16,10 @@ import { applyFixes } from '../pipeline.ts';
 import { rnOndeviceAddonsToDeviceAddons } from './rn-ondevice-addons-to-device-addons.ts';
 import { rnRemoveBuiltInOndeviceAddons } from './rn-remove-built-in-ondevice-addons.ts';
 
-const mocks = vi.hoisted(() => ({
-  existsSyncOverride: null as null | ((p: string) => boolean),
-}));
-
 // Restored after each test so Vitest can still write inline snapshots to the real test file.
+vi.mock('node:fs', { spy: true });
 vi.mock('node:fs/promises', { spy: true });
-
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs')>();
-  return {
-    ...actual,
-    existsSync: (p: Parameters<typeof actual.existsSync>[0]) =>
-      mocks.existsSyncOverride != null ? mocks.existsSyncOverride(String(p)) : actual.existsSync(p),
-  };
-});
-
-vi.mock('storybook/internal/common', async (importOriginal) => {
-  const mod = await importOriginal<typeof import('storybook/internal/common')>();
-  return {
-    ...mod,
-    findConfigFile: vi.fn(() => undefined),
-    loadMainConfig: vi.fn(),
-  };
-});
+vi.mock('storybook/internal/common', { spy: true });
 
 const makePackageManager = (allDeps: Record<string, string>) =>
   ({
@@ -80,12 +61,12 @@ const check = (
 describe('rn-remove-built-in-ondevice-addons', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.existsSyncOverride = () => false;
     vi.mocked(storybookCommon.findConfigFile).mockImplementation((prefix, dir) =>
       String(dir) === rnDir ? (prefix === 'main' ? rnMainPath : null) : null
     );
-    vi.mocked(storybookCommon.loadMainConfig).mockReset();
+    vi.mocked(storybookCommon.loadMainConfig).mockResolvedValue(undefined as never);
     vol.reset();
+    vi.mocked(existsSync).mockImplementation(memfs.fs.existsSync);
     vi.mocked(readFile).mockImplementation(
       memfs.fs.promises.readFile as unknown as typeof readFile
     );
@@ -95,6 +76,7 @@ describe('rn-remove-built-in-ondevice-addons', () => {
   });
 
   afterEach(() => {
+    vi.mocked(existsSync).mockRestore();
     vi.mocked(readFile).mockRestore();
     vi.mocked(writeFile).mockRestore();
   });
@@ -234,7 +216,6 @@ describe('rn-remove-built-in-ondevice-addons', () => {
     });
 
     it('ignores a web `.storybook/main.ts` and checks the paired `.rnstorybook/main.ts`', async () => {
-      mocks.existsSyncOverride = (p) => p.includes('.rnstorybook');
       const webMainPath = join(process.cwd(), '.storybook', 'main.ts');
       vi.mocked(storybookCommon.findConfigFile).mockImplementation((prefix, dir) => {
         if (prefix !== 'main') {

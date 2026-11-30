@@ -570,6 +570,47 @@ describe('TestManager', () => {
     expect(mockStore.getState().currentRun.reports).toEqual({});
   });
 
+  it('leaves the passing and inapplicable axe rules out of the run results', async () => {
+    const testManager = await startWithIndex();
+    const axeResult = {
+      violations: [{ id: 'color-contrast' }],
+      incomplete: [{ id: 'aria-valid-attr' }],
+      passes: [{ id: 'button-name' }],
+      inapplicable: [{ id: 'video-caption' }],
+      url: 'http://localhost/iframe.html',
+    };
+
+    await testManager.runTestsWithState({
+      storyIds: ['story--one'],
+      triggeredBy: 'global',
+      callback: async () => {
+        testManager.onTestCaseResult({
+          storyId: 'story--one',
+          testResult: { state: 'passed', errors: [] } as unknown as TestResult,
+          reports: [{ type: 'a11y', status: 'failed', result: axeResult } as Report],
+        });
+        testManager.onTestRunEnd({ totalTestCount: 1, unhandledErrors: [] });
+      },
+    });
+
+    const trimmed = {
+      violations: [{ id: 'color-contrast' }],
+      incomplete: [{ id: 'aria-valid-attr' }],
+      url: 'http://localhost/iframe.html',
+    };
+    const completed = vi
+      .mocked(mockStore.send)
+      .mock.calls.find(([event]) => event.type === 'TEST_RUN_COMPLETED');
+    expect(completed?.[0]).toEqual(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          a11yReports: { 'story--one': [trimmed] },
+          reports: { 'story--one': [{ type: 'a11y', status: 'failed', result: trimmed }] },
+        }),
+      })
+    );
+  });
+
   it('keeps per-flush synced state bounded and materializes full results at run end', async () => {
     const testManager = await startWithIndex();
     const passedResult = {

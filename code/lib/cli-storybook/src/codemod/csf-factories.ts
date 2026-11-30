@@ -1,20 +1,17 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 
 import {
-  type JsPackageManager,
   getFrameworkPackageName,
   optionalEnvToBoolean,
   syncStorybookAddons,
 } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 
-import { dirname, normalize, relative, resolve } from 'pathe';
+import { dirname, join, normalize, relative, resolve } from 'pathe';
 import picocolors from 'picocolors';
 import { dedent } from 'ts-dedent';
 
 import {
-  DOCUMENTED_PREVIEW_IMPORT,
   applyPreviewImportsMap,
   hasSiblingReactNativeConfig,
   isReactNativeStorybookPath,
@@ -49,10 +46,13 @@ export async function storyToCsf4(
 export const SANDBOX_STORIES_GLOB =
   '{stories,src/stories}/{Button,Header,Page,button,header,page}.stories.*';
 
+const LISTED_SKIPPED_STORIES = 10;
+
 async function runStoriesCodemod({
   dryRun,
   glob,
   storiesPaths,
+  isOutsidePreviewPackage,
   ...codemodOptions
 }: {
   dryRun: boolean | undefined;
@@ -60,14 +60,15 @@ async function runStoriesCodemod({
   previewConfigPath: string;
   glob: string | undefined;
   storiesPaths: string[];
+  isOutsidePreviewPackage: (file: string) => boolean;
 }): Promise<string[]> {
-  const previewImportingStories: string[] = [];
-  const transform = async (info: FileInfo) => {
-    const output = await storyToCsf4(info, codemodOptions);
-    if (output.includes(DOCUMENTED_PREVIEW_IMPORT)) {
-      previewImportingStories.push(info.path);
+  const skippedStories: string[] = [];
+  const transform = (info: FileInfo) => {
+    if (isOutsidePreviewPackage(info.path)) {
+      skippedStories.push(info.path);
+      return info.source;
     }
-    return output;
+    return storyToCsf4(info, codemodOptions);
   };
   const inSandbox = optionalEnvToBoolean(process.env.IN_STORYBOOK_SANDBOX) ?? false;
   const storiesGlob = glob ?? (inSandbox ? SANDBOX_STORIES_GLOB : undefined);
@@ -75,7 +76,7 @@ async function runStoriesCodemod({
   if (storiesGlob !== undefined) {
     logger.step('Applying codemod on your stories, this might take some time...');
     await runCodemod(storiesGlob, transform, { dryRun });
-    return previewImportingStories;
+    return skippedStories;
   }
 
   const storyFiles = [...new Set(storiesPaths)].filter(
@@ -86,12 +87,12 @@ async function runStoriesCodemod({
     logger.warn(
       'The stories field of your main config matches no story files, so no stories were migrated.'
     );
-    return previewImportingStories;
+    return skippedStories;
   }
 
   logger.step('Applying codemod on your stories, this might take some time...');
   await runCodemod(storyFiles, transform, { dryRun });
-  return previewImportingStories;
+  return skippedStories;
 }
 
 function packageDirOf(file: string): string | undefined {
@@ -105,28 +106,21 @@ function packageDirOf(file: string): string | undefined {
   }
 }
 
-// Metro aliases the specifier for every package, but Vite resolves it through the `imports` of
-// the story's own package. Node and TypeScript reject a target outside the package; Vite does not.
-function mapPreviewImportInStoryPackages(
-  stories: string[],
-  previewFile: string,
-  primaryDir: string,
-  packageManager: JsPackageManager
-) {
-  const storyPackageDirs = new Set(stories.map(packageDirOf).filter((dir) => dir !== undefined));
-  storyPackageDirs.delete(resolve(primaryDir));
-
-  for (const dir of storyPackageDirs) {
-    const packageJsonPath = join(dir, 'package.json');
-    const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
-    const target = previewImportTarget(previewFile, dir) ?? relative(dir, resolve(previewFile));
-    if (packageJson.imports?.[DOCUMENTED_PREVIEW_IMPORT] === target) {
-      continue;
-    }
-    packageJson.imports = { ...packageJson.imports, [DOCUMENTED_PREVIEW_IMPORT]: target };
-    logger.step(`Adding imports map in ${picocolors.cyan(normalize(packageJsonPath))}`);
-    packageManager.writePackageJson(packageJson, dir);
+function warnSkippedStories(stories: string[], packageJsonPath: string) {
+  const listed = stories
+    .slice(0, LISTED_SKIPPED_STORIES)
+    .map((story) => `  - ${normalize(relative(process.cwd(), story))}`);
+  if (stories.length > listed.length) {
+    listed.push(`  - and ${stories.length - listed.length} more`);
   }
+  logger.warn(
+    [
+      `Left ${stories.length} story ${stories.length === 1 ? 'file' : 'files'} in CSF 3, because ${stories.length === 1 ? 'it is' : 'they are'} outside the package of ${normalize(packageJsonPath)}:`,
+      ...listed,
+      `Converted stories import '#.storybook/preview', which only resolves inside the package whose package.json maps it.`,
+      'CSF 3 stories keep working next to the converted ones.',
+    ].join('\n')
+  );
 }
 
 export const csfFactories: CommandFix = {
@@ -174,7 +168,7 @@ export const csfFactories: CommandFix = {
     }
 
     const { packageJson, operationDir } = packageManager.primaryPackageJson;
-    let mappedPreviewFile: string | undefined;
+    let isOutsidePreviewPackage = (_file: string) => false;
 
     if (isReactNativePreview) {
       const nativePreviewFile = previewConfigPath ?? join(configDir, 'preview.tsx');
@@ -182,12 +176,15 @@ export const csfFactories: CommandFix = {
       if (previewImportTarget(previewFile, operationDir) == null) {
         useSubPathImports = false;
       } else {
-        mappedPreviewFile = previewFile;
+        // The imports map of this package.json cannot route a story of another package.
+        isOutsidePreviewPackage = (file) => packageDirOf(file) !== resolve(operationDir);
         if (applyPreviewImportsMap(packageJson, previewFile, operationDir)) {
           logger.step(
             `Adding imports map in ${picocolors.cyan(normalize(packageManager.primaryPackageJson.packageJsonPath))}`
           );
-          packageManager.writePackageJson(packageJson, operationDir);
+          if (!dryRun) {
+            packageManager.writePackageJson(packageJson, operationDir);
+          }
         }
       }
     } else if (useSubPathImports && !packageJson.imports?.['#*']) {
@@ -201,21 +198,17 @@ export const csfFactories: CommandFix = {
       packageManager.writePackageJson(packageJson, operationDir);
     }
 
-    const previewImportingStories = await runStoriesCodemod({
+    const skippedStories = await runStoriesCodemod({
       dryRun,
       useSubPathImports,
       previewConfigPath: previewConfigPath!,
       glob,
       storiesPaths,
+      isOutsidePreviewPackage,
     });
 
-    if (mappedPreviewFile && !dryRun) {
-      mapPreviewImportInStoryPackages(
-        previewImportingStories,
-        mappedPreviewFile,
-        operationDir,
-        packageManager
-      );
+    if (skippedStories.length > 0) {
+      warnSkippedStories(skippedStories, packageManager.primaryPackageJson.packageJsonPath);
     }
 
     logger.step('Applying codemod on your main config...');

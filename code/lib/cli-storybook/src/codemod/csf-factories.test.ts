@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -269,6 +269,16 @@ async function migrateProject(
 }
 
 describe('a .rnstorybook config without a framework', () => {
+  beforeEach(() => {
+    vi.mocked(existsSync).mockImplementation(
+      (file) => resolve(String(file)) === resolve(projectDir, 'package.json')
+    );
+  });
+
+  afterEach(() => {
+    vi.mocked(existsSync).mockReset();
+  });
+
   it('migrates the story files of the main config without its MDX files', async () => {
     const { paths, written } = await migrateProject('.rnstorybook', {
       storyFiles: ['stories/Button.stories.tsx', 'Introduction.mdx'],
@@ -311,7 +321,6 @@ describe('a main config that names stories outside the package of its config', (
     vol.reset();
     vol.fromJSON({ ...packageJsons, [resolve(appDir, '.storybook/preview.tsx')]: '' });
     vi.mocked(existsSync).mockImplementation(fs.existsSync as typeof existsSync);
-    vi.mocked(realpathSync).mockImplementation(fs.realpathSync as unknown as typeof realpathSync);
     vi.mocked(logger.warn).mockImplementation(() => {});
     for (const story of [appStory, uiStory, looseStory]) {
       sources.set(story, csf3Story);
@@ -320,7 +329,6 @@ describe('a main config that names stories outside the package of its config', (
 
   afterEach(() => {
     vi.mocked(existsSync).mockReset();
-    vi.mocked(realpathSync).mockReset();
     vi.mocked(logger.warn).mockReset();
   });
 

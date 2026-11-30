@@ -1,7 +1,11 @@
+import { pathToFileURL } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import { getPresets } from 'storybook/internal/common';
 import type { Options } from 'storybook/internal/types';
+
+import { resolve } from 'pathe';
 
 import { getModuleImporters } from './module-importer.ts';
 
@@ -24,9 +28,8 @@ describe('getModuleImporters', () => {
   });
 
   it('converts a file URL to a path', async () => {
-    expect(await getModuleImporters(optionsWith(['file:///project/importer.js']))).toEqual([
-      '/project/importer.js',
-    ]);
+    const path = resolve('importer.js');
+    expect(await getModuleImporters(optionsWith([pathToFileURL(path).href]))).toEqual([path]);
   });
 
   it('keeps a module listed twice at its last place, so the main config can move it', async () => {

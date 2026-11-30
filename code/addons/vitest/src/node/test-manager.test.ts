@@ -587,7 +587,11 @@ describe('TestManager', () => {
         testManager.onTestCaseResult({
           storyId: 'story--one',
           testResult: { state: 'passed', errors: [] } as unknown as TestResult,
-          reports: [{ type: 'a11y', status: 'failed', result: axeResult } as Report],
+          reports: [
+            { type: 'a11y', status: 'failed', result: axeResult } as Report,
+            { type: 'custom', status: 'passed', result: { passes: [1] } } as Report,
+            { type: 'a11y', status: 'failed', result: undefined } as Report,
+          ],
         });
         testManager.onTestRunEnd({ totalTestCount: 1, unhandledErrors: [] });
       },
@@ -604,8 +608,14 @@ describe('TestManager', () => {
     expect(completed?.[0]).toEqual(
       expect.objectContaining({
         payload: expect.objectContaining({
-          a11yReports: { 'story--one': [trimmed] },
-          reports: { 'story--one': [{ type: 'a11y', status: 'failed', result: trimmed }] },
+          a11yReports: { 'story--one': [trimmed, undefined] },
+          reports: {
+            'story--one': [
+              { type: 'a11y', status: 'failed', result: trimmed },
+              { type: 'custom', status: 'passed', result: { passes: [1] } },
+              { type: 'a11y', status: 'failed', result: undefined },
+            ],
+          },
         }),
       })
     );

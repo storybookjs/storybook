@@ -355,9 +355,10 @@ const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
  * `{ extract, printHole? }` shape. The chain is seeded with a callable no-op (see
  * `toCallableStoryDocsProvider`), each preset's contribution is adapted to the next link between
  * preset calls (see `adaptStoryDocsProviderLink` — this is what keeps a legacy function-shaped
- * preset from crashing on a plain-object link, and the other way around), and the composed value
- * is normalized (see `normalizeStoryDocsProvider`). An untouched seed is already a working no-op
- * provider, so it needs no special case; `undefined` from a preset falls back to `noStoryDocs`.
+ * preset from crashing on a plain-object link, and the other way around). The adapter keeps the
+ * previous link when a preset contributes nothing usable, `undefined` included, so the
+ * normalization fallback to `noStoryDocs` only guards against hand-written `Presets`
+ * implementations that drop the `adaptLink` argument.
  */
 async function applyStoryDocsProvider(options: Options): Promise<StoryDocsProvider> {
   const composed = await options.presets.apply(

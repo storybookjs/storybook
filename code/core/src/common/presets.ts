@@ -331,8 +331,12 @@ function applyPresets(
           ...options,
           presetsList: presets,
           presets: {
-            apply: async (ext: string, c: any, a = {}) =>
-              applyPresets(presets, ext, c, a, storybookOptions),
+            apply: async (
+              ext: string,
+              c: any,
+              a = {},
+              linkAdapter?: (previous: any, returned: any) => any
+            ) => applyPresets(presets, ext, c, a, storybookOptions, linkAdapter),
           },
         },
       };
@@ -344,15 +348,18 @@ function applyPresets(
     }
 
     return accumulationPromise.then((newConfig) => {
+      // Array presets concatenate; there is no link to adapt, and handing an array to the
+      // adapter would merge it like an object.
       if (Array.isArray(newConfig) && Array.isArray(change)) {
         return [...newConfig, ...change];
       }
-      if (isObject(newConfig) && isObject(change)) {
-        return adaptLink
-          ? adaptLink(newConfig, { ...newConfig, ...change })
-          : { ...newConfig, ...change };
+      // With an adapter, it owns the merge policy: it receives the raw change and decides
+      // what the next link is (see adaptStoryDocsProviderLink). Without one, an object
+      // preset merges into the accumulated value and anything else replaces it.
+      if (adaptLink) {
+        return adaptLink(newConfig, change);
       }
-      return adaptLink ? adaptLink(newConfig, change) : change;
+      return isObject(newConfig) && isObject(change) ? { ...newConfig, ...change } : change;
     });
   }, presetResult);
 }

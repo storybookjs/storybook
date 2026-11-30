@@ -157,6 +157,14 @@ export interface Presets {
     extension: 'experimental_storyDocsProvider',
     config: StoryDocsProvider,
     args?: any,
+    /**
+     * Adapts each preset contribution into the next chain link between preset calls. Only
+     * the legacy function-shaped story-docs provider support needs it.
+     *
+     * TODO: remove in Storybook 12, with the legacy function-shaped provider support.
+     *
+     * @internal
+     */
     adaptLink?: (previous: StoryDocsProvider, returned: unknown) => StoryDocsProvider
   ): Promise<StoryDocsProvider>;
 
@@ -166,6 +174,14 @@ export interface Presets {
     extension: string,
     config?: T,
     args?: unknown,
+    /**
+     * Adapts each preset contribution into the next chain link between preset calls. Only
+     * the legacy function-shaped story-docs provider support needs it.
+     *
+     * TODO: remove in Storybook 12, with the legacy function-shaped provider support.
+     *
+     * @internal
+     */
     adaptLink?: (previous: unknown, returned: unknown) => unknown
   ): Promise<T>;
 }

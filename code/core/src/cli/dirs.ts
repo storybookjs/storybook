@@ -20,12 +20,17 @@ import invariant from 'tiny-invariant';
 
 import { resolvePackageDir } from '../shared/utils/module.ts';
 
-const resolveUsingBranchInstall = async (packageManager: JsPackageManager, request: string) => {
+const resolveUsingBranchInstall = async (
+  packageManager: JsPackageManager,
+  request: string,
+  requestedVersion: string | undefined
+) => {
   const tempDirectory = await temporaryDirectory();
   const name = request as keyof typeof versions;
 
   // FIXME: this might not be the right version for community packages
-  const version = versions[name] || (await packageManager.latestVersion(request));
+  const version =
+    requestedVersion || versions[name] || (await packageManager.latestVersion(request));
 
   // an artifact of esbuild + type=commonjs + exportmap
   // @ts-expect-error (default export)
@@ -52,7 +57,8 @@ const resolveUsingBranchInstall = async (packageManager: JsPackageManager, reque
 
 export async function getRendererDir(
   packageManager: JsPackageManager,
-  renderer: SupportedFramework | SupportedRenderer
+  renderer: SupportedFramework | SupportedRenderer,
+  version: string | undefined
 ) {
   const [externalFramework] =
     Object.entries({ ...frameworkPackages, ...rendererPackages }).find(
@@ -75,7 +81,7 @@ export async function getRendererDir(
   }
 
   try {
-    return await resolveUsingBranchInstall(packageManager, externalFramework);
+    return await resolveUsingBranchInstall(packageManager, externalFramework, version);
   } catch (e) {
     invariant(e instanceof Error);
     errors.push(e);

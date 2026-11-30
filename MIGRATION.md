@@ -1866,7 +1866,7 @@ Migrating off Create React App is not a hard requirement. To keep using Storyboo
 
 `@storybook/react-native` 11 registers the Actions, Backgrounds and Controls addons itself. `@storybook/addon-ondevice-actions`, `@storybook/addon-ondevice-backgrounds` and `@storybook/addon-ondevice-controls` are now deprecated stubs that register nothing, and new projects no longer install them.
 
-The automigration (`rn-remove-built-in-ondevice-addons`) removes these packages from `deviceAddons` in your React Native config (`.rnstorybook/main.ts`, or a `.storybook/main.ts` whose framework is `@storybook/react-native`) and uninstalls them:
+The automigration (`rn-remove-built-in-ondevice-addons`) removes these packages from `deviceAddons` in your React Native config (`.rnstorybook/main.ts`, or a `.storybook/main.ts` whose framework is `@storybook/react-native`):
 
 ```diff
 // .rnstorybook/main.ts
@@ -1882,9 +1882,9 @@ const main: StorybookConfig = {
 };
 ```
 
-If your preview, another file in the config directory or a story still imports from one of them, for example `withBackgrounds` from `@storybook/addon-ondevice-backgrounds`, the package is kept. That decorator no longer does anything because backgrounds are applied without it: remove the import and the decorator, then uninstall the package.
+It does not uninstall the packages. Uninstall them once nothing imports from them. An import such as `withBackgrounds` from `@storybook/addon-ondevice-backgrounds` no longer does anything, because backgrounds are applied without it: remove the import and the decorator first.
 
-The automigration only removes entries written in the `deviceAddons` array itself. An addon that reaches the array through a spread, a condition or an imported value stays listed, and its package stays installed: remove both by hand.
+The automigration only removes entries written in the `deviceAddons` array itself. An entry that reaches the array through a spread, a condition or an imported value stays listed. It is harmless, because the package registers nothing, but you can remove it by hand.
 
 Regenerate `storybook.requires.ts` afterwards (it's done for you when Metro starts with `withStorybook`), so it no longer imports the removed packages. `@storybook/addon-ondevice-notes` is not built in and stays where it is.
 

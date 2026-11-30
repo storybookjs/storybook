@@ -1,0 +1,66 @@
+
+┌  Building storybook v11.0.0-rc.3
+│
+◇  Cleaning outputDir: [36mbuild/storybook[39m
+│
+◇  Loading presets
+│
+◇  Building manager..
+│
+●  Building open services..
+│
+●  Building preview..
+│
+▲  No story files found for the specified pattern: [34msrc/docs/*.mdx[39m
+│
+▲  No story files found for the specified pattern:
+│  [34msrc/docs/Introduction.mdx[39m
+│  [43mVite[49m [36mvite v8.3.1 [32mbuilding client environment for production...[36m[39m
+│
+▲  No story files found for the specified pattern: [34msrc/**/*.mdx[39m
+transforming...
+│
+●  Copying static files: [36mpublic[39m at [36mbuild/storybook[39m
+│
+●  Copying static files: [36mpublic[39m at [36mbuild/storybook[39m
+✓ 581 modules transformed.
+│
+■  [43mVite[49m [31m✗[39m Build failed in 1.73s
+│
+■  Failed to build the preview
+│
+■  [31mBuild failed with 1 error:
+│
+│  [31m[builtin:vite-transform] [0mUnexpected JSX expression
+│  [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m src/ParseErrorProbe.stories.js:11:21 [38;5;246m][0m
+│  [38;5;246m│[0m
+│  [38;5;246m11 │[0m [38;5;249m [0m[38;5;249m [0m[38;5;249mr[0m[38;5;249me[0m[38;5;249mn[0m[38;5;249md[0m[38;5;249me[0m[38;5;249mr[0m[38;5;249m:[0m[38;5;249m [0m[38;5;249m([0m[38;5;249ma[0m[38;5;249mr[0m[38;5;249mg[0m[38;5;249ms[0m[38;5;249m)[0m[38;5;249m [0m[38;5;249m=[0m[38;5;249m>[0m[38;5;249m [0m<[38;5;249mB[0m[38;5;249mu[0m[38;5;249mt[0m[38;5;249mt[0m[38;5;249mo[0m[38;5;249mn[0m[38;5;249m [0m[38;5;249m{[0m[38;5;249m.[0m[38;5;249m.[0m[38;5;249m.[0m[38;5;249ma[0m[38;5;249mr[0m[38;5;249mg[0m[38;5;249ms[0m[38;5;249m}[0m[38;5;249m [0m[38;5;249m/[0m[38;5;249m>[0m[38;5;249m,[0m
+│  [38;5;240m│[0m                     ┬
+│  [38;5;240m│[0m                     ╰──
+│  [38;5;240m│[0m
+│  [38;5;240m│[0m [38;5;115mHelp[0m: JSX syntax is disabled and should be enabled via the parser
+│  options
+│  [38;5;246m────╯[0m
+│  [39m
+│  at aggregateBindingErrorsIntoJsError
+│  (file://./node_modules/rolldown/dist/shared/error-C7pxws0W.mjs:48:18)
+│  at unwrapBindingResult
+│  (file://./node_modules/rolldown/dist/shared/error-C7pxws0W.mjs:18:128)
+│  at #build
+│  (file://./node_modules/rolldown/dist/shared/rolldown-CgWItHdG.mjs:133:34)
+│  at async buildEnvironment
+│  (file://./node_modules/vite/dist/node/chunks/node.js:34445:66)
+│  at async Object.build
+│  (file://./node_modules/vite/dist/node/chunks/node.js:34866:19)
+│  at async build
+│  (file://./node_modules/@storybook/builder-vite/dist/index.js:170:290)
+│  at async Promise.all (index 0)
+│  at async buildStaticStandalone
+│  (file://./node_modules/storybook/dist/core-server/index.js:4321:7)
+│  at async withTelemetry
+│  (file://./node_modules/storybook/dist/_node-chunks/chunk-QVC7HBVU.js:3966:12)
+│  at async build
+│  (file://./node_modules/storybook/dist/bin/core.js:4112:3)
+│
+└  Storybook exited with an error
+

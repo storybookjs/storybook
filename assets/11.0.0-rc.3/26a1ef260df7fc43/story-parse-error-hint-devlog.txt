@@ -1,0 +1,25 @@
+47-■  Vite Internal server error: Transform failed with 1 error:
+48-│
+49:│  [PARSE_ERROR] Unexpected JSX expression
+50:│  ╭─[ src/ParseErrorProbe.stories.js:11:21 ]
+51-│  │
+52-│  11 │   render: (args) => <Button {...args} />,
+53-│  │                     ┬
+54-│  │                     ╰──
+55-│  │
+56:│  │ Help: JSX syntax is disabled and should be enabled via the parser
+57-│  options
+58-│  ────╯
+59-│  
+60-│  Plugin: vite:oxc
+61:│  File: ./src/ParseErrorProbe.stories.js
+62-│  at transformWithOxc
+63-│  (file://./node_modules/vite/dist/node/chunks/node.js:7551:19)
+64-│  at TransformPluginContext.transform
+65-│  (file://./node_modules/vite/dist/node/chunks/node.js:7623:26)
+66-│  at EnvironmentPluginContainer.transform
+67-│  (file://./node_modules/vite/dist/node/chunks/node.js:8515:51)
+--
+70-│
+71-■  Vite [console.error] TypeError: Failed to fetch dynamically imported
+72:│  module: http://localhost:6006/src/ParseErrorProbe.stories.js

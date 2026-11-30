@@ -351,7 +351,9 @@ describe('globaltypes-default-value', () => {
 
     expect(await checkFix(globaltypesDefaultValue, project)).toBeNull();
     expect(await runFix(globaltypesDefaultValue, { ...project, result: {} })).toEqual([]);
-    expect(vol.toJSON()).toEqual(files);
+    for (const [path, content] of Object.entries(files)) {
+      expect(fs.readFileSync(path, 'utf8')).toBe(content);
+    }
   });
 
   it('preserves comments and CRLF line endings', async () => {

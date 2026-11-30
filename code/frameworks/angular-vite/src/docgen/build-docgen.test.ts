@@ -38,6 +38,8 @@ afterEach(() => {
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__testfixtures__');
 const STORY_PATH = join(FIXTURES, 'button.stories.ts');
 const COMPONENT_PATH = join(FIXTURES, 'button.component.ts');
+// How a payload names a file: like the story index, never as a path on this machine.
+const projectPath = (file: string) => `./${relative(process.cwd(), file).replaceAll('\\', '/')}`;
 
 const entry: IndexEntry = {
   id: 'button--default',
@@ -581,7 +583,10 @@ describe('buildDocgenPayload', () => {
 
       expect(payload?.error?.name).toBe('AngularComponentMetaNotFound');
       expect(payload?.error?.message).toContain('./does-not-exist.component');
-      expect(payload?.error?.message).toContain('button.internal-broken-import.ts');
+      expect(payload?.error?.message).toContain(
+        ` in ${projectPath(join(FIXTURES, 'button.internal-broken-import.ts'))},`
+      );
+      expect(payload?.error?.message).not.toContain(FIXTURES);
       // The story file only names `internal.config.component`; the import statement that fails to
       // resolve is written in button.internal-broken-import.ts, not here.
       expect(payload?.error?.message).not.toContain('The story file imports');
@@ -599,7 +604,8 @@ describe('buildDocgenPayload', () => {
 
       expect(payload?.error?.name).toBe('AngularComponentMetaNotFound');
       // The type-only import is in button.internal-type-only.ts; the story file binds nothing here.
-      expect(payload?.error?.message).not.toContain(`in ${STORY_PATH}`);
+      expect(payload?.error?.message).not.toContain(`in ${entry.importPath}`);
+      expect(payload?.error?.message).not.toContain(FIXTURES);
       expect(manager.extractComponentMeta).not.toHaveBeenCalled();
     });
   });
@@ -612,7 +618,8 @@ describe('buildDocgenPayload', () => {
       const payload = buildDocgenPayload({ entry }, context(manager));
 
       expect(payload?.error?.name).toBe('AngularComponentMetaNotFound');
-      expect(payload?.error?.message).toContain(COMPONENT_PATH);
+      expect(payload?.error?.message).toContain(` of ${projectPath(COMPONENT_PATH)}.`);
+      expect(payload?.error?.message).not.toContain(FIXTURES);
       expect(payload?.error?.message).toContain('"ButtonComponent"');
       expect(payload?.error?.message).toContain('tsconfig.json');
       expect(payload).toMatchObject({ id: 'button', name: 'ButtonComponent', jsDocTags: {} });
@@ -632,7 +639,8 @@ describe('buildDocgenPayload', () => {
 
       expect(payload?.error?.name).toBe('AngularComponentMetaExtractionFailed');
       expect(payload?.error?.message).toContain('Debug Failure. False expression.');
-      expect(payload?.error?.message).toContain(COMPONENT_PATH);
+      expect(payload?.error?.message).toContain(` from ${projectPath(COMPONENT_PATH)}:`);
+      expect(payload?.error?.message).not.toContain(FIXTURES);
       expect(payload).toMatchObject({ id: 'button', name: 'ButtonComponent', jsDocTags: {} });
       expect(payload?.argTypes).toBeUndefined();
     });
@@ -648,6 +656,10 @@ describe('buildDocgenPayload', () => {
 
       expect(payload?.error?.name).toBe('AngularComponentMetaNotFound');
       expect(payload?.error?.message).toContain('internal.config.component');
+      expect(payload?.error?.message).toContain(
+        `Assign the component to a name in ${entry.importPath}.`
+      );
+      expect(payload?.error?.message).not.toContain(FIXTURES);
       expect(payload).toMatchObject({ id: 'button', jsDocTags: {} });
       expect(manager.extractComponentMeta).not.toHaveBeenCalled();
     });
@@ -662,6 +674,8 @@ describe('buildDocgenPayload', () => {
       const payload = buildDocgenPayload({ entry }, context(manager));
 
       expect(payload?.error?.name).toBe('AngularComponentMetaNotFound');
+      expect(payload?.error?.message).toContain(` from ${entry.importPath} `);
+      expect(payload?.error?.message).not.toContain(FIXTURES);
       expect(manager.extractComponentMeta).not.toHaveBeenCalled();
     });
 
@@ -676,6 +690,7 @@ describe('buildDocgenPayload', () => {
 
       expect(payload?.error?.name).toBe('AngularComponentMetaNotFound');
       expect(payload?.error?.message).toContain('./nope.component');
+      expect(payload?.error?.message).not.toContain(FIXTURES);
       expect(manager.extractComponentMeta).not.toHaveBeenCalled();
     });
   });

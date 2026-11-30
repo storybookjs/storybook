@@ -336,9 +336,9 @@ function defineStory<
         ...annotations,
         name,
         tags: [
+          ...(this.meta.preview.composed.testTags ?? []),
           Tag.TEST_FN,
           `!${Tag.AUTODOCS}`,
-          ...(this.meta.preview.composed.testTags ?? []),
           ...(annotations.tags ?? []),
         ],
         play,

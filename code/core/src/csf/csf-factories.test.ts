@@ -321,6 +321,16 @@ describe('tags of story.test() children', () => {
     expect(childOf(Parent, 'with docs').composed.tags).toContain('autodocs');
   });
 
+  test('testTags cannot remove test-fn or add autodocs, like the story index', () => {
+    const builtInPreview = definePlainPreview({ testTags: ['!test-fn', 'autodocs'] });
+    const Parent = builtInPreview.meta({ render }).story({});
+    Parent.test('child', testFn);
+
+    const tags = childOf(Parent, 'child').composed.tags;
+    expect(tags).toContain('test-fn');
+    expect(tags).not.toContain('autodocs');
+  });
+
   test('testTags only accept tags at the project level', () => {
     definePreviewAddon({ testTags: ['!snapshot'] });
     definePlainPreview({ testTags: ['snapshot', '!snapshot'] });

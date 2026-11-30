@@ -522,13 +522,12 @@ export default definePreview({
 ```
 
 ```ts title="Button.stories.ts"
-// 👇 This test opts back in
 Primary.test('shows the focus ring', { tags: ['snapshot'] }, async ({ userEvent }) => {
   await userEvent.tab();
 });
 ```
 
-`testTags` change the tags a test has when it runs, such as `context.tags`. The sidebar's tag filter reads tags from the story files, so it does not show them.
+`testTags` cannot remove `test-fn` or add `autodocs`. They change the tags a test has when it runs, such as `context.tags` and the tags the Vitest addon's `skip` option checks. The story index takes a test's tags from the story file, so the sidebar's tag filter and `index.json` still show the tags the test inherits from its story.
 
 ### `title`
 

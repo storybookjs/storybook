@@ -102,4 +102,20 @@ describe('getModuleImporters with the preset system', () => {
 
     expect(await getModuleImporters(options)).toEqual(['/project/importer.js']);
   });
+
+  it('passes the resolved features to a preset function', async () => {
+    const options = {
+      ...(await presetsOf({
+        internal_moduleImporters: (entries: string[], { features }: Options) =>
+          features?.developmentModeForBuild ? [...entries, '/project/importer.js'] : entries,
+      })),
+      // Storybook resolves the features after it loads the presets, so only the options have them
+      features: { developmentModeForBuild: true },
+    } as Options;
+
+    expect(await getModuleImporters(options)).toEqual([
+      '/framework/importer.js',
+      '/project/importer.js',
+    ]);
+  });
 });

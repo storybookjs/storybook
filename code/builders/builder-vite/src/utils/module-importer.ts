@@ -16,7 +16,11 @@ import { dedent } from 'ts-dedent';
  * last place, so the main config, which presets apply last, can move a framework's importer.
  */
 export async function getModuleImporters(options: Options): Promise<string[]> {
-  const moduleImporters = await options.presets.apply<unknown>('internal_moduleImporters', []);
+  const moduleImporters = await options.presets.apply<unknown>(
+    'internal_moduleImporters',
+    [],
+    options
+  );
   if (!Array.isArray(moduleImporters)) {
     throw new ViteModuleImportersNotArrayError({ moduleImporters: String(moduleImporters) });
   }

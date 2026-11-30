@@ -515,6 +515,7 @@ Tags for every test created with [`<Story>.test`](#storytest). A test inherits t
 import { definePreview } from '@storybook/your-framework';
 
 export default definePreview({
+  addons: [],
   tags: ['snapshot'],
   // 👇 Stories are tagged `snapshot`, the tests created from them are not
   testTags: ['!snapshot'],

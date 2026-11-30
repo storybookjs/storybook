@@ -8,7 +8,6 @@ import {
   supportsAiSetup,
 } from 'storybook/internal/cli';
 import {
-  HandledError,
   PackageManagerName,
   cache,
   executeCommand,
@@ -19,7 +18,7 @@ import {
 } from 'storybook/internal/common';
 import { getServerPort, withTelemetry } from 'storybook/internal/core-server';
 import { logTracker, logger } from 'storybook/internal/node-logger';
-import { setTelemetryEnabled, telemetry } from 'storybook/internal/telemetry';
+import { telemetry } from 'storybook/internal/telemetry';
 import type {
   SupportedBuilder,
   SupportedFramework,
@@ -161,7 +160,7 @@ export async function doInitiate(options: CommandOptions): Promise<
     });
 
   // Step 6: Install all dependencies in a single operation
-  const dependencyInstallationResult = await executeDependencyInstallation({
+  await executeDependencyInstallation({
     packageManager,
     dependencyCollector,
     skipInstall: !!options.skipInstall,
@@ -172,15 +171,9 @@ export async function doInitiate(options: CommandOptions): Promise<
   // After dependencies are installed, we must not use the dependency collector anymore
   dependencyCollector = null;
 
-  // A failed install is blocking: addon configuration, skills and the dev server all need the
-  // dependencies on disk, and callers check the exit code to tell whether init succeeded.
-  if (dependencyInstallationResult.status === 'failed') {
-    throw new HandledError('Dependency installation failed');
-  }
-
   // Generators may need to perform tasks once dependencies are installed (e.g. running a CLI that
-  // ships with one of those dependencies). We only run this when the install actually succeeded
-  // and we didn't skip it, otherwise the dependency-provided binary likely isn't available.
+  // ships with one of those dependencies). We skip it when the install was skipped, because the
+  // dependency-provided binary likely isn't available.
   if (postInstall && !options.skipInstall) {
     try {
       await postInstall();

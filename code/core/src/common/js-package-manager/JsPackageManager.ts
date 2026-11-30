@@ -217,7 +217,7 @@ export abstract class JsPackageManager {
         success: 'Dependencies installed',
       });
     } catch (error) {
-      // Callers like init can continue without printing the thrown error, so surface captured output.
+      // Callers like init rethrow this as a HandledError, which is never printed, so surface captured output.
       const tail = getInstallErrorTail(error);
       if (tail) {
         logger.error(tail);

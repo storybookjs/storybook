@@ -44,6 +44,17 @@ const isLiteralData = (node: E.Expression): boolean => {
   }
 };
 
+const isReference = (node: E.Expression): boolean => {
+  const value = unwrapExpression(node);
+  return (
+    value.type === 'Identifier' ||
+    (value.type === 'MemberExpression' &&
+      !value.computed &&
+      value.object.type !== 'Super' &&
+      isReference(value.object))
+  );
+};
+
 const mayHaveDefaultValue = (globalType: CsfKeys | undefined) =>
   globalType !== undefined &&
   (globalType.keys.includes('defaultValue') || globalType.computed.length > 0);
@@ -69,10 +80,15 @@ const migrate = (preview: ConfigFile) => {
     if (!defaultValue && !candidateNames.has(name)) {
       continue;
     }
-    if (defaultValue && !isLiteralData(defaultValue)) {
+    const hasInitialValue = readForEdit(preview, initialPath) !== undefined;
+    // A covered default is only removed, but removing a call would also drop its side effects.
+    if (
+      defaultValue &&
+      !isLiteralData(defaultValue) &&
+      !(hasInitialValue && isReference(defaultValue))
+    ) {
       throw new HandledError(`Cannot migrate ${printCsfPath(legacyPath)} automatically.`);
     }
-    const hasInitialValue = readForEdit(preview, initialPath) !== undefined;
     const result = hasInitialValue
       ? preview.remove(legacyPath)
       : preview.move(legacyPath, initialPath);

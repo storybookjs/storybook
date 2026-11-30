@@ -268,7 +268,7 @@ describe('rn-remove-built-in-ondevice-addons', () => {
   describe('prompt', () => {
     it('describes the change', () => {
       expect(rnRemoveBuiltInOndeviceAddons.prompt()).toMatchInlineSnapshot(
-        `"Actions, Backgrounds and Controls are built into \`@storybook/react-native\`. Removing their on-device addons from your React Native Storybook config. Their packages are now empty: uninstall them once nothing imports them."`
+        `"Actions, Backgrounds and Controls are built into \`@storybook/react-native\`. Removing their on-device addons from your React Native Storybook config. Uninstall their packages once nothing imports them."`
       );
     });
   });

@@ -87,7 +87,7 @@ export const rnRemoveBuiltInOndeviceAddons: Fix<RnRemoveBuiltInOndeviceAddonsRes
   },
 
   prompt() {
-    return 'Actions, Backgrounds and Controls are built into `@storybook/react-native`. Removing their on-device addons from your React Native Storybook config. Their packages are now empty: uninstall them once nothing imports them.';
+    return 'Actions, Backgrounds and Controls are built into `@storybook/react-native`. Removing their on-device addons from your React Native Storybook config. Uninstall their packages once nothing imports them.';
   },
 
   async run({ result, files }) {

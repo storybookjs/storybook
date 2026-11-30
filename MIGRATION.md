@@ -1884,7 +1884,7 @@ const main: StorybookConfig = {
 
 It does not uninstall the packages. Uninstall them once nothing imports from them. An import such as `withBackgrounds` from `@storybook/addon-ondevice-backgrounds` no longer does anything, because backgrounds are applied without it: remove the import and the decorator first.
 
-The automigration only removes entries written in the `deviceAddons` array itself. An entry that reaches the array through a spread, a condition or an imported value stays listed. It is harmless, because the package registers nothing, but you can remove it by hand.
+The automigration only removes entries written in the `deviceAddons` array itself. An entry that reaches the array through a spread, a condition or an imported value stays listed. Remove it by hand: from version 11 the package registers nothing (at most it logs a deprecation warning), but an older version still registers its addon.
 
 Regenerate `storybook.requires.ts` afterwards (it's done for you when Metro starts with `withStorybook`), so it no longer imports the removed packages. `@storybook/addon-ondevice-notes` is not built in and stays where it is.
 

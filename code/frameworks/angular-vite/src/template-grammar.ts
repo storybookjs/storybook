@@ -1,6 +1,12 @@
 // Imported by the preview renderer and by the dev-server story-docs provider, so this module must
 // stay free of `@angular/core` and of any other runtime-only import.
 
+import {
+  SNIPPET_INDENT,
+  fitsOnLine,
+  printOpeningTag,
+} from 'storybook/internal/docs-tools/snippets';
+
 import { inputBinding, isValidIdentifier } from './snippet-values.ts';
 
 export const formatPropInTemplate = (propertyName: string) =>
@@ -93,8 +99,7 @@ export interface BuildTemplateInput {
   // Output binding names; each renders as `(name)="name($event)"`.
   outputs: string[];
   innerTemplate?: string;
-  // On, a dashed element drops its closing tag, and any tag that ends itself puts `/>` on its own
-  // line once it breaks -- void elements included. Off reproduces the legacy runtime generator's
+  // On, a dashed element drops its closing tag. Off reproduces the legacy runtime generator's
   // output, which is what the preview renderer emits.
   selfClosing?: boolean;
 }
@@ -109,9 +114,6 @@ const CLASS_RUN = /(\.[\w-]+)+/;
 const ATTRIBUTE = /\[(.+?)]/g;
 // The leading non-space run is the element name; whatever follows are its attributes.
 const ELEMENT_AND_ATTRIBUTES = /(\S+)(.*)/;
-
-// Width past which the bindings go one per line, with the tag's end on a line of its own.
-const MAX_SINGLE_LINE = 80;
 
 // The code as the snippet prints it, which the layout measures. The story-docs build passes its
 // own while it prints a template, where marks stand around each place an arg prints; every other
@@ -147,22 +149,16 @@ export const buildTemplate = (
     const closesItself =
       VOID_ELEMENTS.has(element) || (selfClosing && element.includes('-') && innerTemplate === '');
 
-    const inlineTag = `<${element}${attributes}${bindings.map((binding) => ` ${binding}`).join('')}`;
-    const inline = closesItself ? `${inlineTag} />` : `${inlineTag}>${innerTemplate}</${element}>`;
-    if (
-      unmarked(inline).length <= MAX_SINGLE_LINE ||
-      bindings.every((binding) => unmarked(binding) === '')
-    ) {
-      return inline;
-    }
-
-    const brokenTag = `<${element}${attributes}\n${bindings.map((binding) => `    ${binding}`).join('\n')}`;
-    if (closesItself) {
-      // The bracket takes the line the closing tag would have had, rather than trailing a binding.
-      return selfClosing ? `${brokenTag}\n/>` : `${brokenTag} />`;
+    const closing = closesItself ? '' : `${innerTemplate}</${element}>`;
+    const { text, broken } = printOpeningTag(
+      { open: `<${element}${attributes}`, attributes: bindings, close: closesItself ? '/>' : '>' },
+      { after: closing, measure: unmarked }
+    );
+    if (!broken || closesItself) {
+      return `${text}${closing}`;
     }
     const content = innerTemplate === '' ? '\n' : `\n${innerTemplate}\n`;
-    return `${brokenTag}>${content}</${element}>`;
+    return `${text}${content}</${element}>`;
   });
 };
 
@@ -174,8 +170,6 @@ export const buildComponentOutletTemplate = (
   selfClosing
     ? `<ng-container *ngComponentOutlet="${componentName}" />`
     : `<ng-container *ngComponentOutlet="${componentName}"></ng-container>`;
-
-const INDENT = '    ';
 
 interface MarkupElement {
   tag: string;
@@ -245,27 +239,22 @@ const parseMarkup = (markup: string): (MarkupElement | string)[] | undefined => 
 // private-use characters after it are the end of the mark around a marked binding.
 const MARKUP_ATTRIBUTE = /[^\s=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|\S+))?[\uE000-\uF8FF]*/g;
 
+// The open tag as written while its line fits with `after`, else rebuilt one attribute a line.
 const openTagLines = (
   node: MarkupElement,
   pad: string,
-  forceAttrBreak: boolean,
+  after: string,
   unmarked: Unmarked
 ): string[] => {
-  const inlineOpen = `${pad}${node.rawOpen}`;
-  const attrs = node.attrText.match(MARKUP_ATTRIBUTE) ?? [];
-  if (
-    (unmarked(inlineOpen).length <= MAX_SINGLE_LINE && !forceAttrBreak) ||
-    attrs.every((attr) => unmarked(attr) === '')
-  ) {
-    return [inlineOpen];
-  }
-  const bracket = node.closed ? ' />' : '>';
-  return [
-    `${pad}<${node.tag}`,
-    ...attrs.map(
-      (attr, index) => `${pad}${INDENT}${attr}${index === attrs.length - 1 ? bracket : ''}`
-    ),
-  ];
+  const { text, broken } = printOpeningTag(
+    {
+      open: `<${node.tag}`,
+      attributes: node.attrText.match(MARKUP_ATTRIBUTE) ?? [],
+      close: node.closed ? '/>' : '>',
+    },
+    { indent: pad, after, measure: unmarked }
+  );
+  return broken ? `${pad}${text}`.split('\n') : [`${pad}${node.rawOpen}`];
 };
 
 const printMarkup = (
@@ -274,17 +263,22 @@ const printMarkup = (
   depth: number,
   unmarked: Unmarked
 ): string[] => {
-  const pad = INDENT.repeat(depth);
+  const pad = SNIPPET_INDENT.repeat(depth);
   if (typeof node === 'string') {
     return [`${pad}${node}`];
   }
   const hasElementChild = node.children.some((child) => typeof child !== 'string');
   const verbatim = markup.slice(node.start, node.end);
-  if (!hasElementChild && pad.length + unmarked(verbatim).length <= MAX_SINGLE_LINE) {
+  if (!hasElementChild && fitsOnLine(`${pad}${unmarked(verbatim)}`)) {
     return [`${pad}${verbatim}`];
   }
   // A childless element broke on length alone, so keeping its attribute run inline gains nothing.
-  const openLines = openTagLines(node, pad, !hasElementChild, unmarked);
+  const openLines = openTagLines(
+    node,
+    pad,
+    hasElementChild ? '' : verbatim.slice(node.rawOpen.length),
+    unmarked
+  );
   if (node.closed) {
     return openLines;
   }

@@ -29,11 +29,7 @@ export const printHole: PrintHole<ReactHolePlace> = (hole, value) => {
         Object.entries(value as Args)
           .filter(([name]) => !hole.except.includes(name))
           .map(([name, item]) => [name, toJsxValue(name, item)])
-      )
-        .map((attribute) =>
-          hole.indent === undefined ? ` ${attribute}` : `\n${hole.indent}${attribute}`
-        )
-        .join('');
+      ).join(hole.separator);
     default:
       return unknownHoleKind(hole);
   }

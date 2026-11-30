@@ -338,7 +338,14 @@ test('Meta level render: Template (identifier referencing local function)', asyn
     };
   `;
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const CustomRenderWithOverideArgs = () => <Button foo="bar" override="overide">Click me</Button>;"`
+    `
+    "const CustomRenderWithOverideArgs = () => <Button
+      foo="bar"
+      override="overide"
+    >
+      Click me
+    </Button>;"
+  `
   );
 });
 
@@ -412,7 +419,14 @@ test('Meta level render', async () => {
     };
   `;
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const CustomRenderWithOverideArgs = () => <Button foo="bar" override="overide">Click me</Button>;"`
+    `
+    "const CustomRenderWithOverideArgs = () => <Button
+      foo="bar"
+      override="overide"
+    >
+      Click me
+    </Button>;"
+  `
   );
 });
 
@@ -447,7 +461,14 @@ test('CustomRenderWithMultipleSpreads only', async () => {
     };`
   );
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const CustomRenderWithMultipleSpreads = () => <Button foo="a" qux="q" bar="b" baz="c">Render</Button>;"`
+    `
+    "const CustomRenderWithMultipleSpreads = () => <Button
+      foo="a"
+      qux="q"
+      bar="b"
+      baz="c"
+    >Render</Button>;"
+  `
   );
 });
 
@@ -1152,9 +1173,13 @@ test('a multi-line arg lands at the indent of the line it is placed on', () => {
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(`
     "const Spread = () => <div>
-      <Button style={{
-        color: 'red',
-      }}>Click me</Button>
+      <Button
+        style={{
+          color: 'red',
+        }}
+      >
+        Click me
+      </Button>
     </div>;
     const Read = () => <div>
       <Button onClick={() => {
@@ -1189,10 +1214,14 @@ test('a rebuilt arg object keeps its members inside the line it is placed on', (
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(`
     "const Rebuilt = () => <div>
-      <Button style={{
-        color: 'red',
-        size: 2
-      }}>Click me</Button>
+      <Button
+        style={{
+          color: 'red',
+          size: 2
+        }}
+      >
+        Click me
+      </Button>
     </div>;"
   `);
 });
@@ -1400,7 +1429,7 @@ describe('template', () => {
         'const S = () => <Button title="Go" label="Stop">Click me</Button>;'
       );
       expect(formatTemplate(templateOf(code))).toMatchInlineSnapshot(
-        `"const S = () => <Button⟦attr title ~" "⟫ title="Go"⟧⟦attr label ~" "⟫ label="Go"⟧⟦attrs * except=["title","label","children"]⟫⟧>⟦text children⟫Click me⟧</Button>;"`
+        `"const S = () => <Button⟦attr title ~" "⟫ title="Go"⟧⟦attr label ~" "⟫ label="Go"⟧⟦attrs * except=["title","label","children"] separator=" " ~" "⟫⟧>⟦text children⟫Click me⟧</Button>;"`
       );
     });
 
@@ -1494,7 +1523,7 @@ describe('template', () => {
       'const S = () => <Button label="Go" onClick={() => {}} theme="light">Click me</Button>;'
     );
     expect(formatTemplate(templateOf(code))).toMatchInlineSnapshot(
-      `"const S = () => <Button⟦attr label ~" "⟫ label="Go"⟧⟦attr onClick ~" "⟫ onClick={() => {}}⟧⟦attrs * except=["label","onClick","children"]⟫⟧>⟦text children⟫Click me⟧</Button>;"`
+      `"const S = () => <Button⟦attr label ~" "⟫ label="Go"⟧⟦attr onClick ~" "⟫ onClick={() => {}}⟧⟦attrs * except=["label","onClick","children"] separator=" " ~" "⟫⟧>⟦text children⟫Click me⟧</Button>;"`
     );
   });
 
@@ -1693,5 +1722,79 @@ describe('an element too long for one line', () => {
 
   it('prints the story as written while no arg changes', () => {
     expect(stripHoles(templateOf(story))).toBe(snippetOf(story));
+  });
+
+  it('keeps the whitespace at the ends of content on a line of its own', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: { children: ' Click me ', imageAlt: 'Alt label', imageSrc: '/snapshots/new.png' },
+      };
+    `);
+    expect(snippetOf(code)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button imageAlt="Alt label" imageSrc="/snapshots/new.png">
+          {' Click me '}
+        </Button>
+      );"
+    `);
+    const args = { children: ' Click me ', imageAlt: 'Alt label', imageSrc: '/snapshots/new.png' };
+    expect(fill(code, args, { ...args, children: ' Save ' })).toBe(
+      snippetOf(code).replace(`{' Click me '}`, '{" Save "}')
+    );
+  });
+
+  describe('spread in a render function', () => {
+    const rendered = withCSF3(dedent`
+      export const S = {
+        args: {
+          imageAlt: 'Alt label',
+          imageSrc: '/snapshots/new.png',
+          imageSize: { width: 300, height: 300 },
+        },
+        render: (args) => (
+          <div>
+            <Button {...args} />
+          </div>
+        ),
+      };
+    `);
+    const renderedArgs = {
+      children: 'Click me',
+      imageAlt: 'Alt label',
+      imageSrc: '/snapshots/new.png',
+      imageSize: { width: 300, height: 300 },
+    };
+
+    it('puts each attribute on a line of its own at the indent of the element', () => {
+      expect(snippetOf(rendered)).toMatchInlineSnapshot(`
+        "const S = () => <div>
+          <Button
+            imageAlt="Alt label"
+            imageSrc="/snapshots/new.png"
+            imageSize={{ width: 300, height: 300 }}
+          >
+            Click me
+          </Button>
+        </div>;"
+      `);
+    });
+
+    it('prints an attribute a control adds on its own line', () => {
+      expect(fill(rendered, renderedArgs, { ...renderedArgs, label: 'Go' })).toBe(
+        snippetOf(rendered).replace('300, height: 300 }}', '300, height: 300 }}\n    label="Go"')
+      );
+    });
+
+    it('drops the line of an attribute a control clears', () => {
+      const { imageAlt: _, ...args } = renderedArgs;
+      expect(fill(rendered, renderedArgs, args)).toBe(
+        snippetOf(rendered).replace('\n    imageAlt="Alt label"', '')
+      );
+    });
+  });
+
+  it('leaves no empty line where a control clears the content', () => {
+    const { children: _, ...args } = initialArgs;
+    expect(fill(story, initialArgs, args)).toBe(snippetOf(story).replace('\n    Click me', ''));
   });
 });

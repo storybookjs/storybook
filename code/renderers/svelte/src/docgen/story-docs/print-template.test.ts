@@ -96,7 +96,13 @@ describe('printTemplate', () => {
         '{ data: rows.filter((row) => row.enabled) }'
       )
     ).toBe(
-      '<Panel data={rows.filter((row) => row.enabled)} value={rows.filter((row) => row.enabled)} title="Rows: {rows.filter((row) => row.enabled).length}">{rows.filter((row) => row.enabled).length}</Panel>'
+      [
+        '<Panel',
+        '  data={rows.filter((row) => row.enabled)}',
+        '  value={rows.filter((row) => row.enabled)}',
+        '  title="Rows: {rows.filter((row) => row.enabled).length}"',
+        '>{rows.filter((row) => row.enabled).length}</Panel>',
+      ].join('\n')
     );
   });
 
@@ -348,11 +354,14 @@ describe('printTemplate template', () => {
     );
     const wrapped = template(
       '<Panel {...args} />',
-      "{ label: 'A label that is long enough to wrap the spread' }"
+      "{ label: 'A label that is long enough to break the tag over several lines', primary: true }"
     );
-    const initialArgs = { label: 'A label that is long enough to wrap the spread' };
+    const initialArgs = {
+      label: 'A label that is long enough to break the tag over several lines',
+      primary: true,
+    };
     expect(fill(wrapped, initialArgs, { ...initialArgs, count: 3, size: 'sm' })).toBe(
-      '<Panel\n  label="A label that is long enough to wrap the spread"\n  count={3}\n  size="sm"\n />'
+      '<Panel\n  label="A label that is long enough to break the tag over several lines"\n  primary\n  count={3}\n  size="sm"\n/>'
     );
   });
 
@@ -463,7 +472,7 @@ describe('printTemplate template', () => {
       '<Panel\n  title="Hi"\n  label="Go"\n/>'
     );
     expect(fill(written, initialArgs, { label: 'Go', size: 'sm' })).toBe(
-      '<Panel\n  title="Go"\n  label="Go" size="sm"\n/>'
+      '<Panel\n  title="Go"\n  label="Go"\n  size="sm"\n/>'
     );
     const unset = template(code);
     expect(fill(unset, {}, { title: 'Hi' })).toBe('<Panel\n  title="Hi"\n/>');
@@ -483,5 +492,46 @@ describe('printTemplate template', () => {
   it('wraps a number before a member access', () => {
     const written = template('<p>{args.price.toFixed(2)}</p>', '{ price: 9.99 }');
     expect(fill(written, { price: 9.99 }, { price: 10 })).toBe('<p>{(10).toFixed(2)}</p>');
+  });
+
+  it('drops the line of a prop a control clears from a broken tag', () => {
+    const written = template('<Panel {...args} />', LONG);
+    const { count: _, ...rest } = LONG_ARGS;
+    expect(fill(written, LONG_ARGS, rest)).toBe(BROKEN.replace('\n  count={2}', ''));
+  });
+});
+
+const LONG = "{ label: 'A label that is long enough to break the tag', size: 'large', count: 2 }";
+const LONG_ARGS = {
+  label: 'A label that is long enough to break the tag',
+  size: 'large',
+  count: 2,
+};
+const BROKEN =
+  '<Panel\n  label="A label that is long enough to break the tag"\n  size="large"\n  count={2}\n/>';
+
+describe('printTemplate layout', () => {
+  it('puts each attribute on a line of its own once a spread makes the tag too long', () => {
+    expect(print('<Panel {...args} />', LONG)).toBe(BROKEN);
+  });
+
+  it('indents a broken tag with the line it stands on', () => {
+    expect(print('<div>\n  <Panel {...args} />\n</div>', LONG)).toBe(
+      `<div>\n  ${BROKEN.replaceAll('\n', '\n  ')}\n</div>`
+    );
+  });
+
+  it('keeps a tag the story writes over several lines as written', () => {
+    expect(print('<Panel\n  {...args}\n/>', LONG)).toBe(BROKEN);
+  });
+
+  it('opens a broken tag that closes itself for the snippets it passes', () => {
+    const snippet = printChecked({
+      code: '<Panel {...args} />',
+      args: args(LONG),
+      typescript: false,
+      snippets: { children: '{#snippet children()}Body{/snippet}' },
+    });
+    expect(snippet).toBe(`${BROKEN.slice(0, -2)}>\n{#snippet children()}Body{/snippet}\n</Panel>`);
   });
 });

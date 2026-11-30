@@ -52,6 +52,8 @@ export interface RenderContext {
   statements: string[];
   // For the story's template, marks each place an arg prints as its hole; see `printHole`.
   mark?: HoleMarks<VueHolePlace>['mark'];
+  // The code the snippet prints for code that holds marks, which every layout decision reads.
+  measure: (code: string) => string;
 }
 
 interface RenderPropValueInput {
@@ -90,8 +92,8 @@ function partitionArgsByRole(args: ClassifiedArg[]): {
   };
 }
 
-// Create an isolated hoist context for one generated snippet, or with `mark` for its template.
-export function createRenderContext(mark?: HoleMarks<VueHolePlace>['mark']): RenderContext {
+// Create an isolated hoist context for one generated snippet, or with `marks` for its template.
+export function createRenderContext(marks?: HoleMarks<VueHolePlace>): RenderContext {
   return {
     imports: {},
     // `ref` is reserved up front so no hoisted arg can shadow the Vue import a v-model may need.
@@ -100,7 +102,8 @@ export function createRenderContext(mark?: HoleMarks<VueHolePlace>['mark']): Ren
     hoistedArgs: new Map(),
     componentImports: new Set(),
     statements: [],
-    mark,
+    mark: marks?.mark,
+    measure: marks?.unmark ?? ((code) => code),
   };
 }
 

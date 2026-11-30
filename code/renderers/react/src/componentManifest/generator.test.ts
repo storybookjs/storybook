@@ -65,7 +65,7 @@ test('manifests generates correct id, name, description and examples ', async ()
           "reactComponentMeta": undefined,
           "reactDocgen": {
             "actualName": "Button",
-            "definedInFile": "./src/stories/Button.tsx",
+            "definedInFile": "src/stories/Button.tsx",
             "description": "Primary UI component for user interaction
     @import import { Button } from '@design-system/components/override';",
             "displayName": "Button",
@@ -189,7 +189,7 @@ test('manifests generates correct id, name, description and examples ', async ()
           "reactComponentMeta": undefined,
           "reactDocgen": {
             "actualName": "",
-            "definedInFile": "./src/stories/Header.tsx",
+            "definedInFile": "src/stories/Header.tsx",
             "description": "",
             "exportName": "default",
             "methods": [],
@@ -374,7 +374,7 @@ test('fall back to index title when no component name', async () => {
       "reactComponentMeta": undefined,
       "reactDocgen": {
         "actualName": "Button",
-        "definedInFile": "./src/stories/Button.tsx",
+        "definedInFile": "src/stories/Button.tsx",
         "description": "Primary UI component for user interaction",
         "displayName": "Button",
         "exportName": "Button",
@@ -468,7 +468,7 @@ test('component exported from other file', async () => {
       "reactComponentMeta": undefined,
       "reactDocgen": {
         "actualName": "Button",
-        "definedInFile": "./src/stories/Button.tsx",
+        "definedInFile": "src/stories/Button.tsx",
         "description": "Primary UI component for user interaction",
         "displayName": "Button",
         "exportName": "Button",
@@ -492,7 +492,7 @@ test('component exported from other file', async () => {
         {
           "error": {
             "message": "Expected story to be a function or variable declaration
-    /app/src/stories/Button.stories.tsx: (11:0)
+    src/stories/Button.stories.tsx: (11:0)
     > 11 | export { Primary } from './other-file';
          | ^",
             "name": "SyntaxError",
@@ -522,7 +522,7 @@ test('unknown expressions', async () => {
       "reactComponentMeta": undefined,
       "reactDocgen": {
         "actualName": "Button",
-        "definedInFile": "./src/stories/Button.tsx",
+        "definedInFile": "src/stories/Button.tsx",
         "description": "Primary UI component for user interaction",
         "displayName": "Button",
         "exportName": "Button",
@@ -546,7 +546,7 @@ test('unknown expressions', async () => {
         {
           "error": {
             "message": "Expected story to be csf factory, function or an object expression
-    /app/src/stories/Button.stories.tsx: (11:23)
+    src/stories/Button.stories.tsx: (11:23)
     > 11 | export const Primary = someWeirdExpression;
          |                        ^",
             "name": "SyntaxError",
@@ -632,7 +632,10 @@ test('includes declared subcomponents that are already used in JSX', async () =>
   const button = result?.components?.components?.['example-button'] as any;
 
   expect(button?.subcomponents?.ButtonIcon?.name).toBe('ButtonIcon');
-  expect(button?.subcomponents?.ButtonIcon?.path).toContain('ButtonIcon.tsx');
+  expect(button?.subcomponents?.ButtonIcon?.path).toBe('./src/stories/ButtonIcon.tsx');
+  expect(button?.subcomponents?.ButtonIcon?.reactDocgen?.definedInFile).toBe(
+    'src/stories/ButtonIcon.tsx'
+  );
   expect(button?.subcomponents?.ButtonIcon?.reactDocgen?.props?.tone).toBeDefined();
   expect(button?.subcomponents?.ButtonIcon?.description).toBe('Child item docs');
 });
@@ -1121,7 +1124,7 @@ test('should create component manifest when only attached-mdx docs have manifest
             "reactComponentMeta": undefined,
             "reactDocgen": {
               "actualName": "Button",
-              "definedInFile": "./src/stories/Button.tsx",
+              "definedInFile": "src/stories/Button.tsx",
               "description": "Primary UI component for user interaction",
               "displayName": "Button",
               "exportName": "Button",

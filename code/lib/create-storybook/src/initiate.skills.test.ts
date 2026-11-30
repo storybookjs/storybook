@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProjectType, installSkills } from 'storybook/internal/cli';
-import { type JsPackageManager, loadMainConfig } from 'storybook/internal/common';
+import { HandledError, type JsPackageManager, loadMainConfig } from 'storybook/internal/common';
 import { telemetry } from 'storybook/internal/telemetry';
 import {
   Feature,
@@ -48,36 +48,36 @@ const initiateWith = (...features: Feature[]) => {
   return doInitiate({ packageManager: 'npm' } as Parameters<typeof doInitiate>[0]);
 };
 
-describe('init: the skills step', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(telemetry).mockResolvedValue(undefined);
-    vi.mocked(executePreflightCheck).mockResolvedValue({ packageManager, isEmptyProject: false });
-    vi.mocked(executeProjectDetection).mockResolvedValue({
-      projectType: ProjectType.REACT,
-      language: SupportedLanguage.TYPESCRIPT,
-    });
-    vi.mocked(executeFrameworkDetection).mockResolvedValue({
-      framework: SupportedFramework.REACT_VITE,
-      builder: SupportedBuilder.VITE,
-      renderer: SupportedRenderer.REACT,
-    });
-    vi.mocked(executeTypeScriptDependency).mockResolvedValue('already-installed');
-    vi.mocked(
-      FeatureCompatibilityService.prototype.validateTestFeatureCompatibility
-    ).mockResolvedValue({ compatible: true });
-    vi.mocked(executeGeneratorExecution).mockResolvedValue({
-      configDir: '.storybook',
-      storybookCommand: 'npm run storybook',
-      extraAddons: [],
-    } as Awaited<ReturnType<typeof executeGeneratorExecution>>);
-    vi.mocked(executeDependencyInstallation).mockResolvedValue({ status: 'success' });
-    vi.mocked(executeAddonConfiguration).mockResolvedValue({ status: 'success' });
-    vi.mocked(executeFinalization).mockResolvedValue(undefined);
-    vi.mocked(installSkills).mockResolvedValue({ result: 'installed', source: 'ai-feature' });
-    vi.mocked(loadMainConfig).mockResolvedValue({ stories: [] } as never);
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(telemetry).mockResolvedValue(undefined);
+  vi.mocked(executePreflightCheck).mockResolvedValue({ packageManager, isEmptyProject: false });
+  vi.mocked(executeProjectDetection).mockResolvedValue({
+    projectType: ProjectType.REACT,
+    language: SupportedLanguage.TYPESCRIPT,
   });
+  vi.mocked(executeFrameworkDetection).mockResolvedValue({
+    framework: SupportedFramework.REACT_VITE,
+    builder: SupportedBuilder.VITE,
+    renderer: SupportedRenderer.REACT,
+  });
+  vi.mocked(executeTypeScriptDependency).mockResolvedValue('already-installed');
+  vi.mocked(
+    FeatureCompatibilityService.prototype.validateTestFeatureCompatibility
+  ).mockResolvedValue({ compatible: true });
+  vi.mocked(executeGeneratorExecution).mockResolvedValue({
+    configDir: '.storybook',
+    storybookCommand: 'npm run storybook',
+    extraAddons: [],
+  } as Awaited<ReturnType<typeof executeGeneratorExecution>>);
+  vi.mocked(executeDependencyInstallation).mockResolvedValue(undefined);
+  vi.mocked(executeAddonConfiguration).mockResolvedValue({ status: 'success' });
+  vi.mocked(executeFinalization).mockResolvedValue(undefined);
+  vi.mocked(installSkills).mockResolvedValue({ result: 'installed', source: 'ai-feature' });
+  vi.mocked(loadMainConfig).mockResolvedValue({ stories: [] } as never);
+});
 
+describe('init: the skills step', () => {
   it('installs the skills when the AI feature is selected, and reports the result', async () => {
     await initiateWith(Feature.DOCS, Feature.AI);
 
@@ -166,5 +166,31 @@ describe('init: the skills step', () => {
     expect(executeFinalization).toHaveBeenCalledWith(
       expect.objectContaining({ showAiInstructions: false })
     );
+  });
+});
+
+describe('init: dependency installation', () => {
+  it('stops before configuring anything when the install fails', async () => {
+    const installError = new HandledError(new Error('npm error code ETARGET'));
+    vi.mocked(executeDependencyInstallation).mockRejectedValue(installError);
+
+    await expect(initiateWith(Feature.DOCS, Feature.AI)).rejects.toBe(installError);
+
+    expect(executeAddonConfiguration).not.toHaveBeenCalled();
+    expect(installSkills).not.toHaveBeenCalled();
+    expect(executeFinalization).not.toHaveBeenCalled();
+  });
+
+  it('starts the dev server after a successful install', async () => {
+    vi.mocked(executeUserPreferences).mockResolvedValue({
+      newUser: false,
+      selectedFeatures: new Set([Feature.DOCS]),
+    });
+
+    const result = await doInitiate({ packageManager: 'npm', dev: true } as Parameters<
+      typeof doInitiate
+    >[0]);
+
+    expect(result).toMatchObject({ shouldRunDev: true });
   });
 });

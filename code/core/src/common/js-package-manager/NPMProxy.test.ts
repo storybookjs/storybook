@@ -455,6 +455,18 @@ describe('NPM Proxy', () => {
       });
     });
 
+    describe('when npm 12 wraps the peer dependencies in an array', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({
+          stdout: '[\n  {\n    "storybook": "^10.5.4"\n  }\n]\n',
+        } as any);
+      });
+
+      it('reads them from the wrapped object', async () => {
+        await expect(readPeers()).resolves.toEqual({ storybook: '^10.5.4' });
+      });
+    });
+
     describe('when the version has no peer dependencies', () => {
       beforeEach(() => {
         mockedExecuteCommand.mockResolvedValue({ stdout: '' } as any);

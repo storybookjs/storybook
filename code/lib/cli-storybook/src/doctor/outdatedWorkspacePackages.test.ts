@@ -157,6 +157,20 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
     expect(await outdatedWorkspaceDiagnostics()).toEqual([]);
   });
 
+  it.each(['<11', '0.x || ^10', '>=0.5 <11'])(
+    'names a range that starts on 0.x but reaches a later major below 11 (%s)',
+    async (range) => {
+      writePackageJson('test/legacy', {
+        name: 'legacy',
+        devDependencies: { storybook: range },
+      });
+
+      const [{ message }] = await outdatedWorkspaceDiagnostics();
+
+      expect(message).toContain(`- test/legacy/package.json: storybook ${range}`);
+    }
+  );
+
   it('ignores a folder that the workspaces exclude, as it has an install of its own', async () => {
     writePackageJson('test/own-install', {
       name: 'own-install',

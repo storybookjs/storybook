@@ -1,13 +1,6 @@
 import { findConfigFile, normalizeAddonName } from 'storybook/internal/common';
 import { getStoriesPathsFromConfig } from 'storybook/internal/core-server';
-import {
-  type ConfigFile,
-  type ESTreeNode,
-  isStringLiteral,
-  loadConfig,
-  objectProperty,
-  unwrapExpression,
-} from 'storybook/internal/csf-tools';
+import { type ConfigFile, loadConfig } from 'storybook/internal/csf-tools';
 import type { Preset } from 'storybook/internal/types';
 
 import { basename, dirname, resolve } from 'pathe';
@@ -58,28 +51,22 @@ const listedBuiltInAddons = ({ config }: ReactNativeMainConfig): string[] =>
     .map((entry) => normalizeAddonName(entry))
     .filter(isBuiltIn);
 
-const literalEntryName = (element: ESTreeNode | null): string | undefined => {
-  const entry = unwrapExpression(element);
-  if (isStringLiteral(entry)) {
-    return entry.value;
+// `getValue` reads only static values, so a spread, a condition or an import stays listed.
+const entryName = (main: ConfigFile, path: [string, number]): string | undefined => {
+  const entry = main.getValue(path);
+  if (typeof entry === 'string') {
+    return entry;
   }
-  // A spread can replace the `name` written next to it.
-  const isReadable =
-    entry?.type === 'ObjectExpression' &&
-    entry.properties.every((property) => property.type !== 'SpreadElement');
-  if (!isReadable) {
-    return undefined;
-  }
-  const name = objectProperty(entry, 'name')?.value;
-  return isStringLiteral(name) ? name.value : undefined;
+  const name = main.getValue([...path, 'name']);
+  return typeof name === 'string' ? name : undefined;
 };
 
 const removableEntries = (main: ConfigFile, field: (typeof ADDON_FIELDS)[number]) => {
   const list = main.inspectList([field]);
-  const elements =
-    list.kind === 'list' && list.node.type === 'ArrayExpression' ? list.node.elements : [];
-  return elements.flatMap((element, index) => {
-    const entry = literalEntryName(element);
+  const count =
+    list.kind === 'list' && list.node.type === 'ArrayExpression' ? list.node.elements.length : 0;
+  return Array.from({ length: count }, (_, index) => index).flatMap((index) => {
+    const entry = entryName(main, [field, index]);
     const name = entry === undefined ? undefined : normalizeAddonName(entry);
     return isBuiltIn(name) ? [{ index, name }] : [];
   });
@@ -223,7 +210,7 @@ export const rnRemoveBuiltInOndeviceAddons: Fix<RnRemoveBuiltInOndeviceAddonsRes
     }
     if (result.unremovableAddons.length > 0) {
       lines.push(
-        `Leaving ${quoted(result.unremovableAddons)} in your config, because it is not listed there as a plain entry (it may come from a spread or a variable). Remove it by hand and uninstall the package.`
+        `Leaving ${quoted(result.unremovableAddons)} in your config, because it is not listed there as a plain entry (it may come from a spread, a condition or an imported value). Remove it by hand and uninstall the package.`
       );
     }
     return lines.join('\n\n');

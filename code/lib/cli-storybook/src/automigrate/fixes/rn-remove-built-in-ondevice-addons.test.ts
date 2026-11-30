@@ -487,7 +487,7 @@ describe('rn-remove-built-in-ondevice-addons', () => {
 
         Keeping \`@storybook/addon-ondevice-backgrounds\` because your project still imports it. Remove that import (for example \`withBackgrounds\`, which no longer does anything) and uninstall the package.
 
-        Leaving \`@storybook/addon-ondevice-controls\` in your config, because it is not listed there as a plain entry (it may come from a spread or a variable). Remove it by hand and uninstall the package."
+        Leaving \`@storybook/addon-ondevice-controls\` in your config, because it is not listed there as a plain entry (it may come from a spread, a condition or an imported value). Remove it by hand and uninstall the package."
       `);
     });
   });
@@ -586,6 +586,28 @@ describe('rn-remove-built-in-ondevice-addons', () => {
       expect(vol.toJSON()[mainPath]).toMatchInlineSnapshot(`
         "import { shared } from './shared';
         export default { deviceAddons: [...shared, condition && '@storybook/addon-ondevice-controls', { name: '@storybook/addon-ondevice-backgrounds', ...custom }] };"
+      `);
+    });
+
+    it('removes an entry held in a local constant or with imported options', async () => {
+      vol.fromJSON({
+        [mainPath]: [
+          `import { opts } from './opts';`,
+          `const ACTIONS = '@storybook/addon-ondevice-actions';`,
+          `export default { deviceAddons: [ACTIONS, { name: '@storybook/addon-ondevice-controls', options: opts }, '@storybook/addon-ondevice-notes'] };`,
+        ].join('\n'),
+      });
+
+      await runFix(rnRemoveBuiltInOndeviceAddons, {
+        ...runOptions,
+        packageManager: makePackageManager({}),
+        result: result(),
+      });
+
+      expect(vol.toJSON()[mainPath]).toMatchInlineSnapshot(`
+        "import { opts } from './opts';
+        const ACTIONS = '@storybook/addon-ondevice-actions';
+        export default { deviceAddons: ['@storybook/addon-ondevice-notes'] };"
       `);
     });
 

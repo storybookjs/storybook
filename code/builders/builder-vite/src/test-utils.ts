@@ -6,10 +6,8 @@ import type { Plugin } from 'vite';
 
 const GENERATED_CODE_PREFIX = 'virtual:generated-code/';
 
-/**
- * Serves the module that {@link importGeneratedCode} encodes in its id. The tests run generated code
- * without writing it to disk, and because Vite loads it, `vi.doMock` serves the modules it imports.
- */
+// Vite loads the generated code, so `vi.doMock` serves the modules it imports and nothing is written
+// to disk
 export function generatedCodePlugin(): Plugin {
   return {
     name: 'storybook:generated-code',
@@ -24,7 +22,6 @@ export function generatedCodePlugin(): Plugin {
   };
 }
 
-/** Imports generated code as a module, through {@link generatedCodePlugin}. */
 export function importGeneratedCode(code: string): Promise<ModuleExports> {
   return import(
     /* @vite-ignore */ `${GENERATED_CODE_PREFIX}${Buffer.from(code).toString('base64url')}`

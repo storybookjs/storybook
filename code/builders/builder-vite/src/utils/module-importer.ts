@@ -10,11 +10,8 @@ import { genImport } from 'knitwork';
 import { isAbsolute, normalize } from 'pathe';
 import { dedent } from 'ts-dedent';
 
-/**
- * The module specifiers of the `internal_moduleImporters` preset, in preset order: absolute paths
- * (normalized, also from a `file:` URL) or package specifiers. A module listed twice is kept at its
- * last place, so the main config, which presets apply last, can move a framework's importer.
- */
+// A module listed twice keeps its last place, so the main config, which presets apply last, can move
+// a framework's importer
 export async function getModuleImporters(options: Options): Promise<string[]> {
   const moduleImporters = await options.presets.apply<unknown>(
     'internal_moduleImporters',
@@ -46,11 +43,8 @@ function toSpecifier(moduleImporter: unknown): string {
   return moduleImporter;
 }
 
-/**
- * Imports each module importer as `moduleImporter_<index>`, and defines `importModuleOf`, which
- * reads its `importModule`. The check happens on use, so a module without the export makes the
- * import of a story or the preview fail with an error that Storybook shows, not the whole preview.
- */
+// The export is checked on use, so a module without `importModule` fails one import with an error
+// Storybook shows, not the whole preview
 export function genModuleImporterImports(moduleImporters: string[]): string {
   const imports = moduleImporters.map((specifier, index) =>
     genImport(specifier, { name: '*', as: `moduleImporter_${index}` })
@@ -67,12 +61,7 @@ export function genModuleImporterImports(moduleImporters: string[]): string {
   `;
 }
 
-/**
- * The expression that imports `importPath` through the module importers. The last importer is the
- * outermost: each one gets the importers before it, ending in `importFn`, as its `importFn`. Every
- * link is async, so an importer can rely on a promise even when the one before it returns a module
- * or throws.
- */
+// The last importer is the outermost, and every link is async so an importer can rely on a promise
 export function genImportThroughModuleImporters(
   moduleImporters: string[],
   importPath: string,

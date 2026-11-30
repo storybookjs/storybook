@@ -41,14 +41,12 @@ export async function generateProjectAnnotationsCode(options: Options, projectRo
 }
 
 export function generateProjectAnnotationsCodeFromPreviews(options: {
-  /** The preview annotations of presets and addons. */
   previewAnnotations: (PreviewAnnotation | undefined)[];
-  /** The project's preview file. */
   previewFile?: PreviewAnnotation;
   projectRoot: string;
   frameworkName: string;
   isCsf4: boolean;
-  /** Modules whose `importModule(importPath, importFn)` import the project's preview file. */
+  // Only the project's preview file is imported through these
   moduleImporters?: string[];
 }) {
   const { projectRoot, moduleImporters = [] } = options;

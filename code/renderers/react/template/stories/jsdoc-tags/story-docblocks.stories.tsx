@@ -1,29 +1,35 @@
+import type { Meta } from '@storybook/react';
+
+import { TaggedButton } from './tagged-button';
+
 /**
  * Meta docblock description. The stories in this file show how Storybook reads JSDoc tags in CSF
  * meta and story docblocks today.
  *
  * @summary Meta summary
- * @import import { Button } from '@example/button';
+ * @import import { TaggedButton } from '@example/tagged-button';
  * @deprecated Meta deprecated note
- * @example <Button label="Meta example" />
+ * @example <TaggedButton label="Meta example" />
  * @since 1.0.0
  */
-export default {
-  component: globalThis.__TEMPLATE_COMPONENTS__.Button,
+const meta = {
+  component: TaggedButton,
   tags: ['autodocs'],
-  args: { label: 'Click Me!' },
+  args: { children: 'Tagged button' },
   parameters: {
     // These stories only exist to show their descriptions in Autodocs and the manifests
     chromatic: { disableSnapshot: true },
   },
-};
+} satisfies Meta<typeof TaggedButton>;
+
+export default meta;
 
 /**
  * Story docblock description.
  *
  * @summary Story summary
  * @deprecated Story deprecated note
- * @example <Button label="Story example" />
+ * @example <TaggedButton label="Story example" />
  * @since 1.0.0
  */
 export const AllTags = {};

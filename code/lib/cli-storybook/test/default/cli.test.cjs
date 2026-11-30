@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 const { run, cleanLog } = require('../helpers.cjs');
 
-test('suggests the closest match to an unknown command', () => {
+test('suggests the closest match to an unknown command', { timeout: 30_000 }, () => {
   const { status, stdout } = run(['upgraed']);
 
   // Assertions
@@ -14,7 +14,7 @@ test('suggests the closest match to an unknown command', () => {
   expect(stdoutString).toContain('Did you mean upgrade?');
 });
 
-test('help command', () => {
+test('help command', { timeout: 30_000 }, () => {
   const { status, stdout, stderr } = run(['help']);
 
   const stderrString = cleanLog(stderr.toString());

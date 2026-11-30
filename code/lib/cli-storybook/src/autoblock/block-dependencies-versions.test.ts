@@ -482,4 +482,64 @@ describe('dependenciesVersions blocker', () => {
 
     expect(result).toBe(false);
   });
+
+  test.each([
+    ['@storybook/react', '5.8.2'],
+    ['@storybook/vue3', '5.4.5'],
+    ['@storybook/svelte', '5.8.3'],
+    ['@storybook/web-components', '4.9.5'],
+  ])(
+    'blocks TypeScript below 5.9 when %s is installed, naming both versions',
+    async (renderer, version) => {
+      const packageManager = createPackageManager(
+        { typescript: version },
+        { [renderer]: '10.6.9' }
+      );
+
+      const result = await blocker.check(createCheckOptions(packageManager));
+
+      expect(result).toEqual({
+        packageName: 'typescript',
+        installedVersion: version,
+        minimumVersion: '5.9.0',
+      });
+
+      if (!result) {
+        throw new Error(`Expected TypeScript ${version} to be blocked`);
+      }
+
+      const logged = blocker.log(result);
+
+      expect(logged.title).toBe('TypeScript 5.9 or newer required');
+      expect(logged.message).toContain(`You are currently using TypeScript ${version}.`);
+      expect(logged.link).toBe(
+        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#typescript-59-or-newer'
+      );
+    }
+  );
+
+  test.each(['5.9.2', '6.0.2', '7.0.2'])(
+    'accepts TypeScript %s in a React project',
+    async (version) => {
+      const packageManager = createPackageManager(
+        { typescript: version },
+        { '@storybook/react': '10.6.9' }
+      );
+
+      const result = await blocker.check(createCheckOptions(packageManager));
+
+      expect(result).toBe(false);
+    }
+  );
+
+  test('does not block TypeScript 5.8 when no installed renderer requires TypeScript', async () => {
+    const packageManager = createPackageManager(
+      { typescript: '5.8.2' },
+      { '@storybook/preact': '10.6.9' }
+    );
+
+    const result = await blocker.check(createCheckOptions(packageManager));
+
+    expect(result).toBe(false);
+  });
 });

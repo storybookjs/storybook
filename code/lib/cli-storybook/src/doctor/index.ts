@@ -35,6 +35,9 @@ export function collectDeduplicatedDiagnostics(
   projectResults: Record<string, ProjectDoctorResults>
 ): DiagnosticResult[] {
   const diagnosticMap = new Map<DiagnosticType, DiagnosticResult>();
+  // Messages seen per diagnostic type, so a later project repeating an earlier project's
+  // message is not joined onto the already-merged text (A, B, A must not yield A, B, A).
+  const seenMessages = new Map<DiagnosticType, Set<string>>();
 
   Object.entries(projectResults).forEach(([configDir, result]) => {
     Object.entries(result.diagnostics).forEach(([type, status]) => {
@@ -45,8 +48,17 @@ export function collectDeduplicatedDiagnostics(
         if (message) {
           const existing = diagnosticMap.get(diagnosticType);
           if (existing) {
-            // Add project to existing diagnostic
+            // Add project to existing diagnostic. Messages can differ between projects (each
+            // project's deprecation message is built from its own dependencies), so keep the
+            // later project's text instead of dropping it.
             existing.projects.push({ configDir });
+            if (diagnosticType === DiagType.DEPRECATED_PACKAGES) {
+              const seen = seenMessages.get(diagnosticType);
+              if (seen && !seen.has(message)) {
+                seen.add(message);
+                existing.message = [existing.message, message].join('\n\n');
+              }
+            }
           } else {
             // Create new diagnostic entry
             diagnosticMap.set(diagnosticType, {
@@ -55,6 +67,7 @@ export function collectDeduplicatedDiagnostics(
               message,
               projects: [{ configDir }],
             });
+            seenMessages.set(diagnosticType, new Set([message]));
           }
         }
       }

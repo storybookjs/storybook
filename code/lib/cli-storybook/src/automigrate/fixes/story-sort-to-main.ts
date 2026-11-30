@@ -30,7 +30,7 @@ const fail = (reason: string): never => {
 const firstProblem = (config: ConfigFile) => config.mutationDiagnostics[0]?.message;
 
 const javaScriptExtensions = ['.js', '.jsx', '.mjs', '.cjs'];
-const typeScriptExtensions = ['.ts', '.mts', '.cts'];
+const typeScriptExtensions = ['.ts', '.tsx', '.mts', '.cts'];
 
 // A method detaches as an anonymous function expression, so requiring a name refuses both.
 const isMovableComparator = (expression: ESTree.Expression | undefined) =>

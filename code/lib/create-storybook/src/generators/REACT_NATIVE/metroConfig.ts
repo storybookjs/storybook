@@ -209,7 +209,11 @@ export const prependMetroFallbackComment = (source: string) => {
   return `/**\n * ${METRO_FALLBACK_COMMENT_MARKER}\n * Storybook could not automatically update this Metro config file.\n * Please follow the manual setup instructions:\n * ${METRO_SETUP_DOCS_LINK}\n */\n${source}`;
 };
 
-export const transformMetroConfigSource = (source: string, filePath: string): TransformResult => {
+export const transformMetroConfigSource = (
+  source: string,
+  filePath: string,
+  { liteMode = false }: { liteMode?: boolean } = {}
+): TransformResult => {
   const editor = new SourceEditor(source, filePath);
   const { program } = editor;
   const withStorybookLocalName = hasWithStorybookBinding(program) ?? 'withStorybook';
@@ -217,7 +221,12 @@ export const transformMetroConfigSource = (source: string, filePath: string): Tr
   let changed = false;
 
   const wrap = (node: Node) => {
-    wrapExpression(editor, node, `${withStorybookLocalName}(`, ')');
+    wrapExpression(
+      editor,
+      node,
+      `${withStorybookLocalName}(`,
+      liteMode ? ', { liteMode: true })' : ')'
+    );
     changed = true;
   };
 
@@ -388,9 +397,11 @@ const resolveMetroConfigPath = async ({
 export const runMetroCodemodOrFallback = async ({
   packageManager,
   yes,
+  liteMode = false,
 }: {
   packageManager: JsPackageManager;
   yes: boolean;
+  liteMode?: boolean;
 }): Promise<MetroCodemodResult> => {
   const filePath = await resolveMetroConfigPath({ packageManager, yes });
   if (!filePath) {
@@ -411,7 +422,7 @@ export const runMetroCodemodOrFallback = async ({
   }
 
   try {
-    const transformResult = transformMetroConfigSource(source, filePath);
+    const transformResult = transformMetroConfigSource(source, filePath, { liteMode });
 
     if (transformResult.action === 'already-configured') {
       return {

@@ -148,15 +148,14 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
   });
 
   it('loads no other preview annotation through the importer when the project has no preview file', () => {
-    const code = generateProjectAnnotationsCodeFromPreviews({
-      ...options,
-      previewFile: undefined,
-      isCsf4: false,
-      moduleImporters: ['/project/importer.js'],
-    });
+    const withoutPreviewFile = { ...options, previewFile: undefined, isCsf4: false };
 
-    expect(code).not.toContain('importModule_0');
-    expect(code).toContain('export function getProjectAnnotations(');
+    expect(
+      generateProjectAnnotationsCodeFromPreviews({
+        ...withoutPreviewFile,
+        moduleImporters: ['/project/importer.js'],
+      })
+    ).toBe(generateProjectAnnotationsCodeFromPreviews(withoutPreviewFile));
   });
 
   it('getProjectAnnotations reads the module importModule returns, also for an HMR module', async () => {

@@ -15,6 +15,10 @@ import {
 } from './getIncompatibleStorybookPackages.ts';
 import { getMismatchingVersionsWarnings } from './getMismatchingVersionsWarning.ts';
 import {
+  getOutdatedWorkspacePackages,
+  getOutdatedWorkspacePackagesSummary,
+} from './getOutdatedWorkspacePackages.ts';
+import {
   STORYBOOK_OVERRIDES_TITLE,
   getStorybookOverrides,
   getStorybookOverridesSummary,
@@ -368,6 +372,20 @@ export async function getDoctorDiagnostics({
         storybookVersion,
         'reinstall your dependencies'
       ),
+      project: { configDir },
+    });
+  }
+
+  const outdatedWorkspacePackages = getOutdatedWorkspacePackages({
+    packageJsonPaths: packageManager.packageJsonPaths,
+    storybookVersion,
+  });
+
+  if (outdatedWorkspacePackages.length > 0) {
+    results.push({
+      type: DiagType.OUTDATED_WORKSPACE_PACKAGES,
+      title: 'Workspaces declare an older Storybook',
+      message: getOutdatedWorkspacePackagesSummary(outdatedWorkspacePackages, storybookVersion),
       project: { configDir },
     });
   }

@@ -1,4 +1,4 @@
-import { logger } from 'storybook/internal/node-logger';
+import { deprecate, logger } from 'storybook/internal/node-logger';
 
 import {
   STORY_FILE_TEST_REGEXP,
@@ -70,37 +70,77 @@ export function createWorkerGatedStoryDocsProvider({
       }
       return { ...(await nextStoryDocs.extract(input)), ...ours };
     };
-    const provider = { ...nextStoryDocs, extract, ...(printHole && { printHole }) };
+    const provider = {
+      ...nextStoryDocs,
+      extract,
+      ...(printHole && { printHole }),
+    };
     // Also callable, so a legacy function-shaped preset later in the chain can still call this
-    // link as `next(input)`; see `createStoryDocsProviderSeed`.
-    return Object.assign((input: StoryDocsProviderInput) => provider.extract(input), provider);
+    // link as `next(input)`; see `toCallableStoryDocsProvider`. The `adaptStoryDocsProviderLink`
+    // hook in the preset engine makes this optional, but presets composed by hand rely on it.
+    return toCallableStoryDocsProvider(provider);
   };
 }
 
 /**
- * The preset chain used to resolve to a bare `extract` function, and community frameworks may
- * still export that shape. Returns the current `{ extract, printHole? }` object either way, so a
- * legacy export degrades to "no provider" instead of crashing extraction. A function that carries
- * the current fields as own properties is an intentionally callable chain link (see
- * `createStoryDocsProviderSeed`) and passes through unchanged, so its `printHole` is kept.
+ * Brings one preset's contribution into the current `{ extract, printHole? }` shape, for the
+ * `adaptStoryDocsProviderLink` hook and for callers that receive an untrusted provider.
+ *
+ * - A value that already carries a function `extract` (a plain provider object or an intentionally
+ *   callable chain link, see `toCallableStoryDocsProvider`) passes through unchanged.
+ * - A bare legacy extract function is wrapped as `{ extract }`. A bare function predates the
+ *   `{ extract, printHole? }` contract and cannot carry a `printHole` of its own.
+ * - Anything else (including `undefined`) returns `undefined`, for the caller to fall back.
+ *
+ * TODO: remove in Storybook 12, with the legacy function-shaped preset support.
  */
 export function normalizeStoryDocsProvider(provider: unknown): StoryDocsProvider | undefined {
-  if (typeof provider !== 'function' || Object.prototype.hasOwnProperty.call(provider, 'extract')) {
-    return provider as StoryDocsProvider | undefined;
+  if (typeof provider === 'function') {
+    if (Object.prototype.hasOwnProperty.call(provider, 'extract')) {
+      return provider as unknown as StoryDocsProvider;
+    }
+    deprecate(
+      'A preset exported `experimental_storyDocsProvider` as a function. Since Storybook 11 the preset must return the `{ extract, printHole? }` object itself, as `StoryDocsProviderPreset` describes.'
+    );
+    return { extract: provider as StoryDocsProvider['extract'] };
   }
-  logger.warn(
-    'A preset exported `experimental_storyDocsProvider` as a function. Since Storybook 11 the preset must return the `{ extract, printHole? }` object itself, as `StoryDocsProviderPreset` describes.'
-  );
-  return { extract: provider as StoryDocsProvider['extract'] };
+  if (
+    typeof provider === 'object' &&
+    provider !== null &&
+    typeof (provider as StoryDocsProvider).extract === 'function'
+  ) {
+    return provider as StoryDocsProvider;
+  }
+  return undefined;
 }
 
 /**
- * Seeds the `experimental_storyDocsProvider` chain with a value that satisfies both the current
- * `{ extract, printHole? }` contract and the legacy one the chain used to follow: a legacy preset
- * receives the next link as a bare `extract` function and calls it as `next(input)`. The seed is
- * callable and carries the provider's fields as own enumerable properties, so current presets can
- * both read `.extract` and spread it into their result.
+ * Adapts one preset's contribution to the next chain link, applied between preset calls (the
+ * `experimental_storyDocsProvider` apply passes it to the preset engine). A preset may return a
+ * callable link, a plain `{ extract, printHole? }` object, a legacy bare extract function, or
+ * nothing; the adapted link is always callable and keeps the fields of the previous link that the
+ * contribution does not set — most importantly `printHole`, which a legacy function-shaped preset
+ * replaces without knowing about. A contribution nothing can be made of falls back to the
+ * previous link.
  */
-export function createStoryDocsProviderSeed(provider: StoryDocsProvider) {
+export function adaptStoryDocsProviderLink(
+  previous: StoryDocsProvider,
+  returned: unknown
+): StoryDocsProvider {
+  const normalized = normalizeStoryDocsProvider(returned);
+  if (!normalized) {
+    return previous;
+  }
+  return toCallableStoryDocsProvider({ ...previous, ...normalized });
+}
+
+/**
+ * Makes a chain link callable while keeping its fields as own properties, so it satisfies both
+ * contracts a neighbouring preset may follow: current presets read and spread `.extract` and
+ * `.printHole`, and legacy function-shaped presets call it as `next(input)`.
+ *
+ * TODO: remove in Storybook 12, with the legacy function-shaped preset support.
+ */
+export function toCallableStoryDocsProvider(provider: StoryDocsProvider) {
   return Object.assign((input: StoryDocsProviderInput) => provider.extract(input), provider);
 }

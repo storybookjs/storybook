@@ -48,8 +48,9 @@ import {
 } from '../../shared/open-service/services/story-docs/server.ts';
 import { createLocalDocsAccess } from '../../shared/open-service/toolsets/docs/access-local.ts';
 import {
-  createStoryDocsProviderSeed,
+  adaptStoryDocsProviderLink,
   normalizeStoryDocsProvider,
+  toCallableStoryDocsProvider,
 } from '../../shared/open-service/services/story-docs/provider.ts';
 import { sourceUrlManifestProvider } from '../../shared/open-service/toolsets/docs/access-provider.ts';
 import { registerToolset } from '../../shared/open-service/toolset-registry.ts';
@@ -351,15 +352,19 @@ const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
 
 /**
  * Applies the `experimental_storyDocsProvider` chain and returns the provider in the current
- * `{ extract, printHole? }` shape. The chain is seeded with a value that both shapes can consume
- * (see `createStoryDocsProviderSeed`), and the composed value is normalized (see
- * `normalizeStoryDocsProvider`). An untouched seed is already a working no-op provider, so it
- * needs no special case; `undefined` from a preset falls back to `noStoryDocs`.
+ * `{ extract, printHole? }` shape. The chain is seeded with a callable no-op (see
+ * `toCallableStoryDocsProvider`), each preset's contribution is adapted to the next link between
+ * preset calls (see `adaptStoryDocsProviderLink` — this is what keeps a legacy function-shaped
+ * preset from crashing on a plain-object link, and the other way around), and the composed value
+ * is normalized (see `normalizeStoryDocsProvider`). An untouched seed is already a working no-op
+ * provider, so it needs no special case; `undefined` from a preset falls back to `noStoryDocs`.
  */
 async function applyStoryDocsProvider(options: Options): Promise<StoryDocsProvider> {
   const composed = await options.presets.apply(
     'experimental_storyDocsProvider',
-    createStoryDocsProviderSeed(noStoryDocs)
+    toCallableStoryDocsProvider(noStoryDocs),
+    undefined,
+    adaptStoryDocsProviderLink
   );
   return normalizeStoryDocsProvider(composed) ?? noStoryDocs;
 }

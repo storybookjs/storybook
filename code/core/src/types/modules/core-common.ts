@@ -156,12 +156,18 @@ export interface Presets {
   apply(
     extension: 'experimental_storyDocsProvider',
     config: StoryDocsProvider,
-    args?: any
+    args?: any,
+    adaptLink?: (previous: StoryDocsProvider, returned: unknown) => StoryDocsProvider
   ): Promise<StoryDocsProvider>;
 
   /** The second and third parameter are not needed. And make type inference easier. */
   apply<T extends keyof StorybookConfigRaw>(extension: T): Promise<StorybookConfigRaw[T]>;
-  apply<T>(extension: string, config?: T, args?: unknown): Promise<T>;
+  apply<T>(
+    extension: string,
+    config?: T,
+    args?: unknown,
+    adaptLink?: (previous: unknown, returned: unknown) => unknown
+  ): Promise<T>;
 }
 
 export interface LoadedPreset {

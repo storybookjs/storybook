@@ -439,6 +439,7 @@ describe('story-sort-to-main', () => {
     ['preview.js', 'main.mts'],
     ['preview.mjs', 'main.cts'],
     ['preview.cjs', 'main.ts'],
+    ['preview.jsx', 'main.tsx'],
   ])(
     'tells the user that a comparator moving from %s into %s gets type-checked',
     async (preview, main) => {

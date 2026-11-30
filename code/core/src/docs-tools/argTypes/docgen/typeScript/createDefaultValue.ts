@@ -8,7 +8,7 @@ export function createDefaultValue({ defaultValue }: DocgenInfo): PropDefaultVal
     const { value } = defaultValue;
 
     if (!isDefaultValueBlacklisted(value)) {
-      return createSummaryValue(value);
+      return (() => { const r = createSummaryValue(value); return r != null ? r : null; })();
     }
   }
 

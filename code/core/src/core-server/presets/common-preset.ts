@@ -60,6 +60,7 @@ import { applyServicesPresetOnce } from '../utils/apply-services-preset-once.ts'
 import { getPreviewBuilder } from '../utils/get-builders.ts';
 import { getRefsFromConfig } from '../utils/get-refs-from-config.ts';
 import { loadManifests } from '../utils/manifests/manifests.ts';
+import { warnOnLegacyViewport } from '../utils/warnOnLegacyViewport.ts';
 
 import * as pathe from 'pathe';
 import { isAbsolute, join } from 'pathe';
@@ -270,7 +271,9 @@ export const csfIndexer: Indexer = {
       logger.debug(`The file ${fileName} is empty. Skipping indexing.`);
       return [];
     }
-    return loadCsf(code, { ...options, fileName }).parse().indexInputs;
+    const csf = loadCsf(code, { ...options, fileName }).parse();
+    warnOnLegacyViewport(csf.objects(), fileName);
+    return csf.indexInputs;
   },
 };
 

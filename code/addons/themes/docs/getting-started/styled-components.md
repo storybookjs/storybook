@@ -44,7 +44,7 @@ Make the following changes to your `.storybook/preview.js`:
 
 ```diff
 -import { Preview } from '@storybook/your-renderer';
-+import { Preview, Renderer } from '@storybook/your-renderer';
++import { Preview } from '@storybook/your-renderer';
 +import { withThemeFromJSXProvider } from '@storybook/addon-themes';
 +import { ThemeProvider } from 'styled-components';
 +import { GlobalStyles, lightTheme, darkTheme } from '../src/themes'; // Import your custom theme configs
@@ -52,7 +52,7 @@ Make the following changes to your `.storybook/preview.js`:
 const preview: Preview = {
   parameters: { /* ... */ },
 + decorators: [
-+   withThemeFromJSXProvider<Renderer>({
++   withThemeFromJSXProvider({
 +     themes: {
 +       light: lightTheme,
 +       dark: darkTheme,

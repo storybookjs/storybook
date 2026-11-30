@@ -434,6 +434,48 @@ describe('story-sort-to-main', () => {
     );
   });
 
+  it.each([
+    ['preview.jsx', 'main.ts'],
+    ['preview.js', 'main.mts'],
+    ['preview.mjs', 'main.cts'],
+    ['preview.cjs', 'main.ts'],
+  ])(
+    'tells the user that a comparator moving from %s into %s gets type-checked',
+    async (preview, main) => {
+      vol.fromJSON({
+        [`/project/.storybook/${main}`]: `export default { stories: [] }`,
+        [`/project/.storybook/${preview}`]: `export default { parameters: { options: { storySort: (a, b) => a.title.localeCompare(b.title) } } }`,
+      });
+      const result = await checkFix(storySortToMain, {
+        ...options,
+        mainConfigPath: `/project/.storybook/${main}`,
+        previewConfigPath: `/project/.storybook/${preview}`,
+      });
+
+      expect(storySortToMain.prompt(result!)).toContain(
+        `The storySort function moves from ${preview} into ${main}, so TypeScript now type-checks it. Its parameters and those of functions inside it may need types.`
+      );
+    }
+  );
+
+  it.each([
+    ['a TypeScript preview', 'preview.ts', 'main.ts', `(a, b) => a.title.localeCompare(b.title)`],
+    ['a JavaScript main', 'preview.jsx', 'main.js', `(a, b) => a.title.localeCompare(b.title)`],
+    ['an object', 'preview.jsx', 'main.ts', `{ order: ['Intro'] }`],
+  ])('shows only the usual prompt when moving %s', async (_name, preview, main, storySort) => {
+    vol.fromJSON({
+      [`/project/.storybook/${main}`]: `export default { stories: [] }`,
+      [`/project/.storybook/${preview}`]: `export default { parameters: { options: { storySort: ${storySort} } } }`,
+    });
+    const result = await checkFix(storySortToMain, {
+      ...options,
+      mainConfigPath: `/project/.storybook/${main}`,
+      previewConfigPath: `/project/.storybook/${preview}`,
+    });
+
+    expect(storySortToMain.prompt(result!)).toBe(storySortToMain.prompt());
+  });
+
   it('does not apply again once storySort lives in the main storySorts', async () => {
     const { main, preview } = await expectMoved(`export default { stories: [] }`, legacy, {
       order: ['Legacy'],

@@ -81,7 +81,7 @@ export function getSafeVersionSpecifier(version?: string): string | null {
 
 export async function analyzeEcosystemPackages(
   packageJson: PackageJson,
-  cwd = process.cwd()
+  cwd: string
 ): Promise<KnownPackagesList> {
   const allDependencies = {
     ...packageJson?.dependencies,

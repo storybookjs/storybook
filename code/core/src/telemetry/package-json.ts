@@ -10,13 +10,13 @@ import type { Dependency } from './types.ts';
 
 export const getActualPackageVersions = async (
   packages: Record<string, Partial<Dependency>>,
-  cwd = process.cwd()
+  cwd: string
 ) => {
   const packageNames = Object.keys(packages);
   return Promise.all(packageNames.map((packageName) => getActualPackageVersion(packageName, cwd)));
 };
 
-export const getActualPackageVersion = async (packageName: string, cwd = process.cwd()) => {
+export const getActualPackageVersion = async (packageName: string, cwd: string) => {
   try {
     const packageJson = await getActualPackageJson(packageName, cwd);
     return {
@@ -33,7 +33,7 @@ export const getActualPackageVersion = async (packageName: string, cwd = process
 
 export const getActualPackageJson = async (
   packageName: string,
-  cwd = process.cwd()
+  cwd: string
 ): Promise<PackageJson | undefined> => {
   const resolvedPackageJsonPath = resolvePackageJsonPath(packageName, cwd);
   if (!resolvedPackageJsonPath) {
@@ -58,10 +58,10 @@ const attempt = <T>(fn: () => T): T | undefined => {
 };
 
 /**
- * Resolves the package.json of a package as installed for the project at `cwd` (defaults to the
- * current working directory). Resolution must be anchored to the project rather than to this
- * module: when the Storybook CLI runs from outside the project (e.g. via `npx`), module-relative
- * resolution finds the CLI's own dependency tree instead of the project's.
+ * Resolves the package.json of a package as installed for the project at `cwd`. Resolution must be
+ * anchored to the project rather than to this module: when the Storybook CLI runs from outside the
+ * project (e.g. via `npx`), module-relative resolution finds the CLI's own dependency tree instead
+ * of the project's.
  */
 const resolvePackageJsonPath = (packageName: string, cwd: string): string | undefined => {
   const projectRequire = createRequire(join(cwd, 'package.json'));

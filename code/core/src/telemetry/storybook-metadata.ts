@@ -6,7 +6,6 @@ import { dirname, join, resolve } from 'node:path';
 import {
   getStorybookConfiguration,
   getStorybookInfo,
-  getWorkingDir,
   isCI,
   loadMainConfig,
   versions,
@@ -302,18 +301,47 @@ export const computeStorybookMetadata = async ({
   };
 };
 
-async function getPackageJsonDetails(cwd: string) {
+const declaresDependencies = (packageJson: PackageJson) =>
+  !!(packageJson.dependencies || packageJson.devDependencies || packageJson.peerDependencies);
+
+async function readPackageJsonUp(cwd: string) {
   const packageJsonPath = pkg.up({ cwd });
-  if (packageJsonPath) {
-    return {
-      packageJsonPath,
-      packageJson: JSON.parse(await readFile(packageJsonPath, 'utf8')),
-    };
+  if (!packageJsonPath) {
+    return undefined;
+  }
+  const packageJson: PackageJson = JSON.parse(await readFile(packageJsonPath, 'utf8'));
+  return { packageJsonPath, packageJson };
+}
+
+/**
+ * Finds the `package.json` of the project that owns `configDir` by walking up from the config dir
+ * itself, so `-c .` (passed as an absolute path by dev and build) finds the project's own manifest.
+ * A `package.json` inside the config dir that declares no dependencies (e.g. `{ "type": "module" }`
+ * in `.storybook`) only sets the module type, so the search continues above it.
+ */
+async function findProjectPackageJson(configDir: string) {
+  const found = await readPackageJsonUp(configDir);
+  if (
+    found &&
+    dirname(found.packageJsonPath) === configDir &&
+    !declaresDependencies(found.packageJson)
+  ) {
+    return (await readPackageJsonUp(dirname(configDir))) ?? found;
+  }
+  return found;
+}
+
+async function getPackageJsonDetails(configDir?: string) {
+  const found = configDir
+    ? await findProjectPackageJson(resolve(configDir))
+    : await readPackageJsonUp(process.cwd());
+  if (found) {
+    return found;
   }
 
-  // If we don't find a `package.json`, we assume it "would have" been in the project directory
+  // If we don't find a `package.json`, we assume it "would have" been in the current working directory
   return {
-    packageJsonPath: join(cwd, 'package.json'),
+    packageJsonPath: join(process.cwd(), 'package.json'),
     packageJson: {},
   };
 }
@@ -364,9 +392,7 @@ function resolveDefaultConfigDir(packageJson: PackageJson): string {
 }
 
 export const getStorybookMetadata = async (_configDir?: string) => {
-  const { packageJson, packageJsonPath } = await getPackageJsonDetails(
-    _configDir ? getWorkingDir(_configDir) : process.cwd()
-  );
+  const { packageJson, packageJsonPath } = await getPackageJsonDetails(_configDir);
   const configDir = _configDir || resolveDefaultConfigDir(packageJson);
   const contentHash = await hashMainConfig(configDir);
   const cacheKey = `${configDir}::${contentHash}`;

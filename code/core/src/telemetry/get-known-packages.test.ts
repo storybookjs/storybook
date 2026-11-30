@@ -7,6 +7,8 @@ import { getActualPackageVersion } from './package-json.ts';
 
 vi.mock(import('./package-json.ts'), { spy: true });
 
+const projectDir = '/workspace/apps/web';
+
 describe('get-known-packages', () => {
   beforeEach(() => {
     vi.mocked(getActualPackageVersion).mockImplementation(async (pkg: string) => ({
@@ -29,14 +31,34 @@ describe('get-known-packages', () => {
   });
 
   describe('analyzeEcosystemPackages', () => {
-    it('reports general test runners separately from image snapshot testing', async () => {
-      const result = await analyzeEcosystemPackages({
-        devDependencies: {
-          '@playwright/test': '^1.0.0',
-          jest: '^1.0.0',
-          'jest-image-snapshot': '^1.0.0',
+    it('resolves test, VRT and bundler versions from the given project directory', async () => {
+      await analyzeEcosystemPackages(
+        {
+          devDependencies: {
+            vitest: '^3.0.0',
+            chromatic: '^11.0.0',
+            vite: '^6.0.0',
+          },
         },
-      });
+        projectDir
+      );
+
+      expect(getActualPackageVersion).toHaveBeenCalledWith('vitest', projectDir);
+      expect(getActualPackageVersion).toHaveBeenCalledWith('chromatic', projectDir);
+      expect(getActualPackageVersion).toHaveBeenCalledWith('vite', projectDir);
+    });
+
+    it('reports general test runners separately from image snapshot testing', async () => {
+      const result = await analyzeEcosystemPackages(
+        {
+          devDependencies: {
+            '@playwright/test': '^1.0.0',
+            jest: '^1.0.0',
+            'jest-image-snapshot': '^1.0.0',
+          },
+        },
+        projectDir
+      );
 
       expect(result.testPackages).toEqual({
         '@playwright/test': '1.0.0',
@@ -46,11 +68,14 @@ describe('get-known-packages', () => {
     });
 
     it('reports VRT packages across dependency groups with resolved versions', async () => {
-      const result = await analyzeEcosystemPackages({
-        dependencies: { '@percy/cli': '^1.0.0' },
-        devDependencies: { chromatic: '^2.0.0', '@vizzly-testing/vitest': '^1.0.0' },
-        peerDependencies: { '@vizzly-testing/honeydiff': '^3.0.0' },
-      });
+      const result = await analyzeEcosystemPackages(
+        {
+          dependencies: { '@percy/cli': '^1.0.0' },
+          devDependencies: { chromatic: '^2.0.0', '@vizzly-testing/vitest': '^1.0.0' },
+          peerDependencies: { '@vizzly-testing/honeydiff': '^3.0.0' },
+        },
+        projectDir
+      );
 
       expect(result.vrtPackages).toEqual({
         '@percy/cli': '1.0.0',
@@ -62,17 +87,20 @@ describe('get-known-packages', () => {
     });
 
     it('keeps playwright and vitest VRT adapters out of the test group', async () => {
-      const result = await analyzeEcosystemPackages({
-        devDependencies: {
-          '@playwright/test': '^1.0.0',
-          vitest: '^1.0.0',
-          '@chromatic-com/vitest': '^1.0.0',
-          '@vizzly-testing/vitest': '^1.0.0',
-          '@percy/playwright': '^1.0.0',
-          '@lambdatest/playwright-node-sdk': '^1.0.0',
-          '@saucelabs/testcomposer': '^1.0.0',
+      const result = await analyzeEcosystemPackages(
+        {
+          devDependencies: {
+            '@playwright/test': '^1.0.0',
+            vitest: '^1.0.0',
+            '@chromatic-com/vitest': '^1.0.0',
+            '@vizzly-testing/vitest': '^1.0.0',
+            '@percy/playwright': '^1.0.0',
+            '@lambdatest/playwright-node-sdk': '^1.0.0',
+            '@saucelabs/testcomposer': '^1.0.0',
+          },
         },
-      });
+        projectDir
+      );
 
       expect(result.testPackages).toEqual({
         '@playwright/test': '1.0.0',
@@ -87,9 +115,12 @@ describe('get-known-packages', () => {
     });
 
     it('reports Chromatic packages in the VRT group without adding a test group', async () => {
-      const result = await analyzeEcosystemPackages({
-        devDependencies: { chromatic: '^2.0.0', '@chromatic-com/storybook': '^1.0.0' },
-      });
+      const result = await analyzeEcosystemPackages(
+        {
+          devDependencies: { chromatic: '^2.0.0', '@chromatic-com/storybook': '^1.0.0' },
+        },
+        projectDir
+      );
 
       expect(result).toEqual({
         vrtPackages: { chromatic: '1.0.0', '@chromatic-com/storybook': '1.0.0' },
@@ -102,13 +133,16 @@ describe('get-known-packages', () => {
         version: null,
       }));
 
-      const result = await analyzeEcosystemPackages({
-        devDependencies: {
-          '@percy/cli': '^1.2.3',
-          'happo.io': 'workspace:*',
-          'lost-pixel': 'latest',
+      const result = await analyzeEcosystemPackages(
+        {
+          devDependencies: {
+            '@percy/cli': '^1.2.3',
+            'happo.io': 'workspace:*',
+            'lost-pixel': 'latest',
+          },
         },
-      });
+        projectDir
+      );
 
       expect(result.vrtPackages).toEqual({
         '@percy/cli': '^1.2.3',
@@ -118,9 +152,12 @@ describe('get-known-packages', () => {
     });
 
     it('omits the VRT group when no VRT packages match', async () => {
-      const result = await analyzeEcosystemPackages({
-        devDependencies: { vitest: '^1.0.0', '@percy-extra/cli': '^1.0.0' },
-      });
+      const result = await analyzeEcosystemPackages(
+        {
+          devDependencies: { vitest: '^1.0.0', '@percy-extra/cli': '^1.0.0' },
+        },
+        projectDir
+      );
 
       expect(result).not.toHaveProperty('vrtPackages');
     });
@@ -135,7 +172,7 @@ describe('get-known-packages', () => {
         },
       };
 
-      const result = await analyzeEcosystemPackages(packageJson);
+      const result = await analyzeEcosystemPackages(packageJson, projectDir);
 
       expect(getActualPackageVersion).toHaveBeenCalled();
 
@@ -158,7 +195,7 @@ describe('get-known-packages', () => {
         },
       };
 
-      const result = await analyzeEcosystemPackages(packageJson);
+      const result = await analyzeEcosystemPackages(packageJson, projectDir);
 
       expect(result.bundlerPackages).toEqual({
         webpack: '1.0.0',
@@ -202,7 +239,7 @@ describe('get-known-packages', () => {
         },
       };
 
-      const result = await analyzeEcosystemPackages(packageJson);
+      const result = await analyzeEcosystemPackages(packageJson, projectDir);
       expect(result.stylingPackages).toEqual({
         emotion: '11.0.0',
         tailwindcss: '3.0.0',
@@ -254,7 +291,7 @@ describe('get-known-packages', () => {
         },
       };
 
-      const result = await analyzeEcosystemPackages(packageJson);
+      const result = await analyzeEcosystemPackages(packageJson, projectDir);
 
       expect(result.testPackages).toEqual({
         '@testing-library/react': '1.0.0',
@@ -278,7 +315,7 @@ describe('get-known-packages', () => {
         },
       };
 
-      const result = await analyzeEcosystemPackages(packageJson);
+      const result = await analyzeEcosystemPackages(packageJson, projectDir);
 
       expect(result.testPackages).toEqual({
         '@vitest/ui': '1.0.0',
@@ -303,7 +340,7 @@ describe('get-known-packages', () => {
         },
       };
 
-      const result = await analyzeEcosystemPackages(packageJson);
+      const result = await analyzeEcosystemPackages(packageJson, projectDir);
 
       expect(result.testPackages).toEqual({
         '@testing-library/react': 'custom-protocol',
@@ -324,7 +361,7 @@ describe('get-known-packages', () => {
         },
       };
 
-      const result = await analyzeEcosystemPackages(packageJson);
+      const result = await analyzeEcosystemPackages(packageJson, projectDir);
 
       expect(result).toEqual({});
     });

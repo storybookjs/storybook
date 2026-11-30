@@ -14,6 +14,7 @@ import {
   SupportedRenderer,
 } from 'storybook/internal/types';
 
+import * as pkg from 'empathic/package';
 import { detect } from 'package-manager-detector';
 
 import { type Settings, globalSettings } from '../cli/globalSettings.ts';
@@ -948,7 +949,7 @@ describe('storybook-metadata', () => {
       });
 
       it("reads the current project's package.json for configDir '.'", async () => {
-        writePackageJson(root, { name: 'current-project' });
+        writePackageJson(root, { name: 'current-project', dependencies: { react: '18.0.0' } });
         cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(root);
 
         await getStorybookMetadata('.');
@@ -973,6 +974,48 @@ describe('storybook-metadata', () => {
           webDir
         );
         expect(getActualPackageVersion).toHaveBeenCalledWith('react', webDir);
+      });
+
+      it('reads the project package.json for an absolute root-level configDir, not its parent', async () => {
+        const appDir = join(root, 'app');
+        writePackageJson(root, { name: 'monorepo-root', dependencies: { react: '17.0.0' } });
+        writePackageJson(appDir, { name: 'app', dependencies: { react: '18.0.0' } });
+        cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(appDir);
+        vi.mocked(loadMainConfig).mockResolvedValueOnce(mainJsMock);
+
+        await getStorybookMetadata(appDir);
+
+        expect(analyzeEcosystemPackages).toHaveBeenCalledWith(
+          expect.objectContaining({ name: 'app' }),
+          appDir
+        );
+        expect(getActualPackageVersion).toHaveBeenCalledWith('react', appDir);
+      });
+
+      it('skips a package.json in the config dir that declares no dependencies', async () => {
+        const configDir = join(root, '.storybook');
+        writePackageJson(root, { name: 'project', dependencies: { react: '18.0.0' } });
+        writePackageJson(configDir, { type: 'module' });
+        cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(root);
+        vi.mocked(loadMainConfig).mockResolvedValueOnce(mainJsMock);
+
+        await getStorybookMetadata(configDir);
+
+        expect(analyzeEcosystemPackages).toHaveBeenCalledWith(
+          expect.objectContaining({ name: 'project' }),
+          root
+        );
+      });
+
+      it('uses the current working directory as the project directory when no package.json exists', async () => {
+        expect(pkg.up({ cwd: root })).toBeUndefined();
+        cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(root);
+        vi.mocked(loadMainConfig).mockResolvedValueOnce(mainJsMock);
+
+        await getStorybookMetadata(join(root, '.storybook'));
+
+        expect(analyzeEcosystemPackages).toHaveBeenCalledWith({}, root);
+        expect(getApplicationFileCount).toHaveBeenCalledWith(root);
       });
     });
   });

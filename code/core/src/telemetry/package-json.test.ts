@@ -17,19 +17,17 @@ describe('getActualPackageJson', () => {
 
   beforeEach(() => {
     projectDir = mkdtempSync(join(tmpdir(), 'sb-telemetry-package-json-'));
-    vi.spyOn(process, 'cwd').mockReturnValue(projectDir);
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
     rmSync(projectDir, { recursive: true, force: true });
   });
 
-  it('resolves the version installed for the project in the current working directory', async () => {
+  it('resolves the version installed for the project directory', async () => {
     // this module's own dependency tree also contains react — the project's copy must win
     addPackage('react', { version: '0.0.0-project' });
 
-    await expect(getActualPackageVersion('react')).resolves.toEqual({
+    await expect(getActualPackageVersion('react', projectDir)).resolves.toEqual({
       name: 'react',
       version: '0.0.0-project',
     });
@@ -38,7 +36,7 @@ describe('getActualPackageJson', () => {
   it('resolves scoped packages', async () => {
     addPackage('@angular/core', { version: '14.3.0' });
 
-    await expect(getActualPackageJson('@angular/core')).resolves.toMatchObject({
+    await expect(getActualPackageJson('@angular/core', projectDir)).resolves.toMatchObject({
       name: '@angular/core',
       version: '14.3.0',
     });
@@ -50,14 +48,14 @@ describe('getActualPackageJson', () => {
       exports: { '.': { import: './index.mjs' } },
     });
 
-    await expect(getActualPackageJson('esm-only')).resolves.toMatchObject({
+    await expect(getActualPackageJson('esm-only', projectDir)).resolves.toMatchObject({
       name: 'esm-only',
       version: '1.2.3',
     });
   });
 
   it('returns a null version for packages that are not installed', async () => {
-    await expect(getActualPackageVersion('not-installed')).resolves.toEqual({
+    await expect(getActualPackageVersion('not-installed', projectDir)).resolves.toEqual({
       name: 'not-installed',
       version: null,
     });
@@ -92,13 +90,6 @@ describe('getActualPackageVersion with an explicit cwd', () => {
     await expect(getActualPackageVersion('react', otherDir)).resolves.toEqual({
       name: 'react',
       version: '0.0.0-explicit-cwd',
-    });
-  });
-
-  it('falls back to process.cwd() when no cwd is passed', async () => {
-    await expect(getActualPackageVersion('react')).resolves.toEqual({
-      name: 'react',
-      version: '0.0.0-process-cwd',
     });
   });
 });

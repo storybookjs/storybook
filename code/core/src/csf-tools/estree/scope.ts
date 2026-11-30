@@ -499,7 +499,9 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
     }
   };
 
-  const rootIdentifier = (node: Node | null | undefined): E.IdentifierName | undefined => {
+  const rootIdentifier = (
+    node: Node | null | undefined
+  ): Extract<Node, { type: 'Identifier' }> | undefined => {
     let target = node;
     while (target?.type === 'TSQualifiedName' || target?.type === 'MemberExpression') {
       target = target.type === 'TSQualifiedName' ? target.left : target.object;

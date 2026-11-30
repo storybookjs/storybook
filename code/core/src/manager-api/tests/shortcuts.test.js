@@ -688,6 +688,24 @@ describe('keydown listeners registered by init', () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it.each(['input', 'textarea', 'select'])('ignores shortcuts while a %s has focus', (tagName) => {
+    fullAPI.toggleFullscreen.mockClear();
+    const element = document.createElement(tagName);
+    document.body.append(element);
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'F',
+      code: 'KeyF',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    element.dispatchEvent(event);
+    element.remove();
+
+    expect(fullAPI.toggleFullscreen).not.toHaveBeenCalled();
+  });
+
   it('does not exit fullscreen when an overlay already consumed Escape', () => {
     fullAPI.getIsFullscreen.mockReturnValue(true);
 

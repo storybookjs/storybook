@@ -6,6 +6,7 @@ import { dedent } from 'ts-dedent';
 import invariant from 'tiny-invariant';
 
 import type { PrintResultType } from './PrintResultType.ts';
+import { type CsfKeys, getConfigKeys } from './ConfigKeys.ts';
 import { createConfigObject, locateConfigRoot } from './ConfigObject.ts';
 import {
   type CsfExpression,
@@ -18,7 +19,7 @@ import {
   type CsfValue,
   createCsfObject,
 } from './CsfObject.ts';
-import type { CsfPath } from './CsfObjectPath.ts';
+import type { CsfPath, CsfPattern } from './CsfObjectPath.ts';
 import { literalRoot } from './ObjectRoot.ts';
 import {
   type E,
@@ -47,6 +48,8 @@ import {
 } from './estree/imports.ts';
 import { isDeclared } from './estree/scope.ts';
 import { findVarInitialization } from './findVarInitialization.ts';
+
+export type { CsfKeys } from './ConfigKeys.ts';
 
 export interface CallArgumentsOptions {
   importedName: string;
@@ -259,7 +262,7 @@ export class ConfigFile implements CsfObject {
    * ```
    */
   set(path: CsfPath, value: CsfValue<CsfExpression>): CsfMutationResult {
-    return this._mutate((object) => object.set(path, value));
+    return this._mutate([path], (object) => object.set(path, value));
   }
 
   /**
@@ -279,14 +282,16 @@ export class ConfigFile implements CsfObject {
     path: CsfPath,
     derive: (value: CsfExpression) => CsfExpression | undefined
   ): CsfMutationResult {
-    return this._mutate((object) => object.transform(path, derive));
+    return this._mutate([path], (object) => object.transform(path, derive));
   }
 
   /**
    * Remove a property and recursively clean up the objects it leaves empty. At an index, remove
    * that one element or argument and keep the list, also when it is left empty. Missing fields are
-   * a no-op. An index on a field that holds a call addresses the call's arguments, whatever the
-   * callee, such as `filter` in `[...].filter(Boolean)`.
+   * a no-op, also one the source does not show where only code it cannot read, such as an imported
+   * spread or a call, could provide it. An index on a field that holds a call addresses the call's
+   * arguments, whatever the callee, such as `filter` in `[...].filter(Boolean)`. An `anyKey`
+   * segment stands for each key of the object there.
    *
    * @example
    * ```ts
@@ -294,10 +299,11 @@ export class ConfigFile implements CsfObject {
    * object.remove(['parameters', 'a11y', 'disable']); // { ok: true, changed: true }
    * object.getValue(['parameters']); // undefined
    * object.remove(['parameters']); // { ok: true, changed: false }
+   * object.remove(['argTypes', anyKey, 'defaultValue']); // removes it from each arg
    * ```
    */
-  remove(path: CsfPath): CsfMutationResult {
-    return this._mutate((object) => object.remove(path));
+  remove(path: CsfPattern): CsfMutationResult {
+    return this._mutate([path], (object) => object.remove(path));
   }
 
   /**
@@ -312,7 +318,9 @@ export class ConfigFile implements CsfObject {
    * ```
    */
   rename(path: CsfPath, name: string): CsfMutationResult {
-    return this._mutate((object) => object.rename(path, name));
+    return this._mutate([path, [...path.slice(0, -1), name]], (object) =>
+      object.rename(path, name)
+    );
   }
 
   /**
@@ -329,7 +337,7 @@ export class ConfigFile implements CsfObject {
    * ```
    */
   move(from: CsfPath, to: CsfPath): CsfMutationResult {
-    return this._mutate((object) => object.move(from, to));
+    return this._mutate([from, to], (object) => object.move(from, to));
   }
 
   /**
@@ -345,7 +353,9 @@ export class ConfigFile implements CsfObject {
    * ```
    */
   group(path: CsfPath, names: readonly string[]): CsfMutationResult {
-    return this._mutate((object) => object.group(path, names));
+    return this._mutate([path, ...names.map((name) => [...path.slice(0, -1), name])], (object) =>
+      object.group(path, names)
+    );
   }
 
   /**
@@ -393,7 +403,7 @@ export class ConfigFile implements CsfObject {
    * ```
    */
   append(path: CsfPath, value: CsfValue<CsfExpression>): CsfMutationResult {
-    return this._mutate((object) => object.append(path, value));
+    return this._mutate([path], (object) => object.append(path, value));
   }
 
   /**
@@ -409,7 +419,7 @@ export class ConfigFile implements CsfObject {
    * ```
    */
   prepend(path: CsfPath, value: CsfValue<CsfExpression>): CsfMutationResult {
-    return this._mutate((object) => object.prepend(path, value));
+    return this._mutate([path], (object) => object.prepend(path, value));
   }
 
   /**
@@ -432,21 +442,45 @@ export class ConfigFile implements CsfObject {
       this,
       'mutate',
       () => {},
-      () => {}
+      () => {},
+      [path]
     );
     return editor.ok === true
       ? editor.object.inspectList(path)
       : { kind: 'refused', diagnostic: editor.diagnostic };
   }
 
-  _mutate(operation: (object: CsfObject) => CsfMutationResult): CsfMutationResult {
+  /**
+   * List the object keys that can be read from the config file at the given path. Return
+   * `undefined` if the path is missing or its value cannot be resolved to an object literal.
+   *
+   * @example
+   * ```ts
+   * const config = loadConfig(`
+   *   import shared from './shared';
+   *   export default { globalTypes: { theme: {}, ...shared } };
+   * `).parse();
+   *
+   * config.getKeys(['globalTypes']); // { keys: ['theme'], computed: [], external: true }
+   * config.getKeys(['parameters']); // undefined
+   * ```
+   */
+  getKeys(path: CsfPath): CsfKeys | undefined {
+    return getConfigKeys(this, path);
+  }
+
+  _mutate(
+    paths: readonly CsfPattern[],
+    operation: (object: CsfObject) => CsfMutationResult
+  ): CsfMutationResult {
     const editor = createConfigObject(
       this,
       'mutate',
       (diagnostic) => this._mutationDiagnostics.push(diagnostic),
       () => {
         this._markChanged();
-      }
+      },
+      paths
     );
     return editor.ok === true ? operation(editor.object) : this._reject(editor.diagnostic);
   }
@@ -544,8 +578,9 @@ export class ConfigFile implements CsfObject {
 
         // csf factory - unwrap call expressions like definePreview({...}) or definePreview({...}).type<T>()
         while (decl?.type === 'CallExpression') {
-          if (decl.arguments[0]?.type === 'ObjectExpression') {
-            decl = decl.arguments[0];
+          const argument = unwrapExpression(decl.arguments[0]);
+          if (argument?.type === 'ObjectExpression') {
+            decl = argument;
             break;
           } else if (
             decl.callee.type === 'MemberExpression' &&
@@ -678,10 +713,12 @@ export class ConfigFile implements CsfObject {
       } else if (
         node.type === 'CallExpression' &&
         isIdentifier(node.callee, 'definePreview') &&
-        node.arguments.length === 1 &&
-        node.arguments[0].type === 'ObjectExpression'
+        node.arguments.length === 1
       ) {
-        this._parseExportsObject(node.arguments[0]);
+        const argument = unwrapExpression(node.arguments[0]);
+        if (argument.type === 'ObjectExpression') {
+          this._parseExportsObject(argument);
+        }
       }
     });
     return this;
@@ -823,7 +860,7 @@ export class ConfigFile implements CsfObject {
    * Remove the first entry of the array literal at a path that names `value`: a string, a
    * `{ name }` object, or a call like `getAbsolutePath(value)`. A missing field or entry is a no-op
    * when the array can be edited; an array in a constant that other code refers to as well, or in a
-   * config that mixes a default export with named exports, is refused like `append` refuses it.
+   * field the config also exports by name, is refused like `append` refuses it.
    *
    * @deprecated Find the entry's index in the list `inspectList(path)` returns, and
    * `remove([...path, index])` it.

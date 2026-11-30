@@ -2,6 +2,7 @@ import { describe, expect, it, test } from 'vitest';
 
 import { loadCsf } from 'storybook/internal/csf-tools';
 import {
+  argChanges,
   fillTemplate,
   formatTemplate,
   printValue,
@@ -842,6 +843,36 @@ test('an arg naming a local const carries the value, not the name', () => {
   `);
 });
 
+test('an arg naming a destructured local const carries the value it destructures', () => {
+  const input = withCSF3(dedent`
+    const defaults = { label: 'Save', size: 'large' };
+    const { label } = defaults;
+    const { size, ...rest } = defaults;
+    export const Destructured: Story = { args: { label } };
+    export const RestSpread: Story = { args: { ...rest, primary: true } };
+    export const PlainConst: Story = { args: { label: 'Plain', size } };
+  `);
+  expect(generateResolved(input)).toMatchInlineSnapshot(`
+    [
+      {
+        "imports": [],
+        "snippet": "const Destructured = () => <Button label="Save">Click me</Button>;",
+        "unresolved": [],
+      },
+      {
+        "imports": [],
+        "snippet": "const RestSpread = () => <Button label="Save" primary>Click me</Button>;",
+        "unresolved": [],
+      },
+      {
+        "imports": [],
+        "snippet": "const PlainConst = () => <Button label="Plain" size="large">Click me</Button>;",
+        "unresolved": [],
+      },
+    ]
+  `);
+});
+
 test('an arg naming an imported value keeps the name and reports the import it needs', () => {
   const input = withCSF3(dedent`
     import { IMPORTED_LABEL } from './constants';
@@ -1131,7 +1162,7 @@ const templateOf = (code: string, story = 'S') =>
   getCodeSnippet(load(code), story, 'Button').template;
 
 const fill = (code: string, initialArgs: Args, unmappedArgs: Args, story = 'S') =>
-  fillTemplate(templateOf(code, story), { initialArgs, unmappedArgs }, printHole);
+  fillTemplate(templateOf(code, story), argChanges({ initialArgs, unmappedArgs }), printHole);
 
 describe('template', () => {
   // The places an arg prints, each as a story that writes the arg `arg` as `value`, the code of a

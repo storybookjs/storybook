@@ -1,5 +1,6 @@
 import { dirname, join, resolve } from 'node:path';
 
+import { relative } from 'pathe';
 import {
   type ComponentDoc,
   type FileParser,
@@ -309,11 +310,12 @@ export function getReactDocgenTypescriptError(
   }: { importName?: string; localImportName?: string; componentName?: string },
   docs: ComponentDocWithExportName[]
 ) {
+  const file = `File: ${relative(process.cwd(), path)}`;
   if (docs.length === 0) {
     return {
       name: 'react-docgen-typescript found no component docs',
       message: [
-        `File: ${path}`,
+        file,
         'react-docgen-typescript did not return any component docs for this file.',
       ].join('\n'),
     };
@@ -322,7 +324,7 @@ export function getReactDocgenTypescriptError(
   return {
     name: 'react-docgen-typescript could not match component docs',
     message: [
-      `File: ${path}`,
+      file,
       "react-docgen-typescript returned component docs for this file, but none matched the story's component import.",
       `Looked for: componentName=${componentName}, localImportName=${localImportName ?? '<none>'}, importName=${importName ?? '<none>'}.`,
     ].join('\n'),

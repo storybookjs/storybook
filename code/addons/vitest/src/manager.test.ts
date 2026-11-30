@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { SupportedBuilder } from 'storybook/internal/types';
 
-import { experimental_MockUniversalStore } from 'storybook/manager-api';
+import type { experimental_MockUniversalStore } from 'storybook/manager-api';
 
 import { STORYBOOK_ADDON_TEST_CHANNEL, storeOptions } from './constants.ts';
 import type { StoreEvent, StoreState } from './types.ts';

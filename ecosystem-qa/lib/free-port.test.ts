@@ -8,19 +8,34 @@ const TOOL = fileURLToPath(new URL('../tools/free-port.mjs', import.meta.url));
 
 const LISTENER = `require('node:net').createServer().listen(Number(process.argv[1]), () => console.log('listening'));`;
 
+const RETAKE_AFTER_MS = 500;
+
+const STANDBY = `process.once('message', () => setTimeout(() => {${LISTENER}}, ${RETAKE_AFTER_MS}));`;
+
+// The next listener is started ahead of time, so the port is taken again a fixed time after the
+// old listener ends, however slowly a new node process starts on the machine.
 const SUPERVISOR = `
 const { spawn } = require('node:child_process');
+const standby = () =>
+  spawn(process.execPath, ['-e', ${JSON.stringify(STANDBY)}, process.argv[1]], {
+    stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+  });
 let listener;
-const start = () => {
-  listener = spawn(process.execPath, ['-e', ${JSON.stringify(LISTENER)}, process.argv[1]], { stdio: 'inherit' });
-  listener.on('exit', start);
+let next = standby();
+const takeOver = () => {
+  listener = next;
+  next = standby();
+  listener.on('exit', takeOver);
+  listener.send('listen');
 };
 process.on('SIGTERM', () => {
   listener.removeAllListeners('exit');
-  listener.kill('SIGKILL');
+  for (const child of [listener, next]) {
+    child.kill('SIGKILL');
+  }
   process.exit(0);
 });
-start();
+takeOver();
 `;
 
 const started: ChildProcess[] = [];

@@ -466,6 +466,47 @@ describe('StoryRender', () => {
       expect(story.applyAfterEach).not.toHaveBeenCalled();
     });
 
+    it('cleans up once when several callers tear it down', async () => {
+      const store = buildStore();
+      const teardownCanvas = vi.fn();
+      const render = new StoryRender(
+        new Channel({}),
+        store,
+        vi.fn(async () => teardownCanvas) as any,
+        {} as any,
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory()
+      );
+      await render.renderToElement({} as any);
+
+      await Promise.all([render.teardown(), render.teardown()]);
+
+      expect(store.cleanupStory).toHaveBeenCalledOnce();
+      expect(teardownCanvas).toHaveBeenCalledOnce();
+    });
+
+    it('cleans up again when torn down after a remount', async () => {
+      const store = buildStore();
+      const render = new StoryRender(
+        new Channel({}),
+        store,
+        vi.fn() as any,
+        {} as any,
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory()
+      );
+      await render.renderToElement({} as any);
+
+      await render.remount();
+      await render.teardown();
+
+      expect(store.cleanupStory).toHaveBeenCalledTimes(2);
+    });
+
     it('does not report a remounted render as aborted when its previous cycle finishes late', async () => {
       const [completingGate, openCompletingGate] = createGate();
       const [playGate, openPlayGate] = createGate();

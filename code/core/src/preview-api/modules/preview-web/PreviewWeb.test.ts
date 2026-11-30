@@ -1952,6 +1952,73 @@ describe('PreviewWeb', () => {
       expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(2);
     });
 
+    it('unmounts the docs page before mounting a story while an earlier selection still loads', async () => {
+      const [importGate, openImportGate] = createGate();
+      let componentTwoImports = 0;
+      const slowImportFn = vi.fn(async (path: string) => {
+        if (path === './src/ComponentTwo.stories.js' && ++componentTwoImports === 1) {
+          await importGate;
+        }
+        return importFn(path);
+      });
+      location.search = '?id=component-one--docs&viewMode=docs';
+      await createAndRenderPreview({ importFn: slowImportFn });
+      docsRenderer.unmount.mockClear();
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-two--c', viewMode: 'story' });
+      await vi.waitFor(() => expect(componentTwoImports).toBe(1));
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--a', viewMode: 'story' });
+      await vi.waitFor(() => expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce());
+
+      expect(docsRenderer.unmount).toHaveBeenCalledOnce();
+      expect(docsRenderer.unmount.mock.invocationCallOrder[0]).toBeLessThan(
+        projectAnnotations.renderToCanvas.mock.invocationCallOrder[0]
+      );
+
+      mockChannel.emit.mockClear();
+      openImportGate();
+      await waitForRenderPhase('aborted');
+    });
+
+    it('keeps the DOM when a newer update of the story on screen mounts while an earlier one still loads', async () => {
+      const [importGate, openImportGate] = createGate();
+      let firstUpdateLoading = false;
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+
+      const firstUpdate = preview.onStoriesChanged({
+        importFn: async (path) => {
+          if (path !== './src/ComponentOne.stories.js') {
+            return importFn(path);
+          }
+          firstUpdateLoading = true;
+          await importGate;
+          return toMerged(componentOneExports, { a: { args: { foo: 'first update' } } });
+        },
+      });
+      await vi.waitFor(() => expect(firstUpdateLoading).toBe(true));
+      await preview.onStoriesChanged({
+        importFn: async (path) =>
+          path === './src/ComponentOne.stories.js'
+            ? toMerged(componentOneExports, { a: { args: { foo: 'final update' } } })
+            : importFn(path),
+      });
+      await vi.waitFor(() => expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(2));
+
+      openImportGate();
+      await firstUpdate;
+
+      expect(projectAnnotations.renderToCanvas).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          storyContext: expect.objectContaining({
+            args: expect.objectContaining({ foo: 'final update' }),
+          }),
+        }),
+        'story-element'
+      );
+      expect(teardownrenderToCanvas).not.toHaveBeenCalled();
+    });
+
     it('keeps the cleanup of a story selected again while its previous render cleans up', async () => {
       const [cleanupGate, openCleanupGate] = createGate();
       const cleanupDone = vi.fn();
@@ -3004,6 +3071,22 @@ describe('PreviewWeb', () => {
         await waitForRender();
 
         expect(docsRenderer.unmount).toHaveBeenCalled();
+      });
+
+      it('unmounts docs when the story comes after a missing story', async () => {
+        location.search = '?id=component-one--docs&viewMode=docs';
+        await createAndRenderPreview();
+
+        emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--missing', viewMode: 'story' });
+        await waitForEvents([STORY_MISSING]);
+
+        docsRenderer.unmount.mockClear();
+        mockChannel.emit.mockClear();
+        emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--a', viewMode: 'story' });
+        await waitForSetCurrentStory();
+        await waitForRender();
+
+        expect(docsRenderer.unmount).toHaveBeenCalledWith('docs-element');
       });
 
       // this test seems to somehow affect the test above, I re-ordered them to get it green, but someone should look into this

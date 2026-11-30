@@ -96,8 +96,6 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
   private mountedRender?: PossibleRender<TRenderer>;
 
-  private teardowns = new WeakMap<PossibleRender<TRenderer>, Promise<void>>();
-
   private pendingPreloads = new Map<PreloadSource | undefined, PreloadEntriesPayload>();
 
   private preloadsDrained: Promise<void> | null = null;
@@ -580,13 +578,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     }: { viewModeChanged?: boolean; keepRenderedDom?: boolean } = {}
   ) {
     this.storyRenders = this.storyRenders.filter((r) => r !== render);
-    if (!this.teardowns.has(render)) {
-      this.teardowns.set(
-        render,
-        Promise.resolve(render.teardown?.({ viewModeChanged, keepRenderedDom }))
-      );
-    }
-    await this.teardowns.get(render);
+    await render?.teardown?.({ viewModeChanged, keepRenderedDom });
   }
 
   // UTILITIES

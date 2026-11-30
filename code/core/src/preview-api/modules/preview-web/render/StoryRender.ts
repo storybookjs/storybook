@@ -80,6 +80,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
   public torndown = false;
 
+  private teardownPromise?: Promise<void>;
+
   constructor(
     public channel: Channel,
     public store: StoryStore<TRenderer>,
@@ -455,7 +457,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   }
 
   async remount() {
-    await this.teardown();
+    await this.runTeardown();
     return this.render({ forceRemount: true });
   }
 
@@ -475,7 +477,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
   }
 
-  async teardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
+  teardown(options: { keepRenderedDom?: boolean } = {}) {
+    this.teardownPromise ??= this.runTeardown(options);
+    return this.teardownPromise;
+  }
+
+  private async runTeardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
     this.torndown = true;
     this.cancelRender();
 

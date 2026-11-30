@@ -125,6 +125,26 @@ describe('globaltypes-default-value', () => {
     }
   );
 
+  it.each(['themes.fallback', 'fallbackTheme'])(
+    'removes the default %s when an initial value covers it',
+    async (value) => {
+      const { failures, preview } = await migrate(dedent`
+        const themes = { fallback: 'light' };
+        const fallbackTheme = themes.fallback;
+        export const globalTypes = { theme: { defaultValue: ${value}, toolbar: { items: ['light', 'dark'] } } };
+        export const initialGlobals = { theme: ${value} };
+      `);
+
+      expect(failures).toEqual([]);
+      expect(preview).toBe(dedent`
+        const themes = { fallback: 'light' };
+        const fallbackTheme = themes.fallback;
+        export const globalTypes = { theme: { toolbar: { items: ['light', 'dark'] } } };
+        export const initialGlobals = { theme: ${value} };
+      `);
+    }
+  );
+
   it.each([
     [
       'a default object',

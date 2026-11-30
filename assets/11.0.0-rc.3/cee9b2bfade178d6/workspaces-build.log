@@ -1,0 +1,85 @@
+npm warn Unknown cli config "--continue". This will stop working in the next major version of npm.
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @wordpress/babel-preset-default@10.1.0 build
+> node ./bin/index.js
+
+[32mbundling [36m./build/polyfill.js[32m, size: [36m98.48KB[0m
+[32mbundling [36m./build/polyfill.js[32m, modules:[0m
+[36mes.array.to-sorted[0m
+[36mes.promise.try[0m
+[36mweb.dom-exception.stack[0m
+[36mweb.structured-clone[0m
+[36mweb.url.parse[0m
+
+> @wordpress/block-serialization-spec-parser@6.1.0 build
+> concurrently "npm run build:js" "npm run build:php"
+
+[1] npm warn Unknown env config "continue". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+[1] npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+[0] npm warn Unknown env config "continue". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+[0] npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+[1] 
+[1] > @wordpress/block-serialization-spec-parser@6.1.0 build:php
+[1] > node bin/create-php-parser.js
+[1] 
+[0] 
+[0] > @wordpress/block-serialization-spec-parser@6.1.0 build:js
+[0] > pegjs --format commonjs -o ./parser.js ./grammar.pegjs
+[0] 
+[1] npm run build:php exited with code 0
+[0] npm run build:js exited with code 0
+
+> @wordpress/e2e-test-utils-playwright@3.2.0 build
+> tsc -p tsconfig.json
+
+
+> @wordpress/icons@20.0.0 build
+> node lib/generate-library.cjs && node lib/generate-manifest-php.cjs
+
+
+> @wordpress/theme@4.0.0 build
+> npm run build:default-ramps && npm run build:tokens && npm run build:figma
+
+npm warn Unknown env config "continue". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @wordpress/theme@4.0.0 build:default-ramps
+> node bin/generate-default-ramps/index.ts
+
+npm warn Unknown env config "continue". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @wordpress/theme@4.0.0 build:tokens
+> node bin/generate-primitive-tokens/index.ts && node bin/build-design-tokens/index.ts
+
+🎨 Starting primitive color tokens generation...
+✅ Successfully updated color.json (65.87ms)
+npm warn Unknown env config "continue". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @wordpress/theme@4.0.0 build:figma
+> node bin/build-figma-tokens/index.ts
+
+
+> @wordpress/theme@4.0.0 postbuild
+> prettier --write tokens/color.json tokens/wpds.resolver.json prebuilt src/prebuilt src/color-ramps/lib/default-ramps.ts docs ../base-styles/internal/_wpds-token-fallbacks.scss
+
+tokens/color.json 94ms
+[90mtokens/wpds.resolver.json[39m 8ms (unchanged)
+prebuilt/css/design-tokens.css 57ms
+prebuilt/figma/radius/moderate.json 3ms
+prebuilt/figma/radius/none.json 3ms
+prebuilt/figma/radius/pronounced.json 2ms
+prebuilt/figma/radius/subtle.json 2ms
+prebuilt/figma/typography/typography.json 4ms
+prebuilt/figma/width/high-dpi.json 2ms
+prebuilt/figma/width/standard.json 3ms
+prebuilt/js/design-token-fallbacks.mjs 22ms
+prebuilt/js/design-tokens.mjs 98ms
+src/prebuilt/ts/color-tokens.ts 42ms
+src/prebuilt/ts/token-types.ts 22ms
+src/color-ramps/lib/default-ramps.ts 19ms
+docs/tokens.md 157ms
+../base-styles/internal/_wpds-token-fallbacks.scss 25ms
+WS_BUILD_EXIT=0

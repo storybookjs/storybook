@@ -3,7 +3,7 @@
 
 import {
   SNIPPET_INDENT,
-  fitsOnLine,
+  SNIPPET_PRINT_WIDTH,
   printOpeningTag,
 } from 'storybook/internal/docs-tools/snippets';
 
@@ -269,7 +269,7 @@ const printMarkup = (
   }
   const hasElementChild = node.children.some((child) => typeof child !== 'string');
   const verbatim = markup.slice(node.start, node.end);
-  if (!hasElementChild && fitsOnLine(`${pad}${unmarked(verbatim)}`)) {
+  if (!hasElementChild && pad.length + unmarked(verbatim).length <= SNIPPET_PRINT_WIDTH) {
     return [`${pad}${verbatim}`];
   }
   // A childless element broke on length alone, so keeping its attribute run inline gains nothing.

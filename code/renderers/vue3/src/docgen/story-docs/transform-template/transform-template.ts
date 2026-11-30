@@ -19,7 +19,7 @@ import {
   unwrapExpression,
   walk,
 } from 'storybook/internal/csf-tools';
-import { SNIPPET_INDENT, printOpeningTag } from 'storybook/internal/docs-tools';
+import { SNIPPET_INDENT, type TagAttribute, layOutWrittenTag } from 'storybook/internal/docs-tools';
 
 import type { ClassifiedArg } from '../classify-args/classify-args.ts';
 import { isFunctionExpression, printValue, snippetValueOf } from '../../shared/classify-value.ts';
@@ -34,6 +34,7 @@ import {
   renderArgsBindingExpansion,
   renderBoundArgAttribute,
   renderPreparedSfcSnippet,
+  templateIndent,
   sharesWrittenConst,
   type RenderContext,
 } from '../../shared/render-primitives.ts';
@@ -117,6 +118,8 @@ interface TransformState {
   argsStory: boolean;
   importBindings: Map<string, ImportBinding>;
   template: string;
+  // The indentation the template's lines share, which the snippet drops.
+  indent: string;
 }
 
 type ElementProp = ElementNode['props'][number];
@@ -241,6 +244,7 @@ export function transformTemplate(
     argsStory: input.argsStory ?? false,
     importBindings: input.importBindings ?? new Map(),
     template,
+    indent: templateIndent(template),
   };
 
   if (input.setup && !seedForwardedSetup(input.setup, state)) {
@@ -1098,8 +1102,6 @@ function layOutStartTag(
   state: TransformState
 ): number | undefined {
   const { template } = state;
-  const tagStart = node.loc.start.offset;
-  const nameEnd = tagStart + 1 + node.tag.length;
   const tagEnd = openTagEndOffset(node, template);
   const keep = () => {
     state.edits.push(...propEdits);
@@ -1108,18 +1110,13 @@ function layOutStartTag(
   if (!element.expansion || tagEnd === undefined) {
     return keep();
   }
-  const close = node.isSelfClosing ? '/>' : '>';
-  const closeStart = tagEnd - close.length;
-  if (template.slice(tagStart, closeStart).includes('\n')) {
-    return keep();
-  }
 
-  const attributes: string[] = [];
+  const attributes: TagAttribute[] = [];
   for (const prop of node.props) {
     const start = prop.loc.start.offset;
     const end = prop.loc.end.offset;
     if (prop === directive) {
-      attributes.push(...element.expansion.attributes);
+      attributes.push(...element.expansion.attributes, element.expansion.added);
       continue;
     }
     const inside = propEdits.filter((edit) => edit.start >= start && edit.end <= end);
@@ -1141,41 +1138,23 @@ function layOutStartTag(
     }
   }
 
-  const lineStart = template.lastIndexOf('\n', tagStart - 1) + 1;
-  const before = template.slice(lineStart, tagStart);
-  const open = `<${node.tag}`;
-  const { text, broken } = printOpeningTag(
-    { open, attributes, holes: element.expansion.added, close },
-    {
-      indent: /^[ \t]*/.exec(before)![0],
-      // The snippet's `<template>` holds the markup dedented, one level in.
-      before: SNIPPET_INDENT + before.slice(commonIndent(template).length),
-      measure: state.ctx.measure,
-    }
-  );
-  if (!broken) {
+  const close = node.isSelfClosing ? '/>' : '>';
+  const tag = {
+    start: node.loc.start.offset,
+    nameEnd: node.loc.start.offset + 1 + node.tag.length,
+    closeStart: tagEnd - close.length,
+    close,
+  } as const;
+  const text = layOutWrittenTag(template, tag, attributes, {
+    measure: state.ctx.measure,
+    // The snippet's `<template>` holds the markup dedented, one level in.
+    before: (written) => SNIPPET_INDENT + written.slice(state.indent.length),
+  });
+  if (text === undefined) {
     return keep();
   }
-  state.edits.push({
-    start: nameEnd,
-    end: closeStart,
-    text: text.slice(open.length, -close.length),
-  });
-  return closeStart;
-}
-
-function commonIndent(template: string): string {
-  const indents = template
-    .split('\n')
-    .filter((line) => line.trim() !== '')
-    .map((line) => /^[ \t]*/.exec(line)![0]);
-  return indents.reduce((common, indent) => {
-    let length = 0;
-    while (length < common.length && common[length] === indent[length]) {
-      length += 1;
-    }
-    return common.slice(0, length);
-  }, indents[0] ?? '');
+  state.edits.push({ start: tag.nameEnd, end: tag.closeStart, text });
+  return tag.closeStart;
 }
 
 function blankRunStart(template: string, index: number): number {

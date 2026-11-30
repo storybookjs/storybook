@@ -24,9 +24,11 @@ import {
 import {
   type OpeningTag,
   SNIPPET_INDENT,
+  type TagAttribute,
   type SnippetTemplate,
   createHoleMarks,
   fitsOnLine,
+  layOutWrittenTag,
   printOpeningTag,
   stripHoles,
   withHoleSpace,
@@ -82,8 +84,8 @@ export function getCodeSnippet(
   invariant(holes, 'A place an arg prints was printed inside another.');
   const template = withHoleSpace(
     holes,
-    // An attribute or content a control clears leaves no gap or empty line.
-    (hole) => hole.kind === 'attr' || hole.kind === 'text'
+    // An attribute a control clears leaves no gap or empty line.
+    (hole) => hole.kind === 'attr'
   );
   return {
     snippet: stripHoles(template),
@@ -224,22 +226,31 @@ function synthesizedSnippet(
   const print = valuePrinter(contentIndent);
   const tag: OpeningTag = {
     open: `<${componentName}`,
-    attributes: injectedAttributes(merged, new Set(), print, mark),
-    holes: (separator) =>
-      addedAttributes(injectedNames(merged, new Set()), Boolean(merged.children), mark, separator),
+    attributes: [
+      ...injectedAttributes(merged, new Set(), print, mark),
+      (separator) =>
+        addedAttributes(
+          injectedNames(merged, new Set()),
+          Boolean(merged.children),
+          mark,
+          separator
+        ),
+    ],
     close: merged.children ? '>' : '/>',
   };
-  const children = merged.children ? childrenHole(merged.children, print, mark) : undefined;
   const closing = `</${componentName}>`;
 
-  const inline = `${printOpeningTag(tag, { broken: false }).text}${children === undefined ? '' : `${children}${closing}`}`;
+  const content = merged.children ? childrenHole(merged.children, print, mark) : '';
+  const inline = `${printOpeningTag(tag, { broken: false }).text}${merged.children ? `${content}${closing}` : ''}`;
   if (fitsOnLine(measure(`${declaration}${inline};`))) {
     return `${declaration}${inline};`;
   }
   const opening = printOpeningTag(tag, { indent: SNIPPET_INDENT, measure }).text;
-  const content =
-    children === undefined ? '' : `\n${contentIndent}${children}\n${SNIPPET_INDENT}${closing}`;
-  return `${declaration}(\n${SNIPPET_INDENT}${opening}${content}\n);`;
+  const line = `\n${contentIndent}`;
+  const children = merged.children
+    ? `${childrenHole(merged.children, print, mark, { written: line, space: line })}\n${SNIPPET_INDENT}${closing}`
+    : '';
+  return `${declaration}(\n${SNIPPET_INDENT}${opening}${children}\n);`;
 }
 
 const isMethod = (parent: Node | null) =>
@@ -393,8 +404,15 @@ const addedAttributes = (printed: string[], hasContent: boolean, mark: Mark, sep
   );
 
 // The `children` arg as content, in a hole for it.
-const childrenHole = (node: Node, print: ValuePrinter, mark: Mark) =>
-  mark({ kind: 'text', arg: 'children' }, toJsxChildren(node, print));
+// The `children` arg as content, in a hole for it. Content on a line of its own starts its hole
+// with the line break, as `written`, and holds it as `space`, as the snippet prints it after the
+// body's indent goes, so a control that clears the content leaves no empty line.
+const childrenHole = (
+  node: Node,
+  print: ValuePrinter,
+  mark: Mark,
+  { written, space }: { written: string; space: string } = { written: '', space: '' }
+) => mark({ kind: 'text', arg: 'children' }, `${written}${toJsxChildren(node, print)}`, space);
 
 const toJsxChildren = (node: Node | null | undefined, print: ValuePrinter) =>
   node ? printChildren(toJsxValue(node, print)) : '';
@@ -407,70 +425,70 @@ interface SpreadPieces {
   added: (separator: string) => string;
 }
 
-// The edits of an opening tag written on one line, with each attribute on a line of its own once
-// the args its spread prints make the line too long; `indent` is the tag's indent then.
+// The edits of an opening tag the story writes on one line, with each attribute on a line of its own
+// once the args its spread prints make the line too long; `broken` says where the tag then stands.
 function layOutOpening(
   code: string,
   opening: E.JSXOpeningElement,
   spread: SpreadPieces,
   own: Edit[],
   { measure, base, first }: Layout
-): { edits: Edit[]; indent?: string } {
+): { edits: Edit[]; broken?: { indent: string; closeStart: number } } {
   const close = opening.selfClosing ? '/>' : '>';
   const closeStart = opening.end - close.length;
   const nameEnd = (opening.typeArguments ?? opening.name).end;
-  if (code.slice(opening.start, closeStart).includes('\n')) {
-    return { edits: own };
-  }
   const indent = lineIndent(code, opening.start);
-  const attributes = (spreadIndent: string) =>
-    opening.attributes.flatMap((attribute, index) => {
-      if (index === spread.index) {
-        return spread.attributes(spreadIndent);
-      }
-      const removed = own.some(
-        (edit) => edit.text === '' && edit.start < attribute.start && edit.end >= attribute.end
+  const attributes = opening.attributes.flatMap((attribute, index): TagAttribute[] => {
+    if (index === spread.index) {
+      // Printed for a line of its own: on the tag's line only what spans no line fits.
+      return [
+        ...spread.attributes(`${indent}${SNIPPET_INDENT}`),
+        (separator) =>
+          spread.added(
+            separator.startsWith('\n')
+              ? `\n${indent.slice(base.length)}${SNIPPET_INDENT}`
+              : separator
+          ),
+      ];
+    }
+    const removed = own.some(
+      (edit) => edit.text === '' && edit.start < attribute.start && edit.end >= attribute.end
+    );
+    const text = own
+      .filter((edit) => edit.start >= attribute.start && edit.end <= attribute.end)
+      .sort((a, b) => b.start - a.start)
+      .reduce(
+        (printed, edit) =>
+          printed.slice(0, edit.start - attribute.start) +
+          edit.text +
+          printed.slice(edit.end - attribute.start),
+        code.slice(attribute.start, attribute.end)
       );
-      const text = own
-        .filter((edit) => edit.start >= attribute.start && edit.end <= attribute.end)
-        .sort((a, b) => b.start - a.start)
-        .reduce(
-          (printed, edit) =>
-            printed.slice(0, edit.start - attribute.start) +
-            edit.text +
-            printed.slice(edit.end - attribute.start),
-          code.slice(attribute.start, attribute.end)
-        );
-      return removed || text === '' ? [] : [text];
-    });
-
-  const lineStart = code.lastIndexOf('\n', opening.start - 1) + 1;
-  const before =
-    lineStart <= first.start
-      ? `${first.prefix}${code.slice(first.start, opening.start)}`
-      : code.slice(lineStart, opening.start).slice(base.length);
-  const open = code.slice(opening.start, nameEnd);
-  const tag = (spreadIndent: string): OpeningTag => ({
-    open,
-    attributes: attributes(spreadIndent),
-    // The snippet drops `base` from the lines of the body, but not from what a hole holds.
-    holes: (separator) =>
-      spread.added(
-        separator.startsWith('\n') ? `\n${indent.slice(base.length)}${SNIPPET_INDENT}` : separator
-      ),
-    close,
+    return removed || text === '' ? [] : [text];
   });
-  const { broken } = printOpeningTag(tag(indent), { indent, before, measure });
-  if (!broken) {
+
+  const onFirstLine = code.lastIndexOf('\n', opening.start - 1) + 1 <= first.start;
+  const text = layOutWrittenTag(
+    code,
+    { start: opening.start, nameEnd, closeStart, close },
+    attributes,
+    {
+      measure,
+      before: (written) =>
+        onFirstLine
+          ? `${first.prefix}${code.slice(first.start, opening.start)}`
+          : written.slice(base.length),
+    }
+  );
+  if (text === undefined) {
     return { edits: own };
   }
-  const { text } = printOpeningTag(tag(`${indent}${SNIPPET_INDENT}`), { indent, broken });
   return {
     edits: [
       ...own.filter((edit) => edit.start < nameEnd || edit.end > closeStart),
-      { start: nameEnd, end: closeStart, text: text.slice(open.length, -close.length) },
+      { start: nameEnd, end: closeStart, text },
     ],
-    indent,
+    broken: { indent, closeStart },
   };
 }
 
@@ -493,8 +511,6 @@ function getArgsMemberKey(expr: Node) {
   return null;
 }
 
-// Records edits expanding `{...args}` and inlining `args.foo` reads; returns whether any were made.
-// A read of an arg the story does not set is kept as written, and only marked.
 // How a rewritten element measures its opening tag: `measure` reads code that holds marks, `base`
 // is the indent the snippet drops from every line of the story's body, and `first.prefix` what the
 // snippet prints before the body, which starts at `first.start`.
@@ -504,6 +520,8 @@ interface Layout {
   first: { start: number; prefix: string };
 }
 
+// Records edits expanding `{...args}` and inlining `args.foo` reads; returns whether any were made.
+// A read of an arg the story does not set is kept as written, and only marked.
 function rewriteJsx(
   code: string,
   node: E.JSXElement | E.JSXFragment,
@@ -588,30 +606,35 @@ function rewriteJsx(
     });
 
     if (spread) {
-      const laidOut = layOutOpening(code, opening, spread, edits.splice(elementEdits), layout);
-      edits.push(...laidOut.edits);
-      // The `children` arg the story sets is the content of an element that has none.
+      const { edits: laidOut, broken } = layOutOpening(
+        code,
+        opening,
+        spread,
+        edits.splice(elementEdits),
+        layout
+      );
+      edits.push(...laidOut);
+      // The `children` arg the story sets is the content of an element that has none, on a line of
+      // its own below a broken tag.
       if (node.children.length === 0 && merged.children) {
         const name = code.slice(opening.name.start, opening.name.end);
-        const closeStart = opening.end - (opening.selfClosing ? 2 : 1);
-        if (laidOut.indent === undefined) {
-          const children = childrenHole(merged.children, printAt(opening.start), mark);
-          if (opening.selfClosing) {
-            const start = attrs.length > 0 ? attrs[attrs.length - 1].end : tagEnd;
-            edits.push({ start, end: opening.end, text: `>${children}</${name}>` });
-          } else {
-            edits.push({ start: opening.end, end: opening.end, text: children });
-          }
-        } else {
-          const inner = `${laidOut.indent}${SNIPPET_INDENT}`;
-          const children = childrenHole(merged.children, valuePrinter(inner), mark);
-          const content = `\n${inner}${children}\n${laidOut.indent}`;
-          edits.push(
-            opening.selfClosing
-              ? { start: closeStart, end: opening.end, text: `>${content}</${name}>` }
-              : { start: opening.end, end: opening.end, text: content }
-          );
-        }
+        const inner = broken && `${broken.indent}${SNIPPET_INDENT}`;
+        const children = inner
+          ? `${childrenHole(merged.children, valuePrinter(inner), mark, {
+              written: `\n${inner}`,
+              space: `\n${inner.slice(layout.base.length)}`,
+            })}\n${broken.indent}`
+          : childrenHole(merged.children, printAt(opening.start), mark);
+        const start = broken
+          ? broken.closeStart
+          : attrs.length > 0
+            ? attrs[attrs.length - 1].end
+            : tagEnd;
+        edits.push(
+          opening.selfClosing
+            ? { start, end: opening.end, text: `>${children}</${name}>` }
+            : { start: opening.end, end: opening.end, text: children }
+        );
       }
     }
   }

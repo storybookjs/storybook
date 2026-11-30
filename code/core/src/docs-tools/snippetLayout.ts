@@ -8,16 +8,17 @@ export const SNIPPET_INDENT = '  ';
 export const fitsOnLine = (line: string) =>
   line.length <= SNIPPET_PRINT_WIDTH && !line.includes('\n');
 
+/**
+ * An attribute as a snippet prints it, or a hole that prints nothing in the static snippet, such as
+ * the one for the attributes a control adds, given the whitespace that stands before an attribute.
+ */
+export type TagAttribute = string | ((separator: string) => string);
+
 /** An opening tag, as a renderer prints it. */
 export interface OpeningTag {
   /** `<` and the tag name, with anything it prints before its attributes, such as `<div #ref`. */
   open: string;
-  attributes: string[];
-  /**
-   * Holes that print nothing in the static snippet, such as the one for the attributes a control
-   * adds, given the whitespace that stands before each attribute.
-   */
-  holes?: (separator: string) => string;
+  attributes: TagAttribute[];
   /** `/>` for a tag that closes itself. */
   close: '>' | '/>';
 }
@@ -39,7 +40,8 @@ export interface TagPosition {
 /**
  * Print an opening tag on one line while that line fits, else with each attribute on a line of its
  * own one level deeper, and the bracket that ends the tag on a line of its own. A lone attribute
- * that spans no lines stays on the tag's line, however long.
+ * that spans no lines stays on the tag's line, however long, and an attribute that prints nothing
+ * in the static snippet does not count.
  *
  * This follows Prettier's layout of a tag, but does not call Prettier: a template's holes must stand
  * where the static snippet prints them, and the preview prints a changed arg with no formatter.
@@ -51,24 +53,67 @@ export function printOpeningTag(
     before = indent,
     after = '',
     measure = (code) => code,
-    broken = !fitsOnLine(`${before}${measure(inlineTag(tag))}${measure(after)}`),
+    broken = !fitsOnLine(`${before}${measure(printAttributes(tag, ' '))}${measure(after)}`),
   }: TagPosition = {}
 ): { text: string; broken: boolean } {
-  const { open, attributes, holes = () => '', close } = tag;
-  const lone = attributes.length === 1 && !measure(attributes[0]).includes('\n');
-  if (attributes.length === 0 || lone || !broken) {
-    return { text: inlineTag(tag), broken: false };
+  const shown = tag.attributes.flatMap((attribute) =>
+    typeof attribute === 'string' && measure(attribute) !== '' ? [measure(attribute)] : []
+  );
+  const lone = shown.length === 1 && !shown[0].includes('\n');
+  if (shown.length === 0 || lone || !broken) {
+    return { text: printAttributes(tag, ' '), broken: false };
   }
-  const separator = `\n${indent}${SNIPPET_INDENT}`;
   return {
-    text: `${open}${attributes.map((attribute) => `${separator}${attribute}`).join('')}${holes(
-      separator
-    )}\n${indent}${close}`,
+    text: printAttributes(tag, `\n${indent}${SNIPPET_INDENT}`, `\n${indent}`),
     broken: true,
   };
 }
 
-const inlineTag = ({ open, attributes, holes = () => '', close }: OpeningTag) =>
-  `${open}${attributes.map((attribute) => ` ${attribute}`).join('')}${holes(' ')}${
-    close === '/>' ? ' />' : '>'
-  }`;
+const printAttributes = (
+  { open, attributes, close }: OpeningTag,
+  separator: string,
+  beforeClose = close === '/>' ? ' ' : ''
+) =>
+  `${open}${attributes
+    .map((attribute) =>
+      typeof attribute === 'string' ? `${separator}${attribute}` : attribute(separator)
+    )
+    .join('')}${beforeClose}${close}`;
+
+/** A one-line opening tag the story writes, by where it stands in the story's code. */
+export interface WrittenTag {
+  /** Where its `<` stands. */
+  start: number;
+  /** Where its name ends, and its attributes begin. */
+  nameEnd: number;
+  /** Where the bracket that ends it starts. */
+  closeStart: number;
+  close: '>' | '/>';
+}
+
+/**
+ * The text between the name and the bracket of an opening tag the story writes on one line, with
+ * each attribute on a line of its own, once the attributes the snippet prints make the line too
+ * long. `undefined` while the line fits, or where the story writes the tag over several lines.
+ * `before` gives what the snippet prints before the tag on its line, from what the story writes.
+ */
+export function layOutWrittenTag(
+  code: string,
+  { start, nameEnd, closeStart, close }: WrittenTag,
+  attributes: TagAttribute[],
+  {
+    measure,
+    before = (written) => written,
+  }: { measure?: (code: string) => string; before?: (written: string) => string } = {}
+): string | undefined {
+  if (code.slice(start, closeStart).includes('\n')) {
+    return undefined;
+  }
+  const written = code.slice(code.lastIndexOf('\n', start - 1) + 1, start);
+  const open = code.slice(start, nameEnd);
+  const { text, broken } = printOpeningTag(
+    { open, attributes, close },
+    { indent: /^[ \t]*/.exec(written)![0], before: before(written), measure }
+  );
+  return broken ? text.slice(open.length, -close.length) : undefined;
+}

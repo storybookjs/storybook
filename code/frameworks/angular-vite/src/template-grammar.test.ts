@@ -56,6 +56,29 @@ describe('buildTemplate', () => {
     outputs: ['clicked'],
   };
 
+  it('lays out a binding that prints nothing as the static snippet, which leaves it out', () => {
+    const label = `'${'a'.repeat(70)}'`;
+    const unmarked = (code: string) => code.replaceAll('⟦⟧', '');
+    const marked = buildTemplate(
+      'sb-button',
+      {
+        inputs: [
+          { name: 'label', expression: label },
+          { name: 'size', expression: '', attribute: '⟦⟧' },
+        ],
+        outputs: [],
+        selfClosing: true,
+      },
+      unmarked
+    );
+    const plain = buildTemplate('sb-button', {
+      inputs: [{ name: 'label', expression: label }],
+      outputs: [],
+      selfClosing: true,
+    });
+    expect(unmarked(marked).replace(/ +(?= \/>)/, '')).toBe(plain);
+  });
+
   it('keeps the closing tag when the caller does not opt in', () => {
     expect(buildTemplate('sb-button', short)).toBe(`<sb-button [label]="'x'"></sb-button>`);
   });

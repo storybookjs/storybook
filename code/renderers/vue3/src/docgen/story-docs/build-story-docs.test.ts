@@ -430,6 +430,19 @@ export const Primary = {
       );
     });
 
+    it('prints an attribute a control adds where the args binding stands', async () => {
+      const label = 'A label long enough to break the tag over several lines';
+      const story = await primaryStory(
+        rendered(`'${label}'`, '<MyButton v-bind="args" data-test="button" />')
+      );
+      expect(story?.snippet).toContain(
+        `<MyButton\n    label="${label}"\n    data-test="button"\n  />`
+      );
+      expect(filled(story, { label }, { active: true })).toContain(
+        `label="${label}"\n    active\n    data-test="button"`
+      );
+    });
+
     it('opens the tag for a slot a control sets as a story that sets it', async () => {
       expect(filled(await story(LONG), longArgs, { default: 'Body' })).toBe(
         (await story(`${LONG}, default: 'Body'`))?.snippet

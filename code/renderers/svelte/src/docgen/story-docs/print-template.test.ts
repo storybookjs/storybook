@@ -494,6 +494,18 @@ describe('printTemplate template', () => {
     expect(fill(written, { price: 9.99 }, { price: 10 })).toBe('<p>{(10).toFixed(2)}</p>');
   });
 
+  it('lays out a tag that spreads the args twice once, spreading neither', () => {
+    const written = template('<Panel {...args} {...args} />', LONG);
+    expect(stripHoles(written)).not.toContain('{...args}');
+    expect(stripHoles(written)).toMatch(/^<Panel\n {2}label=/);
+  });
+
+  it('keeps a prop a control adds before a later spread, which writes over it', () => {
+    const written = template("<Panel {...args} {...{ size: 'sm' }} />", LONG);
+    const filled = fill(written, LONG_ARGS, { ...LONG_ARGS, primary: true });
+    expect(filled).toContain("count={2}\n  primary\n  {...{ size: 'sm' }}\n/>");
+  });
+
   it('drops the line of a prop a control clears from a broken tag', () => {
     const written = template('<Panel {...args} />', LONG);
     const { count: _, ...rest } = LONG_ARGS;

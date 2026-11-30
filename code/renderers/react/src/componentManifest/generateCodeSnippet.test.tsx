@@ -1793,6 +1793,31 @@ describe('an element too long for one line', () => {
     });
   });
 
+  it('keeps an arg a control adds before a later spread, which writes over it', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: { imageAlt: 'Alt label', imageSrc: '/snapshots/new.png' },
+        render: (args) => <Button {...args} {...{ size: 'sm' }} />,
+      };
+    `);
+    const args = { children: 'Click me', imageAlt: 'Alt label', imageSrc: '/snapshots/new.png' };
+    const filled = fill(code, args, { ...args, size: 'lg' });
+    expect(filled.indexOf('size="lg"')).toBeLessThan(filled.indexOf("{...{ size: 'sm' }}"));
+    expect(filled).toContain(`size="lg"\n  {...{ size: 'sm' }}`);
+  });
+
+  it('keeps the space before content written inline where a control clears it', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: { children: 'there' },
+        render: (args) => <p><strong>Hello</strong> {args.children}<em>world</em></p>,
+      };
+    `);
+    expect(fill(code, { children: 'there' }, {})).toBe(
+      'const S = () => <p><strong>Hello</strong> <em>world</em></p>;'
+    );
+  });
+
   it('leaves no empty line where a control clears the content', () => {
     const { children: _, ...args } = initialArgs;
     expect(fill(story, initialArgs, args)).toBe(snippetOf(story).replace('\n    Click me', ''));

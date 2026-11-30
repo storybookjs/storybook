@@ -1,7 +1,7 @@
 import {
   type HoleMarks,
   SNIPPET_INDENT as INDENT,
-  fitsOnLine,
+  SNIPPET_PRINT_WIDTH,
   printOpeningTag,
 } from 'storybook/internal/docs-tools';
 
@@ -148,7 +148,7 @@ const printElement = (node: ElementNode, depth: number, marks: Marks): string =>
 
   const inline = inlineElementText(node, true, undefined)?.text;
   if (inline) {
-    if (fitsOnLine(`${indent}${inline}`)) {
+    if (indent.length + inline.length <= SNIPPET_PRINT_WIDTH) {
       return `${indent}${marks ? inlineElementText(node, true, marks)!.text : inline}`;
     }
   }
@@ -168,7 +168,7 @@ const printChildLines = (children: HtmlNode[], depth: number, marks: Marks): str
     }
     const inline = inlineChildrenText(group, undefined);
     const indent = INDENT.repeat(depth);
-    if (inline && inline.hasText && fitsOnLine(`${indent}${inline.text}`)) {
+    if (inline && inline.hasText && indent.length + inline.text.length <= SNIPPET_PRINT_WIDTH) {
       lines.push(`${indent}${marks ? inlineChildrenText(group, marks)!.text : inline.text}`);
     } else {
       group.forEach((child) => lines.push(printNode(child, depth, marks)));
@@ -290,8 +290,10 @@ const printStartTag = (
   const { text } = printOpeningTag(
     {
       open: `<${node.name}`,
-      attributes: shown(node.attributes).map((attribute) => printHtmlAttribute(attribute, marks)),
-      holes: (separator) => omittedHoles(node.attributes, separator, marks),
+      attributes: [
+        ...shown(node.attributes).map((attribute) => printHtmlAttribute(attribute, marks)),
+        (separator) => omittedHoles(node.attributes, separator, marks),
+      ],
       close: '>',
     },
     { indent, measure: marks?.measure }

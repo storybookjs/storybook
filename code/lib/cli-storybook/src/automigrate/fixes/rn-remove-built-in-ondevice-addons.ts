@@ -133,6 +133,7 @@ const importedPackages = async (
   return imported;
 };
 
+// Not `versionBoundary`: its `semver.coerce` drops the prerelease tag, so 11.0.0-next.4 would pass.
 const providesBuiltInAddons = (versionSpec: string | undefined): boolean => {
   if (!versionSpec || !validRange(versionSpec)) {
     return false;

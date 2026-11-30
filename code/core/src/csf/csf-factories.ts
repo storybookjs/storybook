@@ -336,6 +336,7 @@ function defineStory<
         ...annotations,
         name,
         tags: [
+          // Before the built-ins, so testTags can't remove test-fn or add autodocs, as in the index
           ...(this.meta.preview.composed.testTags ?? []),
           Tag.TEST_FN,
           `!${Tag.AUTODOCS}`,

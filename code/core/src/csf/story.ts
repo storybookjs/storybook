@@ -441,8 +441,9 @@ export interface ProjectAnnotations<
   runStep?: StepRunner<TRenderer, TArgs>;
 
   /**
-   * Tags given to every test created with `story.test()`. They come after the tags a test inherits
-   * from its story, and before the test's own tags. They cannot remove `test-fn` or add `autodocs`.
+   * Tags given to every test created with `story.test()` in CSF factories. Other story formats ignore
+   * them. They come after the tags a test inherits from its story, and before the test's own tags.
+   * They cannot remove `test-fn` or add `autodocs`.
    */
   testTags?: (TRenderer['tags'] extends Tag[] ? TRenderer['tags'] : Tag[]) | undefined;
 }

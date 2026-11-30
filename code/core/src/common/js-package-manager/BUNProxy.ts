@@ -26,6 +26,7 @@ import {
   parsePackageTimeMap,
   parseReleaseTime,
   STORYBOOK_PACKAGE_NAMES,
+  unwrapNpmInfoField,
 } from './util.ts';
 
 type NpmDependency = {
@@ -410,7 +411,7 @@ export class BUNProxy extends JsPackageManager {
     });
     // npm prints nothing when the version has no peer dependencies.
     const output = typeof result.stdout === 'string' ? result.stdout.trim() : '';
-    return output ? JSON.parse(output) : undefined;
+    return output ? (unwrapNpmInfoField(JSON.parse(output)) as Record<string, string>) : undefined;
   }
 
   /**

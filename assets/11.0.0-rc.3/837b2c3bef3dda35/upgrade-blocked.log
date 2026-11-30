@@ -1,0 +1,68 @@
+.../mx3o5kkc-m6                          | Progress: resolved 0, reused 0, downloaded 1, added 0
+Packages are copied from the content-addressable store to the virtual store.
+  Content-addressable store is at: /home/agent/workspace/.pnpm-store/v11
+  Virtual store is at:             ../../../.cache/pnpm/dlx/8c8b517cf380f153f1c09357d46f60bf/mx3o5kkc-m6/node_modules/.pacquet
+.../mx3o5kkc-m6                          | Progress: resolved 11, reused 0, downloaded 17, added 11, done
+Ignored build scripts: esbuild@0.28.2.
+Run "pnpm approve-builds" to pick which dependencies should be allowed to run scripts.
+
+dependencies:
++ storybook 11.0.0-rc.3
+
+.../mx3o5ljr-pr                          | Progress: resolved 0, reused 1, downloaded 0, added 0
+Packages are copied from the content-addressable store to the virtual store.
+  Content-addressable store is at: /home/agent/workspace/.pnpm-store/v11
+  Virtual store is at:             ../../../.cache/pnpm/dlx/cf18c72f3225ae5f1e915702a76f574f/mx3o5ljr-pr/node_modules/.pacquet
+.../mx3o5ljr-pr                          | Progress: resolved 13, reused 17, downloaded 2, added 13, done
+.../esbuild@0.28.2/node_modules/esbuild postinstall$ node install.js
+.../esbuild@0.28.2/node_modules/esbuild postinstall: Done
+
+dependencies:
++ @storybook/cli 11.0.0-rc.3
+
+
+┌  Storybook upgrade - v11.0.0-rc.3
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.3.3[22m to [1m11.0.0-rc.3[22m
+│
+■  Blockers detected
+│
+│  Storybook has found potential blockers that need to be resolved before
+│  upgrading:
+│
+│  [33mVitest 4 required by @storybook/addon-vitest[39m
+│
+│  The addon requires Vitest 4.0.0 or higher. You are currently using
+│  Vitest 3.2.6.
+│
+│  Please upgrade Vitest to 4.0.0 or higher before upgrading Storybook:
+│  1. Update vitest (and any @vitest/* packages) in your project to
+│  version 4
+│  2. Run your test suite to verify the migration
+│
+│  Affected projects: /packages/ui-svelte/.storybook
+│
+│  More information:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#vitest-addon-requires-vitest-40-or-higher
+│
+│  ---
+│
+│  After addressing this, you can try running the upgrade command again.
+│  You can also rerun the upgrade command with the [36m--force[39m flag to skip
+│  the blocker check and to proceed with the upgrade.
+│
+●  Storybook collects completely anonymous usage telemetry. We use it to
+│  shape Storybook's roadmap and prioritize features. You can learn more,
+│  including how to opt out, at https://storybook.js.org/telemetry
+│
+│  Debug logs are written to:
+│  /home/agent/workspace/packages/ui-svelte/debug-storybook.log
+│
+└  
+

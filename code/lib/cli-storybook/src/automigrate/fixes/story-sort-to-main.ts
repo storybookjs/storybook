@@ -29,7 +29,11 @@ const firstProblem = (config: ConfigFile) => config.mutationDiagnostics[0]?.mess
 
 const movableStorySort = (preview: ConfigFile): CsfValue<ESTree.Expression> => {
   const expression = preview.get(storySortPath);
-  if (expression?.type === 'ArrowFunctionExpression' || expression?.type === 'FunctionExpression') {
+  // A method detaches as an anonymous function expression, so requiring a name refuses both.
+  if (
+    expression?.type === 'ArrowFunctionExpression' ||
+    (expression?.type === 'FunctionExpression' && expression.id)
+  ) {
     return expression;
   }
   const value = preview.getValue(storySortPath);
@@ -77,7 +81,9 @@ export const storySortToMain: Fix<StorySortToMainOptions> = {
           fail('The main config already defines storySorts');
         }
         if (storySort === undefined) {
-          fail('storySort must be an inline function or a statically readable object or array');
+          fail(
+            'storySort must be an inline arrow function or named function expression, or a statically readable object or array'
+          );
         }
         main.set(['storySorts'], [storySort]);
         const mainProblem = firstProblem(main);

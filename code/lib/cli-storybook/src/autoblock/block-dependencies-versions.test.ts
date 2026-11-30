@@ -483,20 +483,39 @@ describe('dependenciesVersions blocker', () => {
     expect(result).toBe(false);
   });
 
-  test.each([
-    ['@storybook/react', '5.8.2'],
-    ['@storybook/vue3', '5.4.5'],
-    ['@storybook/svelte', '5.8.3'],
-    ['@storybook/web-components', '4.9.5'],
-  ])(
-    'blocks TypeScript below 5.9 when %s is installed, naming both versions',
-    async (renderer, version) => {
-      const packageManager = createPackageManager(
-        { typescript: version },
-        { [renderer]: '10.6.9' }
-      );
+  // Frameworks install their renderer, as in a real project.
+  const createTypeScriptCheck = ({
+    framework,
+    renderer,
+    typescript,
+    declared = true,
+  }: {
+    framework: string;
+    renderer: string;
+    typescript: string;
+    declared?: boolean;
+  }) => {
+    const packageManager = {
+      ...createPackageManager({ typescript }, { [renderer]: '10.6.9' }),
+      isDependencyInstalled: (packageName: string) => declared && packageName === 'typescript',
+    } as JsPackageManager;
 
-      const result = await blocker.check(createCheckOptions(packageManager));
+    return { ...createCheckOptions(packageManager), mainConfig: { stories: [], framework } };
+  };
+
+  test.each([
+    ['@storybook/nextjs-vite', '@storybook/react', '5.8.2'],
+    ['@storybook/vue3-vite', '@storybook/vue3', '5.4.5'],
+    ['@storybook/svelte-vite', '@storybook/svelte', '5.8.3'],
+    ['@storybook/web-components-vite', '@storybook/web-components', '4.9.5'],
+    ['@storybook/angular', '@storybook/angular', '5.8.2'],
+    ['@storybook/angular-vite', '@storybook/angular-vite', '5.8.2'],
+  ])(
+    'blocks a declared TypeScript below 5.9 in a %s project, naming both versions',
+    async (framework, renderer, version) => {
+      const result = await blocker.check(
+        createTypeScriptCheck({ framework, renderer, typescript: version })
+      );
 
       expect(result).toEqual({
         packageName: 'typescript',
@@ -504,11 +523,7 @@ describe('dependenciesVersions blocker', () => {
         minimumVersion: '5.9.0',
       });
 
-      if (!result) {
-        throw new Error(`Expected TypeScript ${version} to be blocked`);
-      }
-
-      const logged = blocker.log(result);
+      const logged = blocker.log(result as Exclude<typeof result, false>);
 
       expect(logged.title).toBe('TypeScript 5.9 or newer required');
       expect(logged.message).toContain(`You are currently using TypeScript ${version}.`);
@@ -521,24 +536,39 @@ describe('dependenciesVersions blocker', () => {
   test.each(['5.9.2', '6.0.2', '7.0.2'])(
     'accepts TypeScript %s in a React project',
     async (version) => {
-      const packageManager = createPackageManager(
-        { typescript: version },
-        { '@storybook/react': '10.6.9' }
+      const result = await blocker.check(
+        createTypeScriptCheck({
+          framework: '@storybook/react-vite',
+          renderer: '@storybook/react',
+          typescript: version,
+        })
       );
-
-      const result = await blocker.check(createCheckOptions(packageManager));
 
       expect(result).toBe(false);
     }
   );
 
-  test('does not block TypeScript 5.8 when no installed renderer requires TypeScript', async () => {
-    const packageManager = createPackageManager(
-      { typescript: '5.8.2' },
-      { '@storybook/preact': '10.6.9' }
+  test('does not block a TypeScript below 5.9 that only another dependency installs', async () => {
+    const result = await blocker.check(
+      createTypeScriptCheck({
+        framework: '@storybook/vue3-vite',
+        renderer: '@storybook/vue3',
+        typescript: '5.8.3',
+        declared: false,
+      })
     );
 
-    const result = await blocker.check(createCheckOptions(packageManager));
+    expect(result).toBe(false);
+  });
+
+  test('does not block a declared TypeScript 5.8 in a Preact project', async () => {
+    const result = await blocker.check(
+      createTypeScriptCheck({
+        framework: '@storybook/preact-vite',
+        renderer: '@storybook/preact',
+        typescript: '5.8.2',
+      })
+    );
 
     expect(result).toBe(false);
   });

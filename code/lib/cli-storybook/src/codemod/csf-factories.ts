@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 
 import {
   getFrameworkPackageName,
@@ -107,7 +107,8 @@ function packageDirOf(file: string): string | undefined {
 }
 
 function warnSkippedStories(stories: string[], packageJsonPath: string) {
-  const listed = stories
+  const listed = [...stories]
+    .sort()
     .slice(0, LISTED_SKIPPED_STORIES)
     .map((story) => `  - ${normalize(relative(process.cwd(), story))}`);
   if (stories.length > listed.length) {
@@ -115,10 +116,10 @@ function warnSkippedStories(stories: string[], packageJsonPath: string) {
   }
   logger.warn(
     [
-      `Left ${stories.length} story ${stories.length === 1 ? 'file' : 'files'} in CSF 3, because ${stories.length === 1 ? 'it is' : 'they are'} outside the package of ${normalize(packageJsonPath)}:`,
+      `Left ${stories.length} story ${stories.length === 1 ? 'file' : 'files'} unchanged, because ${stories.length === 1 ? 'its' : 'their'} nearest package.json is not ${normalize(packageJsonPath)}:`,
       ...listed,
-      `Converted stories import '#.storybook/preview', which only resolves inside the package whose package.json maps it.`,
-      'CSF 3 stories keep working next to the converted ones.',
+      `Converted stories import '#.storybook/preview', which only resolves where that package.json is the nearest one.`,
+      'Unconverted stories keep working next to the converted ones.',
     ].join('\n')
   );
 }
@@ -177,10 +178,12 @@ export const csfFactories: CommandFix = {
         useSubPathImports = false;
       } else {
         // The imports map of this package.json cannot route a story of another package.
-        isOutsidePreviewPackage = (file) => packageDirOf(file) !== resolve(operationDir);
+        // Story paths arrive as real paths, so a config dir reached through a link must too.
+        const previewPackageDir = resolve(realpathSync(operationDir));
+        isOutsidePreviewPackage = (file) => packageDirOf(file) !== previewPackageDir;
         if (applyPreviewImportsMap(packageJson, previewFile, operationDir)) {
           logger.step(
-            `Adding imports map in ${picocolors.cyan(normalize(packageManager.primaryPackageJson.packageJsonPath))}`
+            `${dryRun ? 'Would add an imports map in' : 'Adding imports map in'} ${picocolors.cyan(normalize(packageManager.primaryPackageJson.packageJsonPath))}`
           );
           if (!dryRun) {
             packageManager.writePackageJson(packageJson, operationDir);

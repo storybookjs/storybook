@@ -1020,6 +1020,88 @@ export async function expectStorybookBoots(options?: { timeoutMs?: number }): Pr
   }
 }
 
+// Boots the configured Storybook, renders one story with the Themes addon global set to each
+// theme and nothing else, and asserts that the canvas background differs between the two. That is
+// what "backgrounds follow the theme" means to a user: switching the theme in the toolbar changes
+// the canvas without touching the backgrounds tool. Returns the computed background per theme.
+export async function expectCanvasFollowsTheme(options?: {
+  storyId?: RegExp;
+  themes?: [string, string];
+  timeoutMs?: number;
+}): Promise<Record<string, string>> {
+  const port = 6018;
+  const base = `http://127.0.0.1:${port}`;
+  const themes = options?.themes ?? ['light', 'dark'];
+  const timeoutMs = options?.timeoutMs ?? 180_000;
+  // The fixture's own playwright: the sandbox installs its chromium (eval-template.json).
+  const { chromium } = await import('playwright');
+
+  const child = spawn('npm', ['run', 'storybook', '--', '--port', String(port), '--ci'], {
+    detached: true,
+    env: { ...process.env, BROWSER: 'none', CI: '1' },
+    stdio: 'ignore',
+  });
+
+  try {
+    const deadline = Date.now() + timeoutMs;
+    while (!(await isHttpReady(`${base}/index.json`))) {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        expect.fail('npm run storybook exited before serving');
+      }
+      if (Date.now() > deadline) {
+        expect.fail(`Storybook did not respond on port ${port} within ${timeoutMs}ms`);
+      }
+      await delay(1_000);
+    }
+
+    const index = (await (await fetch(`${base}/index.json`)).json()) as {
+      entries: Record<string, { id: string; type: string }>;
+    };
+    const stories = Object.values(index.entries).filter((entry) => entry.type === 'story');
+    const story =
+      stories.find((entry) => (options?.storyId ?? /button/i).test(entry.id)) ?? stories[0];
+    if (story === undefined) {
+      expect.fail('Expected at least one story in the index');
+    }
+
+    const browser = await chromium.launch();
+    const backgrounds: Record<string, string> = {};
+    try {
+      const page = await browser.newPage();
+      for (const theme of themes) {
+        await page.goto(
+          `${base}/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`,
+          {
+            waitUntil: 'networkidle',
+          }
+        );
+        await page.waitForSelector('#storybook-root > *', { timeout: 60_000 });
+        backgrounds[theme] = await page.evaluate(
+          () =>
+            getComputedStyle(document.querySelector('.sb-show-main') ?? document.body)
+              .backgroundColor
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+
+    for (const theme of themes) {
+      expect(
+        backgrounds[theme],
+        `Expected an opaque canvas background in the ${theme} theme`
+      ).not.toBe('rgba(0, 0, 0, 0)');
+    }
+    expect(
+      backgrounds[themes[1]],
+      `Expected the canvas background to change between the ${themes[0]} and ${themes[1]} themes`
+    ).not.toBe(backgrounds[themes[0]]);
+    return backgrounds;
+  } finally {
+    killProcessTree(child);
+  }
+}
+
 async function isHttpReady(url: string): Promise<boolean> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(2_000) });

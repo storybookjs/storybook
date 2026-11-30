@@ -30,6 +30,7 @@ import {
   discoveryStepStrict,
   interactionPlayStep,
   mswStep,
+  themesStep,
   verifyStep,
   writeStoriesStep,
 } from './partials/steps.ts';
@@ -80,6 +81,7 @@ export function instructions(projectInfo: ProjectInfo): string {
         buildSharedPreviewStep(projectInfo, ctx),
         buildPortalStep(projectInfo, ctx),
         mswStep(projectInfo, ctx),
+        themesStep(projectInfo, ctx),
         writeStoriesStep(projectInfo, ctx),
         interactionPlayStep(projectInfo, ctx),
         verifyStep(projectInfo, ctx),

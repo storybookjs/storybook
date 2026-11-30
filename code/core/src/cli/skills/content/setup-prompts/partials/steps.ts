@@ -263,6 +263,60 @@ ${csfNextNote}
   };
 }
 
+export function themesStep(
+  projectInfo: ProjectInfo,
+  { configDir, packageManager, ts, tsx }: InstructionsContext
+): { title: string; body: string } {
+  const isReact = isReactProject(projectInfo);
+  const themesAddonAdd = packageManager.getPackageCommand([
+    'storybook',
+    'add',
+    '@storybook/addon-themes',
+    '--skip-postinstall',
+    '--yes',
+  ]);
+  const decorators = [
+    `withThemeByClassName({ themes: { light: '', dark: 'dark' }, defaultTheme: 'light' }) // <html class="dark">`,
+    `withThemeByDataAttribute({ themes: { light: 'light', dark: 'dark' }, defaultTheme: 'light', attributeName: 'data-theme' }) // <html data-theme="dark">`,
+    ...(isReact
+      ? [
+          `withThemeFromJSXProvider({ themes: { light: lightTheme, dark: darkTheme }, defaultTheme: 'light', Provider: ThemeProvider }) // the app's own theme objects and provider`,
+        ]
+      : []),
+  ].join('\n');
+
+  return {
+    title: 'Wire themes and backgrounds',
+    body: dedent`
+    Skip this step when discovery found neither a theme switch nor CSS variables for background colors.
+
+    **Themes.** If the root CSS switches themes with a class or a data attribute on \`<html>\`${isReact ? ', or the app passes a theme object to a provider' : ''}, run \`${themesAddonAdd}\` (\`--skip-postinstall\` avoids a wizard), then add the one decorator that matches the switch to \`decorators\` in \`${configDir}/preview.${tsx}\`:
+
+    \`\`\`${ts}
+    import { withThemeByClassName, withThemeByDataAttribute${isReact ? ', withThemeFromJSXProvider' : ''} } from '@storybook/addon-themes';
+
+    ${decorators}
+    \`\`\`
+
+    **Backgrounds.** Expose the theme's background variables as backgrounds, so the canvas follows the selected theme. Pick the 2–5 variables the CSS uses for page and surface backgrounds (page, card, sunken, inverse; not accent colors), name each option after its variable, and default to the page background:
+
+    \`\`\`${ts}
+    parameters: {
+      backgrounds: {
+        options: {
+          page: { name: 'bg-page', value: 'var(--bg-page)' },
+          card: { name: 'bg-card', value: 'var(--bg-card)' },
+        },
+      },
+    },
+    initialGlobals: { backgrounds: { value: 'page' } },
+    \`\`\`
+
+    If the themes set background colors literally instead of through variables, define one variable per theme through \`previewHead\` in \`${configDir}/main.${ts}\` and reference those.
+    `,
+  };
+}
+
 export function writeStoriesStep(
   projectInfo: ProjectInfo,
   { tsx }: InstructionsContext

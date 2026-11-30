@@ -194,3 +194,65 @@ it('only lets the agent delete the examples that storybook init generated', asyn
   expect(markdown).toContain('Never delete, move, or rewrite the stories');
   expect(markdown).toContain('add your stories to that file instead of writing a second one');
 });
+
+describe('theme wiring in the default prompt', () => {
+  it('adds the Themes addon without its interactive wizard and imports the decorators by name', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+
+    expect(markdown).toContain(
+      'npx storybook add @storybook/addon-themes --skip-postinstall --yes'
+    );
+    expect(markdown).toContain(
+      "import { withThemeByClassName, withThemeByDataAttribute, withThemeFromJSXProvider } from '@storybook/addon-themes';"
+    );
+    // The default export is the addon itself; the decorators are not its properties.
+    expect(markdown).not.toContain('addonThemes.withTheme');
+    expect(markdown).toContain('decorators` in `.storybook/preview.tsx`');
+  });
+
+  it('maps background options to the theme variables and makes the page background the default', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+
+    expect(markdown).toContain("page: { name: 'bg-page', value: 'var(--bg-page)' }");
+    expect(markdown).toContain("initialGlobals: { backgrounds: { value: 'page' } }");
+    // A one-sentence pointer is enough for agents to shape the previewHead fallback themselves.
+    expect(markdown).toContain(
+      'define one variable per theme through `previewHead` in `.storybook/main.ts`'
+    );
+    expect(markdown).not.toContain('previewHead: (head)');
+    // The step body states the goal; a Done-when line only made agents write probe stories.
+    expect(markdown.split('## Done when')[1]).not.toContain('Themes addon');
+  });
+
+  it('offers the JSX provider decorator only to React projects', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput({
+      ...projectInfo,
+      framework: '@storybook/vue3-vite',
+      rendererPackage: '@storybook/vue3',
+      renderer: SupportedRenderer.VUE3,
+    });
+
+    expect(markdown).toContain('withThemeByClassName({');
+    expect(markdown).toContain('withThemeByDataAttribute({');
+    expect(markdown).not.toContain('withThemeFromJSXProvider');
+    expect(markdown).not.toContain('theme object to a provider');
+    expect(markdown).toContain('decorators` in `.storybook/preview.ts`');
+  });
+
+  it('keeps the add command short and lets the example comments explain the theme map', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+    expect(markdown).toContain(
+      '`npx storybook add @storybook/addon-themes --skip-postinstall --yes` (`--skip-postinstall` avoids a wizard), then add the one decorator that matches the switch to `decorators` in `.storybook/preview.tsx`:'
+    );
+    expect(markdown).not.toContain('It registers the addon in');
+    // The empty light value and the trailing comment carry what a sentence used to spell out.
+    expect(markdown).toContain(
+      `withThemeByClassName({ themes: { light: '', dark: 'dark' }, defaultTheme: 'light' }) // <html class="dark">`
+    );
+    expect(markdown).not.toContain('Keys are the toolbar labels');
+  });
+});

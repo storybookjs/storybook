@@ -311,11 +311,8 @@ export const TestingWidget = ({
                 e.stopPropagation();
                 setErrorsActive(!errorsActive);
               }}
-              ariaLabel={
-                errorsActive
-                  ? `Clear test error filter (${errorCount})`
-                  : `Filter sidebar to show ${errorCount} tests with errors`
-              }
+              ariaLabel={`Filter sidebar to show ${errorCount} tests with errors`}
+              ariaDescription={errorsActive ? 'Clear test error filter' : undefined}
             >
               {errorCount < 1000 ? errorCount : '999+'}
             </StatusButton>
@@ -332,11 +329,8 @@ export const TestingWidget = ({
                 e.stopPropagation();
                 setWarningsActive(!warningsActive);
               }}
-              ariaLabel={
-                warningsActive
-                  ? `Clear test warning filter (${warningCount})`
-                  : `Filter sidebar to show ${warningCount} tests with warnings`
-              }
+              ariaLabel={`Filter sidebar to show ${warningCount} tests with warnings`}
+              ariaDescription={warningsActive ? 'Clear test warning filter' : undefined}
             >
               {warningCount < 1000 ? warningCount : '999+'}
             </StatusButton>

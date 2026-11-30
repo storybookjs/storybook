@@ -1,4 +1,4 @@
-import { getComponentIdFromEntry } from 'storybook/internal/common';
+import { componentPathFromStory, getComponentIdFromEntry } from 'storybook/internal/common';
 import {
   buildImportStatements,
   createStoryReferenceResolver,
@@ -106,6 +106,8 @@ function getFallbackImport(packageName: string | undefined, componentName: strin
     : '';
 }
 
+const relativize = (fileName: string) => path.relative(process.cwd(), fileName);
+
 /**
  * Rewrites the absolute `filePath` and the `fileName`s the RCM extractor records on each prop's
  * `parent` / `declarations` into paths relative to the current working directory, so the emitted
@@ -114,7 +116,6 @@ function getFallbackImport(packageName: string | undefined, componentName: strin
  * untouched.
  */
 function relativizeComponentMetaPaths(doc: ComponentDoc): ComponentDoc {
-  const relativize = (fileName: string) => path.relative(process.cwd(), fileName);
   const relativizeProp = (prop: PropItem): PropItem => ({
     ...prop,
     parent: prop.parent
@@ -145,11 +146,17 @@ function getComponentDocgenData(component: ComponentRef | undefined, docgenEngin
 
   if (docgenEngine === 'react-docgen') {
     const result = component?.reactDocgen;
-    reactDocgen = result?.type === 'success' ? result.data : undefined;
+    reactDocgen =
+      result?.type === 'success'
+        ? { ...result.data, definedInFile: relativize(result.data.definedInFile) }
+        : undefined;
     docgenDescription = reactDocgen?.description;
     docgenError = result?.type === 'error' ? result.error : undefined;
   } else if (docgenEngine === 'react-docgen-typescript') {
-    reactDocgenTypescript = component?.reactDocgenTypescript;
+    reactDocgenTypescript = component?.reactDocgenTypescript && {
+      ...component.reactDocgenTypescript,
+      filePath: relativize(component.reactDocgenTypescript.filePath),
+    };
     docgenDescription = reactDocgenTypescript?.description;
     docgenJsDocTags = component?.componentJsDocTags;
     docgenError = component?.reactDocgenTypescriptError;
@@ -176,12 +183,14 @@ function createSubcomponentDocgen({
   declaredName,
   docgenEngine,
   packageName,
+  storyPath,
   storyFilePath,
 }: {
   component: ComponentRef | undefined;
   declaredName: string;
   docgenEngine: DocgenEngine;
   packageName: string | undefined;
+  storyPath: string;
   storyFilePath: string;
 }): ReactSubcomponentManifest {
   const imports =
@@ -204,7 +213,9 @@ function createSubcomponentDocgen({
 
   return {
     name: declaredName,
-    path: component?.path ?? storyFilePath,
+    path: component?.path
+      ? componentPathFromStory(storyFilePath, storyPath, component.path)
+      : storyFilePath,
     description,
     summary,
     import: imports || undefined,
@@ -386,6 +397,7 @@ export function buildComponentDocgenFromResolved({
         declaredName: subcomponent.name,
         docgenEngine,
         packageName,
+        storyPath,
         storyFilePath,
       }),
     ])

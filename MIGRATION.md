@@ -1625,7 +1625,7 @@ Run the automigration to remove the calls it can handle - those that only pass y
 npx storybook automigrate vitest-setup-file
 ```
 
-It rewrites those setup files, deletes the ones that end up empty, and drops their `setupFiles` entries from the Vitest or Vite config that referenced them. It stops with per-file instructions when a call cannot be removed safely, which includes custom annotations, a setup file it cannot parse, a `setupFiles` entry computed at runtime, and a file shared with a Vitest project that has no Storybook plugin.
+It rewrites those setup files, deletes the ones that end up empty, and drops their `setupFiles` entries from the Vitest or Vite config that referenced them. A setup file that ends up empty stays in place as an empty file when none of the Vitest or Vite configs that the automigration reads lists it, because a config outside its search may still load it. It stops with per-file instructions when a call cannot be removed safely, which includes custom annotations, a setup file it cannot parse, a `setupFiles` entry computed at runtime, and a file shared with a Vitest project that has no Storybook plugin.
 
 To migrate a file yourself:
 

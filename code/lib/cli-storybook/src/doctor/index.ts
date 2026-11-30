@@ -385,7 +385,11 @@ export async function getDoctorDiagnostics({
     results.push({
       type: DiagType.OUTDATED_WORKSPACE_PACKAGES,
       title: 'Workspaces declare an older Storybook',
-      message: getOutdatedWorkspacePackagesSummary(outdatedWorkspacePackages, storybookVersion),
+      message: getOutdatedWorkspacePackagesSummary(
+        outdatedWorkspacePackages,
+        storybookVersion,
+        packageManager
+      ),
       project: { configDir },
     });
   }

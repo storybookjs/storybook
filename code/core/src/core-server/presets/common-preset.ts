@@ -345,10 +345,25 @@ export const resolvedReact = async (existing: any) => {
 
 const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
 
+// `experimental_storyDocsProvider` moved from a bare extract function to `{ extract, printHole? }`
+// (#37205). Community frameworks frozen on the old shape, like storybook-solidjs-vite, still
+// register the function; accept both until they migrate to the object.
+const toStoryDocsProvider = (
+  provider: StoryDocsProvider | StoryDocsProvider['extract']
+): StoryDocsProvider => (typeof provider === 'function' ? { extract: provider } : provider);
+
+async function applyStoryDocsProvider(options: Options): Promise<StoryDocsProvider> {
+  const provider: StoryDocsProvider | StoryDocsProvider['extract'] = await options.presets.apply(
+    'experimental_storyDocsProvider',
+    noStoryDocs
+  );
+  return toStoryDocsProvider(provider);
+}
+
 async function getPrintHoleModule(options: Options): Promise<string | undefined> {
   const features = await options.presets.apply('features');
   return features?.docgenServer && features.experimentalLiveServerSnippets
-    ? (await options.presets.apply('experimental_storyDocsProvider', noStoryDocs)).printHole
+    ? (await applyStoryDocsProvider(options)).printHole
     : undefined;
 }
 
@@ -457,7 +472,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
   if (features?.docgenServer) {
     const [docgenDescriptors, storyDocsProvider] = await Promise.all([
       options.presets.apply<DocgenProviderDescriptor[]>('experimental_docgenProvider', []),
-      options.presets.apply('experimental_storyDocsProvider', noStoryDocs),
+      applyStoryDocsProvider(options),
     ]);
 
     // Docgen extraction runs in a long-lived worker so its CPU-bound TypeScript work never starves

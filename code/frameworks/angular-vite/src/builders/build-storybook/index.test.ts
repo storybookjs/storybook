@@ -7,6 +7,7 @@ import type { BuilderContext } from '@angular-devkit/architect';
 import type { JsonObject } from '@angular-devkit/core';
 import { logging } from '@angular-devkit/core';
 
+import { BUILDER_OPTIONS_ENV } from '../../builder-options-env.ts';
 import { commandBuilder, type StorybookBuilderOptions } from './index.ts';
 import type { StandaloneOptions } from '../utils/standalone-options.ts';
 
@@ -115,7 +116,7 @@ async function getStandaloneOptions(
 describe('build-storybook builder', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    delete process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON;
+    delete process.env[BUILDER_OPTIONS_ENV];
   });
 
   it('merges browser target styles into angularBuilderOptions and the env bridge', async () => {
@@ -149,7 +150,7 @@ describe('build-storybook builder', () => {
       sourceMap: false,
       zoneless: true,
     });
-    expect(JSON.parse(process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON as string)).toMatchObject({
+    expect(JSON.parse(process.env[BUILDER_OPTIONS_ENV] as string)).toMatchObject({
       styles: ['src/styles.scss'],
       stylePreprocessorOptions: { includePaths: ['src/sass'] },
     });
@@ -215,7 +216,7 @@ describe('build-storybook builder', () => {
       preserveSymlinks: false,
       zoneless: true,
     });
-    const bridgedOptions = JSON.parse(process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON as string);
+    const bridgedOptions = JSON.parse(process.env[BUILDER_OPTIONS_ENV] as string);
     expect(bridgedOptions).toEqual({
       sourceMap: false,
       preserveSymlinks: false,

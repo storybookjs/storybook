@@ -13,6 +13,7 @@ import { isModuleNotFoundError } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { TypescriptOptions as TypescriptOptionsBase } from 'storybook/internal/types';
 
+import { relative } from 'pathe';
 import type { ParserOptions } from 'react-docgen-typescript';
 
 import { getDocgenPackageMissingError, loadReactDocgen } from './loadReactDocgen.ts';
@@ -238,7 +239,7 @@ export const getComponents = async ({
                   ? getDocgenPackageMissingError('react-docgen-typescript')
                   : {
                       name: 'react-docgen-typescript parse error',
-                      message: `File: ${docgenPath}\n${message}`,
+                      message: `File: ${relative(process.cwd(), docgenPath)}\n${message}`,
                     };
             }
             let reactDocgenTypescriptDoc: ComponentDocWithExportName | undefined;

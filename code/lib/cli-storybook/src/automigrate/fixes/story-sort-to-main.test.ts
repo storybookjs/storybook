@@ -166,6 +166,23 @@ describe('story-sort-to-main', () => {
   });
 
   it.each([
+    ['an arrow function', `(a, b) => a.title.localeCompare(b.title)`],
+    [
+      'a named function expression',
+      `function byTitle(a, b) { return a.title.localeCompare(b.title) }`,
+    ],
+  ])('moves a comparator written as %s', async (_name, comparator) => {
+    const migrated = await migrate(
+      `export default { stories: [] }`,
+      `export default { parameters: { options: { storySort: ${comparator} } }, tags: ['test'] }`
+    );
+
+    expect(migrated.failures).toEqual([]);
+    expect(migrated.main).toBe(`export default { stories: [], storySorts: [${comparator}] }`);
+    expect(migrated.preview).toBe(`export default { tags: ['test'] }`);
+  });
+
+  it.each([
     [
       'an options identifier',
       `const options = { storySort: { order: ['Intro'] } }; export default { parameters: { options } }`,
@@ -348,8 +365,8 @@ describe('story-sort-to-main', () => {
       `export default { parameters: { options: { storySort: { order: ['First'] }, ['storySort']: { order: ['Second'] } } } }`,
     ],
     [
-      'a comparator function',
-      `export default { parameters: { options: { storySort: (a, b) => a.title.localeCompare(b.title) } } }`,
+      'an anonymous function expression',
+      `export default { parameters: { options: { storySort: function (a, b) { return 0 } } } }`,
     ],
     ['an identifier', `export default { parameters: { options: { storySort } } }`],
     ['a call', `export default { parameters: { options: { storySort: createSort() } } }`],

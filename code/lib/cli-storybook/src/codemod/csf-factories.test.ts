@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { syncStorybookAddons } from 'storybook/internal/common';
 import type { JsPackageManager } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 
+import { fs, vol } from 'memfs';
 import { dedent } from 'ts-dedent';
 
 import { runCodemod } from '../automigrate/codemod.ts';
@@ -286,6 +287,68 @@ describe('a .rnstorybook config without a framework', () => {
     expect(written.get(paths.preview)).toMatch(
       /import { definePreview } from ['"]@storybook\/react-native['"]/
     );
+  });
+});
+
+describe('a .rnstorybook config whose main config names a story of another package', () => {
+  const appDir = resolve('/repo/apps/app');
+  const uiDir = resolve('/repo/packages/ui');
+  const story = resolve(uiDir, 'src/Label.stories.tsx');
+  const readImports = (dir: string) =>
+    JSON.parse(String(vol.readFileSync(resolve(dir, 'package.json')))).imports;
+
+  beforeEach(() => {
+    vol.reset();
+    vol.fromJSON({
+      [resolve(appDir, 'package.json')]: '{ "name": "app" }',
+      [resolve(appDir, '.storybook/preview.tsx')]: 'export default {};',
+      [resolve(uiDir, 'package.json')]: '{ "name": "ui" }',
+    });
+    vi.mocked(existsSync).mockImplementation(fs.existsSync as typeof existsSync);
+    vi.mocked(readFileSync).mockImplementation(fs.readFileSync as typeof readFileSync);
+    sources.set(
+      story,
+      dedent`
+        import { Label } from './Label';
+        export default { component: Label };
+        export const Primary = { args: { text: 'Label' } };
+      `
+    );
+  });
+
+  afterEach(() => {
+    vi.mocked(existsSync).mockReset();
+    vi.mocked(readFileSync).mockReset();
+  });
+
+  it('maps #.storybook/preview in the package of that story', async () => {
+    const configDir = resolve(appDir, '.rnstorybook');
+
+    await csfFactories.run({
+      configDir,
+      mainConfigPath: resolve(configDir, 'main.ts'),
+      previewConfigPath: resolve(configDir, 'preview.tsx'),
+      mainConfig: { stories: ['../../../packages/ui/src/*.stories.tsx'] },
+      storiesPaths: [story],
+      packageManager: {
+        primaryPackageJson: {
+          packageJson: { name: 'app' },
+          operationDir: appDir,
+          packageJsonPath: resolve(appDir, 'package.json'),
+        },
+        writePackageJson: (packageJson: object, dir: string) =>
+          vol.writeFileSync(resolve(dir, 'package.json'), JSON.stringify(packageJson)),
+      } as unknown as JsPackageManager,
+      result: null,
+      storybookVersion: '11.0.0',
+      yes: true,
+    });
+
+    expect(written.get(story)).toContain("import preview from '#.storybook/preview';");
+    expect(readImports(appDir)).toEqual({ '#.storybook/preview': './.storybook/preview.tsx' });
+    expect(readImports(uiDir)).toEqual({
+      '#.storybook/preview': '../../apps/app/.storybook/preview.tsx',
+    });
   });
 });
 

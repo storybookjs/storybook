@@ -166,6 +166,36 @@ describe('story-sort-to-main', () => {
   });
 
   it.each([
+    ['an arrow function', `(a, b) => a.title.localeCompare(b.title)`],
+    [
+      'a named function expression',
+      `function byTitle(a, b) { return a.title.localeCompare(b.title) }`,
+    ],
+  ])('moves a comparator written as %s', async (_name, comparator) => {
+    const migrated = await migrate(
+      `export default { stories: [] }`,
+      `export default { parameters: { options: { storySort: ${comparator} } }, tags: ['test'] }`
+    );
+
+    expect(migrated.failures).toEqual([]);
+    expect(migrated.main).toBe(`export default { stories: [], storySorts: [${comparator}] }`);
+    expect(migrated.preview).toBe(`export default { tags: ['test'] }`);
+  });
+
+  it('moves a storySort method as a function expression', async () => {
+    const migrated = await migrate(
+      `export default { stories: [] }`,
+      `export default { parameters: { options: { storySort(a, b) { return a.title.localeCompare(b.title) } } }, tags: ['test'] }`
+    );
+
+    expect(migrated.failures).toEqual([]);
+    expect(migrated.main).toBe(
+      `export default { stories: [], storySorts: [function (a, b) { return a.title.localeCompare(b.title) }] }`
+    );
+    expect(migrated.preview).toBe(`export default { tags: ['test'] }`);
+  });
+
+  it.each([
     [
       'an options identifier',
       `const options = { storySort: { order: ['Intro'] } }; export default { parameters: { options } }`,
@@ -284,10 +314,6 @@ describe('story-sort-to-main', () => {
       `export const parameters = { docs: {} }; export default { parameters: { options: { storySort: { order: ['Intro'] } } } }`,
     ],
     [
-      'a storySort method',
-      `export default { parameters: { options: { storySort(a, b) { return 0 } } } }`,
-    ],
-    [
       'a storySort getter',
       `export default { parameters: { options: { get storySort() { return legacy } } } }`,
     ],
@@ -346,10 +372,6 @@ describe('story-sort-to-main', () => {
     [
       'a computed duplicate storySort',
       `export default { parameters: { options: { storySort: { order: ['First'] }, ['storySort']: { order: ['Second'] } } } }`,
-    ],
-    [
-      'a comparator function',
-      `export default { parameters: { options: { storySort: (a, b) => a.title.localeCompare(b.title) } } }`,
     ],
     ['an identifier', `export default { parameters: { options: { storySort } } }`],
     ['a call', `export default { parameters: { options: { storySort: createSort() } } }`],

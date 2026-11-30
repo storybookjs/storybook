@@ -1,12 +1,9 @@
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-
-import { join } from 'pathe';
-import { dedent } from 'ts-dedent';
+import type { ImportModule } from 'storybook/internal/types';
 
 import { generateProjectAnnotationsCodeFromPreviews } from './codegen-project-annotations.ts';
+import { importGeneratedCode } from './test-utils.ts';
 
 const options = {
   previewAnnotations: ['/project/addon/preview.js'],
@@ -163,33 +160,24 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
   });
 
   it('getProjectAnnotations reads the module importModule returns, also for an HMR module', async () => {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), 'module-importer-')));
-    onTestFinished(() => rm(dir, { recursive: true }));
-    vi.spyOn(process, 'cwd').mockReturnValue(dir);
-    await writeFile(join(dir, 'preview.js'), 'export default { composed: { from: "file" } };');
-    await writeFile(
-      join(dir, 'importer.js'),
-      dedent`
-        export async function importModule(importPath, importFn) {
-          const preview = await importFn(importPath);
-          return { default: { composed: { ...preview.default.composed, importPath } } };
-        }
-      `
-    );
-    await writeFile(
-      join(dir, 'project-annotations.js'),
+    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/hmr');
+    vi.doMock('/virtual/hmr/preview.js', () => ({ default: { composed: { from: 'file' } } }));
+    vi.doMock('/virtual/hmr/importer.js', () => ({
+      importModule: (async (importPath, importFn) => {
+        const preview = await importFn(importPath);
+        return { default: { composed: { ...preview.default.composed, importPath } } };
+      }) satisfies ImportModule,
+    }));
+
+    const { getProjectAnnotations } = await importGeneratedCode(
       generateProjectAnnotationsCodeFromPreviews({
         previewAnnotations: [],
-        previewFile: join(dir, 'preview.js'),
-        projectRoot: dir,
+        previewFile: '/virtual/hmr/preview.js',
+        projectRoot: '/virtual/hmr',
         frameworkName: 'frameworkName',
         isCsf4: true,
-        moduleImporters: [join(dir, 'importer.js')],
+        moduleImporters: ['/virtual/hmr/importer.js'],
       })
-    );
-
-    const { getProjectAnnotations } = await import(
-      /* @vite-ignore */ join(dir, 'project-annotations.js')
     );
     const hmrModule = { default: { composed: { from: 'hmr' } } };
 
@@ -204,33 +192,26 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
   });
 
   it('imports the preview file through the chain, the last importer first', async () => {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), 'module-importer-')));
-    onTestFinished(() => rm(dir, { recursive: true }));
-    vi.spyOn(process, 'cwd').mockReturnValue(dir);
-    await writeFile(join(dir, 'preview.js'), 'export default { composed: { order: ["file"] } };');
-    const importer = (name: string) => dedent`
-      export async function importModule(importPath, importFn) {
+    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/chain');
+    const importer =
+      (name: string): ImportModule =>
+      async (importPath, importFn) => {
         const preview = await importFn(importPath);
-        const order = [...preview.default.composed.order, '${name}'];
-        return { default: { composed: { order } } };
-      }
-    `;
-    await writeFile(join(dir, 'framework.js'), importer('framework'));
-    await writeFile(join(dir, 'project.js'), importer('project'));
-    await writeFile(
-      join(dir, 'project-annotations.js'),
+        return { default: { composed: { order: [...preview.default.composed.order, name] } } };
+      };
+    vi.doMock('/virtual/chain/preview.js', () => ({ default: { composed: { order: ['file'] } } }));
+    vi.doMock('/virtual/chain/framework.js', () => ({ importModule: importer('framework') }));
+    vi.doMock('/virtual/chain/project.js', () => ({ importModule: importer('project') }));
+
+    const { getProjectAnnotations } = await importGeneratedCode(
       generateProjectAnnotationsCodeFromPreviews({
         previewAnnotations: [],
-        previewFile: join(dir, 'preview.js'),
-        projectRoot: dir,
+        previewFile: '/virtual/chain/preview.js',
+        projectRoot: '/virtual/chain',
         frameworkName: 'frameworkName',
         isCsf4: true,
-        moduleImporters: [join(dir, 'framework.js'), join(dir, 'project.js')],
+        moduleImporters: ['/virtual/chain/framework.js', '/virtual/chain/project.js'],
       })
-    );
-
-    const { getProjectAnnotations } = await import(
-      /* @vite-ignore */ join(dir, 'project-annotations.js')
     );
 
     // The project's importer is asked first, so it sees what the framework's made of the file
@@ -238,28 +219,21 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
   });
 
   it("rejects a path other than the preview file in the preview file's importFn", async () => {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), 'module-importer-')));
-    onTestFinished(() => rm(dir, { recursive: true }));
-    vi.spyOn(process, 'cwd').mockReturnValue(dir);
-    await writeFile(join(dir, 'preview.js'), 'export default { composed: {} };');
-    await writeFile(
-      join(dir, 'importer.js'),
-      'export function importModule(path, importFn) { return importFn("./elsewhere.js"); }'
-    );
-    await writeFile(
-      join(dir, 'project-annotations.js'),
+    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/other-path');
+    vi.doMock('/virtual/other-path/preview.js', () => ({ default: { composed: {} } }));
+    vi.doMock('/virtual/other-path/importer.js', () => ({
+      importModule: ((_importPath, importFn) => importFn('./elsewhere.js')) satisfies ImportModule,
+    }));
+
+    const { getProjectAnnotations } = await importGeneratedCode(
       generateProjectAnnotationsCodeFromPreviews({
         previewAnnotations: [],
-        previewFile: join(dir, 'preview.js'),
-        projectRoot: dir,
+        previewFile: '/virtual/other-path/preview.js',
+        projectRoot: '/virtual/other-path',
         frameworkName: 'frameworkName',
         isCsf4: true,
-        moduleImporters: [join(dir, 'importer.js')],
+        moduleImporters: ['/virtual/other-path/importer.js'],
       })
-    );
-
-    const { getProjectAnnotations } = await import(
-      /* @vite-ignore */ join(dir, 'project-annotations.js')
     );
 
     await expect(getProjectAnnotations()).rejects.toThrow(

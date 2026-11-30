@@ -1867,7 +1867,7 @@ Migrating off Create React App is not a hard requirement. To keep using Storyboo
 
 `@storybook/react-native` 11 registers the Actions, Backgrounds and Controls addons itself. `@storybook/addon-ondevice-actions`, `@storybook/addon-ondevice-backgrounds` and `@storybook/addon-ondevice-controls` are now deprecated stubs that register nothing, and new projects no longer install them.
 
-The automigration (`rn-remove-built-in-ondevice-addons`) removes these packages from `deviceAddons` in your React Native config (`.rnstorybook/main.ts`, or a `.storybook/main.ts` whose framework is `@storybook/react-native`):
+The automigration (`rn-remove-built-in-ondevice-addons`) removes these packages from `deviceAddons` (or `addons`) in your React Native config (`.rnstorybook/main.ts`, or a `.storybook/main.ts` whose framework is `@storybook/react-native`):
 
 ```diff
 // .rnstorybook/main.ts
@@ -1885,7 +1885,7 @@ const main: StorybookConfig = {
 
 It does not uninstall the packages. Uninstall them once nothing imports from them. An import such as `withBackgrounds` from `@storybook/addon-ondevice-backgrounds` no longer does anything, because backgrounds are applied without it: remove the import and the decorator first.
 
-The automigration only removes entries written in the `deviceAddons` array itself. An entry that reaches the array through a spread, a condition or an imported value stays listed. Remove it by hand: from version 11 the package registers nothing (at most it logs a deprecation warning), but an older version still registers its addon.
+The automigration only removes entries it can read without running your config. An entry that reaches the array through a spread, a condition, an imported value or a function call such as `getAbsolutePath(...)` stays listed. Remove it by hand: from version 11 the package registers nothing (at most it logs a deprecation warning), but an older version still registers its addon.
 
 Regenerate `storybook.requires.ts` afterwards (it's done for you when Metro starts with `withStorybook`), so it no longer imports the removed packages. `@storybook/addon-ondevice-notes` is not built in and stays where it is.
 

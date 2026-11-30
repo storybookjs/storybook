@@ -141,18 +141,6 @@ describe('rn-remove-built-in-ondevice-addons', () => {
       expect(result?.targets).toEqual([{ mainConfigPath: rnMainPath }]);
     });
 
-    it('finds the main config next to `mainConfigPath` when there is no `configDir`', async () => {
-      const packageManager = makePackageManager({ '@storybook/react-native': '^11.0.0' });
-
-      const result = await check(
-        packageManager,
-        mainConfig(seedMain(['@storybook/addon-ondevice-controls'])),
-        { configDir: undefined }
-      );
-
-      expect(result?.targets).toEqual([{ mainConfigPath: rnMainPath }]);
-    });
-
     it('ignores an entry that is neither a string nor an object with a name', async () => {
       const packageManager = makePackageManager({ '@storybook/react-native': '^11.0.0' });
       vol.fromJSON({

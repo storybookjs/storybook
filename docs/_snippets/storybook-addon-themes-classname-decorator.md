@@ -22,7 +22,7 @@ export default definePreview({
 
 ```ts filename=".storybook/preview.tsx" renderer="react" language="ts" tabTitle="CSF 4"
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
-import { Renderer, definePreview } from '@storybook/your-framework';
+import { definePreview } from '@storybook/your-framework';
 
 import addonThemes, { withThemeByClassName } from '@storybook/addon-themes';
 
@@ -31,7 +31,7 @@ import '../src/index.css'; // Your application's global CSS file
 export default definePreview({
   addons: [addonThemes()],
   decorators: [
-    withThemeByClassName<Renderer>({
+    withThemeByClassName({
       themes: {
         light: '',
         dark: 'dark',
@@ -45,7 +45,7 @@ export default definePreview({
 ```ts filename=".storybook/preview.ts|tsx" renderer="common" language="ts" tabTitle="CSF 3"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 // Replace your-framework with the framework you are using, e.g. react-vite, nextjs, vue3-vite, etc.
-import { Preview, Renderer } from '@storybook/your-framework';
+import { Preview } from '@storybook/your-framework';
 
 import { withThemeByClassName } from '@storybook/addon-themes';
 
@@ -53,7 +53,7 @@ import '../src/index.css'; // Your application's global CSS file
 
 const preview: Preview = {
   decorators: [
-    withThemeByClassName<Renderer>({
+    withThemeByClassName({
       themes: {
         light: '',
         dark: 'dark',

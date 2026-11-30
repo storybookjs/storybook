@@ -19,12 +19,12 @@ export type JsxValue =
 // - `text`: the arg as content.
 // - `value`: the arg as an expression.
 // - `attrs`: the args a control set, as attributes, but those the element writes already, named in
-//   `except`.
+//   `except`, each on its own line at `indent` when the element prints one attribute a line.
 export type ReactHolePlace =
   | { kind: 'attr'; name?: string }
   | { kind: 'text' }
   | { kind: 'value' }
-  | { kind: 'attrs'; except: string[] };
+  | { kind: 'attrs'; except: string[]; indent?: string };
 
 // Wraps the text a place prints in its hole, for the template; the snippet prints the text.
 export type Mark = HoleMarks<ReactHolePlace>['mark'];

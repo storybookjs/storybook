@@ -181,7 +181,13 @@ test('JSX Children', () => {
     };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const LinkButton = () => <Button><a href="/some-link">This is a link</a></Button>;"`
+    `
+    "const LinkButton = () => (
+      <Button>
+        <a href="/some-link">This is a link</a>
+      </Button>
+    );"
+  `
   );
 });
 
@@ -198,7 +204,19 @@ test('Object', () => {
     };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const ObjectArgs = () => <Button string="string" number={1} object={{ an: 'object'}} complexObject={{...{a: 1}, an: 'object'}} array={[1,2,3]}>Click me</Button>;"`
+    `
+    "const ObjectArgs = () => (
+      <Button
+        string="string"
+        number={1}
+        object={{ an: 'object'}}
+        complexObject={{...{a: 1}, an: 'object'}}
+        array={[1,2,3]}
+      >
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -490,7 +508,13 @@ test('ObjectFalsyArgs only', async () => {
     };`
   );
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const ObjectFalsyArgs = () => <Button disabled={false} count={0} empty="">Click me</Button>;"`
+    `
+    "const ObjectFalsyArgs = () => (
+      <Button disabled={false} count={0} empty="">
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -501,7 +525,13 @@ test('ObjectUndefinedNull only', async () => {
     };`
   );
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const ObjectUndefinedNull = () => <Button thing={undefined} nada={null}>Click me</Button>;"`
+    `
+    "const ObjectUndefinedNull = () => (
+      <Button thing={undefined} nada={null}>
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -523,7 +553,13 @@ test('ObjectInvalidAttr only', async () => {
     };`
   );
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const ObjectInvalidAttr = () => <Button {...{ "1x": 'a', "bad key": 'b', "@foo": 'c', "-dash": 'd' }}>Click me</Button>;"`
+    `
+    "const ObjectInvalidAttr = () => (
+      <Button {...{ "1x": 'a', "bad key": 'b', "@foo": 'c', "-dash": 'd' }}>
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -790,7 +826,13 @@ test('a spread of a local const object contributes its args', () => {
     export const Default: Story = { args: { ...shared, label: 'local' } };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const Default = () => <Button primary size="large" label="local">Click me</Button>;"`
+    `
+    "const Default = () => (
+      <Button primary size="large" label="local">
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -919,7 +961,11 @@ test('a comma expression arg keeps its parentheses', () => {
     };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(`
-    "const Synthesized = () => <Button label={(f(), 'x')} {...{ "2x": (f(), 'y') }}>Click me</Button>;
+    "const Synthesized = () => (
+      <Button label={(f(), 'x')} {...{ "2x": (f(), 'y') }}>
+        Click me
+      </Button>
+    );
     const Rendered = () => <Button label={(f(), 'x')}>{(f(), 'z')}</Button>;"
   `);
 });
@@ -1010,12 +1056,18 @@ test('an arg value keeps a shorthand property shorthand', () => {
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
     `
-    "const Shorthand = () => <Button cfg={{
-      dep,
-      nested: {
-        size: 'md'
-      }
-    }}>Click me</Button>;"
+    "const Shorthand = () => (
+      <Button
+        cfg={{
+          dep,
+          nested: {
+            size: 'md'
+          }
+        }}
+      >
+        Click me
+      </Button>
+    );"
   `
   );
 });
@@ -1027,7 +1079,13 @@ test('a string arg prints as an attribute only when JSX reads it back unchanged'
     };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const Strings = () => <Button quote={'say "hi"'} entity={'a &amp; b'} lines={'a\\nb'} path="C:\\temp">Click me</Button>;"`
+    `
+    "const Strings = () => (
+      <Button quote={'say "hi"'} entity={'a &amp; b'} lines={'a\\nb'} path="C:\\temp">
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -1103,10 +1161,16 @@ test('a multi-line arg lands at the indent of the line it is placed on', () => {
         console.log('clicked');
       }} />
     </div>;
-    const Synthesized = () => <Button items={[
-      'one',
-      'two',
-    ]}>Click me</Button>;"
+    const Synthesized = () => (
+      <Button
+        items={[
+          'one',
+          'two',
+        ]}
+      >
+        Click me
+      </Button>
+    );"
   `);
 });
 
@@ -1198,7 +1262,11 @@ describe('template', () => {
     },
     'unnamed attribute': {
       arg: 'data.x',
-      story: (value) => withCSF3(`export const S = { args: { ${arg('"data.x"', value)} } };`),
+      story: (value) => dedent`
+        import { Button } from '@design-system/button';
+        export default { component: Button };
+        export const S = { args: { ${arg('"data.x"', value)} } };
+      `,
     },
     content: {
       arg: 'children',
@@ -1547,5 +1615,83 @@ describe('template', () => {
     expect(fill(code, initialArgs, { ...initialArgs, label: 'Stop' })).toBe(
       snippetOf(code).replace('label="Go"', 'label="Stop"')
     );
+  });
+});
+
+describe('an element too long for one line', () => {
+  const story = withCSF3(dedent`
+    export const S = {
+      args: {
+        imageAlt: 'Alt label',
+        imageSrc: '/snapshots/new.png',
+        imageSize: { width: 300, height: 300 },
+        disabled: true,
+      },
+    };
+  `);
+  const initialArgs = {
+    children: 'Click me',
+    imageAlt: 'Alt label',
+    imageSrc: '/snapshots/new.png',
+    imageSize: { width: 300, height: 300 },
+    disabled: true,
+  };
+
+  it('prints each attribute on its own line once the opening tag is too long', () => {
+    expect(snippetOf(story)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button
+          imageAlt="Alt label"
+          imageSrc="/snapshots/new.png"
+          imageSize={{ width: 300, height: 300 }}
+          disabled
+        >
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
+  it('keeps the attributes on the opening tag while it fits, and moves the content below', () => {
+    const code = withCSF3(
+      `export const WithAFairlyLongStoryName = { args: { size: 'large', label: 'Go' } };`
+    );
+    expect(snippetOf(code, 'WithAFairlyLongStoryName')).toMatchInlineSnapshot(`
+      "const WithAFairlyLongStoryName = () => (
+        <Button size="large" label="Go">
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
+  it('indents a value that spans lines with its attribute', () => {
+    const code = withCSF3(`export const S = { args: { style: {\n  color: 'red',\n} } };`);
+    expect(snippetOf(code)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button
+          style={{
+            color: 'red',
+          }}
+        >
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
+  it('drops the line of an attribute a control clears', () => {
+    const { disabled: _, ...args } = initialArgs;
+    expect(fill(story, initialArgs, args)).toBe(snippetOf(story).replace('\n    disabled', ''));
+  });
+
+  it('prints an attribute a control adds on its own line', () => {
+    expect(fill(story, initialArgs, { ...initialArgs, label: 'Go' })).toBe(
+      snippetOf(story).replace('disabled', 'disabled\n    label="Go"')
+    );
+  });
+
+  it('prints the story as written while no arg changes', () => {
+    expect(stripHoles(templateOf(story))).toBe(snippetOf(story));
   });
 });

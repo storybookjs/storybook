@@ -200,14 +200,60 @@ function buildSnippet(
 
   // No function: synthesize `<Component {...attrs}/>`
   invariant(componentName, 'Could not generate snippet without component name.');
-  const print = valuePrinter('');
+  const layout = elementLayout(storyName, componentName, merged);
+  const element = synthesizedElement(componentName, merged, mark, layout);
+  return layout === 'inline'
+    ? `const ${storyName} = () => ${element};`
+    : `const ${storyName} = () => (\n  ${element}\n);`;
+}
+
+const PRINT_WIDTH = 80;
+
+const unmarked: Mark = (_, text) => text;
+
+// How Prettier lays out the element: on the story's line while it fits; else in parentheses on a
+// line of its own, its content on the lines below; and with one attribute a line once the opening
+// tag does not fit either or an attribute spans lines.
+type ElementLayout = 'inline' | 'wrapped' | 'broken';
+
+function elementLayout(storyName: string, componentName: string, merged: Args): ElementLayout {
+  const fits = (line: string) => line.length <= PRINT_WIDTH && !line.includes('\n');
+  const inline = synthesizedElement(componentName, merged, unmarked, 'inline');
+  if (fits(`const ${storyName} = () => ${inline};`)) {
+    return 'inline';
+  }
+  const attrs = injectedAttributes(merged, new Set(), valuePrinter('    '), unmarked);
+  const openingLine = `  <${[componentName, ...attrs].join(' ')}${merged.children ? '>' : ' />'}`;
+  return attrs.length === 0 || fits(openingLine) ? 'wrapped' : 'broken';
+}
+
+function synthesizedElement(
+  componentName: string,
+  merged: Args,
+  mark: Mark,
+  layout: ElementLayout
+) {
+  const contentIndent = layout === 'inline' ? '' : '    ';
+  const print = valuePrinter(contentIndent);
   const attrs = injectedAttributes(merged, new Set(), print, mark);
-  const added = addedAttributes(injectedNames(merged, new Set()), Boolean(merged.children), mark);
-  const opening = `<${[componentName, ...attrs].join(' ')}${added}`;
-  const element = merged.children
-    ? `${opening}>${childrenHole(merged.children, print, mark)}</${componentName}>`
-    : `${opening} />`;
-  return `const ${storyName} = () => ${element};`;
+  const attrIndent = layout === 'broken' ? contentIndent : undefined;
+  const added = addedAttributes(
+    injectedNames(merged, new Set()),
+    Boolean(merged.children),
+    mark,
+    attrIndent
+  );
+  const opening =
+    attrIndent === undefined
+      ? `<${[componentName, ...attrs].join(' ')}${added}`
+      : `<${componentName}${attrs.map((attr) => `\n${attrIndent}${attr}`).join('')}${added}\n  `;
+  if (!merged.children) {
+    return attrIndent === undefined ? `${opening} />` : `${opening}/>`;
+  }
+  const children = childrenHole(merged.children, print, mark);
+  return layout === 'inline'
+    ? `${opening}>${children}</${componentName}>`
+    : `${opening}>\n${contentIndent}${children}\n  </${componentName}>`;
 }
 
 const isMethod = (parent: Node | null) =>
@@ -341,9 +387,14 @@ const injectedAttributes = (
 
 // Where a spread passes the args a control sets, but those the element prints already: by name,
 // or `children` where it has content.
-const addedAttributes = (printed: string[], hasContent: boolean, mark: Mark) =>
+const addedAttributes = (printed: string[], hasContent: boolean, mark: Mark, indent?: string) =>
   mark(
-    { kind: 'attrs', spread: true, except: hasContent ? [...printed, 'children'] : printed },
+    {
+      kind: 'attrs',
+      spread: true,
+      except: hasContent ? [...printed, 'children'] : printed,
+      ...(indent === undefined ? {} : { indent }),
+    },
     ''
   );
 

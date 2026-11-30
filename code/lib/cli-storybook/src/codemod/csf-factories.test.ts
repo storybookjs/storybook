@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -191,6 +191,9 @@ beforeEach(() => {
   vi.stubEnv('IN_STORYBOOK_SANDBOX', 'false');
   sources.clear();
   written.clear();
+  vol.reset();
+  vol.mkdirSync(projectDir, { recursive: true });
+  vi.mocked(realpathSync).mockImplementation(fs.realpathSync as unknown as typeof realpathSync);
   vi.mocked(syncStorybookAddons).mockResolvedValue(undefined);
   vi.mocked(runCodemod).mockImplementation(async (globOrFiles = [], transform) => {
     const files = [globOrFiles].flat();
@@ -206,6 +209,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.mocked(realpathSync).mockReset();
 });
 
 async function migrateProject(
@@ -332,20 +336,20 @@ describe('a main config that names stories outside the package of its config', (
     vi.mocked(logger.warn).mockReset();
   });
 
-  const migrate = (configFolder: string, { dryRun = false } = {}) => {
-    const configDir = resolve(appDir, configFolder);
+  const migrate = (configFolder: string, { dryRun = false, operationDir = appDir } = {}) => {
+    const configDir = resolve(operationDir, configFolder);
     return csfFactories.run({
       dryRun,
       configDir,
       mainConfigPath: resolve(configDir, 'main.ts'),
       previewConfigPath: resolve(configDir, 'preview.tsx'),
       mainConfig: { stories: [] },
-      storiesPaths: [appStory, uiStory, looseStory],
+      storiesPaths: [appStory, looseStory, uiStory],
       packageManager: {
         primaryPackageJson: {
           packageJson: { name: 'app' },
-          operationDir: appDir,
-          packageJsonPath: appPackageJson,
+          operationDir,
+          packageJsonPath: resolve(operationDir, 'package.json'),
         },
         writePackageJson: (packageJson: object, dir: string) =>
           vol.writeFileSync(resolve(dir, 'package.json'), JSON.stringify(packageJson)),
@@ -371,15 +375,27 @@ describe('a main config that names stories outside the package of its config', (
       expect(vol.readFileSync(uiPackageJson, 'utf8')).toBe(packageJsons[uiPackageJson]);
       expect(warnings()).toEqual([
         expect.stringMatching(
-          /packages\/ui\/src\/Label\.stories\.tsx[\s\S]*shared\/Card\.stories\.tsx/
+          /^Left 2 story files unchanged[\s\S]*packages\/ui\/src\/Label\.stories\.tsx[\s\S]*shared\/Card\.stories\.tsx/
         ),
       ]);
+    });
+
+    it('converts the stories of its package when the config is reached through a link', async () => {
+      vol.symlinkSync(resolve('/repo/apps'), resolve('/linked'));
+
+      await migrate('.rnstorybook', { operationDir: resolve('/linked/app') });
+
+      expect(written.get(appStory)).toContain("import preview from '#.storybook/preview';");
+      expect(written.get(uiStory)).toBe(csf3Story);
     });
 
     it('writes no package.json in a dry run and still names the stories it would leave', async () => {
       await migrate('.rnstorybook', { dryRun: true });
 
       expect(readPackageJsons()).toEqual(packageJsons);
+      expect(vi.mocked(logger.step)).toHaveBeenCalledWith(
+        expect.stringContaining('Would add an imports map in')
+      );
       expect(warnings()).toEqual([expect.stringContaining('packages/ui/src/Label.stories.tsx')]);
     });
   });

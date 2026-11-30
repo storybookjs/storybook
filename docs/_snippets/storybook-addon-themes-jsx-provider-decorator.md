@@ -2,7 +2,7 @@
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
 import { definePreview } from '@storybook/your-framework';
 
-import addonThemes from '@storybook/addon-themes';
+import addonThemes, { withThemeFromJSXProvider } from '@storybook/addon-themes';
 
 import { ThemeProvider, createGlobalStyle } from 'styled-components';
 
@@ -17,7 +17,7 @@ const GlobalStyles = createGlobalStyle`
 export default definePreview({
   addons: [addonThemes()],
   decorators: [
-    addonThemes.withThemeFromJSXProvider({
+    withThemeFromJSXProvider({
       themes: {
         light: lightTheme,
         dark: darkTheme,
@@ -34,7 +34,7 @@ export default definePreview({
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
 import { Renderer, definePreview } from '@storybook/your-framework';
 
-import addonThemes from '@storybook/addon-themes';
+import addonThemes, { withThemeFromJSXProvider } from '@storybook/addon-themes';
 
 import { ThemeProvider, createGlobalStyle } from 'styled-components';
 
@@ -49,7 +49,7 @@ const GlobalStyles = createGlobalStyle`
 export default definePreview({
   addons: [addonThemes()],
   decorators: [
-    addonThemes.withThemeFromJSXProvider<Renderer>({
+    withThemeFromJSXProvider<Renderer>({
       themes: {
         light: lightTheme,
         dark: darkTheme,

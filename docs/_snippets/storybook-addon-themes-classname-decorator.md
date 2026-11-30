@@ -2,14 +2,14 @@
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
 import { definePreview } from '@storybook/your-framework';
 
-import addonThemes from '@storybook/addon-themes';
+import addonThemes, { withThemeByClassName } from '@storybook/addon-themes';
 
 import '../src/index.css'; // Your application's global CSS file
 
 export default definePreview({
   addons: [addonThemes()],
   decorators: [
-    addonThemes.withThemeByClassName({
+    withThemeByClassName({
       themes: {
         light: '',
         dark: 'dark',
@@ -24,14 +24,14 @@ export default definePreview({
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
 import { Renderer, definePreview } from '@storybook/your-framework';
 
-import addonThemes from '@storybook/addon-themes';
+import addonThemes, { withThemeByClassName } from '@storybook/addon-themes';
 
 import '../src/index.css'; // Your application's global CSS file
 
 export default definePreview({
   addons: [addonThemes()],
   decorators: [
-    addonThemes.withThemeByClassName<Renderer>({
+    withThemeByClassName<Renderer>({
       themes: {
         light: '',
         dark: 'dark',

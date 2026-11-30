@@ -177,25 +177,25 @@ Type: `string[]`
 
 Add packages that are not transpiled for the web by default (`react-native`, `@react-native`, `expo`, and `@expo` are included automatically).
 
+<CodeSnippets path="react-native-web-vite-options-transpile.md" />
+
 #### `pluginReactOptions`
 
 Type: `Record<string, any>`
 
 Options forwarded to `vite-plugin-rnw` / React JSX and Babel transformation, including `jsxRuntime` (`'automatic' | 'classic'`, default `'automatic'`), `jsxImportSource` (default `'react'`), `babel` (`plugins`, `presets`, and other compatible Babel options), `include`, and `exclude`.
 
-##### Example configuration for reanimated
+##### React Native Reanimated configuration
+
+To enable support for the React Native [Reanimated](https://docs.swmansion.com/react-native-reanimated/) library, add the following configuration to the `pluginReactOptions` option:
 
 <CodeSnippets path="react-native-web-vite-options-reanimated.md" />
 
-##### Example configuration for nativewind
+##### NativeWind configuration
+
+If you're using the [NativeWind](https://www.nativewind.dev/) library for styling, you can enable support by adding the following configuration to the `pluginReactOptions` option:
 
 <CodeSnippets path="react-native-web-vite-options-nativewind.md" />
-
-##### Example configuration to transpile additional node_modules
-
-Let's say you need to transpile a library called `my-library` that is not transpiled for web by default. You can add it to the `modulesToTranspile` option.
-
-<CodeSnippets path="react-native-web-vite-options-transpile.md" />
 
 #### `builder`
 

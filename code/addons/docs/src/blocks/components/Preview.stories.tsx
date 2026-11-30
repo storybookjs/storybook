@@ -1,9 +1,10 @@
 import type { ComponentProps } from 'react';
 import React from 'react';
 
+import { clearAnnouncer, destroyAnnouncer } from '@react-aria/live-announcer';
 import { Button, Spaced } from 'storybook/internal/components';
 import type { DocsContextProps, ModuleExport } from 'storybook/internal/types';
-
+import { expect, waitFor } from 'storybook/test';
 import { styled } from 'storybook/theming/emotion';
 
 import * as ButtonStories from '../examples/Button.stories';
@@ -386,4 +387,47 @@ export const CodeExpandedSmallViewport = () => (
 );
 CodeExpandedSmallViewport.parameters = {
   chromatic: { viewports: [320] },
+};
+
+export const ZoomAnnouncements = {
+  beforeEach: () => destroyAnnouncer(),
+  render: (
+    args: any,
+    { loaded: { docsContext } }: { loaded: { docsContext: DocsContextProps } }
+  ) => (
+    <Preview inline withToolbar>
+      <Story
+        inline
+        story={getPreparedStory(docsContext, ButtonStories.Primary)}
+        renderStoryToElement={renderStoryToElement}
+        autoplay={false}
+        forceInitialArgs={false}
+        primary={false}
+        height="36px"
+      />
+    </Preview>
+  ),
+  play: async ({ canvas, userEvent }: any) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Zoom in' }));
+    await waitFor(() =>
+      expect(document.body).toHaveLiveRegion({ text: 'Zoom: 125%', level: 'polite' })
+    );
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Zoom out' }));
+    await waitFor(() =>
+      expect(document.body).toHaveLiveRegion({ text: 'Zoom: 100%', level: 'polite' })
+    );
+
+    clearAnnouncer('polite');
+    await userEvent.click(canvas.getByRole('button', { name: 'Zoom in' }));
+    await waitFor(() =>
+      expect(document.body).toHaveLiveRegion({ text: 'Zoom: 125%', level: 'polite' })
+    );
+
+    clearAnnouncer('polite');
+    await userEvent.click(canvas.getByRole('button', { name: 'Reset zoom' }));
+    await waitFor(() =>
+      expect(document.body).toHaveLiveRegion({ text: 'Zoom: 100%', level: 'polite' })
+    );
+  },
 };

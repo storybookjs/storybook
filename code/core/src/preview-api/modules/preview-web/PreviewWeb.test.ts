@@ -1980,6 +1980,28 @@ describe('PreviewWeb', () => {
       await waitForRenderPhase('aborted');
     });
 
+    it('unmounts the docs page a missing story left mounted while an earlier selection still loads', async () => {
+      const [importGate] = createGate();
+      let componentTwoImports = 0;
+      const slowImportFn = vi.fn(async (path: string) => {
+        if (path === './src/ComponentTwo.stories.js' && ++componentTwoImports === 1) {
+          await importGate;
+        }
+        return importFn(path);
+      });
+      location.search = '?id=component-one--docs&viewMode=docs';
+      await createAndRenderPreview({ importFn: slowImportFn });
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--missing', viewMode: 'story' });
+      await waitForEvents([STORY_MISSING]);
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-two--c', viewMode: 'story' });
+      await vi.waitFor(() => expect(componentTwoImports).toBe(1));
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--a', viewMode: 'story' });
+      await vi.waitFor(() => expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce());
+
+      expect(docsRenderer.unmount).toHaveBeenCalledOnce();
+    });
+
     it('keeps the newest update of the story on screen intact while an earlier update loads late', async () => {
       const [importGate, openImportGate] = createGate();
       let firstUpdateLoading = false;

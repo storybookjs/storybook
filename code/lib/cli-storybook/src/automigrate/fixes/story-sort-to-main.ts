@@ -6,6 +6,7 @@ import {
   loadConfig,
 } from 'storybook/internal/csf-tools';
 
+import { basename, extname } from 'pathe';
 import picocolors from 'picocolors';
 
 import type { Fix } from '../types.ts';
@@ -15,6 +16,7 @@ interface StorySortToMainOptions {
   storySort: CsfValue<ESTree.Expression>;
   // Why the preview cannot give up `storySort` safely; the main config then stays untouched too.
   previewProblem?: string;
+  typeCheckedMove?: { preview: string; main: string };
 }
 
 const storySortPath = ['parameters', 'options', 'storySort'];
@@ -27,13 +29,17 @@ const fail = (reason: string): never => {
 
 const firstProblem = (config: ConfigFile) => config.mutationDiagnostics[0]?.message;
 
+const javaScriptExtensions = ['.js', '.jsx', '.mjs', '.cjs'];
+const typeScriptExtensions = ['.ts', '.mts', '.cts'];
+
+// A method detaches as an anonymous function expression, so requiring a name refuses both.
+const isMovableComparator = (expression: ESTree.Expression | undefined) =>
+  expression?.type === 'ArrowFunctionExpression' ||
+  (expression?.type === 'FunctionExpression' && !!expression.id);
+
 const movableStorySort = (preview: ConfigFile): CsfValue<ESTree.Expression> => {
   const expression = preview.get(storySortPath);
-  // A method detaches as an anonymous function expression, so requiring a name refuses both.
-  if (
-    expression?.type === 'ArrowFunctionExpression' ||
-    (expression?.type === 'FunctionExpression' && expression.id)
-  ) {
+  if (isMovableComparator(expression)) {
     return expression;
   }
   const value = preview.getValue(storySortPath);
@@ -44,7 +50,7 @@ export const storySortToMain: Fix<StorySortToMainOptions> = {
   id: 'story-sort-to-main',
   link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#storysort-in-the-preview-replaced-by-storysorts-in-main',
 
-  async check({ files, previewConfigPath }) {
+  async check({ files, previewConfigPath, mainConfigPath }) {
     if (!previewConfigPath) {
       return null;
     }
@@ -54,17 +60,30 @@ export const storySortToMain: Fix<StorySortToMainOptions> = {
     }
     const preview = loadConfig(source, previewConfigPath).parse();
     const storySort = movableStorySort(preview);
+    const typeCheckedMove =
+      isMovableComparator(preview.get(storySortPath)) &&
+      mainConfigPath &&
+      javaScriptExtensions.includes(extname(previewConfigPath)) &&
+      typeScriptExtensions.includes(extname(mainConfigPath))
+        ? { preview: basename(previewConfigPath), main: basename(mainConfigPath) }
+        : undefined;
     // The main config is visited first, so its hook learns here whether the preview edit will fail.
     preview.remove(storySortPath);
     const problem = firstProblem(preview);
     return {
       storySort,
       previewProblem: problem && `${previewConfigPath} cannot be edited: ${problem}`,
+      typeCheckedMove,
     };
   },
 
-  prompt: () =>
-    `Move ${picocolors.cyan('parameters.options.storySort')} from preview to ${picocolors.cyan('storySorts')} in main?`,
+  prompt: (result) => {
+    const question = `Move ${picocolors.cyan('parameters.options.storySort')} from preview to ${picocolors.cyan('storySorts')} in main?`;
+    const move = result?.typeCheckedMove;
+    return move
+      ? `${question}\n\nThe storySort function moves from ${move.preview} into ${move.main}, so TypeScript now type-checks it. Its parameters and those of functions inside it may need types.`
+      : question;
+  },
 
   transform: ({ result: { storySort, previewProblem } }) => [
     {

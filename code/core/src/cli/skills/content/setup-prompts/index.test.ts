@@ -217,9 +217,10 @@ describe('theme wiring in the default prompt', () => {
 
     expect(markdown).toContain("page: { name: 'bg-page', value: 'var(--bg-page)' }");
     expect(markdown).toContain("initialGlobals: { backgrounds: { value: 'page' } }");
-    // A one-sentence pointer is enough for agents to shape the previewHead fallback themselves.
+    // A one-sentence pointer is enough for agents to shape the previewHead fallback themselves, as
+    // long as it says the variables change per theme: a variable per theme leaves the canvas fixed.
     expect(markdown).toContain(
-      'define one variable per theme through `previewHead` in `.storybook/main.ts`'
+      'declare the background variables yourself through `previewHead` in `.storybook/main.ts`, giving each one a value under every theme selector'
     );
     expect(markdown).not.toContain('previewHead: (head)');
     // The step body states the goal; a Done-when line only made agents write probe stories.

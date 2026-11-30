@@ -842,6 +842,62 @@ function isSkillInvoked(skillName: string): boolean {
   return getShellCommands().some((command) => skillPathPattern.test(command));
 }
 
+// The package must be listed in package.json, as a dependency or a devDependency, whatever its
+// version spec.
+export function expectDependency(packageName: string): void {
+  expect(
+    readDependencies()[packageName],
+    `Expected a ${packageName} dependency in package.json`
+  ).toBeTypeOf('string');
+}
+
+function readDependencies(): Record<string, unknown> {
+  const packageJson = parseJson(readFileSync('package.json', 'utf8'));
+  if (!isRecord(packageJson)) {
+    expect.fail('Expected package.json to contain a JSON object');
+  }
+
+  return {
+    ...(isRecord(packageJson.dependencies) ? packageJson.dependencies : {}),
+    ...(isRecord(packageJson.devDependencies) ? packageJson.devDependencies : {}),
+  };
+}
+
+// Matches `key: value` in agent-written source whether or not the key is quoted, so an eval grades
+// the configured value and not the agent's formatting. `value` keeps its capture groups and flags.
+export function propertyPattern(key: string, value: RegExp): RegExp {
+  return new RegExp(`(?<![\\w$-])['"]?${key}['"]?\\s*:\\s*(?:${value.source})`, value.flags);
+}
+
+// The preview's backgrounds options must point at CSS variables, at least two of them, and every
+// variable they name must be one the theme stylesheet defines, so the options follow the theme
+// instead of freezing one theme's colors.
+export function expectBackgroundsUseThemeVariables(options: {
+  previewPath: string;
+  themeCssPath: string;
+}): void {
+  const preview = readFileSync(options.previewPath, 'utf8');
+  const themeVariables = new Set(
+    [...readFileSync(options.themeCssPath, 'utf8').matchAll(/(--[\w-]+)\s*:/g)].map(
+      ([, name]) => name
+    )
+  );
+  const backgroundVariables = [
+    ...preview.matchAll(propertyPattern('value', /['"`]var\((--[\w-]+)\)['"`]/g)),
+  ].map(([, name]) => name);
+
+  expect(
+    backgroundVariables.length,
+    'Expected at least two backgrounds options whose value is a CSS variable'
+  ).toBeGreaterThanOrEqual(2);
+  for (const variable of backgroundVariables) {
+    expect(
+      themeVariables,
+      `Expected ${variable} to be defined in ${options.themeCssPath}`
+    ).toContain(variable);
+  }
+}
+
 // Lifecycle-outcome check for the upgrade evals: the given Storybook packages
 // in package.json must end up at or above the minimum version — an
 // under-upgrade (e.g. 9.x → 10.0.0 when the current release is 10.4.6) does
@@ -859,15 +915,7 @@ export function expectStorybookDependenciesAtLeast(
     ifPresent?: string[];
   }
 ): void {
-  const packageJson = parseJson(readFileSync('package.json', 'utf8'));
-  if (!isRecord(packageJson)) {
-    expect.fail('Expected package.json to contain a JSON object');
-  }
-
-  const dependencies = {
-    ...(isRecord(packageJson.dependencies) ? packageJson.dependencies : {}),
-    ...(isRecord(packageJson.devDependencies) ? packageJson.devDependencies : {}),
-  };
+  const dependencies = readDependencies();
 
   const minimum = parseSemverTriple(minInclusiveVersion);
   if (minimum === undefined) {
@@ -974,50 +1022,7 @@ export function expectShellCommandMatching(pattern: RegExp): void {
 // bootable Storybook. Boots on a non-default port so an instance the agent
 // left running on 6006 cannot mask a broken script.
 export async function expectStorybookBoots(options?: { timeoutMs?: number }): Promise<void> {
-  const port = 6017;
-  const timeoutMs = options?.timeoutMs ?? 180_000;
-
-  // --ci skips interactive prompts and does not open a browser; supported by
-  // every Storybook major this helper is used against (9.x onwards).
-  const child = spawn('npm', ['run', 'storybook', '--', '--port', String(port), '--ci'], {
-    detached: true,
-    env: { ...process.env, BROWSER: 'none', CI: '1' },
-    stdio: 'ignore',
-  });
-
-  let spawnError: Error | undefined;
-  child.on('error', (error) => {
-    spawnError = error;
-  });
-
-  try {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      if (spawnError !== undefined) {
-        expect.fail(`Failed to spawn npm run storybook: ${spawnError.message}`);
-      }
-      // exitCode stays null when the process dies from a signal, so check
-      // signalCode too — otherwise a killed Storybook waits out the full
-      // timeout instead of failing with its termination reason.
-      if (child.exitCode !== null || child.signalCode !== null) {
-        expect.fail(
-          `npm run storybook exited (${
-            child.signalCode !== null ? `signal ${child.signalCode}` : `code ${child.exitCode}`
-          }) before serving`
-        );
-      }
-      // /index.json is a real build artifact (the story index), so a dev
-      // server that merely serves an error shell on / does not count as
-      // booted.
-      if (await isHttpReady(`http://127.0.0.1:${port}/index.json`)) {
-        return;
-      }
-      await delay(1_000);
-    }
-    expect.fail(`Storybook did not respond on port ${port} within ${timeoutMs}ms`);
-  } finally {
-    killProcessTree(child);
-  }
+  await withStorybookServer(6017, options?.timeoutMs ?? 180_000, async () => {});
 }
 
 // Boots the configured Storybook, renders one story with the Themes addon global set to each
@@ -1029,31 +1034,11 @@ export async function expectCanvasFollowsTheme(options?: {
   themes?: [string, string];
   timeoutMs?: number;
 }): Promise<Record<string, string>> {
-  const port = 6018;
-  const base = `http://127.0.0.1:${port}`;
   const themes = options?.themes ?? ['light', 'dark'];
-  const timeoutMs = options?.timeoutMs ?? 180_000;
   // The fixture's own playwright: the sandbox installs its chromium (eval-template.json).
   const { chromium } = await import('playwright');
 
-  const child = spawn('npm', ['run', 'storybook', '--', '--port', String(port), '--ci'], {
-    detached: true,
-    env: { ...process.env, BROWSER: 'none', CI: '1' },
-    stdio: 'ignore',
-  });
-
-  try {
-    const deadline = Date.now() + timeoutMs;
-    while (!(await isHttpReady(`${base}/index.json`))) {
-      if (child.exitCode !== null || child.signalCode !== null) {
-        expect.fail('npm run storybook exited before serving');
-      }
-      if (Date.now() > deadline) {
-        expect.fail(`Storybook did not respond on port ${port} within ${timeoutMs}ms`);
-      }
-      await delay(1_000);
-    }
-
+  return withStorybookServer(6018, options?.timeoutMs ?? 180_000, async (base) => {
     const index = (await (await fetch(`${base}/index.json`)).json()) as {
       entries: Record<string, { id: string; type: string }>;
     };
@@ -1097,6 +1082,56 @@ export async function expectCanvasFollowsTheme(options?: {
       `Expected the canvas background to change between the ${themes[0]} and ${themes[1]} themes`
     ).not.toBe(backgrounds[themes[0]]);
     return backgrounds;
+  });
+}
+
+// Runs the project's own `storybook` script on the given port until it serves the story index,
+// hands the server's origin to `run`, and kills the whole process tree afterwards, whatever
+// happened. Fails when the process dies or stays silent past the timeout.
+async function withStorybookServer<T>(
+  port: number,
+  timeoutMs: number,
+  run: (base: string) => Promise<T>
+): Promise<T> {
+  // --ci skips interactive prompts and does not open a browser; supported by
+  // every Storybook major this helper is used against (9.x onwards).
+  const child = spawn('npm', ['run', 'storybook', '--', '--port', String(port), '--ci'], {
+    detached: true,
+    env: { ...process.env, BROWSER: 'none', CI: '1' },
+    stdio: 'ignore',
+  });
+
+  let spawnError: Error | undefined;
+  child.on('error', (error) => {
+    spawnError = error;
+  });
+
+  try {
+    const base = `http://127.0.0.1:${port}`;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (spawnError !== undefined) {
+        expect.fail(`Failed to spawn npm run storybook: ${spawnError.message}`);
+      }
+      // exitCode stays null when the process dies from a signal, so check
+      // signalCode too — otherwise a killed Storybook waits out the full
+      // timeout instead of failing with its termination reason.
+      if (child.exitCode !== null || child.signalCode !== null) {
+        expect.fail(
+          `npm run storybook exited (${
+            child.signalCode !== null ? `signal ${child.signalCode}` : `code ${child.exitCode}`
+          }) before serving`
+        );
+      }
+      // /index.json is a real build artifact (the story index), so a dev
+      // server that merely serves an error shell on / does not count as
+      // booted.
+      if (await isHttpReady(`${base}/index.json`)) {
+        return await run(base);
+      }
+      await delay(1_000);
+    }
+    expect.fail(`Storybook did not respond on port ${port} within ${timeoutMs}ms`);
   } finally {
     killProcessTree(child);
   }

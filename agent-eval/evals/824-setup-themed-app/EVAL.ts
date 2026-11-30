@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { expectCanvasFollowsTheme, expectSkillInvoked, isRecord, parseJson } from '#test-utils';
+import {
+  expectBackgroundsUseThemeVariables,
+  expectCanvasFollowsTheme,
+  expectDependency,
+  expectSkillInvoked,
+  propertyPattern,
+} from '#test-utils';
 
 const PREVIEW_PATH = '.storybook/preview.tsx';
 const THEME_CSS_PATH = 'src/theme.css';
-
-const readPreview = () => readFileSync(PREVIEW_PATH, 'utf8');
 
 describe('setting up Storybook in an app that switches themes with a data attribute', () => {
   // The fixture is the vite-app template with a current Storybook from the checkout and a
@@ -19,51 +23,29 @@ describe('setting up Storybook in an app that switches themes with a data attrib
   });
 
   test('installs the Themes addon', () => {
-    const packageJson = parseJson(readFileSync('package.json', 'utf8'));
-    if (!isRecord(packageJson)) {
-      expect.fail('Expected package.json to contain a JSON object');
-    }
-    const dependencies = {
-      ...(isRecord(packageJson.dependencies) ? packageJson.dependencies : {}),
-      ...(isRecord(packageJson.devDependencies) ? packageJson.devDependencies : {}),
-    };
-    expect(
-      dependencies['@storybook/addon-themes'],
-      'Expected an @storybook/addon-themes dependency'
-    ).toBeTypeOf('string');
+    expectDependency('@storybook/addon-themes');
   });
 
   test('switches the theme through the data attribute the CSS reads', () => {
-    const preview = readPreview();
+    const preview = readFileSync(PREVIEW_PATH, 'utf8');
     expect(preview, 'Expected the data-attribute decorator in the preview').toMatch(
       /withThemeByDataAttribute\s*(<[^>]*>)?\s*\(/
     );
     expect(preview, "Expected the decorator to set the CSS's data-mode attribute").toMatch(
-      /attributeName:\s*['"]data-mode['"]/
+      propertyPattern('attributeName', /['"]data-mode['"]/)
     );
-    expect(preview, 'Expected a dark theme').toMatch(/dark/);
+    expect(preview, 'Expected a dark theme that sets the attribute to `dark`').toMatch(
+      propertyPattern('dark', /['"]dark['"]/)
+    );
   });
 
   test('exposes the theme background variables as backgrounds that follow the theme', () => {
-    const preview = readPreview();
-    const themeVariables = new Set(
-      [...readFileSync(THEME_CSS_PATH, 'utf8').matchAll(/(--[\w-]+)\s*:/g)].map(([, name]) => name)
-    );
-    const backgroundVariables = [...preview.matchAll(/value:\s*['"`]var\((--[\w-]+)\)['"`]/g)].map(
-      ([, name]) => name
-    );
-
+    expectBackgroundsUseThemeVariables({ previewPath: PREVIEW_PATH, themeCssPath: THEME_CSS_PATH });
     expect(
-      backgroundVariables.length,
-      'Expected at least two backgrounds options whose value is a CSS variable'
-    ).toBeGreaterThanOrEqual(2);
-    for (const variable of backgroundVariables) {
-      expect(themeVariables, `Expected ${variable} to be defined in ${THEME_CSS_PATH}`).toContain(
-        variable
-      );
-    }
-    expect(preview, 'Expected a default background in initialGlobals').toMatch(
-      /initialGlobals:\s*\{[\s\S]*?backgrounds:\s*\{\s*value:\s*['"][\w-]+['"]/
+      readFileSync(PREVIEW_PATH, 'utf8'),
+      'Expected a default background in initialGlobals'
+    ).toMatch(
+      /initialGlobals['"]?\s*:\s*\{[\s\S]*?backgrounds['"]?\s*:\s*\{\s*['"]?value['"]?\s*:\s*['"][\w-]+['"]/
     );
   });
 

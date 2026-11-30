@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { expectCanvasFollowsTheme, expectSkillInvoked, isRecord, parseJson } from '#test-utils';
+import {
+  expectCanvasFollowsTheme,
+  expectDependency,
+  expectSkillInvoked,
+  propertyPattern,
+} from '#test-utils';
 
 const PREVIEW_PATH = '.storybook/preview.tsx';
 
@@ -16,18 +21,7 @@ describe('setting up Storybook in an app whose themes set colors literally, swit
   });
 
   test('installs the Themes addon', () => {
-    const packageJson = parseJson(readFileSync('package.json', 'utf8'));
-    if (!isRecord(packageJson)) {
-      expect.fail('Expected package.json to contain a JSON object');
-    }
-    const dependencies = {
-      ...(isRecord(packageJson.dependencies) ? packageJson.dependencies : {}),
-      ...(isRecord(packageJson.devDependencies) ? packageJson.devDependencies : {}),
-    };
-    expect(
-      dependencies['@storybook/addon-themes'],
-      'Expected an @storybook/addon-themes dependency'
-    ).toBeTypeOf('string');
+    expectDependency('@storybook/addon-themes');
   });
 
   test('switches the theme through the class the CSS reads, with no class for light', () => {
@@ -36,9 +30,11 @@ describe('setting up Storybook in an app whose themes set colors literally, swit
       /withThemeByClassName\s*(<[^>]*>)?\s*\(/
     );
     expect(preview, 'Expected the dark theme to add the `dark` class').toMatch(
-      /dark:\s*['"]dark['"]/
+      propertyPattern('dark', /['"]dark['"]/)
     );
-    expect(preview, 'Expected the light theme to add no class').toMatch(/light:\s*(''|"")/);
+    expect(preview, 'Expected the light theme to add no class').toMatch(
+      propertyPattern('light', /''|""/)
+    );
   });
 
   test('the canvas background follows the selected theme', async () => {

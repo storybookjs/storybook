@@ -312,7 +312,7 @@ export function themesStep(
     initialGlobals: { backgrounds: { value: 'page' } },
     \`\`\`
 
-    If the themes set background colors literally instead of through variables, define one variable per theme through \`previewHead\` in \`${configDir}/main.${ts}\` and reference those.
+    If the themes set background colors literally instead of through variables, declare the background variables yourself through \`previewHead\` in \`${configDir}/main.${ts}\`, giving each one a value under every theme selector, and reference those.
     `,
   };
 }

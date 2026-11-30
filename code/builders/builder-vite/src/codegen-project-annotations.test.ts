@@ -159,7 +159,7 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
   });
 
   it('getProjectAnnotations reads the module importModule returns, also for an HMR module', async () => {
-    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/hmr');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/hmr');
     vi.doMock('/virtual/hmr/preview.js', () => ({ default: { composed: { from: 'file' } } }));
     vi.doMock('/virtual/hmr/importer.js', () => ({
       importModule: (async (importPath, importFn) => {
@@ -168,16 +168,17 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
       }) satisfies ImportModule,
     }));
 
-    const { getProjectAnnotations } = await importGeneratedCode(
-      generateProjectAnnotationsCodeFromPreviews({
-        previewAnnotations: [],
-        previewFile: '/virtual/hmr/preview.js',
-        projectRoot: '/virtual/hmr',
-        frameworkName: 'frameworkName',
-        isCsf4: true,
-        moduleImporters: ['/virtual/hmr/importer.js'],
-      })
-    );
+    const code = generateProjectAnnotationsCodeFromPreviews({
+      previewAnnotations: [],
+      previewFile: '/virtual/hmr/preview.js',
+      projectRoot: '/virtual/hmr',
+      frameworkName: 'frameworkName',
+      isCsf4: true,
+      moduleImporters: ['/virtual/hmr/importer.js'],
+    });
+    cwd.mockRestore();
+
+    const { getProjectAnnotations } = await importGeneratedCode(code);
     const hmrModule = { default: { composed: { from: 'hmr' } } };
 
     expect(await getProjectAnnotations()).toEqual({
@@ -191,7 +192,7 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
   });
 
   it('imports the preview file through the chain, the last importer first', async () => {
-    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/chain');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/chain');
     const importer =
       (name: string): ImportModule =>
       async (importPath, importFn) => {
@@ -202,38 +203,40 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
     vi.doMock('/virtual/chain/framework.js', () => ({ importModule: importer('framework') }));
     vi.doMock('/virtual/chain/project.js', () => ({ importModule: importer('project') }));
 
-    const { getProjectAnnotations } = await importGeneratedCode(
-      generateProjectAnnotationsCodeFromPreviews({
-        previewAnnotations: [],
-        previewFile: '/virtual/chain/preview.js',
-        projectRoot: '/virtual/chain',
-        frameworkName: 'frameworkName',
-        isCsf4: true,
-        moduleImporters: ['/virtual/chain/framework.js', '/virtual/chain/project.js'],
-      })
-    );
+    const code = generateProjectAnnotationsCodeFromPreviews({
+      previewAnnotations: [],
+      previewFile: '/virtual/chain/preview.js',
+      projectRoot: '/virtual/chain',
+      frameworkName: 'frameworkName',
+      isCsf4: true,
+      moduleImporters: ['/virtual/chain/framework.js', '/virtual/chain/project.js'],
+    });
+    cwd.mockRestore();
+
+    const { getProjectAnnotations } = await importGeneratedCode(code);
 
     // The project's importer is asked first, so it sees what the framework's made of the file
     expect(await getProjectAnnotations()).toEqual({ order: ['file', 'framework', 'project'] });
   });
 
   it("rejects a path other than the preview file in the preview file's importFn", async () => {
-    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/other-path');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/other-path');
     vi.doMock('/virtual/other-path/preview.js', () => ({ default: { composed: {} } }));
     vi.doMock('/virtual/other-path/importer.js', () => ({
       importModule: ((_importPath, importFn) => importFn('./elsewhere.js')) satisfies ImportModule,
     }));
 
-    const { getProjectAnnotations } = await importGeneratedCode(
-      generateProjectAnnotationsCodeFromPreviews({
-        previewAnnotations: [],
-        previewFile: '/virtual/other-path/preview.js',
-        projectRoot: '/virtual/other-path',
-        frameworkName: 'frameworkName',
-        isCsf4: true,
-        moduleImporters: ['/virtual/other-path/importer.js'],
-      })
-    );
+    const code = generateProjectAnnotationsCodeFromPreviews({
+      previewAnnotations: [],
+      previewFile: '/virtual/other-path/preview.js',
+      projectRoot: '/virtual/other-path',
+      frameworkName: 'frameworkName',
+      isCsf4: true,
+      moduleImporters: ['/virtual/other-path/importer.js'],
+    });
+    cwd.mockRestore();
+
+    const { getProjectAnnotations } = await importGeneratedCode(code);
 
     await expect(getProjectAnnotations()).rejects.toThrow(
       "The preview file's importFn can't import ./elsewhere.js"

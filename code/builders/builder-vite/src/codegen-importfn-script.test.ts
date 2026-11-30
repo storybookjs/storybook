@@ -147,7 +147,7 @@ describe('generateImportFnScriptCode with module importers', () => {
   });
 
   it('importFn returns what importModule returns, asked with the path of the index', async () => {
-    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/returns-module');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/returns-module');
     const paths: string[] = [];
     vi.doMock('/virtual/returns-module/Button.stories.js', () => ({ Primary: {} }));
     vi.doMock('/virtual/returns-module/importer.js', () => ({
@@ -157,9 +157,10 @@ describe('generateImportFnScriptCode with module importers', () => {
       }) satisfies ImportModule,
     }));
 
-    const { importFn } = await importGeneratedCode(
-      generateImportFnScriptCode(index, ['/virtual/returns-module/importer.js'])
-    );
+    const code = generateImportFnScriptCode(index, ['/virtual/returns-module/importer.js']);
+    cwd.mockRestore();
+
+    const { importFn } = await importGeneratedCode(code);
 
     expect(await importFn('./Button.stories.js')).toEqual({
       Primary: {},
@@ -219,7 +220,7 @@ describe('generateImportFnScriptCode with module importers', () => {
   });
 
   it('runs the chain from the last importer down to the build', async () => {
-    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/chain');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/chain');
     const calls: string[] = [];
     const importer =
       (name: string): ImportModule =>
@@ -231,12 +232,13 @@ describe('generateImportFnScriptCode with module importers', () => {
     vi.doMock('/virtual/chain/framework.js', () => ({ importModule: importer('framework') }));
     vi.doMock('/virtual/chain/project.js', () => ({ importModule: importer('project') }));
 
-    const { importFn } = await importGeneratedCode(
-      generateImportFnScriptCode(index, [
-        '/virtual/chain/framework.js',
-        '/virtual/chain/project.js',
-      ])
-    );
+    const code = generateImportFnScriptCode(index, [
+      '/virtual/chain/framework.js',
+      '/virtual/chain/project.js',
+    ]);
+    cwd.mockRestore();
+
+    const { importFn } = await importGeneratedCode(code);
 
     expect(await importFn('./Button.stories.js')).toEqual({
       Primary: {},
@@ -247,7 +249,7 @@ describe('generateImportFnScriptCode with module importers', () => {
   });
 
   it('gives each importer a promise, and a clear rejection for a path the build has not', async () => {
-    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/plain-object');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/plain-object');
     vi.doMock('/virtual/plain-object/Button.stories.js', () => ({ Primary: {} }));
     vi.doMock('/virtual/plain-object/framework.js', () => ({
       // Returns a plain object, not a promise
@@ -263,12 +265,13 @@ describe('generateImportFnScriptCode with module importers', () => {
           .catch((error) => ({ error: error.message }))) satisfies ImportModule,
     }));
 
-    const { importFn } = await importGeneratedCode(
-      generateImportFnScriptCode(index, [
-        '/virtual/plain-object/framework.js',
-        '/virtual/plain-object/project.js',
-      ])
-    );
+    const code = generateImportFnScriptCode(index, [
+      '/virtual/plain-object/framework.js',
+      '/virtual/plain-object/project.js',
+    ]);
+    cwd.mockRestore();
+
+    const { importFn } = await importGeneratedCode(code);
 
     expect(await importFn('./Button.stories.js')).toEqual({ framework: true, project: true });
     expect(await importFn('./Login.stories.json')).toEqual({
@@ -277,7 +280,7 @@ describe('generateImportFnScriptCode with module importers', () => {
   });
 
   it('rejects the import with a clear error when an importer has no importModule export', async () => {
-    vi.spyOn(process, 'cwd').mockReturnValue('/virtual/missing-export');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/missing-export');
     vi.doMock('/virtual/missing-export/Button.stories.js', () => ({ Primary: {} }));
     // A real module reads a missing export as undefined, while a mock throws on an export its
     // factory doesn't define
@@ -286,9 +289,10 @@ describe('generateImportFnScriptCode with module importers', () => {
       importModule: undefined,
     }));
 
-    const { importFn } = await importGeneratedCode(
-      generateImportFnScriptCode(index, ['/virtual/missing-export/importer.js'])
-    );
+    const code = generateImportFnScriptCode(index, ['/virtual/missing-export/importer.js']);
+    cwd.mockRestore();
+
+    const { importFn } = await importGeneratedCode(code);
 
     await expect(importFn('./Button.stories.js')).rejects.toThrow(
       'The module importer /virtual/missing-export/importer.js does not export an importModule function'

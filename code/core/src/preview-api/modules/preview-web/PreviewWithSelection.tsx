@@ -49,7 +49,6 @@ import { shouldAutoplay } from './embedMode.ts';
 import { getEmbedResizeViewport } from './getEmbedResizeViewport.ts';
 import { CsfDocsRender } from './render/CsfDocsRender.ts';
 import { MdxDocsRender } from './render/MdxDocsRender.ts';
-import { PREPARE_ABORTED } from './render/Render.ts';
 import { StoryRender } from './render/StoryRender.ts';
 import { setupContentResizeBroadcast } from './setupContentResizeBroadcast.ts';
 import { setupStoryFreezer } from './setupStoryFreezer.ts';
@@ -367,8 +366,10 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     try {
       entry = await this.storyStoreValue.storyIdToEntry(storyId);
     } catch (err) {
-      if (this.currentRender) {
-        await this.teardownRender(this.currentRender);
+      const { currentRender } = this;
+      await this.teardownBeforeError(currentRender);
+      if (this.currentRender !== currentRender) {
+        return;
       }
       this.renderStoryLoadingException(storyId, err as Error);
       return;
@@ -433,17 +434,19 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     const lastRender = this.currentRender;
     this.currentRender = render;
+    const isSuperseded = () => this.currentRender !== render || render.torndown;
 
     try {
       await render.prepare();
     } catch (err) {
-      if (lastRender) {
-        await this.teardownRender(lastRender);
+      if (isSuperseded()) {
+        return;
       }
-
-      if (err !== PREPARE_ABORTED) {
-        this.renderStoryLoadingException(storyId, err as Error);
+      await this.teardownBeforeError(lastRender);
+      if (isSuperseded()) {
+        return;
       }
+      this.renderStoryLoadingException(storyId, err as Error);
       return;
     }
 
@@ -481,16 +484,14 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     const { mountedRender } = this;
     if (mountedRender && mountedRender !== lastRender) {
-      await Promise.allSettled([
-        this.teardownRender(mountedRender, {
-          viewModeChanged: mountedRender.type !== render.type,
-          keepRenderedDom: mountedRender.id === render.id,
-        }),
-      ]);
+      await this.teardownRender(mountedRender, {
+        viewModeChanged: mountedRender.type !== render.type,
+        keepRenderedDom: mountedRender.id === render.id,
+      }).catch((error) => logger.error(error));
     }
 
     // A newer selection can take over while the previous render tears down.
-    if (this.currentRender !== render || render.torndown) {
+    if (isSuperseded()) {
       if (!render.torndown) await this.teardownRender(render);
       return;
     }
@@ -579,6 +580,15 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
   ) {
     this.storyRenders = this.storyRenders.filter((r) => r !== render);
     await render?.teardown?.({ viewModeChanged, keepRenderedDom });
+  }
+
+  private async teardownBeforeError(render?: PossibleRender<TRenderer>) {
+    if (render) {
+      await this.teardownRender(render);
+    }
+    if (this.mountedRender) {
+      await this.teardownRender(this.mountedRender).catch((error) => logger.error(error));
+    }
   }
 
   // UTILITIES

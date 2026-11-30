@@ -487,6 +487,96 @@ describe('StoryRender', () => {
       expect(teardownCanvas).toHaveBeenCalledOnce();
     });
 
+    it('leaves the story cleanups alone when torn down before it rendered', async () => {
+      const store = buildStore();
+      const render = new StoryRender(
+        new Channel({}),
+        store,
+        vi.fn() as any,
+        {} as any,
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory()
+      );
+
+      await render.teardown();
+
+      expect(store.cleanupStory).not.toHaveBeenCalled();
+    });
+
+    it('leaves the story cleanups alone when its preparation is aborted', async () => {
+      const [importGate, openImportGate] = createGate();
+      const store = buildStore({
+        loadStory: vi.fn(async () => {
+          await importGate;
+          return buildStory();
+        }) as any,
+      });
+      const render = new StoryRender(
+        new Channel({}),
+        store,
+        vi.fn() as any,
+        {} as any,
+        entry.id,
+        'story'
+      );
+
+      const preparing = render.prepare();
+      await render.teardown();
+      openImportGate();
+
+      await expect(preparing).rejects.toThrowError(PREPARE_ABORTED);
+      expect(store.cleanupStory).not.toHaveBeenCalled();
+    });
+
+    it('unmounts a DOM it kept when a later teardown does not keep it', async () => {
+      const teardownCanvas = vi.fn();
+      const render = new StoryRender(
+        new Channel({}),
+        buildStore(),
+        vi.fn(async () => teardownCanvas) as any,
+        {} as any,
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory()
+      );
+      await render.renderToElement({} as any);
+
+      await render.teardown({ keepRenderedDom: true });
+      expect(teardownCanvas).not.toHaveBeenCalled();
+
+      await render.teardown();
+      await render.teardown();
+      expect(teardownCanvas).toHaveBeenCalledOnce();
+    });
+
+    it('does not mount again when torn down while it remounts', async () => {
+      const [cleanupGate, openCleanupGate] = createGate();
+      const store = buildStore({ cleanupStory: vi.fn(() => cleanupGate) as any });
+      const renderToScreen = vi.fn();
+      const render = new StoryRender(
+        new Channel({}),
+        store,
+        renderToScreen as any,
+        {} as any,
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory()
+      );
+      await render.renderToElement({} as any);
+
+      const remounting = render.remount();
+      const tearingDown = render.teardown();
+      openCleanupGate();
+      await Promise.all([remounting, tearingDown]);
+
+      expect(renderToScreen).toHaveBeenCalledOnce();
+      expect(store.cleanupStory).toHaveBeenCalledOnce();
+    });
+
     it('cleans up again when torn down after a remount', async () => {
       const store = buildStore();
       const render = new StoryRender(

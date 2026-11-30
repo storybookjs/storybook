@@ -294,14 +294,13 @@ export class StoryStore<TRenderer extends Renderer> {
     this.hooks[story.id].clean();
 
     const callbacks = this.cleanupCallbacks[story.id];
+    delete this.cleanupCallbacks[story.id];
 
     if (callbacks) {
       for (const callback of [...callbacks].reverse()) {
         await callback();
       }
     }
-
-    delete this.cleanupCallbacks[story.id];
   }
 
   extract(

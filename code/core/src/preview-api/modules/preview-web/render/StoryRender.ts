@@ -82,6 +82,10 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
   private teardownPromise?: Promise<void>;
 
+  private renderedDomKept = false;
+
+  private torndownForGood = false;
+
   constructor(
     public channel: Channel,
     public store: StoryStore<TRenderer>,
@@ -141,7 +145,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     });
 
     if (this.abortController.signal.aborted) {
-      await this.store.cleanupStory(this.story as PreparedStory<TRenderer>);
       throw PREPARE_ABORTED;
     }
   }
@@ -457,7 +460,11 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   }
 
   async remount() {
-    await this.runTeardown();
+    await this.joinTeardown();
+    if (this.torndownForGood) {
+      return;
+    }
+    this.teardownPromise = undefined;
     return this.render({ forceRemount: true });
   }
 
@@ -478,7 +485,18 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   }
 
   teardown(options: { keepRenderedDom?: boolean } = {}) {
-    this.teardownPromise ??= this.runTeardown(options);
+    this.torndownForGood = true;
+    return this.joinTeardown(options);
+  }
+
+  private joinTeardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
+    if (!this.teardownPromise) {
+      this.renderedDomKept = keepRenderedDom;
+      this.teardownPromise = this.runTeardown({ keepRenderedDom });
+    } else if (this.renderedDomKept && !keepRenderedDom) {
+      this.renderedDomKept = false;
+      this.teardownPromise = this.teardownPromise.then(() => this.teardownRender());
+    }
     return this.teardownPromise;
   }
 
@@ -486,8 +504,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     this.torndown = true;
     this.cancelRender();
 
-    // If the story has loaded, we need to clean up
-    if (this.story) {
+    if (this.story && this.canvasElement) {
       await this.store.cleanupStory(this.story);
     }
 

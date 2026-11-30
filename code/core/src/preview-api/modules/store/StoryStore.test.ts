@@ -499,6 +499,39 @@ describe('StoryStore', () => {
       await store.cleanupStory(story);
       expect(hooks.clean).toHaveBeenCalled();
     });
+
+    it('runs each callback once when two cleanups of the story overlap', async () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+      const callback = vi.fn();
+      store.addCleanupCallbacks(story, callback);
+
+      await Promise.all([store.cleanupStory(story), store.cleanupStory(story)]);
+
+      expect(callback).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a callback registered while an earlier cleanup of the story runs', async () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+      let finishFirstCleanup = () => {};
+      store.addCleanupCallbacks(
+        story,
+        () =>
+          new Promise<void>((resolve) => {
+            finishFirstCleanup = resolve;
+          })
+      );
+      const firstCleanup = store.cleanupStory(story);
+      const laterCallback = vi.fn();
+      store.addCleanupCallbacks(story, laterCallback);
+      finishFirstCleanup();
+      await firstCleanup;
+
+      await store.cleanupStory(story);
+
+      expect(laterCallback).toHaveBeenCalledOnce();
+    });
   });
 
   describe('loadAllCSFFiles', () => {

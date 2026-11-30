@@ -91,7 +91,6 @@ describe('rn-remove-built-in-ondevice-addons', () => {
     ])('returns null when `@storybook/react-native` is %s', async (_label, version) => {
       const packageManager = makePackageManager({
         ...(version ? { '@storybook/react-native': version } : {}),
-        '@storybook/addon-ondevice-controls': '^10.6.2',
       });
 
       const result = await check(
@@ -102,11 +101,8 @@ describe('rn-remove-built-in-ondevice-addons', () => {
       expect(result).toBeNull();
     });
 
-    it('returns null when nothing built in is listed or installed', async () => {
-      const packageManager = makePackageManager({
-        '@storybook/react-native': '^11.0.0',
-        '@storybook/addon-ondevice-notes': '^11.0.0',
-      });
+    it('returns null when nothing built in is listed', async () => {
+      const packageManager = makePackageManager({ '@storybook/react-native': '^11.0.0' });
 
       const result = await check(
         packageManager,
@@ -117,12 +113,7 @@ describe('rn-remove-built-in-ondevice-addons', () => {
     });
 
     it('finds the built-in addons in string, object and path form', async () => {
-      const packageManager = makePackageManager({
-        '@storybook/react-native': '^11.0.0-next.5',
-        '@storybook/addon-ondevice-actions': '^10.6.2',
-        '@storybook/addon-ondevice-controls': '^10.6.2',
-        '@storybook/addon-ondevice-notes': '^10.6.2',
-      });
+      const packageManager = makePackageManager({ '@storybook/react-native': '^11.0.0-next.5' });
 
       const result = await check(
         packageManager,
@@ -160,17 +151,6 @@ describe('rn-remove-built-in-ondevice-addons', () => {
       );
 
       expect(result?.targets).toEqual([{ mainConfigPath: rnMainPath }]);
-    });
-
-    it('returns null when the packages are installed but no longer listed', async () => {
-      const packageManager = makePackageManager({
-        '@storybook/react-native': '^11.0.0',
-        '@storybook/addon-ondevice-actions': '^11.0.0',
-      });
-
-      const result = await check(packageManager, mainConfig(seedMain([])));
-
-      expect(result).toBeNull();
     });
 
     it('ignores an entry that is neither a string nor an object with a name', async () => {
@@ -226,10 +206,7 @@ describe('rn-remove-built-in-ondevice-addons', () => {
       vi.mocked(storybookCommon.loadMainConfig).mockResolvedValue(
         mainConfig(seedMain(['@storybook/addon-ondevice-controls']))
       );
-      const packageManager = makePackageManager({
-        '@storybook/react-native': '^11.0.0',
-        '@storybook/addon-ondevice-controls': '^10.6.2',
-      });
+      const packageManager = makePackageManager({ '@storybook/react-native': '^11.0.0' });
 
       const result = await check(
         packageManager,
@@ -245,15 +222,12 @@ describe('rn-remove-built-in-ondevice-addons', () => {
       expect(storybookCommon.loadMainConfig).toHaveBeenCalledWith({ configDir: rnDir });
     });
 
-    it('returns null without a React Native main config, even with the packages installed', async () => {
+    it('returns null without a React Native main config', async () => {
       const webMainPath = join(process.cwd(), '.storybook', 'main.ts');
       vi.mocked(storybookCommon.findConfigFile).mockImplementation((prefix) =>
         prefix === 'main' ? webMainPath : null
       );
-      const packageManager = makePackageManager({
-        '@storybook/react-native': '^11.0.0',
-        '@storybook/addon-ondevice-controls': '^10.6.2',
-      });
+      const packageManager = makePackageManager({ '@storybook/react-native': '^11.0.0' });
 
       const result = await check(
         packageManager,

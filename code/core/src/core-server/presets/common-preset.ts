@@ -343,14 +343,20 @@ export const resolvedReact = async (existing: any) => {
   }
 };
 
-const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
-
 // `experimental_storyDocsProvider` moved from a bare extract function to `{ extract, printHole? }`
 // (#37205). Community frameworks frozen on the old shape, like storybook-solidjs-vite, still
 // register the function; accept both until they migrate to the object.
 const toStoryDocsProvider = (
   provider: StoryDocsProvider | StoryDocsProvider['extract']
 ): StoryDocsProvider => (typeof provider === 'function' ? { extract: provider } : provider);
+
+// Legacy chaining presets capture the chain's `next` at apply time and CALL it at extract time,
+// so the chain default must be callable; modern presets read `next.extract`, so the callable must
+// also carry an extract pointing to itself (#37205).
+const noStoryDocs = Object.assign(async () => undefined, {
+  extract: undefined as unknown as StoryDocsProvider['extract'],
+});
+noStoryDocs.extract = noStoryDocs;
 
 async function applyStoryDocsProvider(options: Options): Promise<StoryDocsProvider> {
   const provider: StoryDocsProvider | StoryDocsProvider['extract'] = await options.presets.apply(

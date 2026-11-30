@@ -48,7 +48,10 @@ function optionsWith(provider: unknown): Options {
           case 'features':
             return { docgenServer: true };
           case 'experimental_storyDocsProvider':
-            return provider;
+            // Emulates presets.apply: a function preset is invoked with the previous chain value.
+            return typeof provider === 'function'
+              ? (provider as (next: unknown) => unknown)(config)
+              : provider;
           case 'storyIndexGenerator':
             return { getIndex: async () => index };
           default:
@@ -60,18 +63,25 @@ function optionsWith(provider: unknown): Options {
 }
 
 describe('experimental_storyDocsProvider preset shapes', () => {
+  let payload: StoryDocsPayload;
+  let extract: ReturnType<typeof vi.fn<StoryDocsProvider['extract']>>;
+
   beforeEach(() => {
     clearRegistry();
     clearToolsetRegistry();
     vi.stubGlobal('STORYBOOK_SERVICES_LOADED', false);
+    payload = makePayload();
+    extract = vi.fn<StoryDocsProvider['extract']>(async () => payload);
     vi.mocked(loadManifests).mockResolvedValue({ components: { v: 0, components: {} } });
   });
 
   it('accepts an old-contract provider that registers a bare extract function', async () => {
-    const payload = makePayload();
-    const extract = vi.fn<StoryDocsProvider['extract']>(async () => payload);
-
-    await services(undefined, optionsWith(extract));
+    // Old-contract providers yield a bare extract function from the preset, rather than the
+    // current { extract } object (the storybook-solidjs-vite@next registration shape).
+    await services(
+      undefined,
+      optionsWith(async () => extract)
+    );
 
     const service = getService('core/story-docs', { internal: true });
     await expect(service.commands.extractStoryDocs({ id: 'button' })).resolves.toEqual(payload);
@@ -79,13 +89,25 @@ describe('experimental_storyDocsProvider preset shapes', () => {
   });
 
   it('keeps accepting the current { extract } provider object', async () => {
-    const payload = makePayload();
-    const extract = vi.fn<StoryDocsProvider['extract']>(async () => payload);
-
     await services(undefined, optionsWith({ extract }));
 
     const service = getService('core/story-docs', { internal: true });
     await expect(service.commands.extractStoryDocs({ id: 'button' })).resolves.toEqual(payload);
     expect(extract).toHaveBeenCalledWith({ entry: makeStoryEntry('button--primary') });
+  });
+
+  it('supports an old-contract provider that chains the previous value through next', async () => {
+    // Mirrors the storybook-solidjs-vite@next dist: the preset captures `next` at apply time
+    // and calls it as a function at extract time.
+    const provider =
+      async (next: unknown) => async (input: Parameters<StoryDocsProvider['extract']>[0]) => {
+        await (next as (...args: unknown[]) => unknown)(input);
+        return payload;
+      };
+
+    await services(undefined, optionsWith(provider));
+
+    const service = getService('core/story-docs', { internal: true });
+    await expect(service.commands.extractStoryDocs({ id: 'button' })).resolves.toEqual(payload);
   });
 });

@@ -1822,11 +1822,12 @@ describe('PreviewWeb', () => {
       });
       // @ts-expect-error Ignore protected method
       const selectionA = preview.renderSelection();
-      await replacementStarted;
+      await vi.waitFor(() => expect(preview.currentRender?.id).toBe('component-one--a'));
 
       mockChannel.emit.mockClear();
       openTeardownGate();
       await selectionB;
+      await replacementStarted;
 
       expect(mockChannel.emit).not.toHaveBeenCalledWith(
         STORY_PREPARED,
@@ -1868,11 +1869,12 @@ describe('PreviewWeb', () => {
       });
       // @ts-expect-error Ignore protected method
       const selectionA = preview.renderSelection();
-      await replacementStarted;
+      await vi.waitFor(() => expect(preview.currentRender?.id).toBe('component-one--a'));
 
       mockChannel.emit.mockClear();
       openTeardownGate();
       await selectionDocs;
+      await replacementStarted;
 
       expect(mockChannel.emit).not.toHaveBeenCalledWith(
         DOCS_PREPARED,
@@ -1881,6 +1883,168 @@ describe('PreviewWeb', () => {
 
       openReplacementGate({ l: 9 });
       await selectionA;
+    });
+
+    it('mounts the newest story only after the story on screen has run its cleanup', async () => {
+      const [cleanupGate, openCleanupGate] = createGate();
+      const cleanup = vi.fn(() => cleanupGate);
+      const exportsWithCleanup = toMerged(componentOneExports, {
+        default: { beforeEach: () => cleanup },
+      });
+      const importFnWithCleanup = vi.fn(async (path: string) =>
+        path === './src/ComponentOne.stories.js' ? exportsWithCleanup : importFn(path)
+      );
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview({ importFn: importFnWithCleanup });
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+      await vi.waitFor(() => expect(cleanup).toHaveBeenCalledOnce());
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-two--c', viewMode: 'story' });
+      await vi.waitFor(() =>
+        expect(importFnWithCleanup).toHaveBeenLastCalledWith('./src/ComponentTwo.stories.js')
+      );
+
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce();
+
+      openCleanupGate();
+      await vi.waitFor(() => expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(2));
+
+      expect(projectAnnotations.renderToCanvas).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'component-two--c' }),
+        'story-element'
+      );
+      expect(teardownrenderToCanvas).toHaveBeenCalledOnce();
+      expect(teardownrenderToCanvas.mock.invocationCallOrder[0]).toBeLessThan(
+        projectAnnotations.renderToCanvas.mock.invocationCallOrder[1]
+      );
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(
+        STORY_PREPARED,
+        expect.objectContaining({ id: 'component-one--b' })
+      );
+    });
+
+    it('tears down the story on screen before mounting while an earlier selection still loads', async () => {
+      const [importGate, openImportGate] = createGate();
+      let componentOneImports = 0;
+      const slowImportFn = vi.fn(async (path: string) => {
+        if (path === './src/ComponentOne.stories.js' && ++componentOneImports === 2) {
+          await importGate;
+        }
+        return importFn(path);
+      });
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview({ importFn: slowImportFn });
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+      await vi.waitFor(() => expect(componentOneImports).toBe(2));
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-two--c', viewMode: 'story' });
+      await vi.waitFor(() => expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(2));
+
+      expect(teardownrenderToCanvas).toHaveBeenCalledOnce();
+      expect(teardownrenderToCanvas.mock.invocationCallOrder[0]).toBeLessThan(
+        projectAnnotations.renderToCanvas.mock.invocationCallOrder[1]
+      );
+
+      openImportGate();
+      await waitForQuiescence();
+
+      expect(teardownrenderToCanvas).toHaveBeenCalledOnce();
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the cleanup of a story selected again while its previous render cleans up', async () => {
+      const [cleanupGate, openCleanupGate] = createGate();
+      const cleanupDone = vi.fn();
+      const cleanup = vi.fn(async () => {
+        await cleanupGate;
+        cleanupDone();
+      });
+      const beforeEachHook = vi.fn(() => cleanup);
+      const exportsWithCleanup = toMerged(componentOneExports, {
+        default: { beforeEach: beforeEachHook },
+      });
+      const importFnWithCleanup = vi.fn(async (path: string) =>
+        path === './src/ComponentOne.stories.js' ? exportsWithCleanup : importFn(path)
+      );
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview({ importFn: importFnWithCleanup });
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+      await vi.waitFor(() => expect(cleanup).toHaveBeenCalledOnce());
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--a', viewMode: 'story' });
+      await vi.waitFor(() => expect(importFnWithCleanup).toHaveBeenCalledTimes(3));
+
+      openCleanupGate();
+      await vi.waitFor(() => expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(2));
+
+      expect(cleanupDone.mock.invocationCallOrder[0]).toBeLessThan(
+        beforeEachHook.mock.invocationCallOrder[1]
+      );
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-two--c', viewMode: 'story' });
+      await vi.waitFor(() => expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(3));
+
+      expect(cleanup).toHaveBeenCalledTimes(2);
+    });
+
+    it('mounts the newest story even when the cleanup of the story on screen throws', async () => {
+      const [cleanupGate, openCleanupGate] = createGate();
+      const exportsWithCleanup = toMerged(componentOneExports, {
+        default: {
+          beforeEach: () => async () => {
+            await cleanupGate;
+            throw new Error('cleanup failed');
+          },
+        },
+      });
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview({
+        importFn: async (path) =>
+          path === './src/ComponentOne.stories.js' ? exportsWithCleanup : importFn(path),
+      });
+
+      preview.selectionStore.setSelection({ storyId: 'component-one--b', viewMode: 'story' });
+      // @ts-expect-error Ignore protected method
+      const selectionB = preview.renderSelection();
+      preview.selectionStore.setSelection({ storyId: 'component-two--c', viewMode: 'story' });
+      // @ts-expect-error Ignore protected method
+      const selectionC = preview.renderSelection();
+
+      openCleanupGate();
+      await expect(selectionB).rejects.toThrow('cleanup failed');
+      await selectionC;
+
+      await vi.waitFor(() =>
+        expect(projectAnnotations.renderToCanvas).toHaveBeenLastCalledWith(
+          expect.objectContaining({ id: 'component-two--c' }),
+          'story-element'
+        )
+      );
+    });
+
+    it('drops a selection that a newer selection tore down while it waited', async () => {
+      const [teardownGate, openTeardownGate] = createGate();
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+
+      teardownrenderToCanvas.mockImplementationOnce(async () => teardownGate);
+      preview.selectionStore.setSelection({ storyId: 'component-one--b', viewMode: 'story' });
+      // @ts-expect-error Ignore protected method
+      const selectionB = preview.renderSelection();
+      await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledOnce());
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--missing', viewMode: 'story' });
+      await waitForEvents([STORY_MISSING]);
+
+      mockChannel.emit.mockClear();
+      openTeardownGate();
+      await selectionB;
+
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(
+        STORY_PREPARED,
+        expect.objectContaining({ id: 'component-one--b' })
+      );
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce();
     });
   });
 

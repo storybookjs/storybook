@@ -94,6 +94,10 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
   currentRender?: PossibleRender<TRenderer>;
 
+  private mountedRender?: PossibleRender<TRenderer>;
+
+  private teardowns = new WeakMap<PossibleRender<TRenderer>, Promise<void>>();
+
   private pendingPreloads = new Map<PreloadSource | undefined, PreloadEntriesPayload>();
 
   private preloadsDrained: Promise<void> | null = null;
@@ -477,8 +481,18 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       });
     }
 
+    const { mountedRender } = this;
+    if (mountedRender && mountedRender !== lastRender) {
+      await Promise.allSettled([
+        this.teardownRender(mountedRender, {
+          viewModeChanged: mountedRender.type !== render.type,
+          keepRenderedDom: mountedRender.id === render.id,
+        }),
+      ]);
+    }
+
     // A newer selection can take over while the previous render tears down.
-    if (this.currentRender !== render) {
+    if (this.currentRender !== render || render.torndown) {
       if (!render.torndown) await this.teardownRender(render);
       return;
     }
@@ -540,6 +554,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       });
     }
 
+    this.mountedRender = render;
     if (isStoryRender(render)) {
       invariant(!!render.story);
       this.storyRenders.push(render as StoryRender<TRenderer>);
@@ -565,7 +580,13 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     }: { viewModeChanged?: boolean; keepRenderedDom?: boolean } = {}
   ) {
     this.storyRenders = this.storyRenders.filter((r) => r !== render);
-    await render?.teardown?.({ viewModeChanged, keepRenderedDom });
+    if (!this.teardowns.has(render)) {
+      this.teardowns.set(
+        render,
+        Promise.resolve(render.teardown?.({ viewModeChanged, keepRenderedDom }))
+      );
+    }
+    await this.teardowns.get(render);
   }
 
   // UTILITIES

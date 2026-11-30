@@ -1,7 +1,7 @@
 import type { JsPackageManager } from 'storybook/internal/common';
 import { ReactNativeOnDevicePeerMismatchError } from 'storybook/internal/server-errors';
 
-import { prerelease, satisfies, validRange } from 'semver';
+import { major, satisfies, validRange } from 'semver';
 
 export const REACT_NATIVE_ON_DEVICE_PACKAGES = [
   '@storybook/addon-ondevice-controls',
@@ -9,15 +9,6 @@ export const REACT_NATIVE_ON_DEVICE_PACKAGES = [
   '@storybook/react-native',
   '@storybook/react-native-ui-lite',
 ] as const;
-
-export function reactNativeOnDeviceDistTag(cliVersion: string): 'next' | 'latest' {
-  return prerelease(cliVersion) ? 'next' : 'latest';
-}
-
-export function onDevicePackageSpecifier(packageName: string, cliVersion: string): string {
-  const tag = reactNativeOnDeviceDistTag(cliVersion);
-  return tag === 'latest' ? packageName : `${packageName}@${tag}`;
-}
 
 export function onDevicePeerAllowsCli(cliVersion: string, peerRange: string): boolean {
   if (!validRange(peerRange)) {
@@ -28,32 +19,32 @@ export function onDevicePeerAllowsCli(cliVersion: string, peerRange: string): bo
   return satisfies(cliVersion, peerRange);
 }
 
-export async function assertReactNativeOnDevicePeers(
+// The on-device packages release in lockstep, so one version serves all of them. Taking the
+// highest for the CLI's major means init does not depend on which release is tagged `latest`.
+export async function resolveReactNativeOnDeviceVersion(
   packageManager: JsPackageManager,
   cliVersion: string
-): Promise<void> {
-  const tag = reactNativeOnDeviceDistTag(cliVersion);
+): Promise<string> {
+  const packageName = '@storybook/react-native';
+  const cliMajor = major(cliVersion);
+  const range = `^${cliMajor}.0.0-0 || ^${cliMajor}.0.0`;
 
-  const mismatches = (
-    await Promise.all(
-      REACT_NATIVE_ON_DEVICE_PACKAGES.map(async (packageName) => {
-        const spec = tag === 'latest' ? packageName : `${packageName}@${tag}`;
-        const version = await packageManager.latestVersion(spec);
-        if (!version) {
-          return null;
-        }
-        // A failed lookup skips the check and leaves the outcome to the install itself.
-        const peers = await packageManager.getPublishedPeerDependencies(packageName, version);
-        const storybookPeer = peers?.storybook;
-        if (!storybookPeer || onDevicePeerAllowsCli(cliVersion, storybookPeer)) {
-          return null;
-        }
-        return { packageName, version, storybookPeer };
-      })
-    )
-  ).filter((mismatch) => mismatch !== null);
-
-  if (mismatches.length > 0) {
-    throw new ReactNativeOnDevicePeerMismatchError({ cliVersion, mismatches });
+  const version = await packageManager.latestVersion(packageName, range);
+  if (!version) {
+    throw new Error(
+      `Could not find a ${packageName} release matching \`${range}\`. Check your registry connection, or that a release exists for Storybook ${cliMajor}.`
+    );
   }
+
+  // A failed peer lookup skips the check and leaves the outcome to the install itself.
+  const storybookPeer = (await packageManager.getPublishedPeerDependencies(packageName, version))
+    ?.storybook;
+  if (storybookPeer && !onDevicePeerAllowsCli(cliVersion, storybookPeer)) {
+    throw new ReactNativeOnDevicePeerMismatchError({
+      cliVersion,
+      mismatches: [{ packageName, version, storybookPeer }],
+    });
+  }
+
+  return version;
 }

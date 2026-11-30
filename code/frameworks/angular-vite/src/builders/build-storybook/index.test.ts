@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loadEnvs } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import type { BuilderContext } from '@angular-devkit/architect';
@@ -152,6 +153,14 @@ describe('build-storybook builder', () => {
       styles: ['src/styles.scss'],
       stylePreprocessorOptions: { includePaths: ['src/sass'] },
     });
+  });
+
+  it('keeps the bridged options out of the env that Storybook hands to the browser', async () => {
+    await getStandaloneOptions(createOptions(), createMockContext());
+
+    const { raw } = await loadEnvs({ production: true });
+
+    expect(JSON.stringify(raw)).not.toContain('/test/workspace');
   });
 
   it('lets own options win over conflicting browser target options', async () => {

@@ -137,7 +137,7 @@ Known-accepted blind spots: enum members whose quoted and bare spellings collide
 Keeping that copy in step with `frameworks/vue3-vite/src/plugins/vue-component-meta.ts` is manual; nothing detects drift.
 
 - The `cm-` prefix keeps each recorder's stale-snippet guard scoped to its own files.
-- `sourceFiles` records `<sfc>` because production stores the absolute module id and snapshots must stay path-free; nothing downstream reads it.
+- `sourceFiles` records `<sfc>` because production stores the module id relative to the working directory and snapshots must stay path-free; nothing downstream reads it.
 - Like the legacy recorder, it self-compares every committed baseline through the comparator, so a checker or plugin change that loses extraction quality fails with named violations instead of landing as an unremarkable diff.
   Whether the OSA Vue engine is also held to these baselines - rather than only to the legacy ones - is a separate, later decision.
 - Plugin and checker changes land here as reviewed snapshot diffs instead of silent drift - #35565 (`schema: true`) moved 17 of the 25 `cm-argtypes.snapshot` files and left every `cm-snippet-*` byte-identical.

@@ -117,6 +117,12 @@ export const metaToSnippetMeta = (
 
 type DocgenError = NonNullable<DocgenPayload['error']>;
 
+// A payload names files by `importPath`, never by `filePath`, which is a path on the build machine.
+interface StoryFile {
+  importPath: string;
+  filePath: string;
+}
+
 // The docs of one resolved class, or why there are none.
 type ClassDocgen =
   | { error: DocgenError }
@@ -134,7 +140,7 @@ const notFound = (message: string): { error: DocgenError } => ({
 const unresolvedError = (
   resolution: Exclude<MetaComponentResolution, { component: unknown }>,
   reference: string,
-  storyFilePath: string
+  storyImportPath: string
 ): { error: DocgenError } => {
   switch (resolution.reason) {
     case 'unreadable-component-expression':
@@ -142,14 +148,14 @@ const unresolvedError = (
         `The story file sets \`${reference}: ${resolution.expression}\`, which does not resolve to a class.\n` +
           `Storybook follows an imported name, a namespace-import property access, or a chain of ` +
           `property accesses and spreads through modules it can resolve. ` +
-          `Assign the component to a name in ${storyFilePath}.`
+          `Assign the component to a name in ${storyImportPath}.`
       );
     case 'no-component-import':
       // The reference may reach this binding through another module (e.g. a spread config object),
       // so the type-only or namespace import is not necessarily written in the story file itself -
       // naming it here would send the reader to the wrong file.
       return notFound(
-        `Resolving \`meta.${reference}\` from ${storyFilePath} reached a binding that is a type-only ` +
+        `Resolving \`meta.${reference}\` from ${storyImportPath} reached a binding that is a type-only ` +
           `or namespace import, which carries no class to document.\n` +
           `Import the component as a value in whichever module declares that binding.`
       );
@@ -160,7 +166,7 @@ const unresolvedError = (
           `Check the name against the module's exports, and any barrel that re-exports it.`
       );
     case 'no-meta-component':
-      return notFound(`The story file ${storyFilePath} sets no \`meta.${reference}\`.`);
+      return notFound(`The story file ${storyImportPath} sets no \`meta.${reference}\`.`);
     default: {
       const unhandled: never = resolution;
       throw new Error(`Unhandled resolution ${JSON.stringify(unhandled)}`);
@@ -173,9 +179,12 @@ const extractClassDocgen = (
   component: ResolvedMetaComponent,
   displayName: string,
   reference: string,
-  storyFilePath: string,
+  story: StoryFile,
   { manager, options, logger }: BuildDocgenContext
 ): ClassDocgen => {
+  const pathLikeStory = (file: string) =>
+    componentPathFromStory(story.importPath, story.filePath, file);
+
   // A component declared in the story file resolves to the story file itself, so no path at all can
   // only mean the import specifier did not resolve.
   if (!component.path) {
@@ -183,8 +192,8 @@ const extractClassDocgen = (
       // The import can be written in another module the reference reaches, such as a barrel, so the
       // message names the module that writes it.
       `Storybook could not resolve the import "${component.importId}" of "${displayName}" in ` +
-        `${component.importer ?? storyFilePath}, reached while resolving \`meta.${reference}\` from ` +
-        `${storyFilePath}.\n` +
+        `${component.importer ? pathLikeStory(component.importer) : story.importPath}, reached ` +
+        `while resolving \`meta.${reference}\` from ${story.importPath}.\n` +
         `Check the import specifier there, and any tsconfig path aliases it relies on.`
     );
   }
@@ -201,14 +210,16 @@ const extractClassDocgen = (
       error: {
         name: 'AngularComponentMetaExtractionFailed',
         message:
-          `The analyzer threw while extracting "${component.exportName}" from ${component.path}: ` +
+          `The analyzer threw while extracting "${component.exportName}" from ` +
+          `${pathLikeStory(component.path)}: ` +
           `${err instanceof Error ? err.message : String(err)}`,
       },
     };
   }
   if (!meta) {
     return notFound(
-      `No metadata was extracted for the "${component.exportName}" export of ${component.path}.\n` +
+      `No metadata was extracted for the "${component.exportName}" export of ` +
+        `${pathLikeStory(component.path)}.\n` +
         `Check that the file exports the component class and is covered by a tsconfig.json in or above its directory.`
     );
   }
@@ -260,32 +271,31 @@ const displayNameOf = (component: ResolvedMetaComponent) =>
 // subcomponent cannot fail the payload that documents the main component.
 const buildSubcomponentDocgen = (
   { name, resolution }: ResolvedStorySubcomponent,
-  storyFilePath: string,
-  storyImportPath: string,
+  story: StoryFile,
   context: BuildDocgenContext
 ): DocgenSubcomponent => {
   const reference = `subcomponents.${name}`;
   if ('reason' in resolution) {
-    const { error } = unresolvedError(resolution, reference, storyFilePath);
-    return { name, path: storyImportPath, jsDocTags: {}, error };
+    const { error } = unresolvedError(resolution, reference, story.importPath);
+    return { name, path: story.importPath, jsDocTags: {}, error };
   }
 
   const docgen = extractClassDocgen(
     resolution.component,
     displayNameOf(resolution.component),
     reference,
-    storyFilePath,
+    story,
     context
   );
   if ('error' in docgen) {
-    return { name, path: storyImportPath, jsDocTags: {}, error: docgen.error };
+    return { name, path: story.importPath, jsDocTags: {}, error: docgen.error };
   }
   const { angularComponentMeta: _, ...entry } = docgen;
   // Like Vue and Svelte, a documented subcomponent points at the file that declares it.
   const { path } = resolution.component;
   return {
     ...entry,
-    path: path ? componentPathFromStory(storyImportPath, storyFilePath, path) : storyImportPath,
+    path: path ? componentPathFromStory(story.importPath, story.filePath, path) : story.importPath,
     renderer: 'angular',
   };
 };
@@ -322,7 +332,7 @@ export const buildDocgenPayload = (
       return undefined;
     }
 
-    const { error } = unresolvedError(resolved, 'component', storyFilePath);
+    const { error } = unresolvedError(resolved, 'component', storyImportPath);
     return {
       id,
       name:
@@ -335,14 +345,9 @@ export const buildDocgenPayload = (
     };
   }
 
+  const story: StoryFile = { importPath: storyImportPath, filePath: storyFilePath };
   const base = { id, name: displayNameOf(resolved.component), path: storyImportPath };
-  const docgen = extractClassDocgen(
-    resolved.component,
-    base.name,
-    'component',
-    storyFilePath,
-    context
-  );
+  const docgen = extractClassDocgen(resolved.component, base.name, 'component', story, context);
   if ('error' in docgen) {
     return { ...base, jsDocTags: {}, error: docgen.error };
   }
@@ -351,7 +356,7 @@ export const buildDocgenPayload = (
   const subcomponentEntries = Object.fromEntries(
     subcomponents.map((subcomponent) => [
       subcomponent.name,
-      buildSubcomponentDocgen(subcomponent, storyFilePath, storyImportPath, context),
+      buildSubcomponentDocgen(subcomponent, story, context),
     ])
   );
 

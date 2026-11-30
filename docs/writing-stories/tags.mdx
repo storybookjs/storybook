@@ -64,7 +64,9 @@ Tags can be removed for all stories in your project (in `.storybook/preview.*`),
 
 ## Tags on docs pages
 
-The [autodocs](../writing-docs/autodocs.mdx) page of a component and the [MDX](../writing-docs/mdx.mdx) pages attached to it with `<Meta of={...} />` get their tags from the project and the CSF file meta. In CSF files, story-level tags don't change them. For example, if you remove `manifest` in the meta, the attached MDX pages aren't in the manifest, unless you add the tag again in their own `<Meta tags={['manifest']} />`.
+The [autodocs](../writing-docs/autodocs.mdx) page of a component and the [MDX](../writing-docs/mdx.mdx) pages attached to it with `<Meta of={...} />` get their tags like one more story in the CSF file: they inherit the tags of the project and of the meta. They don't inherit tags from the other stories in the file, in the same way that one story doesn't inherit the tags of another story.
+
+For example, if a story removes `manifest`, the docs pages keep it. If the meta removes `manifest`, the stories and the attached MDX pages aren't in the manifest. To add an attached MDX page again, set the tag in its own `<Meta tags={['manifest']} />`, as you would in a story.
 
 The autodocs page always has the `autodocs` tag.
 

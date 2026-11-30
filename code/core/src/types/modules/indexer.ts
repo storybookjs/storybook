@@ -130,11 +130,17 @@ export type BaseIndexInput = {
    * matched.
    */
   metaId?: MetaId;
-  /** Tags for filtering entries in Storybook and its tools. */
+  /**
+   * Tags for filtering entries in Storybook and its tools. For a story, these are the tags of the
+   * meta followed by the tags of the story. Storybook adds the project tags.
+   */
   tags?: Tag[];
   /**
    * The tags of the meta alone, before any story adds or removes tags. Docs entries of the file take
    * their tags from here. If unspecified, they take the {@link tags} of the file's first entry.
+   *
+   * Optional only for backward compatibility with existing indexers. We strongly recommend that you
+   * set it. A future major version of Storybook will require it.
    */
   metaTags?: Tag[];
   /**

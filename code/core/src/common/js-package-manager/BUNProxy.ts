@@ -22,10 +22,11 @@ import {
   getLatestStableVersionAdheringToMinimumAgeGate,
   getStorybookRerunCommand,
   getStorybookRerunInstruction,
-  hasStorybookMinimumAgeExclusions,
+  hasStorybookMinimumAgeExclusionNames,
   parsePackageTimeMap,
   parseReleaseTime,
-  STORYBOOK_PACKAGE_PATTERNS,
+  STORYBOOK_PACKAGE_NAMES,
+  unwrapNpmInfoField,
 } from './util.ts';
 
 type NpmDependency = {
@@ -252,7 +253,8 @@ export class BUNProxy extends JsPackageManager {
       return;
     }
 
-    if (hasStorybookMinimumAgeExclusions(this.getMinimumReleaseAgeExcludes(bunfig ?? ''))) {
+    const excludes = this.getMinimumReleaseAgeExcludes(bunfig ?? '');
+    if (hasStorybookMinimumAgeExclusionNames(excludes)) {
       return;
     }
 
@@ -287,7 +289,7 @@ export class BUNProxy extends JsPackageManager {
         dedent`
           bun minimumReleaseAge would block storybook@${storybookVersion} from being installed because it was released within the configured minimumReleaseAge window, so Storybook updated minimumReleaseAgeExcludes for this project automatically.
 
-          Added patterns: ${STORYBOOK_PACKAGE_PATTERNS.join(', ')}
+          Added packages: ${STORYBOOK_PACKAGE_NAMES.join(', ')}
 
           Read more:
           - https://bun.com/docs/pm/cli/install#minimum-release-age
@@ -412,7 +414,7 @@ export class BUNProxy extends JsPackageManager {
     });
     // npm prints nothing when the version has no peer dependencies.
     const output = typeof result.stdout === 'string' ? result.stdout.trim() : '';
-    return output ? JSON.parse(output) : undefined;
+    return output ? (unwrapNpmInfoField(JSON.parse(output)) as Record<string, string>) : undefined;
   }
 
   /**
@@ -484,12 +486,13 @@ export class BUNProxy extends JsPackageManager {
     const bunfigPath = join(this.cwd, 'bunfig.toml');
     const currentContent = this.readBunfig() ?? '';
     const lineEnding = currentContent.includes('\r\n') ? '\r\n' : '\n';
-    const nextPatterns = Array.from(
-      new Set([...this.getMinimumReleaseAgeExcludes(currentContent), ...STORYBOOK_PACKAGE_PATTERNS])
+    // Bun matches these against exact package names, so a pattern such as `@storybook/*` does nothing.
+    const nextExcludes = Array.from(
+      new Set([...this.getMinimumReleaseAgeExcludes(currentContent), ...STORYBOOK_PACKAGE_NAMES])
     );
     const replacement = [
       'minimumReleaseAgeExcludes = [',
-      ...nextPatterns.map((pattern) => `  "${pattern}",`),
+      ...nextExcludes.map((name) => `  "${name}",`),
       ']',
     ].join(lineEnding);
 
@@ -557,7 +560,7 @@ export class BUNProxy extends JsPackageManager {
       return [];
     }
 
-    return Array.from(match[1].matchAll(/"([^"]+)"/g), (entry) => entry[1]);
+    return Array.from(match[1].matchAll(/(["'])([^"']+)\1/g), (entry) => entry[2]);
   }
 
   private readBunfig(): string | null {

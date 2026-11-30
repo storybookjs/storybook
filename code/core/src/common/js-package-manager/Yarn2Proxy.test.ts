@@ -8,6 +8,7 @@ import { executeCommand } from '../utils/command.ts';
 import * as effects from '../utils/effects.ts';
 import { JsPackageManager } from './JsPackageManager.ts';
 import { Yarn2Proxy } from './Yarn2Proxy.ts';
+import { STORYBOOK_PACKAGE_PATTERNS } from './util.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({
   prompt: {
@@ -378,13 +379,7 @@ describe('Yarn 2 Proxy', () => {
             'set',
             'npmPreapprovedPackages',
             '--json',
-            JSON.stringify([
-              'storybook',
-              '@storybook/*',
-              'eslint-plugin-storybook',
-              '@chromatic-com/storybook',
-              'chromatic',
-            ]),
+            JSON.stringify(STORYBOOK_PACKAGE_PATTERNS),
           ],
         })
       );
@@ -424,13 +419,7 @@ describe('Yarn 2 Proxy', () => {
         expect.objectContaining({ args: expect.arrayContaining(['set']) })
       );
       expect(effects.describeDryRunChanges()).toEqual([
-        `run yarn config set npmPreapprovedPackages --json '${JSON.stringify([
-          'storybook',
-          '@storybook/*',
-          'eslint-plugin-storybook',
-          '@chromatic-com/storybook',
-          'chromatic',
-        ])}'`,
+        `run yarn config set npmPreapprovedPackages --json '${JSON.stringify(STORYBOOK_PACKAGE_PATTERNS)}'`,
       ]);
     });
 
@@ -497,11 +486,7 @@ describe('Yarn 2 Proxy', () => {
             JSON.stringify([
               'foo',
               '@storybook/preset-react-webpack',
-              'storybook',
-              '@storybook/*',
-              'eslint-plugin-storybook',
-              '@chromatic-com/storybook',
-              'chromatic',
+              ...STORYBOOK_PACKAGE_PATTERNS,
             ]),
           ],
         })
@@ -632,8 +617,7 @@ describe('Yarn 2 Proxy', () => {
       mockedExecuteCommand
         .mockResolvedValueOnce({ stdout: '1440\n' } as any)
         .mockResolvedValueOnce({
-          stdout:
-            "[\n  'storybook',\n  '@storybook/*',\n  'eslint-plugin-storybook',\n  '@chromatic-com/storybook',\n  'chromatic',\n]\n",
+          stdout: `[\n${STORYBOOK_PACKAGE_PATTERNS.map((pattern) => `  '${pattern}',`).join('\n')}\n]\n`,
         } as any);
 
       await expect(

@@ -15,6 +15,7 @@ import type {
   DocgenSubcomponent,
 } from 'storybook/internal/types';
 
+import { relative } from 'pathe';
 import type ts from 'typescript';
 
 import {
@@ -152,7 +153,7 @@ async function extractVueComponentDocgen(
     return {
       error: {
         name: 'No docgen found',
-        message: `vue-component-meta extracted no component metadata for the "${declaredExport.exportName}" export of ${declaredExport.path}${errorContext}.`,
+        message: `vue-component-meta extracted no component metadata for the "${declaredExport.exportName}" export of ${relative(process.cwd(), declaredExport.path)}${errorContext}.`,
       } satisfies DocgenError,
     };
   }

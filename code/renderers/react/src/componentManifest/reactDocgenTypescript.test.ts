@@ -8,6 +8,7 @@ import { dedent } from 'ts-dedent';
 import ts from 'typescript';
 
 import {
+  getReactDocgenTypescriptError,
   invalidateParser,
   matchComponentDoc,
   parseWithReactDocgenTypescript,
@@ -320,6 +321,24 @@ describe('parseWithReactDocgenTypescript', () => {
     invalidateCache();
     await parseWithReactDocgenTypescript(path.join(dir, 'Alpha.tsx'));
     expect(tsconfigReads()).toBe(2);
+  });
+});
+
+describe('getReactDocgenTypescriptError', () => {
+  test('names the file relative to the working directory', () => {
+    const file = path.resolve('src/Button.tsx');
+
+    expect(getReactDocgenTypescriptError(file, { componentName: 'Button' }, []).message).toBe(
+      dedent`
+        File: src/Button.tsx
+        react-docgen-typescript did not return any component docs for this file.
+      `
+    );
+    expect(
+      getReactDocgenTypescriptError(file, { componentName: 'Button' }, [
+        { exportName: 'Other' } as Parameters<typeof getReactDocgenTypescriptError>[2][number],
+      ]).message
+    ).toContain('File: src/Button.tsx\n');
   });
 });
 

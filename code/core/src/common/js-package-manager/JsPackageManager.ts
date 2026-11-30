@@ -17,6 +17,7 @@ import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { getPkgPrNewPackageSpecifier } from '../utils/get-pkg-pr-new-package-specifier.ts';
 import * as effects from '../utils/effects.ts';
 import { findFilesUp, getProjectRoot } from '../utils/paths.ts';
+import { resolveStorybookVersionSpecifier } from '../utils/resolve-storybook-version-specifier.ts';
 import storybookPackagesVersions from '../versions.ts';
 import { getBundledVersion } from './PackageJson.ts';
 import type { PackageJson, PackageJsonWithDepsAndDevDeps } from './PackageJson.ts';
@@ -229,7 +230,7 @@ export abstract class JsPackageManager {
         success: 'Dependencies installed',
       });
     } catch (error) {
-      // Callers like init can continue without printing the thrown error, so surface captured output.
+      // Callers like init rethrow this as a HandledError, which is never printed, so surface captured output.
       const tail = getInstallErrorTail(error);
       if (tail) {
         logger.error(tail);
@@ -604,7 +605,7 @@ export abstract class JsPackageManager {
    * declaration itself, or the range of an `npm:` alias of the same package. PNPMProxy resolves a
    * catalog reference to the catalog's range.
    */
-  protected getDeclaredRange(packageName: string, declared: string): string | null {
+  public getDeclaredRange(packageName: string, declared: string): string | null {
     const alias = `npm:${packageName}@`;
     return declared.startsWith(alias) ? declared.slice(alias.length) : declared;
   }
@@ -662,12 +663,13 @@ export abstract class JsPackageManager {
    * When a package is not in the monorepo, we don't change the package version and return the package name as is.
    * The package manager will resolve the latest version of the package upon installing it.
    *
+   * The Storybook version specifier comes from the `STORYBOOK_VERSION_SPECIFIER` env var, then the
+   * process ancestry, and otherwise the CLI version.
+   *
    * @param packages
    */
-  public getVersionedPackages(
-    packages: string[],
-    options?: { storybookVersionSpecifier?: string }
-  ): Promise<string[]> {
+  public getVersionedPackages(packages: string[]): Promise<string[]> {
+    const storybookVersionSpecifier = resolveStorybookVersionSpecifier();
     return Promise.all(
       packages.map(async (pkg) => {
         const [packageName, packageVersion] = getPackageDetails(pkg);
@@ -681,7 +683,7 @@ export abstract class JsPackageManager {
         if (packageName in storybookPackagesVersions) {
           const pkgPrNewSpecifier = getPkgPrNewPackageSpecifier(
             packageName,
-            options?.storybookVersionSpecifier
+            storybookVersionSpecifier
           );
 
           if (pkgPrNewSpecifier) {

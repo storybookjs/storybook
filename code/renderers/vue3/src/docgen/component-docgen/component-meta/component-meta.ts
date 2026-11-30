@@ -17,6 +17,7 @@ import {
   type ComponentJsDocInfo,
 } from 'storybook/internal/component-meta';
 
+import { relative } from 'pathe';
 import type ts from 'typescript';
 import {
   TypeMeta,
@@ -202,7 +203,7 @@ export async function collectComponentMetaSources(
         description: jsDocInfo?.description,
         jsDocTags: jsDocInfo?.jsDocTags,
         exposed: exposed.filter(isDocumented),
-        sourceFiles: id,
+        sourceFiles: relative(process.cwd(), id),
       })
     );
   });

@@ -614,19 +614,20 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
       visitType(node, scope);
       return;
     }
-    for (const key of TYPE_KEYS) {
-      const value = (node as unknown as Record<string, unknown>)[key];
-      for (const item of Array.isArray(value) ? value : [value]) {
-        if (isNode(item)) {
-          visitType(item, scope);
-        }
-      }
-    }
     let current = scope;
     if (node !== program && (FUNCTION_TYPES.has(node.type) || BLOCK_SCOPE_TYPES.has(node.type))) {
       // A function body block shares the function's scope.
       if (!(node.type === 'BlockStatement' && nodeScopes.get(node))) {
         current = enterScope(node, scope);
+      }
+    }
+    const typeScope = FUNCTION_TYPES.has(node.type) ? current : scope;
+    for (const key of TYPE_KEYS) {
+      const value = (node as unknown as Record<string, unknown>)[key];
+      for (const item of Array.isArray(value) ? value : [value]) {
+        if (isNode(item)) {
+          visitType(item, typeScope);
+        }
       }
     }
 

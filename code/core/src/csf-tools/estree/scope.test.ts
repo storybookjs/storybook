@@ -334,6 +334,27 @@ describe('analyzeScopes', () => {
       ['computed key in interface', 'interface Shape { [KEY]: string; }', ['KEY']],
       ['computed key in type literal', 'type Shape = { [KEY](size: string): void };', ['KEY']],
       ['computed key inside type annotation', 'const value: { [KEY]: string } = {};', ['KEY']],
+      [
+        'typeof parameter in function return type',
+        'function fmt(x: string): typeof x { return x; }',
+        [],
+      ],
+      ['typeof parameter in arrow return type', 'const fmt = (x: string): typeof x => x;', []],
+      [
+        'typeof parameter in class method return type',
+        'class C { m(x: string): typeof x { return x; } }',
+        [],
+      ],
+      [
+        'typeof parameter in object method return type',
+        'const o = { m(x: string): typeof x { return x; } };',
+        [],
+      ],
+      [
+        'typeof parameter in function type parameter constraint',
+        'function fmt<T extends typeof x>(x: string): T { return x as T; }',
+        [],
+      ],
     ];
     for (const [_label, code, expected] of cases) {
       const info = analyzeScopes(parseModule(code, 'file.ts').program);

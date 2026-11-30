@@ -1,0 +1,155 @@
+npm warn exec The following package was not found and will be installed: storybook@11.0.0-rc.3
+
+┌  Storybook upgrade - v11.0.0-rc.3
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.5.10[22m to [1m11.0.0-rc.3[22m
+│
+│  /package.json
+│
+│  Updated package versions in package.json files
+│
+│  Checking automigrations for /.storybook...
+│
+│
+│  Automigrations detected:
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  3 automigration(s) detected
+│
+│  Running all detected automigrations:
+│
+│  - globaltypes-default-value (/.storybook)
+│
+│  - story-sort-to-main (/.storybook)
+│
+│  - skills (/.storybook)
+│
+│  [36mnpx skills@latest add storybookjs/skills#v11.0.0-rc.3 --yes --agent[39m
+│  [36mclaude-code universal --copy[39m
+│
+│  Added a Storybook section to AGENTS.md and CLAUDE.md that tells agents
+│  when to use the skills. Storybook keeps it current on upgrade: remove
+│  its markers to keep your own edits, or remove the section to opt out
+│  of the workflow.
+│
+│  If you want to remove the Storybook skills, run "npx skills@latest
+│  remove"
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  Completed automigrations for /.storybook
+│
+│  Installing dependencies...
+│
+■  [31mInstallation of dependencies failed![39m
+│
+■  npm error
+│  npm error Conflicting peer dependency: storybook@11.0.0-rc.3
+│  npm error node_modules/storybook
+│  npm error   peer storybook@"^11.0.0-rc.3" from
+│  @storybook/addon-a11y@11.0.0-rc.3
+│  npm error   node_modules/@storybook/addon-a11y
+│  npm error     dev @storybook/addon-a11y@"^11.0.0-rc.3" from the root
+│  project
+│  npm error
+│  npm error Fix the upstream dependency conflict, or retry
+│  npm error this command with --force or --legacy-peer-deps
+│  npm error to accept an incorrect (and potentially broken) dependency
+│  resolution.
+│  npm error
+│  npm error
+│  npm error For a full report see:
+│  npm error
+│  /home/agent/.npm/_logs/2026-11-30T20_31_36_154Z-eresolve-report.txt
+│  npm error A complete log of this run can be found in:
+│  /home/agent/.npm/_logs/2026-11-30T20_31_36_154Z-debug-0.log
+│
+▲  Peer dependency conflict detected; retrying with --legacy-peer-deps
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: added 7 packages, removed
+│
+│  Installing dependencies...: 325 packages are looking
+│
+│  Installing dependencies...: 64 vulnerabilities (4 low
+│
+│  Dependencies installed
+│
+│  Installing again, as --legacy-peer-deps leaves out peer dependencies
+│
+│  Installing dependencies...
+│
+■  [31mInstallation of dependencies failed![39m
+│
+■  npm error
+│  npm error Conflicting peer dependency: typescript@7.0.2
+│  npm error node_modules/typescript
+│  npm error   peer typescript@"^5.9.0 || ^6.0.0 || ^7.0.0" from
+│  @storybook/nextjs-vite@11.0.0-rc.3
+│  npm error   node_modules/@storybook/nextjs-vite
+│  npm error     dev @storybook/nextjs-vite@"^11.0.0-rc.3" from the root
+│  project
+│  npm error
+│  npm error Fix the upstream dependency conflict, or retry
+│  npm error this command with --force or --legacy-peer-deps
+│  npm error to accept an incorrect (and potentially broken) dependency
+│  resolution.
+│  npm error
+│  npm error
+│  npm error For a full report see:
+│  npm error
+│  /home/agent/.npm/_logs/2026-11-30T20_31_54_361Z-eresolve-report.txt
+│  npm error A complete log of this run can be found in:
+│  /home/agent/.npm/_logs/2026-11-30T20_31_54_361Z-debug-0.log
+│
+▲  Retry with --legacy-peer-deps failed; retrying with --force
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: added 6 packages, and aud
+│
+│  Installing dependencies...: 325 packages are looking
+│
+│  Installing dependencies...: 65 vulnerabilities (4 low
+│
+│  Dependencies installed
+│
+◇  Checking the health of your project(s)..
+│
+│  Your Storybook project looks good!
+│
+◇  [32mYour project(s) have been upgraded successfully! 🎉[39m
+│
+│  If you want to learn more about the automigrations that executed in
+│  your project(s), please check the following links:
+│  • globaltypes-default-value:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#toolbar-globaltypes-entries-index-signature-and-defaultvalue-removed
+│  • story-sort-to-main:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#storysort-in-the-preview-replaced-by-storysorts-in-main
+│  • skills: https://github.com/storybookjs/skills
+│
+│  For a full list of changes, please check our migration guide:
+│  [36mhttps://storybook.js.org/docs/releases/migration-guide?ref=upgrade[39m
+│
+●  Storybook collects completely anonymous usage telemetry. We use it to
+│  shape Storybook's roadmap and prioritize features. You can learn more,
+│  including how to opt out, at https://storybook.js.org/telemetry
+│
+└  Storybook upgrade completed!
+

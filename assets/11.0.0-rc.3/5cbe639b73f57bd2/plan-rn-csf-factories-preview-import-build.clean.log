@@ -1,0 +1,87 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+┌  Building storybook v11.0.0-rc.3
+│
+◇  Cleaning outputDir: storybook-static
+│
+▲  One or more extensionless imports detected:
+│  "./vite-plugin-design-system-barrel-imports" in file
+│  "/home/agent/workspace/apps/storybook-react-native/.storybook/main.ts".
+│  For more information on how to resolve the issue:
+│  https://storybook.js.org/docs/faq#extensionless-imports-in-storybookmaints-and-required-ts-extensions
+│
+▲  One or more extensionless imports detected:
+│  "../../../scripts/components-manifest/prop-filter" in file
+│  "/home/agent/workspace/apps/storybook-react-native/.storybook/main.ts".
+│  For more information on how to resolve the issue:
+│  https://storybook.js.org/docs/faq#extensionless-imports-in-storybookmaints-and-required-ts-extensions
+│
+◇  Loading presets
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vite.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+│
+◇  Building manager..
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vite.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+│
+●  Building open services..
+│
+●  Building preview..
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vite.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+│
+▲  Vite The plugin "vite-tsconfig-paths" is detected. Vite now supports
+│  tsconfig paths resolution natively via the resolve.tsconfigPaths
+│  option. You can remove the plugin and set resolve.tsconfigPaths: true
+│  in your Vite config instead.
+│  Vite vite v8.3.4 building client environment for production...
+transforming...
+│
+●  Copying static files: public at storybook-static
+✓ 1606 modules transformed.
+│
+■  Vite ✗ Build failed in 8.64s
+│
+■  Failed to build the preview
+│
+■  Build failed with 1 error:
+│
+│  [UNLOADABLE_DEPENDENCY] Could not load
+│  ../../packages/design-system-react-native/dist/index.mjs#.storybook/preview
+│  ╭─[
+│  ../../packages/design-system-react-native/src/components/BadgeIcon/BadgeIcon.stories.tsx:1:21
+│  ]
+│  │
+│  1 │ import preview from "#.storybook/preview";
+│  │                     ──────────┬──────────
+│  │                               ╰──────────── No such file or
+│  directory (os error 2)
+│  ───╯
+│  
+│  at aggregateBindingErrorsIntoJsError
+│  (file:///home/agent/workspace/node_modules/rolldown/dist/shared/error-CBG33oNV.mjs:49:18)
+│  at unwrapBindingResult
+│  (file:///home/agent/workspace/node_modules/rolldown/dist/shared/error-CBG33oNV.mjs:19:128)
+│  at #build
+│  (file:///home/agent/workspace/node_modules/rolldown/dist/shared/rolldown-BYX6bV3R.mjs:146:34)
+│  at async buildEnvironment
+│  (file:///home/agent/workspace/node_modules/vite/dist/node/chunks/node.js:34716:66)
+│  at async Object.build
+│  (file:///home/agent/workspace/node_modules/vite/dist/node/chunks/node.js:35137:19)
+│  at async build
+│  (file:///home/agent/workspace/node_modules/@storybook/builder-vite/dist/index.js:170:290)
+│  at async Promise.all (index 0)
+│  at async buildStaticStandalone
+│  (file:///home/agent/workspace/node_modules/storybook/dist/core-server/index.js:4321:7)
+│  at async withTelemetry
+│  (file:///home/agent/workspace/node_modules/storybook/dist/_node-chunks/chunk-QVC7HBVU.js:3966:12)
+│  at async build
+│  (file:///home/agent/workspace/node_modules/storybook/dist/bin/core.js:4112:3)
+│  at async _Command.<anonymous>
+│  (file:///home/agent/workspace/node_modules/storybook/dist/bin/core.js:4296:7)
+│
+└  Storybook exited with an error
+

@@ -1,0 +1,12 @@
+# WalletHome.stories.tsx (app)
+import preview from '#.storybook/preview';
+import {
+  AvatarAccount,
+# Backgrounds.stories.tsx (app)
+import preview from '#.storybook/preview';
+import {
+  Box,
+# BadgeStatus.stories.tsx (packages/design-system-react-native)
+import preview from '#.storybook/preview';
+import {
+  BadgeStatusSize,

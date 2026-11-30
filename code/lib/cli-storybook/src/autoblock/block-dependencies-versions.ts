@@ -1,5 +1,9 @@
+import { RENDERERS_WITH_TYPESCRIPT_DOCGEN } from 'storybook/internal/common';
+import { SupportedRenderer } from 'storybook/internal/types';
+
 import { dedent } from 'ts-dedent';
 
+import { getRendererName } from '../automigrate/helpers/mainConfigFile.ts';
 import { createBlocker } from './types.ts';
 import { findOutdatedPackage } from './utils.ts';
 
@@ -15,24 +19,18 @@ const minimalVersionsMap = {
 } as const;
 
 const conditionalVersionsMap = {
-  vitest: { gatedBy: ['@storybook/addon-vitest'], minimumVersion: '4.0.0' },
-  '@sveltejs/kit': { gatedBy: ['@storybook/sveltekit'], minimumVersion: '3.0.0' },
-  // Renderers that declare a required `typescript` peer; their frameworks install them as dependencies.
-  typescript: {
-    gatedBy: [
-      '@storybook/angular',
-      '@storybook/react',
-      '@storybook/svelte',
-      '@storybook/vue3',
-      '@storybook/web-components',
-    ],
-    minimumVersion: '5.9.0',
-  },
+  vitest: { gatedBy: '@storybook/addon-vitest', minimumVersion: '4.0.0' },
+  '@sveltejs/kit': { gatedBy: '@storybook/sveltekit', minimumVersion: '3.0.0' },
 } as const;
+
+const renderersRequiringTypeScript = [
+  ...RENDERERS_WITH_TYPESCRIPT_DOCGEN,
+  SupportedRenderer.ANGULAR,
+];
 
 export const blocker = createBlocker({
   id: 'dependenciesVersions',
-  async check({ packageManager }) {
+  async check({ packageManager, mainConfig }) {
     const outdated = await findOutdatedPackage<typeof minimalVersionsMap>(minimalVersionsMap, {
       packageManager,
     });
@@ -51,15 +49,31 @@ export const blocker = createBlocker({
       return outdated;
     }
 
+    const renderer = getRendererName(mainConfig);
+    // A TypeScript that only another dependency installed is not the project's to upgrade; the
+    // typescript-dependency automigration adds one instead.
+    if (
+      renderer &&
+      renderersRequiringTypeScript.includes(renderer) &&
+      packageManager.isDependencyInstalled('typescript')
+    ) {
+      const outdatedTypeScript = await findOutdatedPackage(
+        { typescript: '5.9.0' },
+        { packageManager }
+      );
+
+      if (outdatedTypeScript !== false) {
+        return outdatedTypeScript;
+      }
+    }
+
     // Conditional floors apply only when their gating package is installed.
     try {
       const installedGates = await Promise.all(
         Object.entries(conditionalVersionsMap).map(
           async ([packageName, { gatedBy, minimumVersion }]) => {
-            const gateVersions = await Promise.all(
-              gatedBy.map((gate) => packageManager.getInstalledVersion(gate))
-            );
-            return gateVersions.some(Boolean) ? ([packageName, minimumVersion] as const) : null;
+            const gateVersion = await packageManager.getInstalledVersion(gatedBy);
+            return gateVersion ? ([packageName, minimumVersion] as const) : null;
           }
         )
       );

@@ -1,4 +1,5 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
+import { relative, win32 } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +15,10 @@ import type { Fix } from '../types.ts';
 import { REPORT_FILE_NAME, reportFileFailures } from './failure-report.ts';
 
 vi.mock('node:fs/promises', { spy: true });
+vi.mock('node:path', async (importOriginal) => {
+  const path = await importOriginal<typeof import('node:path')>();
+  return { ...path, relative: vi.fn(path.relative) };
+});
 vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
 
@@ -58,6 +63,7 @@ describe('file failures', () => {
     vi.mocked(readFile).mockRestore();
     vi.mocked(writeFile).mockRestore();
     vi.mocked(rm).mockRestore();
+    vi.mocked(relative).mockRestore();
   });
 
   it('migrates every other file and reports the failed ones in the summary file', async () => {
@@ -206,5 +212,42 @@ describe('file failures', () => {
     expect(fs.readFileSync(`/project/${REPORT_FILE_NAME}`, 'utf8')).toContain(
       "| `src/B.stories.ts` | EACCES: permission denied, open 'src/B.stories.ts' |"
     );
+  });
+
+  it('shows paths relative to the project root on Windows', async () => {
+    vi.mocked(relative).mockImplementation(win32.relative);
+    await reportFileFailures(
+      [
+        {
+          fixId: 'rename-legacy',
+          file: stories[1],
+          kind: 'story',
+          message: "EACCES: permission denied, open '/project\\src\\B.stories.ts'",
+        },
+      ],
+      ['rename-legacy']
+    );
+
+    expect(fs.readFileSync(`/project/${REPORT_FILE_NAME}`, 'utf8')).toContain(
+      "| `src/B.stories.ts` | EACCES: permission denied, open 'src/B.stories.ts' |"
+    );
+  });
+
+  it('logs the report path with forward slashes on Windows', async () => {
+    // Simulates `relative` from a Windows cwd nested above the project root.
+    vi.mocked(relative).mockImplementation((from, to) =>
+      win32.relative(win32.join('C:\\work', from), win32.join('C:\\work', to))
+    );
+    vi.spyOn(process, 'cwd').mockReturnValue('/');
+
+    await reportFileFailures(
+      [{ fixId: 'rename-legacy', file: stories[1], kind: 'story', message: 'failed' }],
+      ['rename-legacy']
+    );
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(`project/${REPORT_FILE_NAME}`)
+    );
+    expect(vi.mocked(logger.warn).mock.lastCall?.[0]).not.toContain('\\');
   });
 });

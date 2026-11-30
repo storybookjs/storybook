@@ -146,7 +146,6 @@ export async function sendTelemetryError(
           ...(parent ? { parent: parent.fullErrorCode } : {}),
         },
         {
-          immediate: true,
           configDir: options.cliOptions.configDir || options.presetOptions?.configDir,
           enableCrashReports: errorLevel === 'full',
           force: true,
@@ -216,7 +215,7 @@ function isInterruptionError(error: unknown): boolean {
  * Commands that report a `canceled` event when the user interrupts them with Ctrl+C. Other
  * commands simply die on SIGINT without telemetry.
  */
-const CANCELLATION_TRACKED_EVENTS: EventType[] = ['init', 'ai-command'];
+const CANCELLATION_TRACKED_EVENTS: EventType[] = ['init'];
 
 export async function withTelemetry<T>(
   eventType: EventType,
@@ -231,7 +230,7 @@ export async function withTelemetry<T>(
 
   async function cancelTelemetry() {
     canceled = true;
-    await telemetry('canceled', { eventType }, { stripMetadata: true, immediate: true });
+    await telemetry('canceled', { eventType }, { stripMetadata: true });
 
     process.exit(0);
   }

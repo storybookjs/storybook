@@ -37,7 +37,11 @@ export const storySortToMain: Fix<StorySortToMainOptions> = {
     const storySort = preview.getValue(storySortPath);
     // The main config is visited first, so its hook learns here whether the preview edit will fail.
     preview.remove(storySortPath);
-    return { storySort, previewProblem: firstProblem(preview) };
+    const problem = firstProblem(preview);
+    return {
+      storySort,
+      previewProblem: problem && `${previewConfigPath} cannot be edited: ${problem}`,
+    };
   },
 
   prompt: () =>
@@ -50,7 +54,11 @@ export const storySortToMain: Fix<StorySortToMainOptions> = {
         if (previewProblem) {
           fail(previewProblem);
         }
-        if (main.get(['storySorts'])) {
+        const existing = main.inspect(['storySorts']);
+        if (existing.kind === 'unreadable') {
+          fail(existing.diagnostic.message);
+        }
+        if (existing.kind === 'value') {
           fail('The main config already defines storySorts');
         }
         if (storySort === null || typeof storySort !== 'object') {

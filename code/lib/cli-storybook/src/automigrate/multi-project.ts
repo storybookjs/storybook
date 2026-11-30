@@ -11,7 +11,7 @@ import { allFixes } from './fixes/index.ts';
 import { type FixFileFailure, pluralFiles, reportFileFailures } from './helpers/failure-report.ts';
 import { applyFixes, type CheckedFix, detectApplicable, runCheck } from './pipeline.ts';
 import type { Fix, FixId } from './types.ts';
-import { FixStatus } from './types.ts';
+import { FixStatus, getWarnedFixIds } from './types.ts';
 
 export interface ProjectAutomigrationData {
   configDir: string;
@@ -209,6 +209,21 @@ const formatProjectDirs = (list: AutomigrationCheckResult['reports']) => {
   return `${relativeDirs.slice(0, amountOfProjectsShown).join(', ')}${remaining > 0 ? ` and ${remaining} more...` : ''}`;
 };
 
+// A fix's prompt can say more with its check result, such as the files it changes, than the
+// one-line hint in the selection shows.
+export const logAutomigrationDetails = (automigrations: AutomigrationCheckResult[]) => {
+  for (const { fix, reports } of automigrations) {
+    const hint = fix.prompt();
+    for (const { result, status, project } of reports) {
+      const details = status === 'check_succeeded' ? fix.prompt(result) : hint;
+      if (details !== hint) {
+        const message = fix.link ? `${details}\n\nMore info: ${fix.link}` : details;
+        logger.logBox(message, { title: `${fix.id} (${shortenPath(project.configDir) || '.'})` });
+      }
+    }
+  }
+};
+
 /** Prompts user to select which automigrations to run */
 export async function promptForAutomigrations(
   automigrations: AutomigrationCheckResult[],
@@ -229,6 +244,7 @@ export async function promptForAutomigrations(
 
   if (options.dryRun) {
     logSelection('Detected automigrations (dry run - no changes will be made):', automigrations);
+    logAutomigrationDetails(automigrations);
     return [];
   }
 
@@ -281,6 +297,22 @@ export async function promptForAutomigrations(
     required: false,
   });
 
+  for (const { fix, reports } of automigrations) {
+    if (selectedIds.includes(fix.id) || !fix.skipWarning) {
+      continue;
+    }
+    // The projects of one automigration share the workspace's package manager, so the first
+    // report's is the one the warning names a command for.
+    const { packageManager } = reports[0]?.project ?? {};
+    const skipWarning =
+      typeof fix.skipWarning === 'function'
+        ? packageManager && fix.skipWarning(packageManager)
+        : fix.skipWarning;
+    if (skipWarning) {
+      logger.warn(skipWarning);
+    }
+  }
+
   return automigrations.filter((am) => selectedIds.includes(am.fix.id));
 }
 
@@ -300,6 +332,8 @@ export type AutomigrationResult = {
   addonsToPostinstall?: string[];
   /** Files that fixes could not transform; the other files of those fixes were migrated. */
   fileFailures: FixFileFailure[];
+  /** Ids of fixes whose skip warning was printed this run; `undefined` on a dry run. */
+  warnedFixIds?: FixId[];
 };
 /** Runs selected automigrations for each project */
 export async function runAutomigrationsForProjects(
@@ -337,6 +371,8 @@ export async function runAutomigrationsForProjects(
     }
   }
 
+  logAutomigrationDetails(applicableAutomigrations);
+
   // Run automigrations for each project
   let projectIndex = 0;
   for (const [configDir, projectAutomigration] of projectAutomigrationResults) {
@@ -372,6 +408,8 @@ export async function runAutomigrationsForProjects(
     // Core addons added by fixes that must be configured after the upgrade installs dependencies.
     const addonsToPostinstall: string[] = [];
     const fileFailures: FixFileFailure[] = [];
+    // Fixes the user selected but that cancelled themselves from `run`: skipped without a warning.
+    const cancelledFixIds: FixId[] = [];
 
     const isSelected = (fix: Fix) =>
       selectedAutomigrations.some(
@@ -409,6 +447,7 @@ export async function runAutomigrationsForProjects(
     );
     for (const [fixId, outcome] of outcomes) {
       if (outcome.status === 'skipped') {
+        cancelledFixIds.push(fixId);
         fixResults[fixId] = FixStatus.SKIPPED;
         taskLog.message(CLI_COLORS.warning(`▲ ${fixId}: cancelled`));
         continue;
@@ -451,6 +490,7 @@ export async function runAutomigrationsForProjects(
       automigrationErrors: fixFailures,
       addonsToPostinstall,
       fileFailures,
+      warnedFixIds: getWarnedFixIds(fixResults, { dryRun: options.dryRun, cancelledFixIds }),
     };
   }
 
@@ -512,7 +552,7 @@ export async function runAutomigrations(
       logger.warn(
         checkFailed
           ? `Skipping --features ${name}: the '${fixId}' migration check failed. Run with --debug for details.`
-          : `Skipping --features ${name}: the '${fixId}' migration does not apply here. ${name} is either already set in your main config, unsupported by your Storybook version, or missing a prerequisite.`
+          : `Skipping --features ${name}: the '${fixId}' migration does not apply here. ${name} is either already set in your main config or unsupported by your framework or Storybook version.`
       );
     });
 

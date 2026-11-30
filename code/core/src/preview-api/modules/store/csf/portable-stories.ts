@@ -19,7 +19,7 @@ import type {
   Renderer,
   Store_CSFExports,
   StoryContext,
-  StoryContextForRender,
+  StoryContextWithArgTypes,
   StrictArgTypes,
 } from 'storybook/internal/types';
 
@@ -35,7 +35,6 @@ import { ReporterAPI } from '../reporter-api.ts';
 import { composeConfigs } from './composeConfigs.ts';
 import { composeProjectAnnotationsWithCore } from './composeProjectAnnotationsWithCore.ts';
 import { getCsfFactoryAnnotations } from './csf-factory-utils.ts';
-import { getValuesFromGlobalTypes } from './getValuesFromGlobalTypes.ts';
 import { normalizeComponentAnnotations } from './normalizeComponentAnnotations.ts';
 import { normalizeProjectAnnotations } from './normalizeProjectAnnotations.ts';
 import { normalizeStory } from './normalizeStory.ts';
@@ -105,11 +104,7 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
     normalizeComponentAnnotations<TRenderer>(componentAnnotations);
 
   const storyName =
-    exportsName ||
-    storyAnnotations.storyName ||
-    storyAnnotations.story?.name ||
-    storyAnnotations.name ||
-    DEFAULT_STORY_NAME;
+    exportsName || storyAnnotations.storyName || storyAnnotations.name || DEFAULT_STORY_NAME;
 
   const normalizedStory = normalizeStory<TRenderer>(
     storyName,
@@ -130,21 +125,18 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
     normalizedProjectAnnotations
   );
 
-  const globalsFromGlobalTypes = getValuesFromGlobalTypes(normalizedProjectAnnotations.globalTypes);
-
   const globals = {
-    ...globalsFromGlobalTypes,
     ...normalizedProjectAnnotations.initialGlobals,
     ...story.storyGlobals,
   };
 
   const reporting = new ReporterAPI();
 
-  const initializeContext = () => {
-    const context: StoryContextForRender<TRenderer> = prepareContext({
+  const initializeContext = (extraArgs?: Partial<TArgs>) => {
+    const context: StoryContextWithArgTypes<TRenderer> = prepareContext({
       hooks: new HooksContext(),
       globals,
-      args: { ...story.initialArgs },
+      args: { ...story.initialArgs, ...extraArgs },
       viewMode: 'story',
       reporting,
       loaded: {},
@@ -216,7 +208,7 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
     return context;
   };
 
-  let loadedContext: StoryContextForRender<TRenderer> | undefined;
+  let loadedContext: StoryContext<TRenderer> | undefined;
 
   const play = async (extraContext?: Partial<StoryContext<TRenderer, Partial<TArgs>>>) => {
     const context = initializeContext();
@@ -238,14 +230,10 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
 
   const composedStory: ComposedStoryFn<TRenderer, Partial<TArgs>> = Object.assign(
     function storyFn(extraArgs?: Partial<TArgs>) {
-      const context = initializeContext();
+      const context = initializeContext(extraArgs);
       if (loadedContext) {
         context.loaded = loadedContext.loaded;
       }
-      context.args = {
-        ...context.initialArgs,
-        ...extraArgs,
-      };
       return story.unboundStoryFn(context);
     },
     {
@@ -320,7 +308,7 @@ export function composeStories<TModule extends Store_CSFExports>(
 // Will make a follow up PR for that
 async function runStory<TRenderer extends Renderer>(
   story: PreparedStory<TRenderer>,
-  context: StoryContextForRender<TRenderer>
+  context: StoryContext<TRenderer>
 ) {
   for (const callback of [...cleanups].reverse()) {
     await callback();
@@ -375,7 +363,9 @@ async function runStory<TRenderer extends Renderer>(
     await waitForAnimations(context.abortSignal);
   }
 
-  await story.applyAfterEach(hookContext);
-
-  await cleanUp?.();
+  try {
+    await story.applyAfterEach(hookContext);
+  } finally {
+    await cleanUp?.();
+  }
 }

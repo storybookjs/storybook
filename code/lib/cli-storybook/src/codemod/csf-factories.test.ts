@@ -306,14 +306,6 @@ describe('a .rnstorybook config whose main config names a story of another packa
     });
     vi.mocked(existsSync).mockImplementation(fs.existsSync as typeof existsSync);
     vi.mocked(readFileSync).mockImplementation(fs.readFileSync as typeof readFileSync);
-    sources.set(
-      story,
-      dedent`
-        import { Label } from './Label';
-        export default { component: Label };
-        export const Primary = { args: { text: 'Label' } };
-      `
-    );
   });
 
   afterEach(() => {
@@ -321,7 +313,26 @@ describe('a .rnstorybook config whose main config names a story of another packa
     vi.mocked(readFileSync).mockReset();
   });
 
-  it('maps #.storybook/preview in the package of that story', async () => {
+  it.each([
+    [
+      'a CSF 3 story',
+      dedent`
+        import { Label } from './Label';
+        export default { component: Label };
+        export const Primary = { args: { text: 'Label' } };
+      `,
+    ],
+    [
+      'a story an earlier run already converted',
+      dedent`
+        import preview from '#.storybook/preview';
+        import { Label } from './Label';
+        const meta = preview.meta({ component: Label });
+        export const Primary = meta.story({ args: { text: 'Label' } });
+      `,
+    ],
+  ])('maps #.storybook/preview in the package of %s', async (_, source) => {
+    sources.set(story, source);
     const configDir = resolve(appDir, '.rnstorybook');
 
     await csfFactories.run({

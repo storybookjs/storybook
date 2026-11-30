@@ -21,9 +21,14 @@ vi.mock('node:fs', { spy: true });
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
 
-const makePackageManager = (allDeps: Record<string, string>) =>
+const makePackageManager = (
+  allDeps: Record<string, string>,
+  catalog: Record<string, string> = {}
+) =>
   ({
     getAllDependencies: () => allDeps,
+    getDeclaredRange: (name: string, declared: string) =>
+      declared.startsWith('catalog:') ? (catalog[name] ?? null) : declared,
   }) as unknown as JsPackageManager;
 
 const rnDir = join(process.cwd(), '.rnstorybook');
@@ -99,6 +104,20 @@ describe('rn-remove-built-in-ondevice-addons', () => {
       );
 
       expect(result).toBeNull();
+    });
+
+    it('reads the `@storybook/react-native` range from a pnpm catalog', async () => {
+      const packageManager = makePackageManager(
+        { '@storybook/react-native': 'catalog:native' },
+        { '@storybook/react-native': '^11.0.0' }
+      );
+
+      const result = await check(
+        packageManager,
+        mainConfig(seedMain(['@storybook/addon-ondevice-controls']))
+      );
+
+      expect(result).toEqual({ targets: [{ mainConfigPath: rnMainPath }] });
     });
 
     it('returns null when nothing built in is listed', async () => {

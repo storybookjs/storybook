@@ -577,7 +577,7 @@ export abstract class JsPackageManager {
    * declaration itself, or the range of an `npm:` alias of the same package. PNPMProxy resolves a
    * catalog reference to the catalog's range.
    */
-  protected getDeclaredRange(packageName: string, declared: string): string | null {
+  public getDeclaredRange(packageName: string, declared: string): string | null {
     const alias = `npm:${packageName}@`;
     return declared.startsWith(alias) ? declared.slice(alias.length) : declared;
   }

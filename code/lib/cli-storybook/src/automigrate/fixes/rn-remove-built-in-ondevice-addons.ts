@@ -54,7 +54,7 @@ const hasRemovableEntries = async (files: CheckOptions['files'], mainConfigPath:
 };
 
 // Not `versionBoundary`: its `semver.coerce` drops the prerelease tag, so 11.0.0-next.4 would pass.
-const providesBuiltInAddons = (versionSpec: string | undefined): boolean => {
+const providesBuiltInAddons = (versionSpec: string | null | undefined): boolean => {
   if (!versionSpec || !validRange(versionSpec)) {
     return false;
   }
@@ -67,8 +67,9 @@ export const rnRemoveBuiltInOndeviceAddons: Fix<RnRemoveBuiltInOndeviceAddonsRes
   link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#react-native-actions-backgrounds-and-controls-are-built-in',
 
   async check({ mainConfig, packageManager, configDir, mainConfigPath, files }) {
-    const dependencies = packageManager.getAllDependencies();
-    if (!providesBuiltInAddons(dependencies[RN_FRAMEWORK_PACKAGE])) {
+    const declared = packageManager.getAllDependencies()[RN_FRAMEWORK_PACKAGE];
+    const range = declared && packageManager.getDeclaredRange(RN_FRAMEWORK_PACKAGE, declared);
+    if (!providesBuiltInAddons(range)) {
       return null;
     }
 

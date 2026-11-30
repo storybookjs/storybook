@@ -15,8 +15,19 @@ const minimalVersionsMap = {
 } as const;
 
 const conditionalVersionsMap = {
-  vitest: { gatedBy: '@storybook/addon-vitest', minimumVersion: '4.0.0' },
-  '@sveltejs/kit': { gatedBy: '@storybook/sveltekit', minimumVersion: '3.0.0' },
+  vitest: { gatedBy: ['@storybook/addon-vitest'], minimumVersion: '4.0.0' },
+  '@sveltejs/kit': { gatedBy: ['@storybook/sveltekit'], minimumVersion: '3.0.0' },
+  // Renderers that declare a required `typescript` peer; their frameworks install them as dependencies.
+  typescript: {
+    gatedBy: [
+      '@storybook/angular',
+      '@storybook/react',
+      '@storybook/svelte',
+      '@storybook/vue3',
+      '@storybook/web-components',
+    ],
+    minimumVersion: '5.9.0',
+  },
 } as const;
 
 export const blocker = createBlocker({
@@ -45,8 +56,10 @@ export const blocker = createBlocker({
       const installedGates = await Promise.all(
         Object.entries(conditionalVersionsMap).map(
           async ([packageName, { gatedBy, minimumVersion }]) => {
-            const gateVersion = await packageManager.getInstalledVersion(gatedBy);
-            return gateVersion ? ([packageName, minimumVersion] as const) : null;
+            const gateVersions = await Promise.all(
+              gatedBy.map((gate) => packageManager.getInstalledVersion(gate))
+            );
+            return gateVersions.some(Boolean) ? ([packageName, minimumVersion] as const) : null;
           }
         )
       );
@@ -104,6 +117,16 @@ export const blocker = createBlocker({
             2. Run your test suite to verify the migration
           `,
           link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#vitest-addon-requires-vitest-40-or-higher',
+        };
+      case 'typescript':
+        return {
+          title: 'TypeScript 5.9 or newer required',
+          message: dedent`
+            Storybook 11 requires TypeScript 5.9 or newer. You are currently using TypeScript ${data.installedVersion}.
+            Upgrade TypeScript first, then run your project's type check.
+            Please see the migration guide for more information:
+          `,
+          link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#typescript-59-or-newer',
         };
       case 'react':
       case 'react-dom':

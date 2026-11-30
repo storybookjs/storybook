@@ -20,7 +20,6 @@ const SIBLING_CONFIG_DIR: Record<string, string> = {
 type ProjectConfig = Pick<CheckOptions, 'configDir' | 'mainConfigPath' | 'mainConfig'>;
 
 export interface ReactNativeMainConfig {
-  configDir: string;
   mainConfigPath: string;
   config: StorybookConfigRaw & { deviceAddons?: unknown };
 }
@@ -62,7 +61,7 @@ export const findReactNativeMainConfigs = async (
     }
 
     if (getFrameworkPackageName(config, dirname(mainPath)) === RN_FRAMEWORK_PACKAGE) {
-      mains.push({ configDir: dir, mainConfigPath: mainPath, config });
+      mains.push({ mainConfigPath: mainPath, config });
     }
   }
 

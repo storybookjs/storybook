@@ -1,0 +1,1881 @@
+{
+  "from": "v11.0.0-beta.5",
+  "fromSha": "e54111985aa904d6717a685c68ddac6e90f87061",
+  "to": "v11.0.0-rc.3",
+  "toSha": "95d5a5bd1ea01633203cd7c5528bfae3c2f4c3a9",
+  "prs": [
+    {
+      "number": 34108,
+      "title": "Addon-Docs: Improve object control JSON editor accessibility",
+      "area": "Addon-Docs",
+      "status": "undeclared",
+      "labels": [
+        "Stale",
+        "accessibility",
+        "addon: docs",
+        "bug",
+        "sev:S2"
+      ],
+      "manualTesting": "1. Run Storybook UI for this repo (`cd code && yarn storybook:ui`).\n2. Open the Object control story (e.g. `.../blocks-controls-object--object`).\n3. Click the “Edit object as JSON” toggle button.\n4. Enter invalid JSON (e.g. `{\"label\":`) and blur the textarea.\n5. Verify an error message appears and is announced as a live status update.\n6. Verify textarea has invalid state (`aria-invalid=true`) and references the error via `aria-describedby`.\n7. Enter valid JSON (e.g. `{\"label\":\"updated\"}`) and blur again.\n8. Verify the error message disappears and invalid/error associations are cleared.",
+      "issues": [
+        {
+          "number": 24150,
+          "title": "[A11y]:  Object control is not accessible (kb nav, aria markup)",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 34729,
+      "title": "Core: Fix logger.logBox from being cut out by clack.taskLog relative cursor",
+      "area": "Core",
+      "status": "skip",
+      "labels": [
+        "agent-scan:human",
+        "bug",
+        "ci:focus",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "- Verify that. any log or migration logs doesn't break",
+      "issues": []
+    },
+    {
+      "number": 35237,
+      "title": "Web-components: Preserve HTML in \"Show code\" for string stories",
+      "area": "Web-components",
+      "status": "skip",
+      "labels": [
+        "addon: docs",
+        "agent-scan:human",
+        "block: source",
+        "bug",
+        "ci:canary",
+        "ci:focus",
+        "qa:skip",
+        "sev:S3",
+        "web-components"
+      ],
+      "manualTesting": "1. Create a web-components sandbox:\n   `yarn task --task sandbox --start-from auto --template lit-vite/default-ts`\n   (or any `@storybook/web-components-vite` project with `@storybook/addon-docs`).\n2. Add a story whose `render` returns a plain HTML **string**:\n   ```ts\n   export const StringTemplate = {\n     render: (args) => `<custom-el active=\"${args.active}\"></custom-el>`,\n     args: { active: 'playground' },\n     tags: ['autodocs'],\n   };\n   ```\n3. Open Storybook, go to the story's **Docs** page, and click **\"Show code\"**.\n4. Expected: the source reads `<custom-el active=\"playground\"></custom-el>`.\n   Before this fix it read `&lt;custom-el active=\"playground\"&gt;&lt;/custom-el&gt;`.\n5. Confirm a story written with `` html`...` `` still shows correct, unescaped HTML\n   (no regression).",
+      "issues": [
+        {
+          "number": 30705,
+          "title": "[Bug]: \"Show code\" shows the story but the tags are displayed as HTML entities",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 35373,
+      "title": "CLI: Prompt for framework when project type cannot be detected",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "agent-scan:automated",
+        "ci:focus",
+        "cli",
+        "feature request",
+        "qa:needed",
+        "sev:S3",
+        "verification:failed"
+      ],
+      "manualTesting": "1. `mkdir empty-dir && cd empty-dir && npm init -y`\n2. Run this branch's CLI: `node <repo>/code/lib/create-storybook/bin/index.cjs` (or `yarn task --task sandbox` equivalent)\n3. Observe the error now mentions `--type`, followed by the \"How would you like to proceed?\" prompt:\n   - selecting **HTML** proceeds with the HTML framework install\n   - selecting **Choose a framework** shows the full framework list; picking **React Native** additionally shows the native/web/both variant prompt\n   - selecting **Cancel** exits with a non-zero code\n4. `node <repo>/code/lib/create-storybook/bin/index.cjs --yes` in the same directory still fails immediately with a non-zero exit and no prompt.\n\nAutomated: 5 cases in `ProjectDetectionCommand.test.ts` (HTML selection, framework selection, RN-variant chaining, cancel, non-interactive fail) + updated `ProjectTypeService.test.ts` expectations. All create-storybook package tests pass; the new tests fail without the source change.",
+      "issues": [
+        {
+          "number": 35045,
+          "title": "[Bug]: npm create storybook@latest in framework-less project doesn't work because it can't detect a framework",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 36155,
+      "title": "Preview: Respect prefers-reduced-motion when scrolling to an anchor",
+      "area": "Preview",
+      "status": "skip",
+      "labels": [
+        "accessibility",
+        "bug",
+        "ci:canary",
+        "ci:focus",
+        "core",
+        "preview-api",
+        "qa:skip",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Run a sandbox: `yarn task --task sandbox --start-from auto --template react-vite/default-ts`\n2. Open the \"Configure your project\" docs page in the sandbox\n3. Use the sidebar search, type the name of a heading on that page, and select the heading result. The preview scrolls to it smoothly.\n4. Open DevTools, go to Rendering, and set \"Emulate CSS media feature prefers-reduced-motion\" to `reduce`\n5. Scroll the preview back to the top and repeat step 3. The preview now jumps to the heading with no animation. The heading it lands on is the same one.",
+      "issues": []
+    },
+    {
+      "number": 36156,
+      "title": "Telemetry: Send events from a detached process so no command waits for the endpoint",
+      "area": "Telemetry",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "ci:windows",
+        "cli",
+        "core",
+        "maintenance",
+        "performance issue",
+        "qa:needed",
+        "review:verified",
+        "sev:S3",
+        "telemetry"
+      ],
+      "manualTesting": "1. Start a test server that answers after 10 seconds:\n   ```bash\n   node -e \"require('http').createServer((req,res)=>{let b='';req.on('data',c=>b+=c);req.on('end',()=>{const e=JSON.parse(b);console.log(new Date().toISOString(),e.eventType,e.eventId);setTimeout(()=>{res.writeHead(200);res.end()},10000)})}).listen(6100)\"\n   ```\n2. In any sandbox, run a command against it:\n   ```bash\n   STORYBOOK_TELEMETRY_URL=http://127.0.0.1:6100/event-log yarn storybook tools --no-attach docs list\n   ```\n   - The command exits without waiting.\n   - The server logs `boot` while the command runs and `tools-command` when it ends, each once.\n   - `ps ax | grep telemetry/sender` shows the sender until the server has answered, then nothing.\n3. Run `yarn storybook dev` with the same `STORYBOOK_TELEMETRY_URL`.\n   - The server logs `boot` and `dev` as Storybook starts.\n   - Press Ctrl+C. Storybook exits at once and the server logs `canceled`.\n4. Point a command at an address that refuses the connection:\n   ```bash\n   time STORYBOOK_TELEMETRY_URL=http://127.0.0.1:1/event-log yarn storybook index -o /tmp/index.json\n   ```\n   It exits as fast as with telemetry off. On `next` it takes 7 seconds longer.\n5. Repeat step 2 with `--disable-telemetry`. The server logs nothing and `ps` shows no sender.\n6. On Windows, repeat steps 2 and 3. No console window may flash, and the sandbox directory can be deleted right after the command exits.",
+      "issues": []
+    },
+    {
+      "number": 36655,
+      "title": "Angular: Document inputs and outputs exposed through hostDirectives",
+      "area": "Angular",
+      "status": "needed",
+      "labels": [
+        "agent-scan:human",
+        "angular",
+        "bug",
+        "ci:focus",
+        "docgen",
+        "qa:needed",
+        "review:changes-requested",
+        "sev:S3"
+      ],
+      "manualTesting": "1. `yarn task --task sandbox --start-from auto --template angular-vite/docgen-server-ts`\n2. Add this to the sandbox's stories folder, plus a story file with `component: ChipComponent`:\n\n   ```ts\n   import { Component, Directive, input, output } from '@angular/core';\n\n   @Directive({ selector: '[appTooltip]' })\n   export class TooltipDirective {\n     /** Text the tooltip shows. */\n     text = input('');\n     position = input<'above' | 'below'>('above');\n     shown = output<void>();\n   }\n\n   @Component({\n     selector: 'app-chip',\n     template: '<ng-content />',\n     hostDirectives: [{ directive: TooltipDirective, inputs: ['text: tooltip'], outputs: ['shown'] }],\n   })\n   export class ChipComponent {}\n   ```\n\n3. Open the Chip docs page. The props table should show a `tooltip` input (with the JSDoc) and a `shown` output, and not `position`. On `next` it's empty.",
+      "issues": [
+        {
+          "number": 30537,
+          "title": "[Bug]: Storybook for Angular doesn't map host directive inputs",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 36911,
+      "title": "Core: Upgrade Clack to 1.9.0 and keep the CLI prompt layout",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "ci:canary",
+        "ci:focus",
+        "dependencies",
+        "needs triage",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. `yarn && yarn nx run-many -t compile -p core cli create-storybook`\n2. Create a Storybook 10.3 React/Vite project that triggers automigrations, for example with `features.experimentalReview`, a `storySort` in `preview.ts`, `parameters.componentSubtitle` in a story, and an `eslint.config.js`. Run `npm install`.\n3. From that project, run `node <repo>/code/lib/cli-storybook/dist/bin/index.js upgrade --package-manager npm` in a terminal 40 columns wide, then again at 120 columns. Check:\n   - The \"Select automigrations to run\" hints and the key-hint footer stay inside the guide bar.\n   - Each `More info:` link stays on its line at 120 columns.\n   - Arrow keys and space toggle options, and Enter runs exactly the selected migrations.\n4. Run `node <repo>/code/lib/cli-storybook/dist/bin/index.js automigrate component-subtitle --skip-install` at 60 columns. The confirm question wraps with a single guide bar.\n5. In an empty Vite + React project, run `node <repo>/code/lib/create-storybook/dist/bin/index.js --skip-install --no-dev` at 40 columns. The \"New to Storybook?\" prompt and its key-hint footer stay inside the guide bar. Ctrl-C at the first prompt cancels it and exits with 0, as on `next`.",
+      "issues": []
+    },
+    {
+      "number": 37066,
+      "title": "Test: Replace the focus accessor with a writable wrapper",
+      "area": "Test",
+      "status": "needed",
+      "labels": [
+        "Stale",
+        "bug",
+        "ci:focus",
+        "qa:needed",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Run the probe stories in a real browser from the repo root: `yarn vitest run --project storybook-ui code/core/template/stories/focus.stories.ts`. Expected: `Tests 5 passed (5)`. Check out `next`, rerun, and expect 4 failures.\n2. Start the internal UI with `cd code && yarn storybook:ui`, open the `core/focus` stories, and confirm every play function passes in the Interactions panel.\n3. Generate a React sandbox with `yarn task sandbox --template react-vite/default-ts --start-from auto`, run `yarn add react-aria-components @ark-ui/react cally` in it, drop the story file from the details block above into `src/stories/`, and run `yarn vitest --project storybook`. Expected: all stories pass. Check out `next`, run `yarn nx compile core`, and rerun. Expected: the Cally story and four `core/focus` probes fail.\n4. In any story, run `document.querySelector('button').focus = () => {}` in the console, then press Tab. Expected: focus moves. On `next`, the assignment hijacks focus for every element on the page.",
+      "issues": [
+        {
+          "number": 31243,
+          "title": "[Bug]: SB9 - TypeError: Cannot set property focus of #<HTMLElement> which has only a getter",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 32603,
+          "title": "[Bug]: \"Maximum call stack size exceeded\" error when using Cally date picker",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 35502,
+          "title": "Storybook 10.5 focus instrumentation breaks Zag focus-visible in browser tests",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 35503,
+          "title": "[Bug]: Illegal invocation on HTMLElement.focus in setupGlobalFocusEvents on first Docs-page load",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 35546,
+          "title": "[Bug]: 10.5.x breaks floating-ui-based overlay positioning — `defaultOpen` popovers (Ark UI / Zag.js) park off-screen permanently",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 35928,
+          "title": "[Bug]: Loading a portable story breaks @testing-library/user-event",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 35973,
+          "title": "[Bug]: HTMLElement.prototype.focus patch in test addon breaks programmatic focus inside shadow DOM",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37071,
+      "title": "Docs: Import userEvent from storybook/test with portable stories",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "Stale",
+        "ci:docs",
+        "documentation",
+        "needs triage",
+        "qa:skip"
+      ],
+      "manualTesting": "1. Run `yarn docs:check` from the repo root. Expected: no errors.\n2. Clone https://github.com/rzane/sb-portable-stories-user-event-repro, run `pnpm install && pnpm test`. Expected: the test fails with `expected 'abc' to be 'ABC'`.\n3. In `repro.test.tsx`, replace `import userEvent from \"@testing-library/user-event\"` with `import { userEvent } from \"storybook/test\"` and run `pnpm test` again. Expected: the test passes.\n4. Open the rendered page `docs/writing-tests/integrations/stories-in-unit-tests.mdx` and confirm the new warning callout sits above the existing one about `setProjectAnnotations`, and that every React, Vue and Svelte snippet on the page imports `userEvent` from `storybook/test`.",
+      "issues": [
+        {
+          "number": 35928,
+          "title": "[Bug]: Loading a portable story breaks @testing-library/user-event",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37103,
+      "title": "React: Use the array control for array props in server docgen",
+      "area": "React",
+      "status": "verified",
+      "labels": [
+        "Stale",
+        "addon: controls",
+        "agent-scan:human",
+        "argtypes",
+        "bug",
+        "ci:focus",
+        "docgen",
+        "qa:success",
+        "react",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Run a sandbox: `yarn task --task sandbox --start-from auto --template react-vite/default-ts`\n2. Open Storybook and go to `stories/renderers/react/ts-argtypes` → **Ts Function Component**\n3. In the Controls panel, `arrayRequired` and `arrayOptional` should show **Set array** (on `next` they show **Set object**). Their type in the table should still read `string[]`.\n\nBefore / after:\n<img width=\"1100\" height=\"960\" alt=\"sb-37078-before\" src=\"https://github.com/user-attachments/assets/ed10a03b-5485-4a9d-ae8a-010ad277a52b\" />\n\n\n<img width=\"1100\" height=\"960\" alt=\"sb-37078-after\" src=\"https://github.com/user-attachments/assets/e39bc39f-19da-4925-877c-0964be17266b\" />",
+      "issues": [
+        {
+          "number": 37078,
+          "title": "Server docgen: `string[]` renders with the \"object\" control instead of \"array\"",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37126,
+      "title": "Security: Only open HTTP(s) a11y rule help links",
+      "area": "Security",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "qa:skip"
+      ],
+      "manualTesting": "1. Run a sandbox, e.g. `yarn task --task sandbox --start-from auto --template react-vite/default-ts`\n2. Open a story with accessibility violations and switch the Accessibility panel on\n3. Click a highlighted element in the preview and pick a violation from the highlight menu: the axe help page still opens in a new tab\n4. In the preview's devtools, emit a forged result whose `helpUrl` is `javascript:alert(1)` and click the corresponding highlight menu entry: nothing opens, the violation is selected in the panel instead",
+      "issues": []
+    },
+    {
+      "number": 37205,
+      "title": "Docs: Fill live story snippets on the server and in the manager",
+      "area": "Docs",
+      "status": "needed",
+      "labels": [
+        "Stale",
+        "ci:normal",
+        "feature request",
+        "qa:needed"
+      ],
+      "manualTesting": "The internal Storybook has both flags on.\n\n1. Run `cd code && yarn storybook:ui`.\n2. Open **addons/docs › examples › Button › Primary** and the **Code** panel. It shows `<Button primary label=\"Button\" />`.\n3. In **Controls**, change `label`. The Code panel shows the new label. Click **Reset controls**: the static snippet shows again, with no warning.\n4. Open **addons/docs › examples › Stories for the Source Block › Transform**. The Code panel starts with `// this comment has been added via parameters.docs.source.transform!`. Change `something`: the comment stays and the args line follows. Hide and show the addon panel (<kbd>Alt</kbd>+<kbd>A</kbd> twice): the transformed snippet is still there.\n5. Open **addons/docs › examples › Button › Docs**, click **Show code**, and change `label` in the docs Controls. The code block follows.\n6. Build and serve the static Storybook (`cd code && yarn storybook:ui:build`, then serve `code/storybook-static`) and repeat steps 2 to 4.\n7. Set `experimentalLiveServerSnippets: false` in `code/.storybook/main.ts` and restart. After a control change, the Code panel keeps the static snippet, as before live snippets.\n\nI ran these checks with a Playwright script on the base (`kasper/live-snippets-6-angular`) and on this head. I used a Svelte sandbox static build and the internal Storybook in dev. The Code panel and docs blocks printed the same text on both, at every step. With the preview's `SNIPPET_RENDERED` messages dropped in the manager, the base Code panel stayed empty and this head's panel still followed the controls. Dev mode in linked Svelte and React sandboxes did not load on either commit, for reasons unrelated to this PR (a Vite dependency pre-bundling error, and an HTTP 500 on `iframe.html`).",
+      "issues": []
+    },
+    {
+      "number": 37231,
+      "title": "Agents: Add the no-comments skill and run it in build-it before review",
+      "area": "Agents",
+      "status": "skip",
+      "labels": [
+        "Stale",
+        "build",
+        "ci:docs",
+        "qa:skip",
+        "review:changes-requested"
+      ],
+      "manualTesting": "Agent instruction files only. To try the skill:\n\n1. On a branch with a few comments in its diff, run `/no-comments` in Claude Code from the repository root.\n2. The subagent answers with its report: touched files, deletion count, `MUST KILL` flags, `HOLD` comments, skips.\n3. Check that only comments changed in the working tree, and that every deleted comment fails the deletion test in `.agents/guidelines/comments-and-jsdoc.md`.",
+      "issues": []
+    },
+    {
+      "number": 37326,
+      "title": "MCP: Recover composed refs from transient failures and give manifests time to stream",
+      "area": "MCP",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "1. In `test-storybooks/mcp`, run `yarn storybook:composition:auth` with the composed ref's host blocked. Storybook starts and logs that the ref will be checked again.\n2. Unblock the host, wait 5s, and call the `docs-list` tool on `http://localhost:6008/mcp` without a token. It should return 401 with a `WWW-Authenticate` header, without restarting Storybook.",
+      "issues": []
+    },
+    {
+      "number": 37404,
+      "title": "CLI: Install the skills when an agent upgrades with CI=true",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:needed"
+      ],
+      "manualTesting": "- Seen in a real agent run on this branch (Claude Code, Opus 5.5, Vercel sandbox, project on 10.4.0): the agent ran `CI=true npx -y storybook@11.0.0-beta.5 upgrade --yes` and the upgrade installed the skills, `skills-lock.json` and the `AGENTS.md` section.\n- To repeat by hand in a React + Vite project on Storybook 10.6, with a canary as `<v>`: `CI=true CLAUDECODE=1 npx storybook@<v> upgrade --yes` installs the skills; the same command without `CLAUDECODE=1` does not.",
+      "issues": []
+    },
+    {
+      "number": 37420,
+      "title": "CLI: Read process ancestry from one snapshot, fixing version detection on Windows 11 25H2 and test timeouts",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "ci:windows",
+        "qa:skip",
+        "review:verified",
+        "windows"
+      ],
+      "manualTesting": "On Windows 11 (25H2 has no `wmic`), from an existing Storybook project, run `npx storybook@<canary> upgrade` with the canary version from this PR. Check that the upgrade targets that canary version, which shows the version specifier was read from the process ancestry.",
+      "issues": []
+    },
+    {
+      "number": 37421,
+      "title": "Agent skills: Test command in AGENTS.md, review only when asked",
+      "area": "Agent skills",
+      "status": "needed",
+      "labels": [
+        "addon: vitest",
+        "agent-eval:all-evals",
+        "agent-eval:eval",
+        "ci:focus",
+        "cli",
+        "core",
+        "feature request",
+        "qa:needed",
+        "review:changes-requested",
+        "sev:S4"
+      ],
+      "manualTesting": "1. In a Vite React app run `npx create-storybook@11.0.0-beta.3 --yes --features docs test a11y ai --no-dev`.\n2. Run `node <checkout>/code/lib/cli-storybook/dist/bin/index.js upgrade --yes`. `AGENTS.md` now shows the section of change 1.\n3. Remove `@storybook/addon-vitest` from `.storybook/main.ts` and run the upgrade again: the section has no step 3.\n4. Run `node <checkout>/code/core/dist/bin/dispatcher.js skills write-stories` and check the MSW rule; `node <checkout>/code/core/dist/bin/dispatcher.js skills ui-review` says \"create\".\n5. With this branch's `storybook` in the project and the plugin from `code/lib/claude-plugin`, ask Claude Code to change a component: it runs `/component-docs` and `/write-stories`, and ends with the `/ui-review` line. Ask for a review: it creates one.",
+      "issues": []
+    },
+    {
+      "number": 37428,
+      "title": "CLI: Let installs update the lockfile when CI is set",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "cli",
+        "pnpm",
+        "qa:needed",
+        "review:verified",
+        "yarn"
+      ],
+      "manualTesting": "1. Take a Storybook 10 project on Yarn 4 with a committed `yarn.lock`. Mealdrop works; Storybook 11 needs Vite 6.3 or newer.\n2. Build this branch with `yarn nx run-many -t compile -p core cli`.\n3. In the project, run `CI=true node <storybook-repo>/code/core/dist/bin/dispatcher.js upgrade --yes`.\n4. The upgrade ends with \"Dependencies installed\" and `yarn.lock` is updated. With the CLI from `next` it fails with `YN0028` and only `package.json` changes.\n5. Optional: repeat on a pnpm project. On `next` it fails with `ERR_PNPM_OUTDATED_LOCKFILE`.",
+      "issues": []
+    },
+    {
+      "number": 37433,
+      "title": "CLI: Handle a sandbox that blocks ports or localhost",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "cli",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "On Linux with the Codex CLI installed (no login needed), from `code/` after `yarn nx run-many -t compile`:\n\n1. Start the internal Storybook outside any sandbox: `yarn storybook:ui`.\n2. `codex sandbox -c 'sandbox_mode=\"workspace-write\"' -- node core/dist/bin/dispatcher.js tools docs show-story --storyId addons-docs-blocks-blocks-source--code` prints the story's docs and nothing else (exit 0).\n3. The same with `review create --input '{\"title\":\"t\",\"description\":\"d\",\"collections\":[{\"title\":\"c\",\"rationale\":\"r\",\"storyIds\":[\"addons-docs-blocks-blocks-source--code\"]}],\"changedFiles\":[]}'` prints the `review create` message above (exit 1).\n4. The same with `test run core/src/components/components/Button/Button.stories.tsx` prints the `test run` message above (exit 1).\n5. Outside the sandbox, all three succeed as on `next`.\n\nOn macOS, use `sandbox-exec -f deny.sb` in place of `codex sandbox … --`, with this `deny.sb`:\n\n```\n(version 1)\n(allow default)\n(deny network-bind (local ip \"*:*\"))\n(deny network-outbound (remote ip \"localhost:*\"))\n```",
+      "issues": []
+    },
+    {
+      "number": 37434,
+      "title": "CSF: Name a story the same in the index, the preview and Vitest",
+      "area": "CSF",
+      "status": "needed",
+      "labels": [
+        "addon: vitest",
+        "bug",
+        "ci:focus",
+        "csf",
+        "qa:needed",
+        "review:verified",
+        "svelte"
+      ],
+      "manualTesting": "1. `yarn task sandbox --template svelte-vite/default-ts --start-from auto`\n2. In the sandbox, add `src/stories/Names.stories.svelte`:\n\n   ```svelte\n   <script module>\n     import { defineMeta } from '@storybook/svelte-vite';\n     import Button from './Button.svelte';\n\n     const { Story } = defineMeta({ title: 'Example/Names', component: Button, args: { label: 'Button' } });\n   </script>\n\n   <Story name=\"Today\" />\n   <Story name=\"Hover Shows Full Date\" />\n   <Story name=\"With icon\" />\n   <Story name=\"URL input (loading)\" />\n   <Story name=\"Custom\" exportName=\"DifferentExport\" />\n   <Story exportName=\"OnlyExportName\" />\n   ```\n\n3. Run two of the stories by id. The sandbox links the packages of this repo, so the commands need the Node options that its `storybook` script also sets:\n\n   ```sh\n   export NODE_OPTIONS='--preserve-symlinks --preserve-symlinks-main'\n   yarn exec storybook tools test run --stories '[{\"storyId\":\"example-names--hover-shows-full-date\"},{\"storyId\":\"example-names--with-icon\"}]'\n   ```\n\n   `Passed: 2 component tests passed.` On `next`: `No component tests ran.`\n4. `yarn vitest list src/stories/Names.stories.svelte`: the tests are named like the stories. Remove `node_modules/.vitest-cache` first when you switch builds: Vitest keeps the transformed story file there.",
+      "issues": []
+    },
+    {
+      "number": 37439,
+      "title": "CLI: Stop upgrades that skip a major when package.json declares a range",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:needed"
+      ],
+      "manualTesting": "1. Publish a canary of this PR (`ci:canary` label). In a project on Storybook 8 or 9 whose `package.json` has `\"storybook\": \"^8.x\"` (or `^9.x`), run `npx https://pkg.pr.new/storybook@<sha> upgrade`.\n2. The upgrade stops with \"Major Version Gap Detected\" and names `npx storybook@9 upgrade` (or `@10`).\n3. Run it again with `--force`: the upgrade starts.\n4. On a project on 10 the upgrade starts as before.\n\nRun on this branch with the compiled CLI (`node code/lib/cli-storybook/dist/bin/index.js upgrade --yes --dry-run`), on three new projects that declare a range:\n\n| Installed | Declared  | `next`           | This branch                                 |\n| --------- | --------- | ---------------- | ------------------------------------------- |\n| 8.6.19    | `^8.6.15` | starts           | stopped, names `npx storybook@9 upgrade`    |\n| 9.1.21    | `^9.1.0`  | not run          | stopped, names `npx storybook@10 upgrade`   |\n| 10.6.8    | `^10.0.0` | not run          | starts                                      |\n| 8.6.19    | `^8.6.15` | not run          | with `--force`: starts                      |",
+      "issues": []
+    },
+    {
+      "number": 37440,
+      "title": "CLI: Name the Storybooks an upgrade skips, and why",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "cli",
+        "qa:needed"
+      ],
+      "manualTesting": "In a workspace with Storybook 10 in `packages/a` and `packages/c`, make `packages/c/.storybook/main.ts` import a module that does not exist. Use a canary as `<v>`.\n\n1. `npx storybook@<v> upgrade --dry-run --yes`. Expect the \"Not upgrading these Storybook projects\" warning with the import error for `packages/c`, and the upgrade of `packages/a`.",
+      "issues": []
+    },
+    {
+      "number": 37515,
+      "title": "Builder-Vite: Explain story files that fail to parse",
+      "area": "Builder-Vite",
+      "status": "needed",
+      "labels": [
+        "agent-scan:human",
+        "bug",
+        "builder-vite",
+        "ci:focus",
+        "qa:needed",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Run a sandbox: `yarn task --task sandbox --start-from auto --template react-vite/default-js`\n2. In the sandbox, rename `src/stories/Button.stories.jsx` to `Button.stories.js` and add a JSX `render` to one story, e.g. `render: (args) => <Button {...args} />`\n3. Start Storybook. Before: the terminal and overlay show only `Parse error @:L:C`. After: the error names the file, shows a code frame and suggests renaming to `.jsx`/`.tsx`.\n4. Run `yarn build-storybook` in the sandbox: the build error has the same file, location and hint.\n5. Rename the file back to `.stories.jsx`: Storybook loads normally.",
+      "issues": [
+        {
+          "number": 21662,
+          "title": "[Bug]: Bad error message when trying to use JSX in .js file",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37519,
+      "title": "CLI: Offer agent skills for Astro",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "agent-scan:human",
+        "astro",
+        "ci:focus",
+        "cli",
+        "core",
+        "feature request",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "1. Generate the Astro sandbox: `yarn task sandbox --template astro-vite/default-ts --start-from auto`\n2. In `../storybook-sandboxes/astro-vite-default-ts`, check that `.storybook/main.ts` imports `defineMain` from `@storybook-astro/framework/node`, and that `package.json` has `@storybook-astro/framework` 1.17.0 or later.\n3. Outside CI, init installs the agent skills: check that the sandbox has `.agents/skills/` and an `AGENTS.md` with a `storybook-skills` section.\n4. Build and serve it: `yarn task serve --template astro-vite/default-ts --start-from auto`, open http://localhost:8001 and check that Storybook loads. Init adds no example stories for Astro (`addComponents: false`).",
+      "issues": []
+    },
+    {
+      "number": 37539,
+      "title": "Svelte: Use the component's @import tag in story snippets",
+      "area": "Svelte",
+      "status": "skip",
+      "labels": [
+        "agent-scan:human",
+        "bug",
+        "ci:focus",
+        "docgen",
+        "qa:skip",
+        "review:verified",
+        "sev:S3",
+        "svelte"
+      ],
+      "manualTesting": "1. Run `yarn task sandbox --template svelte-kit/skeleton-ts --start-from auto`\n2. In the sandbox, add `src/lib/repro/Tag.svelte` and `src/lib/repro/Tag.stories.svelte` from #37473\n3. Start Storybook, then run `npx storybook tools docs show --id repro-tag`\n4. The snippet imports `Tag` from `#lib/repro/Tag.svelte` instead of `./Tag.svelte`\n5. Add `/** @import import { Tag } from 'my-ds'; */` right above `preview.meta()` and run it again. The snippet now imports from `my-ds`, since the meta tag wins",
+      "issues": [
+        {
+          "number": 37473,
+          "title": "[Bug]: Svelte: `@import` in a component's `@component` comment does not change the import in story snippets",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37541,
+      "title": "CLI: Migrate global type defaults to initialGlobals",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "agent-scan:human",
+        "automigrations",
+        "bug",
+        "ci:focus",
+        "cli",
+        "core",
+        "qa:needed",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. In the Storybook checkout, install dependencies and build the CLI:\n\n   ```sh\n   yarn\n   yarn nx compile cli\n   ```\n\n2. In a separate directory, create a small HTML/Vite project with three global defaults and one existing initial global:\n\n   <details>\n   <summary>Create the reproduction</summary>\n\n   ```sh\n   mkdir repro-global-defaults && cd repro-global-defaults && git init -q\n   mkdir .storybook stories\n   cat > package.json <<'EOF'\n   {\n     \"name\": \"repro-global-defaults\",\n     \"private\": true,\n     \"type\": \"module\",\n     \"scripts\": { \"storybook\": \"storybook dev --ci --port 6048\" },\n     \"devDependencies\": {\n       \"storybook\": \"11.0.0-beta.3\",\n       \"@storybook/html-vite\": \"11.0.0-beta.3\",\n       \"vite\": \"6.3.5\"\n     }\n   }\n   EOF\n   cat > .storybook/main.js <<'EOF'\n   export default { stories: ['../stories/*.stories.js'], framework: '@storybook/html-vite' };\n   EOF\n   cat > .storybook/preview.js <<'EOF'\n   export const globalTypes = {\n     direction: { defaultValue: 'ltr', toolbar: { items: ['ltr', 'rtl'] } },\n     css: { defaultValue: 'basic', toolbar: { items: ['basic', 'none'] } },\n     maxWidthWrapper: { defaultValue: 'none', toolbar: { items: ['none', 'wide'] } },\n   };\n   export const initialGlobals = { theme: 'dark' };\n   EOF\n   cat > stories/Globals.stories.js <<'EOF'\n   export default { title: 'Migration/Globals' };\n   export const Defaults = {\n     render: (_args, { globals }) => {\n       if (globals.direction !== 'ltr' || globals.css !== 'basic' || globals.maxWidthWrapper !== 'none') {\n         throw new Error(`Missing initial globals: ${JSON.stringify(globals)}`);\n       }\n       const result = document.createElement('p');\n       result.textContent = `direction=${globals.direction}; css=${globals.css}; maxWidthWrapper=${globals.maxWidthWrapper}; theme=${globals.theme}`;\n       return result;\n     },\n   };\n   EOF\n   npm install --no-audit --no-fund\n   ```\n\n   </details>\n\n3. Run `npm run storybook` and open [the Globals story](http://localhost:6048/iframe.html?id=migration-globals--defaults&viewMode=story). It shows `Missing initial globals`. Stop the server.\n\n4. From the reproduction directory, run the built CLI. Replace `/absolute/path/to/storybook` with your checkout path:\n\n   ```sh\n   STORYBOOK_DISABLE_TELEMETRY=1 node \"/absolute/path/to/storybook/code/lib/cli-storybook/dist/bin/index.js\" automigrate --config-dir .storybook --yes --skip-install --skip-doctor\n   ```\n\n   The CLI discovers `globaltypes-default-value`. The three defaults move into `initialGlobals`, and `theme: 'dark'` stays there.\n\n5. Run `npm run storybook` again and open the same story. It now displays `direction=ltr; css=basic; maxWidthWrapper=none; theme=dark`. Running the migration command again makes no changes.\n\n<details>\n<summary>Gutenberg verification (#37418)</summary>\n\nReproduced #37418 using the actual `design-system-tokens-motion--default` story from [Gutenberg at `bf2030a`](https://github.com/storybook-tmp/gutenberg/tree/bf2030a2e33d9c1d6ea3c85c1\n[cut at 3000 characters]",
+      "issues": [
+        {
+          "number": 37418,
+          "title": "[SB 11 QA]: Stories crash with 'item[context.globals.direction] is not iterable' after upgrade because globalTypes defaultValue no longer seeds globals, and no au [truncated]",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37605,
+      "title": "Controls: Improve Object control JSON editor accessibility",
+      "area": "Controls",
+      "status": "needed",
+      "labels": [
+        "accessibility",
+        "addon: docs",
+        "bug",
+        "ci:focus",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Run the internal Storybook: `cd code && yarn storybook:ui`.\n2. Open `addons/docs/blocks/controls/Object` > `Object` and press the \"Edit object as JSON\" button. The button is now named \"Edit object with the object editor\" and does not look pressed.\n3. Replace the content with `{\"label\":`. No error appears while you type.\n4. Press Tab. \"Invalid JSON: …\" appears below the textarea, the textarea has `aria-invalid=\"true\"`, and its `aria-describedby` points at the message. With a screen reader running, the message is announced once, after the newly focused element.\n5. Hover or focus the editor switch button. It is disabled, keeps its name, and its tooltip and accessible description read \"Fix the invalid JSON to switch editors\". Clicking it, or pressing Space or Enter on it, keeps the raw editor and the text you typed.\n6. Go back into the textarea and complete the JSON (`\"x\"}`). The error disappears on the last keystroke and the button is enabled again.\n7. Type invalid JSON again and click the editor switch button directly, without leaving the textarea first. The error appears and the editor does not switch.\n8. Type invalid JSON, keep focus in the textarea, and run this in the preview iframe's console to click the button without moving focus: `document.querySelector('button[aria-label*=\"editor\"]').click()`. The error appears and the raw editor stays open with your text. Repeat with valid JSON: the editors switch and the structured editor shows the new value.\n9. Open `Object` > `Undefined`. It shows the \"Set object\" button and the current value stays `undefined`.\n10. Press \"Set object\" there, and on the `someObject` row of `addons/docs/components/ArgsTable/ArgsTable` > `All Controls`. Each time the textarea is focused with the caret between the brackets of `{}`; typing `\"a\": 1` gives `{\"a\": 1}`. The Controls panel of the manager behaves the same.\n11. Still after \"Set object\", switch to the object editor and back to JSON. Focus stays on the switch button and does not jump into the textarea.\n12. Open `Button` > `Aria Description`, focus the button, and inspect it: `aria-describedby` points at the hidden description while the tooltip is open.\n13. In the manager toolbar, inspect the outline or measure button: it has an `aria-describedby` pointing at its description.",
+      "issues": [
+        {
+          "number": 24150,
+          "title": "[A11y]:  Object control is not accessible (kb nav, aria markup)",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37608,
+      "title": "CSF-tools: Let story-sort-to-main edit previews with unrelated named exports",
+      "area": "CSF-tools",
+      "status": "undeclared",
+      "labels": [
+        "agent-scan:community-flagged",
+        "agent-scan:human",
+        "automigrations",
+        "bug",
+        "ci:focus",
+        "cli",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. In a project on Storybook 10, use a `.storybook/preview.ts` with `export const loaders = [];`, `export const decorators = [];` and `export default { parameters: { options: { storySort: { order: ['Intro'] } } } };`, and a default-only `.storybook/main.ts`.\n2. Run `storybook automigrate story-sort-to-main` with the CLI built from this branch.\n3. `storySorts: [{ order: ['Intro'] }]` should be added to main, `storySort` should be removed from the preview, and the named exports should stay.",
+      "issues": [
+        {
+          "number": 37561,
+          "title": "[SB 11 QA]: story-sort-to-main automigration refuses a default-only main.ts with a 'mixed default and named config exports' error",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37650,
+      "title": "Angular: Bind inputs and outputs exposed through host directives",
+      "area": "Angular",
+      "status": "skip",
+      "labels": [
+        "angular",
+        "bug",
+        "ci:focus",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "1. Run `yarn task build --template angular-vite/default-ts --start-from auto`.\n2. In the sandbox, run `yarn vitest run src/stories/frameworks/angular-vite/basics/component-with-host-directives`. It passes.\n3. Start the sandbox Storybook and open the Chip story under `component-with-host-directives`.\n4. Inspect the `<storybook-chip>` element and confirm its `title` attribute matches the `tooltip` control. Change the control and confirm the attribute updates.\n5. Click the chip and confirm a `shown` entry appears in the Actions panel.",
+      "issues": [
+        {
+          "number": 30537,
+          "title": "[Bug]: Storybook for Angular doesn't map host directive inputs",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37654,
+      "title": "CLI: Fix csf-factories automigration for React Native",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "automigrations",
+        "bug",
+        "ci:normal",
+        "cli",
+        "core",
+        "csf",
+        "qa:needed",
+        "react-native",
+        "review:3-verification",
+        "sev:S3"
+      ],
+      "manualTesting": "1. In this branch, run `yarn install` at the repo root, then `NX_NO_CLOUD=true yarn nx run-many -t compile -p core cli`.\n2. Outside the monorepo, create a React Native app with Storybook: `npx create-expo-app@latest rn-app --template default`, then `cd rn-app` and `npx storybook@next init --yes`. Check that `.rnstorybook/main.ts` has no `framework` field and that the stories are in `.rnstorybook/stories`. Commit the result so the next step shows a clean diff.\n3. Run `node <storybook-repo>/code/lib/cli-storybook/dist/bin/index.js automigrate csf-factories --config-dir .rnstorybook --yes` without `--glob`.\n4. Expect three story files transformed, then `main.ts` and `preview.tsx`, and exit code 0.\n5. Expect `.rnstorybook/main.ts` to import `defineMain` from `@storybook/react-native/node` and `.rnstorybook/preview.tsx` to import `definePreview` from `@storybook/react-native`.\n6. Expect each story in `.rnstorybook/stories` to import `preview` from `#.storybook/preview`, and `package.json` to map `#.storybook/preview` to `./.rnstorybook/preview.tsx`.",
+      "issues": [
+        {
+          "number": 37585,
+          "title": "[SB 11 QA]: csf-factories codemod writes unpublished `@storybook/your-framework-here` imports into .rnstorybook, so yarn prestorybook fails",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37655,
+      "title": "Core: Derive the framework tables from one registry",
+      "area": "Core",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "core",
+        "maintenance",
+        "qa:skip",
+        "review:verified",
+        "sev:S4",
+        "telemetry"
+      ],
+      "manualTesting": "No manual testing needed. `framework.test.ts`, `get-storybook-info.test.ts`, `get-storybook-info-rn.test.ts` and `sandbox-templates-registry.test.ts` cover the registry and detection; the telemetry tests come from #37678.",
+      "issues": []
+    },
+    {
+      "number": 37674,
+      "title": "React: Import a component once when a story arg also renders it",
+      "area": "React",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:skip",
+        "react",
+        "review:changes-requested",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Generate a sandbox: `yarn task --task sandbox --start-from auto --template react-vite/default-ts`.\n2. If the sandbox's `package.json` has `\"private\": true`, remove it, so the Code panel rewrites component imports to the package name.\n3. Add `src/stories/Icon.tsx`:\n   ```tsx\n   export const Icon = ({ name }: { name: string }) => <i>{name}</i>;\n   ```\n4. Add `src/stories/WithIcon.stories.tsx`:\n   ```tsx\n   import { Button } from './Button';\n   import { Icon } from './Icon';\n\n   export default { component: Button };\n   export const Plain = { args: { label: 'Plain' } };\n   export const WithIcon = { args: { label: <Icon name=\"check\" /> } };\n   ```\n5. Start the sandbox Storybook, open the `Plain` story and select the **Code** tab in the addon panel.\n6. The import block names `Icon` once. On `next`, it also has a second `import { Icon } from './Icon';` line.",
+      "issues": []
+    },
+    {
+      "number": 37676,
+      "title": "Addon-MCP: Remove toolsets option and X-MCP-Toolsets header",
+      "area": "Addon-MCP",
+      "status": "skip",
+      "labels": [
+        "BREAKING CHANGE",
+        "ci:focus",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "1. Start a React Vite sandbox. It already includes `@storybook/addon-mcp`:\n   ```bash\n   yarn task --task dev --start-from auto --template react-vite/default-ts\n   ```\n2. Open `http://localhost:6006/mcp`. `dev`, `docs` and `test` all show **enabled**.\n3. Ask for the tools while sending the removed header. The header is ignored, so every tool is listed:\n   ```bash\n   curl -s -X POST http://localhost:6006/mcp \\\n     -H 'Content-Type: application/json' \\\n     -H 'Accept: application/json, text/event-stream' \\\n     -H 'X-MCP-Toolsets: docs' \\\n     -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}' \\\n     | grep -o '\"name\":\"[a-z-]*\"'\n   ```\n   Expect `stories-preview`, `stories-changed`, `stories-find-by-component`, `review-create`, `docs-list`, `docs-show`, `docs-show-story` and `test-run`.\n4. In the sandbox's `.storybook/main.ts`, change the addon entry to `{ name: '@storybook/addon-mcp', options: { toolsets: { dev: false } } }` and restart. Storybook starts without an error, and steps 2 and 3 give the same result.",
+      "issues": []
+    },
+    {
+      "number": 37678,
+      "title": "Telemetry: Detect renderers of React Native, Astro and unlisted frameworks",
+      "area": "Telemetry",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "core",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:verified",
+        "sev:S4",
+        "telemetry"
+      ],
+      "manualTesting": "No manual testing needed. Telemetry output can't be checked by hand without sending events. `get-framework-info.test.ts` covers each detection path, and `get-renderer-packages.test.ts` covers the Astro runtime package.",
+      "issues": []
+    },
+    {
+      "number": 37679,
+      "title": "CLI: Detect Svelte CSF before the first story for any stories glob",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "cli",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "1. In a Svelte Storybook project (for example the repro from #37477), delete every `*.stories.svelte` file and set `stories` in `.storybook/main.ts` to `['../src/**/*.mdx', '../{src,lib}/**/*.stories.svelte']`.\n2. Run `npx storybook skills write-stories` with `next`: it describes `meta.story(...)` exports.\n3. Put this PR into the project (compile `code/core` and replace `dist/` of the project's `storybook` package, or use a canary), and run it again: it describes `.stories.svelte` files with `<Story>` elements.",
+      "issues": [
+        {
+          "number": 37477,
+          "title": "[Bug]: `write-stories` skill tells Svelte CSF projects to write `meta.story()` exports",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37692,
+      "title": "Docgen: Record the TypeScript 7.1 sandbox baselines in declared union order",
+      "area": "Docgen",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:daily",
+        "docgen",
+        "qa:skip",
+        "react",
+        "review:3-verification",
+        "sev:S4"
+      ],
+      "manualTesting": "None needed. The CI job above is the test.",
+      "issues": []
+    },
+    {
+      "number": 37713,
+      "title": "CLI: Stop argtypes-default-value from skipping a preview with mixed exports",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:skip"
+      ],
+      "manualTesting": "1. From the repository root on this branch, run `yarn install` and then `yarn nx run-many -t compile -p core cli`.\n2. Create an empty folder outside the repository, for example `/tmp/mixed-preview`.\n3. In it, write `package.json` with `{ \"name\": \"mixed-preview\", \"private\": true, \"devDependencies\": { \"storybook\": \"11.0.0-beta.5\", \"@storybook/react-vite\": \"11.0.0-beta.5\" } }`.\n4. Write `.storybook/main.ts` with `export default { stories: ['../src/**/*.stories.ts'], framework: '@storybook/react-vite' };`.\n5. Write `.storybook/preview.ts` with the preview shown above.\n6. From that folder, run `node <repo>/code/lib/cli-storybook/dist/bin/index.js automigrate argtypes-default-value --yes --skip-install --disable-telemetry; echo \"exit=$?\"`, with `<repo>` replaced by the path of your checkout.\n7. Expect `No migrations were applicable to your project`, `exit=0`, no `automigrations-summary.md` in the folder, and `.storybook/preview.ts` unchanged.\n   The doctor box `Unable to determine Storybook version` is expected here, because `--skip-install` leaves the folder without `node_modules`.\n8. To see the bug, compile `next` the same way and repeat step 6: it prints `argtypes-default-value (1 file skipped)` and `exit=1`.\n9. As a control, add `argTypes: { label: { defaultValue: 'Hi', control: 'text' } },` to the default export in `.storybook/preview.ts`, delete `node_modules` from the folder, and repeat step 6 on this branch.\n   Expect `1 file skipped` and `exit=1`, the same as on 11.0.0-beta.3, because that preview needs an edit the config editor cannot make.",
+      "issues": [
+        {
+          "number": 37696,
+          "title": "[SB 11 QA]: Upgrade exits 1 when argtypes-default-value skips preview.tsx, which has no argTypes defaultValue",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37723,
+      "title": "CLI: Fail init when dependency installation fails",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "agent-scan:automated",
+        "bug",
+        "ci:focus",
+        "cli",
+        "qa:needed",
+        "review:changes-requested",
+        "sev:S3",
+        "verification:pending"
+      ],
+      "manualTesting": "1. Create a project where dependency installation will fail, e.g.\n   ```bash\n   npm create vite@latest sb-init-fail -- --template react-ts\n   cd sb-init-fail\n   npm pkg set 'devDependencies.@sb-repro-37723/does-not-exist'='1.0.0'\n   ```\n2. Build `create-storybook` from this branch and run it:\n   ```bash\n   yarn && yarn nx run @storybook/create-storybook:compile\n   node code/lib/create-storybook/bin/index.cjs init --skip-install=false\n   ```\n   (or trigger the same failure via a registry/proxy outage)\n3. Expected: the init ends with an error and `echo $?` prints a non-zero code; before this change it printed a success message and exited 0 while nothing was configured.\n4. Regression check: run init in a normal project and confirm it still completes and reports success.",
+      "issues": [
+        {
+          "number": 37669,
+          "title": "[SB 11 QA]: create-storybook exits 0 after the dependency install fails",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37725,
+      "title": "Docgen: Keep absolute build-machine paths out of docgen output",
+      "area": "Docgen",
+      "status": "needed",
+      "labels": [
+        "agent-scan:automated",
+        "bug",
+        "ci:focus",
+        "docgen",
+        "qa:needed",
+        "react",
+        "review:3-verification",
+        "security",
+        "sev:S4",
+        "verification:pending"
+      ],
+      "manualTesting": "Run all commands from the repository root.\n\n1. Build a sandbox for each affected framework:\n   ```bash\n   yarn task build --template react-vite/default-ts --start-from auto\n   yarn task build --template vue3-vite/default-ts --start-from auto\n   yarn task build --template angular-vite/21-ts --start-from auto\n   ```\n2. List the files of each build that contain your home directory:\n   ```bash\n   for sandbox in react-vite-default-ts vue3-vite-default-ts angular-vite-21-ts; do\n     (cd ../storybook-sandboxes/$sandbox && grep -rlF \"$HOME\" storybook-static)\n   done\n   ```\n3. Expected: the only line is `storybook-static/sb-addons/chromatic-com-storybook-2/manager-bundle.js` for the Angular sandbox.\n   On `next` the same command lists 92 files for the React sandbox, among them:\n   ```\n   storybook-static/manifests/components.html\n   storybook-static/services/core/docgen/addons-a11y-parameters.json\n   storybook-static/services/core/docgen/addons-a11y-tests.json\n   storybook-static/services/core/story-docs/core-component-test-basics.json\n   ```\n4. To check builder docgen, add `docgenServer: false` to `features` in `.storybook/main.ts` of the React and the Vue sandbox, run `yarn build-storybook` in each sandbox, and repeat step 2.\n   Expected: no output for either.",
+      "issues": [
+        {
+          "number": 37715,
+          "title": "[Bug]: docgen server writes reactComponentMeta.filePath as an absolute build-machine path in static builds",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37729,
+      "title": "Core: Deprecate @storybook/global and stop using it internally",
+      "area": "Core",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "1. `yarn task sandbox --template react-vite/default-ts --start-from auto`\n2. Open a few stories (Controls, a11y, links). No console errors.\n3. Deprecated case: add `import { global } from '@storybook/global'` plus `console.log(global === globalThis)` to the sandbox's `.storybook/preview.ts`. It still builds and logs `true`, in Storybook and in `vitest` (addon-vitest). In Storybook the browser console also shows one deprecation warning for `@storybook/global`; a story that doesn't load that code shows none.\n4. React Native: base and this branch behave the same in `examples/expo-example` of `storybookjs/react-native@next` on an iOS simulator (Jest, Metro bundle, boot, story switch, controls, actions). The steps and results are in [this comment](https://github.com/storybookjs/storybook/pull/37729#issuecomment-7159898720).",
+      "issues": []
+    },
+    {
+      "number": 37731,
+      "title": "Release: Look up patch PRs by number, not merge commit",
+      "area": "Release",
+      "status": "skip",
+      "labels": [
+        "build",
+        "patch:done",
+        "patch:yes",
+        "qa:skip"
+      ],
+      "manualTesting": "1. Once this is on `main`, add `patch:yes` to #37678.\n2. Run the [prepare-patch-release workflow](https://github.com/storybookjs/storybook/actions/workflows/prepare-patch-release.yml).\n3. The run succeeds, and the patch release PR lists #37678 in the changelog and under \"Manual cherry picking needed\".",
+      "issues": []
+    },
+    {
+      "number": 37736,
+      "title": "CI: Build docgen baseline sandboxes in focused runs",
+      "area": "CI",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "qa:skip",
+        "review:changes-requested"
+      ],
+      "manualTesting": "1. From the repository root, run `yarn --cwd scripts vitest run ci/focus.test.ts` and check that the `docgen baseline coverage` tests pass.\n2. Add `ci:focus` to a PR that changes a file under `code/renderers/react/`.\n3. In the CircleCI workflow, check that `react-with-typescript-7-1--vite---typescript---create` runs and that its `Verify docgen baselines` step passes.",
+      "issues": []
+    },
+    {
+      "number": 37737,
+      "title": "Docgen: Record array props as arrays in the TypeScript 7.1 React baselines",
+      "area": "Docgen",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "docgen",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "1. From the repository root, build the sandbox as CI does: `cd code && CI=true yarn task build --template react-vite/typescript-7-ts --no-link --start-from auto`. Locally, also set `GITHUB_STEP_SUMMARY` to any writable file, or the generate step fails.\n2. Run `cd code/lib/docgen-harness && yarn baselines:sandbox --template react-vite/typescript-7-ts`.\n3. Check that it prints `react-vite/typescript-7-ts: baselines match.`",
+      "issues": []
+    },
+    {
+      "number": 37738,
+      "title": "Core: Keep stories without the manifest tag out of the manifests",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "addon: docs",
+        "bug",
+        "ci:focus",
+        "core",
+        "qa:needed",
+        "review:verified",
+        "sev:S3",
+        "tags"
+      ],
+      "manualTesting": "1. Run a sandbox: `yarn task --task sandbox --start-from auto --template react-vite/default-ts`.\n2. In the sandbox:\n   - In `src/stories/Button.stories.tsx`, add `tags: ['!manifest']` to the `Large` story.\n   - In `src/stories/Header.stories.tsx`, add `tags: ['!manifest']` to both stories.\n   - Add `src/stories/Header.mdx` with `<Meta of={HeaderStories} name=\"Guide\" />`, which keeps Header in the manifests through its MDX.\n3. Start Storybook (`yarn storybook`). In a second terminal, run `yarn exec storybook tools docs show --id example-button`. `Large` is not listed.\n4. Run `yarn exec storybook tools docs show --id example-header`. It shows the props and the Guide, with no stories and no import.\n5. Open `http://localhost:6006/manifests/components.html`. Button has no `Large` story.\n6. Remove the tag from `Large` and save. Run step 3 again: `Large` is listed, without a restart. Put the tag back.\n7. Build: `yarn build-storybook`, and serve `storybook-static`.\n   - In `manifests/components.json`, the Header row has no `stories` ref. Follow the `stories.$ref` of `example-button` into `services/core/story-docs/example-button.json`: the payload at that pointer has no `Large` story, and `nonManifestStories` in the same file has it.\n   - Open `Large` and Header `Logged In`. The Code panel shows their snippets.\n\nOn `next`, steps 3 and 4 list `Large` and both Header stories with their import, and the Header row in `components.json` has a `stories` ref.",
+      "issues": [
+        {
+          "number": 37474,
+          "title": "[Bug]: A story's `!manifest` tag is ignored: the story still shows in `docs show`, MCP and the components manifest",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        },
+        {
+          "number": 37632,
+          "title": "[Bug]: core/docgen and core/story-docs feed manifest code paths a !manifest CSF file when several files share a component id",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 37734,
+          "title": "[Bug]: Docs entries take their tags from the first story, not from the meta",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37739,
+      "title": "Manager: Keep a component titled Constructor from crashing the sidebar",
+      "area": "Manager",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "No manual testing needed. This is a data structure refactoring that fixes a specific edge case with component IDs matching Object.prototype keys. The change is covered by comprehensive unit tests.",
+      "issues": []
+    },
+    {
+      "number": 37741,
+      "title": "Docs: Clarify that args removed from the URL are not preserved on reload",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "agent-scan:human",
+        "args",
+        "ci:focus",
+        "documentation",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "This is a docs-only change, so no code needs to be tested. To verify the documented behavior:\n\n1. Run a sandbox, e.g. `yarn task --task sandbox --start-from auto --template react-vite/default-ts`\n2. Open Storybook in your browser and go to the `Example/Button` → `Primary` story\n3. In the Controls panel, set `label` to `Teste Yasmin` and notice `args=label:Teste+Yasmin` is added to the URL; reload the page and the value is kept\n4. Now set `label` to a value with punctuation, e.g. `Hello, world.`; the canvas updates, but `args` is not added to the URL\n5. Reload the page: `label` goes back to its default value",
+      "issues": []
+    },
+    {
+      "number": 37742,
+      "title": "Docs: Clarify that args without a type don't get an inferred control",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "addon: controls",
+        "agent-scan:human",
+        "argtypes",
+        "ci:focus",
+        "documentation",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "This is a docs-only change, so no code needs to be tested. To verify the documented behavior:\n\n1. Run a sandbox, e.g. `yarn task --task sandbox --start-from auto --template react-vite/default-ts`\n2. Open Storybook in your browser and go to the `Example/Button` → `Primary` story\n3. In the Controls panel, `onClick` (a `function` type) shows no control\n4. In `code/core/src/preview-api/modules/store/inferControls.ts`, note that args without a `type` are skipped before a control is inferred, and that `function` and `symbol` types return no control",
+      "issues": []
+    },
+    {
+      "number": 37746,
+      "title": "Svelte: Parse JSDoc tags in the HTML comment above a story",
+      "area": "Svelte",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "docgen",
+        "qa:skip",
+        "review:verified",
+        "sev:S3",
+        "svelte"
+      ],
+      "manualTesting": "1. Run `yarn task sandbox --template svelte-kit/skeleton-ts --start-from auto`.\n2. In the sandbox, add `src/lib/repro/Tag.svelte` and `src/lib/repro/Tag.stories.svelte` from #37475.\n3. Start Storybook, then run `npx storybook tools docs show --id repro-tag`.\n4. The `Default` story has the description `The default tag, in a list of posts.` and no `@summary` line.\n5. Add four more stories, the last with a `@summary` in its comment. Run the command again: under \"Other Stories\", the last story shows its summary.",
+      "issues": [
+        {
+          "number": 37475,
+          "title": "[Bug]: Svelte CSF: JSDoc tags such as `@summary` in a story's HTML comment are not parsed",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        },
+        {
+          "number": 37476,
+          "title": "[Bug]: Svelte: multi-line `@component` and story comments keep their indentation in descriptions",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37748,
+      "title": "Docs: Fallback to the original source when a source transform throws",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "addon: docs",
+        "block: source",
+        "bug",
+        "ci:focus",
+        "core",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "1. Run a sandbox, e.g. `yarn task --task sandbox --start-from auto --template vue3-vite/default-ts`\n2. In a story file with the `autodocs` tag, add a transform that reads `argTypes`:\n   ```ts\n   export default {\n     component: Button,\n     tags: ['autodocs'],\n     parameters: {\n       docs: {\n         source: {\n           transform: (code, { argTypes }) => `${code} // ${Object.keys(argTypes)}`,\n         },\n       },\n     },\n   };\n   ```\n3. Open the docs page of that component\n4. The docs page renders, the source snippets show the untransformed code, and the console logs `SB_PREVIEW_API_0017`. Before this PR, the whole docs page was replaced by the error screen.",
+      "issues": [
+        {
+          "number": 37719,
+          "title": "[SB 11 QA probe]: Vue story that throws in its decorator shows an argTypes-removed error instead of its message on the docs page",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37755,
+      "title": "Ecosystem QA: Use the runner's Chrome instead of installing Chromium",
+      "area": "Ecosystem QA",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "1. Check that the `Smoke-test the harness` job on this PR passes, that its step list has no \"Install Chromium\" step, and that the \"Run a fake Claude run\" step prints three `.png (0 page errors)` lines.\n2. Locally, from the repository root after `yarn install`, force the Chrome fallback by hiding Playwright's browsers:\n   ```sh\n   mkdir -p /tmp/no-browsers\n   PLAYWRIGHT_BROWSERS_PATH=/tmp/no-browsers DEBUG=pw:browser \\\n     node ecosystem-qa/tools/shot.mjs 'data:text/html,<h1>chrome</h1>' /tmp/chrome.png\n   ```\n   The `<launching>` log line names the system Google Chrome, and `/tmp/chrome.png` shows the heading.\n3. Run the same command without `PLAYWRIGHT_BROWSERS_PATH`: the `<launching>` line names Playwright's `Google Chrome for Testing` build.",
+      "issues": []
+    },
+    {
+      "number": 37762,
+      "title": "Builder-Vite: Fix globals plugin test broken on next",
+      "area": "Builder-Vite",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "No manual testing needed. This change only fixes a unit test. To verify:\n\n1. `yarn test storybook-external-globals-plugin`: all 6 tests pass.\n2. `yarn nx check builder-vite` and `yarn --cwd code lint:js:cmd builders/builder-vite/src/plugins/storybook-external-globals-plugin.test.ts` both pass.",
+      "issues": []
+    },
+    {
+      "number": 37764,
+      "title": "Agents: Improve build-it and ready-for-review from recent threads",
+      "area": "Agents",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:docs",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "No code changes, only agent skills. To check them:\n\n1. Read `.agents/skills/build-it/SKILL.md`, `.agents/skills/ready-for-review/SKILL.md` and the \"Commit history\" section of `.agents/skills/pr/SKILL.md`.\n2. Check the reviewer table in `ready-for-review` step 4 against the people you know.\n3. Optional: run `/build-it` on a small change, and check that the PR body has a \"before and after\" and that the hand-over points to `/ready-for-review`.",
+      "issues": []
+    },
+    {
+      "number": 37769,
+      "title": "Component testing: Keep a failed play's error after the story re-renders",
+      "area": "Component testing",
+      "status": "needed",
+      "labels": [
+        "addon: interactions",
+        "agent-scan:human",
+        "bug",
+        "ci:focus",
+        "core",
+        "qa:needed",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Run a sandbox: `yarn task --task sandbox --start-from auto --template react-vite/default-ts`.\n2. Add a story file whose meta uses the sandbox's `Button` with an arg and a viewport option list: `component: Button, args: { label: 'Probe' }, parameters: { viewport: { options: { small: { name: 'Small', styles: { width: '320px', height: '568px' }, type: 'mobile' } } } }`. Add a story whose play reads `argTypes`: `export const InPlay = { play: async ({ argTypes }) => { void argTypes } }`.\n3. Open the story with mealdrop's invalid viewport global in the URL: `?path=/story/<story-id>&globals=viewport.value:responsive`. Wait a few seconds and open the Interactions panel.\n4. Expected: the badge reads Fail and the panel shows \"Caught exception in play function\" with `SB_PREVIEW_API_0017`. On `next`, it reads Pass with the empty state.\n5. Change a control: the panel stays Fail with the error.\n6. Hide the addon panel and reload the page, so the play fails while the panel is closed. Show the panel: it reads Fail. Change a control: it still stays Fail.\n7. Click Rerun, or Reload story in the toolbar: the play runs again and fails again.",
+      "issues": [
+        {
+          "number": 37593,
+          "title": "[SB 11 QA probe]: Play function reading argTypes throws, but the Interactions panel shows Pass with no error",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37774,
+      "title": "CLI: Resolve the version specifier where it is used instead of threading it through init",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "cleanup",
+        "cli",
+        "core",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "Add `ci:canary` to get a canary, then use its short SHA as `<SHA>`. Run each command in a new empty directory:\n\n1. Through the `storybook` dispatcher (specifier passed on in the env var): `npx --yes --allow-remote=all https://pkg.pr.new/storybook@<SHA> init --yes`\n2. Through `create-storybook` directly (specifier read from the process ancestry): `npx --yes --allow-remote=all https://pkg.pr.new/create-storybook@<SHA> --yes`\n\nIn both, check that the Storybook packages written to `package.json` point at `https://pkg.pr.new/...@<SHA>`, not at a released version.",
+      "issues": []
+    },
+    {
+      "number": 37777,
+      "title": "Addon Vitest: Run selected story files as Vitest runs test files",
+      "area": "Addon Vitest",
+      "status": "needed",
+      "labels": [
+        "addon: vitest",
+        "bug",
+        "ci:focus",
+        "core",
+        "qa:needed",
+        "review:verified",
+        "sev:S2"
+      ],
+      "manualTesting": "1. `yarn task sandbox --template svelte-vite/default-ts --start-from auto`\n2. In the sandbox, add `src/stories/Names.stories.svelte`:\n\n   ```svelte\n   <script module>\n     import { defineMeta } from '@storybook/svelte-vite';\n     import Button from './Button.svelte';\n\n     const { Story } = defineMeta({ title: 'Example/Names', component: Button, args: { label: 'Button' } });\n   </script>\n\n   <Story name=\"Today\" />\n   <Story name=\"Hover Shows Full Date\" />\n   <Story name=\"With icon\" />\n   <Story name=\"URL input (loading)\" />\n   <Story name=\"Custom\" exportName=\"DifferentExport\" />\n   <Story exportName=\"OnlyExportName\" />\n   ```\n\n3. `yarn exec storybook tools test run src/stories/Names.stories.svelte`: all six stories pass. On `next` only `Today` does.\n4. `yarn exec storybook tools test run NoSuchFile`: the call fails with `No story files found`.\n5. Make the sandbox a git repository and commit it, change `src/stories/header.css`, and run `yarn exec storybook tools test run --changed`: the four Header and Page stories pass. On `next` none of them runs: their names (\"Logged In\") have more than one word.",
+      "issues": []
+    },
+    {
+      "number": 37778,
+      "title": "Core: Take docs entry tags from the meta of the CSF file",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:canary",
+        "ci:focus",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Create a sandbox and start its Storybook:\n   ```sh\n   yarn task sandbox --template react-vite/default-ts --start-from auto\n   ```\n2. Add `src/stories/Issue37734.stories.ts` with:\n   - meta `{ title: 'Issue37734', component: Button, tags: ['autodocs', '!manifest'] }`\n   - `export const VisualOnly = { tags: ['!dev'] }`\n   - `export const Primary = { tags: ['manifest'] }`\n   Add `src/stories/Issue37734.mdx` with `<Meta of={Stories} name=\"Guide\" />`.\n3. Open `/index.json` and check the tags:\n   - `issue37734--guide` has no `manifest` tag.\n   - `issue37734--docs` has `dev`, `test`, and `autodocs`.\n   Open `/manifests/components.html`: the `Issue37734` card lists the `Primary` story and no `Guide` doc.\n4. Swap the order of `VisualOnly` and `Primary` in `src/stories/Issue37734.stories.ts`. Confirm that the tags of both docs entries in `/index.json` do not change.\n5. Change the meta to `tags: ['autodocs', '!dev']`. Confirm that `Guide` leaves the sidebar while the `Docs` page stays.\n6. Optional (tag badges): install `storybook-addon-tag-badges`, add `new` to the meta, and add `!new` to one story. Confirm that the component node shows no `New` badge, matching `next`. Then add `beta` to every story and an attached MDX page with `<Meta of={Stories} name=\"Guide\" tags={['!beta']} />`. Confirm that the component shows the `Beta` badge (on `next` it does not).\n\nAreas to watch: attached MDX visibility in the sidebar, the component manifest, the `\"You created a component docs page for '<title>', but also tagged the CSF file with 'autodocs'\"` error, and tag badges on components.",
+      "issues": [
+        {
+          "number": 37734,
+          "title": "[Bug]: Docs entries take their tags from the first story, not from the meta",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37782,
+      "title": "Docs: Add addons property to CSF 4 preview snippets",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "ci:docs",
+        "documentation",
+        "qa:skip"
+      ],
+      "manualTesting": "1. Open any changed snippet, for example `docs/_snippets/parameters-in-preview.md`.\n2. Make sure each CSF 4 `.storybook/preview.*` fence has `addons` as the first property of `definePreview`.\n3. Optional: paste one of the snippets into the `.storybook/preview.ts` of a CSF 4 sandbox. It should type-check.",
+      "issues": []
+    },
+    {
+      "number": 37783,
+      "title": "Docs: Update \"Upgrade to CSF 4\" comment link",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "ci:docs",
+        "documentation",
+        "qa:skip"
+      ],
+      "manualTesting": "1. Verify that the updated link resolves to the correct page",
+      "issues": []
+    },
+    {
+      "number": 37784,
+      "title": "Docs: Fix Codex plugin marketplace command",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "ci:docs",
+        "documentation",
+        "qa:skip"
+      ],
+      "manualTesting": "N/A - docs-only change",
+      "issues": []
+    },
+    {
+      "number": 37785,
+      "title": "Docs: Add `experimentalLiveServerSnippets` flag",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "ci:docs",
+        "documentation",
+        "qa:skip"
+      ],
+      "manualTesting": "N/A - docs-only change",
+      "issues": []
+    },
+    {
+      "number": 37789,
+      "title": "CLI: Enable nextjs-vite automigration by default and warn on opt-out",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "automigrations",
+        "ci:focus",
+        "cli",
+        "maintenance",
+        "nextjs",
+        "qa:skip",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Check out this branch and build the CLI (`yarn task build`).\n2. In a project on an earlier Storybook 11 version that uses `@storybook/nextjs`, run `yarn storybook upgrade` (interactive). Expect `nextjs-to-nextjs-vite` to be **preselected** in the prompt, and the main config/preview imports rewritten to `@storybook/nextjs-vite` when accepted.\n3. Repeat the upgrade in a fresh copy and decline/unselect the migration. Expect a warning naming `@storybook/nextjs` as deprecated, its removal in Storybook 12, and the `npx storybook automigrate nextjs-to-nextjs-vite` escape hatch — for both the single-project confirm prompt and the multi-project selection prompt.\n4. Run `yarn storybook upgrade --yes` in a fresh copy. Expect the migration to run without prompting (previously it was skipped as opt-in).\n5. In a project whose `.storybook/main.ts` defines a `webpackFinal` hook, run `yarn storybook upgrade`. Expect a warning box that `webpackFinal` will not carry over to Vite, then a \"Continue anyway?\" confirm; declining cancels with the port-to-`viteFinal` instruction. Run `yarn storybook upgrade --yes` in a fresh copy with the same hook and expect the migration to be skipped (with the same explanation), not applied silently.\n6. Run `yarn storybook doctor` in a Storybook 11 project that still depends on `@storybook/nextjs`. Expect a \"Deprecated Nextjs\" warning box recommending `@storybook/nextjs-vite`. Run it on a Storybook 12 project (or one without `@storybook/nextjs`) and expect no such warning.",
+      "issues": [
+        {
+          "number": 37770,
+          "title": "[SB 11 QA]: Upgrade output and doctor do not list `@storybook/nextjs` as deprecated; only the dev server does",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37792,
+      "title": "CLI: Make upgrade and init work under a package age gate",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "The gate only blocks versions that exist on the registry, so test with the version this branch is on (`11.0.0-rc.0`, published on 24 November) and a gate that is longer than its age. The steps need Yarn 4 on your `PATH` (`yarn --version`).\n\n1. Build this branch and install its `storybook` package outside the monorepo, the way `npx` would:\n\n   ```bash\n   yarn && yarn nx compile core\n   (cd code/core && yarn pack --out /tmp/sb-age-gate/storybook.tgz)\n   mkdir -p /tmp/sb-age-gate/bin && cd /tmp/sb-age-gate/bin\n   npm init -y && npm install ../storybook.tgz\n   ```\n\n2. Create a Yarn 4 project on Storybook 10 and give it a 30-day gate:\n\n   ```bash\n   cd /tmp/sb-age-gate\n   npm create vite@latest app -- --template react-ts\n   cd app && touch yarn.lock && printf 'nodeLinker: node-modules\\n' > .yarnrc.yml && yarn install\n   npx storybook@10.6.8 init --yes --no-dev --features docs\n   yarn config set npmMinimalAgeGate 30d\n   ```\n\n3. On the published release, see the failure: `npx storybook@11.0.0-rc.0 upgrade` prints `YN0016 ... @storybook/cli@npm:11.0.0-rc.0 ... are quarantined` and exits with code 1.\n\n4. With this branch, run `/tmp/sb-age-gate/bin/node_modules/.bin/storybook upgrade`. Expect a warning that `npmMinimalAgeGate` will block `storybook@11.0.0-rc.0`, followed by the question \"How would you like to proceed?\".\n   - Choose \"Stop now and rerun with the most recent allowed release\". Expect an instruction to rerun with an older release (`npx storybook@10.6.x upgrade`), exit code 1, and an unchanged `.yarnrc.yml`.\n   - Run it again and choose \"Update yarn config to preapprove Storybook packages\". Expect `.yarnrc.yml` to gain `npmPreapprovedPackages` with `@storybook/*`, `storybook-addon-pseudo-states`, `storybook`, `sb`, `create-storybook`, `eslint-plugin-storybook`, `vite-plugin-storybook-nextjs`, `@chromatic-com/storybook` and `chromatic`, then the upgrade to run, without a second question about the age gate.\n\n5. In a fresh copy of the project from step 2, run `/tmp/sb-age-gate/bin/node_modules/.bin/storybook upgrade --yes`. Expect the same `npmPreapprovedPackages`, written without a question, and \"Your project(s) have been upgraded successfully\".\n\n6. In another fresh copy, run `/tmp/sb-age-gate/bin/node_modules/.bin/storybook upgrade --dry-run --yes`. Expect `.yarnrc.yml` to stay unchanged.\n\nAreas worth extra scrutiny:\n\n- pnpm (`minimumReleaseAge: 43200` in `pnpm-workspace.yaml`) and npm 11.10 or later (`min-release-age=30` in `.npmrc`): the same command should show Storybook's message instead of `ERR_PNPM_NO_MATURE_MATCHING_VERSION` or `ETARGET`.\n- Bun (`minimumReleaseAge = 2592000` under `[install]` in `bunfig.toml`): after `upgrade --yes`, `bunfig.toml` should list package names such as `@storybook/react-vite`, and the install should succeed. The downloaded `@storybook/cli@11.0.0-rc.0` is the published one, without this change, so it prints a second \"updated automatically\" message and adds `@storybook/*` to the list. That goes away once the CLI\n[cut at 3000 characters]",
+      "issues": [
+        {
+          "number": 37665,
+          "title": "[SB 11 QA]: npx storybook upgrade hits the package manager release-age gate before Storybook's own prompt",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37793,
+      "title": "Docgen: Keep parsed files when heap pressure recycles a TypeScript program",
+      "area": "Docgen",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "core",
+        "docgen",
+        "performance issue",
+        "qa:skip",
+        "review:changes-requested",
+        "sev:S3"
+      ],
+      "manualTesting": "A sandbox does not show this, because it needs a program that fills more than 70% of the heap. The docgen memory harness does, with a heap limit just above its generated program:\n\n```sh\ncd code/lib/docgen-harness\ntime node --expose-gc --max-old-space-size=1150 --import jiti/register \\\n  src/perf/docgen-memory/memory-harness.ts \\\n  --components 800 --variants 4 --props 10 --saves 1 \\\n  --mode live --recycle on --heavy --no-force-gc --out /tmp/docgen-recycle\n```\n\n1. Run `yarn nx run-many -t compile -p core react`, then the command above. On this branch it finishes 800 extractions in about 2.5 minutes on Node 22, and in 2 to 2.5 minutes on Node 26.\n2. Do the same on `next`. On Node 22 it takes 23 minutes.\n3. Run `yarn bench:docgen-memory`. The gate passes.",
+      "issues": [
+        {
+          "number": 35260,
+          "title": "Dev server OOM: react-component-meta re-extracts the entire story index on every file change (docgen-server path)",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37794,
+      "title": "Docs: Improve PR template guidance for describing changes",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:docs",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "No testing needed - this is a documentation-only change to the PR template.",
+      "issues": []
+    },
+    {
+      "number": 37795,
+      "title": "Sidebar: Fix ContextMenu focus handling after pointer dismissal",
+      "area": "Sidebar",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:skip",
+        "review:verified",
+        "sev:S3",
+        "ui"
+      ],
+      "manualTesting": "1. Open Storybook\n2. Click on a context menu, then click outside the menu\n3. No focus-visible styling on the TreeNode, and no console error message\n\nThen if you'd like more QA, the agent says:\n\n1. Open the Storybook sidebar stories\n2. Navigate to `ContextMenuOutsideDismiss` story\n3. Click the row to focus it, open the context menu via keyboard shortcut\n4. Click outside the menu to dismiss it\n5. Verify the row has focus but no keyboard focus ring, and the status icon is visible\n6. Navigate to `ContextMenuEscapeDismiss` story\n7. Click the row to focus it, open the context menu via keyboard shortcut\n8. Press Escape to dismiss the menu\n9. Verify the row has focus with a keyboard focus ring, and the context menu button is visible",
+      "issues": []
+    },
+    {
+      "number": 37798,
+      "title": "Docs: Fix the CSF 3 banner link in the JSDoc tags snippet",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "documentation",
+        "qa:skip"
+      ],
+      "manualTesting": "1. Check out this branch and run `yarn install` at the repo root.\n2. Run `yarn docs:check` from the repo root.\n3. Expect `✅ Docs check: no errors found.`",
+      "issues": []
+    },
+    {
+      "number": 37799,
+      "title": "React: Remove unused React import from CLI templates",
+      "area": "React",
+      "status": "needed",
+      "labels": [
+        "agent-scan:human",
+        "bug",
+        "ci:focus",
+        "cli",
+        "qa:needed",
+        "react",
+        "review:verified",
+        "sev:S3",
+        "typescript"
+      ],
+      "manualTesting": "1. Build this branch and serve it from the local registry, keeping this terminal open:\n\n   ```bash\n   yarn nx run-many -t compile -c production\n   cd code && yarn local-registry --publish --open\n   ```\n\n2. In a second terminal, scaffold a fresh Vite app and check that its own build passes:\n\n   ```bash\n   npx create-vite@latest app --template react-ts --no-interactive\n   cd app && npm install && npm run build\n   ```\n\n3. Init Storybook from the local registry. The throwaway cache keeps npx from reusing a published `create-storybook`:\n\n   ```bash\n   export npm_config_registry=http://localhost:6001 npm_config_cache=\"$(mktemp -d)\"\n   npx create-storybook@xyz --yes --no-dev\n   ```\n\n4. Run `npm run build` again. It should pass. On `next` it fails with `TS6133: 'React' is declared but its value is never read.` in `src/stories/Button.tsx` and `src/stories/Header.tsx`.\n5. `src/stories/Button.tsx` and `src/stories/Header.tsx` should no longer import React. `src/stories/Page.tsx` still does, since it uses `React.useState`.\n6. Optionally, repeat with a TanStack Router app: `npx @tanstack/cli@latest create app --no-install --tailwind --router-only`, then `npm install` and `npm run build` so the route tree exists. After init, `npx tsc --noEmit` should pass.",
+      "issues": [
+        {
+          "number": 25262,
+          "title": "[Bug]: yarn build errors in latest SB example code",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 37668,
+          "title": "[SB 11 QA]: React example stories from init break the app's own build (unused React import)",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37800,
+      "title": "CI: Run the docs check in ci:focus when docs change",
+      "area": "CI",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "qa:skip",
+        "review:3-verification",
+        "sev:S4"
+      ],
+      "manualTesting": "1. Check out this branch and run `yarn install` at the repo root.\n2. Commit any change to `docs/index.mdx`.\n3. Run `node --experimental-transform-types ./scripts/ci/main.ts --workflow=focus --base-ref=origin/next` from the repo root.\n4. Expect the `lint-and-format--affected` job in `.circleci/config.generated.yml` to have a `Docs check` step.\n5. Undo the commit from step 2 and run step 3 again. Expect no `Docs check` step.",
+      "issues": []
+    },
+    {
+      "number": 37801,
+      "title": "Agents: Add a migration note only for a breaking change or a deprecation",
+      "area": "Agents",
+      "status": "skip",
+      "labels": [
+        "ci:docs",
+        "ci:focus",
+        "documentation",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "This PR changes only agent instructions. Read the new \"Migration notes\" section in `.agents/guidelines/pull-requests.md`, and check that the link from `.agents/skills/code-review/rules.md` opens it.",
+      "issues": []
+    },
+    {
+      "number": 37802,
+      "title": "CSF-Tools: Stop treating the const in `as const` as an identifier",
+      "area": "CSF-Tools",
+      "status": "needed",
+      "labels": [
+        "agent-scan:human",
+        "bug",
+        "ci:focus",
+        "core",
+        "csf",
+        "docgen",
+        "qa:needed",
+        "review:verified",
+        "sev:S4",
+        "svelte"
+      ],
+      "manualTesting": "Svelte, the case from the issue:\n\n1. Run `yarn task sandbox --template svelte-kit/skeleton-ts --start-from auto`.\n2. In `../storybook-sandboxes/svelte-kit-skeleton-ts`, add `src/lib/repro/Tag.svelte` and `src/lib/repro/Tag.stories.svelte` with the contents from #37478.\n3. Run `yarn build-storybook` in the sandbox.\n4. Run `grep -o 'Identifier not resolved[^\"]*' storybook-static/services/core/story-docs/repro-tag.json`. It prints nothing, and the `repro-tag--sizes` snippet in that file is the `{#each ['sm', 'md'] as const as size (size)}` block with `import Tag from './Tag.svelte';`. On `next` the grep prints ``Identifier not resolved: `const`.``\n\nArgs read from another module, here with React:\n\n1. Run `yarn task sandbox --template react-vite/default-ts --start-from auto`.\n2. In the sandbox, add `src/stories/shared-args.ts`:\n   ```ts\n   export const largeArgs = { label: 'Button', size: 'large' as const };\n   ```\n   and `src/stories/SharedArgs.stories.tsx`:\n   ```tsx\n   import preview from '../../.storybook/preview';\n\n   import { Button } from './Button';\n   import { largeArgs } from './shared-args';\n\n   const meta = preview.meta({ title: 'Repro/SharedArgs', component: Button });\n\n   export const AsConst = meta.story({ args: { ...largeArgs } });\n   ```\n3. Run `yarn build-storybook`, then `grep -o 'const AsConst = [^;]*;' storybook-static/manifests/components.json`. It prints `const AsConst = () => <Button label=\"Button\" size=\"large\" />;` (quotes escaped) and the story has no warning. On `next` it prints `const AsConst = () => <Button />;` and the story has ``Incomplete snippet: `...largeArgs` could not be resolved statically.``\n\nWorth a closer look if anything regresses: the script block of Svelte snippets that copy declarations or imports from the story file, and args read from other modules in any renderer. Both come from the scope analysis this changes.",
+      "issues": [
+        {
+          "number": 37478,
+          "title": "[Bug]: Svelte CSF: `as const` in `{#each}` gives a false \"Identifier not resolved: `const`\" warning",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        },
+        {
+          "number": 37803,
+          "title": "[Bug]: Svelte CSF: names in TypeScript types give false \"Identifier not resolved\" warnings",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37807,
+      "title": "CLI: Keep unreferenced Vitest setup files during upgrade",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "addon: vitest",
+        "agent-scan:human",
+        "automigrations",
+        "bug",
+        "ci:focus",
+        "cli",
+        "qa:needed",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "In a Svelte Storybook project with `@storybook/addon-vitest`, add the unreferenced `.storybook/vitest.setup.ts` from the issue, then run `node /path/to/storybook/code/lib/cli-storybook/dist/bin/index.js automigrate vitest-setup-file --yes --skip-install --skip-doctor --package-manager npm` using the compiled branch and verify that it exits 0 and leaves an empty file at the original path.",
+      "issues": [
+        {
+          "number": 37592,
+          "title": "[SB 11 QA]: Upgrade exits with status 1 when vitest-setup-file automigration leaves an unreferenced setup file",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37810,
+      "title": "Vitest: Autoinstall @types/node for Vitest addon",
+      "area": "Vitest",
+      "status": "skip",
+      "labels": [
+        "addon: vitest",
+        "bug",
+        "ci:canary",
+        "ci:focus",
+        "cli",
+        "core",
+        "qa:skip",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. `npx sv@1.7.0 create app --template minimal --types ts --no-add-ons --install npm && cd app`\n2. `npx storybook@<canary version of this PR> init --yes --features docs test --no-dev`\n3. Check that `@types/node` was added to `devDependencies` in `package.json`\n4. Run `npm run check`; it should report 0 errors (it reports 2 on `next`)\n<img width=\"1086\" height=\"607\" alt=\"image\" src=\"https://github.com/user-attachments/assets/0b1a8ed6-d9bc-47af-99a4-241c7c336450\" />",
+      "issues": [
+        {
+          "number": 37670,
+          "title": "[SB 11 QA]: SvelteKit init writes node:path into vite.config.ts without @types/node",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37812,
+      "title": "UI: Use the shared reduced motion check in Modal and the landmark indicator",
+      "area": "UI",
+      "status": "skip",
+      "labels": [
+        "accessibility",
+        "ci:focus",
+        "cleanup",
+        "core",
+        "qa:skip",
+        "review:verified",
+        "sev:S4",
+        "ui"
+      ],
+      "manualTesting": "1. Run the internal Storybook (`cd code && yarn storybook:ui`).\n2. Turn on reduced motion: in the OS, or in Chrome DevTools → *Rendering* → *Emulate CSS media feature prefers-reduced-motion* → `reduce`.\n3. Open *components → Overlay → Modal → Dialog Transitions*. Open and close the dialog. It opens and closes without a transition.\n4. Click in the sidebar and press F6 a few times. Focus moves between the regions, and the region border does not flash.\n5. Turn reduced motion off and repeat steps 3 and 4. The dialog animates, and the region border flashes on F6.",
+      "issues": []
+    },
+    {
+      "number": 37813,
+      "title": "Core: Map args and leave out conditional args when a composed story is called",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "agent-scan:community-flagged",
+        "agent-scan:human",
+        "args",
+        "bug",
+        "ci:focus",
+        "core",
+        "portable stories",
+        "preview-api",
+        "qa:needed",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. In a React project, add a story for a component that renders its `icon` and `label` props inside a `<button>`, with `argTypes: { icon: { options: ['none', 'star'], mapping: { none: null, star: <svg /> } } }` and `args: { icon: 'star', label: 'Favorite' }`.\n2. In a Vitest or Jest test, render it with `const { WithIcon } = composeStories(stories); render(<WithIcon />)`.\n3. Before the fix the button contains the text `star`. With the fix it contains the `<svg>`.",
+      "issues": []
+    },
+    {
+      "number": 37814,
+      "title": "CLI: Fail init on a closed stdin and skip the Playwright question without a terminal",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "agent-scan:human",
+        "bug",
+        "ci:focus",
+        "cli",
+        "qa:needed"
+      ],
+      "manualTesting": "These follow the issue's reproduction. Use a canary of this PR as `<version>`, or build the branch with `yarn nx run-many -t compile -p core create-storybook` and replace `npx create-storybook@<version>` with `node <repo>/code/lib/create-storybook/dist/bin/index.js`. Run each step in a fresh app.\n\n1. `npx create-next-app@latest next-stdin --yes --use-npm && cd next-stdin`\n2. In a terminal, run `npx create-storybook@<version> < /dev/null; echo \"EXIT=$?\"`. Expected: it stops at \"New to Storybook?\", prints \"Prompt aborted: stdin ended before an answer was received.\" and `EXIT=1`. `git status` shows no changes.\n3. Run `npx create-storybook@<version> < /dev/null > out.log 2>&1; echo $?`. Expected: `0`. `out.log` contains \"Playwright browser binaries installed successfully\" and \"Storybook was successfully installed in your project!\", and no \"Do you want to install Playwright\" question.\n4. Run `npx create-storybook@<version> > out.log 2>&1` with stdin still on the terminal. Expected: it finishes on its own instead of waiting forever on a question you can't see.\n5. Run `npx create-storybook@<version>` in a terminal and answer the questions. Expected: \"Do you want to install Playwright with Chromium now?\" is still asked, and answering No prints \"Playwright installation skipped\".\n6. Run it again and press Ctrl+C at \"New to Storybook?\". Expected: exit code 0 and no abort message, as before.\n\nWorth a closer look: CI jobs that run init without `--yes` now install the Playwright browsers instead of failing at that question.",
+      "issues": [
+        {
+          "number": 37662,
+          "title": "[SB 11 QA]: create-storybook exits 0 when stdin is /dev/null, or installs everything before it stops",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37816,
+      "title": "CLI: Keep peer dependencies when upgrading with npm",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "cli",
+        "core",
+        "npm",
+        "qa:needed",
+        "review:3-verification",
+        "sev:S3"
+      ],
+      "manualTesting": "1. In this repository, compile the CLI: `yarn nx run-many -t compile -p cli core`\n2. Create an npm project on Storybook 10.6.0 in an empty folder outside the repository. `date-fns` is only a peer dependency of `chartjs-adapter-date-fns` here:\n   ```sh\n   npm init -y && npm pkg set type=module\n   npm install react@19.2.0 react-dom@19.2.0 chart.js@4.5.1 chartjs-adapter-date-fns@3.0.0\n   npm install -D --save-exact storybook@10.6.0 @storybook/react-vite@10.6.0 vite@7.3.6\n   mkdir .storybook\n   echo \"export default { stories: ['../src/**/*.stories.jsx'], framework: '@storybook/react-vite' };\" > .storybook/main.js\n   ```\n3. Run `ls -d node_modules/date-fns`. The folder exists.\n4. Copy the project folder, so that you can compare with the released CLI in step 7.\n5. In the project, run the compiled CLI: `node <path-to-this-repository>/code/lib/cli-storybook/dist/bin/index.js upgrade --yes`\n6. The output shows `retrying with --legacy-peer-deps`, then `Installing again, as --legacy-peer-deps leaves out peer dependencies`. `ls -d node_modules/date-fns` still finds the folder, and `npm ls --all` exits with 0.\n7. In the copy, run `npx storybook@11.0.0-rc.2 upgrade --yes`. The output stops after the retry with `--legacy-peer-deps`, `node_modules/date-fns` is gone, and `npm ls --all` exits with 1.",
+      "issues": [
+        {
+          "number": 37588,
+          "title": "[SB 11 QA]: Upgrade's --legacy-peer-deps fallback leaves `@testing-library/dom` uninstalled and breaks the Vitest storybook project",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 37706,
+          "title": "[SB 11 QA]: Upgrade with --force leaves package-lock.json without `@types/react` and date-fns, so the dev server fails to compile",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37821,
+      "title": "Sveltekit: Normalize framework path before check",
+      "area": "Sveltekit",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:canary",
+        "ci:focus",
+        "qa:skip",
+        "sveltekit",
+        "windows"
+      ],
+      "manualTesting": "pass locally",
+      "issues": [
+        {
+          "number": 37366,
+          "title": "[SB 11 QA]: storybook dev cannot build the preview on Windows when the framework is the resolved absolute path of `@storybook/sveltekit`",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37822,
+      "title": "CLI: Accept the removed --no-open flag with a deprecation warning",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:needed"
+      ],
+      "manualTesting": "1. In a project on Storybook 11 (canary), run `storybook dev --no-open`. Expected: a one-time warning that the flag was removed, then the dev server starts with no browser opened (same as running without the flag). A second run in the same process does not repeat the warning.\n2. Run `storybook dev` and `storybook dev --open`. Expected: unchanged behavior — no warning; `--open` still opens the browser.\n3. Run `storybook build` in a script that still passes `--no-open`: expected an unknown-option error as before (the tolerance is dev-only, by design).\n\n🔗 [Obvious Project](https://app.obvious.ai/p/storybook-cli-flag-deprecation-NfYB30zO) · 🧵 [Obvious Thread](https://app.obvious.ai/p/storybook-cli-flag-deprecation-NfYB30zO?thread=th_47BXTMJG) · 🔀 [Obvious PR Artifact](https://app.obvious.ai/prs?prRef=storybook-no-open-flag-removal-task:todo_55rgGqPA)",
+      "issues": [
+        {
+          "number": 37284,
+          "title": "[SB 11 QA]: 'storybook dev --no-open' errors with 'unknown option' after upgrade although the migration guide does not say it was removed",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 37711,
+          "title": "[SB 11 QA]: storybook dev rejects --no-open after upgrade with no pointer to the migration guide",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37824,
+      "title": "CLI: Merge doctor deprecation messages across projects",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:skip"
+      ],
+      "manualTesting": "Manual verification of the merge behavior, if desired:\n\n1. In a monorepo, give two packages' `package.json` different deprecated Storybook packages (e.g. `apps/web` with `@storybook/addon-notes`, `apps/docs` with `@storybook/nextjs`) on Storybook 11, each with its own `.storybook` config.\n2. Run `npx storybook doctor` from the repo root (or run it per config dir so both projects are scanned).\n3. Expected: a single \"Deprecated packages\" box whose text lists **both** `@storybook/addon-notes is deprecated.` **and** `@storybook/nextjs is deprecated and will be removed in Storybook 12.` (with its migration command and docs link), followed by both affected project paths. Before this change, only the first project's text appeared.",
+      "issues": []
+    },
+    {
+      "number": 37836,
+      "title": "Init: Import storybook.requires first in the React Native entrypoint",
+      "area": "Init",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "cli",
+        "maintenance",
+        "patch:yes",
+        "qa:skip",
+        "react-native",
+        "review:3-verification",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Create a React Native CLI app on React Native 0.83 (`npx @react-native-community/cli init RN83 --version 0.83`) and run `npx storybook@next init` with this branch's `create-storybook`.\n2. Add Re.Pack with `npx @callstack/repack-init -b rspack` and wrap `rspack.config.mjs` with `withStorybook` from `@storybook/react-native/withStorybook` (as in the React Native Storybook Re.Pack docs), then rebuild the app.\n3. Run `STORYBOOK_ENABLED=true npx react-native start` and open the app on a simulator or emulator. Storybook should start. With the previous template, the app fails with \"Property 'EventTarget' doesn't exist\".\n\nThe matching polyfill is in storybookjs/react-native#960; steps 1–3 need a `@storybook/react-native` build that includes it.",
+      "issues": []
+    },
+    {
+      "number": 37838,
+      "title": "React Native: Stop installing built-in on-device addons, drop them from configs on upgrade and bump the UI packages",
+      "area": "React Native",
+      "status": "needed",
+      "labels": [
+        "automigrations",
+        "ci:focus",
+        "cli",
+        "core",
+        "maintenance",
+        "qa:needed",
+        "react-native",
+        "review:3-verification",
+        "sev:S4"
+      ],
+      "manualTesting": "Needs `@storybook/react-native@11.0.0-next.5` or newer on npm.\n\n1. Create an Expo app (`npx create-expo-app@latest`) and run `npx storybook@next init` with this branch's `create-storybook`. `package.json` should not contain `@storybook/addon-ondevice-actions` or `@storybook/addon-ondevice-controls`. Since #37847, `.rnstorybook/main.ts` comes from the template of the resolved `@storybook/react-native` 11 release, which lists no device addons.\n2. In a React Native project on Storybook 10 whose `.rnstorybook/main.ts` lists the actions, backgrounds and controls addons in `deviceAddons`, run `storybook upgrade` with this branch. A canary CLI does not bump `@storybook/react-native` or the UI packages, so set them to `next` by hand first when testing a canary. The three entries should be gone from `deviceAddons`, the packages still installed, and `@storybook/react-native-ui-lite` bumped to the same major as `@storybook/react-native`.\n3. Repeat step 2 with `deviceAddons: [...shared, '@storybook/addon-ondevice-actions']`, where `shared` is an imported array that holds `'@storybook/addon-ondevice-controls'`. The actions entry should be removed and the spread left as it is.",
+      "issues": []
+    },
+    {
+      "number": 37840,
+      "title": "Core: Read npm 12's wrapped peer dependencies in the React Native init check",
+      "area": "Core",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "qa:skip"
+      ],
+      "manualTesting": "The check only fails for a CLI older than what the on-device packages allow, so these steps run this branch's CLI with its version set back to `11.0.0-beta.0`.\n\n1. On this branch, build the CLI: `yarn nx run-many -t compile -p core create-storybook`.\n2. Patch the built version map. Compiling regenerates `versions.ts`, so patch `dist` instead. From the repo root:\n   ```bash\n   V=$(node -p \"require('./code/core/package.json').version\")\n   perl -pi -e \"s/\\\"\\Q$V\\E\\\"/\\\"11.0.0-beta.0\\\"/g\" $(grep -l \"storybook: \\\"$V\\\"\" code/core/dist/_node-chunks/*.js)\n   ```\n3. Install npm 12 in a separate folder: `npm i --prefix ~/npm12 npm@12`.\n4. Outside the repo, make an empty React Native project:\n   ```bash\n   mkdir rn-app && cd rn-app && git init\n   echo '{\"name\":\"app\",\"version\":\"1.0.0\",\"dependencies\":{\"react\":\"19.1.0\",\"react-native\":\"0.81.0\"}}' > package.json\n   git add -A && git commit -m init\n   ```\n5. Run `PATH=~/npm12/node_modules/.bin:$PATH node <storybook-repo>/code/lib/create-storybook/dist/bin/index.js --yes --skip-install`.\n   - Expected: init stops with `SB_CLI_INIT_0018` and names `@storybook/react-native@<version> peers storybook@^11.0.0-beta.1`. `git status` shows no changes apart from `debug-storybook.log`.\n   - On `next`, the same command writes `storybook@11.0.0-beta.0` to `package.json` and prints \"Storybook was successfully installed in your project!\".\n6. Restore the build with `yarn nx compile core --skip-nx-cache`, then run step 5 again in a fresh copy of the project.\n   - Expected: init gets past the check and writes `storybook@<current version>` to `package.json`.",
+      "issues": [
+        {
+          "number": 37664,
+          "title": "[SB 11 QA]: React Native on-device peer check misses nested storybook peers and installs an invalid tree",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37847,
+      "title": "Init: Install React Native packages and template from one version per Storybook major",
+      "area": "Init",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "cli",
+        "core",
+        "qa:needed",
+        "react-native",
+        "review:3-verification",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Create an Expo app: `npx create-expo-app@latest rn-init-test --yes && cd rn-init-test` (Expo SDK 58, React Native 0.88).\n2. Run `npx storybook@https://pkg.pr.new/storybook@9f0c3b0 init --type react_native --yes` (a canary of this branch; `7f18c33` only drops code that never runs for React Native).\n3. In `package.json`, the four on-device packages are `^11.0.0-next.5` (the newest RN 11 release). On `next` (canary `83f91b9`) they are the dist-tag `\"next\"`.\n4. `.rnstorybook/main.ts` has no `deviceAddons`, matching the RN 11 template. On `next` it lists `@storybook/addon-ondevice-controls` and `@storybook/addon-ondevice-actions`, from the RN 10.7.3 template.\n5. Run `npm run storybook:ios`. Storybook opens `Example/Button/Primary`, the addons panel shows the built-in Controls, Actions and Backgrounds tabs, and toggling `primary` switches the button style.\n\nRe-running init with `--force` downloads the template tarball on `next` (10.7.3) and on this branch (11.0.0-next.5) alike, because `@storybook/react-native` does not export `./package.json`.",
+      "issues": []
+    },
+    {
+      "number": 37849,
+      "title": "Tests: Resolve the real temp directory so path tests pass on macOS",
+      "area": "Tests",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "core",
+        "qa:skip",
+        "react",
+        "review:3-verification",
+        "sev:S4"
+      ],
+      "manualTesting": "Run the command from the repository root, on macOS.\n\n1. Run the two affected test files:\n   ```bash\n   yarn vitest run code/core/src/common/utils/component-path-from-story.test.ts code/renderers/react/src/componentManifest/resolveComponents.test.ts\n   ```\n2. Expected: `Test Files  2 passed (2)` and `Tests  19 passed (19)`.\n   On `next` the same command reports 11 failed and 8 passed tests.\n\nLinux and Windows are covered by CI.",
+      "issues": []
+    },
+    {
+      "number": 37850,
+      "title": "Angular: Keep the builder options out of the client bundles",
+      "area": "Angular",
+      "status": "needed",
+      "labels": [
+        "angular",
+        "bug",
+        "ci:focus",
+        "qa:needed",
+        "review:3-verification"
+      ],
+      "manualTesting": "Run the commands from the repository root.\n\n1. Build the Angular sandbox:\n   ```bash\n   yarn task build --template angular-vite/21-ts --start-from auto\n   ```\n2. Search the static build for the variable:\n   ```bash\n   (cd ../storybook-sandboxes/angular-vite-21-ts && grep -rl \"ANGULAR_BUILDER_OPTIONS_JSON\" storybook-static)\n   ```\n3. Expected: no output.\n   On `next` the command prints `storybook-static/sb-addons/chromatic-com-storybook-2/manager-bundle.js`.\n4. Check that the Vitest addon still gets the builder options: run `yarn storybook` in the sandbox, start the component tests from the testing widget in the sidebar, and expect the same result as on `next`.",
+      "issues": []
+    },
+    {
+      "number": 37852,
+      "title": "React Native: Leave the built-in on-device addon packages installed",
+      "area": "React Native",
+      "status": "undeclared",
+      "labels": [],
+      "manualTesting": null,
+      "issues": []
+    },
+    {
+      "number": 37853,
+      "title": "CLI: Let story-sort-to-main move an inline comparator function",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "automigrations",
+        "bug",
+        "ci:focus",
+        "cli",
+        "qa:skip"
+      ],
+      "manualTesting": "1. Check out this branch and build the CLI from the repository root: `node ./scripts/build/build-package.ts --cwd code/lib/cli-storybook`.\n2. In an empty folder outside the repository, create a `package.json` with `{ \"name\": \"story-sort-check\", \"private\": true, \"type\": \"module\" }`. Without it, npm can install into a parent folder. Then install the published packages: `npm install --save-dev storybook@11.0.0-rc.2 @storybook/react-vite@11.0.0-rc.2 @storybook/cli@11.0.0-rc.2 react@18.3.1 react-dom@18.3.1 vite@7.3.7 typescript@5.9.3`.\n3. Add `.storybook/main.ts` with `stories: ['../src/**/*.stories.@(ts|tsx)']` and `framework: '@storybook/react-vite'`. Add `src/Alpha.stories.tsx`, `src/Button.stories.tsx`, and `src/Zeta.stories.tsx`, each with `export default { title: '<name>' }` and `export const One = {}`.\n4. Add `.storybook/preview.ts` with `export default { parameters: { options: { storySort: (a, b) => b.title.localeCompare(a.title) } } }`.\n5. Run `npx storybook automigrate story-sort-to-main --yes`. It fails as shown above and leaves both files untouched.\n6. Replace `node_modules/@storybook/cli/dist` in the project with `code/lib/cli-storybook/dist` from the checkout.\n7. Run `npx storybook automigrate story-sort-to-main --yes` again. It exits 0, `.storybook/main.ts` holds `storySorts: [(a, b) => b.title.localeCompare(a.title)]`, and `.storybook/preview.ts` no longer mentions `storySort`.\n8. Run `npx storybook index -o index.json`. The entries come in the order `zeta--one button--one alpha--one`.\n9. Remove `storySorts` from main, write the comparator in the preview as a method, `storySort(a, b) { return b.title.localeCompare(a.title); }`, and run the automigration again. It exits 1 with the refusal shown above and leaves both files untouched.",
+      "issues": [
+        {
+          "number": 37562,
+          "title": "[SB 11 QA]: Upgrade exits 1 when story-sort-to-main cannot migrate a static storySort object in the preview",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 37695,
+          "title": "[SB 11 QA]: Upgrade exits with status 1 after saying the upgrade is complete",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37860,
+      "title": "Test: Fix Windows unit and Lit docs E2E failures",
+      "area": "Test",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:windows",
+        "qa:skip"
+      ],
+      "manualTesting": "No manual testing needed: this changes tests only.\nTo check the fix, a maintainer can:\n\n1. Add the `ci:normal` and `ci:windows` labels.\n2. Confirm `tests-unit--windows` passes.\n3. Confirm `lit-latest--vite---typescript---dev` passes with no flaky `framework-web-components.spec.ts` docs tests in its Playwright summary.",
+      "issues": []
+    }
+  ]
+}

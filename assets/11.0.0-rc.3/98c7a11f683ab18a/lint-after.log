@@ -1,0 +1,44 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> gutenberg@24.4.0-rc.1 prelint:js
+> npm run --if-present --workspaces prelint:js
+
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @wordpress/block-serialization-spec-parser@6.1.0 prelint:js
+> npm run build:js
+
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @wordpress/block-serialization-spec-parser@6.1.0 build:js
+> pegjs --format commonjs -o ./parser.js ./grammar.pegjs
+
+
+> @wordpress/icons@20.0.0 prelint:js
+> npm run build
+
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @wordpress/icons@20.0.0 build
+> node lib/generate-library.cjs && node lib/generate-manifest-php.cjs
+
+
+> @wordpress/eslint-tools@1.0.0 prelint:js
+> node ./validate-test-config.mjs
+
+Unit-test lint configuration checks passed.
+
+> gutenberg@24.4.0-rc.1 lint:js
+> node ./tools/eslint/lint-js.cjs --concurrency=auto storybook/main.ts storybook/preview.jsx storybook/addons/design-system-theme/manager.ts storybook/status-indexer.ts eslint.config.mjs packages/block-editor/src/components/alignment-control/stories/aliginment-toolbar.story.tsx packages/block-editor/src/components/alignment-control/stories/index.story.tsx packages/dataviews/src/dataviews/stories/index.story.tsx
+
+
+/home/agent/workspace/eslint.config.mjs
+  2:1  error  'eslint-plugin-storybook' should be listed in the project's dependencies. Run 'npm i -S eslint-plugin-storybook' to add it  import/no-extraneous-dependencies
+  2:8  error  'storybook' is defined but never used                                                                                       no-unused-vars
+
+/home/agent/workspace/storybook/main.ts
+  398:34  error  'path' is already declared in the upper scope on line 1 column 8  @typescript-eslint/no-shadow
+
+✖ 3 problems (3 errors, 0 warnings)
+
+exit=1

@@ -1,0 +1,16 @@
+addons/design-system-theme/manager.ts(13,2): error TS2305: Module '"storybook/internal/components"' has no exported member 'WithTooltip'.
+addons/design-system-theme/manager.ts(14,2): error TS2305: Module '"storybook/internal/components"' has no exported member 'TooltipMessage'.
+addons/design-system-theme/manager.ts(15,2): error TS2305: Module '"storybook/internal/components"' has no exported member 'TooltipLinkList'.
+addons/design-system-theme/manager.ts(17,10): error TS2305: Module '"storybook/theming"' has no exported member 'useTheme'.
+main.ts(369,28): error TS7006: Parameter 'orderArray' implicitly has an 'any' type.
+main.ts(369,40): error TS7006: Parameter 'name' implicitly has an 'any' type.
+main.ts(383,29): error TS7006: Parameter 'orderArray' implicitly has an 'any' type.
+main.ts(383,41): error TS7006: Parameter 'name' implicitly has an 'any' type.
+main.ts(398,27): error TS7006: Parameter 'entry' implicitly has an 'any' type.
+main.ts(398,34): error TS7006: Parameter 'path' implicitly has an 'any' type.
+main.ts(398,40): error TS7006: Parameter 'depth' implicitly has an 'any' type.
+main.ts(476,26): error TS7006: Parameter 'entry' implicitly has an 'any' type.
+status-indexer.ts(61,39): error TS2345: Argument of type 'Node' is not assignable to parameter of type 'Node | undefined'.
+  Type 'Program' is not assignable to type 'Node | undefined'.
+    Property 'directives' is missing in type 'import("/home/agent/workspace/node_modules/.store/@oxc-project/types@0.155.0-RAYlvvFxG9ra38-Xd41Mxw/node_modules/@oxc-project/types/types").Program' but required in type 'import("/home/agent/workspace/node_modules/.store/@babel/types@7.29.7-Mi9-sqcHtkNxwtYnKNa9Bg/node_modules/@babel/types/lib/index").Program'.
+exit=2

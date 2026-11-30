@@ -1,0 +1,74 @@
+➤ YN0000: · Yarn 4.18.0
+➤ YN0000: ┌ Resolution step
+::group::Resolution step
+➤ YN0085: │ + storybook@npm:11.0.0-rc.3, @emnapi/core@npm:1.11.0, @emnapi/runtime@npm:1.11.0, @emnapi/wasi-threads@npm:1.2.2, @esbuild/aix-ppc64@npm:0.28.2, and 72 more.
+::endgroup::
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Post-resolution validation
+::group::Post-resolution validation
+➤ YN0086: │ Some peer dependencies are incorrectly met by dependencies; run yarn explain peer-requirements for details.
+::endgroup::
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Fetch step
+::group::Fetch step
+➤ YN0013: │ 16 packages were added to the project (+ 37.49 MiB).
+::endgroup::
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Link step
+::group::Link step
+➤ YN0007: │ esbuild@npm:0.28.2 must be built because it never has been before or the last one failed
+::endgroup::
+➤ YN0000: └ Completed in 1s 68ms
+➤ YN0000: · Done with warnings in 1s 304ms
+
+➤ YN0000: · Yarn 4.18.0
+➤ YN0000: ┌ Resolution step
+::group::Resolution step
+➤ YN0085: │ + @storybook/cli@npm:11.0.0-rc.3, @emnapi/core@npm:1.11.0, @emnapi/runtime@npm:1.11.0, @emnapi/wasi-threads@npm:1.2.2, @esbuild/aix-ppc64@npm:0.28.2, and 74 more.
+::endgroup::
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Post-resolution validation
+::group::Post-resolution validation
+➤ YN0086: │ Some peer dependencies are incorrectly met by dependencies; run yarn explain peer-requirements for details.
+::endgroup::
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Fetch step
+::group::Fetch step
+➤ YN0013: │ 18 packages were added to the project (+ 39.43 MiB).
+::endgroup::
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Link step
+::group::Link step
+➤ YN0007: │ esbuild@npm:0.28.2 must be built because it never has been before or the last one failed
+::endgroup::
+➤ YN0000: └ Completed in 0s 576ms
+➤ YN0000: · Done with warnings in 0s 838ms
+
+
+┌  Doctoring Storybook
+│
+◇  Checking the health of your Storybook..
+│
+▲  .storybook: 1 issue found
+│ ┌─Incompatible Packages──────────────────────────────────────────────────────┐
+│ │  You are currently using Storybook 11.0.0-rc.3 but you have packages       │
+│ │  which are incompatible with it:                                           │
+│ │                                                                            │
+│ │  - storybook-addon-test-codegen@3.0.4 which depends on ^0.0.0-0 ||         │
+│ │  ^10.0.0 || ^10.0.0-0 || ^10.1.0-0 || ^10.2.0-0 || ^10.3.0-0               │
+│ │   Repo: https://github.com/igrlk/storybook-addon-test-codegen#readme       │
+│ │                                                                            │
+│ │  Please consider updating your packages or contacting the maintainers for  │
+│ │   compatibility details.                                                   │
+│ │                                                                            │
+│ │  For more details on compatibility guidance, see:                          │
+│ │  https://github.com/storybookjs/storybook/issues/36283                     │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+◇  Storybook doctor is complete!
+│
+│  You can always recheck the health of your project(s) by running:
+│  npx storybook doctor
+│
+└  Done
+

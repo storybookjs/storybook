@@ -1,0 +1,92 @@
+[94m➤[39m YN0000: · Yarn 4.18.0
+[94m➤[39m [90mYN0000[39m: ┌ Resolution step
+::group::Resolution step
+[94m➤[39m YN0085: │ [38;5;70m+[39m [38;5;173mstorybook[39m[38;5;111m@[39m[38;5;111mnpm:11.0.0-rc.3[39m, [38;5;166m@emnapi/[39m[38;5;173mcore[39m[38;5;111m@[39m[38;5;111mnpm:1.11.0[39m, [38;5;166m@emnapi/[39m[38;5;173mruntime[39m[38;5;111m@[39m[38;5;111mnpm:1.11.0[39m, [38;5;166m@emnapi/[39m[38;5;173mwasi-threads[39m[38;5;111m@[39m[38;5;111mnpm:1.2.2[39m, [38;5;166m@esbuild/[39m[38;5;173maix-ppc64[39m[38;5;111m@[39m[38;5;111mnpm:0.28.2[39m, and [38;5;220m72[39m more.
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed in 1s 6ms
+[94m➤[39m [90mYN0000[39m: ┌ Post-resolution validation
+::group::Post-resolution validation
+[93m➤[39m YN0086: │ Some peer dependencies are incorrectly met by dependencies; run [38;5;111myarn explain peer-requirements[39m for details.
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed
+[94m➤[39m [90mYN0000[39m: ┌ Fetch step
+::group::Fetch step
+[94m➤[39m YN0013: │ [38;5;220m16[39m packages were added to the project ([38;5;160m+ 37.49 MiB[39m).
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed in 0s 354ms
+[94m➤[39m [90mYN0000[39m: ┌ Link step
+::group::Link step
+[94m➤[39m YN0007: │ [38;5;173mesbuild[39m[38;5;111m@[39m[38;5;111mnpm:0.28.2[39m must be built because it never has been before or the last one failed
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed in 0s 554ms
+[93m➤[39m YN0000: · Done with warnings in 1s 930ms
+
+[94m➤[39m YN0000: · Yarn 4.18.0
+[94m➤[39m [90mYN0000[39m: ┌ Resolution step
+::group::Resolution step
+[94m➤[39m YN0085: │ [38;5;70m+[39m [38;5;166m@storybook/[39m[38;5;173mcli[39m[38;5;111m@[39m[38;5;111mnpm:11.0.0-rc.3[39m, [38;5;166m@emnapi/[39m[38;5;173mcore[39m[38;5;111m@[39m[38;5;111mnpm:1.11.0[39m, [38;5;166m@emnapi/[39m[38;5;173mruntime[39m[38;5;111m@[39m[38;5;111mnpm:1.11.0[39m, [38;5;166m@emnapi/[39m[38;5;173mwasi-threads[39m[38;5;111m@[39m[38;5;111mnpm:1.2.2[39m, [38;5;166m@esbuild/[39m[38;5;173maix-ppc64[39m[38;5;111m@[39m[38;5;111mnpm:0.28.2[39m, and [38;5;220m74[39m more.
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed in 0s 593ms
+[94m➤[39m [90mYN0000[39m: ┌ Post-resolution validation
+::group::Post-resolution validation
+[93m➤[39m YN0086: │ Some peer dependencies are incorrectly met by dependencies; run [38;5;111myarn explain peer-requirements[39m for details.
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed
+[94m➤[39m [90mYN0000[39m: ┌ Fetch step
+::group::Fetch step
+[94m➤[39m YN0013: │ [38;5;220m18[39m packages were added to the project ([38;5;160m+ 39.43 MiB[39m).
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed
+[94m➤[39m [90mYN0000[39m: ┌ Link step
+::group::Link step
+[94m➤[39m YN0007: │ [38;5;173mesbuild[39m[38;5;111m@[39m[38;5;111mnpm:0.28.2[39m must be built because it never has been before or the last one failed
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed in 1s 192ms
+[93m➤[39m YN0000: · Done with warnings in 1s 933ms
+
+
+┌  Storybook upgrade - v11.0.0-rc.3
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.6.0[22m to [1m11.0.0-rc.3[22m
+│
+■  Blockers detected
+│
+│  Storybook has found potential blockers that need to be resolved before
+│  upgrading:
+│
+│  [33mTest runner: support removed[39m
+│
+│  @storybook/test-runner is incompatible with Storybook 11+.
+│
+│  You have two options to proceed:
+│  1. Replace it with the Vitest addon (@storybook/addon-vitest):
+│  https://storybook.js.org/docs/writing-tests/integrations/vitest-addon/migration-guide
+│  2. Keep using Storybook 10 with the test runner
+│
+│  Affected projects: /.storybook
+│
+│  More information:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#test-runner-support-removed
+│
+│  ---
+│
+│  After addressing this, you can try running the upgrade command again.
+│  You can also rerun the upgrade command with the [36m--force[39m flag to skip
+│  the blocker check and to proceed with the upgrade.
+│
+●  Storybook collects completely anonymous usage telemetry. We use it to
+│  shape Storybook's roadmap and prioritize features. You can learn more,
+│  including how to opt out, at https://storybook.js.org/telemetry
+│
+│  Debug logs are written to:
+│  D:\a\_temp\qa-work\mealdrop\.sandcastle\worktrees\qa-sb-11.0.0-rc.3-windows-claude\debug-storybook.log
+│
+└  
+
+UPGRADE_EXIT=1

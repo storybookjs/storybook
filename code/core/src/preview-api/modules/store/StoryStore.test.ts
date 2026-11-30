@@ -511,6 +511,24 @@ describe('StoryStore', () => {
       expect(callback).toHaveBeenCalledOnce();
     });
 
+    it('runs every callback once when one of them throws, then rethrows', async () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+      const first = vi.fn();
+      const failing = vi.fn(() => {
+        throw new Error('cleanup failed');
+      });
+      const last = vi.fn();
+      store.addCleanupCallbacks(story, first, failing, last);
+
+      await expect(store.cleanupStory(story)).rejects.toThrow('cleanup failed');
+      await store.cleanupStory(story);
+
+      expect(first).toHaveBeenCalledOnce();
+      expect(failing).toHaveBeenCalledOnce();
+      expect(last).toHaveBeenCalledOnce();
+    });
+
     it('keeps a callback registered while an earlier cleanup of the story runs', async () => {
       const store = new StoryStore(storyIndex, importFn, projectAnnotations);
       const story = await store.loadStory({ storyId: 'component-one--a' });

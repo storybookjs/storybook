@@ -460,11 +460,16 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   }
 
   async remount() {
-    await this.joinTeardown();
+    try {
+      await this.joinTeardown();
+    } finally {
+      if (!this.torndownForGood) {
+        this.teardownPromise = undefined;
+      }
+    }
     if (this.torndownForGood) {
       return;
     }
-    this.teardownPromise = undefined;
     return this.render({ forceRemount: true });
   }
 

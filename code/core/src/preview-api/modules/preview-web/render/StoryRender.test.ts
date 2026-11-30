@@ -577,6 +577,65 @@ describe('StoryRender', () => {
       expect(store.cleanupStory).toHaveBeenCalledOnce();
     });
 
+    it('remounts again after a cleanup failed during the previous remount', async () => {
+      const store = buildStore({
+        cleanupStory: vi
+          .fn()
+          .mockRejectedValueOnce(new Error('cleanup failed'))
+          .mockResolvedValue(undefined) as any,
+      });
+      const renderToScreen = vi.fn();
+      const render = new StoryRender(
+        new Channel({}),
+        store,
+        renderToScreen as any,
+        {} as any,
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory()
+      );
+      await render.renderToElement({} as any);
+
+      await expect(render.remount()).rejects.toThrow('cleanup failed');
+      await render.remount();
+
+      expect(renderToScreen).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a failed teardown for good that joined a remount', async () => {
+      const [cleanupGate, openCleanupGate] = createGate();
+      const store = buildStore({
+        cleanupStory: vi.fn(async () => {
+          await cleanupGate;
+          throw new Error('cleanup failed');
+        }) as any,
+      });
+      const renderToScreen = vi.fn();
+      const render = new StoryRender(
+        new Channel({}),
+        store,
+        renderToScreen as any,
+        {} as any,
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory()
+      );
+      await render.renderToElement({} as any);
+
+      const remounting = render.remount();
+      const tearingDown = render.teardown();
+      openCleanupGate();
+      await expect(remounting).rejects.toThrow('cleanup failed');
+      await expect(tearingDown).rejects.toThrow('cleanup failed');
+      await expect(render.teardown()).rejects.toThrow('cleanup failed');
+      await expect(render.remount()).rejects.toThrow('cleanup failed');
+
+      expect(store.cleanupStory).toHaveBeenCalledOnce();
+      expect(renderToScreen).toHaveBeenCalledOnce();
+    });
+
     it('cleans up again when torn down after a remount', async () => {
       const store = buildStore();
       const render = new StoryRender(

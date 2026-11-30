@@ -60,7 +60,7 @@ To enable switching between these modes in a click for your stories, use our `wi
 
 ```diff
 -import { Preview } from '@storybook/your-renderer';
-+import { Preview, Renderer } from '@storybook/your-renderer';
++import { Preview } from '@storybook/your-renderer';
 +import { withThemeByClassName } from '@storybook/addon-themes';
 
 import '../src/index.css';
@@ -69,7 +69,7 @@ import '../src/index.css';
 const preview: Preview = {
   parameters: { /* ... */ },
 + decorators: [
-+  withThemeByClassName<Renderer>({
++  withThemeByClassName({
 +    themes: {
 +      light: '',
 +      dark: 'dark',
@@ -88,7 +88,7 @@ If you've configured Tailwind to toggle themes with a data attribute, use our `w
 
 ```diff
 -import { Preview } from '@storybook/your-renderer';
-+import { Preview, Renderer } from '@storybook/your-renderer';
++import { Preview } from '@storybook/your-renderer';
 +import { withThemeByDataAttribute } from '@storybook/addon-themes';
 
 import '../src/index.css';
@@ -97,7 +97,7 @@ import '../src/index.css';
 const preview: Preview = {
   parameters: { /* ... */ },
 + decorators: [
-+  withThemeByDataAttribute<Renderer>({
++  withThemeByDataAttribute({
 +    themes: {
 +      light: 'light',
 +      dark: 'dark',

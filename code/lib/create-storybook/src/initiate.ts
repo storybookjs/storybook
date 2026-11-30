@@ -148,7 +148,7 @@ export async function doInitiate(options: CommandOptions): Promise<
 
   // Step 5: Execute generator with dependency collector (now with frameworkInfo)
 
-  const { configDir, storybookCommand, shouldRunDev, extraAddons, postInstall } =
+  const { configDir, storybookCommand, shouldRunDev, extraAddons } =
     await executeGeneratorExecution({
       projectType,
       packageManager,
@@ -170,17 +170,6 @@ export async function doInitiate(options: CommandOptions): Promise<
 
   // After dependencies are installed, we must not use the dependency collector anymore
   dependencyCollector = null;
-
-  // Generators may need to perform tasks once dependencies are installed (e.g. running a CLI that
-  // ships with one of those dependencies). We skip it when the install was skipped, because the
-  // dependency-provided binary likely isn't available.
-  if (postInstall && !options.skipInstall) {
-    try {
-      await postInstall();
-    } catch (err) {
-      logger.warn(`Post-install step failed: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
 
   // Step 7: Configure addons (run postinstall scripts for configuration only)
   await executeAddonConfiguration({

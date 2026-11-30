@@ -182,19 +182,6 @@ describe('story-sort-to-main', () => {
     expect(migrated.preview).toBe(`export default { tags: ['test'] }`);
   });
 
-  it('moves a storySort method as a function expression', async () => {
-    const migrated = await migrate(
-      `export default { stories: [] }`,
-      `export default { parameters: { options: { storySort(a, b) { return a.title.localeCompare(b.title) } } }, tags: ['test'] }`
-    );
-
-    expect(migrated.failures).toEqual([]);
-    expect(migrated.main).toBe(
-      `export default { stories: [], storySorts: [function (a, b) { return a.title.localeCompare(b.title) }] }`
-    );
-    expect(migrated.preview).toBe(`export default { tags: ['test'] }`);
-  });
-
   it.each([
     [
       'an options identifier',
@@ -314,6 +301,10 @@ describe('story-sort-to-main', () => {
       `export const parameters = { docs: {} }; export default { parameters: { options: { storySort: { order: ['Intro'] } } } }`,
     ],
     [
+      'a storySort method',
+      `export default { parameters: { options: { storySort(a, b) { return 0 } } } }`,
+    ],
+    [
       'a storySort getter',
       `export default { parameters: { options: { get storySort() { return legacy } } } }`,
     ],
@@ -372,6 +363,10 @@ describe('story-sort-to-main', () => {
     [
       'a computed duplicate storySort',
       `export default { parameters: { options: { storySort: { order: ['First'] }, ['storySort']: { order: ['Second'] } } } }`,
+    ],
+    [
+      'an anonymous function expression',
+      `export default { parameters: { options: { storySort: function (a, b) { return 0 } } } }`,
     ],
     ['an identifier', `export default { parameters: { options: { storySort } } }`],
     ['a call', `export default { parameters: { options: { storySort: createSort() } } }`],

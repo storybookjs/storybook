@@ -1768,7 +1768,9 @@ export default {
 ```
 
 Run `npx storybook automigrate story-sort-to-main` to move statically readable object and array configurations automatically, including local constants used only by that configuration.
-Comparator functions, imported values, and shared or reassigned variables need manual migration: move them and their dependencies to `storySorts` in main, and remove the preview setting.
+It also moves a comparator written inline as an arrow function or a named function expression, exactly as written.
+Only the function moves, so the comparator must not read anything else from the preview module, such as an import or a constant.
+Comparators written as methods or anonymous function expressions, comparators referenced by name, imported values, and shared or reassigned variables need manual migration: move them and their dependencies to `storySorts` in main, and remove the preview setting.
 
 ### Angular: requires Angular 21 or higher
 

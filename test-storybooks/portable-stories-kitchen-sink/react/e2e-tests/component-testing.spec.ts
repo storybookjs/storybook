@@ -173,7 +173,7 @@ test.describe("component testing", () => {
     });
 
     const errorFilter = page.getByLabel(
-      /Filter main navigation to show \d+ tests with errors/
+      /Filter sidebar to show \d+ tests with errors/
     );
     await expect(errorFilter).toBeVisible();
 
@@ -244,7 +244,7 @@ test.describe("component testing", () => {
     await expect(watchModeButton).not.toHaveAttribute("aria-disabled", "true");
 
     const errorFilter = page.getByLabel(
-      /Filter main navigation to show \d+ tests with errors/
+      /Filter sidebar to show \d+ tests with errors/
     );
     await expect(errorFilter).toBeVisible();
 
@@ -303,7 +303,7 @@ test.describe("component testing", () => {
 
     // Wait for test results to appear
     const errorFilter = page.getByLabel(
-      /Filter main navigation to show \d+ tests with errors/
+      /Filter sidebar to show \d+ tests with errors/
     );
     await expect(errorFilter).toBeVisible({ timeout: 30000 });
 

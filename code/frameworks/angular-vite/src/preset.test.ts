@@ -26,6 +26,7 @@ import {
   stylePreprocessorCheckPlugin,
   viteFinal,
 } from './preset.ts';
+import { BUILDER_OPTIONS_ENV } from './builder-options-env.ts';
 import type { StandaloneOptions } from './builders/utils/standalone-options.ts';
 
 // The plugin's `config` hook looks up the preview file on disk before reading
@@ -394,6 +395,23 @@ describe('stylePreprocessorCheckPlugin', () => {
     expect(result.plugins).toContainEqual(
       expect.objectContaining({ name: 'storybook-angular-vite-style-preprocessor-check' })
     );
+  });
+});
+
+describe('viteFinal builder options', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // The addon-vitest child has no builder context; the Storybook process bridges its options.
+  it('takes the builder options from the environment when none were passed', async () => {
+    const bridged = { styles: ['src/styles.css'], workspaceRoot: WORKSPACE_ROOT };
+    vi.stubEnv(BUILDER_OPTIONS_ENV, JSON.stringify(bridged));
+    const options = optionsWith({});
+
+    await viteFinal({ root: WORKSPACE_ROOT }, options);
+
+    expect(options.angularBuilderOptions).toEqual(bridged);
   });
 });
 

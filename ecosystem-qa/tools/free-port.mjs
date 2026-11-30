@@ -118,6 +118,21 @@ const stop = (pid, signal) => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// A supervisor such as a process manager starts a new listener a moment after the old one ends,
+// so one probe without an answer does not prove that the port stays free.
+const SETTLE_MS = 1000;
+
+const staysFree = async () => {
+  const until = Date.now() + SETTLE_MS;
+  while (Date.now() < until) {
+    await sleep(100);
+    if (await answers()) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const found = listeners();
 for (const pid of found) {
   stop(pid, 'SIGTERM');
@@ -125,7 +140,7 @@ for (const pid of found) {
 const deadline = Date.now() + waitSeconds * 1000;
 const killAt = Date.now() + 3000;
 let killed = false;
-while (await answers()) {
+while ((await answers()) || !(await staysFree())) {
   if (Date.now() >= deadline) {
     const left = listeners();
     console.error(

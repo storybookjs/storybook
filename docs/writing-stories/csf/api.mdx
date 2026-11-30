@@ -500,6 +500,36 @@ See the [Tags guide](../tags.mdx) for more details.
 
 <CodeSnippets path="tags-in-meta-and-story.md" />
 
+### `testTags`
+
+Type: `string[]`
+
+Valid within: [Preview](#definepreview)
+
+_Only supported in CSF 4_
+
+Tags for every test created with [`<Story>.test`](#storytest). A test inherits the tags of its story. `testTags` come after those tags and before the tags passed to `.test`, so a test can still add back a tag that `testTags` removes. Addons can set `testTags` in `definePreviewAddon` too.
+
+```ts title=".storybook/preview.ts"
+// Replace your-framework with the framework you are using (e.g., nextjs-vite, sveltekit, etc.)
+import { definePreview } from '@storybook/your-framework';
+
+export default definePreview({
+  tags: ['snapshot'],
+  // 👇 Stories are tagged `snapshot`, the tests created from them are not
+  testTags: ['!snapshot'],
+});
+```
+
+```ts title="Button.stories.ts"
+// 👇 This test opts back in
+Primary.test('shows the focus ring', { tags: ['snapshot'] }, async ({ userEvent }) => {
+  await userEvent.tab();
+});
+```
+
+`testTags` change the tags a test has when it runs, such as `context.tags`. The sidebar's tag filter reads tags from the story files, so it does not show them.
+
 ### `title`
 
 Type: `string`

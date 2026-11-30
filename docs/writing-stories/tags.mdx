@@ -62,6 +62,8 @@ To remove a tag from a story, prefix it with `!`. For example:
 
 Tags can be removed for all stories in your project (in `.storybook/preview.*`), all stories for a component (in the CSF file meta), or a single story (as above).
 
+A test created with the [experimental `.test` method on CSF 4](./csf/api.mdx#storytest) inherits the tags of its story. To give every test different default tags, such as removing a tag its story has, use the [`testTags` annotation](./csf/api.mdx#testtags) in `.storybook/preview.*`.
+
 ## Filtering the sidebar by tags
 
 Both built-in and custom tags are available as filters in Storybook's sidebar. Selecting a tag in the filter causes the sidebar to only show stories with that tag. Selecting multiple tags shows stories that contain any of those tags.

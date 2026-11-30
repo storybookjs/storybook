@@ -439,6 +439,12 @@ export interface ProjectAnnotations<
   globalTypes?: GlobalTypes;
   applyDecorators?: DecoratorApplicator<TRenderer, Args>;
   runStep?: StepRunner<TRenderer, TArgs>;
+
+  /**
+   * Tags given to every test created with `story.test()`. They come after the tags a test inherits
+   * from its story, and before the test's own tags.
+   */
+  testTags?: (TRenderer['tags'] extends Tag[] ? TRenderer['tags'] : Tag[]) | undefined;
 }
 
 type StoryDescriptor = string[] | RegExp;

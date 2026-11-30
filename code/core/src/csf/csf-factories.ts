@@ -335,7 +335,12 @@ function defineStory<
       const test = this.extend({
         ...annotations,
         name,
-        tags: [Tag.TEST_FN, `!${Tag.AUTODOCS}`, ...(annotations.tags ?? [])],
+        tags: [
+          Tag.TEST_FN,
+          `!${Tag.AUTODOCS}`,
+          ...(this.meta.preview.composed.testTags ?? []),
+          ...(annotations.tags ?? []),
+        ],
         play,
       });
       __children.push(test);

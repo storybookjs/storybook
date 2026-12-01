@@ -257,11 +257,13 @@ describe('createServiceDocsAccess list', () => {
     expect(manifests.componentManifest.components.alpha).not.toHaveProperty('stories');
   });
 
-  it('lists the name and id of each manifest story from the index when story ids are requested', async () => {
+  it('lists the name and id of each manifest story in index order when story ids are requested', async () => {
+    const { 'alpha--secondary': secondary, ...entries } = fullIndex.entries;
     index = {
       v: 5,
       entries: {
-        ...fullIndex.entries,
+        'alpha--secondary': secondary,
+        ...entries,
         'alpha--hidden': storyEntry('alpha--hidden', 'Hidden', ['dev']),
         'alpha--test': { ...storyEntry('alpha--test', 'Test', ['manifest']), subtype: 'test' },
       },
@@ -270,8 +272,8 @@ describe('createServiceDocsAccess list', () => {
     const manifests = await createAccess().list({ withStoryIds: true });
 
     expect(manifests.componentManifest.components.alpha?.stories).toEqual([
-      { id: 'alpha--primary', name: 'Primary' },
       { id: 'alpha--secondary', name: 'Secondary' },
+      { id: 'alpha--primary', name: 'Primary' },
     ]);
     expect(manifests.componentManifest.components.zebra?.stories).toEqual([
       { id: 'zebra--primary', name: 'Primary' },

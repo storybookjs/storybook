@@ -14,9 +14,9 @@ import type { StoryIndex } from 'storybook/internal/types';
 
 import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
 import {
-  isEligibleStoryEntry,
   isManifestEntry,
   selectComponentEntriesByComponentId,
+  selectManifestStoriesByComponentId,
 } from '../../../../common/utils/select-component-entry.ts';
 import {
   OpenServiceDocgenMissingComponentError,
@@ -58,17 +58,6 @@ export type ServiceDocsAccessOptions = {
 
 function manifestEntries(index: StoryIndex) {
   return Object.values(index.entries).filter(isManifestEntry);
-}
-
-// A listing shows each story's name and id, which the index holds, so it runs no story-docs extraction.
-function manifestStoriesByComponent(index: StoryIndex): Map<string, Story[]> {
-  const stories = manifestEntries(index).filter(isEligibleStoryEntry);
-  return new Map(
-    Array.from(Map.groupBy(stories, getComponentIdFromEntry), ([id, entries]) => [
-      id,
-      entries.map(({ id: storyId, name }) => ({ id: storyId, name })),
-    ])
-  );
 }
 
 /**
@@ -248,7 +237,10 @@ export function createServiceDocsAccess({
       const [components, docs] = await Promise.all([
         listComponents(
           classification,
-          withStoryIds ? manifestStoriesByComponent(index) : undefined
+          // The index names every story, so listing story ids runs no story-docs extraction.
+          withStoryIds
+            ? selectManifestStoriesByComponentId(Object.values(index.entries))
+            : undefined
         ),
         listDocs(classification),
       ]);

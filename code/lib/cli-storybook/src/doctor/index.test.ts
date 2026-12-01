@@ -202,7 +202,7 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
     });
 
     expect(removedDiagnostics(results)[0].message).toContain(
-      'Create React App: support removed: @storybook/preset-create-react-app'
+      'Installed: @storybook/preset-create-react-app'
     );
     expect(removedDiagnostics(results)[0].message).toContain(
       "Storybook 11+ does not automatically inherit Create React App's configurations."

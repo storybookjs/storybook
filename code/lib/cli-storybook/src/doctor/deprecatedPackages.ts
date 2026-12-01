@@ -1,6 +1,8 @@
 import semver from 'semver';
 import { dedent } from 'ts-dedent';
 
+import { isAtOrPastVersion } from '../automigrate/helpers/versionBoundary.ts';
+
 /** What the upgrade blocker, the doctor and the dev startup warning tell about a removed package. */
 export interface RemovalNotice {
   /** The upgrade telemetry reports this id, so keep it stable when moving a removal here. */
@@ -101,11 +103,6 @@ export const deprecatedPackages: DeprecatedPackageEntry[] = [
   },
 ];
 
-const hasReached = (storybookVersion: string | undefined, version: string): boolean => {
-  const coerced = semver.coerce(storybookVersion ?? '');
-  return !!coerced && semver.gte(coerced, version);
-};
-
 export interface AppliedDeprecation {
   entry: DeprecatedPackageEntry;
   /** The entry's deprecated packages the project has installed. */
@@ -133,7 +130,7 @@ export const getAppliedDeprecations = ({
     .filter(
       (entry) =>
         entry.minVersion !== undefined &&
-        hasReached(storybookVersion, entry.minVersion) &&
+        isAtOrPastVersion(storybookVersion ?? '', entry.minVersion) &&
         !removedEntries.has(entry)
     )
     .map((entry) => ({ entry, installed: installedPackagesOf(entry, installedDependencies) }))
@@ -150,7 +147,7 @@ export const getRemovedEntries = (storybookVersion: string | undefined): Removed
     (entry): entry is RemovedEntry =>
       !!entry.removal &&
       entry.removalVersion !== undefined &&
-      hasReached(storybookVersion, entry.removalVersion)
+      isAtOrPastVersion(storybookVersion ?? '', entry.removalVersion)
   );
 
 export interface AppliedRemoval {
@@ -175,7 +172,7 @@ export const getRemovedPackagesMessage = (appliedRemovals: AppliedRemoval[]): st
   appliedRemovals
     .map(({ entry, installed }) =>
       [
-        `${entry.removal.title}: ${installed.join(', ')}`,
+        `${entry.removal.title}\nInstalled: ${installed.join(', ')}`,
         '',
         entry.removal.message,
         '',

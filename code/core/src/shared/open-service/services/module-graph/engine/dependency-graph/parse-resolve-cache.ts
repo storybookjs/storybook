@@ -97,6 +97,10 @@ export class ParseResolveCache {
       return existing;
     }
     const promise = (async (): Promise<ParsedModule> => {
+      // A file that no parser claims is an opaque leaf: there is nothing to read.
+      if (!this.registry.parserFor(filePath)) {
+        return { edges: [], barrel: null };
+      }
       let source: string;
       try {
         source = await readFile(filePath, 'utf8');
@@ -104,15 +108,15 @@ export class ParseResolveCache {
         this.logger.debug(
           `Change detection: could not read ${filePath}: ${error instanceof Error ? error.message : String(error)}`
         );
-        return { edges: [] };
+        return { edges: [], barrel: null };
       }
       try {
-        return (await this.registry.parse(filePath, source)) ?? { edges: [] };
+        return (await this.registry.parse(filePath, source)) ?? { edges: [], barrel: null };
       } catch (error) {
         this.logger.debug(
           `Change detection: failed to parse ${filePath}: ${error instanceof Error ? error.message : String(error)}`
         );
-        return { edges: [] };
+        return { edges: [], barrel: null };
       }
     })();
     this.parseCache.set(filePath, promise);
@@ -295,9 +299,7 @@ export class ParseResolveCache {
       return existing;
     }
     const promise = (async (): Promise<BarrelInfo> => {
-      const { barrel } = this.registry.parserFor(filePath)
-        ? await this.parseModuleOnce(filePath)
-        : {};
+      const { barrel } = await this.parseModuleOnce(filePath);
       if (barrel) {
         return barrel;
       }

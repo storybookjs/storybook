@@ -25,7 +25,7 @@ function makeRegistry(edges: EdgesMap): ParserRegistry {
     extensions: ['.ts', '.tsx', '.js', '.jsx'],
     parse: vi.fn(async ({ filePath }) => edges.get(filePath) ?? []),
   };
-  return new ParserRegistry({ defaultParsers: [parser], pluginParsers: [] });
+  return new ParserRegistry({ defaultParsers: [], pluginParsers: [parser] });
 }
 
 function makeResolver(resolutions: Resolutions): ChangeDetectionResolverFactory {

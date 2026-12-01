@@ -37,7 +37,8 @@ export interface ImportParser {
   parse(args: ParseFileArgs, ctx: ImportParserContext): Promise<ImportEdge[]>;
 }
 
-// Also returns the re-exports, so the barrel follower does not parse the file again.
+// A built-in parser: also returns the re-exports it read, so the barrel follower does not parse
+// the file again.
 export interface ModuleParser extends ImportParser {
   parseModule(args: ParseFileArgs): Promise<ParsedModule>;
 }

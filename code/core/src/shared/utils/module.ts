@@ -7,6 +7,7 @@ import { resolveModulePath } from 'exsolve';
 import { dirname, join } from 'pathe';
 
 import { jsModuleExtensions } from '../constants/extensions.ts';
+import { relativeImportCandidates } from './relative-import-candidates.ts';
 
 /**
  * This is just an alias for import.meta.resolve. It makes it possible to mock it in Vitest with
@@ -87,6 +88,12 @@ export const CONFIG_LOADER_ENV = 'STORYBOOK_CONFIG_LOADER';
 export const configLoaders = ['transform', 'native'] as const;
 type ConfigLoader = (typeof configLoaders)[number];
 
+/** Shared by the commander option and the custom help of `storybook tools` and `skills`. */
+export const CONFIG_LOADER_OPTION = {
+  flags: '--config-loader <loader>',
+  description: `How to load .storybook/main.ts and what it loads, not the builder's vite.config.ts: "transform" (default) or "native" (Node.js type stripping); sets ${CONFIG_LOADER_ENV}`,
+} as const;
+
 async function getConfigLoader(): Promise<ConfigLoader> {
   const value = process.env[CONFIG_LOADER_ENV] || 'transform';
   if (!configLoaders.includes(value as ConfigLoader)) {
@@ -104,26 +111,6 @@ async function getConfigLoader(): Promise<ConfigLoader> {
 }
 
 const typescriptFile = /\.[cm]?tsx?$/;
-const jsToTypescript: Record<string, string[]> = {
-  '.js': ['.ts', '.tsx'],
-  '.mjs': ['.mts'],
-  '.cjs': ['.cts'],
-  '.jsx': ['.tsx'],
-};
-
-/**
- * Whether the default loader would have found a file for this missing path: it adds a missing
- * extension and maps `.js` to `.ts`, for relative imports only.
- */
-function defaultLoaderFinds(missingPath: string) {
-  const extension = missingPath.match(/\.[cm]?jsx?$/)?.[0];
-  const candidates = extension
-    ? jsToTypescript[extension].map((ts) => missingPath.slice(0, -extension.length) + ts)
-    : ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'].map(
-        (ext) => missingPath + ext
-      );
-  return candidates.some((candidate) => existsSync(candidate));
-}
 
 /** Says which limit of Node's type stripping an import error comes from, if it comes from one. */
 export function explainNativeLoadError(error: unknown): string | undefined {
@@ -146,7 +133,8 @@ export function explainNativeLoadError(error: unknown): string | undefined {
         missingPath &&
         typescriptFile.test(importer) &&
         !/[\\/]node_modules[\\/]/.test(missingPath) &&
-        defaultLoaderFinds(missingPath)
+        // The default loader would have found a file for this path.
+        relativeImportCandidates(missingPath).some((candidate) => existsSync(candidate))
       ) {
         return 'Node.js does not guess file names: a relative import needs the real file and extension, such as `./utils.ts` instead of `./utils` or `./utils.js`.';
       }

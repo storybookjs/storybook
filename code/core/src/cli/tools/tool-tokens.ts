@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 
+import { CONFIG_LOADER_OPTION } from '../../shared/utils/module.ts';
 import { JsonSchemaNodeSchema, type JsonSchemaNode } from './schema-lines.ts';
 
 /**
@@ -311,6 +312,7 @@ export const TOOLS_OPTION_SPECS: ReadonlyArray<{ flags: string; description: str
     flags: '-c, --config-dir <dir-name>',
     description: 'Storybook config directory of the target Storybook',
   },
+  CONFIG_LOADER_OPTION,
   {
     flags: '-p, --port <number>',
     description:

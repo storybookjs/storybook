@@ -199,6 +199,9 @@ describe('explainNativeLoadError', () => {
       }),
     ],
     ['a typo in a path with its extension', notFound('modul.ts')],
+    // Extensions the default loader does not map either, such as `.mjsx` and `.cjsx`.
+    ['a missing `.mjsx` file', notFound('module.mjsx')],
+    ['a missing `.cjsx` file', notFound('module.cjsx')],
     [
       'a package subpath without an extension',
       nodeError(

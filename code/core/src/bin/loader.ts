@@ -13,26 +13,9 @@ import { transformSync } from 'esbuild';
 import { dedent } from 'ts-dedent';
 
 import { NODE_TARGET } from '../shared/constants/environments-support.ts';
+import { relativeImportCandidates } from '../shared/utils/relative-import-candidates.ts';
 
 type LoadHookSync = (url: string, context: any, nextLoad: any) => any;
-
-export const supportedExtensions = [
-  '.js',
-  '.mjs',
-  '.cjs',
-  '.jsx',
-  '.ts',
-  '.mts',
-  '.cts',
-  '.tsx',
-] as const;
-
-const jsToTsExtensionMap: Record<string, readonly string[]> = {
-  '.js': ['.ts', '.tsx'],
-  '.mjs': ['.mts'],
-  '.cjs': ['.cts'],
-  '.jsx': ['.tsx'],
-};
 
 const directoryCache = new Map<string, Set<string>>();
 
@@ -58,48 +41,19 @@ function getDirectoryFiles(dir: string): Set<string> {
  * use .js extensions but source files are .ts.
  */
 export function resolveWithExtension(importPath: string, currentFilePath: string): string {
-  const extImportPath = path.extname(importPath);
+  if (!path.extname(importPath)) {
+    deprecate(dedent`
+      One or more extensionless imports detected: "${importPath}" in file "${currentFilePath}".
+      For more information on how to resolve the issue: 
+      https://storybook.js.org/docs/faq#extensionless-imports-in-storybookmaints-and-required-ts-extensions
+    `);
+  }
+
   const currentDir = path.dirname(currentFilePath);
-
-  // Handle .js/.mjs/.cjs/.jsx imports that might need to resolve to TypeScript files
-  // TypeScript Node16/NodeNext resolution order: .ts → .tsx → .d.ts → .js
-  // So we check TypeScript alternatives FIRST, then fall back to JS
-  if (extImportPath && extImportPath in jsToTsExtensionMap) {
-    const basePath = importPath.slice(0, -extImportPath.length);
-    const tsExtensions = jsToTsExtensionMap[extImportPath];
-
-    // Try TypeScript alternatives first (.js → .ts/.tsx, .mjs → .mts, etc.)
-    const absoluteBase = path.resolve(currentDir, basePath);
-    const dirFiles = getDirectoryFiles(path.dirname(absoluteBase));
-    const baseFileName = path.basename(absoluteBase);
-    for (const tsExt of tsExtensions) {
-      if (dirFiles.has(`${baseFileName}${tsExt}`)) {
-        return `${basePath}${tsExt}`;
-      }
-    }
-
-    // No TypeScript alternative found, fall back to original JS path
-    return importPath;
-  }
-
-  // If the import has a non-JS extension, return it as-is
-  if (extImportPath) {
-    return importPath;
-  }
-
-  deprecate(dedent`
-    One or more extensionless imports detected: "${importPath}" in file "${currentFilePath}".
-    For more information on how to resolve the issue: 
-    https://storybook.js.org/docs/faq#extensionless-imports-in-storybookmaints-and-required-ts-extensions
-  `);
-
-  const absolutePath = path.resolve(currentDir, importPath);
-
-  const dirFiles = getDirectoryFiles(path.dirname(absolutePath));
-  const baseFileName = path.basename(absolutePath);
-  for (const ext of supportedExtensions) {
-    if (dirFiles.has(`${baseFileName}${ext}`)) {
-      return `${importPath}${ext}`;
+  for (const candidate of relativeImportCandidates(importPath)) {
+    const absolutePath = path.resolve(currentDir, candidate);
+    if (getDirectoryFiles(path.dirname(absolutePath)).has(path.basename(absolutePath))) {
+      return candidate;
     }
   }
 

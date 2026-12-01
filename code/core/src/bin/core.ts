@@ -12,7 +12,7 @@ import { registerToolsPassthrough } from '../cli/tools/register.ts';
 import { build } from '../cli/build.ts';
 import { buildIndex as index } from '../cli/buildIndex.ts';
 import { globalSettings } from '../cli/globalSettings.ts';
-import { CONFIG_LOADER_ENV, configLoaders } from '../shared/utils/module.ts';
+import { CONFIG_LOADER_ENV, CONFIG_LOADER_OPTION, configLoaders } from '../shared/utils/module.ts';
 import { registerDevCommand } from './dev-command.ts';
 
 addToGlobalContext('cliVersion', version);
@@ -56,10 +56,9 @@ const command = (name: string) =>
         .default('info')
     )
     .addOption(
-      new Option(
-        '--config-loader <loader>',
-        `How to load .storybook/main.ts and what it loads: "transform" (default) or "native", which uses Node.js type stripping. Sets ${CONFIG_LOADER_ENV}. Does not change how the builder loads vite.config.ts`
-      ).choices(configLoaders)
+      new Option(CONFIG_LOADER_OPTION.flags, CONFIG_LOADER_OPTION.description).choices(
+        configLoaders
+      )
     )
     .option(
       '--logfile [path]',

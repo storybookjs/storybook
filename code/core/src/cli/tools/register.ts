@@ -59,6 +59,10 @@ export function registerToolsPassthrough(
     );
 
   for (const { flags, description } of TOOLS_OPTION_SPECS) {
+    // The shared options from `bin/core.ts`, such as `--config-loader`, are listed only for the help.
+    if (toolsCommand.options.some((option) => option.flags === flags)) {
+      continue;
+    }
     if (flags === '--no-attach') {
       const option = new Option(flags, description);
       // Commander treats `--no-*` as the negation of `--*`, which would default `--attach` to true.

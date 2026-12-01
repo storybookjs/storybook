@@ -14,9 +14,13 @@ import { getUniqueImportPaths } from '../utils/unique-import-paths.ts';
  * path rather than a glob pattern. This is necessary for paths containing characters like `(` and
  * `)` (e.g. Next.js route group directories such as `src/(group)/...`) which would otherwise be
  * interpreted as extglob patterns by fast-glob.
+ *
+ * Scoped/pnpm package characters (`@`, `+`) and non-leading `!` are left unescaped unless they
+ * start an extglob (`@(`, `+(`, `!(`), so literal paths inside `node_modules/@scope/...` remain
+ * valid when Vite resolves non-dynamic entries directly without globbing.
  */
 export function escapeGlobPath(filePath: string): string {
-  return filePath.replace(/[()[\]{}!*?|+@]/g, '\\$&');
+  return filePath.replace(/(^!|[()[\]{}*?|]|[!+@](?=\())/g, '\\$&');
 }
 
 /** Converts extracted sb.mock calls into optimizeDeps include entries for manual **mocks** files. */

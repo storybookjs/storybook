@@ -267,13 +267,11 @@ export class StoryIndexGenerator {
 
     const projectTags = this.getProjectTags(await this.getPreviewFile());
 
-    await this.extractAll(projectTags, this.readTsconfigPaths());
+    await this.extractAll(projectTags);
   }
 
-  private async extractAll(
-    projectTags: Tag[],
-    tsconfigPaths: TsconfigPathsResult
-  ): Promise<ExtractedFile[]> {
+  private async extractAll(projectTags: Tag[]): Promise<ExtractedFile[]> {
+    const tsconfigPaths = this.readTsconfigPaths();
     return Promise.all(
       [...this.specifierToSlots].flatMap(([specifier, slots]) =>
         [...slots].map(async ([absolutePath, slot]) => {
@@ -348,10 +346,7 @@ export class StoryIndexGenerator {
     return slash(normalizeStoryPath(relativePath));
   }
 
-  /**
-   * The tsconfig `paths` component paths resolve with. Read once per index build, like the project
-   * tags: a changed tsconfig applies to the files indexed after it.
-   */
+  // Not kept on the instance, so a changed tsconfig applies to the files the next build indexes
   private readTsconfigPaths(): TsconfigPathsResult {
     try {
       const tsconfigPath = find.up('tsconfig.json', {
@@ -370,7 +365,7 @@ export class StoryIndexGenerator {
         ),
       };
     } catch (error) {
-      // Thrown by each stories file, so a malformed tsconfig fails to index them as it always did
+      // Thrown by each stories file, so a malformed tsconfig fails to index each of them
       return { error };
     }
   }
@@ -750,10 +745,7 @@ export class StoryIndexGenerator {
           continue;
         }
 
-        const files = await Promise.race([
-          this.extractAll(projectTags, this.readTsconfigPaths()),
-          nextInvalidation.promise,
-        ]);
+        const files = await Promise.race([this.extractAll(projectTags), nextInvalidation.promise]);
 
         if (!files || this.revision !== revision) {
           continue;

@@ -3112,7 +3112,7 @@ describe('StoryIndexGenerator', () => {
     const aliasTo = (folder: string) =>
       JSON.stringify({ compilerOptions: { paths: { '#ui/*': [`./src/${folder}/*`] } } });
 
-    // A project whose `Button` story imports its component through the alias `#ui`
+    // Real files: the tsconfig lookup and the module resolver read the disk synchronously
     const givenProject = (tsconfig: string) => {
       // Component paths come from a module resolver, which follows the symlink macOS puts its
       // temp directory behind.

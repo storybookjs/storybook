@@ -109,6 +109,10 @@ async function setAiFlags({
   vi.mocked(flags.hasAiSetupRun).mockResolvedValue(setupRan);
 }
 
+it('loads the checklist without the CLI barrel', async () => {
+  await expect(import('./checklist.ts')).resolves.toBeDefined();
+});
+
 describe('initializeChecklist', () => {
   let mockStore: MockUniversalStore<StoreState, StoreEvent>;
   let mockSettingsValue: { checklist?: Record<string, unknown> };

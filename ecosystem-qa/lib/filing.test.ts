@@ -572,6 +572,16 @@ describe('a group like an issue closed as not planned with qa:known', () => {
     );
   });
 
+  it('says that a group of one has no other members', () => {
+    const alone = toProposal(
+      { lead: hmr!, members: [hmr!], existingIssue: 20 },
+      [issueOn(undefined, { number: 20, labels: ['qa:known'], state: 'closed' })],
+      { runUrl: RUN_URL }
+    );
+
+    expect(renderLikeKnown([alone])).toContain('| storybookjs/mealdrop | #20 | none |');
+  });
+
   it('adds no list when no group is silenced that way', () => {
     expect(renderLikeKnown([proposalFor()])).toBe('');
   });

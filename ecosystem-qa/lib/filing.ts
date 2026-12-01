@@ -203,7 +203,8 @@ export const renderLikeKnown = (proposals: Proposal[]): string => {
     '| --- | --- | --- | --- |',
     ...silenced.map(({ title, fingerprint, sources, related, existingIssue }) => {
       const repos = [...new Set(sources.map((source) => source.repo))].join(', ');
-      const members = related.map(({ checkId, title }) => `\`${checkId}\`: ${title}`).join('; ');
+      const members =
+        related.map(({ checkId, title }) => `\`${checkId}\`: ${title}`).join('; ') || 'none';
       return `| ${cell(title)} \`${fingerprint}\` | ${repos} | #${existingIssue} | ${cell(members)} |`;
     }),
     '',

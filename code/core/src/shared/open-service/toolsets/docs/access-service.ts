@@ -145,7 +145,7 @@ export function createServiceDocsAccess({
 
   async function listComponents(
     classification: DocsClassification,
-    storiesById: Map<string, Story[]> | undefined
+    storiesByComponentId: Map<string, Story[]> | undefined
   ): Promise<Record<string, ComponentManifestV1>> {
     // Every component must be listed even without a prior extraction, so load rather than read.
     // A listing shows no props, so it asks for the detail that needs no type checker.
@@ -159,8 +159,8 @@ export function createServiceDocsAccess({
         name: payload?.name ?? id,
         ...(payload?.description !== undefined ? { description: payload.description } : {}),
         ...(payload?.summary !== undefined ? { summary: payload.summary } : {}),
-        ...(storiesById && classification.storyBasedIds.has(id)
-          ? { stories: storiesById.get(id) ?? [] }
+        ...(storiesByComponentId && classification.storyBasedIds.has(id)
+          ? { stories: storiesByComponentId.get(id) ?? [] }
           : {}),
       };
     }

@@ -1,6 +1,7 @@
 import { ManagerContext } from 'storybook/manager-api';
-import { expect, fn } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 
+import { focusableUIElements } from '../../../manager-api/modules/layout.ts';
 import preview from '../../../../../.storybook/preview.tsx';
 import { FramesRenderer } from './FramesRenderer.tsx';
 
@@ -19,8 +20,11 @@ const getStoryHrefs = fn((id: string, opts?: { refId?: string }) => ({
     : `iframe.html?id=${id}`,
 })).mockName('api::getStoryHrefs');
 
+const focusOnUIElement = fn(() => true).mockName('api::focusOnUIElement');
+
 const api: any = {
   getStoryHrefs,
+  focusOnUIElement,
   getIsFullscreen: fn(() => false),
   getIsNavShown: fn(() => true),
   getNavAvailability: fn(() => 'shown'),
@@ -79,5 +83,26 @@ export const RefStoryKeepsLocalPreviewOnHost = meta.story({
     const src = localFrame?.getAttribute('src') ?? '';
     await expect(src).not.toContain(refUrl);
     await expect(src).toContain(`iframe.html?id=${storyId}`);
+  },
+});
+
+/**
+ * Regression for #26662: Skip to sidebar must target the sidebar landmark, not `#${storyId}`
+ * (which has no matching element and leaves focus on the page).
+ */
+export const SkipToSidebarFocusesSidebarRegion = meta.story({
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const skipLink = await canvas.findByRole('link', { name: 'Skip to sidebar' });
+
+    await expect(skipLink).toHaveAttribute('href', `#${focusableUIElements.sidebarRegion}`);
+    await expect(skipLink).not.toHaveAttribute('href', `#${storyId}`);
+
+    focusOnUIElement.mockClear();
+    await userEvent.click(skipLink);
+
+    await expect(focusOnUIElement).toHaveBeenCalledWith(focusableUIElements.sidebarRegion, {
+      forceFocus: true,
+    });
   },
 });

@@ -1,12 +1,13 @@
-import type { FC } from 'react';
+import type { FC, MouseEvent } from 'react';
 import React, { Fragment, useRef } from 'react';
 
 import { Button } from 'storybook/internal/components';
 
-import type { Combo } from 'storybook/manager-api';
+import type { API, Combo } from 'storybook/manager-api';
 import { Consumer } from 'storybook/manager-api';
 import { type CSSObject, Global, styled } from 'storybook/theming/emotion';
 
+import { focusableUIElements } from '../../../manager-api/modules/layout.ts';
 import { Viewport } from './Viewport.tsx';
 import type { FramesRendererProps } from './utils/types.tsx';
 
@@ -40,6 +41,13 @@ const whenSidebarIsVisible = ({ api, state }: Combo) => ({
   isNavShown: api.getNavAvailability() === 'shown',
   selectedStoryId: state.storyId,
 });
+
+const focusSidebar = (api: API, event: MouseEvent<HTMLAnchorElement>) => {
+  event.preventDefault();
+  api.focusOnUIElement(focusableUIElements.sidebarRegion, {
+    forceFocus: true,
+  });
+};
 
 const styles: CSSObject = {
   '#root [data-is-storybook="false"]': {
@@ -100,7 +108,11 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
           }
           return (
             <SkipToSidebarLink ariaLabel={false} asChild>
-              <a href={`#${selectedStoryId}`} tabIndex={0}>
+              <a
+                href={`#${focusableUIElements.sidebarRegion}`}
+                tabIndex={0}
+                onClick={(event) => focusSidebar(api, event)}
+              >
                 Skip to sidebar
               </a>
             </SkipToSidebarLink>

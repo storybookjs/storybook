@@ -62,6 +62,8 @@ const meta = preview.meta({
 ```
 
 ```jsx filename="YourComponent.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import { createJSXDecorator } from 'storybook-solidjs-vite';
+
 import preview from '../.storybook/preview';
 
 import { YourComponent } from './YourComponent';
@@ -69,34 +71,38 @@ import { YourComponent } from './YourComponent';
 const meta = preview.meta({
   component: YourComponent,
   decorators: [
-    (Story) => (
+    createJSXDecorator((Story) => (
       <div style={{ margin: '3em' }}>
         {/* 👇 Decorators in Storybook also accept a function. Replace <Story/> with Story() to enable it  */}
         <Story />
       </div>
-    ),
+    )),
   ],
 });
 ```
 
 ```jsx filename="YourComponent.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 3"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
+import { createJSXDecorator } from 'storybook-solidjs-vite';
+
 import { YourComponent } from './YourComponent';
 
 export default {
   component: YourComponent,
   decorators: [
-    (Story) => (
+    createJSXDecorator((Story) => (
       <div style={{ margin: '3em' }}>
         {/* 👇 Decorators in Storybook also accept a function. Replace <Story/> with Story() to enable it  */}
         <Story />
       </div>
-    ),
+    )),
   ],
 };
 ```
 
 ```tsx filename="YourComponent.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import { createJSXDecorator } from 'storybook-solidjs-vite';
+
 import preview from '../.storybook/preview';
 
 import { YourComponent } from './YourComponent';
@@ -104,31 +110,31 @@ import { YourComponent } from './YourComponent';
 const meta = preview.meta({
   component: YourComponent,
   decorators: [
-    (Story) => (
+    createJSXDecorator((Story) => (
       <div style={{ margin: '3em' }}>
         {/* 👇 Decorators in Storybook also accept a function. Replace <Story/> with Story() to enable it  */}
         <Story />
       </div>
-    ),
+    )),
   ],
 });
 ```
 
 ```tsx filename="YourComponent.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 3"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
-import type { Meta } from 'storybook-solidjs-vite';
+import { createJSXDecorator, type Meta } from 'storybook-solidjs-vite';
 
 import { YourComponent } from './YourComponent';
 
 const meta = {
   component: YourComponent,
   decorators: [
-    (Story) => (
+    createJSXDecorator((Story) => (
       <div style={{ margin: '3em' }}>
         {/* 👇 Decorators in Storybook also accept a function. Replace <Story/> with Story() to enable it  */}
         <Story />
       </div>
-    ),
+    )),
   ],
 } satisfies Meta<typeof YourComponent>;
 

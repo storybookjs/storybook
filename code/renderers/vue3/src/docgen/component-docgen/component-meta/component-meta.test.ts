@@ -161,9 +161,9 @@ describe('collectComponentMetaSources events', () => {
         expect.objectContaining({ name: 'close' }),
       ])
     );
-    expect(source?.props.map((prop) => prop.name)).not.toEqual(
-      expect.arrayContaining(['onSaved', 'onBased', 'onClose'])
-    );
+    for (const propName of ['onSaved', 'onBased', 'onClose']) {
+      expect(source?.props.map((prop) => prop.name)).not.toContain(propName);
+    }
   });
 
   it('should not turn a non-component export with an emits-like argument into a component', async () => {
@@ -173,5 +173,40 @@ describe('collectComponentMetaSources events', () => {
     );
 
     expect(sources.flatMap((source) => source.events)).toEqual([]);
+  });
+
+  it('should read event descriptions next to props typed from a .vue file', async () => {
+    const checker = createChecker(fixturePath('aliased-types/tsconfig.json'), CHECKER_OPTIONS);
+
+    const [source] = await collectComponentMetaSources(
+      checker,
+      fixturePath('aliased-types/mixed-type-sources.vue')
+    );
+
+    expect(source?.events).toEqual([
+      expect.objectContaining({ name: 'save', description: 'Fired when the value is saved.' }),
+    ]);
+    expect(source?.props).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'title', description: 'Panel title.' }),
+      ])
+    );
+  });
+
+  it('should keep $emit JSDoc to its own component and ignore unrelated emit calls', async () => {
+    const sources = await collectComponentMetaSources(
+      fixtureChecker(),
+      fixturePath('two-components.ts')
+    );
+
+    expect(
+      sources.map((source) => [
+        source.exportName,
+        source.events.map((event) => [event.name, event.description]),
+      ])
+    ).toEqual([
+      ['First', [['change', 'First changed.']]],
+      ['Second', [['change', '']]],
+    ]);
   });
 });

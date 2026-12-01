@@ -190,8 +190,8 @@ async function _processAndSend(
         // Collected here, so that the event printed below is the event sent
         telemetryData.metadata = await getStorybookMetadata(options?.configDir);
       } else {
-        // The sender collects the metadata once it has the event, so this command does not wait
-        // for it. Only the input needs this process, which has evaluated the main config.
+        // The sender collects the metadata from this input, so the command does not wait for it.
+        // It adds the anonymous project id too, also when the input cannot be read.
         completion = { cwd: process.cwd(), enableCrashReports: options?.enableCrashReports };
         completion.metadataInput = await getMetadataInput(options?.configDir);
       }

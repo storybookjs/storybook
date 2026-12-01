@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getStorybookInfo, isCI } from 'storybook/internal/common';
+import { getStorybookInfo, isCI, loadMainConfig } from 'storybook/internal/common';
 import {
   type PackageJson,
   type StorybookConfig,
@@ -31,6 +31,7 @@ import {
   collectStorybookMetadata,
   computeStorybookMetadata,
   getMainConfigFacts,
+  getMetadataInput,
   metaFrameworks,
   sanitizeAddonName,
 } from './storybook-metadata.ts';
@@ -931,5 +932,20 @@ describe('collectStorybookMetadata', () => {
     const asPosted = (metadata: object) => JSON.parse(JSON.stringify(metadata));
     expect(asPosted({ ...there, generatedAt: 0 })).toEqual(asPosted({ ...here, generatedAt: 0 }));
     expect(there).toMatchObject({ hasCustomBabel: true, hasCustomWebpack: true, refCount: 1 });
+  });
+});
+
+describe('getMetadataInput', () => {
+  it('has no main config facts when the main config cannot be evaluated', async () => {
+    vi.mocked(loadMainConfig).mockRejectedValue(new Error('cannot evaluate'));
+
+    expect((await getMetadataInput('.storybook')).mainConfig).toBeUndefined();
+  });
+
+  it('fails, so that the event reports it, when the main config loads but its info cannot be read', async () => {
+    vi.mocked(loadMainConfig).mockResolvedValue(mainJsMock);
+    vi.mocked(getStorybookInfo).mockRejectedValue(new Error('broken package.json'));
+
+    await expect(getMetadataInput('.storybook')).rejects.toThrow('broken package.json');
   });
 });

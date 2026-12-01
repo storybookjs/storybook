@@ -3,7 +3,6 @@ import { sanitizeError } from './sanitize.ts';
 import { collectStorybookMetadata } from './storybook-metadata.ts';
 import type { EventCompletion, TelemetryEvent } from './types.ts';
 
-/** Adds what a command leaves to the sender: the metadata, and the anonymous id of the project. */
 export async function completeEvent(
   event: TelemetryEvent,
   { metadataInput, enableCrashReports }: EventCompletion

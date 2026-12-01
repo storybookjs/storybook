@@ -168,17 +168,16 @@ export interface TelemetryEvent extends TelemetryData {
   context: Context;
 }
 
-/** What a command hands the process that sends its events. */
 export interface SenderMessage {
   event: TelemetryEvent;
-  /** Present when that process is to complete the event, with what it looks up in the project */
+  // Present when the sender is to add the metadata and the anonymous project id
   completion?: EventCompletion;
 }
 
 export interface EventCompletion {
-  /** The command's working directory, which the lookups resolve against */
+  // The command's working directory, which the lookups resolve against
   cwd: string;
-  /** Absent when it could not be read, which the event's payload then reports */
+  // Absent when the command could not read it, which the event's payload then reports
   metadataInput?: MetadataInput;
   enableCrashReports?: boolean;
 }

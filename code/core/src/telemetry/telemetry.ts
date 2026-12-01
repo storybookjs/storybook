@@ -70,7 +70,6 @@ function getVersionNumber() {
   }
 }
 
-/** With a completion, the sender adds the metadata and the anonymous project id to the event. */
 export async function sendTelemetry(
   data: TelemetryData,
   options: Partial<Options> = {},

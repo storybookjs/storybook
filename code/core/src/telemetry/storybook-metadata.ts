@@ -6,6 +6,7 @@ import {
   getStorybookConfiguration,
   getStorybookInfo,
   isCI,
+  loadMainConfig,
   versions,
 } from 'storybook/internal/common';
 import { readConfig } from 'storybook/internal/csf-tools';
@@ -109,11 +110,8 @@ export const sanitizeAddonName = (name: string) => {
   return `${prefix}${candidate}`;
 };
 
-/**
- * What the metadata takes from the evaluated main config, as data. Only a process that has
- * evaluated the config can work it out, so a command does, and the process that sends its events
- * collects the rest of the metadata from the project.
- */
+// What the metadata takes from the evaluated main config, as data that a command can hand to the
+// process that sends its events, which collects the rest from the project.
 export type MainConfigFacts = Pick<
   StorybookMetadata,
   | 'framework'
@@ -127,17 +125,16 @@ export type MainConfigFacts = Pick<
   | 'features'
 > & {
   hasWebpackFinal: boolean;
-  /** The addons by name, without their versions, which are looked up in the project */
+  // Without their versions, which are looked up in the project
   addons: Record<string, StorybookAddon>;
   versionSpecifier?: string;
   previewConfigPath?: string;
 };
 
-/** Everything the metadata is collected from: data that a command can hand to another process. */
 export type MetadataInput = {
   packageJsonPath: string;
   packageJson: PackageJson;
-  /** Absent when the main config cannot be evaluated */
+  // Absent when the main config cannot be evaluated
   mainConfig?: MainConfigFacts;
 };
 
@@ -410,29 +407,25 @@ function resolveDefaultConfigDir(packageJson: PackageJson): string {
   return '.storybook';
 }
 
-/**
- * Reads what the metadata is collected from. Evaluating the main config is the only part that needs
- * the command's process, and the command usually has it evaluated already.
- */
 export const getMetadataInput = async (_configDir?: string): Promise<MetadataInput> => {
   const { packageJson, packageJsonPath } = await getPackageJsonDetails();
   const configDir = _configDir || resolveDefaultConfigDir(packageJson);
-  const storybookInfo = await getStorybookInfo(configDir).catch(() => undefined);
+  const mainConfig = await loadMainConfig({ configDir }).catch(() => undefined);
   return {
     packageJsonPath,
     packageJson,
     mainConfig:
-      storybookInfo &&
-      (await getMainConfigFacts(storybookInfo.mainConfig, configDir, storybookInfo)),
+      mainConfig &&
+      (await getMainConfigFacts(mainConfig, configDir, await getStorybookInfo(configDir))),
   };
 };
 
-// Keyed by the whole input, so a main config that is created or changed, as during init, is not
+// Keyed by the main config, so a main config that is created or changed, as during init, is not
 // answered with the metadata of the config before it.
 const metadataCache = new Map<string, StorybookMetadata>();
 
 export const collectStorybookMetadata = async (input: MetadataInput) => {
-  const key = JSON.stringify(input);
+  const key = JSON.stringify(input.mainConfig ?? null);
   const cached = metadataCache.get(key);
 
   if (cached) {

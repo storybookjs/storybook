@@ -10,7 +10,7 @@ import type { TypescriptOptions } from '../componentManifest/getComponentImports
  *
  * Receives the authoritative index `entry` from the story-docs service. Bails to `nextStoryDocs`
  * when the entry does not resolve to a CSF story file. Otherwise delegates to
- * {@link buildStoryDocsPayload} which parses the CSF file and returns snippets + imports without
+ * `buildStoryDocsPayload` which parses the CSF file and returns snippets + imports without
  * running RCM.
  *
  * When extraction succeeds, the payload is merged with downstream via the documented

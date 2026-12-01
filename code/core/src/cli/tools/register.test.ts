@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 
 import { Command, Option } from 'commander';
 
+import { NativeConfigLoaderError } from 'storybook/internal/server-errors';
+
 import { CONFIG_LOADER_ENV, CONFIG_LOADER_OPTION } from '../../shared/utils/config-loader.ts';
 
 import { registerToolsPassthrough } from './register.ts';
@@ -121,7 +123,12 @@ describe('the native config loader hint', () => {
       .mock.calls.map(([chunk]) => chunk)
       .join('');
   const errorResult = (output: string) =>
-    successResult({ exitCode: 1, output, outcome: { kind: 'error', error: new Error(output) } });
+    successResult({
+      exitCode: 1,
+      output,
+      outcome: { kind: 'error', error: new Error(output) },
+      attachMode: 'local',
+    });
 
   it('follows a tool that reports a crash under the native loader', async () => {
     vi.stubEnv(CONFIG_LOADER_ENV, 'native');
@@ -130,6 +137,7 @@ describe('the native config loader hint', () => {
         exitCode: 1,
         output: 'Error: Unhandled rejection in the test runner process',
         outcome: { kind: 'failure' },
+        attachMode: 'local',
       })
     );
     await parse(makeProgram(), ['tools', 'test', 'run']);
@@ -151,7 +159,13 @@ describe('the native config loader hint', () => {
     vi.stubEnv(CONFIG_LOADER_ENV, 'native');
     vi.mocked(runToolsCommand).mockResolvedValue(
       errorResult(
-        'Could not load the Storybook configuration for this project: The native config loader could not load the Storybook config.'
+        `Could not load the Storybook configuration for this project: ${
+          new NativeConfigLoaderError({
+            reason: 'Node.js cannot run `.tsx` files natively.',
+            certain: true,
+            env: CONFIG_LOADER_ENV,
+          }).message
+        }`
       )
     );
     await parse(makeProgram(), ['tools', 'docs', 'list']);
@@ -170,7 +184,16 @@ describe('the native config loader hint', () => {
         outcome: { kind: 'intercept', reason: 'invalid-arguments' },
       }),
     ],
-    ['a successful run', 'native', successResult()],
+    ['a successful run', 'native', successResult({ attachMode: 'local' })],
+    [
+      "an attached run, which used the dev server's loader",
+      'native',
+      successResult({
+        exitCode: 1,
+        output: 'Error: boom',
+        outcome: { kind: 'error', error: 'boom' },
+      }),
+    ],
   ])('stays out of %s', async (_case, loader, result) => {
     vi.stubEnv(CONFIG_LOADER_ENV, loader);
     vi.mocked(runToolsCommand).mockResolvedValue(result);

@@ -19,6 +19,10 @@ import {
   getOutdatedWorkspacePackagesSummary,
 } from './getOutdatedWorkspacePackages.ts';
 import {
+  getUnmetPeerDependencies,
+  getUnmetPeerDependenciesSummary,
+} from './getUnmetPeerDependencies.ts';
+import {
   STORYBOOK_OVERRIDES_TITLE,
   getStorybookOverrides,
   getStorybookOverridesSummary,
@@ -33,6 +37,13 @@ import type {
   ProjectDoctorData,
   ProjectDoctorResults,
 } from './types.ts';
+
+// Their message is built from each project's own dependencies
+const MERGED_MESSAGE_TYPES = new Set<DiagnosticType>([
+  DiagType.DEPRECATED_PACKAGES,
+  DiagType.OUTDATED_WORKSPACE_PACKAGES,
+  DiagType.UNMET_PEER_DEPENDENCIES,
+]);
 
 /** Collects deduplicated diagnostic results across multiple projects */
 export function collectDeduplicatedDiagnostics(
@@ -57,10 +68,7 @@ export function collectDeduplicatedDiagnostics(
             // workspaces from its own workspace root), so keep the later project's text instead
             // of dropping it.
             existing.projects.push({ configDir });
-            if (
-              diagnosticType === DiagType.DEPRECATED_PACKAGES ||
-              diagnosticType === DiagType.OUTDATED_WORKSPACE_PACKAGES
-            ) {
+            if (MERGED_MESSAGE_TYPES.has(diagnosticType)) {
               const seen = seenMessages.get(diagnosticType);
               if (seen && !seen.has(message)) {
                 seen.add(message);
@@ -361,6 +369,19 @@ export async function getDoctorDiagnostics({
       type: DiagType.INCOMPATIBLE_PACKAGES,
       title: 'Incompatible packages found',
       message: incompatiblePackagesMessage,
+      project: { configDir },
+    });
+  }
+
+  const unmetPeerDependenciesMessage = getUnmetPeerDependenciesSummary(
+    await getUnmetPeerDependencies(packageManager)
+  );
+
+  if (unmetPeerDependenciesMessage) {
+    results.push({
+      type: DiagType.UNMET_PEER_DEPENDENCIES,
+      title: 'Unmet peer dependencies',
+      message: unmetPeerDependenciesMessage,
       project: { configDir },
     });
   }

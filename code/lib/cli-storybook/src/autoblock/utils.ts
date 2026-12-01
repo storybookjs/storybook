@@ -84,7 +84,7 @@ export function processAutoblockerResults<
 
   projects.forEach((result) => {
     result.autoblockerCheckResults?.forEach((blocker) => {
-      if (blocker.result === null || blocker.result === false) {
+      if (blocker.result === false) {
         return;
       }
       const blockerResult = blocker.blocker.log(blocker.result);

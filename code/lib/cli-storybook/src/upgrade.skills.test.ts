@@ -299,3 +299,21 @@ describe('upgrade: --dry-run', () => {
     }
   );
 });
+
+describe('upgrade: telemetry', () => {
+  it('does not report blockers that passed as pre-check failures', async () => {
+    const blocker = {
+      id: 'passingBlocker',
+      check: async () => false as const,
+      log: () => ({ title: '', message: '' }),
+    };
+    useProjects(
+      project('/repo/a/.storybook', { autoblockerCheckResults: [{ result: false, blocker }] })
+    );
+
+    await upgrade({ ...baseOptions, yes: true });
+
+    const [, payload] = vi.mocked(telemetry).mock.calls.find(([type]) => type === 'upgrade')!;
+    expect(payload).not.toHaveProperty('automigrationPreCheckFailure');
+  });
+});

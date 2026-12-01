@@ -575,24 +575,12 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         }
       });
       const automigrationFailureCount = Object.keys(resultData.automigrationErrors).length;
-      const automigrationPreCheckFailure =
-        project.autoblockerCheckResults && project.autoblockerCheckResults.length > 0
-          ? project.autoblockerCheckResults
-              ?.map((result) => {
-                if (result.result !== null) {
-                  return result.blocker.id;
-                }
-                return null;
-              })
-              .filter(Boolean)
-          : null;
       await telemetry('upgrade', {
         beforeVersion: project.beforeVersion,
         afterVersion: project.currentCLIVersion,
         automigrationResults: resultData.automigrationStatuses,
         automigrationErrors: resultData.automigrationErrors,
         automigrationFailureCount,
-        automigrationPreCheckFailure,
         doctorResults: doctorResults[project.configDir]?.diagnostics || {},
         doctorFailureCount,
         doctorErrorCount,

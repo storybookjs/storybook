@@ -154,7 +154,7 @@ export async function commonConfig(
   // Storybook's Vite config is assembled from self-contained plugins.
   // The config plugin handles base settings (root, cacheDir, resolve conditions, etc.),
   // while other plugins handle entry points, docgen, and runtime globals.
-  // Shared vite plugins for mocking are defined in `./preset.ts` so that they can be
+  // Shared vite plugins for mocking are defined in `./core-plugins.ts` so that they can be
   // shared between @storybook/builder-vite and @storybook/addon-vitest.
   const sbConfig: InlineConfig = {
     configFile: false,

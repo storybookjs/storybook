@@ -7,7 +7,7 @@ import { logger } from 'storybook/internal/node-logger';
 import type { IndexEntry } from '../../../../../types/modules/indexer.ts';
 import { importMetaResolve } from '../../../../utils/module.ts';
 import type { ErrorLike } from '../../module-graph/types.ts';
-import type { DocgenPayload, DocgenProviderDescriptor } from '../types.ts';
+import type { DocgenDetail, DocgenPayload, DocgenProviderDescriptor } from '../types.ts';
 import type { DocgenWorkerRequest, DocgenWorkerResponse } from './protocol.ts';
 
 // Resolved via the export map, not a hard-coded dist path, so strict layouts like pnpm's work.
@@ -19,7 +19,7 @@ interface Pending {
 }
 
 export interface DocgenWorkerClient {
-  extract(entry: IndexEntry): Promise<DocgenPayload | undefined>;
+  extract(entry: IndexEntry, detail?: DocgenDetail): Promise<DocgenPayload | undefined>;
 }
 
 function errorLikeToError(errorLike: ErrorLike): Error {
@@ -89,7 +89,7 @@ class DocgenWorker implements DocgenWorkerClient {
     return this.death !== undefined && this.served;
   }
 
-  async extract(entry: IndexEntry): Promise<DocgenPayload | undefined> {
+  async extract(entry: IndexEntry, detail?: DocgenDetail): Promise<DocgenPayload | undefined> {
     if (this.death) {
       // Carries the death forward: the crash itself is one event, but every later extract fails on
       // it, so a bare "no longer running" is the only thing anyone downstream ever sees.
@@ -102,7 +102,7 @@ class DocgenWorker implements DocgenWorkerClient {
       const id = this.nextId++;
       this.pending.set(id, { resolve, reject });
       this.keepProcessAliveWhileBusy();
-      this.post({ type: 'extract', id, entry });
+      this.post({ type: 'extract', id, entry, detail });
     });
   }
 
@@ -182,13 +182,13 @@ export function createDocgenWorkerClient(
   let worker: DocgenWorker | undefined;
 
   return {
-    async extract(entry) {
+    async extract(entry, detail) {
       if (worker?.replaceable) {
         logger.debug('docgen worker died after serving requests; spawning a replacement');
         worker = undefined;
       }
       worker ??= new DocgenWorker(scriptPath, descriptors);
-      return worker.extract(entry);
+      return worker.extract(entry, detail);
     },
   };
 }

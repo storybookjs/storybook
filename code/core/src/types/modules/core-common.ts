@@ -19,6 +19,7 @@ import type { SupportedRenderer } from './renderers.ts';
 import type { Addon_StorySortParameterV7 } from './addons.ts';
 
 export type {
+  DocgenDetail,
   DocgenError,
   DocgenJsDocTags,
   DocgenMiddleware,
@@ -53,7 +54,15 @@ export interface CoreConfig {
       };
   renderer?: RendererName;
   disableWebpackDefaults?: boolean;
-  channelOptions?: Partial<TelejsonOptions> & { wsToken?: string };
+  channelOptions?: Partial<TelejsonOptions> & {
+    wsToken?: string;
+    /**
+     * WebSocket path the manager and preview connect to. Defaults to `/storybook-server-channel`.
+     * Only the browser side honours it: the host serving Storybook must route this path to the
+     * server channel.
+     */
+    wsPath?: string;
+  };
   /** Disables the generation of project.json, a file containing Storybook metadata */
   disableProjectJson?: boolean;
   /**
@@ -72,8 +81,10 @@ export interface CoreConfig {
    */
   enableCrashReports?: boolean;
   /**
-   * Enable hostname validation, currently only for WebSocket connections. Set to `[]` to disallow
-   * all hosts except known local/network address, or `true` to allow all hosts.
+   * Configures which hostnames can reach the dev server. Storybook validates the `Host` header of
+   * every request, and the `Origin` header of WebSocket connections and MCP requests, against this
+   * list. Requests that address Storybook as `localhost` or by the `--host` hostname are always
+   * allowed. Set to `true` to disable host validation (insecure and strongly discouraged).
    */
   allowedHosts?: string[] | true;
   /**
@@ -212,8 +223,16 @@ export interface ModuleResolveConfig {
    * terminal.
    */
   alias?: Record<string, string> | Array<{ find: string | RegExp; replacement: string }>;
-  /** Conditions for package `exports` resolution. */
+  /**
+   * Conditions for package `exports` resolution, as the builder applies them to an ESM import:
+   * `import` included and placeholders such as Vite's `development|production` replaced.
+   */
   conditions?: string[];
+  /**
+   * The conditions the builder applies to a CommonJS `require()`, with `require` in place of
+   * `import`. Defaults to `conditions`.
+   */
+  requireConditions?: string[];
 }
 
 export type PackageJson = PackageJsonFromTypeFest & Record<string, any>;
@@ -226,6 +245,11 @@ export interface LoadOptions {
   configDir?: string;
   cacheKey?: string;
   extendServer?: (server: HttpServer) => void;
+  /**
+   * URL path prefix Storybook is served from, normalized to start and end with `/`.
+   * @default '/'
+   */
+  basePath?: string;
 }
 
 export interface CLIBaseOptions {
@@ -357,6 +381,17 @@ export interface TypescriptOptions {
    * @default false
    */
   skipCompiler: boolean;
+
+  /**
+   * The TypeScript package that React and Angular (`@storybook/angular-vite`) docgen load, resolved
+   * as if the main config imported it: a package name, a `file:` URL, or a path to the package's
+   * folder, absolute or relative to the config directory. Use it when the `typescript` package must stay on
+   * TypeScript 6 and TypeScript 7.1 or newer is installed under another name, such as
+   * `@typescript/native`.
+   *
+   * @default 'typescript'
+   */
+  docgenSpecifier?: string;
 }
 
 export type Preset =
@@ -481,7 +516,8 @@ export interface ComponentsManifest {
       | 'angular-component-meta'
       | 'compodoc'
       | 'custom-elements-manifest'
-      | 'svelte2tsx';
+      | 'svelte2tsx'
+      | 'astro-docgen';
     durationMs: number;
   };
 }
@@ -579,22 +615,6 @@ export interface StorybookFeatures {
   /**
    * @temporary This feature flag is a migration assistant, and is scheduled to be removed.
    *
-   * Filter args with a "target" on the type from the render function (EXPERIMENTAL)
-   */
-  argTypeTargetsV7?: boolean;
-
-  /**
-   * @temporary This feature flag is a migration assistant, and is scheduled to be removed.
-   *
-   * Disallow implicit actions during rendering. This will be the default in Storybook 8.
-   *
-   * This will make sure that your story renders the same no matter if docgen is enabled or not.
-   */
-  disallowImplicitActionsInRenderV8?: boolean;
-
-  /**
-   * @temporary This feature flag is a migration assistant, and is scheduled to be removed.
-   *
    * Enable asynchronous component rendering in React renderer
    */
   experimentalRSC?: boolean;
@@ -623,10 +643,12 @@ export interface StorybookFeatures {
   /**
    * Enable component manifest generation for MCP and other tooling integrations.
    *
-   * `@storybook/react`, `@storybook/vue3`, and `@storybook/angular-vite` default this to `true`.
-   * Set it to `false` to opt out.
+   * `@storybook/react`, `@storybook/vue3`, `@storybook/svelte`, and `@storybook/angular-vite` default
+   * this to `true`. Frameworks built on these renderers inherit it, such as `@storybook/nextjs`,
+   * `@storybook/react-vite`, `@storybook/vue3-vite`, and `@storybook/sveltekit`. Set it to `false`
+   * to opt out.
    *
-   * @default false // `true` for React, Vue 3, and `@storybook/angular-vite`
+   * @default false // `true` for React, Vue 3, and Svelte frameworks, and `@storybook/angular-vite`
    */
   componentsManifest?: boolean;
 
@@ -663,6 +685,61 @@ export interface StorybookFeatures {
    *   `isDocgenProviderEnabled`
    */
   docgenServer?: boolean;
+
+  /**
+   * Let story snippets follow the controls. With `docgenServer` on, a snippet in the Code panel,
+   * Canvas › Show code and the MDX `<Source>` block shows the args a control changed. Set it to
+   * `false` to keep snippets static.
+   *
+   * @default true
+   * @experimental
+   */
+  experimentalLiveServerSnippets?: boolean;
+
+  /**
+   * Keep Vite from merging the pre-split preview runtime back into one output chunk.
+   *
+   * Webpack always serves the chunked `dist/preview` at `/sb-preview`. This flag only
+   * affects the Vite production build: Rolldown `maxSize` on Vite 8, and on Vite 5–7
+   * Rollup pins each pre-split preview module to its own chunk.
+   *
+   * @default false
+   * @experimental
+   */
+  experimentalChunkedPreviewRuntime?: boolean;
+}
+
+export interface SecurityConfig {
+  /**
+   * In dev mode, the manager and preview can only be embedded by a website running on localhost.
+   * This prevents attacks that hijack a local Storybook embedded in an iframe from a malicious domain.
+   * The restriction does not apply in a WebContainer, such as StackBlitz, which shows the dev server
+   * in an iframe on its own page.
+   *
+   * If you need remote Storybooks to compose this Storybook while it is running in dev mode,
+   * you may set `insecureRemoteIframeEmbed` to `true`.
+   *
+   * Built Storybooks can still be embedded and composed without restrictions, and don't need
+   * this flag.
+   *
+   * @default false
+   */
+  insecureRemoteIframeEmbed?: boolean;
+
+  /**
+   * The manager and preview restrict who can communicate with them via `postMessage`. The manager
+   * only accepts messages from its own preview iframes. In dev mode, a preview only accepts
+   * messages from a manager on localhost, and both send messages only to the expected origin.
+   *
+   * If you need remote Storybooks to compose this Storybook while it is running in dev mode,
+   * you may set `insecureIframeMessaging` to `true`.
+   *
+   * Built previews accept messages from any origin, so composing a built Storybook doesn't need
+   * this flag.
+   *
+   * @default false
+   */
+  insecureIframeMessaging?: boolean;
 }
 
 export interface StorybookConfigRaw {
@@ -678,6 +755,7 @@ export interface StorybookConfigRaw {
    */
   addons?: Preset[];
   core?: CoreConfig;
+  security?: SecurityConfig;
   experimental_manifests?: Manifests;
   experimental_enrichCsf?: CsfEnricher;
   experimental_docgenProvider?: DocgenProviderDescriptor[];
@@ -769,6 +847,7 @@ export interface StorybookConfig {
    */
   addons?: StorybookConfigRaw['addons'];
   core?: PresetValue<StorybookConfigRaw['core']>;
+  security?: PresetValue<StorybookConfigRaw['security']>;
   /**
    * Sets a list of directories of static files to be loaded by Storybook server
    *
@@ -875,8 +954,8 @@ export interface StorybookConfig {
 
   /**
    * Middleware-style provider for the experimental story-docs service. Each registrant receives the
-   * previously accumulated provider as its config argument and returns a wrapping provider that
-   * may delegate to it via the input forwarding pattern.
+   * previously accumulated provider as its config argument and returns it with its own `extract`,
+   * which may delegate to the previous one, and the `printHole` module for the templates it writes.
    */
   experimental_storyDocsProvider?: PresetValue<
     StorybookConfigRaw['experimental_storyDocsProvider']

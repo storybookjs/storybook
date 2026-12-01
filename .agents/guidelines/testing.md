@@ -1,24 +1,40 @@
 # Testing Expectations
 
-This document is canonical for detailed testing practice: watch-mode commands, component and unit test guidance, `memfs` filesystem tests, and global stubbing rules. `AGENTS.md` owns the pointer to this file and the core testing expectations.
+This document is canonical for testing practice: which kind of test to write, how to run each suite, component and unit test guidance, `memfs` filesystem tests, global stubbing rules, and type tests.
+`AGENTS.md` owns the pointer to this file.
 
-Watch-mode commands:
+> [!IMPORTANT]
+> **For React components, write Storybook stories with `play` functions. Do NOT write `*.test.tsx` unit tests.**
+> Behavior, accessibility, and interaction assertions belong in `*.stories.tsx` co-located with the component, executed via the Storybook Vitest project.
+> Unit tests (`*.test.ts(x)`) are reserved for pure utilities, hooks, and non-React modules where rendering is not involved.
 
-```bash
-yarn test:watch
-yarn storybook:vitest
-```
+| Suite                     | Command                                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Story tests (components)  | `yarn storybook:vitest`, or `vitest run --config code/vitest.config.ts <story-file>`                             |
+| Unit tests                | `yarn test <pattern>` (e.g. `yarn test csf-tools`); the full suite is large, so run focused patterns while iterating |
+| Unit tests in watch mode  | `yarn test:watch`                                                                                                |
+| Visual validation         | Storybook UI or Chromatic                                                                                        |
+| E2E                       | `yarn task e2e-tests --start-from auto` or `yarn task e2e-tests-dev --start-from auto`                           |
+| Smoke checks              | `yarn task smoke-test --start-from auto`                                                                         |
+| Tools attach coverage     | `cd code && yarn playwright test -c e2e-internal/playwright.config.ts e2e-internal/tools-attach.spec.ts` (same checkout as the running internal UI) |
+
+Fork CI compiles with `--no-link` before unit tests to generate the declarations required by distribution contract tests.
+
+Test runs print console output only for failing tests (`silent: 'passed-only'` in the root `vitest.config.ts`).
+In `code/` packages, `code/vitest-setup.ts` routes direct `process.stdout` and `process.stderr` writes, such as `@clack/prompts` output, through the console, so the same rule applies to them.
+Add `--silent=false` to see the logs of passing tests, for example `yarn test csf-tools --silent=false`.
+`code/vitest-setup.ts` also stubs `getProcessAncestry` to return an empty ancestry; a test that needs the real one calls `vi.unmock`, as `process-ancestry.test.ts` does.
 
 When writing tests for components:
 
 - Add or update `<Component>.stories.tsx` with stories covering each behavior; use `play` functions with `expect`, `userEvent`, `within` from `storybook/test`
 - Mock external context (e.g. `ManagerContext.Provider`) inside story decorators or `beforeEach`
-- Run `vitest --config code/vitest.config.storybook.ts <story-file>` to verify play assertions
 
 When writing unit tests (utilities, hooks, non-React modules):
 
 - Export functions that need direct tests
 - Test real behavior, not just syntax patterns
+- Make the input and expected result easy to read together. For a mapper with stable output, prefer `toMatchInlineSnapshot` when it shows the full result more clearly, as in the automigration fix tests.
 - Use coverage when useful: `yarn vitest run --coverage <test-file>`
 - Mock external dependencies like file system access and loggers
 - Use Node's path.resolve to wrap expected FS paths when writing path-related tests, so they work on Windows
@@ -42,9 +58,9 @@ Do **not** use `/tmp` paths or replace `node:fs/promises` with a full async fact
 Use Vitest's global stubbing instead, which is tracked and restorable:
 
 - Set a global with `vi.stubGlobal('FEATURES', { docgenServer: true })`.
-- Restore in `afterEach(() => vi.unstubAllGlobals())` (or enable `unstubGlobals: true` in the Vitest config so it resets before each test automatically).
-- For a value used by every test in a file, stub it in `beforeEach` and unstub in `afterEach`; for a one-off override, call `vi.stubGlobal` inside that single test.
-- Never capture-and-restore by hand (`const original = globalThis.X; ... globalThis.X = original`); `vi.stubGlobal` + `vi.unstubAllGlobals()` does this correctly, including deleting keys that did not previously exist.
+- Under `code/`, don't unstub by hand: `code/vitest.shared.ts` sets `unstubGlobals: true`, so Vitest undoes every stub before each test. The Vitest configs outside `code/`, such as `scripts/`, don't set it; restore there in `afterEach(() => vi.unstubAllGlobals())`.
+- For a value used by every test in a file, stub it in `beforeEach`; for a one-off override, call `vi.stubGlobal` inside that single test. Never stub at module level, in `vi.hoisted` or in `beforeAll`: Vitest undoes those before the first test. The one exception is a global that the code under test reads once at import; stub that in `vi.hoisted` and say why in a comment.
+- Never capture-and-restore by hand (`const original = globalThis.X; ... globalThis.X = original`); `vi.stubGlobal` and its unstubbing do this correctly, including deleting keys that did not previously exist.
 
 This applies to all ambient globals, not just `FEATURES` (e.g. `window`, `document`, `navigator`, `fetch`, `IS_REACT_ACT_ENVIRONMENT`).
 

@@ -1,12 +1,13 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
-import { matchPath, parseWithReactDocgen } from './reactDocgen.ts';
+import { getMatchingDocgen, getReactDocgen, parseWithReactDocgen } from './reactDocgen.ts';
+import { matchPath } from './resolveComponentPath.ts';
 import { invalidateCache } from './utils.ts';
 
 const tempDirs: string[] = [];
@@ -27,6 +28,77 @@ async function parse(code: string, name = 'Component.tsx') {
   const filename = `/virtual/${name}`;
   return parseWithReactDocgen(code, filename);
 }
+
+test('matches a default import by component name when reexports contain multiple defaults', async () => {
+  const skeleton = await parse(
+    'export default function ButtonSkeleton() { return <span /> }',
+    'Button.Skeleton.tsx'
+  );
+  const button = await parse(
+    'export default function Button() { return <button /> }',
+    'Button.tsx'
+  );
+
+  const match = getMatchingDocgen([...skeleton, ...button], {
+    componentName: 'Button',
+    importName: 'default',
+    localImportName: 'Button',
+    isPackage: false,
+  });
+
+  expect(match?.actualName).toBe('Button');
+});
+
+test('matches a unique default export when its local name matches another component', async () => {
+  const docgens = await parse(
+    'export function Alias() { return <span /> } export default function Button() { return <button /> }'
+  );
+  const match = getMatchingDocgen(docgens, {
+    componentName: 'Alias',
+    importName: 'default',
+    localImportName: 'Alias',
+    isPackage: false,
+  });
+
+  expect(match?.actualName).toBe('Button');
+});
+
+test('matches a unique default export ahead of a named reexport from another file', async () => {
+  const defaultButton = await parse(
+    'export default function MainButton() { return <button /> }',
+    'MainButton.tsx'
+  );
+  const namedButton = await parse('export function Button() { return <span /> }', 'Button.tsx');
+
+  const match = getMatchingDocgen([...namedButton, ...defaultButton], {
+    componentName: 'Button',
+    importName: 'default',
+    localImportName: 'Button',
+    isPackage: false,
+  });
+
+  expect(match?.actualName).toBe('MainButton');
+});
+
+test('matches an asserted default component ahead of a different file default export', async () => {
+  const skeleton = await parse(
+    'export default function ButtonSkeleton() { return <span /> }',
+    'Button.Skeleton.tsx'
+  );
+  const button = await parse(
+    'type ButtonComponent = typeof Button; const Button = () => <button />; export default Button as ButtonComponent;',
+    'Button.tsx'
+  );
+
+  const match = getMatchingDocgen([...skeleton, ...button], {
+    componentName: 'Button',
+    importName: 'default',
+    localImportName: 'Button',
+    isPackage: false,
+  });
+
+  expect(match?.actualName).toBe('Button');
+});
 
 describe('parseWithReactDocgen exportName coverage', () => {
   test('inline default export function declaration', async () => {
@@ -102,6 +174,19 @@ describe('parseWithReactDocgen exportName coverage', () => {
       ]
     `);
   });
+
+  test.each(['export default Foo as FooType;', 'export default (Foo as FooType);'])(
+    'type-wrapped default export identifier: %s',
+    async (exportStatement) => {
+      const code = dedent /* tsx */ `
+      const Foo = () => <div/>;
+      type FooType = typeof Foo;
+      ${exportStatement}
+    `;
+      const [docgen] = await parse(code);
+      expect(docgen.exportName).toBe('default');
+    }
+  );
 
   test('named export: export const Foo = ...', async () => {
     const code = dedent /* tsx */ `
@@ -284,6 +369,49 @@ describe('parseWithReactDocgen exportName coverage', () => {
       join(dir, 'tools/my-plugin/src/const')
     );
   });
+});
+
+test('names a failing file relative to the working directory', () => {
+  const result = getReactDocgen(resolve('node_modules/pkg/Button.js'), {
+    componentName: 'Button',
+    isPackage: true,
+  });
+
+  expect(result).toMatchObject({
+    type: 'error',
+    error: { name: 'Component file in node_modules' },
+  });
+  expect(result.type === 'error' && result.error.message.split('\n')[0]).toBe(
+    'File: node_modules/pkg/Button.js'
+  );
+});
+
+test('keeps the working directory out of the error for a file that does not parse', () => {
+  const dir = createTempProject({ 'Broken.tsx': 'export const Broken = () => <div>;;; <' });
+  vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+  const result = getReactDocgen(join(dir, 'Broken.tsx'), {
+    componentName: 'Broken',
+    isPackage: false,
+  });
+
+  const message = result.type === 'error' ? result.error.message : '';
+  expect(message).toContain('Broken.tsx: Unexpected token');
+  expect(message).not.toContain(dir);
+});
+
+test('keeps the working directory out of the error for a file that cannot be read', () => {
+  const dir = createTempProject({});
+  vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+  const result = getReactDocgen(join(dir, 'Missing.tsx'), {
+    componentName: 'Missing',
+    isPackage: false,
+  });
+
+  expect(result.type === 'error' && result.error.message).toContain(
+    'Could not read the component file located at "Missing.tsx".'
+  );
 });
 
 function createTempProject(files: Record<string, string>) {

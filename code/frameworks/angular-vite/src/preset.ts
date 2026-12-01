@@ -1,11 +1,11 @@
-import { findConfigFile } from 'storybook/internal/common';
+import { findConfigFile, isTypeScriptReadyForDocgen } from 'storybook/internal/common';
 import {
-  babelParser,
   extractMockCalls,
   findMockRedirect,
   getAutomockCode,
   getRealPath,
 } from 'storybook/internal/mocking-utils';
+import type { MockCall } from 'storybook/internal/mocking-utils';
 import { logger } from 'storybook/internal/node-logger';
 import {
   AngularMissingStylePreprocessorError,
@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { BUILDER_OPTIONS_ENV } from './builder-options-env.ts';
 import { DOCUMENTATION_JSON, resolveCompodocConfig } from './compodoc-config.ts';
 import { resolvePropsTable, warnAboutPropsTable } from './props-table.ts';
 import { ensureCompodocDocumentation } from './compodoc/ensure-documentation.ts';
@@ -26,9 +27,11 @@ import type { FrameworkOptions } from './types.ts';
 import type { UserConfig, Plugin } from 'vite';
 
 export { experimental_docgenProvider, experimental_manifests } from './docgen/preset.ts';
-// Turns `features.docgenServer` on by default; read through `presets.apply('isDocgenProviderEnabled')`
-// so the default never has to call the provider, which itself reads `features`.
-export const isDocgenProviderEnabled = true;
+// Default for `features.docgenServer`; a project without a usable `typescript` keeps builder docgen.
+export const isDocgenProviderEnabled = (_existing: unknown, options: Options) =>
+  isTypeScriptReadyForDocgen((specifier) => import.meta.resolve(specifier), options, {
+    apis: ['compiler', 'native'],
+  });
 export { experimental_storyDocsProvider } from './docgen/story-docs-preset.ts';
 
 export const addons: PresetProperty<'addons'> = [];
@@ -83,11 +86,10 @@ export const viteFinal = async (config: UserConfig, options: Options & Standalon
   // Hydrate angularBuilderOptions from the env var set by the parent
   // storybook dev/build process when this preset runs in the addon-vitest
   // child (where no BuilderContext is available).
-  if (!options.angularBuilderOptions && process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON) {
+  const bridgedBuilderOptions = process.env[BUILDER_OPTIONS_ENV];
+  if (!options.angularBuilderOptions && bridgedBuilderOptions) {
     try {
-      options.angularBuilderOptions = JSON.parse(
-        process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON
-      );
+      options.angularBuilderOptions = JSON.parse(bridgedBuilderOptions);
     } catch {
       // leave undefined; graceful degradation
     }
@@ -450,8 +452,14 @@ export function angularOptionsPlugin(
     name: 'storybook-angular-vite-options-plugin',
     config(userConfig: UserConfig) {
       resolvedPreviewPath = findConfigFile('preview', options.configDir) ?? undefined;
+      // Outside a builder (the addon-vitest child), the parent builder's workspace root arrives
+      // through the bridged options; `userConfig.root` there is the project folder, not the workspace.
+      const bridgedWorkspaceRoot = options.angularBuilderOptions?.workspaceRoot;
       workspaceRoot =
-        options.angularBuilderContext?.workspaceRoot ?? userConfig?.root ?? process.cwd();
+        options.angularBuilderContext?.workspaceRoot ??
+        (typeof bridgedWorkspaceRoot === 'string' ? bridgedWorkspaceRoot : undefined) ??
+        userConfig?.root ??
+        process.cwd();
       const stylePreprocessorOptions =
         options?.angularBuilderOptions?.stylePreprocessorOptions ?? {};
       // Angular's builder schema (and this framework's builder schema) names the
@@ -534,7 +542,7 @@ export function angularOptionsPlugin(
 // the same mock calls and re-applies them on whatever analogjs produced:
 //   - `__mocks__/…` redirect → return the redirect file contents.
 //   - plain `sb.mock(...)` automock → wrap the post-analogjs exports with
-//     `getAutomockCode(code, spy, parse)`.
+//     `getAutomockCode(code, spy, id)`.
 function angularViteRedirectReapplyPlugin(options?: StandaloneOptions): Plugin {
   let viteConfig: { resolve?: { preserveSymlinks?: boolean } } = {};
   let redirects: Array<{ absolutePath: string; redirectPath: string }> = [];
@@ -555,17 +563,11 @@ function angularViteRedirectReapplyPlugin(options?: StandaloneOptions): Plugin {
       try {
         const calls = extractMockCalls(
           { previewConfigPath, configDir: options.configDir },
-          babelParser,
           (viteConfig as any).root ?? process.cwd(),
           findMockRedirect
         );
         redirects = calls
-          .filter(
-            (
-              call
-            ): call is { absolutePath: string; redirectPath: string; spy: boolean; path: string } =>
-              !!call.redirectPath
-          )
+          .filter((call): call is MockCall & { redirectPath: string } => !!call.redirectPath)
           .map((call) => ({
             absolutePath: call.absolutePath,
             redirectPath: call.redirectPath,
@@ -608,7 +610,7 @@ function angularViteRedirectReapplyPlugin(options?: StandaloneOptions): Plugin {
           return null;
         }
         try {
-          const automocked = getAutomockCode(code, a.spy, babelParser as any);
+          const automocked = getAutomockCode(code, a.spy, id);
           return {
             code: automocked.toString(),
             map: automocked.generateMap(),

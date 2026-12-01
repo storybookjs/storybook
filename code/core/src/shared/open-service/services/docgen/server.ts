@@ -1,6 +1,8 @@
+import type { ChannelLike } from 'storybook/internal/channels';
 import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
 import {
   getStoryImportPathFromEntry,
+  isManifestEntry,
   selectComponentEntriesByComponentId,
 } from '../../../../common/utils/select-component-entry.ts';
 import type { StoryIndex } from '../../../../types/modules/indexer.ts';
@@ -9,7 +11,7 @@ import {
   registerExtractionService,
   subscribeExtractionServiceToModuleGraphChanges,
 } from '../extraction-service.server.ts';
-import { docgenServiceDef, type ManifestEntries } from './definition.ts';
+import { detailOf, docgenServiceDef, type ManifestEntries } from './definition.ts';
 import type { DocgenProvider } from './types.ts';
 
 export type RegisterDocgenServiceOptions = {
@@ -25,9 +27,7 @@ export type RegisterDocgenServiceOptions = {
 // The `manifest` tag filter and the component selection match core's manifest generator, so the
 // docs toolset lists what a manifest would.
 export function selectManifestEntries(index: StoryIndex): ManifestEntries {
-  const published = Object.values(index.entries).filter(
-    (entry) => entry.tags?.includes(Tag.MANIFEST) ?? false
-  );
+  const published = Object.values(index.entries).filter(isManifestEntry);
 
   const attachedDocIds = Map.groupBy(
     published.filter(
@@ -42,12 +42,13 @@ export function selectManifestEntries(index: StoryIndex): ManifestEntries {
   return {
     components: Array.from(selectComponentEntriesByComponentId(published), ([id, entry]) => ({
       id,
+      title: entry.title,
       storyBased: entry.type === 'story',
       attachedDocIds: attachedDocIds.get(id)?.map((doc) => doc.id) ?? [],
     })),
     docs: published
       .filter((entry) => entry.type === 'docs' && entry.tags?.includes(Tag.UNATTACHED_MDX))
-      .map((entry) => ({ id: entry.id, name: entry.name })),
+      .map(({ id, name, title }) => ({ id, name, title })),
   };
 }
 
@@ -55,7 +56,7 @@ export function selectManifestEntries(index: StoryIndex): ManifestEntries {
 export function registerDocgenService(options: RegisterDocgenServiceOptions) {
   return registerExtractionService(docgenServiceDef, {
     getIndex: options.getIndex,
-    provider: ({ entry }) => options.docgenProvider({ entry }),
+    provider: ({ entry, detail }) => options.docgenProvider({ entry, detail }),
     buildErrorPayload: ({ id, entry, error }) => ({
       id,
       name: entry.title,
@@ -64,8 +65,29 @@ export function registerDocgenService(options: RegisterDocgenServiceOptions) {
       error,
     }),
     queryName: 'docgen',
+    toQueryInput: (id) => ({ id }),
     extractCommand: 'extractDocgen',
     extractAllCommand: 'extractAllDocgen',
+    detailOf,
+    // A listing asks for basic docgen on every call, so it reuses what is stored, which a refresh
+    // keeps current. It extracts a failed basic payload again: the failure may have passed.
+    reuseStored: (stored, detail) =>
+      detail === 'basic' && !(detailOf(stored) === 'basic' && stored.error),
+    writeComponent: (state, key, extracted) => {
+      if (!extracted) {
+        delete state.components[key];
+        return;
+      }
+      // The detail that was asked for is what counts: a provider that ignores it stays correct.
+      const { detail: _detail, ...payload } = extracted.payload;
+      const stored = state.components[key];
+      if (extracted.input.detail !== 'basic') {
+        state.components[key] = payload;
+      } else if (!stored || detailOf(stored) === 'basic') {
+        // A full payload has the basic fields too, from one extraction, so it is not replaced.
+        state.components[key] = { ...payload, detail: 'basic' };
+      }
+    },
     commands: {
       resolveManifestEntries: {
         handler: async () => selectManifestEntries(await options.getIndex()),
@@ -75,12 +97,14 @@ export function registerDocgenService(options: RegisterDocgenServiceOptions) {
 }
 
 export function subscribeDocgenToModuleGraphChanges(options: {
+  channel: ChannelLike;
   getIndex: () => Promise<StoryIndex>;
   workingDir: string;
 }) {
   subscribeExtractionServiceToModuleGraphChanges(docgenServiceDef, {
     ...options,
-    queryName: 'docgen',
+    allQueryName: 'docgenForAllComponents',
+    allQueryInput: { detail: 'basic' },
     extractCommand: 'extractDocgen',
   });
 }

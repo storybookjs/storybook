@@ -14,6 +14,7 @@ import type {
 import type { BuilderOptions } from '@storybook/builder-vite';
 
 import { throttle } from 'es-toolkit/function';
+import { omit } from 'es-toolkit/object';
 import type { Report } from 'storybook/preview-api';
 
 import { STATUS_TYPE_ID_A11Y, STATUS_TYPE_ID_COMPONENT_TEST, storeOptions } from '../constants.ts';
@@ -28,6 +29,18 @@ import type {
 } from '../types.ts';
 import { errorToErrorLike } from '../utils.ts';
 import { VitestManager, toModuleId } from './vitest-manager.ts';
+
+// The axe rules that passed or did not apply make up nearly all of a run's a11y results, and the
+// run-end event carries every story's results to each browser on the server channel.
+const trimA11yReport = (report: Report): Report => {
+  if (report.type !== 'a11y' || !report.result) {
+    return report;
+  }
+  return {
+    ...report,
+    result: omit(report.result as Record<string, unknown>, ['passes', 'inapplicable']),
+  };
+};
 
 export type TestManagerOptions = {
   storybookOptions: Options;
@@ -267,7 +280,11 @@ export class TestManager {
       return;
     }
 
-    this.batchedTestCaseResults.push({ storyId, testResult, reports });
+    this.batchedTestCaseResults.push({
+      storyId,
+      testResult,
+      reports: reports?.map(trimA11yReport),
+    });
     this.throttledFlushTestCaseResults();
   }
 

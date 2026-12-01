@@ -8,18 +8,30 @@ export function filterSourceFilePaths(fileNames: readonly string[]): string[] {
   return fileNames.map(slash).filter((fileName) => !isInNodeModules(fileName));
 }
 
+/**
+ * Lists the files of a tsconfig that can change the types of files that do not import them, so a
+ * program can be rooted at those plus the requested files. `undefined` keeps the whole tsconfig.
+ */
+export type FindAmbientFiles = (fileNames: string[]) => string[] | undefined;
+
 export class ProjectFileTracker<Snapshot> {
   private projectVersion = 0;
   private shouldCheckRootFiles = false;
   private readonly fileVersions = new Map<string, number>();
+  /** Set when the program is rooted at these and the requested files instead of the tsconfig. */
+  private ambientFiles?: string[];
+  private readonly requestedFiles: string[] = [];
 
   constructor(
     private readonly fs: ProjectFileSystem,
     private readonly commandLine: { fileNames: string[] },
     private readonly snapshots: FileSnapshotCache<Snapshot>,
     private readonly createSnapshot: (text: string) => Snapshot,
-    private readonly getCommandLineFn?: () => { fileNames: string[] }
-  ) {}
+    private readonly getCommandLineFn?: () => { fileNames: string[] },
+    private readonly findAmbientFiles?: FindAmbientFiles
+  ) {
+    this.ambientFiles = findAmbientFiles?.(commandLine.fileNames)?.map(slash);
+  }
 
   getProjectVersion(): string {
     this.checkRootFilesUpdate();
@@ -28,7 +40,10 @@ export class ProjectFileTracker<Snapshot> {
 
   getScriptFileNames(): string[] {
     this.checkRootFilesUpdate();
-    return this.commandLine.fileNames;
+    if (!this.ambientFiles) {
+      return this.commandLine.fileNames;
+    }
+    return [...new Set([...this.ambientFiles, ...this.requestedFiles])];
   }
 
   getScriptVersion(fileName: string): string {
@@ -70,6 +85,10 @@ export class ProjectFileTracker<Snapshot> {
       const normalized = slash(fileName);
       if (!this.commandLine.fileNames.includes(normalized)) {
         this.commandLine.fileNames.push(normalized);
+        added = true;
+      }
+      if (this.ambientFiles && !this.requestedFiles.includes(normalized)) {
+        this.requestedFiles.push(normalized);
         added = true;
       }
     }
@@ -137,6 +156,7 @@ export class ProjectFileTracker<Snapshot> {
     const newFileNames = this.getCommandLineFn().fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
       this.commandLine.fileNames = newFileNames;
+      this.ambientFiles = this.findAmbientFiles?.(newFileNames)?.map(slash);
       this.projectVersion++;
     }
   }

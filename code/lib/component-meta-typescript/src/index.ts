@@ -7,6 +7,7 @@ export {
   type DocgenTypeChecker,
   type DocgenTypeScript,
 } from './docgen-typescript.ts';
+export { findAmbientFiles } from './find-ambient-files.ts';
 export { NativeFacades } from './native/native-facades.ts';
 export {
   createNativeDocgenTypeScript,

@@ -1,0 +1,1 @@
+type Size = 'small' | 'large';

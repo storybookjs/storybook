@@ -22,7 +22,11 @@ export const experimental_docgenProvider = async (
 ): Promise<DocgenProviderDescriptor[]> => {
   const descriptor: DocgenProviderDescriptor<ReactDocgenOptions> = {
     moduleSpecifier: fileURLToPath(import.meta.resolve('@storybook/react/internal/docgen-worker')),
-    options: { typeScriptSpecifier: await getTypeScriptSpecifierForDocgen(options) },
+    options: {
+      typeScriptSpecifier: await getTypeScriptSpecifierForDocgen(options),
+      // A host that extracts on the main thread runs one command, so it needs no whole-project program.
+      onDemandProgram: options.docgenOnMainThread,
+    },
   };
   return [...existing, descriptor];
 };

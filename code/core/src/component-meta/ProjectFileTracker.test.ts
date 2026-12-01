@@ -77,3 +77,68 @@ describe('ProjectFileTracker path keys', () => {
     expect(tracker.getScriptVersion('C:\\repo\\Tag.tsx')).not.toBe(before);
   });
 });
+
+describe('ProjectFileTracker on-demand roots', () => {
+  const sys = {
+    fileExists: () => true,
+    readFile: () => 'export {};',
+    getModifiedTime: () => new Date(1000),
+  };
+  const createTracker = (
+    findAmbientFiles: (fileNames: string[]) => string[] | undefined,
+    parseFileNames = () => ['/repo/a.ts', '/repo/global.d.ts', '/repo/Button.tsx']
+  ) => {
+    const commandLine = { fileNames: parseFileNames() };
+    const tracker = new ProjectFileTracker<string>(
+      { sys },
+      commandLine,
+      new Map(),
+      (text) => text,
+      () => ({ fileNames: parseFileNames() }),
+      findAmbientFiles
+    );
+    return { tracker, commandLine };
+  };
+
+  it('roots the program at the ambient files and the requested files', () => {
+    const { tracker, commandLine } = createTracker(() => ['/repo/global.d.ts']);
+    expect(tracker.getScriptFileNames()).toEqual(['/repo/global.d.ts']);
+
+    const before = tracker.getProjectVersion();
+    tracker.ensureFiles(['/repo/Button.tsx']);
+
+    expect(tracker.getScriptFileNames()).toEqual(['/repo/global.d.ts', '/repo/Button.tsx']);
+    expect(tracker.getProjectVersion()).not.toBe(before);
+    // The tsconfig's own file list still decides which project a file belongs to.
+    expect(commandLine.fileNames).toEqual(['/repo/a.ts', '/repo/global.d.ts', '/repo/Button.tsx']);
+  });
+
+  it('roots the program at the whole tsconfig when the ambient files are unknown', () => {
+    const { tracker } = createTracker(() => undefined);
+    tracker.ensureFiles(['/repo/Button.tsx']);
+
+    expect(tracker.getScriptFileNames()).toEqual([
+      '/repo/a.ts',
+      '/repo/global.d.ts',
+      '/repo/Button.tsx',
+    ]);
+  });
+
+  it('finds the ambient files again when a file is added, and keeps the requested files', () => {
+    const fileNames = ['/repo/a.ts', '/repo/global.d.ts', '/repo/Button.tsx'];
+    const { tracker } = createTracker(
+      (names) => names.filter((name) => /global|theme/.test(name)),
+      () => [...fileNames]
+    );
+    tracker.ensureFiles(['/repo/Button.tsx']);
+
+    fileNames.push('/repo/theme.ts');
+    tracker.onFilesChanged([{ filePath: '/repo/theme.ts', type: 'created' }], () => false);
+
+    expect(tracker.getScriptFileNames()).toEqual([
+      '/repo/global.d.ts',
+      '/repo/theme.ts',
+      '/repo/Button.tsx',
+    ]);
+  });
+});

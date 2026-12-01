@@ -487,7 +487,7 @@ The option only sets the environment variable, and the processes that Storybook 
 The `native` loader has the limits of Node.js's type stripping:
 
 - It needs Node.js 22.18 or later. Node.js 23 and 24.0 to 24.9 print a warning that type stripping is experimental.
-- In a package with `"type": "commonjs"`, Node.js runs `.ts` files as CommonJS, so `import` fails; use `"type": "module"` or name the file `.mts`. Without a `type` field, Node.js detects the module syntax and prints a warning for each file.
+- The nearest `package.json` needs `"type": "module"`, or the files need the `.mts` extension. With `"type": "commonjs"`, loading fails. Without a `type` field, the config loads, but every command prints Node.js's `MODULE_TYPELESS_PACKAGE_JSON` warning and parses the config twice.
 - Only TypeScript that Node.js can erase works: no `enum`, `namespace` or constructor parameter properties.
 - Relative imports need the real file extension: `./utils.ts`, not `./utils` or `./utils.js`.
 - Imports that only name types need `import type`.

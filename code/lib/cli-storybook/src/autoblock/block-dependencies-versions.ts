@@ -37,15 +37,12 @@ export const blocker = createBlocker({
 
     // React experimental/canary builds use 0.0.0 versions even though they provide the supported
     // modern root API, so their version string must not block the upgrade.
-    if (
-      outdated &&
+    const isExperimentalReact =
+      outdated !== false &&
       (outdated.packageName === 'react' || outdated.packageName === 'react-dom') &&
-      outdated.installedVersion?.startsWith('0.0.0')
-    ) {
-      return false;
-    }
+      outdated.installedVersion?.startsWith('0.0.0');
 
-    if (outdated !== false) {
+    if (outdated !== false && !isExperimentalReact) {
       return outdated;
     }
 
@@ -57,9 +54,10 @@ export const blocker = createBlocker({
       renderersRequiringTypeScript.includes(renderer) &&
       packageManager.isDependencyInstalled('typescript')
     ) {
+      // A workspace package can pin its own TypeScript below the one at the workspace root.
       const outdatedTypeScript = await findOutdatedPackage(
         { typescript: '5.9.0' },
-        { packageManager }
+        { packageManager, cwd: packageManager.instanceDir }
       );
 
       if (outdatedTypeScript !== false) {

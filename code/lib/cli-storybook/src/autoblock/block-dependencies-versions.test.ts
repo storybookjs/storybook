@@ -357,7 +357,7 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(createCheckOptions(manager));
 
     expect(result).toBe(false);
-    expect(moduleSpy).toHaveBeenCalledWith('vitest');
+    expect(moduleSpy.mock.calls.map(([packageName]) => packageName)).toContain('vitest');
   });
 
   test('accepts Vite+ installed as vitest by the Vitest version it bundles', async () => {

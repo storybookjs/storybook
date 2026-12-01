@@ -21,17 +21,23 @@ const typedKeys = <TKey extends string>(obj: Record<TKey, any>) => Object.keys(o
  *
  * @param minimalVersionsMap - The map of minimal versions for the packages.
  * @param options - The options for the function.
+ * @param options.cwd - Where to start resolving each package; defaults to the folder of the
+ *   package.json that declares Storybook.
  * @returns The outdated package or false if no outdated package is found.
  */
 export async function findOutdatedPackage<M extends Record<string, string>>(
   minimalVersionsMap: M,
   options: {
     packageManager: JsPackageManager;
+    cwd?: string;
   }
 ): Promise<false | Result<M>> {
   const list = await Promise.all(
     typedKeys(minimalVersionsMap).map(async (packageName) => {
-      const packageJson = await options.packageManager.getModulePackageJSON(packageName);
+      const packageJson = await options.packageManager.getModulePackageJSON(
+        packageName,
+        options.cwd
+      );
 
       return {
         packageName,

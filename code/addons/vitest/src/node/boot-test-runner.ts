@@ -151,7 +151,7 @@ const bootTestRunner = async ({
             VITEST_CHILD_PROCESS: 'true',
             NODE_ENV: process.env.NODE_ENV ?? 'test',
             STORYBOOK_CONFIG_DIR: normalize(options.configDir),
-            STORYBOOK_CONFIG_LOADER: configLoader,
+            STORYBOOK_VITE_CONFIG_LOADER: configLoader,
             STORYBOOK_PREVIEW_ANNOTATIONS: JSON.stringify(previewAnnotations),
           },
           extendEnv: true,

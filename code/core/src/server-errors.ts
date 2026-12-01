@@ -1078,6 +1078,37 @@ export class MainFileEvaluationError extends StorybookError {
   }
 }
 
+export class InvalidConfigLoaderError extends StorybookError {
+  constructor(public data: { value: string; env: string; loaders: readonly string[] }) {
+    super({
+      name: 'InvalidConfigLoaderError',
+      category: Category.CORE_COMMON,
+      code: 37,
+      documentation: 'https://storybook.js.org/docs/api/cli-options#config-loader',
+      message: `${data.env} is "${data.value}". Use one of: ${data.loaders.join(', ')}.`,
+    });
+  }
+}
+
+/**
+ * Node.js could not load the Storybook config through its own TypeScript support, for a reason
+ * the default loader handles.
+ */
+export class NativeConfigLoaderError extends StorybookError {
+  constructor(public data: { reason: string; env: string; error?: Error }) {
+    super({
+      name: 'NativeConfigLoaderError',
+      category: Category.CORE_COMMON,
+      code: 38,
+      documentation: 'https://storybook.js.org/docs/api/cli-options#config-loader',
+      message: dedent`
+        The native config loader could not load the Storybook config. ${data.reason}
+        ${data.error ? `\n${data.error.stack?.split(/\n\s+at /)[0] ?? data.error.message}\n` : ''}
+        To go back to the default loader, remove \`--config-loader native\` or \`${data.env}=native\`.`,
+    });
+  }
+}
+
 export class StatusTypeIdMismatchError extends StorybookError {
   constructor(
     public data: {

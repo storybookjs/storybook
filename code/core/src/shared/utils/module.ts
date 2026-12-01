@@ -46,6 +46,62 @@ export const resolvePackageDir = (
 };
 
 /**
+ * `--config-loader` only sets this variable, so every process Storybook starts, and every tool that
+ * loads the config without the core CLI, makes the same choice.
+ */
+export const CONFIG_LOADER_ENV = 'STORYBOOK_CONFIG_LOADER';
+export const configLoaders = ['transform', 'native'] as const;
+type ConfigLoader = (typeof configLoaders)[number];
+
+async function getConfigLoader(): Promise<ConfigLoader> {
+  const value = process.env[CONFIG_LOADER_ENV] || 'transform';
+  if (!configLoaders.includes(value as ConfigLoader)) {
+    const { InvalidConfigLoaderError } = await import('storybook/internal/server-errors');
+    throw new InvalidConfigLoaderError({ value, env: CONFIG_LOADER_ENV, loaders: configLoaders });
+  }
+  if (value === 'native' && !process.features.typescript) {
+    const { NativeConfigLoaderError } = await import('storybook/internal/server-errors');
+    throw new NativeConfigLoaderError({
+      reason: `Node.js ${process.version} cannot run TypeScript natively; the native config loader needs Node.js 22.18 or later.`,
+      env: CONFIG_LOADER_ENV,
+    });
+  }
+  return value as ConfigLoader;
+}
+
+/** Says which limit of Node's type stripping an import error comes from, if it comes from one. */
+export function explainNativeLoadError(error: unknown): string | undefined {
+  if (!(error instanceof Error)) {
+    return undefined;
+  }
+  const importedFromTypeScript = /imported from .*\.[cm]?tsx?$/m.test(error.message);
+  switch ((error as NodeJS.ErrnoException).code) {
+    case 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX':
+      return 'Node.js only removes types; it cannot run TypeScript that needs a transform, such as `enum`, `namespace` or constructor parameter properties.';
+    case 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING':
+      return 'Node.js does not run TypeScript files from node_modules.';
+    case 'ERR_UNKNOWN_FILE_EXTENSION':
+      return 'Node.js cannot run this file type natively, such as `.tsx`.';
+    case 'ERR_MODULE_NOT_FOUND':
+    case 'ERR_UNSUPPORTED_DIR_IMPORT':
+      // A missing package is a real error under any loader.
+      if (importedFromTypeScript && !error.message.startsWith('Cannot find package')) {
+        return 'Node.js does not guess file names: a relative import needs the real file and extension, such as `./utils.ts` instead of `./utils`, `./utils.js` or a directory.';
+      }
+      return undefined;
+  }
+  // Node keeps an import that only names types, so linking fails; the stack starts at the importer.
+  if (
+    error instanceof SyntaxError &&
+    error.message.includes('does not provide an export named') &&
+    /^file:.*\.[cm]?tsx?:\d+$/m.test(error.stack?.split('\n')[0] ?? '')
+  ) {
+    return 'Node.js keeps imports that only name types; write them as `import type`.';
+  }
+  return undefined;
+}
+
+/**
  * Whether Storybook loads TypeScript through `module.registerHooks()` on this Node.js version.
  * A plain major check keeps semver out of this module, which other packages bundle from source.
  */
@@ -100,7 +156,10 @@ export async function importModule(
   path: string,
   { skipCache = false }: { skipCache?: boolean } = {}
 ) {
-  await registerTypescriptLoader();
+  const configLoader = await getConfigLoader();
+  if (configLoader === 'transform') {
+    await registerTypescriptLoader();
+  }
 
   let mod;
   try {
@@ -127,6 +186,15 @@ export async function importModule(
       // real problem is visible behind the generic import error.
       if (typescriptLoaderRegistrationError && importError instanceof Error) {
         importError.cause = typescriptLoaderRegistrationError;
+      }
+      const reason = configLoader === 'native' && explainNativeLoadError(importError);
+      if (reason) {
+        const { NativeConfigLoaderError } = await import('storybook/internal/server-errors');
+        throw new NativeConfigLoaderError({
+          reason,
+          env: CONFIG_LOADER_ENV,
+          error: importError as Error,
+        });
       }
       throw importError;
     }

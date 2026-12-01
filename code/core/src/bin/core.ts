@@ -58,10 +58,8 @@ const command = (name: string) =>
     .addOption(
       new Option(
         '--config-loader <loader>',
-        'How to load .storybook/main.ts and the files it imports: "transform" (default) or "native", which uses Node.js type stripping. Does not change how the builder loads vite.config.ts'
-      )
-        .choices(configLoaders)
-        .env(CONFIG_LOADER_ENV)
+        `How to load .storybook/main.ts and what it loads: "transform" (default) or "native", which uses Node.js type stripping. Sets ${CONFIG_LOADER_ENV}. Does not change how the builder loads vite.config.ts`
+      ).choices(configLoaders)
     )
     .option(
       '--logfile [path]',

@@ -468,7 +468,7 @@ If you're looking for a hosted version of the available sandboxes, see
 
 ## Config loader
 
-Before Storybook does anything else, it loads `.storybook/main.ts` and the files it imports, such as local presets. The config loader decides how:
+Before Storybook does anything else, it loads `.storybook/main.ts`, the files it imports, and the local presets it names. The config loader decides how:
 
 | Loader                | How it loads the config                                                                                                                  |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -487,6 +487,7 @@ The option only sets the environment variable, and the processes that Storybook 
 The `native` loader has the limits of Node.js's type stripping:
 
 - It needs Node.js 22.18 or later. Node.js 23 and 24.0 to 24.9 print a warning that type stripping is experimental.
+- Node.js runs a `.ts` file as an ES module only when the nearest `package.json` has `"type": "module"`, or when the file is named `.mts`. Without a `type` field, Node.js also prints a warning for each file.
 - Only TypeScript that Node.js can erase works: no `enum`, `namespace` or constructor parameter properties.
 - Relative imports need the real file extension: `./utils.ts`, not `./utils` or `./utils.js`.
 - Imports that only name types need `import type`.

@@ -1,4 +1,5 @@
 import nodeModule from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -116,6 +117,12 @@ describe('explainNativeLoadError', () => {
     message: string,
     { code, stack }: { code?: string; stack?: string } = {}
   ) => Object.assign(new ErrorClass(message), { code }, stack ? { stack } : {});
+  // module.ts exists next to this test, so `module` and `module.js` are paths the default loader finds.
+  const here = fileURLToPath(new URL('.', import.meta.url));
+  const notFound = (missing: string) =>
+    nodeError(Error, `Cannot find module '${here}${missing}' imported from ${here}main.ts`, {
+      code: 'ERR_MODULE_NOT_FOUND',
+    });
 
   it.each([
     [
@@ -139,15 +146,8 @@ describe('explainNativeLoadError', () => {
       }),
       '`.tsx`',
     ],
-    [
-      'a relative import without its extension',
-      nodeError(
-        Error,
-        "Cannot find module '/p/.storybook/utils' imported from /p/.storybook/main.ts",
-        { code: 'ERR_MODULE_NOT_FOUND' }
-      ),
-      '`./utils.ts`',
-    ],
+    ['a relative import without its extension', notFound('module'), '`./utils.ts`'],
+    ['a relative import of `.js` for a `.ts` file', notFound('module.js'), '`./utils.ts`'],
     [
       'an import of a type without `import type`',
       nodeError(
@@ -158,7 +158,26 @@ describe('explainNativeLoadError', () => {
             "file:///p/.storybook/main.ts:1\nimport { Config } from './types.ts';\n         ^\nSyntaxError: The requested module './types.ts' does not provide an export named 'Config'",
         }
       ),
+      'If `Config` is only a type, import it with `import type`',
+    ],
+    [
+      'an import of a type, loaded with skipCache',
+      nodeError(
+        SyntaxError,
+        "The requested module './types.ts' does not provide an export named 'Config'",
+        {
+          stack: 'file:///p/.storybook/main.ts?1733000000000:1\nSyntaxError: The requested module',
+        }
+      ),
       '`import type`',
+    ],
+    [
+      'ESM syntax in a package that is not `"type": "module"`',
+      nodeError(SyntaxError, 'Cannot use import statement outside a module', {
+        stack:
+          "/p/.storybook/main.ts:1\nimport { join } from 'node:path';\n^^^^^^\n\nSyntaxError: Cannot use import statement outside a module",
+      }),
+      '`"type": "module"`',
     ],
   ])('explains %s', async (_limit, error, explanation) => {
     const { explainNativeLoadError } = await importFreshModule();
@@ -178,6 +197,15 @@ describe('explainNativeLoadError', () => {
       nodeError(SyntaxError, "The requested module './a.js' does not provide an export named 'b'", {
         stack: "file:///p/.storybook/main.js:1\nSyntaxError: The requested module './a.js'",
       }),
+    ],
+    ['a typo in a path with its extension', notFound('modul.ts')],
+    [
+      'a package subpath without an extension',
+      nodeError(
+        Error,
+        "Cannot find module '/p/node_modules/pkg/merge' imported from /p/.storybook/main.ts",
+        { code: 'ERR_MODULE_NOT_FOUND' }
+      ),
     ],
     ['an error the config throws', new Error('Something went wrong')],
   ])('leaves %s alone', async (_case, error) => {

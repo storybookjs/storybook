@@ -107,6 +107,12 @@ describe('withTelemetry', () => {
     expect(telemetry).toHaveBeenCalledWith('boot', { eventType: 'dev' }, { stripMetadata: true });
   });
 
+  it('sends no boot event with skipBoot', async () => {
+    await withTelemetry('dev', { cliOptions, skipBoot: true }, vi.fn());
+
+    expect(telemetry).not.toHaveBeenCalled();
+  });
+
   it('treats init interruption errors as canceled telemetry', async () => {
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     const run = vi.fn(async () => {

@@ -27,6 +27,7 @@ type TelemetryOptions = {
   skipPrompt?: boolean;
   eventType?: EventType;
   fallbackTelemetryState?: boolean;
+  skipBoot?: boolean;
 };
 
 const promptCrashReports = async () => {
@@ -247,7 +248,9 @@ export async function withTelemetry<T>(
     await sendTelemetryError(error, evtType, options);
   });
 
-  telemetry('boot', { eventType }, { stripMetadata: true });
+  if (!options.skipBoot) {
+    telemetry('boot', { eventType }, { stripMetadata: true });
+  }
 
   try {
     const result = await run();

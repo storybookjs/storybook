@@ -34,10 +34,17 @@ const STATUS_FIELDS_BEFORE_PATH: Record<string, number> = { '1': 8, '2': 9, u: 1
  * is modified, type-changed, renamed or copied, staged or not, is changed (by its new path); a
  * file that is added, intent-to-add or untracked is new; a file with a merge conflict is changed;
  * a deleted file is left out. Like `git diff`, a submodule that only has untracked files is not
- * changed.
+ * changed. The sets keep the order of the separate diffs: staged before unstaged, and added
+ * before intent-to-add before untracked.
  */
 function parseStatus(stdout: string): GitDiffResult {
-  const result: GitDiffResult = { changed: new Set(), new: new Set() };
+  const [stagedChanged, unstagedChanged, stagedAdded, intentToAdd, untracked]: string[][] = [
+    [],
+    [],
+    [],
+    [],
+    [],
+  ];
   const entries = splitNul(stdout);
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
@@ -53,26 +60,33 @@ function parseStatus(stdout: string): GitDiffResult {
     }
 
     if (kind === '?') {
-      result.new.add(path);
+      untracked.push(path);
     } else if (kind === 'u') {
-      result.changed.add(path);
+      stagedChanged.push(path);
     } else if (kind === '1' || kind === '2') {
       const [staged, unstaged] = [entry[2], entry[3]];
       // `N...` for a file; `S<commit><tracked><untracked>` for a submodule.
       const submodule = entry.slice(5, 9);
-      const unstagedChange =
+      if ('MTRC'.includes(staged)) {
+        stagedChanged.push(path);
+      } else if (staged === 'A') {
+        stagedAdded.push(path);
+      }
+      if (
         submodule[0] === 'S'
           ? submodule[1] === 'C' || submodule[2] === 'M'
-          : 'MTRC'.includes(unstaged);
-      if (staged === 'A' || unstaged === 'A') {
-        result.new.add(path);
-      }
-      if ('MTRC'.includes(staged) || unstagedChange) {
-        result.changed.add(path);
+          : 'MTRC'.includes(unstaged)
+      ) {
+        unstagedChanged.push(path);
+      } else if (unstaged === 'A') {
+        intentToAdd.push(path);
       }
     }
   }
-  return result;
+  return {
+    changed: new Set([...stagedChanged, ...unstagedChanged]),
+    new: new Set([...stagedAdded, ...intentToAdd, ...untracked]),
+  };
 }
 
 export class GitDiffProvider {
@@ -134,7 +148,7 @@ export class GitDiffProvider {
       runGitCommand(['diff', '--name-status', '-z', forkPoint]),
       runGitCommand(['ls-files', '--others', '--exclude-standard', '-z']),
     ]);
-    const result: GitDiffResult = { changed: new Set(), new: new Set(splitNul(untracked.stdout)) };
+    const result: GitDiffResult = { changed: new Set(), new: new Set() };
     const fields = splitNul(diff.stdout);
     for (let i = 0; i < fields.length; i++) {
       const status = fields[i][0];
@@ -145,6 +159,9 @@ export class GitDiffProvider {
       } else if (status !== 'D') {
         result.changed.add(path);
       }
+    }
+    for (const path of splitNul(untracked.stdout)) {
+      result.new.add(path);
     }
     return result;
   }

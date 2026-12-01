@@ -95,6 +95,17 @@ describe('GitDiffProvider.getChangedFiles(since)', () => {
     });
   });
 
+  it('lists the files added since the ref before the untracked files', async () => {
+    write('app/src/Z.tsx', 'committed');
+    git('add', '-A');
+    git('commit', '-qm', 'feature work');
+    write('app/src/A.tsx', 'untracked');
+
+    const result = await new GitDiffProvider(repo).getChangedFiles('main');
+
+    expect([...result.new]).toEqual(['app/src/Z.tsx', 'app/src/A.tsx']);
+  });
+
   it('keeps paths with non-ASCII characters as git stores them', async () => {
     write('app/src/Größe.tsx', 'committed');
     git('add', '-A');

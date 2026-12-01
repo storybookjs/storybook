@@ -127,6 +127,22 @@ describe('GitDiffProvider.getChangedFiles()', () => {
     expect(await changedFiles(join(repo, 'src'))).toEqual(expected);
   });
 
+  it('lists staged before unstaged files, and added before intent-to-add before untracked files', async () => {
+    write('src/Unstaged.tsx', 'staged edit');
+    git('add', 'src/Unstaged.tsx');
+    write('src/Deleted.tsx', 'unstaged edit');
+    write('src/Z.tsx', 'added');
+    git('add', 'src/Z.tsx');
+    write('src/M.tsx', 'intent to add');
+    git('add', '-N', 'src/M.tsx');
+    write('src/A.tsx', 'untracked');
+
+    const result = await new GitDiffProvider(repo).getChangedFiles();
+
+    expect([...result.changed]).toEqual(['src/Unstaged.tsx', 'src/Deleted.tsx']);
+    expect([...result.new]).toEqual(['src/Z.tsx', 'src/M.tsx', 'src/A.tsx']);
+  });
+
   it('lists the files with merge conflicts as changed', async () => {
     write('src/Unstaged.tsx', 'main side');
     write('src/BothAdded.tsx', 'main side');

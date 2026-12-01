@@ -342,6 +342,30 @@ describe('toProposal for a cluster', () => {
     expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 20 });
   });
 
+  it('silences a cluster like an issue closed as not planned with qa:known, and names that issue', () => {
+    const proposal = toProposal(cluster(20), [similar(20, ['bug', 'qa:known'], 'closed')], OPTIONS);
+
+    expect(proposal).toMatchObject({ kind: 'suppressed', existingIssue: 20, reason: 'like-known' });
+    expect(proposal.related.map(({ fingerprint }) => fingerprint)).toEqual([build!.fingerprint]);
+  });
+
+  it('files a new issue linked to a similar qa:known issue that was closed as completed', () => {
+    const proposal = toProposal(
+      cluster(20),
+      [{ ...similar(20, ['bug', 'qa:known'], 'closed'), completedAt: '2026-11-01T10:00:00Z' }],
+      OPTIONS
+    );
+
+    expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 20 });
+  });
+
+  it('files a new issue when the grouping links nothing, whatever qa:known issues exist', () => {
+    const proposal = toProposal(cluster(), [similar(20, ['bug', 'qa:known'], 'closed')], OPTIONS);
+
+    expect(proposal.kind).toBe('issue');
+    expect(proposal).not.toHaveProperty('previousIssue');
+  });
+
   it('takes the finding from the lead and the sources from every member', () => {
     const proposal = asIssue(toProposal(cluster(), [], OPTIONS));
 

@@ -1,5 +1,7 @@
 import { dedent } from 'ts-dedent';
 
+import { RENDERERS_REQUIRING_TYPESCRIPT } from '../automigrate/helpers/docgen-typescript.ts';
+import { getRendererName } from '../automigrate/helpers/mainConfigFile.ts';
 import { createBlocker } from './types.ts';
 import { findOutdatedPackage } from './utils.ts';
 
@@ -21,23 +23,39 @@ const conditionalVersionsMap = {
 
 export const blocker = createBlocker({
   id: 'dependenciesVersions',
-  async check({ packageManager }) {
+  async check({ packageManager, mainConfig }) {
     const outdated = await findOutdatedPackage<typeof minimalVersionsMap>(minimalVersionsMap, {
       packageManager,
     });
 
     // React experimental/canary builds use 0.0.0 versions even though they provide the supported
     // modern root API, so their version string must not block the upgrade.
-    if (
-      outdated &&
+    const isExperimentalReact =
+      outdated !== false &&
       (outdated.packageName === 'react' || outdated.packageName === 'react-dom') &&
-      outdated.installedVersion?.startsWith('0.0.0')
-    ) {
-      return false;
+      outdated.installedVersion?.startsWith('0.0.0');
+
+    if (outdated !== false && !isExperimentalReact) {
+      return outdated;
     }
 
-    if (outdated !== false) {
-      return outdated;
+    const renderer = getRendererName(mainConfig);
+    // A TypeScript that only another dependency installed is not the project's to upgrade; the
+    // typescript-dependency automigration adds one instead.
+    if (
+      renderer &&
+      RENDERERS_REQUIRING_TYPESCRIPT.includes(renderer) &&
+      packageManager.isDependencyInstalled('typescript')
+    ) {
+      // A workspace package can pin its own TypeScript below the one at the workspace root.
+      const outdatedTypeScript = await findOutdatedPackage(
+        { typescript: '5.9.0' },
+        { packageManager, cwd: packageManager.instanceDir }
+      );
+
+      if (outdatedTypeScript !== false) {
+        return outdatedTypeScript;
+      }
     }
 
     // Conditional floors apply only when their gating package is installed.
@@ -104,6 +122,16 @@ export const blocker = createBlocker({
             2. Run your test suite to verify the migration
           `,
           link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#vitest-addon-requires-vitest-40-or-higher',
+        };
+      case 'typescript':
+        return {
+          title: 'TypeScript 5.9 or newer required',
+          message: dedent`
+            Storybook 11 requires TypeScript 5.9 or newer. You are currently using TypeScript ${data.installedVersion}.
+            Upgrade TypeScript first, then run your project's type check.
+            Please see the migration guide for more information:
+          `,
+          link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#typescript-59-or-newer',
         };
       case 'react':
       case 'react-dom':

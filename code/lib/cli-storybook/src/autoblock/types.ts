@@ -1,9 +1,9 @@
 import type { JsPackageManager } from 'storybook/internal/common';
-import type { StorybookConfig } from 'storybook/internal/types';
+import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 export interface AutoblockOptions {
   packageManager: JsPackageManager;
-  mainConfig: StorybookConfig;
+  mainConfig: StorybookConfigRaw;
   mainConfigPath: string;
   configDir: string;
   previewConfigPath?: string;

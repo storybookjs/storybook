@@ -357,7 +357,7 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(createCheckOptions(manager));
 
     expect(result).toBe(false);
-    expect(moduleSpy).toHaveBeenCalledWith('vitest');
+    expect(moduleSpy.mock.calls.map(([packageName]) => packageName)).toContain('vitest');
   });
 
   test('accepts Vite+ installed as vitest by the Vitest version it bundles', async () => {
@@ -479,6 +479,135 @@ describe('dependenciesVersions blocker', () => {
     });
 
     const result = await blocker.check(createCheckOptions(packageManager));
+
+    expect(result).toBe(false);
+  });
+
+  const createTypeScriptCheck = ({
+    framework,
+    typescript,
+    declared = true,
+    installed = {},
+  }: {
+    framework: string;
+    typescript: string;
+    declared?: boolean;
+    installed?: Record<string, string>;
+  }) => {
+    const packageManager = {
+      ...createPackageManager({ ...installed, typescript }),
+      isDependencyInstalled: (packageName: string) => declared && packageName === 'typescript',
+    } as JsPackageManager;
+
+    return { ...createCheckOptions(packageManager), mainConfig: { stories: [], framework } };
+  };
+
+  test.each([
+    ['@storybook/nextjs-vite', '5.8.2'],
+    ['@storybook/vue3-vite', '5.4.5'],
+    ['@storybook/svelte-vite', '5.8.3'],
+    ['@storybook/web-components-vite', '4.9.5'],
+    ['@storybook/angular', '5.8.2'],
+    ['@storybook/angular-vite', '5.8.2'],
+  ])(
+    'blocks a declared TypeScript below 5.9 in a %s project, naming both versions',
+    async (framework, version) => {
+      const result = await blocker.check(createTypeScriptCheck({ framework, typescript: version }));
+
+      expect(result).toEqual({
+        packageName: 'typescript',
+        installedVersion: version,
+        minimumVersion: '5.9.0',
+      });
+
+      const logged = blocker.log(result as Exclude<typeof result, false>);
+
+      expect(logged.title).toBe('TypeScript 5.9 or newer required');
+      expect(logged.message).toContain(`You are currently using TypeScript ${version}.`);
+      expect(logged.link).toBe(
+        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#typescript-59-or-newer'
+      );
+    }
+  );
+
+  test.each(['5.9.2', '6.0.2', '7.0.2'])(
+    'accepts TypeScript %s in a React project',
+    async (version) => {
+      const result = await blocker.check(
+        createTypeScriptCheck({
+          framework: '@storybook/react-vite',
+          typescript: version,
+        })
+      );
+
+      expect(result).toBe(false);
+    }
+  );
+
+  test('does not block a TypeScript below 5.9 that only another dependency installs', async () => {
+    const result = await blocker.check(
+      createTypeScriptCheck({
+        framework: '@storybook/vue3-vite',
+        typescript: '5.8.3',
+        declared: false,
+      })
+    );
+
+    expect(result).toBe(false);
+  });
+
+  test('blocks a declared TypeScript below 5.9 next to a React 0.0.0 experimental build', async () => {
+    const experimental = '0.0.0-experimental-4cb07d14-20250411';
+
+    const result = await blocker.check(
+      createTypeScriptCheck({
+        framework: '@storybook/react-vite',
+        typescript: '5.8.2',
+        installed: { react: experimental, 'react-dom': experimental },
+      })
+    );
+
+    expect(result).toEqual({
+      packageName: 'typescript',
+      installedVersion: '5.8.2',
+      minimumVersion: '5.9.0',
+    });
+  });
+
+  test('reads TypeScript from the package that holds the Storybook config', async () => {
+    // The workspace root declares Storybook and TypeScript 6.0.2, while the app holding
+    // .storybook declares TypeScript 5.8.2 and gets its own copy in its node_modules.
+    const workspaceRoot = '/repo';
+    const app = '/repo/packages/app';
+    const packageManager = {
+      instanceDir: app,
+      getModulePackageJSON: async (packageName: string, cwd = workspaceRoot) =>
+        packageName === 'typescript'
+          ? { name: 'typescript', version: cwd === app ? '5.8.2' : '6.0.2' }
+          : null,
+      getInstalledVersion: async () => null,
+      isDependencyInstalled: (packageName: string) => packageName === 'typescript',
+    } as unknown as JsPackageManager;
+
+    const result = await blocker.check({
+      ...createCheckOptions(packageManager),
+      mainConfig: { stories: [], framework: '@storybook/react-vite' },
+    });
+
+    expect(result).toEqual({
+      packageName: 'typescript',
+      installedVersion: '5.8.2',
+      minimumVersion: '5.9.0',
+    });
+  });
+
+  test('does not block a declared TypeScript 5.8 in a Preact project', async () => {
+    const result = await blocker.check(
+      createTypeScriptCheck({
+        framework: '@storybook/preact-vite',
+        typescript: '5.8.2',
+      })
+    );
 
     expect(result).toBe(false);
   });

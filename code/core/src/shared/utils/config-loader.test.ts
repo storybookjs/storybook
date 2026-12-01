@@ -1,0 +1,128 @@
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+import { explainNativeLoadError } from './config-loader.ts';
+
+describe('explainNativeLoadError', () => {
+  // Codes, messages and stacks as Node.js 22.22 and 26.14 produce them.
+  const nodeError = (
+    ErrorClass: typeof Error,
+    message: string,
+    { code, stack }: { code?: string; stack?: string } = {}
+  ) => Object.assign(new ErrorClass(message), { code }, stack ? { stack } : {});
+  // module.ts exists next to this test, so `module` and `module.js` are paths the default loader finds.
+  const here = fileURLToPath(new URL('.', import.meta.url));
+  const notFound = (missing: string) =>
+    nodeError(Error, `Cannot find module '${here}${missing}' imported from ${here}main.ts`, {
+      code: 'ERR_MODULE_NOT_FOUND',
+    });
+
+  it.each([
+    [
+      'TypeScript that needs a transform',
+      nodeError(SyntaxError, 'TypeScript enum is not supported in strip-only mode', {
+        code: 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX',
+      }),
+      '`enum`',
+    ],
+    [
+      'TypeScript in node_modules',
+      nodeError(Error, 'Stripping types is currently unsupported for files under node_modules', {
+        code: 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING',
+      }),
+      'node_modules',
+    ],
+    [
+      'a .tsx file',
+      nodeError(TypeError, 'Unknown file extension ".tsx" for /p/.storybook/button.tsx', {
+        code: 'ERR_UNKNOWN_FILE_EXTENSION',
+      }),
+      'Node.js cannot run `.tsx` files natively',
+    ],
+    ['a relative import without its extension', notFound('module'), '`./utils.ts`'],
+    ['a relative import of `.js` for a `.ts` file', notFound('module.js'), '`./utils.ts`'],
+    [
+      'an import of a type without `import type`',
+      nodeError(
+        SyntaxError,
+        "The requested module './types.ts' does not provide an export named 'Config'",
+        {
+          stack:
+            "file:///p/.storybook/main.ts:1\nimport { Config } from './types.ts';\n         ^\nSyntaxError: The requested module './types.ts' does not provide an export named 'Config'",
+        }
+      ),
+      'If `Config` is only a type, import it with `import type`',
+    ],
+    [
+      'an import of a type, loaded with skipCache',
+      nodeError(
+        SyntaxError,
+        "The requested module './types.ts' does not provide an export named 'Config'",
+        {
+          stack: 'file:///p/.storybook/main.ts?1733000000000:1\nSyntaxError: The requested module',
+        }
+      ),
+      '`import type`',
+    ],
+    [
+      'ESM syntax in a package that is not `"type": "module"`',
+      nodeError(SyntaxError, 'Cannot use import statement outside a module', {
+        stack:
+          "/p/.storybook/main.ts:1\nimport { join } from 'node:path';\n^^^^^^\n\nSyntaxError: Cannot use import statement outside a module",
+      }),
+      '`"type": "module"`',
+    ],
+  ])('explains %s', async (_limit, error, explanation) => {
+    expect(explainNativeLoadError(error)?.reason).toContain(explanation);
+  });
+
+  it.each([
+    [
+      'a package that is not installed',
+      nodeError(Error, "Cannot find package 'missing' imported from /p/.storybook/main.ts", {
+        code: 'ERR_MODULE_NOT_FOUND',
+      }),
+    ],
+    [
+      'a missing export imported by a JavaScript file',
+      nodeError(SyntaxError, "The requested module './a.js' does not provide an export named 'b'", {
+        stack: "file:///p/.storybook/main.js:1\nSyntaxError: The requested module './a.js'",
+      }),
+    ],
+    ['a typo in a path with its extension', notFound('modul.ts')],
+    [
+      'an import of a file type that the default loader does not handle either',
+      nodeError(TypeError, 'Unknown file extension ".css" for /p/.storybook/style.css', {
+        code: 'ERR_UNKNOWN_FILE_EXTENSION',
+      }),
+    ],
+    // Extensions the default loader does not map either, such as `.mjsx` and `.cjsx`.
+    ['a missing `.mjsx` file', notFound('module.mjsx')],
+    ['a missing `.cjsx` file', notFound('module.cjsx')],
+    [
+      'a package subpath without an extension',
+      nodeError(
+        Error,
+        "Cannot find module '/p/node_modules/pkg/merge' imported from /p/.storybook/main.ts",
+        { code: 'ERR_MODULE_NOT_FOUND' }
+      ),
+    ],
+    ['an error the config throws', new Error('Something went wrong')],
+  ])('leaves %s alone', async (_case, error) => {
+    expect(explainNativeLoadError(error)).toBeUndefined();
+  });
+});
+
+describe('explainNativeLoadError certainty', () => {
+  it('only guesses for a missing export, which a misspelled value import also causes', () => {
+    const error = Object.assign(
+      new SyntaxError(
+        "The requested module './types.ts' does not provide an export named 'Config'"
+      ),
+      { stack: 'file:///p/.storybook/main.ts:1\nSyntaxError: The requested module' }
+    );
+
+    expect(explainNativeLoadError(error)?.certain).toBe(false);
+  });
+});

@@ -2,7 +2,7 @@ import { relative } from 'node:path';
 
 import type { Options } from '../../types/index.ts';
 
-import { CONFIG_LOADER_OPTION } from '../../shared/utils/module.ts';
+import { CONFIG_LOADER_OPTION } from '../../shared/utils/config-loader.ts';
 import { resolveStorybookConfigDir } from '../tools/config-dir.ts';
 import { buildComponentDocsSkill } from './content/build-component-docs-skill.ts';
 import { buildTestStoriesSkill } from './content/build-test-stories-skill.ts';

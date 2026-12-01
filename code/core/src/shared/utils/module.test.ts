@@ -1,7 +1,8 @@
 import nodeModule from 'node:module';
-import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { CONFIG_LOADER_ENV } from './config-loader.ts';
 
 // vitest-setup.ts globally mocks shared/utils/module.ts; these tests need the real implementation.
 vi.unmock('./module.ts');
@@ -84,7 +85,7 @@ describe('the native config loader', () => {
   });
 
   it('imports without registering the TypeScript loader hooks', async () => {
-    vi.stubEnv('STORYBOOK_CONFIG_LOADER', 'native');
+    vi.stubEnv(CONFIG_LOADER_ENV, 'native');
     const hooks = stubHookRegistration(false);
     const { importModule } = await importFreshModule();
 
@@ -93,128 +94,20 @@ describe('the native config loader', () => {
   });
 
   it('rejects an unknown loader with the valid ones', async () => {
-    vi.stubEnv('STORYBOOK_CONFIG_LOADER', 'esbuild');
+    vi.stubEnv(CONFIG_LOADER_ENV, 'esbuild');
     const { importModule } = await importFreshModule();
 
     await expect(importModule(self)).rejects.toThrow(
-      'STORYBOOK_CONFIG_LOADER is "esbuild". Use one of: transform, native.'
+      `${CONFIG_LOADER_ENV} is "esbuild". Use one of: transform, native.`
     );
   });
 
   it('names the Node.js version it needs when Node.js cannot strip types', async () => {
-    vi.stubEnv('STORYBOOK_CONFIG_LOADER', 'native');
+    vi.stubEnv(CONFIG_LOADER_ENV, 'native');
     vi.spyOn(process.features, 'typescript', 'get').mockReturnValue(false);
     const { importModule } = await importFreshModule();
 
     await expect(importModule(self)).rejects.toThrow('needs Node.js 22.18 or later');
-  });
-});
-
-describe('explainNativeLoadError', () => {
-  // Codes, messages and stacks as Node.js 22.22 and 26.14 produce them.
-  const nodeError = (
-    ErrorClass: typeof Error,
-    message: string,
-    { code, stack }: { code?: string; stack?: string } = {}
-  ) => Object.assign(new ErrorClass(message), { code }, stack ? { stack } : {});
-  // module.ts exists next to this test, so `module` and `module.js` are paths the default loader finds.
-  const here = fileURLToPath(new URL('.', import.meta.url));
-  const notFound = (missing: string) =>
-    nodeError(Error, `Cannot find module '${here}${missing}' imported from ${here}main.ts`, {
-      code: 'ERR_MODULE_NOT_FOUND',
-    });
-
-  it.each([
-    [
-      'TypeScript that needs a transform',
-      nodeError(SyntaxError, 'TypeScript enum is not supported in strip-only mode', {
-        code: 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX',
-      }),
-      '`enum`',
-    ],
-    [
-      'TypeScript in node_modules',
-      nodeError(Error, 'Stripping types is currently unsupported for files under node_modules', {
-        code: 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING',
-      }),
-      'node_modules',
-    ],
-    [
-      'a .tsx file',
-      nodeError(TypeError, 'Unknown file extension ".tsx" for /p/.storybook/button.tsx', {
-        code: 'ERR_UNKNOWN_FILE_EXTENSION',
-      }),
-      '`.tsx`',
-    ],
-    ['a relative import without its extension', notFound('module'), '`./utils.ts`'],
-    ['a relative import of `.js` for a `.ts` file', notFound('module.js'), '`./utils.ts`'],
-    [
-      'an import of a type without `import type`',
-      nodeError(
-        SyntaxError,
-        "The requested module './types.ts' does not provide an export named 'Config'",
-        {
-          stack:
-            "file:///p/.storybook/main.ts:1\nimport { Config } from './types.ts';\n         ^\nSyntaxError: The requested module './types.ts' does not provide an export named 'Config'",
-        }
-      ),
-      'If `Config` is only a type, import it with `import type`',
-    ],
-    [
-      'an import of a type, loaded with skipCache',
-      nodeError(
-        SyntaxError,
-        "The requested module './types.ts' does not provide an export named 'Config'",
-        {
-          stack: 'file:///p/.storybook/main.ts?1733000000000:1\nSyntaxError: The requested module',
-        }
-      ),
-      '`import type`',
-    ],
-    [
-      'ESM syntax in a package that is not `"type": "module"`',
-      nodeError(SyntaxError, 'Cannot use import statement outside a module', {
-        stack:
-          "/p/.storybook/main.ts:1\nimport { join } from 'node:path';\n^^^^^^\n\nSyntaxError: Cannot use import statement outside a module",
-      }),
-      '`"type": "module"`',
-    ],
-  ])('explains %s', async (_limit, error, explanation) => {
-    const { explainNativeLoadError } = await importFreshModule();
-
-    expect(explainNativeLoadError(error)).toContain(explanation);
-  });
-
-  it.each([
-    [
-      'a package that is not installed',
-      nodeError(Error, "Cannot find package 'missing' imported from /p/.storybook/main.ts", {
-        code: 'ERR_MODULE_NOT_FOUND',
-      }),
-    ],
-    [
-      'a missing export imported by a JavaScript file',
-      nodeError(SyntaxError, "The requested module './a.js' does not provide an export named 'b'", {
-        stack: "file:///p/.storybook/main.js:1\nSyntaxError: The requested module './a.js'",
-      }),
-    ],
-    ['a typo in a path with its extension', notFound('modul.ts')],
-    // Extensions the default loader does not map either, such as `.mjsx` and `.cjsx`.
-    ['a missing `.mjsx` file', notFound('module.mjsx')],
-    ['a missing `.cjsx` file', notFound('module.cjsx')],
-    [
-      'a package subpath without an extension',
-      nodeError(
-        Error,
-        "Cannot find module '/p/node_modules/pkg/merge' imported from /p/.storybook/main.ts",
-        { code: 'ERR_MODULE_NOT_FOUND' }
-      ),
-    ],
-    ['an error the config throws', new Error('Something went wrong')],
-  ])('leaves %s alone', async (_case, error) => {
-    const { explainNativeLoadError } = await importFreshModule();
-
-    expect(explainNativeLoadError(error)).toBeUndefined();
   });
 });
 

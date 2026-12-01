@@ -12,7 +12,11 @@ import { registerToolsPassthrough } from '../cli/tools/register.ts';
 import { build } from '../cli/build.ts';
 import { buildIndex as index } from '../cli/buildIndex.ts';
 import { globalSettings } from '../cli/globalSettings.ts';
-import { CONFIG_LOADER_ENV, CONFIG_LOADER_OPTION, configLoaders } from '../shared/utils/module.ts';
+import {
+  CONFIG_LOADER_ENV,
+  CONFIG_LOADER_OPTION,
+  configLoaders,
+} from '../shared/utils/config-loader.ts';
 import { registerDevCommand } from './dev-command.ts';
 
 addToGlobalContext('cliVersion', version);

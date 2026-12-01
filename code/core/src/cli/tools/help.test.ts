@@ -50,7 +50,7 @@ describe('tools help rendering', () => {
       Options:
         --cwd <path>                 Project directory of the target Storybook
         -c, --config-dir <dir-name>  Storybook config directory of the target Storybook
-        --config-loader <loader>     How to load .storybook/main.ts and what it loads, not the builder's vite.config.ts: "transform" (default) or "native" (Node.js type stripping); sets STORYBOOK_CONFIG_LOADER
+        --config-loader <loader>     How to load .storybook/main.ts and what it loads, not the builder's vite.config.ts: "transform" (default) or "native" (Node.js type stripping); sets STORYBOOK_MAIN_CONFIG_LOADER
         -p, --port <number>          Port of a running Storybook; targets that instance directly, no --cwd or --config-dir needed
         --attach                     Require attaching to a running Storybook; gate failures are errors instead of a local fallback
         --no-attach                  Load the project configuration without attaching

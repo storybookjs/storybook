@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import nodeModule, { createRequire } from 'node:module';
 import { win32 } from 'node:path/win32';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -7,7 +7,7 @@ import { resolveModulePath } from 'exsolve';
 import { dirname, join } from 'pathe';
 
 import { jsModuleExtensions } from '../constants/extensions.ts';
-import { relativeImportCandidates } from './relative-import-candidates.ts';
+import { getConfigLoader, toNativeLoadError } from './config-loader.ts';
 
 /**
  * This is just an alias for import.meta.resolve. It makes it possible to mock it in Vitest with
@@ -81,82 +81,6 @@ function registerTypescriptLoader() {
 }
 
 /**
- * `--config-loader` only sets this variable, so every process Storybook starts, and every tool that
- * loads the config without the core CLI, makes the same choice.
- */
-export const CONFIG_LOADER_ENV = 'STORYBOOK_CONFIG_LOADER';
-export const configLoaders = ['transform', 'native'] as const;
-type ConfigLoader = (typeof configLoaders)[number];
-
-/** Shared by the commander option and the custom help of `storybook tools` and `skills`. */
-export const CONFIG_LOADER_OPTION = {
-  flags: '--config-loader <loader>',
-  description: `How to load .storybook/main.ts and what it loads, not the builder's vite.config.ts: "transform" (default) or "native" (Node.js type stripping); sets ${CONFIG_LOADER_ENV}`,
-} as const;
-
-async function getConfigLoader(): Promise<ConfigLoader> {
-  const value = process.env[CONFIG_LOADER_ENV] || 'transform';
-  if (!configLoaders.includes(value as ConfigLoader)) {
-    const { InvalidConfigLoaderError } = await import('storybook/internal/server-errors');
-    throw new InvalidConfigLoaderError({ value, env: CONFIG_LOADER_ENV, loaders: configLoaders });
-  }
-  if (value === 'native' && !process.features.typescript) {
-    const { NativeConfigLoaderError } = await import('storybook/internal/server-errors');
-    throw new NativeConfigLoaderError({
-      reason: `Node.js ${process.version} does not strip TypeScript types, or has it turned off. The native config loader needs Node.js 22.18 or later.`,
-      env: CONFIG_LOADER_ENV,
-    });
-  }
-  return value as ConfigLoader;
-}
-
-const typescriptFile = /\.[cm]?tsx?$/;
-
-/** Says which limit of Node's type stripping an import error comes from, if it comes from one. */
-export function explainNativeLoadError(error: unknown): string | undefined {
-  if (!(error instanceof Error)) {
-    return undefined;
-  }
-  // For syntax and linking errors, Node puts the failing file and line first in the stack.
-  const failingFile = error.stack?.split('\n')[0].replace(/(\?[^:]*)?:\d+$/, '') ?? '';
-  switch ((error as NodeJS.ErrnoException).code) {
-    case 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX':
-      return 'Node.js only removes types; it cannot run TypeScript that needs a transform, such as `enum`, `namespace` or constructor parameter properties.';
-    case 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING':
-      return 'Node.js does not run TypeScript files from node_modules.';
-    case 'ERR_UNKNOWN_FILE_EXTENSION':
-      return 'Node.js cannot run this file type natively, such as `.tsx`.';
-    case 'ERR_MODULE_NOT_FOUND': {
-      const [, missingPath, importer] =
-        error.message.match(/^Cannot find module '(.+)' imported from (.+)$/m) ?? [];
-      if (
-        missingPath &&
-        typescriptFile.test(importer) &&
-        !/[\\/]node_modules[\\/]/.test(missingPath) &&
-        // The default loader would have found a file for this path.
-        relativeImportCandidates(missingPath).some((candidate) => existsSync(candidate))
-      ) {
-        return 'Node.js does not guess file names: a relative import needs the real file and extension, such as `./utils.ts` instead of `./utils` or `./utils.js`.';
-      }
-      return undefined;
-    }
-  }
-  if (!(error instanceof SyntaxError) || !typescriptFile.test(failingFile)) {
-    return undefined;
-  }
-  const missingExport = error.message.match(/does not provide an export named '(.+)'/)?.[1];
-  if (missingExport) {
-    return `Node.js keeps imports of types. If \`${missingExport}\` is only a type, import it with \`import type\`.`;
-  }
-  if (
-    /Cannot use import statement outside a module|Unexpected token 'export'/.test(error.message)
-  ) {
-    return 'Node.js runs a `.ts` file as CommonJS unless the nearest package.json has `"type": "module"`. Add that field, or rename the file to `.mts`.';
-  }
-  return undefined;
-}
-
-/**
  * Dynamically imports a module with TypeScript support, falling back to require if necessary.
  *
  * @example Import a TypeScript preset
@@ -208,14 +132,8 @@ export async function importModule(
       if (typescriptLoaderRegistrationError && importError instanceof Error) {
         importError.cause = typescriptLoaderRegistrationError;
       }
-      const reason = configLoader === 'native' && explainNativeLoadError(importError);
-      if (reason) {
-        const { NativeConfigLoaderError } = await import('storybook/internal/server-errors');
-        throw new NativeConfigLoaderError({
-          reason,
-          env: CONFIG_LOADER_ENV,
-          error: importError as Error,
-        });
+      if (configLoader === 'native') {
+        throw await toNativeLoadError(importError);
       }
       throw importError;
     }

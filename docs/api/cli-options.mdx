@@ -475,14 +475,14 @@ Before Storybook does anything else, it loads `.storybook/main.ts`, the files it
 | `transform` (default) | Storybook transforms each TypeScript file before Node.js runs it. All TypeScript works.                                                  |
 | `native`              | Node.js runs the files with its own [type stripping](https://nodejs.org/api/typescript.html#type-stripping). Each command starts faster. |
 
-Choose `native` with the `--config-loader` option of `dev`, `build`, `index`, `tools` and `skills`, or with the `STORYBOOK_CONFIG_LOADER` environment variable:
+Choose `native` with the `--config-loader` option of `dev`, `build`, `index`, `tools` and `skills`, or with the `STORYBOOK_MAIN_CONFIG_LOADER` environment variable:
 
 ```shell
 storybook dev --config-loader native
-STORYBOOK_CONFIG_LOADER=native storybook tools --no-attach docs list
+STORYBOOK_MAIN_CONFIG_LOADER=native storybook tools --no-attach docs list
 ```
 
-The option only sets the environment variable, and the processes that Storybook starts inherit it, such as the Vitest runner. Other commands that read your config, such as `storybook automigrate`, and Vitest runs that you start yourself read the variable too. To set it once, for example for an AI agent that calls `storybook tools` many times, set `STORYBOOK_CONFIG_LOADER=native` in the environment the commands run in.
+The option only sets the environment variable, and the processes that Storybook starts inherit it, such as the Vitest runner. Other commands that read your config, such as `storybook automigrate`, and Vitest runs that you start yourself read the variable too. To set it once, for example for an AI agent that calls `storybook tools` many times, set `STORYBOOK_MAIN_CONFIG_LOADER=native` in the environment the commands run in.
 
 The `native` loader has the limits of Node.js's type stripping:
 

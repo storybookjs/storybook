@@ -53,7 +53,7 @@ const testManager = new TestManager({
   storybookOptions: {
     configDir: process.env.STORYBOOK_CONFIG_DIR || '',
   } as any,
-  configLoader: process.env.STORYBOOK_VITE_CONFIG_LOADER as BuilderOptions['configLoader'],
+  configLoader: process.env.STORYBOOK_CONFIG_LOADER as BuilderOptions['configLoader'],
   previewAnnotations: JSON.parse(
     process.env.STORYBOOK_PREVIEW_ANNOTATIONS || '[]'
   ) as PreviewAnnotation[],

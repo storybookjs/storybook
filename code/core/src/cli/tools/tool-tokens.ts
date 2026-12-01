@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 
-import { CONFIG_LOADER_OPTION } from '../../shared/utils/module.ts';
+import { CONFIG_LOADER_OPTION } from '../../shared/utils/config-loader.ts';
 import { JsonSchemaNodeSchema, type JsonSchemaNode } from './schema-lines.ts';
 
 /**

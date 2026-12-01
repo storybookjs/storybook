@@ -106,8 +106,8 @@ const unwrapComponentExpression = (node: Node): Node => {
  * Builds a resolver that locates the component a node names, in the module that holds the node.
  *
  * Server-side docgen never loads the story module, so the exported name and declaring file have to
- * be recovered from source; the module resolver it reads with caches, so share that across calls. The
- * node is usually a meta's `component` or one of its `subcomponents`, in a CSF file or in a Svelte
+ * be recovered from source. Pass a reader whose module resolver is shared across calls, because that
+ * resolver caches. The node is usually a meta's `component` or one of its `subcomponents`, in a CSF file or in a Svelte
  * CSF module script.
  */
 export function createComponentNodeResolver(options: MetaComponentResolverOptions = {}) {

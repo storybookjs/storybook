@@ -94,6 +94,22 @@ describe('followExport', () => {
     });
   });
 
+  it('finds an export on a variable that an earlier statement declares too', () => {
+    const filePath = join(FIXTURES, 'redeclared.js');
+    const source = 'var Button = 1; export var Button = 2;';
+    const redeclaredReader = {
+      ...reader,
+      readModule: () => ({ filePath, editor: new SourceEditor(source, filePath) }),
+    };
+
+    expect(followExport(redeclaredReader, filePath, 'Button')).toEqual({
+      kind: 'declaration',
+      filePath,
+      exportName: 'Button',
+      localName: 'Button',
+    });
+  });
+
   it('finds a name a destructuring export declares anywhere in its pattern', () => {
     const filePath = join(FIXTURES, 'kit.ts');
     const source = 'const kit = {}; export const { Button, parts: [, { Link = kit }] } = kit;';

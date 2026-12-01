@@ -222,8 +222,16 @@ export interface ModuleResolveConfig {
    * terminal.
    */
   alias?: Record<string, string> | Array<{ find: string | RegExp; replacement: string }>;
-  /** Conditions for package `exports` resolution. */
+  /**
+   * Conditions for package `exports` resolution, as the builder applies them to an ESM import:
+   * `import` included and placeholders such as Vite's `development|production` replaced.
+   */
   conditions?: string[];
+  /**
+   * The conditions the builder applies to a CommonJS `require()`, with `require` in place of
+   * `import`. Defaults to `conditions`.
+   */
+  requireConditions?: string[];
 }
 
 export type PackageJson = PackageJsonFromTypeFest & Record<string, any>;
@@ -507,7 +515,8 @@ export interface ComponentsManifest {
       | 'angular-component-meta'
       | 'compodoc'
       | 'custom-elements-manifest'
-      | 'svelte2tsx';
+      | 'svelte2tsx'
+      | 'astro-docgen';
     durationMs: number;
   };
 }
@@ -678,9 +687,10 @@ export interface StorybookFeatures {
 
   /**
    * Let story snippets follow the controls. With `docgenServer` on, a snippet in the Code panel,
-   * Canvas › Show code and the MDX `<Source>` block shows the args a control changed.
+   * Canvas › Show code and the MDX `<Source>` block shows the args a control changed. Set it to
+   * `false` to keep snippets static.
    *
-   * @default false
+   * @default true
    * @experimental
    */
   experimentalLiveServerSnippets?: boolean;
@@ -943,8 +953,8 @@ export interface StorybookConfig {
 
   /**
    * Middleware-style provider for the experimental story-docs service. Each registrant receives the
-   * previously accumulated provider as its config argument and returns a wrapping provider that
-   * may delegate to it via the input forwarding pattern.
+   * previously accumulated provider as its config argument and returns it with its own `extract`,
+   * which may delegate to the previous one, and the `printHole` module for the templates it writes.
    */
   experimental_storyDocsProvider?: PresetValue<
     StorybookConfigRaw['experimental_storyDocsProvider']

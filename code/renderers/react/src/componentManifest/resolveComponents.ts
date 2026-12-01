@@ -28,8 +28,8 @@ import {
   type DocgenEngine,
   type DocgenTarget,
   type TypescriptOptions,
-  followers,
   getComponents,
+  moduleResolvers,
   readExportDocs,
 } from './getComponentImports.ts';
 import { findExactComponentMatch } from './subcomponents.ts';
@@ -58,7 +58,7 @@ export interface ResolvedStoryFile {
   csf: ParsedCsf;
   /** `meta.component`'s local name, if the story file declares one. */
   componentName: string | undefined;
-  /** Every component ref discovered in the story file, or with `componentOnly` the ones it needs. */
+  /** Every component ref discovered in the story file, or with `componentOnly` maybe only the primary. */
   allComponents: ComponentRef[];
   /** The primary component for this file, matched from `meta.component` or the title. */
   component: ComponentRef | undefined;
@@ -118,8 +118,8 @@ export function findMatchingComponent(
  * matches the primary component and resolves each declared subcomponent. Throws if the file
  * cannot be read or parsed — callers decide whether that is fatal (manifest) or a skip (docgen).
  *
- * With `componentOnly`, it resolves the primary component alone, for a caller that reads nothing
- * else: no subcomponents, and when `meta.component` names it, not the components the stories render.
+ * With `componentOnly`, for a caller that reads only the primary component: when `meta.component`
+ * has a ref, that is the only component resolved, without the stories' JSX or the subcomponents.
  */
 export async function resolveStoryFileComponents(options: {
   storyPath: string;
@@ -130,9 +130,8 @@ export async function resolveStoryFileComponents(options: {
 }): Promise<ResolvedStoryFile> {
   const { storyPath, title, typescriptOptions, docgenEngine, componentOnly = false } = options;
 
-  const { resolver } = (
-    docgenEngine === 'react-component-meta' ? followers.types : followers.source
-  ).reader;
+  const resolver =
+    docgenEngine === 'react-component-meta' ? moduleResolvers.types : moduleResolvers.source;
   // Following a component to its declaration and reading the docs there read the same modules, so
   // this call parses each module once.
   const modules = new Map<string, ReferenceModule | undefined>();
@@ -150,8 +149,6 @@ export async function resolveStoryFileComponents(options: {
   const storyFile = cachedReadTextFileSync(storyPath);
   const csf = loadCsf(storyFile, { makeTitle: () => title, fileName: storyPath }).parse();
   const componentName = csf._meta?.component;
-
-  const declaredSubcomponents = componentOnly ? [] : extractDeclaredSubcomponents(csf);
 
   // The meta's component and subcomponents resolve as in every other renderer, so a name the story
   // file's import cannot reach, such as a barrel's `export * as UI`, still finds its declaration.
@@ -188,17 +185,9 @@ export async function resolveStoryFileComponents(options: {
     return ownName;
   };
   const metaComponentName = componentName && resolveName(componentName);
-  const declared = declaredSubcomponents.map((subcomponent) => ({
-    name: subcomponent.name,
-    componentName: resolveName(subcomponent.componentName, subcomponent.node),
-  }));
-
-  const findComponents = (scanJsx: boolean) =>
+  const findComponents = (names: string[], scanJsx: boolean) =>
     getComponents({
-      additionalComponentNames: [
-        ...(metaComponentName ? [metaComponentName] : []),
-        ...declared.map((subcomponent) => subcomponent.componentName),
-      ],
+      additionalComponentNames: names,
       csf,
       storyFilePath: storyPath,
       typescriptOptions,
@@ -206,12 +195,27 @@ export async function resolveStoryFileComponents(options: {
       docgenTargets: docgenEngine === 'react-component-meta' ? undefined : docgenTargets,
       scanJsx,
     });
-  // The ref of a name does not depend on the other names, so when the meta's component has one, the
-  // components the stories render cannot change it. Without one, the title picks among them.
-  let allComponents = componentOnly && metaComponentName ? await findComponents(false) : [];
-  if (!findExactComponentMatch(allComponents, metaComponentName)) {
-    allComponents = await findComponents(true);
-  }
+  // The other names change only the `jsxDepth` of a name's ref, which only the title match reads.
+  const primaryOnly =
+    componentOnly && metaComponentName
+      ? findExactComponentMatch(await findComponents([metaComponentName], false), metaComponentName)
+      : undefined;
+
+  const declared = primaryOnly
+    ? []
+    : extractDeclaredSubcomponents(csf).map((subcomponent) => ({
+        name: subcomponent.name,
+        componentName: resolveName(subcomponent.componentName, subcomponent.node),
+      }));
+  const allComponents = primaryOnly
+    ? [primaryOnly]
+    : await findComponents(
+        [
+          ...(metaComponentName ? [metaComponentName] : []),
+          ...declared.map((subcomponent) => subcomponent.componentName),
+        ],
+        true
+      );
 
   const component = findMatchingComponent(allComponents, metaComponentName, title);
   const subcomponents = declared.map((subcomponent) => ({

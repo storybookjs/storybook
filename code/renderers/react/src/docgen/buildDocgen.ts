@@ -138,7 +138,7 @@ export function toStoryRefs(
 async function resolveStory(
   { entry }: DocgenProviderInput,
   context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'>,
-  componentOnly = false
+  { componentOnly = false } = {}
 ) {
   const storyFilePath = getStoryImportPathFromEntry(entry);
   if (!storyFilePath) {
@@ -214,7 +214,7 @@ export async function buildBasicDocgen(
   input: DocgenProviderInput,
   context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'> = {}
 ): Promise<DocgenPayload | undefined> {
-  const story = await resolveStory(input, context, true);
+  const story = await resolveStory(input, context, { componentOnly: true });
   return (
     story && {
       id: getComponentIdFromEntry(input.entry),

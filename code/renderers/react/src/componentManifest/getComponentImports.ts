@@ -68,29 +68,25 @@ export type StoryRef = {
 
 const baseIdentifier = (component: string) => component.split('.')[0] ?? component;
 
-const followWith = (resolver: ExportReader['resolver']) => ({ reader: { resolver } });
-
 // How a component is followed to its declaration, by what the engine documents. One instance of
 // each per process: a resolver caches its module resolutions.
-export const followers = {
+export const moduleResolvers = {
   // react-docgen and react-docgen-typescript document the source. Extensions are tried in the order
   // React's own lookup does, `.js` first as Vite does, so when `ui.js` sits next to `ui.tsx` both
   // pick the same file.
-  source: followWith(
-    createModuleResolver({
-      extensions: [...supportedExtensions],
-      extensionAlias: {
-        '.js': ['.js', '.ts', '.tsx'],
-        '.jsx': ['.jsx', '.tsx'],
-        '.mjs': ['.mjs', '.mts'],
-        '.cjs': ['.cjs', '.cts'],
-      },
-      mainFields: ['module', 'main'],
-      tsconfig: 'auto',
-    })
-  ),
+  source: createModuleResolver({
+    extensions: [...supportedExtensions],
+    extensionAlias: {
+      '.js': ['.js', '.ts', '.tsx'],
+      '.jsx': ['.jsx', '.tsx'],
+      '.mjs': ['.mjs', '.mts'],
+      '.cjs': ['.cjs', '.cts'],
+    },
+    mainFields: ['module', 'main'],
+    tsconfig: 'auto',
+  }),
   // react-component-meta documents what TypeScript does: the declaration file of a package.
-  types: followWith(createDocsModuleResolver()),
+  types: createDocsModuleResolver(),
 };
 
 // The docs on the declaration of what the module at `filePath` exports as `exportName`, which it
@@ -287,7 +283,7 @@ export const getComponents = async ({
               jsDoc =
                 reactDocgenTypescript &&
                 readExportDocs(
-                  followers.source.reader,
+                  { resolver: moduleResolvers.source },
                   docgenPath,
                   reactDocgenTypescript.exportName
                 );

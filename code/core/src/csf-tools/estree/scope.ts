@@ -285,7 +285,6 @@ const patternParts = (pattern: Node, ids: E.BindingIdentifier[], expressions: No
   }
 };
 
-/** The identifiers a binding pattern declares, as in `const { a, b: [c] } = …`. */
 export const patternIdentifiers = (pattern: Node): E.BindingIdentifier[] => {
   const ids: E.BindingIdentifier[] = [];
   patternParts(pattern, ids, []);

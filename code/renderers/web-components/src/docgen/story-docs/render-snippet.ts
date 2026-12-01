@@ -1,4 +1,9 @@
-import type { ESTree as E, ESTreeNode as Node, RenderFunction } from 'storybook/internal/csf-tools';
+import type {
+  ESTree as E,
+  ESTreeNode as Node,
+  RenderFunction,
+  StoryConstants,
+} from 'storybook/internal/csf-tools';
 import {
   detachedTextOf,
   isStringLiteral,
@@ -19,11 +24,13 @@ import { evaluateArgValue } from './arg-values.ts';
 //
 // `undefined` for a render whose names the snippet cannot fill in: a parameter with a default, a
 // rest or a nested pattern, or a body that binds or assigns a name it reads an arg through.
+// `verbatim` holds the values printed as the story writes them, which may read names.
 export function renderSnippet(
   render: RenderFunction,
   exportName: string,
-  args: Record<string, Node>
-): { snippet: string; template: HtmlSnippetTemplate | undefined } | undefined {
+  args: Record<string, Node>,
+  constants: StoryConstants
+): { snippet: string; template: HtmlSnippetTemplate | undefined; verbatim: Node[] } | undefined {
   const body = render.body!;
   const reads = argReads(render);
   if (!reads) {
@@ -34,12 +41,20 @@ export function renderSnippet(
   // The continuation lines lose the indent of the body's last line, as the line it closes on.
   const indent = /\n([ \t]*)[^\n]*$/.exec(code)?.[1] ?? '';
   const dedent = (text: string) => (indent ? text.replaceAll(`\n${indent}`, '\n') : text);
+  const verbatim = new Set<Node>();
+  const valueOf = (name: string, node: Node | undefined) => {
+    const printed = valueCode(name, node, constants);
+    if (printed.asWritten && node) {
+      verbatim.add(node);
+    }
+    return printed.code;
+  };
 
   const print = (mark?: (hole: HtmlHole, text: string) => string) => {
     let text = '';
     let cursor = 0;
     for (const read of reads) {
-      const { before, value, after, hole } = edit(read, args);
+      const { before, value, after, hole } = edit(read, args, valueOf);
       text += dedent(code.slice(cursor, read.node.start - body.start));
       text += before + (mark && hole ? mark(hole, value) : value) + after;
       cursor = read.node.end - body.start;
@@ -52,10 +67,10 @@ export function renderSnippet(
 
   const snippet = print();
   if (reads.some((read) => read.arg === undefined)) {
-    return { snippet, template: undefined };
+    return { snippet, template: undefined, verbatim: [...verbatim] };
   }
   const marks = createHoleMarks<HtmlHolePlace>([snippet]);
-  return { snippet, template: marks.toTemplate(print(marks.mark)) };
+  return { snippet, template: marks.toTemplate(print(marks.mark)), verbatim: [...verbatim] };
 }
 
 // A place the body reads `arg`, or the args as a whole but those in `rest`, as `node`. `shorthand`
@@ -204,19 +219,20 @@ const needsParentheses = (node: Node, parent: Node | null) =>
 // The code a read is replaced with: the arg's value as code, in a hole for the arg.
 function edit(
   read: Read,
-  args: Record<string, Node>
+  args: Record<string, Node>,
+  printArg: (name: string, node: Node | undefined) => string
 ): { before: string; value: string; after: string; hole?: HtmlHole } {
   const before = `${read.shorthand ? `${read.shorthand}: ` : ''}${read.wrap ? '(' : ''}`;
   const after = read.wrap ? ')' : '';
   if (read.arg === undefined) {
     const entries = Object.entries(args)
       .filter(([name]) => !read.rest?.includes(name))
-      .map(([name, node]) => `${printKey(name)}: ${valueCode(name, node)}`);
+      .map(([name, node]) => `${printKey(name)}: ${printArg(name, node)}`);
     return { before, value: `{ ${entries.join(', ')} }`, after };
   }
   return {
     before,
-    value: valueCode(read.arg, args[read.arg]),
+    value: printArg(read.arg, args[read.arg]),
     after,
     hole: { kind: 'code', arg: read.arg },
   };
@@ -224,13 +240,17 @@ function edit(
 
 // An arg's value as code, as `printHole` prints it, or as the story writes it where the server
 // cannot read it.
-const valueCode = (name: string, node: Node | undefined): string => {
-  const value = node ? evaluateArgValue(node) : { kind: 'unset' as const };
+const valueCode = (
+  name: string,
+  node: Node | undefined,
+  constants: StoryConstants
+): { code: string; asWritten: boolean } => {
+  const value = node ? evaluateArgValue(node, constants) : { kind: 'unset' as const };
   return value.kind === 'value'
-    ? printValue(value.value, name, { quote: "'" })
+    ? { code: printValue(value.value, name, { quote: "'" }), asWritten: false }
     : value.kind === 'unset' || !node
-      ? 'undefined'
-      : detachedTextOf(node);
+      ? { code: 'undefined', asWritten: false }
+      : { code: detachedTextOf(node), asWritten: true };
 };
 
 const printKey = (name: string) =>

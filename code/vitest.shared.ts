@@ -47,7 +47,8 @@ export const vitestCommonConfig = defineConfig({
     setupFiles: [resolve(__dirname, './vitest-setup.ts')],
     // Disable globals due to https://github.com/testing-library/user-event/pull/1176 not being released yet
     globals: false,
-    testTimeout: 10000,
+    // The Windows CI runner is 2 to 3 times slower than Linux under the parallel unit test load.
+    testTimeout: process.platform === 'win32' ? 30_000 : 10_000,
     environment: 'node',
     // `enabled` is set per project with `*.test-d.ts` files: Vitest warns once per enabling project.
     typecheck: {

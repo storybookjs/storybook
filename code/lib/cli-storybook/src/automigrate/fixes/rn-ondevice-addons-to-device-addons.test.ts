@@ -1,5 +1,4 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +8,7 @@ import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import * as memfs from 'memfs';
 import { vol } from 'memfs';
+import { join } from 'pathe';
 
 import { checkFix, runFix } from '../helpers/fix-test-utils.ts';
 import { rnOndeviceAddonsToDeviceAddons } from './rn-ondevice-addons-to-device-addons.ts';

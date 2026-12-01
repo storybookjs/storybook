@@ -10,6 +10,7 @@ import {
 } from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
 import { isGlobalInput, isTestFixture } from './global-inputs.ts';
 import {
+  agentTooling,
   build_linux,
   defineAffectedCheck,
   defineAffectedLintAndFormat,
@@ -207,6 +208,8 @@ export const PATH_TRIGGERED_JOBS: readonly {
     // Its e2e tests also cover the test-run tool of addon-vitest, with a real Vitest.
     paths: ['code/addons/mcp/', 'code/lib/mcp/', 'code/addons/vitest/', 'test-storybooks/mcp/'],
   },
+  // The agent tooling imports from `scripts`, which its type checks cover.
+  { job: agentTooling, paths: ['agent-eval/', 'ecosystem-qa/', 'scripts/'] },
   { job: internalStorybookE2e, paths: INTERNAL_STORYBOOK_PATHS },
   { job: internalStorybookBuildE2e, paths: INTERNAL_STORYBOOK_PATHS },
   { job: testsStories_linux, paths: INTERNAL_STORYBOOK_PATHS },

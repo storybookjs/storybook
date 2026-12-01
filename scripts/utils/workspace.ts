@@ -24,7 +24,7 @@ export async function getCodeWorkspaces(includePrivate = true) {
       return {
         name: it.name,
         // strip code from the location for backwards compatibility; workspaces
-        // outside code/ (e.g. agent-eval) resolve via a parent-relative path so
+        // outside code/ resolve via a parent-relative path so
         // callers can keep joining locations onto the code directory
         location:
           it.location === 'code'

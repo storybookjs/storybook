@@ -265,7 +265,10 @@ describe('createServiceDocsAccess list', () => {
         'alpha--secondary': secondary,
         ...entries,
         'alpha--hidden': storyEntry('alpha--hidden', 'Hidden', ['dev']),
-        'alpha--test': { ...storyEntry('alpha--test', 'Test', ['manifest']), subtype: 'test' },
+        'alpha--test': {
+          ...storyEntry('alpha--test', 'Test', ['manifest']),
+          subtype: 'test',
+        } as IndexEntry,
       },
     };
 

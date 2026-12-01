@@ -39,10 +39,15 @@ export function writeFiles(baseDir: string, files: Record<string, string>): Reco
   return filePaths;
 }
 
-/** Create a temp directory in os.tmpdir() with node_modules copied in. */
+/**
+ * Create a temp directory in os.tmpdir() with node_modules copied in.
+ *
+ * The path is the real one, because module resolvers follow symlinks and macOS puts its temp
+ * directory behind one.
+ */
 export function createTempDir(prefix = 'meta-test'): string {
   const dir = path.join(
-    os.tmpdir(),
+    fs.realpathSync(os.tmpdir()),
     `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
   fs.mkdirSync(dir, { recursive: true });

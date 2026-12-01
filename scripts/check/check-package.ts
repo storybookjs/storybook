@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { getUndeclaredBundledSources } from './utils/bundled-sources.ts';
 import { filterToPackageDiagnostics } from './utils/diagnostics.ts';
 import { getTSFilesAndConfig } from './utils/typescript.ts';
 
@@ -105,6 +106,26 @@ if (existsSync(strictTsconfigPath)) {
     strictTsconfigPath,
     [...fileNames, strictTsconfigPath].map((file) => resolve(file))
   );
+}
+
+const metafileDir = join(
+  ROOT_DIRECTORY,
+  'code',
+  'bench',
+  'esbuild-metafiles',
+  basename(normalizedCwd)
+);
+if (existsSync(metafileDir)) {
+  const undeclared = getUndeclaredBundledSources(ROOT_DIRECTORY, normalizedCwd, metafileDir);
+  if (undeclared.length > 0) {
+    console.log(
+      [
+        `These files from other packages are bundled here, but the Nx compile task does not hash them, so a cached build can miss changes to them. Add them to namedInputs.bundledSources in ${join(normalizedCwd, 'project.json')}:`,
+        ...undeclared.map((file) => `- ${file}`),
+      ].join('\n')
+    );
+    process.exit(1);
+  }
 }
 
 // TODO, add more package checks here, like:

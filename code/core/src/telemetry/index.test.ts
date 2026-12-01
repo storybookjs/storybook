@@ -22,7 +22,17 @@ vi.mock('./telemetry.ts', () => ({
   addToGlobalContext: vi.fn(),
 }));
 
+const platform = process.platform;
+const setPlatform = (value: string) =>
+  Object.defineProperty(process, 'platform', { value, configurable: true });
+
+// The sender completes events only outside Windows
+afterEach(() => {
+  setPlatform(platform);
+});
+
 beforeEach(async () => {
+  setPlatform('linux');
   vi.resetModules();
   // The state machine globals deliberately survive module re-loads, so reset them explicitly
   delete (globalThis as any).SB_TELEMETRY_STATE;
@@ -341,17 +351,8 @@ describe('payload error handler (onPayloadError)', () => {
 });
 
 describe('metadata', () => {
-  const platform = process.platform;
-  const setPlatform = (value: string) =>
-    Object.defineProperty(process, 'platform', { value, configurable: true });
-
-  beforeEach(() => {
-    setPlatform('linux');
-  });
-
   afterEach(() => {
     vi.unstubAllEnvs();
-    setPlatform(platform);
   });
 
   it('collects it here on Windows, which cannot delete a directory the sender is in', async () => {

@@ -2,9 +2,7 @@ import { Category, StorybookError } from '../server-errors.ts';
 
 /**
  * Thrown by the oxc-parser sub-package whenever parsing fails (parser error, missing module
- * info, worker-thread failure, pool tear-down). Callers that want soft fallback semantics
- * should catch this and decide how to recover; the worker-pool already swallows pool-level
- * failures and falls back to inline parsing in {@link parseWithOxc}.
+ * info). Callers that want soft fallback semantics should catch this and decide how to recover.
  */
 export class OxcParseError extends StorybookError {
   constructor(message: string, options?: ErrorOptions) {

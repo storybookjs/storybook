@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 
 import * as oxcParser from 'storybook/internal/oxc-parser';
 
+import { builtinImportParsers } from '../parser-registry/builtins.ts';
 import { ParserRegistry } from '../parser-registry/parser-registry.ts';
 import type { ImportEdge, ImportParser } from '../parser-registry/types.ts';
 import { ParseResolveCache } from './parse-resolve-cache.ts';
@@ -316,5 +317,64 @@ describe('ParseResolveCache — edge kinds', () => {
     const deps = await cache.resolveOnce(story);
 
     expect([...deps]).toEqual(['/repo/packages/dual/cjs.cjs']);
+  });
+});
+
+describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
+  const story = '/repo/story.tsx';
+  const barrel = '/repo/ui/index.ts';
+  const button = '/repo/ui/Button.tsx';
+  const card = '/repo/ui/Card.tsx';
+
+  function makeBuiltinCache(sources: Map<string, string>): ParseResolveCache {
+    vi.mocked(readFile).mockImplementation(async (path) => sources.get(String(path)) ?? '');
+    return new ParseResolveCache({
+      registry: new ParserRegistry({ defaultParsers: builtinImportParsers, pluginParsers: [] }),
+      resolver: makeResolver(
+        new Map([
+          [`${story}::@ui`, barrel],
+          [`${barrel}::./Button`, button],
+          [`${barrel}::./Card`, card],
+        ])
+      ),
+      workspaceRoots: new Set(),
+      projectRoot: '/repo',
+      logger,
+    });
+  }
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('follows the barrel with the re-exports of its one parse, without reading it again', async () => {
+    const cache = makeBuiltinCache(
+      new Map([
+        [story, `import { Button } from '@ui';`],
+        [barrel, `export { Button } from './Button';\nexport { Card } from './Card';`],
+      ])
+    );
+
+    const deps = await cache.resolveOnce(story);
+    await cache.resolveOnce(barrel);
+
+    expect([...deps].sort()).toEqual([button, barrel].sort());
+    expect(vi.mocked(readFile).mock.calls.filter(([path]) => path === barrel)).toHaveLength(1);
+    expect(oxcParser.parseBarrelInfo).not.toHaveBeenCalled();
+  });
+
+  it('follows the new re-exports after the barrel is invalidated', async () => {
+    const sources = new Map([
+      [story, `import { Button } from '@ui';`],
+      [barrel, `export { Card } from './Card';`],
+    ]);
+    const cache = makeBuiltinCache(sources);
+    expect([...(await cache.resolveOnce(story))]).toEqual([barrel]);
+
+    sources.set(barrel, `export { Button } from './Button';`);
+    cache.invalidate(barrel);
+    cache.invalidate(story);
+
+    expect([...(await cache.resolveOnce(story))].sort()).toEqual([button, barrel].sort());
   });
 });

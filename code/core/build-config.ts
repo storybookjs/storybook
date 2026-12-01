@@ -85,10 +85,6 @@ const config: BuildEntries = {
         entryPoint: './src/oxc-parser/index.ts',
       },
       {
-        entryPoint: './src/oxc-parser/worker.ts',
-        dts: false,
-      },
-      {
         // Long-lived worker that runs docgen extraction off the main thread. Exposed as an internal
         // export so docgen-worker-client.ts resolves it via the package map (import.meta.resolve)
         // rather than a hard-coded dist path, keeping strict package managers (pnpm) happy.

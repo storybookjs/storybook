@@ -1,25 +1,26 @@
-import type { StaticImportEntry } from 'oxc-parser';
+import type { StaticExport, StaticImportEntry } from 'oxc-parser';
 import { parse as oxcRawParse } from 'oxc-parser';
 
 import { OxcParseError } from './errors.ts';
-import type { ImportEdge } from './types.ts';
+import type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
 
 /**
  * Files larger than this are treated as opaque-leaf and skipped — protects the require-walk
- * iterator (and the worker IPC roundtrip) from O(MB) AST traversals on minified bundles or
- * generated artefacts that happen to land in `code/`.
+ * iterator from O(MB) AST traversals on minified bundles or generated artefacts that happen
+ * to land in `code/`.
  */
 const MAX_PARSE_SIZE = 2_000_000;
 
 /**
- * Extracts literal-string import edges from a JS/TS/JSX/TSX source file using oxc-parser.
- * Type-only imports/exports and non-literal dynamic-import specifiers are skipped.
- * Throws {@link OxcParseError} when the parser fails or returns no module
- * info; callers should catch and treat such files as opaque-leaf.
+ * Extracts literal-string import edges and the re-exports from a JS/TS/JSX/TSX source file
+ * using oxc-parser. Type-only imports/exports and non-literal dynamic-import specifiers are
+ * skipped as edges; type re-exports are kept in `barrel`. Throws {@link OxcParseError} when the
+ * parser fails or returns no module info; callers should catch and treat such files as
+ * opaque-leaf.
  */
-export async function oxcParse(filePath: string, source: string): Promise<ImportEdge[]> {
+export async function parseModuleWithOxc(filePath: string, source: string): Promise<ParsedModule> {
   if (source.length > MAX_PARSE_SIZE) {
-    return [];
+    return { edges: [] };
   }
   let parseResult: Awaited<ReturnType<typeof oxcRawParse>>;
   try {
@@ -105,11 +106,45 @@ export async function oxcParse(filePath: string, source: string): Promise<Import
   // oxc-parser does not surface require() calls separately. Walk the AST only after two
   // cheap gates: ESM-exclusive extensions skip the walk entirely, and a source-level
   // substring prefilter rules out files that cannot contain the literal `require(` token.
-  if (parseResult.program?.body && canContainRequireCall(filePath, source)) {
+  // `program` is a getter that deserializes the whole AST, so it is read only after both gates.
+  if (canContainRequireCall(filePath, source) && parseResult.program?.body) {
     collectRequireSpecifiers(parseResult.program, edges, seen);
   }
 
-  return edges;
+  return { edges, barrel: collectBarrelInfo(moduleInfo.staticExports) };
+}
+
+/**
+ * Named re-exports keyed by exported name, plus the specifiers of `export * from '...'`. Type
+ * re-exports are included, unlike import edges: consumers may import type-shaped names without
+ * the `type` keyword, and those names still need to be followed to their source files.
+ */
+export function collectBarrelInfo(staticExports: StaticExport[]): BarrelInfo {
+  const named = new Map<string, ReExportEntry>();
+  const wildcards: string[] = [];
+
+  for (const staticExport of staticExports) {
+    for (const entry of staticExport.entries) {
+      if (!entry.moduleRequest) {
+        continue;
+      }
+      const specifier = entry.moduleRequest.value;
+      if (entry.exportName.kind === 'None') {
+        wildcards.push(specifier);
+        continue;
+      }
+      const exportedName = entry.exportName.name;
+      if (!exportedName) {
+        continue;
+      }
+      if (entry.importName.kind !== 'Name' || !entry.importName.name) {
+        continue;
+      }
+      named.set(exportedName, { specifier, importedName: entry.importName.name });
+    }
+  }
+
+  return { named, wildcards };
 }
 
 function canContainRequireCall(filePath: string, source: string): boolean {

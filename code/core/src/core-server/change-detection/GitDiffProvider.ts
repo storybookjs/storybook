@@ -35,62 +35,77 @@ function pathAfterFields(entry: string, fields: number): string {
   return entry.slice(start);
 }
 
-// A status code that `git diff --diff-filter=ad` lists: modified, type-changed, renamed, copied.
+// The status code of a file that changed but was not added or deleted: modified, type-changed,
+// renamed or copied.
 function isChange(code: string): boolean {
   return 'MTRC'.includes(code);
 }
 
-// Sorts `git status --porcelain=v2 -z -uall` entries as the separate `git diff --name-only` calls
-// did: modified, type-changed, renamed or copied files, staged or not, are changed (by their new
-// path); added, intent-to-add and untracked files are new; files with a merge conflict are
-// changed; deleted files are left out; a submodule with only untracked files is not changed. The
-// sets keep the order of those diffs, because callers show only the first files.
+// Merges two lists of paths that are each in git's byte order.
+function mergeInPathOrder(a: string[], b: string[]): string[] {
+  const merged: string[] = [];
+  let [i, j] = [0, 0];
+  while (i < a.length && j < b.length) {
+    merged.push(Buffer.compare(Buffer.from(a[i]), Buffer.from(b[j])) <= 0 ? a[i++] : b[j++]);
+  }
+  return [...merged, ...a.slice(i), ...b.slice(j)];
+}
+
+// Sorts `git status --porcelain=v2 -z -uall` entries: modified, type-changed, renamed or copied
+// files, staged or not, are changed (by their new path); added, intent-to-add and untracked files
+// are new; files with a merge conflict are changed; deleted files are left out; a submodule with
+// only untracked files is not changed. The sets are in the order `git diff` lists them (staged
+// before unstaged, each in path order; added before intent-to-add before untracked), because
+// callers show only the first files.
 function parseStatus(stdout: string): GitDiffResult {
   const stagedChanged: string[] = [];
+  const unmerged: string[] = [];
   const unstagedChanged: string[] = [];
   const stagedAdded: string[] = [];
   const intentToAdd: string[] = [];
   const untracked: string[] = [];
+  const addTracked = (entry: string, path: string) => {
+    const [staged, unstaged] = [entry[2], entry[3]];
+    // `N...` for a file; `S<commit><tracked><untracked>` for a submodule.
+    const submodule = entry.slice(5, 9);
+    const worktreeChanged =
+      submodule[0] === 'S' ? submodule[1] === 'C' || submodule[2] === 'M' : isChange(unstaged);
+    if (isChange(staged)) {
+      stagedChanged.push(path);
+    } else if (staged === 'A') {
+      stagedAdded.push(path);
+    }
+    if (worktreeChanged) {
+      unstagedChanged.push(path);
+    } else if (unstaged === 'A') {
+      intentToAdd.push(path);
+    }
+  };
   const entries = splitNul(stdout);
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     switch (entry[0]) {
+      case '1':
+        addTracked(entry, pathAfterFields(entry, 8));
+        break;
+      case '2':
+        addTracked(entry, pathAfterFields(entry, 9));
+        // A rename or copy is followed by its original path.
+        i++;
+        break;
+      case 'u':
+        unmerged.push(pathAfterFields(entry, 10));
+        break;
       case '?':
         untracked.push(pathAfterFields(entry, 1));
         break;
-      case 'u':
-        stagedChanged.push(pathAfterFields(entry, 10));
-        break;
-      case '1':
-      case '2': {
-        const path = pathAfterFields(entry, entry[0] === '1' ? 8 : 9);
-        if (entry[0] === '2') {
-          // A rename or copy is followed by its original path.
-          i++;
-        }
-        const [staged, unstaged] = [entry[2], entry[3]];
-        // `N...` for a file; `S<commit><tracked><untracked>` for a submodule.
-        const submodule = entry.slice(5, 9);
-        const worktreeChanged =
-          submodule[0] === 'S' ? submodule[1] === 'C' || submodule[2] === 'M' : isChange(unstaged);
-        if (isChange(staged)) {
-          stagedChanged.push(path);
-        } else if (staged === 'A') {
-          stagedAdded.push(path);
-        }
-        if (worktreeChanged) {
-          unstagedChanged.push(path);
-        } else if (unstaged === 'A') {
-          intentToAdd.push(path);
-        }
-        break;
-      }
       default:
-      // Ignored files (`!`) and headers (`#`) are not changes.
+      // Headers (`#`) are not changes.
     }
   }
   return {
-    changed: new Set([...stagedChanged, ...unstagedChanged]),
+    // Git lists unmerged files after the others; `git diff` lists them in path order.
+    changed: new Set([...mergeInPathOrder(stagedChanged, unmerged), ...unstagedChanged]),
     new: new Set([...stagedAdded, ...intentToAdd, ...untracked]),
   };
 }

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { join } from 'pathe';
 
@@ -148,13 +148,15 @@ describe('GitDiffProvider.getChangedFiles()', () => {
     expect([...result.new]).toEqual(['src/Z.tsx', 'src/M.tsx', 'src/A.tsx']);
   });
 
-  it('lists the files with merge conflicts as changed', async () => {
+  it('lists the files with merge conflicts as changed, in path order with the merged files', async () => {
+    write('src/Staged.tsx', "export const Staged = 'original Staged';\n// main side\n");
     write('src/Unstaged.tsx', 'main side');
     write('src/BothAdded.tsx', 'main side');
     git('rm', '-q', 'src/Deleted.tsx');
     git('add', '-A');
     git('commit', '-qm', 'main');
     git('checkout', '-qb', 'other', 'HEAD~1');
+    write('src/Staged.tsx', "// other side\nexport const Staged = 'original Staged';\n");
     write('src/Unstaged.tsx', 'other side');
     write('src/BothAdded.tsx', 'other side');
     write('src/Deleted.tsx', 'other side edits what main deletes');
@@ -162,14 +164,21 @@ describe('GitDiffProvider.getChangedFiles()', () => {
     git('commit', '-qm', 'other');
     gitMayFail('merge', '-q', 'main');
 
-    expect(await changedFiles()).toEqual({
-      changed: ['src/BothAdded.tsx', 'src/Deleted.tsx', 'src/Unstaged.tsx'],
-      new: [],
-    });
+    const result = await new GitDiffProvider(repo).getChangedFiles();
+
+    // `Staged.tsx` merged cleanly; the other three have conflicts.
+    expect([...result.changed]).toEqual([
+      'src/BothAdded.tsx',
+      'src/Deleted.tsx',
+      'src/Staged.tsx',
+      'src/Unstaged.tsx',
+    ]);
+    expect([...result.new]).toEqual([]);
   });
 
   it('lists a submodule as changed for a new commit or edited files, not for untracked files only', async () => {
     const library = realpathSync(mkdtempSync(join(tmpdir(), 'sb-library-')));
+    onTestFinished(() => rmSync(library, { recursive: true, force: true }));
     const inLibrary = (cwd: string, ...args: string[]) =>
       execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], {
         cwd,
@@ -188,14 +197,10 @@ describe('GitDiffProvider.getChangedFiles()', () => {
     write('vendor/new-commit/README.md', 'committed');
     inLibrary(join(repo, 'vendor/new-commit'), 'commit', '-qam', 'new commit');
 
-    try {
-      expect(await changedFiles()).toEqual({
-        changed: ['vendor/edited', 'vendor/new-commit'],
-        new: [],
-      });
-    } finally {
-      rmSync(library, { recursive: true, force: true });
-    }
+    expect(await changedFiles()).toEqual({
+      changed: ['vendor/edited', 'vendor/new-commit'],
+      new: [],
+    });
   });
 
   it('keeps a path with non-ASCII characters as git stores it', async () => {

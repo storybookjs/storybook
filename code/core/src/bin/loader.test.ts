@@ -74,6 +74,16 @@ describe('loader', () => {
       expect(transformSync).not.toHaveBeenCalled();
       expect(nextLoad).toHaveBeenCalledWith(path, {});
     });
+
+    it('leaves a .ts file loaded by require() to Node, as a hooks worker would', () => {
+      const path =
+        os.platform() === 'win32' ? 'file:///C:/project/preset.ts' : 'file:///project/preset.ts';
+      const context = { conditions: ['require', 'node', 'node-addons'] };
+      load(path, context, nextLoad);
+
+      expect(transformSync).not.toHaveBeenCalled();
+      expect(nextLoad).toHaveBeenCalledWith(path, context);
+    });
   });
 
   describe('resolveWithExtension', () => {

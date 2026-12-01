@@ -79,6 +79,8 @@ describe('usesRegisterHooks', () => {
     ['22.12.0', false],
     ['22.22.2', false],
     ['22.22.3', true],
+    ['22.22.3-rc.1', true],
+    ['24.11.1-pre', true],
     ['22.23.0', true],
     ['23.11.1', false],
     ['24.11.0', false],

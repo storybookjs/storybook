@@ -15,7 +15,7 @@ Your job is to upgrade this project to Storybook {{TARGET}}, check that Storyboo
 - Three tools live in `{{TOOLS_DIR}}`:
   - `node {{TOOLS_DIR}}/shot.mjs <url> <out.png> [--selector css] [--wait ms]` takes a 1280x800 screenshot. It writes the page errors it saw to `<out.png>.errors.json`.
   - `node {{TOOLS_DIR}}/gif.mjs <frames-dir> <out.gif> [--delay ms]` turns the PNG frames in a directory into a GIF, in file name order.
-  - `node {{TOOLS_DIR}}/free-port.mjs <port>` stops the processes that listen on the port and waits until nothing answers there. It exits non-zero with the reason when the port is still taken.
+  - `node {{TOOLS_DIR}}/free-port.mjs <port>` stops the processes that listen on the port and waits until nothing answers there for a second. It exits non-zero with the reason when the port is still taken.
 
 ## What to trust
 

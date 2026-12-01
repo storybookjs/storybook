@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { isCI } from 'storybook/internal/common';
 
 import { nanoid } from 'nanoid';
+import { parse } from 'pathe';
 
 import { version } from '../../package.json';
 import { importMetaResolve, resolvePackageDir } from '../shared/utils/module.ts';
@@ -138,6 +139,10 @@ function startSender() {
       NODE_OPTIONS: withoutPausingOptions(process.env.NODE_OPTIONS),
       BUN_OPTIONS: withoutPausingOptions(process.env.BUN_OPTIONS),
     },
+    // Windows cannot delete the directory a process is in, and the child outlives the command.
+    // Elsewhere it starts where the command is, so a relative path in the environment still
+    // resolves, such as the one in NODE_EXTRA_CA_CERTS.
+    cwd: process.platform === 'win32' ? parse(process.execPath).root : undefined,
     detached: true,
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     windowsHide: true,

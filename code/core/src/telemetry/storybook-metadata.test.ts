@@ -924,7 +924,7 @@ describe('collectStorybookMetadata', () => {
     const input = { packageJson: packageJsonMock, packageJsonPath };
 
     const here = await computeStorybookMetadata({ ...input, configDir: '.storybook', mainConfig });
-    const facts = await getMainConfigFacts(mainConfig, '.storybook', defaultInfo);
+    const facts = await getMainConfigFacts(mainConfig, '.storybook');
     const sent = JSON.parse(JSON.stringify({ ...input, mainConfig: facts }));
     const there = await collectStorybookMetadata(sent);
 

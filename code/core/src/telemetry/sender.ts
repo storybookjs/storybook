@@ -1,14 +1,5 @@
-import { parse } from 'pathe';
-
 import { postEvent } from './post-event.ts';
 import type { EventCompletion, SenderMessage, TelemetryEvent } from './types.ts';
-
-// Windows cannot delete the directory a process is in, and this process outlives the command.
-// Elsewhere it stays where it is, so a relative path in the environment still resolves, such as
-// the one in NODE_EXTRA_CA_CERTS.
-if (process.platform === 'win32') {
-  process.chdir(parse(process.execPath).root);
-}
 
 // One event at a time, in the order they came: completing one moves this process into the
 // command's directory.
@@ -26,7 +17,7 @@ process.on('message', ({ event, completion }: SenderMessage) => {
 // The lookups resolve against the command's working directory, so this process is there only while
 // it does them.
 async function complete(event: TelemetryEvent, completion: EventCompletion) {
-  // Throws when the directory is gone, which then holds no project to look up
+  // Throws when this process's directory is gone, as when it is the project and was deleted
   const home = process.cwd();
   try {
     process.chdir(completion.cwd);

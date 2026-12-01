@@ -186,8 +186,9 @@ async function _processAndSend(
 
   try {
     if (!options?.stripMetadata) {
-      if (process.env?.STORYBOOK_TELEMETRY_DEBUG) {
-        // Collected here, so that the event printed below is the event sent
+      // Collected here when debugging, so that the event printed below is the event sent, and on
+      // Windows, which cannot delete a directory while the sender is in it after the command ends.
+      if (process.env?.STORYBOOK_TELEMETRY_DEBUG || process.platform === 'win32') {
         telemetryData.metadata = await getStorybookMetadata(options?.configDir);
       } else {
         // The sender collects the metadata from this input, so the command does not wait for it.

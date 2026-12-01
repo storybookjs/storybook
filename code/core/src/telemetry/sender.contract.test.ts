@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -60,7 +61,7 @@ beforeEach(() => {
   execFileSync('git', ['init', '--quiet'], { cwd: project });
   execFileSync('git', ['remote', 'add', 'origin', REMOTE], { cwd: project });
 
-  return () => rmSync(project, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+  return () => rm(project, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
 });
 
 // What a command does: send one event with metadata through the built package, then exit.
@@ -122,7 +123,7 @@ describe('the built sender', () => {
       await runCommand();
       const deleting = Date.now();
       // Retries cover Windows, where the directory is in use while the sender collects
-      rmSync(project, { recursive: true, maxRetries: 20, retryDelay: 50 });
+      await rm(project, { recursive: true, maxRetries: 20, retryDelay: 50 });
       const deletedAfter = Date.now() - deleting;
 
       const event = await received();

@@ -26,7 +26,7 @@ process.on('message', ({ event, completion }: SenderMessage) => {
 // The lookups resolve against the command's working directory, so this process is there only while
 // it does them.
 async function complete(event: TelemetryEvent, completion: EventCompletion) {
-  // Throws when the directory is gone, which then holds no project to look up
+  // Throws when this process's directory is gone, as when it is the project and was deleted
   const home = process.cwd();
   try {
     process.chdir(completion.cwd);

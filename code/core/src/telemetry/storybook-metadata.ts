@@ -12,11 +12,7 @@ import {
   versions,
 } from 'storybook/internal/common';
 import { readConfig } from 'storybook/internal/csf-tools';
-import type {
-  CoreCommon_StorybookInfo,
-  PackageJson,
-  StorybookConfig,
-} from 'storybook/internal/types';
+import type { PackageJson, StorybookConfig } from 'storybook/internal/types';
 
 import { RN_STORYBOOK_DIR } from '../shared/constants/config-folder.ts';
 
@@ -142,9 +138,9 @@ export type MetadataInput = {
 
 export const getMainConfigFacts = async (
   mainConfig: StorybookConfig & Record<string, any>,
-  configDir: string,
-  storybookInfo: CoreCommon_StorybookInfo
+  configDir: string
 ): Promise<MainConfigFacts> => {
+  const storybookInfo = await getStorybookInfo(configDir);
   const addons: Record<string, StorybookAddon> = {};
   if (mainConfig.addons) {
     mainConfig.addons.forEach((addon) => {
@@ -195,9 +191,7 @@ export const computeStorybookMetadata = async ({
 }): Promise<StorybookMetadata> =>
   computeMetadata({
     ...input,
-    mainConfig:
-      mainConfig &&
-      (await getMainConfigFacts(mainConfig, configDir, await getStorybookInfo(configDir))),
+    mainConfig: mainConfig && (await getMainConfigFacts(mainConfig, configDir)),
   });
 
 const computeMetadata = async ({
@@ -441,9 +435,7 @@ export const getMetadataInput = async (_configDir?: string): Promise<MetadataInp
   const input = {
     packageJsonPath,
     packageJson,
-    mainConfig:
-      mainConfig &&
-      (await getMainConfigFacts(mainConfig, configDir, await getStorybookInfo(configDir))),
+    mainConfig: mainConfig && (await getMainConfigFacts(mainConfig, configDir)),
   };
   inputCache.set(cacheKey, input);
   return input;

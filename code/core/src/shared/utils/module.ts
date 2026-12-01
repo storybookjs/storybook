@@ -51,7 +51,7 @@ export const resolvePackageDir = (
  * crashes packages such as `tsconfig-paths` (storybookjs/storybook#35951). Node 23 never got the
  * fix.
  */
-const firstSafeReleases: Record<number, [minor: number, patch: number]> = {
+const firstSafeReleases: Partial<Record<number, readonly [minor: number, patch: number]>> = {
   22: [22, 3],
   24: [11, 1],
   25: [1, 0],
@@ -68,10 +68,11 @@ export const usesRegisterHooks = (nodeVersion: string) => {
     return true;
   }
   const firstSafe = firstSafeReleases[major];
-  return (
-    firstSafe !== undefined &&
-    (minor > firstSafe[0] || (minor === firstSafe[0] && patch >= firstSafe[1]))
-  );
+  if (!firstSafe) {
+    return false;
+  }
+  const [safeMinor, safePatch] = firstSafe;
+  return minor > safeMinor || (minor === safeMinor && patch >= safePatch);
 };
 
 let typescriptLoaderRegistration: Promise<void> | null = null;
@@ -86,6 +87,7 @@ function registerTypescriptLoader() {
         return;
       } catch {
         // Fall back to the hooks worker if in-thread hooks cannot be registered here
+        // (nodejs/node#62786)
       }
     }
 

@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +6,7 @@ import { once } from 'storybook/internal/node-logger';
 import { MainFileMissingError } from 'storybook/internal/server-errors';
 
 import { fs, vol } from 'memfs';
+import { resolve } from 'pathe';
 
 import { validateConfigurationFiles } from './validate-configuration-files.ts';
 

@@ -101,13 +101,14 @@ export function readExportDocs(reader: ExportReader, filePath: string, exportNam
     : undefined;
 }
 
-// Whether the story file binds `base` itself, other than by an import. A name it never binds, such as
-// a global, is not declared in it.
+// Whether the story file binds the base of `componentName` itself, other than by an import. A name it
+// never binds, such as a global, is not declared in it.
 export function isDeclaredInStoryFile(
   csf: CsfFile,
   storyImports: ReadonlyMap<string, unknown>,
-  base: string
+  componentName: string
 ): boolean {
+  const base = baseIdentifier(componentName);
   // An imported name is bound by its import. Checking that first spares the scope analysis.
   if (storyImports.has(base)) {
     return false;
@@ -206,7 +207,7 @@ export const getComponents = async ({
 
   // Filter out locally defined components (those whose base identifier has a local, non-import binding)
   const filteredComponents = components.filter(
-    (c) => !isDeclaredInStoryFile(csf, localToImport, baseIdentifier(c))
+    (c) => !isDeclaredInStoryFile(csf, localToImport, c)
   );
 
   const componentObjs = (

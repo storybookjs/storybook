@@ -114,7 +114,7 @@ export function findMatchingComponent(
   return best;
 }
 
-// Reads a story file and resolves the names its meta gives, as both resolvers below start.
+// Reads a story file and resolves the component its meta names, as both resolvers below start.
 function openStoryFile({
   storyPath,
   title,
@@ -188,22 +188,24 @@ function openStoryFile({
       ? readExportDocs(reader, filePath, ref.importName)
       : undefined;
   };
-  // `undefined` when no source says where the component is declared.
   const readDocs = (ref: ComponentImportRef) => {
     const declaration = declarations.get(ref.componentName);
     if (declaration?.path) {
-      return { jsDoc: readDeclarationDocs(declaration, reader.readModule) };
+      return readDeclarationDocs(declaration, reader.readModule);
     }
     // `Tabs.Root` of an imported `Tabs` is declared somewhere that the import does not say.
     const isMemberOfImport = !!ref.member && !ref.namespace;
-    return declaration || isMemberOfImport ? undefined : { jsDoc: readImportDocs(ref) };
+    return declaration || isMemberOfImport ? undefined : readImportDocs(ref);
   };
 
   return {
     storyPath,
+    title,
+    docgenEngine,
     storyFile,
     csf,
     componentName,
+    metaComponentName: componentName && resolveName(componentName),
     storyImports,
     docgenTargets,
     resolveName,
@@ -216,15 +218,10 @@ type OpenedStoryFile = ReturnType<typeof openStoryFile>;
 
 async function resolveComponents(
   file: OpenedStoryFile,
-  metaComponentName: string | undefined,
-  options: {
-    title: string;
-    typescriptOptions?: Partial<TypescriptOptions>;
-    docgenEngine: DocgenEngine;
-  }
+  typescriptOptions?: Partial<TypescriptOptions>
 ): Promise<ResolvedStoryFile> {
-  const { title, typescriptOptions, docgenEngine } = options;
-  const { storyPath, storyFile, csf, componentName, docgenTargets, resolveName } = file;
+  const { storyPath, title, docgenEngine, storyFile, csf, componentName, metaComponentName } = file;
+  const { docgenTargets, resolveName } = file;
 
   const declared = extractDeclaredSubcomponents(csf).map((subcomponent) => ({
     name: subcomponent.name,
@@ -254,10 +251,7 @@ async function resolveComponents(
       if (!ref) {
         continue;
       }
-      const docs = file.readDocs(ref);
-      if (docs) {
-        ref.jsDoc = docs.jsDoc;
-      }
+      ref.jsDoc = file.readDocs(ref);
       // A member of a compound component is imported as the component itself is.
       const importTag =
         ref.jsDoc?.tags.import ?? (ref.member ? file.readImportDocs(ref)?.tags.import : undefined);
@@ -281,9 +275,7 @@ export async function resolveStoryFileComponents(options: {
   typescriptOptions?: Partial<TypescriptOptions>;
   docgenEngine: DocgenEngine;
 }): Promise<ResolvedStoryFile> {
-  const file = openStoryFile(options);
-  const metaComponentName = file.componentName && file.resolveName(file.componentName);
-  return resolveComponents(file, metaComponentName, options);
+  return resolveComponents(openStoryFile(options), options.typescriptOptions);
 }
 
 // The component a story file documents, with the docs react-component-meta reads from source.
@@ -301,24 +293,18 @@ export interface ResolvedPrimaryComponent extends Pick<
 export async function resolvePrimaryComponent(options: {
   storyPath: string;
   title: string;
-  typescriptOptions?: Partial<TypescriptOptions>;
 }): Promise<ResolvedPrimaryComponent> {
-  const resolveOptions = { ...options, docgenEngine: 'react-component-meta' as const };
-  const file = openStoryFile(resolveOptions);
-  const { storyPath, storyFile, csf, componentName, storyImports } = file;
-  const metaComponentName = componentName && file.resolveName(componentName);
+  const file = openStoryFile({ ...options, docgenEngine: 'react-component-meta' });
+  const { storyPath, storyFile, csf, componentName, metaComponentName, storyImports } = file;
 
   // The full resolution keeps this name too, and a name's ref does not depend on the others.
-  if (
-    metaComponentName &&
-    !isDeclaredInStoryFile(csf, storyImports, metaComponentName.split('.')[0])
-  ) {
+  if (metaComponentName && !isDeclaredInStoryFile(csf, storyImports, metaComponentName)) {
     const ref = resolveComponentImport(metaComponentName, storyImports);
-    const component = { ...ref, jsDoc: file.readDocs(ref)?.jsDoc };
+    const component = { ...ref, jsDoc: file.readDocs(ref) };
     return { storyPath, storyFile, csf, componentName, component };
   }
 
-  const { component } = await resolveComponents(file, metaComponentName, resolveOptions);
+  const { component } = await resolveComponents(file);
   return { storyPath, storyFile, csf, componentName, component };
 }
 

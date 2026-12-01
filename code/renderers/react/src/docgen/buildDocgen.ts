@@ -211,28 +211,23 @@ export async function buildDocgenPayloads(
 // The part of `buildDocgenPayload` that comes from source, which needs no type checker.
 export async function buildBasicDocgen(
   input: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'> = {}
+  context: Pick<BuildDocgenContext, 'resolvePath'> = {}
 ): Promise<DocgenPayload | undefined> {
   const storyFilePath = getStoryImportPathFromEntry(input.entry);
   if (!storyFilePath) {
     return undefined;
   }
-  const storyPath = resolveStoryPath(storyFilePath, context);
-  let resolved;
-  try {
-    resolved = await resolvePrimaryComponent({
-      storyPath,
-      title: input.entry.title,
-      typescriptOptions: context.typescriptOptions,
-    });
-  } catch {
-    return undefined;
-  }
-  return {
-    id: getComponentIdFromEntry(input.entry),
-    path: storyFilePath,
-    ...describeComponent({ entry: input.entry, ...resolved }),
-  };
+  const resolved = await resolvePrimaryComponent({
+    storyPath: resolveStoryPath(storyFilePath, context),
+    title: input.entry.title,
+  }).catch(() => undefined);
+  return (
+    resolved && {
+      id: getComponentIdFromEntry(input.entry),
+      path: storyFilePath,
+      ...describeComponent({ entry: input.entry, ...resolved }),
+    }
+  );
 }
 
 /**

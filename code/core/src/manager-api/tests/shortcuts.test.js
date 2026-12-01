@@ -634,10 +634,10 @@ describe('keydown match gating', () => {
 describe('keydown listeners registered by init', () => {
   let fullAPI;
 
-  const dispatch = (eventInit) => {
+  const dispatch = (eventInit, target = document.body) => {
     const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...eventInit });
     vi.spyOn(event, 'stopPropagation');
-    document.body.dispatchEvent(event);
+    target.dispatchEvent(event);
     return event;
   };
 
@@ -647,6 +647,7 @@ describe('keydown listeners registered by init', () => {
       getNavAvailability: () => 'shown',
       toggleFullscreen: vi.fn(),
       getIsFullscreen: vi.fn().mockReturnValue(false),
+      jumpToSubtree: vi.fn(),
     };
     const { state, init } = initShortcuts({ store, provider: {}, fullAPI });
     store.setState({
@@ -689,21 +690,13 @@ describe('keydown listeners registered by init', () => {
   });
 
   it.each(['input', 'textarea', 'select'])('ignores shortcuts while a %s has focus', (tagName) => {
-    fullAPI.toggleFullscreen.mockClear();
     const element = document.createElement(tagName);
     document.body.append(element);
 
-    const event = new KeyboardEvent('keydown', {
-      key: 'F',
-      code: 'KeyF',
-      altKey: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    element.dispatchEvent(event);
+    dispatch({ key: 'ArrowDown', code: 'ArrowDown', altKey: true }, element);
     element.remove();
 
-    expect(fullAPI.toggleFullscreen).not.toHaveBeenCalled();
+    expect(fullAPI.jumpToSubtree).not.toHaveBeenCalled();
   });
 
   it('does not exit fullscreen when an overlay already consumed Escape', () => {

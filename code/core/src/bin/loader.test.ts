@@ -76,7 +76,7 @@ describe('loader', () => {
       const context = { conditions: ['require', 'node', 'node-addons'] };
       load(path, context, nextLoad);
 
-      expect(transformSync).not.toHaveBeenCalled();
+      expect(transformTypeScript).not.toHaveBeenCalled();
       expect(nextLoad).toHaveBeenCalledWith(path, context);
     });
 
@@ -86,7 +86,7 @@ describe('loader', () => {
       const context = { conditions: ['node', 'import', 'module-sync', 'node-addons'] };
       load(path, context, nextLoad);
 
-      expect(transformSync).toHaveBeenCalled();
+      expect(transformTypeScript).toHaveBeenCalled();
       expect(nextLoad).not.toHaveBeenCalled();
     });
 
@@ -96,7 +96,7 @@ describe('loader', () => {
       const context = { conditions: ['node', 'import', 'module-sync', 'node-addons', 'require'] };
       load(path, context, nextLoad);
 
-      expect(transformSync).toHaveBeenCalled();
+      expect(transformTypeScript).toHaveBeenCalled();
       expect(nextLoad).not.toHaveBeenCalled();
     });
   });

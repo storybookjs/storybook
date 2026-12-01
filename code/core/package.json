@@ -1,6 +1,6 @@
 {
   "name": "storybook",
-  "version": "11.0.0-rc.1",
+  "version": "11.1.0-alpha.0",
   "description": "Storybook: Develop, document, and test UI components in isolation",
   "keywords": [
     "storybook",
@@ -130,6 +130,11 @@
       "code": "./src/docs-tools/index.ts",
       "default": "./dist/docs-tools/index.js"
     },
+    "./internal/docs-tools/snippets": {
+      "types": "./dist/docs-tools/snippets.d.ts",
+      "code": "./src/docs-tools/snippets.ts",
+      "default": "./dist/docs-tools/snippets.js"
+    },
     "./internal/instrumenter": {
       "types": "./dist/instrumenter/index.d.ts",
       "code": "./src/instrumenter/index.ts",
@@ -203,6 +208,7 @@
       "code": "./src/telemetry/index.ts",
       "default": "./dist/telemetry/index.js"
     },
+    "./internal/telemetry/sender": "./dist/telemetry/sender.js",
     "./internal/tools": {
       "types": "./dist/cli/tools/sdk/index.d.ts",
       "code": "./src/cli/tools/sdk/index.ts",

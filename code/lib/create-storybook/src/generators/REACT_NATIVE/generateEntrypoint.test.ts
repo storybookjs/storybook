@@ -32,11 +32,12 @@ describe('generateReactNativeEntrypoint', () => {
         `".rnstorybook/index.ts"`
       );
       expect(output).toMatchInlineSnapshot(`
-        "import { AppRegistry } from 'react-native';
+        "// Keep this import first: it sets up polyfills that must run before any other Storybook package loads.
+        import { view } from './storybook.requires';
+
+        import { AppRegistry } from 'react-native';
         import AsyncStorage from '@react-native-async-storage/async-storage';
         import { LiteUI } from '@storybook/react-native-ui-lite';
-
-        import { view } from './storybook.requires';
         import { name as appName } from '../app.json';
 
         /**
@@ -79,11 +80,12 @@ describe('generateReactNativeEntrypoint', () => {
         `".rnstorybook/index.js"`
       );
       expect(output).toMatchInlineSnapshot(`
-        "import { AppRegistry } from 'react-native';
+        "// Keep this import first: it sets up polyfills that must run before any other Storybook package loads.
+        import { view } from './storybook.requires';
+
+        import { AppRegistry } from 'react-native';
         import AsyncStorage from '@react-native-async-storage/async-storage';
         import { LiteUI } from '@storybook/react-native-ui-lite';
-
-        import { view } from './storybook.requires';
         import { name as appName } from '../app.json';
 
         /**
@@ -127,10 +129,11 @@ describe('generateReactNativeEntrypoint', () => {
         `".rnstorybook/index.ts"`
       );
       expect(output).toMatchInlineSnapshot(`
-        "import { registerRootComponent } from 'expo';
-        import AsyncStorage from '@react-native-async-storage/async-storage';
-
+        "// Keep this import first: it sets up polyfills that must run before any other Storybook package loads.
         import { view } from './storybook.requires';
+
+        import { registerRootComponent } from 'expo';
+        import AsyncStorage from '@react-native-async-storage/async-storage';
 
         /**
          * This file is user-editable.
@@ -169,11 +172,12 @@ describe('generateReactNativeEntrypoint', () => {
       const output = await readFile(targetPath, 'utf-8');
 
       expect(output).toMatchInlineSnapshot(`
-        "import { AppRegistry } from 'react-native';
+        "// Keep this import first: it sets up polyfills that must run before any other Storybook package loads.
+        import { view } from './storybook.requires';
+
+        import { AppRegistry } from 'react-native';
         import AsyncStorage from '@react-native-async-storage/async-storage';
         import { LiteUI } from '@storybook/react-native-ui-lite';
-
-        import { view } from './storybook.requires';
         import { name as appName } from '../app.json';
 
         /**
@@ -223,11 +227,12 @@ describe('generateReactNativeEntrypoint', () => {
         "
       `);
       expect(generated).toMatchInlineSnapshot(`
-        "import { AppRegistry } from 'react-native';
+        "// Keep this import first: it sets up polyfills that must run before any other Storybook package loads.
+        import { view } from './storybook.requires';
+
+        import { AppRegistry } from 'react-native';
         import AsyncStorage from '@react-native-async-storage/async-storage';
         import { LiteUI } from '@storybook/react-native-ui-lite';
-
-        import { view } from './storybook.requires';
         import { name as appName } from '../app.json';
 
         /**

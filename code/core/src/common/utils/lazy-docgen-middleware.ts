@@ -19,6 +19,14 @@ interface BaseOptions<TManager> {
    * Return `undefined` to permanently pass through to the rest of the chain.
    */
   createManager: () => Promise<TManager | undefined>;
+  /**
+   * Builds the payload for `detail: 'basic'` from source, without the manager, so that a listing
+   * never starts a type checker. Returns `undefined` to delegate the request downstream. Without
+   * this option, a basic request is extracted in full.
+   */
+  extractBasic?: (
+    input: DocgenProviderInput
+  ) => DocgenPayload | undefined | Promise<DocgenPayload | undefined>;
 }
 
 interface ExtractOption<TManager> {
@@ -91,6 +99,7 @@ function createBatcher(extractBatch: (inputs: DocgenProviderInput[]) => Promise<
 export function createLazyDocgenMiddleware<TManager>({
   storyFileTest = STORY_FILE_TEST_REGEXP,
   createManager,
+  extractBasic,
   extract,
   extractBatch,
 }: LazyDocgenMiddlewareOptions<TManager>): DocgenMiddleware {
@@ -106,6 +115,11 @@ export function createLazyDocgenMiddleware<TManager>({
     return batcher(input);
   };
 
+  const extractFull = async (input: DocgenProviderInput) => {
+    const manager = await getManager();
+    return manager && extractOne(manager, input);
+  };
+
   return (nextDocgen: DocgenProvider): DocgenProvider =>
     async (input) => {
       const storyImportPath = getStoryImportPathFromEntry(input.entry);
@@ -113,12 +127,10 @@ export function createLazyDocgenMiddleware<TManager>({
         return nextDocgen(input);
       }
 
-      const manager = await getManager();
-      if (!manager) {
-        return nextDocgen(input);
-      }
-
-      const ours = await extractOne(manager, input);
+      const ours =
+        input.detail === 'basic' && extractBasic
+          ? await extractBasic(input)
+          : await extractFull(input);
       if (!ours) {
         return nextDocgen(input);
       }

@@ -552,7 +552,9 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
         collectTypeAnnotationValues(node, scope);
         return;
       case 'TSTypeReference':
-        reference(node.typeName, scope, true);
+        if (node.typeName.type !== 'Identifier' || node.typeName.name !== 'const') {
+          reference(node.typeName, scope, true);
+        }
         break;
       case 'TSTypeQuery':
         reference(node.exprName, scope, false);

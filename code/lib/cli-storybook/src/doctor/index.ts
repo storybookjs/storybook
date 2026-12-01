@@ -15,6 +15,14 @@ import {
 } from './getIncompatibleStorybookPackages.ts';
 import { getMismatchingVersionsWarnings } from './getMismatchingVersionsWarning.ts';
 import {
+  getOutdatedWorkspacePackages,
+  getOutdatedWorkspacePackagesSummary,
+} from './getOutdatedWorkspacePackages.ts';
+import {
+  getUnmetPeerDependencies,
+  getUnmetPeerDependenciesSummary,
+} from './getUnmetPeerDependencies.ts';
+import {
   STORYBOOK_OVERRIDES_TITLE,
   getStorybookOverrides,
   getStorybookOverridesSummary,
@@ -30,11 +38,21 @@ import type {
   ProjectDoctorResults,
 } from './types.ts';
 
+// Their message is built from each project's own dependencies
+const MERGED_MESSAGE_TYPES = new Set<DiagnosticType>([
+  DiagType.DEPRECATED_PACKAGES,
+  DiagType.OUTDATED_WORKSPACE_PACKAGES,
+  DiagType.UNMET_PEER_DEPENDENCIES,
+]);
+
 /** Collects deduplicated diagnostic results across multiple projects */
 export function collectDeduplicatedDiagnostics(
   projectResults: Record<string, ProjectDoctorResults>
 ): DiagnosticResult[] {
   const diagnosticMap = new Map<DiagnosticType, DiagnosticResult>();
+  // Messages seen per diagnostic type, so a later project repeating an earlier project's
+  // message is not joined onto the already-merged text (A, B, A must not yield A, B, A).
+  const seenMessages = new Map<DiagnosticType, Set<string>>();
 
   Object.entries(projectResults).forEach(([configDir, result]) => {
     Object.entries(result.diagnostics).forEach(([type, status]) => {
@@ -45,8 +63,18 @@ export function collectDeduplicatedDiagnostics(
         if (message) {
           const existing = diagnosticMap.get(diagnosticType);
           if (existing) {
-            // Add project to existing diagnostic
+            // Add project to existing diagnostic. Messages can differ between projects (each
+            // project's deprecation message is built from its own dependencies, and its outdated
+            // workspaces from its own workspace root), so keep the later project's text instead
+            // of dropping it.
             existing.projects.push({ configDir });
+            if (MERGED_MESSAGE_TYPES.has(diagnosticType)) {
+              const seen = seenMessages.get(diagnosticType);
+              if (seen && !seen.has(message)) {
+                seen.add(message);
+                existing.message = [existing.message, message].join('\n\n');
+              }
+            }
           } else {
             // Create new diagnostic entry
             diagnosticMap.set(diagnosticType, {
@@ -55,6 +83,7 @@ export function collectDeduplicatedDiagnostics(
               message,
               projects: [{ configDir }],
             });
+            seenMessages.set(diagnosticType, new Set([message]));
           }
         }
       }
@@ -344,6 +373,19 @@ export async function getDoctorDiagnostics({
     });
   }
 
+  const unmetPeerDependenciesMessage = getUnmetPeerDependenciesSummary(
+    await getUnmetPeerDependencies(packageManager)
+  );
+
+  if (unmetPeerDependenciesMessage) {
+    results.push({
+      type: DiagType.UNMET_PEER_DEPENDENCIES,
+      title: 'Unmet peer dependencies',
+      message: unmetPeerDependenciesMessage,
+      project: { configDir },
+    });
+  }
+
   const overrides = getStorybookOverrides({ packageManager, targetVersion: storybookVersion });
 
   if (overrides.length > 0) {
@@ -354,6 +396,24 @@ export async function getDoctorDiagnostics({
         overrides,
         storybookVersion,
         'reinstall your dependencies'
+      ),
+      project: { configDir },
+    });
+  }
+
+  const outdatedWorkspacePackages = getOutdatedWorkspacePackages({
+    packageJsonPaths: packageManager.packageJsonPaths,
+    storybookVersion,
+  });
+
+  if (outdatedWorkspacePackages.length > 0) {
+    results.push({
+      type: DiagType.OUTDATED_WORKSPACE_PACKAGES,
+      title: 'Workspaces declare an older Storybook',
+      message: getOutdatedWorkspacePackagesSummary(
+        outdatedWorkspacePackages,
+        storybookVersion,
+        packageManager
       ),
       project: { configDir },
     });

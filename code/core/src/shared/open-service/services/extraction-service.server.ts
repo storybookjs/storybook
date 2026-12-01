@@ -21,19 +21,36 @@ import type {
   ServiceInstance,
   ServiceRegistrationOptions,
 } from '../types.ts';
-import { fromComponentStateKey, toComponentStateKey } from './component-state-key.ts';
+import {
+  fromComponentStateKey,
+  readComponent,
+  toComponentStateKey,
+} from './component-state-key.ts';
+import { type ExtractionDetail, covers } from './extraction-detail.ts';
 import type { ModuleGraphService } from './module-graph/definition.ts';
 import { toStoryIndexPath } from './module-graph/types.ts';
 
 /** Extraction services key provider-extracted payloads by component id under `components`. */
 type ExtractionServiceState = { components: Record<string, unknown> };
 
-type AllComponentsQuery = { get(): unknown };
+type AllComponentsQuery = { get(input?: unknown): unknown };
+
+// An extraction still running, with the runtime state it writes to and the detail it extracts at.
+type RunningExtraction = { state: object; extraction: Promise<unknown>; detail: ExtractionDetail };
+
+// One extraction of a component, from its start until its payload is written or dropped.
+type Run = { detail: ExtractionDetail; settled: Promise<void> };
 
 type RegisteredExtraction = {
-  idsToExtractAgain: Set<string>;
+  // The detail to extract a component at once it is back in the index.
+  idsToExtractAgain: Map<string, ExtractionDetail>;
+  // By component id. A call joins the one running in its runtime when that one extracts at least
+  // the detail the call asks for; a refresh never joins.
+  running: Map<string, RunningExtraction>;
   storySignature: (entry: IndexEntry) => string;
-  isExtracted: (id: string) => boolean;
+  detailOf: (payload: unknown) => ExtractionDetail;
+  // The fullest detail among the extractions of a component that have not settled.
+  unsettledDetail: (id: string) => ExtractionDetail | undefined;
 };
 
 const registeredExtractions = new WeakMap<object, RegisteredExtraction>();
@@ -43,6 +60,8 @@ export type ExtractionInput = {
   entry: IndexEntry;
   /** Every story of the component, which spans several CSF files when they share a title. */
   storyEntries: IndexEntry[];
+  /** The detail asked for, for a service that extracts at more than one. */
+  detail?: ExtractionDetail;
 };
 
 type ExtractionProvider<TPayload> = (input: ExtractionInput) => Promise<TPayload | undefined>;
@@ -78,6 +97,13 @@ export type RegisterExtractionServiceOptions<
   /** Command that extracts every component in the story index. Keyed against the service's commands. */
   extractAllCommand: keyof TCommands & string;
   toQueryInput: (id: string) => InferSchemaInput<TQueries[TQueryName]['input']>;
+  /** The detail of a stored payload, for a service that extracts at more than one. */
+  detailOf?: (payload: TPayload) => ExtractionDetail;
+  /**
+   * Whether the extract-all command leaves a stored payload as it is when it is asked for `detail`.
+   * By default it extracts every component again.
+   */
+  reuseStored?: (stored: TPayload, detail: ExtractionDetail) => boolean;
   writeComponent?: (
     state: TState,
     key: string,
@@ -111,6 +137,8 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     workingDir: string;
     getIndex: () => Promise<StoryIndex>;
     allQueryName: keyof TQueries & string;
+    /** Input of the all-components query that returns the components stored at any detail. */
+    allQueryInput?: unknown;
     extractCommand: keyof TCommands & string;
   }
 ) {
@@ -121,14 +149,32 @@ export function subscribeExtractionServiceToModuleGraphChanges<
   const allQuery: AllComponentsQuery = runtime.queries[options.allQueryName];
   const registered = registeredExtractions.get(runtime);
   invariant(registered, `Extraction service "${definition.id}" is not registered.`);
-  const { idsToExtractAgain, storySignature, isExtracted } = registered;
-  const extract = (runtime.commands as Record<string, (input: { id: string }) => Promise<unknown>>)[
-    options.extractCommand
-  ];
-  const refreshComponent = (id: string) => extract({ id }).catch(() => undefined);
+  const { idsToExtractAgain, running, storySignature, detailOf, unsettledDetail } = registered;
+  const stored = () => allQuery.get(options.allQueryInput) as Record<string, unknown>;
+  const storedDetail = (id: string) => {
+    const payload = readComponent(stored(), id);
+    return payload === undefined ? undefined : detailOf(payload);
+  };
+  const extract = (
+    runtime.commands as Record<
+      string,
+      (input: { id: string; detail?: ExtractionDetail }) => Promise<unknown>
+    >
+  )[options.extractCommand];
+  const refreshComponent = (id: string) => {
+    // At the fullest detail that is stored, still being extracted, or was stored when the component
+    // left the index, so that its payload replaces what those read before the change.
+    const details = [storedDetail(id), unsettledDetail(id), idsToExtractAgain.get(id)];
+    const basic = details.includes('basic') && !details.includes('full');
+    running.delete(id);
+    return extract(basic ? { id, detail: 'basic' } : { id }).catch(() => undefined);
+  };
 
   const refreshExtracted = async (componentIds: Iterable<string>) => {
-    const idsToRefresh = Array.from(componentIds).filter(isExtracted);
+    // An extraction still running read the files before the change, so it is refreshed too.
+    const idsToRefresh = Array.from(componentIds).filter(
+      (id) => storedDetail(id) !== undefined || unsettledDetail(id) !== undefined
+    );
     if (idsToRefresh.length === 0) {
       return;
     }
@@ -179,21 +225,19 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     }
 
     const signatures = getStorySignatureByComponent(index, storySignature);
-    const storedIds = new Set(
-      Object.keys(allQuery.get() as Record<string, unknown>).map(fromComponentStateKey)
-    );
+    const storedIds = new Set(Object.keys(stored()).map(fromComponentStateKey));
     for (const id of storedIds) {
       if (
         !signatures.has(id) ||
         (previousSignatures !== undefined && previousSignatures.get(id) !== signatures.get(id))
       ) {
-        idsToExtractAgain.add(id);
+        idsToExtractAgain.set(id, storedDetail(id) ?? 'full');
       }
     }
     previousSignatures = signatures;
 
     await Promise.all(
-      [...idsToExtractAgain]
+      [...idsToExtractAgain.keys()]
         .filter((id) => signatures.has(id) || storedIds.has(id))
         .map(refreshComponent)
     );
@@ -240,6 +284,8 @@ export function registerExtractionService<
     extractCommand,
     extractAllCommand,
     toQueryInput,
+    detailOf = () => 'full',
+    reuseStored = () => false,
     writeComponent = (state, key, extracted) => {
       if (extracted) {
         state.components[key] = extracted.payload;
@@ -262,23 +308,37 @@ export function registerExtractionService<
     `Extraction service "${definition.id}" is missing command "${extractCommand}" or "${extractAllCommand}".`
   );
 
-  const idsToExtractAgain = new Set<string>();
-  // The latest extraction of each component in each runtime, so an older one that finishes later
-  // does not overwrite its payload. The static build runs these handlers on runtimes of its own.
-  const latestRunsByState = new WeakMap<object, Map<string, Promise<void>>>();
-  const startRun = (ctx: CommandCtx<TState>, id: string) => {
-    const runs = latestRunsByState.get(ctx.self.state) ?? new Map<string, Promise<void>>();
+  const idsToExtractAgain = new Map<string, ExtractionDetail>();
+  const running = new Map<string, RunningExtraction>();
+  // The latest extraction of each component in each runtime, and its latest at full detail, so an
+  // older one that finishes later does not overwrite the payload of one that covers it. The static
+  // build runs these handlers on runtimes of its own.
+  const latestRunsByState = new WeakMap<object, Map<string, { any: Run; full?: Run }>>();
+  // The runs of each component that have not settled, in every runtime.
+  const unsettledRuns = new Map<string, Set<Run>>();
+  const startRun = (ctx: CommandCtx<TState>, id: string, detail: ExtractionDetail) => {
+    const runs =
+      latestRunsByState.get(ctx.self.state) ?? new Map<string, { any: Run; full?: Run }>();
     latestRunsByState.set(ctx.self.state, runs);
     const settled = Promise.withResolvers<void>();
-    runs.set(id, settled.promise);
-    const isLatest = () => runs.get(id) === settled.promise;
+    const run: Run = { detail, settled: settled.promise };
+    runs.set(id, { any: run, full: detail === 'full' ? run : runs.get(id)?.full });
+    const unsettled = unsettledRuns.get(id) ?? new Set<Run>();
+    unsettledRuns.set(id, unsettled.add(run));
+    // A full run yields to a later full run only: a later basic run extracts less than it does.
+    const latest = () => runs.get(id)?.[detail === 'full' ? 'full' : 'any'];
+    const isLatest = () => latest() === run;
     return {
       isLatest,
       // A superseded run settles after the run that replaced it, so whoever awaited it sees the
       // newer payload.
       settle: async () => {
         if (!isLatest()) {
-          await runs.get(id);
+          await latest()?.settled;
+        }
+        unsettled.delete(run);
+        if (unsettled.size === 0) {
+          unsettledRuns.delete(id);
         }
         settled.resolve();
       },
@@ -306,18 +366,19 @@ export function registerExtractionService<
 
   const extractComponent = async (
     id: string,
+    detail: ExtractionDetail,
     ctx: CommandCtx<TState>,
     isLatestRun: () => boolean
   ) => {
     const extractionInput = (await resolveInputs()).get(id);
     if (!extractionInput) {
       if (isLatestRun()) {
-        idsToExtractAgain.add(id);
+        idsToExtractAgain.set(id, detail);
         ctx.self.setState((state) => writePayload(state, id, undefined));
       }
       throw new OpenServiceDocgenMissingComponentError({ id });
     }
-    const payload = await provider(extractionInput);
+    const payload = await provider({ ...extractionInput, detail });
     // The file can be deleted or the title renamed while the provider runs. When the index cannot
     // be read, keep the payload.
     const latestInput = await resolveInputs().then(
@@ -327,12 +388,16 @@ export function registerExtractionService<
     const indexed = latestInput !== undefined;
     if (isLatestRun()) {
       ctx.self.setState((state) =>
-        writePayload(state, id, payload && latestInput && { payload, input: latestInput })
+        writePayload(
+          state,
+          id,
+          payload && latestInput && { payload, input: { ...latestInput, detail } }
+        )
       );
       if (indexed) {
         idsToExtractAgain.delete(id);
       } else {
-        idsToExtractAgain.add(id);
+        idsToExtractAgain.set(id, detail);
       }
     }
     if (!indexed) {
@@ -345,13 +410,14 @@ export function registerExtractionService<
   // extraction instead of one per component.
   const extractAllComponents = async (
     inputs: Map<string, ExtractionInput>,
+    detail: ExtractionDetail,
     ctx: CommandCtx<TState>,
     isLatestRun: (id: string) => boolean
   ) => {
     const results = await Promise.all(
       Array.from(inputs, async ([id, input]) => {
         try {
-          return [id, await provider(input)] as const;
+          return [id, await provider({ ...input, detail })] as const;
         } catch (error) {
           // A provider is not required to be total, so one component's failure must not
           // discard every other component's payload.
@@ -369,13 +435,13 @@ export function registerExtractionService<
       if (current.has(id)) {
         idsToExtractAgain.delete(id);
       } else {
-        idsToExtractAgain.add(id);
+        idsToExtractAgain.set(id, detail);
       }
     }
     ctx.self.setState((state) => {
       for (const [id, payload] of latestResults) {
         const input = current.get(id);
-        writePayload(state, id, payload && input && { payload, input });
+        writePayload(state, id, payload && input && { payload, input: { ...input, detail } });
       }
     });
   };
@@ -391,21 +457,51 @@ export function registerExtractionService<
     },
     commands: {
       [extractCommand]: {
-        handler: async (input: { id: string }, ctx: CommandCtx<TState>) => {
-          const run = startRun(ctx, input.id);
-          try {
-            return await extractComponent(input.id, ctx, run.isLatest);
-          } finally {
-            await run.settle();
+        handler: (input: { id: string; detail?: ExtractionDetail }, ctx: CommandCtx<TState>) => {
+          const { id, detail = 'full' } = input;
+          const joined = running.get(id);
+          if (joined?.state === ctx.self.state && covers(joined.detail, detail)) {
+            return joined.extraction;
           }
+          const run = startRun(ctx, id, detail);
+          const extraction = extractComponent(id, detail, ctx, run.isLatest).finally(async () => {
+            if (running.get(id)?.extraction === extraction) {
+              running.delete(id);
+            }
+            await run.settle();
+          });
+          running.set(id, { state: ctx.self.state, extraction, detail });
+          return extraction;
         },
       },
       [extractAllCommand]: {
-        handler: async (_input: undefined, ctx: CommandCtx<TState>) => {
+        handler: async (
+          input: { detail?: ExtractionDetail } | undefined,
+          ctx: CommandCtx<TState>
+        ) => {
+          const detail = input?.detail ?? 'full';
           const inputs = await resolveInputs();
-          const runs = new Map(Array.from(inputs.keys(), (id) => [id, startRun(ctx, id)]));
+          // The runs that a reused payload still waits for: a refresh writes before the caller reads.
+          const refreshes: (Promise<void> | undefined)[] = [];
+          const latestRuns = latestRunsByState.get(ctx.self.state);
+          for (const id of inputs.keys()) {
+            const stored = ctx.self.state.components[toComponentStateKey(id)];
+            if (
+              stored !== undefined &&
+              !idsToExtractAgain.has(id) &&
+              reuseStored(stored as TState['components'][string], detail)
+            ) {
+              const latest = latestRuns?.get(id);
+              refreshes.push(latest?.any.settled, latest?.full?.settled);
+              inputs.delete(id);
+            }
+          }
+          const runs = new Map(Array.from(inputs.keys(), (id) => [id, startRun(ctx, id, detail)]));
           try {
-            await extractAllComponents(inputs, ctx, (id) => runs.get(id)?.isLatest() === true);
+            await Promise.all([
+              extractAllComponents(inputs, detail, ctx, (id) => runs.get(id)?.isLatest() === true),
+              ...refreshes,
+            ]);
           } finally {
             await Promise.all(Array.from(runs.values(), (run) => run.settle()));
           }
@@ -415,13 +511,15 @@ export function registerExtractionService<
   } as unknown as ServiceRegistrationOptions<TState, TQueries, TCommands>);
   // A second registration returns the first instance, whose commands write the first set.
   if (!registeredExtractions.has(service)) {
-    const componentQuery = (service.queries as Record<string, { get(input: unknown): unknown }>)[
-      queryName
-    ];
     registeredExtractions.set(service, {
       idsToExtractAgain,
+      running,
       storySignature,
-      isExtracted: (id) => componentQuery.get(toQueryInput(id)) !== undefined,
+      detailOf: detailOf as (payload: unknown) => ExtractionDetail,
+      unsettledDetail: (id) => {
+        const details = Array.from(unsettledRuns.get(id) ?? [], (run) => run.detail);
+        return details.includes('full') ? 'full' : details[0];
+      },
     });
   }
   return service;

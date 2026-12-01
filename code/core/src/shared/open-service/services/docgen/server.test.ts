@@ -64,7 +64,7 @@ describe('docgen open service', () => {
       expect(service.queries.docgen.get({ id: 'button' })).toEqual(payload);
 
       expect(provider).toHaveBeenCalledTimes(1);
-      expect(provider.mock.calls[0][0]).toEqual({ entry });
+      expect(provider.mock.calls[0][0]).toEqual({ entry, detail: 'full' });
     });
 
     it('prefers a story index entry over attached docs for the same component id', async () => {
@@ -88,7 +88,7 @@ describe('docgen open service', () => {
 
       await service.commands.extractDocgen({ id: 'comp' });
 
-      expect(provider.mock.calls[0][0]).toEqual({ entry: storyEntry });
+      expect(provider.mock.calls[0][0]).toEqual({ entry: storyEntry, detail: 'full' });
     });
 
     it('returns undefined and leaves state untouched when the provider returns undefined', async () => {
@@ -223,6 +223,206 @@ describe('docgen open service', () => {
         await extracting;
       }
     );
+  });
+
+  describe('detail', () => {
+    const argTypes = { label: { name: 'label' } };
+    const basic = makeDocgenPayload({ description: 'A button' });
+    const full = makeDocgenPayload({ description: 'A button', argTypes });
+    // Reads the props for a full request only, as a renderer does.
+    const leveledProvider = () =>
+      vi.fn<DocgenProvider>(async ({ detail }) => (detail === 'basic' ? basic : full));
+    const register = (docgenProvider: DocgenProvider) =>
+      registerDocgenService({
+        getIndex: makeGetIndex([makeStoryEntry('button--primary', 'Button')]),
+        docgenProvider,
+      });
+
+    it('stores a basic request as basic, which only a basic request reads', async () => {
+      const provider = leveledProvider();
+      const service = register(provider);
+
+      await service.commands.extractDocgen({ id: 'button', detail: 'basic' });
+
+      expect(provider.mock.calls[0][0]).toMatchObject({ detail: 'basic' });
+      expect(service.queries.docgen.get({ id: 'button' })).toBeUndefined();
+      expect(service.queries.docgen.get({ id: 'button', detail: 'basic' })).toEqual({
+        ...basic,
+        detail: 'basic',
+      });
+    });
+
+    it('stores a basic request as basic when the provider ignores the detail', async () => {
+      const service = register(async () => full);
+
+      await service.commands.extractDocgen({ id: 'button', detail: 'basic' });
+
+      expect(service.queries.docgen.get({ id: 'button' })).toBeUndefined();
+    });
+
+    it('replaces a basic payload with a full one, which has no detail', async () => {
+      const service = register(leveledProvider());
+
+      await service.commands.extractDocgen({ id: 'button', detail: 'basic' });
+      await service.commands.extractDocgen({ id: 'button' });
+
+      expect(service.queries.docgen.get({ id: 'button' })).toEqual(full);
+      expect(service.queries.docgen.get({ id: 'button' })).not.toHaveProperty('detail');
+    });
+
+    it('keeps a full payload when a basic one is extracted after it', async () => {
+      const service = register(leveledProvider());
+
+      await service.commands.extractDocgen({ id: 'button' });
+      await service.commands.extractDocgen({ id: 'button', detail: 'basic' });
+
+      expect(service.queries.docgen.get({ id: 'button' })).toEqual(full);
+      expect(service.queries.docgen.get({ id: 'button', detail: 'basic' })).toEqual(full);
+    });
+
+    it('answers a basic request from a full extraction that is running', async () => {
+      const extraction = Promise.withResolvers<DocgenPayload>();
+      const provider = vi.fn<DocgenProvider>(() => extraction.promise);
+      const service = register(provider);
+
+      const extractingFull = service.commands.extractDocgen({ id: 'button' });
+      const extractingBasic = service.commands.extractDocgen({ id: 'button', detail: 'basic' });
+      extraction.resolve(full);
+
+      await expect(extractingBasic).resolves.toEqual(full);
+      await extractingFull;
+      expect(provider).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['basic', 'full'] as const)(
+      'stores the full payload when a full request finds a basic extraction running and the %s one finishes first',
+      async (finishesFirst) => {
+        const extractions = {
+          basic: Promise.withResolvers<DocgenPayload>(),
+          full: Promise.withResolvers<DocgenPayload>(),
+        };
+        const service = register(({ detail = 'full' }) => extractions[detail].promise);
+
+        const extractingBasic = service.commands.extractDocgen({ id: 'button', detail: 'basic' });
+        const extractingFull = service.commands.extractDocgen({ id: 'button' });
+        const [first, second] = finishesFirst === 'basic' ? [basic, full] : [full, basic];
+        extractions[finishesFirst].resolve(first);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        extractions[finishesFirst === 'basic' ? 'full' : 'basic'].resolve(second);
+
+        await expect(extractingFull).resolves.toEqual(full);
+        await extractingBasic;
+        expect(service.queries.docgen.get({ id: 'button' })).toEqual(full);
+      }
+    );
+
+    it('returns from docgenForAllComponents only the payloads that cover the detail asked for', async () => {
+      const service = registerDocgenService({
+        getIndex: makeGetIndex([
+          makeStoryEntry('button--primary', 'Button'),
+          makeStoryEntry('card--primary', 'Card'),
+        ]),
+        docgenProvider: async ({ entry, detail }) =>
+          makeDocgenPayload({
+            id: entry.id.split('--')[0],
+            ...(detail === 'basic' ? {} : { argTypes }),
+          }),
+      });
+
+      await service.commands.extractDocgen({ id: 'button' });
+      await service.commands.extractDocgen({ id: 'card', detail: 'basic' });
+
+      expect(Object.keys(service.queries.docgenForAllComponents.get())).toEqual(['button']);
+      expect(Object.keys(service.queries.docgenForAllComponents.get({ detail: 'basic' }))).toEqual([
+        'button',
+        'card',
+      ]);
+    });
+
+    it('extracts at basic detail only the components that have no payload', async () => {
+      const provider = vi.fn<DocgenProvider>(async ({ entry, detail }) =>
+        makeDocgenPayload({
+          id: entry.id.split('--')[0],
+          ...(detail === 'basic' ? {} : { argTypes }),
+        })
+      );
+      const service = registerDocgenService({
+        getIndex: makeGetIndex([
+          makeStoryEntry('button--primary', 'Button'),
+          makeStoryEntry('card--primary', 'Card'),
+        ]),
+        docgenProvider: provider,
+      });
+      await service.commands.extractDocgen({ id: 'button' });
+
+      const listed = await service.queries.docgenForAllComponents.loaded({ detail: 'basic' });
+      await service.queries.docgenForAllComponents.loaded({ detail: 'basic' });
+
+      expect(listed).toEqual({
+        button: makeDocgenPayload({ argTypes }),
+        card: makeDocgenPayload({ id: 'card', detail: 'basic' }),
+      });
+      expect(provider.mock.calls.map(([input]) => [input.entry.title, input.detail])).toEqual([
+        ['Button', 'full'],
+        ['Card', 'basic'],
+      ]);
+    });
+
+    it.each(['basic', 'full'] as const)(
+      'keeps the full payloads of an extract-all when a listing starts during it and the %s one finishes first',
+      async (finishesFirst) => {
+        const extractions = {
+          basic: Promise.withResolvers<DocgenPayload>(),
+          full: Promise.withResolvers<DocgenPayload>(),
+        };
+        const provider = vi.fn<DocgenProvider>(
+          ({ detail = 'full' }) => extractions[detail].promise
+        );
+        const service = register(provider);
+
+        const loadingFull = service.queries.docgenForAllComponents.loaded();
+        await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(1));
+        const listing = service.queries.docgenForAllComponents.loaded({ detail: 'basic' });
+        await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+        const [first, second] = finishesFirst === 'basic' ? [basic, full] : [full, basic];
+        extractions[finishesFirst].resolve(first);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        extractions[finishesFirst === 'basic' ? 'full' : 'basic'].resolve(second);
+
+        await expect(loadingFull).resolves.toEqual({ button: full });
+        await expect(listing).resolves.toMatchObject({ button: basic });
+        expect(service.queries.docgen.get({ id: 'button' })).toEqual(full);
+      }
+    );
+
+    it('lists a component that a failing full extraction is running for', async () => {
+      const extracting = Promise.withResolvers<DocgenPayload>();
+      const provider = vi.fn<DocgenProvider>(({ detail }) =>
+        detail === 'basic' ? Promise.resolve(basic) : extracting.promise
+      );
+      const service = register(provider);
+
+      const extractingFull = service.commands.extractDocgen({ id: 'button' });
+      const listing = service.queries.docgenForAllComponents.loaded({ detail: 'basic' });
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+      extracting.reject(new Error('The docgen worker exited'));
+
+      await expect(extractingFull).rejects.toThrow('The docgen worker exited');
+      await expect(listing).resolves.toEqual({ button: { ...basic, detail: 'basic' } });
+    });
+
+    it('extracts a basic payload that has an error again on the next listing', async () => {
+      const provider = vi
+        .fn<DocgenProvider>(async () => basic)
+        .mockRejectedValueOnce(new Error('The docgen worker exited'));
+      const service = register(provider);
+
+      const failed = await service.queries.docgenForAllComponents.loaded({ detail: 'basic' });
+      const listed = await service.queries.docgenForAllComponents.loaded({ detail: 'basic' });
+
+      expect(failed.button.error?.message).toBe('The docgen worker exited');
+      expect(listed).toEqual({ button: { ...basic, detail: 'basic' } });
+    });
   });
 
   describe('docgen query', () => {
@@ -373,6 +573,121 @@ describe('docgen open service', () => {
           './button.stories.tsx',
         ])
       );
+    });
+
+    it('refreshes a payload at the detail it is stored at', async () => {
+      const descriptions = ['old', 'new'];
+      const provider = vi.fn<DocgenProvider>(async () =>
+        makeDocgenPayload({ description: descriptions.shift() })
+      );
+      const getIndex = makeGetIndex([makeStoryEntry('button--primary', 'Button')]);
+      const service = registerDocgenService({ getIndex, docgenProvider: provider });
+      subscribeDocgenToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      await service.queries.docgen.loaded({ id: 'button', detail: 'basic' });
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({ bumpedStoryFiles: ['./button.stories.tsx'] });
+
+      await vi.waitFor(() =>
+        expect(service.queries.docgen.get({ id: 'button', detail: 'basic' })).toEqual(
+          makeDocgenPayload({ description: 'new', detail: 'basic' })
+        )
+      );
+      expect(provider.mock.calls.map(([input]) => input.detail)).toEqual(['basic', 'basic']);
+    });
+
+    it('refreshes a basic payload at full detail while a full extraction of it is running', async () => {
+      const stale = Promise.withResolvers<DocgenPayload>();
+      const provider = vi
+        .fn<DocgenProvider>()
+        .mockResolvedValueOnce(makeDocgenPayload({ description: 'old' }))
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValueOnce(makeDocgenPayload({ description: 'new' }));
+      const getIndex = makeGetIndex([makeStoryEntry('button--primary', 'Button')]);
+      const service = registerDocgenService({ getIndex, docgenProvider: provider });
+      subscribeDocgenToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      await service.queries.docgen.loaded({ id: 'button', detail: 'basic' });
+      const loadingAll = service.queries.docgenForAllComponents.loaded();
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({ bumpedStoryFiles: ['./button.stories.tsx'] });
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(3));
+      stale.resolve(makeDocgenPayload({ description: 'old' }));
+
+      await expect(loadingAll).resolves.toEqual({
+        button: makeDocgenPayload({ description: 'new' }),
+      });
+      expect(provider.mock.calls.map(([input]) => input.detail)).toEqual(['basic', 'full', 'full']);
+    });
+
+    it('refreshes a component that a listing is extracting for the first time', async () => {
+      const stale = Promise.withResolvers<DocgenPayload>();
+      const provider = vi
+        .fn<DocgenProvider>()
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValueOnce(makeDocgenPayload({ description: 'new' }));
+      const getIndex = makeGetIndex([makeStoryEntry('button--primary', 'Button')]);
+      const service = registerDocgenService({ getIndex, docgenProvider: provider });
+      subscribeDocgenToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      const listing = service.queries.docgenForAllComponents.loaded({ detail: 'basic' });
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(1));
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({ bumpedStoryFiles: ['./button.stories.tsx'] });
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+      stale.resolve(makeDocgenPayload({ description: 'old' }));
+
+      await expect(listing).resolves.toEqual({
+        button: makeDocgenPayload({ description: 'new', detail: 'basic' }),
+      });
+      expect(provider.mock.calls.map(([input]) => input.detail)).toEqual(['basic', 'basic']);
+    });
+
+    it('extracts a component that is back in the index at the detail it was stored at', async () => {
+      const button = makeStoryEntry('button--primary', 'Button');
+      let entries = [button];
+      const getIndex = () => makeGetIndex(entries)();
+      const provider = vi.fn<DocgenProvider>(async () => makeDocgenPayload());
+      const service = registerDocgenService({ getIndex, docgenProvider: provider });
+      subscribeDocgenToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      await service.queries.docgen.loaded({ id: 'button', detail: 'basic' });
+
+      entries = [];
+      channel.emitExternal(STORY_INDEX_INVALIDATED);
+      await vi.waitFor(() =>
+        expect(service.queries.docgen.get({ id: 'button', detail: 'basic' })).toBeUndefined()
+      );
+      entries = [button];
+      channel.emitExternal(STORY_INDEX_INVALIDATED);
+
+      await vi.waitFor(() =>
+        expect(service.queries.docgen.get({ id: 'button', detail: 'basic' })).toBeDefined()
+      );
+      expect(provider.mock.calls.map(([input]) => input.detail)).toEqual(['basic', 'basic']);
+    });
+
+    it('lists again a component whose refresh failed', async () => {
+      let entries = [makeStoryEntry('button--primary', 'Button')];
+      const getIndex = () => makeGetIndex(entries)();
+      const provider = vi.fn<DocgenProvider>(async ({ entry }) =>
+        makeDocgenPayload({ path: entry.importPath })
+      );
+      const service = registerDocgenService({ getIndex, docgenProvider: provider });
+      subscribeDocgenToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      await service.queries.docgenForAllComponents.loaded({ detail: 'basic' });
+      provider.mockRejectedValueOnce(new Error('The docgen worker exited'));
+
+      entries = [
+        { ...makeStoryEntry('button--secondary', 'Button'), importPath: './more.stories.tsx' },
+      ];
+      channel.emitExternal(STORY_INDEX_INVALIDATED);
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      await expect(
+        service.queries.docgenForAllComponents.loaded({ detail: 'basic' })
+      ).resolves.toMatchObject({ button: { path: './more.stories.tsx' } });
     });
 
     it('skips the refresh when the story index cannot be built', async () => {

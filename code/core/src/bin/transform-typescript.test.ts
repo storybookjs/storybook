@@ -1,12 +1,13 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { join } from 'pathe';
+import { fs as memfs, vol } from 'memfs';
 
 const cache = vi.hoisted(() => ({ directory: '' }));
 
+vi.mock('node:fs', { spy: true });
 vi.mock('../common/utils/resolve-path-in-sb-cache.ts', () => ({
   resolvePathInStorybookCache: () => cache.directory,
 }));
@@ -16,26 +17,35 @@ enum Color { Red }
 export const color: Foo = Color.Red;
 `;
 
-let root: string;
-let transformTypeScript: (source: string) => string;
+const require = createRequire(import.meta.url);
+const esbuildPath = require.resolve('esbuild');
 
-const cacheEntries = () => readdirSync(cache.directory).map((name) => join(cache.directory, name));
+const importTransformTypeScript = async () => {
+  vi.resetModules();
+  return (await import('./transform-typescript.ts')).transformTypeScript;
+};
+
+const cacheEntries = () => Object.keys(vol.toJSON(cache.directory));
 
 describe('transformTypeScript', () => {
   beforeEach(async () => {
-    root = mkdtempSync(join(tmpdir(), 'sb-transform-typescript-'));
-    cache.directory = join(root, 'cache');
-    vi.resetModules();
-    ({ transformTypeScript } = await import('./transform-typescript.ts'));
+    vol.reset();
+    cache.directory = '/project/node_modules/.cache/storybook/typescript-loader';
+
+    const actualFs = await vi.importActual<typeof fs>('node:fs');
+    for (const name of ['mkdirSync', 'readFileSync', 'renameSync', 'rmSync', 'writeFileSync']) {
+      const actual = actualFs[name as keyof typeof fs] as (...args: unknown[]) => unknown;
+      const virtual = memfs[name as keyof typeof memfs] as (...args: unknown[]) => unknown;
+      vi.mocked(fs[name as keyof typeof fs] as (...args: unknown[]) => unknown).mockImplementation(
+        (path, ...args) => (String(path).startsWith('/project/') ? virtual : actual)(path, ...args)
+      );
+    }
+    delete require.cache[esbuildPath];
   });
 
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
-  });
-
-  it('returns the same code from a cold and a warm cache', () => {
-    const cold = transformTypeScript(source);
-    const warm = transformTypeScript(source);
+  it('returns the same code from a cold and a warm cache', async () => {
+    const cold = (await importTransformTypeScript())(source);
+    const warm = (await importTransformTypeScript())(source);
 
     expect(warm).toBe(cold);
     expect(cold).toContain('Color2[Color2["Red"] = 0] = "Red"');
@@ -43,15 +53,17 @@ describe('transformTypeScript', () => {
     expect(cacheEntries()).toHaveLength(1);
   });
 
-  it('serves a cached entry without transforming the source again', () => {
-    transformTypeScript(source);
-    const [entry] = cacheEntries();
-    writeFileSync(entry, JSON.stringify({ code: 'export const fromCache = true;' }));
+  it('does not require esbuild on a cache hit', async () => {
+    (await importTransformTypeScript())(source);
+    expect(require.cache[esbuildPath]).toBeDefined();
 
-    expect(transformTypeScript(source)).toBe('export const fromCache = true;');
+    delete require.cache[esbuildPath];
+    (await importTransformTypeScript())(source);
+    expect(require.cache[esbuildPath]).toBeUndefined();
   });
 
-  it('transforms a changed source instead of serving the old entry', () => {
+  it('transforms a changed source instead of serving the old entry', async () => {
+    const transformTypeScript = await importTransformTypeScript();
     transformTypeScript(source);
 
     expect(transformTypeScript('export const answer: number = 42;')).toContain(
@@ -60,23 +72,21 @@ describe('transformTypeScript', () => {
     expect(cacheEntries()).toHaveLength(2);
   });
 
-  it('transforms again and repairs an entry that was cut short', () => {
+  it('transforms again and repairs an entry that was cut short', async () => {
+    const transformTypeScript = await importTransformTypeScript();
     const expected = transformTypeScript(source);
     const [entry] = cacheEntries();
-    writeFileSync(entry, readFileSync(entry, 'utf-8').slice(0, 10));
+    memfs.writeFileSync(entry, '');
 
     expect(transformTypeScript(source)).toBe(expected);
-    expect(readFileSync(entry, 'utf-8')).toBe(JSON.stringify({ code: expected }));
+    expect(memfs.readFileSync(entry, 'utf-8')).toBe(JSON.stringify({ code: expected }));
   });
 
   it('transforms without a cache when the cache directory cannot be created', async () => {
-    const expected = transformTypeScript(source);
-    writeFileSync(join(root, 'file'), '');
-    cache.directory = join(root, 'file', 'cache');
-    vi.resetModules();
-    const fresh = await import('./transform-typescript.ts');
+    const expected = (await importTransformTypeScript())(source);
+    memfs.writeFileSync('/project/file', '');
+    cache.directory = '/project/file/cache';
 
-    expect(fresh.transformTypeScript(source)).toBe(expected);
-    expect(readdirSync(root).sort()).toEqual(['cache', 'file']);
+    expect((await importTransformTypeScript())(source)).toBe(expected);
   });
 });

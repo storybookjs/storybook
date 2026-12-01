@@ -18,7 +18,7 @@ vitest@5.0.5, @vitest/*@5.0.5 (devDependencies of `package.json`, `code/package.
 
 @ai-sdk/anthropic@^2.0.0, radix-ui@1.6.0 (for `^1.4.3`), @vercel/agent-eval@1.2.0 (patch): Moved here from the root `package.json`, where only `agent-eval` used them.
 
-@babel/runtime@latest, @babel/types@^7.28.4, @types/node@^22.19.1, caniuse-lite@1.0.30001810, esbuild@^0.28.0, typescript@^6.0.3: Copies of the root resolutions. They keep `agent-eval` on the versions it resolved to as a root workspace. Without them it gets, for example, a second `typescript` 5.9 and two copies of `esbuild` 0.27.
+@babel/runtime@latest, @babel/types@^7.28.4, @types/node@^22.19.1, caniuse-lite@1.0.30001810, esbuild@^0.28.0, typescript@^6.0.3: Copies of the root resolutions. They keep `agent-eval` on the versions it resolved to as a root workspace. Without them it gets, for example, a second `typescript` 5.9 and two copies of `esbuild` 0.27. `scripts/ci/agent-tooling.test.ts` fails when a copy differs from the root.
 
 ## ecosystem-qa/package.json
 

@@ -208,8 +208,25 @@ export const PATH_TRIGGERED_JOBS: readonly {
     // Its e2e tests also cover the test-run tool of addon-vitest, with a real Vitest.
     paths: ['code/addons/mcp/', 'code/lib/mcp/', 'code/addons/vitest/', 'test-storybooks/mcp/'],
   },
-  // The agent tooling imports from `scripts`, which its type checks cover.
-  { job: agentTooling, paths: ['agent-eval/', 'ecosystem-qa/', 'scripts/'] },
+  {
+    job: agentTooling,
+    // Outside its own directories the agent tooling depends on the type checker that `scripts/eval`
+    // runs, and on the files the three projects load from the rest of the repository.
+    paths: [
+      'agent-eval/',
+      'ecosystem-qa/',
+      'scripts/eval/',
+      'scripts/check/',
+      'scripts/utils/',
+      '.github/ISSUE_TEMPLATE/bug_report.yml',
+      'code/vitest.helpers.ts',
+      'code/core/src/cli/agentInstructions.ts',
+      'code/core/src/cli/skills/',
+      'code/core/src/cli/tools/',
+      'code/core/src/core-server/utils/ghost-stories/',
+      'code/core/src/shared/utils/ai-prompts.ts',
+    ],
+  },
   { job: internalStorybookE2e, paths: INTERNAL_STORYBOOK_PATHS },
   { job: internalStorybookBuildE2e, paths: INTERNAL_STORYBOOK_PATHS },
   { job: testsStories_linux, paths: INTERNAL_STORYBOOK_PATHS },

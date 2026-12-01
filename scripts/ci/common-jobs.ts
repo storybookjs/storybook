@@ -446,11 +446,10 @@ const writeChangedFiles = (changedFiles: readonly string[]) => ({
 
 /**
  * The agent tooling lives in Yarn projects of their own, so the root install leaves their
- * dependencies out. `ecosystem-qa` imports from `agent-eval/lib` and must not need its dependencies,
- * so it comes first, before they are installed. `scripts/eval` lists no tests: they mock its two
- * dependencies and run with the root suite.
+ * dependencies out. `scripts/eval` lists no tests: they mock its two dependencies and run with the
+ * root suite.
  */
-const AGENT_TOOLING: readonly { dir: string; test?: string }[] = [
+export const AGENT_TOOLING: readonly { dir: string; test?: string }[] = [
   { dir: 'ecosystem-qa', test: 'yarn test' },
   { dir: 'agent-eval', test: 'yarn test:run' },
   { dir: 'scripts/eval' },

@@ -328,14 +328,24 @@ describe('selectPathTriggeredJobs', () => {
     ]);
   });
 
-  it('adds the agent tooling job for a change to one of its projects or to scripts', () => {
+  it('adds the agent tooling job for a change to one of its projects or to what they use in scripts', () => {
     for (const file of [
       'agent-eval/lib/usage.ts',
       'ecosystem-qa/run.ts',
       'scripts/eval/eval.ts',
+      'scripts/check/check-package.ts',
       'scripts/utils/gh.ts',
+      'scripts/utils/esmain.ts',
+      'code/core/src/core-server/utils/ghost-stories/get-candidates.ts',
+      'code/core/src/shared/utils/ai-prompts.ts',
     ]) {
       expect(triggeredIds(file)).toEqual(['agent-tooling']);
+    }
+  });
+
+  it('leaves the agent tooling job out for the rest of scripts', () => {
+    for (const file of ['scripts/release/version.ts', 'scripts/tasks/compile.ts']) {
+      expect(triggeredIds(file)).not.toContain('agent-tooling');
     }
   });
 

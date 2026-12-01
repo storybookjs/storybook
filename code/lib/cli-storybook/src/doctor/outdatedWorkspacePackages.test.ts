@@ -1,15 +1,26 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JsPackageManager, PackageManagerName } from 'storybook/internal/common';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
-import { join } from 'pathe';
+import { fs as memoryFs, vol } from 'memfs';
+import { join, resolve } from 'pathe';
 
 import { getDoctorDiagnostics } from './index.ts';
 import { DiagnosticType } from './types.ts';
+
+vi.mock('node:fs', { spy: true });
+vi.mock('globby', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('globby')>();
+  const { fs } = await import('memfs');
+  return {
+    ...actual,
+    globbySync: (patterns: string[], options: object) =>
+      actual.globbySync(patterns, { ...options, fs: fs as never }),
+  };
+});
 
 const commandNames: Record<PackageManagerName, string> = {
   [PackageManagerName.NPM]: 'npm',
@@ -20,12 +31,15 @@ const commandNames: Record<PackageManagerName, string> = {
 };
 
 describe('getDoctorDiagnostics outdated workspace packages check', () => {
-  let root: string;
+  const root = resolve('/repo');
 
-  const writePackageJson = (dir: string, packageJson: object) => {
-    mkdirSync(join(root, dir), { recursive: true });
-    writeFileSync(join(root, dir, 'package.json'), JSON.stringify(packageJson, null, 2));
+  const writeFile = (path: string, content: string) => {
+    memoryFs.mkdirSync(join(path, '..'), { recursive: true });
+    memoryFs.writeFileSync(path, content);
   };
+
+  const writePackageJson = (dir: string, packageJson: object) =>
+    writeFile(join(root, dir, 'package.json'), JSON.stringify(packageJson, null, 2));
 
   const outdatedWorkspaceDiagnostics = async ({
     projectDir = 'storybook',
@@ -58,8 +72,9 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
     });
 
   beforeEach(() => {
+    vol.reset();
+    vi.mocked(readFileSync).mockImplementation(memoryFs.readFileSync as typeof readFileSync);
     JsPackageManager.packageJsonCache.clear();
-    root = mkdtempSync(join(realpathSync(tmpdir()), 'sb-doctor-workspaces-'));
     writePackageJson('.', {
       name: 'root',
       private: true,
@@ -69,10 +84,6 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
       name: 'upgraded-storybook',
       devDependencies: { storybook: '^11.0.0-rc.3', '@storybook/react-vite': '^11.0.0-rc.3' },
     });
-  });
-
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
   });
 
   it('names a workspace that still declares Storybook packages of an older major', async () => {
@@ -195,10 +206,9 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
 
   it('skips a workspace package.json that cannot be read, and still reports the others', async () => {
     writeOutdatedPlaywrightWorkspace();
-    mkdirSync(join(root, 'test/broken'), { recursive: true });
-    writeFileSync(join(root, 'test/broken/package.json'), '{ "name": ');
-    mkdirSync(join(root, 'test/dangling'), { recursive: true });
-    symlinkSync(join(root, 'missing.json'), join(root, 'test/dangling/package.json'));
+    writeFile(join(root, 'test/broken/package.json'), '{ "name": ');
+    memoryFs.mkdirSync(join(root, 'test/dangling'), { recursive: true });
+    memoryFs.symlinkSync(join(root, 'missing.json'), join(root, 'test/dangling/package.json'));
 
     const diagnostics = await outdatedWorkspaceDiagnostics();
 
@@ -208,20 +218,14 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
   });
 
   it('does not follow a symbolic link to a folder outside the workspace', async () => {
-    writePackageJson('../outside-' + root.split('/').at(-1), {
-      name: 'outside',
-      devDependencies: { storybook: '^10.6.6' },
-    });
-    symlinkSync(join(root, '..', 'outside-' + root.split('/').at(-1)), join(root, 'test-link'));
+    const outside = resolve('/outside');
+    writeFile(
+      join(outside, 'package.json'),
+      JSON.stringify({ name: 'outside', devDependencies: { storybook: '^10.6.6' } })
+    );
+    memoryFs.symlinkSync(outside, join(root, 'test-link'));
     writePackageJson('.', { name: 'root', private: true, workspaces: ['storybook', 'test-*'] });
 
-    try {
-      expect(await outdatedWorkspaceDiagnostics()).toEqual([]);
-    } finally {
-      rmSync(join(root, '..', 'outside-' + root.split('/').at(-1)), {
-        recursive: true,
-        force: true,
-      });
-    }
+    expect(await outdatedWorkspaceDiagnostics()).toEqual([]);
   });
 });

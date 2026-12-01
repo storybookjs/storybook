@@ -33,7 +33,7 @@ import picocolors from 'picocolors';
 import semver, { clean, lt } from 'semver';
 import { dedent } from 'ts-dedent';
 
-import { processAutoblockerResults } from './autoblock/utils.ts';
+import { getFiredBlockers, processAutoblockerResults } from './autoblock/utils.ts';
 import {
   type AutomigrationCheckResult,
   type AutomigrationResult,
@@ -372,16 +372,11 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
-      const blockers = new Set<string>();
-      const outdatedDependencies = new Set<string>();
-      storybookProjects.forEach((project) => {
-        project.autoblockerCheckResults?.forEach(({ blocker, result }) => {
-          if (result !== false) {
-            blockers.add(blocker.id);
-            blocker.telemetry?.(result).forEach((item) => outdatedDependencies.add(item));
-          }
-        });
-      });
+      const fired = getFiredBlockers(storybookProjects);
+      const blockers = new Set(fired.map(({ blocker }) => blocker.id));
+      const outdatedDependencies = new Set(
+        fired.flatMap(({ blocker, result }) => blocker.telemetry?.(result) ?? [])
+      );
       await telemetry(
         'exit',
         {

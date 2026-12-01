@@ -436,6 +436,11 @@ describe('globaltypes-default-value', () => {
       'Cannot migrate globalTypes.theme.defaultValue automatically. Set initialGlobals manually.',
     ]),
     [
+      'an effectful default beside an initial globals spread',
+      'export const globalTypes = { direction: { defaultValue: getDirection() } };\nexport const initialGlobals = { ...shared };',
+      'Cannot migrate globalTypes.direction.defaultValue automatically. Set initialGlobals manually.',
+    ],
+    [
       'a dynamic global name',
       "export const globalTypes = { [getName()]: { defaultValue: 'ltr' } };",
       'Cannot migrate globalTypes with spreads or dynamic keys. Set initialGlobals manually.',

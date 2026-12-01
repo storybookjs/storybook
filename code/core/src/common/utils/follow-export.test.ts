@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { SourceEditor } from '../../csf-tools/estree/editor.ts';
 import { parseReferenceModule } from '../../csf-tools/story-shape/reference-context.ts';
 import { jsTsSourceExtensions } from '../../shared/constants/extensions.ts';
 import { type ExportReader, followExport } from './follow-export.ts';
@@ -91,5 +92,24 @@ describe('followExport', () => {
       exportName: 'Button',
       localName: 'Button',
     });
+  });
+
+  it('finds a name a destructuring export declares anywhere in its pattern', () => {
+    const filePath = join(FIXTURES, 'kit.ts');
+    const source = 'const kit = {}; export const { Button, parts: [, { Link = kit }] } = kit;';
+    const kitReader = {
+      ...reader,
+      readModule: () => ({ filePath, editor: new SourceEditor(source, filePath) }),
+    };
+    const declaration = (name: string) => ({
+      kind: 'declaration',
+      filePath,
+      exportName: name,
+      localName: name,
+    });
+
+    expect(followExport(kitReader, filePath, 'Button')).toEqual(declaration('Button'));
+    expect(followExport(kitReader, filePath, 'Link')).toEqual(declaration('Link'));
+    expect(followExport(kitReader, filePath, 'kit')).toEqual({ kind: 'missing' });
   });
 });

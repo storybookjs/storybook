@@ -452,3 +452,31 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
     ]
   `);
 });
+
+it('reads the docs again after the component file changes, in a provider that stays up', async () => {
+  const files = writeFiles(tempDir, {
+    'Mutable.tsx': `/** Before the change. */\nexport const Mutable = () => null;`,
+    'Mutable.stories.tsx': dedent`
+      import { Mutable } from './Mutable';
+      export default { component: Mutable };
+      export const Default = {};
+    `,
+  });
+  const entry: IndexEntry = {
+    type: 'story',
+    subtype: 'story',
+    id: 'mutable--default',
+    name: 'Default',
+    title: 'Components/Mutable',
+    importPath: `./${path.relative(tempDir, files['Mutable.stories.tsx'])}`,
+  };
+  // As the dev server's docgen worker does, one provider answers every request.
+  const provider = createDocgenProvider()(async () => undefined);
+  const describe = async () => (await provider({ entry, detail: 'basic' }))?.description;
+
+  expect(await describe()).toBe('Before the change.');
+  writeFiles(tempDir, {
+    'Mutable.tsx': `/** After the change. */\nexport const Mutable = () => null;`,
+  });
+  expect(await describe()).toBe('After the change.');
+});

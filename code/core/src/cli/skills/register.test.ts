@@ -11,9 +11,11 @@ import { CONFIG_LOADER_OPTION } from '../../shared/utils/config-loader.ts';
 import type { ProjectInfo } from './project-info.ts';
 import { recordSetupRun } from './record-setup-run.ts';
 import { registerSkillsCommand } from './register.ts';
+import { withNativeProbe } from './native-probe.ts';
 import { runSkillsCommand } from './run.ts';
 
 vi.mock('./run.ts', { spy: true });
+vi.mock('./native-probe.ts', () => ({ withNativeProbe: vi.fn((run: () => unknown) => run()) }));
 vi.mock('./record-setup-run.ts', () => ({ recordSetupRun: vi.fn() }));
 vi.mock('storybook/internal/core-server', () => ({
   withTelemetry: vi.fn(async (_event, _options, run: () => Promise<unknown>) => run()),
@@ -74,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.mocked(runSkillsCommand).mockReset();
+  vi.mocked(withNativeProbe).mockClear();
   process.exitCode = undefined;
 });
 
@@ -84,6 +87,41 @@ describe('registerSkillsCommand', () => {
     expect(
       skillsCommand.options.filter((option) => option.long === '--config-loader')
     ).toHaveLength(1);
+  });
+
+  it('tries the native config loader for a skill that prints commands', async () => {
+    const { program } = buildProgram();
+    await parse(program, ['skills', 'ui-review']);
+
+    expect(withNativeProbe).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['an MCP skill, which names no commands', ['skills', 'ui-review', '--mcp']],
+    ['the setup skill, which does not load the config', ['skills', 'setup']],
+    ['the catalog', ['skills']],
+  ])('does not try it for %s', async (_case, argv) => {
+    const { program } = buildProgram();
+    await parse(program, argv);
+
+    expect(withNativeProbe).not.toHaveBeenCalled();
+  });
+
+  it('counts a run that ends with an error as a failed native load', async () => {
+    vi.mocked(runSkillsCommand).mockResolvedValue({
+      output: '',
+      errorOutput: 'Could not load the Storybook configuration for this project',
+      exitCode: 1,
+    });
+    let probedRun: (() => Promise<unknown>) | undefined;
+    vi.mocked(withNativeProbe).mockImplementationOnce(async (run) => {
+      probedRun = run;
+      return { output: '', exitCode: 1 };
+    });
+    const { program } = buildProgram();
+    await parse(program, ['skills', 'ui-review']);
+
+    await expect(probedRun?.()).rejects.toThrow('Could not load the Storybook configuration');
   });
 
   it('passes a bare skill id through as tokens', async () => {

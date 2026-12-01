@@ -8,7 +8,7 @@ import { resolveStorybookConfigDir } from '../tools/config-dir.ts';
 import type { CommandFailureHandler } from '../tools/register.ts';
 import { getSetupMarkdownOutput } from './content/setup-prompts/index.ts';
 import { resolveSkillInputs } from './inputs.ts';
-import { loadWithNativeProbe } from './native-probe.ts';
+import { withNativeProbe } from './native-probe.ts';
 import { getProjectInfo } from './project-info.ts';
 import { recordSetupRun } from './record-setup-run.ts';
 import {
@@ -66,8 +66,20 @@ export function registerSkillsCommand(
       target: { cwd: options.cwd, configDir: options.configDir },
     };
     const intent = resolveSkillsIntent(invocation);
+    // Skills that load the config and print commands try the native config loader first. The probe
+    // covers the whole run, as reading the config can import more files after it loaded.
+    const probe =
+      !options.mcp && (intent.kind === 'all' || (intent.kind === 'get' && intent.id !== 'setup'));
     const run = async () => {
-      const result = await runSkillsCommand(invocation, defaultDeps({ mcp: options.mcp }));
+      const result = probe
+        ? await withNativeProbe(async () => {
+            const probed = await runSkillsCommand(invocation, defaultDeps());
+            if (probed.exitCode !== 0) {
+              throw new Error(probed.errorOutput);
+            }
+            return probed;
+          })
+        : await runSkillsCommand(invocation, defaultDeps());
       await printResult(result);
       if (result.setupRun) {
         await recordSetupRun(result.setupRun);
@@ -93,12 +105,9 @@ export function registerSkillsCommand(
   });
 }
 
-function defaultDeps({ mcp }: { mcp?: boolean }): SkillsRunDeps {
+function defaultDeps(): SkillsRunDeps {
   return {
-    // Only skills that print commands gain from the native loader; MCP skills name MCP tools.
-    loadStorybook: mcp
-      ? experimental_loadStorybook
-      : (args) => loadWithNativeProbe(() => experimental_loadStorybook(args)),
+    loadStorybook: experimental_loadStorybook,
     resolveSkillInputs,
     getProjectInfo,
     getSetupMarkdown: getSetupMarkdownOutput,

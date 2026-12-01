@@ -7,7 +7,8 @@ import { gtr, validRange } from 'semver';
 
 export interface OutdatedWorkspacePackage {
   packageJsonPath: string;
-  outdatedRanges: [packageName: string, range: string][];
+  /** As `name range` */
+  outdatedRanges: string[];
 }
 
 const readPackageJson = (packageJsonPath: string) => {
@@ -73,14 +74,14 @@ export const getOutdatedWorkspacePackages = ({
 
   return workspace.members.flatMap((packageJsonPath) => {
     const packageJson = readPackageJson(packageJsonPath);
-    const outdatedRanges = Object.entries({
-      ...packageJson?.dependencies,
-      ...packageJson?.devDependencies,
-    })
-      .filter((entry): entry is [string, string] =>
-        isOutdatedRange(entry[0], entry[1], storybookVersion)
-      )
-      .sort(([a], [b]) => a.localeCompare(b));
+    const outdatedRanges = [
+      ...new Set(
+        [packageJson?.dependencies, packageJson?.devDependencies, packageJson?.peerDependencies]
+          .flatMap((dependencies) => Object.entries(dependencies ?? {}))
+          .filter(([name, range]) => isOutdatedRange(name, range, storybookVersion))
+          .map(([name, range]) => `${name} ${range}`)
+      ),
+    ].sort();
 
     return outdatedRanges.length > 0
       ? [{ packageJsonPath: relative(workspace.root, packageJsonPath), outdatedRanges }]
@@ -107,8 +108,7 @@ export const getOutdatedWorkspacePackagesSummary = (
     `These workspaces of your monorepo still declare Storybook packages that exclude ${storybookVersion}:`,
     '',
     ...outdatedPackages.map(
-      ({ packageJsonPath, outdatedRanges }) =>
-        `- ${packageJsonPath}: ${outdatedRanges.map(([name, range]) => `${name} ${range}`).join(', ')}`
+      ({ packageJsonPath, outdatedRanges }) => `- ${packageJsonPath}: ${outdatedRanges.join(', ')}`
     ),
     '',
     'Storybook packages of different versions in one install can load each other at the wrong version, which can stop Storybook from starting.',

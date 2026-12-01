@@ -11,7 +11,7 @@ import { telemetry } from 'storybook/internal/telemetry';
 
 import { runAutomigrations } from './automigrate/multi-project.ts';
 import { FixStatus } from './automigrate/types.ts';
-import { displayDoctorResults, runMultiProjectDoctor } from './doctor/index.ts';
+import { collectDoctorResultsByProject, displayDoctorResults } from './doctor/index.ts';
 import { type UpgradeOptions, upgrade } from './upgrade.ts';
 import { type CollectProjectsSuccessResult, getProjects } from './util.ts';
 
@@ -81,7 +81,7 @@ beforeEach(() => {
     automigrationResults: {},
     detectedAutomigrations: [],
   });
-  vi.mocked(runMultiProjectDoctor).mockResolvedValue({});
+  vi.mocked(collectDoctorResultsByProject).mockResolvedValue({});
   vi.mocked(displayDoctorResults).mockReturnValue(false);
   vi.mocked(isCI).mockReturnValue(false);
   for (const method of ['info', 'step', 'log', 'warn', 'debug'] as const) {
@@ -298,4 +298,15 @@ describe('upgrade: --dry-run', () => {
       expect(dedupeDependencies).toHaveBeenCalledTimes(calls);
     }
   );
+});
+
+describe('upgrade: running doctor', () => {
+  it.each([true, false])('tells doctor whether the upgrade is a dry run (%s)', async (dryRun) => {
+    await upgrade({ ...baseOptions, dryRun });
+
+    expect(collectDoctorResultsByProject).toHaveBeenCalledWith([
+      expect.objectContaining({ configDir: '/repo/a/.storybook', dryRun }),
+      expect.objectContaining({ configDir: '/repo/b/.storybook', dryRun }),
+    ]);
+  });
 });

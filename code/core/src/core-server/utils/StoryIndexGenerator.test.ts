@@ -3207,9 +3207,11 @@ describe('StoryIndexGenerator', () => {
       await generator.initialize();
       await generator.getIndex();
 
-      expect(resolveComponentPath.mock.calls.map(([rawComponentPath]) => rawComponentPath)).toEqual(
-        ['#ui/Button', '#ui/Link']
+      // The stories files are indexed concurrently, in no fixed order
+      const resolved = resolveComponentPath.mock.calls.map(
+        ([rawComponentPath]) => rawComponentPath
       );
+      expect(resolved.sort()).toEqual(['#ui/Button', '#ui/Link']);
     });
 
     it('fails to index each stories file when the tsconfig is malformed', async () => {

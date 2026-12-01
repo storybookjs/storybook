@@ -372,6 +372,18 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
+      const blockers = new Set(
+        storybookProjects.flatMap((project) =>
+          (project.autoblockerCheckResults ?? [])
+            .filter(({ result }) => result !== false)
+            .map(({ blocker }) => blocker.id)
+        )
+      );
+      await telemetry(
+        'exit',
+        { eventType: 'upgrade', reason: 'blockers', blockers: [...blockers] },
+        { stripMetadata: true }
+      );
       throw new HandledError('Blockers detected');
     }
 

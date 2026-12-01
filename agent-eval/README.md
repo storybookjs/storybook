@@ -132,8 +132,8 @@ config at it. The registry:
   `latest` as well. It serves
   `create-storybook`, `@storybook/cli`, `storybook`, the React + Vite
   framework, the addons `create storybook` installs, the MCP addon (which an
-  upgrade through 10.x adds), the Themes addon (which the setup skill adds when
-  the app switches themes), and the monorepo packages those depend on;
+  upgrade through 10.x adds), the Themes addon (which the setup skill sometimes
+  adds), and the monorepo packages those depend on;
 - withholds the published versions of the checkout's `major.minor` and up,
   so nothing in that line can come from npm;
 - redirects every other request to npm.

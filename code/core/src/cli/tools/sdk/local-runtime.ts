@@ -51,7 +51,10 @@ export type ToolsRuntime = {
  * differ, instead of changing this process.
  */
 export async function bootstrapToolsRuntime(
-  target: ToolsTarget,
+  target: ToolsTarget & {
+    /** See `LoadOptions.docgenOnMainThread`. */
+    docgenOnMainThread?: boolean;
+  },
   deps: { setChangeDetectionHost?: typeof experimental_setChangeDetectionHost } = {}
 ): Promise<ToolsRuntime> {
   const cwd = resolve(target.cwd ?? process.cwd());
@@ -71,11 +74,10 @@ export async function bootstrapToolsRuntime(
   // only hear events on the channel they were prepared with.
   const channel = prepareHeadlessUniversalStores();
 
-  // No dev server shares this process, so docgen needs no worker to keep an event loop free.
   const options = await experimental_loadStorybook({
     configDir,
     channel,
-    docgenOnMainThread: true,
+    docgenOnMainThread: target.docgenOnMainThread,
   });
 
   const setChangeDetectionHost = deps.setChangeDetectionHost ?? experimental_setChangeDetectionHost;

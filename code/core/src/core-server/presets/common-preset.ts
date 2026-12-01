@@ -347,6 +347,12 @@ export const resolvedReact = async (existing: any) => {
 
 const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
 
+/**
+ * Runs docgen in a long-lived worker by default, so its CPU-bound TypeScript work never starves the
+ * event loop of the dev server, or on the main thread when `docgenOnMainThread` is set (see
+ * `LoadOptions`). In the worker path, without the compiled worker script (running from source
+ * without a build), docgen is not registered rather than moved onto the main thread.
+ */
 function getDocgenProvider(
   descriptors: DocgenProviderDescriptor[],
   options: Options
@@ -477,10 +483,6 @@ export const services = async (_value: void, options: Options): Promise<void> =>
       options.presets.apply('experimental_storyDocsProvider', noStoryDocs),
     ]);
 
-    // Docgen extraction runs in a long-lived worker so its CPU-bound TypeScript work never starves
-    // the dev-server event loop, unless the host has no event loop to protect and asks for the main
-    // thread. When the compiled worker script is unavailable (e.g. running from source without a
-    // build) we skip docgen registration rather than move the extraction onto the main thread.
     const docgenProvider = getDocgenProvider(docgenDescriptors, options);
 
     if (docgenProvider) {

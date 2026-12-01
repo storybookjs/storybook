@@ -92,8 +92,8 @@ export interface DocgenSubcomponent {
  * A docgen provider: given a component's index entry, returns a complete {@link DocgenPayload} or
  * `undefined` when no docgen is available for the file.
  *
- * Providers are composed middleware-style inside the docgen worker — each wraps the previous one in
- * the chain and may delegate to it to merge with downstream output.
+ * Providers are composed middleware-style — each wraps the previous one in the chain and may delegate
+ * to it to merge with downstream output.
  *
  * **Merge convention.** When combining your output with downstream's, use spread
  * (`{ ...downstream, ...yourOverrides }`) and `downstream?.field ?? yours` rather than rebuilding
@@ -107,9 +107,9 @@ export type DocgenProvider = (input: DocgenProviderInput) => Promise<DocgenPaylo
 /**
  * Middleware that wraps the next provider in the docgen chain.
  *
- * The worker seeds the chain with an identity provider (returns `undefined`) and folds each
- * descriptor's middleware over it in registration order, so a later registrant wraps (and can
- * delegate to) the earlier ones.
+ * Core seeds the chain with an identity provider (returns `undefined`) and folds each descriptor's
+ * middleware over it in registration order, so a later registrant wraps (and can delegate to) the
+ * earlier ones.
  */
 export type DocgenMiddleware = (nextDocgen: DocgenProvider) => DocgenProvider;
 
@@ -117,28 +117,31 @@ export type DocgenMiddleware = (nextDocgen: DocgenProvider) => DocgenProvider;
  * Serializable descriptor a renderer or addon contributes via the `experimental_docgenProvider`
  * preset.
  *
- * Docgen extraction runs off the main thread in a long-lived worker owned by core. Because a
- * closure cannot cross a worker boundary, integrations describe their provider as data: a
- * `moduleSpecifier` pointing at a module that satisfies {@link DocgenWorkerModule}. Core collects
- * these descriptors (preserving preset order) and the worker imports and composes them.
+ * Core runs the provider chain in a long-lived worker, except for the `storybook tools` CLI, which
+ * runs it on the main thread. Because a closure cannot cross a worker
+ * boundary, integrations describe their provider as data: a `moduleSpecifier` pointing at a module
+ * that satisfies {@link DocgenWorkerModule}. Core collects these descriptors (preserving preset
+ * order) and imports and composes them on the thread that extracts. A provider module must work on
+ * either thread: it must not assume it has a thread, or module state, of its own.
  */
 export interface DocgenProviderDescriptor<TOptions = unknown> {
   /** Absolute path to a module that exports {@link DocgenWorkerModule.createDocgenProvider}. */
   moduleSpecifier: string;
   /**
-   * Configuration handed to the module's `createDocgenProvider`, for values the worker cannot
+   * Configuration handed to the module's `createDocgenProvider`, for values the module cannot
    * derive on its own (a workspace root, a tsconfig path, a framework option).
    *
-   * The value is structured-cloned onto the worker thread, so it must be plain JSON-ish data.
-   * Functions, closures and class instances are not permitted: they throw at `postMessage` time.
+   * It must be plain JSON-ish data: in the worker it is structured-cloned, and functions, closures
+   * and class instances throw at `postMessage` time. On the main thread it is passed as is, so do
+   * not mutate it.
    */
   options?: TOptions;
 }
 
 /**
- * Contract a worker-target docgen module must satisfy. The worker imports the descriptor's
- * `moduleSpecifier` and calls `createDocgenProvider()` once to build the middleware it folds into
- * the provider chain. Integrations implement only this factory — they never touch threading.
+ * Contract a docgen provider module must satisfy. Core imports the descriptor's `moduleSpecifier`
+ * and calls `createDocgenProvider()` once to build the middleware it folds into the provider chain.
+ * Integrations implement only this factory — they never touch threading.
  */
 export interface DocgenWorkerModule<TOptions = unknown> {
   createDocgenProvider: (options?: TOptions) => DocgenMiddleware | Promise<DocgenMiddleware>;

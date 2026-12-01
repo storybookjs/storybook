@@ -44,7 +44,12 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
   const outdatedWorkspaceDiagnostics = async ({
     projectDir = 'storybook',
     packageManagerType = PackageManagerName.NPM,
-  }: { projectDir?: string; packageManagerType?: PackageManagerName } = {}) => {
+    storybookVersion = '11.0.0-rc.3',
+  }: {
+    projectDir?: string;
+    packageManagerType?: PackageManagerName;
+    storybookVersion?: string;
+  } = {}) => {
     const results = await getDoctorDiagnostics({
       configDir: join(root, projectDir, '.storybook'),
       packageManager: {
@@ -56,7 +61,7 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
         findInstallations: async () => undefined,
         getOverrideSources: () => [],
       } as unknown as JsPackageManager,
-      storybookVersion: '11.0.0-rc.3',
+      storybookVersion,
       mainConfig: {} as StorybookConfigRaw,
     });
     return results.filter(({ type }) => type === DiagnosticType.OUTDATED_WORKSPACE_PACKAGES);
@@ -201,6 +206,14 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
     const [{ message }] = await outdatedWorkspaceDiagnostics();
 
     expect(message).toContain('- test/pinned/package.json: storybook 11.0.0-rc.2');
+  });
+
+  it('stays silent for a canary Storybook, which no older range can exclude', async () => {
+    writeOutdatedPlaywrightWorkspace();
+
+    expect(
+      await outdatedWorkspaceDiagnostics({ storybookVersion: '0.0.0-pr-37882-sha-aaddc5d4' })
+    ).toEqual([]);
   });
 
   it('ignores a folder that the workspaces exclude, as it has an install of its own', async () => {

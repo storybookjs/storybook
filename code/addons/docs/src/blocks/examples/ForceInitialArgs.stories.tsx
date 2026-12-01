@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { useArgs } from 'storybook/preview-api';
 
-import { Button } from './Button';
+import { Button } from './Button.tsx';
 
 /**
  * A controlled component story: the button label lives in args and the button updates its own

@@ -1,4 +1,8 @@
-/** A docgen provider module that records each creation and appends its name to the payload. */
+/** A docgen provider module that records its loading and each creation, and appends its name. */
+import { loaded } from './load-log.mjs';
+
+loaded.push('lazy-provider');
+
 export const created = [];
 
 export const createDocgenProvider = (options) => {

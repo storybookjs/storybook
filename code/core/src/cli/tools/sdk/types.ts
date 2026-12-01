@@ -19,7 +19,10 @@ export type ToolsHostKind = 'in-process' | 'child';
 export type ToolsClientInfo = {
   name: string;
   version: string;
-  /** Defaults to `sdk`; first-party surfaces stamp their own, as the `storybook tools` CLI does. */
+  /**
+   * Defaults to `sdk`. `cli` is reserved for the `storybook tools` CLI: besides the CLI wording of
+   * tool texts, it extracts docgen on the main thread, where an extraction blocks the event loop.
+   */
   kind?: 'sdk' | 'cli';
 };
 

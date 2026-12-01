@@ -1,3 +1,6 @@
+## 11.1.0-alpha.0
+
+
 ## 11.0.0-rc.4
 
 - Addon-Vitest: Keep accessibility run results small enough to reach the browser - [#37858](https://github.com/storybookjs/storybook/pull/37858), thanks @valentinpalkovic!

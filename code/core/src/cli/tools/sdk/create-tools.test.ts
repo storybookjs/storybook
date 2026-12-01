@@ -108,6 +108,16 @@ const attach = vi.fn();
 const spawnChild = vi.fn();
 
 describe('createTools', () => {
+  it('extracts docgen on the main thread for the CLI only', async () => {
+    await createTools({ mode: 'local', clientInfo: { name: 'cli', version: '0', kind: 'cli' } });
+    await createTools({ mode: 'local', clientInfo: { name: 'agent', version: '0', kind: 'sdk' } });
+
+    expect(vi.mocked(bootstrapToolsRuntime).mock.calls.map(([target]) => target)).toEqual([
+      { cwd: process.cwd(), configDir: undefined, docgenOnMainThread: true },
+      { cwd: process.cwd(), configDir: undefined },
+    ]);
+  });
+
   it('loads the target configuration in this process when cwd already matches', async () => {
     const tools = await createTools({
       cwd: process.cwd(),

@@ -251,9 +251,9 @@ export interface LoadOptions {
    */
   basePath?: string;
   /**
-   * Extract docgen on the main thread instead of in a worker. The worker keeps a dev server or a
-   * build responsive; a process that only awaits the docgen, like the local `storybook tools` CLI,
-   * saves the worker's start-up.
+   * Extract docgen on the main thread instead of in a worker, which saves the worker's start-up. An
+   * extraction then blocks the event loop, so timers, aborts and IPC wait until it returns: only for
+   * a process that awaits one result and exits, like the `storybook tools` CLI.
    */
   docgenOnMainThread?: boolean;
 }
@@ -523,6 +523,7 @@ export interface ComponentsManifest {
       | 'compodoc'
       | 'custom-elements-manifest'
       | 'svelte2tsx'
+      | 'solid-component-meta'
       | 'astro-docgen';
     durationMs: number;
   };

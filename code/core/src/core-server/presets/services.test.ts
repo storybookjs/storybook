@@ -3,15 +3,20 @@ import * as v from 'valibot';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMainThreadDocgenProvider } from '../../shared/open-service/services/docgen/provider-chain.ts';
+import { registerDocgenService } from '../../shared/open-service/services/docgen/server.ts';
 import { createDocgenWorkerClient } from '../../shared/open-service/services/docgen/worker/docgen-worker-client.ts';
 import type { ToolsetCtx } from '../../shared/open-service/toolset-definition.ts';
-import { clearRegistry } from '../../shared/open-service/service-registry.ts';
+import {
+  clearRegistry,
+  getRegisteredServices,
+} from '../../shared/open-service/service-registry.ts';
 import { clearToolsetRegistry, getToolset } from '../../shared/open-service/toolset-registry.ts';
 import { loadManifests } from '../utils/manifests/manifests.ts';
 import { services } from './common-preset.ts';
 
 vi.mock('../utils/manifests/manifests.ts', { spy: true });
 vi.mock('../../shared/open-service/services/docgen/provider-chain.ts', { spy: true });
+vi.mock('../../shared/open-service/services/docgen/server.ts', { spy: true });
 vi.mock('../../shared/open-service/services/docgen/worker/docgen-worker-client.ts', { spy: true });
 
 const REMOTE_MANIFEST = JSON.stringify({
@@ -188,12 +193,19 @@ describe('services preset hook: docgen thread', () => {
 
     expect(createDocgenWorkerClient).toHaveBeenCalledWith(descriptors);
     expect(createMainThreadDocgenProvider).not.toHaveBeenCalled();
+    expect(getRegisteredServices().map((service) => service.id)).toContain('core/docgen');
   });
 
   it('extracts on the main thread when the host asks for it', async () => {
+    const mainThreadProvider = vi.fn(async () => undefined);
+    vi.mocked(createMainThreadDocgenProvider).mockReturnValueOnce(mainThreadProvider);
+
     await services(undefined, docgenOptions({ docgenOnMainThread: true }));
 
     expect(createMainThreadDocgenProvider).toHaveBeenCalledWith(descriptors);
     expect(createDocgenWorkerClient).not.toHaveBeenCalled();
+    expect(registerDocgenService).toHaveBeenCalledWith(
+      expect.objectContaining({ docgenProvider: mainThreadProvider })
+    );
   });
 });

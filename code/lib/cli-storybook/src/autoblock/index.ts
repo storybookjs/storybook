@@ -1,3 +1,4 @@
+import { removedPackageBlockers } from './block-removed-packages.ts';
 import type {
   AutoblockOptions,
   AutoblockerResult,
@@ -11,7 +12,6 @@ const blockers: () => BlockerModule<any>[] = () => [
   // add/remove blockers here
   import('./block-dependencies-versions.ts'),
   import('./block-peer-dependencies.ts'),
-  import('./block-create-react-app.ts'),
   import('./block-node-version.ts'),
   import('./block-webpack5-frameworks.ts'),
   import('./block-major-version.ts'),
@@ -19,7 +19,7 @@ const blockers: () => BlockerModule<any>[] = () => [
   import('./block-react-legacy-root-api.ts'),
   import('./block-a11y-vision-simulations.ts'),
   import('./block-storybook-overrides.ts'),
-  import('./block-test-runner.ts'),
+  ...removedPackageBlockers(),
 ];
 
 /**

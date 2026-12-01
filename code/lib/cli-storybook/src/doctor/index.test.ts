@@ -115,6 +115,9 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
   const deprecationDiagnostics = (results: DoctorCheckResult[]) =>
     results.filter(({ message }) => message.includes('deprecated packages since'));
 
+  const removedDiagnostics = (results: DoctorCheckResult[]) =>
+    results.filter(({ type }) => type === 'removed_packages');
+
   beforeEach(() => {
     getAllDependencies.mockReturnValue({ storybook: '^11.0.0' });
   });
@@ -152,7 +155,8 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
     expect(deprecationDiagnostics(results)).toHaveLength(0);
   });
 
-  it('still warns on Storybook 12, where the deprecation is not yet removed', async () => {
+  // Captain's ask: a future removal is one table entry. @storybook/nextjs already records 12.0.0.
+  it('reports @storybook/nextjs as removed instead of deprecated from Storybook 12', async () => {
     getAllDependencies.mockReturnValue({ storybook: '^12.0.0', '@storybook/nextjs': '^12.0.0' });
 
     const results = await getDoctorDiagnostics({
@@ -161,8 +165,62 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
       storybookVersion: '12.0.0',
     });
 
-    expect(deprecationDiagnostics(results)).toHaveLength(1);
-    expect(deprecationDiagnostics(results)[0].message).toContain('will be removed in Storybook 12');
+    expect(deprecationDiagnostics(results)).toHaveLength(0);
+    expect(removedDiagnostics(results)).toHaveLength(1);
+    expect(removedDiagnostics(results)[0].message).toContain('@storybook/nextjs is removed');
+  });
+
+  // Issue 37881: the test runner's published peer range claims Storybook 11 support.
+  it('lists the test runner as removed on Storybook 11 prereleases', async () => {
+    getAllDependencies.mockReturnValue({
+      storybook: '^11.0.0-rc.3',
+      '@storybook/test-runner': '0.24.5',
+    });
+
+    const results = await getDoctorDiagnostics({
+      ...projectData,
+      packageManager,
+      storybookVersion: '11.0.0-rc.3',
+    });
+
+    const [{ message }] = removedDiagnostics(results);
+    expect(message).toContain('@storybook/test-runner is incompatible with Storybook 11+.');
+    expect(message).toContain(
+      'https://storybook.js.org/docs/writing-tests/integrations/vitest-addon/migration-guide'
+    );
+    expect(message).toContain('MIGRATION.md#test-runner-support-removed');
+  });
+
+  it('lists the Create React App preset as removed on Storybook 11', async () => {
+    getAllDependencies.mockReturnValue({
+      storybook: '^11.0.0',
+      '@storybook/preset-create-react-app': '^10.6.10',
+    });
+
+    const results = await getDoctorDiagnostics({
+      ...projectData,
+      packageManager,
+      storybookVersion: '11.0.0',
+    });
+
+    expect(removedDiagnostics(results)[0].message).toContain(
+      "Storybook 11+ does not automatically inherit Create React App's configurations."
+    );
+  });
+
+  it('reports nothing about the test runner on Storybook 10', async () => {
+    getAllDependencies.mockReturnValue({
+      storybook: '^10.6.0',
+      '@storybook/test-runner': '0.24.5',
+    });
+
+    const results = await getDoctorDiagnostics({
+      ...projectData,
+      packageManager,
+      storybookVersion: '10.6.0',
+    });
+
+    expect(removedDiagnostics(results)).toHaveLength(0);
   });
 
   it('does not warn on Storybook versions before the deprecation', async () => {

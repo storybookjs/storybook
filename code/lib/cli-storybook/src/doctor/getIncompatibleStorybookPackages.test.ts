@@ -248,79 +248,40 @@ describe('getIncompatiblePackagesSummary', () => {
 });
 
 describe('@storybook/test-runner on Storybook 11', () => {
-  const analyse = async (testRunnerVersion: string, storybookVersion: string) => {
+  const analyse = async (storybookVersion: string) => {
+    const getModulePackageJSON = vi.fn().mockResolvedValue({
+      name: 'storybook-addon-test-codegen',
+      version: '3.0.4',
+      peerDependencies: { storybook: '^10.0.0' },
+    });
     const packageManager = {
       getAllDependencies: vi.fn().mockReturnValue({
         storybook: `^${storybookVersion}`,
-        '@storybook/test-runner': testRunnerVersion,
+        '@storybook/test-runner': '0.24.5',
+        'storybook-addon-test-codegen': '3.0.4',
       }),
-      getModulePackageJSON: vi.fn().mockResolvedValue({
-        name: '@storybook/test-runner',
-        version: testRunnerVersion,
-        // Peer range as published by @storybook/test-runner@0.24.5 (npm view), which includes 11
-        peerDependencies: {
-          storybook:
-            '^0.0.0-0 || ^10.0.0 || ^10.0.0-0 || ^10.1.0-0 || ^10.2.0-0 || ^10.3.0-0 || ^10.4.0-0 || ^10.5.0-0 || ^10.6.0-0 || ^11.0.0-0',
-        },
-      }),
+      getModulePackageJSON,
     } as Partial<JsPackageManager> as JsPackageManager;
-    return getIncompatibleStorybookPackages({
+    const result = await getIncompatibleStorybookPackages({
       currentStorybookVersion: storybookVersion,
       packageManager,
     });
+    return { result, getModulePackageJSON };
   };
 
-  it('flags the test runner even when its peer range includes Storybook 11', async () => {
-    const result = await analyse('0.24.5', '11.0.0-rc.3');
-    expect(result).toEqual([
-      expect.objectContaining({
-        packageName: '@storybook/test-runner',
-        packageVersion: '0.24.5',
-        hasIncompatibleDependencies: true,
-      }),
-    ]);
+  // Issue 37881: 0.24.5 publishes a peer range that includes ^11.0.0-0, so it is a removed
+  // package for the doctor's removed packages diagnostic and not an incompatible one.
+  it('leaves the removed test runner out of the incompatible packages on Storybook 11', async () => {
+    const { result, getModulePackageJSON } = await analyse('11.0.0-rc.3');
+    expect(getModulePackageJSON).not.toHaveBeenCalledWith('@storybook/test-runner');
+    expect(result.map((pkg) => pkg.packageName)).toEqual(['storybook-addon-test-codegen']);
     expect(getIncompatiblePackagesSummary(result, '11.0.0-rc.3')).toContain(
-      '@storybook/test-runner@0.24.5'
+      'Please consider updating your packages'
     );
   });
 
-  it('tells users the test runner support was removed instead of asking them to update it', async () => {
-    const summary = getIncompatiblePackagesSummary(
-      await analyse('0.24.5', '11.0.0-rc.3'),
-      '11.0.0-rc.3'
-    );
-    expect(summary).toContain('@storybook/test-runner is incompatible with Storybook 11+.');
-    expect(summary).toContain('@storybook/addon-vitest');
-    expect(summary).toContain(
-      'https://storybook.js.org/docs/writing-tests/integrations/vitest-addon/migration-guide'
-    );
-    expect(summary).toContain('Keep using Storybook 10 with the test runner');
-    expect(summary).not.toContain('Please consider updating your packages');
-  });
-
-  it('keeps the generic advice for another incompatible package listed beside the test runner', () => {
-    const summary = getIncompatiblePackagesSummary(
-      [
-        {
-          packageName: '@storybook/test-runner',
-          packageVersion: '0.24.5',
-          hasIncompatibleDependencies: true,
-        },
-        {
-          packageName: 'storybook-addon-test-codegen',
-          packageVersion: '3.0.4',
-          hasIncompatibleDependencies: true,
-          packageStorybookVersion: '^10.0.0',
-        },
-      ],
-      '11.0.0-rc.3'
-    );
-    expect(summary).toContain('@storybook/addon-vitest');
-    expect(summary).toContain('Please consider updating your packages');
-  });
-
-  it('does not flag the test runner on Storybook 10', async () => {
-    const result = await analyse('0.24.5', '10.6.0');
-    expect(result[0].hasIncompatibleDependencies).toBe(false);
+  it('still analyses the test runner on Storybook 10', async () => {
+    const { getModulePackageJSON } = await analyse('10.6.0');
+    expect(getModulePackageJSON).toHaveBeenCalledWith('@storybook/test-runner');
   });
 });

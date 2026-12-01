@@ -483,20 +483,17 @@ describe('dependenciesVersions blocker', () => {
     expect(result).toBe(false);
   });
 
-  // Frameworks install their renderer, as in a real project.
   const createTypeScriptCheck = ({
     framework,
-    renderer,
     typescript,
     declared = true,
   }: {
     framework: string;
-    renderer: string;
     typescript: string;
     declared?: boolean;
   }) => {
     const packageManager = {
-      ...createPackageManager({ typescript }, { [renderer]: '10.6.9' }),
+      ...createPackageManager({ typescript }),
       isDependencyInstalled: (packageName: string) => declared && packageName === 'typescript',
     } as JsPackageManager;
 
@@ -504,18 +501,16 @@ describe('dependenciesVersions blocker', () => {
   };
 
   test.each([
-    ['@storybook/nextjs-vite', '@storybook/react', '5.8.2'],
-    ['@storybook/vue3-vite', '@storybook/vue3', '5.4.5'],
-    ['@storybook/svelte-vite', '@storybook/svelte', '5.8.3'],
-    ['@storybook/web-components-vite', '@storybook/web-components', '4.9.5'],
-    ['@storybook/angular', '@storybook/angular', '5.8.2'],
-    ['@storybook/angular-vite', '@storybook/angular-vite', '5.8.2'],
+    ['@storybook/nextjs-vite', '5.8.2'],
+    ['@storybook/vue3-vite', '5.4.5'],
+    ['@storybook/svelte-vite', '5.8.3'],
+    ['@storybook/web-components-vite', '4.9.5'],
+    ['@storybook/angular', '5.8.2'],
+    ['@storybook/angular-vite', '5.8.2'],
   ])(
     'blocks a declared TypeScript below 5.9 in a %s project, naming both versions',
-    async (framework, renderer, version) => {
-      const result = await blocker.check(
-        createTypeScriptCheck({ framework, renderer, typescript: version })
-      );
+    async (framework, version) => {
+      const result = await blocker.check(createTypeScriptCheck({ framework, typescript: version }));
 
       expect(result).toEqual({
         packageName: 'typescript',
@@ -539,7 +534,6 @@ describe('dependenciesVersions blocker', () => {
       const result = await blocker.check(
         createTypeScriptCheck({
           framework: '@storybook/react-vite',
-          renderer: '@storybook/react',
           typescript: version,
         })
       );
@@ -552,7 +546,6 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(
       createTypeScriptCheck({
         framework: '@storybook/vue3-vite',
-        renderer: '@storybook/vue3',
         typescript: '5.8.3',
         declared: false,
       })
@@ -565,7 +558,6 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(
       createTypeScriptCheck({
         framework: '@storybook/preact-vite',
-        renderer: '@storybook/preact',
         typescript: '5.8.2',
       })
     );

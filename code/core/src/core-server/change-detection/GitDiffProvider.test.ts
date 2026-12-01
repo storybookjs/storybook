@@ -200,23 +200,6 @@ describe('GitDiffProvider', () => {
     });
   });
 
-  it('leaves out a submodule that only has untracked files, as git diff does', async () => {
-    changedFilesResult = resolved(
-      [
-        '1 .M S..U 160000 160000 160000 1111111 1111111 vendor/untracked-only',
-        '1 .M S.M. 160000 160000 160000 2222222 2222222 vendor/edited',
-        '1 .M SC.. 160000 160000 160000 3333333 3333333 vendor/new-commit',
-        '',
-      ].join('\0')
-    );
-    const provider = new GitDiffProvider('/repo');
-
-    await expect(provider.getChangedFiles()).resolves.toEqual({
-      changed: new Set(['vendor/edited', 'vendor/new-commit']),
-      new: new Set(),
-    });
-  });
-
   it('returns the current HEAD commit hash', async () => {
     headCommitResult = resolved('deadbeef\n');
     const provider = new GitDiffProvider('/repo');

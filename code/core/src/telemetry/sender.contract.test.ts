@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -118,21 +118,12 @@ describe('the built sender', () => {
   );
 
   it.runIf(BUILT)(
-    'still posts the event when the project is deleted right after the command',
+    'lets a script delete the project right after the command, and still posts the event',
     async () => {
       await runCommand();
-      const deleting = Date.now();
-      // Retries cover Windows, where the directory is in use while the sender collects
-      await rm(project, { recursive: true, maxRetries: 20, retryDelay: 50 });
-      const deletedAfter = Date.now() - deleting;
+      rmSync(project, { recursive: true });
 
-      const event = await received();
-
-      expect(event.eventType).toBe('dev');
-      expect(
-        deletedAfter,
-        `the project could be deleted only after ${deletedAfter} ms`
-      ).toBeLessThan(5_000);
+      expect((await received()).eventType).toBe('dev');
       expect(existsSync(project)).toBe(false);
     },
     60_000

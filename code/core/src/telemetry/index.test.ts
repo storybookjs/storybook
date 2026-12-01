@@ -341,8 +341,31 @@ describe('payload error handler (onPayloadError)', () => {
 });
 
 describe('metadata', () => {
+  const platform = process.platform;
+  const setPlatform = (value: string) =>
+    Object.defineProperty(process, 'platform', { value, configurable: true });
+
+  beforeEach(() => {
+    setPlatform('linux');
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
+    setPlatform(platform);
+  });
+
+  it('collects it here on Windows, which cannot delete a directory the sender is in', async () => {
+    setPlatform('win32');
+    const { sendTelemetry } = await import('./telemetry.ts');
+    await telemetryModule.setTelemetryEnabled(true);
+
+    await telemetryModule.telemetry('dev', {});
+
+    expect(sendTelemetry).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: { storybookVersion: 'metadata' } }),
+      expect.anything(),
+      undefined
+    );
   });
 
   it('leaves collecting it to the sender, which gets what to collect it from', async () => {

@@ -185,7 +185,7 @@ import preview from '../.storybook/preview';
 
 import { YourComponent } from './YourComponent';
 
-//👇 This default export determines where your story goes in the story list
+//👇 The meta determines where your story goes in the story list
 const meta = preview.meta({
   component: YourComponent,
 });

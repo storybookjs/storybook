@@ -51,11 +51,12 @@ export default definePreview({
 ```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 4"
 import { createJSXDecorator, definePreview } from 'storybook-solidjs-vite';
 
-import { normal as NavigationNormal } from '../components/Navigation.stories';
+// 👇 Import a mock component, not a story: stories import this preview file, so importing one here is a circular import
+import { NavigationMock } from '../components/NavigationMock';
 import GlobalContainerContext from '../components/lib/GlobalContainerContext';
 
 const context = {
-  NavigationContainer: NavigationNormal,
+  NavigationContainer: NavigationMock,
 };
 
 const AppDecorator = createJSXDecorator((storyFn) => {
@@ -88,11 +89,12 @@ export const decorators = [AppDecorator];
 ```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 4"
 import { createJSXDecorator, definePreview } from 'storybook-solidjs-vite';
 
-import { normal as NavigationNormal } from '../components/Navigation.stories';
+// 👇 Import a mock component, not a story: stories import this preview file, so importing one here is a circular import
+import { NavigationMock } from '../components/NavigationMock';
 import GlobalContainerContext from '../components/lib/GlobalContainerContext';
 
 const context = {
-  NavigationContainer: NavigationNormal,
+  NavigationContainer: NavigationMock,
 };
 
 const AppDecorator = createJSXDecorator((storyFn) => {

@@ -123,7 +123,7 @@ import preview from '../.storybook/preview';
 
 import { MyComponent } from './MyComponent';
 
-// More on default export: https://storybook.js.org/docs/writing-stories/#default-export
+// More on meta: https://storybook.js.org/docs/writing-stories/#meta
 const meta = preview.meta({
   component: MyComponent,
 });

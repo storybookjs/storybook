@@ -19,7 +19,18 @@ export type AutoblockerResult<T> = {
   blocker: Blocker<T>;
 };
 
-export interface Blocker<T> {
+export type BlockerLogEntry = {
+  /** The title of the blocker. */
+  title: string;
+  /** The message of the blocker. */
+  message: string;
+  /** A link to the documentation for the blocker. */
+  link?: string;
+};
+
+export type BlockerLogResult = BlockerLogEntry | BlockerLogEntry[];
+
+export interface Blocker<T, L extends BlockerLogResult = BlockerLogResult> {
   /** A unique string to identify the blocker with. */
   id: string;
   /**
@@ -36,16 +47,11 @@ export interface Blocker<T> {
    * @param data Returned from the check method.
    * @returns The string to print to the log-file.
    */
-  log: (data: T) => {
-    /** The title of the blocker. */
-    title: string;
-    /** The message of the blocker. */
-    message: string;
-    /** A link to the documentation for the blocker. */
-    link?: string;
-  };
+  log: (data: T) => L;
 }
 
-export function createBlocker<T>(block: Blocker<T>) {
+export function createBlocker<T, L extends BlockerLogResult = BlockerLogEntry>(
+  block: Blocker<T, L>
+): Blocker<T, L> {
   return block;
 }

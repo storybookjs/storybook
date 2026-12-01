@@ -8,13 +8,53 @@ import { lt } from 'semver';
 import { shortenPath } from '../util.ts';
 import type { AutoblockerResult } from './types.ts';
 
-type Result<M extends Record<string, string>> = {
+export type OutdatedPackage<PackageName extends string = string> = {
   installedVersion: string | undefined;
-  packageName: keyof M;
+  packageName: PackageName;
   minimumVersion: string;
 };
 
 const typedKeys = <TKey extends string>(obj: Record<TKey, any>) => Object.keys(obj) as TKey[];
+
+/**
+ * Finds all outdated packages in the list of packages.
+ *
+ * @param minimalVersionsMap - The map of minimal versions for the packages.
+ * @param options - The options for the function.
+ * @returns The list of outdated packages found.
+ */
+export async function findOutdatedPackages<M extends Record<string, string>>(
+  minimalVersionsMap: M,
+  options: {
+    packageManager: JsPackageManager;
+  }
+): Promise<OutdatedPackage<Extract<keyof M, string>>[]> {
+  const list = await Promise.all(
+    typedKeys<Extract<keyof M, string>>(minimalVersionsMap).map(async (packageName) => {
+      const packageJson = await options.packageManager.getModulePackageJSON(packageName);
+
+      return {
+        packageName,
+        installedVersion:
+          getBundledVersion(packageJson, packageName) ?? packageJson?.version ?? null,
+        minimumVersion: minimalVersionsMap[packageName],
+      };
+    })
+  );
+
+  return list.flatMap(({ installedVersion, minimumVersion, packageName }) => {
+    if (packageName && installedVersion && lt(installedVersion, minimumVersion)) {
+      return [
+        {
+          installedVersion,
+          packageName,
+          minimumVersion,
+        },
+      ];
+    }
+    return [];
+  });
+}
 
 /**
  * Finds the outdated package in the list of packages.
@@ -28,36 +68,9 @@ export async function findOutdatedPackage<M extends Record<string, string>>(
   options: {
     packageManager: JsPackageManager;
   }
-): Promise<false | Result<M>> {
-  const list = await Promise.all(
-    typedKeys(minimalVersionsMap).map(async (packageName) => {
-      const packageJson = await options.packageManager.getModulePackageJSON(packageName);
-
-      return {
-        packageName,
-        installedVersion:
-          getBundledVersion(packageJson, packageName) ?? packageJson?.version ?? null,
-        minimumVersion: minimalVersionsMap[packageName],
-      };
-    })
-  );
-
-  return list.reduce<false | Result<M>>(
-    (acc, { installedVersion, minimumVersion, packageName }) => {
-      if (acc) {
-        return acc;
-      }
-      if (packageName && installedVersion && lt(installedVersion, minimumVersion)) {
-        return {
-          installedVersion,
-          packageName,
-          minimumVersion,
-        };
-      }
-      return acc;
-    },
-    false
-  );
+): Promise<false | OutdatedPackage<Extract<keyof M, string>>> {
+  const [first] = await findOutdatedPackages(minimalVersionsMap, options);
+  return first ?? false;
 }
 
 /**
@@ -81,19 +94,26 @@ export function processAutoblockerResults<
       if (blocker.result === null || blocker.result === false) {
         return;
       }
-      const blockerResult = blocker.blocker.log(blocker.result);
-      const message = blockerResult.message;
-      const link = blockerResult.link;
+      const rawLog = blocker.blocker.log(blocker.result);
+      const entries = Array.isArray(rawLog) ? rawLog : [rawLog];
 
-      if (autoblockerMessagesMap.has(message)) {
-        autoblockerMessagesMap.get(message)!.configDirs.push(result.configDir);
-      } else {
-        autoblockerMessagesMap.set(message, {
-          title: blockerResult.title,
-          message,
-          link,
-          configDirs: [result.configDir],
-        });
+      for (const blockerResult of entries) {
+        const message = blockerResult.message;
+        const link = blockerResult.link;
+
+        const existing = autoblockerMessagesMap.get(message);
+        if (existing) {
+          if (!existing.configDirs.includes(result.configDir)) {
+            existing.configDirs.push(result.configDir);
+          }
+        } else {
+          autoblockerMessagesMap.set(message, {
+            title: blockerResult.title,
+            message,
+            link,
+            configDirs: [result.configDir],
+          });
+        }
       }
     });
   });

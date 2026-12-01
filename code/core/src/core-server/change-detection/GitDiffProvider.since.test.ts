@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OpenServiceGitRefError } from '../../server-errors.ts';
 import { GitDiffProvider } from './GitDiffProvider.ts';
@@ -27,6 +27,10 @@ async function changedFiles(since?: string, cwd = repo) {
 }
 
 beforeEach(() => {
+  // The developer's own git config, such as `status.renames` or `core.quotePath`, must not change
+  // what these tests see.
+  vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
   repo = realpathSync(mkdtempSync(join(tmpdir(), 'sb-since-')));
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'test@example.com');
@@ -81,6 +85,40 @@ describe('GitDiffProvider.getChangedFiles(since)', () => {
     expect(await changedFiles('main')).toEqual({
       changed: ['app/src/Header.tsx'],
       new: ['app/src/Intent.stories.tsx'],
+    });
+  });
+
+  it('lists a renamed file by its new path, committed or not', async () => {
+    git('mv', 'app/src/Button.tsx', 'app/src/Renamed Button.tsx');
+    git('commit', '-qm', 'rename');
+    git('mv', 'app/src/Header.tsx', 'app/src/Kopfzeile.tsx');
+
+    expect(await changedFiles('main')).toEqual({
+      changed: ['app/src/Kopfzeile.tsx', 'app/src/Renamed Button.tsx'],
+      new: [],
+    });
+  });
+
+  it('lists the files added since the ref before the untracked files', async () => {
+    write('app/src/Z.tsx', 'committed');
+    git('add', '-A');
+    git('commit', '-qm', 'feature work');
+    write('app/src/A.tsx', 'untracked');
+
+    const result = await new GitDiffProvider(repo).getChangedFiles('main');
+
+    expect([...result.new]).toEqual(['app/src/Z.tsx', 'app/src/A.tsx']);
+  });
+
+  it('keeps paths with non-ASCII characters as git stores them', async () => {
+    write('app/src/Größe.tsx', 'committed');
+    git('add', '-A');
+    git('commit', '-qm', 'feature work');
+    write('app/src/Knöpfe.tsx', 'untracked');
+
+    expect(await changedFiles('main')).toEqual({
+      changed: [],
+      new: ['app/src/Größe.tsx', 'app/src/Knöpfe.tsx'],
     });
   });
 

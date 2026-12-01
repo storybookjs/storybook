@@ -23,7 +23,6 @@ import { toShallowManifests, type DocsAccess, type ResolvedDocsEntry } from './a
 import {
   adaptCoreComponent,
   adaptCoreDoc,
-  adaptCoreStories,
   type CoreDocgenComponent,
 } from './manifest-formatter/adapt-core-manifest.ts';
 import type { ComponentManifestV1, DocV1 } from './manifest-formatter/manifest-types.ts';
@@ -83,7 +82,8 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
   const getMdx = () => tryGetService<MdxService>(getService, MDX_SERVICE_ID);
   // A command, so an attached caller gets the answer from the instance's index instead of building
   // one. Asked on every call, which keeps the toolset in lock-step with HMR.
-  const resolveManifestEntries = () => getDocgen().commands.resolveManifestEntries(undefined);
+  const resolveManifestEntries = (input?: { withStoryIds: boolean }) =>
+    getDocgen().commands.resolveManifestEntries(input);
 
   async function listComponents(
     entries: ManifestEntries['components'],
@@ -93,34 +93,15 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
     // A listing shows no props, so it asks for the detail that needs no type checker.
     const allDocgen = await getDocgen().queries.docgenForAllComponents.loaded({ detail: 'basic' });
 
-    const storyDocs = getStoryDocs();
-    const storyBased = withStoryIds ? entries.filter((entry) => entry.storyBased) : [];
-    // Per-id loads, so listing without story ids never pays for story-docs extraction.
-    const storiesById = new Map(
-      await Promise.all(
-        storyBased.map(
-          async ({ id }) =>
-            [
-              id,
-              await loadOptionalComponentPayload(
-                storyDocs.queries.storyDocs.loaded({ id, scope: 'manifest' })
-              ),
-            ] as const
-        )
-      )
-    );
-
     const components: Record<string, ComponentManifestV1> = {};
-    for (const { id } of entries) {
+    for (const { id, storyBased, stories } of entries) {
       const payload = readComponent(allDocgen, id);
       components[id] = {
         id,
         name: payload?.name ?? id,
         ...(payload?.description !== undefined ? { description: payload.description } : {}),
         ...(payload?.summary !== undefined ? { summary: payload.summary } : {}),
-        ...(storiesById.has(id)
-          ? { stories: adaptCoreStories(storiesById.get(id)?.stories) ?? [] }
-          : {}),
+        ...(withStoryIds && storyBased ? { stories: stories ?? [] } : {}),
       };
     }
 
@@ -190,7 +171,8 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
 
   return {
     async list({ withStoryIds }) {
-      const entries = await resolveManifestEntries();
+      // The index names every story, so listing story ids runs no story-docs extraction.
+      const entries = await resolveManifestEntries(withStoryIds ? { withStoryIds } : undefined);
       const [components, docs] = await Promise.all([
         listComponents(entries.components, withStoryIds),
         listDocs(entries.docs),

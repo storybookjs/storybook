@@ -4,6 +4,7 @@ import {
   getStoryImportPathFromEntry,
   isManifestEntry,
   selectComponentEntriesByComponentId,
+  selectManifestStoriesByComponentId,
 } from '../../../../common/utils/select-component-entry.ts';
 import type { StoryIndex } from '../../../../types/modules/indexer.ts';
 import { Tag } from '../../../constants/tags.ts';
@@ -26,7 +27,10 @@ export type RegisterDocgenServiceOptions = {
 
 // The `manifest` tag filter and the component selection match core's manifest generator, so the
 // docs toolset lists what a manifest would.
-export function selectManifestEntries(index: StoryIndex): ManifestEntries {
+export function selectManifestEntries(
+  index: StoryIndex,
+  { withStoryIds = false }: { withStoryIds?: boolean } = {}
+): ManifestEntries {
   const published = Object.values(index.entries).filter(isManifestEntry);
 
   const attachedDocIds = Map.groupBy(
@@ -39,12 +43,14 @@ export function selectManifestEntries(index: StoryIndex): ManifestEntries {
     getComponentIdFromEntry
   );
 
+  const stories = withStoryIds ? selectManifestStoriesByComponentId(published) : undefined;
   return {
     components: Array.from(selectComponentEntriesByComponentId(published), ([id, entry]) => ({
       id,
       title: entry.title,
       storyBased: entry.type === 'story',
       attachedDocIds: attachedDocIds.get(id)?.map((doc) => doc.id) ?? [],
+      ...(stories ? { stories: stories.get(id) ?? [] } : {}),
     })),
     docs: published
       .filter((entry) => entry.type === 'docs' && entry.tags?.includes(Tag.UNATTACHED_MDX))
@@ -90,7 +96,7 @@ export function registerDocgenService(options: RegisterDocgenServiceOptions) {
     },
     commands: {
       resolveManifestEntries: {
-        handler: async () => selectManifestEntries(await options.getIndex()),
+        handler: async (input) => selectManifestEntries(await options.getIndex(), input),
       },
     },
   });

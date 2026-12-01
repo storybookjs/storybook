@@ -530,6 +530,26 @@ describe('docgen open service', () => {
       });
     });
 
+    it('returns the name and id of each manifest story only when story ids are asked for', async () => {
+      const service = registerDocgenService({
+        getIndex: makeGetIndex([
+          tagged(makeStoryEntry('button--primary', 'Button')),
+          makeStoryEntry('button--hidden', 'Button'),
+          tagged(makeStoryEntry('button--secondary', 'Button')),
+        ]),
+        docgenProvider: async () => undefined,
+      });
+
+      const listed = await service.commands.resolveManifestEntries({ withStoryIds: true });
+      const plain = await service.commands.resolveManifestEntries(undefined);
+
+      expect(listed.components[0].stories).toEqual([
+        { id: 'button--primary', name: 'primary' },
+        { id: 'button--secondary', name: 'secondary' },
+      ]);
+      expect(plain.components[0]).not.toHaveProperty('stories');
+    });
+
     it('reads the index again on every call', async () => {
       const entries = [tagged(makeStoryEntry('button--primary', 'Button'))];
       const service = registerDocgenService({

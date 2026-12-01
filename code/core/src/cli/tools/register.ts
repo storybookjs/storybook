@@ -232,20 +232,23 @@ async function reportToolsCommandTelemetry(
   }
 }
 
-/** Print to stdout, or to the file given via `-o, --output`. Notices go to stderr. */
-/**
- * Names the way back after a failed tool run under the native config loader. A `failure` outcome
- * counts too: a test runner that crashes because a file loads only through the default loader is
- * reported that way. Usage problems (`intercept`, `attach-gate`) are left out.
- */
-async function printNativeLoaderHint({ outcome, output }: ToolsRunResult): Promise<void> {
+// Names the way back after a failed local tool run under the native config loader. A `failure`
+// outcome counts too: a test runner that crashes on a file only the default loader can load is
+// reported that way. Attached runs used the dev server's loader, and usage problems
+// (`intercept`, `attach-gate`) have nothing to do with loading.
+async function printNativeLoaderHint({
+  outcome,
+  output,
+  attachMode,
+}: ToolsRunResult): Promise<void> {
   const failed = outcome.kind === 'error' || outcome.kind === 'failure';
-  const hint = failed ? nativeLoaderHint(output) : undefined;
+  const hint = failed && attachMode !== 'attached' ? nativeLoaderHint(output) : undefined;
   if (hint) {
     await new Promise<void>((done) => process.stderr.write(`${hint}\n`, () => done()));
   }
 }
 
+/** Print to stdout, or to the file given via `-o, --output`. Notices go to stderr. */
 async function printResult(
   { output, exitCode, outputPath, fallbackNotice, multiInstanceNotice }: ToolsRunResult,
   stdoutWrite: typeof process.stdout.write

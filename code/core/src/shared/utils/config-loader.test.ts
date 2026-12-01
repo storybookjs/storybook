@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
+import { NativeConfigLoaderError } from 'storybook/internal/server-errors';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CONFIG_LOADER_ENV, explainNativeLoadError, nativeLoaderHint } from './config-loader.ts';
@@ -142,17 +144,23 @@ describe('nativeLoaderHint', () => {
     vi.stubEnv(CONFIG_LOADER_ENV, 'native');
 
     expect(nativeLoaderHint('Error: Unhandled rejection in the test runner process')).toBe(
-      `This command ran with \`--config-loader native\`. Without that flag (or \`${CONFIG_LOADER_ENV}=native\`), it uses the default loader.`
+      `This command ran with \`--config-loader native\`. If the failure comes from loading a file of your Storybook config, run it again without that flag (or \`${CONFIG_LOADER_ENV}=native\`).`
     );
   });
 
-  it('adds nothing to the native loader error, which names the way back itself', () => {
-    vi.stubEnv(CONFIG_LOADER_ENV, 'native');
+  it.each([true, false])(
+    'adds nothing to the native loader error (certain: %s), which names the way back itself',
+    (certain) => {
+      vi.stubEnv(CONFIG_LOADER_ENV, 'native');
+      const error = new NativeConfigLoaderError({
+        reason: 'Node.js cannot run `.tsx` files natively.',
+        certain,
+        env: CONFIG_LOADER_ENV,
+      });
 
-    expect(
-      nativeLoaderHint('The native config loader could not load the Storybook config.')
-    ).toBeUndefined();
-  });
+      expect(nativeLoaderHint(String(error))).toBeUndefined();
+    }
+  );
 
   it('stays out of the default loader', () => {
     vi.stubEnv(CONFIG_LOADER_ENV, 'transform');

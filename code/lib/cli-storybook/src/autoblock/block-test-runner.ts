@@ -1,5 +1,6 @@
 import { dedent } from 'ts-dedent';
 
+import { unsupportedPackages } from '../doctor/getIncompatibleStorybookPackages.ts';
 import { createBlocker } from './types.ts';
 
 export const blocker = createBlocker({
@@ -23,7 +24,7 @@ export const blocker = createBlocker({
            https://storybook.js.org/docs/writing-tests/integrations/vitest-addon/migration-guide
         2. Keep using Storybook 10 with the test runner
       `,
-      link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#test-runner-support-removed',
+      link: unsupportedPackages.get('@storybook/test-runner')?.url,
     };
   },
 });

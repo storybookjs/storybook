@@ -7,6 +7,22 @@ import picocolors from 'picocolors';
 import semver from 'semver';
 
 import { consolidatedPackages } from '../automigrate/helpers/consolidated-packages.ts';
+import { isAtOrPastVersion } from '../automigrate/helpers/versionBoundary.ts';
+
+type UnsupportedPackage = {
+  since: string;
+  url: string;
+};
+
+export const unsupportedPackages = new Map<string, UnsupportedPackage>([
+  [
+    '@storybook/test-runner',
+    {
+      since: '11.0.0',
+      url: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#test-runner-support-removed',
+    },
+  ],
+]);
 
 export type AnalysedPackage = {
   packageName: string;
@@ -16,6 +32,7 @@ export type AnalysedPackage = {
   availableUpdate?: string;
   availableCoreUpdate?: string;
   packageStorybookVersion?: string;
+  unsupported?: UnsupportedPackage;
 };
 
 type Context = {
@@ -65,6 +82,12 @@ export const checkPackageCompatibility = async (
         );
       });
 
+    const unsupportedPackage = unsupportedPackages.get(name);
+    const unsupported =
+      unsupportedPackage && isAtOrPastVersion(currentStorybookVersion, unsupportedPackage.since)
+        ? unsupportedPackage
+        : undefined;
+
     const isCorePackage = storybookCorePackages[name as keyof typeof storybookCorePackages];
 
     let availableUpdate;
@@ -85,8 +108,9 @@ export const checkPackageCompatibility = async (
       packageName: name,
       packageVersion,
       homepage,
-      hasIncompatibleDependencies: packageStorybookVersion != null,
+      hasIncompatibleDependencies: packageStorybookVersion != null || unsupported != null,
       packageStorybookVersion,
+      unsupported,
       availableUpdate,
       availableCoreUpdate,
     };
@@ -138,16 +162,18 @@ export const getIncompatiblePackagesSummary = (
         homepage,
         availableUpdate,
         packageStorybookVersion,
+        unsupported,
       }) => {
         const packageDescription = `${addonName}@${addonVersion}`;
         const updateMessage = availableUpdate ? ` (${availableUpdate} available!)` : '';
         const dependsOnStorybook =
           packageStorybookVersion != null ? ` which depends on ${packageStorybookVersion}` : '';
         const packageRepo = homepage ? `\n Repo: ${homepage}` : '';
+        const details = unsupported
+          ? ` which is no longer supported as of Storybook ${semver.major(unsupported.since)}\n More information: ${unsupported.url}`
+          : `${dependsOnStorybook}${packageRepo}`;
 
-        summaryMessage.push(
-          `- ${packageDescription}${updateMessage}${dependsOnStorybook}${packageRepo}`
-        );
+        summaryMessage.push(`- ${packageDescription}${updateMessage}${details}`);
       }
     );
 

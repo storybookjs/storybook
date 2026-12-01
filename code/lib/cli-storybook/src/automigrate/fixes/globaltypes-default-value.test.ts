@@ -125,6 +125,26 @@ describe('globaltypes-default-value', () => {
     }
   );
 
+  it.each(['themes.fallback', 'fallbackTheme'])(
+    'removes the default %s when an initial value covers it',
+    async (value) => {
+      const { failures, preview } = await migrate(dedent`
+        const themes = { fallback: 'light' };
+        const fallbackTheme = themes.fallback;
+        export const globalTypes = { theme: { defaultValue: ${value}, toolbar: { items: ['light', 'dark'] } } };
+        export const initialGlobals = { theme: 'dark' };
+      `);
+
+      expect(failures).toEqual([]);
+      expect(preview).toMatchInlineSnapshot(`
+        "const themes = { fallback: 'light' };
+        const fallbackTheme = themes.fallback;
+        export const globalTypes = { theme: { toolbar: { items: ['light', 'dark'] } } };
+        export const initialGlobals = { theme: 'dark' };"
+      `);
+    }
+  );
+
   it.each([
     [
       'a default object',
@@ -408,6 +428,16 @@ describe('globaltypes-default-value', () => {
     [
       'an effectful default with an existing initial value',
       "export const globalTypes = { direction: { defaultValue: getDirection() } };\nexport const initialGlobals = { direction: 'rtl' };",
+      'Cannot migrate globalTypes.direction.defaultValue automatically. Set initialGlobals manually.',
+    ],
+    ...["themes['fallback']", 'themes?.fallback', 'this.theme'].map((value) => [
+      `the covered default ${value}`,
+      `export const globalTypes = { theme: { defaultValue: ${value} } };\nexport const initialGlobals = { theme: 'dark' };`,
+      'Cannot migrate globalTypes.theme.defaultValue automatically. Set initialGlobals manually.',
+    ]),
+    [
+      'an effectful default beside an initial globals spread',
+      'export const globalTypes = { direction: { defaultValue: getDirection() } };\nexport const initialGlobals = { ...shared };',
       'Cannot migrate globalTypes.direction.defaultValue automatically. Set initialGlobals manually.',
     ],
     [

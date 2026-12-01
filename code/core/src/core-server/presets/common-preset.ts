@@ -471,7 +471,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
     if (docgenWorker) {
       registerDocgenService({
         getIndex,
-        docgenProvider: (input) => docgenWorker.extract(input.entry),
+        docgenProvider: (input) => docgenWorker.extract(input.entry, input.detail),
       });
       devServerSubscriptions.push(() =>
         subscribeDocgenToModuleGraphChanges({

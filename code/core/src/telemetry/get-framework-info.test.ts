@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getStorybookInfo, readDependencyManifest } from 'storybook/internal/common';
+import { readDependencyManifest } from 'storybook/internal/common';
 import type { PackageJson, StorybookConfig } from 'storybook/internal/types';
 
 import { resolve } from 'pathe';
@@ -17,14 +17,16 @@ const defaultInfo = {
   builderPackage: '@storybook/builder-vite',
 };
 
+let info: Parameters<typeof getFrameworkInfo>[2];
+
 beforeEach(() => {
-  vi.mocked(getStorybookInfo).mockResolvedValue(defaultInfo as any);
+  info = defaultInfo;
   vi.mocked(readDependencyManifest).mockResolvedValue(undefined);
 });
 
 describe('getFrameworkInfo', () => {
   it('returns framework/builder/renderer with empty options when no framework provided', async () => {
-    const result = await getFrameworkInfo({} as StorybookConfig, configDir);
+    const result = await getFrameworkInfo({} as StorybookConfig, configDir, info);
     expect(result).toEqual({
       framework: { name: defaultInfo.frameworkPackage, options: {} },
       builder: defaultInfo.builderPackage,
@@ -32,37 +34,33 @@ describe('getFrameworkInfo', () => {
     });
   });
 
-  it('passes configDir to getStorybookInfo', async () => {
-    await getFrameworkInfo({} as StorybookConfig, configDir);
-    expect(getStorybookInfo).toHaveBeenCalledWith(configDir);
-  });
-
   it('returns provided framework options when object is passed', async () => {
     const options = { foo: 'bar' } as any;
     const result = await getFrameworkInfo(
       { framework: { name: '@storybook/react', options } } as any,
-      configDir
+      configDir,
+      info
     );
     expect(result.framework.options).toEqual(options);
   });
 
   it('does not read the package.json of a framework the framework tables know', async () => {
-    await getFrameworkInfo({} as StorybookConfig, configDir);
+    await getFrameworkInfo({} as StorybookConfig, configDir, info);
 
     expect(readDependencyManifest).not.toHaveBeenCalled();
   });
 
   describe('with pnpm virtual-store paths', () => {
     beforeEach(() => {
-      vi.mocked(getStorybookInfo).mockResolvedValue({
+      info = {
         frameworkPackage: '/repo/node_modules/.pnpm/@storybook+react-vite@9.0.0',
         rendererPackage: '/repo/node_modules/.pnpm/@storybook+react@9.0.0_typescript@5.0.0',
         builderPackage: '/repo/node_modules/.pnpm/@storybook+builder-vite@9.0.0',
-      } as any);
+      };
     });
 
     it('decodes them so no version-bearing fragment leaks', async () => {
-      const result = await getFrameworkInfo({} as StorybookConfig, configDir);
+      const result = await getFrameworkInfo({} as StorybookConfig, configDir, info);
 
       expect(result.framework.name).toBe('@storybook/react-vite');
       expect(result.renderer).toBe('@storybook/react');
@@ -124,12 +122,12 @@ describe('getFrameworkInfo', () => {
     'for a framework the tables do not list, reports $reports',
     ({ frameworkPackage, manifest, renderer }) => {
       beforeEach(() => {
-        vi.mocked(getStorybookInfo).mockResolvedValue({ frameworkPackage } as any);
+        info = { frameworkPackage };
         vi.mocked(readDependencyManifest).mockResolvedValue(manifest);
       });
 
       it('reads its package.json from the config dir', async () => {
-        const result = await getFrameworkInfo({} as StorybookConfig, configDir);
+        const result = await getFrameworkInfo({} as StorybookConfig, configDir, info);
 
         expect(readDependencyManifest).toHaveBeenCalledWith(resolve(configDir), frameworkPackage);
         expect(result.renderer).toBe(renderer);
@@ -148,14 +146,14 @@ describe('getFrameworkInfo', () => {
     },
   ])('for an unlisted framework given as $form', ({ frameworkPackage }) => {
     beforeEach(() => {
-      vi.mocked(getStorybookInfo).mockResolvedValue({ frameworkPackage } as any);
+      info = { frameworkPackage };
       vi.mocked(readDependencyManifest).mockResolvedValue({
         dependencies: { '@storybook/html': '^10.0.0' },
       });
     });
 
     it('resolves its package.json by package name', async () => {
-      const result = await getFrameworkInfo({} as StorybookConfig, configDir);
+      const result = await getFrameworkInfo({} as StorybookConfig, configDir, info);
 
       expect(readDependencyManifest).toHaveBeenCalledWith(
         resolve(configDir),
@@ -169,7 +167,7 @@ describe('getFrameworkInfo', () => {
     const frameworkPath = '/repo/packages/storybook-framework/dist/index.js';
 
     beforeEach(() => {
-      vi.mocked(getStorybookInfo).mockResolvedValue({ frameworkPackage: frameworkPath } as any);
+      info = { frameworkPackage: frameworkPath };
       vi.mocked(readDependencyManifest).mockResolvedValue({
         name: '@acme/storybook-framework',
         peerDependencies: { '@storybook/vue3': '^10.0.0' },
@@ -177,7 +175,7 @@ describe('getFrameworkInfo', () => {
     });
 
     it('reads the package.json of the package the path is in', async () => {
-      const result = await getFrameworkInfo({} as StorybookConfig, configDir);
+      const result = await getFrameworkInfo({} as StorybookConfig, configDir, info);
 
       expect(readDependencyManifest).toHaveBeenCalledWith(resolve(configDir), frameworkPath);
       expect(result.renderer).toBe('@storybook/vue3');

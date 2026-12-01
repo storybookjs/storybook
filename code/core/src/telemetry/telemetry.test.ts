@@ -3,10 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 
+import { getAnonymousProjectId } from './anonymous-id.ts';
 import { set as saveToCache } from './event-cache.ts';
 import { getSessionId } from './session-id.ts';
 import { sendTelemetry } from './telemetry.ts';
 
+vi.mock('./anonymous-id.ts', { spy: true });
 vi.mock('./event-cache.ts', { spy: true });
 vi.mock('./session-id.ts', { spy: true });
 vi.mock('node:child_process', { spy: true });
@@ -24,6 +26,7 @@ let sender: ReturnType<typeof createSender>;
 
 beforeEach(() => {
   sender = createSender();
+  vi.mocked(getAnonymousProjectId).mockReturnValue('project-id');
   vi.mocked(saveToCache).mockImplementation(async () => {});
   vi.mocked(getSessionId).mockImplementation(() => 'session-id');
   vi.mocked(spawn).mockImplementation(() => sender as any);
@@ -35,7 +38,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const sentEvents = () => sender.send.mock.calls.map(([event]) => event);
+const sentMessages = () => sender.send.mock.calls.map(([message]) => message);
+const sentEvents = () => sentMessages().map((message: any) => message.event);
 
 it('sends every event to one detached process, with its data and context', async () => {
   await sendTelemetry({ eventType: 'dev', payload: { foo: 'bar' } });
@@ -142,6 +146,24 @@ it('saves the event it sends to the local event cache', async () => {
   expect(saveToCache).toHaveBeenCalledWith('dev', sentEvents()[0]);
 });
 
+it('leaves the anonymous project id to the process, when it is to complete the event', async () => {
+  const completion = { cwd: '/project' };
+
+  await sendTelemetry({ eventType: 'dev', payload: {} }, {}, completion);
+
+  expect(sentMessages()).toEqual([
+    { event: expect.objectContaining({ context: expect.anything() }), completion },
+  ]);
+  expect(sentEvents()[0].context).not.toHaveProperty('anonymousId');
+  expect(getAnonymousProjectId).not.toHaveBeenCalled();
+});
+
+it('adds the anonymous project id here, when the process is not to complete the event', async () => {
+  await sendTelemetry({ eventType: 'dev', payload: {} });
+
+  expect(sentEvents()[0].context).toHaveProperty('anonymousId', 'project-id');
+});
+
 it('lets neither the process nor its channel keep this process alive', async () => {
   await sendTelemetry({ eventType: 'dev', payload: {} });
 
@@ -167,7 +189,7 @@ it('starts a new process when the last one is gone', async () => {
 
   expect(spawn).toHaveBeenCalledTimes(2);
   expect(next.send).toHaveBeenCalledWith(
-    expect.objectContaining({ eventType: 'build' }),
+    { event: expect.objectContaining({ eventType: 'build' }) },
     expect.any(Function)
   );
 });

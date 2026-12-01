@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // We need to reset module state between tests
 let telemetryModule: typeof import('./index.ts');
@@ -13,7 +13,8 @@ vi.mock('./notify.ts', () => ({
 }));
 
 vi.mock('./storybook-metadata.ts', () => ({
-  getStorybookMetadata: vi.fn().mockResolvedValue({}),
+  getStorybookMetadata: vi.fn().mockResolvedValue({ storybookVersion: 'metadata' }),
+  getMetadataInput: vi.fn().mockResolvedValue({ packageJsonPath: 'input' }),
 }));
 
 vi.mock('./telemetry.ts', () => ({
@@ -51,7 +52,8 @@ describe('telemetry state machine', () => {
     expect(sendTelemetry).toHaveBeenCalledTimes(1);
     expect(sendTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'boot', payload: { eventType: 'dev' } }),
-      expect.objectContaining({ stripMetadata: true, timestamp: expect.any(Number) })
+      expect.objectContaining({ stripMetadata: true, timestamp: expect.any(Number) }),
+      undefined
     );
   });
 
@@ -124,7 +126,8 @@ describe('telemetry state machine', () => {
     expect(payloadFactory).toHaveBeenCalledTimes(1);
     expect(sendTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'boot', payload: { eventType: 'dev' } }),
-      expect.objectContaining({ stripMetadata: true, timestamp: expect.any(Number) })
+      expect.objectContaining({ stripMetadata: true, timestamp: expect.any(Number) }),
+      undefined
     );
   });
 
@@ -212,7 +215,8 @@ describe('second module load (e.g. addon resolving its own copy of the storybook
     expect(sendTelemetry).toHaveBeenCalledTimes(1);
     expect(sendTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'boot', payload: { eventType: 'dev' } }),
-      expect.anything()
+      expect.anything(),
+      undefined
     );
   });
 
@@ -302,7 +306,8 @@ describe('payload error handler (onPayloadError)', () => {
     expect(sendTelemetry).toHaveBeenCalledTimes(1);
     expect(sendTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'error' }),
-      expect.anything()
+      expect.anything(),
+      expect.objectContaining({ enableCrashReports: true })
     );
 
     telemetryModule.onPayloadError(undefined);
@@ -332,5 +337,62 @@ describe('payload error handler (onPayloadError)', () => {
     await telemetryModule.telemetry('dev', async () => ({ error: new Error('test') }));
 
     expect(errorHandler).not.toHaveBeenCalled();
+  });
+});
+
+describe('metadata', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('leaves collecting it to the sender, which gets what to collect it from', async () => {
+    const { sendTelemetry } = await import('./telemetry.ts');
+    const { getMetadataInput, getStorybookMetadata } = await import('./storybook-metadata.ts');
+    await telemetryModule.setTelemetryEnabled(true);
+
+    await telemetryModule.telemetry('dev', {}, { configDir: '.storybook' });
+
+    expect(getStorybookMetadata).not.toHaveBeenCalled();
+    expect(getMetadataInput).toHaveBeenCalledWith('.storybook');
+    expect(sendTelemetry).toHaveBeenCalledWith(
+      expect.not.objectContaining({ metadata: expect.anything() }),
+      expect.anything(),
+      {
+        cwd: process.cwd(),
+        metadataInput: { packageJsonPath: 'input' },
+        enableCrashReports: undefined,
+      }
+    );
+  });
+
+  it('collects it here when debugging, so that the event printed is the event sent', async () => {
+    vi.stubEnv('STORYBOOK_TELEMETRY_DEBUG', 'true');
+    const { sendTelemetry } = await import('./telemetry.ts');
+    await telemetryModule.setTelemetryEnabled(true);
+
+    await telemetryModule.telemetry('dev', {});
+
+    expect(sendTelemetry).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: { storybookVersion: 'metadata' } }),
+      expect.anything(),
+      undefined
+    );
+  });
+
+  it('still leaves the anonymous project id to the sender when the input cannot be read', async () => {
+    const { sendTelemetry } = await import('./telemetry.ts');
+    const { getMetadataInput } = await import('./storybook-metadata.ts');
+    vi.mocked(getMetadataInput).mockRejectedValueOnce(new Error('unreadable package.json'));
+    await telemetryModule.setTelemetryEnabled(true);
+
+    await telemetryModule.telemetry('dev', {});
+
+    expect(sendTelemetry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: { metadataErrorMessage: 'unreadable package.json' },
+      }),
+      expect.anything(),
+      { cwd: process.cwd(), enableCrashReports: undefined }
+    );
   });
 });

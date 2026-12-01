@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -7,12 +6,14 @@ import {
   getStorybookConfiguration,
   getStorybookInfo,
   isCI,
-  loadMainConfig,
   versions,
 } from 'storybook/internal/common';
-import { getInterpretedFile } from 'storybook/internal/common';
 import { readConfig } from 'storybook/internal/csf-tools';
-import type { PackageJson, StorybookConfig } from 'storybook/internal/types';
+import type {
+  CoreCommon_StorybookInfo,
+  PackageJson,
+  StorybookConfig,
+} from 'storybook/internal/types';
 
 import { RN_STORYBOOK_DIR } from '../shared/constants/config-folder.ts';
 
@@ -108,19 +109,103 @@ export const sanitizeAddonName = (name: string) => {
   return `${prefix}${candidate}`;
 };
 
+/**
+ * What the metadata takes from the evaluated main config, as data. Only a process that has
+ * evaluated the config can work it out, so a command does, and the process that sends its events
+ * collects the rest of the metadata from the project.
+ */
+export type MainConfigFacts = Pick<
+  StorybookMetadata,
+  | 'framework'
+  | 'builder'
+  | 'renderer'
+  | 'hasCustomBabel'
+  | 'hasCustomVite'
+  | 'hasStaticDirs'
+  | 'typescriptOptions'
+  | 'refCount'
+  | 'features'
+> & {
+  hasWebpackFinal: boolean;
+  /** The addons by name, without their versions, which are looked up in the project */
+  addons: Record<string, StorybookAddon>;
+  versionSpecifier?: string;
+  previewConfigPath?: string;
+};
+
+/** Everything the metadata is collected from: data that a command can hand to another process. */
+export type MetadataInput = {
+  packageJsonPath: string;
+  packageJson: PackageJson;
+  /** Absent when the main config cannot be evaluated */
+  mainConfig?: MainConfigFacts;
+};
+
+export const getMainConfigFacts = async (
+  mainConfig: StorybookConfig & Record<string, any>,
+  configDir: string,
+  storybookInfo: CoreCommon_StorybookInfo
+): Promise<MainConfigFacts> => {
+  const addons: Record<string, StorybookAddon> = {};
+  if (mainConfig.addons) {
+    mainConfig.addons.forEach((addon) => {
+      let addonName;
+      let options;
+
+      if (typeof addon === 'string') {
+        addonName = sanitizeAddonName(addon);
+      } else {
+        if (addon.name.includes('addon-essentials')) {
+          options = addon.options;
+        }
+        addonName = sanitizeAddonName(addon.name);
+      }
+
+      addons[addonName] = {
+        options,
+        version: undefined,
+      };
+    });
+  }
+
+  return {
+    ...(await getFrameworkInfo(mainConfig, configDir, storybookInfo)),
+    hasCustomBabel: !!mainConfig.babel,
+    hasWebpackFinal: !!mainConfig.webpackFinal,
+    hasCustomVite: !!mainConfig.viteFinal,
+    hasStaticDirs: !!mainConfig.staticDirs,
+    typescriptOptions:
+      typeof mainConfig.typescript === 'object' ? mainConfig.typescript : undefined,
+    refCount: typeof mainConfig.refs === 'object' ? Object.keys(mainConfig.refs).length : 0,
+    features: typeof mainConfig.features === 'object' ? mainConfig.features : undefined,
+    addons,
+    versionSpecifier: storybookInfo.versionSpecifier,
+    previewConfigPath: storybookInfo.previewConfigPath,
+  };
+};
+
 // Analyze a combination of information from main.js and package.json
 // to provide telemetry over a Storybook project
 export const computeStorybookMetadata = async ({
+  mainConfig,
+  configDir,
+  ...input
+}: Omit<MetadataInput, 'mainConfig'> & {
+  mainConfig?: StorybookConfig & Record<string, any>;
+  configDir: string;
+}): Promise<StorybookMetadata> =>
+  computeMetadata({
+    ...input,
+    mainConfig:
+      mainConfig &&
+      (await getMainConfigFacts(mainConfig, configDir, await getStorybookInfo(configDir))),
+  });
+
+const computeMetadata = async ({
   packageJsonPath,
   packageJson,
   mainConfig,
-  configDir,
-}: {
-  packageJsonPath: string;
-  packageJson: PackageJson;
-  mainConfig?: StorybookConfig & Record<string, any>;
-  configDir: string;
-}): Promise<StorybookMetadata> => {
+}: MetadataInput): Promise<StorybookMetadata> => {
   const settings = isCI() && !detectAgent() ? undefined : await globalSettings();
   const metadata: Partial<StorybookMetadata> = {
     generatedAt: new Date().getTime(),
@@ -170,18 +255,22 @@ export const computeStorybookMetadata = async ({
       language,
     };
   }
-  metadata.hasCustomBabel = !!mainConfig.babel;
+  metadata.hasCustomBabel = mainConfig.hasCustomBabel;
   metadata.hasCustomWebpack =
-    !!mainConfig.webpackFinal ||
+    mainConfig.hasWebpackFinal ||
     (!!allDependencies.next && getHasNextCustomWebpack(dirname(packageJsonPath)));
-  metadata.hasCustomVite = !!mainConfig.viteFinal;
-  metadata.hasStaticDirs = !!mainConfig.staticDirs;
+  metadata.hasCustomVite = mainConfig.hasCustomVite;
+  metadata.hasStaticDirs = mainConfig.hasStaticDirs;
 
-  if (typeof mainConfig.typescript === 'object') {
-    metadata.typescriptOptions = mainConfig.typescript;
+  if (mainConfig.typescriptOptions !== undefined) {
+    metadata.typescriptOptions = mainConfig.typescriptOptions;
   }
 
-  const frameworkInfo = await getFrameworkInfo(mainConfig, configDir);
+  const frameworkInfo = {
+    framework: mainConfig.framework,
+    builder: mainConfig.builder,
+    renderer: mainConfig.renderer,
+  };
 
   const rendererPackages = Object.fromEntries(
     await Promise.all(
@@ -195,35 +284,16 @@ export const computeStorybookMetadata = async ({
     metadata.knownPackages = { ...metadata.knownPackages, rendererPackages };
   }
 
-  if (typeof mainConfig.refs === 'object') {
-    metadata.refCount = Object.keys(mainConfig.refs).length;
-  }
+  metadata.refCount = mainConfig.refCount;
 
-  if (typeof mainConfig.features === 'object') {
+  if (mainConfig.features !== undefined) {
     metadata.features = mainConfig.features;
   }
 
-  const addons: Record<string, StorybookAddon> = {};
-  if (mainConfig.addons) {
-    mainConfig.addons.forEach((addon) => {
-      let addonName;
-      let options;
-
-      if (typeof addon === 'string') {
-        addonName = sanitizeAddonName(addon);
-      } else {
-        if (addon.name.includes('addon-essentials')) {
-          options = addon.options;
-        }
-        addonName = sanitizeAddonName(addon.name);
-      }
-
-      addons[addonName] = {
-        options,
-        version: undefined,
-      };
-    });
-  }
+  // Copied, as their versions are added below
+  const addons = Object.fromEntries(
+    Object.entries(mainConfig.addons).map(([name, addon]) => [name, { ...addon }])
+  );
 
   const chromaticVersionSpecifier = getChromaticVersionSpecifier(packageJson);
   if (chromaticVersionSpecifier) {
@@ -267,10 +337,8 @@ export const computeStorybookMetadata = async ({
 
   const hasStorybookEslint = !!allDependencies['eslint-plugin-storybook'];
 
-  const storybookInfo = await getStorybookInfo(configDir);
-
   try {
-    const { previewConfigPath: previewConfig } = storybookInfo;
+    const { previewConfigPath: previewConfig } = mainConfig;
     if (previewConfig) {
       const config = await readConfig(previewConfig);
       const usesGlobals = !!(
@@ -291,7 +359,7 @@ export const computeStorybookMetadata = async ({
     portableStoriesFileCount,
     applicationFileCount,
     storybookVersion: version,
-    storybookVersionSpecifier: storybookInfo.versionSpecifier ?? '',
+    storybookVersionSpecifier: mainConfig.versionSpecifier ?? '',
     language,
     storybookPackages,
     addons,
@@ -314,25 +382,6 @@ async function getPackageJsonDetails() {
     packageJsonPath: process.cwd(),
     packageJson: {},
   };
-}
-
-// Cache metadata keyed by a hash of the main config file to avoid caching
-// empty/incorrect values during init flows when the configDir is created/updated.
-const metadataCache = new Map<string, StorybookMetadata>();
-
-async function hashMainConfig(configDir: string): Promise<string> {
-  try {
-    const mainPath = getInterpretedFile(resolve(configDir, 'main')) as string | null;
-
-    if (!mainPath || !existsSync(mainPath)) {
-      return 'missing';
-    }
-    const content = await readFile(mainPath);
-    const hash = createHash('sha256').update(new Uint8Array(content)).digest('hex');
-    return hash;
-  } catch {
-    return 'unknown';
-  }
 }
 
 function resolveDefaultConfigDir(packageJson: PackageJson): string {
@@ -361,24 +410,39 @@ function resolveDefaultConfigDir(packageJson: PackageJson): string {
   return '.storybook';
 }
 
-export const getStorybookMetadata = async (_configDir?: string) => {
+/**
+ * Reads what the metadata is collected from. Evaluating the main config is the only part that needs
+ * the command's process, and the command usually has it evaluated already.
+ */
+export const getMetadataInput = async (_configDir?: string): Promise<MetadataInput> => {
   const { packageJson, packageJsonPath } = await getPackageJsonDetails();
   const configDir = _configDir || resolveDefaultConfigDir(packageJson);
-  const contentHash = await hashMainConfig(configDir);
-  const cacheKey = `${configDir}::${contentHash}`;
-  const cached = metadataCache.get(cacheKey);
+  const storybookInfo = await getStorybookInfo(configDir).catch(() => undefined);
+  return {
+    packageJsonPath,
+    packageJson,
+    mainConfig:
+      storybookInfo &&
+      (await getMainConfigFacts(storybookInfo.mainConfig, configDir, storybookInfo)),
+  };
+};
+
+// Keyed by the whole input, so a main config that is created or changed, as during init, is not
+// answered with the metadata of the config before it.
+const metadataCache = new Map<string, StorybookMetadata>();
+
+export const collectStorybookMetadata = async (input: MetadataInput) => {
+  const key = JSON.stringify(input);
+  const cached = metadataCache.get(key);
 
   if (cached) {
     return cached;
   }
 
-  const mainConfig = await loadMainConfig({ configDir }).catch(() => undefined);
-  const computed = await computeStorybookMetadata({
-    mainConfig,
-    packageJson,
-    packageJsonPath,
-    configDir,
-  });
-  metadataCache.set(cacheKey, computed);
+  const computed = await computeMetadata(input);
+  metadataCache.set(key, computed);
   return computed;
 };
+
+export const getStorybookMetadata = async (configDir?: string) =>
+  collectStorybookMetadata(await getMetadataInput(configDir));

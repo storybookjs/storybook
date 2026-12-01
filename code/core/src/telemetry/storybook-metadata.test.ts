@@ -28,7 +28,9 @@ import {
 } from './package-json.ts';
 import { getHasNextCustomWebpack } from './get-has-next-custom-webpack.ts';
 import {
+  collectStorybookMetadata,
   computeStorybookMetadata,
+  getMainConfigFacts,
   metaFrameworks,
   sanitizeAddonName,
 } from './storybook-metadata.ts';
@@ -897,5 +899,37 @@ describe('storybook-metadata', () => {
         }
       `);
     });
+  });
+});
+
+describe('collectStorybookMetadata', () => {
+  it('collects, from an input sent to another process, what the main config itself gives', async () => {
+    const mainConfig = {
+      ...mainJsMock,
+      framework: { name: '@storybook/react-vite', options: { builder: { viteConfigPath: 'v' } } },
+      addons: [
+        '@storybook/addon-a11y',
+        { name: '@storybook/addon-essentials', options: { backgrounds: false } },
+        { name: '@storybook/addon-docs', options: { transcludeMarkdown: () => true } },
+      ],
+      typescript: { check: true, reactDocgenTypescriptOptions: { propFilter: () => true } },
+      features: { experimentalTestSyntax: true },
+      refs: { design: { title: 'Design', url: 'https://example.com' } },
+      staticDirs: ['public'],
+      babel: async (config: unknown) => config,
+      webpackFinal: async (config: unknown) => config,
+      viteFinal: async (config: unknown) => config,
+    } as StorybookConfig;
+    const input = { packageJson: packageJsonMock, packageJsonPath };
+
+    const here = await computeStorybookMetadata({ ...input, configDir: '.storybook', mainConfig });
+    const facts = await getMainConfigFacts(mainConfig, '.storybook', defaultInfo);
+    const sent = JSON.parse(JSON.stringify({ ...input, mainConfig: facts }));
+    const there = await collectStorybookMetadata(sent);
+
+    // What the endpoint receives: the event as JSON
+    const asPosted = (metadata: object) => JSON.parse(JSON.stringify(metadata));
+    expect(asPosted({ ...there, generatedAt: 0 })).toEqual(asPosted({ ...here, generatedAt: 0 }));
+    expect(there).toMatchObject({ hasCustomBabel: true, hasCustomWebpack: true, refCount: 1 });
   });
 });

@@ -5,6 +5,7 @@ import type { DetectResult } from 'package-manager-detector';
 import type { MonorepoType } from '../shared/utils/get-monorepo-type.ts';
 import type { AgentInfo } from './detect-agent.ts';
 import type { KnownPackagesList } from './get-known-packages.ts';
+import type { MetadataInput } from './storybook-metadata.ts';
 
 export type EventType =
   | 'boot'
@@ -165,6 +166,21 @@ export interface TelemetryEvent extends TelemetryData {
   eventId: string;
   sessionId: string;
   context: Context;
+}
+
+/** What a command hands the process that sends its events. */
+export interface SenderMessage {
+  event: TelemetryEvent;
+  /** Present when that process is to complete the event, with what it looks up in the project */
+  completion?: EventCompletion;
+}
+
+export interface EventCompletion {
+  /** The command's working directory, which the lookups resolve against */
+  cwd: string;
+  /** Absent when it could not be read, which the event's payload then reports */
+  metadataInput?: MetadataInput;
+  enableCrashReports?: boolean;
 }
 
 export interface InitPayload {

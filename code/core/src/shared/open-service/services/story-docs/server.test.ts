@@ -17,6 +17,7 @@ import { registerStoryDocsService, subscribeStoryDocsToModuleGraphChanges } from
 import { type SnippetTemplate, registerPrintHole } from '../../../../docs-tools/snippetTemplate.ts';
 import type { StoryDocsPayload, StoryDocsProvider } from './types.ts';
 import { Tag } from '../../../constants/tags.ts';
+import { OpenServiceDocgenMissingComponentError } from '../../../../server-errors.ts';
 
 // `<Button label="…" />` with its label in a hole.
 const buttonTemplate = (
@@ -103,6 +104,61 @@ describe('story-docs open service', () => {
 
     await expect(Promise.all([first, second])).resolves.toEqual([payload, payload]);
     expect(provider).toHaveBeenCalledOnce();
+  });
+
+  describe('a component that leaves the index while it is extracted', () => {
+    it.each([
+      {
+        change: 'its story file is deleted',
+        nextEntries: [makeStoryEntry('card--primary', 'Card')],
+      },
+      {
+        change: 'its title is renamed',
+        nextEntries: [
+          { ...makeStoryEntry('buttons--primary', 'Buttons'), importPath: './button.stories.tsx' },
+        ],
+      },
+    ])('gets no payload when $change', async ({ nextEntries }) => {
+      let getIndex = makeGetIndex([makeStoryEntry('button--primary', 'Button')]);
+      const extraction = Promise.withResolvers<StoryDocsPayload>();
+      const provider = vi.fn<StoryDocsProvider['extract']>(() => extraction.promise);
+      const service = registerStoryDocsService({
+        getIndex: () => getIndex(),
+        storyDocsProvider: provider,
+      });
+
+      const extracting = service.commands.extractStoryDocs({ id: 'button' });
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledOnce());
+      getIndex = makeGetIndex(nextEntries);
+      extraction.resolve(makeStoryDocsPayload());
+
+      await expect(extracting).rejects.toThrow(OpenServiceDocgenMissingComponentError);
+      expect(service.queries.storyDocs.get({ id: 'button', scope: 'all' })).toBeUndefined();
+    });
+
+    it('gets no payload when every component is extracted', async () => {
+      let getIndex = makeGetIndex([
+        makeStoryEntry('button--primary', 'Button'),
+        makeStoryEntry('card--primary', 'Card'),
+      ]);
+      const extraction = Promise.withResolvers<void>();
+      const provider = vi.fn<StoryDocsProvider['extract']>(async ({ entry }) => {
+        await extraction.promise;
+        return makeStoryDocsPayload({ id: entry.title.toLowerCase() });
+      });
+      const service = registerStoryDocsService({
+        getIndex: () => getIndex(),
+        storyDocsProvider: provider,
+      });
+
+      const extracting = service.commands.extractAllStoryDocs(undefined);
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+      getIndex = makeGetIndex([makeStoryEntry('card--primary', 'Card')]);
+      extraction.resolve();
+      await extracting;
+
+      expect(Object.keys(service.queries.storyDocsForAllComponents.get())).toEqual(['card']);
+    });
   });
 
   it('fills a story template with the given args through the registered hole printer', async () => {

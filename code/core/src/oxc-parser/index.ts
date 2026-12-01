@@ -12,10 +12,7 @@ import type { BarrelInfo, ImportEdge, ReExportEntry } from './types.ts';
 export type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
 export { parseModuleWithOxc };
 
-/**
- * Import edges of a file. Plugin parsers (Vue/Svelte) that use `ctx.parseScriptWithOxc`
- * route through here, so SFC script blocks get the same treatment as plain JS/TS files.
- */
+/** Import edges of a file. Plugin parsers (Vue/Svelte) parse their script blocks with this. */
 export async function parseWithOxc(filePath: string, source: string): Promise<ImportEdge[]> {
   return (await parseModuleWithOxc(filePath, source)).edges;
 }

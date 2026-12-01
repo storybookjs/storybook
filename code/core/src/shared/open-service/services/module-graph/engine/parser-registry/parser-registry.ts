@@ -60,7 +60,7 @@ export class ParserRegistry {
     if (fn === oxcImportParser.parse) {
       return parseModuleWithOxc(filePath, source);
     }
-    return { edges: await fn({ filePath, source }, this.context) };
+    return { edges: (await fn({ filePath, source }, this.context)) ?? [] };
   }
 
   private async parseScriptWithOxc(source: string, virtualFilePath: string): Promise<ImportEdge[]> {

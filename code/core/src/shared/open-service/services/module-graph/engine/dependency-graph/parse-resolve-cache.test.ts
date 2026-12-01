@@ -1,6 +1,6 @@
 // Tests for ParseResolveCache focusing on the multi-hop barrel chain-following logic.
-// The registry parser and parseBarrelInfo are stubbed; readFile returns empty strings so
-// the stubs own all edge/barrel decisions.  No oxc binary is needed.
+// Most tests stub the registry parser and parseBarrelInfo, and readFile returns empty strings so
+// the stubs own all edge/barrel decisions. The last block parses with the built-in parser.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readFile } from 'node:fs/promises';
@@ -361,6 +361,37 @@ describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
     expect([...deps].sort()).toEqual([button, barrel].sort());
     expect(vi.mocked(readFile).mock.calls.filter(([path]) => path === barrel)).toHaveLength(1);
     expect(oxcParser.parseBarrelInfo).not.toHaveBeenCalled();
+  });
+
+  it('reads the re-exports separately when a plugin parser handles the barrel', async () => {
+    const sources = new Map([
+      [story, `import { Button } from '@ui';`],
+      [barrel, `export { Button } from './Button';`],
+    ]);
+    vi.mocked(readFile).mockImplementation(async (path) => sources.get(String(path)) ?? '');
+    vi.mocked(oxcParser.parseBarrelInfo).mockResolvedValue({
+      named: new Map([['Button', { specifier: './Button', importedName: 'Button' }]]),
+      wildcards: [],
+    });
+    const plugin: ImportParser = { extensions: ['.ts'], parse: vi.fn(async () => []) };
+    const cache = new ParseResolveCache({
+      registry: new ParserRegistry({
+        defaultParsers: builtinImportParsers,
+        pluginParsers: [plugin],
+      }),
+      resolver: makeResolver(
+        new Map([
+          [`${story}::@ui`, barrel],
+          [`${barrel}::./Button`, button],
+        ])
+      ),
+      workspaceRoots: new Set(),
+      projectRoot: '/repo',
+      logger,
+    });
+
+    expect([...(await cache.resolveOnce(story))].sort()).toEqual([button, barrel].sort());
+    expect(oxcParser.parseBarrelInfo).toHaveBeenCalledWith(barrel, sources.get(barrel));
   });
 
   it('follows the new re-exports after the barrel is invalidated', async () => {

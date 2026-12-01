@@ -295,7 +295,9 @@ export class ParseResolveCache {
       return existing;
     }
     const promise = (async (): Promise<BarrelInfo> => {
-      const { barrel } = await this.parseModuleOnce(filePath);
+      const { barrel } = this.registry.parserFor(filePath)
+        ? await this.parseModuleOnce(filePath)
+        : {};
       if (barrel) {
         return barrel;
       }

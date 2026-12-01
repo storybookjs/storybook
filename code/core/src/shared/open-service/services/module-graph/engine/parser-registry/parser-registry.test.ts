@@ -140,6 +140,16 @@ describe('ParserRegistry', () => {
     );
   });
 
+  it('reads a plugin parser that returns nothing as no edges', async () => {
+    const plugin = {
+      extensions: ['.foo'],
+      parse: vi.fn(async () => undefined),
+    } as unknown as ImportParser;
+    const registry = new ParserRegistry({ defaultParsers: [], pluginParsers: [plugin] });
+
+    await expect(registry.parse('/tmp/a.foo', 'some source')).resolves.toEqual({ edges: [] });
+  });
+
   it('returns the re-exports from the built-in JS/TS parse, type re-exports included', async () => {
     const registry = new ParserRegistry({
       defaultParsers: builtinImportParsers,

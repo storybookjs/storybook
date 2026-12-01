@@ -114,11 +114,7 @@ export async function parseModuleWithOxc(filePath: string, source: string): Prom
   return { edges, barrel: collectBarrelInfo(moduleInfo.staticExports) };
 }
 
-/**
- * Named re-exports keyed by exported name, plus the specifiers of `export * from '...'`. Type
- * re-exports are included, unlike import edges: consumers may import type-shaped names without
- * the `type` keyword, and those names still need to be followed to their source files.
- */
+/** The re-exports of a module, as `parseBarrelInfo` in `index.ts` describes them. */
 export function collectBarrelInfo(staticExports: StaticExport[]): BarrelInfo {
   const named = new Map<string, ReExportEntry>();
   const wildcards: string[] = [];

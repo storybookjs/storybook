@@ -59,7 +59,7 @@ export type ExtractionInput = {
   /** The entry {@link selectComponentEntriesByComponentId} picks for the component. */
   entry: IndexEntry;
   /** Every story of the component, which spans several CSF files when they share a title. */
-  storyEntries: IndexEntry[];
+  storyEntries: readonly IndexEntry[];
   /** The detail asked for, for a service that extracts at more than one. */
   detail?: ExtractionDetail;
 };
@@ -244,19 +244,35 @@ export function subscribeExtractionServiceToModuleGraphChanges<
   });
 }
 
+// A changed index is a new object, so the inputs of an index are worked out once, not per component.
+const inputsByIndex = new WeakMap<StoryIndex, ReadonlyMap<string, ExtractionInput>>();
+
+const getExtractionInputs = (index: StoryIndex): ReadonlyMap<string, ExtractionInput> => {
+  let inputs = inputsByIndex.get(index);
+  if (!inputs) {
+    const entries = Object.values(index.entries);
+    const storyEntries = Map.groupBy(entries.filter(isEligibleStoryEntry), getComponentIdFromEntry);
+    inputs = new Map(
+      Array.from(selectComponentEntriesByComponentId(entries), ([id, entry]) => [
+        id,
+        { entry, storyEntries: storyEntries.get(id) ?? [] },
+      ])
+    );
+    inputsByIndex.set(index, inputs);
+  }
+  return inputs;
+};
+
 const getStorySignatureByComponent = (
   index: StoryIndex,
   storySignature: (entry: IndexEntry) => string
-): Map<string, string> => {
-  const entries = Object.values(index.entries);
-  const storyEntries = Map.groupBy(entries.filter(isEligibleStoryEntry), getComponentIdFromEntry);
-  return new Map(
-    Array.from(selectComponentEntriesByComponentId(entries), ([id, entry]) => [
+): Map<string, string> =>
+  new Map(
+    Array.from(getExtractionInputs(index), ([id, { entry, storyEntries }]) => [
       id,
-      [entry, ...(storyEntries.get(id) ?? [])].map(storySignature).join('\n'),
+      [entry, ...storyEntries].map(storySignature).join('\n'),
     ])
   );
-};
 
 /**
  * Registers one component-id-keyed extraction service (`core/docgen` or `core/story-docs`).
@@ -345,16 +361,7 @@ export function registerExtractionService<
     };
   };
 
-  const resolveInputs = async (): Promise<Map<string, ExtractionInput>> => {
-    const entries = Object.values((await getIndex()).entries);
-    const storyEntries = Map.groupBy(entries.filter(isEligibleStoryEntry), getComponentIdFromEntry);
-    return new Map(
-      Array.from(selectComponentEntriesByComponentId(entries), ([id, entry]) => [
-        id,
-        { entry, storyEntries: storyEntries.get(id) ?? [] },
-      ])
-    );
-  };
+  const resolveInputs = async () => getExtractionInputs(await getIndex());
 
   const writePayload = (
     state: TState,
@@ -409,7 +416,7 @@ export function registerExtractionService<
   // Every component is resolved first and the state written once: one sync entry for the whole
   // extraction instead of one per component.
   const extractAllComponents = async (
-    inputs: Map<string, ExtractionInput>,
+    inputs: ReadonlyMap<string, ExtractionInput>,
     detail: ExtractionDetail,
     ctx: CommandCtx<TState>,
     isLatestRun: (id: string) => boolean
@@ -480,7 +487,7 @@ export function registerExtractionService<
           ctx: CommandCtx<TState>
         ) => {
           const detail = input?.detail ?? 'full';
-          const inputs = await resolveInputs();
+          const inputs = new Map(await resolveInputs());
           // The runs that a reused payload still waits for: a refresh writes before the caller reads.
           const refreshes: (Promise<void> | undefined)[] = [];
           const latestRuns = latestRunsByState.get(ctx.self.state);

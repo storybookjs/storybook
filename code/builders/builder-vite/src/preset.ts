@@ -4,8 +4,8 @@ import type { PluginOption } from 'vite';
 
 import { previewRuntimePath } from './utils/preview-runtime-path.ts';
 
-// Every command that loads the config imports this preset, so modules that import Vite are loaded
-// only inside the properties that need them.
+// Every command that loads the config imports this preset, so it imports the plugins and the Vite
+// config only inside the properties that use them.
 
 export const optimizeViteDeps: string[] = [previewRuntimePath];
 

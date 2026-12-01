@@ -21,13 +21,58 @@ type GitFileSystem = {
   stat: typeof stat;
 };
 
-function parseChangedFiles(stdout: string): Set<string> {
-  return new Set(
-    stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-  );
+/** Git's `-z` output: NUL-separated fields, paths as stored, never quoted. */
+function splitNul(stdout: string): string[] {
+  return stdout.split('\0').filter(Boolean);
+}
+
+/** Space-separated fields before the path in each kind of `git status --porcelain=v2` entry. */
+const STATUS_FIELDS_BEFORE_PATH: Record<string, number> = { '1': 8, '2': 9, u: 10, '?': 1 };
+
+/**
+ * Sorts `git status --porcelain=v2 -z -uall` entries as `git diff --name-only` would: a file that
+ * is modified, type-changed, renamed or copied, staged or not, is changed (by its new path); a
+ * file that is added, intent-to-add or untracked is new; a file with a merge conflict is changed;
+ * a deleted file is left out. Like `git diff`, a submodule that only has untracked files is not
+ * changed.
+ */
+function parseStatus(stdout: string): GitDiffResult {
+  const result: GitDiffResult = { changed: new Set(), new: new Set() };
+  const entries = splitNul(stdout);
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const kind = entry[0];
+    let pathStart = 0;
+    for (let field = 0; field < (STATUS_FIELDS_BEFORE_PATH[kind] ?? 0); field++) {
+      pathStart = entry.indexOf(' ', pathStart) + 1;
+    }
+    const path = entry.slice(pathStart);
+    if (kind === '2') {
+      // A rename or copy is followed by its original path.
+      i++;
+    }
+
+    if (kind === '?') {
+      result.new.add(path);
+    } else if (kind === 'u') {
+      result.changed.add(path);
+    } else if (kind === '1' || kind === '2') {
+      const [staged, unstaged] = [entry[2], entry[3]];
+      // `N...` for a file; `S<commit><tracked><untracked>` for a submodule.
+      const submodule = entry.slice(5, 9);
+      const unstagedChange =
+        submodule[0] === 'S'
+          ? submodule[1] === 'C' || submodule[2] === 'M'
+          : 'MTRC'.includes(unstaged);
+      if (staged === 'A' || unstaged === 'A') {
+        result.new.add(path);
+      }
+      if ('MTRC'.includes(staged) || unstagedChange) {
+        result.changed.add(path);
+      }
+    }
+  }
+  return result;
 }
 
 export class GitDiffProvider {
@@ -78,40 +123,30 @@ export class GitDiffProvider {
     const repoRoot = await this.getRepoRoot();
     const runGitCommand = (args: string[]) => this.runGitCommand(repoRoot, args);
 
-    if (since !== undefined) {
-      // The working tree against the fork point, so a file that was committed on the branch and
-      // deleted since is left out, as any other deleted file.
-      const forkPoint = await this.getForkPoint(repoRoot, since);
-      const [changed, added, untracked] = await Promise.all([
-        runGitCommand(['diff', '--name-only', '--diff-filter=ad', forkPoint]),
-        runGitCommand(['diff', '--name-only', '--diff-filter=A', forkPoint]),
-        runGitCommand(['ls-files', '--others', '--exclude-standard']),
-      ]);
-      return {
-        changed: parseChangedFiles(changed.stdout),
-        new: new Set([...parseChangedFiles(added.stdout), ...parseChangedFiles(untracked.stdout)]),
-      };
+    if (since === undefined) {
+      return parseStatus((await runGitCommand(['status', '--porcelain=v2', '-z', '-uall'])).stdout);
     }
 
-    const [staged, unstaged, added, intentToAdd, untracked] = await Promise.all([
-      runGitCommand(['diff', '--name-only', '--diff-filter=ad', '--cached']),
-      runGitCommand(['diff', '--name-only', '--diff-filter=ad']),
-      runGitCommand(['diff', '--name-only', '--diff-filter=A', '--cached']),
-      runGitCommand(['diff', '--name-only', '--diff-filter=A']),
-      runGitCommand(['ls-files', '--others', '--exclude-standard']),
+    // The working tree against the fork point, so a file that was committed on the branch and
+    // deleted since is left out, as any other deleted file.
+    const forkPoint = await this.getForkPoint(repoRoot, since);
+    const [diff, untracked] = await Promise.all([
+      runGitCommand(['diff', '--name-status', '-z', forkPoint]),
+      runGitCommand(['ls-files', '--others', '--exclude-standard', '-z']),
     ]);
-
-    return {
-      changed: new Set([
-        ...parseChangedFiles(staged.stdout),
-        ...parseChangedFiles(unstaged.stdout),
-      ]),
-      new: new Set([
-        ...parseChangedFiles(added.stdout),
-        ...parseChangedFiles(intentToAdd.stdout),
-        ...parseChangedFiles(untracked.stdout),
-      ]),
-    };
+    const result: GitDiffResult = { changed: new Set(), new: new Set(splitNul(untracked.stdout)) };
+    const fields = splitNul(diff.stdout);
+    for (let i = 0; i < fields.length; i++) {
+      const status = fields[i][0];
+      // A rename or copy names the original path first, then the new one.
+      const path = fields[(i += 'RC'.includes(status) ? 2 : 1)];
+      if (status === 'A') {
+        result.new.add(path);
+      } else if (status !== 'D') {
+        result.changed.add(path);
+      }
+    }
+    return result;
   }
 
   /** The commit where this branch forked from `since`: what `<since>...HEAD` diffs against. */

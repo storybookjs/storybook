@@ -84,6 +84,17 @@ describe('GitDiffProvider.getChangedFiles(since)', () => {
     });
   });
 
+  it('lists a renamed file by its new path, committed or not', async () => {
+    git('mv', 'app/src/Button.tsx', 'app/src/Renamed Button.tsx');
+    git('commit', '-qm', 'rename');
+    git('mv', 'app/src/Header.tsx', 'app/src/Kopfzeile.tsx');
+
+    expect(await changedFiles('main')).toEqual({
+      changed: ['app/src/Kopfzeile.tsx', 'app/src/Renamed Button.tsx'],
+      new: [],
+    });
+  });
+
   it('lists only the uncommitted changes for a ref that is HEAD', async () => {
     write('app/src/Button.tsx', 'committed change');
     git('commit', '-qam', 'feature work');

@@ -1,0 +1,155 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { GitDiffProvider } from './GitDiffProvider.ts';
+
+// A real repository: which files git reports as staged, unstaged, renamed or untracked is git's
+// answer, so a mocked git would test nothing.
+let repo: string;
+
+function git(...args: string[]) {
+  return execFileSync('git', args, { cwd: repo, stdio: 'pipe', encoding: 'utf8' }).trim();
+}
+
+function gitMayFail(...args: string[]) {
+  try {
+    git(...args);
+  } catch {
+    // A merge that stops on conflicts exits non-zero.
+  }
+}
+
+function write(file: string, content: string) {
+  mkdirSync(join(repo, file, '..'), { recursive: true });
+  writeFileSync(join(repo, file), content);
+}
+
+async function changedFiles(cwd = repo) {
+  const result = await new GitDiffProvider(cwd).getChangedFiles();
+  return { changed: [...result.changed].sort(), new: [...result.new].sort() };
+}
+
+beforeEach(() => {
+  repo = realpathSync(mkdtempSync(join(tmpdir(), 'sb-uncommitted-')));
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'test');
+  git('config', 'commit.gpgsign', 'false');
+  // Each file has its own content, or git reads a deleted file as renamed to another.
+  for (const name of [
+    'Unstaged',
+    'Staged',
+    'StagedAndUnstaged',
+    'StagedThenDeleted',
+    'Deleted',
+    'StagedDeletion',
+    'Renamed',
+    'RenamedAndEdited',
+    'RenamedIntentToAdd',
+  ]) {
+    write(`src/${name}.tsx`, `export const ${name} = 'original ${name}';\n`);
+  }
+  write('.gitignore', 'ignored/\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+});
+
+afterEach(() => {
+  rmSync(repo, { recursive: true, force: true });
+});
+
+describe('GitDiffProvider.getChangedFiles()', () => {
+  it('lists staged, unstaged and renamed files as changed, and added, intent-to-add and untracked files as new', async () => {
+    write('src/Unstaged.tsx', 'unstaged edit');
+    write('src/Staged.tsx', 'staged edit');
+    git('add', 'src/Staged.tsx');
+    write('src/StagedAndUnstaged.tsx', 'staged edit');
+    git('add', 'src/StagedAndUnstaged.tsx');
+    write('src/StagedAndUnstaged.tsx', 'unstaged edit on top');
+    write('src/StagedThenDeleted.tsx', 'staged edit');
+    git('add', 'src/StagedThenDeleted.tsx');
+    rmSync(join(repo, 'src/StagedThenDeleted.tsx'));
+    rmSync(join(repo, 'src/Deleted.tsx'));
+    git('rm', '-q', 'src/StagedDeletion.tsx');
+    git('mv', 'src/Renamed.tsx', 'src/Moved.tsx');
+    git('mv', 'src/RenamedAndEdited.tsx', 'src/MovedAndEdited.tsx');
+    write(
+      'src/MovedAndEdited.tsx',
+      "export const RenamedAndEdited = 'original RenamedAndEdited';\n// edit\n"
+    );
+    write('src/Added.tsx', 'added');
+    git('add', 'src/Added.tsx');
+    write('src/AddedThenEdited.tsx', 'added');
+    git('add', 'src/AddedThenEdited.tsx');
+    write('src/AddedThenEdited.tsx', 'added, then edited');
+    write('src/AddedThenDeleted.tsx', 'added, then deleted');
+    git('add', 'src/AddedThenDeleted.tsx');
+    rmSync(join(repo, 'src/AddedThenDeleted.tsx'));
+    write('src/Intent.tsx', 'intent to add');
+    git('add', '-N', 'src/Intent.tsx');
+    // Same content under a new name, added with intent to add: git reads it as a rename.
+    rmSync(join(repo, 'src/RenamedIntentToAdd.tsx'));
+    write(
+      'src/MovedIntentToAdd.tsx',
+      "export const RenamedIntentToAdd = 'original RenamedIntentToAdd';\n"
+    );
+    git('add', '-N', 'src/MovedIntentToAdd.tsx');
+    write('src/untracked-dir/deep/Untracked.tsx', 'untracked in an untracked directory');
+    write('src/With Space.tsx', 'untracked with a space');
+    write('ignored/Ignored.tsx', 'ignored');
+
+    const expected = {
+      changed: [
+        'src/AddedThenEdited.tsx',
+        'src/MovedAndEdited.tsx',
+        'src/MovedIntentToAdd.tsx',
+        'src/Moved.tsx',
+        'src/Staged.tsx',
+        'src/StagedAndUnstaged.tsx',
+        'src/StagedThenDeleted.tsx',
+        'src/Unstaged.tsx',
+      ].sort(),
+      new: [
+        'src/Added.tsx',
+        'src/AddedThenDeleted.tsx',
+        'src/AddedThenEdited.tsx',
+        'src/Intent.tsx',
+        'src/With Space.tsx',
+        'src/untracked-dir/deep/Untracked.tsx',
+      ].sort(),
+    };
+    expect(await changedFiles()).toEqual(expected);
+    // From a project below the repository root, as in a monorepo: paths stay relative to the root.
+    expect(await changedFiles(join(repo, 'src'))).toEqual(expected);
+  });
+
+  it('lists the files with merge conflicts as changed', async () => {
+    write('src/Unstaged.tsx', 'main side');
+    write('src/BothAdded.tsx', 'main side');
+    git('rm', '-q', 'src/Deleted.tsx');
+    git('add', '-A');
+    git('commit', '-qm', 'main');
+    git('checkout', '-qb', 'other', 'HEAD~1');
+    write('src/Unstaged.tsx', 'other side');
+    write('src/BothAdded.tsx', 'other side');
+    write('src/Deleted.tsx', 'other side edits what main deletes');
+    git('add', '-A');
+    git('commit', '-qm', 'other');
+    gitMayFail('merge', '-q', 'main');
+
+    expect(await changedFiles()).toEqual({
+      changed: ['src/BothAdded.tsx', 'src/Deleted.tsx', 'src/Unstaged.tsx'],
+      new: [],
+    });
+  });
+
+  it('keeps a path with non-ASCII characters as git stores it', async () => {
+    write('src/Knöpfe.tsx', 'untracked');
+
+    expect(await changedFiles()).toEqual({ changed: [], new: ['src/Knöpfe.tsx'] });
+  });
+});

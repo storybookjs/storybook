@@ -73,14 +73,20 @@ export const getOutdatedWorkspacePackages = ({
 
   return workspace.members.flatMap((packageJsonPath) => {
     const packageJson = readPackageJson(packageJsonPath);
-    const outdatedRanges = Object.entries({
-      ...packageJson?.dependencies,
-      ...packageJson?.devDependencies,
-    })
-      .filter((entry): entry is [string, string] =>
-        isOutdatedRange(entry[0], entry[1], storybookVersion)
-      )
-      .sort(([a], [b]) => a.localeCompare(b));
+    const declared = [
+      packageJson?.dependencies,
+      packageJson?.devDependencies,
+      packageJson?.peerDependencies,
+    ].flatMap((dependencies) => Object.entries(dependencies ?? {}));
+    const outdatedRanges = [
+      ...new Map(
+        declared
+          .filter((entry): entry is [string, string] =>
+            isOutdatedRange(entry[0], entry[1], storybookVersion)
+          )
+          .map((entry) => [`${entry[0]} ${entry[1]}`, entry])
+      ).values(),
+    ].sort(([a], [b]) => a.localeCompare(b));
 
     return outdatedRanges.length > 0
       ? [{ packageJsonPath: relative(workspace.root, packageJsonPath), outdatedRanges }]

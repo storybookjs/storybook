@@ -32,11 +32,11 @@ export const printHole: PrintHole<VueHolePlace> = (hole, value) => {
         .filter(([name]) => !hole.except.includes(name))
         .sort(([a], [b]) => attributeOrder(a, b))
         .map(([name, item]) => attribute(name, name, item))
-        .join(' ');
+        .join(hole.separator);
     case 'slots': {
       const set = hole.slots.filter((name) => Object.hasOwn(value as Args, name)).sort(slotOrder);
       if (set.length === 0) {
-        return hole.tag ? ' />' : '';
+        return hole.tag ? hole.closing : '';
       }
       const children = set
         .map((name) => wrapSlotContent(name, slot(name, (value as Args)[name])))

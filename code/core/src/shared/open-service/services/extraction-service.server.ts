@@ -246,6 +246,7 @@ export function subscribeExtractionServiceToModuleGraphChanges<
 }
 
 // A changed index is a new object, so the inputs of an index are worked out once, not per component.
+// Every extraction of that index shares them, so they are frozen.
 const inputsByIndex = new WeakMap<StoryIndex, ReadonlyMap<string, ExtractionInput>>();
 
 const getExtractionInputs = (index: StoryIndex): ReadonlyMap<string, ExtractionInput> => {
@@ -256,7 +257,7 @@ const getExtractionInputs = (index: StoryIndex): ReadonlyMap<string, ExtractionI
     inputs = new Map(
       Array.from(selectComponentEntriesByComponentId(entries), ([id, entry]) => [
         id,
-        { entry, storyEntries: storyEntries.get(id) ?? [] },
+        Object.freeze({ entry, storyEntries: Object.freeze(storyEntries.get(id) ?? []) }),
       ])
     );
     inputsByIndex.set(index, inputs);
@@ -488,22 +489,23 @@ export function registerExtractionService<
           ctx: CommandCtx<TState>
         ) => {
           const detail = input?.detail ?? 'full';
-          const inputs = new Map(await resolveInputs());
           // The runs that a reused payload still waits for: a refresh writes before the caller reads.
           const refreshes: (Promise<void> | undefined)[] = [];
           const latestRuns = latestRunsByState.get(ctx.self.state);
-          for (const id of inputs.keys()) {
+          const isReused = (id: string) => {
             const stored = ctx.self.state.components[toComponentStateKey(id)];
             if (
-              stored !== undefined &&
-              !idsToExtractAgain.has(id) &&
-              reuseStored(stored as TState['components'][string], detail)
+              stored === undefined ||
+              idsToExtractAgain.has(id) ||
+              !reuseStored(stored as TState['components'][string], detail)
             ) {
-              const latest = latestRuns?.get(id);
-              refreshes.push(latest?.any.settled, latest?.full?.settled);
-              inputs.delete(id);
+              return false;
             }
-          }
+            const latest = latestRuns?.get(id);
+            refreshes.push(latest?.any.settled, latest?.full?.settled);
+            return true;
+          };
+          const inputs = new Map(Array.from(await resolveInputs()).filter(([id]) => !isReused(id)));
           const runs = new Map(Array.from(inputs.keys(), (id) => [id, startRun(ctx, id, detail)]));
           try {
             await Promise.all([

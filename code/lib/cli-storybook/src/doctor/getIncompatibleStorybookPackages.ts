@@ -26,10 +26,8 @@ type Context = {
   skipErrors?: boolean;
 };
 
-const isRemovedTestRunner =
-  (currentStorybookVersion: string) =>
-  ({ packageName }: Pick<AnalysedPackage, 'packageName'>) =>
-    packageName === '@storybook/test-runner' && semver.major(currentStorybookVersion) >= 11;
+const isRemovedTestRunner = (packageName: string, storybookVersion: string) =>
+  packageName === '@storybook/test-runner' && semver.major(storybookVersion) >= 11;
 
 export const checkPackageCompatibility = async (
   dependency: string,
@@ -73,7 +71,7 @@ export const checkPackageCompatibility = async (
 
     // Support for the test runner was removed in Storybook 11. Some of its releases still declare
     // an 11 peer range, so the range check above cannot be trusted for this package.
-    const testRunnerRemoved = isRemovedTestRunner(currentStorybookVersion)({ packageName: name });
+    const testRunnerRemoved = isRemovedTestRunner(name, currentStorybookVersion);
 
     const isCorePackage = storybookCorePackages[name as keyof typeof storybookCorePackages];
 
@@ -134,7 +132,9 @@ export const getIncompatiblePackagesSummary = (
   const incompatiblePackages = dependencyAnalysis.filter(
     (dep) => dep.hasIncompatibleDependencies
   ) as AnalysedPackage[];
-  const removedTestRunner = incompatiblePackages.find(isRemovedTestRunner(currentStorybookVersion));
+  const removedTestRunner = incompatiblePackages.find((dep) =>
+    isRemovedTestRunner(dep.packageName, currentStorybookVersion)
+  );
 
   if (incompatiblePackages.length > 0) {
     summaryMessage.push(

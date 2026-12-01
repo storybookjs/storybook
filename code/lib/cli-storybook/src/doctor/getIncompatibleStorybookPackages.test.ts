@@ -247,7 +247,6 @@ describe('getIncompatiblePackagesSummary', () => {
   });
 });
 
-// https://github.com/storybookjs/storybook/issues/37881
 describe('@storybook/test-runner on Storybook 11', () => {
   const analyse = async (testRunnerVersion: string, storybookVersion: string) => {
     const packageManager = {
@@ -258,9 +257,10 @@ describe('@storybook/test-runner on Storybook 11', () => {
       getModulePackageJSON: vi.fn().mockResolvedValue({
         name: '@storybook/test-runner',
         version: testRunnerVersion,
-        // Published peer range of @storybook/test-runner@0.24.5, which includes 11
+        // Peer range as published by @storybook/test-runner@0.24.5 (npm view), which includes 11
         peerDependencies: {
-          storybook: '^0.0.0-0 || ^10.0.0 || ^10.0.0-0 || ^10.6.0-0 || ^11.0.0-0',
+          storybook:
+            '^0.0.0-0 || ^10.0.0 || ^10.0.0-0 || ^10.1.0-0 || ^10.2.0-0 || ^10.3.0-0 || ^10.4.0-0 || ^10.5.0-0 || ^10.6.0-0 || ^11.0.0-0',
         },
       }),
     } as Partial<JsPackageManager> as JsPackageManager;

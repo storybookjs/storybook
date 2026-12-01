@@ -78,6 +78,8 @@ type ExtractedFile = {
   extracted: Extracted;
 };
 type MatchingFiles = Record<Path, false>;
+// What a stories file needs from the project's tsconfig, or why it could not be read
+type TsconfigPathsResult = { matchPath?: TsconfigPaths.MatchPath } | { error: unknown };
 type IndexAndStats = { storyIndex: StoryIndex; stats: IndexStatsSummary };
 
 export type StoryIndexGeneratorOptions = {
@@ -265,14 +267,17 @@ export class StoryIndexGenerator {
 
     const projectTags = this.getProjectTags(await this.getPreviewFile());
 
-    await this.extractAll(projectTags);
+    await this.extractAll(projectTags, this.readTsconfigPaths());
   }
 
-  private async extractAll(projectTags: Tag[]): Promise<ExtractedFile[]> {
+  private async extractAll(
+    projectTags: Tag[],
+    tsconfigPaths: TsconfigPathsResult
+  ): Promise<ExtractedFile[]> {
     return Promise.all(
       [...this.specifierToSlots].flatMap(([specifier, slots]) =>
         [...slots].map(async ([absolutePath, slot]) => {
-          slot.extracted ??= this.extract(specifier, absolutePath, projectTags);
+          slot.extracted ??= this.extract(specifier, absolutePath, projectTags, tsconfigPaths);
           return { specifier, absolutePath, extracted: await slot.extracted };
         })
       )
@@ -282,12 +287,13 @@ export class StoryIndexGenerator {
   private async extract(
     specifier: NormalizedStoriesSpecifier,
     absolutePath: Path,
-    projectTags: Tag[]
+    projectTags: Tag[],
+    tsconfigPaths: TsconfigPathsResult
   ): Promise<Extracted> {
     try {
       return this.isDocsMdx(absolutePath)
         ? await this.extractDocs(absolutePath)
-        : await this.extractStories(specifier, absolutePath, projectTags);
+        : await this.extractStories(specifier, absolutePath, projectTags, tsconfigPaths);
     } catch (err) {
       const isGone = await access(absolutePath).then(
         () => false,
@@ -342,10 +348,38 @@ export class StoryIndexGenerator {
     return slash(normalizeStoryPath(relativePath));
   }
 
+  /**
+   * The tsconfig `paths` component paths resolve with. Read once per index build, like the project
+   * tags: a changed tsconfig applies to the files indexed after it.
+   */
+  private readTsconfigPaths(): TsconfigPathsResult {
+    try {
+      const tsconfigPath = find.up('tsconfig.json', {
+        cwd: this.options.workingDir,
+        last: getProjectRoot(),
+      });
+      const tsconfig = TsconfigPaths.loadConfig(tsconfigPath);
+      if (tsconfig.resultType !== 'success') {
+        return {};
+      }
+      return {
+        matchPath: TsconfigPaths.createMatchPath(
+          getTsconfigPathsBaseDir(tsconfig.configFileAbsolutePath),
+          tsconfig.paths,
+          ['browser', 'module', 'main']
+        ),
+      };
+    } catch (error) {
+      // Thrown by each stories file, so a malformed tsconfig fails to index them as it always did
+      return { error };
+    }
+  }
+
   async extractStories(
     specifier: NormalizedStoriesSpecifier,
     absolutePath: Path,
-    projectTags: Tag[] = []
+    projectTags: Tag[] = [],
+    tsconfigPaths: TsconfigPathsResult = this.readTsconfigPaths()
   ): Promise<StoriesFile> {
     const relativePath = relative(this.options.workingDir, absolutePath);
     const importPath = slash(normalizeStoryPath(relativePath));
@@ -365,19 +399,20 @@ export class StoryIndexGenerator {
     const indexInputs = (await indexer.createIndex(absolutePath, {
       makeTitle: defaultMakeTitle,
     })) as StoryIndexInput[]; // we don't actually support DocsIndexInputs at runtime, although types say we do
-    const tsconfigPath = find.up('tsconfig.json', {
-      cwd: this.options.workingDir,
-      last: getProjectRoot(),
-    });
-    const tsconfig = TsconfigPaths.loadConfig(tsconfigPath);
-    let matchPath: TsconfigPaths.MatchPath | undefined;
-    if (tsconfig.resultType === 'success') {
-      matchPath = TsconfigPaths.createMatchPath(
-        getTsconfigPathsBaseDir(tsconfig.configFileAbsolutePath),
-        tsconfig.paths,
-        ['browser', 'module', 'main']
-      );
+    if ('error' in tsconfigPaths) {
+      throw tsconfigPaths.error;
     }
+    const { matchPath } = tsconfigPaths;
+    // The stories of a file usually share one component
+    const componentPaths = new Map<Path, Path>();
+    const toComponentPath = (rawComponentPath: Path) => {
+      let componentPath = componentPaths.get(rawComponentPath);
+      if (componentPath === undefined) {
+        componentPath = this.resolveComponentPath(rawComponentPath, absolutePath, matchPath);
+        componentPaths.set(rawComponentPath, componentPath);
+      }
+      return componentPath;
+    };
 
     const toImportPath = (path: string | undefined) => {
       if (!path) {
@@ -392,9 +427,7 @@ export class StoryIndexGenerator {
     const storyEntries: (StoryIndexEntryWithExtra & { tags: Tag[] })[] = indexInputs.map(
       (input) => {
         const name = input.name ?? storyNameFromExport(input.exportName);
-        const componentPath =
-          input.rawComponentPath &&
-          this.resolveComponentPath(input.rawComponentPath, absolutePath, matchPath);
+        const componentPath = input.rawComponentPath && toComponentPath(input.rawComponentPath);
         const title = input.title ?? defaultMakeTitle();
 
         const id = input.__id ?? toId(input.metaId ?? title, storyNameFromExport(input.exportName));
@@ -717,7 +750,10 @@ export class StoryIndexGenerator {
           continue;
         }
 
-        const files = await Promise.race([this.extractAll(projectTags), nextInvalidation.promise]);
+        const files = await Promise.race([
+          this.extractAll(projectTags, this.readTsconfigPaths()),
+          nextInvalidation.promise,
+        ]);
 
         if (!files || this.revision !== revision) {
           continue;

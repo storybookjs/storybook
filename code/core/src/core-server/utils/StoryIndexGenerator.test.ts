@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { access, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -3099,6 +3100,77 @@ describe('StoryIndexGenerator', () => {
 
         expect(Object.keys((await generator.getIndex()).entries)).toEqual(before);
       });
+    });
+  });
+
+  describe('tsconfig paths', () => {
+    const dirs: string[] = [];
+    afterEach(() => {
+      dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }));
+    });
+
+    const aliasTo = (folder: string) =>
+      JSON.stringify({ compilerOptions: { paths: { '#ui/*': [`./src/${folder}/*`] } } });
+
+    // A project whose `Button` story imports its component through the alias `#ui`
+    const givenProject = (tsconfig: string) => {
+      // Component paths come from a module resolver, which follows the symlink macOS puts its
+      // temp directory behind.
+      const dir = mkdtempSync(join(realpathSync(tmpdir()), 'story-index-'));
+      dirs.push(dir);
+      mkdirSync(join(dir, 'src', 'first'), { recursive: true });
+      mkdirSync(join(dir, 'src', 'second'), { recursive: true });
+      writeFileSync(join(dir, 'src', 'first', 'Button.js'), 'export const Button = () => null;');
+      writeFileSync(join(dir, 'src', 'second', 'Button.js'), 'export const Button = () => null;');
+      writeFileSync(
+        join(dir, 'src', 'Button.stories.js'),
+        "import { Button } from '#ui/Button';\nexport default { component: Button };\nexport const Primary = {};\nexport const Secondary = {};"
+      );
+      const setTsconfig = (content: string) => writeFileSync(join(dir, 'tsconfig.json'), content);
+      setTsconfig(tsconfig);
+
+      const projectOptions = { ...options, configDir: dir, workingDir: dir };
+      const generator = new StoryIndexGenerator(
+        [normalizeStoriesEntry('./src/*.stories.js', projectOptions)],
+        projectOptions
+      );
+      return { generator, setTsconfig };
+    };
+
+    const componentPaths = async (generator: StoryIndexGenerator) =>
+      Object.values((await generator.getIndex()).entries).map((entry) =>
+        entry.type === 'story' ? entry.componentPath : undefined
+      );
+
+    it('resolves the component of every story through the paths', async () => {
+      const { generator } = givenProject(aliasTo('first'));
+      await generator.initialize();
+
+      expect(await componentPaths(generator)).toEqual([
+        './src/first/Button.js',
+        './src/first/Button.js',
+      ]);
+    });
+
+    it('applies a changed tsconfig to a stories file indexed after the change', async () => {
+      const { generator, setTsconfig } = givenProject(aliasTo('first'));
+      await generator.initialize();
+      await generator.getIndex();
+
+      setTsconfig(aliasTo('second'));
+      generator.invalidate('./src/Button.stories.js', false);
+
+      expect(await componentPaths(generator)).toEqual([
+        './src/second/Button.js',
+        './src/second/Button.js',
+      ]);
+    });
+
+    it('fails to index the stories files when the tsconfig is malformed', async () => {
+      const { generator } = givenProject('{ "compilerOptions": {');
+      await generator.initialize();
+
+      await expect(generator.getIndex()).rejects.toThrow('Unable to index ./src/Button.stories.js');
     });
   });
 });

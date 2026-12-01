@@ -75,7 +75,8 @@ const setupRuntimeConfig = (
     // https://github.com/vercel/next.js/blob/57702cb2a9a9dba4b552e0007c16449cf36cfb44/packages/next/client/index.tsx#L101
     definePluginConfig['process.env.__NEXT_RUNTIME_CONFIG'] = JSON.stringify({
       serverRuntimeConfig: {},
-      publicRuntimeConfig: nextConfig.publicRuntimeConfig,
+      publicRuntimeConfig: (nextConfig as NextConfig & { publicRuntimeConfig?: unknown })
+        .publicRuntimeConfig,
     });
   }
 

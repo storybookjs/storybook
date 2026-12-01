@@ -7,7 +7,7 @@ import React, { useMemo } from 'react';
 // @ts-ignore we must ignore types here as during compilation they are not generated yet
 import { getRouter } from '@storybook/nextjs-vite/navigation.mock';
 
-import type { FlightRouterState } from 'next/dist/server/app-render/types';
+import type { FlightRouterState } from 'next/dist/shared/lib/app-router-types';
 import {
   AppRouterContext,
   GlobalLayoutRouterContext,
@@ -130,6 +130,7 @@ export const AppRouterProvider: React.FC<React.PropsWithChildren<AppRouterProvid
               buildId: 'storybook',
               tree,
               focusAndScrollRef: {
+                // @ts-expect-error Next.js < 16.2 shape; only Next.js' own layout router reads this ref
                 apply: false,
                 hashFragment: null,
                 segmentPaths: [tree],

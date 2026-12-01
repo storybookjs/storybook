@@ -46,7 +46,7 @@ const isOutdatedRange = (
   range: string | undefined,
   storybookVersion: string
 ) =>
-  packageName in versions &&
+  Object.hasOwn(versions, packageName) &&
   !!range &&
   !!validRange(range) &&
   // A range entirely on 0.x targets the separate early line of packages such as @storybook/mcp

@@ -25,7 +25,7 @@ import {
   storybookEntryPlugin,
   storybookExternalGlobalsPlugin,
 } from './plugins/index.ts';
-import { viteCorePlugins as corePlugins } from './preset.ts';
+import { corePlugins } from './core-plugins.ts';
 import type { BuilderOptions } from './types.ts';
 
 export type PluginConfigType = 'build' | 'development';
@@ -179,7 +179,7 @@ export async function commonConfig(
 export async function pluginConfig(options: Options) {
   const plugins = [
     // Shared core plugins (resolve conditions, envPrefix, fs.allow, externals, env vars, etc.)
-    ...(await corePlugins([], options)),
+    ...(await corePlugins(options)),
     await storybookExternalGlobalsPlugin(options),
     // Entry plugin: virtual modules for stories, addon setup, and main app entry
     ...(await storybookEntryPlugin(options)),

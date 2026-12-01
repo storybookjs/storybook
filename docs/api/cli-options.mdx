@@ -484,6 +484,8 @@ STORYBOOK_MAIN_CONFIG_LOADER=native storybook tools --no-attach docs list
 
 The option only sets the environment variable, and the processes that Storybook starts inherit it, such as the Vitest runner. Other commands that read your config, such as `storybook automigrate`, and Vitest runs that you start yourself read the variable too. To set it once, for example for an AI agent that calls `storybook tools` many times, set `STORYBOOK_MAIN_CONFIG_LOADER=native` in the environment the commands run in.
 
+AI agents that follow Storybook's [skills](../ai/skills/index.mdx) get this without setting anything. When no loader is chosen, `storybook skills` first loads the config with the `native` loader. If that works, the `storybook tools` commands it prints include `--config-loader native`; if not, it prints them without the flag. Set `STORYBOOK_MAIN_CONFIG_LOADER=transform` to turn this off.
+
 The `native` loader has the limits of Node.js's type stripping:
 
 - It needs Node.js 22.18 or later. Node.js 23 and 24.0 to 24.9 print a warning that type stripping is experimental.

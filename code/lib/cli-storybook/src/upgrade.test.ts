@@ -592,16 +592,19 @@ describe('withNpmForceFallback', () => {
     expect(installDependencies.mock.calls[0]).toEqual([]);
   });
 
-  it('retries npm with --legacy-peer-deps on a peer dependency conflict without --force', async () => {
+  it('installs once more without flags after the --legacy-peer-deps retry, which leaves peer dependencies out', async () => {
     const installDependencies = vi
       .fn()
       .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
       .mockResolvedValue(undefined);
-    const manager = { type: PackageManagerName.NPM } as unknown as JsPackageManager;
+    const manager = {
+      type: PackageManagerName.NPM,
+      installDependencies,
+    } as unknown as JsPackageManager;
 
     await withNpmForceFallback(manager, installDependencies);
 
-    expect(installDependencies.mock.calls).toEqual([[], [{ legacyPeerDeps: true }]]);
+    expect(installDependencies.mock.calls).toEqual([[], [{ legacyPeerDeps: true }], []]);
   });
 
   it('retries npm with --force only after the --legacy-peer-deps retry fails', async () => {
@@ -610,7 +613,10 @@ describe('withNpmForceFallback', () => {
       .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
       .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
       .mockResolvedValue(undefined);
-    const manager = { type: PackageManagerName.NPM } as unknown as JsPackageManager;
+    const manager = {
+      type: PackageManagerName.NPM,
+      installDependencies,
+    } as unknown as JsPackageManager;
 
     await withNpmForceFallback(manager, installDependencies);
 
@@ -620,6 +626,63 @@ describe('withNpmForceFallback', () => {
       [{ force: true }],
     ]);
   });
+
+  it('retries npm with --force when the install after the --legacy-peer-deps retry fails', async () => {
+    const installDependencies = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
+      .mockResolvedValue(undefined);
+    const manager = {
+      type: PackageManagerName.NPM,
+      installDependencies,
+    } as unknown as JsPackageManager;
+
+    await withNpmForceFallback(manager, installDependencies);
+
+    expect(installDependencies.mock.calls).toEqual([
+      [],
+      [{ legacyPeerDeps: true }],
+      [],
+      [{ force: true }],
+    ]);
+  });
+
+  it.each([
+    { install: 'succeeds', forced: 'is not', dedupeCalls: [[], [{ legacyPeerDeps: true }]] },
+    {
+      install: 'fails',
+      forced: 'is',
+      dedupeCalls: [[], [{ legacyPeerDeps: true }], [{ force: true }]],
+    },
+  ])(
+    'installs after a dedupe retried with --legacy-peer-deps; the dedupe $forced forced when that install $install',
+    async ({ install, dedupeCalls }) => {
+      const calls: string[] = [];
+      const dedupeDependencies = vi.fn(async (options?: object) => {
+        calls.push(`dedupe ${JSON.stringify(options ?? {})}`);
+        if (calls.length === 1) {
+          throw new Error('npm error code ERESOLVE');
+        }
+      });
+      const installDependencies = vi.fn(async () => {
+        calls.push('install');
+        if (install === 'fails') {
+          throw new Error('npm error code ERESOLVE');
+        }
+      });
+      const manager = {
+        type: PackageManagerName.NPM,
+        installDependencies,
+      } as unknown as JsPackageManager;
+
+      await withNpmForceFallback(manager, dedupeDependencies);
+
+      expect(dedupeDependencies.mock.calls).toEqual(dedupeCalls);
+      expect(calls.slice(0, 3)).toEqual(['dedupe {}', 'dedupe {"legacyPeerDeps":true}', 'install']);
+    }
+  );
 
   it('rethrows npm failures other than peer dependency conflicts without a second install', async () => {
     const installDependencies = vi.fn().mockRejectedValue(new Error('npm error code EACCES'));

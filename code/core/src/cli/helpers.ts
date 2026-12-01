@@ -77,6 +77,7 @@ export function copyTemplate(templateRoot: string, destination = '.') {
 type CopyTemplateFilesOptions = {
   packageManager: JsPackageManager;
   templateLocation: SupportedFramework | SupportedRenderer;
+  templateVersion?: string;
   language: SupportedLanguage;
   commonAssetsDir?: string;
   destination?: string;
@@ -113,6 +114,7 @@ export const cliStoriesTargetPath = async () => {
 export async function copyTemplateFiles({
   packageManager,
   templateLocation,
+  templateVersion,
   language,
   destination,
   commonAssetsDir,
@@ -123,7 +125,7 @@ export async function copyTemplateFiles({
     [SupportedLanguage.TYPESCRIPT]: 'ts',
   };
   const templatePath = async () => {
-    const baseDir = await getRendererDir(packageManager, templateLocation);
+    const baseDir = await getRendererDir(packageManager, templateLocation, templateVersion);
 
     if (!baseDir) {
       return null;

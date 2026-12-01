@@ -1,10 +1,8 @@
+import type { StoryIndex } from 'storybook/internal/types';
+
 import * as v from 'valibot';
 
-import {
-  storyInputArraySchema,
-  type StoryIndexAccess,
-  type StoryInput,
-} from 'storybook/internal/core-server';
+import { storyInputArraySchema, type StoryInput } from 'storybook/internal/core-server';
 import {
   defineToolset,
   getToolset,
@@ -325,7 +323,7 @@ async function getChangedStories(ctx: ToolsetCtx, since?: string): Promise<Chang
 
 export type CreateTestToolsetOptions = {
   channel: TestChannel;
-  storyIndex: StoryIndexAccess;
+  storyIndex: { getIndex: () => Promise<StoryIndex> };
   /** Whether accessibility tests run alongside component tests (addon-a11y enabled). */
   a11yEnabled: boolean;
 };

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { StoryIndex, StoryIndexEntry } from 'storybook/internal/types';
 
 import { findStoryIds } from './find-story-ids.ts';
-import type { StoryInput } from '../../toolsets/stories/story-input.ts';
+import type { StorySelector } from './schemas.ts';
 
 describe('findStoryIds', () => {
   const mockStoryIndex: StoryIndex = {
@@ -60,7 +60,7 @@ describe('findStoryIds', () => {
   };
 
   it('finds a story by storyId', () => {
-    const stories: StoryInput[] = [{ storyId: 'button--primary' }];
+    const stories: StorySelector[] = [{ storyId: 'button--primary' }];
 
     const result = findStoryIds(mockStoryIndex, stories);
 
@@ -70,7 +70,7 @@ describe('findStoryIds', () => {
   });
 
   it('returns not found for a missing storyId', () => {
-    const stories: StoryInput[] = [{ storyId: 'button--does-not-exist' }];
+    const stories: StorySelector[] = [{ storyId: 'button--does-not-exist' }];
 
     const result = findStoryIds(mockStoryIndex, stories);
 
@@ -264,7 +264,7 @@ describe('findStoryIds', () => {
         'button--primary': { ...primaryStory, name: 'Main button', exportName: 'Primary' },
       },
     };
-    const stories: StoryInput[] = [
+    const stories: StorySelector[] = [
       { exportName: 'Primary', absoluteStoryPath: `${process.cwd()}/src/Button.stories.tsx` },
     ];
 
@@ -286,7 +286,7 @@ describe('findStoryIds', () => {
         'button--small': { ...primaryStory, id: 'button--small', name: 'Small' },
       },
     };
-    const stories: StoryInput[] = [
+    const stories: StorySelector[] = [
       {
         exportName: 'SmallButton',
         explicitStoryName: 'Small',
@@ -314,7 +314,7 @@ describe('findStoryIds', () => {
   });
 
   it('finds a story by path and exportName', () => {
-    const stories: StoryInput[] = [
+    const stories: StorySelector[] = [
       {
         exportName: 'Primary',
         absoluteStoryPath: `${process.cwd()}/src/Button.stories.tsx`,
@@ -329,7 +329,7 @@ describe('findStoryIds', () => {
   });
 
   it('finds a story by explicitStoryName when it differs from exportName', () => {
-    const stories: StoryInput[] = [
+    const stories: StorySelector[] = [
       {
         exportName: 'SomeExport',
         explicitStoryName: 'Primary',
@@ -355,7 +355,7 @@ describe('findStoryIds', () => {
         },
       },
     };
-    const stories: StoryInput[] = [
+    const stories: StorySelector[] = [
       { exportName: 'Primary', absoluteStoryPath: `${process.cwd()}/src/Button.stories.tsx` },
     ];
 
@@ -387,7 +387,7 @@ describe('findStoryIds', () => {
   });
 
   it('says when the index has no stories for the file', () => {
-    const stories: StoryInput[] = [
+    const stories: StorySelector[] = [
       {
         exportName: 'NonExistent',
         absoluteStoryPath: `${process.cwd()}/src/NonExistent.stories.tsx`,
@@ -479,7 +479,7 @@ describe('findStoryIds', () => {
   });
 
   it('preserves input order for mixed found and not found results', () => {
-    const stories: StoryInput[] = [
+    const stories: StorySelector[] = [
       { storyId: 'button--does-not-exist' },
       { exportName: 'Primary', absoluteStoryPath: `${process.cwd()}/src/Button.stories.tsx` },
       { storyId: 'input--default' },
@@ -500,7 +500,7 @@ describe('findStoryIds', () => {
   it('matches when cwd and absolute path use Windows separators', () => {
     const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(String.raw`C:\repo`);
 
-    const stories: StoryInput[] = [
+    const stories: StorySelector[] = [
       {
         exportName: 'Primary',
         absoluteStoryPath: String.raw`C:\repo\src\Button.stories.tsx`,

@@ -64,7 +64,6 @@ export {
  * Toolset registration and server-side primitives for addons that host a public toolset.
  */
 export { registerToolset } from '../shared/open-service/toolset-registry.ts';
-export type { StoryIndexAccess } from '../shared/open-service/toolsets/stories/definition.ts';
 export {
   findStoryIds,
   type FoundStory,

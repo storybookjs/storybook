@@ -8,20 +8,18 @@ import leven from 'leven';
 
 import type { StorySelector } from './schemas.ts';
 
-export interface FoundStory<T extends StorySelector = StorySelector> {
+export interface FoundStory {
   /** The matched index entry — carrying it proves the id exists in the index. */
   entry: IndexEntry;
-  input: T;
+  input: StorySelector;
 }
 
-export interface NotFoundStory<T extends StorySelector = StorySelector> {
-  input: T;
+export interface NotFoundStory {
+  input: StorySelector;
   errorMessage: string;
 }
 
-export type FindStoryIdsResult<T extends StorySelector = StorySelector> =
-  | FoundStory<T>
-  | NotFoundStory<T>;
+export type FindStoryIdsResult = FoundStory | NotFoundStory;
 
 /** Normalize Windows separators the same way the `slash` package does. */
 function toPosixPath(value: string): string {
@@ -132,12 +130,9 @@ function describeClosestFileStories(
  *
  * Returns per-input lookup results in the same order as `stories`.
  */
-export function findStoryIds<T extends StorySelector>(
-  index: StoryIndex,
-  stories: T[]
-): FindStoryIdsResult<T>[] {
+export function findStoryIds(index: StoryIndex, stories: StorySelector[]): FindStoryIdsResult[] {
   const entriesList = Object.values(index.entries);
-  const result: FindStoryIdsResult<T>[] = [];
+  const result: FindStoryIdsResult[] = [];
 
   for (const storyInput of stories) {
     if ('storyId' in storyInput) {

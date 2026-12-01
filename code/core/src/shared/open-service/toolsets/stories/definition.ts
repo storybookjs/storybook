@@ -1,5 +1,3 @@
-import type { StoryIndex } from 'storybook/internal/types';
-
 import * as v from 'valibot';
 
 import {
@@ -147,10 +145,6 @@ const findByComponentOutputSchema = v.object({
 });
 
 export type FindByComponentOutput = v.InferOutput<typeof findByComponentOutputSchema>;
-
-export type StoryIndexAccess = {
-  getIndex: () => Promise<StoryIndex>;
-};
 
 export type StoriesGitAccess = {
   getRepoRoot: () => Promise<string>;

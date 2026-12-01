@@ -60,7 +60,11 @@ type AttachedInProcess = {
 
 /** Injectable dependencies for tests. Not part of the public SDK. */
 export type CreateToolsDeps = {
-  bootstrap?: (target: { cwd?: string; configDir?: string }) => Promise<ToolsRuntime>;
+  bootstrap?: (target: {
+    cwd?: string;
+    configDir?: string;
+    docgenOnMainThread?: boolean;
+  }) => Promise<ToolsRuntime>;
   attach?: (
     target: { cwd?: string; configDir?: string; port?: number },
     deps?: unknown
@@ -279,6 +283,9 @@ async function createLocalTools(
     runtime = await (deps.bootstrap ?? bootstrapToolsRuntime)({
       cwd,
       configDir: options.configDir,
+      // The CLI awaits its one call and exits. An SDK consumer keeps the worker, so its timers and
+      // aborts still run during an extraction.
+      ...(clientInfo.kind === 'cli' && { docgenOnMainThread: true }),
     });
   } catch (error) {
     throw new ToolsRuntimeError({

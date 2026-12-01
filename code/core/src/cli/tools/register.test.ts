@@ -345,7 +345,24 @@ describe('tools-command telemetry', () => {
     expect(toolsCommandPayloads()).toEqual([]);
     expect(withTelemetry).toHaveBeenCalledWith(
       'tools-command',
-      expect.anything(),
+      expect.objectContaining({ skipBoot: true }),
+      expect.any(Function)
+    );
+  });
+
+  it.each([
+    [['tools'], true],
+    [['tools', 'docs'], true],
+    [['tools', 'docs', '--help'], true],
+    [['tools', 'docs', 'list', '--help'], true],
+    [['tools', 'docs', 'list'], false],
+  ])('sends a boot event for `%s` only when it runs a tool', async (argv, skipBoot) => {
+    const { program } = buildProgram();
+    await parse(program, argv);
+
+    expect(withTelemetry).toHaveBeenCalledWith(
+      'tools-command',
+      expect.objectContaining({ skipBoot }),
       expect.any(Function)
     );
   });

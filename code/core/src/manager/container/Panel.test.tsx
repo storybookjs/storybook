@@ -57,6 +57,10 @@ const prepareStory = (story: unknown) => {
 // excludes it from the accessibility tree that getByRole matches against.
 const tabTitles = () =>
   Array.from(document.querySelectorAll('[role="tab"]')).map((el) => el.textContent);
+const selectedTabTitles = () =>
+  Array.from(document.querySelectorAll('[role="tab"][aria-selected="true"]')).map(
+    (el) => el.textContent
+  );
 
 const theme: Theme = ensure(themes.light);
 const renderPanel = () =>
@@ -136,16 +140,14 @@ describe('Panel container', () => {
     mocks.getElements.mockReturnValue({
       'storybook/internal/flagged': flaggedPanel,
       'storybook/internal/plain': { title: 'Plain', render: () => <output>plain</output> },
+      'storybook/internal/other': { title: 'Other', render: () => <div>other</div> },
     });
     mocks.getSelectedPanel.mockReturnValue('storybook/internal/flagged');
     renderPanel();
 
     prepareStory({ type: 'story', parameters: {} });
 
-    const plainTab = Array.from(document.querySelectorAll('[role="tab"]')).find(
-      (el) => el.textContent === 'Plain'
-    );
-    expect(plainTab?.getAttribute('aria-selected')).toBe('true');
+    expect(selectedTabTitles()).toEqual(['Plain']);
     expect(screen.getByRole('status').textContent).toBe('plain');
   });
 

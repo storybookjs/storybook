@@ -111,7 +111,7 @@ export const getOutdatedWorkspacePackagesSummary = (
         `- ${packageJsonPath}: ${outdatedRanges.map(([name, range]) => `${name} ${range}`).join(', ')}`
     ),
     '',
-    'Storybook packages from different majors in one install can load each other at the wrong version, which can stop Storybook from starting.',
-    `Update these entries to ^${storybookVersion}, or upgrade the Storybook they belong to with \`storybook upgrade --config-dir <its config directory>\`.`,
+    'Storybook packages of different versions in one install can load each other at the wrong version, which can stop Storybook from starting.',
+    `Update these entries to ^${storybookVersion}, or upgrade the Storybook they belong to with \`${packageManager.getRemoteRunCommand([`storybook@${storybookVersion}`, 'upgrade', '--config-dir', '<its config directory>'])}\`.`,
     getInstallAdvice(packageManager),
   ].join('\n');

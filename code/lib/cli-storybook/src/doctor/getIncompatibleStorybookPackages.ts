@@ -65,6 +65,11 @@ export const checkPackageCompatibility = async (
         );
       });
 
+    // Support for the test runner was removed in Storybook 11. Some of its releases still declare
+    // an 11 peer range, so the range check above cannot be trusted for this package.
+    const isRemovedTestRunner =
+      name === '@storybook/test-runner' && semver.major(currentStorybookVersion) >= 11;
+
     const isCorePackage = storybookCorePackages[name as keyof typeof storybookCorePackages];
 
     let availableUpdate;
@@ -85,7 +90,7 @@ export const checkPackageCompatibility = async (
       packageName: name,
       packageVersion,
       homepage,
-      hasIncompatibleDependencies: packageStorybookVersion != null,
+      hasIncompatibleDependencies: packageStorybookVersion != null || isRemovedTestRunner,
       packageStorybookVersion,
       availableUpdate,
       availableCoreUpdate,

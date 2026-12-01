@@ -26,13 +26,12 @@ const platform = process.platform;
 const setPlatform = (value: string) =>
   Object.defineProperty(process, 'platform', { value, configurable: true });
 
-// The sender completes events only outside Windows
+// Set only around a call, never around an import: a native module picks its binary by the platform
 afterEach(() => {
   setPlatform(platform);
 });
 
 beforeEach(async () => {
-  setPlatform('linux');
   vi.resetModules();
   // The state machine globals deliberately survive module re-loads, so reset them explicitly
   delete (globalThis as any).SB_TELEMETRY_STATE;
@@ -304,6 +303,7 @@ describe('payload error handler (onPayloadError)', () => {
 
     await telemetryModule.setTelemetryEnabled(true);
     telemetryModule.onPayloadError(errorHandler);
+    setPlatform('linux');
 
     // An 'error' event with error in payload should be sent normally, not intercepted
     await telemetryModule.telemetry(
@@ -351,6 +351,10 @@ describe('payload error handler (onPayloadError)', () => {
 });
 
 describe('metadata', () => {
+  beforeEach(() => {
+    setPlatform('linux');
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });

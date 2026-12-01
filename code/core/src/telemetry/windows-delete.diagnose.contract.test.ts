@@ -1,39 +1,15 @@
-// TEMPORARY: finds out what keeps a fresh project directory busy on the Windows CI runner. Each
-// test fails on purpose with what it saw, so the result shows in the CI test report.
+// TEMPORARY: finds out what keeps a project directory busy on the Windows CI runner after a
+// command that started a detached child. Each test fails on purpose with what it saw, so the result
+// shows in the CI test report.
 import { describe, expect, it } from 'vitest';
 
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { pathToFileURL } from 'node:url';
 
-import { join } from 'pathe';
-
-const DIST = join(import.meta.dirname, '../../dist');
-const BUILT = existsSync(join(DIST, 'telemetry/index.js'));
-
-function makeProject({ git = true } = {}) {
-  const project = mkdtempSync(join(tmpdir(), 'sb-diag-'));
-  mkdirSync(join(project, '.storybook'));
-  writeFileSync(
-    join(project, 'package.json'),
-    JSON.stringify({ type: 'module', devDependencies: { storybook: '^10.1.0' } })
-  );
-  writeFileSync(
-    join(project, '.storybook/main.js'),
-    "export default { stories: [], framework: '@storybook/react-vite' };"
-  );
-  writeFileSync(join(project, '.storybook/preview.js'), 'export default { globalTypes: {} };');
-  if (git) {
-    execFileSync('git', ['init', '--quiet'], { cwd: project });
-    execFileSync('git', ['remote', 'add', 'origin', 'https://example.com/a/b.git'], {
-      cwd: project,
-    });
-  }
-  return project;
-}
+import { join, parse } from 'pathe';
 
 async function plainDelete(project: string) {
   const start = Date.now();
@@ -48,73 +24,63 @@ async function plainDelete(project: string) {
   }
 }
 
-async function runNode(project: string, script: string, env: Record<string, string> = {}) {
-  const child = spawn(process.execPath, ['--input-type=module', '--eval', script], {
-    cwd: project,
-    env: { ...process.env, STORYBOOK_TELEMETRY_URL: 'http://127.0.0.1:9/event-log', ...env },
-    stdio: 'ignore',
-  });
-  await once(child, 'exit');
+// A command in the project that starts a detached child living 3 s, then exits.
+async function command(project: string, spawnCode: string) {
+  const root = JSON.stringify(parse(process.execPath).root);
+  const script = `
+    const { spawn } = require('node:child_process');
+    const root = ${root};
+    ${spawnCode}
+    child.unref();
+    child.channel?.unref?.();
+    process.exit();
+  `;
+  const parent = spawn(process.execPath, ['--eval', script], { cwd: project, stdio: 'ignore' });
+  await once(parent, 'exit');
 }
 
-const telemetry = pathToFileURL(join(DIST, 'telemetry/index.js')).href;
+const sleeper = `[ '--eval', 'setTimeout(() => {}, 3000)' ]`;
 
-describe.runIf(BUILT && process.platform === 'win32')('windows delete diagnosis', () => {
-  it('D1 fresh project with git, nothing run', async () => {
-    const project = makeProject();
-    expect.fail(`D1: ${await plainDelete(project)}`);
-  });
-
-  it('D2 fresh project without git, nothing run', async () => {
-    const project = makeProject({ git: false });
-    expect.fail(`D2: ${await plainDelete(project)}`);
-  });
-
-  it('D3 git grep, ls-files and config in the project', async () => {
-    const project = makeProject();
-    for (const args of [
-      ['grep', '-l', 'composeStor'],
-      ['ls-files'],
-      ['config', '--get', 'remote.origin.url'],
-    ]) {
-      try {
-        execFileSync('git', args, { cwd: project, stdio: 'ignore' });
-      } catch {}
-    }
-    expect.fail(`D3: ${await plainDelete(project)}`);
-  });
-
-  it('D4 a node process that only starts and exits in the project', async () => {
-    const project = makeProject();
-    await runNode(project, 'process.exit()');
-    expect.fail(`D4: ${await plainDelete(project)}`);
-  });
-
-  it('D5 a command that collects the metadata, sends nothing', async () => {
-    const project = makeProject();
-    await runNode(
+describe.runIf(process.platform === 'win32')('windows delete diagnosis 2', () => {
+  it('D8 child with ipc, started at the root', async () => {
+    const project = mkdtempSync(join(tmpdir(), 'sb-diag-'));
+    await command(
       project,
-      `const t = await import(${JSON.stringify(telemetry)}); await t.getStorybookMetadata('.storybook'); process.exit();`
+      `const child = spawn(process.execPath, ${sleeper}, { cwd: root, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });`
     );
-    expect.fail(`D5: ${await plainDelete(project)}`);
+    expect.fail(`D8: ${await plainDelete(project)}`);
   });
 
-  it('D6 a command that sends an event, as the contract test does', async () => {
-    const project = makeProject();
-    await runNode(
+  it('D9 child without ipc, stdio ignored, started at the root', async () => {
+    const project = mkdtempSync(join(tmpdir(), 'sb-diag-'));
+    await command(
       project,
-      `const t = await import(${JSON.stringify(telemetry)}); await t.setTelemetryEnabled(true); await t.telemetry('dev', {}, { configDir: '.storybook', notify: false }); process.exit();`
+      `const child = spawn(process.execPath, ${sleeper}, { cwd: root, detached: true, stdio: 'ignore', windowsHide: true });`
     );
-    expect.fail(`D6: ${await plainDelete(project)}`);
+    expect.fail(`D9: ${await plainDelete(project)}`);
   });
 
-  it('D7 the same, deleted 3 s later', async () => {
-    const project = makeProject();
-    await runNode(
+  it('D10 child with ipc, the command moved to the root around the spawn', async () => {
+    const project = mkdtempSync(join(tmpdir(), 'sb-diag-'));
+    await command(
       project,
-      `const t = await import(${JSON.stringify(telemetry)}); await t.setTelemetryEnabled(true); await t.telemetry('dev', {}, { configDir: '.storybook', notify: false }); process.exit();`
+      `const here = process.cwd(); process.chdir(root); const child = spawn(process.execPath, ${sleeper}, { cwd: root, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true }); process.chdir(here);`
     );
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    expect.fail(`D7: ${await plainDelete(project)}`);
+    expect.fail(`D10: ${await plainDelete(project)}`);
+  });
+
+  it('D11 child with ipc, started in the project, as on next', async () => {
+    const project = mkdtempSync(join(tmpdir(), 'sb-diag-'));
+    await command(
+      project,
+      `const child = spawn(process.execPath, ${sleeper}, { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });`
+    );
+    expect.fail(`D11: ${await plainDelete(project)}`);
+  });
+
+  it('D12 no child', async () => {
+    const project = mkdtempSync(join(tmpdir(), 'sb-diag-'));
+    await command(project, `const child = { unref() {} };`);
+    expect.fail(`D12: ${await plainDelete(project)}`);
   });
 });

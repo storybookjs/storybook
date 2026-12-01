@@ -74,7 +74,7 @@ export function parseToolsTokens(
       break;
     }
 
-    if (token === '--help' || token === '-h') {
+    if (isHelpToken(token)) {
       help = true;
       continue;
     }
@@ -203,13 +203,19 @@ export function parseToolsTokens(
   };
 }
 
+export function isHelpToken(token: string | undefined): boolean {
+  return token === '--help' || token === '-h';
+}
+
+// Predicts, before the config loads, whether `runToolsCommand` will answer with help: no toolset
+// or no tool lists the tools, and `--help` shows one tool.
 export function isToolsHelpRun(
   toolset: string | undefined,
   tool: string | undefined,
   tokens: string[],
   defaults: ToolsOutputFlags = {}
 ): boolean {
-  const helpInToolSlot = tool === '--help' || tool === '-h';
+  const helpInToolSlot = isHelpToken(tool);
   const parsed = parseToolsTokens(tokens, helpInToolSlot ? { ...defaults, help: true } : defaults);
   return parsed.ok && (!toolset || !tool || parsed.help);
 }

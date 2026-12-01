@@ -31,6 +31,7 @@ import {
   renderToolsetHelpFromCatalog,
 } from './help.ts';
 import {
+  isHelpToken,
   parsePort,
   keepTypedText,
   parseToolsTokens,
@@ -128,7 +129,7 @@ function isInvalidInputError(error: unknown): error is ToolsRuntimeError {
 }
 
 function normalizeHelpFlag(invocation: ToolsInvocation): ToolsInvocation {
-  if (invocation.tool !== '--help' && invocation.tool !== '-h') {
+  if (!isHelpToken(invocation.tool)) {
     return invocation;
   }
   return {

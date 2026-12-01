@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { JsPackageManager } from 'storybook/internal/common';
+import { JsPackageManager, type PackageJson } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import { MainFileMissingError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
@@ -229,6 +229,78 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
 
     expect(deprecationDiagnostics(results)).toHaveLength(1);
     expect(deprecationDiagnostics(results)[0].message).toContain('- @storybook/nextjs');
+  });
+});
+
+describe('getDoctorDiagnostics mismatching versions check', () => {
+  const manifests: Record<string, PackageJson> = {
+    '@storybook/test-runner': {
+      name: '@storybook/test-runner',
+      version: '0.24.5',
+      peerDependencies: { storybook: '^0.0.0-0 || ^10.0.0 || ^11.0.0-0' },
+    },
+    'storybook-addon-test-codegen': {
+      name: 'storybook-addon-test-codegen',
+      version: '3.0.4',
+      peerDependencies: { storybook: '^0.0.0-0 || ^10.0.0' },
+    },
+  };
+  const getAllDependencies = vi.fn<() => Record<string, string>>();
+  const packageManager = {
+    packageJsonPaths: ['package.json'],
+    getAllDependencies,
+    getModulePackageJSON: async (packageName: string) => manifests[packageName] ?? null,
+    findInstallations: async () => ({
+      dependencies: {
+        storybook: [{ version: '11.0.0' }],
+        '@storybook/react-vite': [{ version: '10.6.0' }],
+      },
+      duplicatedDependencies: {},
+      infoCommand: 'npm ls --depth=1',
+      dedupeCommand: 'npm dedupe',
+    }),
+    getOverrideSources: () => [],
+  } as unknown as JsPackageManager;
+
+  const diagnosticTypes = async () =>
+    (
+      await getDoctorDiagnostics({ ...projectData, packageManager, storybookVersion: '11.0.0' })
+    ).map(({ type }) => type);
+
+  describe('when the test runner is the only incompatible package', () => {
+    beforeEach(() => {
+      getAllDependencies.mockReturnValue({
+        storybook: '^11.0.0',
+        '@storybook/react-vite': '10.6.0',
+        '@storybook/test-runner': '^0.24.5',
+      });
+    });
+
+    it('still reports the mismatching versions', async () => {
+      expect(await diagnosticTypes()).toEqual(
+        expect.arrayContaining([
+          DiagnosticType.INCOMPATIBLE_PACKAGES,
+          DiagnosticType.MISMATCHING_VERSIONS,
+        ])
+      );
+    });
+  });
+
+  describe('when an addon declares a range that excludes the Storybook version', () => {
+    beforeEach(() => {
+      getAllDependencies.mockReturnValue({
+        storybook: '^11.0.0',
+        '@storybook/react-vite': '10.6.0',
+        'storybook-addon-test-codegen': '^3.0.4',
+      });
+    });
+
+    it('holds the mismatching versions back until the addon is updated', async () => {
+      const types = await diagnosticTypes();
+
+      expect(types).toContain(DiagnosticType.INCOMPATIBLE_PACKAGES);
+      expect(types).not.toContain(DiagnosticType.MISMATCHING_VERSIONS);
+    });
   });
 });
 

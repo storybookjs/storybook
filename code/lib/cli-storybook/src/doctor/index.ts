@@ -347,6 +347,9 @@ export async function getDoctorDiagnostics({
     incompatibleStorybookPackagesList,
     storybookVersion
   );
+  const hasIncompatibleRanges = incompatibleStorybookPackagesList.some(
+    ({ packageStorybookVersion }) => packageStorybookVersion != null
+  );
 
   if (incompatiblePackagesMessage) {
     results.push({
@@ -379,7 +382,7 @@ export async function getDoctorDiagnostics({
 
   // If we found incompatible packages, we let the users fix that first
   // If they run doctor again and there are still issues, we show the other warnings
-  if (!incompatiblePackagesMessage) {
+  if (!hasIncompatibleRanges) {
     const mismatchingVersionMessage = getMismatchingVersionsWarnings(installationMetadata);
 
     if (mismatchingVersionMessage) {

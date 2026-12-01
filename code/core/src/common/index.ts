@@ -1,3 +1,4 @@
+import storybookPeerDependencies from './peer-dependencies.ts';
 import versions from './versions.ts';
 
 /// <reference types="@types/compression" />
@@ -80,7 +81,7 @@ export * from './utils/file-lock.ts';
 export * from './utils/process-ancestry.ts';
 export * from './node-version.ts';
 
-export { versions };
+export { storybookPeerDependencies, versions };
 
 export { createFileSystemCache, FileSystemCache } from './utils/file-cache.ts';
 export { registerService } from '../shared/open-service/server.ts';

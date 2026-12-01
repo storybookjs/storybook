@@ -204,12 +204,17 @@ export const parseReleaseTime = (value: unknown): Date | null => {
   return Number.isNaN(releaseTime.getTime()) ? null : releaseTime;
 };
 
+/**
+ * Unwrap the one-element array that npm 12 puts around an object field printed by `npm info <spec>
+ * <field> --json`. pnpm < 11 forwards `view` to npm, so its output can be wrapped too.
+ *
+ * https://github.com/npm/cli/releases/tag/v12.0.0
+ */
+export const unwrapNpmInfoField = (value: unknown): unknown =>
+  Array.isArray(value) && value.length === 1 ? value[0] : value;
+
 export const parsePackageTimeMap = (value: unknown): Record<string, string> | null => {
-  // pnpm < 11 forwards `view` to npm. With npm 12, the time map is wrapped in an array.
-  // https://github.com/npm/cli/releases/tag/v12.0.0
-  if (Array.isArray(value) && value.length === 1) {
-    value = value[0];
-  }
+  value = unwrapNpmInfoField(value);
 
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null;

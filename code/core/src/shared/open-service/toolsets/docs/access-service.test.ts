@@ -244,6 +244,12 @@ describe('createServiceDocsAccess list', () => {
     expect(manifests.docsManifest?.docs).not.toHaveProperty('untagged--docs');
   });
 
+  it('asks for docgen at the detail that needs no type checker', async () => {
+    await createAccess().list({ withStoryIds: false });
+
+    expect(docgenForAllComponents).toHaveBeenCalledWith({ detail: 'basic' });
+  });
+
   it('skips story-docs entirely when story ids are not requested', async () => {
     const manifests = await createAccess().list({ withStoryIds: false });
 

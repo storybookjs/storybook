@@ -33,7 +33,7 @@ import picocolors from 'picocolors';
 import semver, { clean, lt } from 'semver';
 import { dedent } from 'ts-dedent';
 
-import { processAutoblockerResults } from './autoblock/utils.ts';
+import { getFiredBlockers, processAutoblockerResults } from './autoblock/utils.ts';
 import {
   type AutomigrationCheckResult,
   type AutomigrationResult,
@@ -372,6 +372,14 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
+      const blockers = new Set(
+        getFiredBlockers(storybookProjects).map(({ blocker }) => blocker.id)
+      );
+      await telemetry(
+        'exit',
+        { eventType: 'upgrade', reason: 'blockers', blockers: [...blockers] },
+        { stripMetadata: true }
+      );
       throw new HandledError('Blockers detected');
     }
 
@@ -575,24 +583,12 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         }
       });
       const automigrationFailureCount = Object.keys(resultData.automigrationErrors).length;
-      const automigrationPreCheckFailure =
-        project.autoblockerCheckResults && project.autoblockerCheckResults.length > 0
-          ? project.autoblockerCheckResults
-              ?.map((result) => {
-                if (result.result !== null) {
-                  return result.blocker.id;
-                }
-                return null;
-              })
-              .filter(Boolean)
-          : null;
       await telemetry('upgrade', {
         beforeVersion: project.beforeVersion,
         afterVersion: project.currentCLIVersion,
         automigrationResults: resultData.automigrationStatuses,
         automigrationErrors: resultData.automigrationErrors,
         automigrationFailureCount,
-        automigrationPreCheckFailure,
         doctorResults: doctorResults[project.configDir]?.diagnostics || {},
         doctorFailureCount,
         doctorErrorCount,
@@ -638,6 +634,8 @@ export const withNpmForceFallback = async (
       // npm/cli#8059 shows --force can spin on large trees, making it only a last resort.
       logger.warn('Peer dependency conflict detected; retrying with --legacy-peer-deps');
       await operation({ legacyPeerDeps: true });
+      logger.log('Installing again, as --legacy-peer-deps leaves out peer dependencies');
+      await packageManager.installDependencies();
     } catch {
       logger.warn('Retry with --legacy-peer-deps failed; retrying with --force');
       await operation({ force: true });

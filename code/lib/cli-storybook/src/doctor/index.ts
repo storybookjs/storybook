@@ -8,12 +8,13 @@ import { dedent } from 'ts-dedent';
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
 import { shortenPath } from '../util.ts';
 import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
-import { getDuplicatedDepsWarnings } from './getDuplicatedDepsWarnings.ts';
+import { getIncompatibleStorybookPackages } from './getIncompatibleStorybookPackages.ts';
 import {
-  getIncompatiblePackagesSummary,
-  getIncompatibleStorybookPackages,
-} from './getIncompatibleStorybookPackages.ts';
-import { getMismatchingVersionsWarnings } from './getMismatchingVersionsWarning.ts';
+  collectPackageIssues,
+  formatPackageIssues,
+  getDuplicatedDependencies,
+  getMismatchingVersions,
+} from './getPackageIssues.ts';
 import {
   getOutdatedWorkspacePackages,
   getOutdatedWorkspacePackagesSummary,
@@ -41,6 +42,7 @@ import type {
 // Their message is built from each project's own dependencies
 const MERGED_MESSAGE_TYPES = new Set<DiagnosticType>([
   DiagType.DEPRECATED_PACKAGES,
+  DiagType.PACKAGE_ISSUES,
   DiagType.OUTDATED_WORKSPACE_PACKAGES,
   DiagType.UNMET_PEER_DEPENDENCIES,
 ]);
@@ -354,21 +356,30 @@ export async function getDoctorDiagnostics({
     });
   }
 
-  // Check for incompatible packages
-  const incompatibleStorybookPackagesList = await getIncompatibleStorybookPackages({
-    currentStorybookVersion: storybookVersion,
-    packageManager,
+  const installationMetadata = await packageManager.findInstallations([
+    '@storybook/*',
+    'storybook',
+  ]);
+  const packageIssues = collectPackageIssues({
+    incompatible: await getIncompatibleStorybookPackages({
+      currentStorybookVersion: storybookVersion,
+      packageManager,
+    }),
+    mismatching: installationMetadata
+      ? getMismatchingVersions(installationMetadata, storybookVersion)
+      : [],
+    duplicated: installationMetadata ? getDuplicatedDependencies(installationMetadata) : [],
   });
-  const incompatiblePackagesMessage = getIncompatiblePackagesSummary(
-    incompatibleStorybookPackagesList,
-    storybookVersion
-  );
 
-  if (incompatiblePackagesMessage) {
+  if (packageIssues.length > 0) {
     results.push({
-      type: DiagType.INCOMPATIBLE_PACKAGES,
-      title: 'Incompatible packages found',
-      message: incompatiblePackagesMessage,
+      type: DiagType.PACKAGE_ISSUES,
+      title: 'Package issues',
+      message: formatPackageIssues(packageIssues, {
+        storybookVersion,
+        dedupeCommand: installationMetadata?.dedupeCommand ?? 'your package manager dedupe command',
+        infoCommand: installationMetadata?.infoCommand ?? 'your package manager list command',
+      }),
       project: { configDir },
     });
   }
@@ -417,33 +428,6 @@ export async function getDoctorDiagnostics({
       ),
       project: { configDir },
     });
-  }
-
-  const installationMetadata = await packageManager.findInstallations([
-    '@storybook/*',
-    'storybook',
-  ]);
-
-  const mismatchingVersionMessage = getMismatchingVersionsWarnings(installationMetadata);
-
-  if (mismatchingVersionMessage) {
-    results.push({
-      type: DiagType.MISMATCHING_VERSIONS,
-      title: 'Diagnostics',
-      message: mismatchingVersionMessage,
-      project: { configDir },
-    });
-  } else {
-    const list = getDuplicatedDepsWarnings(installationMetadata);
-
-    if (list?.length) {
-      results.push({
-        type: DiagType.DUPLICATED_DEPENDENCIES,
-        title: 'Duplicated dependencies found',
-        message: list.join('\n'),
-        project: { configDir },
-      });
-    }
   }
 
   return results;

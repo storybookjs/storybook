@@ -86,9 +86,7 @@ describe('getDoctorDiagnostics', () => {
               ])
             ),
             duplicatedDependencies: Object.fromEntries(
-              Object.entries(installed)
-                .filter(([, versions]) => versions.length > 1)
-                .map(([name, versions]) => [name, [...versions].sort()])
+              Object.entries(installed).filter(([, versions]) => versions.length > 1)
             ),
             infoCommand: 'npm ls',
             dedupeCommand: 'npm dedupe',
@@ -98,22 +96,21 @@ describe('getDoctorDiagnostics', () => {
       });
 
     it.each([
-      ['the stale copy is listed first', ['10.6.7', '11.0.0-beta.2'], ['11.0.0-beta.2', '10.6.7']],
-      ['the current copy is listed first', ['11.0.0-beta.2', '10.6.7'], ['11.0.0-beta.2']],
+      ['the stale copy is listed first', ['10.6.7', '11.0.0-beta.2']],
+      ['the current copy is listed first', ['11.0.0-beta.2', '10.6.7']],
     ])(
-      'reports a critical duplicate next to the incompatible addon that installs it when %s',
-      async (_, storybook, framework) => {
+      'lists a duplicated storybook next to an incompatible addon when %s',
+      async (_, storybook) => {
         const results = await diagnose(
-          { storybook, '@storybook/react-vite': framework },
+          { storybook, '@storybook/react-vite': ['11.0.0-beta.2'] },
           '^10.0.0'
         );
 
-        expect(results.map(({ type }) => type)).toEqual([
-          DiagnosticType.INCOMPATIBLE_PACKAGES,
-          DiagnosticType.DUPLICATED_DEPENDENCIES,
-        ]);
-        expect(results[1].message).toContain('Critical:');
-        expect(results[1].message).toContain('10.6.7, 11.0.0-beta.2');
+        expect(results.map(({ type }) => type)).toEqual([DiagnosticType.PACKAGE_ISSUES]);
+        expect(results[0].message).toContain('storybook-addon-tag-badges');
+        expect(results[0].message).toContain(
+          `installed in 2 versions: ${storybook.join(', ')} (this WILL cause unexpected behavior)`
+        );
       }
     );
 
@@ -123,19 +120,20 @@ describe('getDoctorDiagnostics', () => {
         '@storybook/react-vite': ['11.0.0-beta.2', '10.6.7'],
       });
 
-      expect(results.map(({ type }) => type)).toEqual([DiagnosticType.DUPLICATED_DEPENDENCIES]);
-      expect(results[0].message).toContain('Critical:');
+      expect(results.map(({ type }) => type)).toEqual([DiagnosticType.PACKAGE_ISSUES]);
+      expect(results[0].message).toContain('this WILL cause unexpected behavior');
     });
 
-    it('reports the stale framework of a partial upgrade, not only its duplicated renderer', async () => {
+    it('names the stale framework of a partial upgrade when storybook is duplicated', async () => {
       const results = await diagnose({
-        storybook: ['11.0.0'],
-        '@storybook/react': ['11.0.0', '10.6.7'],
+        storybook: ['11.0.0-beta.2', '10.6.7'],
         '@storybook/react-vite': ['10.6.7'],
       });
 
-      expect(results.map(({ type }) => type)).toEqual([DiagnosticType.MISMATCHING_VERSIONS]);
-      expect(results[0].message).toContain('@storybook/react-vite');
+      expect(results.map(({ type }) => type)).toEqual([DiagnosticType.PACKAGE_ISSUES]);
+      expect(results[0].message).toContain(
+        '@storybook/react-vite\n  - 10.6.7 is installed, but Storybook is 11.0.0-beta.2'
+      );
     });
   });
 });

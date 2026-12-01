@@ -29,7 +29,8 @@ import {
 } from './util.ts';
 
 type NpmDependency = {
-  version: string;
+  version?: string;
+  missing?: boolean;
   resolved?: string;
   overridden?: boolean;
   dependencies?: NpmDependencies;

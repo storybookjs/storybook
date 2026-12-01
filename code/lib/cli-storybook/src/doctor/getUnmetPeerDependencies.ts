@@ -78,7 +78,7 @@ export const findUnmetPeerDependencies = async ({
 };
 
 // Nearest first, so a workspace child that declares the framework wins
-const findStorybookPackage = async (packageManager: JsPackageManager, name: string) => {
+export const findStorybookPackage = async (packageManager: JsPackageManager, name: string) => {
   const paths = packageManager.packageJsonPaths ?? [];
   const directories =
     paths.length > 0 ? [...new Set(paths.map((path) => dirname(path)))] : [undefined];

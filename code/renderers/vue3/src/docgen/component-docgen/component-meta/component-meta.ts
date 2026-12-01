@@ -13,6 +13,7 @@ import { isAbsolute, join, parse, resolve } from 'node:path';
 import { getProjectRoot } from 'storybook/internal/common';
 
 import { relative } from 'pathe';
+import type ts from 'typescript';
 import {
   TypeMeta,
   createChecker,

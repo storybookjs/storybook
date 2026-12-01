@@ -64,6 +64,15 @@ export async function findOutdatedPackage<M extends Record<string, string>>(
   return first ?? false;
 }
 
+/** Returns the results of the blockers that fired: their `check` returned something but `false`. */
+export function getFiredBlockers(
+  projects: { autoblockerCheckResults?: AutoblockerResult<unknown>[] | null }[]
+): AutoblockerResult<unknown>[] {
+  return projects.flatMap(({ autoblockerCheckResults }) =>
+    (autoblockerCheckResults ?? []).filter(({ result }) => result !== false)
+  );
+}
+
 /**
  * Processes autoblocker results and formats them for display. Returns true if there are blocking
  * issues that should prevent the upgrade.
@@ -81,10 +90,7 @@ export function processAutoblockerResults<
   >();
 
   projects.forEach((result) => {
-    result.autoblockerCheckResults?.forEach((blocker) => {
-      if (blocker.result === null || blocker.result === false) {
-        return;
-      }
+    getFiredBlockers([result]).forEach((blocker) => {
       const messages = [blocker.blocker.log(blocker.result)].flat();
 
       messages.forEach(({ title, message, link }) => {

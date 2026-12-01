@@ -10,6 +10,7 @@ import type {
 const blockers: () => BlockerModule<any>[] = () => [
   // add/remove blockers here
   import('./block-dependencies-versions.ts'),
+  import('./block-peer-dependencies.ts'),
   import('./block-create-react-app.ts'),
   import('./block-node-version.ts'),
   import('./block-webpack5-frameworks.ts'),

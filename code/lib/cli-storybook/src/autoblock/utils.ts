@@ -1,5 +1,5 @@
 import type { JsPackageManager } from 'storybook/internal/common';
-import { getVitePlusVersions } from 'storybook/internal/common';
+import { getBundledVersion } from 'storybook/internal/common';
 import { CLI_COLORS } from 'storybook/internal/node-logger';
 
 import picocolors from 'picocolors';
@@ -8,64 +8,60 @@ import { lt } from 'semver';
 import { shortenPath } from '../util.ts';
 import type { AutoblockerResult } from './types.ts';
 
-type Result<M extends Record<string, string>> = {
-  installedVersion: string | undefined;
-  packageName: keyof M;
+export type OutdatedPackage<PackageName extends string = string> = {
+  installedVersion: string;
+  packageName: PackageName;
   minimumVersion: string;
 };
 
 const typedKeys = <TKey extends string>(obj: Record<TKey, any>) => Object.keys(obj) as TKey[];
 
 /**
- * Finds the outdated package in the list of packages.
+ * Finds every installed package below its minimum version, in the order of the map.
  *
  * @param minimalVersionsMap - The map of minimal versions for the packages.
  * @param options - The options for the function.
- * @returns The outdated package or false if no outdated package is found.
+ * @param options.cwd - Where to start resolving each package; defaults to the folder of the
+ *   package.json that declares Storybook.
  */
-export async function findOutdatedPackage<M extends Record<string, string>>(
+export async function findOutdatedPackages<M extends Record<string, string>>(
   minimalVersionsMap: M,
   options: {
     packageManager: JsPackageManager;
+    cwd?: string;
   }
-): Promise<false | Result<M>> {
+): Promise<OutdatedPackage<keyof M & string>[]> {
   const list = await Promise.all(
     typedKeys(minimalVersionsMap).map(async (packageName) => {
-      // When vite-plus is used, packages like vite are overridden and their
-      // package.json reports the vite-plus wrapper version (e.g. 0.1.16) instead
-      // of the actual vendored version. Check vite-plus first.
-      const vitePlusVersions = await getVitePlusVersions();
-      let installedVersion = vitePlusVersions?.[packageName] ?? null;
-
-      if (!installedVersion) {
-        const packageJson = await options.packageManager.getModulePackageJSON(packageName);
-        installedVersion = packageJson?.version ?? null;
-      }
+      const packageJson = await options.packageManager.getModulePackageJSON(
+        packageName,
+        options.cwd
+      );
 
       return {
         packageName,
-        installedVersion,
+        installedVersion: getBundledVersion(packageJson, packageName) ?? packageJson?.version,
         minimumVersion: minimalVersionsMap[packageName],
       };
     })
   );
 
-  return list.reduce<false | Result<M>>(
-    (acc, { installedVersion, minimumVersion, packageName }) => {
-      if (acc) {
-        return acc;
-      }
-      if (packageName && installedVersion && lt(installedVersion, minimumVersion)) {
-        return {
-          installedVersion,
-          packageName,
-          minimumVersion,
-        };
-      }
-      return acc;
-    },
-    false
+  return list.filter(
+    (item): item is OutdatedPackage<keyof M & string> =>
+      !!item.installedVersion && lt(item.installedVersion, item.minimumVersion)
   );
+}
+
+/** Finds the first installed package below its minimum version, or false when there is none. */
+export async function findOutdatedPackage<M extends Record<string, string>>(
+  minimalVersionsMap: M,
+  options: {
+    packageManager: JsPackageManager;
+    cwd?: string;
+  }
+): Promise<false | OutdatedPackage<keyof M & string>> {
+  const [first] = await findOutdatedPackages(minimalVersionsMap, options);
+  return first ?? false;
 }
 
 /**
@@ -81,7 +77,7 @@ export function processAutoblockerResults<
 >(projects: T[], onError: (message: string) => void): boolean {
   const autoblockerMessagesMap = new Map<
     string,
-    { title: string; message: string; link?: string; configDirs: string[] }
+    { title: string; message: string; link?: string; configDirs: Set<string> }
   >();
 
   projects.forEach((result) => {
@@ -89,20 +85,18 @@ export function processAutoblockerResults<
       if (blocker.result === null || blocker.result === false) {
         return;
       }
-      const blockerResult = blocker.blocker.log(blocker.result);
-      const message = blockerResult.message;
-      const link = blockerResult.link;
+      const messages = [blocker.blocker.log(blocker.result)].flat();
 
-      if (autoblockerMessagesMap.has(message)) {
-        autoblockerMessagesMap.get(message)!.configDirs.push(result.configDir);
-      } else {
-        autoblockerMessagesMap.set(message, {
-          title: blockerResult.title,
+      messages.forEach(({ title, message, link }) => {
+        const entry = autoblockerMessagesMap.get(message) ?? {
+          title,
           message,
           link,
-          configDirs: [result.configDir],
-        });
-      }
+          configDirs: new Set<string>(),
+        };
+        autoblockerMessagesMap.set(message, entry);
+        entry.configDirs.add(result.configDir);
+      });
     });
   });
 
@@ -120,7 +114,7 @@ export function processAutoblockerResults<
     };
 
     const formattedMessages = autoblockerMessages.map((item) => {
-      let message = `${CLI_COLORS.warning(item.title)}\n\n${item.message}\n\n${formatConfigDirs(item.configDirs)}`;
+      let message = `${CLI_COLORS.warning(item.title)}\n\n${item.message}\n\n${formatConfigDirs([...item.configDirs])}`;
 
       if (item.link) {
         message += `\n\nMore information: ${item.link}`;

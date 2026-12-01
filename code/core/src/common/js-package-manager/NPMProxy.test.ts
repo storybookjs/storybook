@@ -393,7 +393,30 @@ describe('NPM Proxy', () => {
         expect.objectContaining({ args: ['ls', '--json', '--depth=99'], reject: false })
       );
       expect(installations?.duplicatedDependencies).toEqual({
-        storybook: ['10.6.7', '11.0.0-beta.2'],
+        storybook: ['11.0.0-beta.2', '10.6.7'],
+      });
+    });
+
+    it('lists the version the project depends on before the versions its dependencies bring in', async () => {
+      mockedExecuteCommand.mockResolvedValue({
+        stdout: JSON.stringify({
+          dependencies: {
+            chalk: {
+              version: '4.1.2',
+              dependencies: { 'supports-color': { version: '7.2.0' } },
+            },
+            'supports-color': { version: '9.4.0' },
+          },
+        }),
+      } as any);
+
+      const installations = await npmProxy.findInstallations(['supports-color']);
+
+      expect(installations?.dependencies).toEqual({
+        'supports-color': [
+          { version: '9.4.0', location: '' },
+          { version: '7.2.0', location: '' },
+        ],
       });
     });
 
@@ -451,6 +474,18 @@ describe('NPM Proxy', () => {
             args: ['info', '@storybook/react-native@11.0.0-next.0', 'peerDependencies', '--json'],
           })
         );
+      });
+    });
+
+    describe('when npm 12 wraps the peer dependencies in an array', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({
+          stdout: '[\n  {\n    "storybook": "^10.5.4"\n  }\n]\n',
+        } as any);
+      });
+
+      it('reads them from the wrapped object', async () => {
+        await expect(readPeers()).resolves.toEqual({ storybook: '^10.5.4' });
       });
     });
 
@@ -656,9 +691,9 @@ describe('NPM Proxy', () => {
           },
           "duplicatedDependencies": {
             "@storybook/package": [
-              "5.4.2-alpha.0",
-              "7.0.0-alpha.21",
               "7.0.0-beta.11",
+              "7.0.0-alpha.21",
+              "5.4.2-alpha.0",
             ],
           },
           "infoCommand": "npm ls --depth=1",

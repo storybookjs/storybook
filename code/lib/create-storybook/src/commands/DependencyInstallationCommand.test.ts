@@ -128,18 +128,18 @@ describe('DependencyInstallationCommand', () => {
       ).rejects.toThrow('pnpm blocked package installation');
     });
 
-    it('should not rethrow unrelated handled install errors', async () => {
+    it('throws a handled error that keeps the install failure as its cause', async () => {
       dependencyCollector.addDevDependencies(['storybook@10.4.0-alpha.17']);
-      vi.mocked(mockPackageManager.installDependencies).mockRejectedValue(
-        new HandledError('some other handled install error')
-      );
+      const installError = new Error('npm error code ETARGET');
+      vi.mocked(mockPackageManager.installDependencies).mockRejectedValue(installError);
 
-      await expect(
-        command.execute({
-          skipInstall: false,
-          selectedFeatures: new Set([Feature.DOCS]),
-        })
-      ).resolves.toEqual({ status: 'failed' });
+      const execution = command.execute({
+        skipInstall: false,
+        selectedFeatures: new Set([Feature.DOCS]),
+      });
+
+      await expect(execution).rejects.toBeInstanceOf(HandledError);
+      await expect(execution).rejects.toMatchObject({ cause: installError });
     });
 
     it('should not collect test dependencies if test feature is not selected', async () => {

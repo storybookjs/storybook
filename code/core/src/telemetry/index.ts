@@ -2,9 +2,10 @@ import { logger } from 'storybook/internal/node-logger';
 
 import { notify } from './notify.ts';
 import { sanitizeError } from './sanitize.ts';
-import { getStorybookMetadata } from './storybook-metadata.ts';
+import { getMetadataInput, getStorybookMetadata } from './storybook-metadata.ts';
 import { sendTelemetry } from './telemetry.ts';
 import type {
+  EventCompletion,
   EventType,
   Options,
   Payload,
@@ -181,10 +182,19 @@ async function _processAndSend(
     eventType,
     payload,
   };
+  let completion: EventCompletion | undefined;
 
   try {
     if (!options?.stripMetadata) {
-      telemetryData.metadata = await getStorybookMetadata(options?.configDir);
+      if (process.env?.STORYBOOK_TELEMETRY_DEBUG) {
+        // Collected here, so that the event printed below is the event sent
+        telemetryData.metadata = await getStorybookMetadata(options?.configDir);
+      } else {
+        // The sender collects the metadata from this input, so the command does not wait for it.
+        // It adds the anonymous project id too, also when the input cannot be read.
+        completion = { cwd: process.cwd(), enableCrashReports: options?.enableCrashReports };
+        completion.metadataInput = await getMetadataInput(options?.configDir);
+      }
     }
   } catch (error: any) {
     payload.metadataErrorMessage = sanitizeError(error).message;
@@ -204,7 +214,7 @@ async function _processAndSend(
         logger.info('[telemetry]');
         logger.info(JSON.stringify(telemetryData, null, 2));
       }
-      await sendTelemetry(telemetryData, options);
+      await sendTelemetry(telemetryData, options, completion);
     }
   }
 }

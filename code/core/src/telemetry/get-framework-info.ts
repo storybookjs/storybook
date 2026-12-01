@@ -1,9 +1,5 @@
-import {
-  getStorybookInfo,
-  readDependencyManifest,
-  rendererPackages,
-} from 'storybook/internal/common';
-import type { StorybookConfig } from 'storybook/internal/types';
+import { readDependencyManifest, rendererPackages } from 'storybook/internal/common';
+import type { CoreCommon_StorybookInfo, StorybookConfig } from 'storybook/internal/types';
 
 import { normalize, resolve } from 'pathe';
 import type { PackageJson } from 'type-fest';
@@ -49,9 +45,15 @@ const findRendererDependency = (packageJson: PackageJson | undefined) => {
   return peerDependencies.length === 1 ? peerDependencies[0] : undefined;
 };
 
-export async function getFrameworkInfo(mainConfig: StorybookConfig, configDir: string) {
-  const { frameworkPackage, rendererPackage, builderPackage } = await getStorybookInfo(configDir);
-
+export async function getFrameworkInfo(
+  mainConfig: StorybookConfig,
+  configDir: string,
+  {
+    frameworkPackage,
+    rendererPackage,
+    builderPackage,
+  }: Pick<CoreCommon_StorybookInfo, 'frameworkPackage' | 'rendererPackage' | 'builderPackage'>
+) {
   const frameworkOptions =
     typeof mainConfig.framework === 'object' ? mainConfig.framework.options : {};
 

@@ -15,7 +15,13 @@ import { getAnonymousProjectId } from './anonymous-id.ts';
 import { detectAgent } from './detect-agent.ts';
 import { set as saveToCache } from './event-cache.ts';
 import { getSessionId } from './session-id.ts';
-import type { Options, TelemetryData, TelemetryEvent } from './types.ts';
+import type {
+  EventCompletion,
+  Options,
+  SenderMessage,
+  TelemetryData,
+  TelemetryEvent,
+} from './types.ts';
 
 export const addToGlobalContext = (key: string, value: any) => {
   globalContext[key] = value;
@@ -64,15 +70,20 @@ function getVersionNumber() {
   }
 }
 
-export async function sendTelemetry(data: TelemetryData, options: Partial<Options> = {}) {
+export async function sendTelemetry(
+  data: TelemetryData,
+  options: Partial<Options> = {},
+  completion?: EventCompletion
+) {
   const { eventType, payload, metadata, ...rest } = data;
 
-  const context = options.stripMetadata
-    ? globalContext
-    : {
-        ...globalContext,
-        anonymousId: getAnonymousProjectId(),
-      };
+  const context =
+    options.stripMetadata || completion
+      ? globalContext
+      : {
+          ...globalContext,
+          anonymousId: getAnonymousProjectId(),
+        };
 
   try {
     const body: TelemetryEvent = {
@@ -85,7 +96,7 @@ export async function sendTelemetry(data: TelemetryData, options: Partial<Option
       context,
     };
     // Not Promise.all: a cache that cannot be written must not end the wait for the hand-over.
-    await Promise.allSettled([handOver(body), saveToCache(eventType, body)]);
+    await Promise.allSettled([handOver({ event: body, completion }), saveToCache(eventType, body)]);
   } catch (err) {
     //
   }
@@ -93,14 +104,14 @@ export async function sendTelemetry(data: TelemetryData, options: Partial<Option
 
 // Resolves when the event is written. That is asynchronous on Windows, and elsewhere for an event
 // larger than the pipe buffer, so an exit right after the call would lose the event.
-async function handOver(event: TelemetryEvent) {
+async function handOver(message: SenderMessage) {
   let limit: ReturnType<typeof setTimeout> | undefined;
   try {
-    // On globalThis, because this module can load more than once in one process. Every copy sends
-    // an unchanged TelemetryEvent, which the child posts as it is.
-    const sender = globalThis.SB_TELEMETRY_SENDER?.connected
-      ? globalThis.SB_TELEMETRY_SENDER
-      : (globalThis.SB_TELEMETRY_SENDER = startSender());
+    // On globalThis, because this module can load more than once in one process. The name says
+    // which message the child takes: a copy that sends another message must use another name.
+    const sender = globalThis.SB_TELEMETRY_SENDER_V2?.connected
+      ? globalThis.SB_TELEMETRY_SENDER_V2
+      : (globalThis.SB_TELEMETRY_SENDER_V2 = startSender());
     await new Promise<void>((resolve) => {
       // A child that does not read must not keep this process waiting, and the unfinished write
       // would keep this process from exiting. So that child is stopped.
@@ -108,7 +119,7 @@ async function handOver(event: TelemetryEvent) {
         sender.kill();
         resolve();
       }, 2000);
-      sender.send(event, () => resolve());
+      sender.send(message, () => resolve());
     });
   } catch {
     //
@@ -134,8 +145,8 @@ function startSender() {
   // Without a listener, a spawn that fails later would crash this process. Node still calls such
   // a child connected, so it is forgotten here and the next event starts another.
   child.on('error', () => {
-    if (globalThis.SB_TELEMETRY_SENDER === child) {
-      globalThis.SB_TELEMETRY_SENDER = undefined;
+    if (globalThis.SB_TELEMETRY_SENDER_V2 === child) {
+      globalThis.SB_TELEMETRY_SENDER_V2 = undefined;
     }
   });
   // Neither the child nor its channel may keep this process from exiting. Bun has no channel.unref.

@@ -98,7 +98,7 @@ it('still posts an event when the process that sent it exits as soon as the even
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       windowsHide: true,
     });
-    sender.send({ eventType: 'build' }, () => process.exit());
+    sender.send({ event: { eventType: 'build' } }, () => process.exit());
   `;
 
   const [exitCode] = await once(spawn(process.execPath, ['--eval', command]), 'exit');
@@ -106,4 +106,25 @@ it('still posts an event when the process that sent it exits as soon as the even
 
   expect(exitCode).toBe(0);
   expect(requests).toEqual([{ eventType: 'build' }]);
+});
+
+it('still posts an event it cannot complete, and the events after it', async () => {
+  const { promise: both, resolve } = Promise.withResolvers<void>();
+  respond = (response) => {
+    response.end();
+    if (requests.length === 2) {
+      resolve();
+    }
+  };
+  await sendTelemetry({ eventType: 'dev', payload: {} }, {}, { cwd: '/a/directory/that/is/gone' });
+  await sendTelemetry({ eventType: 'build', payload: {} }, { stripMetadata: true });
+
+  await both;
+
+  expect(requests).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ eventType: 'dev' }),
+      expect.objectContaining({ eventType: 'build' }),
+    ])
+  );
 });

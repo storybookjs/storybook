@@ -3,6 +3,7 @@ import {
   toCliPath,
   type ToolsetMethodId,
 } from '../../../shared/open-service/toolset-names.ts';
+import { CONFIG_LOADER_ENV } from '../../../shared/utils/config-loader.ts';
 
 // The transports a skill text is written for: commands to run, or MCP tools to call.
 export type SkillTextTransport = 'cli' | 'mcp';
@@ -15,8 +16,13 @@ const CLI_SHORT_NAMES: Partial<Record<ToolsetMethodId, string>> = {
 // The words that differ between the CLI and the MCP rendering of one skill text, so both
 // transports state the same rules in one place.
 export function skillVocabulary(transport: SkillTextTransport) {
-  const ref = getToolName({ transport });
   const cli = transport === 'cli';
+  // The commands load the config the way this process did: natively, they say so.
+  const ref =
+    cli && process.env[CONFIG_LOADER_ENV] === 'native'
+      ? (method: ToolsetMethodId) =>
+          `npx storybook tools --config-loader native ${toCliPath(method)}`
+      : getToolName({ transport });
   return {
     cli,
     ref,

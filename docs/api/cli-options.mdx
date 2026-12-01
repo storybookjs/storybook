@@ -489,7 +489,8 @@ AI agents that follow Storybook's [skills](../ai/skills/index.mdx) get this with
 The `native` loader has the limits of Node.js's type stripping:
 
 - It needs Node.js 22.18 or later. Node.js 23 and 24.0 to 24.9 print a warning that type stripping is experimental.
-- In a package with `"type": "commonjs"`, Node.js runs `.ts` files as CommonJS, so `import` fails; use `"type": "module"` or name the file `.mts`. Without a `type` field, Node.js detects the module syntax and prints a warning for each file.
+- Node.js decides per file whether it is an ES module, from that file's nearest `package.json`. With `"type": "commonjs"`, loading fails. Without a `type` field, the config loads, but every command prints Node.js's `MODULE_TYPELESS_PACKAGE_JSON` warning and parses the config twice. Rename the config files to `.mts` (and their relative imports to `./utils.mts`), or set `"type": "module"` if every `.js` file in that package is already an ES module.
+- A `.cts` file runs as CommonJS, while the default loader runs it as an ES module.
 - Only TypeScript that Node.js can erase works: no `enum`, `namespace` or constructor parameter properties.
 - Relative imports need the real file extension: `./utils.ts`, not `./utils` or `./utils.js`.
 - Imports that only name types need `import type`.

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,7 +7,7 @@ import { JsPackageManager, PackageManagerName } from 'storybook/internal/common'
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import { fs as memoryFs, vol } from 'memfs';
-import { join, resolve } from 'pathe';
+import { join } from 'pathe';
 
 import { getDoctorDiagnostics } from './index.ts';
 import { DiagnosticType } from './types.ts';

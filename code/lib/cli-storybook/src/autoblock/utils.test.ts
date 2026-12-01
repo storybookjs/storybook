@@ -1,18 +1,19 @@
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { CLI_COLORS } from 'storybook/internal/node-logger';
+
+import { shortenPath } from '../util.ts';
 import { type AutoblockerResult, createBlocker } from './types.ts';
 import { processAutoblockerResults } from './utils.ts';
 
-vi.mock('storybook/internal/node-logger', () => ({
-  CLI_COLORS: {
-    info: (message: string) => message,
-    warning: (message: string) => message,
-  },
-}));
+vi.mock('storybook/internal/node-logger', { spy: true });
+vi.mock('../util.ts', { spy: true });
 
-vi.mock('../util.ts', () => ({
-  shortenPath: (path: string) => path,
-}));
+beforeEach(() => {
+  vi.mocked(CLI_COLORS.info).mockImplementation((message) => String(message));
+  vi.mocked(CLI_COLORS.warning).mockImplementation((message) => String(message));
+  vi.mocked(shortenPath).mockImplementation((path) => path);
+});
 
 const blocker = createBlocker({
   id: 'outdated',

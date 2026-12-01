@@ -37,8 +37,9 @@ describe('decorateStory', () => {
           parentOutput: expect.any(Function),
         },
         template: `<great-grandparent><grandparent [grandparentInput]="grandparentInput"><parent
-    [parentInput]="parentInput"
-    (parentOutput)="parentOutput($event)">
+  [parentInput]="parentInput"
+  (parentOutput)="parentOutput($event)"
+>
 </child>
 </parent></grandparent></great-grandparent>`,
         userDefinedTemplate: true,
@@ -79,8 +80,9 @@ describe('decorateStory', () => {
           sameInput: 'Story input',
         },
         template: `<great-grandparent><grandparent [grandparentInput]="grandparentInput"><parent
-    [parentInput]="parentInput"
-    (parentOutput)="parentOutput($event)">
+  [parentInput]="parentInput"
+  (parentOutput)="parentOutput($event)"
+>
 </child>
 </parent></grandparent></great-grandparent>`,
         userDefinedTemplate: true,

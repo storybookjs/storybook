@@ -19,14 +19,18 @@ describe('resetMousePositionBeforeTests', () => {
     document.body.dispatchEvent(event);
   };
 
+  const openPage = () => {
+    Object.defineProperty(window, 'parent', { value: {}, configurable: true });
+  };
+
   beforeEach(() => {
+    openPage();
     resetMousePosition.mockReset().mockResolvedValue(undefined);
     vi.mocked(logger.warn).mockClear();
   });
 
   afterEach(() => {
-    delete (window as { __STORYBOOK_VITEST_CURSOR_RESET__?: boolean })
-      .__STORYBOOK_VITEST_CURSOR_RESET__;
+    Reflect.deleteProperty(window, 'parent');
     vi.resetModules();
     vi.doUnmock('vitest/browser');
   });
@@ -47,6 +51,16 @@ describe('resetMousePositionBeforeTests', () => {
     await (await importWithCommand()).resetMousePositionBeforeTests();
 
     expect(resetMousePosition).toHaveBeenCalledTimes(1);
+  });
+
+  it('resets the mouse position again in a new page', async () => {
+    await (await importWithCommand()).resetMousePositionBeforeTests();
+    vi.resetModules();
+    openPage();
+
+    await (await importWithCommand()).resetMousePositionBeforeTests();
+
+    expect(resetMousePosition).toHaveBeenCalledTimes(2);
   });
 
   it('resets the mouse position again after a real pointer move', async () => {

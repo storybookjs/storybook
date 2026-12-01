@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { IndexEntry, StoryIndex } from 'storybook/internal/types';
+import type { StoryIndex, StoryIndexEntry } from 'storybook/internal/types';
 
 import {
   OpenServiceDocgenMissingComponentError,
@@ -14,7 +14,7 @@ import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts'
 import { createServiceDocsAccess } from './access-service.ts';
 import { createDocsToolset } from './definition.ts';
 
-const storyEntry = (id: string, name: string, tags: string[]): IndexEntry => ({
+const storyEntry = (id: string, name: string, tags: string[]): StoryIndexEntry => ({
   type: 'story',
   subtype: 'story',
   id,
@@ -265,10 +265,7 @@ describe('createServiceDocsAccess list', () => {
         'alpha--secondary': secondary,
         ...entries,
         'alpha--hidden': storyEntry('alpha--hidden', 'Hidden', ['dev']),
-        'alpha--test': {
-          ...storyEntry('alpha--test', 'Test', ['manifest']),
-          subtype: 'test',
-        } as IndexEntry,
+        'alpha--test': { ...storyEntry('alpha--test', 'Test', ['manifest']), subtype: 'test' },
       },
     };
 

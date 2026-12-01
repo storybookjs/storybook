@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CONFIG_LOADER_ENV } from '../../shared/utils/config-loader.ts';
-import { loadWithNativeProbe, stripsTypesQuietly } from './native-probe.ts';
+import { withNativeProbe, stripsTypesQuietly } from './native-probe.ts';
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn(() => ({ status: 0 })) }));
 
@@ -22,7 +22,7 @@ describe('stripsTypesQuietly', () => {
   });
 });
 
-describe('loadWithNativeProbe', () => {
+describe('withNativeProbe', () => {
   const quietNode = stripsTypesQuietly(process.versions.node) && !!process.features.typescript;
 
   beforeEach(() => {
@@ -39,7 +39,7 @@ describe('loadWithNativeProbe', () => {
   it.runIf(quietNode)('loads natively when nothing chose a loader', async () => {
     const load = vi.fn(async () => process.env[CONFIG_LOADER_ENV]);
 
-    expect(await loadWithNativeProbe(load)).toBe('native');
+    expect(await withNativeProbe(load)).toBe('native');
     expect(spawnSync).not.toHaveBeenCalled();
   });
 
@@ -47,7 +47,18 @@ describe('loadWithNativeProbe', () => {
     vi.stubEnv(CONFIG_LOADER_ENV, loader);
     const load = vi.fn(async () => process.env[CONFIG_LOADER_ENV]);
 
-    expect(await loadWithNativeProbe(load)).toBe(loader);
+    expect(await withNativeProbe(load)).toBe(loader);
+    expect(spawnSync).not.toHaveBeenCalled();
+  });
+
+  it('lets an explicit loader fail without running the command again', async () => {
+    vi.stubEnv(CONFIG_LOADER_ENV, 'native');
+
+    await expect(
+      withNativeProbe(async () => {
+        throw new Error('boom');
+      })
+    ).rejects.toThrow('boom');
     expect(spawnSync).not.toHaveBeenCalled();
   });
 
@@ -55,7 +66,7 @@ describe('loadWithNativeProbe', () => {
     vi.spyOn(process.features, 'typescript', 'get').mockReturnValue(false);
     const load = vi.fn(async () => process.env[CONFIG_LOADER_ENV]);
 
-    expect(await loadWithNativeProbe(load)).toBe('');
+    expect(await withNativeProbe(load)).toBe('');
   });
 
   it.runIf(quietNode)(
@@ -63,7 +74,7 @@ describe('loadWithNativeProbe', () => {
     async () => {
       vi.mocked(spawnSync).mockReturnValueOnce({ status: 3 } as ReturnType<typeof spawnSync>);
 
-      await loadWithNativeProbe(async () => {
+      await withNativeProbe(async () => {
         throw new Error('TypeScript enum is not supported in strip-only mode');
       });
 

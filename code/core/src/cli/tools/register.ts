@@ -7,6 +7,7 @@ import type { CLIOptions } from 'storybook/internal/types';
 
 import { Option, type Command } from 'commander';
 
+import { nativeLoaderHint } from '../../shared/utils/config-loader.ts';
 import { resolveStorybookConfigDir } from './config-dir.ts';
 import { runToolsCommand, type ToolsRunResult } from './run.ts';
 import { reportToolsCommandEvent, sanitizeNamePart } from './sdk/command-telemetry.ts';
@@ -157,6 +158,7 @@ export function registerToolsPassthrough(
               const duration = Date.now() - start;
               try {
                 await printResult(result, originalStdoutWrite);
+                await printNativeLoaderHint(result);
               } finally {
                 // The tool has executed either way, so a failed `--output` write must not lose the
                 // event. Reporting after printing keeps a slow telemetry endpoint from ever
@@ -238,6 +240,22 @@ async function reportToolsCommandTelemetry(
   );
   if (outcome.kind === 'error') {
     await sendTelemetryError(outcome.error, 'tools-command', { cliOptions });
+  }
+}
+
+// Names the way back after a failed local tool run under the native config loader. A `failure`
+// outcome counts too: a test runner that crashes on a file only the default loader can load is
+// reported that way. Attached runs used the dev server's loader, and usage problems
+// (`intercept`, `attach-gate`) have nothing to do with loading.
+async function printNativeLoaderHint({
+  outcome,
+  output,
+  attachMode,
+}: ToolsRunResult): Promise<void> {
+  const failed = outcome.kind === 'error' || outcome.kind === 'failure';
+  const hint = failed && attachMode !== 'attached' ? nativeLoaderHint(output) : undefined;
+  if (hint) {
+    await new Promise<void>((done) => process.stderr.write(`${hint}\n`, () => done()));
   }
 }
 

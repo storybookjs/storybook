@@ -6,6 +6,7 @@ import { logger } from 'storybook/internal/node-logger';
 import picocolors from 'picocolors';
 import semver from 'semver';
 
+import { TEST_RUNNER_REMOVED_MESSAGE } from '../autoblock/block-test-runner.ts';
 import { consolidatedPackages } from '../automigrate/helpers/consolidated-packages.ts';
 
 export type AnalysedPackage = {
@@ -24,6 +25,11 @@ type Context = {
   skipUpgradeCheck?: boolean;
   skipErrors?: boolean;
 };
+
+const isRemovedTestRunner =
+  (currentStorybookVersion: string) =>
+  ({ packageName }: Pick<AnalysedPackage, 'packageName'>) =>
+    packageName === '@storybook/test-runner' && semver.major(currentStorybookVersion) >= 11;
 
 export const checkPackageCompatibility = async (
   dependency: string,
@@ -67,8 +73,7 @@ export const checkPackageCompatibility = async (
 
     // Support for the test runner was removed in Storybook 11. Some of its releases still declare
     // an 11 peer range, so the range check above cannot be trusted for this package.
-    const isRemovedTestRunner =
-      name === '@storybook/test-runner' && semver.major(currentStorybookVersion) >= 11;
+    const testRunnerRemoved = isRemovedTestRunner(currentStorybookVersion)({ packageName: name });
 
     const isCorePackage = storybookCorePackages[name as keyof typeof storybookCorePackages];
 
@@ -90,7 +95,7 @@ export const checkPackageCompatibility = async (
       packageName: name,
       packageVersion,
       homepage,
-      hasIncompatibleDependencies: packageStorybookVersion != null || isRemovedTestRunner,
+      hasIncompatibleDependencies: packageStorybookVersion != null || testRunnerRemoved,
       packageStorybookVersion,
       availableUpdate,
       availableCoreUpdate,
@@ -129,6 +134,7 @@ export const getIncompatiblePackagesSummary = (
   const incompatiblePackages = dependencyAnalysis.filter(
     (dep) => dep.hasIncompatibleDependencies
   ) as AnalysedPackage[];
+  const removedTestRunner = incompatiblePackages.find(isRemovedTestRunner(currentStorybookVersion));
 
   if (incompatiblePackages.length > 0) {
     summaryMessage.push(
@@ -156,11 +162,18 @@ export const getIncompatiblePackagesSummary = (
       }
     );
 
-    summaryMessage.push(
-      '\nPlease consider updating your packages or contacting the maintainers for compatibility details.',
-      '\nFor more details on compatibility guidance, see:',
-      'https://github.com/storybookjs/storybook/issues/36283'
-    );
+    if (removedTestRunner) {
+      summaryMessage.push(`\n${TEST_RUNNER_REMOVED_MESSAGE}`);
+    }
+
+    // No newer test runner supports Storybook 11, so "consider updating" only fits other packages.
+    if (incompatiblePackages.some((dep) => dep !== removedTestRunner)) {
+      summaryMessage.push(
+        '\nPlease consider updating your packages or contacting the maintainers for compatibility details.',
+        '\nFor more details on compatibility guidance, see:',
+        'https://github.com/storybookjs/storybook/issues/36283'
+      );
+    }
 
     if (incompatiblePackages.some((dep) => dep.availableCoreUpdate)) {
       summaryMessage.push(

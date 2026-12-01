@@ -284,6 +284,41 @@ describe('@storybook/test-runner on Storybook 11', () => {
     );
   });
 
+  it('tells users the test runner support was removed instead of asking them to update it', async () => {
+    const summary = getIncompatiblePackagesSummary(
+      await analyse('0.24.5', '11.0.0-rc.3'),
+      '11.0.0-rc.3'
+    );
+    expect(summary).toContain('@storybook/test-runner is incompatible with Storybook 11+.');
+    expect(summary).toContain('@storybook/addon-vitest');
+    expect(summary).toContain(
+      'https://storybook.js.org/docs/writing-tests/integrations/vitest-addon/migration-guide'
+    );
+    expect(summary).toContain('Keep using Storybook 10 with the test runner');
+    expect(summary).not.toContain('Please consider updating your packages');
+  });
+
+  it('keeps the generic advice for another incompatible package listed beside the test runner', () => {
+    const summary = getIncompatiblePackagesSummary(
+      [
+        {
+          packageName: '@storybook/test-runner',
+          packageVersion: '0.24.5',
+          hasIncompatibleDependencies: true,
+        },
+        {
+          packageName: 'storybook-addon-test-codegen',
+          packageVersion: '3.0.4',
+          hasIncompatibleDependencies: true,
+          packageStorybookVersion: '^10.0.0',
+        },
+      ],
+      '11.0.0-rc.3'
+    );
+    expect(summary).toContain('@storybook/addon-vitest');
+    expect(summary).toContain('Please consider updating your packages');
+  });
+
   it('does not flag the test runner on Storybook 10', async () => {
     const result = await analyse('0.24.5', '10.6.0');
     expect(result[0].hasIncompatibleDependencies).toBe(false);

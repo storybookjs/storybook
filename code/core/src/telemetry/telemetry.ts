@@ -11,7 +11,7 @@ import { nanoid } from 'nanoid';
 
 import { version } from '../../package.json';
 import { importMetaResolve, resolvePackageDir } from '../shared/utils/module.ts';
-import { getAnonymousProjectId, getProjectSince } from './anonymous-id.ts';
+import { getAnonymousProjectId } from './anonymous-id.ts';
 import { detectAgent } from './detect-agent.ts';
 import { set as saveToCache } from './event-cache.ts';
 import { getSessionId } from './session-id.ts';
@@ -72,7 +72,6 @@ export async function sendTelemetry(data: TelemetryData, options: Partial<Option
     : {
         ...globalContext,
         anonymousId: getAnonymousProjectId(),
-        projectSince: getProjectSince()?.getTime(),
       };
 
   try {

@@ -78,7 +78,6 @@
     "valibot": "^1.4.0"
   },
   "devDependencies": {
-    "@nx/workspace": "^22.6.1",
     "@playwright/test": "^1.58.2",
     "@types/kill-port": "^2.0.3",
     "http-server": "^14.1.1",

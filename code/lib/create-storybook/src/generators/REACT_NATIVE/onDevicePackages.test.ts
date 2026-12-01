@@ -3,41 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsPackageManager, ReleaseAgeGate } from 'storybook/internal/common';
 import { ReactNativeOnDevicePeerMismatchError } from 'storybook/internal/server-errors';
 
+import { maxSatisfying } from 'semver';
+
 import {
   assertReactNativeOnDevicePeers,
-  onDevicePackageSpecifier,
   onDevicePeerAllowsCli,
-  reactNativeOnDeviceDistTag,
+  resolveReactNativeOnDeviceVersion,
 } from './onDevicePackages.ts';
-
-describe('reactNativeOnDeviceDistTag', () => {
-  it.each([
-    ['11.0.0-alpha.6', 'next'],
-    ['11.0.0-beta.1', 'next'],
-    ['11.0.0-rc.1', 'next'],
-    ['11.0.0-next.0', 'next'],
-    ['11.0.0', 'latest'],
-    ['11.1.2', 'latest'],
-    ['10.6.2', 'latest'],
-  ] as const)('%s uses the %s dist-tag', (cliVersion, tag) => {
-    expect(reactNativeOnDeviceDistTag(cliVersion)).toBe(tag);
-  });
-
-  it('pins on-device packages to @next for a prerelease CLI and leaves stable installs untagged', () => {
-    expect(onDevicePackageSpecifier('@storybook/react-native', '11.0.0-alpha.6')).toBe(
-      '@storybook/react-native@next'
-    );
-    expect(onDevicePackageSpecifier('@storybook/react-native', '11.0.0-beta.1')).toBe(
-      '@storybook/react-native@next'
-    );
-    expect(onDevicePackageSpecifier('@storybook/react-native', '11.0.0-rc.1')).toBe(
-      '@storybook/react-native@next'
-    );
-    expect(onDevicePackageSpecifier('@storybook/react-native', '11.0.0')).toBe(
-      '@storybook/react-native'
-    );
-  });
-});
 
 describe('onDevicePeerAllowsCli', () => {
   it('rejects a Storybook 10 peer for a Storybook 11 prerelease', () => {
@@ -52,6 +24,34 @@ describe('onDevicePeerAllowsCli', () => {
   it('accepts a prerelease range that includes the CLI, and a stable CLI against a stable range', () => {
     expect(onDevicePeerAllowsCli('11.0.0-alpha.6', '>=11.0.0-0')).toBe(true);
     expect(onDevicePeerAllowsCli('11.0.0', '^11.0.0')).toBe(true);
+  });
+});
+
+describe('resolveReactNativeOnDeviceVersion', () => {
+  const packageManager = {
+    latestVersion: vi.fn<JsPackageManager['latestVersion']>(),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    packageManager.latestVersion.mockResolvedValue('11.0.0-next.5');
+  });
+
+  const resolve = () =>
+    resolveReactNativeOnDeviceVersion(packageManager as unknown as JsPackageManager, '11.0.0-rc.2');
+
+  it('resolves the highest release within the CLI major', async () => {
+    await expect(resolve()).resolves.toBe('11.0.0-next.5');
+    expect(packageManager.latestVersion).toHaveBeenCalledWith(
+      '@storybook/react-native',
+      '^11.0.0-0 || ^11.0.0'
+    );
+  });
+
+  it('throws when no release can be resolved', async () => {
+    packageManager.latestVersion.mockResolvedValue(null);
+
+    await expect(resolve()).rejects.toThrow('^11.0.0-0 || ^11.0.0');
   });
 });
 
@@ -85,7 +85,6 @@ describe('assertReactNativeOnDevicePeers', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    packageManager.latestVersion.mockResolvedValue('11.0.0-next.0');
     packageManager.getReleaseAgeGate.mockResolvedValue(gateOf(0));
     packageManager.getOverrideSources.mockReturnValue([]);
     packageManager.readLockfile.mockReturnValue(null);
@@ -94,7 +93,11 @@ describe('assertReactNativeOnDevicePeers', () => {
   });
 
   const assertPeers = () =>
-    assertReactNativeOnDevicePeers(packageManager as unknown as JsPackageManager, '11.0.0-alpha.6');
+    assertReactNativeOnDevicePeers(
+      packageManager as unknown as JsPackageManager,
+      '11.0.0-alpha.6',
+      '11.0.0-next.0'
+    );
 
   describe('when the resolved release peers Storybook 10', () => {
     beforeEach(() => {
@@ -108,10 +111,9 @@ describe('assertReactNativeOnDevicePeers', () => {
       expect(error.message).toContain(
         '@storybook/react-native@11.0.0-next.0 peers storybook@^10.5.4'
       );
-      expect(packageManager.latestVersion).toHaveBeenCalledWith('@storybook/react-native@next');
       expect(packageManager.getPublishedManifest).toHaveBeenCalledWith(
         '@storybook/react-native',
-        '11.0.0-next.0'
+        undefined
       );
     });
 
@@ -157,12 +159,15 @@ describe('assertReactNativeOnDevicePeers', () => {
 
     const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
 
-    const assertPeersFor = (cliVersion: string, storybookRange?: string) =>
-      assertReactNativeOnDevicePeers(
-        packageManager as unknown as JsPackageManager,
+    const assertPeersFor = async (cliVersion: string, storybookRange?: string) => {
+      const initPackageManager = packageManager as unknown as JsPackageManager;
+      return assertReactNativeOnDevicePeers(
+        initPackageManager,
         cliVersion,
+        await resolveReactNativeOnDeviceVersion(initPackageManager, cliVersion),
         storybookRange
       );
+    };
     const readPackageNames = () =>
       packageManager.getPublishedManifest.mock.calls.map(([packageName]) => packageName);
 
@@ -219,13 +224,14 @@ describe('assertReactNativeOnDevicePeers', () => {
         },
       };
 
-      packageManager.latestVersion.mockImplementation(async (packageSpec) => {
-        const tagIndex = packageSpec.lastIndexOf('@');
-        const [packageName, tag] =
-          tagIndex > 0
-            ? [packageSpec.slice(0, tagIndex), packageSpec.slice(tagIndex + 1)]
-            : [packageSpec, 'latest'];
-        return registry[packageName]?.['dist-tags'][tag] ?? null;
+      packageManager.latestVersion.mockImplementation(async (packageName, constraint) => {
+        const packument = registry[packageName];
+        if (!packument) {
+          return null;
+        }
+        return constraint
+          ? maxSatisfying(Object.keys(packument.versions), constraint)
+          : packument['dist-tags'].latest;
       });
       packageManager.getPublishedManifest.mockImplementation(async (packageName, version) => {
         const packument = registry[packageName];
@@ -393,11 +399,11 @@ describe('assertReactNativeOnDevicePeers', () => {
       it('reads each on-device release from its latest manifest in one lookup', async () => {
         await assertPeersFor('10.6.8');
 
-        expect(packageManager.latestVersion).not.toHaveBeenCalled();
-        expect(packageManager.getPublishedManifest).toHaveBeenCalledWith(
-          '@storybook/react-native',
-          undefined
-        );
+        expect(
+          packageManager.getPublishedManifest.mock.calls.filter(
+            ([packageName]) => packageName === '@storybook/react-native'
+          )
+        ).toEqual([['@storybook/react-native', undefined]]);
       });
     });
 
@@ -505,15 +511,7 @@ describe('assertReactNativeOnDevicePeers', () => {
           registry['@storybook/react-native'].time['11.0.0-next.2'] = hoursAgo(5);
         });
 
-        it('leaves that package to the install, which may pick another release', async () => {
-          await expect(assertPeersFor('11.0.0-beta.3')).resolves.toBeUndefined();
-        });
-
-        it('still checks it when the gate exempts it', async () => {
-          packageManager.getReleaseAgeGate.mockResolvedValue(
-            gateOf(24 * 60, (packageName) => packageName === '@storybook/react-native')
-          );
-
+        it('still checks it, since no older release satisfies the range init installs', async () => {
           await expect(assertPeersFor('11.0.0-beta.3')).rejects.toThrow(
             ReactNativeOnDevicePeerMismatchError
           );
@@ -566,9 +564,7 @@ describe('assertReactNativeOnDevicePeers', () => {
 
       it('leaves that package and its dependencies to the install', async () => {
         await expect(assertPeersFor('11.0.0-beta.3')).resolves.toBeUndefined();
-        expect(packageManager.latestVersion).not.toHaveBeenCalledWith(
-          '@storybook/react-native@next'
-        );
+        expect(readPackageNames()).not.toContain('@storybook/react-native');
       });
     });
 
@@ -634,12 +630,13 @@ describe('assertReactNativeOnDevicePeers', () => {
         registry['@storybook/react-native-ui-lite'] = {
           'dist-tags': { latest: '10.7.3', next: '11.0.0-next.2' },
           versions: {
+            '10.7.3': { peerDependencies: { storybook: '^10.5.4' } },
             '11.0.0-next.2': {
               dependencies: { '@storybook/react': '^11.0.0-beta.3' },
               peerDependencies: { storybook: '^11.0.0-beta.1' },
             },
           },
-          time: { '11.0.0-next.2': hoursAgo(24 * 9) },
+          time: { '10.7.3': hoursAgo(24 * 20), '11.0.0-next.2': hoursAgo(24 * 9) },
         };
       });
 

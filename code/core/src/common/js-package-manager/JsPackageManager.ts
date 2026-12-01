@@ -219,7 +219,7 @@ export abstract class JsPackageManager {
         success: 'Dependencies installed',
       });
     } catch (error) {
-      // Callers like init can continue without printing the thrown error, so surface captured output.
+      // Callers like init rethrow this as a HandledError, which is never printed, so surface captured output.
       const tail = getInstallErrorTail(error);
       if (tail) {
         logger.error(tail);
@@ -583,7 +583,7 @@ export abstract class JsPackageManager {
    * declaration itself, or the range of an `npm:` alias of the same package. PNPMProxy resolves a
    * catalog reference to the catalog's range.
    */
-  protected getDeclaredRange(packageName: string, declared: string): string | null {
+  public getDeclaredRange(packageName: string, declared: string): string | null {
     const alias = `npm:${packageName}@`;
     return declared.startsWith(alias) ? declared.slice(alias.length) : declared;
   }

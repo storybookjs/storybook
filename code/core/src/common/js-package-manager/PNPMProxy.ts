@@ -237,7 +237,7 @@ export class PNPMProxy extends JsPackageManager {
     };
   }
 
-  protected override getDeclaredRange(packageName: string, declared: string): string | null {
+  public override getDeclaredRange(packageName: string, declared: string): string | null {
     const catalogName = this.#getCatalogName(declared);
     if (catalogName === null) {
       return super.getDeclaredRange(packageName, declared);

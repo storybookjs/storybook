@@ -625,6 +625,18 @@ describe('BUN Proxy', () => {
       });
     });
 
+    describe('when npm 12 wraps the manifest in an array', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({
+          stdout: JSON.stringify([{ name: '@storybook/react-native', ...published }]),
+        } as any);
+      });
+
+      it('reads the wrapped manifest', async () => {
+        await expect(readManifest()).resolves.toEqual(published);
+      });
+    });
+
     describe('when the lookup fails', () => {
       beforeEach(() => {
         mockedExecuteCommand.mockRejectedValue(new Error('401 Unauthorized'));

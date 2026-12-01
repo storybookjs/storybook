@@ -517,6 +517,7 @@ export interface ComponentsManifest {
       | 'compodoc'
       | 'custom-elements-manifest'
       | 'svelte2tsx'
+      | 'solid-component-meta'
       | 'astro-docgen';
     durationMs: number;
   };

@@ -216,7 +216,9 @@ export const logAutomigrationDetails = (automigrations: AutomigrationCheckResult
     const hint = fix.prompt();
     for (const { result, status, project } of reports) {
       const details = status === 'check_succeeded' ? fix.prompt(result) : hint;
-      if (details !== hint) {
+      // A notification has no run step, so its text only reaches the user here, even when it
+      // does not depend on the check result.
+      if (details !== hint || fix.promptType === 'notification') {
         const message = fix.link ? `${details}\n\nMore info: ${fix.link}` : details;
         logger.logBox(message, { title: `${fix.id} (${shortenPath(project.configDir) || '.'})` });
       }

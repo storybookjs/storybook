@@ -509,6 +509,22 @@ describe('multi-project automigrations', () => {
       );
     });
 
+    it('shows the notice of a notification fix whose prompt does not depend on the check result', async () => {
+      const { logger } = await import('storybook/internal/node-logger');
+      const fix = createMockFix(
+        'notice-fix',
+        {},
+        { promptType: 'notification', prompt: vi.fn(() => 'Removed in Storybook 11') }
+      );
+
+      logAutomigrationDetails([asAutomigration(fix, createMockProject('/repo/.storybook'))]);
+
+      expect(logger.logBox).toHaveBeenCalledWith(
+        'Removed in Storybook 11',
+        expect.objectContaining({ title: expect.stringContaining('notice-fix') })
+      );
+    });
+
     it('shows nothing for a fix whose prompt does not depend on the check result', async () => {
       const { logger } = await import('storybook/internal/node-logger');
 

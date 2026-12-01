@@ -12,6 +12,11 @@ import { registerToolsPassthrough } from '../cli/tools/register.ts';
 import { build } from '../cli/build.ts';
 import { buildIndex as index } from '../cli/buildIndex.ts';
 import { globalSettings } from '../cli/globalSettings.ts';
+import {
+  CONFIG_LOADER_ENV,
+  CONFIG_LOADER_OPTION,
+  configLoaders,
+} from '../shared/utils/config-loader.ts';
 import { registerDevCommand } from './dev-command.ts';
 
 addToGlobalContext('cliVersion', version);
@@ -54,6 +59,11 @@ const command = (name: string) =>
         .choices(['trace', 'debug', 'info', 'warn', 'error', 'silent'])
         .default('info')
     )
+    .addOption(
+      new Option(CONFIG_LOADER_OPTION.flags, CONFIG_LOADER_OPTION.description).choices(
+        configLoaders
+      )
+    )
     .option(
       '--logfile [path]',
       'Write all debug logs to the specified file at the end of the run. Defaults to debug-storybook.log when [path] is not provided'
@@ -61,6 +71,9 @@ const command = (name: string) =>
     .hook('preAction', async (self) => {
       try {
         const options = self.opts();
+        if (options.configLoader) {
+          process.env[CONFIG_LOADER_ENV] = options.configLoader;
+        }
         const loglevel = options.debug ? 'debug' : options.loglevel;
         logger.setLogLevel(loglevel);
 

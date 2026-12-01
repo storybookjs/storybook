@@ -2,6 +2,8 @@ import nodeModule from 'node:module';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CONFIG_LOADER_ENV } from './config-loader.ts';
+
 // vitest-setup.ts globally mocks shared/utils/module.ts; these tests need the real implementation.
 vi.unmock('./module.ts');
 
@@ -72,6 +74,41 @@ describe('importModule', () => {
       expect(mod).toBeDefined();
     }
   );
+});
+
+describe('the native config loader', () => {
+  const self = new URL('./module.ts', import.meta.url).href;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it('imports without registering the TypeScript loader hooks', async () => {
+    vi.stubEnv(CONFIG_LOADER_ENV, 'native');
+    const hooks = stubHookRegistration(false);
+    const { importModule } = await importFreshModule();
+
+    expect(await importModule(self)).toBeDefined();
+    expect(hooks.attempts()).toBe(0);
+  });
+
+  it('rejects an unknown loader with the valid ones', async () => {
+    vi.stubEnv(CONFIG_LOADER_ENV, 'esbuild');
+    const { importModule } = await importFreshModule();
+
+    await expect(importModule(self)).rejects.toThrow(
+      `${CONFIG_LOADER_ENV} is "esbuild". Use one of: transform, native.`
+    );
+  });
+
+  it('names the Node.js version it needs when Node.js cannot strip types', async () => {
+    vi.stubEnv(CONFIG_LOADER_ENV, 'native');
+    vi.spyOn(process.features, 'typescript', 'get').mockReturnValue(false);
+    const { importModule } = await importFreshModule();
+
+    await expect(importModule(self)).rejects.toThrow('needs Node.js 22.18 or later');
+  });
 });
 
 describe('usesRegisterHooks', () => {

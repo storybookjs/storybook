@@ -57,6 +57,8 @@ Storybook's configuration file (i.e., `main.ts`) is defined as an ESM module wri
 
 See the [main configuration API reference](../../api/main-config/main-config.mdx) for more details and additional properties.
 
+Storybook transforms `main.ts`, and the TypeScript files it imports, before Node.js runs them. To let Node.js run them as they are, which starts each command faster, use the [`native` config loader](../../api/cli-options.mdx#config-loader).
+
 <Callout variant="info" icon="💡">
 
 See the Vite builder [TypeScript documentation](https://github.com/storybookjs/builder-vite#typescript) if using `@storybook/builder-vite`.

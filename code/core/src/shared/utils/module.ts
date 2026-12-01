@@ -7,6 +7,7 @@ import { resolveModulePath } from 'exsolve';
 import { dirname, join } from 'pathe';
 
 import { jsModuleExtensions } from '../constants/extensions.ts';
+import { getConfigLoader, toNativeLoadError } from './config-loader.ts';
 
 /**
  * This is just an alias for import.meta.resolve. It makes it possible to mock it in Vitest with
@@ -125,7 +126,10 @@ export async function importModule(
   path: string,
   { skipCache = false }: { skipCache?: boolean } = {}
 ) {
-  await registerTypescriptLoader();
+  const configLoader = await getConfigLoader();
+  if (configLoader === 'transform') {
+    await registerTypescriptLoader();
+  }
 
   let mod;
   try {
@@ -152,6 +156,9 @@ export async function importModule(
       // real problem is visible behind the generic import error.
       if (typescriptLoaderRegistrationError && importError instanceof Error) {
         importError.cause = typescriptLoaderRegistrationError;
+      }
+      if (configLoader === 'native') {
+        throw await toNativeLoadError(importError);
       }
       throw importError;
     }

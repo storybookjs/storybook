@@ -1078,6 +1078,45 @@ export class MainFileEvaluationError extends StorybookError {
   }
 }
 
+export class InvalidConfigLoaderError extends StorybookError {
+  constructor(public data: { value: string; env: string; loaders: readonly string[] }) {
+    super({
+      name: 'InvalidConfigLoaderError',
+      category: Category.CORE_COMMON,
+      code: 37,
+      documentation: 'https://storybook.js.org/docs/api/cli-options#config-loader',
+      message: `${data.env} is "${data.value}". Use one of: ${data.loaders.join(', ')}.`,
+      agentFacing: true,
+    });
+  }
+}
+
+/**
+ * Node.js could not load the Storybook config through its own TypeScript support, for a reason
+ * the default loader handles. Agent-facing: the message names the limit and the way back.
+ */
+export class NativeConfigLoaderError extends StorybookError {
+  constructor(public data: { reason: string; certain: boolean; env: string; error?: Error }) {
+    const wayBack = `remove \`--config-loader native\` or \`${data.env}=native\``;
+    super({
+      name: 'NativeConfigLoaderError',
+      category: Category.CORE_COMMON,
+      code: 38,
+      documentation: 'https://storybook.js.org/docs/api/cli-options#config-loader',
+      message: dedent`
+        ${
+          data.certain
+            ? `The native config loader could not load the Storybook config. ${data.reason}`
+            : `The Storybook config failed to load, which may come from a limit of the native config loader. ${data.reason}`
+        }
+        ${data.error ? `\n${data.error.stack?.split(/\n\s+at /)[0] ?? data.error.message}\n` : ''}
+        ${data.certain ? `To go back to the default loader, ${wayBack}.` : `If it does, go back to the default loader: ${wayBack}.`}`,
+      cause: data.error,
+      agentFacing: true,
+    });
+  }
+}
+
 export class StatusTypeIdMismatchError extends StorybookError {
   constructor(
     public data: {

@@ -44,6 +44,10 @@ export function registerSkillsCommand(
     .argument('[tokens...]', 'A skill id from `storybook skills --help`');
 
   for (const { flags, description } of SKILLS_OPTION_SPECS) {
+    // The shared options from `bin/core.ts`, such as `--config-loader`, are listed only for the help.
+    if (skillsCommand.options.some((option) => option.flags === flags)) {
+      continue;
+    }
     skillsCommand.option(flags, description);
   }
 

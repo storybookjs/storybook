@@ -2,7 +2,11 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join, parse, relative, resolve } from 'node:path';
 
 import { logger } from 'storybook/internal/node-logger';
-import { MainFileEvaluationError } from 'storybook/internal/server-errors';
+import {
+  InvalidConfigLoaderError,
+  MainFileEvaluationError,
+  NativeConfigLoaderError,
+} from 'storybook/internal/server-errors';
 import type { StorybookConfig } from 'storybook/internal/types';
 
 import { dedent } from 'ts-dedent';
@@ -27,7 +31,12 @@ export async function loadMainConfig({
     const out = await importModule(mainPath, { skipCache });
     return out;
   } catch (e) {
-    if (!(e instanceof Error)) {
+    // These already name the file and the way out; wrapping them would bury that under a stack.
+    if (
+      !(e instanceof Error) ||
+      e instanceof NativeConfigLoaderError ||
+      e instanceof InvalidConfigLoaderError
+    ) {
       throw e;
     }
     if (e.message.includes('not defined in ES module scope')) {

@@ -7,7 +7,9 @@ import { telemetry } from 'storybook/internal/telemetry';
 
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
+
+import { CONFIG_LOADER_OPTION } from '../../shared/utils/config-loader.ts';
 
 import { registerToolsPassthrough } from './register.ts';
 import { runToolsCommand } from './run.ts';
@@ -36,6 +38,8 @@ function buildProgram() {
 
   const toolsCommand = program
     .command('tools')
+    // As in `bin/core.ts`, which registers it on every command.
+    .addOption(new Option(CONFIG_LOADER_OPTION.flags, CONFIG_LOADER_OPTION.description))
     .description('Run the agent tools provided by the target Storybook configuration')
     .option(
       '--disable-telemetry',
@@ -107,6 +111,16 @@ afterEach(() => {
   vi.mocked(runToolsCommand).mockReset();
   vi.unstubAllEnvs();
   process.exitCode = undefined;
+});
+
+describe('the shared --config-loader option', () => {
+  it('stays registered once, though the tools help lists it', () => {
+    const { toolsCommand } = buildProgram();
+
+    expect(toolsCommand.options.filter((option) => option.long === '--config-loader')).toHaveLength(
+      1
+    );
+  });
 });
 
 describe('tools-command telemetry', () => {

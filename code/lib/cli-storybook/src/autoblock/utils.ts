@@ -77,7 +77,7 @@ export function processAutoblockerResults<
 >(projects: T[], onError: (message: string) => void): boolean {
   const autoblockerMessagesMap = new Map<
     string,
-    { title: string; message: string; link?: string; configDirs: string[] }
+    { title: string; message: string; link?: string; configDirs: Set<string> }
   >();
 
   projects.forEach((result) => {
@@ -90,19 +90,14 @@ export function processAutoblockerResults<
       );
 
       messages.forEach(({ title, message, link }) => {
-        const existing = autoblockerMessagesMap.get(message);
-        if (existing) {
-          if (!existing.configDirs.includes(result.configDir)) {
-            existing.configDirs.push(result.configDir);
-          }
-        } else {
-          autoblockerMessagesMap.set(message, {
-            title,
-            message,
-            link,
-            configDirs: [result.configDir],
-          });
-        }
+        const entry = autoblockerMessagesMap.get(message) ?? {
+          title,
+          message,
+          link,
+          configDirs: new Set<string>(),
+        };
+        autoblockerMessagesMap.set(message, entry);
+        entry.configDirs.add(result.configDir);
       });
     });
   });
@@ -121,7 +116,7 @@ export function processAutoblockerResults<
     };
 
     const formattedMessages = autoblockerMessages.map((item) => {
-      let message = `${CLI_COLORS.warning(item.title)}\n\n${item.message}\n\n${formatConfigDirs(item.configDirs)}`;
+      let message = `${CLI_COLORS.warning(item.title)}\n\n${item.message}\n\n${formatConfigDirs([...item.configDirs])}`;
 
       if (item.link) {
         message += `\n\nMore information: ${item.link}`;

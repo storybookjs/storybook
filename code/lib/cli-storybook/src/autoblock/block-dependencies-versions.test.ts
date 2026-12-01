@@ -58,11 +58,7 @@ describe('dependenciesVersions blocker', () => {
       );
 
       expect(result).toEqual([
-        {
-          packageName: 'preact',
-          installedVersion: version,
-          minimumVersion: '10.9.0',
-        },
+        { packageName: 'preact', installedVersion: version, minimumVersion: '10.9.0' },
       ]);
     }
   );
@@ -81,11 +77,7 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(createCheckOptions(packageManager));
 
     expect(result).toEqual([
-      {
-        packageName: 'next',
-        installedVersion: '14.1.0',
-        minimumVersion: '15.0.0',
-      },
+      { packageName: 'next', installedVersion: '14.1.0', minimumVersion: '15.0.0' },
     ]);
 
     if (!result) {
@@ -115,11 +107,7 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(createCheckOptions(packageManager));
 
     expect(result).toEqual([
-      {
-        packageName: 'vite',
-        installedVersion: version,
-        minimumVersion: '6.3.0',
-      },
+      { packageName: 'vite', installedVersion: version, minimumVersion: '6.3.0' },
     ]);
 
     if (!result) {
@@ -162,11 +150,7 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(createCheckOptions(packageManager));
 
     expect(result).toEqual([
-      {
-        packageName: 'vite',
-        installedVersion: '6.2.2',
-        minimumVersion: '6.3.0',
-      },
+      { packageName: 'vite', installedVersion: '6.2.2', minimumVersion: '6.3.0' },
     ]);
   });
 
@@ -176,11 +160,7 @@ describe('dependenciesVersions blocker', () => {
     );
 
     expect(result).toEqual([
-      {
-        packageName: 'vite',
-        installedVersion: '6.3.0-beta.0',
-        minimumVersion: '6.3.0',
-      },
+      { packageName: 'vite', installedVersion: '6.3.0-beta.0', minimumVersion: '6.3.0' },
     ]);
   });
 
@@ -198,11 +178,7 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(createCheckOptions(packageManager));
 
     expect(result).toEqual([
-      {
-        packageName: '@angular/core',
-        installedVersion: '20.0.0',
-        minimumVersion: '21.0.0',
-      },
+      { packageName: '@angular/core', installedVersion: '20.0.0', minimumVersion: '21.0.0' },
     ]);
 
     if (!result) {
@@ -237,11 +213,7 @@ describe('dependenciesVersions blocker', () => {
       const result = await blocker.check(createCheckOptions(packageManager));
 
       expect(result).toEqual([
-        {
-          packageName: '@sveltejs/kit',
-          installedVersion: version,
-          minimumVersion: '3.0.0',
-        },
+        { packageName: '@sveltejs/kit', installedVersion: version, minimumVersion: '3.0.0' },
       ]);
 
       if (!result) {
@@ -288,11 +260,7 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(createCheckOptions(packageManager));
 
     expect(result).toEqual([
-      {
-        packageName: '@sveltejs/kit',
-        installedVersion: '2.70.3',
-        minimumVersion: '3.0.0',
-      },
+      { packageName: '@sveltejs/kit', installedVersion: '2.70.3', minimumVersion: '3.0.0' },
     ]);
 
     if (!result) {
@@ -373,11 +341,7 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(createCheckOptions(packageManager));
 
     expect(result).toEqual([
-      {
-        packageName: 'vitest',
-        installedVersion: '3.2.4',
-        minimumVersion: '4.0.0',
-      },
+      { packageName: 'vitest', installedVersion: '3.2.4', minimumVersion: '4.0.0' },
     ]);
   });
 
@@ -507,11 +471,7 @@ describe('dependenciesVersions blocker', () => {
     const result = await blocker.check(createCheckOptions(packageManager));
 
     expect(result).toEqual([
-      {
-        packageName: 'react-dom',
-        installedVersion: '17.0.2',
-        minimumVersion: '18.0.0',
-      },
+      { packageName: 'react-dom', installedVersion: '17.0.2', minimumVersion: '18.0.0' },
     ]);
   });
 
@@ -574,11 +534,7 @@ describe('dependenciesVersions blocker', () => {
       const result = await blocker.check(createTypeScriptCheck({ framework, typescript: version }));
 
       expect(result).toEqual([
-        {
-          packageName: 'typescript',
-          installedVersion: version,
-          minimumVersion: '5.9.0',
-        },
+        { packageName: 'typescript', installedVersion: version, minimumVersion: '5.9.0' },
       ]);
 
       const logged = blocker.log(result as Exclude<typeof result, false>)[0];
@@ -629,11 +585,7 @@ describe('dependenciesVersions blocker', () => {
     );
 
     expect(result).toEqual([
-      {
-        packageName: 'typescript',
-        installedVersion: '5.8.2',
-        minimumVersion: '5.9.0',
-      },
+      { packageName: 'typescript', installedVersion: '5.8.2', minimumVersion: '5.9.0' },
     ]);
   });
 
@@ -658,11 +610,7 @@ describe('dependenciesVersions blocker', () => {
     });
 
     expect(result).toEqual([
-      {
-        packageName: 'typescript',
-        installedVersion: '5.8.2',
-        minimumVersion: '5.9.0',
-      },
+      { packageName: 'typescript', installedVersion: '5.8.2', minimumVersion: '5.9.0' },
     ]);
   });
 

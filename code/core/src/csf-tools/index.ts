@@ -27,11 +27,14 @@ export { componentTransform } from './vitest-plugin/component-transformer.ts';
 export * from './story-shape/index.ts';
 export type { E as ESTree, Node as ESTreeNode, SourceLocation } from './estree/ast.ts';
 export {
+  isFunction,
   isIdentifier,
   isStringLiteral,
   calledMethodName,
   isTSWrapper,
   isValidIdentifier,
+  isValueRead,
+  isValueWrapper,
   locationOf,
   normalizeLineEndings,
   objectProperty,

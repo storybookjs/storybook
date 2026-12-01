@@ -1,4 +1,11 @@
-import { type Node, isFunction, isTSWrapper, unwrapExpression, walk } from '../estree/ast.ts';
+import {
+  type Node,
+  isFunction,
+  isTSWrapper,
+  isValueRead,
+  unwrapExpression,
+  walk,
+} from '../estree/ast.ts';
 import { qualifiedNameRoot } from '../estree/scope.ts';
 import type { ReferenceContext } from './resolve-members.ts';
 import { unchangingKind } from './unchanging-binding.ts';
@@ -200,12 +207,6 @@ function breaksJsx(node: Node, tsx: boolean): boolean {
   });
   return found;
 }
-
-// `Kind` in `Kind.Primary`, but not in `tokens.Kind`, `{ Kind: 1 }` or `<b Kind />`.
-const isValueRead = (node: Node, parent: Node | null): boolean =>
-  node.type === 'Identifier' &&
-  !(parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) &&
-  !(parent?.type === 'Property' && parent.key === node && !parent.computed && !parent.shorthand);
 
 function hasAngleBracketAssertion(node: Node): boolean {
   let current: Node = node;

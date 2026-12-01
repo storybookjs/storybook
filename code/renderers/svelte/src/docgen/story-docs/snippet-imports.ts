@@ -7,6 +7,9 @@ import {
   buildImportStatements,
   collectImportBindings,
   detachedTextOf,
+  isChangedThrough,
+  isValueRead,
+  isVisiblyChanged,
   parseModule,
   resolveComponentImport,
   textOf,
@@ -16,6 +19,7 @@ import { walk } from 'zimmerframe';
 
 import type { SvelteAST } from '../../svelte-csf/parser/ast.ts';
 import { parseMarkup, patternNames, scriptFile, span } from './markup.ts';
+import { isKeptForLater, runsWhileLoading } from './runs-while-loading.ts';
 
 export interface SnippetImportBlock {
   block?: string;
@@ -25,6 +29,47 @@ export interface SnippetImportBlock {
   unresolved: string[];
   // Other names the snippet reads that nothing in the story file declares.
   unresolvedIdentifiers?: string[];
+  // Names the snippet reads that the story file changes while it loads, so it copies none of them.
+  changed?: string[];
+}
+
+// What a script does while it loads with names it does not declare.
+export interface OutsideUse {
+  // The names it changes, as `$count = 5` changes the store `count`.
+  changes: ReadonlySet<string>;
+  // The names it reads, which may call a function another script declares.
+  reads: ReadonlySet<string>;
+}
+
+const NO_OUTSIDE_USE: OutsideUse = { changes: new Set(), reads: new Set() };
+
+export const outsideUse = (code: string, typescript: boolean): OutsideUse => {
+  const filePath = scriptFile(typescript);
+  return readOutsideUse(new SourceEditor(code, filePath), filePath);
+};
+
+function readOutsideUse(editor: SourceEditor, filePath: string): OutsideUse {
+  const changes = new Set<string>();
+  const reads = new Set<string>();
+  const runs = (node: Node) => runsWhileLoading(node, editor);
+  walkEstree(editor.program, (node, parent) => {
+    if (
+      node.type !== 'Identifier' ||
+      !editor.scopes.unbound.has(node.name) ||
+      !isValueRead(node, parent) ||
+      editor.scopes.bindingOf(node) ||
+      !runs(node)
+    ) {
+      return;
+    }
+    if (!isKeptForLater(node, editor)) {
+      reads.add(node.name);
+    }
+    if (isChangedThrough(node, { editor, filePath }, runs)) {
+      changes.add(node.name.startsWith('$') ? node.name.slice(1) : node.name);
+    }
+  });
+  return { changes, reads };
 }
 
 // Names a snippet can read without declaring them: runes, and browser globals that the Node
@@ -79,11 +124,17 @@ export function buildSnippetImportBlock(
   }
 ): SnippetImportBlock {
   const { components, names } = markupReferences(markup, typescript);
-  const scripts = [instanceScript, moduleScript].map((code) =>
-    code === undefined ? undefined : readScript(code, typescript)
-  );
+  const instanceRead =
+    instanceScript === undefined ? undefined : readScript(instanceScript, typescript);
+  // The instance script can change what the module script declares, or call what it declares.
+  const moduleRead =
+    moduleScript === undefined
+      ? undefined
+      : readScript(moduleScript, typescript, instanceRead?.use);
+  const scripts = [instanceRead, moduleRead];
   const storyImports = new Set<string>();
   const unresolved = new Set<string>();
+  const changed = new Set<string>();
   const declaredNames = new Set<string>();
 
   // A type that nothing in the story file declares comes from the TypeScript libraries.
@@ -91,6 +142,11 @@ export function buildSnippetImportBlock(
     const script = scripts[level];
     if (level < scripts.length) {
       const found = script?.declarations.get(name);
+      // A changed name is this script's own, not a global.
+      if (!found && script?.dropped.has(name)) {
+        changed.add(name);
+        return;
+      }
       if (!found) return visit(name, level + 1, type);
       declaredNames.add(name);
       if (found.kind === 'import' && level === 1) {
@@ -153,6 +209,7 @@ export function buildSnippetImportBlock(
     declared: [...declaredNames],
     unresolved: unresolvedComponents,
     ...(unresolved.size ? { unresolvedIdentifiers: [...unresolved] } : {}),
+    ...(changed.size ? { changed: [...changed] } : {}),
   };
 }
 
@@ -350,11 +407,24 @@ type Dependencies = { values: string[]; types: string[] };
 interface Script {
   declarations: Map<string, Declared>;
   selected: Set<Declared>;
+  // Changed while loading, so never copied with their starting value.
+  dropped: Set<string>;
+  use: OutsideUse;
 }
 
 // The top-level names a script declares, each with the source that declares it.
-function readScript(code: string, typescript: boolean): Script {
-  const { program } = new SourceEditor(code, scriptFile(typescript));
+function readScript(code: string, typescript: boolean, outside = NO_OUTSIDE_USE): Script {
+  const filePath = scriptFile(typescript);
+  const editor = new SourceEditor(code, filePath);
+  const { program } = editor;
+  const use = readOutsideUse(editor, filePath);
+  const ctx = { editor, filePath, changedElsewhere: new Set([...outside.changes, ...use.changes]) };
+  const runs = (node: Node) => runsWhileLoading(node, editor, outside.reads);
+  const changed = (name: string): boolean => {
+    const binding = editor.scopes.program.bindings.get(name);
+    return binding !== undefined && isVisiblyChanged(binding, ctx, runs);
+  };
+  const dropped = new Set<string>();
   const declarations = new Map<string, Declared>();
   const declare = (names: string[], text: string, start: number) => {
     const declared: Declared = {
@@ -382,11 +452,13 @@ function readScript(code: string, typescript: boolean): Script {
       item.type === 'ExportNamedDeclaration' && item.declaration ? item.declaration : item;
     if (statement.type === 'VariableDeclaration') {
       for (const declarator of statement.declarations) {
-        declare(
-          patternNames(declarator.id as never),
-          `${statement.kind} ${detachedTextOf(declarator)};`,
-          declarator.start
-        );
+        const names = patternNames(declarator.id as never);
+        // The declaration is copied whole or not at all.
+        if (names.some(changed)) {
+          names.forEach((name) => dropped.add(name));
+        } else {
+          declare(names, `${statement.kind} ${detachedTextOf(declarator)};`, declarator.start);
+        }
       }
     } else if (
       (statement.type === 'FunctionDeclaration' ||
@@ -396,10 +468,14 @@ function readScript(code: string, typescript: boolean): Script {
         statement.type === 'TSEnumDeclaration') &&
       statement.id
     ) {
-      declare([statement.id.name], detachedTextOf(statement), statement.start);
+      if (changed(statement.id.name)) {
+        dropped.add(statement.id.name);
+      } else {
+        declare([statement.id.name], detachedTextOf(statement), statement.start);
+      }
     }
   }
-  return { declarations, selected: new Set() };
+  return { declarations, selected: new Set(), dropped, use };
 }
 
 // The selected declarations of a script in source order, imports grouped by statement.

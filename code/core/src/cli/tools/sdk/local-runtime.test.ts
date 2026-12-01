@@ -52,6 +52,19 @@ describe('bootstrapToolsRuntime', () => {
     expect(setChangeDetectionHost).toHaveBeenCalledWith(expect.any(Function));
   });
 
+  it('extracts docgen on the main thread, since no dev server shares the process', async () => {
+    vi.mocked(experimental_loadStorybook).mockResolvedValue({} as never);
+
+    await bootstrapToolsRuntime(
+      { cwd: process.cwd(), configDir: '.storybook' },
+      { setChangeDetectionHost: vi.fn() }
+    );
+
+    expect(experimental_loadStorybook).toHaveBeenCalledWith(
+      expect.objectContaining({ docgenOnMainThread: true })
+    );
+  });
+
   it('does not change process.cwd()', async () => {
     const cwdBefore = process.cwd();
     vi.mocked(prepareHeadlessUniversalStores).mockReturnValue({} as Channel);

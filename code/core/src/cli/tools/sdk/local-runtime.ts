@@ -71,7 +71,12 @@ export async function bootstrapToolsRuntime(
   // only hear events on the channel they were prepared with.
   const channel = prepareHeadlessUniversalStores();
 
-  const options = await experimental_loadStorybook({ configDir, channel });
+  // No dev server shares this process, so docgen needs no worker to keep an event loop free.
+  const options = await experimental_loadStorybook({
+    configDir,
+    channel,
+    docgenOnMainThread: true,
+  });
 
   const setChangeDetectionHost = deps.setChangeDetectionHost ?? experimental_setChangeDetectionHost;
   setChangeDetectionHost(() => startChangeDetectionInProcess(options));

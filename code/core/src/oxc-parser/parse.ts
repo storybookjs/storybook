@@ -20,7 +20,7 @@ const MAX_PARSE_SIZE = 2_000_000;
  */
 export async function oxcParse(filePath: string, source: string): Promise<ParsedModule> {
   if (source.length > MAX_PARSE_SIZE) {
-    return { edges: [] };
+    return { edges: [], barrel: null };
   }
   let parseResult: Awaited<ReturnType<typeof oxcRawParse>>;
   try {

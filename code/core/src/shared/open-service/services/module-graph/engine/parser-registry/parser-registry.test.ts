@@ -114,6 +114,7 @@ describe('ParserRegistry', () => {
         { specifier: 'y', kind: 'static', importedNames: new Set(['default']) },
         { specifier: 'b', kind: 'static', importedNames: null },
       ],
+      barrel: null,
     });
     expect(observedEdges).toEqual(parsed?.edges);
   });
@@ -133,21 +134,43 @@ describe('ParserRegistry', () => {
 
     const parsed = await registry.parse('/tmp/a.foo', 'some source');
 
-    expect(parsed).toEqual({ edges: [{ specifier: 'foo', kind: 'static', importedNames: null }] });
+    expect(parsed).toEqual({
+      edges: [{ specifier: 'foo', kind: 'static', importedNames: null }],
+      barrel: null,
+    });
     expect(pluginParse).toHaveBeenCalledWith(
       { filePath: '/tmp/a.foo', source: 'some source' },
       expect.objectContaining({ parseScriptWithOxc: expect.any(Function) })
     );
   });
 
+  it("calls a plugin's parse even when the plugin has its own parseModule method", async () => {
+    const plugin = {
+      extensions: ['.foo'],
+      parse: vi.fn(async () => [{ specifier: 'x', kind: 'static' as const, importedNames: null }]),
+      parseModule: vi.fn(),
+    };
+    const registry = new ParserRegistry({ defaultParsers: [], pluginParsers: [plugin] });
+
+    await expect(registry.parse('/tmp/a.foo', 'source')).resolves.toEqual({
+      edges: [{ specifier: 'x', kind: 'static', importedNames: null }],
+      barrel: null,
+    });
+    expect(plugin.parseModule).not.toHaveBeenCalled();
+  });
+
   it('reads a plugin parser that returns nothing as no edges', async () => {
+    // A plugin written without types can break the contract and return nothing.
     const plugin = {
       extensions: ['.foo'],
       parse: vi.fn(async () => undefined),
     } as unknown as ImportParser;
     const registry = new ParserRegistry({ defaultParsers: [], pluginParsers: [plugin] });
 
-    await expect(registry.parse('/tmp/a.foo', 'some source')).resolves.toEqual({ edges: [] });
+    await expect(registry.parse('/tmp/a.foo', 'some source')).resolves.toEqual({
+      edges: [],
+      barrel: null,
+    });
   });
 
   it('returns the re-exports from the built-in JS/TS parse, type re-exports included', async () => {

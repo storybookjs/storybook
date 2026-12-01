@@ -46,6 +46,40 @@ export const resolvePackageDir = (
 };
 
 /**
+ * Whether Storybook loads TypeScript through `module.registerHooks()` on this Node.js version.
+ * A plain major check keeps semver out of this module, which other packages bundle from source.
+ */
+export const usesRegisterHooks = (nodeVersion: string) => Number(nodeVersion.split('.')[0]) >= 26;
+
+let typescriptLoaderRegistration: Promise<void> | null = null;
+let typescriptLoaderRegistrationError: unknown = null;
+
+function registerTypescriptLoader() {
+  typescriptLoaderRegistration ??= (async () => {
+    if (usesRegisterHooks(process.versions.node)) {
+      try {
+        const { load } = await import('storybook/internal/bin/loader');
+        nodeModule.registerHooks({ load });
+        return;
+      } catch {
+        // Fallback in case nodejs/node#62786 caused an exception
+      }
+    }
+
+    const typescriptLoaderUrl = importMetaResolve('storybook/internal/bin/loader');
+    nodeModule.register(typescriptLoaderUrl, import.meta.url);
+  })().catch(async (error) => {
+    typescriptLoaderRegistrationError = error;
+    // Lazy import: this module is also loaded by build scripts under plain Node while core's dist
+    // does not exist yet, where a top-level import would fail to resolve.
+    const { logger } = await import('storybook/internal/node-logger');
+    // Some runtimes (e.g. Jest's sandbox) forbid module hooks; importing may still succeed without them.
+    logger.debug(`Storybook's TypeScript loader hooks could not be registered: ${error}`);
+  });
+  return typescriptLoaderRegistration;
+}
+
+/**
  * `--config-loader` only sets this variable, so every process Storybook starts, and every tool that
  * loads the config without the core CLI, makes the same choice.
  */
@@ -99,40 +133,6 @@ export function explainNativeLoadError(error: unknown): string | undefined {
     return 'Node.js keeps imports that only name types; write them as `import type`.';
   }
   return undefined;
-}
-
-/**
- * Whether Storybook loads TypeScript through `module.registerHooks()` on this Node.js version.
- * A plain major check keeps semver out of this module, which other packages bundle from source.
- */
-export const usesRegisterHooks = (nodeVersion: string) => Number(nodeVersion.split('.')[0]) >= 26;
-
-let typescriptLoaderRegistration: Promise<void> | null = null;
-let typescriptLoaderRegistrationError: unknown = null;
-
-function registerTypescriptLoader() {
-  typescriptLoaderRegistration ??= (async () => {
-    if (usesRegisterHooks(process.versions.node)) {
-      try {
-        const { load } = await import('storybook/internal/bin/loader');
-        nodeModule.registerHooks({ load });
-        return;
-      } catch {
-        // Fallback in case nodejs/node#62786 caused an exception
-      }
-    }
-
-    const typescriptLoaderUrl = importMetaResolve('storybook/internal/bin/loader');
-    nodeModule.register(typescriptLoaderUrl, import.meta.url);
-  })().catch(async (error) => {
-    typescriptLoaderRegistrationError = error;
-    // Lazy import: this module is also loaded by build scripts under plain Node while core's dist
-    // does not exist yet, where a top-level import would fail to resolve.
-    const { logger } = await import('storybook/internal/node-logger');
-    // Some runtimes (e.g. Jest's sandbox) forbid module hooks; importing may still succeed without them.
-    logger.debug(`Storybook's TypeScript loader hooks could not be registered: ${error}`);
-  });
-  return typescriptLoaderRegistration;
 }
 
 /**

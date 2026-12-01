@@ -84,7 +84,7 @@ beforeEach(() => {
   vi.mocked(runMultiProjectDoctor).mockResolvedValue({});
   vi.mocked(displayDoctorResults).mockReturnValue(false);
   vi.mocked(isCI).mockReturnValue(false);
-  for (const method of ['info', 'step', 'log', 'warn', 'debug'] as const) {
+  for (const method of ['info', 'step', 'log', 'warn', 'error', 'debug'] as const) {
     vi.mocked(logger[method]).mockImplementation(() => {});
   }
   vi.mocked(prompt.taskLog).mockReturnValue({
@@ -298,4 +298,65 @@ describe('upgrade: --dry-run', () => {
       expect(dedupeDependencies).toHaveBeenCalledTimes(calls);
     }
   );
+});
+
+describe('upgrade: telemetry', () => {
+  it('does not report blockers that passed as pre-check failures', async () => {
+    const blocker = {
+      id: 'passingBlocker',
+      check: async () => false as const,
+      log: () => ({ title: '', message: '' }),
+    };
+    useProjects(
+      project('/repo/a/.storybook', { autoblockerCheckResults: [{ result: false, blocker }] })
+    );
+
+    await upgrade({ ...baseOptions, yes: true });
+
+    const [, payload] = vi.mocked(telemetry).mock.calls.find(([type]) => type === 'upgrade')!;
+    expect(payload).not.toHaveProperty('automigrationPreCheckFailure');
+  });
+
+  it('reports the ids of the blockers that stopped the upgrade, once each', async () => {
+    const blocker = (id: string) => ({
+      id,
+      check: async () => false as const,
+      log: () => ({ title: id, message: id }),
+    });
+    useProjects(
+      project('/repo/a/.storybook', {
+        autoblockerCheckResults: [
+          { result: true, blocker: blocker('dependenciesVersions') },
+          { result: false, blocker: blocker('passingBlocker') },
+        ],
+      }),
+      project('/repo/b/.storybook', {
+        autoblockerCheckResults: [
+          { result: { packageName: 'webpack' }, blocker: blocker('dependenciesVersions') },
+          { result: true, blocker: blocker('storybookOverrides') },
+        ],
+      })
+    );
+
+    await expect(upgrade({ ...baseOptions, yes: true })).rejects.toThrow('Blockers detected');
+
+    expect(telemetry).toHaveBeenCalledWith(
+      'exit',
+      {
+        eventType: 'upgrade',
+        reason: 'blockers',
+        blockers: ['dependenciesVersions', 'storybookOverrides'],
+      },
+      { stripMetadata: true }
+    );
+    expect(telemetry).not.toHaveBeenCalledWith('upgrade', expect.anything());
+  });
+
+  it('sends no exit event when no blocker fired', async () => {
+    useProjects(project('/repo/a/.storybook', { autoblockerCheckResults: null }));
+
+    await upgrade({ ...baseOptions, yes: true });
+
+    expect(telemetry).not.toHaveBeenCalledWith('exit', expect.anything(), expect.anything());
+  });
 });

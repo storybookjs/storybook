@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CONFIG_LOADER_ENV } from '../../shared/utils/config-loader.ts';
-import { isModulePackage, stripsTypesQuietly, withNativeProbe } from './native-probe.ts';
+import { loadsAsModules, stripsTypesQuietly, withNativeProbe } from './native-probe.ts';
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn(() => ({ status: 0 })) }));
 
 // A config dir in a package of each `type`, as `.storybook` sits next to `package.json`.
 const root = mkdtempSync(join(tmpdir(), 'native-probe-'));
-const configDirIn = (type?: string) => {
-  const dir = join(root, type ?? 'none');
+const configDirIn = (type?: string, name = type ?? 'none') => {
+  const dir = join(root, name);
   mkdirSync(join(dir, '.storybook'), { recursive: true });
   writeFileSync(join(dir, 'package.json'), JSON.stringify(type ? { type } : {}));
   return join(dir, '.storybook');
@@ -24,13 +24,35 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe('isModulePackage', () => {
+describe('loadsAsModules', () => {
   it.each([
     ['module', true],
     ['commonjs', false],
     [undefined, false],
   ])('with "type": %s returns %s', (type, expected) => {
-    expect(isModulePackage(configDirIn(type))).toBe(expected);
+    expect(loadsAsModules(configDirIn(type))).toBe(expected);
+  });
+
+  it('reads the nearest package.json, as Node.js does', () => {
+    const nested = join(moduleConfigDir, 'nested');
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(join(nested, 'package.json'), '{}');
+
+    expect(loadsAsModules(nested)).toBe(false);
+  });
+
+  it('accepts a main.mts, which Node.js loads as a module in any package', () => {
+    const configDir = configDirIn('commonjs', 'mts');
+    writeFileSync(join(configDir, 'main.mts'), 'export default {};');
+
+    expect(loadsAsModules(configDir)).toBe(true);
+  });
+
+  it('treats an unreadable package.json as not a module package', () => {
+    const configDir = configDirIn(undefined, 'broken');
+    writeFileSync(join(configDir, '..', 'package.json'), '{ not json');
+
+    expect(loadsAsModules(configDir)).toBe(false);
   });
 });
 
@@ -77,6 +99,20 @@ describe('withNativeProbe', () => {
     expect(await withNativeProbe(moduleConfigDir, load)).toBe(loader);
     expect(spawnSync).not.toHaveBeenCalled();
   });
+
+  it.runIf(quietNode)(
+    'runs the command again when a loaded file is in a package without a type',
+    async () => {
+      await withNativeProbe(moduleConfigDir, async () => {
+        process.emitWarning('Module type is not specified', {
+          code: 'MODULE_TYPELESS_PACKAGE_JSON',
+        });
+        return 'loaded';
+      });
+
+      expect(spawnSync).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('lets an explicit loader fail without running the command again', async () => {
     vi.stubEnv(CONFIG_LOADER_ENV, 'native');

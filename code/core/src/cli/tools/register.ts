@@ -7,6 +7,7 @@ import type { CLIOptions } from 'storybook/internal/types';
 
 import { Option, type Command } from 'commander';
 
+import { nativeLoaderHint } from '../../shared/utils/config-loader.ts';
 import { resolveStorybookConfigDir } from './config-dir.ts';
 import { runToolsCommand, type ToolsRunResult } from './run.ts';
 import { reportToolsCommandEvent, sanitizeNamePart } from './sdk/command-telemetry.ts';
@@ -146,6 +147,7 @@ export function registerToolsPassthrough(
               const duration = Date.now() - start;
               try {
                 await printResult(result, originalStdoutWrite);
+                await printNativeLoaderHint(result);
               } finally {
                 // The tool has executed either way, so a failed `--output` write must not lose the
                 // event. Reporting after printing keeps a slow telemetry endpoint from ever
@@ -231,6 +233,19 @@ async function reportToolsCommandTelemetry(
 }
 
 /** Print to stdout, or to the file given via `-o, --output`. Notices go to stderr. */
+/**
+ * Names the way back after a failed tool run under the native config loader. A `failure` outcome
+ * counts too: a test runner that crashes because a file loads only through the default loader is
+ * reported that way. Usage problems (`intercept`, `attach-gate`) are left out.
+ */
+async function printNativeLoaderHint({ outcome, output }: ToolsRunResult): Promise<void> {
+  const failed = outcome.kind === 'error' || outcome.kind === 'failure';
+  const hint = failed ? nativeLoaderHint(output) : undefined;
+  if (hint) {
+    await new Promise<void>((done) => process.stderr.write(`${hint}\n`, () => done()));
+  }
+}
+
 async function printResult(
   { output, exitCode, outputPath, fallbackNotice, multiInstanceNotice }: ToolsRunResult,
   stdoutWrite: typeof process.stdout.write

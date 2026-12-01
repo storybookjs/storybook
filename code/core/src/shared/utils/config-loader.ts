@@ -111,6 +111,18 @@ export function explainNativeLoadError(
   return undefined;
 }
 
+/**
+ * One line to print after a failure under the native loader, naming the way back, unless the
+ * failure is the native loader's own error, which already does. It covers what that error cannot
+ * see, such as a TypeScript file that `viteFinal` imports only when Vitest starts.
+ */
+export function nativeLoaderHint(failure: string): string | undefined {
+  if (process.env[CONFIG_LOADER_ENV] !== 'native' || failure.includes('native config loader')) {
+    return undefined;
+  }
+  return `This command ran with \`--config-loader native\`. Without that flag (or \`${CONFIG_LOADER_ENV}=native\`), it uses the default loader.`;
+}
+
 /** The error to throw for an import that failed under the native loader. */
 export async function toNativeLoadError(error: unknown): Promise<unknown> {
   const explanation = explainNativeLoadError(error);

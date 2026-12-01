@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { explainNativeLoadError } from './config-loader.ts';
+import { CONFIG_LOADER_ENV, explainNativeLoadError, nativeLoaderHint } from './config-loader.ts';
 
 describe('explainNativeLoadError', () => {
   // Codes, messages and stacks as Node.js 22.22 and 26.14 produce them.
@@ -130,5 +130,33 @@ describe('explainNativeLoadError certainty', () => {
     );
 
     expect(explainNativeLoadError(error)?.certain).toBe(false);
+  });
+});
+
+describe('nativeLoaderHint', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('names the way back after a raw failure under the native loader', () => {
+    vi.stubEnv(CONFIG_LOADER_ENV, 'native');
+
+    expect(nativeLoaderHint('Error: Unhandled rejection in the test runner process')).toBe(
+      `This command ran with \`--config-loader native\`. Without that flag (or \`${CONFIG_LOADER_ENV}=native\`), it uses the default loader.`
+    );
+  });
+
+  it('adds nothing to the native loader error, which names the way back itself', () => {
+    vi.stubEnv(CONFIG_LOADER_ENV, 'native');
+
+    expect(
+      nativeLoaderHint('The native config loader could not load the Storybook config.')
+    ).toBeUndefined();
+  });
+
+  it('stays out of the default loader', () => {
+    vi.stubEnv(CONFIG_LOADER_ENV, 'transform');
+
+    expect(nativeLoaderHint('Error: boom')).toBeUndefined();
   });
 });

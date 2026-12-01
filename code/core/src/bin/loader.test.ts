@@ -130,6 +130,14 @@ describe('loader', () => {
       );
     });
 
+    it('should resolve an extensionless import of a file whose name starts with a dot', () => {
+      vi.mocked(readdirSync).mockReturnValue(['.storybook-shared.ts'] as any);
+
+      const result = resolveWithExtension('./.storybook-shared', '/project/src/file.ts');
+
+      expect(result).toBe('./.storybook-shared.ts');
+    });
+
     it('should resolve relative to parent directory', () => {
       vi.mocked(readdirSync).mockReturnValue(['utils.ts'] as any);
 

@@ -4,7 +4,9 @@ import { telemetry } from 'storybook/internal/telemetry';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
+
+import { CONFIG_LOADER_OPTION } from '../../shared/utils/config-loader.ts';
 
 import type { ProjectInfo } from './project-info.ts';
 import { recordSetupRun } from './record-setup-run.ts';
@@ -28,6 +30,8 @@ function buildProgram() {
 
   const skillsCommand = program
     .command('skills')
+    // As in `bin/core.ts`, which registers it on every command.
+    .addOption(new Option(CONFIG_LOADER_OPTION.flags, CONFIG_LOADER_OPTION.description))
     .description('Agent skills served by the target Storybook configuration')
     .option(
       '--disable-telemetry',
@@ -39,7 +43,7 @@ function buildProgram() {
   skillsCommand.configureOutput({ writeOut: () => {}, writeErr: () => {} });
   registerSkillsCommand(program, skillsCommand, handleCommandFailure);
 
-  return { program };
+  return { program, skillsCommand };
 }
 
 function parse(program: Command, argv: string[]) {
@@ -74,6 +78,14 @@ afterEach(() => {
 });
 
 describe('registerSkillsCommand', () => {
+  it('keeps the shared --config-loader option registered once, though the skills help lists it', () => {
+    const { skillsCommand } = buildProgram();
+
+    expect(
+      skillsCommand.options.filter((option) => option.long === '--config-loader')
+    ).toHaveLength(1);
+  });
+
   it('passes a bare skill id through as tokens', async () => {
     const { program } = buildProgram();
     await parse(program, ['skills', 'ui-review']);

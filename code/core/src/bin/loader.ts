@@ -13,7 +13,10 @@ import { transformSync } from 'esbuild';
 import { dedent } from 'ts-dedent';
 
 import { NODE_TARGET } from '../shared/constants/environments-support.ts';
-import { relativeImportCandidates } from '../shared/utils/relative-import-candidates.ts';
+import {
+  relativeImportCandidates,
+  transformedExtensions,
+} from '../shared/utils/relative-import-candidates.ts';
 
 type LoadHookSync = (url: string, context: any, nextLoad: any) => any;
 
@@ -97,14 +100,7 @@ export const load: LoadHookSync = (url, context, nextLoad) => {
   const urlWithoutQuery = url.split('?')[0];
 
   /** Convert TS to ESM using esbuild */
-  if (
-    urlWithoutQuery.endsWith('.ts') ||
-    urlWithoutQuery.endsWith('.tsx') ||
-    urlWithoutQuery.endsWith('.mts') ||
-    urlWithoutQuery.endsWith('.cts') ||
-    urlWithoutQuery.endsWith('.mtsx') ||
-    urlWithoutQuery.endsWith('.ctsx')
-  ) {
+  if (transformedExtensions.some((extension) => urlWithoutQuery.endsWith(extension))) {
     const filePath = fileURLToPath(url);
     const rawSource = readFileSync(filePath, 'utf-8');
     const transformedSource = transformSync(rawSource, {

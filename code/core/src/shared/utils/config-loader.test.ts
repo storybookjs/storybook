@@ -66,12 +66,12 @@ describe('explainNativeLoadError', () => {
       '`import type`',
     ],
     [
-      'ESM syntax in a package that is not `"type": "module"`',
+      'ESM syntax in a package with `"type": "commonjs"`',
       nodeError(SyntaxError, 'Cannot use import statement outside a module', {
         stack:
           "/p/.storybook/main.ts:1\nimport { join } from 'node:path';\n^^^^^^\n\nSyntaxError: Cannot use import statement outside a module",
       }),
-      '`"type": "module"`',
+      '`"type": "commonjs"`',
     ],
   ])('explains %s', async (_limit, error, explanation) => {
     expect(explainNativeLoadError(error)?.reason).toContain(explanation);
@@ -91,6 +91,12 @@ describe('explainNativeLoadError', () => {
       }),
     ],
     ['a typo in a path with its extension', notFound('modul.ts')],
+    [
+      'a `.jsx` file, which the default loader does not transform either',
+      nodeError(TypeError, 'Unknown file extension ".jsx" for /p/.storybook/button.jsx', {
+        code: 'ERR_UNKNOWN_FILE_EXTENSION',
+      }),
+    ],
     [
       'an import of a file type that the default loader does not handle either',
       nodeError(TypeError, 'Unknown file extension ".css" for /p/.storybook/style.css', {

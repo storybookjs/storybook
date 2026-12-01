@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-import { relativeImportCandidates, supportedExtensions } from './relative-import-candidates.ts';
+import { relativeImportCandidates, transformedExtensions } from './relative-import-candidates.ts';
 
 /**
  * `--config-loader` only sets this variable, so every process Storybook starts, and every tool that
@@ -60,9 +60,9 @@ export function explainNativeLoadError(
     case 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING':
       return { reason: 'Node.js does not run TypeScript files from node_modules.', certain: true };
     case 'ERR_UNKNOWN_FILE_EXTENSION': {
-      // Only file types the default loader transforms, such as `.tsx`; a `.css` import fails there too.
+      // Only file types the default loader transforms, such as `.tsx`; `.css` or `.jsx` fail there too.
       const extension = error.message.match(/Unknown file extension "(\.[^"]+)"/)?.[1];
-      if (extension && (supportedExtensions as readonly string[]).includes(extension)) {
+      if (extension && (transformedExtensions as readonly string[]).includes(extension)) {
         return { reason: `Node.js cannot run \`${extension}\` files natively.`, certain: true };
       }
       return undefined;
@@ -104,7 +104,7 @@ export function explainNativeLoadError(
   ) {
     return {
       reason:
-        'Node.js runs a `.ts` file as CommonJS unless the nearest package.json has `"type": "module"`. Add that field, or rename the file to `.mts`.',
+        'Node.js runs this file as CommonJS, because the nearest package.json has `"type": "commonjs"`. Set it to `"module"`, or rename the file to `.mts`.',
       certain: true,
     };
   }

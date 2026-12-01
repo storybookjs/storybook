@@ -39,6 +39,12 @@ describe('oxcParse', () => {
     ]);
   });
 
+  it('does not read the AST of an ES-module-only file, even with `require(` in it', async () => {
+    const { reads } = await programReads('/src/a.mjs', `// no require('./b') in ESM\nexport {};`);
+
+    expect(reads).toBe(0);
+  });
+
   it('reads the AST of a file with `require(` to find its require calls', async () => {
     const { reads, parsed } = await programReads('/src/a.js', `const b = require('./b');`);
 

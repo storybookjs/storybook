@@ -1,8 +1,6 @@
-import { RENDERERS_WITH_TYPESCRIPT_DOCGEN } from 'storybook/internal/common';
-import { SupportedRenderer } from 'storybook/internal/types';
-
 import { dedent } from 'ts-dedent';
 
+import { RENDERERS_REQUIRING_TYPESCRIPT } from '../automigrate/helpers/docgen-typescript.ts';
 import { getRendererName } from '../automigrate/helpers/mainConfigFile.ts';
 import { createBlocker } from './types.ts';
 import { findOutdatedPackage } from './utils.ts';
@@ -22,11 +20,6 @@ const conditionalVersionsMap = {
   vitest: { gatedBy: '@storybook/addon-vitest', minimumVersion: '4.0.0' },
   '@sveltejs/kit': { gatedBy: '@storybook/sveltekit', minimumVersion: '3.0.0' },
 } as const;
-
-const renderersRequiringTypeScript = [
-  ...RENDERERS_WITH_TYPESCRIPT_DOCGEN,
-  SupportedRenderer.ANGULAR,
-];
 
 export const blocker = createBlocker({
   id: 'dependenciesVersions',
@@ -51,7 +44,7 @@ export const blocker = createBlocker({
     // typescript-dependency automigration adds one instead.
     if (
       renderer &&
-      renderersRequiringTypeScript.includes(renderer) &&
+      RENDERERS_REQUIRING_TYPESCRIPT.includes(renderer) &&
       packageManager.isDependencyInstalled('typescript')
     ) {
       // A workspace package can pin its own TypeScript below the one at the workspace root.

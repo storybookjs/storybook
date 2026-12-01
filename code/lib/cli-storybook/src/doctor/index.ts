@@ -15,6 +15,10 @@ import {
 } from './getIncompatibleStorybookPackages.ts';
 import { getMismatchingVersionsWarnings } from './getMismatchingVersionsWarning.ts';
 import {
+  getOutdatedWorkspacePackages,
+  getOutdatedWorkspacePackagesSummary,
+} from './getOutdatedWorkspacePackages.ts';
+import {
   STORYBOOK_OVERRIDES_TITLE,
   getStorybookOverrides,
   getStorybookOverridesSummary,
@@ -49,10 +53,14 @@ export function collectDeduplicatedDiagnostics(
           const existing = diagnosticMap.get(diagnosticType);
           if (existing) {
             // Add project to existing diagnostic. Messages can differ between projects (each
-            // project's deprecation message is built from its own dependencies), so keep the
-            // later project's text instead of dropping it.
+            // project's deprecation message is built from its own dependencies, and its outdated
+            // workspaces from its own workspace root), so keep the later project's text instead
+            // of dropping it.
             existing.projects.push({ configDir });
-            if (diagnosticType === DiagType.DEPRECATED_PACKAGES) {
+            if (
+              diagnosticType === DiagType.DEPRECATED_PACKAGES ||
+              diagnosticType === DiagType.OUTDATED_WORKSPACE_PACKAGES
+            ) {
               const seen = seenMessages.get(diagnosticType);
               if (seen && !seen.has(message)) {
                 seen.add(message);
@@ -367,6 +375,24 @@ export async function getDoctorDiagnostics({
         overrides,
         storybookVersion,
         'reinstall your dependencies'
+      ),
+      project: { configDir },
+    });
+  }
+
+  const outdatedWorkspacePackages = getOutdatedWorkspacePackages({
+    packageJsonPaths: packageManager.packageJsonPaths,
+    storybookVersion,
+  });
+
+  if (outdatedWorkspacePackages.length > 0) {
+    results.push({
+      type: DiagType.OUTDATED_WORKSPACE_PACKAGES,
+      title: 'Workspaces declare an older Storybook',
+      message: getOutdatedWorkspacePackagesSummary(
+        outdatedWorkspacePackages,
+        storybookVersion,
+        packageManager
       ),
       project: { configDir },
     });

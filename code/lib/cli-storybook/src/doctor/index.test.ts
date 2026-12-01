@@ -12,8 +12,8 @@ import {
   doctor,
   getDoctorDiagnostics,
 } from './index.ts';
-import type { DoctorCheckResult } from './types.ts';
-import { DiagnosticType } from './types.ts';
+import type { DoctorCheckResult, ProjectDoctorResults } from './types.ts';
+import { DiagnosticStatus, DiagnosticType } from './types.ts';
 
 const getStorybookData = vi.spyOn(mainConfigFile, 'getStorybookData');
 
@@ -330,6 +330,31 @@ describe('collectDeduplicatedDiagnostics', () => {
       'apps/docs',
       'apps/mobile',
     ]);
+  });
+
+  it('keeps the workspace list of each install when the projects belong to separate workspace roots', () => {
+    const outdatedWorkspaces = (configDir: string, message: string) => ({
+      configDir,
+      status: 'has_issues' as const,
+      diagnostics: { [DiagnosticType.OUTDATED_WORKSPACE_PACKAGES]: DiagnosticStatus.HAS_ISSUES },
+      messages: { [DiagnosticType.OUTDATED_WORKSPACE_PACKAGES]: message },
+    });
+
+    const [diagnostic] = collectDeduplicatedDiagnostics({
+      'web/.storybook': outdatedWorkspaces(
+        'web/.storybook',
+        '- test/e2e/package.json: storybook ^10.6.6'
+      ),
+      'docs/.storybook': outdatedWorkspaces(
+        'docs/.storybook',
+        '- tools/eslint/package.json: eslint-plugin-storybook ^10.6.3'
+      ),
+    } as unknown as Record<string, ProjectDoctorResults>);
+
+    expect(diagnostic.message).toContain('- test/e2e/package.json: storybook ^10.6.6');
+    expect(diagnostic.message).toContain(
+      '- tools/eslint/package.json: eslint-plugin-storybook ^10.6.3'
+    );
   });
 });
 

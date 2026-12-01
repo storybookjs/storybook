@@ -638,6 +638,8 @@ export const withNpmForceFallback = async (
       // npm/cli#8059 shows --force can spin on large trees, making it only a last resort.
       logger.warn('Peer dependency conflict detected; retrying with --legacy-peer-deps');
       await operation({ legacyPeerDeps: true });
+      logger.log('Installing again, as --legacy-peer-deps leaves out peer dependencies');
+      await packageManager.installDependencies();
     } catch {
       logger.warn('Retry with --legacy-peer-deps failed; retrying with --force');
       await operation({ force: true });

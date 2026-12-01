@@ -285,6 +285,12 @@ const patternParts = (pattern: Node, ids: E.BindingIdentifier[], expressions: No
   }
 };
 
+export const patternIdentifiers = (pattern: Node): E.BindingIdentifier[] => {
+  const ids: E.BindingIdentifier[] = [];
+  patternParts(pattern, ids, []);
+  return ids;
+};
+
 const declarationStatements = (node: Node): Node[] => {
   switch (node.type) {
     case 'Program':

@@ -21216,7 +21216,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-wrap-ansi@npm:^0.2.0":
+"fast-wrap-ansi@npm:^0.2.0, fast-wrap-ansi@npm:^0.2.2":
   version: 0.2.2
   resolution: "fast-wrap-ansi@npm:0.2.2"
   dependencies:
@@ -33616,6 +33616,7 @@ __metadata:
     execa: "npm:^9.6.1"
     exsolve: "npm:^1.0.7"
     extend-to-be-announced: "npm:^2.0.0"
+    fast-wrap-ansi: "npm:^0.2.2"
     fetch-retry: "npm:^6.0.0"
     flush-promises: "npm:^1.0.2"
     fuse.js: "npm:^3.6.1"
@@ -33688,7 +33689,6 @@ __metadata:
     unique-string: "npm:^3.0.0"
     use-resize-observer: "npm:^9.1.0"
     valibot: "npm:^1.4.0"
-    wrap-ansi: "npm:^9.0.2"
     ws: "npm:^8.21.1"
     wsl-utils: "npm:^0.1.0"
     yaml: "npm:^2.8.2"
@@ -37304,7 +37304,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"wrap-ansi@npm:^9.0.0, wrap-ansi@npm:^9.0.2":
+"wrap-ansi@npm:^9.0.0":
   version: 9.0.2
   resolution: "wrap-ansi@npm:9.0.2"
   dependencies:

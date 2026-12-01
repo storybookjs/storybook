@@ -1,14 +1,17 @@
-import { parseWithOxc } from 'storybook/internal/oxc-parser';
+import { parseModuleWithOxc } from 'storybook/internal/oxc-parser';
 
 import { jsTsSourceExtensions } from '../../../../../constants/extensions.ts';
 import { mdxParse } from './mdx-parse.ts';
-import type { ImportParser } from './types.ts';
+import type { ImportParser, ModuleParser } from './types.ts';
 
 /** Default parser for JavaScript/TypeScript source. Uses `oxc-parser` under the hood. */
-export const oxcImportParser: ImportParser = {
+export const oxcImportParser: ModuleParser = {
   extensions: [...jsTsSourceExtensions],
-  async parse({ filePath, source }) {
-    return parseWithOxc(filePath, source);
+  parseModule({ filePath, source }) {
+    return parseModuleWithOxc(filePath, source);
+  },
+  async parse(args) {
+    return (await oxcImportParser.parseModule(args)).edges;
   },
 };
 

@@ -1,11 +1,16 @@
 import { extname } from 'pathe';
 
 import { logger } from 'storybook/internal/node-logger';
-import { parseModuleWithOxc, parseWithOxc } from 'storybook/internal/oxc-parser';
+import { parseWithOxc } from 'storybook/internal/oxc-parser';
 import type { ParsedModule } from 'storybook/internal/oxc-parser';
 
-import { oxcImportParser } from './builtins.ts';
-import type { ImportEdge, ImportParser, ImportParserContext } from './types.ts';
+import type {
+  ImportEdge,
+  ImportParser,
+  ImportParserContext,
+  ModuleParser,
+  ParseFileArgs,
+} from './types.ts';
 
 /**
  * Dispatches a file to the correct {@link ImportParser} based on its extension. The
@@ -17,7 +22,10 @@ import type { ImportEdge, ImportParser, ImportParserContext } from './types.ts';
  * extensions like `.svelte.ts` match only the last segment (`.ts`).
  */
 export class ParserRegistry {
-  private byExtension = new Map<string, ImportParser['parse']>();
+  private byExtension = new Map<
+    string,
+    { parse: ImportParser['parse']; parseModule: (args: ParseFileArgs) => Promise<ParsedModule> }
+  >();
   private context: ImportParserContext;
 
   constructor(opts: {
@@ -33,34 +41,34 @@ export class ParserRegistry {
     }
   }
 
-  private register(plugin: ImportParser): void {
+  private register(plugin: ImportParser | ModuleParser): void {
+    const parseModule =
+      'parseModule' in plugin
+        ? plugin.parseModule
+        : async (args: ParseFileArgs) => ({
+            edges: (await plugin.parse(args, this.context)) ?? [],
+          });
     for (const ext of plugin.extensions) {
       const lower = ext.toLowerCase();
       if (this.byExtension.has(lower)) {
         logger.debug(`ParserRegistry: ${lower} parser overridden`);
       }
-      this.byExtension.set(lower, plugin.parse);
+      this.byExtension.set(lower, { parse: plugin.parse, parseModule });
     }
   }
 
   parserFor(filePath: string): ImportParser['parse'] | undefined {
-    return this.byExtension.get(extname(filePath).toLowerCase());
+    return this.byExtension.get(extname(filePath).toLowerCase())?.parse;
   }
 
   /**
    * Returns `null` when no parser claims the extension — callers interpret this as
-   * "opaque leaf, do not walk into". The built-in oxc parser also returns the file's
+   * "opaque leaf, do not walk into". A {@link ModuleParser} also returns the file's
    * re-exports from the same parse; other parsers return edges only.
    */
   async parse(filePath: string, source: string): Promise<ParsedModule | null> {
-    const fn = this.parserFor(filePath);
-    if (!fn) {
-      return null;
-    }
-    if (fn === oxcImportParser.parse) {
-      return parseModuleWithOxc(filePath, source);
-    }
-    return { edges: (await fn({ filePath, source }, this.context)) ?? [] };
+    const parser = this.byExtension.get(extname(filePath).toLowerCase());
+    return parser ? parser.parseModule({ filePath, source }) : null;
   }
 
   private async parseScriptWithOxc(source: string, virtualFilePath: string): Promise<ImportEdge[]> {

@@ -207,8 +207,7 @@ export function isHelpToken(token: string | undefined): boolean {
   return token === '--help' || token === '-h';
 }
 
-// Predicts, before the config loads, whether `runToolsCommand` will answer with help: no toolset
-// or no tool lists the tools, and `--help` shows one tool.
+// Decides from the arguments alone, before the config loads; an unknown toolset or tool still counts as help.
 export function isToolsHelpRun(
   toolset: string | undefined,
   tool: string | undefined,

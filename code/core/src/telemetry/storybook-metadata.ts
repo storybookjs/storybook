@@ -441,12 +441,12 @@ export const getMetadataInput = async (_configDir?: string): Promise<MetadataInp
   return input;
 };
 
-// Keyed by the main config, so a main config that is created or changed, as during init, is not
-// answered with the metadata of the config before it.
+// Keyed by the input, which the command reads once per main config file, so a main config that is
+// created or changed, as during init, is not answered with the metadata of the config before it.
 const metadataCache = new Map<string, StorybookMetadata>();
 
 export const collectStorybookMetadata = async (input: MetadataInput) => {
-  const key = JSON.stringify(input.mainConfig ?? null);
+  const key = JSON.stringify(input);
   const cached = metadataCache.get(key);
 
   if (cached) {

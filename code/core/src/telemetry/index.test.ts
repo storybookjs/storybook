@@ -26,7 +26,7 @@ const platform = process.platform;
 const setPlatform = (value: string) =>
   Object.defineProperty(process, 'platform', { value, configurable: true });
 
-// Set only around a call, never around an import: a native module picks its binary by the platform
+// Never set while a real module loads: a native module picks its binary by the platform
 afterEach(() => {
   setPlatform(platform);
 });

@@ -160,7 +160,7 @@ In the future, we plan to share relevant data with the community through public 
 
 ## How is the data sent?
 
-The command you run never contacts the telemetry endpoint itself, so a slow or unreachable endpoint cannot slow it down or keep it from exiting. Storybook starts one background process and passes each event to it, and that process sends the event to `https://storybook.js.org/event-log`. That process also looks up most of the metadata, such as the versions of the installed packages, so the command does not wait for those lookups either. The background process stops by itself once the command has ended and its lookups and requests are done. A request takes about 30 seconds at most. The background process is started at the first event. A command that sends no event starts no background process, which is the case with `--disable-telemetry` or `STORYBOOK_DISABLE_TELEMETRY=1`.
+The command you run never contacts the telemetry endpoint itself, so a slow or unreachable endpoint cannot slow it down or keep it from exiting. Storybook starts one background process and passes each event to it, and that process sends the event to `https://storybook.js.org/event-log`. Except on Windows, that process also looks up most of the metadata, such as the versions of the installed packages, so the command does not wait for those lookups either. The background process stops by itself once the command has ended and its lookups and requests are done. A request takes about 30 seconds at most. The background process is started at the first event. A command that sends no event starts no background process, which is the case with `--disable-telemetry` or `STORYBOOK_DISABLE_TELEMETRY=1`.
 
 ## How to opt-out
 

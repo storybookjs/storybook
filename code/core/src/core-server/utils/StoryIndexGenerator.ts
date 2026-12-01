@@ -271,11 +271,13 @@ export class StoryIndexGenerator {
   }
 
   private async extractAll(projectTags: Tag[]): Promise<ExtractedFile[]> {
-    const tsconfigPaths = this.readTsconfigPaths();
+    // Read once per pass, and only by a pass that extracts a stories file
+    let tsconfigPaths: TsconfigPathsResult | undefined;
+    const getTsconfigPaths = () => (tsconfigPaths ??= this.readTsconfigPaths());
     return Promise.all(
       [...this.specifierToSlots].flatMap(([specifier, slots]) =>
         [...slots].map(async ([absolutePath, slot]) => {
-          slot.extracted ??= this.extract(specifier, absolutePath, projectTags, tsconfigPaths);
+          slot.extracted ??= this.extract(specifier, absolutePath, projectTags, getTsconfigPaths);
           return { specifier, absolutePath, extracted: await slot.extracted };
         })
       )
@@ -286,12 +288,12 @@ export class StoryIndexGenerator {
     specifier: NormalizedStoriesSpecifier,
     absolutePath: Path,
     projectTags: Tag[],
-    tsconfigPaths: TsconfigPathsResult
+    getTsconfigPaths: () => TsconfigPathsResult
   ): Promise<Extracted> {
     try {
       return this.isDocsMdx(absolutePath)
         ? await this.extractDocs(absolutePath)
-        : await this.extractStories(specifier, absolutePath, projectTags, tsconfigPaths);
+        : await this.extractStories(specifier, absolutePath, projectTags, getTsconfigPaths());
     } catch (err) {
       const isGone = await access(absolutePath).then(
         () => false,

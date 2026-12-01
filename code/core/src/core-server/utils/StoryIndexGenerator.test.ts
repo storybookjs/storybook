@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 import { basename } from 'pathe';
 
+import * as TsconfigPaths from 'tsconfig-paths';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { normalizeStoriesEntry } from 'storybook/internal/common';
@@ -35,6 +36,8 @@ vi.mock('../utils/constants', () => {
 vi.mock('storybook/internal/csf/csf-utils', { spy: true });
 
 vi.mock('node:fs/promises', { spy: true });
+
+vi.mock('tsconfig-paths', { spy: true });
 
 vi.mock('storybook/internal/node-logger');
 
@@ -3118,14 +3121,21 @@ describe('StoryIndexGenerator', () => {
       // temp directory behind.
       const dir = mkdtempSync(join(realpathSync(tmpdir()), 'story-index-'));
       dirs.push(dir);
-      mkdirSync(join(dir, 'src', 'first'), { recursive: true });
-      mkdirSync(join(dir, 'src', 'second'), { recursive: true });
-      writeFileSync(join(dir, 'src', 'first', 'Button.js'), 'export const Button = () => null;');
-      writeFileSync(join(dir, 'src', 'second', 'Button.js'), 'export const Button = () => null;');
-      writeFileSync(
-        join(dir, 'src', 'Button.stories.js'),
-        "import { Button } from '#ui/Button';\nexport default { component: Button };\nexport const Primary = {};\nexport const Secondary = {};"
-      );
+      for (const folder of ['first', 'second']) {
+        mkdirSync(join(dir, 'src', folder), { recursive: true });
+        for (const component of ['Button', 'Link']) {
+          writeFileSync(
+            join(dir, 'src', folder, `${component}.js`),
+            `export const ${component} = () => null;`
+          );
+        }
+      }
+      for (const component of ['Button', 'Link']) {
+        writeFileSync(
+          join(dir, 'src', `${component}.stories.js`),
+          `import { ${component} } from '#ui/${component}';\nexport default { component: ${component} };\nexport const Primary = {};\nexport const Secondary = {};`
+        );
+      }
       const setTsconfig = (content: string) => writeFileSync(join(dir, 'tsconfig.json'), content);
       setTsconfig(tsconfig);
 
@@ -3138,21 +3148,26 @@ describe('StoryIndexGenerator', () => {
     };
 
     const componentPaths = async (generator: StoryIndexGenerator) =>
-      Object.values((await generator.getIndex()).entries).map((entry) =>
-        entry.type === 'story' ? entry.componentPath : undefined
+      Object.fromEntries(
+        Object.values((await generator.getIndex()).entries).map((entry) => [
+          entry.id,
+          entry.type === 'story' ? entry.componentPath : undefined,
+        ])
       );
 
     it('resolves the component of every story through the paths', async () => {
       const { generator } = givenProject(aliasTo('first'));
       await generator.initialize();
 
-      expect(await componentPaths(generator)).toEqual([
-        './src/first/Button.js',
-        './src/first/Button.js',
-      ]);
+      expect(await componentPaths(generator)).toEqual({
+        'button--primary': './src/first/Button.js',
+        'button--secondary': './src/first/Button.js',
+        'link--primary': './src/first/Link.js',
+        'link--secondary': './src/first/Link.js',
+      });
     });
 
-    it('applies a changed tsconfig to a stories file indexed after the change', async () => {
+    it('applies a changed tsconfig to the stories files indexed after the change', async () => {
       const { generator, setTsconfig } = givenProject(aliasTo('first'));
       await generator.initialize();
       await generator.getIndex();
@@ -3160,17 +3175,53 @@ describe('StoryIndexGenerator', () => {
       setTsconfig(aliasTo('second'));
       generator.invalidate('./src/Button.stories.js', false);
 
-      expect(await componentPaths(generator)).toEqual([
-        './src/second/Button.js',
-        './src/second/Button.js',
-      ]);
+      expect(await componentPaths(generator)).toEqual({
+        'button--primary': './src/second/Button.js',
+        'button--secondary': './src/second/Button.js',
+        'link--primary': './src/first/Link.js',
+        'link--secondary': './src/first/Link.js',
+      });
     });
 
-    it('fails to index the stories files when the tsconfig is malformed', async () => {
+    it('reads the tsconfig once per build that indexes stories files', async () => {
+      const { generator } = givenProject(aliasTo('first'));
+      vi.mocked(TsconfigPaths.loadConfig).mockClear();
+
+      await generator.initialize();
+      await generator.getIndex();
+      expect(TsconfigPaths.loadConfig).toHaveBeenCalledTimes(1);
+
+      generator.invalidate('./src/Button.stories.js', false);
+      await generator.getIndex();
+      expect(TsconfigPaths.loadConfig).toHaveBeenCalledTimes(2);
+
+      generator.invalidate('./src/Button.stories.js', true);
+      await generator.getIndex();
+      expect(TsconfigPaths.loadConfig).toHaveBeenCalledTimes(2);
+    });
+
+    it('resolves the component of a stories file once for all its stories', async () => {
+      const { generator } = givenProject(aliasTo('first'));
+      const resolveComponentPath = vi.spyOn(generator, 'resolveComponentPath');
+
+      await generator.initialize();
+      await generator.getIndex();
+
+      expect(resolveComponentPath.mock.calls.map(([rawComponentPath]) => rawComponentPath)).toEqual(
+        ['#ui/Button', '#ui/Link']
+      );
+    });
+
+    it('fails to index each stories file when the tsconfig is malformed', async () => {
       const { generator } = givenProject('{ "compilerOptions": {');
       await generator.initialize();
 
-      await expect(generator.getIndex()).rejects.toThrow('Unable to index ./src/Button.stories.js');
+      await expect(generator.getIndex()).rejects.toMatchObject({
+        indexingErrors: ['Button', 'Link'].map((component) => ({
+          importPaths: [expect.stringMatching(new RegExp(`${component}\\.stories\\.js$`))],
+          message: expect.stringContaining('malformed JSON5'),
+        })),
+      });
     });
   });
 });

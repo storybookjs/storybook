@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 import {
+  getInterpretedFile,
   getStorybookConfiguration,
   getStorybookInfo,
   isCI,
@@ -407,17 +409,44 @@ function resolveDefaultConfigDir(packageJson: PackageJson): string {
   return '.storybook';
 }
 
+async function hashMainConfig(configDir: string): Promise<string> {
+  try {
+    const mainPath = getInterpretedFile(resolve(configDir, 'main')) as string | null;
+
+    if (!mainPath || !existsSync(mainPath)) {
+      return 'missing';
+    }
+    const content = await readFile(mainPath);
+    return createHash('sha256').update(new Uint8Array(content)).digest('hex');
+  } catch {
+    return 'unknown';
+  }
+}
+
+// Read once per main config, because reading it evaluates the main config again, which for a
+// config that is not valid ESM also logs and writes a temporary copy.
+const inputCache = new Map<string, MetadataInput>();
+
 export const getMetadataInput = async (_configDir?: string): Promise<MetadataInput> => {
   const { packageJson, packageJsonPath } = await getPackageJsonDetails();
   const configDir = _configDir || resolveDefaultConfigDir(packageJson);
+  const cacheKey = `${configDir}::${await hashMainConfig(configDir)}`;
+  const cached = inputCache.get(cacheKey);
+
+  if (cached) {
+    return cached;
+  }
+
   const mainConfig = await loadMainConfig({ configDir }).catch(() => undefined);
-  return {
+  const input = {
     packageJsonPath,
     packageJson,
     mainConfig:
       mainConfig &&
       (await getMainConfigFacts(mainConfig, configDir, await getStorybookInfo(configDir))),
   };
+  inputCache.set(cacheKey, input);
+  return input;
 };
 
 // Keyed by the main config, so a main config that is created or changed, as during init, is not

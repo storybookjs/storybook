@@ -939,13 +939,23 @@ describe('getMetadataInput', () => {
   it('has no main config facts when the main config cannot be evaluated', async () => {
     vi.mocked(loadMainConfig).mockRejectedValue(new Error('cannot evaluate'));
 
-    expect((await getMetadataInput('.storybook')).mainConfig).toBeUndefined();
+    expect((await getMetadataInput('.storybook-broken')).mainConfig).toBeUndefined();
   });
 
   it('fails, so that the event reports it, when the main config loads but its info cannot be read', async () => {
     vi.mocked(loadMainConfig).mockResolvedValue(mainJsMock);
     vi.mocked(getStorybookInfo).mockRejectedValue(new Error('broken package.json'));
 
-    await expect(getMetadataInput('.storybook')).rejects.toThrow('broken package.json');
+    await expect(getMetadataInput('.storybook-no-info')).rejects.toThrow('broken package.json');
+  });
+
+  it('evaluates the main config once, however many events need it', async () => {
+    vi.mocked(loadMainConfig).mockResolvedValue(mainJsMock);
+
+    const first = await getMetadataInput('.storybook-once');
+    const second = await getMetadataInput('.storybook-once');
+
+    expect(second).toBe(first);
+    expect(loadMainConfig).toHaveBeenCalledTimes(1);
   });
 });

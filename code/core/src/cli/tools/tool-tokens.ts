@@ -209,11 +209,9 @@ export function isToolsHelpRun(
   tokens: string[],
   defaults: ToolsOutputFlags = {}
 ): boolean {
-  if (!toolset || !tool || tool === '--help' || tool === '-h') {
-    return true;
-  }
-  const parsed = parseToolsTokens(tokens, defaults);
-  return parsed.ok && parsed.help;
+  const helpInToolSlot = tool === '--help' || tool === '-h';
+  const parsed = parseToolsTokens(tokens, helpInToolSlot ? { ...defaults, help: true } : defaults);
+  return parsed.ok && (!toolset || !tool || parsed.help);
 }
 
 /**

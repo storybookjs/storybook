@@ -115,7 +115,8 @@ export function registerToolsPassthrough(
             {
               cliOptions,
               fallbackTelemetryState: true,
-              // A help run reports no event of its own, so a `boot` event would be an orphan.
+              // Help sends no `tools-command` event. A help-shaped run that fails still sends one,
+              // without `boot`.
               skipBoot: isToolsHelpRun(toolset, tool, tokens, flags),
             },
             async () => {

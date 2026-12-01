@@ -105,7 +105,6 @@ describe('createReactApp blocker', () => {
   });
 });
 
-// Captain's ask: a future removal is one table entry. The @storybook/nextjs entry removes in 12.
 describe('a removal that only exists in the table', () => {
   test('@storybook/nextjs blocks from Storybook 12 with no code beyond its table entry', async () => {
     expect(

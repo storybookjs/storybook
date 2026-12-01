@@ -7,7 +7,6 @@ import { warnOnIncompatibleAddons } from './warnOnIncompatibleAddons.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({ logger: { warn: vi.fn() } }));
 
-// Issue 37881: the removed test runner must still be named at `storybook dev` startup.
 const packageManagerWith = (dependencies: Record<string, string>) =>
   ({
     getAllDependencies: () => dependencies,

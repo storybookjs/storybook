@@ -155,7 +155,6 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
     expect(deprecationDiagnostics(results)).toHaveLength(0);
   });
 
-  // Captain's ask: a future removal is one table entry. @storybook/nextjs already records 12.0.0.
   it('reports @storybook/nextjs as removed instead of deprecated from Storybook 12', async () => {
     getAllDependencies.mockReturnValue({ storybook: '^12.0.0', '@storybook/nextjs': '^12.0.0' });
 
@@ -170,7 +169,6 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
     expect(removedDiagnostics(results)[0].message).toContain('@storybook/nextjs is removed');
   });
 
-  // Issue 37881: the test runner's published peer range claims Storybook 11 support.
   it('lists the test runner as removed on Storybook 11 prereleases', async () => {
     getAllDependencies.mockReturnValue({
       storybook: '^11.0.0-rc.3',
@@ -203,6 +201,9 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
       storybookVersion: '11.0.0',
     });
 
+    expect(removedDiagnostics(results)[0].message).toContain(
+      'Create React App: support removed: @storybook/preset-create-react-app'
+    );
     expect(removedDiagnostics(results)[0].message).toContain(
       "Storybook 11+ does not automatically inherit Create React App's configurations."
     );

@@ -21,6 +21,8 @@ export interface ProjectDoctorData {
   configurationError?: DiagnosticMessage;
   /** Automigrations whose skip warning was printed this run; the doctor stays silent about their deprecations. */
   warnedFixIds?: string[];
+  /** Set by `upgrade --dry-run`: no package.json was bumped, so they still declare the old version. */
+  dryRun?: boolean;
 }
 
 export enum DiagnosticType {

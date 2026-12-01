@@ -191,27 +191,6 @@ export function displayDoctorResults(
   return true;
 }
 
-/** Runs doctor checks across multiple projects */
-export async function runMultiProjectDoctor(
-  projects: ProjectDoctorData[]
-): Promise<Record<string, ProjectDoctorResults>> {
-  if (projects.length === 0) {
-    return {};
-  }
-
-  const projectOptions: ProjectDoctorData[] = projects.map((project) => ({
-    configDir: project.configDir,
-    packageManager: project.packageManager,
-    storybookVersion: project.storybookVersion,
-    mainConfig: project.mainConfig,
-    configurationError: project.configurationError,
-    warnedFixIds: project.warnedFixIds,
-  }));
-
-  // Always return the project-based results structure
-  return await collectDoctorResultsByProject(projectOptions);
-}
-
 /** Doctor function that can handle both single and multiple projects */
 export const doctor = async ({
   configDir: userSpecifiedConfigDir,
@@ -272,6 +251,7 @@ export async function getDoctorDiagnostics({
   mainConfig,
   configurationError,
   warnedFixIds,
+  dryRun,
 }: ProjectDoctorData): Promise<DoctorCheckResult[]> {
   const results: DoctorCheckResult[] = [];
 
@@ -380,10 +360,12 @@ export async function getDoctorDiagnostics({
     });
   }
 
-  const outdatedWorkspacePackages = getOutdatedWorkspacePackages({
-    packageJsonPaths: packageManager.packageJsonPaths,
-    storybookVersion,
-  });
+  const outdatedWorkspacePackages = dryRun
+    ? []
+    : getOutdatedWorkspacePackages({
+        packageJsonPaths: packageManager.packageJsonPaths,
+        storybookVersion,
+      });
 
   if (outdatedWorkspacePackages.length > 0) {
     results.push({

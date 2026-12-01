@@ -40,7 +40,7 @@ import {
   runAutomigrations,
 } from './automigrate/multi-project.ts';
 import { FixStatus } from './automigrate/types.ts';
-import { displayDoctorResults, runMultiProjectDoctor } from './doctor/index.ts';
+import { collectDoctorResultsByProject, displayDoctorResults } from './doctor/index.ts';
 import { configureDeferredAddons } from './postinstallAddon.ts';
 import type { ProjectDoctorData, ProjectDoctorResults } from './doctor/types.ts';
 import {
@@ -545,10 +545,11 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       storybookVersion: project.currentCLIVersion,
       mainConfig: project.mainConfig,
       warnedFixIds: automigrationResults[project.configDir]?.warnedFixIds,
+      dryRun: options.dryRun,
     }));
 
     logger.step('Checking the health of your project(s)..');
-    doctorResults = await runMultiProjectDoctor(doctorProjects);
+    doctorResults = await collectDoctorResultsByProject(doctorProjects);
     const hasIssues = displayDoctorResults(doctorResults);
     if (hasIssues) {
       logTracker.enableLogWriting();

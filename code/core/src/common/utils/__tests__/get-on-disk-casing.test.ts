@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getOnDiskCasing } from '../get-on-disk-casing.ts';
 
-vi.mock('node:fs', () => ({ existsSync: vi.fn(), readdirSync: vi.fn() }));
+vi.mock('node:fs', { spy: true });
 
 const root = resolve('/project');
 
@@ -58,17 +58,25 @@ describe('getOnDiskCasing', () => {
     expect(getOnDiskCasing(root, join(root, 'app', 'missing'))).toBe(join(root, 'App', 'missing'));
   });
 
-  it('keeps the casing on a case-sensitive file system', () => {
-    vi.mocked(existsSync).mockReturnValue(false);
-
-    expect(getOnDiskCasing(root, join(root, 'app'))).toBe(join(root, 'app'));
-  });
-
-  it('returns the input when a directory cannot be read', () => {
-    vi.mocked(readdirSync).mockImplementation(() => {
-      throw new Error('EACCES');
+  describe('on a case-sensitive file system', () => {
+    beforeEach(() => {
+      vi.mocked(existsSync).mockReturnValue(false);
     });
 
-    expect(getOnDiskCasing(root, join(root, 'app', 'stories'))).toBe(join(root, 'app', 'stories'));
+    it('keeps the casing', () => {
+      expect(getOnDiskCasing(root, join(root, 'app'))).toBe(join(root, 'app'));
+    });
+  });
+
+  describe('when a directory cannot be read', () => {
+    beforeEach(() => {
+      vi.mocked(readdirSync).mockImplementation(() => {
+        throw new Error('EACCES');
+      });
+    });
+
+    it('returns the input', () => {
+      expect(getOnDiskCasing(root, join(root, 'app', 'stories'))).toBe(join(root, 'app', 'stories'));
+    });
   });
 });

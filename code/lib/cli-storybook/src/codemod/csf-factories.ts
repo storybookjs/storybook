@@ -60,7 +60,7 @@ async function runStoriesCodemod({
   dryRun,
   glob,
   storiesPaths,
-  previewPackageDir,
+  previewPackageJsonPath,
   ...codemodOptions
 }: {
   dryRun: boolean | undefined;
@@ -68,8 +68,8 @@ async function runStoriesCodemod({
   previewConfigPath: string;
   glob: string | undefined;
   storiesPaths: string[];
-  previewPackageDir: string | undefined;
-}): Promise<StoriesLeft> {
+  previewPackageJsonPath: string | undefined;
+}) {
   const transform = (info: FileInfo) => storyToCsf4(info, codemodOptions);
   const inSandbox = optionalEnvToBoolean(process.env.IN_STORYBOOK_SANDBOX) ?? false;
   const storiesGlob = glob ?? (inSandbox ? SANDBOX_STORIES_GLOB : undefined);
@@ -81,20 +81,16 @@ async function runStoriesCodemod({
       : await findFiles(storiesGlob);
 
   if (storyFiles.length === 0) {
-    if (storiesGlob !== undefined) {
-      // runCodemod reports a glob that matches no files, and throws.
-      await runCodemod(storiesGlob, transform, { dryRun });
-    }
     logger.warn(
       'The stories field of your main config matches no story files, so no stories were migrated.'
     );
-    return { outside: [], linked: [] };
+    return;
   }
 
   const left =
-    previewPackageDir === undefined
+    previewPackageJsonPath === undefined
       ? { outside: [], linked: [] }
-      : storiesLeftUnchanged(storyFiles, previewPackageDir);
+      : storiesLeftUnchanged(storyFiles, dirname(previewPackageJsonPath));
   const leftFiles = new Set([...left.outside, ...left.linked]);
   const convertible = storyFiles.filter((file) => !leftFiles.has(file));
 
@@ -102,12 +98,15 @@ async function runStoriesCodemod({
     logger.step('Applying codemod on your stories, this might take some time...');
     await runCodemod(convertible, transform, { dryRun });
   }
-  return left;
+  if (previewPackageJsonPath !== undefined && left.outside.length > 0) {
+    warnStoriesLeft(left, previewPackageJsonPath, dryRun);
+  }
 }
 
 // A converted story reads `Story.input.args` of the stories it imports, and an unconverted one
 // reads `Story.args`, so stories that import each other are converted together or not at all.
-function storiesLeftUnchanged(storyFiles: string[], previewPackageDir: string): StoriesLeft {
+function storiesLeftUnchanged(storyFiles: string[], packageDir: string): StoriesLeft {
+  const previewPackageDir = resolve(realpathSync.native(packageDir));
   const realPaths = new Map(storyFiles.map((file) => [file, resolve(realpathSync.native(file))]));
   const fileByStem = new Map([...realPaths].map(([file, real]) => [storyStem(real), file]));
   const links = new Map(storyFiles.map((file) => [file, [] as string[]]));
@@ -149,22 +148,19 @@ function storyImportsOf(file: string): string[] {
   }
 }
 
-function packageDirOf(file: string): string | undefined {
-  for (let dir = dirname(file); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, 'package.json'))) {
-      return dir;
-    }
-    if (dirname(dir) === dir) {
-      return undefined;
-    }
+function packageDirOf(file: string) {
+  let dir = dirname(file);
+  while (!existsSync(join(dir, 'package.json')) && dirname(dir) !== dir) {
+    dir = dirname(dir);
   }
+  return dir;
 }
 
 function listStories(stories: string[]) {
   const listed = [...stories]
     .sort()
     .slice(0, LISTED_STORIES)
-    .map((story) => `  - ${normalize(relative(process.cwd(), story))}`);
+    .map((story) => `  - ${relative(process.cwd(), story)}`);
   if (stories.length > listed.length) {
     listed.push(`  - and ${stories.length - listed.length} more`);
   }
@@ -246,20 +242,14 @@ export const csfFactories: CommandFix = {
         packageManager.writePackageJson(packageJson, operationDir);
       }
     };
-    let previewPackageDir: string | undefined;
 
     if (isReactNativePreview) {
       const nativePreviewFile = previewConfigPath ?? join(configDir, 'preview.tsx');
       const previewFile = previewFileForImports(nativePreviewFile, existsSync);
       if (previewImportTarget(previewFile, operationDir) == null) {
         useSubPathImports = false;
-      } else {
-        // The imports map of this package.json cannot route a story of another package.
-        // Story paths are compared as real paths, so a config dir reached through a link must be too.
-        previewPackageDir = resolve(realpathSync.native(operationDir));
-        if (applyPreviewImportsMap(packageJson, previewFile, operationDir)) {
-          addImportsMap();
-        }
+      } else if (applyPreviewImportsMap(packageJson, previewFile, operationDir)) {
+        addImportsMap();
       }
     } else if (useSubPathImports && !packageJson.imports?.['#*']) {
       packageJson.imports = {
@@ -269,18 +259,16 @@ export const csfFactories: CommandFix = {
       addImportsMap();
     }
 
-    const storiesLeft = await runStoriesCodemod({
+    await runStoriesCodemod({
       dryRun,
       useSubPathImports,
       previewConfigPath: previewConfigPath!,
       glob,
       storiesPaths,
-      previewPackageDir,
+      // The imports map of this package.json cannot route a story of another package.
+      previewPackageJsonPath:
+        isReactNativePreview && useSubPathImports ? packageJsonPath : undefined,
     });
-
-    if (storiesLeft.outside.length > 0) {
-      warnStoriesLeft(storiesLeft, packageJsonPath, dryRun);
-    }
 
     logger.step('Applying codemod on your main config...');
     const frameworkPackage =

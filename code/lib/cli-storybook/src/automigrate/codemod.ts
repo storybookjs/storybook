@@ -22,10 +22,19 @@ export async function findFiles(globPattern: string): Promise<string[]> {
   const { globby } = await import('globby');
 
   // glob only supports forward slashes
-  return globby(slash(globPattern), {
+  const files = await globby(slash(globPattern), {
     followSymbolicLinks: true,
     ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
   });
+
+  if (!files.length) {
+    logger.error(
+      `No files found for glob pattern "${globPattern}".\nPlease try a different pattern.\n`
+    );
+    // Handled, so the CLI exits without repeating the message above.
+    throw new HandledError('No files matched');
+  }
+  return files;
 }
 
 /**
@@ -54,14 +63,6 @@ export async function runCodemod(
   let errorCount = 0;
 
   const files = typeof globPattern === 'string' ? await findFiles(globPattern) : globPattern;
-
-  if (!files.length) {
-    logger.error(
-      `No files found for glob pattern "${globPattern}".\nPlease try a different pattern.\n`
-    );
-    // Handled, so the CLI exits without repeating the message above.
-    throw new HandledError('No files matched');
-  }
 
   try {
     const pLimit = (await import('p-limit')).default;

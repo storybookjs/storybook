@@ -29,31 +29,31 @@ export class ParserRegistry {
   private context: ImportParserContext;
 
   constructor(opts: {
-    defaultParsers: readonly ImportParser[];
+    defaultParsers: readonly (ImportParser | ModuleParser)[];
     pluginParsers: readonly ImportParser[];
   }) {
     this.context = { parseScriptWithOxc: this.parseScriptWithOxc.bind(this) };
+    // Only a built-in parser may return re-exports; a plugin's `parse` always runs.
     for (const p of opts.defaultParsers) {
-      this.register(p);
+      this.register(p, 'parseModule' in p ? (args) => p.parseModule(args) : undefined);
     }
     for (const p of opts.pluginParsers) {
       this.register(p);
     }
   }
 
-  private register(plugin: ImportParser | ModuleParser): void {
-    const parseModule =
-      'parseModule' in plugin
-        ? plugin.parseModule
-        : async (args: ParseFileArgs) => ({
-            edges: (await plugin.parse(args, this.context)) ?? [],
-          });
-    for (const ext of plugin.extensions) {
+  private register(
+    parser: ImportParser,
+    parseModule: (args: ParseFileArgs) => Promise<ParsedModule> = async (args) => ({
+      edges: (await parser.parse(args, this.context)) ?? [],
+    })
+  ): void {
+    for (const ext of parser.extensions) {
       const lower = ext.toLowerCase();
       if (this.byExtension.has(lower)) {
         logger.debug(`ParserRegistry: ${lower} parser overridden`);
       }
-      this.byExtension.set(lower, { parse: plugin.parse, parseModule });
+      this.byExtension.set(lower, { parse: parser.parse, parseModule });
     }
   }
 

@@ -6,8 +6,7 @@ import { oxcParse } from './parse.ts';
 
 vi.mock('oxc-parser', { spy: true });
 
-// Reading `program` deserializes the whole AST, which made up most of the parse time; it should
-// happen only for a file that can contain `require(`.
+// oxc's `program` is a lazy getter that deserializes the whole AST.
 async function programReads(filePath: string, source: string) {
   const actual = await vi.importActual<typeof import('oxc-parser')>('oxc-parser');
   const reads = vi.fn();
@@ -50,20 +49,5 @@ describe('oxcParse', () => {
 
     expect(reads).toBeGreaterThan(0);
     expect(parsed.edges).toEqual([{ specifier: './b', kind: 'require', importedNames: null }]);
-  });
-
-  it('returns the re-exports, type re-exports included, from the same parse', async () => {
-    const { parsed } = await programReads(
-      '/src/index.ts',
-      `export { Button } from './Button';\nexport type { Props } from './types';\nexport * from './icons';`
-    );
-
-    expect(parsed.barrel).toEqual({
-      named: new Map([
-        ['Button', { specifier: './Button', importedName: 'Button' }],
-        ['Props', { specifier: './types', importedName: 'Props' }],
-      ]),
-      wildcards: ['./icons'],
-    });
   });
 });

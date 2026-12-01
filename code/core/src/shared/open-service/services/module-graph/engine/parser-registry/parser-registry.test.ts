@@ -140,6 +140,20 @@ describe('ParserRegistry', () => {
     );
   });
 
+  it("calls a plugin's parse even when the plugin has its own parseModule method", async () => {
+    const plugin = {
+      extensions: ['.foo'],
+      parse: vi.fn(async () => [{ specifier: 'x', kind: 'static' as const, importedNames: null }]),
+      parseModule: vi.fn(),
+    };
+    const registry = new ParserRegistry({ defaultParsers: [], pluginParsers: [plugin] });
+
+    await expect(registry.parse('/tmp/a.foo', 'source')).resolves.toEqual({
+      edges: [{ specifier: 'x', kind: 'static', importedNames: null }],
+    });
+    expect(plugin.parseModule).not.toHaveBeenCalled();
+  });
+
   it('reads a plugin parser that returns nothing as no edges', async () => {
     const plugin = {
       extensions: ['.foo'],

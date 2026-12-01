@@ -107,13 +107,15 @@ describe('ParserRegistry', () => {
       pluginParsers: [sfcPlugin],
     });
 
-    const edges = await registry.parse('/tmp/component.sfc', 'ignored-by-plugin');
+    const parsed = await registry.parse('/tmp/component.sfc', 'ignored-by-plugin');
 
-    expect(edges).toEqual([
-      { specifier: 'y', kind: 'static', importedNames: new Set(['default']) },
-      { specifier: 'b', kind: 'static', importedNames: null },
-    ]);
-    expect(observedEdges).toEqual(edges);
+    expect(parsed).toEqual({
+      edges: [
+        { specifier: 'y', kind: 'static', importedNames: new Set(['default']) },
+        { specifier: 'b', kind: 'static', importedNames: null },
+      ],
+    });
+    expect(observedEdges).toEqual(parsed?.edges);
   });
 
   it('dispatches a known extension to the registered parser and returns its edges', async () => {
@@ -129,12 +131,49 @@ describe('ParserRegistry', () => {
       pluginParsers: [plugin],
     });
 
-    const edges = await registry.parse('/tmp/a.foo', 'some source');
+    const parsed = await registry.parse('/tmp/a.foo', 'some source');
 
-    expect(edges).toEqual([{ specifier: 'foo', kind: 'static', importedNames: null }]);
+    expect(parsed).toEqual({ edges: [{ specifier: 'foo', kind: 'static', importedNames: null }] });
     expect(pluginParse).toHaveBeenCalledWith(
       { filePath: '/tmp/a.foo', source: 'some source' },
       expect.objectContaining({ parseScriptWithOxc: expect.any(Function) })
     );
+  });
+
+  it('reads a plugin parser that returns nothing as no edges', async () => {
+    const plugin = {
+      extensions: ['.foo'],
+      parse: vi.fn(async () => undefined),
+    } as unknown as ImportParser;
+    const registry = new ParserRegistry({ defaultParsers: [], pluginParsers: [plugin] });
+
+    await expect(registry.parse('/tmp/a.foo', 'some source')).resolves.toEqual({ edges: [] });
+  });
+
+  it('returns the re-exports from the built-in JS/TS parse, type re-exports included', async () => {
+    const registry = new ParserRegistry({
+      defaultParsers: builtinImportParsers,
+      pluginParsers: [],
+    });
+
+    const parsed = await registry.parse(
+      '/tmp/index.ts',
+      [
+        `export { Button } from './Button';`,
+        `export { default as Card } from './Card';`,
+        `export type { ButtonProps } from './types';`,
+        `export * from './icons';`,
+      ].join('\n')
+    );
+
+    expect(parsed?.barrel).toEqual({
+      named: new Map([
+        ['Button', { specifier: './Button', importedName: 'Button' }],
+        ['Card', { specifier: './Card', importedName: 'default' }],
+        ['ButtonProps', { specifier: './types', importedName: 'ButtonProps' }],
+      ]),
+      wildcards: ['./icons'],
+    });
+    expect(parsed?.edges.map((edge) => edge.specifier)).toEqual(['./Button', './Card', './icons']);
   });
 });

@@ -1,8 +1,10 @@
 import { extname } from 'pathe';
 
 import { logger } from 'storybook/internal/node-logger';
-import { parseWithOxc } from 'storybook/internal/oxc-parser';
+import { parseModuleWithOxc, parseWithOxc } from 'storybook/internal/oxc-parser';
+import type { ParsedModule } from 'storybook/internal/oxc-parser';
 
+import { oxcImportParser } from './builtins.ts';
 import type { ImportEdge, ImportParser, ImportParserContext } from './types.ts';
 
 /**
@@ -47,14 +49,18 @@ export class ParserRegistry {
 
   /**
    * Returns `null` when no parser claims the extension — callers interpret this as
-   * "opaque leaf, do not walk into".
+   * "opaque leaf, do not walk into". The built-in oxc parser also returns the file's
+   * re-exports from the same parse; other parsers return edges only.
    */
-  async parse(filePath: string, source: string): Promise<ImportEdge[] | null> {
+  async parse(filePath: string, source: string): Promise<ParsedModule | null> {
     const fn = this.parserFor(filePath);
     if (!fn) {
       return null;
     }
-    return fn({ filePath, source }, this.context);
+    if (fn === oxcImportParser.parse) {
+      return parseModuleWithOxc(filePath, source);
+    }
+    return { edges: (await fn({ filePath, source }, this.context)) ?? [] };
   }
 
   private async parseScriptWithOxc(source: string, virtualFilePath: string): Promise<ImportEdge[]> {

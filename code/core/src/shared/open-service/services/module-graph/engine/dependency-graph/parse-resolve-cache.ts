@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { normalize } from 'pathe';
 
 import { parseBarrelInfo } from 'storybook/internal/oxc-parser';
-import type { BarrelInfo } from 'storybook/internal/oxc-parser';
+import type { BarrelInfo, ParsedModule } from 'storybook/internal/oxc-parser';
 
 import type { ParserRegistry } from '../parser-registry/parser-registry.ts';
 import type { ImportEdge } from './types.ts';
@@ -62,7 +62,7 @@ export class ParseResolveCache {
   private readonly projectRoot: string;
   private readonly logger: CacheLogger;
 
-  private readonly parseCache = new Map<string, Promise<ImportEdge[]>>();
+  private readonly parseCache = new Map<string, Promise<ParsedModule>>();
   private readonly resolveCache = new Map<string, Promise<Set<string>>>();
   private readonly barrelInfoCache = new Map<string, Promise<BarrelInfo>>();
   private readonly debugTrace: BarrelResolutionEvent[] | null;
@@ -87,12 +87,16 @@ export class ParseResolveCache {
    * cannot distinguish between "no edges" and "we couldn't look", which is by design:
    * either way the file contributes nothing to the dependency graph.
    */
-  parseOnce(filePath: string): Promise<ImportEdge[]> {
+  async parseOnce(filePath: string): Promise<ImportEdge[]> {
+    return (await this.parseModuleOnce(filePath)).edges;
+  }
+
+  private parseModuleOnce(filePath: string): Promise<ParsedModule> {
     const existing = this.parseCache.get(filePath);
     if (existing) {
       return existing;
     }
-    const promise = (async (): Promise<ImportEdge[]> => {
+    const promise = (async (): Promise<ParsedModule> => {
       let source: string;
       try {
         source = await readFile(filePath, 'utf8');
@@ -100,15 +104,15 @@ export class ParseResolveCache {
         this.logger.debug(
           `Change detection: could not read ${filePath}: ${error instanceof Error ? error.message : String(error)}`
         );
-        return [];
+        return { edges: [] };
       }
       try {
-        return (await this.registry.parse(filePath, source)) ?? [];
+        return (await this.registry.parse(filePath, source)) ?? { edges: [] };
       } catch (error) {
         this.logger.debug(
           `Change detection: failed to parse ${filePath}: ${error instanceof Error ? error.message : String(error)}`
         );
-        return [];
+        return { edges: [] };
       }
     })();
     this.parseCache.set(filePath, promise);
@@ -280,8 +284,10 @@ export class ParseResolveCache {
   }
 
   /**
-   * Lazily parses and caches the barrel info (named re-exports + wildcard specifiers)
-   * for `filePath`. Returns empty info for files that cannot be read or have no exports.
+   * Barrel info (named re-exports + wildcard specifiers) for `filePath`. Comes from the
+   * file's cached parse when the built-in oxc parser handled it; other files are read
+   * and parsed for their re-exports separately. Empty for files that cannot be read or
+   * have no exports.
    */
   private barrelInfoOnce(filePath: string): Promise<BarrelInfo> {
     const existing = this.barrelInfoCache.get(filePath);
@@ -289,6 +295,12 @@ export class ParseResolveCache {
       return existing;
     }
     const promise = (async (): Promise<BarrelInfo> => {
+      const { barrel } = this.registry.parserFor(filePath)
+        ? await this.parseModuleOnce(filePath)
+        : {};
+      if (barrel) {
+        return barrel;
+      }
       let source: string;
       try {
         source = await readFile(filePath, 'utf8');

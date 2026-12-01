@@ -84,7 +84,7 @@ beforeEach(() => {
   vi.mocked(runMultiProjectDoctor).mockResolvedValue({});
   vi.mocked(displayDoctorResults).mockReturnValue(false);
   vi.mocked(isCI).mockReturnValue(false);
-  for (const method of ['info', 'step', 'log', 'warn', 'debug'] as const) {
+  for (const method of ['info', 'step', 'log', 'warn', 'error', 'debug'] as const) {
     vi.mocked(logger[method]).mockImplementation(() => {});
   }
   vi.mocked(prompt.taskLog).mockReturnValue({
@@ -337,7 +337,6 @@ describe('upgrade: telemetry', () => {
         ],
       })
     );
-    vi.mocked(logger.error).mockImplementation(() => {});
 
     await expect(upgrade({ ...baseOptions, yes: true })).rejects.toThrow('Blockers detected');
 
@@ -353,10 +352,10 @@ describe('upgrade: telemetry', () => {
     expect(telemetry).not.toHaveBeenCalledWith('upgrade', expect.anything());
   });
 
-  it('reports no blockers with --force, which skips them', async () => {
+  it('sends no exit event when no blocker fired', async () => {
     useProjects(project('/repo/a/.storybook', { autoblockerCheckResults: null }));
 
-    await upgrade({ ...baseOptions, force: true, yes: true });
+    await upgrade({ ...baseOptions, yes: true });
 
     expect(telemetry).not.toHaveBeenCalledWith('exit', expect.anything(), expect.anything());
   });

@@ -14,6 +14,8 @@ import {
   OpenServiceModuleGraphUnavailableError,
 } from '../../../../server-errors.ts';
 import { CHANGE_DETECTION_STATUS_TYPE_ID } from '../../../status-store/index.ts';
+import type { StorySelector } from '../../services/module-graph/schemas.ts';
+import { findStories, lookupStories } from '../../services/module-graph/server.ts';
 import {
   invokeToolsetMethod,
   resolveToolsetDescription,
@@ -71,10 +73,16 @@ const moduleGraph = {
     status: { loaded: graphStatus },
     changeDetectionReadiness: { loaded: changeDetectionReadiness },
   },
-  commands: { storiesForFiles },
+  // The dev server answers these from its index, which `getIndex` stands in for.
+  commands: {
+    storiesForFiles,
+    lookupStories: async (input: Parameters<typeof lookupStories>[1]) =>
+      lookupStories(await getIndex(), input),
+    findStories: async ({ stories }: { stories: StorySelector[] }) =>
+      findStories(await getIndex(), stories),
+  },
 };
 
-const storyIndex = { getIndex };
 const git = { getChangedFiles, getRepoRoot };
 const changeStatuses = { getAll: getStatuses };
 // The matcher of `stories: ['<dir>/**/*.stories.*']`.
@@ -96,7 +104,7 @@ let mcpCtx: ToolsetCtx;
 let toolset: StoriesToolset;
 
 function createToolset(): StoriesToolset {
-  return createStoriesToolset({ storyIndex, git, changeStatuses, storybookDirs });
+  return createStoriesToolset({ git, changeStatuses, storybookDirs });
 }
 
 function runPreview(
@@ -626,7 +634,6 @@ Story files that are not in the story index yet: \`packages/ui/src/OrderHistory.
 
     it('waits for a new story file that the stories globs match under another name', async () => {
       const storyToolset = createStoriesToolset({
-        storyIndex,
         git,
         changeStatuses,
         storybookDirs: {
@@ -666,7 +673,6 @@ Story files that are not in the story index yet: \`packages/ui/src/OrderHistory.
 
     it('does not wait for a story file the stories globs leave out of a Storybook at the git root', async () => {
       const rootToolset = createStoriesToolset({
-        storyIndex,
         git,
         changeStatuses,
         storybookDirs: {
@@ -691,7 +697,6 @@ Story files that are not in the story index yet: \`packages/ui/src/OrderHistory.
 
     it("checks the project's files before story files the stories globs leave out", async () => {
       const rootToolset = createStoriesToolset({
-        storyIndex,
         git,
         changeStatuses,
         storybookDirs: {

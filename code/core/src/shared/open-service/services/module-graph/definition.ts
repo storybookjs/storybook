@@ -3,6 +3,10 @@ import * as v from 'valibot';
 import { defineService } from '../../service-definition.ts';
 import type { ServiceInstanceOf } from '../../types.ts';
 import {
+  findStoriesInputSchema,
+  findStoriesOutputSchema,
+  lookupStoriesInputSchema,
+  lookupStoriesOutputSchema,
   storiesForFilesInputSchema,
   storiesForFilesOutputSchema,
   storyIndexPathSchema,
@@ -275,6 +279,20 @@ export const moduleGraphServiceDef = defineService({
         'Returns, for each input file (same order), story-index-relative story files that depend on it and their breadth-first-search depth: the shortest number of import edges between the input file and the story file. Waits for in-flight graph updates first.',
       input: storiesForFilesInputSchema,
       output: storiesForFilesOutputSchema,
+    },
+    lookupStories: {
+      description:
+        'Returns the stories, in story-index order, that have one of the given ids or are declared in one of the given story-index-style story files. Docs entries are left out. Stores nothing: the story index is the only copy.',
+      input: lookupStoriesInputSchema,
+      output: lookupStoriesOutputSchema,
+      // Handler is supplied at registration time so it can close over the story index.
+    },
+    findStories: {
+      description:
+        'Resolves each story selector (same order) to its index entry, or to an error that names the closest matches. Stores nothing: the story index is the only copy.',
+      input: findStoriesInputSchema,
+      output: findStoriesOutputSchema,
+      // Handler is supplied at registration time so it can close over the story index.
     },
     _waitForSettledEngine: {
       internal: true,

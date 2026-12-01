@@ -1,5 +1,3 @@
-import type { StoryIndex } from 'storybook/internal/types';
-
 import { resolve as resolvePath } from 'pathe';
 
 import type { StatusesByStoryIdAndTypeId, StatusValue } from '../../../status-store/index.ts';
@@ -10,7 +8,12 @@ import {
   type ChangedFileStories,
 } from '../../services/module-graph/change-statuses.ts';
 import type { ChangedStoriesOutput, ChangeStatusValue } from './definition.ts';
-import { buildStoryIdsByFile, type ModuleGraphAccess } from './resolve-component-stories.ts';
+import type { StorySummary } from '../../services/module-graph/schemas.ts';
+import {
+  groupStoriesByFile,
+  type LookupStories,
+  type ModuleGraphAccess,
+} from './resolve-component-stories.ts';
 
 const INCLUDED_STATUS_VALUES = new Set<ChangeStatusValue>([
   'status-value:new',
@@ -31,7 +34,7 @@ function statusPriority(statusValue: ChangeStatusValue): number {
 export type ChangedStoriesParams = {
   /** Change-detection statuses keyed by storyId → typeId → status. */
   statuses: StatusesByStoryIdAndTypeId;
-  index: StoryIndex;
+  lookupStories: LookupStories;
 };
 
 export type ChangedStoriesResult = Omit<
@@ -43,15 +46,19 @@ export type ChangedStoriesResult = Omit<
  * Filters change-detection statuses to new/modified/affected, enriches from the story index,
  * and sorts by priority then storyId.
  */
-export function getChangedStories({ statuses, index }: ChangedStoriesParams): ChangedStoriesResult {
-  const changed: Array<[storyId: string, statusValue: ChangeStatusValue]> = [];
+export async function getChangedStories({
+  statuses,
+  lookupStories,
+}: ChangedStoriesParams): Promise<ChangedStoriesResult> {
+  const changed = new Map<string, ChangeStatusValue>();
   for (const byType of Object.values(statuses)) {
     const status = byType?.[CHANGE_DETECTION_STATUS_TYPE_ID];
     if (status?.value && isChangeStatusValue(status.value)) {
-      changed.push([status.storyId, status.value]);
+      changed.set(status.storyId, status.value);
     }
   }
-  return toChangedStories(changed, index);
+  const stories = changed.size > 0 ? await lookupStories({ storyIds: [...changed.keys()] }) : [];
+  return toChangedStories(stories.map((story) => [story, changed.get(story.id)!]));
 }
 
 // Bounds each reverse-index query on a large diff.
@@ -66,13 +73,13 @@ export async function getChangedStoriesSince({
   changedFiles,
   repoRoot,
   moduleGraph,
-  index,
+  lookupStories,
 }: {
   /** Repo-root-relative paths, as git reports them. */
   changedFiles: { changed: Set<string>; new: Set<string> };
   repoRoot: string;
   moduleGraph: ModuleGraphAccess;
-  index: StoryIndex;
+  lookupStories: LookupStories;
 }): Promise<ChangedStoriesResult> {
   const files = [...new Set([...changedFiles.changed, ...changedFiles.new])];
   const lookups: ChangedFileStories[] = [];
@@ -87,36 +94,29 @@ export async function getChangedStoriesSince({
     }
   }
 
-  const storyIdsByFile = buildStoryIdsByFile(index);
-  const changed: Array<[storyId: string, statusValue: ChangeStatusValue]> = [];
-  for (const [storyFile, statusValue] of storyFileChangeStatuses(lookups)) {
-    for (const storyId of storyIdsByFile.get(storyFile) ?? []) {
-      changed.push([storyId, statusValue]);
-    }
-  }
-  return toChangedStories(changed, index);
+  const statusByFile = storyFileChangeStatuses(lookups);
+  const storiesByFile = groupStoriesByFile(
+    statusByFile.size > 0 ? await lookupStories({ storyFiles: [...statusByFile.keys()] }) : []
+  );
+  return toChangedStories(
+    [...statusByFile].flatMap(([storyFile, statusValue]) =>
+      (storiesByFile.get(storyFile) ?? []).map((story) => [story, statusValue] as const)
+    )
+  );
 }
 
+// `lookupStories` returns stories only: docs entries carry change statuses too, but a review only
+// takes stories.
 function toChangedStories(
-  changed: Array<[storyId: string, statusValue: ChangeStatusValue]>,
-  index: StoryIndex
+  changed: ReadonlyArray<readonly [story: StorySummary, statusValue: ChangeStatusValue]>
 ): ChangedStoriesResult {
-  const stories = changed.flatMap(([storyId, statusValue]) => {
-    const entry = index.entries[storyId];
-    // Docs entries carry change statuses too, but a review only takes stories.
-    if (!entry || entry.type !== 'story') {
-      return [];
-    }
-    return [
-      {
-        storyId,
-        statusValue,
-        title: entry.title,
-        name: entry.name,
-        importPath: entry.importPath,
-      },
-    ];
-  });
+  const stories = changed.map(([{ id, title, name, importPath }, statusValue]) => ({
+    storyId: id,
+    statusValue,
+    title,
+    name,
+    importPath,
+  }));
 
   stories.sort((a, b) => {
     const priorityDelta = statusPriority(a.statusValue) - statusPriority(b.statusValue);

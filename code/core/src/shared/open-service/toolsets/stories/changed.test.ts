@@ -4,7 +4,9 @@ import type { StoryIndex } from 'storybook/internal/types';
 
 import type { StatusesByStoryIdAndTypeId } from '../../../status-store/index.ts';
 import { CHANGE_DETECTION_STATUS_TYPE_ID } from '../../../status-store/index.ts';
+import { lookupStories } from '../../services/module-graph/server.ts';
 import { getChangedStories } from './changed.ts';
+import type { LookupStories } from './resolve-component-stories.ts';
 
 const index: StoryIndex = {
   v: 5,
@@ -57,6 +59,9 @@ const index: StoryIndex = {
   },
 };
 
+// What the dev server answers from this index.
+const lookupInIndex: LookupStories = async (input) => lookupStories(index, input);
+
 function status(
   storyId: string,
   value:
@@ -75,7 +80,7 @@ function status(
 }
 
 describe('getChangedStories', () => {
-  it('filters to new/modified/affected and ignores other status values', () => {
+  it('filters to new/modified/affected and ignores other status values', async () => {
     const statuses: StatusesByStoryIdAndTypeId = {
       'button--primary': {
         [CHANGE_DETECTION_STATUS_TYPE_ID]: status('button--primary', 'status-value:new'),
@@ -85,13 +90,13 @@ describe('getChangedStories', () => {
       },
     };
 
-    const result = getChangedStories({ statuses, index });
+    const result = await getChangedStories({ statuses, lookupStories: lookupInIndex });
 
     expect(result.stories.map((s) => s.storyId)).toEqual(['button--primary']);
     expect(result.counts).toEqual({ new: 1, modified: 0, affected: 0 });
   });
 
-  it('leaves out docs entries, which cannot be reviewed', () => {
+  it('leaves out docs entries, which cannot be reviewed', async () => {
     const statuses: StatusesByStoryIdAndTypeId = {
       'card--basic': {
         [CHANGE_DETECTION_STATUS_TYPE_ID]: status('card--basic', 'status-value:modified'),
@@ -101,13 +106,13 @@ describe('getChangedStories', () => {
       },
     };
 
-    const result = getChangedStories({ statuses, index });
+    const result = await getChangedStories({ statuses, lookupStories: lookupInIndex });
 
     expect(result.stories.map((s) => s.storyId)).toEqual(['card--basic']);
     expect(result.counts).toEqual({ new: 0, modified: 1, affected: 0 });
   });
 
-  it('sorts by priority new → modified → affected, then storyId', () => {
+  it('sorts by priority new → modified → affected, then storyId', async () => {
     const statuses: StatusesByStoryIdAndTypeId = {
       'card--basic': {
         [CHANGE_DETECTION_STATUS_TYPE_ID]: status('card--basic', 'status-value:affected'),
@@ -123,7 +128,7 @@ describe('getChangedStories', () => {
       },
     };
 
-    const result = getChangedStories({ statuses, index });
+    const result = await getChangedStories({ statuses, lookupStories: lookupInIndex });
 
     expect(result.stories.map((s) => s.storyId)).toEqual([
       'button--primary',
@@ -139,7 +144,7 @@ describe('getChangedStories', () => {
     ]);
   });
 
-  it('computes counts for each status bucket', () => {
+  it('computes counts for each status bucket', async () => {
     const statuses: StatusesByStoryIdAndTypeId = {
       'button--primary': {
         [CHANGE_DETECTION_STATUS_TYPE_ID]: status('button--primary', 'status-value:new'),
@@ -155,32 +160,26 @@ describe('getChangedStories', () => {
       },
     };
 
-    const result = getChangedStories({
-      statuses,
-      index,
-    });
+    const result = await getChangedStories({ statuses, lookupStories: lookupInIndex });
 
     expect(result.counts).toEqual({ new: 1, modified: 1, affected: 2 });
   });
 
-  it('drops statuses whose storyId is missing from the index', () => {
+  it('drops statuses whose storyId is missing from the index', async () => {
     const statuses: StatusesByStoryIdAndTypeId = {
       'ghost--story': {
         [CHANGE_DETECTION_STATUS_TYPE_ID]: status('ghost--story', 'status-value:new'),
       },
     };
 
-    const result = getChangedStories({ statuses, index });
+    const result = await getChangedStories({ statuses, lookupStories: lookupInIndex });
 
     expect(result.stories).toEqual([]);
     expect(result.counts).toEqual({ new: 0, modified: 0, affected: 0 });
   });
 
-  it('returns empty stories when nothing changed', () => {
-    const result = getChangedStories({
-      statuses: {},
-      index,
-    });
+  it('returns empty stories when nothing changed', async () => {
+    const result = await getChangedStories({ statuses: {}, lookupStories: lookupInIndex });
 
     expect(result).toEqual({
       stories: [],

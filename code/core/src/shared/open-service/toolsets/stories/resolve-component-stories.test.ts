@@ -12,6 +12,7 @@ import type {
   ModuleGraphStoryHit,
   ResolveComponentStoriesDeps,
 } from './resolve-component-stories.ts';
+import { lookupStories } from '../../services/module-graph/server.ts';
 import { resolveComponentStories } from './resolve-component-stories.ts';
 
 vi.mock('node:fs', { spy: true });
@@ -70,7 +71,11 @@ function depsFor(
   moduleGraph: ModuleGraphAccess | undefined = moduleGraphStub({})
 ): ResolveComponentStoriesDeps {
   const index = buildStoryIndex(byFile);
-  return { getStoryIndex: async () => index, moduleGraph, workingDir: FAKE_WORKING_DIR };
+  return {
+    lookupStories: async (input) => lookupStories(index, input),
+    moduleGraph,
+    workingDir: FAKE_WORKING_DIR,
+  };
 }
 
 beforeEach(() => {
@@ -109,12 +114,12 @@ describe('resolveComponentStories', () => {
       )
     );
     expect(res.available).toBe(true);
-    expect(res.results?.[0]?.matches.map((m) => m.storyId).sort()).toEqual([
+    expect(res.results?.[0]?.matches.map((m) => m.story.id).sort()).toEqual([
       'a--default',
       'b--default',
     ]);
     // And critically does NOT include the barrel-only consumer:
-    expect(res.results?.[0]?.matches.map((m) => m.storyId)).not.toContain('c--default');
+    expect(res.results?.[0]?.matches.map((m) => m.story.id)).not.toContain('c--default');
   });
 
   it('resolves relative paths against the workingDir', async () => {
@@ -125,7 +130,7 @@ describe('resolveComponentStories', () => {
       { componentPaths: ['src/components/Badge/Badge.tsx'] },
       depsFor({ [storyFileAbs('src/A.stories.tsx')]: ['a--default'] }, graph)
     );
-    expect(res.results?.[0]?.matches.map((m) => m.storyId)).toEqual(['a--default']);
+    expect(res.results?.[0]?.matches.map((m) => m.story.id)).toEqual(['a--default']);
   });
 
   it('normalizes redundant slashes (`/services//webapp/`)', async () => {
@@ -136,7 +141,7 @@ describe('resolveComponentStories', () => {
       { componentPaths: [`${FAKE_WORKING_DIR}${path.sep}src//components/Badge/Badge.tsx`] },
       depsFor({ [storyFileAbs('src/A.stories.tsx')]: ['a--default'] }, graph)
     );
-    expect(res.results?.[0]?.matches.map((m) => m.storyId)).toEqual(['a--default']);
+    expect(res.results?.[0]?.matches.map((m) => m.story.id)).toEqual(['a--default']);
   });
 
   it('maps `./`-less story index importPaths to the relative hits the module graph returns', async () => {
@@ -149,7 +154,9 @@ describe('resolveComponentStories', () => {
       { componentPaths: [BADGE_ABS] },
       depsFor({ [storyFileAbs('src/A.stories.tsx')]: ['a--default'] }, graph)
     );
-    expect(res.results?.[0]?.matches).toEqual([{ storyId: 'a--default', depth: 3 }]);
+    expect(res.results?.[0]?.matches).toEqual([
+      { story: expect.objectContaining({ id: 'a--default' }), depth: 3 },
+    ]);
   });
 
   it('skips virtual: importPath entries when building the file→storyIds map', async () => {
@@ -182,12 +189,12 @@ describe('resolveComponentStories', () => {
     const res = await resolveComponentStories(
       { componentPaths: [BADGE_ABS] },
       {
-        getStoryIndex: async () => indexWithVirtual,
+        lookupStories: async (input) => lookupStories(indexWithVirtual, input),
         moduleGraph: graph,
         workingDir: FAKE_WORKING_DIR,
       }
     );
-    expect(res.results?.[0]?.matches.map((m) => m.storyId)).toEqual(['a--default']);
+    expect(res.results?.[0]?.matches.map((m) => m.story.id)).toEqual(['a--default']);
   });
 
   it('expands barrel targets and merges the minimum depth across them', async () => {
@@ -204,7 +211,9 @@ describe('resolveComponentStories', () => {
       { componentPaths: [BADGE_ABS] },
       depsFor({ [storyFileAbs('src/A.stories.tsx')]: ['a--default'] }, graph)
     );
-    expect(res.results?.[0]?.matches).toEqual([{ storyId: 'a--default', depth: 1 }]);
+    expect(res.results?.[0]?.matches).toEqual([
+      { story: expect.objectContaining({ id: 'a--default' }), depth: 1 },
+    ]);
   });
 
   it('canonicalises wrong-case input so case-insensitive filesystems still hit the index', async () => {
@@ -222,7 +231,9 @@ describe('resolveComponentStories', () => {
       { componentPaths: [wrongCase] },
       depsFor({ [storyFileAbs('src/A.stories.tsx')]: ['a--default'] }, graph)
     );
-    expect(res.results?.[0]?.matches).toEqual([{ storyId: 'a--default', depth: 1 }]);
+    expect(res.results?.[0]?.matches).toEqual([
+      { story: expect.objectContaining({ id: 'a--default' }), depth: 1 },
+    ]);
   });
 
   it('dedupes repeated component paths into a single result', async () => {
@@ -234,7 +245,7 @@ describe('resolveComponentStories', () => {
       depsFor({ [storyFileAbs('src/A.stories.tsx')]: ['a--default'] }, graph)
     );
     expect(res.results).toHaveLength(1);
-    expect(res.results?.[0]?.matches.map((m) => m.storyId)).toEqual(['a--default']);
+    expect(res.results?.[0]?.matches.map((m) => m.story.id)).toEqual(['a--default']);
   });
 
   it('sorts matches by depth, then by story id', async () => {
@@ -256,10 +267,10 @@ describe('resolveComponentStories', () => {
         graph
       )
     );
-    expect(res.results?.[0]?.matches).toEqual([
-      { storyId: 'z--closest', depth: 1 },
-      { storyId: 'a--first', depth: 2 },
-      { storyId: 'b--second', depth: 2 },
+    expect(res.results?.[0]?.matches.map((m) => [m.story.id, m.depth])).toEqual([
+      ['z--closest', 1],
+      ['a--first', 2],
+      ['b--second', 2],
     ]);
   });
 

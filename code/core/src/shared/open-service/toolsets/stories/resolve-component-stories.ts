@@ -1,10 +1,10 @@
 import { existsSync, realpathSync } from 'node:fs';
 
-import type { StoryIndex } from 'storybook/internal/types';
-
 import { basename, dirname, extname, join, normalize, resolve } from 'pathe';
 
 import type { ModuleGraphServiceState } from '../../services/module-graph/definition.ts';
+import type { StorySummary } from '../../services/module-graph/schemas.ts';
+import { toStoryFileKey } from '../../services/module-graph/types.ts';
 
 /** Lifecycle status reported by the `core/module-graph` service. */
 export type ModuleGraphStatus = ModuleGraphServiceState['status'];
@@ -33,11 +33,6 @@ export type ModuleGraphAccess = {
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'] as const;
 const INDEX_BASENAMES = SOURCE_EXTENSIONS.map((ext) => `index${ext}`);
-
-/** Storybook import paths always use forward slashes, even on Windows. */
-function slash(filePath: string): string {
-  return filePath.replace(/\\/g, '/');
-}
 
 /**
  * Expands `Foo/Foo.tsx` ↔ `Foo/index.tsx` so a query against either form hits stories that
@@ -93,38 +88,9 @@ function canonicalise(absolutePath: string): string | undefined {
   }
 }
 
-/**
- * Normalizes a story-index `importPath` to the `./`-prefixed, forward-slash form the module graph
- * returns for its story files (e.g. `./src/Button.stories.tsx`). The module graph keys story files
- * this way, so we match on it instead of the absolute path.
- */
-function toStoryFileKey(importPath: string): string {
-  const normalized = slash(importPath);
-  if (normalized.startsWith('./') || normalized.startsWith('../')) {
-    return normalized;
-  }
-  return `./${normalized}`;
-}
-
-/**
- * Map story-index-relative story-file path → story IDs declared in that file. Skips virtual entries.
- * Keys match the `storyFile` values returned by the module graph's `storiesForFiles`.
- */
-export function buildStoryIdsByFile(storyIndex: StoryIndex): Map<string, Set<string>> {
-  const storyIdsByFile = new Map<string, Set<string>>();
-  for (const entry of Object.values(storyIndex.entries)) {
-    if (entry.type !== 'story' || entry.importPath.startsWith('virtual:')) {
-      continue;
-    }
-    const filePath = toStoryFileKey(entry.importPath);
-    let ids = storyIdsByFile.get(filePath);
-    if (!ids) {
-      ids = new Set<string>();
-      storyIdsByFile.set(filePath, ids);
-    }
-    ids.add(entry.id);
-  }
-  return storyIdsByFile;
+/** Groups stories by the story-index-relative file that declares them, as the module graph keys it. */
+export function groupStoriesByFile(stories: StorySummary[]): Map<string, StorySummary[]> {
+  return Map.groupBy(stories, (story) => toStoryFileKey(story.importPath));
 }
 
 /** Builds the unavailable reason for a non-`ready` module-graph status. */
@@ -153,7 +119,7 @@ export interface ComponentStoriesRequest {
 }
 
 export interface ComponentStoryDepth {
-  storyId: string;
+  story: StorySummary;
   depth: number;
 }
 
@@ -171,9 +137,14 @@ export interface ComponentStoriesResponse {
   results?: ComponentStoriesResult[];
 }
 
+/** The `core/module-graph` service's `lookupStories` command, answered from the live story index. */
+export type LookupStories = (input: {
+  storyIds?: string[];
+  storyFiles?: string[];
+}) => Promise<StorySummary[]>;
+
 export interface ResolveComponentStoriesDeps {
-  /** Live story index; injectable so tests can pin a fixed value. */
-  getStoryIndex: () => Promise<StoryIndex>;
+  lookupStories: LookupStories;
   /**
    * The `core/module-graph` service, or `undefined` when it isn't registered in this process (e.g.
    * a builder without change detection, or an older Storybook without the open-service API).
@@ -221,8 +192,6 @@ export async function resolveComponentStories(
   }
 
   const workingDir = deps.workingDir ?? process.cwd();
-  const storyIndex = await deps.getStoryIndex();
-  const storyIdsByFile = buildStoryIdsByFile(storyIndex);
 
   // Dedupe inputs so an agent that grep'd loosely doesn't get the same component echoed back twice.
   const deduped = [...new Set(request.componentPaths)];
@@ -266,37 +235,39 @@ export async function resolveComponentStories(
     });
   }
 
-  // Phase 3: merge hits back per component, keeping the minimum depth per storyId.
+  // Phase 3: the stories of every story file hit, from the index of the process that owns it.
+  const storyFiles = [
+    ...new Set([...hitsByTarget.values()].flatMap((hits) => hits.map((hit) => hit.storyFile))),
+  ];
+  const storiesByFile = groupStoriesByFile(
+    storyFiles.length > 0 ? await deps.lookupStories({ storyFiles }) : []
+  );
+
+  // Phase 4: merge hits back per component, keeping the minimum depth per story.
   const results: ComponentStoriesResult[] = resolved.map((component) => {
     if (component.pathNotFound) {
       return { componentPath: component.componentPath, matches: [], pathNotFound: true };
     }
 
-    const byStoryId = new Map<string, number>();
+    const byStoryId = new Map<string, ComponentStoryDepth>();
     for (const target of component.targets) {
       const hits = hitsByTarget.get(target) ?? [];
       for (const { storyFile, depth } of hits) {
-        const storyIds = storyIdsByFile.get(storyFile);
-        if (!storyIds) {
-          continue;
-        }
-        for (const storyId of storyIds) {
-          const existing = byStoryId.get(storyId);
-          if (existing === undefined || depth < existing) {
-            byStoryId.set(storyId, depth);
+        for (const story of storiesByFile.get(storyFile) ?? []) {
+          const existing = byStoryId.get(story.id);
+          if (existing === undefined || depth < existing.depth) {
+            byStoryId.set(story.id, { story, depth });
           }
         }
       }
     }
 
-    const matches: ComponentStoryDepth[] = [...byStoryId.entries()]
-      .map(([storyId, depth]) => ({ storyId, depth }))
-      .sort((a, b) => {
-        if (a.depth !== b.depth) {
-          return a.depth - b.depth;
-        }
-        return a.storyId.localeCompare(b.storyId);
-      });
+    const matches = [...byStoryId.values()].sort((a, b) => {
+      if (a.depth !== b.depth) {
+        return a.depth - b.depth;
+      }
+      return a.story.id.localeCompare(b.story.id);
+    });
 
     return { componentPath: component.componentPath, matches };
   });

@@ -11,7 +11,6 @@
  * in the test file.
  */
 
-import type { StoryIndex } from 'storybook/internal/types';
 import { clearToolsetRegistry } from 'storybook/open-service';
 import {
   createDocsToolset,
@@ -21,16 +20,11 @@ import {
   reviewToolset,
 } from 'storybook/internal/core-server';
 
-const EMPTY_INDEX: StoryIndex = { v: 5, entries: {} };
-
-export function registerCoreToolsetsForTest({ index = EMPTY_INDEX }: { index?: StoryIndex } = {}) {
+export function registerCoreToolsetsForTest() {
   clearToolsetRegistry();
-
-  const storyIndex = { getIndex: async () => index };
 
   registerToolset(
     createStoriesToolset({
-      storyIndex,
       git: {
         getRepoRoot: async () => process.cwd(),
         getChangedFiles: async () => ({ changed: new Set<string>(), new: new Set<string>() }),

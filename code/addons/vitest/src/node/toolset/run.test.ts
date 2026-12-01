@@ -690,14 +690,23 @@ describe('test run --changed and stories changed', () => {
         status: { loaded: async () => ({ value: 'ready' }) },
         changeDetectionReadiness: { loaded: async () => ({ status: 'ready' }) },
       },
-      commands: { storiesForFiles: async () => [] },
+      commands: {
+        storiesForFiles: async () => [],
+        // The dev server answers this from its story index.
+        lookupStories: async ({ storyIds = [] }: { storyIds?: string[] }) =>
+          storyIds.flatMap((id) => {
+            const entry = parityIndex.entries[id];
+            return entry?.type === 'story'
+              ? [{ id, title: entry.title, name: entry.name, importPath: entry.importPath }]
+              : [];
+          }),
+      },
     };
     const ctx = { transport: 'cli' as const, getService: () => moduleGraph as never };
 
     clearToolsetRegistry();
     registerToolset(
       createStoriesToolset({
-        storyIndex: { getIndex: async () => parityIndex },
         git: {
           getRepoRoot: async () => process.cwd(),
           getChangedFiles: async () => ({ changed: new Set<string>(), new: new Set<string>() }),

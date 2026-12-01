@@ -6,14 +6,19 @@ import type { StoryIndex } from 'storybook/internal/types';
 import { vol } from 'memfs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { lookupStories } from '../../services/module-graph/server.ts';
 import { DEFAULT_MAX_DISTANCE, findStoriesByComponent } from './find-by-component.ts';
-import type { ModuleGraphAccess, ModuleGraphStoryHit } from './resolve-component-stories.ts';
+import type {
+  LookupStories,
+  ModuleGraphAccess,
+  ModuleGraphStoryHit,
+} from './resolve-component-stories.ts';
 
 vi.mock('node:fs', { spy: true });
 
 // Path resolution, barrel expansion, canonicalisation and dedupe belong to
 // `resolveComponentStories` and are covered by resolve-component-stories.test.ts. What is asserted
-// here is only what this module adds on top: maxDistance clipping, story-index enrichment, and the
+// here is only what this module adds on top: maxDistance clipping, the story details, and the
 // pass-through of the resolver's `pathNotFound` / unavailable outcomes.
 
 const WORKING_DIR = path.resolve('/repo');
@@ -58,6 +63,9 @@ const index: StoryIndex = {
 
 const storiesForFiles = vi.fn();
 
+// What the dev server answers from this index.
+const lookupInIndex: LookupStories = async (input) => lookupStories(index, input);
+
 /** A ready module graph whose reverse index answers with `hits` for every queried file. */
 function readyGraph(hits: ModuleGraphStoryHit[]): ModuleGraphAccess {
   storiesForFiles.mockImplementation(async ({ files }: { files: string[] }) =>
@@ -85,7 +93,7 @@ describe('findStoriesByComponent', () => {
   it('enriches every match with its story-index metadata', async () => {
     const result = await findStoriesByComponent({
       componentPaths: [BUTTON],
-      index,
+      lookupStories: lookupInIndex,
       moduleGraph: readyGraph([{ storyFile: './src/Button.stories.tsx', depth: 1 }]),
     });
 
@@ -119,7 +127,7 @@ describe('findStoriesByComponent', () => {
     const result = await findStoriesByComponent({
       componentPaths: [BUTTON],
       maxDistance: 1,
-      index,
+      lookupStories: lookupInIndex,
       moduleGraph: readyGraph([
         { storyFile: './src/Button.stories.tsx', depth: 1 },
         { storyFile: './src/Input.stories.tsx', depth: 3 },
@@ -144,7 +152,7 @@ describe('findStoriesByComponent', () => {
   it(`defaults the ceiling to ${DEFAULT_MAX_DISTANCE}`, async () => {
     const result = await findStoriesByComponent({
       componentPaths: [BUTTON],
-      index,
+      lookupStories: lookupInIndex,
       moduleGraph: readyGraph([
         { storyFile: './src/Button.stories.tsx', depth: DEFAULT_MAX_DISTANCE },
         { storyFile: './src/Input.stories.tsx', depth: DEFAULT_MAX_DISTANCE + 1 },
@@ -168,7 +176,7 @@ describe('findStoriesByComponent', () => {
   it('omits `clipped` when nothing was dropped', async () => {
     const result = await findStoriesByComponent({
       componentPaths: [BUTTON],
-      index,
+      lookupStories: lookupInIndex,
       moduleGraph: readyGraph([{ storyFile: './src/Button.stories.tsx', depth: 1 }]),
     });
 
@@ -181,7 +189,7 @@ describe('findStoriesByComponent', () => {
   it('passes `pathNotFound` through without querying the reverse index', async () => {
     const result = await findStoriesByComponent({
       componentPaths: [MISSING],
-      index,
+      lookupStories: lookupInIndex,
       moduleGraph: readyGraph([{ storyFile: './src/Button.stories.tsx', depth: 1 }]),
     });
 
@@ -195,7 +203,7 @@ describe('findStoriesByComponent', () => {
   it('reports the graph as unavailable rather than as a component without stories', async () => {
     const result = await findStoriesByComponent({
       componentPaths: [BUTTON],
-      index,
+      lookupStories: lookupInIndex,
       moduleGraph: undefined,
     });
 

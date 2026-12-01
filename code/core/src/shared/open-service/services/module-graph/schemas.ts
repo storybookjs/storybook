@@ -39,3 +39,43 @@ export const storiesForFilesOutputSchema = v.array(
     })
   )
 );
+
+/** What the stories toolset reports about a story: its index entry without the rest. */
+export type StorySummary = { id: string; title: string; name: string; importPath: string };
+
+// Annotated so the service's declaration carries the named type instead of the expanded schema.
+const storySummarySchema: v.GenericSchema<StorySummary> = v.object({
+  id: v.string(),
+  title: v.string(),
+  name: v.string(),
+  importPath: v.string(),
+});
+
+export const lookupStoriesInputSchema = v.object({
+  storyIds: v.optional(v.array(v.string())),
+  storyFiles: v.optional(v.array(storyIndexPathSchema)),
+});
+
+export const lookupStoriesOutputSchema = v.array(storySummarySchema);
+
+/** A story by id, or by story file and export name, as `stories.preview` takes it. */
+export type StorySelector =
+  | { storyId: string }
+  | { absoluteStoryPath: string; exportName: string; explicitStoryName?: string };
+
+const storySelectorSchema: v.GenericSchema<StorySelector> = v.union([
+  v.object({ storyId: v.string() }),
+  v.object({
+    absoluteStoryPath: v.string(),
+    exportName: v.string(),
+    explicitStoryName: v.optional(v.string()),
+  }),
+]);
+
+export type ResolvedStory = StorySummary | { error: string };
+
+export const findStoriesInputSchema = v.object({ stories: v.array(storySelectorSchema) });
+
+export const findStoriesOutputSchema: v.GenericSchema<ResolvedStory[]> = v.array(
+  v.union([storySummarySchema, v.object({ error: v.string() })])
+);

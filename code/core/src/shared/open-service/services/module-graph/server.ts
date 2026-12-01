@@ -1,12 +1,45 @@
 import type { ChannelLike } from 'storybook/internal/channels';
 import { STORY_INDEX_INVALIDATED } from 'storybook/internal/core-events';
-import type { Presets } from 'storybook/internal/types';
+import type { IndexEntry, Presets, StoryIndex } from 'storybook/internal/types';
 
 import { registerService } from '../../server.ts';
 import { moduleGraphServiceDef, type ChangeDetectionReadinessResult } from './definition.ts';
 import type { ChangeDetectionAdapter } from './engine/adapters/types.ts';
 import { ModuleGraphEngine, type ModuleGraphEngineOptions } from './engine/module-graph-engine.ts';
-import { errorToErrorLike, lookupStoriesForFiles } from './types.ts';
+import { findStoryIds } from './find-story-ids.ts';
+import type { ResolvedStory, StorySelector, StorySummary } from './schemas.ts';
+import { errorToErrorLike, lookupStoriesForFiles, toStoryFileKey } from './types.ts';
+
+const summarize = ({ id, title, name, importPath }: IndexEntry): StorySummary => ({
+  id,
+  title,
+  name,
+  importPath,
+});
+
+/** The stories with one of `storyIds`, or declared in one of `storyFiles`, in index order. */
+export function lookupStories(
+  index: StoryIndex,
+  { storyIds = [], storyFiles = [] }: { storyIds?: string[]; storyFiles?: string[] }
+): StorySummary[] {
+  const ids = new Set(storyIds);
+  const files = new Set(storyFiles);
+  return Object.values(index.entries)
+    .filter(
+      (entry) =>
+        entry.type === 'story' &&
+        (ids.has(entry.id) ||
+          (!entry.importPath.startsWith('virtual:') && files.has(toStoryFileKey(entry.importPath))))
+    )
+    .map(summarize);
+}
+
+/** Resolves each selector to its index entry, or to an error naming the closest matches. */
+export function findStories(index: StoryIndex, selectors: StorySelector[]): ResolvedStory[] {
+  return findStoryIds(index, selectors).map((found) =>
+    'errorMessage' in found ? { error: found.errorMessage } : summarize(found.entry)
+  );
+}
 
 export type RegisterModuleGraphServiceOptions = {
   channel: ChannelLike;
@@ -92,6 +125,12 @@ export function registerModuleGraphService(options: RegisterModuleGraphServiceOp
             await waitForSettledEngine();
             return lookupStoriesForFiles(engine!, input.files, workingDir);
           },
+        },
+        lookupStories: {
+          handler: async (input) => lookupStories(await options.getIndex(), input),
+        },
+        findStories: {
+          handler: async (input) => findStories(await options.getIndex(), input.stories),
         },
         _waitForSettledEngine: {
           handler: waitForSettledEngine,

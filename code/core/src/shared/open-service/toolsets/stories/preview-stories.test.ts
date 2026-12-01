@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { StoryIndex } from 'storybook/internal/types';
 
+import { findStories } from '../../services/module-graph/server.ts';
 import { previewStories } from './preview-stories.ts';
 import type { StoryInput } from './story-input.ts';
 
@@ -20,13 +21,18 @@ const index: StoryIndex = {
   },
 };
 
+// Resolved by the dev server from this index, as `core/module-graph`'s `findStories` does.
+function preview(stories: StoryInput[]) {
+  return previewStories({
+    origin: 'http://localhost:6006',
+    stories,
+    found: findStories(index, stories),
+  });
+}
+
 describe('previewStories', () => {
   it('builds a preview URL for a storyId hit', () => {
-    const result = previewStories({
-      origin: 'http://localhost:6006',
-      index,
-      stories: [{ storyId: 'button--primary' }],
-    });
+    const result = preview([{ storyId: 'button--primary' }]);
 
     expect(result).toEqual({
       stories: [
@@ -40,17 +46,13 @@ describe('previewStories', () => {
   });
 
   it('appends args and globals query params', () => {
-    const result = previewStories({
-      origin: 'http://localhost:6006',
-      index,
-      stories: [
-        {
-          storyId: 'button--primary',
-          props: { label: 'Hi', disabled: true },
-          globals: { theme: 'dark' },
-        },
-      ],
-    });
+    const result = preview([
+      {
+        storyId: 'button--primary',
+        props: { label: 'Hi', disabled: true },
+        globals: { theme: 'dark' },
+      },
+    ]);
 
     const url = (result.stories[0] as { previewUrl: string }).previewUrl;
     expect(url).toContain('http://localhost:6006/?path=/story/button--primary');
@@ -63,11 +65,7 @@ describe('previewStories', () => {
 
   it('returns a per-input error for a missing storyId', () => {
     const input: StoryInput = { storyId: 'missing--story' };
-    const result = previewStories({
-      origin: 'http://localhost:6006',
-      index,
-      stories: [input],
-    });
+    const result = preview([input]);
 
     expect(result).toEqual({
       stories: [
@@ -80,17 +78,13 @@ describe('previewStories', () => {
   });
 
   it('resolves path+exportName and mixes success with failure', () => {
-    const result = previewStories({
-      origin: 'http://localhost:6006',
-      index,
-      stories: [
-        {
-          exportName: 'Primary',
-          absoluteStoryPath: `${process.cwd()}/src/Button.stories.tsx`,
-        },
-        { storyId: 'does-not-exist' },
-      ],
-    });
+    const result = preview([
+      {
+        exportName: 'Primary',
+        absoluteStoryPath: `${process.cwd()}/src/Button.stories.tsx`,
+      },
+      { storyId: 'does-not-exist' },
+    ]);
 
     expect(result.stories).toHaveLength(2);
     expect(result.stories[0]).toMatchObject({

@@ -1,9 +1,8 @@
-import type { StoryIndex } from 'storybook/internal/types';
-
 import type { FindByComponentOutput } from './definition.ts';
 import {
   resolveComponentStories,
   type ComponentStoryDepth,
+  type LookupStories,
   type ModuleGraphAccess,
 } from './resolve-component-stories.ts';
 
@@ -19,7 +18,7 @@ export type FindStoriesByComponentParams = {
   componentPaths: string[];
   /** Maximum import-graph distance to include. Defaults to {@link DEFAULT_MAX_DISTANCE}. */
   maxDistance?: number;
-  index: StoryIndex;
+  lookupStories: LookupStories;
   moduleGraph: ModuleGraphAccess | undefined;
 };
 
@@ -64,18 +63,15 @@ function applyMaxDistance(
 
 /**
  * Resolves reverse-graph matches into the `stories.findByComponent` output, applying
- * `maxDistance` clipping and story-index enrichment.
+ * `maxDistance` clipping.
  */
 export async function findStoriesByComponent({
   componentPaths,
   maxDistance = DEFAULT_MAX_DISTANCE,
-  index,
+  lookupStories,
   moduleGraph,
 }: FindStoriesByComponentParams): Promise<FindStoriesByComponentResult> {
-  const lookup = await resolveComponentStories(
-    { componentPaths },
-    { getStoryIndex: async () => index, moduleGraph }
-  );
+  const lookup = await resolveComponentStories({ componentPaths }, { lookupStories, moduleGraph });
 
   if (!lookup.available) {
     return {
@@ -90,21 +86,13 @@ export async function findStoriesByComponent({
     }
 
     const { kept, clipped } = applyMaxDistance(entry.matches, maxDistance);
-    const matches: FindByComponentOutput['results'][number]['matches'] = [];
-
-    for (const { storyId, depth } of kept) {
-      const indexEntry = index.entries[storyId];
-      if (!indexEntry || indexEntry.type !== 'story') {
-        continue;
-      }
-      matches.push({
-        storyId: indexEntry.id,
-        title: indexEntry.title,
-        name: indexEntry.name,
-        importPath: indexEntry.importPath,
-        distance: depth,
-      });
-    }
+    const matches = kept.map(({ story, depth }) => ({
+      storyId: story.id,
+      title: story.title,
+      name: story.name,
+      importPath: story.importPath,
+      distance: depth,
+    }));
 
     return clipped
       ? { componentPath: entry.componentPath, matches, clipped }

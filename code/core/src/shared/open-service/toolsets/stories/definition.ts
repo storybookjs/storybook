@@ -11,6 +11,7 @@ import type {
   ChangeDetectionReadinessResult,
   ModuleGraphService,
 } from '../../services/module-graph/definition.ts';
+import type { StorySelector } from '../../services/module-graph/schemas.ts';
 import { defineToolset, type ToolsetCtx, type ToolsetOutcome } from '../../toolset-definition.ts';
 import { getToolName } from '../../toolset-names.ts';
 import type { StatusesByStoryIdAndTypeId } from '../../../status-store/index.ts';
@@ -20,7 +21,11 @@ import {
   type GitChanges,
 } from './changed-files-outside-stories.ts';
 import { DEFAULT_MAX_DISTANCE, findStoriesByComponent } from './find-by-component.ts';
-import type { ModuleGraphAccess, ModuleGraphStatus } from './resolve-component-stories.ts';
+import type {
+  LookupStories,
+  ModuleGraphAccess,
+  ModuleGraphStatus,
+} from './resolve-component-stories.ts';
 import { reasonForStatus } from './resolve-component-stories.ts';
 import {
   formatChangedStories,
@@ -29,7 +34,7 @@ import {
   previewInstructions,
 } from './format.ts';
 import { previewStories } from './preview-stories.ts';
-import { storyInputArraySchema, storyInputSchema } from './story-input.ts';
+import { storyInputArraySchema, storyInputSchema, type StoryInput } from './story-input.ts';
 
 const previewSuccessSchema = v.object({
   title: v.string(),
@@ -172,13 +177,25 @@ export type StoriesChangeStatusesAccess = {
   getAll: () => StatusesByStoryIdAndTypeId | Promise<StatusesByStoryIdAndTypeId>;
 };
 
+// The handlers read the story index only through `core/module-graph` commands, which an attached
+// CLI delegates to the dev server: a closure over the index would build it in the CLI instead.
 export type CreateStoriesToolsetOptions = {
-  storyIndex: StoryIndexAccess;
   git: StoriesGitAccess;
   /** Change-detection status snapshot; wired by the server host, not imported from core-server. */
   changeStatuses: StoriesChangeStatusesAccess;
   storybookDirs: StorybookDirsAccess;
 };
+
+// The dev server needs only what selects the story, not the props and globals of the URL.
+function toStorySelector(input: StoryInput): StorySelector {
+  return 'storyId' in input
+    ? { storyId: input.storyId }
+    : {
+        absoluteStoryPath: input.absoluteStoryPath,
+        exportName: input.exportName,
+        explicitStoryName: input.explicitStoryName,
+      };
+}
 
 const GIT_UNUSABLE_REASONS = new Set(['not a git repository', 'git is not available']);
 
@@ -248,11 +265,13 @@ Only IDs returned by discovery tools resolve: never derive them from file names,
 Needs a dev server builder with change detection (e.g. Vite); otherwise returns a typed error.`;
 }
 
+function getModuleGraphService(ctx: ToolsetCtx): ModuleGraphService {
+  return ctx.getService<ModuleGraphService>('core/module-graph', { internal: true });
+}
+
 function moduleGraphAccessFromCtx(
   ctx: ToolsetCtx,
-  moduleGraph: ModuleGraphService = ctx.getService<ModuleGraphService>('core/module-graph', {
-    internal: true,
-  })
+  moduleGraph: ModuleGraphService = getModuleGraphService(ctx)
 ): ModuleGraphAccess {
   return {
     queries: {
@@ -296,7 +315,6 @@ function withLookupCache(moduleGraph: ModuleGraphAccess): ModuleGraphAccess {
 
 /** Creates the public stories API with request-local access to Storybook runtime dependencies. */
 export function createStoriesToolset({
-  storyIndex,
   git,
   changeStatuses,
   storybookDirs,
@@ -329,11 +347,10 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
               methodName: 'preview',
             });
           }
-          const { stories } = previewStories({
-            origin: ctx.origin,
-            index: await storyIndex.getIndex(),
-            stories: input.stories,
+          const found = await getModuleGraphService(ctx).commands.findStories({
+            stories: input.stories.map(toStorySelector),
           });
+          const { stories } = previewStories({ origin: ctx.origin, stories: input.stories, found });
           const data = {
             stories,
             instructions: previewInstructions(stories, ctx),
@@ -367,10 +384,10 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
         title: 'Get changed stories metadata',
         description: describeChanged,
         handler: async ({ since }, ctx): Promise<ToolsetOutcome<ChangedStoriesOutput, never>> => {
-          const graphService = ctx.getService<ModuleGraphService>('core/module-graph', {
-            internal: true,
-          });
+          const graphService = getModuleGraphService(ctx);
           const moduleGraph = moduleGraphAccessFromCtx(ctx, graphService);
+          const lookupStories: LookupStories = (lookup) =>
+            graphService.commands.lookupStories(lookup);
           // Same readiness gate as findByComponent: an empty status store is not "no changes", so
           // fail before reading statuses when the graph has not settled.
           const graphStatus = await moduleGraph.queries.status.loaded(undefined);
@@ -441,10 +458,9 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
                 storybookDirs,
                 changes: changesSince,
               });
-            const index = await storyIndex.getIndex();
             const changed = changesSince
-              ? await getChangedStoriesSince({ ...changesSince, moduleGraph: graph, index })
-              : getChangedStories({ statuses: await changeStatuses.getAll(), index });
+              ? await getChangedStoriesSince({ ...changesSince, moduleGraph: graph, lookupStories })
+              : await getChangedStories({ statuses: await changeStatuses.getAll(), lookupStories });
             return { changed, filesOutsideStories, reachableFiles };
           };
           // A new story file reaches the index, and an edit the statuses, only after a debounced
@@ -509,11 +525,12 @@ Defaults to ${DEFAULT_MAX_DISTANCE}; raise it to widen recall, lower it to tight
         description: describeFindByComponent,
         handler: async (input, ctx): Promise<ToolsetOutcome<FindByComponentOutput, never>> => {
           const maxDistance = input.maxDistance ?? DEFAULT_MAX_DISTANCE;
+          const graphService = getModuleGraphService(ctx);
           const lookup = await findStoriesByComponent({
             componentPaths: input.componentPaths,
             maxDistance,
-            index: await storyIndex.getIndex(),
-            moduleGraph: moduleGraphAccessFromCtx(ctx),
+            lookupStories: (lookup) => graphService.commands.lookupStories(lookup),
+            moduleGraph: moduleGraphAccessFromCtx(ctx, graphService),
           });
 
           if (!lookup.available) {

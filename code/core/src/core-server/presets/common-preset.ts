@@ -410,12 +410,10 @@ export const services = async (_value: void, options: Options): Promise<void> =>
 
   // Toolsets register imperatively alongside their services: addons contribute both from their own
   // `services` hook. The test toolset registers from addon-vitest, which owns the channel it needs.
-  const storyIndex = { getIndex };
   const gitDiffProvider = new GitDiffProvider(process.cwd());
 
   registerToolset(
     createStoriesToolset({
-      storyIndex,
       git: {
         getRepoRoot: () => gitDiffProvider.getRepoRoot(),
         getChangedFiles: (since) => gitDiffProvider.getChangedFiles(since),
@@ -433,11 +431,14 @@ export const services = async (_value: void, options: Options): Promise<void> =>
               return [];
             }
           }),
-        // The story index's own specifiers, so a file matches exactly when the index takes it in.
+        // The specifiers the story index is built from, so a file matches exactly when the index
+        // takes it in. Normalized here: the `storyIndexGenerator` preset would build the index.
         getStoriesMatcher: async () => {
-          const { specifiers, options: indexOptions } =
-            await options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
-          const workingDir = realpathSync.native(indexOptions.workingDir);
+          const specifiers = normalizeStories(await options.presets.apply('stories'), {
+            configDir: options.configDir,
+            workingDir: process.cwd(),
+          });
+          const workingDir = realpathSync.native(process.cwd());
           return (file) => {
             const relativePath = pathe.relative(workingDir, file);
             const importPath = relativePath.startsWith('.') ? relativePath : `./${relativePath}`;

@@ -1086,13 +1086,14 @@ export class InvalidConfigLoaderError extends StorybookError {
       code: 37,
       documentation: 'https://storybook.js.org/docs/api/cli-options#config-loader',
       message: `${data.env} is "${data.value}". Use one of: ${data.loaders.join(', ')}.`,
+      agentFacing: true,
     });
   }
 }
 
 /**
  * Node.js could not load the Storybook config through its own TypeScript support, for a reason
- * the default loader handles.
+ * the default loader handles. Agent-facing: the message names the limit and the way back.
  */
 export class NativeConfigLoaderError extends StorybookError {
   constructor(public data: { reason: string; env: string; error?: Error }) {
@@ -1105,6 +1106,7 @@ export class NativeConfigLoaderError extends StorybookError {
         The native config loader could not load the Storybook config. ${data.reason}
         ${data.error ? `\n${data.error.stack?.split(/\n\s+at /)[0] ?? data.error.message}\n` : ''}
         To go back to the default loader, remove \`--config-loader native\` or \`${data.env}=native\`.`,
+      agentFacing: true,
     });
   }
 }

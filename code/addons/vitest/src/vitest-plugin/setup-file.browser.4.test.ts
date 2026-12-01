@@ -25,7 +25,8 @@ describe('resetMousePositionBeforeTests', () => {
   });
 
   afterEach(() => {
-    sessionStorage.clear();
+    delete (window as { __STORYBOOK_VITEST_CURSOR_RESET__?: boolean })
+      .__STORYBOOK_VITEST_CURSOR_RESET__;
     vi.resetModules();
     vi.doUnmock('vitest/browser');
   });

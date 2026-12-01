@@ -6,12 +6,12 @@ import { logger } from 'storybook/internal/client-logger';
 
 import { isFunction } from 'es-toolkit/predicate';
 
-// sessionStorage is shared by every test file's iframe in a page, and so is the page's cursor.
-const CURSOR_RESET_KEY = 'storybook-addon-vitest-cursor-reset';
+// The cursor belongs to the page, which outlives each test file's iframe, so the flag lives there too.
+const page = window.parent as typeof window & { __STORYBOOK_VITEST_CURSOR_RESET__?: boolean };
 
 const markCursorMoved = (event: PointerEvent) => {
   if (event.isTrusted) {
-    sessionStorage.removeItem(CURSOR_RESET_KEY);
+    page.__STORYBOOK_VITEST_CURSOR_RESET__ = false;
   }
 };
 
@@ -19,14 +19,17 @@ export const resetMousePositionBeforeTests = async () => {
   if (!('resetMousePosition' in commands) || !isFunction(commands.resetMousePosition)) {
     return;
   }
-  if (sessionStorage.getItem(CURSOR_RESET_KEY)) {
+  if (page.__STORYBOOK_VITEST_CURSOR_RESET__) {
     return;
   }
   try {
     await commands.resetMousePosition();
-    sessionStorage.setItem(CURSOR_RESET_KEY, 'true');
+    page.__STORYBOOK_VITEST_CURSOR_RESET__ = true;
   } catch (error) {
-    logger.warn('Storybook could not move the cursor away from the story before this test', error);
+    logger.warn(
+      'Storybook could not move the cursor away from the story, so hover styles may apply in this test',
+      error
+    );
   }
 };
 

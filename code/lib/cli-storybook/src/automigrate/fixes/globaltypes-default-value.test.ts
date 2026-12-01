@@ -132,15 +132,15 @@ describe('globaltypes-default-value', () => {
         const themes = { fallback: 'light' };
         const fallbackTheme = themes.fallback;
         export const globalTypes = { theme: { defaultValue: ${value}, toolbar: { items: ['light', 'dark'] } } };
-        export const initialGlobals = { theme: ${value} };
+        export const initialGlobals = { theme: 'dark' };
       `);
 
       expect(failures).toEqual([]);
-      expect(preview).toBe(dedent`
-        const themes = { fallback: 'light' };
+      expect(preview).toMatchInlineSnapshot(`
+        "const themes = { fallback: 'light' };
         const fallbackTheme = themes.fallback;
         export const globalTypes = { theme: { toolbar: { items: ['light', 'dark'] } } };
-        export const initialGlobals = { theme: ${value} };
+        export const initialGlobals = { theme: 'dark' };"
       `);
     }
   );
@@ -430,6 +430,11 @@ describe('globaltypes-default-value', () => {
       "export const globalTypes = { direction: { defaultValue: getDirection() } };\nexport const initialGlobals = { direction: 'rtl' };",
       'Cannot migrate globalTypes.direction.defaultValue automatically. Set initialGlobals manually.',
     ],
+    ...["themes['fallback']", 'themes?.fallback', 'this.theme'].map((value) => [
+      `the covered default ${value}`,
+      `export const globalTypes = { theme: { defaultValue: ${value} } };\nexport const initialGlobals = { theme: 'dark' };`,
+      'Cannot migrate globalTypes.theme.defaultValue automatically. Set initialGlobals manually.',
+    ]),
     [
       'a dynamic global name',
       "export const globalTypes = { [getName()]: { defaultValue: 'ltr' } };",

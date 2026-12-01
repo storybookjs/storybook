@@ -487,13 +487,15 @@ describe('dependenciesVersions blocker', () => {
     framework,
     typescript,
     declared = true,
+    installed = {},
   }: {
     framework: string;
     typescript: string;
     declared?: boolean;
+    installed?: Record<string, string>;
   }) => {
     const packageManager = {
-      ...createPackageManager({ typescript }),
+      ...createPackageManager({ ...installed, typescript }),
       isDependencyInstalled: (packageName: string) => declared && packageName === 'typescript',
     } as JsPackageManager;
 
@@ -556,19 +558,14 @@ describe('dependenciesVersions blocker', () => {
 
   test('blocks a declared TypeScript below 5.9 next to a React 0.0.0 experimental build', async () => {
     const experimental = '0.0.0-experimental-4cb07d14-20250411';
-    const packageManager = {
-      ...createPackageManager({
-        react: experimental,
-        'react-dom': experimental,
-        typescript: '5.8.2',
-      }),
-      isDependencyInstalled: (packageName: string) => packageName === 'typescript',
-    } as JsPackageManager;
 
-    const result = await blocker.check({
-      ...createCheckOptions(packageManager),
-      mainConfig: { stories: [], framework: '@storybook/react-vite' },
-    });
+    const result = await blocker.check(
+      createTypeScriptCheck({
+        framework: '@storybook/react-vite',
+        typescript: '5.8.2',
+        installed: { react: experimental, 'react-dom': experimental },
+      })
+    );
 
     expect(result).toEqual({
       packageName: 'typescript',

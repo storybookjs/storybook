@@ -15,10 +15,11 @@ export const removedPackageBlockers = (): BlockerModule<true>[] =>
         id: removal.blockerId,
         async check({ packageManager }) {
           for (const pkg of deprecations) {
+            // The installed version lookup reports nothing when the package manager's own command
+            // fails, so a package.json listing is checked first.
             if (packageManager.isDependencyInstalled(pkg)) {
               return true;
             }
-            // The installed version lookup reports nothing when the package manager's own command fails.
             if ((await packageManager.getInstalledVersion(pkg)) !== null) {
               return true;
             }

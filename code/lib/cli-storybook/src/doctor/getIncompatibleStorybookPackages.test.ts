@@ -269,8 +269,6 @@ describe('@storybook/test-runner on Storybook 11', () => {
     return { result, getModulePackageJSON };
   };
 
-  // Issue 37881: 0.24.5 publishes a peer range that includes ^11.0.0-0, so it is a removed
-  // package for the doctor's removed packages diagnostic and not an incompatible one.
   it('leaves the removed test runner out of the incompatible packages on Storybook 11', async () => {
     const { result, getModulePackageJSON } = await analyse('11.0.0-rc.3');
     expect(getModulePackageJSON).not.toHaveBeenCalledWith('@storybook/test-runner');

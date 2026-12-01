@@ -3,11 +3,9 @@ import { dedent } from 'ts-dedent';
 
 /** What the upgrade blocker, the doctor and the dev startup warning tell about a removed package. */
 export interface RemovalNotice {
-  /** The upgrade blocker's id, which the upgrade telemetry reports. */
+  /** The upgrade telemetry reports this id, so keep it stable when moving a removal here. */
   blockerId: string;
-  /** The upgrade blocker's title. */
   title: string;
-  /** What was removed and what to do instead. */
   message: string;
 }
 
@@ -18,7 +16,6 @@ export interface RemovalNotice {
 export interface DeprecatedPackageEntry {
   /** The first Storybook version that deprecates the packages. */
   minVersion?: string;
-  /** The deprecated or removed packages. */
   deprecations: string[];
   /** Where the deprecation or removal is documented. */
   url: string;
@@ -27,7 +24,6 @@ export interface DeprecatedPackageEntry {
    * the dev startup warning treat the packages as removed, which needs `removal`.
    */
   removalVersion?: string;
-  /** The text for the removal stage. */
   removal?: RemovalNotice;
   /** The automigration that moves a project off the packages, when one exists. */
   automigrateFixId?: string;
@@ -131,25 +127,36 @@ export const getAppliedDeprecations = ({
 }: {
   storybookVersion: string | undefined;
   installedDependencies: Record<string, string>;
-}): AppliedDeprecation[] =>
-  deprecatedPackages
+}): AppliedDeprecation[] => {
+  const removedEntries = new Set<DeprecatedPackageEntry>(getRemovedEntries(storybookVersion));
+  return deprecatedPackages
     .filter(
       (entry) =>
         entry.minVersion !== undefined &&
         hasReached(storybookVersion, entry.minVersion) &&
-        !(entry.removal && hasReached(storybookVersion, entry.removalVersion ?? ''))
+        !removedEntries.has(entry)
     )
     .map((entry) => ({ entry, installed: installedPackagesOf(entry, installedDependencies) }))
     .filter(({ installed }) => installed.length > 0);
+};
 
-/** The entries whose packages a Storybook version has removed. */
-export const getRemovedEntries = (storybookVersion: string | undefined) =>
+export type RemovedEntry = DeprecatedPackageEntry & {
+  removalVersion: string;
+  removal: RemovalNotice;
+};
+
+export const getRemovedEntries = (storybookVersion: string | undefined): RemovedEntry[] =>
   deprecatedPackages.filter(
-    (entry): entry is DeprecatedPackageEntry & { removalVersion: string; removal: RemovalNotice } =>
+    (entry): entry is RemovedEntry =>
       !!entry.removal &&
       entry.removalVersion !== undefined &&
       hasReached(storybookVersion, entry.removalVersion)
   );
+
+export interface AppliedRemoval {
+  entry: RemovedEntry;
+  installed: string[];
+}
 
 /** The removed entries with packages present in a project's dependencies. */
 export const getAppliedRemovals = ({
@@ -158,15 +165,23 @@ export const getAppliedRemovals = ({
 }: {
   storybookVersion: string | undefined;
   installedDependencies: Record<string, string>;
-}): AppliedDeprecation[] =>
+}): AppliedRemoval[] =>
   getRemovedEntries(storybookVersion)
     .map((entry) => ({ entry, installed: installedPackagesOf(entry, installedDependencies) }))
     .filter(({ installed }) => installed.length > 0);
 
 /** The doctor's and dev startup warning for removed packages, each with its way forward. */
-export const getRemovedPackagesMessage = (appliedRemovals: AppliedDeprecation[]): string =>
+export const getRemovedPackagesMessage = (appliedRemovals: AppliedRemoval[]): string =>
   appliedRemovals
-    .map(({ entry }) => [entry.removal?.message, '', `See ${entry.url}`].join('\n'))
+    .map(({ entry, installed }) =>
+      [
+        `${entry.removal.title}: ${installed.join(', ')}`,
+        '',
+        entry.removal.message,
+        '',
+        `See ${entry.url}`,
+      ].join('\n')
+    )
     .join('\n\n');
 
 const describeDeprecatedPackage = (pkg: string, entry: DeprecatedPackageEntry): string => {

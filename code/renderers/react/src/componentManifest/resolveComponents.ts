@@ -58,11 +58,17 @@ export interface ResolvedStoryFile {
   csf: ParsedCsf;
   /** `meta.component`'s local name, if the story file declares one. */
   componentName: string | undefined;
-  /** Every component ref discovered in the story file, or with `componentOnly` maybe only the primary. */
+  /**
+   * Every component ref discovered in the story file. With `componentOnly`, only the primary when
+   * `meta.component` has a ref.
+   */
   allComponents: ComponentRef[];
   /** The primary component for this file, matched from `meta.component` or the title. */
   component: ComponentRef | undefined;
-  /** Declared subcomponents, each paired with its resolved ref (or undefined when unresolved). */
+  /**
+   * Declared subcomponents, each paired with its resolved ref (or undefined when unresolved). Empty
+   * with `componentOnly` when `meta.component` has a ref.
+   */
   subcomponents: ResolvedSubcomponent[];
 }
 

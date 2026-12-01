@@ -26,8 +26,19 @@ function splitNul(stdout: string): string[] {
   return stdout.split('\0').filter(Boolean);
 }
 
-// Space-separated fields before the path in each kind of `git status --porcelain=v2` entry.
-const STATUS_FIELDS_BEFORE_PATH: Record<string, number> = { '1': 8, '2': 9, u: 10, '?': 1 };
+// The entry's path, after the given number of space-separated fields.
+function pathAfterFields(entry: string, fields: number): string {
+  let start = 0;
+  for (let field = 0; field < fields; field++) {
+    start = entry.indexOf(' ', start) + 1;
+  }
+  return entry.slice(start);
+}
+
+// A status code that `git diff --diff-filter=ad` lists: modified, type-changed, renamed, copied.
+function isChange(code: string): boolean {
+  return 'MTRC'.includes(code);
+}
 
 // Sorts `git status --porcelain=v2 -z -uall` entries as the separate `git diff --name-only` calls
 // did: modified, type-changed, renamed or copied files, staged or not, are changed (by their new
@@ -43,39 +54,39 @@ function parseStatus(stdout: string): GitDiffResult {
   const entries = splitNul(stdout);
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
-    const kind = entry[0];
-    let pathStart = 0;
-    for (let field = 0; field < (STATUS_FIELDS_BEFORE_PATH[kind] ?? 0); field++) {
-      pathStart = entry.indexOf(' ', pathStart) + 1;
-    }
-    const path = entry.slice(pathStart);
-    if (kind === '2') {
-      // A rename or copy is followed by its original path.
-      i++;
-    }
-
-    if (kind === '?') {
-      untracked.push(path);
-    } else if (kind === 'u') {
-      stagedChanged.push(path);
-    } else if (kind === '1' || kind === '2') {
-      const [staged, unstaged] = [entry[2], entry[3]];
-      // `N...` for a file; `S<commit><tracked><untracked>` for a submodule.
-      const submodule = entry.slice(5, 9);
-      if ('MTRC'.includes(staged)) {
-        stagedChanged.push(path);
-      } else if (staged === 'A') {
-        stagedAdded.push(path);
+    switch (entry[0]) {
+      case '?':
+        untracked.push(pathAfterFields(entry, 1));
+        break;
+      case 'u':
+        stagedChanged.push(pathAfterFields(entry, 10));
+        break;
+      case '1':
+      case '2': {
+        const path = pathAfterFields(entry, entry[0] === '1' ? 8 : 9);
+        if (entry[0] === '2') {
+          // A rename or copy is followed by its original path.
+          i++;
+        }
+        const [staged, unstaged] = [entry[2], entry[3]];
+        // `N...` for a file; `S<commit><tracked><untracked>` for a submodule.
+        const submodule = entry.slice(5, 9);
+        const worktreeChanged =
+          submodule[0] === 'S' ? submodule[1] === 'C' || submodule[2] === 'M' : isChange(unstaged);
+        if (isChange(staged)) {
+          stagedChanged.push(path);
+        } else if (staged === 'A') {
+          stagedAdded.push(path);
+        }
+        if (worktreeChanged) {
+          unstagedChanged.push(path);
+        } else if (unstaged === 'A') {
+          intentToAdd.push(path);
+        }
+        break;
       }
-      if (
-        submodule[0] === 'S'
-          ? submodule[1] === 'C' || submodule[2] === 'M'
-          : 'MTRC'.includes(unstaged)
-      ) {
-        unstagedChanged.push(path);
-      } else if (unstaged === 'A') {
-        intentToAdd.push(path);
-      }
+      default:
+      // Ignored files (`!`) and headers (`#`) are not changes.
     }
   }
   return {
@@ -85,23 +96,22 @@ function parseStatus(stdout: string): GitDiffResult {
 }
 
 // Sorts `git diff --name-status -z` entries: added files are new, deleted files are left out, and
-// every other file is changed (a rename or copy by its new path). Untracked files come last.
-function parseNameStatus(diffStdout: string, untrackedStdout: string): GitDiffResult {
+// every other file is changed (a rename or copy by its new path).
+function parseNameStatus(stdout: string): GitDiffResult {
   const result: GitDiffResult = { changed: new Set(), new: new Set() };
-  const fields = splitNul(diffStdout);
-  for (let i = 0; i < fields.length; i++) {
+  const fields = splitNul(stdout);
+  let i = 0;
+  while (i < fields.length) {
     const status = fields[i][0];
-    // A rename or copy names the original path first, then the new one.
-    i += 'RC'.includes(status) ? 2 : 1;
-    const path = fields[i];
+    // A rename or copy names the original path, then the new one.
+    const entryLength = 'RC'.includes(status) ? 3 : 2;
+    const path = fields[i + entryLength - 1];
+    i += entryLength;
     if (status === 'A') {
       result.new.add(path);
     } else if (status !== 'D') {
       result.changed.add(path);
     }
-  }
-  for (const path of splitNul(untrackedStdout)) {
-    result.new.add(path);
   }
   return result;
 }
@@ -165,7 +175,11 @@ export class GitDiffProvider {
       runGitCommand(['diff', '--name-status', '-z', forkPoint]),
       runGitCommand(['ls-files', '--others', '--exclude-standard', '-z']),
     ]);
-    return parseNameStatus(diff.stdout, untracked.stdout);
+    const result = parseNameStatus(diff.stdout);
+    for (const path of splitNul(untracked.stdout)) {
+      result.new.add(path);
+    }
+    return result;
   }
 
   /** The commit where this branch forked from `since`: what `<since>...HEAD` diffs against. */

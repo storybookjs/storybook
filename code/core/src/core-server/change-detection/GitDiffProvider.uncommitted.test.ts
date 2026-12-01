@@ -64,6 +64,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   rmSync(repo, { recursive: true, force: true });
 });
 
@@ -165,6 +166,36 @@ describe('GitDiffProvider.getChangedFiles()', () => {
       changed: ['src/BothAdded.tsx', 'src/Deleted.tsx', 'src/Unstaged.tsx'],
       new: [],
     });
+  });
+
+  it('lists a submodule as changed for a new commit or edited files, not for untracked files only', async () => {
+    const library = realpathSync(mkdtempSync(join(tmpdir(), 'sb-library-')));
+    const inLibrary = (cwd: string, ...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], {
+        cwd,
+        stdio: 'pipe',
+      });
+    inLibrary(library, 'init', '-q', '-b', 'main');
+    writeFileSync(join(library, 'README.md'), 'library');
+    inLibrary(library, 'add', '-A');
+    inLibrary(library, 'commit', '-qm', 'library');
+    for (const name of ['untracked-only', 'edited', 'new-commit']) {
+      git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', library, `vendor/${name}`);
+    }
+    git('commit', '-qm', 'submodules');
+    write('vendor/untracked-only/untracked.md', 'untracked');
+    write('vendor/edited/README.md', 'edited');
+    write('vendor/new-commit/README.md', 'committed');
+    inLibrary(join(repo, 'vendor/new-commit'), 'commit', '-qam', 'new commit');
+
+    try {
+      expect(await changedFiles()).toEqual({
+        changed: ['vendor/edited', 'vendor/new-commit'],
+        new: [],
+      });
+    } finally {
+      rmSync(library, { recursive: true, force: true });
+    }
   });
 
   it('keeps a path with non-ASCII characters as git stores it', async () => {

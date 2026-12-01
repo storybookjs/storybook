@@ -84,8 +84,8 @@
     "@types/react": "^18.0.37",
     "@types/semver": "^7.7.1",
     "next": "^15.2.3",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
     "typescript": "^6.0.3",
     "vite": "^7.3.8",
     "vite-tsconfig-paths": "^6.1.1"

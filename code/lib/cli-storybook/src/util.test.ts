@@ -2,11 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { logger } from 'storybook/internal/node-logger';
 import {
   MainFileEvaluationError,
   UpgradeStorybookConfigDirNotFoundError,
@@ -15,14 +13,10 @@ import {
 import type { UpgradeOptions } from './upgrade.ts';
 import {
   type CollectProjectsErrorResult,
-  type CollectProjectsSuccessResult,
-  findOutdatedStorybookPackageJsons,
   findStorybookProjects,
   formatUnreadableProjects,
   getConfigDirsFromScripts,
-  getOutdatedScanScope,
   getProjects,
-  warnAboutOutdatedStorybookPackageJsons,
 } from './util.ts';
 
 let root: string;
@@ -268,147 +262,6 @@ describe('findStorybookProjects with config directories named in package.json sc
     execFileSync('git', ['init', '-q'], { cwd: repo });
 
     expect(await findStorybookProjects(repo)).toEqual([posix(join(repo, 'app/sb'))]);
-  });
-});
-
-describe('findOutdatedStorybookPackageJsons', () => {
-  it('reports package.json files that only allow an older Storybook major', async () => {
-    createFixture({
-      'package.json': packageJson({ devDependencies: { typescript: '^5.0.0' } }),
-      'package-lock.json': '{}',
-      'storybook/package.json': packageJson({
-        devDependencies: { storybook: '^11.0.0-beta.2', '@storybook/react-vite': '^11.0.0-beta.2' },
-      }),
-      'test/storybook-playwright/package.json': packageJson({
-        devDependencies: {
-          storybook: '^10.6.6',
-          '@storybook/react-vite': '^10.6.6',
-          '@wordpress/storybook': 'file:../../storybook',
-        },
-      }),
-      'packages/addon/package.json': packageJson({
-        peerDependencies: { storybook: '^10.0.0 || ^11.0.0-0' },
-        devDependencies: { storybook: 'workspace:*', 'storybook-addon-tag-badges': '^3.1.0' },
-      }),
-      'packages/canary/package.json': packageJson({
-        devDependencies: { storybook: '0.0.0-pr-123-sha-abcdef', '@storybook/mcp': '^0.2.0' },
-      }),
-      'packages/catalog/package.json': packageJson({ devDependencies: { storybook: 'catalog:' } }),
-      'node_modules/storybook/package.json': packageJson({
-        dependencies: { storybook: '^10.0.0' },
-      }),
-    });
-
-    expect(await findOutdatedStorybookPackageJsons('11.0.0-beta.2', { cwd: root })).toEqual([
-      {
-        packageJsonPath: posix(join(root, 'test/storybook-playwright/package.json')),
-        dependencies: ['storybook ^10.6.6', '@storybook/react-vite ^10.6.6'],
-      },
-    ]);
-  });
-
-  it('skips package.json files of other installs and the ones it is told to ignore', async () => {
-    createFixture({
-      'package.json': packageJson({ devDependencies: { storybook: '^11.0.0' } }),
-      'yarn.lock': '',
-      'apps/isolated/package.json': packageJson({ devDependencies: { storybook: '^10.0.0' } }),
-      'apps/isolated/pnpm-lock.yaml': '',
-      'apps/isolated/nested/package.json': packageJson({
-        devDependencies: { storybook: '^10.0.0' },
-      }),
-      'other/package.json': packageJson({ devDependencies: { storybook: '~10.1.0' } }),
-    });
-
-    expect(await findOutdatedStorybookPackageJsons('11.0.0', { cwd: root })).toEqual([
-      {
-        packageJsonPath: posix(join(root, 'other/package.json')),
-        dependencies: ['storybook ~10.1.0'],
-      },
-    ]);
-    expect(
-      await findOutdatedStorybookPackageJsons('11.0.0', {
-        cwd: root,
-        ignore: [join(root, 'other/package.json')],
-      })
-    ).toEqual([]);
-  });
-});
-
-const project = (operationDir: string, packageJsonPaths: string[]) =>
-  ({
-    packageManager: {
-      primaryPackageJson: { operationDir },
-      packageJsonPaths,
-    },
-  }) as unknown as CollectProjectsSuccessResult;
-
-describe('getOutdatedScanScope', () => {
-  it('scans the installs of the upgraded projects, without the projects left out', () => {
-    createFixture({
-      'package.json': '{}',
-      'package-lock.json': '{}',
-      'apps/a/package.json': '{}',
-      'apps/isolated/package.json': '{}',
-      'apps/isolated/yarn.lock': '',
-    });
-    const shared = posix(join(root, 'package.json'));
-    const a = project(posix(join(root, 'apps/a')), [
-      posix(join(root, 'apps/a/package.json')),
-      shared,
-    ]);
-    const b = project(posix(join(root, 'apps/b')), [
-      posix(join(root, 'apps/b/package.json')),
-      shared,
-    ]);
-    const isolated = project(posix(join(root, 'apps/isolated')), [
-      posix(join(root, 'apps/isolated/package.json')),
-    ]);
-
-    expect(getOutdatedScanScope([a], [a, b, isolated])).toEqual({
-      roots: [posix(root)],
-      ignore: [
-        posix(join(root, 'apps/b/package.json')),
-        posix(join(root, 'apps/isolated/package.json')),
-      ],
-    });
-    expect(getOutdatedScanScope([isolated], [a, b, isolated]).roots).toEqual([
-      posix(join(root, 'apps/isolated')),
-    ]);
-  });
-});
-
-describe('warnAboutOutdatedStorybookPackageJsons', () => {
-  it('names each package.json and the old ranges it still declares', async () => {
-    createFixture({
-      'package-lock.json': '{}',
-      'test/storybook-playwright/package.json': packageJson({
-        devDependencies: { storybook: '^10.6.6', '@storybook/react-vite': '^10.6.6' },
-      }),
-      'tools/eslint/package.json': packageJson({
-        devDependencies: { 'eslint-plugin-storybook': '^10.6.3' },
-      }),
-    });
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-
-    const upgraded = project(posix(root), []);
-    await warnAboutOutdatedStorybookPackageJsons('11.0.0-beta.2', [upgraded], [upgraded]);
-
-    expect(warn).toHaveBeenCalledOnce();
-    const message = stripVTControlCharacters(String(warn.mock.calls[0][0]));
-    expect(message).toContain(
-      'test/storybook-playwright/package.json: storybook ^10.6.6, @storybook/react-vite ^10.6.6'
-    );
-    expect(message).toContain('tools/eslint/package.json: eslint-plugin-storybook ^10.6.3');
-  });
-
-  it('never fails the upgrade', async () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    const broken = { packageManager: {} } as unknown as CollectProjectsSuccessResult;
-
-    await expect(
-      warnAboutOutdatedStorybookPackageJsons('11.0.0', [broken], [broken])
-    ).resolves.toEqual([]);
-    expect(warn).not.toHaveBeenCalled();
   });
 });
 

@@ -4,7 +4,6 @@ import type { PackageJsonWithDepsAndDevDeps } from 'storybook/internal/common';
 import {
   HandledError,
   JsPackageManager,
-  LOCK_FILES,
   getPkgPrNewPackageSpecifier,
   getProjectRoot,
   getStorybookConfiguration,
@@ -27,14 +26,12 @@ import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import { readFile, realpath } from 'node:fs/promises';
 
-import * as find from 'empathic/find';
 import * as walk from 'empathic/walk';
-import { normalize } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import { globby, globbySync, isGitIgnored } from 'globby';
-import { dirname, isAbsolute, relative, resolve } from 'pathe';
+import { dirname, isAbsolute, normalize, relative, resolve } from 'pathe';
 import picocolors from 'picocolors';
-import { lt, major, minVersion, prerelease, rsort, satisfies, validRange } from 'semver';
+import { lt, prerelease, rsort } from 'semver';
 
 import { autoblock } from './autoblock/index.ts';
 import type { AutoblockerResult } from './autoblock/types.ts';
@@ -457,158 +454,6 @@ const findConfigDirsInScripts = async (
     })
   );
   return configDirs.flat();
-};
-
-/** A package.json that still declares Storybook packages on an older major than the CLI. */
-export interface OutdatedStorybookPackageJson {
-  readonly packageJsonPath: string;
-  /** The outdated dependencies, as `name range` */
-  readonly dependencies: string[];
-}
-
-/** The directory of the closest lockfile at or above `dir`, else the project root. */
-const getInstallRoot = (dir: string) => {
-  const lockfilePath = find.any(LOCK_FILES, { cwd: dir, last: getProjectRoot() });
-  return lockfilePath ? dirname(lockfilePath) : getProjectRoot();
-};
-
-/**
- * Where to look for outdated package.json files after upgrading `selectedProjects`: the installs
- * they belong to, minus the package.json files of projects the user left out on purpose.
- */
-export const getOutdatedScanScope = (
-  selectedProjects: readonly Pick<CollectProjectsSuccessResult, 'packageManager'>[],
-  allProjects: readonly Pick<CollectProjectsSuccessResult, 'packageManager'>[]
-): { roots: string[]; ignore: string[] } => {
-  const upgradedPackageJsonPaths = new Set(
-    selectedProjects.flatMap((project) => project.packageManager.packageJsonPaths)
-  );
-  return {
-    roots: [
-      ...new Set(
-        selectedProjects.map((project) =>
-          getInstallRoot(project.packageManager.primaryPackageJson.operationDir)
-        )
-      ),
-    ],
-    ignore: allProjects
-      .filter((project) => !selectedProjects.includes(project))
-      .flatMap((project) => project.packageManager.packageJsonPaths)
-      .filter((path) => !upgradedPackageJsonPaths.has(path)),
-  };
-};
-
-/**
- * Finds package.json files in the install rooted at `cwd` that declare a Storybook package with a
- * range that excludes `version` and only allows older majors, such as `storybook ^10.6.6` after an
- * upgrade to 11. Package.json files under a nested lockfile belong to another install and are
- * skipped, as are ranges that aren't semver ranges (`workspace:`, `catalog:`, `file:`, ...).
- *
- * @param version - The Storybook version the upgrade installed
- * @param options.cwd - Root of the install to search
- * @param options.ignore - package.json paths to skip, such as those of projects left out of the
- *   upgrade on purpose
- */
-export const findOutdatedStorybookPackageJsons = async (
-  version: string,
-  { cwd = getProjectRoot(), ignore = [] }: { cwd?: string; ignore?: readonly string[] } = {}
-): Promise<OutdatedStorybookPackageJson[]> => {
-  const targetMajor = major(version);
-  const ignored = new Set(ignore.map((path) => resolve(path)));
-  const paths = await globby([PACKAGE_JSON_PATTERN, ...LOCK_FILES.map((name) => `**/${name}`)], {
-    cwd,
-    gitignore: true,
-    ignore: ['**/node_modules/**'],
-    absolute: true,
-    followSymbolicLinks: false,
-  });
-  const root = resolve(cwd);
-  const nestedInstallDirs = paths
-    .filter((path) => !path.endsWith('/package.json'))
-    .map((path) => dirname(path))
-    .filter((dir) => dir !== root);
-  const packageJsonPaths = paths.filter(
-    (path) =>
-      path.endsWith('/package.json') &&
-      !ignored.has(path) &&
-      !nestedInstallDirs.some((dir) => path.startsWith(`${dir}/`))
-  );
-
-  const results = await Promise.all(
-    packageJsonPaths.map(async (packageJsonPath): Promise<OutdatedStorybookPackageJson | null> => {
-      let packageJson: PackageJsonWithDepsAndDevDeps;
-      try {
-        packageJson = JSON.parse(await readFile(packageJsonPath, 'utf8'));
-      } catch {
-        return null;
-      }
-      const declared = {
-        ...packageJson.peerDependencies,
-        ...packageJson.devDependencies,
-        ...packageJson.dependencies,
-      };
-      const dependencies = Object.entries(declared)
-        .filter(([name, range]) => {
-          if (!(name in versions) || typeof range !== 'string' || !validRange(range)) {
-            return false;
-          }
-          const lowest = minVersion(range);
-          // Major 0 is a canary (`0.0.0-pr-...`) or a pre-lockstep release, not an older Storybook
-          return (
-            lowest !== null &&
-            lowest.major > 0 &&
-            lowest.major < targetMajor &&
-            !satisfies(version, range, { includePrerelease: true })
-          );
-        })
-        .map(([name, range]) => `${name} ${range}`);
-      return dependencies.length > 0 ? { packageJsonPath, dependencies } : null;
-    })
-  );
-
-  return results.filter((result): result is OutdatedStorybookPackageJson => result !== null);
-};
-
-/**
- * Warns about package.json files that, after an upgrade, still declare an older Storybook major in
- * the same install as an upgraded project. They usually belong to a Storybook that upgrade didn't
- * find, and leave a second Storybook core in the install.
- */
-export const warnAboutOutdatedStorybookPackageJsons = async (
-  version: string,
-  selectedProjects: readonly Pick<CollectProjectsSuccessResult, 'packageManager'>[],
-  allProjects: readonly Pick<CollectProjectsSuccessResult, 'packageManager'>[]
-): Promise<OutdatedStorybookPackageJson[]> => {
-  let outdated: OutdatedStorybookPackageJson[] = [];
-  try {
-    const { roots, ignore } = getOutdatedScanScope(selectedProjects, allProjects);
-    const results = await Promise.all(
-      roots.map((cwd) => findOutdatedStorybookPackageJsons(version, { cwd, ignore }))
-    );
-    outdated = results.flat();
-  } catch (error) {
-    logger.debug(`Could not check for outdated Storybook dependencies: ${String(error)}`);
-    return [];
-  }
-
-  if (outdated.length > 0) {
-    const projectRoot = getProjectRoot();
-    const list = outdated
-      .map(
-        ({ packageJsonPath, dependencies }) =>
-          `- ${picocolors.cyan(relative(projectRoot, packageJsonPath))}: ${dependencies.join(', ')}`
-      )
-      .join('\n');
-    logger.warn(
-      [
-        `These package.json files still declare Storybook packages from an older major than ${version}. Your install can end up with two Storybook versions:`,
-        list,
-        `If they belong to another Storybook, upgrade it as well, for example with ${picocolors.cyan('storybook upgrade --config-dir <its config directory>')}.`,
-      ].join('\n')
-    );
-  }
-
-  return outdated;
 };
 
 /**

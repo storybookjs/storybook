@@ -50,6 +50,7 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
       packageManager: {
         type: packageManagerType,
         getCommandName: () => commandNames[packageManagerType],
+        getRemoteRunCommand: (args: string[]) => `npx ${args.join(' ')}`,
         packageJsonPaths: [join(root, projectDir, 'package.json'), join(root, 'package.json')],
         getAllDependencies: () => ({ storybook: '^11.0.0-rc.3' }),
         findInstallations: async () => undefined,
@@ -108,8 +109,8 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
           '- test/playwright/package.json: @storybook/react-vite ^10.6.6, storybook ^10.6.6',
           '- tools/eslint/package.json: eslint-plugin-storybook ^10.6.3',
           '',
-          'Storybook packages from different majors in one install can load each other at the wrong version, which can stop Storybook from starting.',
-          'Update these entries to ^11.0.0-rc.3, or upgrade the Storybook they belong to with `storybook upgrade --config-dir <its config directory>`.',
+          'Storybook packages of different versions in one install can load each other at the wrong version, which can stop Storybook from starting.',
+          'Update these entries to ^11.0.0-rc.3, or upgrade the Storybook they belong to with `npx storybook@11.0.0-rc.3 upgrade --config-dir <its config directory>`.',
           'Then run `npm install`, then `npm dedupe`, as an install alone can keep the old version in your lockfile.',
         ].join('\n'),
         project: { configDir: join(root, 'storybook', '.storybook') },
@@ -181,6 +182,17 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
       expect(message).toContain(`- test/legacy/package.json: storybook ${range}`);
     }
   );
+
+  it('names an older pin of the same major, which still installs a second copy', async () => {
+    writePackageJson('test/pinned', {
+      name: 'pinned',
+      devDependencies: { storybook: '11.0.0-rc.2' },
+    });
+
+    const [{ message }] = await outdatedWorkspaceDiagnostics();
+
+    expect(message).toContain('- test/pinned/package.json: storybook 11.0.0-rc.2');
+  });
 
   it('ignores a folder that the workspaces exclude, as it has an install of its own', async () => {
     writePackageJson('test/own-install', {

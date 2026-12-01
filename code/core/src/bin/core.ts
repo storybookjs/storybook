@@ -16,6 +16,7 @@ import {
   CONFIG_LOADER_ENV,
   CONFIG_LOADER_OPTION,
   configLoaders,
+  nativeLoaderHint,
 } from '../shared/utils/config-loader.ts';
 import { registerDevCommand } from './dev-command.ts';
 
@@ -178,6 +179,10 @@ const handleCliCommandFailure =
   async (error: unknown): Promise<never> => {
     if (!(error instanceof HandledError)) {
       logger.error(String(error));
+      const hint = nativeLoaderHint(String(error));
+      if (hint) {
+        logger.error(hint);
+      }
     }
     return handleCommandFailure(logFilePath ?? false);
   };

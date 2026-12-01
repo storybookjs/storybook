@@ -95,6 +95,18 @@ describe('GitDiffProvider.getChangedFiles(since)', () => {
     });
   });
 
+  it('keeps paths with non-ASCII characters as git stores them', async () => {
+    write('app/src/Größe.tsx', 'committed');
+    git('add', '-A');
+    git('commit', '-qm', 'feature work');
+    write('app/src/Knöpfe.tsx', 'untracked');
+
+    expect(await changedFiles('main')).toEqual({
+      changed: [],
+      new: ['app/src/Größe.tsx', 'app/src/Knöpfe.tsx'],
+    });
+  });
+
   it('lists only the uncommitted changes for a ref that is HEAD', async () => {
     write('app/src/Button.tsx', 'committed change');
     git('commit', '-qam', 'feature work');

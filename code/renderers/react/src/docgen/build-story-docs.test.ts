@@ -162,7 +162,7 @@ describe('buildStoryDocsPayload', () => {
     );
     expect(primary!.snippet).toBe('const Primary = () => <Button label="Save" primary />;');
     expect(formatTemplate(primary!.template!)).toMatchInlineSnapshot(
-      `"const Primary = () => <Button⟦attr label ~" "⟫ label="Save"⟧⟦attr primary ~" "⟫ primary⟧⟦attrs * except=["label","primary"]⟫⟧ />;"`
+      `"const Primary = () => <Button⟦attr label ~" "⟫ label="Save"⟧⟦attr primary ~" "⟫ primary⟧⟦attrs * except=["label","primary"] separator=" " ~" "⟫⟧ />;"`
     );
     expect(fixed!.snippet).toBe('const Fixed = () => <Button label="Fixed" />;');
     expect(fixed!.template).toEqual(['const Fixed = () => <Button label="Fixed" />;']);

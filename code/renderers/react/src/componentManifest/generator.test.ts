@@ -254,14 +254,23 @@ test('manifests generates correct id, name, description and examples ', async ()
               "description": undefined,
               "id": "example-header--logged-in",
               "name": "Logged In",
-              "snippet": "const LoggedIn = () => <Header onLogin={fn()} onLogout={fn()} onCreateAccount={fn()} user={{ name: 'Jane Doe' }} />;",
+              "snippet": "const LoggedIn = () => (
+      <Header
+        onLogin={fn()}
+        onLogout={fn()}
+        onCreateAccount={fn()}
+        user={{ name: 'Jane Doe' }}
+      />
+    );",
               "summary": undefined,
             },
             {
               "description": undefined,
               "id": "example-header--logged-out",
               "name": "Logged Out",
-              "snippet": "const LoggedOut = () => <Header onLogin={fn()} onLogout={fn()} onCreateAccount={fn()} />;",
+              "snippet": "const LoggedOut = () => (
+      <Header onLogin={fn()} onLogout={fn()} onCreateAccount={fn()} />
+    );",
               "summary": undefined,
             },
           ],

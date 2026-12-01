@@ -108,7 +108,7 @@ the fields to change and provide migration-specific error guidance.
   Today that is the React, Vue 3, Web Components and Svelte renderer presets and `@storybook/angular-vite`.
 - Ship a provider by exporting `experimental_docgenProvider` from a preset; do not add framework defaults or allowlists.
   A provider must not read `features.docgenServer`: only consumers gate on it.
-- Docgen extraction runs in a worker thread, so the dev server and the static build stay responsive. The local tools runtime loads with `docgenOnMainThread`, because it has no event loop to protect and the worker's start-up would only add time.
+- Docgen extraction runs in a worker thread, so the dev server and the static build stay responsive. The local tools runtime (the CLI, its child host and the SDK in local mode) loads with `docgenOnMainThread`: it has no server to keep responsive, and the worker's start-up would only add time. A docgen crash there ends the process instead of only a worker.
 - The `docgen-server` automigration only renames `experimentalDocgenServer`; legacy React and Vue extractor settings are not preserved.
   Angular `compodoc: false` controls only the legacy Compodoc run and is not a server opt-out.
 

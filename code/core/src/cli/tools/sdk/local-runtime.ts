@@ -71,7 +71,7 @@ export async function bootstrapToolsRuntime(
   // only hear events on the channel they were prepared with.
   const channel = prepareHeadlessUniversalStores();
 
-  // No dev server shares this process, so docgen needs no worker to keep its event loop free.
+  // No dev server shares this process, so docgen needs no worker to keep an event loop free.
   const options = await experimental_loadStorybook({
     configDir,
     channel,

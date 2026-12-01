@@ -2,12 +2,17 @@ import type { Options } from 'storybook/internal/types';
 import * as v from 'valibot';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createMainThreadDocgenProvider } from '../../shared/open-service/services/docgen/provider-chain.ts';
+import { createDocgenWorkerClient } from '../../shared/open-service/services/docgen/worker/docgen-worker-client.ts';
 import type { ToolsetCtx } from '../../shared/open-service/toolset-definition.ts';
+import { clearRegistry } from '../../shared/open-service/service-registry.ts';
 import { clearToolsetRegistry, getToolset } from '../../shared/open-service/toolset-registry.ts';
 import { loadManifests } from '../utils/manifests/manifests.ts';
 import { services } from './common-preset.ts';
 
 vi.mock('../utils/manifests/manifests.ts', { spy: true });
+vi.mock('../../shared/open-service/services/docgen/provider-chain.ts', { spy: true });
+vi.mock('../../shared/open-service/services/docgen/worker/docgen-worker-client.ts', { spy: true });
 
 const REMOTE_MANIFEST = JSON.stringify({
   v: 1,
@@ -144,5 +149,51 @@ describe('services preset hook: docs toolset', () => {
       expect(outcome.markdown).not.toContain('# Local');
       expect(fetch).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('services preset hook: docgen thread', () => {
+  const descriptors = [{ moduleSpecifier: '/renderer/docgen-worker.js' }];
+
+  function docgenOptions(extra: Partial<Options> = {}): Options {
+    return {
+      ...extra,
+      channel: { on: vi.fn(), off: vi.fn(), emit: vi.fn() },
+      presets: {
+        apply: async (extension: string, config?: unknown) => {
+          switch (extension) {
+            case 'features':
+              return { docgenServer: true };
+            case 'experimental_docgenProvider':
+              return descriptors;
+            case 'refs':
+              return {};
+            default:
+              return config;
+          }
+        },
+      },
+    } as unknown as Options;
+  }
+
+  beforeEach(() => {
+    clearRegistry();
+    clearToolsetRegistry();
+    vi.stubGlobal('STORYBOOK_SERVICES_LOADED', false);
+    vi.mocked(createDocgenWorkerClient).mockReturnValue({ extract: async () => undefined });
+  });
+
+  it('extracts in the worker by default', async () => {
+    await services(undefined, docgenOptions());
+
+    expect(createDocgenWorkerClient).toHaveBeenCalledWith(descriptors);
+    expect(createMainThreadDocgenProvider).not.toHaveBeenCalled();
+  });
+
+  it('extracts on the main thread when the host asks for it', async () => {
+    await services(undefined, docgenOptions({ docgenOnMainThread: true }));
+
+    expect(createMainThreadDocgenProvider).toHaveBeenCalledWith(descriptors);
+    expect(createDocgenWorkerClient).not.toHaveBeenCalled();
   });
 });

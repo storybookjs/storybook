@@ -1,57 +1,21 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { join } from 'pathe';
+import { describe, expect, it } from 'vitest';
 
 import type { IndexEntry } from '../../../../types/modules/indexer.ts';
 import { composeDocgenProvider, createMainThreadDocgenProvider } from './provider-chain.ts';
-import type { DocgenProviderDescriptor } from './types.ts';
-
-declare global {
-  var providerChainTestCreated: string[];
-}
 
 const entry = { id: 'button--primary', title: 'Button' } as IndexEntry;
 
-let dir: string;
-
-/** Writes a provider module that records its creation and appends its name to the payload. */
-function providerModule(name: string): DocgenProviderDescriptor {
-  const moduleSpecifier = join(dir, `${name}.mjs`);
-  writeFileSync(
-    moduleSpecifier,
-    `export const createDocgenProvider = (options) => {
-      globalThis.providerChainTestCreated.push(${JSON.stringify(name)});
-      return (next) => async (input) => {
-        const downstream = await next(input);
-        return {
-          id: input.entry.id,
-          chain: [...(downstream?.chain ?? []), ${JSON.stringify(name)}],
-          detail: input.detail,
-          options,
-        };
-      };
-    };`
-  );
-  return { moduleSpecifier };
-}
-
-beforeAll(() => {
-  dir = mkdtempSync(join(realpathSync(tmpdir()), 'docgen-provider-chain-'));
-});
-
-afterAll(() => {
-  rmSync(dir, { recursive: true, force: true });
-});
+// Real modules, because the chain loads each descriptor with `import()`.
+const fixture = (name: string) =>
+  fileURLToPath(new URL(`./__fixtures__/${name}.mjs`, import.meta.url));
 
 describe('composeDocgenProvider', () => {
   it('lets a later descriptor wrap the earlier ones', async () => {
-    globalThis.providerChainTestCreated = [];
     const provider = await composeDocgenProvider([
-      providerModule('renderer'),
-      { ...providerModule('addon'), options: { flag: true } },
+      { moduleSpecifier: fixture('renderer-provider') },
+      { moduleSpecifier: fixture('addon-provider'), options: { flag: true } },
     ]);
 
     expect(await provider({ entry })).toEqual({
@@ -63,28 +27,30 @@ describe('composeDocgenProvider', () => {
   });
 
   it('rejects a module without createDocgenProvider', async () => {
-    const moduleSpecifier = join(dir, 'empty.mjs');
-    writeFileSync(moduleSpecifier, 'export {};');
-
-    await expect(composeDocgenProvider([{ moduleSpecifier }])).rejects.toThrow(
-      'does not export createDocgenProvider'
-    );
+    await expect(
+      composeDocgenProvider([{ moduleSpecifier: fixture('no-provider') }])
+    ).rejects.toThrow('does not export createDocgenProvider');
   });
 });
 
 describe('createMainThreadDocgenProvider', () => {
   it('imports the provider modules on the first extract, once', async () => {
-    globalThis.providerChainTestCreated = [];
-    const provider = createMainThreadDocgenProvider([providerModule('lazy')]);
-    expect(globalThis.providerChainTestCreated).toEqual([]);
+    // The same URL the chain imports, so this is the module instance it creates the provider from.
+    const lazy = (await import(pathToFileURL(fixture('lazy-provider')).href)) as {
+      created: unknown[];
+    };
+    const provider = createMainThreadDocgenProvider([
+      { moduleSpecifier: fixture('lazy-provider') },
+    ]);
+    expect(lazy.created).toHaveLength(0);
 
-    const [first, second] = await Promise.all([
+    const [basic, full] = await Promise.all([
       provider({ entry, detail: 'basic' }),
       provider({ entry, detail: 'full' }),
     ]);
 
-    expect(globalThis.providerChainTestCreated).toEqual(['lazy']);
-    expect(first).toMatchObject({ chain: ['lazy'], detail: 'basic' });
-    expect(second).toMatchObject({ chain: ['lazy'], detail: 'full' });
+    expect(lazy.created).toHaveLength(1);
+    expect(basic).toMatchObject({ chain: ['lazy'], detail: 'basic' });
+    expect(full).toMatchObject({ chain: ['lazy'], detail: 'full' });
   });
 });

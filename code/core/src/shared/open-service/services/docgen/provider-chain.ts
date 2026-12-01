@@ -23,7 +23,7 @@ export async function composeDocgenProvider(
     const mod = (await import(moduleUrl)) as Partial<DocgenWorkerModule>;
     if (typeof mod.createDocgenProvider !== 'function') {
       throw new Error(
-        `docgen worker module "${descriptor.moduleSpecifier}" does not export createDocgenProvider`
+        `docgen module "${descriptor.moduleSpecifier}" does not export createDocgenProvider`
       );
     }
     const middleware: DocgenMiddleware = await mod.createDocgenProvider(descriptor.options);
@@ -32,11 +32,7 @@ export async function composeDocgenProvider(
   return provider;
 }
 
-/**
- * Runs the chain on the calling thread, for a process that awaits its docgen and has no server to
- * keep responsive. The worker would load Storybook, the renderers and TypeScript a second time, in
- * an isolate without the compile cache. The chain is composed on the first extract.
- */
+/** Runs the chain on the calling thread. The chain is composed on the first extract. */
 export function createMainThreadDocgenProvider(
   descriptors: DocgenProviderDescriptor[]
 ): DocgenProvider {

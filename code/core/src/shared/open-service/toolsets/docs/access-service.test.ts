@@ -257,18 +257,27 @@ describe('createServiceDocsAccess list', () => {
     expect(manifests.componentManifest.components.alpha).not.toHaveProperty('stories');
   });
 
-  it('resolves story ids per component id when they are requested', async () => {
+  it('lists the name and id of each manifest story from the index when story ids are requested', async () => {
+    index = {
+      v: 5,
+      entries: {
+        ...fullIndex.entries,
+        'alpha--hidden': storyEntry('alpha--hidden', 'Hidden', ['dev']),
+        'alpha--test': { ...storyEntry('alpha--test', 'Test', ['manifest']), subtype: 'test' },
+      },
+    };
+
     const manifests = await createAccess().list({ withStoryIds: true });
 
     expect(manifests.componentManifest.components.alpha?.stories).toEqual([
-      { id: 'alpha--primary', name: 'Primary', snippet: '<Alpha />' },
+      { id: 'alpha--primary', name: 'Primary' },
       { id: 'alpha--secondary', name: 'Secondary' },
     ]);
-    expect(storyDocs).toHaveBeenCalledWith({ id: 'alpha', scope: 'manifest' });
-    expect(storyDocs).toHaveBeenCalledWith({ id: 'zebra', scope: 'manifest' });
-    // A docs-only component has no stories to resolve.
-    expect(storyDocs).not.toHaveBeenCalledWith({ id: 'only-docs', scope: 'manifest' });
+    expect(manifests.componentManifest.components.zebra?.stories).toEqual([
+      { id: 'zebra--primary', name: 'Primary' },
+    ]);
     expect(manifests.componentManifest.components['only-docs']).not.toHaveProperty('stories');
+    expect(storyDocs).not.toHaveBeenCalled();
   });
 
   it('names standalone docs from the index and summarizes them from MDX', async () => {

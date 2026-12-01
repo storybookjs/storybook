@@ -46,10 +46,33 @@ export const resolvePackageDir = (
 };
 
 /**
- * Whether Storybook loads TypeScript through `module.registerHooks()` on this Node.js version.
- * A plain major check keeps semver out of this module, which other packages bundle from source.
+ * First release per Node.js line in which a CommonJS module imported through in-thread hooks gets a
+ * full `require` (nodejs/node#59929). Before it, `require.extensions` is undefined there, which
+ * crashes packages such as `tsconfig-paths` (storybookjs/storybook#35951). Node 23 never got the
+ * fix.
  */
-export const usesRegisterHooks = (nodeVersion: string) => Number(nodeVersion.split('.')[0]) >= 26;
+const firstSafeReleases: Record<number, [minor: number, patch: number]> = {
+  22: [22, 3],
+  24: [11, 1],
+  25: [1, 0],
+};
+
+/**
+ * Whether Storybook loads TypeScript through in-thread `module.registerHooks()` on this Node.js
+ * version, instead of a `module.register()` hooks worker that every later import has to wait on.
+ * Parsed by hand to keep semver out of this module, which other packages bundle from source.
+ */
+export const usesRegisterHooks = (nodeVersion: string) => {
+  const [major, minor, patch] = nodeVersion.split('.').map((part) => parseInt(part, 10));
+  if (major >= 26) {
+    return true;
+  }
+  const firstSafe = firstSafeReleases[major];
+  return (
+    firstSafe !== undefined &&
+    (minor > firstSafe[0] || (minor === firstSafe[0] && patch >= firstSafe[1]))
+  );
+};
 
 let typescriptLoaderRegistration: Promise<void> | null = null;
 let typescriptLoaderRegistrationError: unknown = null;
@@ -62,7 +85,7 @@ function registerTypescriptLoader() {
         nodeModule.registerHooks({ load });
         return;
       } catch {
-        // Fallback in case nodejs/node#62786 caused an exception
+        // Fall back to the hooks worker if in-thread hooks cannot be registered here
       }
     }
 

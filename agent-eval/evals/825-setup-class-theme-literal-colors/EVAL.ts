@@ -14,7 +14,9 @@ describe('setting up Storybook in an app whose themes set colors literally, swit
   // `src/theme.css` that writes every color per theme (no CSS variables), with the dark set under
   // `html.dark` and the light theme being the absence of that class. The setup skill must add the
   // Themes addon with the class-name decorator, map the light theme to no class, and still make
-  // the canvas follow the theme even though there is no background variable to point at.
+  // the canvas follow the theme even though there is no background variable to point at. The app
+  // paints its page background on its own wrapper, not on <body>, so only the backgrounds tool can
+  // color the canvas.
 
   test('invokes the storybook-setup skill', () => {
     expectSkillInvoked('storybook-setup');

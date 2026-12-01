@@ -16,7 +16,8 @@ describe('setting up Storybook in an app that switches themes with a data attrib
   // `src/theme.css` that defines the colors as CSS variables, with a dark set under
   // `html[data-mode='dark']`. The setup skill must notice the switch, add the Themes addon with the
   // data-attribute decorator, and expose the background variables as backgrounds, so that the
-  // canvas follows the selected theme instead of staying white in dark mode.
+  // canvas follows the selected theme instead of staying white in dark mode. The app paints its page
+  // background on its own wrapper, not on <body>, so only the backgrounds tool can color the canvas.
 
   test('invokes the storybook-setup skill', () => {
     expectSkillInvoked('storybook-setup');

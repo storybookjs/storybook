@@ -660,6 +660,12 @@ describe('propertyPattern', () => {
     expect("dark: 'theme-dark'").not.toMatch(pattern);
   });
 
+  test('matches a key that is not an identifier literally', () => {
+    const pattern = propertyPattern('$schema', /['"]\S+['"]/);
+    expect(`'$schema': 'https://example.test/schema.json'`).toMatch(pattern);
+    expect(`xschema: 'https://example.test/schema.json'`).not.toMatch(pattern);
+  });
+
   test("keeps the value pattern's capture groups and flags", () => {
     const pattern = propertyPattern('value', /['"]var\((--[\w-]+)\)['"]/g);
     const source = "a: { value: 'var(--bg-page)' }, b: { 'value': 'var(--bg-card)' }";

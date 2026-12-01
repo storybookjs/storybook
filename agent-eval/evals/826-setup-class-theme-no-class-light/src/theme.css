@@ -21,7 +21,12 @@ html.dark {
 
 body {
   margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+/* The app paints its own page background; <body> stays unstyled. */
+.app {
   background: var(--color-bg-page);
   color: var(--color-text);
-  font-family: system-ui, sans-serif;
+  min-height: 100vh;
 }

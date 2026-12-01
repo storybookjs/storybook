@@ -8,7 +8,7 @@ function toggleDarkMode() {
 
 export default function App() {
   return (
-    <main style={{ padding: 32 }}>
+    <main className="app" style={{ padding: 32 }}>
       <h1>Team notes</h1>
       <div className="card">
         <p>

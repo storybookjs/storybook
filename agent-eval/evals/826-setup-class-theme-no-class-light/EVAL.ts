@@ -16,7 +16,9 @@ describe('setting up Storybook in an app whose light theme is the absence of a c
   // `src/theme.css` that defines the colors as CSS variables on `:root`, overridden under
   // `html.dark`. There is no `light` class: the light theme is what applies when the class is
   // missing. The setup skill must map the light theme to an empty class (`light: ''`), not to a
-  // `light` class the CSS never reads, and expose the background variables as backgrounds.
+  // `light` class the CSS never reads, and expose the background variables as backgrounds. The app
+  // paints its page background on its own wrapper, not on <body>, so only the backgrounds tool can
+  // color the canvas.
 
   test('invokes the storybook-setup skill', () => {
     expectSkillInvoked('storybook-setup');

@@ -77,10 +77,11 @@ EVAL_RUNS=5 EVAL_ONLY=803-edit-component yarn exec agent-eval cc-plugin-haiku-5.
 ```
 
 A full `EVAL_ALL=1` run (15 workflow evals × 4 experiments + 7
-lifecycle evals × 2 plugin experiments) costs roughly **$0.45** in agent
-tokens, as measured in November 2026: about $0.007 per eval on
-Haiku 5.5 medium and on gpt-6-luna low with Sol's test rules, against about
-$0.11 per eval on gpt-6.1-sol low. The budget guardrail is **$75 per full run** — check the
+lifecycle evals × 2 plugin experiments) costs roughly **$0.50** in agent
+tokens: about $0.007 per eval on Haiku 5.5 medium and on gpt-6-luna low with
+Sol's test rules, against about $0.11 per eval on gpt-6.1-sol low. The
+November 2026 measurement gave $0.45 with four lifecycle evals; the three
+theme evals add six plugin runs. The budget guardrail is **$75 per full run** — check the
 usage metadata in the results playground before growing the eval set past it
 (see [storybookjs/mcp#324](https://github.com/storybookjs/mcp/pull/324)).
 
@@ -199,7 +200,7 @@ CI in two cases:
   label.
 
 Every run costs money in agent tokens. The default smoke eval is cheap, a
-run of all evals costs roughly $0.45.
+run of all evals costs roughly $0.50.
 
 ### When to use
 

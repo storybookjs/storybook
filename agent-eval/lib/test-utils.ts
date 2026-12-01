@@ -866,7 +866,8 @@ function readDependencies(): Record<string, unknown> {
 // Matches `key: value` in agent-written source whether or not the key is quoted, so an eval grades
 // the configured value and not the agent's formatting. `value` keeps its capture groups and flags.
 export function propertyPattern(key: string, value: RegExp): RegExp {
-  return new RegExp(`(?<![\\w$-])['"]?${key}['"]?\\s*:\\s*(?:${value.source})`, value.flags);
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w$-])['"]?${escapedKey}['"]?\\s*:\\s*(?:${value.source})`, value.flags);
 }
 
 // The preview's backgrounds options must point at CSS variables, at least two of them, and every
@@ -1026,33 +1027,50 @@ export async function expectStorybookBoots(options?: { timeoutMs?: number }): Pr
 }
 
 // Boots the configured Storybook, renders one story with the Themes addon global set to each
-// theme and nothing else, and asserts that the canvas background differs between the two. That is
-// what "backgrounds follow the theme" means to a user: switching the theme in the toolbar changes
-// the canvas without touching the backgrounds tool. Returns the computed background per theme.
+// theme and nothing else, and reads the background of the canvas element the backgrounds decorator
+// styles (`.sb-show-main`, which Storybook puts on `<body>` in story mode). The background must be
+// opaque and differ between the two themes, which only the backgrounds tool can achieve as long as
+// the fixture's own CSS leaves `<body>` unstyled. That is what "backgrounds follow the theme" means
+// to a user: switching the theme in the toolbar changes the canvas without touching the backgrounds
+// tool. Returns the computed background per theme.
 export async function expectCanvasFollowsTheme(options?: {
+  /** The story to render; defaults to the first story whose id mentions a button. */
   storyId?: RegExp;
   themes?: [string, string];
+  /** Applies to the server start and to each story render. */
   timeoutMs?: number;
 }): Promise<Record<string, string>> {
   const themes = options?.themes ?? ['light', 'dark'];
+  const storyId = options?.storyId ?? /button/i;
+  const timeoutMs = options?.timeoutMs ?? 180_000;
   // The fixture's own playwright: the sandbox installs its chromium (eval-template.json).
   const { chromium } = await import('playwright');
 
-  return withStorybookServer(6018, options?.timeoutMs ?? 180_000, async (base) => {
-    const index = (await (await fetch(`${base}/index.json`)).json()) as {
+  return withStorybookServer(6018, timeoutMs, async (base) => {
+    const response = await fetch(`${base}/index.json`);
+    if (!response.ok) {
+      expect.fail(`Expected ${base}/index.json to be served. Received: ${response.status}`);
+    }
+    const index = (await response.json()) as {
       entries: Record<string, { id: string; type: string }>;
     };
     const stories = Object.values(index.entries).filter((entry) => entry.type === 'story');
-    const story =
-      stories.find((entry) => (options?.storyId ?? /button/i).test(entry.id)) ?? stories[0];
+    const story = stories.find((entry) => storyId.test(entry.id));
     if (story === undefined) {
-      expect.fail('Expected at least one story in the index');
+      expect.fail(
+        `Expected a story whose id matches ${storyId}. Received: ${truncateForMessage(
+          JSON.stringify(stories.map((entry) => entry.id))
+        )}`
+      );
     }
 
     const browser = await chromium.launch();
     const backgrounds: Record<string, string> = {};
     try {
       const page = await browser.newPage();
+      // The backgrounds decorator animates background-color unless motion is reduced; a read
+      // during the transition would see an intermediate color.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       for (const theme of themes) {
         await page.goto(
           `${base}/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`,
@@ -1060,12 +1078,14 @@ export async function expectCanvasFollowsTheme(options?: {
             waitUntil: 'networkidle',
           }
         );
-        await page.waitForSelector('#storybook-root > *', { timeout: 60_000 });
-        backgrounds[theme] = await page.evaluate(
-          () =>
-            getComputedStyle(document.querySelector('.sb-show-main') ?? document.body)
-              .backgroundColor
-        );
+        await page.waitForSelector('#storybook-root > *', { timeout: timeoutMs });
+        backgrounds[theme] = await page.evaluate(() => {
+          const canvas = document.querySelector('.sb-show-main');
+          if (canvas === null) {
+            throw new Error('Expected the story canvas (.sb-show-main) to be shown');
+          }
+          return getComputedStyle(canvas).backgroundColor;
+        });
       }
     } finally {
       await browser.close();

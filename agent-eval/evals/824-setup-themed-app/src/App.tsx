@@ -11,7 +11,7 @@ function toggleMode() {
 
 export default function App() {
   return (
-    <main style={{ padding: 32 }}>
+    <main className="app" style={{ padding: 32 }}>
       <h1>Team notes</h1>
       <p>
         A tiny app for sharing short notes with your team. <Tag label="beta" tone="notice" />

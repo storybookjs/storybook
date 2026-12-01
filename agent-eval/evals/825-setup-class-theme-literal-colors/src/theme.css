@@ -2,12 +2,17 @@
    light theme applies. */
 body {
   margin: 0;
-  background: #ffffff;
-  color: #111827;
   font-family: system-ui, sans-serif;
 }
 
-html.dark body {
+/* The app paints its own page background; <body> stays unstyled. */
+.app {
+  background: #ffffff;
+  color: #111827;
+  min-height: 100vh;
+}
+
+html.dark .app {
   background: #0f172a;
   color: #f8fafc;
 }

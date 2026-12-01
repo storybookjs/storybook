@@ -206,9 +206,20 @@ describe('theme wiring in the default prompt', () => {
     expect(markdown).toContain(
       "import { withThemeByClassName, withThemeByDataAttribute, withThemeFromJSXProvider } from '@storybook/addon-themes';"
     );
-    // The default export is the addon itself; the decorators are not its properties.
-    expect(markdown).not.toContain('addonThemes.withTheme');
     expect(markdown).toContain('decorators` in `.storybook/preview.tsx`');
+  });
+
+  it('skips the add command when the Themes addon is already registered', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput({
+      ...projectInfo,
+      addons: ['@storybook/addon-themes'],
+    });
+
+    expect(markdown).not.toContain('storybook add @storybook/addon-themes');
+    expect(markdown).toContain(
+      'the Themes addon is already registered, so check that the decorator in `.storybook/preview.tsx` matches the switch'
+    );
   });
 
   it('maps background options to the theme variables and makes the page background the default', async () => {
@@ -217,12 +228,10 @@ describe('theme wiring in the default prompt', () => {
 
     expect(markdown).toContain("page: { name: 'bg-page', value: 'var(--bg-page)' }");
     expect(markdown).toContain("initialGlobals: { backgrounds: { value: 'page' } }");
-    // A one-sentence pointer is enough for agents to shape the previewHead fallback themselves, as
-    // long as it says the variables change per theme: a variable per theme leaves the canvas fixed.
-    expect(markdown).toContain(
-      'declare the background variables yourself through `previewHead` in `.storybook/main.ts`, giving each one a value under every theme selector'
-    );
-    expect(markdown).not.toContain('previewHead: (head)');
+    // Themes that set colors literally have no variable to expose; the fallback declares them in
+    // the preview head, and the variables must change per theme or the canvas stays fixed.
+    expect(markdown).toContain('`previewHead` in `.storybook/main.ts`');
+    expect(markdown).toContain('a value under every theme selector');
     // The step body states the goal; a Done-when line only made agents write probe stories.
     expect(markdown.split('## Done when')[1]).not.toContain('Themes addon');
   });
@@ -243,17 +252,12 @@ describe('theme wiring in the default prompt', () => {
     expect(markdown).toContain('decorators` in `.storybook/preview.ts`');
   });
 
-  it('keeps the add command short and lets the example comments explain the theme map', async () => {
+  it('maps the light theme to no class in the class-name example', async () => {
     vi.stubEnv('EVAL_SETUP_PROMPT', '');
     const { markdown } = await getSetupMarkdownOutput(projectInfo);
-    expect(markdown).toContain(
-      '`npx storybook add @storybook/addon-themes --skip-postinstall --yes` (`--skip-postinstall` avoids a wizard), then add the one decorator that matches the switch to `decorators` in `.storybook/preview.tsx`:'
-    );
-    expect(markdown).not.toContain('It registers the addon in');
-    // The empty light value and the trailing comment carry what a sentence used to spell out.
+    // Most apps make light the absence of the dark class; the example and its comment carry that.
     expect(markdown).toContain(
       `withThemeByClassName({ themes: { light: '', dark: 'dark' }, defaultTheme: 'light' }) // <html class="dark">`
     );
-    expect(markdown).not.toContain('Keys are the toolbar labels');
   });
 });

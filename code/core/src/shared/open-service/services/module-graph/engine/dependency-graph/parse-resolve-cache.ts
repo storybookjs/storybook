@@ -97,7 +97,7 @@ export class ParseResolveCache {
       return existing;
     }
     const promise = (async (): Promise<ParsedModule> => {
-      // A file that no parser claims is an opaque leaf: there is nothing to read.
+      // No parser claims the file, so reading it here would be wasted.
       if (!this.registry.parserFor(filePath)) {
         return { edges: [], barrel: null };
       }

@@ -32,6 +32,9 @@ export interface StoriesProps {
  * Resolve whether stories in a <Stories> block are forced to display their initial args.
  * A prop passed directly to the block wins over the `docs.stories.forceInitialArgs` parameter,
  * which wins over the default of `true` (preserving the current autodocs behavior).
+ *
+ * The parameter is read from each story's merged parameters (global, component, then story),
+ * so a component or story can opt out of frozen args without touching the block.
  */
 export const resolveStoriesForceInitialArgs = (
   props: Pick<StoriesProps, 'forceInitialArgs'>,
@@ -43,9 +46,7 @@ const StoriesImpl: FC<StoriesProps> = ({ title = 'Stories', includePrimary = tru
 
   let stories = componentStories();
   const parameters = projectAnnotations.parameters as DocsParameters | undefined;
-  const docsStoriesParameters = parameters?.docs?.stories;
-  const filter = docsStoriesParameters?.filter;
-  const forceInitialArgs = resolveStoriesForceInitialArgs(props, parameters);
+  const filter = parameters?.docs?.stories?.filter;
   if (filter) {
     stories = stories.filter((story) => filter(story, getStoryContext(story)));
   }
@@ -80,7 +81,12 @@ const StoriesImpl: FC<StoriesProps> = ({ title = 'Stories', includePrimary = tru
               key={story.id}
               of={story.moduleExport}
               expanded
-              forceInitialArgs={forceInitialArgs}
+              // Resolve per story from its merged parameters, so a component or story level
+              // `docs.stories.forceInitialArgs` is honored. The block prop still wins.
+              forceInitialArgs={resolveStoriesForceInitialArgs(
+                props,
+                getStoryContext(story).parameters as DocsParameters
+              )}
             />
           )
       )}

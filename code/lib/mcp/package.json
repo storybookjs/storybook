@@ -1,6 +1,6 @@
 {
   "name": "@storybook/mcp",
-  "version": "11.0.0-rc.3",
+  "version": "11.0.0-rc.4",
   "description": "MCP server that serves knowledge about your components based on your Storybook stories and documentation",
   "keywords": [
     "mcp",

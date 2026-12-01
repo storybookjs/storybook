@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fs as memfs, vol } from 'memfs';
 
-const cache = vi.hoisted(() => ({ directory: '' }));
+import { resolvePathInStorybookCache } from '../common/utils/resolve-path-in-sb-cache.ts';
+
+const cacheDirectory = '/project/node_modules/.cache/storybook/typescript-loader';
 
 vi.mock('node:fs', { spy: true });
-vi.mock('../common/utils/resolve-path-in-sb-cache.ts', () => ({
-  resolvePathInStorybookCache: () => cache.directory,
-}));
+vi.mock('../common/utils/resolve-path-in-sb-cache.ts', { spy: true });
 
 const source = `import type { Foo } from './foo.ts';
 enum Color { Red }
@@ -25,12 +25,12 @@ const importTransformTypeScript = async () => {
   return (await import('./transform-typescript.ts')).transformTypeScript;
 };
 
-const cacheEntries = () => Object.keys(vol.toJSON(cache.directory));
+const cacheEntries = () => Object.keys(vol.toJSON(cacheDirectory));
 
 describe('transformTypeScript', () => {
   beforeEach(async () => {
     vol.reset();
-    cache.directory = '/project/node_modules/.cache/storybook/typescript-loader';
+    vi.mocked(resolvePathInStorybookCache).mockReturnValue(cacheDirectory);
 
     const actualFs = await vi.importActual<typeof fs>('node:fs');
     for (const name of ['mkdirSync', 'readFileSync', 'renameSync', 'rmSync', 'writeFileSync']) {
@@ -85,7 +85,7 @@ describe('transformTypeScript', () => {
   it('transforms without a cache when the cache directory cannot be created', async () => {
     const expected = (await importTransformTypeScript())(source);
     memfs.writeFileSync('/project/file', '');
-    cache.directory = '/project/file/cache';
+    vi.mocked(resolvePathInStorybookCache).mockReturnValue('/project/file/cache');
 
     expect((await importTransformTypeScript())(source)).toBe(expected);
   });

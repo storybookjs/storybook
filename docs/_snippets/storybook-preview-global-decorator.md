@@ -46,7 +46,23 @@ export default definePreview({
 });
 ```
 
-```jsx filename=".storybook/preview.js" renderer="solid" language="js"
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import { definePreview } from 'storybook-solidjs-vite';
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [
+    (Story) => (
+      <div style={{ margin: '3em' }}>
+        <Story />
+      </div>
+    ),
+  ],
+});
+```
+
+```jsx filename=".storybook/preview.js" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   decorators: [
     (Story) => (
@@ -58,7 +74,23 @@ export default {
 };
 ```
 
-```js filename=".storybook/preview.tsx" renderer="solid" language="ts"
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import { definePreview } from 'storybook-solidjs-vite';
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [
+    (Story) => (
+      <div style={{ margin: '3em' }}>
+        <Story />
+      </div>
+    ),
+  ],
+});
+```
+
+```js filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { Preview } from 'storybook-solidjs-vite';
 
 const preview: Preview = {

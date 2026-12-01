@@ -48,7 +48,28 @@ export default definePreview({
 });
 ```
 
-```jsx filename=".storybook/preview.js" renderer="solid" language="js"
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import { definePreview } from 'storybook-solidjs-vite';
+
+import { normal as NavigationNormal } from '../components/Navigation.stories';
+import GlobalContainerContext from '../components/lib/GlobalContainerContext';
+
+const context = {
+  NavigationContainer: NavigationNormal,
+};
+
+const AppDecorator = (storyFn) => {
+  return <GlobalContainerContext value={context}>{storyFn()}</GlobalContainerContext>;
+};
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [AppDecorator],
+});
+```
+
+```jsx filename=".storybook/preview.js" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import { normal as NavigationNormal } from '../components/Navigation.stories';
 import GlobalContainerContext from '../components/lib/GlobalContainerContext';
 
@@ -62,7 +83,28 @@ const AppDecorator = (storyFn) => {
 export const decorators = [AppDecorator];
 ```
 
-```tsx filename=".storybook/preview.ts" renderer="solid" language="ts"
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import { definePreview, type Decorator } from 'storybook-solidjs-vite';
+
+import { normal as NavigationNormal } from '../components/Navigation.stories';
+import GlobalContainerContext from '../components/lib/GlobalContainerContext';
+
+const context = {
+  NavigationContainer: NavigationNormal,
+};
+
+const AppDecorator: Decorator = (storyFn) => {
+  return <GlobalContainerContext value={context}>{storyFn()}</GlobalContainerContext>;
+};
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [AppDecorator],
+});
+```
+
+```tsx filename=".storybook/preview.ts" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import { normal as NavigationNormal } from '../components/Navigation.stories';
 import GlobalContainerContext from '../components/lib/GlobalContainerContext';
 

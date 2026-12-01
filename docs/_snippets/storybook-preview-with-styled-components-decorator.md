@@ -385,7 +385,31 @@ export default definePreview({
 });
 ```
 
-```jsx filename=".storybook/preview.jsx" renderer="solid" language="js"
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import { definePreview } from 'storybook-solidjs-vite';
+
+import { ThemeProvider } from 'solid-styled-components';
+
+const theme = {
+  colors: {
+    primary: 'hotpink',
+  },
+};
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [
+    (Story) => (
+      <ThemeProvider theme={theme}>
+        <Story />
+      </ThemeProvider>
+    ),
+  ],
+});
+```
+
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import { ThemeProvider } from 'solid-styled-components';
 
 const theme = {
@@ -403,7 +427,31 @@ export const decorators = [
 ];
 ```
 
-```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts"
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import { definePreview } from 'storybook-solidjs-vite';
+
+import { ThemeProvider, type DefaultTheme } from 'solid-styled-components';
+
+const theme: DefaultTheme = {
+  colors: {
+    primary: 'hotpink',
+  },
+};
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [
+    (Story) => (
+      <ThemeProvider theme={theme}>
+        <Story />
+      </ThemeProvider>
+    ),
+  ],
+});
+```
+
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { Preview } from 'storybook-solidjs-vite';
 
 import { ThemeProvider, DefaultTheme } from 'solid-styled-components';

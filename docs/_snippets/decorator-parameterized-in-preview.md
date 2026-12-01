@@ -95,7 +95,41 @@ export default definePreview({
 });
 ```
 
-```jsx filename=".storybook/preview.jsx" renderer="solid" language="js"
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import { definePreview } from 'storybook-solidjs-vite';
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [
+    // 👇 Defining the decorator in the preview file applies it to all stories
+    (Story, { parameters }) => {
+      // 👇 Make it configurable by reading from parameters
+      const { pageLayout } = parameters;
+      switch (pageLayout) {
+        case 'page':
+          return (
+            // Your page layout is probably a little more complex than this
+            <div class="page-layout">
+              <Story />
+            </div>
+          );
+        case 'page-mobile':
+          return (
+            <div class="page-mobile-layout">
+              <Story />
+            </div>
+          );
+        default:
+          // In the default case, don't apply a layout
+          return <Story />;
+      }
+    },
+  ],
+});
+```
+
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   decorators: [
     // 👇 Defining the decorator in the preview file applies it to all stories
@@ -125,7 +159,41 @@ export default {
 };
 ```
 
-```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts"
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import { definePreview } from 'storybook-solidjs-vite';
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [
+    // 👇 Defining the decorator in the preview file applies it to all stories
+    (Story, { parameters }) => {
+      // 👇 Make it configurable by reading from parameters
+      const { pageLayout } = parameters;
+      switch (pageLayout) {
+        case 'page':
+          return (
+            // Your page layout is probably a little more complex than this
+            <div class="page-layout">
+              <Story />
+            </div>
+          );
+        case 'page-mobile':
+          return (
+            <div class="page-mobile-layout">
+              <Story />
+            </div>
+          );
+        default:
+          // In the default case, don't apply a layout
+          return <Story />;
+      }
+    },
+  ],
+});
+```
+
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { Preview } from 'storybook-solidjs-vite';
 
 const preview: Preview = {

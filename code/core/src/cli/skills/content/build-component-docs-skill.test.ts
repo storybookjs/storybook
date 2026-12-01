@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { CONFIG_LOADER_ENV } from '../../../shared/utils/config-loader.ts';
 
 import { buildComponentDocsSkill } from './build-component-docs-skill.ts';
 
@@ -6,6 +8,25 @@ const cli = { transport: 'cli', docsSupported: true, composed: false } as const;
 const mcp = { transport: 'mcp', docsSupported: true, composed: false } as const;
 
 describe('buildComponentDocsSkill', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('passes --config-loader native in its commands when this process loaded the config natively', () => {
+    vi.stubEnv(CONFIG_LOADER_ENV, 'native');
+
+    expect(buildComponentDocsSkill(cli)).toContain(
+      'npx storybook tools --config-loader native docs list'
+    );
+    expect(buildComponentDocsSkill(mcp)).not.toContain('--config-loader');
+  });
+
+  it('leaves the flag out with the default loader', () => {
+    vi.stubEnv(CONFIG_LOADER_ENV, 'transform');
+
+    expect(buildComponentDocsSkill(cli)).not.toContain('--config-loader');
+  });
+
   it('names the sandbox for the docs of a composed Storybook, on the CLI only', () => {
     const sentence = 'it runs in a sandbox, re-run it with escalated permissions';
 

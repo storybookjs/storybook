@@ -8,6 +8,7 @@ import { resolveStorybookConfigDir } from '../tools/config-dir.ts';
 import type { CommandFailureHandler } from '../tools/register.ts';
 import { getSetupMarkdownOutput } from './content/setup-prompts/index.ts';
 import { resolveSkillInputs } from './inputs.ts';
+import { loadWithNativeProbe } from './native-probe.ts';
 import { getProjectInfo } from './project-info.ts';
 import { recordSetupRun } from './record-setup-run.ts';
 import {
@@ -66,7 +67,7 @@ export function registerSkillsCommand(
     };
     const intent = resolveSkillsIntent(invocation);
     const run = async () => {
-      const result = await runSkillsCommand(invocation, defaultDeps());
+      const result = await runSkillsCommand(invocation, defaultDeps({ mcp: options.mcp }));
       await printResult(result);
       if (result.setupRun) {
         await recordSetupRun(result.setupRun);
@@ -92,9 +93,12 @@ export function registerSkillsCommand(
   });
 }
 
-function defaultDeps(): SkillsRunDeps {
+function defaultDeps({ mcp }: { mcp?: boolean }): SkillsRunDeps {
   return {
-    loadStorybook: experimental_loadStorybook,
+    // Only skills that print commands gain from the native loader; MCP skills name MCP tools.
+    loadStorybook: mcp
+      ? experimental_loadStorybook
+      : (args) => loadWithNativeProbe(() => experimental_loadStorybook(args)),
     resolveSkillInputs,
     getProjectInfo,
     getSetupMarkdown: getSetupMarkdownOutput,

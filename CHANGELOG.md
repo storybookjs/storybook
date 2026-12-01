@@ -1,3 +1,7 @@
+## 10.6.10
+
+- Init: Import storybook.requires first in the React Native entrypoint - [#37836](https://github.com/storybookjs/storybook/pull/37836), thanks @dannyhw!
+
 ## 10.6.9
 
 - Telemetry: Detect renderers of React Native, Astro and unlisted frameworks - [#37678](https://github.com/storybookjs/storybook/pull/37678), thanks @ndelangen!

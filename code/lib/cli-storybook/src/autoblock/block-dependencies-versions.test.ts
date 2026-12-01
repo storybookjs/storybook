@@ -57,11 +57,9 @@ describe('dependenciesVersions blocker', () => {
         createCheckOptions(createPackageManager({ preact: version }))
       );
 
-      expect(result).toEqual({
-        packageName: 'preact',
-        installedVersion: version,
-        minimumVersion: '10.9.0',
-      });
+      expect(result).toEqual([
+        { packageName: 'preact', installedVersion: version, minimumVersion: '10.9.0' },
+      ]);
     }
   );
 
@@ -78,17 +76,15 @@ describe('dependenciesVersions blocker', () => {
 
     const result = await blocker.check(createCheckOptions(packageManager));
 
-    expect(result).toEqual({
-      packageName: 'next',
-      installedVersion: '14.1.0',
-      minimumVersion: '15.0.0',
-    });
+    expect(result).toEqual([
+      { packageName: 'next', installedVersion: '14.1.0', minimumVersion: '15.0.0' },
+    ]);
 
     if (!result) {
       throw new Error('Expected the blocker to block on Next.js 14');
     }
 
-    const logged = blocker.log(result);
+    const logged = blocker.log(result)[0];
 
     expect(logged.title).toBe('Next.js 15 support removed');
     expect(logged.message).toContain('Support for Next.js < 15 has been removed.');
@@ -110,17 +106,15 @@ describe('dependenciesVersions blocker', () => {
 
     const result = await blocker.check(createCheckOptions(packageManager));
 
-    expect(result).toEqual({
-      packageName: 'vite',
-      installedVersion: version,
-      minimumVersion: '6.3.0',
-    });
+    expect(result).toEqual([
+      { packageName: 'vite', installedVersion: version, minimumVersion: '6.3.0' },
+    ]);
 
     if (!result) {
       throw new Error(`Expected Vite ${version} to be blocked`);
     }
 
-    const logged = blocker.log(result);
+    const logged = blocker.log(result)[0];
 
     expect(logged.title).toBe('Vite 6.3 or newer required');
     expect(logged.message).toContain('Support for Vite < 6.3.0 has been removed.');
@@ -155,11 +149,9 @@ describe('dependenciesVersions blocker', () => {
 
     const result = await blocker.check(createCheckOptions(packageManager));
 
-    expect(result).toEqual({
-      packageName: 'vite',
-      installedVersion: '6.2.2',
-      minimumVersion: '6.3.0',
-    });
+    expect(result).toEqual([
+      { packageName: 'vite', installedVersion: '6.2.2', minimumVersion: '6.3.0' },
+    ]);
   });
 
   test('blocks Vite prereleases of the floor version', async () => {
@@ -167,11 +159,9 @@ describe('dependenciesVersions blocker', () => {
       createCheckOptions(createPackageManager({ vite: '6.3.0-beta.0' }))
     );
 
-    expect(result).toEqual({
-      packageName: 'vite',
-      installedVersion: '6.3.0-beta.0',
-      minimumVersion: '6.3.0',
-    });
+    expect(result).toEqual([
+      { packageName: 'vite', installedVersion: '6.3.0-beta.0', minimumVersion: '6.3.0' },
+    ]);
   });
 
   test.each(['6.3.0', '6.4.4', '7.1.2'])('accepts Vite %s', async (version) => {
@@ -187,17 +177,15 @@ describe('dependenciesVersions blocker', () => {
 
     const result = await blocker.check(createCheckOptions(packageManager));
 
-    expect(result).toEqual({
-      packageName: '@angular/core',
-      installedVersion: '20.0.0',
-      minimumVersion: '21.0.0',
-    });
+    expect(result).toEqual([
+      { packageName: '@angular/core', installedVersion: '20.0.0', minimumVersion: '21.0.0' },
+    ]);
 
     if (!result) {
       throw new Error('Expected @angular/core 20.0.0 to be blocked');
     }
 
-    const logged = blocker.log(result);
+    const logged = blocker.log(result)[0];
 
     expect(logged.title).toBe('Require Angular v21 and up');
     expect(logged.message).toContain('Support for Angular < 21 has been removed.');
@@ -224,17 +212,15 @@ describe('dependenciesVersions blocker', () => {
 
       const result = await blocker.check(createCheckOptions(packageManager));
 
-      expect(result).toEqual({
-        packageName: '@sveltejs/kit',
-        installedVersion: version,
-        minimumVersion: '3.0.0',
-      });
+      expect(result).toEqual([
+        { packageName: '@sveltejs/kit', installedVersion: version, minimumVersion: '3.0.0' },
+      ]);
 
       if (!result) {
         throw new Error(`Expected @sveltejs/kit ${version} to be blocked`);
       }
 
-      const logged = blocker.log(result);
+      const logged = blocker.log(result)[0];
 
       expect(logged.title).toBe('Require SvelteKit v3 and up');
       expect(logged.message).toContain('npx sv migrate sveltekit-3');
@@ -273,17 +259,15 @@ describe('dependenciesVersions blocker', () => {
 
     const result = await blocker.check(createCheckOptions(packageManager));
 
-    expect(result).toEqual({
-      packageName: '@sveltejs/kit',
-      installedVersion: '2.70.3',
-      minimumVersion: '3.0.0',
-    });
+    expect(result).toEqual([
+      { packageName: '@sveltejs/kit', installedVersion: '2.70.3', minimumVersion: '3.0.0' },
+    ]);
 
     if (!result) {
       throw new Error('Expected @sveltejs/kit 2.70.3 to be blocked');
     }
 
-    const logged = blocker.log(result);
+    const logged = blocker.log(result)[0];
 
     expect(logged.title).toBe('Require SvelteKit v3 and up');
   });
@@ -296,18 +280,54 @@ describe('dependenciesVersions blocker', () => {
     expect(result).toBe(false);
   });
 
-  test('does not consult the addon when a shared dependency already blocks', async () => {
-    const manager = createPackageManager({ next: '14.9.9' });
-    const addonSpy = vi.spyOn(manager, 'getInstalledVersion');
+  test('reports every dependency below its floor, not only the first', async () => {
+    const packageManager = {
+      ...createPackageManager(
+        { next: '14.9.9', vite: '5.4.21', vitest: '3.2.4', typescript: '5.8.2' },
+        { '@storybook/addon-vitest': '11.0.0' }
+      ),
+      isDependencyInstalled: (packageName: string): boolean => packageName === 'typescript',
+    } as JsPackageManager;
 
-    const result = await blocker.check(createCheckOptions(manager));
-
-    expect(result).toEqual({
-      packageName: 'next',
-      installedVersion: '14.9.9',
-      minimumVersion: '15.0.0',
+    const result = await blocker.check({
+      ...createCheckOptions(packageManager),
+      mainConfig: { stories: [], framework: '@storybook/nextjs-vite' },
     });
-    expect(addonSpy).not.toHaveBeenCalled();
+
+    expect(result).toEqual([
+      { packageName: 'next', installedVersion: '14.9.9', minimumVersion: '15.0.0' },
+      { packageName: 'vite', installedVersion: '5.4.21', minimumVersion: '6.3.0' },
+      { packageName: 'typescript', installedVersion: '5.8.2', minimumVersion: '5.9.0' },
+      { packageName: 'vitest', installedVersion: '3.2.4', minimumVersion: '4.0.0' },
+    ]);
+  });
+
+  test('blocks Vite below 6.3 next to a React 0.0.0 experimental build', async () => {
+    const experimental = '0.0.0-experimental-4cb07d14-20250411';
+    const packageManager = createPackageManager({
+      react: experimental,
+      'react-dom': experimental,
+      vite: '5.4.21',
+    });
+
+    const result = await blocker.check(createCheckOptions(packageManager));
+
+    expect(result).toEqual([
+      { packageName: 'vite', installedVersion: '5.4.21', minimumVersion: '6.3.0' },
+    ]);
+  });
+
+  test('still reports the other floors when the addon lookup throws', async () => {
+    const packageManager = createPackageManager(
+      { next: '14.9.9' },
+      { '@storybook/addon-vitest': () => Promise.reject(new Error('version detection failed')) }
+    );
+
+    const result = await blocker.check(createCheckOptions(packageManager));
+
+    expect(result).toEqual([
+      { packageName: 'next', installedVersion: '14.9.9', minimumVersion: '15.0.0' },
+    ]);
   });
 
   test('blocks on Vitest 3 when @storybook/addon-vitest is installed', async () => {
@@ -320,11 +340,9 @@ describe('dependenciesVersions blocker', () => {
 
     const result = await blocker.check(createCheckOptions(packageManager));
 
-    expect(result).toEqual({
-      packageName: 'vitest',
-      installedVersion: '3.2.4',
-      minimumVersion: '4.0.0',
-    });
+    expect(result).toEqual([
+      { packageName: 'vitest', installedVersion: '3.2.4', minimumVersion: '4.0.0' },
+    ]);
   });
 
   test('does not block on Vitest 3 without the addon', async () => {
@@ -391,11 +409,13 @@ describe('dependenciesVersions blocker', () => {
   });
 
   test('logs the Vitest 4 requirement for addon-vitest projects', () => {
-    const logged = blocker.log({
-      installedVersion: '3.2.4',
-      packageName: 'vitest',
-      minimumVersion: '4.0.0',
-    });
+    const logged = blocker.log([
+      {
+        installedVersion: '3.2.4',
+        packageName: 'vitest',
+        minimumVersion: '4.0.0',
+      },
+    ])[0];
 
     expect(logged.title).toBe('Vitest 4 required by @storybook/addon-vitest');
     expect(logged.message).toMatchInlineSnapshot(`
@@ -411,11 +431,13 @@ describe('dependenciesVersions blocker', () => {
   });
 
   test('logs shared dependencies through the default case', () => {
-    const logged = blocker.log({
-      installedVersion: '4.0.0',
-      packageName: 'react-scripts',
-      minimumVersion: '5.0.0',
-    });
+    const logged = blocker.log([
+      {
+        installedVersion: '4.0.0',
+        packageName: 'react-scripts',
+        minimumVersion: '5.0.0',
+      },
+    ])[0];
 
     expect(logged.title).toBe('react-scripts version < 5.0.0 support removed');
   });
@@ -425,17 +447,16 @@ describe('dependenciesVersions blocker', () => {
 
     const result = await blocker.check(createCheckOptions(packageManager));
 
-    expect(result).toEqual({
-      packageName: 'react',
-      installedVersion: '17.0.0',
-      minimumVersion: '18.0.0',
-    });
+    expect(result).toEqual([
+      { packageName: 'react', installedVersion: '17.0.0', minimumVersion: '18.0.0' },
+      { packageName: 'react-dom', installedVersion: '17.0.0', minimumVersion: '18.0.0' },
+    ]);
 
     if (!result) {
       throw new Error('Expected the blocker to block on react 17');
     }
 
-    const logged = blocker.log(result);
+    const logged = blocker.log(result)[0];
 
     expect(logged.title).toBe('React 18 or newer required');
     expect(logged.message).toContain('Support for React < 18 has been removed');
@@ -449,11 +470,9 @@ describe('dependenciesVersions blocker', () => {
 
     const result = await blocker.check(createCheckOptions(packageManager));
 
-    expect(result).toEqual({
-      packageName: 'react-dom',
-      installedVersion: '17.0.2',
-      minimumVersion: '18.0.0',
-    });
+    expect(result).toEqual([
+      { packageName: 'react-dom', installedVersion: '17.0.2', minimumVersion: '18.0.0' },
+    ]);
   });
 
   test('passes on react 18', async () => {
@@ -514,13 +533,11 @@ describe('dependenciesVersions blocker', () => {
     async (framework, version) => {
       const result = await blocker.check(createTypeScriptCheck({ framework, typescript: version }));
 
-      expect(result).toEqual({
-        packageName: 'typescript',
-        installedVersion: version,
-        minimumVersion: '5.9.0',
-      });
+      expect(result).toEqual([
+        { packageName: 'typescript', installedVersion: version, minimumVersion: '5.9.0' },
+      ]);
 
-      const logged = blocker.log(result as Exclude<typeof result, false>);
+      const logged = blocker.log(result as Exclude<typeof result, false>)[0];
 
       expect(logged.title).toBe('TypeScript 5.9 or newer required');
       expect(logged.message).toContain(`You are currently using TypeScript ${version}.`);
@@ -567,11 +584,9 @@ describe('dependenciesVersions blocker', () => {
       })
     );
 
-    expect(result).toEqual({
-      packageName: 'typescript',
-      installedVersion: '5.8.2',
-      minimumVersion: '5.9.0',
-    });
+    expect(result).toEqual([
+      { packageName: 'typescript', installedVersion: '5.8.2', minimumVersion: '5.9.0' },
+    ]);
   });
 
   test('reads TypeScript from the package that holds the Storybook config', async () => {
@@ -594,11 +609,9 @@ describe('dependenciesVersions blocker', () => {
       mainConfig: { stories: [], framework: '@storybook/react-vite' },
     });
 
-    expect(result).toEqual({
-      packageName: 'typescript',
-      installedVersion: '5.8.2',
-      minimumVersion: '5.9.0',
-    });
+    expect(result).toEqual([
+      { packageName: 'typescript', installedVersion: '5.8.2', minimumVersion: '5.9.0' },
+    ]);
   });
 
   test('does not block a declared TypeScript 5.8 in a Preact project', async () => {

@@ -122,17 +122,6 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // so one probe without an answer does not prove that the port stays free.
 const SETTLE_MS = 1000;
 
-const staysFree = async () => {
-  const until = Date.now() + SETTLE_MS;
-  while (Date.now() < until) {
-    await sleep(100);
-    if (await answers()) {
-      return false;
-    }
-  }
-  return true;
-};
-
 const found = listeners();
 for (const pid of found) {
   stop(pid, 'SIGTERM');
@@ -140,24 +129,32 @@ for (const pid of found) {
 const deadline = Date.now() + waitSeconds * 1000;
 const killAt = Date.now() + 3000;
 let killed = false;
-while ((await answers()) || !(await staysFree())) {
-  if (Date.now() >= deadline) {
-    const left = listeners();
-    console.error(
-      `Port ${port} still answers after ${waitSeconds} seconds. ` +
-        (left.length > 0
-          ? `Processes that listen on it: ${left.join(', ')}.`
-          : 'No process of this user listens on it.')
-    );
-    process.exit(1);
+let freeSince;
+while (true) {
+  if (await answers()) {
+    freeSince = undefined;
+  } else if (Date.now() - (freeSince ??= Date.now()) >= SETTLE_MS) {
+    break;
   }
-  if (!killed && Date.now() >= killAt) {
-    killed = true;
-    for (const pid of found) {
-      stop(pid, 'SIGKILL');
+  if (freeSince === undefined) {
+    if (Date.now() >= deadline) {
+      const left = listeners();
+      console.error(
+        `Port ${port} still answers after ${waitSeconds} seconds. ` +
+          (left.length > 0
+            ? `Processes that listen on it: ${left.join(', ')}.`
+            : 'No process of this user listens on it.')
+      );
+      process.exit(1);
+    }
+    if (!killed && Date.now() >= killAt) {
+      killed = true;
+      for (const pid of found) {
+        stop(pid, 'SIGKILL');
+      }
     }
   }
-  await sleep(250);
+  await sleep(freeSince === undefined ? 250 : 100);
 }
 console.log(
   found.length > 0

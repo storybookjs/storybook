@@ -37,7 +37,6 @@ const LIFECYCLE_STORYBOOK_EVALS = [
   '823-setup-outdated-storybook',
   '824-setup-themed-app',
   '825-setup-class-theme-literal-colors',
-  '826-setup-class-theme-no-class-light',
 ] as const;
 
 // The 9xx line: MCP-only ports from the old /eval system that still cover

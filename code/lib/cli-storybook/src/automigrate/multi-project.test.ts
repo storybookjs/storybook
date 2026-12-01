@@ -517,11 +517,28 @@ describe('multi-project automigrations', () => {
         { promptType: 'notification', prompt: vi.fn(() => 'Removed in Storybook 11') }
       );
 
-      logAutomigrationDetails([asAutomigration(fix, createMockProject('/repo/.storybook'))]);
+      logAutomigrationDetails([
+        {
+          fix,
+          reports: [
+            {
+              result: {},
+              status: 'check_succeeded' as const,
+              project: createMockProject('/repo/app-a/.storybook'),
+            },
+            {
+              result: null,
+              status: 'not_applicable' as const,
+              project: createMockProject('/repo/app-b/.storybook'),
+            },
+          ],
+        },
+      ]);
 
+      expect(logger.logBox).toHaveBeenCalledTimes(1);
       expect(logger.logBox).toHaveBeenCalledWith(
         'Removed in Storybook 11',
-        expect.objectContaining({ title: expect.stringContaining('notice-fix') })
+        expect.objectContaining({ title: expect.stringContaining('app-a') })
       );
     });
 

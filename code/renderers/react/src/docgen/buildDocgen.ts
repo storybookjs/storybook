@@ -33,6 +33,7 @@ import type {
 } from '../componentManifest/getComponentImports.ts';
 import {
   type ResolvedStoryFile,
+  resolvePrimaryComponent,
   resolveStoryFileComponents,
 } from '../componentManifest/resolveComponents.ts';
 import { extractArgTypes } from '../extractArgTypes.ts';
@@ -137,8 +138,7 @@ export function toStoryRefs(
 
 async function resolveStory(
   { entry }: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'>,
-  { componentOnly = false } = {}
+  context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'>
 ) {
   const storyFilePath = getStoryImportPathFromEntry(entry);
   if (!storyFilePath) {
@@ -151,7 +151,6 @@ async function resolveStory(
       title: entry.title,
       typescriptOptions: context.typescriptOptions,
       docgenEngine: 'react-component-meta',
-      componentOnly,
     });
     return { storyFilePath, storyPath, resolved };
   } catch {
@@ -212,14 +211,21 @@ export async function buildDocgenPayloads(
 // The part of `buildDocgenPayload` that comes from source, which needs no type checker.
 export async function buildBasicDocgen(
   input: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'> = {}
+  context: Pick<BuildDocgenContext, 'resolvePath'> = {}
 ): Promise<DocgenPayload | undefined> {
-  const story = await resolveStory(input, context, { componentOnly: true });
+  const storyFilePath = getStoryImportPathFromEntry(input.entry);
+  if (!storyFilePath) {
+    return undefined;
+  }
+  const resolved = await resolvePrimaryComponent({
+    storyPath: resolveStoryPath(storyFilePath, context),
+    title: input.entry.title,
+  }).catch(() => undefined);
   return (
-    story && {
+    resolved && {
       id: getComponentIdFromEntry(input.entry),
-      path: story.storyFilePath,
-      ...describeComponent({ entry: input.entry, ...story.resolved }),
+      path: storyFilePath,
+      ...describeComponent({ entry: input.entry, ...resolved }),
     }
   );
 }

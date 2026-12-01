@@ -101,14 +101,29 @@ export function readExportDocs(reader: ExportReader, filePath: string, exportNam
     : undefined;
 }
 
+// Whether the story file binds the base of `componentName` itself, other than by an import. A name it
+// never binds, such as a global, is not declared in it.
+export function isDeclaredInStoryFile(
+  csf: CsfFile,
+  storyImports: ReadonlyMap<string, unknown>,
+  componentName: string
+): boolean {
+  const base = baseIdentifier(componentName);
+  // An imported name is bound by its import. Checking that first spares the scope analysis.
+  if (storyImports.has(base)) {
+    return false;
+  }
+  const binding = csf.editor.scopes.program.bindings.get(base);
+  return !!binding && binding.kind !== 'import';
+}
+
 /**
  * Collects all React component references used by a CSF story file and resolves as much import and
  * docgen information as possible.
  *
  * Behavior:
  *
- * - Scans the AST for JSX opening elements (unless `scanJsx` is false) and meta.component to discover
- *   component identifiers.
+ * - Scans the AST for JSX opening elements and meta.component to discover component identifiers.
  * - Filters out components that are locally defined without an import (these are not public imports).
  * - Maps local identifiers back to their import source/specifier when available.
  * - Optionally resolves the absolute file path of each component import (using storyFilePath) and
@@ -128,7 +143,6 @@ export const getComponents = async ({
   docgenEngine,
   additionalComponentNames = [],
   docgenTargets,
-  scanJsx = true,
 }: {
   csf: CsfFile;
   storyFilePath?: string;
@@ -137,9 +151,6 @@ export const getComponents = async ({
   additionalComponentNames?: string[];
   // The declaring file and export of a component, by its name, as core's resolver finds them.
   docgenTargets?: ReadonlyMap<string, DocgenTarget>;
-  // Whether to add the components the stories render, for a caller that reads more than the
-  // components it names.
-  scanJsx?: boolean;
 }): Promise<ComponentRef[]> => {
   const { reactDocgenTypescriptOptions } = typescriptOptions;
 
@@ -150,40 +161,37 @@ export const getComponents = async ({
 
   // Gather components from all JSX opening elements, tracking how many JSX elements enclose each.
   const jsxDepth = new Map<ESTreeNode, number>();
-  if (scanJsx) {
-    walk(csf.program, (node, parent) => {
-      const depth =
-        (parent ? (jsxDepth.get(parent) ?? 0) : 0) + (node.type === 'JSXElement' ? 1 : 0);
-      jsxDepth.set(node, depth);
-      if (node.type !== 'JSXOpeningElement') {
-        return;
-      }
-      const n = node.name;
-      let name: string | undefined;
-      if (n.type === 'JSXIdentifier') {
-        name = n.name;
-        if (name && /[A-Z]/.test(name.charAt(0))) {
-          componentSet.add(name);
-        }
-      } else if (n.type === 'JSXMemberExpression') {
-        const jsxNameToString = (nm: ESTree.JSXIdentifier | ESTree.JSXMemberExpression): string =>
-          nm.type === 'JSXIdentifier'
-            ? nm.name
-            : `${jsxNameToString(nm.object)}.${jsxNameToString(nm.property)}`;
-        name = jsxNameToString(n);
+  walk(csf.program, (node, parent) => {
+    const depth = (parent ? (jsxDepth.get(parent) ?? 0) : 0) + (node.type === 'JSXElement' ? 1 : 0);
+    jsxDepth.set(node, depth);
+    if (node.type !== 'JSXOpeningElement') {
+      return;
+    }
+    const n = node.name;
+    let name: string | undefined;
+    if (n.type === 'JSXIdentifier') {
+      name = n.name;
+      if (name && /[A-Z]/.test(name.charAt(0))) {
         componentSet.add(name);
       }
+    } else if (n.type === 'JSXMemberExpression') {
+      const jsxNameToString = (nm: ESTree.JSXIdentifier | ESTree.JSXMemberExpression): string =>
+        nm.type === 'JSXIdentifier'
+          ? nm.name
+          : `${jsxNameToString(nm.object)}.${jsxNameToString(nm.property)}`;
+      name = jsxNameToString(n);
+      componentSet.add(name);
+    }
 
-      if (name) {
-        // The opening element shares its JSXElement's depth, which counts that element itself.
-        const wrappingDepth = depth - 1;
-        const existing = componentDepth.get(name);
-        if (existing === undefined || wrappingDepth < existing) {
-          componentDepth.set(name, wrappingDepth);
-        }
+    if (name) {
+      // The opening element shares its JSXElement's depth, which counts that element itself.
+      const wrappingDepth = depth - 1;
+      const existing = componentDepth.get(name);
+      if (existing === undefined || wrappingDepth < existing) {
+        componentDepth.set(name, wrappingDepth);
       }
-    });
-  }
+    }
+  });
 
   // Add meta.component if present
   const metaComp = csf._meta?.component;
@@ -198,21 +206,8 @@ export const getComponents = async ({
   const components = Array.from(componentSet).sort((a, b) => a.localeCompare(b));
 
   // Filter out locally defined components (those whose base identifier has a local, non-import binding)
-  const isLocallyDefinedWithoutImport = (base: string): boolean => {
-    // An imported name is bound by its import. Checking that first spares the scope analysis.
-    if (localToImport.has(base)) {
-      return false;
-    }
-    const binding = csf.editor.scopes.program.bindings.get(base);
-
-    if (!binding) {
-      return false; // missing binding -> keep (will become null import)
-    }
-    return binding.kind !== 'import';
-  };
-
   const filteredComponents = components.filter(
-    (c) => !isLocallyDefinedWithoutImport(baseIdentifier(c))
+    (c) => !isDeclaredInStoryFile(csf, localToImport, c)
   );
 
   const componentObjs = (

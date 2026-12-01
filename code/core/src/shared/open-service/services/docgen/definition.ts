@@ -117,6 +117,10 @@ const docgenOutputSchema = v.optional(docgenPayloadSchema);
  * The query's `load` hook calls `extractDocgen`, so `docgen.loaded()` is the awaitable form and
  * surfaces extraction errors. `docgenForAllComponents` delegates to the `extractAllDocgen`
  * command, whose handler is supplied at registration because it needs the story index.
+ *
+ * `resolveManifestEntries` stores nothing: it answers from the story index which components and
+ * standalone docs the Storybook publishes, so an attached CLI asks the instance instead of
+ * building the index itself.
  */
 export const docgenServiceDef = defineService({
   id: 'core/docgen',

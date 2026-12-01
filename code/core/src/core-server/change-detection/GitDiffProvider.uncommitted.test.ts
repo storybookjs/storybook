@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { join } from 'pathe';
 
 import { GitDiffProvider } from './GitDiffProvider.ts';
 
@@ -34,6 +35,10 @@ async function changedFiles(cwd = repo) {
 }
 
 beforeEach(() => {
+  // The developer's own git config, such as `status.renames` or `core.quotePath`, must not change
+  // what these tests see.
+  vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
   repo = realpathSync(mkdtempSync(join(tmpdir(), 'sb-uncommitted-')));
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'test@example.com');
@@ -123,7 +128,6 @@ describe('GitDiffProvider.getChangedFiles()', () => {
       ].sort(),
     };
     expect(await changedFiles()).toEqual(expected);
-    // From a project below the repository root, as in a monorepo: paths stay relative to the root.
     expect(await changedFiles(join(repo, 'src'))).toEqual(expected);
   });
 

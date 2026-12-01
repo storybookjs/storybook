@@ -21,30 +21,25 @@ type GitFileSystem = {
   stat: typeof stat;
 };
 
-/** Git's `-z` output: NUL-separated fields, paths as stored, never quoted. */
+// Git's `-z` output: NUL-separated fields, paths as stored, never quoted.
 function splitNul(stdout: string): string[] {
   return stdout.split('\0').filter(Boolean);
 }
 
-/** Space-separated fields before the path in each kind of `git status --porcelain=v2` entry. */
+// Space-separated fields before the path in each kind of `git status --porcelain=v2` entry.
 const STATUS_FIELDS_BEFORE_PATH: Record<string, number> = { '1': 8, '2': 9, u: 10, '?': 1 };
 
-/**
- * Sorts `git status --porcelain=v2 -z -uall` entries as `git diff --name-only` would: a file that
- * is modified, type-changed, renamed or copied, staged or not, is changed (by its new path); a
- * file that is added, intent-to-add or untracked is new; a file with a merge conflict is changed;
- * a deleted file is left out. Like `git diff`, a submodule that only has untracked files is not
- * changed. The sets keep the order of the separate diffs: staged before unstaged, and added
- * before intent-to-add before untracked.
- */
+// Sorts `git status --porcelain=v2 -z -uall` entries as the separate `git diff --name-only` calls
+// did: modified, type-changed, renamed or copied files, staged or not, are changed (by their new
+// path); added, intent-to-add and untracked files are new; files with a merge conflict are
+// changed; deleted files are left out; a submodule with only untracked files is not changed. The
+// sets keep the order of those diffs, because callers show only the first files.
 function parseStatus(stdout: string): GitDiffResult {
-  const [stagedChanged, unstagedChanged, stagedAdded, intentToAdd, untracked]: string[][] = [
-    [],
-    [],
-    [],
-    [],
-    [],
-  ];
+  const stagedChanged: string[] = [];
+  const unstagedChanged: string[] = [];
+  const stagedAdded: string[] = [];
+  const intentToAdd: string[] = [];
+  const untracked: string[] = [];
   const entries = splitNul(stdout);
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
@@ -87,6 +82,28 @@ function parseStatus(stdout: string): GitDiffResult {
     changed: new Set([...stagedChanged, ...unstagedChanged]),
     new: new Set([...stagedAdded, ...intentToAdd, ...untracked]),
   };
+}
+
+// Sorts `git diff --name-status -z` entries: added files are new, deleted files are left out, and
+// every other file is changed (a rename or copy by its new path). Untracked files come last.
+function parseNameStatus(diffStdout: string, untrackedStdout: string): GitDiffResult {
+  const result: GitDiffResult = { changed: new Set(), new: new Set() };
+  const fields = splitNul(diffStdout);
+  for (let i = 0; i < fields.length; i++) {
+    const status = fields[i][0];
+    // A rename or copy names the original path first, then the new one.
+    i += 'RC'.includes(status) ? 2 : 1;
+    const path = fields[i];
+    if (status === 'A') {
+      result.new.add(path);
+    } else if (status !== 'D') {
+      result.changed.add(path);
+    }
+  }
+  for (const path of splitNul(untrackedStdout)) {
+    result.new.add(path);
+  }
+  return result;
 }
 
 export class GitDiffProvider {
@@ -148,22 +165,7 @@ export class GitDiffProvider {
       runGitCommand(['diff', '--name-status', '-z', forkPoint]),
       runGitCommand(['ls-files', '--others', '--exclude-standard', '-z']),
     ]);
-    const result: GitDiffResult = { changed: new Set(), new: new Set() };
-    const fields = splitNul(diff.stdout);
-    for (let i = 0; i < fields.length; i++) {
-      const status = fields[i][0];
-      // A rename or copy names the original path first, then the new one.
-      const path = fields[(i += 'RC'.includes(status) ? 2 : 1)];
-      if (status === 'A') {
-        result.new.add(path);
-      } else if (status !== 'D') {
-        result.changed.add(path);
-      }
-    }
-    for (const path of splitNul(untracked.stdout)) {
-      result.new.add(path);
-    }
-    return result;
+    return parseNameStatus(diff.stdout, untracked.stdout);
   }
 
   /** The commit where this branch forked from `since`: what `<since>...HEAD` diffs against. */

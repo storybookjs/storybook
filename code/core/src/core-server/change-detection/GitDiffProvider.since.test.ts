@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OpenServiceGitRefError } from '../../server-errors.ts';
 import { GitDiffProvider } from './GitDiffProvider.ts';
@@ -27,6 +27,10 @@ async function changedFiles(since?: string, cwd = repo) {
 }
 
 beforeEach(() => {
+  // The developer's own git config, such as `status.renames` or `core.quotePath`, must not change
+  // what these tests see.
+  vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
   repo = realpathSync(mkdtempSync(join(tmpdir(), 'sb-since-')));
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'test@example.com');

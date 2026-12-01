@@ -42,6 +42,8 @@ export function supportsCsfFactories(framework: SupportedFramework): boolean {
     case SupportedFramework.NUXT:
     // https://github.com/literalpie/storybook-framework-qwik/issues/96 — no factories yet
     case SupportedFramework.QWIK:
+    // @analogjs/storybook-angular exports no defineMain from ./node
+    case SupportedFramework.ANALOG:
       return false;
     default: {
       const exhaustive: never = framework;

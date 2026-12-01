@@ -1,6 +1,6 @@
 {
   "name": "agent-eval",
-  "version": "10.6.9",
+  "version": "10.6.10",
   "private": true,
   "type": "module",
   "imports": {

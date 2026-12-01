@@ -13,9 +13,6 @@ import { normalizePostCssConfig } from './find-postcss-config.ts';
 import type { FrameworkOptions } from './types.ts';
 import { getNextjsVersion } from './utils.ts';
 
-// Every command that loads the config imports this preset, so it imports the Next.js Vite plugin,
-// which loads `next` and Vite, only inside `viteFinal`.
-
 export const core: PresetProperty<'core'> = {
   builder: import.meta.resolve('@storybook/builder-vite'),
   renderer: import.meta.resolve('@storybook/react/preset'),
@@ -62,6 +59,8 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, option
 
   const nextDir = nextConfigPath ? dirname(nextConfigPath) : undefined;
 
+  // Imported here, not at the top: every command that loads the config imports this preset, and
+  // the plugin loads `next`.
   const { default: vitePluginStorybookNextjs } = await import('vite-plugin-storybook-nextjs');
   const vitePluginOptions = {
     image,

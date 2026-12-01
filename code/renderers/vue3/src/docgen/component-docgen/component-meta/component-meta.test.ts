@@ -1,21 +1,19 @@
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TypeMeta, createChecker, type ComponentMeta } from 'vue-component-meta';
-
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
 import {
-  CHECKER_OPTIONS,
-  applyVueDocgenApiTempFixes,
-  collectComponentMetaSources,
-  getVueDocgenApiAliases,
-} from './component-meta.ts';
+  TypeMeta,
+  createChecker,
+  createCheckerByJson,
+  type ComponentMeta,
+  type ComponentMetaChecker,
+} from 'vue-component-meta';
 
-/**
- * Minimal meta: the fallback merge only reads and appends slots, so the other sections stay
- * empty. `parseMulti` runs against the SFCs in `__testfixtures__`, so the merge is exercised
- * with real vue-docgen-api output rather than hand-built slot descriptors.
- */
+import { CHECKER_OPTIONS, collectComponentMetaSources } from './component-meta.ts';
+import { fillVolarMetaGaps } from './fill-meta-gaps.ts';
+
 const metaWithoutSlots = (): ComponentMeta =>
   ({
     type: TypeMeta.Unknown,
@@ -28,167 +26,152 @@ const metaWithoutSlots = (): ComponentMeta =>
 const fixturePath = (name: string) =>
   fileURLToPath(new URL(`./__testfixtures__/${name}`, import.meta.url));
 
-describe('applyVueDocgenApiTempFixes template slots', () => {
-  it('should fold a dynamic outlet with a literal fallback to that fallback name', async () => {
-    const [meta] = await applyVueDocgenApiTempFixes(
-      fixturePath('dynamic-slot-fallback.vue'),
-      [metaWithoutSlots()],
-      ['default']
-    );
+// Without a program only the template pass runs, so the slot merge is exercised on its own.
+const checkerWithoutProgram = {
+  getProgram: () => undefined,
+} as unknown as ComponentMetaChecker;
 
-    expect(meta?.slots).toEqual([
+const templateSlotsOf = (fixture: string) => {
+  const meta = metaWithoutSlots();
+  const filename = fixturePath(fixture);
+  fillVolarMetaGaps(ts, checkerWithoutProgram, filename, readFileSync(filename, 'utf-8'), [
+    { name: 'default', meta },
+  ]);
+  return meta.slots;
+};
+
+describe('fillVolarMetaGaps template slots', () => {
+  it('should fold a dynamic outlet with a literal fallback to that fallback name', () => {
+    expect(templateSlotsOf('dynamic-slot-fallback.vue')).toEqual([
       expect.objectContaining({ name: 'default', type: '{}', schema: '{}' }),
     ]);
   });
 
-  it('should drop a dynamic outlet whose name cannot be resolved', async () => {
-    const [meta] = await applyVueDocgenApiTempFixes(
-      fixturePath('dynamic-slot-bare.vue'),
-      [metaWithoutSlots()],
-      ['default']
-    );
-
-    expect(meta?.slots).toEqual([]);
+  it('should drop a dynamic outlet whose name cannot be resolved', () => {
+    expect(templateSlotsOf('dynamic-slot-bare.vue')).toEqual([]);
   });
 
-  it('should pass static slot names through unchanged, bindings included', async () => {
-    const [meta] = await applyVueDocgenApiTempFixes(
-      fixturePath('static-slots.vue'),
-      [metaWithoutSlots()],
-      ['default']
-    );
-
-    expect(meta?.slots).toEqual([
+  it('should pass static slot names through unchanged, bindings included', () => {
+    expect(templateSlotsOf('static-slots.vue')).toEqual([
       expect.objectContaining({ name: 'item-row', type: '{ item: unknown }' }),
       expect.objectContaining({ name: 'default', type: '{}' }),
     ]);
   });
 
-  it('should fold a dynamic outlet onto its static sibling without duplicating it', async () => {
-    const [meta] = await applyVueDocgenApiTempFixes(
-      fixturePath('static-and-folded-slot.vue'),
-      [metaWithoutSlots()],
-      ['default']
-    );
-
-    expect(meta?.slots.map((slot) => slot.name)).toEqual(['header']);
+  it('should fold a dynamic outlet onto its static sibling without duplicating it', () => {
+    expect(templateSlotsOf('static-and-folded-slot.vue').map((slot) => slot.name)).toEqual([
+      'header',
+    ]);
   });
 
-  it('should keep a static slot name when its v-bind spread happens to carry a "name" key', async () => {
-    const [meta] = await applyVueDocgenApiTempFixes(
-      fixturePath('static-slot-name-bind-spread.vue'),
-      [metaWithoutSlots()],
-      ['default']
-    );
+  it('should keep a static slot name when its v-bind spread happens to carry a "name" key', () => {
+    expect(templateSlotsOf('static-slot-name-bind-spread.vue')).toEqual([
+      expect.objectContaining({
+        name: 'header',
+        type: '{ name: unknown; item: unknown }',
+      }),
+    ]);
+  });
 
-    expect(meta?.slots).toEqual([
-      expect.objectContaining({ name: 'header', type: '{ name: unknown; item: unknown }' }),
+  it('should read the @slot description and @binding types from the preceding comment', () => {
+    expect(templateSlotsOf('slot-comment-bindings.vue')).toEqual([
+      expect.objectContaining({
+        name: 'item',
+        description: 'Renders one entry.',
+        type: '{ entry: { label: string }; index: unknown }',
+      }),
     ]);
   });
 });
 
-describe('getVueDocgenApiAliases', () => {
-  it('should map prefix wildcards to absolute directories under baseUrl', () => {
-    expect(
-      getVueDocgenApiAliases({
-        baseUrl: '/project',
-        paths: { '#types/*': ['./types/*', './fallback/*'], '@/*': ['/abs/src/*'] },
-      })
-    ).toEqual({ '#types': resolve('/project', 'types'), '@': '/abs/src' });
-  });
+describe('collectComponentMetaSources events', () => {
+  const fixtureChecker = () =>
+    createCheckerByJson(fixturePath(''), { include: ['*.vue', '*.ts'] }, CHECKER_OPTIONS);
 
-  it('should fall back to the tsconfig directory when no baseUrl is set', () => {
-    expect(
-      getVueDocgenApiAliases({
-        pathsBasePath: '/project/.storybook',
-        paths: { '#a/*': ['../a/*'] },
-      })
-    ).toEqual({ '#a': resolve('/project', 'a') });
-  });
-
-  it('should skip mappings vue-docgen-api cannot match by prefix', () => {
-    expect(
-      getVueDocgenApiAliases({
-        baseUrl: '/project',
-        paths: { '#brand': ['./brand'], '#icons/*.svg': ['./icons/*.svg'], '*': ['./*'] },
-      })
-    ).toBeUndefined();
-  });
-
-  it('should return undefined without paths', () => {
-    expect(getVueDocgenApiAliases({ baseUrl: '/project' })).toBeUndefined();
-    expect(getVueDocgenApiAliases(undefined)).toBeUndefined();
-  });
-});
-
-describe('vue-docgen-api fallback with tsconfig path aliases', () => {
-  const aliasedEmits = fixturePath('aliased-types/aliased-emits.vue');
-
-  const metaWithSaveEvent = (): ComponentMeta =>
-    ({
-      ...metaWithoutSlots(),
-      events: [{ name: 'save', description: '', tags: [], type: '[value: string]' }],
-    }) as unknown as ComponentMeta;
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('should merge the description of an event declared through an aliased type import', async () => {
-    const [meta] = await applyVueDocgenApiTempFixes(
-      aliasedEmits,
-      [metaWithSaveEvent()],
-      ['default'],
-      { alias: { '#fixture-types': fixturePath('aliased-types/types') } }
-    );
-
-    expect(meta?.events[0]?.description).toBe('Fired when the value is saved.');
-  });
-
-  it('should keep the fallback when an aliased type import points at a .vue file', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    const [meta] = await applyVueDocgenApiTempFixes(
-      fixturePath('aliased-types/aliased-sfc-type.vue'),
-      [metaWithoutSlots()],
-      ['default'],
-      { alias: { '#fixture-types': fixturePath('aliased-types/types') } }
-    );
-
-    expect(meta?.slots.map((slot) => slot.name)).toEqual(['footer']);
-    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('#fixture-types/base.vue'));
-  });
-
-  it('should keep the fallback when a relative type import points at a .vue file', async () => {
-    const [meta] = await applyVueDocgenApiTempFixes(
-      fixturePath('aliased-types/relative-sfc-type.vue'),
-      [metaWithoutSlots()],
-      ['default']
-    );
-
-    expect(meta?.slots.map((slot) => slot.name)).toEqual(['footer']);
-  });
-
-  it('should still read the other type sources of a file that imports a type from a .vue file', async () => {
-    const [meta] = await applyVueDocgenApiTempFixes(
-      fixturePath('aliased-types/mixed-type-sources.vue'),
-      [metaWithSaveEvent()],
-      ['default'],
-      { alias: { '#fixture-types': fixturePath('aliased-types/types') } }
-    );
-
-    expect(meta?.events[0]?.description).toBe('Fired when the value is saved.');
-  });
-
-  it('should resolve the aliases from the checker tsconfig without warning', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('should read event descriptions through tsconfig path aliases', async () => {
     const checker = createChecker(fixturePath('aliased-types/tsconfig.json'), CHECKER_OPTIONS);
 
-    const [source] = await collectComponentMetaSources(checker, aliasedEmits);
+    const [source] = await collectComponentMetaSources(
+      checker,
+      fixturePath('aliased-types/aliased-emits.vue')
+    );
 
     expect(source?.events).toEqual([
-      expect.objectContaining({ name: 'save', description: 'Fired when the value is saved.' }),
+      expect.objectContaining({
+        name: 'save',
+        description: 'Fired when the value is saved.',
+      }),
     ]);
-    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('#fixture-types/emits'));
+  });
+
+  it.each(['aliased-sfc-type.vue', 'relative-sfc-type.vue'])(
+    'should read event descriptions from a type declared in a .vue file (%s)',
+    async (fixture) => {
+      const checker = createChecker(fixturePath('aliased-types/tsconfig.json'), CHECKER_OPTIONS);
+
+      const [source] = await collectComponentMetaSources(
+        checker,
+        fixturePath(`aliased-types/${fixture}`)
+      );
+
+      expect(source?.events).toEqual([
+        expect.objectContaining({
+          name: 'close',
+          description: 'Fired when the panel closes.',
+        }),
+      ]);
+      expect(source?.slots.map((slot) => slot.name)).toEqual(['footer']);
+    }
+  );
+
+  it('should restore Options API array emits and drop their leaked handler props', async () => {
+    const [source] = await collectComponentMetaSources(
+      fixtureChecker(),
+      fixturePath('options-array-emits.vue')
+    );
+
+    expect(source?.events.map((event) => event.name)).toEqual(['stepped']);
+    expect(source?.props.map((prop) => prop.name)).not.toContain('onStepped');
+  });
+
+  it('should document Options API object emits and hide the ones tagged @ignore', async () => {
+    const [source] = await collectComponentMetaSources(
+      fixtureChecker(),
+      fixturePath('options-object-emits.vue')
+    );
+
+    expect(source?.events).toEqual([
+      expect.objectContaining({
+        name: 'submit',
+        description: 'Fired with the submitted value.',
+      }),
+    ]);
+  });
+
+  it('should restore emits inherited through extends and mixins, with $emit JSDoc', async () => {
+    const [source] = await collectComponentMetaSources(
+      fixtureChecker(),
+      fixturePath('options-inherited-emits.vue')
+    );
+
+    expect(source?.events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'saved', description: 'Fired once the value is stored.' }),
+        expect.objectContaining({ name: 'based' }),
+        expect.objectContaining({ name: 'close' }),
+      ])
+    );
+    expect(source?.props.map((prop) => prop.name)).not.toEqual(
+      expect.arrayContaining(['onSaved', 'onBased', 'onClose'])
+    );
+  });
+
+  it('should not turn a non-component export with an emits-like argument into a component', async () => {
+    const sources = await collectComponentMetaSources(
+      fixtureChecker(),
+      fixturePath('non-component-export.ts')
+    );
+
+    expect(sources.flatMap((source) => source.events)).toEqual([]);
   });
 });

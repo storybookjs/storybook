@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { once } from 'storybook/internal/node-logger';
@@ -9,12 +9,9 @@ import { dedent } from 'ts-dedent';
 import { supportedExtensions } from './interpret-files.ts';
 
 export async function validateConfigurationFiles(configDir: string) {
-  const entries = await readdir(resolve(configDir)).catch(() => []);
-  const mainConfigMatches = entries.filter((entry) =>
-    supportedExtensions.some((extension) => entry === `main${extension}`)
+  const mainConfigMatches = supportedExtensions.filter((extension) =>
+    existsSync(resolve(configDir, `main${extension}`))
   );
-
-  const [mainConfigPath] = mainConfigMatches;
 
   if (mainConfigMatches.length > 1) {
     once.warn(dedent`
@@ -23,7 +20,7 @@ export async function validateConfigurationFiles(configDir: string) {
     `);
   }
 
-  if (!mainConfigPath) {
+  if (mainConfigMatches.length === 0) {
     throw new MainFileMissingError({ location: configDir });
   }
 }

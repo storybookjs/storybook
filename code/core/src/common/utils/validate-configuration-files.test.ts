@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import { fs, vol } from 'memfs';
 
 import { validateConfigurationFiles } from './validate-configuration-files.ts';
 
-vi.mock('node:fs/promises', { spy: true });
+vi.mock('node:fs', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
 
 const CONFIG_DIR = resolve('/project/.storybook');
@@ -18,7 +18,7 @@ const CONFIG_DIR = resolve('/project/.storybook');
 describe('validateConfigurationFiles', () => {
   beforeEach(() => {
     vol.reset();
-    vi.mocked(readdir).mockImplementation(fs.promises.readdir as unknown as typeof readdir);
+    vi.mocked(existsSync).mockImplementation(fs.existsSync as typeof existsSync);
     vi.mocked(once.warn).mockImplementation(() => {});
   });
 
@@ -41,6 +41,13 @@ describe('validateConfigurationFiles', () => {
     vol.fromJSON({ [`${CONFIG_DIR}/main.ts.bak`]: '', [`${CONFIG_DIR}/main.test.ts`]: '' });
 
     await expect(validateConfigurationFiles(CONFIG_DIR)).rejects.toThrow(MainFileMissingError);
+  });
+
+  it('accepts a config dir whose path contains glob characters', async () => {
+    const dir = resolve('/work/app[1]/.storybook');
+    vol.fromJSON({ [`${dir}/main.ts`]: '' });
+
+    await expect(validateConfigurationFiles(dir)).resolves.toBeUndefined();
   });
 
   it('throws when the config dir does not exist', async () => {

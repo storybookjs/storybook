@@ -16,6 +16,18 @@ export interface FileInfo {
   [key: string]: any;
 }
 
+export async function findFiles(globPattern: string): Promise<string[]> {
+  // Dynamically import these packages because they are pure ESM modules
+  // eslint-disable-next-line depend/ban-dependencies
+  const { globby } = await import('globby');
+
+  // glob only supports forward slashes
+  return globby(slash(globPattern), {
+    followSymbolicLinks: true,
+    ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
+  });
+}
+
 /**
  * Runs a codemod transformation on files matching the specified glob pattern.
  *
@@ -41,18 +53,7 @@ export async function runCodemod(
   let unmodifiedCount = 0;
   let errorCount = 0;
 
-  // Dynamically import these packages because they are pure ESM modules
-  // eslint-disable-next-line depend/ban-dependencies
-  const { globby } = await import('globby');
-
-  // glob only supports forward slashes
-  const files =
-    typeof globPattern === 'string'
-      ? await globby(slash(globPattern), {
-          followSymbolicLinks: true,
-          ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
-        })
-      : globPattern;
+  const files = typeof globPattern === 'string' ? await findFiles(globPattern) : globPattern;
 
   if (!files.length) {
     logger.error(

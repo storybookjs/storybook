@@ -696,7 +696,7 @@ describe('NPM Proxy', () => {
               "5.4.2-alpha.0",
             ],
           },
-          "infoCommand": "npm ls --depth=1",
+          "infoCommand": "npm ls",
         }
       `);
     });

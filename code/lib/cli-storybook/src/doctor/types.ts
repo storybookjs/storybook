@@ -1,6 +1,8 @@
 import type { JsPackageManager, PackageManagerName } from 'storybook/internal/common';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
+import type { PackageIssuesReport } from './getPackageIssues.ts';
+
 export interface DoctorOptions {
   configDir?: string;
   packageManager?: PackageManagerName;
@@ -53,6 +55,7 @@ export interface DiagnosticResult {
 export interface DoctorCheckResult extends DiagnosticMessage {
   type: DiagnosticType;
   project: DiagnosticDoctorData;
+  packageIssues?: PackageIssuesReport;
 }
 
 export interface ProjectDoctorResults {
@@ -60,4 +63,6 @@ export interface ProjectDoctorResults {
   status: 'healthy' | 'has_issues' | 'check_error';
   diagnostics: Record<DiagnosticType, DiagnosticStatus>;
   messages: Record<DiagnosticType, string>;
+  // Kept as data so the issues of several projects merge into one list.
+  packageIssues?: PackageIssuesReport;
 }

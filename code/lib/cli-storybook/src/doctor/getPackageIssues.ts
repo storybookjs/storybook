@@ -1,14 +1,18 @@
 import {
+  type InstallationMetadata,
+  type JsPackageManager,
   frameworkPackages,
   rendererPackages,
   versions as storybookCorePackages,
 } from 'storybook/internal/common';
-import type { InstallationMetadata } from 'storybook/internal/common';
 
 import picocolors from 'picocolors';
 import semver from 'semver';
 
-import type { AnalysedPackage } from './getIncompatibleStorybookPackages.ts';
+import {
+  type AnalysedPackage,
+  getIncompatibleStorybookPackages,
+} from './getIncompatibleStorybookPackages.ts';
 import { hasMultipleVersions } from './hasMultipleVersions.ts';
 
 // These packages are aliased by Storybook, so it doesn't matter if they're duplicated
@@ -42,35 +46,50 @@ const disallowList = [
   '@storybook/preview',
 ];
 
-export type PackageIssueReason =
-  | {
-      kind: 'incompatible';
-      packageVersion?: string;
-      packageStorybookVersion?: string;
-      homepage?: string;
-    }
-  | { kind: 'mismatch'; version: string }
-  | { kind: 'duplicated'; versions: string[]; critical: boolean };
+export type PackageIssueReason = (
+  | { kind: 'incompatible'; packageVersion?: string; requires: string; storybookVersion: string }
+  | { kind: 'mismatch'; version: string; storybookVersion: string; critical: boolean }
+  | { kind: 'duplicated'; versions: string[]; critical: boolean }
+) & {
+  // Set when a reason applies to only some of the projects.
+  projects?: string[];
+};
 
 export interface PackageIssue {
   name: string;
+  homepage?: string;
   reasons: PackageIssueReason[];
 }
 
-/** Storybook packages whose installed version differs from the Storybook version. */
+export interface PackageIssuesReport {
+  issues: PackageIssue[];
+  dedupeCommand: string;
+  infoCommand: string;
+}
+
+const isValid = (version: string) => !!semver.valid(version);
+
 export const getMismatchingVersions = (
   installationMetadata: InstallationMetadata,
   storybookVersion: string
 ) =>
   Object.entries(installationMetadata.dependencies).flatMap(([name, packages]) => {
-    const version = packages[0]?.version;
+    const versions = packages.map(({ version }) => version).filter(isValid);
     const isMismatch =
       Object.hasOwn(storybookCorePackages, name) &&
-      !!semver.valid(version) &&
+      versions.length > 0 &&
       // 0.x versions belong to the separate early line of packages such as @storybook/mcp.
-      semver.major(version) > 0 &&
-      !semver.eq(version, storybookVersion);
-    return isMismatch ? [{ name, version }] : [];
+      semver.major(versions[0]) > 0 &&
+      !versions.some((version) => semver.eq(version, storybookVersion));
+    return isMismatch
+      ? [
+          {
+            name,
+            version: versions[0],
+            critical: semver.major(versions[0]) !== semver.major(storybookVersion),
+          },
+        ]
+      : [];
   });
 
 export const getDuplicatedDependencies = (installationMetadata: InstallationMetadata) =>
@@ -79,99 +98,196 @@ export const getDuplicatedDependencies = (installationMetadata: InstallationMeta
     .map(([name, versions]) => ({
       name,
       versions,
-      critical:
-        disallowList.includes(name) &&
-        !!hasMultipleVersions(versions.filter((version) => semver.valid(version))),
+      critical: disallowList.includes(name) && !!hasMultipleVersions(versions.filter(isValid)),
     }));
 
 const isCritical = (reason: PackageIssueReason) =>
-  reason.kind === 'mismatch' || (reason.kind === 'duplicated' && reason.critical);
+  (reason.kind === 'mismatch' || reason.kind === 'duplicated') && reason.critical;
 
 const rank = ({ reasons }: PackageIssue) =>
   reasons.some(isCritical) ? 0 : reasons.some(({ kind }) => kind === 'incompatible') ? 1 : 2;
 
-/** Merges every reason a package is flagged for into one entry per package. */
+const byRank = (a: PackageIssue, b: PackageIssue) => rank(a) - rank(b);
+
 export const collectPackageIssues = ({
+  storybookVersion,
   incompatible,
   mismatching,
   duplicated,
 }: {
+  storybookVersion: string;
   incompatible: AnalysedPackage[];
   mismatching: ReturnType<typeof getMismatchingVersions>;
   duplicated: ReturnType<typeof getDuplicatedDependencies>;
 }): PackageIssue[] => {
-  const issues = new Map<string, PackageIssueReason[]>();
-  const add = (name: string, reason: PackageIssueReason) =>
-    issues.set(name, [...(issues.get(name) ?? []), reason]);
+  const issues = new Map<string, PackageIssue>();
+  const add = (name: string, reason: PackageIssueReason, homepage?: string) => {
+    const issue = issues.get(name) ?? { name, reasons: [] };
+    issue.reasons.push(reason);
+    issue.homepage ??= homepage;
+    issues.set(name, issue);
+  };
 
-  incompatible
-    .filter(({ hasIncompatibleDependencies }) => hasIncompatibleDependencies)
-    .forEach(({ packageName, packageVersion, packageStorybookVersion, homepage }) =>
-      add(packageName, { kind: 'incompatible', packageVersion, packageStorybookVersion, homepage })
-    );
-  mismatching.forEach(({ name, version }) => add(name, { kind: 'mismatch', version }));
+  incompatible.forEach(({ packageName, packageVersion, packageStorybookVersion, homepage }) => {
+    if (packageStorybookVersion != null) {
+      add(
+        packageName,
+        {
+          kind: 'incompatible',
+          packageVersion,
+          requires: packageStorybookVersion,
+          storybookVersion,
+        },
+        homepage
+      );
+    }
+  });
+  mismatching.forEach(({ name, version, critical }) =>
+    add(name, { kind: 'mismatch', version, storybookVersion, critical })
+  );
   duplicated.forEach(({ name, versions, critical }) =>
     add(name, { kind: 'duplicated', versions, critical })
   );
 
-  return [...issues.entries()]
-    .map(([name, reasons]) => ({ name, reasons }))
-    .sort((a, b) => rank(a) - rank(b));
+  return [...issues.values()].sort(byRank);
 };
 
-const formatReason = (reason: PackageIssueReason, storybookVersion: string) => {
-  switch (reason.kind) {
-    case 'incompatible': {
-      const requires = reason.packageStorybookVersion
-        ? `depends on ${reason.packageStorybookVersion}`
-        : 'is incompatible';
-      const version = reason.packageVersion ? `${reason.packageVersion} ` : '';
-      const repo = reason.homepage ? `\n    Repo: ${reason.homepage}` : '';
-      return `${version}${requires}, not Storybook ${storybookVersion}${repo}`;
-    }
-    case 'mismatch':
-      return `${reason.version} is installed, but Storybook is ${storybookVersion}`;
-    case 'duplicated': {
-      const effect = reason.critical
-        ? picocolors.red('this WILL cause unexpected behavior')
-        : 'this might cause unexpected behavior';
-      return `installed in ${reason.versions.length} versions: ${reason.versions.join(', ')} (${effect})`;
-    }
-  }
-};
+export const getPackageIssues = async ({
+  packageManager,
+  storybookVersion,
+}: {
+  packageManager: JsPackageManager;
+  storybookVersion: string;
+}): Promise<PackageIssuesReport | undefined> => {
+  const [installationMetadata, incompatible] = await Promise.all([
+    packageManager.findInstallations(['@storybook/*', 'storybook']),
+    getIncompatibleStorybookPackages({ currentStorybookVersion: storybookVersion, packageManager }),
+  ]);
+  const installedStorybook =
+    installationMetadata?.dependencies.storybook?.map(({ version }) => version).filter(isValid) ??
+    [];
+  // A dry run of `upgrade` passes the version it would upgrade to, which isn't installed.
+  const reference =
+    installedStorybook.find((version) => semver.eq(version, storybookVersion)) ??
+    installedStorybook[0] ??
+    storybookVersion;
 
-export const formatPackageIssues = (
-  issues: PackageIssue[],
-  {
+  const issues = collectPackageIssues({
     storybookVersion,
-    dedupeCommand,
-    infoCommand,
-  }: { storybookVersion: string; dedupeCommand: string; infoCommand: string }
-) => {
-  const has = (kind: PackageIssueReason['kind']) =>
-    issues.some(({ reasons }) => reasons.some((reason) => reason.kind === kind));
+    incompatible,
+    mismatching: installationMetadata
+      ? getMismatchingVersions(installationMetadata, reference)
+      : [],
+    duplicated: installationMetadata ? getDuplicatedDependencies(installationMetadata) : [],
+  });
 
-  const list = issues.map(({ name, reasons }) => {
-    const title = reasons.some(isCritical)
+  return issues.length > 0
+    ? {
+        issues,
+        dedupeCommand: installationMetadata?.dedupeCommand ?? '',
+        infoCommand: installationMetadata?.infoCommand ?? '',
+      }
+    : undefined;
+};
+
+const reasonKey = ({ projects: _projects, ...reason }: PackageIssueReason) =>
+  JSON.stringify(reason);
+
+export const mergePackageIssues = (
+  reports: { project: string; report: PackageIssuesReport }[]
+): PackageIssuesReport => {
+  const issues = new Map<
+    string,
+    {
+      issue: PackageIssue;
+      reasons: Map<string, { reason: PackageIssueReason; projects: string[] }>;
+    }
+  >();
+
+  reports.forEach(({ project, report }) =>
+    report.issues.forEach((issue) => {
+      const entry = issues.get(issue.name) ?? {
+        issue: { name: issue.name, homepage: issue.homepage, reasons: [] },
+        reasons: new Map(),
+      };
+      issue.reasons.forEach((reason) => {
+        const key = reasonKey(reason);
+        const merged = entry.reasons.get(key) ?? { reason, projects: [] };
+        merged.projects.push(project);
+        entry.reasons.set(key, merged);
+      });
+      issues.set(issue.name, entry);
+    })
+  );
+
+  return {
+    issues: [...issues.values()]
+      .map(({ issue, reasons }) => ({
+        ...issue,
+        reasons: [...reasons.values()].map(({ reason, projects }) =>
+          projects.length < reports.length ? { ...reason, projects } : reason
+        ),
+      }))
+      .sort(byRank),
+    dedupeCommand: reports[0]?.report.dedupeCommand ?? '',
+    infoCommand: reports[0]?.report.infoCommand ?? '',
+  };
+};
+
+const formatReason = (reason: PackageIssueReason) => {
+  const text = (() => {
+    switch (reason.kind) {
+      case 'incompatible':
+        return `${reason.packageVersion ? `${reason.packageVersion} ` : ''}requires Storybook ${reason.requires}, which excludes ${reason.storybookVersion}`;
+      case 'mismatch':
+        return `${reason.version} is installed, but storybook is ${reason.storybookVersion}`;
+      case 'duplicated': {
+        const effect = reason.critical
+          ? picocolors.red('this WILL cause unexpected behavior')
+          : 'this might cause unexpected behavior';
+        return `installed in ${reason.versions.length} versions: ${reason.versions.join(', ')} (${effect})`;
+      }
+    }
+  })();
+  return reason.projects ? `${text} (in ${reason.projects.join(', ')})` : text;
+};
+
+export const formatPackageIssues = ({
+  issues,
+  dedupeCommand,
+  infoCommand,
+}: PackageIssuesReport) => {
+  const reasons = issues.flatMap((issue) => issue.reasons);
+  const has = (predicate: (reason: PackageIssueReason) => boolean) => reasons.some(predicate);
+  const mismatchVersions = [
+    ...new Set(
+      reasons.flatMap((reason) => (reason.kind === 'mismatch' ? [reason.storybookVersion] : []))
+    ),
+  ];
+  const upgradeVersion = mismatchVersions.length === 1 ? mismatchVersions[0] : '<version>';
+
+  const list = issues.map(({ name, homepage, reasons: issueReasons }) => {
+    const title = issueReasons.some(isCritical)
       ? picocolors.bold(picocolors.red(name))
       : picocolors.yellow(name);
-    const lines = reasons.map((reason) => `  - ${formatReason(reason, storybookVersion)}`);
-    return [title, ...lines].join('\n');
+    const lines = issueReasons.map((reason) => `  - ${formatReason(reason)}`);
+    const link = homepage && issueReasons.some(({ kind }) => kind === 'incompatible');
+    return [title, ...lines, ...(link ? [`  Homepage: ${homepage}`] : [])].join('\n');
   });
 
   const advice = [
-    has('mismatch') &&
-      `Run ${picocolors.cyan('npx storybook@latest upgrade')} to align your Storybook packages, or set them to ${storybookVersion} in your package.json.`,
-    has('duplicated') &&
-      `Deduplicate them by running ${picocolors.cyan(dedupeCommand)}, or by regenerating your lockfile.`,
-    has('incompatible') &&
+    has(({ kind }) => kind === 'mismatch') &&
+      `Set each Storybook package to the version of storybook in your package.json, or run ${picocolors.cyan(`npx storybook@${upgradeVersion} upgrade`)}.`,
+    has((reason) => reason.kind === 'duplicated' && reason.critical) &&
+      `Two major versions of a package can't be deduplicated. Find what requires the older one with ${picocolors.cyan(`${infoCommand} <package-name>`)} and update it.`,
+    has((reason) => reason.kind === 'duplicated' && !reason.critical) &&
+      `Deduplicate the packages installed in several versions by running ${picocolors.cyan(dedupeCommand)}, or by regenerating your lockfile. ${picocolors.cyan(`${infoCommand} <package-name>`)} shows why a package is installed.`,
+    has(({ kind }) => kind === 'incompatible') &&
       'Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283',
-    has('duplicated') &&
-      `Find out why a package is installed by running ${picocolors.cyan(`${infoCommand} <package-name>`)}.`,
   ].filter((line): line is string => !!line);
 
   return [
-    `You are using Storybook ${picocolors.bold(storybookVersion)}. These packages need attention:`,
+    'These packages need attention:',
     list.join('\n\n'),
     advice.map((line) => `- ${line}`).join('\n'),
   ].join('\n\n');

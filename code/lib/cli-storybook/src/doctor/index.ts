@@ -8,13 +8,7 @@ import { dedent } from 'ts-dedent';
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
 import { shortenPath } from '../util.ts';
 import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
-import { getIncompatibleStorybookPackages } from './getIncompatibleStorybookPackages.ts';
-import {
-  collectPackageIssues,
-  formatPackageIssues,
-  getDuplicatedDependencies,
-  getMismatchingVersions,
-} from './getPackageIssues.ts';
+import { formatPackageIssues, getPackageIssues, mergePackageIssues } from './getPackageIssues.ts';
 import {
   getOutdatedWorkspacePackages,
   getOutdatedWorkspacePackagesSummary,
@@ -42,7 +36,6 @@ import type {
 // Their message is built from each project's own dependencies
 const MERGED_MESSAGE_TYPES = new Set<DiagnosticType>([
   DiagType.DEPRECATED_PACKAGES,
-  DiagType.PACKAGE_ISSUES,
   DiagType.OUTDATED_WORKSPACE_PACKAGES,
   DiagType.UNMET_PEER_DEPENDENCIES,
 ]);
@@ -91,6 +84,15 @@ export function collectDeduplicatedDiagnostics(
       }
     });
   });
+
+  const packageIssues = diagnosticMap.get(DiagType.PACKAGE_ISSUES);
+  const reports = Object.entries(projectResults).flatMap(
+    ([configDir, { packageIssues: report }]) =>
+      report ? [{ project: shortenPath(configDir) || '.', report }] : []
+  );
+  if (packageIssues && reports.length > 1) {
+    packageIssues.message = formatPackageIssues(mergePackageIssues(reports));
+  }
 
   return Array.from(diagnosticMap.values());
 }
@@ -356,31 +358,15 @@ export async function getDoctorDiagnostics({
     });
   }
 
-  const installationMetadata = await packageManager.findInstallations([
-    '@storybook/*',
-    'storybook',
-  ]);
-  const packageIssues = collectPackageIssues({
-    incompatible: await getIncompatibleStorybookPackages({
-      currentStorybookVersion: storybookVersion,
-      packageManager,
-    }),
-    mismatching: installationMetadata
-      ? getMismatchingVersions(installationMetadata, storybookVersion)
-      : [],
-    duplicated: installationMetadata ? getDuplicatedDependencies(installationMetadata) : [],
-  });
+  const packageIssues = await getPackageIssues({ packageManager, storybookVersion });
 
-  if (packageIssues.length > 0) {
+  if (packageIssues) {
     results.push({
       type: DiagType.PACKAGE_ISSUES,
       title: 'Package issues',
-      message: formatPackageIssues(packageIssues, {
-        storybookVersion,
-        dedupeCommand: installationMetadata?.dedupeCommand ?? 'your package manager dedupe command',
-        infoCommand: installationMetadata?.infoCommand ?? 'your package manager list command',
-      }),
+      message: formatPackageIssues(packageIssues),
       project: { configDir },
+      packageIssues,
     });
   }
 
@@ -477,6 +463,7 @@ export async function collectDoctorResultsByProject(
         status,
         diagnostics,
         messages,
+        packageIssues: checkResults.find(({ packageIssues }) => packageIssues)?.packageIssues,
       };
     } catch (error) {
       logger.error(`Failed to run doctor checks for project ${configDir}:\n${error}`);

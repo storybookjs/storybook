@@ -30,7 +30,6 @@ import {
 
 type NpmDependency = {
   version?: string;
-  missing?: boolean;
   resolved?: string;
   overridden?: boolean;
   dependencies?: NpmDependencies;
@@ -356,7 +355,7 @@ export class NPMProxy extends JsPackageManager {
   protected mapDependencies(input: NpmListOutput, pattern: string[]): InstallationMetadata {
     return {
       ...findInstallationsInDependencyTree(input.dependencies, pattern),
-      infoCommand: 'npm ls --depth=1',
+      infoCommand: 'npm ls',
       dedupeCommand: 'npm dedupe',
     };
   }

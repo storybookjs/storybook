@@ -107,9 +107,16 @@ describe('getDoctorDiagnostics', () => {
         );
 
         expect(results.map(({ type }) => type)).toEqual([DiagnosticType.PACKAGE_ISSUES]);
-        expect(results[0].message).toContain('storybook-addon-tag-badges');
-        expect(results[0].message).toContain(
-          `installed in 2 versions: ${storybook.join(', ')} (this WILL cause unexpected behavior)`
+        expect(stripVTControlCharacters(results[0].message)).toBe(
+          [
+            'These packages need attention:',
+            `storybook\n  - installed in 2 versions: ${storybook.join(', ')} (this WILL cause unexpected behavior)`,
+            'storybook-addon-tag-badges\n  - 3.1.0 requires Storybook ^10.0.0, which excludes 11.0.0-beta.2',
+            [
+              "- Two major versions of a package can't be deduplicated. Find what requires the older one with npm ls <package-name> and update it.",
+              '- Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283',
+            ].join('\n'),
+          ].join('\n\n')
         );
       }
     );
@@ -131,8 +138,8 @@ describe('getDoctorDiagnostics', () => {
       });
 
       expect(results.map(({ type }) => type)).toEqual([DiagnosticType.PACKAGE_ISSUES]);
-      expect(results[0].message).toContain(
-        '@storybook/react-vite\n  - 10.6.7 is installed, but Storybook is 11.0.0-beta.2'
+      expect(stripVTControlCharacters(results[0].message)).toContain(
+        '@storybook/react-vite\n  - 10.6.7 is installed, but storybook is 11.0.0-beta.2'
       );
     });
   });
@@ -370,6 +377,56 @@ describe('collectDeduplicatedDiagnostics', () => {
       findInstallations: async () => undefined,
       getOverrideSources: () => [],
     }) as unknown as JsPackageManager;
+
+  it('lists each duplicated package once across projects, naming the project a reason is limited to', async () => {
+    const installedIn = (installed: Record<string, string[]>) =>
+      ({
+        ...packageManagerWith({ storybook: '^11.0.0' }),
+        findInstallations: async () => ({
+          dependencies: Object.fromEntries(
+            Object.entries(installed).map(([name, versions]) => [
+              name,
+              versions.map((version) => ({ version, location: '' })),
+            ])
+          ),
+          duplicatedDependencies: Object.fromEntries(
+            Object.entries(installed).filter(([, versions]) => versions.length > 1)
+          ),
+          infoCommand: 'npm ls',
+          dedupeCommand: 'npm dedupe',
+        }),
+      }) as unknown as JsPackageManager;
+    const shared = { storybook: ['11.0.0', '10.6.7'] };
+
+    const projectResults = await collectDoctorResultsByProject([
+      {
+        configDir: 'apps/web',
+        packageManager: installedIn({ ...shared, '@storybook/icons': ['2.0.1', '2.0.0'] }),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+      {
+        configDir: 'apps/docs',
+        packageManager: installedIn(shared),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+    ]);
+
+    const [packageIssues] = collectDeduplicatedDiagnostics(projectResults).filter(
+      ({ type }) => type === DiagnosticType.PACKAGE_ISSUES
+    );
+
+    const message = stripVTControlCharacters(packageIssues.message);
+    expect(message.match(/^storybook$/gm)).toHaveLength(1);
+    expect(message).toContain(
+      '@storybook/icons\n  - installed in 2 versions: 2.0.1, 2.0.0 (this might cause unexpected behavior) (in apps/web)'
+    );
+    expect(packageIssues.projects.map(({ configDir }) => configDir)).toEqual([
+      'apps/web',
+      'apps/docs',
+    ]);
+  });
 
   it('merges deprecation messages across projects with different deprecated packages', async () => {
     const projectResults = await collectDoctorResultsByProject([

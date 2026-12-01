@@ -6,24 +6,20 @@ import type { IndexEntry, StoryIndex, StoryIndexEntry } from 'storybook/internal
 
 import leven from 'leven';
 
-import type { StoryInput } from './story-input.ts';
+import type { StorySelector } from './schemas.ts';
 
 export interface FoundStory {
   /** The matched index entry — carrying it proves the id exists in the index. */
   entry: IndexEntry;
-  input: StoryInput;
+  input: StorySelector;
 }
 
 export interface NotFoundStory {
-  input: StoryInput;
+  input: StorySelector;
   errorMessage: string;
 }
 
 export type FindStoryIdsResult = FoundStory | NotFoundStory;
-
-function isStoryIdInput(input: StoryInput): input is StoryInput & { storyId: string } {
-  return 'storyId' in input;
-}
 
 /** Normalize Windows separators the same way the `slash` package does. */
 function toPosixPath(value: string): string {
@@ -134,12 +130,12 @@ function describeClosestFileStories(
  *
  * Returns per-input lookup results in the same order as `stories`.
  */
-export function findStoryIds(index: StoryIndex, stories: StoryInput[]): FindStoryIdsResult[] {
+export function findStoryIds(index: StoryIndex, stories: StorySelector[]): FindStoryIdsResult[] {
   const entriesList = Object.values(index.entries);
   const result: FindStoryIdsResult[] = [];
 
   for (const storyInput of stories) {
-    if (isStoryIdInput(storyInput)) {
+    if ('storyId' in storyInput) {
       const foundEntry = index.entries[storyInput.storyId];
 
       if (foundEntry) {

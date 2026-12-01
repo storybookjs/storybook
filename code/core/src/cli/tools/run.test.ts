@@ -6,12 +6,10 @@
  */
 
 import { logger } from 'storybook/internal/node-logger';
-import type { StoryIndex } from 'storybook/internal/types';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import * as v from 'valibot';
 
-import { Tag } from '../../shared/constants/tags.ts';
 import { defineToolset, type ToolsetCtx } from '../../shared/open-service/toolset-definition.ts';
 import {
   clearToolsetRegistry,
@@ -39,22 +37,6 @@ import { registerCoreToolsetsForTest } from './test-support/register-core-toolse
 vi.mock('storybook/internal/node-logger', { spy: true });
 
 const CONFIG_DIR = '/repo/.storybook';
-
-const STORY_INDEX = {
-  v: 5,
-  entries: {
-    'button--primary': {
-      id: 'button--primary',
-      title: 'Button',
-      name: 'Primary',
-      importPath: './src/Button.stories.tsx',
-      type: 'story',
-      subtype: 'story',
-      componentPath: './src/Button.tsx',
-      tags: [Tag.MANIFEST],
-    },
-  },
-} as unknown as StoryIndex;
 
 const DOCS_ACCESS: DocsAccess = {
   list: async () => ({
@@ -209,7 +191,7 @@ function run(argv: string[], deps: ToolsRunDeps, extra: Partial<ToolsInvocation>
 }
 
 beforeEach(() => {
-  registerCoreToolsetsForTest({ index: STORY_INDEX, docsAccess: DOCS_ACCESS });
+  registerCoreToolsetsForTest({ docsAccess: DOCS_ACCESS });
 });
 
 describe('local tools', () => {

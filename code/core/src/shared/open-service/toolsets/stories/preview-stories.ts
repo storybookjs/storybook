@@ -1,57 +1,45 @@
-import type { StoryIndex } from 'storybook/internal/types';
-
 import { buildArgsParam } from '../../../../router/utils.ts';
+import type { ResolvedStory } from '../../services/module-graph/schemas.ts';
 import type { PreviewStoriesOutput } from './definition.ts';
-import { findStoryIds } from './find-story-ids.ts';
 import type { StoryInput } from './story-input.ts';
 
 export type PreviewStoriesParams = {
   origin: string;
-  index: StoryIndex;
   stories: StoryInput[];
+  /** What `core/module-graph`'s `findStories` resolved each of `stories` to, in the same order. */
+  found: ResolvedStory[];
 };
 
 /**
- * Resolves story selectors to preview URLs (and per-input errors).
+ * Turns resolved story selectors into preview URLs (and per-input errors).
  *
- * Pure helper: callers supply origin + index; no I/O.
+ * Pure helper: callers supply origin + the resolved stories; no I/O.
  */
 export function previewStories({
   origin,
-  index,
   stories,
+  found,
 }: PreviewStoriesParams): Pick<PreviewStoriesOutput, 'stories'> {
-  const resolvedStories = findStoryIds(index, stories);
-  const result: PreviewStoriesOutput['stories'] = [];
-
-  for (const story of resolvedStories) {
-    if ('errorMessage' in story) {
-      result.push({
-        input: story.input,
-        error: story.errorMessage,
-      });
-      continue;
+  const result: PreviewStoriesOutput['stories'] = stories.map((input, position) => {
+    const story = found[position];
+    if ('error' in story) {
+      return { input, error: story.error };
     }
 
-    const indexEntry = story.entry;
-    let previewUrl = `${origin}/?path=/story/${indexEntry.id}`;
+    let previewUrl = `${origin}/?path=/story/${story.id}`;
 
-    const argsParam = buildArgsParam({}, story.input.props ?? {});
+    const argsParam = buildArgsParam({}, input.props ?? {});
     if (argsParam) {
       previewUrl += `&args=${argsParam}`;
     }
 
-    const globalsParam = buildArgsParam({}, story.input.globals ?? {});
+    const globalsParam = buildArgsParam({}, input.globals ?? {});
     if (globalsParam) {
       previewUrl += `&globals=${globalsParam}`;
     }
 
-    result.push({
-      title: indexEntry.title,
-      name: indexEntry.name,
-      previewUrl,
-    });
-  }
+    return { title: story.title, name: story.name, previewUrl };
+  });
 
   return { stories: result };
 }

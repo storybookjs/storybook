@@ -83,6 +83,18 @@ function formatStoryIndexPath(path: string): string {
 }
 
 /**
+ * Normalizes a story-index `importPath` to the `./`-prefixed, forward-slash form the module graph
+ * returns for its story files (e.g. `./src/Button.stories.tsx`).
+ */
+export function toStoryFileKey(importPath: string): string {
+  const normalized = slash(importPath);
+  if (normalized.startsWith('./') || normalized.startsWith('../')) {
+    return normalized;
+  }
+  return `./${normalized}`;
+}
+
+/**
  * Converts absolute or relative file paths into the same relative import-path format used by the
  * story index (`./src/Button.stories.tsx`). This is the storage format for module-graph service
  * state so static snapshots do not leak machine-specific filesystem roots.

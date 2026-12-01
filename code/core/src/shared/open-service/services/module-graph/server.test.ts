@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { STORY_INDEX_INVALIDATED } from 'storybook/internal/core-events';
+import type { StoryIndex } from 'storybook/internal/types';
 
 import { createTestChannel, installTestChannel } from '../../../../channels/test-channel.ts';
 import { entryEmits } from '../../fixtures.ts';
@@ -15,6 +16,8 @@ import {
   registerTestModuleGraphService,
 } from './module-graph.test-helpers.ts';
 import {
+  findStories,
+  lookupStories,
   registerModuleGraphService,
   resetChangeDetectionAdapterForTests,
   resolveChangeDetectionAdapter,
@@ -777,5 +780,80 @@ describe('module-graph open service', () => {
         storyFiles.map((story) => ({ storyFile: story.replace('/repo/', './'), depth: 2 })),
       ]);
     });
+  });
+});
+
+describe('story lookups', () => {
+  const index = {
+    v: 5,
+    entries: {
+      ...createStoryIndex([
+        { storyId: 'button--primary', importPath: './src/Button.stories.tsx', title: 'Button' },
+        { storyId: 'button--secondary', importPath: './src/Button.stories.tsx', title: 'Button' },
+        // The index may omit the `./` that the module graph's story files carry.
+        { storyId: 'card--basic', importPath: 'src/Card.stories.tsx', title: 'Card' },
+        { storyId: 'page--virtual', importPath: 'virtual:storybook/page', title: 'Page' },
+      ]).entries,
+      'button--docs': {
+        id: 'button--docs',
+        type: 'docs',
+        title: 'Button',
+        name: 'Docs',
+        importPath: './src/Button.stories.tsx',
+        storiesImports: [],
+        tags: [],
+      },
+    },
+  } as StoryIndex;
+
+  it('looks stories up by id and by story file, leaving docs entries out', () => {
+    expect(
+      lookupStories(index, { storyIds: ['card--basic', 'button--docs', 'gone--story'] })
+    ).toEqual([
+      { id: 'card--basic', title: 'Card', name: 'Default', importPath: 'src/Card.stories.tsx' },
+    ]);
+    expect(
+      lookupStories(index, {
+        storyFiles: ['./src/Button.stories.tsx', './src/Card.stories.tsx'],
+      }).map((story) => story.id)
+    ).toEqual(['button--primary', 'button--secondary', 'card--basic']);
+  });
+
+  it('matches only real story files, not virtual entries', () => {
+    expect(lookupStories(index, { storyFiles: ['./virtual:storybook/page'] })).toEqual([]);
+    expect(lookupStories(index, {})).toEqual([]);
+  });
+
+  it('resolves selectors in order, with the closest matches on a miss', () => {
+    expect(
+      findStories(index, [{ storyId: 'button--primary' }, { storyId: 'button--primry' }])
+    ).toEqual([
+      {
+        id: 'button--primary',
+        title: 'Button',
+        name: 'Default',
+        importPath: './src/Button.stories.tsx',
+      },
+      { error: expect.stringContaining('Did you mean "button--primary"') },
+    ]);
+  });
+
+  it('answers the commands from the index on every call', async () => {
+    installTestChannel(createTestChannel());
+    onTestFinished(() => installTestChannel(null));
+    const getIndex = vi.fn().mockResolvedValue(index);
+    const runtime = registerModuleGraphService({
+      channel: { on: vi.fn(() => () => undefined), emit: vi.fn() } as never,
+      getIndex,
+      workingDir: '/repo',
+    });
+
+    await expect(runtime.commands.lookupStories({ storyIds: ['card--basic'] })).resolves.toEqual([
+      expect.objectContaining({ id: 'card--basic' }),
+    ]);
+    await expect(
+      runtime.commands.findStories({ stories: [{ storyId: 'button--primary' }] })
+    ).resolves.toEqual([expect.objectContaining({ id: 'button--primary' })]);
+    expect(getIndex).toHaveBeenCalledTimes(2);
   });
 });

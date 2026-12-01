@@ -11,8 +11,6 @@
  * already match this default.
  */
 
-import type { StoryIndex } from 'storybook/internal/types';
-
 import {
   clearToolsetRegistry,
   registerToolset,
@@ -25,27 +23,20 @@ import { createDocsToolset } from '../../../shared/open-service/toolsets/docs/de
 import { reviewToolset } from '../../../shared/open-service/toolsets/review/definition.ts';
 import { createStoriesToolset } from '../../../shared/open-service/toolsets/stories/definition.ts';
 
-const EMPTY_INDEX: StoryIndex = { v: 5, entries: {} };
-
 const EMPTY_DOCS_ACCESS: DocsAccess = {
   list: async () => emptyManifests(),
   resolve: async () => undefined,
 };
 
 export function registerCoreToolsetsForTest({
-  index = EMPTY_INDEX,
   docsAccess = EMPTY_DOCS_ACCESS,
 }: {
-  index?: StoryIndex;
   docsAccess?: DocsAccess;
 } = {}) {
   clearToolsetRegistry();
 
-  const storyIndex = { getIndex: async () => index };
-
   registerToolset(
     createStoriesToolset({
-      storyIndex,
       git: {
         getRepoRoot: async () => process.cwd(),
         getChangedFiles: async () => ({ changed: new Set<string>(), new: new Set<string>() }),

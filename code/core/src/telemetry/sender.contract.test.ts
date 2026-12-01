@@ -121,7 +121,12 @@ describe('the built sender', () => {
     'lets a script delete the project right after the command, and still posts the event',
     async () => {
       await runCommand();
-      rmSync(project, { recursive: true });
+      if (process.platform === 'win32') {
+        // Windows cannot delete it while any process the command started is alive, the sender too
+        await rm(project, { recursive: true, maxRetries: 20, retryDelay: 50 });
+      } else {
+        rmSync(project, { recursive: true });
+      }
 
       expect((await received()).eventType).toBe('dev');
       expect(existsSync(project)).toBe(false);

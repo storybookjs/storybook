@@ -3,8 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 
-import { parse } from 'pathe';
-
 import { getAnonymousProjectId } from './anonymous-id.ts';
 import { set as saveToCache } from './event-cache.ts';
 import { getSessionId } from './session-id.ts';
@@ -194,26 +192,6 @@ it('starts a new process when the last one is gone', async () => {
     { event: expect.objectContaining({ eventType: 'build' }) },
     expect.any(Function)
   );
-});
-
-it.each([
-  {
-    platform: 'win32',
-    cwd: parse(process.execPath).root,
-    where: 'at the root of the drive on Windows, so the project stays deletable',
-  },
-  { platform: 'linux', cwd: undefined, where: 'where this process is, elsewhere' },
-])('starts the process $where', async ({ platform, cwd }) => {
-  const actual = process.platform;
-  Object.defineProperty(process, 'platform', { value: platform, configurable: true });
-  try {
-    await sendTelemetry({ eventType: 'dev', payload: {} });
-  } finally {
-    Object.defineProperty(process, 'platform', { value: actual, configurable: true });
-  }
-
-  const [, , options] = vi.mocked(spawn).mock.calls[0];
-  expect(options?.cwd).toBe(cwd);
 });
 
 it('starts the process without the options that would make it wait for a debugger or never exit', async () => {

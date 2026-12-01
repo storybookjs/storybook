@@ -4,7 +4,6 @@ import { STORY_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 
 import { getChannel } from '../../../../channels/channel-slot.ts';
 import { createTestChannel, type SpiedTestChannel } from '../../../../channels/test-channel.ts';
-import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
 import { buildStaticFiles, clearRegistry, getService } from '../../server.ts';
 import { SERVICE_ENTRY, type EntryPayload } from '../../service-channel.ts';
 import { serviceRegistryApi } from '../../service-registry.ts';
@@ -16,8 +15,7 @@ import { storyDocsServiceDef } from './definition.ts';
 import { registerStoryDocsService, subscribeStoryDocsToModuleGraphChanges } from './server.ts';
 import { type SnippetTemplate, registerPrintHole } from '../../../../docs-tools/snippetTemplate.ts';
 import type { StoryDocsPayload, StoryDocsProvider } from './types.ts';
-import { Tag } from '../../../constants/tags.ts';
-import { OpenServiceDocgenMissingComponentError } from '../../../../server-errors.ts';
+import { makeGetIndex, makeStoryDocsPayload, makeStoryEntry } from './story-docs.test-helpers.ts';
 
 // `<Button label="…" />` with its label in a hole.
 const buttonTemplate = (
@@ -34,36 +32,6 @@ afterEach(() => {
   clearRegistry();
   vi.unstubAllGlobals();
 });
-
-function makeStoryEntry(id: string, title = 'Comp'): IndexEntry {
-  return {
-    id,
-    name: id.split('--').slice(1).join('--') || 'Default',
-    title,
-    type: 'story',
-    subtype: 'story',
-    importPath: `./${title.toLowerCase()}.stories.tsx`,
-    tags: [Tag.MANIFEST],
-  };
-}
-
-function makeStoryDocsPayload(overrides: Partial<StoryDocsPayload> = {}): StoryDocsPayload {
-  return {
-    id: 'button',
-    name: 'Button',
-    path: './button.stories.tsx',
-    stories: {},
-    ...overrides,
-  };
-}
-
-function makeGetIndex(entries: IndexEntry[]) {
-  const index: StoryIndex = {
-    v: 5,
-    entries: Object.fromEntries(entries.map((entry) => [entry.id, entry])),
-  };
-  return () => Promise.resolve(index);
-}
 
 describe('story-docs open service', () => {
   it('stores and returns story-docs payloads from the provider', async () => {
@@ -104,61 +72,6 @@ describe('story-docs open service', () => {
 
     await expect(Promise.all([first, second])).resolves.toEqual([payload, payload]);
     expect(provider).toHaveBeenCalledOnce();
-  });
-
-  describe('a component that leaves the index while it is extracted', () => {
-    it.each([
-      {
-        change: 'its story file is deleted',
-        nextEntries: [makeStoryEntry('card--primary', 'Card')],
-      },
-      {
-        change: 'its title is renamed',
-        nextEntries: [
-          { ...makeStoryEntry('buttons--primary', 'Buttons'), importPath: './button.stories.tsx' },
-        ],
-      },
-    ])('gets no payload when $change', async ({ nextEntries }) => {
-      let getIndex = makeGetIndex([makeStoryEntry('button--primary', 'Button')]);
-      const extraction = Promise.withResolvers<StoryDocsPayload>();
-      const provider = vi.fn<StoryDocsProvider['extract']>(() => extraction.promise);
-      const service = registerStoryDocsService({
-        getIndex: () => getIndex(),
-        storyDocsProvider: provider,
-      });
-
-      const extracting = service.commands.extractStoryDocs({ id: 'button' });
-      await vi.waitFor(() => expect(provider).toHaveBeenCalledOnce());
-      getIndex = makeGetIndex(nextEntries);
-      extraction.resolve(makeStoryDocsPayload());
-
-      await expect(extracting).rejects.toThrow(OpenServiceDocgenMissingComponentError);
-      expect(service.queries.storyDocs.get({ id: 'button', scope: 'all' })).toBeUndefined();
-    });
-
-    it('gets no payload when every component is extracted', async () => {
-      let getIndex = makeGetIndex([
-        makeStoryEntry('button--primary', 'Button'),
-        makeStoryEntry('card--primary', 'Card'),
-      ]);
-      const extraction = Promise.withResolvers<void>();
-      const provider = vi.fn<StoryDocsProvider['extract']>(async ({ entry }) => {
-        await extraction.promise;
-        return makeStoryDocsPayload({ id: entry.title.toLowerCase() });
-      });
-      const service = registerStoryDocsService({
-        getIndex: () => getIndex(),
-        storyDocsProvider: provider,
-      });
-
-      const extracting = service.commands.extractAllStoryDocs(undefined);
-      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
-      getIndex = makeGetIndex([makeStoryEntry('card--primary', 'Card')]);
-      extraction.resolve();
-      await extracting;
-
-      expect(Object.keys(service.queries.storyDocsForAllComponents.get())).toEqual(['card']);
-    });
   });
 
   it('fills a story template with the given args through the registered hole printer', async () => {

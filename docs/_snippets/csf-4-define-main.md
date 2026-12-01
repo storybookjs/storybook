@@ -14,5 +14,7 @@ import { defineMain } from 'storybook-solidjs-vite/node';
 
 export default defineMain({
   framework: { name: 'storybook-solidjs-vite' },
+  stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
+  addons: ['@storybook/addon-docs'],
 });
 ```

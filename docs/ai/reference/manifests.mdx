@@ -71,7 +71,7 @@ On `@storybook/web-components-vite`, Storybook reads your elements from your [Cu
 
 On [`storybook-solidjs-vite`](https://github.com/solidjs-community/storybook), the components manifest requires [`componentsManifest`](../../api/main-config/main-config-features.mdx#componentsmanifest), which the framework preset enables by default.
 Prop types come from **solid-component-meta** on the [`docgenServer`](../../api/main-config/main-config-features.mdx#docgenserver), which is also on by default, aligned with Storybook's `react-component-meta` format.
-Set `docgenServer: false` to inject `__docgenInfo` into the preview instead.
+Without the docgen server, the framework generates no components manifest.
 
 </If>
 
@@ -491,9 +491,9 @@ The docs manifest is generated for every framework. The components manifest is g
 | `@storybook/angular` (Webpack)                                                                                             | Not supported               |
 | Every other framework                                                                                                      | Not supported               |
 
-<If renderer={['react', 'vue', 'angular', 'svelte', 'web-components']}>
+<If renderer={['react', 'vue', 'angular', 'svelte', 'web-components', 'solid']}>
 
-For Angular, Vue, Svelte, and Web Components, the components manifest needs [`docgenServer`](../../api/main-config/main-config-features.mdx#docgenserver), which Storybook turns on by default for these frameworks when your project has TypeScript installed. If you turn off `docgenServer`, these frameworks don't generate a components manifest.
+For Angular, Vue, Svelte, Web Components, and SolidJS, the components manifest needs [`docgenServer`](../../api/main-config/main-config-features.mdx#docgenserver), which Storybook turns on by default for these frameworks when your project has TypeScript installed. If you turn off `docgenServer`, these frameworks don't generate a components manifest.
 
 React generates one either way. See [Components manifest](#components-manifest).
 

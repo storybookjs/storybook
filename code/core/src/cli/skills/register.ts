@@ -53,10 +53,11 @@ export function registerSkillsCommand(
   }
 
   skillsCommand.action(async (tokens: string[], options: SkillsCommandOptions) => {
+    const configDir = resolveStorybookConfigDir({ cwd: options.cwd, configDir: options.configDir });
     const cliOptions: CLIOptions = {
       disableTelemetry: options.disableTelemetry,
       logfile: options.logfile,
-      configDir: resolveStorybookConfigDir({ cwd: options.cwd, configDir: options.configDir }),
+      configDir,
     };
     const invocation = {
       tokens: tokens ?? [],
@@ -72,7 +73,7 @@ export function registerSkillsCommand(
       !options.mcp && (intent.kind === 'all' || (intent.kind === 'get' && intent.id !== 'setup'));
     const run = async () => {
       const result = probe
-        ? await withNativeProbe(async () => {
+        ? await withNativeProbe(configDir, async () => {
             const probed = await runSkillsCommand(invocation, defaultDeps());
             if (probed.exitCode !== 0) {
               throw new Error(probed.errorOutput);

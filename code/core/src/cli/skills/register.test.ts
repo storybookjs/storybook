@@ -15,7 +15,9 @@ import { withNativeProbe } from './native-probe.ts';
 import { runSkillsCommand } from './run.ts';
 
 vi.mock('./run.ts', { spy: true });
-vi.mock('./native-probe.ts', () => ({ withNativeProbe: vi.fn((run: () => unknown) => run()) }));
+vi.mock('./native-probe.ts', () => ({
+  withNativeProbe: vi.fn((_configDir: string, run: () => unknown) => run()),
+}));
 vi.mock('./record-setup-run.ts', () => ({ recordSetupRun: vi.fn() }));
 vi.mock('storybook/internal/core-server', () => ({
   withTelemetry: vi.fn(async (_event, _options, run: () => Promise<unknown>) => run()),
@@ -114,7 +116,7 @@ describe('registerSkillsCommand', () => {
       exitCode: 1,
     });
     let probedRun: (() => Promise<unknown>) | undefined;
-    vi.mocked(withNativeProbe).mockImplementationOnce(async (run) => {
+    vi.mocked(withNativeProbe).mockImplementationOnce(async (_configDir, run) => {
       probedRun = run;
       return { output: '', exitCode: 1 };
     });

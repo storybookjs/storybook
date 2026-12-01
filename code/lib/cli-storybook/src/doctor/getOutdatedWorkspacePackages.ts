@@ -2,7 +2,7 @@ import { JsPackageManager, PackageManagerName, versions } from 'storybook/intern
 
 // eslint-disable-next-line depend/ban-dependencies
 import { globbySync } from 'globby';
-import { dirname, normalize, relative } from 'pathe';
+import { dirname, join, normalize, relative } from 'pathe';
 import { gtr, validRange } from 'semver';
 
 export interface OutdatedWorkspacePackage {
@@ -28,12 +28,11 @@ const findWorkspaceMembers = (packageJsonPaths: string[]) => {
         patterns.map((pattern: string) => `${pattern}/package.json`),
         {
           cwd: root,
-          absolute: true,
           followSymbolicLinks: false,
           ignore: ['**/node_modules/**'],
         }
       )
-        .map((memberPath) => normalize(memberPath))
+        .map((memberPath) => join(root, memberPath))
         .sort();
       return { root, rootPackageJsonPath: normalize(packageJsonPath), members };
     }

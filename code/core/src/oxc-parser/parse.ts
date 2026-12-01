@@ -6,8 +6,8 @@ import type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './type
 
 /**
  * Files larger than this are treated as opaque-leaf and skipped — protects the require-walk
- * iterator from O(MB) AST traversals on minified bundles or generated artefacts that happen
- * to land in `code/`.
+ * iterator (and the worker IPC roundtrip) from O(MB) AST traversals on minified bundles or
+ * generated artefacts that happen to land in `code/`.
  */
 const MAX_PARSE_SIZE = 2_000_000;
 
@@ -18,7 +18,7 @@ const MAX_PARSE_SIZE = 2_000_000;
  * parser fails or returns no module info; callers should catch and treat such files as
  * opaque-leaf.
  */
-export async function parseModuleWithOxc(filePath: string, source: string): Promise<ParsedModule> {
+export async function oxcParse(filePath: string, source: string): Promise<ParsedModule> {
   if (source.length > MAX_PARSE_SIZE) {
     return { edges: [] };
   }

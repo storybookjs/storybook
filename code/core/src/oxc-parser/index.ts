@@ -6,16 +6,42 @@ import {
   type VariableDeclaration,
 } from 'oxc-parser';
 
-import { collectBarrelInfo, parseModuleWithOxc } from './parse.ts';
-import type { BarrelInfo, ImportEdge, ReExportEntry } from './types.ts';
+import { collectBarrelInfo, oxcParse } from './parse.ts';
+import type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
+import { disposeOxcParsePool, getOxcParsePool } from './worker-pool.ts';
 
 export type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
-export { parseModuleWithOxc };
 
-/** Import edges of a file. Plugin parsers (Vue/Svelte) parse their script blocks with this. */
+/**
+ * Parses a file with oxc-parser, using the worker pool when available and falling back to
+ * inline {@link oxcParse} otherwise. Returns the import edges and, from the same parse, the
+ * re-exports.
+ */
+export async function parseModuleWithOxc(filePath: string, source: string): Promise<ParsedModule> {
+  const pool = getOxcParsePool();
+  if (!pool) {
+    return oxcParse(filePath, source);
+  }
+  try {
+    return await pool.parse(filePath, source);
+  } catch {
+    // Worker-level failure: fall back to inline so a single bad pool doesn't break the
+    // whole build. The pool logs its own debug line; callers get the inline error if the
+    // parse is genuinely malformed.
+    return oxcParse(filePath, source);
+  }
+}
+
+/**
+ * Import edges of a file. Plugin parsers (Vue/Svelte) that use `ctx.parseScriptWithOxc`
+ * route through here, so SFC script blocks get the same off-thread treatment as plain JS/TS
+ * files.
+ */
 export async function parseWithOxc(filePath: string, source: string): Promise<ImportEdge[]> {
   return (await parseModuleWithOxc(filePath, source)).edges;
 }
+
+export { disposeOxcParsePool };
 
 /**
  * Parses both named re-exports and wildcard re-export specifiers from a module.

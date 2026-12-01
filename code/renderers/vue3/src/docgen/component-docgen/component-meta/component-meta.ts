@@ -8,7 +8,7 @@
  * lives here rather than in either caller.
  */
 import { readFile, stat } from 'node:fs/promises';
-import { join, parse } from 'node:path';
+import { isAbsolute, join, parse, resolve } from 'node:path';
 
 import { getProjectRoot } from 'storybook/internal/common';
 import {
@@ -30,7 +30,7 @@ import {
   type PropertyMetaSchema,
   type SlotMeta,
 } from 'vue-component-meta';
-import { parseMulti, type ComponentDoc } from 'vue-docgen-api';
+import { parseMulti, type ComponentDoc, type DocGenOptions } from 'vue-docgen-api';
 
 // Mirrors the JSON round-trip in toSerializableMeta: methods (e.g. `getDeclarations`) do not
 // survive it, so their keys are dropped rather than kept as unconstructible phantom fields.
@@ -142,7 +142,8 @@ export async function collectComponentMetaSources(
   const fixedComponentsMeta = await applyVueDocgenApiTempFixes(
     id,
     entries.map((entry) => entry.meta),
-    entries.map((entry) => entry.name)
+    entries.map((entry) => entry.name),
+    getVueDocgenApiOptions(checker)
   );
   entries = entries.map((entry, index) => ({ ...entry, meta: fixedComponentsMeta[index]! }));
 
@@ -279,6 +280,62 @@ async function fileExists(fullPath: string) {
 }
 
 /**
+ * Builds the `vue-docgen-api` options from the checker's tsconfig. The fallback it feeds is
+ * best-effort, so a checker without a program yields no options rather than failing the docgen.
+ */
+function getVueDocgenApiOptions(checker: ComponentMetaChecker): DocGenOptions | undefined {
+  try {
+    const alias = getVueDocgenApiAliases(checker.getProgram()?.getCompilerOptions());
+    return alias ? { alias } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Translates the checker's tsconfig `paths` into the `alias` option of `vue-docgen-api`.
+ *
+ * `vue-docgen-api` follows imported types (`defineProps<Props>()`, `defineEmits<Emits>()`) on its
+ * own, so without the aliases the checker already resolves, every aliased type import is reported
+ * as missing and the descriptions behind it are lost. Only `prefix/*` mappings are translated, as
+ * `vue-docgen-api` matches aliases by `<alias>/` prefix. The first target wins: with several targets
+ * `vue-docgen-api` checks each one for an exact file on disk, which an import without an extension
+ * never matches.
+ */
+export function getVueDocgenApiAliases(
+  compilerOptions: ts.CompilerOptions | undefined
+): Record<string, string> | undefined {
+  const paths = compilerOptions?.paths;
+  // TypeScript resolves `paths` against `baseUrl`, or against the declaring tsconfig's directory
+  // (the internal `pathsBasePath`) when no `baseUrl` is set.
+  const basePath =
+    compilerOptions?.baseUrl ?? (compilerOptions?.pathsBasePath as string | undefined);
+
+  if (!paths || !basePath) {
+    return undefined;
+  }
+
+  const aliases: Record<string, string> = {};
+
+  for (const [pattern, targets] of Object.entries(paths)) {
+    const target = targets[0];
+    if (!pattern.endsWith('/*') || !target?.endsWith('/*')) {
+      continue;
+    }
+
+    const aliasKey = pattern.slice(0, -'/*'.length);
+    const targetDir = target.slice(0, -'/*'.length);
+    if (!aliasKey || aliasKey.includes('*') || targetDir.includes('*')) {
+      continue;
+    }
+
+    aliases[aliasKey] = isAbsolute(targetDir) ? targetDir : resolve(basePath, targetDir);
+  }
+
+  return Object.keys(aliases).length > 0 ? aliases : undefined;
+}
+
+/**
  * Fills the gaps Volar cannot extract yet from a `vue-docgen-api` parse of the same file:
  *
  * - Event descriptions: https://github.com/vuejs/language-tools/issues/3893
@@ -294,7 +351,8 @@ async function fileExists(fullPath: string) {
 export async function applyVueDocgenApiTempFixes(
   filename: string,
   componentsMeta: ComponentMeta[],
-  exportNames: string[]
+  exportNames: string[],
+  docgenOptions?: DocGenOptions
 ): Promise<ComponentMeta[]> {
   const source = await readVueDocgenApiFallbackSource(filename);
   const hasEvents = componentsMeta.some((meta) => meta.events.length > 0);
@@ -306,7 +364,7 @@ export async function applyVueDocgenApiTempFixes(
   }
 
   try {
-    const parsedComponentDocs = await parseMulti(filename);
+    const parsedComponentDocs = await parseMultiForFallback(filename, docgenOptions);
 
     // vue-docgen-api reorders its docs (default export first), so positional pairing would attach
     // another export's events to this meta in multi-export files.
@@ -332,6 +390,29 @@ export async function applyVueDocgenApiTempFixes(
   }
 
   return componentsMeta;
+}
+
+/** `vue-docgen-api`'s default `validExtends` (skip `node_modules`), minus `.vue` files. */
+const isParsableTypeSource = (fullFilePath: string) =>
+  !/[\\/]node_modules[\\/]/.test(fullFilePath) && !fullFilePath.endsWith('.vue');
+
+/**
+ * `vue-docgen-api` parses every imported type source as plain TypeScript, so a type imported from
+ * a `.vue` file (`import type { Props } from './Base.vue'`) makes `parseMulti` throw and the whole
+ * fallback is lost for that file. On a throw, parse again with `.vue` files rejected by
+ * `validExtends`, the check `vue-docgen-api` runs before it reads an imported type or `extends`
+ * source. A `.vue` type source then contributes nothing instead of failing the file; a `.vue`
+ * `extends` base in the same file is skipped too, which the throw already lost.
+ */
+async function parseMultiForFallback(
+  filename: string,
+  docgenOptions: DocGenOptions | undefined
+): Promise<ComponentDoc[]> {
+  try {
+    return await parseMulti(filename, docgenOptions);
+  } catch {
+    return parseMulti(filename, { ...docgenOptions, validExtends: isParsableTypeSource });
+  }
 }
 
 async function readVueDocgenApiFallbackSource(filename: string): Promise<string | undefined> {

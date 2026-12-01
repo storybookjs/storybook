@@ -9,10 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 import { deprecate } from 'storybook/internal/node-logger';
 
-import { transformSync } from 'esbuild';
 import { dedent } from 'ts-dedent';
 
-import { NODE_TARGET } from '../shared/constants/environments-support.ts';
+import { transformTypeScript } from './transform-typescript.ts';
 
 type LoadHookSync = (url: string, context: any, nextLoad: any) => any;
 
@@ -153,15 +152,10 @@ export const load: LoadHookSync = (url, context, nextLoad) => {
   ) {
     const filePath = fileURLToPath(url);
     const rawSource = readFileSync(filePath, 'utf-8');
-    const transformedSource = transformSync(rawSource, {
-      loader: 'ts',
-      target: NODE_TARGET,
-      format: 'esm',
-      platform: 'neutral',
-    });
+    const transformedSource = transformTypeScript(rawSource);
 
     // Add extensions to relative imports so Node.js ESM can resolve them
-    const sourceWithExtensions = addExtensionsToRelativeImports(transformedSource.code, filePath);
+    const sourceWithExtensions = addExtensionsToRelativeImports(transformedSource, filePath);
 
     return {
       format: 'module',

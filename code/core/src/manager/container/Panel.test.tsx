@@ -69,6 +69,7 @@ const renderPanel = () =>
 describe('Panel container', () => {
   beforeEach(() => {
     mocks.getCurrentStoryData.mockReturnValue(undefined);
+    mocks.getSelectedPanel.mockReturnValue(null);
     mocks.getElements.mockReturnValue({
       'storybook/internal/flagged': flaggedPanel,
       'storybook/internal/static': staticallyDisabledPanel,
@@ -129,6 +130,23 @@ describe('Panel container', () => {
 
     prepareStory({ type: 'story', id: 'second', parameters: {} });
     expect(screen.getByRole('status').textContent).toBe('second');
+  });
+
+  it('selects the first visible panel when the selected panel is disabled for the story', () => {
+    mocks.getElements.mockReturnValue({
+      'storybook/internal/flagged': flaggedPanel,
+      'storybook/internal/plain': { title: 'Plain', render: () => <output>plain</output> },
+    });
+    mocks.getSelectedPanel.mockReturnValue('storybook/internal/flagged');
+    renderPanel();
+
+    prepareStory({ type: 'story', parameters: {} });
+
+    const plainTab = Array.from(document.querySelectorAll('[role="tab"]')).find(
+      (el) => el.textContent === 'Plain'
+    );
+    expect(plainTab?.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe('plain');
   });
 
   it('keeps statically disabled panels hidden before and after a story is prepared', () => {

@@ -12,7 +12,7 @@ import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
 
-import { buildDocgenPayload } from './component-docgen/build-docgen.ts';
+import { buildBasicDocgen, buildDocgenPayload } from './component-docgen/build-docgen.ts';
 import { VueComponentMetaManager } from './component-docgen/component-meta/vue-project-manager.ts';
 
 /**
@@ -40,6 +40,7 @@ export const createDocgenProvider = (): DocgenMiddleware =>
         return undefined;
       }
     },
+    extractBasic: (input) => buildBasicDocgen(input),
     extract: async (manager, input) => {
       const ours = await buildDocgenPayload(input, {
         getChecker: (componentPath) => manager.getCheckerForFile(componentPath),

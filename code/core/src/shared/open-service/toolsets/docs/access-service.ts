@@ -148,7 +148,8 @@ export function createServiceDocsAccess({
     withStoryIds: boolean
   ): Promise<Record<string, ComponentManifestV1>> {
     // Every component must be listed even without a prior extraction, so load rather than read.
-    const allDocgen = await getDocgen().queries.docgenForAllComponents.loaded();
+    // A listing shows no props, so it asks for the detail that needs no type checker.
+    const allDocgen = await getDocgen().queries.docgenForAllComponents.loaded({ detail: 'basic' });
 
     const storyDocs = getStoryDocs();
     const storyBasedIds = withStoryIds

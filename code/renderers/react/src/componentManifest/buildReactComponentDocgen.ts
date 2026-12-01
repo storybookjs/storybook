@@ -19,6 +19,7 @@ import type { ComponentDoc, PropItem } from './componentMeta/componentMetaExtrac
 import type { ComponentRef } from './getComponentImports.ts';
 import type { DocObj } from './reactDocgen.ts';
 import type { ComponentDocWithExportName } from './reactDocgenTypescript.ts';
+import { isLocalImportSpecifier } from './resolveComponentPath.ts';
 import {
   type ParsedCsf,
   type ResolvedSubcomponent,
@@ -276,10 +277,12 @@ export function buildStoryDocsFromResolved({
     },
     withTemplate
   );
-  // An arg value that kept the name another module gave it only compiles once the import block
-  // names that module too. `packageName` rewriting is for the component, so those refs opt out of
-  // it. They come after the component refs, so a name both declare keeps the package import.
-  const argRefs = storyEntries.imports.map((ref) => ({ ...ref, isPackage: true }));
+  // Arg refs keep external package specifiers as written, while local paths and aliases rewrite to
+  // `packageName`. They come after component refs so any component-side `@import` override wins.
+  const argRefs = storyEntries.imports.map((ref) => ({
+    ...ref,
+    isPackage: ref.importId ? !isLocalImportSpecifier(ref.importId, storyPath) : false,
+  }));
   const imports =
     buildImportStatements({ refs: [...allComponents, ...argRefs], packageName })
       .join('\n')

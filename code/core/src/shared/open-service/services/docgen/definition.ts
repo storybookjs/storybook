@@ -22,6 +22,31 @@ const argTypesSchema = v.custom<StrictArgTypes>(
   (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 );
 
+export type ManifestEntries = {
+  components: Array<{
+    id: string;
+    title: string;
+    // False when only attached docs represent the component.
+    storyBased: boolean;
+    attachedDocIds: string[];
+  }>;
+  docs: Array<{ id: string; name: string; title: string }>;
+};
+
+// Annotated so the service's declaration carries the named type instead of the expanded schema,
+// which the bundled `.d.ts` would otherwise repeat for every reference to the service.
+const manifestEntriesSchema: v.GenericSchema<ManifestEntries> = v.object({
+  components: v.array(
+    v.object({
+      id: v.string(),
+      title: v.string(),
+      storyBased: v.boolean(),
+      attachedDocIds: v.array(v.string()),
+    })
+  ),
+  docs: v.array(v.object({ id: v.string(), name: v.string(), title: v.string() })),
+});
+
 type DocgenServiceState = {
   /** Extracted docgen keyed by component id. Populated by the `extractDocgen` command. */
   components: Record<string, DocgenPayload>;
@@ -92,6 +117,10 @@ const docgenOutputSchema = v.optional(docgenPayloadSchema);
  * The query's `load` hook calls `extractDocgen`, so `docgen.loaded()` is the awaitable form and
  * surfaces extraction errors. `docgenForAllComponents` delegates to the `extractAllDocgen`
  * command, whose handler is supplied at registration because it needs the story index.
+ *
+ * `resolveManifestEntries` stores nothing: it answers from the story index which components and
+ * standalone docs the Storybook publishes, so an attached CLI asks the instance instead of
+ * building the index itself.
  */
 export const docgenServiceDef = defineService({
   id: 'core/docgen',
@@ -147,6 +176,13 @@ export const docgenServiceDef = defineService({
         'Extracts docgen for every component id in the story index by invoking `extractDocgen` for each. At basic detail, it extracts only the components that have no payload yet.',
       input: allDocgenInputSchema,
       output: v.void(),
+      // Handler is supplied at registration time so it can close over the story index.
+    },
+    resolveManifestEntries: {
+      description:
+        'Returns the components and standalone docs the story index publishes to manifests, in index order. Stores nothing: the story index is the only copy.',
+      input: v.undefined(),
+      output: manifestEntriesSchema,
       // Handler is supplied at registration time so it can close over the story index.
     },
   },

@@ -8,7 +8,7 @@ import {
 } from '../../../../server-errors.ts';
 import { Tag } from '../../../constants/tags.ts';
 import { clearRegistry, getService as getRegisteredService } from '../../server.ts';
-import { registerDocgenService } from '../../services/docgen/server.ts';
+import { registerDocgenService, selectManifestEntries } from '../../services/docgen/server.ts';
 import { registerStoryDocsService } from '../../services/story-docs/server.ts';
 import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts';
 import { createServiceDocsAccess } from './access-service.ts';
@@ -118,6 +118,7 @@ const mdxForComponent = vi.fn();
 
 const services: Record<string, unknown> = {
   'core/docgen': {
+    commands: { resolveManifestEntries: async () => selectManifestEntries(index) },
     queries: {
       docgenForAllComponents: { loaded: docgenForAllComponents },
       docgen: { loaded: docgen },
@@ -136,11 +137,7 @@ let index: StoryIndex;
 let mdxAvailable: boolean;
 let getService: ToolsetGetService;
 
-const createAccess = () =>
-  createServiceDocsAccess({
-    storyIndex: { getIndex: async () => index },
-    getService,
-  });
+const createAccess = () => createServiceDocsAccess({ getService });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -405,7 +402,6 @@ describe('a story without the manifest tag, read from the registered services', 
     });
     return createDocsToolset({
       docsAccess: createServiceDocsAccess({
-        storyIndex: { getIndex },
         getService: getRegisteredService as ToolsetGetService,
       }),
     });

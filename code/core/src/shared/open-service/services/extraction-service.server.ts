@@ -77,7 +77,7 @@ export const toExtractionError = (error: unknown): ExtractionError =>
 export type RegisterExtractionServiceOptions<
   TState extends ExtractionServiceState,
   TQueries extends Queries<TState>,
-  TCommands,
+  TCommands extends Commands<TState>,
   TQueryName extends keyof TQueries & string = keyof TQueries & string,
   TPayload = TState['components'][string],
 > = {
@@ -110,6 +110,8 @@ export type RegisterExtractionServiceOptions<
     extracted: { payload: TPayload; input: ExtractionInput } | undefined
   ) => void;
   storySignature?: (entry: IndexEntry) => string;
+  // Handlers for the service's commands other than the two extraction ones.
+  commands?: ServiceRegistrationOptions<TState, TQueries, TCommands>['commands'];
 };
 
 /**
@@ -456,6 +458,7 @@ export function registerExtractionService<
       },
     },
     commands: {
+      ...options.commands,
       [extractCommand]: {
         handler: (input: { id: string; detail?: ExtractionDetail }, ctx: CommandCtx<TState>) => {
           const { id, detail = 'full' } = input;

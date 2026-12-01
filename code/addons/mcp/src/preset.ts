@@ -21,7 +21,6 @@ import {
 import { logger } from 'storybook/internal/node-logger';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DEFAULT_MCP_ENDPOINT } from './constants.ts';
-import { getStoryIndex } from './utils/get-story-index.ts';
 import { toBaseUrl } from './utils/base-url.ts';
 
 export const previewAnnotations: PresetPropertyFn<'previewAnnotations'> = async (
@@ -47,7 +46,6 @@ function buildComposition(
   const localAccess =
     rawAvailability.docgenServer && refs.length > 0
       ? createLocalDocsAccess({
-          storyIndex: { getIndex: () => getStoryIndex(options) },
           getManifests: () => loadManifests(options.presets),
         })
       : undefined;

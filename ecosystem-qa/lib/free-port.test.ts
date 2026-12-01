@@ -10,10 +10,11 @@ const LISTENER = `require('node:net').createServer().listen(Number(process.argv[
 
 const RETAKE_AFTER_MS = 500;
 
-const STANDBY = `process.once('message', () => setTimeout(() => {${LISTENER}}, ${RETAKE_AFTER_MS}));`;
+const STANDBY = `process.once('message', () => setTimeout(() => {${LISTENER}}, ${RETAKE_AFTER_MS})); process.send('ready');`;
 
 // The next listener is started ahead of time, so the port is taken again a fixed time after the
-// old listener ends, however slowly a new node process starts on the machine.
+// old listener ends, however slowly a new node process starts on the machine. The first listener
+// starts only once that spare is ready, because the test frees the port as soon as it listens.
 const SUPERVISOR = `
 const { spawn } = require('node:child_process');
 const standby = () =>
@@ -35,7 +36,12 @@ process.on('SIGTERM', () => {
   }
   process.exit(0);
 });
-takeOver();
+next.once('message', () => {
+  listener = spawn(process.execPath, ['-e', ${JSON.stringify(LISTENER)}, process.argv[1]], {
+    stdio: 'inherit',
+  });
+  listener.on('exit', takeOver);
+});
 `;
 
 const started: ChildProcess[] = [];

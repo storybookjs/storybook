@@ -27,7 +27,7 @@
       "command": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ./scripts/build/build-package.ts --cwd {projectRoot}",
       "configurations": { "production": { "args": "--prod" } },
       "cache": true,
-      "inputs": ["production", "^production"],
+      "inputs": ["production", "^production", "bundledSources"],
       "outputs": [
         "{projectRoot}/dist",
         "{workspaceRoot}/code/bench/esbuild-metafiles/{projectName}"
@@ -37,7 +37,7 @@
       "dependsOn": [{ "projects": ["*"], "target": "compile" }],
       "command": "yarn exec jiti ./scripts/check/check-package.ts --cwd {projectRoot}",
       "cache": true,
-      "inputs": ["default", "^production"],
+      "inputs": ["default", "^production", "bundledSources"],
       "configurations": { "production": {} }
     },
     "publish": {
@@ -167,6 +167,7 @@
       "{workspaceRoot}/.github/workflows/nx.yml",
       "{workspaceRoot}/.nx/workflows/*"
     ],
+    "bundledSources": [],
     "default": ["sharedGlobals", "{projectRoot}/**/*"],
     "production": [
       "sharedGlobals",

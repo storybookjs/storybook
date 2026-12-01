@@ -2,6 +2,19 @@
   "name": "core",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
+  "namedInputs": {
+    "bundledSources": [
+      "{workspaceRoot}/code/addons/a11y/src/constants.ts",
+      "{workspaceRoot}/code/addons/docs/src/blocks/components/ArgsTable/**/*",
+      "{workspaceRoot}/code/addons/docs/src/blocks/components/EmptyBlock.tsx",
+      "{workspaceRoot}/code/addons/docs/src/blocks/controls/**/*",
+      "!{workspaceRoot}/code/addons/docs/src/blocks/**/*.{test,spec,stories}.?(c|m)[jt]s?(x)?(.snap)",
+      "{workspaceRoot}/code/addons/vitest/src/constants.ts",
+      "{workspaceRoot}/code/lib/cli-storybook/src/automigrate/helpers/consolidated-packages.ts",
+      "{workspaceRoot}/code/lib/cli-storybook/src/automigrate/helpers/versionBoundary.ts",
+      "{workspaceRoot}/code/lib/cli-storybook/src/doctor/getIncompatibleStorybookPackages.ts"
+    ]
+  },
   "targets": {
     "compile": {},
     "check": {}

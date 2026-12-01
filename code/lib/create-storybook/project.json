@@ -2,6 +2,17 @@
   "name": "create-storybook",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
+  "namedInputs": {
+    "bundledSources": [
+      "{workspaceRoot}/code/addons/a11y/src/constants.ts",
+      "{workspaceRoot}/code/addons/vitest/src/angular-vitest-postinstall.ts",
+      "{workspaceRoot}/code/addons/vitest/src/constants.ts",
+      "{workspaceRoot}/code/addons/vitest/src/postinstall.ts",
+      "{workspaceRoot}/code/addons/vitest/src/updateVitestFile.ts",
+      "{workspaceRoot}/code/addons/vitest/templates/vitest.config.4.template.ts",
+      "{workspaceRoot}/code/lib/cli-storybook/src/postinstallAddon.ts"
+    ]
+  },
   "targets": {
     "compile": {},
     "check": {}

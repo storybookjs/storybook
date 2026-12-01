@@ -2,6 +2,9 @@
   "name": "addon-docs",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
+  "namedInputs": {
+    "bundledSources": ["{workspaceRoot}/code/renderers/react/src/react-dom-client.tsx"]
+  },
   "targets": {
     "compile": {},
     "check": {}

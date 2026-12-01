@@ -2,6 +2,9 @@
   "name": "addon-onboarding",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
+  "namedInputs": {
+    "bundledSources": ["{workspaceRoot}/code/.storybook/isChromatic.ts"]
+  },
   "targets": {
     "compile": {},
     "check": {}

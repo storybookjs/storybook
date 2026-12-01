@@ -6,20 +6,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deprecate } from 'storybook/internal/node-logger';
 
-import { transformSync } from 'esbuild';
-
 import {
   addExtensionsToRelativeImports,
   clearDirectoryCache,
   load,
   resolveWithExtension,
 } from './loader.ts';
+import { transformTypeScript } from './transform-typescript.ts';
 
 // Mock dependencies
 vi.mock('node:fs');
 vi.mock('node:fs/promises');
 vi.mock('storybook/internal/node-logger');
-vi.mock('esbuild');
+vi.mock('./transform-typescript.ts');
 
 describe('loader', () => {
   beforeEach(() => {
@@ -31,11 +30,7 @@ describe('loader', () => {
 
     beforeEach(() => {
       nextLoad.mockReset();
-      vi.mocked(transformSync).mockReturnValue({
-        code: 'const x = 1;',
-        map: '',
-        warnings: [],
-      } as any);
+      vi.mocked(transformTypeScript).mockReturnValue('const x = 1;');
     });
 
     it('transforms a plain .ts URL with esbuild', () => {
@@ -43,7 +38,7 @@ describe('loader', () => {
         os.platform() === 'win32' ? 'file:///C:/project/main.ts' : 'file:///project/main.ts';
       const result = load(path, {} as any, nextLoad);
 
-      expect(transformSync).toHaveBeenCalled();
+      expect(transformTypeScript).toHaveBeenCalled();
       expect(nextLoad).not.toHaveBeenCalled();
       expect(result).toMatchObject({ format: 'module', shortCircuit: true });
     });
@@ -59,7 +54,7 @@ describe('loader', () => {
       const expected = os.platform() === 'win32' ? 'C:\\project\\main.ts' : '/project/main.ts';
       const result = load(path, {} as any, nextLoad);
 
-      expect(transformSync).toHaveBeenCalled();
+      expect(transformTypeScript).toHaveBeenCalled();
       expect(nextLoad).not.toHaveBeenCalled();
       expect(result).toMatchObject({ format: 'module', shortCircuit: true });
     });
@@ -71,7 +66,7 @@ describe('loader', () => {
         os.platform() === 'win32' ? 'file:///C:/project/main.js' : 'file:///project/main.js';
       load(path, {} as any, nextLoad);
 
-      expect(transformSync).not.toHaveBeenCalled();
+      expect(transformTypeScript).not.toHaveBeenCalled();
       expect(nextLoad).toHaveBeenCalledWith(path, {});
     });
 

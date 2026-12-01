@@ -121,13 +121,14 @@ describe('story-docs open service', () => {
     ])('gets no payload when $change', async ({ nextEntries }) => {
       let getIndex = makeGetIndex([makeStoryEntry('button--primary', 'Button')]);
       const extraction = Promise.withResolvers<StoryDocsPayload>();
+      const provider = vi.fn<StoryDocsProvider['extract']>(() => extraction.promise);
       const service = registerStoryDocsService({
         getIndex: () => getIndex(),
-        storyDocsProvider: () => extraction.promise,
+        storyDocsProvider: provider,
       });
 
       const extracting = service.commands.extractStoryDocs({ id: 'button' });
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledOnce());
       getIndex = makeGetIndex(nextEntries);
       extraction.resolve(makeStoryDocsPayload());
 
@@ -141,16 +142,17 @@ describe('story-docs open service', () => {
         makeStoryEntry('card--primary', 'Card'),
       ]);
       const extraction = Promise.withResolvers<void>();
+      const provider = vi.fn<StoryDocsProvider['extract']>(async ({ entry }) => {
+        await extraction.promise;
+        return makeStoryDocsPayload({ id: entry.title.toLowerCase() });
+      });
       const service = registerStoryDocsService({
         getIndex: () => getIndex(),
-        storyDocsProvider: async ({ entry }) => {
-          await extraction.promise;
-          return makeStoryDocsPayload({ id: entry.title.toLowerCase() });
-        },
+        storyDocsProvider: provider,
       });
 
       const extracting = service.commands.extractAllStoryDocs(undefined);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
       getIndex = makeGetIndex([makeStoryEntry('card--primary', 'Card')]);
       extraction.resolve();
       await extracting;

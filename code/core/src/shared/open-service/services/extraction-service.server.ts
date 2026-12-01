@@ -81,6 +81,7 @@ export type RegisterExtractionServiceOptions<
   TQueryName extends keyof TQueries & string = keyof TQueries & string,
   TPayload = TState['components'][string],
 > = {
+  /** Resolves to the same object until the index changes, and to a new one when it does. */
   getIndex: () => Promise<StoryIndex>;
   provider: ExtractionProvider<TPayload>;
   /**

@@ -1,6 +1,6 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { IndexEntry } from '../../../../types/modules/indexer.ts';
 import { composeDocgenProvider, createMainThreadDocgenProvider } from './provider-chain.ts';
@@ -35,20 +35,27 @@ describe('composeDocgenProvider', () => {
 
 describe('createMainThreadDocgenProvider', () => {
   it('imports the provider modules on the first extract, once', async () => {
-    // The same URL the chain imports, so this is the module instance it creates the provider from.
-    const lazy = (await import(pathToFileURL(fixture('lazy-provider')).href)) as {
-      created: unknown[];
+    // Reads the log without loading the provider module itself.
+    const { loaded } = (await import(pathToFileURL(fixture('load-log')).href)) as {
+      loaded: string[];
     };
     const provider = createMainThreadDocgenProvider([
       { moduleSpecifier: fixture('lazy-provider') },
     ]);
-    expect(lazy.created).toHaveLength(0);
+
+    // An import started by the factory would have finished here.
+    await vi.dynamicImportSettled();
+    expect(loaded).toEqual([]);
 
     const [basic, full] = await Promise.all([
       provider({ entry, detail: 'basic' }),
       provider({ entry, detail: 'full' }),
     ]);
 
+    expect(loaded).toEqual(['lazy-provider']);
+    const lazy = (await import(pathToFileURL(fixture('lazy-provider')).href)) as {
+      created: unknown[];
+    };
     expect(lazy.created).toHaveLength(1);
     expect(basic).toMatchObject({ chain: ['lazy'], detail: 'basic' });
     expect(full).toMatchObject({ chain: ['lazy'], detail: 'full' });

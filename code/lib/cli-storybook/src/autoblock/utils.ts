@@ -6,7 +6,7 @@ import picocolors from 'picocolors';
 import { lt } from 'semver';
 
 import { shortenPath } from '../util.ts';
-import type { AutoblockerResult, BlockerMessage } from './types.ts';
+import type { AutoblockerResult } from './types.ts';
 
 export type OutdatedPackage<PackageName extends string = string> = {
   installedVersion: string;
@@ -85,9 +85,7 @@ export function processAutoblockerResults<
       if (blocker.result === null || blocker.result === false) {
         return;
       }
-      const messages = ([] as readonly BlockerMessage[]).concat(
-        blocker.blocker.log(blocker.result)
-      );
+      const messages = [blocker.blocker.log(blocker.result)].flat();
 
       messages.forEach(({ title, message, link }) => {
         const entry = autoblockerMessagesMap.get(message) ?? {

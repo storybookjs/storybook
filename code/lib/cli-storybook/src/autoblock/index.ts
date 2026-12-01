@@ -3,6 +3,7 @@ import type {
   AutoblockerResult,
   Blocker,
   BlockerCheckResult,
+  BlockerMessages,
   BlockerModule,
 } from './types.ts';
 
@@ -37,7 +38,7 @@ export const autoblock = async <R = unknown>(
 
   return await Promise.all(
     list.map(async (i) => {
-      const blocker = (await i).blocker as Blocker<R>;
+      const blocker = (await i).blocker as Blocker<R, BlockerMessages>;
       const result = (await blocker.check(options)) as BlockerCheckResult<R>;
       return { result, blocker };
     })

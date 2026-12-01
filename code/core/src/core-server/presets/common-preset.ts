@@ -22,6 +22,7 @@ import { logger } from 'storybook/internal/node-logger';
 import { telemetry } from 'storybook/internal/telemetry';
 import {
   type CoreConfig,
+  type DocgenProvider,
   type DocgenProviderDescriptor,
   type Indexer,
   type Options,
@@ -36,6 +37,7 @@ import {
   registerDocgenService,
   subscribeDocgenToModuleGraphChanges,
 } from '../../shared/open-service/services/docgen/server.ts';
+import { createMainThreadDocgenProvider } from '../../shared/open-service/services/docgen/provider-chain.ts';
 import { createDocgenWorkerClient } from '../../shared/open-service/services/docgen/worker/docgen-worker-client.ts';
 import { registerModuleGraphService } from '../../shared/open-service/services/module-graph/server.ts';
 import {
@@ -345,6 +347,20 @@ export const resolvedReact = async (existing: any) => {
 
 const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
 
+function getDocgenProvider(
+  descriptors: DocgenProviderDescriptor[],
+  options: Options
+): DocgenProvider | undefined {
+  if (descriptors.length === 0) {
+    return undefined;
+  }
+  if (options.docgenOnMainThread) {
+    return createMainThreadDocgenProvider(descriptors);
+  }
+  const docgenWorker = createDocgenWorkerClient(descriptors);
+  return docgenWorker && ((input) => docgenWorker.extract(input.entry, input.detail));
+}
+
 async function getPrintHoleModule(options: Options): Promise<string | undefined> {
   const features = await options.presets.apply('features');
   return features?.docgenServer && features.experimentalLiveServerSnippets
@@ -461,18 +477,13 @@ export const services = async (_value: void, options: Options): Promise<void> =>
     ]);
 
     // Docgen extraction runs in a long-lived worker so its CPU-bound TypeScript work never starves
-    // the dev-server event loop. The worker composes the descriptor chain; here we forward one
-    // component to it. When the compiled worker script is unavailable (e.g. running from source
-    // without a build) the client is undefined and we skip docgen registration rather than
-    // extracting on the main thread.
-    const docgenWorker =
-      docgenDescriptors.length > 0 ? createDocgenWorkerClient(docgenDescriptors) : undefined;
+    // the dev-server event loop, unless the host has no event loop to protect and asks for the main
+    // thread. When the compiled worker script is unavailable (e.g. running from source without a
+    // build) we skip docgen registration rather than move the extraction onto the main thread.
+    const docgenProvider = getDocgenProvider(docgenDescriptors, options);
 
-    if (docgenWorker) {
-      registerDocgenService({
-        getIndex,
-        docgenProvider: (input) => docgenWorker.extract(input.entry, input.detail),
-      });
+    if (docgenProvider) {
+      registerDocgenService({ getIndex, docgenProvider });
       devServerSubscriptions.push(() =>
         subscribeDocgenToModuleGraphChanges({
           channel: options.channel,
@@ -493,7 +504,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
       });
     }
 
-    // Story-docs registers whenever this block runs, docgen only when a worker is available, so
+    // Story-docs registers whenever this block runs, docgen only when it has a provider, so
     // docgen registered ⇒ story-docs registered. `createLocalDocsAccess` requires both before
     // reading from the services and degrades to the manifests otherwise, so reordering or gating
     // these registrations cannot make the docs toolset throw — only fall back.

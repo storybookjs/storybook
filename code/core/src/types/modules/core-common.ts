@@ -250,6 +250,12 @@ export interface LoadOptions {
    * @default '/'
    */
   basePath?: string;
+  /**
+   * Extract docgen on the main thread instead of in a worker. The worker keeps a dev server or a
+   * build responsive; a process that only awaits the docgen, like the local `storybook tools` CLI,
+   * saves the worker's start-up.
+   */
+  docgenOnMainThread?: boolean;
 }
 
 export interface CLIBaseOptions {

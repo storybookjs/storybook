@@ -372,16 +372,26 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
-      const blockers = new Set(
-        storybookProjects.flatMap((project) =>
-          (project.autoblockerCheckResults ?? [])
-            .filter(({ result }) => result !== false)
-            .map(({ blocker }) => blocker.id)
-        )
-      );
+      const blockers = new Set<string>();
+      const outdatedDependencies = new Set<string>();
+      storybookProjects.forEach((project) => {
+        project.autoblockerCheckResults?.forEach(({ blocker, result }) => {
+          if (result !== false) {
+            blockers.add(blocker.id);
+            blocker.telemetry?.(result).forEach((item) => outdatedDependencies.add(item));
+          }
+        });
+      });
       await telemetry(
         'exit',
-        { eventType: 'upgrade', reason: 'blockers', blockers: [...blockers] },
+        {
+          eventType: 'upgrade',
+          reason: 'blockers',
+          blockers: [...blockers],
+          ...(outdatedDependencies.size > 0 && {
+            outdatedDependencies: [...outdatedDependencies],
+          }),
+        },
         { stripMetadata: true }
       );
       throw new HandledError('Blockers detected');

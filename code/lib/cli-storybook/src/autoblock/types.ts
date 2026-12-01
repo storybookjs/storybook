@@ -49,6 +49,11 @@ export interface Blocker<T, M extends BlockerMessages = BlockerMessage> {
    * @returns The message to print, or one message per finding when the blocker found several.
    */
   log: (data: T) => M;
+  /**
+   * Describe the findings for the telemetry sent when blockers stop an upgrade. Return only names
+   * Storybook chose, never names from the user's project.
+   */
+  telemetry?: (data: T) => string[];
 }
 
 export function createBlocker<T, M extends BlockerMessages = BlockerMessage>(block: Blocker<T, M>) {

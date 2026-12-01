@@ -302,6 +302,15 @@ describe('dependenciesVersions blocker', () => {
     ]);
   });
 
+  test('describes each outdated dependency for telemetry by name and major.minor', () => {
+    expect(
+      blocker.telemetry?.([
+        { packageName: 'typescript', installedVersion: '5.8.2', minimumVersion: '5.9.0' },
+        { packageName: 'vite', installedVersion: '6.3.0-beta.0', minimumVersion: '6.3.0' },
+      ])
+    ).toEqual(['typescript@5.8', 'vite@6.3']);
+  });
+
   test('blocks Vite below 6.3 next to a React 0.0.0 experimental build', async () => {
     const experimental = '0.0.0-experimental-4cb07d14-20250411';
     const packageManager = createPackageManager({

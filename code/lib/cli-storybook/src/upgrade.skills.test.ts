@@ -353,6 +353,39 @@ describe('upgrade: telemetry', () => {
     expect(telemetry).not.toHaveBeenCalledWith('upgrade', expect.anything());
   });
 
+  it('reports the outdated dependencies that the blockers describe, once each', async () => {
+    const dependencies = {
+      id: 'dependenciesVersions',
+      check: async () => false as const,
+      log: () => ({ title: 'outdated', message: 'outdated' }),
+      telemetry: (names: unknown) => names as string[],
+    };
+    useProjects(
+      project('/repo/a/.storybook', {
+        autoblockerCheckResults: [
+          { result: ['typescript@5.8', 'vite@5.4'], blocker: dependencies },
+        ],
+      }),
+      project('/repo/b/.storybook', {
+        autoblockerCheckResults: [{ result: ['vite@5.4'], blocker: dependencies }],
+      })
+    );
+    vi.mocked(logger.error).mockImplementation(() => {});
+
+    await expect(upgrade({ ...baseOptions, yes: true })).rejects.toThrow('Blockers detected');
+
+    expect(telemetry).toHaveBeenCalledWith(
+      'exit',
+      {
+        eventType: 'upgrade',
+        reason: 'blockers',
+        blockers: ['dependenciesVersions'],
+        outdatedDependencies: ['typescript@5.8', 'vite@5.4'],
+      },
+      { stripMetadata: true }
+    );
+  });
+
   it('reports no blockers with --force, which skips them', async () => {
     useProjects(project('/repo/a/.storybook', { autoblockerCheckResults: null }));
 

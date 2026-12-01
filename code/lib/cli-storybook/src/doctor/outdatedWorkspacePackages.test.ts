@@ -160,6 +160,15 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
     expect(await outdatedWorkspaceDiagnostics()).toEqual([]);
   });
 
+  it('ignores packages whose names match properties of a plain object', async () => {
+    writePackageJson('test/object-keys', {
+      name: 'object-keys',
+      dependencies: { constructor: '^1.0.0', toString: '^2.0.0' },
+    });
+
+    expect(await outdatedWorkspaceDiagnostics()).toEqual([]);
+  });
+
   it('ignores @storybook/mcp on its own 0.x line, which does not depend on Storybook', async () => {
     writePackageJson('test/mcp', {
       name: 'mcp-server',

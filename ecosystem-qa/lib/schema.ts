@@ -419,7 +419,9 @@ export const Proposal = z.discriminatedUnion('kind', [
     kind: z.literal('suppressed'),
     ...ProposalBase,
     existingIssue: z.number().int(),
-    reason: z.enum(['known', 'fixed-later']),
+    // `known` is an exact fingerprint in the issue body; `like-known` is a link of the grouping file
+    // to an issue closed as not planned with qa:known.
+    reason: z.enum(['known', 'fixed-later', 'like-known']),
   }),
   z.strictObject({ kind: z.literal('skipped'), ...ProposalBase, reason: z.string().min(1) }),
 ]);

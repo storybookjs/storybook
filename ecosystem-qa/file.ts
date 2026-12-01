@@ -15,6 +15,7 @@ import {
   planFiling,
   renderDry,
   renderFilingReport,
+  renderLikeKnown,
   skipsReport,
   type FilingOutcome,
   type FilingStep,
@@ -328,6 +329,7 @@ if (values.dry) {
       '',
       dryFiling(collect, expiresOn),
       '',
+      renderLikeKnown(proposals),
       ...proposals.map((proposal, index) => renderDry(proposal, repo, known[index])),
     ].join('\n')
   );

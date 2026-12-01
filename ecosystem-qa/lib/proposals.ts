@@ -562,7 +562,7 @@ const sourcesOf = (groups: FindingGroup[]): Source[] => {
 interface Silenced {
   kind: 'suppressed';
   issue: number;
-  reason: 'known' | 'fixed-later';
+  reason: 'known' | 'fixed-later' | 'like-known';
 }
 
 type Decision =
@@ -587,13 +587,18 @@ const silencedBy = (hits: Hit<'body'>[], publishedAt: string | undefined): Silen
   return fixed && { kind: 'suppressed', issue: fixed.number, reason: 'fixed-later' };
 };
 
-// A group is silenced only when every member is, each by an issue whose body carries its own
-// fingerprint: a grouping can merge findings, it can never hide one. An issue that is merely
-// similar gets a comment while it is open. So does an issue whose fix landed after the tested
-// version, when the group only resembles it or only some members are in its body: the comment says
-// that the report is expected and routes later sweeps of the group to the issue. Any other closed
-// issue gets no comment: nobody watches it, so the bug that came back is filed again with a link to
-// that issue.
+// An issue closed as completed is a fix, so it never counts here even with the label.
+const closedAsKnown = (issue: QaIssue): boolean =>
+  issue.state === 'closed' && issue.completedAt === undefined && issue.labels.includes('qa:known');
+
+// A group is silenced by fingerprint only when every member is, each by an issue whose body carries
+// its own fingerprint. An issue that is merely similar gets a comment while it is open. So does an
+// issue whose fix landed after the tested version, when the group only resembles it or only some
+// members are in its body: the comment says that the report is expected and routes later sweeps of
+// the group to the issue. A group that the grouping file links to an issue closed as not planned
+// with qa:known is silenced as like it: the link is the one field a reviewer removes to file it
+// instead. Any other closed issue gets no comment: nobody watches it, so the bug that came back is
+// filed again with a link to that issue.
 const decide = (
   memberHits: Hit[][],
   similar: QaIssue | undefined,
@@ -617,6 +622,9 @@ const decide = (
   );
   if (fixed) {
     return { kind: 'comment', issue: fixed.number, reason: 'fixed-later' };
+  }
+  if (similar && closedAsKnown(similar)) {
+    return { kind: 'suppressed', issue: similar.number, reason: 'like-known' };
   }
   const previous = exact[0] ?? similar;
   return { kind: 'issue', ...(previous ? { previousIssue: previous.number } : {}) };

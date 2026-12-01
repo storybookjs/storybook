@@ -91,7 +91,7 @@ node ecosystem-qa/collect.ts --results ecosystem-qa/results --version 11.0.0-bet
 
 It is one Messages API request with a schema-checked answer and no tools, so text the agents wrote inside a third-party repository can at worst produce a wrong grouping.
 A wrong grouping is not harmless: it reports a finding on the issue of another one, so the dry run lists every member of a group.
-It cannot silence a finding: a group is suppressed only when each member's own fingerprint is on a known issue.
+It can silence a finding in one way only: by linking its group to an issue closed as not planned with `qa:known`, which the dry run lists at the top (see "Dry mode").
 The model only says which fingerprints belong together; none of its text reaches an issue, and `collect.ts` checks the file again before it uses it.
 It sends the titles, actual results and error texts of the findings, capped, to the Anthropic API.
 Of the QA issues it sends the titles, and for an open issue the harness filed also the start of its bug description and the findings already merged into it: a title names one symptom, and a later run words the same defect differently. Sightings that were added as comments are not sent.
@@ -576,9 +576,16 @@ A wrong merge is split by editing `groups.json` and collecting again, without re
 To leave a finding out because it is not a bug to file, give its group a `skip` with the reason in `groups.json`: nothing is filed for it, and the dry run and the Step Summary show the reason.
 Only a person can skip a group, the model's answer has no such field.
 A group with a fingerprint on an open issue becomes a comment there.
-A group is suppressed only when every one of its fingerprints is in the body of a `qa:known` issue, or in the body of an issue that was fixed after the tested prerelease was published: a grouping can merge findings, it can never hide one.
+A group is suppressed by fingerprint only when every one of its fingerprints is in the body of a `qa:known` issue, or in the body of an issue that was fixed after the tested prerelease was published.
 When only some of them are, the whole group is reported, so the other findings appear on the open issue or in a new one.
-A group that matches an issue only by similarity (`existingIssue`) becomes a comment on it while it is open, even when that issue is `qa:known`, because only an exact fingerprint in the body suppresses.
+A group that matches an issue only by similarity (`existingIssue`) becomes a comment on it while it is open, even when that issue is `qa:known`.
+A group whose `existingIssue` is closed as not planned and labelled `qa:known` is suppressed as `like-known`: it repeats a defect that was decided not to be fixed, so no new issue is proposed and the filing run writes nothing for it.
+An issue closed as completed does not count, even with the label: the bug came back, so it is filed again with a link.
+Here the grouping model's link alone silences the group and every finding merged into it, so a wrong link would hide a new defect.
+The dry run therefore lists every such group at the top of its summary, with its title, repos, issue and other members, and the Skip line of the group says how to undo it.
+Before a filing run, check that each listed group is the defect of its issue and that no member is a different one; to file a group, remove `existingIssue` from it in `groups.json`, and to file one member, move it to a group of its own.
+A reviewer who leaves a group out because it repeats an issue closed as not planned with `qa:known` writes that issue as the group's `existingIssue` instead of a `skip`, and the collector then suppresses the group as `like-known` and says so.
+`existingIssue` is the only way to silence a group as `like-known`: a group without it is never silenced by similarity, however many `qa:known` issues exist.
 A fingerprint that an open issue already carries stays on that issue: the collector rejects a grouping that puts it in a group with a fingerprint of another open issue, or in a group that names another issue, and says which group to split.
 The metadata of an issue lists every fingerprint of its group, so a later sweep finds it by any of them.
 Only the metadata block that ends an issue body or a comment counts: the same digits in the text above it tie nothing to the issue, because that text can come from an agent and every fingerprint is public.
@@ -594,6 +601,7 @@ A group that only resembles such an issue, or of which only some findings are in
 The next sweep of that version proposes the same comment again, and the filer skips it as a repeat when it reports no new version, repo, system or engine.
 A sweep of a version published after the fix files the group as a new issue linked to the closed one, because the bug came back.
 An issue closed before that, or closed for any other reason, does not count: the bug came back, so it is filed again with a link to the closed issue.
+The one exception is a group linked to an issue closed as not planned with `qa:known`, which is suppressed as `like-known` as described above.
 An issue counts as already filed only while it carries the `internal-qa` label.
 It checks first that the milestone is open and every label exists, and files nothing otherwise.
 Filing jobs run one at a time, in one concurrency group, which holds one running and one waiting job.

@@ -43,10 +43,16 @@ const suppressedBecause = ({
   reason,
   existingIssue,
   sources,
-}: Extract<Proposal, { kind: 'suppressed' }>): string =>
-  reason === 'known'
-    ? `#${existingIssue} is labelled qa:known`
-    : `fixed in #${existingIssue} after ${sources[0]!.version} was published`;
+}: Extract<Proposal, { kind: 'suppressed' }>): string => {
+  switch (reason) {
+    case 'known':
+      return `#${existingIssue} is labelled qa:known`;
+    case 'like-known':
+      return `like #${existingIssue}, which is closed as not planned and labelled qa:known; to file it, remove existingIssue from its group in groups.json`;
+    case 'fixed-later':
+      return `fixed in #${existingIssue} after ${sources[0]!.version} was published`;
+  }
+};
 
 const combinationList = (proposal: CommentProposal): string =>
   combinationsOf(proposal)
@@ -167,13 +173,39 @@ export const renderDry = (proposal: Proposal, repo: string, known: KnownIssue = 
   return [
     `<details><summary><b>${proposal.kind}</b>${skipsReport(proposal, steps) ? ', skipped' : ''} ${proposal.title} <code>${proposal.fingerprint}</code>${silenced.length > 0 ? ` and ${silenced.length} more` : ''}</summary>`,
     '',
-    `Sources: ${proposal.sources.map((source) => `${source.os}/${source.engine}${source.fake ? ' (fake)' : ''} (\`${source.resultPath}\`)`).join(', ')}`,
+    `Sources: ${proposal.sources.map((source) => `${source.repo} on ${source.os}/${source.engine}${source.fake ? ' (fake)' : ''} (\`${source.resultPath}\`)`).join(', ')}`,
     '',
     ...steps.map((step, index) => `${index + 1}. ${describeStep(step, repo)}`),
     '',
     ...relatedLines(silenced, 'Silenced with it:'),
     ...body.flatMap((block) => [block, '']),
     '</details>',
+    '',
+  ].join('\n');
+};
+
+// The grouping model's link alone silences these, so the dry run lists them where a reviewer
+// cannot miss them, not only folded away with every other proposal.
+export const renderLikeKnown = (proposals: Proposal[]): string => {
+  const silenced = proposals.filter(
+    (proposal): proposal is Extract<Proposal, { kind: 'suppressed' }> =>
+      proposal.kind === 'suppressed' && proposal.reason === 'like-known'
+  );
+  if (silenced.length === 0) {
+    return '';
+  }
+  return [
+    '### Silenced as like a closed qa:known issue',
+    '',
+    'The grouping matched each of these groups to an issue closed as not planned with qa:known, so nothing is filed for them. Check that each is that issue; to file one, remove `existingIssue` from its group in groups.json.',
+    '',
+    '| Group | Repos | Issue | Members |',
+    '| --- | --- | --- | --- |',
+    ...silenced.map(({ title, fingerprint, sources, related, existingIssue }) => {
+      const repos = [...new Set(sources.map((source) => source.repo))].join(', ');
+      const members = related.map(({ checkId, title }) => `\`${checkId}\`: ${title}`).join('; ');
+      return `| ${cell(title)} \`${fingerprint}\` | ${repos} | #${existingIssue} | ${cell(members)} |`;
+    }),
     '',
   ].join('\n');
 };

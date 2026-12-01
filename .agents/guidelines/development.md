@@ -45,6 +45,24 @@ Add `-c production` only when you need sandbox-related NX tasks or are explicitl
 
 Changes to `MIGRATION.md` are automatically updated by lint-staged. Use the commands above to update or check the table of contents manually.
 
+## Agent tooling projects
+
+`agent-eval`, `ecosystem-qa` and `scripts/eval` are Yarn projects of their own, each with its own `yarn.lock`.
+The root `yarn` does not install their dependencies, and nothing in `code/` or in the rest of `scripts/` needs them.
+Install one only when you work in its directory:
+
+| Directory      | Install                           | Type check                              | Tests                                  |
+| -------------- | --------------------------------- | --------------------------------------- | -------------------------------------- |
+| `agent-eval`   | `yarn --cwd agent-eval install`   | `yarn --cwd agent-eval run typecheck`   | `yarn --cwd agent-eval run test:run`   |
+| `ecosystem-qa` | `yarn --cwd ecosystem-qa install` | `yarn --cwd ecosystem-qa run typecheck` | `yarn --cwd ecosystem-qa run test`     |
+| `scripts/eval` | `yarn --cwd scripts/eval install` | `yarn --cwd scripts/eval run typecheck` | `yarn test scripts/eval` from the root |
+
+- The root `yarn test` skips `agent-eval` and `ecosystem-qa`, and the root type checks (`yarn nx run-many -t check`, `yarn task check`, `yarn check` in `scripts`) skip all three. The `Agent tooling` job on CircleCI installs all three and runs the commands above.
+- The `scripts/eval` tests mock its two SDKs, so they run in the root suite without its install. Only its type check and a real harness run need the install.
+- `agent-eval` also needs the root install: its tests use `vite` and source files from the root.
+- A script that reports a missing `node_modules` state file or a missing package in one of these directories means its install has not run.
+- After you change a dependency in one of them, run `yarn install` in that directory, which updates its own `yarn.lock`.
+
 ## Normal code changes
 
 1. Install if needed: `yarn`

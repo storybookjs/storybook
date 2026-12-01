@@ -328,6 +328,17 @@ describe('selectPathTriggeredJobs', () => {
     ]);
   });
 
+  it('adds the agent tooling job for a change to one of its projects or to scripts', () => {
+    for (const file of [
+      'agent-eval/lib/usage.ts',
+      'ecosystem-qa/run.ts',
+      'scripts/eval/eval.ts',
+      'scripts/utils/gh.ts',
+    ]) {
+      expect(triggeredIds(file)).toEqual(['agent-tooling']);
+    }
+  });
+
   it('adds the internal Storybook E2E and story tests for a manager change', () => {
     expect(triggeredIds('code/core/src/manager/App.tsx')).toEqual([
       'internal-storybook-e2e',

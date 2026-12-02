@@ -150,7 +150,7 @@ export function subscribeExtractionServiceToModuleGraphChanges<
   invariant(registered, `Extraction service "${definition.id}" is not registered.`);
   const { idsToExtractAgain, running, storySignature, detailOf, unsettledDetail } = registered;
   // The detail of each stored component. Every read of the query validates and copies all stored
-  // components, so an event reads it once, not once per component.
+  // components.
   const readStoredDetails = (): ReadonlyMap<string, ExtractionDetail> =>
     new Map(
       Object.entries(allQuery.get(options.allQueryInput) as Record<string, unknown>).map(
@@ -163,25 +163,29 @@ export function subscribeExtractionServiceToModuleGraphChanges<
       (input: { id: string; detail?: ExtractionDetail }) => Promise<unknown>
     >
   )[options.extractCommand];
-  const refreshComponent = (id: string, storedDetails: ReadonlyMap<string, ExtractionDetail>) => {
+  const refreshComponent = (id: string, storedDetail: ExtractionDetail | undefined) => {
     // At the fullest detail that is stored, still being extracted, or was stored when the component
     // left the index, so that its payload replaces what those read before the change.
-    const details = [storedDetails.get(id), unsettledDetail(id), idsToExtractAgain.get(id)];
+    const details = [storedDetail, unsettledDetail(id), idsToExtractAgain.get(id)];
     const basic = details.includes('basic') && !details.includes('full');
     running.delete(id);
     return extract(basic ? { id, detail: 'basic' } : { id }).catch(() => undefined);
   };
 
   const refreshExtracted = async (componentIds: Iterable<string>) => {
+    const ids = Array.from(componentIds);
+    if (ids.length === 0) {
+      return;
+    }
     const storedDetails = readStoredDetails();
     // An extraction still running read the files before the change, so it is refreshed too.
-    const idsToRefresh = Array.from(componentIds).filter(
+    const idsToRefresh = ids.filter(
       (id) => storedDetails.has(id) || unsettledDetail(id) !== undefined
     );
     if (idsToRefresh.length === 0) {
       return;
     }
-    await Promise.all(idsToRefresh.map((id) => refreshComponent(id, storedDetails)));
+    await Promise.all(idsToRefresh.map((id) => refreshComponent(id, storedDetails.get(id))));
   };
 
   moduleGraph.queries.latestStoryChanges.subscribe(undefined, async ({ data }) => {
@@ -242,7 +246,7 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     await Promise.all(
       [...idsToExtractAgain.keys()]
         .filter((id) => signatures.has(id) || storedDetails.has(id))
-        .map((id) => refreshComponent(id, storedDetails))
+        .map((id) => refreshComponent(id, storedDetails.get(id)))
     );
   });
 }

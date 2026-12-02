@@ -16,6 +16,8 @@ type VitestSWCTransformConfigParams = {
   rootDir: string;
   isDev: boolean;
   isEsmProject: boolean;
+  // The result of `getSupportedBrowsers`, unused in a server environment
+  supportedBrowsers: string[] | undefined;
 };
 
 /**
@@ -31,6 +33,7 @@ export const getVitestSWCTransformConfig = async ({
   rootDir,
   isDev,
   isEsmProject,
+  supportedBrowsers,
 }: VitestSWCTransformConfigParams) => {
   const { compilerOptions, ...restJSConfig } = loadedJSConfig.jsConfig ?? {};
   const { paths, ...restCompilerOptions } = compilerOptions ?? {};
@@ -86,7 +89,7 @@ export const getVitestSWCTransformConfig = async ({
         }
       : {
           env: {
-            targets: await getSupportedBrowsers(rootDir, isDev),
+            targets: supportedBrowsers,
             bugfixes: true,
           },
         }),
@@ -108,7 +111,10 @@ export const getVitestSWCTransformConfig = async ({
   };
 };
 
-async function getSupportedBrowsers(projectRoot: string, isDevelopment: boolean) {
+export async function getSupportedBrowsers(
+  projectRoot: string,
+  isDevelopment: boolean
+): Promise<string[]> {
   try {
     const getSupportedBrowserModule = await import('next/dist/build/get-supported-browsers.js');
     return getSupportedBrowserModule.getSupportedBrowsers(projectRoot, isDevelopment);

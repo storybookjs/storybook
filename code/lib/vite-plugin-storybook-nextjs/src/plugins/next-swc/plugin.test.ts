@@ -18,6 +18,7 @@ vi.mock('../../utils/nextjs', () => ({
 }));
 
 vi.mock('../../utils/swc/transform', () => ({
+  getSupportedBrowsers: vi.fn(),
   getVitestSWCTransformConfig: vi.fn(),
 }));
 
@@ -73,6 +74,7 @@ describe('vitePluginNextSwc env detection', () => {
       // biome-ignore lint/suspicious/noExplicitAny: <explanation>
       {} as any
     );
+    vi.mocked(swcTransform.getSupportedBrowsers).mockResolvedValue(['chrome 111']);
   };
 
   it('treats Storybook-like Vite config (no `test` field) as browser, not server', async () => {
@@ -132,5 +134,34 @@ describe('vitePluginNextSwc env detection', () => {
     const lastCallArg = vi.mocked(swcTransform.getVitestSWCTransformConfig).mock.calls.at(-1)?.[0];
 
     expect(lastCallArg?.isServerEnvironment).toBe(true);
+    expect(lastCallArg?.supportedBrowsers).toBeUndefined();
+    expect(swcTransform.getSupportedBrowsers).not.toHaveBeenCalled();
+  });
+
+  it('reads the supported browsers once, not per module', async () => {
+    process.env.VITEST = 'false';
+    vi.resetModules();
+    await setupMocks();
+
+    const { vitePluginNextSwc } = await import('./plugin.ts');
+
+    const nextConfigResolver = createPromiseWithResolvers<NextConfigComplete>();
+    nextConfigResolver.resolve(nextConfig);
+
+    const plugin = vitePluginNextSwc('/root', nextConfigResolver);
+
+    await plugin.config?.({}, { mode: 'production' } as never);
+
+    const context = { getCombinedSourcemap: () => null } as unknown as ThisParameterType<
+      NonNullable<typeof plugin.transform>
+    >;
+    await plugin.transform?.call(context, 'export const a = 1;', '/src/a.ts');
+    await plugin.transform?.call(context, 'export const b = 1;', '/src/b.ts');
+
+    const swcTransform = await import('../../utils/swc/transform.ts');
+    expect(swcTransform.getSupportedBrowsers).toHaveBeenCalledTimes(1);
+    expect(swcTransform.getSupportedBrowsers).toHaveBeenCalledWith('/root', false);
+    const calls = vi.mocked(swcTransform.getVitestSWCTransformConfig).mock.calls;
+    expect(calls.map(([arg]) => arg.supportedBrowsers)).toEqual([['chrome 111'], ['chrome 111']]);
   });
 });

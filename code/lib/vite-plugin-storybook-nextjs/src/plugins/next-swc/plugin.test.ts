@@ -152,9 +152,10 @@ describe('vitePluginNextSwc env detection', () => {
 
     await plugin.config?.({}, { mode: 'production' } as never);
 
-    const context = { getCombinedSourcemap: () => null } as unknown as ThisParameterType<
-      NonNullable<typeof plugin.transform>
-    >;
+    const context = {
+      getCombinedSourcemap: () => null,
+      environment: { mode: 'build', config: { build: { sourcemap: false } } },
+    } as unknown as ThisParameterType<NonNullable<typeof plugin.transform>>;
     await plugin.transform?.call(context, 'export const a = 1;', '/src/a.ts');
     await plugin.transform?.call(context, 'export const b = 1;', '/src/b.ts');
 

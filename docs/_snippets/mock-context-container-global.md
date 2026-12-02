@@ -69,7 +69,7 @@ export default definePreview({
 });
 ```
 
-```jsx filename=".storybook/preview.js" renderer="solid" language="js" tabTitle="CSF 3"
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 3"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import { createJSXDecorator } from 'storybook-solidjs-vite';
 

@@ -1,5 +1,4 @@
 import { type ExportSpecifier, type ParseError, parse } from 'es-module-lexer';
-import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
 
 export async function injectExportOrderPlugin() {
@@ -44,12 +43,11 @@ export async function injectExportOrderPlugin() {
           // user has defined named exports already
           return undefined;
         }
-        const s = new MagicString(code);
         const orderedExports = exportNames.filter((e) => e !== 'default');
-        s.append(`;export const __namedExportsOrder = ${JSON.stringify(orderedExports)};`);
         return {
-          code: s.toString(),
-          map: s.generateMap({ hires: true, source: id }).toString(),
+          code: `${code};export const __namedExportsOrder = ${JSON.stringify(orderedExports)};`,
+          // Appending moves no code, so the source map of the earlier transforms still holds.
+          map: null,
         };
       },
     },

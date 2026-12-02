@@ -20,7 +20,6 @@ import {
 import { logger } from 'storybook/internal/node-logger';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DEFAULT_MCP_ENDPOINT } from './constants.ts';
-import { getStoryIndex } from './utils/get-story-index.ts';
 import { toBaseUrl } from './utils/base-url.ts';
 
 /** What the MCP routes need from the probed composition, and how each request reads manifests. */
@@ -40,7 +39,6 @@ function buildComposition(
   const localAccess =
     rawAvailability.docgenServer && refs.length > 0
       ? createLocalDocsAccess({
-          storyIndex: { getIndex: () => getStoryIndex(options) },
           getManifests: () => loadManifests(options.presets),
         })
       : undefined;

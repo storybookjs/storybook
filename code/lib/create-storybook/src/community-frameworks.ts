@@ -112,7 +112,7 @@ export async function resolveCommunityFrameworkRelease(
  */
 export function createCommunityFrameworkResolver(
   packageManager: RegistryLookup,
-  storybookVersion: string = versions.storybook
+  storybookVersion: string
 ) {
   const releases = new Map<string, Promise<CommunityFrameworkRelease>>();
   const release = (packageName: string) => {

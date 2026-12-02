@@ -371,6 +371,7 @@ async function dispatchTools(
   try {
     const outcome = await tools.call(method.ref, args.args, {
       ...(tools.storybook.url ? { origin: tools.storybook.url } : {}),
+      ...(parsed.json ? {} : { markdownOnly: true }),
     });
     const output = parsed.json
       ? JSON.stringify(outcome.data, null, 2)

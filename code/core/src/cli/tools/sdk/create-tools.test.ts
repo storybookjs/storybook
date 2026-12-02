@@ -666,7 +666,7 @@ describe('createTools', () => {
     await expect(spawnFailed).rejects.toThrow('Could not resolve the `storybook` package');
   });
 
-  it('applies the per-call origin and returns the named report on the outcome', async () => {
+  it('applies the per-call origin and markdownOnly, and returns the named report on the outcome', async () => {
     vi.mocked(bootstrapToolsRuntime).mockResolvedValue(
       makeRuntime({
         toolsets: [
@@ -680,7 +680,7 @@ describe('createTools', () => {
                 input: v.strictObject({}),
                 handler: async (_input, ctx) => ({
                   ok: true as const,
-                  data: { origin: ctx.origin },
+                  data: { origin: ctx.origin, markdownOnly: ctx.markdownOnly },
                   markdown: ctx.origin ?? '',
                   telemetry: { payload: { pingCount: 1 } },
                 }),
@@ -694,7 +694,9 @@ describe('createTools', () => {
 
     const outcome = await tools.call('probe.ping', {}, { origin: 'http://localhost:9' });
 
-    expect(outcome).toMatchObject({ data: { origin: 'http://localhost:9' } });
+    expect(outcome).toMatchObject({
+      data: { origin: 'http://localhost:9', markdownOnly: undefined },
+    });
     expect(outcome.telemetry).toEqual({
       toolset: 'probe',
       tool: 'ping',
@@ -704,6 +706,9 @@ describe('createTools', () => {
     expect(invocationPayloads()).toEqual([
       expect.objectContaining({ toolset: 'probe', tool: 'ping', pingCount: 1 }),
     ]);
+    await expect(tools.call('probe.ping', {}, { markdownOnly: true })).resolves.toMatchObject({
+      data: { markdownOnly: true },
+    });
   });
 
   it('wraps a configuration that cannot be loaded', async () => {

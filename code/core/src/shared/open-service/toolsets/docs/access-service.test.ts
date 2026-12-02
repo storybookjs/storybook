@@ -9,8 +9,10 @@ import {
 import { Tag } from '../../../constants/tags.ts';
 import { clearRegistry, getService as getRegisteredService } from '../../server.ts';
 import { registerDocgenService, toManifestIndex } from '../../services/docgen/server.ts';
+import type { DocgenDetail } from '../../services/docgen/types.ts';
 import { registerStoryDocsService } from '../../services/story-docs/server.ts';
 import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts';
+import { createLocalDocsAccess } from './access-local.ts';
 import { createServiceDocsAccess } from './access-service.ts';
 import { createDocsToolset } from './definition.ts';
 
@@ -338,6 +340,15 @@ describe('createServiceDocsAccess resolve', () => {
     expect(mdxForAllComponents).not.toHaveBeenCalled();
   });
 
+  it('resolves a component at basic detail without its attached MDX', async () => {
+    const entry = await createAccess().resolve('alpha', { detail: 'basic' });
+
+    expect(entry).toMatchObject({ kind: 'component', component: { id: 'alpha', name: 'Alpha' } });
+    expect(entry?.kind === 'component' && entry.component.docs).toBeUndefined();
+    expect(docgen).toHaveBeenCalledWith({ id: 'alpha', detail: 'basic' });
+    expect(mdxForComponent).not.toHaveBeenCalled();
+  });
+
   it('resolves a component whose payloads are absent, falling back to the id', async () => {
     const entry = await createAccess().resolve('only-docs');
 
@@ -440,5 +451,81 @@ describe('a story without the manifest tag, read from the registered services', 
     expect(
       (await storyDocs.queries.storyDocs.loaded({ id: 'button', scope: 'all' }))?.stories
     ).toEqual({ [primary.id]: primary, [dark.id]: dark });
+  });
+});
+
+describe('a story, read from the registered services', () => {
+  const primary = { id: 'button--primary', name: 'Primary', snippet: '<Button />' };
+  const index: StoryIndex = {
+    v: 5,
+    entries: {
+      [primary.id]: { ...storyEntry(primary.id, 'Primary', [Tag.MANIFEST]), title: 'Button' },
+    },
+  };
+  const ctx: ToolsetCtx = { transport: 'cli', getService: () => ({}) as never };
+
+  afterEach(() => clearRegistry());
+
+  const setup = () => {
+    const getIndex = async () => index;
+    const docgenProvider = vi.fn(async ({ detail }: { detail?: DocgenDetail }) => ({
+      id: 'button',
+      name: 'Button',
+      path: './button.tsx',
+      description: 'A button',
+      jsDocTags: {},
+      ...(detail === 'basic' ? {} : { reactComponentMeta: { props: { label: {} } } }),
+    }));
+    registerDocgenService({ getIndex, docgenProvider });
+    registerStoryDocsService({
+      getIndex,
+      storyDocsProvider: async () => ({
+        id: 'button',
+        name: 'Button',
+        path: './button.stories.tsx',
+        import: "import { Button } from './button'",
+        stories: { [primary.id]: primary },
+      }),
+    });
+    const docs = createDocsToolset({
+      docsAccess: createLocalDocsAccess({ getManifests: async () => ({}) }),
+    });
+    return { docs, docgenProvider };
+  };
+
+  const markdown =
+    "# Button - Primary\n\n```\nimport { Button } from './button'\n\n<Button />\n```";
+  const markdownOnly: ToolsetCtx = { ...ctx, markdownOnly: true };
+
+  it('extracts basic docgen for a caller that reads only the Markdown', async () => {
+    const { docs, docgenProvider } = setup();
+
+    const story = await docs.methods.showStory.handler({ storyId: primary.id }, markdownOnly);
+
+    expect(story.markdown).toBe(markdown);
+    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic']);
+  });
+
+  it('extracts full docgen for a caller that reads the data, such as `--json`', async () => {
+    const { docs, docgenProvider } = setup();
+
+    const story = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+
+    expect(story.markdown).toBe(markdown);
+    expect(story.data.entry).toMatchObject({
+      component: { reactComponentMeta: { props: { label: {} } } },
+    });
+    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['full']);
+  });
+
+  it('gives the data the same whether or not basic docgen was extracted first', async () => {
+    const { docs } = setup();
+    await docs.methods.showStory.handler({ storyId: primary.id }, markdownOnly);
+
+    const after = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+    clearRegistry();
+    const fresh = await setup().docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+
+    expect(after.data).toEqual(fresh.data);
   });
 });

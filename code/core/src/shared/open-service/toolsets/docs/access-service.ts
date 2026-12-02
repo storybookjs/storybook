@@ -17,6 +17,7 @@ import {
 } from '../../../../server-errors.ts';
 import { readComponent } from '../../services/component-state-key.ts';
 import type { DocgenService, ManifestIndex } from '../../services/docgen/definition.ts';
+import type { DocgenDetail } from '../../services/docgen/types.ts';
 import type { StoryDocsService } from '../../services/story-docs/definition.ts';
 import type { ToolsetGetService } from '../../toolset-definition.ts';
 import { toShallowManifests, type DocsAccess, type ResolvedDocsEntry } from './access.ts';
@@ -130,20 +131,22 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
     return docs;
   }
 
-  async function resolveComponent({
-    id,
-    attachedDocIds,
-  }: ManifestIndex['components'][number]): Promise<ResolvedDocsEntry> {
+  async function resolveComponent(
+    { id, attachedDocIds }: ManifestIndex['components'][number],
+    detail: DocgenDetail
+  ): Promise<ResolvedDocsEntry> {
     const mdx = getMdx();
     const [docgenPayload, storyDocsPayload] = await Promise.all([
-      loadOptionalComponentPayload(getDocgen().queries.docgen.loaded({ id })),
+      loadOptionalComponentPayload(
+        getDocgen().queries.docgen.loaded(detail === 'basic' ? { id, detail } : { id })
+      ),
       loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
       ),
     ]);
 
     const mdxPayload =
-      attachedDocIds.length > 0 && mdx
+      detail === 'full' && attachedDocIds.length > 0 && mdx
         ? await loadOptionalComponentPayload(mdx.queries.mdxForComponent.loaded({ id }))
         : undefined;
     const docs = selectAttachedDocs(attachedDocIds, mdxPayload);
@@ -193,14 +196,14 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
       ];
     },
 
-    async resolve(id) {
+    async resolve(id, { detail = 'full' } = {}) {
       const manifestIndex = await getManifestIndex();
 
       if (manifestIndex.docs.some((doc) => doc.id === id)) {
         return resolveStandaloneDoc(id);
       }
       const component = manifestIndex.components.find((entry) => entry.id === id);
-      return component ? resolveComponent(component) : undefined;
+      return component ? resolveComponent(component, detail) : undefined;
     },
   };
 }

@@ -22,6 +22,11 @@ export type ToolsetCtx = {
    * without a live Storybook.
    */
   origin?: string;
+  /**
+   * Set when the caller shows only the outcome's `markdown` and never reads its `data`, so a method
+   * may skip work that only `data` carries. Left out, a method returns everything.
+   */
+  markdownOnly?: boolean;
   getService: ToolsetGetService;
 };
 

@@ -6,6 +6,7 @@
  * definition stays a pure mapping from ids to formatted output.
  */
 
+import type { DocgenDetail } from '../../services/docgen/types.ts';
 import type {
   AllManifests,
   ComponentManifest,
@@ -23,11 +24,19 @@ export type ResolvedDocsEntry =
   | { kind: 'component'; component: ComponentManifest }
   | { kind: 'doc'; doc: Doc };
 
+export type ResolveOptions = {
+  /**
+   * `basic` resolves a component without its props and attached MDX, for a caller that prints
+   * neither; an access may still return more. `full` when left out.
+   */
+  detail?: DocgenDetail;
+};
+
 export type DocsAccess = {
   /** Shallow component + standalone-docs index. Story ids are resolved only when requested. */
   list(options: { withStoryIds: boolean }): Promise<AllManifests>;
-  /** One component or standalone docs entry, fully assembled; undefined when the id is unknown. */
-  resolve(id: string): Promise<ResolvedDocsEntry | undefined>;
+  /** One component or standalone docs entry, assembled; undefined when the id is unknown. */
+  resolve(id: string, options?: ResolveOptions): Promise<ResolvedDocsEntry | undefined>;
   /** The id and name of every listed entry, for an access that reads them more cheaply than `list`. */
   listNames?(): Promise<EntryName[]>;
 };

@@ -1409,7 +1409,7 @@ function extractPropJsDocTags(
   prop: ts.Symbol,
   checker: DocgenTypeChecker
 ): Record<string, string[]> | undefined {
-  const jsDocTags: Record<string, string[]> = {};
+  const jsDocTags: Record<string, string[]> = Object.create(null);
   for (const tag of prop.getJsDocTags(checker as ts.TypeChecker)) {
     (jsDocTags[tag.name] ??= []).push(typescript.displayPartsToString(tag.text ?? []).trim());
   }

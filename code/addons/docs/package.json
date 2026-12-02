@@ -1,6 +1,6 @@
 {
   "name": "@storybook/addon-docs",
-  "version": "11.0.0",
+  "version": "11.1.0-alpha.0",
   "description": "Storybook Docs: Document UI components automatically with stories and MDX",
   "keywords": [
     "docs",
@@ -102,7 +102,6 @@
     "es-toolkit": "^1.43.0",
     "github-slugger": "^2.0.0",
     "markdown-to-jsx": "^7.7.2",
-    "memoizerific": "^1.11.3",
     "polished": "^4.2.2",
     "react": "^18.2.0",
     "react-aria": "^3.52.1",

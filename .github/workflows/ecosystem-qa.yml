@@ -87,16 +87,16 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Typecheck
-        run: yarn workspace ecosystem-qa typecheck
+        run: yarn --cwd ecosystem-qa run typecheck
 
       - name: Test
-        run: yarn workspace ecosystem-qa test
+        run: yarn --cwd ecosystem-qa run test
 
       - name: Plan a whole sweep from the catalog
         run: node ecosystem-qa/plan.ts --repos owned,tier1 --os linux,windows --engines claude,codex
@@ -149,11 +149,11 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         if: ${{ inputs.from_runs == '' }}
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Build the repo x os x engine matrix
         id: matrix
@@ -244,10 +244,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       # A node_modules tree under the Sandcastle worktree exceeds Windows' 260-character path
       # limit, and git refuses to remove the worktree without this.
@@ -352,10 +352,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Download the run results
         if: ${{ needs.plan.outputs.from_runs == '' }}
@@ -445,10 +445,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Download the run results and proposals
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -491,10 +491,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Download the run results and proposals
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

@@ -1,6 +1,5 @@
 {
   "name": "ecosystem-qa",
-  "version": "11.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +8,10 @@
     "run": "node run.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
+  },
+  "resolutions": {
+    "@babel/runtime": "latest",
+    "esbuild": "^0.28.0"
   },
   "dependencies": {
     "@ai-hero/sandcastle": "0.13.0",
@@ -25,8 +28,5 @@
     "typescript": "^6.0.3",
     "vite": "^7.3.8",
     "vitest": "5.0.5"
-  },
-  "installConfig": {
-    "hoistingLimits": "workspaces"
   }
 }

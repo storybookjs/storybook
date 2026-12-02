@@ -7,7 +7,7 @@ import React, { useMemo } from 'react';
 // @ts-ignore we must ignore types here as during compilation they are not generated yet
 import { getRouter } from '@storybook/nextjs-vite/navigation.mock';
 
-import type { FlightRouterState } from 'next/dist/server/app-render/types';
+import type { FlightRouterState } from 'next/dist/shared/lib/app-router-types';
 import {
   AppRouterContext,
   GlobalLayoutRouterContext,
@@ -115,6 +115,17 @@ export const AppRouterProvider: React.FC<React.PropsWithChildren<AppRouterProvid
     loading: null,
   };
 
+  // Next.js 16.2 replaced `apply` and `segmentPaths` with `scrollRef` and `forceScroll`. The object
+  // carries both shapes, and both tell Next.js' layout router not to scroll.
+  const focusAndScrollRef = {
+    apply: false,
+    segmentPaths: [tree],
+    scrollRef: null,
+    forceScroll: true,
+    hashFragment: null,
+    onlyHashChange: false,
+  };
+
   // https://github.com/vercel/next.js/blob/canary/packages/next/src/client/components/app-router.tsx#L436
   return (
     <PathParamsContext.Provider value={pathParams}>
@@ -129,12 +140,7 @@ export const AppRouterProvider: React.FC<React.PropsWithChildren<AppRouterProvid
               },
               buildId: 'storybook',
               tree,
-              focusAndScrollRef: {
-                apply: false,
-                hashFragment: null,
-                segmentPaths: [tree],
-                onlyHashChange: false,
-              },
+              focusAndScrollRef,
               nextUrl: pathname,
             }}
           >

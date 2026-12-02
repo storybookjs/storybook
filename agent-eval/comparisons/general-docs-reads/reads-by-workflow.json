@@ -1,0 +1,95 @@
+{
+ "a11y": {
+  "page_id": "accessibility-guidelines--docs",
+  "cases": 4,
+  "workflows": {
+   "701": {
+    "reads": 3,
+    "runs": 40,
+    "share": 0.075
+   },
+   "702": {
+    "reads": 1,
+    "runs": 40,
+    "share": 0.025
+   },
+   "703": {
+    "reads": 3,
+    "runs": 40,
+    "share": 0.075
+   },
+   "704": {
+    "reads": 40,
+    "runs": 40,
+    "share": 1.0
+   },
+   "706": {
+    "reads": 15,
+    "runs": 40,
+    "share": 0.375
+   }
+  }
+ },
+ "brand": {
+  "page_id": "brand-guidelines--docs",
+  "cases": 10,
+  "workflows": {
+   "701": {
+    "reads": 100,
+    "runs": 100,
+    "share": 1.0
+   },
+   "702": {
+    "reads": 36,
+    "runs": 100,
+    "share": 0.36
+   },
+   "703": {
+    "reads": 0,
+    "runs": 100,
+    "share": 0.0
+   },
+   "704": {
+    "reads": 0,
+    "runs": 100,
+    "share": 0.0
+   },
+   "706": {
+    "reads": 6,
+    "runs": 100,
+    "share": 0.06
+   }
+  }
+ },
+ "component-choice": {
+  "page_id": "choosing-components--docs",
+  "cases": 5,
+  "workflows": {
+   "701": {
+    "reads": 50,
+    "runs": 50,
+    "share": 1.0
+   },
+   "702": {
+    "reads": 50,
+    "runs": 50,
+    "share": 1.0
+   },
+   "703": {
+    "reads": 4,
+    "runs": 50,
+    "share": 0.08
+   },
+   "704": {
+    "reads": 1,
+    "runs": 50,
+    "share": 0.02
+   },
+   "706": {
+    "reads": 48,
+    "runs": 50,
+    "share": 0.96
+   }
+  }
+ }
+}

@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 366" width="790" height="366" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" role="img">
+<title>Runs that read the choosing-components page</title>
+<desc>Runs that read the choosing-components page, out of 10 runs per case and workflow. docs-full: 701 10, 702 10, 703 0, 704 0, 706 9; full: 701 10, 702 10, 703 0, 704 0, 706 10; purge-docgen: 701 10, 702 10, 703 0, 704 0, 706 10; purge-jsdoc: 701 10, 702 10, 703 0, 704 0, 706 9; when-to-use: 701 10, 702 10, 703 4, 704 1, 706 10</desc>
+<rect id="background" width="790" height="366" fill="#ffffff"/>
+<text id="title" x="40" y="44" font-size="20" font-weight="600" fill="#1f1f1e">Runs that read the choosing-components page</text>
+<g id="legend" font-size="12.5" fill="#1f1f1e">
+<text x="40" y="78">Runs out of 10</text>
+<rect x="148" y="67" width="22" height="14" rx="2" fill="#f0efeb" stroke="#ffffff" stroke-width="1"/>
+<rect x="170" y="67" width="22" height="14" rx="2" fill="#d9e8f5" stroke="#ffffff" stroke-width="1"/>
+<rect x="192" y="67" width="22" height="14" rx="2" fill="#c2d6e8" stroke="#ffffff" stroke-width="1"/>
+<rect x="214" y="67" width="22" height="14" rx="2" fill="#abc5da" stroke="#ffffff" stroke-width="1"/>
+<rect x="236" y="67" width="22" height="14" rx="2" fill="#93b3cd" stroke="#ffffff" stroke-width="1"/>
+<rect x="258" y="67" width="22" height="14" rx="2" fill="#7ca2bf" stroke="#ffffff" stroke-width="1"/>
+<rect x="280" y="67" width="22" height="14" rx="2" fill="#6590b2" stroke="#ffffff" stroke-width="1"/>
+<rect x="302" y="67" width="22" height="14" rx="2" fill="#4e7fa4" stroke="#ffffff" stroke-width="1"/>
+<rect x="324" y="67" width="22" height="14" rx="2" fill="#366d97" stroke="#ffffff" stroke-width="1"/>
+<rect x="346" y="67" width="22" height="14" rx="2" fill="#1f5c89" stroke="#ffffff" stroke-width="1"/>
+<rect x="368" y="67" width="22" height="14" rx="2" fill="#084a7c" stroke="#ffffff" stroke-width="1"/>
+<text x="142" y="78" text-anchor="end" fill="#5c5b56">0</text>
+<text x="396" y="78" fill="#5c5b56">10</text>
+</g>
+<g id="columns" font-size="13" fill="#1f1f1e" text-anchor="middle">
+<text x="264.0" y="122" font-weight="600">701</text>
+<text x="264.0" y="139" font-size="12" fill="#5c5b56">New UI</text>
+<text x="372.0" y="122" font-weight="600">702</text>
+<text x="372.0" y="139" font-size="12" fill="#5c5b56">Rework UI</text>
+<text x="480.0" y="122" font-weight="600">703</text>
+<text x="480.0" y="139" font-size="12" fill="#5c5b56">Fix a bug</text>
+<text x="588.0" y="122" font-weight="600">704</text>
+<text x="588.0" y="139" font-size="12" fill="#5c5b56">Fix accessibility</text>
+<text x="696.0" y="122" font-weight="600">706</text>
+<text x="696.0" y="139" font-size="12" fill="#5c5b56">New UI, scheduling</text>
+</g>
+<g id="row-docs-full">
+<text x="40" y="172.5" font-size="13.5" fill="#1f1f1e">docs-full</text>
+<rect id="cell-docs-full-701" x="210" y="150" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>docs-full, 701 New UI: 10 of 10 runs</title></rect>
+<text x="264.0" y="172.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-docs-full-702" x="318" y="150" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>docs-full, 702 Rework UI: 10 of 10 runs</title></rect>
+<text x="372.0" y="172.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-docs-full-703" x="426" y="150" width="108" height="36" rx="3" fill="#f0efeb" stroke="#ffffff" stroke-width="3"><title>docs-full, 703 Fix a bug: 0 of 10 runs</title></rect>
+<text x="480.0" y="172.5" font-size="13" text-anchor="middle" fill="#5c5b56">0/10</text>
+<rect id="cell-docs-full-704" x="534" y="150" width="108" height="36" rx="3" fill="#f0efeb" stroke="#ffffff" stroke-width="3"><title>docs-full, 704 Fix accessibility: 0 of 10 runs</title></rect>
+<text x="588.0" y="172.5" font-size="13" text-anchor="middle" fill="#5c5b56">0/10</text>
+<rect id="cell-docs-full-706" x="642" y="150" width="108" height="36" rx="3" fill="#1f5c89" stroke="#ffffff" stroke-width="3"><title>docs-full, 706 New UI, scheduling: 9 of 10 runs</title></rect>
+<text x="696.0" y="172.5" font-size="13" text-anchor="middle" fill="#ffffff">9/10</text>
+</g>
+<g id="row-full">
+<text x="40" y="208.5" font-size="13.5" fill="#1f1f1e">full</text>
+<rect id="cell-full-701" x="210" y="186" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>full, 701 New UI: 10 of 10 runs</title></rect>
+<text x="264.0" y="208.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-full-702" x="318" y="186" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>full, 702 Rework UI: 10 of 10 runs</title></rect>
+<text x="372.0" y="208.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-full-703" x="426" y="186" width="108" height="36" rx="3" fill="#f0efeb" stroke="#ffffff" stroke-width="3"><title>full, 703 Fix a bug: 0 of 10 runs</title></rect>
+<text x="480.0" y="208.5" font-size="13" text-anchor="middle" fill="#5c5b56">0/10</text>
+<rect id="cell-full-704" x="534" y="186" width="108" height="36" rx="3" fill="#f0efeb" stroke="#ffffff" stroke-width="3"><title>full, 704 Fix accessibility: 0 of 10 runs</title></rect>
+<text x="588.0" y="208.5" font-size="13" text-anchor="middle" fill="#5c5b56">0/10</text>
+<rect id="cell-full-706" x="642" y="186" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>full, 706 New UI, scheduling: 10 of 10 runs</title></rect>
+<text x="696.0" y="208.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+</g>
+<g id="row-purge-docgen">
+<text x="40" y="244.5" font-size="13.5" fill="#1f1f1e">purge-docgen</text>
+<rect id="cell-purge-docgen-701" x="210" y="222" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>purge-docgen, 701 New UI: 10 of 10 runs</title></rect>
+<text x="264.0" y="244.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-purge-docgen-702" x="318" y="222" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>purge-docgen, 702 Rework UI: 10 of 10 runs</title></rect>
+<text x="372.0" y="244.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-purge-docgen-703" x="426" y="222" width="108" height="36" rx="3" fill="#f0efeb" stroke="#ffffff" stroke-width="3"><title>purge-docgen, 703 Fix a bug: 0 of 10 runs</title></rect>
+<text x="480.0" y="244.5" font-size="13" text-anchor="middle" fill="#5c5b56">0/10</text>
+<rect id="cell-purge-docgen-704" x="534" y="222" width="108" height="36" rx="3" fill="#f0efeb" stroke="#ffffff" stroke-width="3"><title>purge-docgen, 704 Fix accessibility: 0 of 10 runs</title></rect>
+<text x="588.0" y="244.5" font-size="13" text-anchor="middle" fill="#5c5b56">0/10</text>
+<rect id="cell-purge-docgen-706" x="642" y="222" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>purge-docgen, 706 New UI, scheduling: 10 of 10 runs</title></rect>
+<text x="696.0" y="244.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+</g>
+<g id="row-purge-jsdoc">
+<text x="40" y="280.5" font-size="13.5" fill="#1f1f1e">purge-jsdoc</text>
+<rect id="cell-purge-jsdoc-701" x="210" y="258" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>purge-jsdoc, 701 New UI: 10 of 10 runs</title></rect>
+<text x="264.0" y="280.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-purge-jsdoc-702" x="318" y="258" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>purge-jsdoc, 702 Rework UI: 10 of 10 runs</title></rect>
+<text x="372.0" y="280.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-purge-jsdoc-703" x="426" y="258" width="108" height="36" rx="3" fill="#f0efeb" stroke="#ffffff" stroke-width="3"><title>purge-jsdoc, 703 Fix a bug: 0 of 10 runs</title></rect>
+<text x="480.0" y="280.5" font-size="13" text-anchor="middle" fill="#5c5b56">0/10</text>
+<rect id="cell-purge-jsdoc-704" x="534" y="258" width="108" height="36" rx="3" fill="#f0efeb" stroke="#ffffff" stroke-width="3"><title>purge-jsdoc, 704 Fix accessibility: 0 of 10 runs</title></rect>
+<text x="588.0" y="280.5" font-size="13" text-anchor="middle" fill="#5c5b56">0/10</text>
+<rect id="cell-purge-jsdoc-706" x="642" y="258" width="108" height="36" rx="3" fill="#1f5c89" stroke="#ffffff" stroke-width="3"><title>purge-jsdoc, 706 New UI, scheduling: 9 of 10 runs</title></rect>
+<text x="696.0" y="280.5" font-size="13" text-anchor="middle" fill="#ffffff">9/10</text>
+</g>
+<g id="row-when-to-use">
+<text x="40" y="316.5" font-size="13.5" fill="#1f1f1e">when-to-use</text>
+<rect id="cell-when-to-use-701" x="210" y="294" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>when-to-use, 701 New UI: 10 of 10 runs</title></rect>
+<text x="264.0" y="316.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-when-to-use-702" x="318" y="294" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>when-to-use, 702 Rework UI: 10 of 10 runs</title></rect>
+<text x="372.0" y="316.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+<rect id="cell-when-to-use-703" x="426" y="294" width="108" height="36" rx="3" fill="#93b3cd" stroke="#ffffff" stroke-width="3"><title>when-to-use, 703 Fix a bug: 4 of 10 runs</title></rect>
+<text x="480.0" y="316.5" font-size="13" text-anchor="middle" fill="#1f1f1e">4/10</text>
+<rect id="cell-when-to-use-704" x="534" y="294" width="108" height="36" rx="3" fill="#d9e8f5" stroke="#ffffff" stroke-width="3"><title>when-to-use, 704 Fix accessibility: 1 of 10 runs</title></rect>
+<text x="588.0" y="316.5" font-size="13" text-anchor="middle" fill="#1f1f1e">1/10</text>
+<rect id="cell-when-to-use-706" x="642" y="294" width="108" height="36" rx="3" fill="#084a7c" stroke="#ffffff" stroke-width="3"><title>when-to-use, 706 New UI, scheduling: 10 of 10 runs</title></rect>
+<text x="696.0" y="316.5" font-size="13" text-anchor="middle" fill="#ffffff">10/10</text>
+</g>
+</svg>

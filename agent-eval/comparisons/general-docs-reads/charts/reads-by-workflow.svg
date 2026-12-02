@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 520" width="880" height="520" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" role="img">
+<title>Share of runs that read each general docs page, by workflow</title>
+<desc>Reads pooled over the cases that carry each page. Accessibility guidelines: 701 3 of 40, 702 1 of 40, 703 3 of 40, 704 40 of 40, 706 15 of 40; Brand guidelines: 701 100 of 100, 702 36 of 100, 703 0 of 100, 704 0 of 100, 706 6 of 100; Choosing components: 701 50 of 50, 702 50 of 50, 703 4 of 50, 704 1 of 50, 706 48 of 50</desc>
+<rect id="background" width="880" height="520" fill="#ffffff"/>
+<text id="title" x="40" y="44" font-size="20" font-weight="600" fill="#1f1f1e">Share of runs that read each general docs page, by workflow</text>
+<g id="legend" font-size="13" fill="#1f1f1e">
+<rect x="40" y="67" width="11" height="11" rx="2" fill="#0072B2"/>
+<text x="57" y="77">Accessibility guidelines (4 cases, 40 runs per workflow)</text>
+<rect x="40" y="88" width="11" height="11" rx="2" fill="#E69F00"/>
+<text x="57" y="98">Brand guidelines (10 cases, 100 runs per workflow)</text>
+<rect x="40" y="109" width="11" height="11" rx="2" fill="#009E73"/>
+<text x="57" y="119">Choosing components (5 cases, 50 runs per workflow)</text>
+</g>
+<g id="grid" stroke="#e4e3df" stroke-width="1">
+<line x1="90" y1="375.0" x2="840" y2="375.0"/>
+<line x1="90" y1="310.0" x2="840" y2="310.0"/>
+<line x1="90" y1="245.0" x2="840" y2="245.0"/>
+<line x1="90" y1="180.0" x2="840" y2="180.0"/>
+</g>
+<line id="baseline" x1="90" y1="440" x2="840" y2="440" stroke="#b9b8b2" stroke-width="1"/>
+<g id="y-ticks" font-size="12.5" fill="#5c5b56" text-anchor="end">
+<text x="80" y="444.5">0%</text>
+<text x="80" y="379.5">25%</text>
+<text x="80" y="314.5">50%</text>
+<text x="80" y="249.5">75%</text>
+<text x="80" y="184.5">100%</text>
+</g>
+<g id="group-701">
+<text x="165.0" y="462" font-size="13" font-weight="600" fill="#1f1f1e" text-anchor="middle">701</text>
+<text x="165.0" y="480" font-size="12" fill="#5c5b56" text-anchor="middle">New UI</text>
+<path id="bar-701-a11y" d="M110.0,440 V424.5 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#0072B2"><title>Accessibility guidelines, 701 New UI: 3 of 40 runs (8%)</title></path>
+<text x="127.0" y="414.5" font-size="12" fill="#1f1f1e" text-anchor="middle">8%</text>
+<path id="bar-701-brand" d="M148.0,440 V184.0 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#E69F00"><title>Brand guidelines, 701 New UI: 100 of 100 runs (100%)</title></path>
+<text x="165.0" y="174.0" font-size="12" fill="#1f1f1e" text-anchor="middle">100%</text>
+<path id="bar-701-component-choice" d="M186.0,440 V184.0 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#009E73"><title>Choosing components, 701 New UI: 50 of 50 runs (100%)</title></path>
+<text x="203.0" y="174.0" font-size="12" fill="#1f1f1e" text-anchor="middle">100%</text>
+</g>
+<g id="group-702">
+<text x="315.0" y="462" font-size="13" font-weight="600" fill="#1f1f1e" text-anchor="middle">702</text>
+<text x="315.0" y="480" font-size="12" fill="#5c5b56" text-anchor="middle">Rework UI</text>
+<path id="bar-702-a11y" d="M260.0,440 V436.8 a3.2,3.2 0 0 1 3.2,-3.2 h27.5 a3.2,3.2 0 0 1 3.2,3.2 V440 Z" fill="#0072B2"><title>Accessibility guidelines, 702 Rework UI: 1 of 40 runs (2%)</title></path>
+<text x="277.0" y="427.5" font-size="12" fill="#1f1f1e" text-anchor="middle">2%</text>
+<path id="bar-702-brand" d="M298.0,440 V350.4 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#E69F00"><title>Brand guidelines, 702 Rework UI: 36 of 100 runs (36%)</title></path>
+<text x="315.0" y="340.4" font-size="12" fill="#1f1f1e" text-anchor="middle">36%</text>
+<path id="bar-702-component-choice" d="M336.0,440 V184.0 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#009E73"><title>Choosing components, 702 Rework UI: 50 of 50 runs (100%)</title></path>
+<text x="353.0" y="174.0" font-size="12" fill="#1f1f1e" text-anchor="middle">100%</text>
+</g>
+<g id="group-703">
+<text x="465.0" y="462" font-size="13" font-weight="600" fill="#1f1f1e" text-anchor="middle">703</text>
+<text x="465.0" y="480" font-size="12" fill="#5c5b56" text-anchor="middle">Fix a bug</text>
+<path id="bar-703-a11y" d="M410.0,440 V424.5 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#0072B2"><title>Accessibility guidelines, 703 Fix a bug: 3 of 40 runs (8%)</title></path>
+<text x="427.0" y="414.5" font-size="12" fill="#1f1f1e" text-anchor="middle">8%</text>
+<text x="465.0" y="434.0" font-size="12" fill="#1f1f1e" text-anchor="middle">0%</text>
+<path id="bar-703-component-choice" d="M486.0,440 V423.2 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#009E73"><title>Choosing components, 703 Fix a bug: 4 of 50 runs (8%)</title></path>
+<text x="503.0" y="413.2" font-size="12" fill="#1f1f1e" text-anchor="middle">8%</text>
+</g>
+<g id="group-704">
+<text x="615.0" y="462" font-size="13" font-weight="600" fill="#1f1f1e" text-anchor="middle">704</text>
+<text x="615.0" y="480" font-size="12" fill="#5c5b56" text-anchor="middle">Fix accessibility</text>
+<path id="bar-704-a11y" d="M560.0,440 V184.0 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#0072B2"><title>Accessibility guidelines, 704 Fix accessibility: 40 of 40 runs (100%)</title></path>
+<text x="577.0" y="174.0" font-size="12" fill="#1f1f1e" text-anchor="middle">100%</text>
+<text x="615.0" y="434.0" font-size="12" fill="#1f1f1e" text-anchor="middle">0%</text>
+<path id="bar-704-component-choice" d="M636.0,440 V437.4 a2.6,2.6 0 0 1 2.6,-2.6 h28.8 a2.6,2.6 0 0 1 2.6,2.6 V440 Z" fill="#009E73"><title>Choosing components, 704 Fix accessibility: 1 of 50 runs (2%)</title></path>
+<text x="653.0" y="428.8" font-size="12" fill="#1f1f1e" text-anchor="middle">2%</text>
+</g>
+<g id="group-706">
+<text x="765.0" y="462" font-size="13" font-weight="600" fill="#1f1f1e" text-anchor="middle">706</text>
+<text x="765.0" y="480" font-size="12" fill="#5c5b56" text-anchor="middle">New UI, scheduling</text>
+<path id="bar-706-a11y" d="M710.0,440 V346.5 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#0072B2"><title>Accessibility guidelines, 706 New UI, scheduling: 15 of 40 runs (38%)</title></path>
+<text x="727.0" y="336.5" font-size="12" fill="#1f1f1e" text-anchor="middle">38%</text>
+<path id="bar-706-brand" d="M748.0,440 V428.4 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#E69F00"><title>Brand guidelines, 706 New UI, scheduling: 6 of 100 runs (6%)</title></path>
+<text x="765.0" y="418.4" font-size="12" fill="#1f1f1e" text-anchor="middle">6%</text>
+<path id="bar-706-component-choice" d="M786.0,440 V194.4 a4.0,4.0 0 0 1 4.0,-4.0 h26.0 a4.0,4.0 0 0 1 4.0,4.0 V440 Z" fill="#009E73"><title>Choosing components, 706 New UI, scheduling: 48 of 50 runs (96%)</title></path>
+<text x="803.0" y="184.4" font-size="12" fill="#1f1f1e" text-anchor="middle">96%</text>
+</g>
+</svg>

@@ -13,7 +13,10 @@ import reactNativeGenerator from './index.ts';
 import { generateReactNativeEntrypoint } from './generateEntrypoint.ts';
 import { runMetroCodemodOrFallback } from './metroConfig.ts';
 import { detectReactNativeEntrypointTemplateVariant } from './index.ts';
-import { resolveReactNativeOnDeviceVersion } from './onDevicePackages.ts';
+import {
+  assertReactNativeOnDevicePeers,
+  resolveReactNativeOnDeviceVersion,
+} from './onDevicePackages.ts';
 
 vi.mock('storybook/internal/cli', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
@@ -42,6 +45,7 @@ describe('REACT_NATIVE generator module', () => {
 
   beforeEach(() => {
     vi.mocked(resolveReactNativeOnDeviceVersion).mockResolvedValue('11.0.0-next.5');
+    vi.mocked(assertReactNativeOnDevicePeers).mockResolvedValue(undefined);
     vi.mocked(copyTemplateFiles).mockResolvedValue();
     vi.mocked(generateReactNativeEntrypoint).mockResolvedValue({
       targetPath: '.rnstorybook/index.js',
@@ -60,6 +64,7 @@ describe('REACT_NATIVE generator module', () => {
       start: 'react-native start',
       test: 'jest',
     });
+    packageManager.getVersionedPackages.mockResolvedValue([`storybook@^${versions.storybook}`]);
 
     await reactNativeGenerator.configure(packageManager, {
       framework: null,
@@ -88,6 +93,12 @@ describe('REACT_NATIVE generator module', () => {
     expect(resolveReactNativeOnDeviceVersion).toHaveBeenCalledWith(
       packageManager,
       versions.storybook
+    );
+    expect(assertReactNativeOnDevicePeers).toHaveBeenCalledWith(
+      packageManager,
+      versions.storybook,
+      '11.0.0-next.5',
+      `^${versions.storybook}`
     );
     expect(copyTemplateFiles).toHaveBeenCalledWith(
       expect.objectContaining({ templateVersion: '11.0.0-next.5' })

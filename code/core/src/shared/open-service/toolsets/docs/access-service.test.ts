@@ -8,7 +8,7 @@ import {
 } from '../../../../server-errors.ts';
 import { Tag } from '../../../constants/tags.ts';
 import { clearRegistry, getService as getRegisteredService } from '../../server.ts';
-import { registerDocgenService, selectManifestEntries } from '../../services/docgen/server.ts';
+import { registerDocgenService, toManifestIndex } from '../../services/docgen/server.ts';
 import { registerStoryDocsService } from '../../services/story-docs/server.ts';
 import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts';
 import { createServiceDocsAccess } from './access-service.ts';
@@ -119,8 +119,7 @@ const mdxForComponent = vi.fn();
 const services: Record<string, unknown> = {
   'core/docgen': {
     commands: {
-      resolveManifestEntries: async (input?: { withStoryIds: boolean }) =>
-        selectManifestEntries(index, input),
+      manifestIndex: async (input?: { withStoryIds: boolean }) => toManifestIndex(index, input),
     },
     queries: {
       docgenForAllComponents: { loaded: docgenForAllComponents },
@@ -367,7 +366,7 @@ describe('createServiceDocsAccess resolve', () => {
     });
   });
 
-  it('returns undefined for ids the index does not know, without touching the services', async () => {
+  it('returns undefined for ids the index does not know, without loading a payload', async () => {
     await expect(createAccess().resolve('nope')).resolves.toBeUndefined();
     expect(docgen).not.toHaveBeenCalled();
     expect(storyDocs).not.toHaveBeenCalled();
@@ -384,7 +383,7 @@ describe('createServiceDocsAccess resolve', () => {
 describe('a story without the manifest tag, read from the registered services', () => {
   const primary = { id: 'button--primary', name: 'Primary', snippet: '<Button />' };
   const dark = { id: 'button--dark', name: 'Dark', snippet: '<Button dark />' };
-  const manifestIndex: StoryIndex = {
+  const storyIndex: StoryIndex = {
     v: 5,
     entries: {
       [primary.id]: { ...storyEntry(primary.id, 'Primary', [Tag.MANIFEST]), title: 'Button' },
@@ -395,7 +394,7 @@ describe('a story without the manifest tag, read from the registered services', 
   afterEach(() => clearRegistry());
 
   const toolset = () => {
-    const getIndex = async () => manifestIndex;
+    const getIndex = async () => storyIndex;
     registerDocgenService({
       getIndex,
       docgenProvider: async () => ({

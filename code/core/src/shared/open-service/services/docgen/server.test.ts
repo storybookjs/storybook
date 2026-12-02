@@ -481,7 +481,7 @@ describe('docgen open service', () => {
     );
   });
 
-  describe('resolveManifestEntries command', () => {
+  describe('manifestIndex command', () => {
     const attachedDocs = (id: string, title: string, tags: string[]): DocsIndexEntry => ({
       id,
       name: 'Docs',
@@ -515,7 +515,7 @@ describe('docgen open service', () => {
         docgenProvider: async () => undefined,
       });
 
-      await expect(service.commands.resolveManifestEntries(undefined)).resolves.toEqual({
+      await expect(service.commands.manifestIndex(undefined)).resolves.toEqual({
         components: [
           { id: 'zebra', title: 'Zebra', storyBased: true, attachedDocIds: [] },
           { id: 'alpha', title: 'Alpha', storyBased: true, attachedDocIds: ['alpha--docs'] },
@@ -540,8 +540,8 @@ describe('docgen open service', () => {
         docgenProvider: async () => undefined,
       });
 
-      const listed = await service.commands.resolveManifestEntries({ withStoryIds: true });
-      const plain = await service.commands.resolveManifestEntries(undefined);
+      const listed = await service.commands.manifestIndex({ withStoryIds: true });
+      const plain = await service.commands.manifestIndex(undefined);
 
       expect(listed.components[0].stories).toEqual([
         { id: 'button--primary', name: 'primary' },
@@ -557,9 +557,9 @@ describe('docgen open service', () => {
         docgenProvider: async () => undefined,
       });
 
-      await service.commands.resolveManifestEntries(undefined);
+      await service.commands.manifestIndex(undefined);
       entries.push(tagged(makeStoryEntry('card--primary', 'Card')));
-      const { components } = await service.commands.resolveManifestEntries(undefined);
+      const { components } = await service.commands.manifestIndex(undefined);
 
       expect(components.map(({ id }) => id)).toEqual(['button', 'card']);
     });
@@ -573,7 +573,7 @@ describe('docgen open service', () => {
         docgenProvider: async () => undefined,
       });
 
-      await expect(service.commands.resolveManifestEntries(undefined)).resolves.toEqual({
+      await expect(service.commands.manifestIndex(undefined)).resolves.toEqual({
         components: [{ id: 'button', title: 'Button', storyBased: true, attachedDocIds: [] }],
         docs: [{ id: 'button--docs', name: 'Docs', title: 'Button' }],
       });

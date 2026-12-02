@@ -13,7 +13,7 @@ import type { StoryIndex } from 'storybook/internal/types';
 import { describe, expect, it } from 'vitest';
 
 import { Tag } from '../../../constants/tags.ts';
-import { selectManifestEntries } from '../../services/docgen/server.ts';
+import { toManifestIndex } from '../../services/docgen/server.ts';
 import type { ToolsetCtx } from '../../toolset-definition.ts';
 import {
   buildComponentsRefManifest,
@@ -109,8 +109,8 @@ function serviceToolset() {
   const services: Record<string, object> = {
     'core/docgen': {
       commands: {
-        resolveManifestEntries: async (input?: { withStoryIds: boolean }) =>
-          selectManifestEntries(storyIndex, input),
+        manifestIndex: async (input?: { withStoryIds: boolean }) =>
+          toManifestIndex(storyIndex, input),
       },
       queries: {
         docgenForAllComponents: { loaded: async () => ({ button: docgenPayload }) },
@@ -293,8 +293,8 @@ describe('docs tools render the same text in dev and from a built Storybook', ()
     const services: Record<string, object> = {
       'core/docgen': {
         commands: {
-          resolveManifestEntries: async (input?: { withStoryIds: boolean }) =>
-            selectManifestEntries(componentlessIndex, input),
+          manifestIndex: async (input?: { withStoryIds: boolean }) =>
+            toManifestIndex(componentlessIndex, input),
         },
         queries: {
           docgenForAllComponents: { loaded: async () => ({}) },

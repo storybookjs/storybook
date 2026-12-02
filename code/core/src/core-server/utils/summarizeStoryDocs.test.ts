@@ -1,17 +1,9 @@
-import { readFile } from 'node:fs/promises';
-
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { DocsIndexEntry, StoryIndex, StoryIndexEntry } from 'storybook/internal/types';
 
-import { vol } from 'memfs';
-import { join, resolve } from 'pathe';
-
+import { storyDocsStaticStorePath } from '../../shared/open-service/services/story-docs/paths.ts';
 import { summarizeStoryDocs } from './summarizeStoryDocs.ts';
-
-vi.mock('node:fs/promises', { spy: true });
-
-const outputDir = resolve('/output');
 
 const story = (id: string, overrides: Partial<StoryIndexEntry> = {}): StoryIndexEntry => {
   const [componentId, name] = id.split('--');
@@ -40,28 +32,18 @@ const toIndex = (entries: (StoryIndexEntry | DocsIndexEntry)[]): StoryIndex => (
   entries: Object.fromEntries(entries.map((entry) => [entry.id, entry])),
 });
 
-const writeStoryDocs = (components: Record<string, unknown>) =>
-  vol.fromJSON(
-    Object.fromEntries(
-      Object.entries(components).map(([id, payload]) => [
-        join(outputDir, 'services/core/story-docs', `${id}.json`),
-        JSON.stringify({ components: { [id]: payload }, nonManifestStories: {} }),
-      ])
-    )
+const storyDocsStore = (components: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(components).map(([id, payload]) => [
+      storyDocsStaticStorePath(id),
+      { components: { [id]: payload }, nonManifestStories: {} },
+    ])
   );
 
 describe('summarizeStoryDocs', () => {
-  beforeEach(async () => {
-    vol.reset();
-    const memfs = await vi.importActual<typeof import('memfs')>('memfs');
-    vi.mocked(readFile).mockImplementation(
-      memfs.fs.promises.readFile as unknown as typeof import('node:fs/promises').readFile
-    );
-  });
-
-  it('counts a story left out of the manifests by its snippet outcome', async () => {
-    vol.fromJSON({
-      [join(outputDir, 'services/core/story-docs/button.json')]: JSON.stringify({
+  it('counts a story left out of the manifests by its snippet outcome', () => {
+    const store = {
+      [storyDocsStaticStorePath('button')]: {
         components: {
           button: { id: 'button', name: 'Button', path: './src/button.stories.tsx', stories: {} },
         },
@@ -70,10 +52,10 @@ describe('summarizeStoryDocs', () => {
             'button--dark': { id: 'button--dark', name: 'Dark', snippet: '<Button dark />' },
           },
         },
-      }),
-    });
+      },
+    };
 
-    await expect(summarizeStoryDocs(toIndex([story('button--dark')]), outputDir)).resolves.toEqual({
+    expect(summarizeStoryDocs(toIndex([story('button--dark')]), store)).toEqual({
       storyCount: 1,
       errorCount: 0,
       noSnippetCount: 0,
@@ -81,8 +63,8 @@ describe('summarizeStoryDocs', () => {
     });
   });
 
-  it('counts each story once by its snippet outcome', async () => {
-    writeStoryDocs({
+  it('counts each story once by its snippet outcome', () => {
+    const store = storyDocsStore({
       button: {
         id: 'button',
         name: 'Button',
@@ -129,7 +111,7 @@ describe('summarizeStoryDocs', () => {
       story('avatar--without-file'),
     ]);
 
-    expect(await summarizeStoryDocs(index, outputDir)).toEqual({
+    expect(summarizeStoryDocs(index, store)).toEqual({
       storyCount: 9,
       errorCount: 5,
       noSnippetCount: 1,
@@ -137,8 +119,8 @@ describe('summarizeStoryDocs', () => {
     });
   });
 
-  it('leaves out docs entries, tests, and the example stories of init', async () => {
-    writeStoryDocs({
+  it('leaves out docs entries, tests, and the example stories of init', () => {
+    const store = storyDocsStore({
       button: {
         id: 'button',
         name: 'Button',
@@ -155,7 +137,7 @@ describe('summarizeStoryDocs', () => {
       story('example-header--logged-in'),
     ]);
 
-    expect(await summarizeStoryDocs(index, outputDir)).toEqual({
+    expect(summarizeStoryDocs(index, store)).toEqual({
       storyCount: 1,
       errorCount: 0,
       noSnippetCount: 0,
@@ -163,10 +145,10 @@ describe('summarizeStoryDocs', () => {
     });
   });
 
-  it('counts a component titled Constructor that has no story-docs snapshot as an error', async () => {
+  it('counts a component titled Constructor that has no story-docs snapshot as an error', () => {
     const index = toIndex([story('constructor--primary')]);
 
-    expect(await summarizeStoryDocs(index, outputDir)).toEqual({
+    expect(summarizeStoryDocs(index, {})).toEqual({
       storyCount: 1,
       errorCount: 1,
       noSnippetCount: 0,

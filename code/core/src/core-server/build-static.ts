@@ -19,6 +19,7 @@ import {
   getRegisteredServices,
   writeOpenServiceStaticFiles,
 } from '../shared/open-service/server.ts';
+import type { StaticStore } from '../shared/open-service/types.ts';
 import { applyServicesPresetOnce } from './utils/apply-services-preset-once.ts';
 import { resolvePackageDir } from '../shared/utils/module.ts';
 import type { StoryIndexGenerator } from './utils/StoryIndexGenerator.ts';
@@ -157,19 +158,20 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
 
   const hasRegisteredServices = getRegisteredServices().length > 0;
   const shouldWriteManifests = features?.componentsManifest;
+  let openServiceStaticStore: StaticStore = {};
 
   if (hasRegisteredServices || shouldWriteManifests) {
     effects.push(
       (async () => {
         if (hasRegisteredServices) {
           logger.info('Building open services..');
-          await writeOpenServiceStaticFiles(options.outputDir);
+          openServiceStaticStore = await writeOpenServiceStaticFiles(options.outputDir);
         }
 
         if (shouldWriteManifests) {
-          // Ref-based components.json reads docgen snapshots from outputDir/services/ — manifests
-          // must run after open-service static files are written.
-          await writeManifests(options.outputDir, presets);
+          // Ref-based components.json refers to the snapshots in outputDir/services/, so manifests
+          // are written after them.
+          await writeManifests(options.outputDir, presets, openServiceStaticStore);
         }
       })()
     );
@@ -230,7 +232,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
           if (storyIndex) {
             payload.storyIndex = summarizeIndex(storyIndex);
             if (features?.docgenServer) {
-              payload.storyDocs = await summarizeStoryDocs(storyIndex, options.outputDir);
+              payload.storyDocs = summarizeStoryDocs(storyIndex, openServiceStaticStore);
             }
           }
           return payload;

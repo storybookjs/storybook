@@ -1,8 +1,4 @@
-import { readFile } from 'node:fs/promises';
-
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { vol } from 'memfs';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildStaticFiles, clearRegistry } from '../../../shared/open-service/server.ts';
 import { docgenManifestRef } from '../../../shared/open-service/services/docgen/paths.ts';
@@ -16,22 +12,11 @@ import type { StoryIndex } from '../../../types/modules/indexer.ts';
 import {
   COMPONENTS_REF_MANIFEST_VERSION,
   buildComponentsRefManifest,
-  loadDocgenPayloadsFromDisk,
-  loadStoryDocsPayloadsFromDisk,
   mergeManifestPayloads,
+  readDocgenPayloads,
+  readStoryDocsPayloads,
   toComponentManifestIndexEntries,
 } from './components-ref-manifest.ts';
-
-vi.mock('node:fs/promises', { spy: true });
-
-beforeEach(async () => {
-  vol.reset();
-  const memfs = await vi.importActual<typeof import('memfs')>('memfs');
-
-  vi.mocked(readFile).mockImplementation(
-    memfs.fs.promises.readFile as unknown as typeof import('node:fs/promises').readFile
-  );
-});
 
 afterEach(() => {
   clearRegistry();
@@ -79,7 +64,7 @@ describe('components-ref-manifest', () => {
     });
   });
 
-  it('loads full docgen payloads from built snapshots on disk', async () => {
+  it('reads full docgen payloads from the built snapshots', () => {
     const payload = {
       id: 'button',
       name: 'Button',
@@ -88,19 +73,13 @@ describe('components-ref-manifest', () => {
       path: './button.stories.tsx',
       jsDocTags: {},
     };
-    vol.fromNestedJSON({
-      '/output/services/core/docgen/button.json': JSON.stringify({
-        components: { button: payload },
-      }),
-    });
+    const store = { 'core/docgen/button.json': { components: { button: payload } } };
 
-    await expect(loadDocgenPayloadsFromDisk('/output', ['button'])).resolves.toEqual({
-      button: payload,
-    });
+    expect(readDocgenPayloads(store, ['button'])).toEqual({ button: payload });
   });
 
-  it('skips components without a readable snapshot', async () => {
-    await expect(loadDocgenPayloadsFromDisk('/output', ['button'])).resolves.toEqual({});
+  it('skips components without a snapshot', () => {
+    expect(readDocgenPayloads({}, ['button'])).toEqual({});
   });
 
   it('builds index entries with nested docgen and story-docs refs when payloads exist', () => {
@@ -196,26 +175,21 @@ describe('components-ref-manifest', () => {
     });
   });
 
-  it('loads story-docs payloads from built snapshots on disk', async () => {
+  it('reads story-docs payloads from the built snapshots', () => {
     const payload: StoryDocsPayload = {
       id: 'button',
       name: 'Button',
       path: './button.stories.tsx',
       stories: {},
     };
-    vol.fromNestedJSON({
-      '/output/services/core/story-docs/button.json': JSON.stringify({
-        nonManifestStories: {},
-        components: { button: payload },
-      }),
-    });
+    const store = {
+      'core/story-docs/button.json': { nonManifestStories: {}, components: { button: payload } },
+    };
 
-    await expect(loadStoryDocsPayloadsFromDisk('/output', ['button'], 'all')).resolves.toEqual({
-      button: payload,
-    });
+    expect(readStoryDocsPayloads(store, ['button'], 'all')).toEqual({ button: payload });
   });
 
-  it('loads the payloads of a component titled Constructor from the snapshots the services built', async () => {
+  it('reads the payloads of a component titled Constructor from the snapshots the services built', async () => {
     const getIndex = async (): Promise<StoryIndex> => ({
       v: 5,
       entries: {
@@ -244,23 +218,11 @@ describe('components-ref-manifest', () => {
     registerDocgenService({ getIndex, docgenProvider: async () => docgen });
     registerStoryDocsService({ getIndex, storyDocsProvider: async () => storyDocs });
     const store = await buildStaticFiles();
-    vol.fromJSON(
-      Object.fromEntries(
-        Object.entries(store).map(([path, state]) => [
-          `/output/services/${path}`,
-          JSON.stringify(state),
-        ])
-      )
-    );
 
-    await expect(loadDocgenPayloadsFromDisk('/output', ['constructor'])).resolves.toEqual({
-      constructor: docgen,
+    expect(readDocgenPayloads(store, ['constructor'])).toEqual({ constructor: docgen });
+    expect(readStoryDocsPayloads(store, ['constructor'], 'all')).toEqual({
+      constructor: storyDocs,
     });
-    await expect(loadStoryDocsPayloadsFromDisk('/output', ['constructor'], 'all')).resolves.toEqual(
-      {
-        constructor: storyDocs,
-      }
-    );
   });
 
   it('builds index entries with a nested docgen ref when a payload exists', () => {

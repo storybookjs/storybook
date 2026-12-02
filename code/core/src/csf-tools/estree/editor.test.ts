@@ -104,6 +104,15 @@ describe('reindent', () => {
     );
   });
 
+  it('leaves a line break in a JSX attribute alone', () => {
+    expect(reindent('<a\n  title="x\n  y"\n/>', '', '  ')).toBe('<a\n    title="x\n  y"\n  />');
+  });
+
+  it('re-indents text without quotes even when it does not parse', () => {
+    expect(reindent('{\n  a: (\n}', '', '  ')).toBe('{\n    a: (\n  }');
+    expect(reindent("{\n  a: '(\n}", '', '  ')).toBe("{\n  a: '(\n}");
+  });
+
   it('re-indents code inside template expressions', () => {
     expect(reindent('`${\nfn()\n}`', '', '  ')).toBe('`${\n  fn()\n  }`');
   });

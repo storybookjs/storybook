@@ -9,6 +9,7 @@ import type { Polka } from 'polka';
 import invariant from 'tiny-invariant';
 
 import { getService } from '../../../shared/open-service/server.ts';
+import type { StaticStore } from '../../../shared/open-service/types.ts';
 import type { ComponentsManifest } from '../../../types/modules/core-common.ts';
 import { getOwn } from '../../../shared/open-service/plain-object.ts';
 import { readAllComponents } from '../../../shared/open-service/services/component-state-key.ts';
@@ -17,8 +18,8 @@ import type { StoryDocsPayload } from '../../../shared/open-service/services/sto
 import {
   buildComponentsRefManifest,
   type ComponentManifestWithStoryDocs,
-  loadDocgenPayloadsFromDisk,
-  loadStoryDocsPayloadsFromDisk,
+  readDocgenPayloads,
+  readStoryDocsPayloads,
   mergeManifestPayloads,
   toComponentManifestIndexEntries,
 } from './components-ref-manifest.ts';
@@ -255,6 +256,7 @@ async function writeManifestJsonFiles(
  */
 async function writeDocgenServerManifests(
   outputDir: string,
+  staticStore: StaticStore,
   manifests: Manifests,
   manifestComponentIds: string[],
   docsManifest?: DocsManifest
@@ -270,10 +272,8 @@ async function writeDocgenServerManifests(
   await mkdir(manifestsDir, { recursive: true });
 
   const startTime = performance.now();
-  const [docgenPayloads, storyDocsPayloads] = await Promise.all([
-    loadDocgenPayloadsFromDisk(outputDir, manifestComponentIds),
-    loadStoryDocsPayloadsFromDisk(outputDir, manifestComponentIds, 'manifest'),
-  ]);
+  const docgenPayloads = readDocgenPayloads(staticStore, manifestComponentIds);
+  const storyDocsPayloads = readStoryDocsPayloads(staticStore, manifestComponentIds, 'manifest');
   const durationMs = Math.round(performance.now() - startTime);
   const docsByComponentId = getAttachedDocsByComponent(manifests.components);
   const mergedComponents = withDocsOnlyComponents(
@@ -354,8 +354,15 @@ async function writeLegacyManifests(
   }
 }
 
-/** Writes manifest JSON (and HTML when applicable) to `outputDir/manifests/`. */
-export async function writeManifests(outputDir: string, presets: Presets) {
+/**
+ * Writes manifest JSON (and HTML when applicable) to `outputDir/manifests/`, from the open
+ * services' static snapshots that the build wrote to `outputDir/services/`.
+ */
+export async function writeManifests(
+  outputDir: string,
+  presets: Presets,
+  staticStore: StaticStore
+) {
   try {
     const features = await presets.apply('features');
     const manifestEntries = await getManifestEntries(presets);
@@ -365,6 +372,7 @@ export async function writeManifests(outputDir: string, presets: Presets) {
     if (isDocgenServerManifestMode(features)) {
       await writeDocgenServerManifests(
         outputDir,
+        staticStore,
         manifests,
         getManifestComponentIds(manifestEntries),
         docsManifest

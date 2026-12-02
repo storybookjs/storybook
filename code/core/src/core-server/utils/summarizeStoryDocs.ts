@@ -4,20 +4,17 @@ import type { StoryIndex } from 'storybook/internal/types';
 import { getComponentIdFromEntry } from '../../common/utils/component-id.ts';
 import { isEligibleStoryEntry } from '../../common/utils/select-component-entry.ts';
 import { getOwn } from '../../shared/open-service/plain-object.ts';
-import { loadStoryDocsPayloadsFromDisk } from './manifests/components-ref-manifest.ts';
+import type { StaticStore } from '../../shared/open-service/types.ts';
+import { readStoryDocsPayloads } from './manifests/components-ref-manifest.ts';
 
-export async function summarizeStoryDocs(storyIndex: StoryIndex, outputDir: string) {
+export function summarizeStoryDocs(storyIndex: StoryIndex, staticStore: StaticStore) {
   const storiesByComponentId = Map.groupBy(
     Object.values(storyIndex.entries).filter(
       (entry) => isEligibleStoryEntry(entry) && !isExampleStoryId(entry.id)
     ),
     getComponentIdFromEntry
   );
-  const payloads = await loadStoryDocsPayloadsFromDisk(
-    outputDir,
-    [...storiesByComponentId.keys()],
-    'all'
-  );
+  const payloads = readStoryDocsPayloads(staticStore, [...storiesByComponentId.keys()], 'all');
 
   const summary = { storyCount: 0, errorCount: 0, noSnippetCount: 0, warningCount: 0 };
   for (const [componentId, stories] of storiesByComponentId) {

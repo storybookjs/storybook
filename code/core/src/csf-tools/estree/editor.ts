@@ -902,12 +902,16 @@ const reindentLines = (text: string, from: string, to: string, literals: readonl
 /**
  * Re-indent the continuation lines of `text`, leaving string and template literal values alone,
  * and normalize its line endings to `\n`. Text that does not parse keeps its indentation, as its
- * literals cannot be located.
+ * literals cannot be located, unless it has no quotes.
  */
 export const reindent = (source: string, from: string, to: string) => {
   const text = normalizeLineEndings(source);
   if (from === to || !text.includes('\n')) {
     return text;
+  }
+  // Without quotes the text has no literal that can span a line break.
+  if (!/[`'"]/.test(text)) {
+    return reindentLines(text, from, to, []);
   }
   const literals = parsedLiteralSpans(text);
   return literals ? reindentLines(text, from, to, literals) : text;
@@ -1412,10 +1416,10 @@ export const insertStatementAfter = (editor: SourceEditor, statement: Span, text
   // The separator goes after the line breaks that lead the text.
   const lead = /^\s*/.exec(text)![0];
   const body = text.slice(lead.length);
-  const separator = !endsStatement(before) && CONTINUES_STATEMENT.test(body) ? ';' : '';
+  const separator = CONTINUES_STATEMENT.test(body) && !endsStatement(before) ? ';' : '';
   // A statement without `;` ends before code that would continue it, such as `[1].map(f)`.
   const terminator =
-    !endsStatement(body) && CONTINUES_STATEMENT.test(code.slice(next).trimStart()) ? ';' : '';
+    CONTINUES_STATEMENT.test(code.slice(next).trimStart()) && !endsStatement(body) ? ';' : '';
   const line = `${lead}${separator}${body}${terminator}`;
   const lineBreak = lineEnd(code, next);
   const shared = keepsCode(editor, end, lineBreak);

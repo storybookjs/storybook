@@ -117,20 +117,21 @@ export async function buildStaticFiles(): Promise<StaticStore> {
 }
 
 /**
- * Writes the registered services' static snapshots to `<outputDir>/services`.
+ * Writes the registered services' static snapshots to `<outputDir>/services`, and returns them.
  *
  * The snapshot keys are normalized slash-separated logical paths; splitting them here lets `join`
  * produce the correct native separators for the current operating system.
  */
-export async function writeOpenServiceStaticFiles(outputDir: string): Promise<void> {
+export async function writeOpenServiceStaticFiles(outputDir: string): Promise<StaticStore> {
   const staticStore = await buildStaticFiles();
+  const files = Object.entries(staticStore).map(([relativePath, state]) => ({
+    path: join(outputDir, 'services', ...relativePath.split('/')),
+    state,
+  }));
 
-  await Promise.all(
-    Object.entries(staticStore).map(async ([relativePath, state]) => {
-      const outputPath = join(outputDir, 'services', ...relativePath.split('/'));
+  const directories = new Set(files.map((file) => dirname(file.path)));
+  await Promise.all([...directories].map((directory) => mkdir(directory, { recursive: true })));
+  await Promise.all(files.map((file) => writeFile(file.path, JSON.stringify(file.state, null, 2))));
 
-      await mkdir(dirname(outputPath), { recursive: true });
-      await writeFile(outputPath, JSON.stringify(state, null, 2));
-    })
-  );
+  return staticStore;
 }

@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-
 import {
   docgenManifestRef,
   docgenStaticStorePath,
@@ -17,9 +15,8 @@ import {
 } from '../../../shared/open-service/services/story-docs/definition.ts';
 import { getOwn } from '../../../shared/open-service/plain-object.ts';
 import { readComponent } from '../../../shared/open-service/services/component-state-key.ts';
+import type { StaticStore } from '../../../shared/open-service/types.ts';
 import type { ComponentManifest, ComponentsManifest } from '../../../types/modules/core-common.ts';
-
-import { join } from 'pathe';
 
 import type { DocsManifestEntry, JsonRef } from './mdx-manifest.ts';
 
@@ -81,53 +78,32 @@ export function mergeManifestPayloads(
   };
 }
 
-/**
- * Reads the built docgen service snapshots for the given component ids from disk.
- */
-export async function loadDocgenPayloadsFromDisk(
-  outputDir: string,
+/** The docgen payloads of the given component ids in the built open-service snapshots. */
+export function readDocgenPayloads(
+  staticStore: StaticStore,
   componentIds: string[]
-): Promise<Record<string, DocgenPayload>> {
-  const entries = await Promise.all(
-    componentIds.map(async (id) => {
-      const snapshotPath = join(outputDir, 'services', ...docgenStaticStorePath(id).split('/'));
-
-      try {
-        const document = JSON.parse(await readFile(snapshotPath, 'utf8')) as unknown;
-        const payload = readDocgenSnapshotPayload(document, id);
-        return payload ? ([id, payload] as const) : null;
-      } catch {
-        return null;
-      }
+): Record<string, DocgenPayload> {
+  return Object.fromEntries(
+    componentIds.flatMap((id) => {
+      const payload = readDocgenSnapshotPayload(getOwn(staticStore, docgenStaticStorePath(id)), id);
+      return payload ? [[id, payload] as const] : [];
     })
   );
-
-  return Object.fromEntries(entries.filter((entry) => entry !== null));
 }
 
-/**
- * Reads the built story-docs service snapshots for the given component ids from disk.
- */
-export async function loadStoryDocsPayloadsFromDisk(
-  outputDir: string,
+/** The story-docs payloads of the given component ids in the built open-service snapshots. */
+export function readStoryDocsPayloads(
+  staticStore: StaticStore,
   componentIds: string[],
   scope: StoryDocsScope
-): Promise<Record<string, StoryDocsPayload>> {
-  const entries = await Promise.all(
-    componentIds.map(async (id) => {
-      const snapshotPath = join(outputDir, 'services', ...storyDocsStaticStorePath(id).split('/'));
-
-      try {
-        const document = JSON.parse(await readFile(snapshotPath, 'utf8')) as unknown;
-        const payload = readStoryDocsSnapshotPayload(document, id, scope);
-        return payload ? ([id, payload] as const) : null;
-      } catch {
-        return null;
-      }
+): Record<string, StoryDocsPayload> {
+  return Object.fromEntries(
+    componentIds.flatMap((id) => {
+      const document = getOwn(staticStore, storyDocsStaticStorePath(id));
+      const payload = readStoryDocsSnapshotPayload(document, id, scope);
+      return payload ? [[id, payload] as const] : [];
     })
   );
-
-  return Object.fromEntries(entries.filter((entry) => entry !== null));
 }
 
 /**

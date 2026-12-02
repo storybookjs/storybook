@@ -26,6 +26,19 @@ import { registerManifests, writeManifests } from './manifests.ts';
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/node-logger');
 
+// Writes open-service snapshots to `/output/services` and returns them, as the static build does.
+const writeSnapshots = (snapshots: Record<string, unknown>) => {
+  vol.fromNestedJSON(
+    Object.fromEntries(
+      Object.entries(snapshots).map(([path, state]) => [
+        `/output/services/${path}`,
+        JSON.stringify(state),
+      ])
+    )
+  );
+  return snapshots;
+};
+
 describe('manifests', () => {
   let mockGetIndex: ReturnType<typeof vi.fn<() => Promise<StoryIndex>>>;
   let mockGenerator: { getIndex: () => Promise<StoryIndex> };
@@ -119,7 +132,7 @@ describe('manifests', () => {
     it('should do nothing when manifests are empty', async () => {
       mockManifests = {};
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, {});
 
       expect(vol.toJSON()).toEqual({});
     });
@@ -130,7 +143,7 @@ describe('manifests', () => {
         another: { items: [1, 2, 3] },
       };
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, {});
 
       const files = vol.toJSON();
       expect(files['/output/manifests/custom.json']).toBe(
@@ -157,7 +170,7 @@ describe('manifests', () => {
         },
       };
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, {});
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -184,7 +197,7 @@ describe('manifests', () => {
         components: componentsManifest,
       };
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, {});
 
       const files = vol.toJSON();
       expect(files['/output/manifests/components.html']).toBeDefined();
@@ -214,7 +227,7 @@ describe('manifests', () => {
         } as ComponentsManifest,
       };
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, {});
 
       const files = vol.toJSON();
       expect(files['/output/manifests/components.html']).toContain('ButtonIcon');
@@ -237,7 +250,7 @@ describe('manifests', () => {
         },
       };
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, {});
 
       const files = vol.toJSON();
       expect(files['/output/manifests/components.html']).toBeDefined();
@@ -249,7 +262,7 @@ describe('manifests', () => {
       const error = new Error('Preset application failed');
       vi.mocked(mockPresets.apply).mockRejectedValue(error);
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, {});
 
       expect(vi.mocked(logger).error).toHaveBeenCalledWith('Failed to generate manifests');
       expect(vi.mocked(logger).error).toHaveBeenCalledWith(error);
@@ -260,7 +273,7 @@ describe('manifests', () => {
       const errorString = 'Something went wrong';
       vi.mocked(mockPresets.apply).mockRejectedValue(errorString);
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, {});
 
       expect(vi.mocked(logger).error).toHaveBeenCalledWith('Failed to generate manifests');
       expect(vi.mocked(logger).error).toHaveBeenCalledWith(errorString);
@@ -302,7 +315,7 @@ describe('manifests', () => {
 
       mockManifests = { custom: { data: 'value' } };
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, {});
 
       expect(mockPresets.apply).toHaveBeenCalledWith(
         'experimental_manifests',
@@ -398,8 +411,8 @@ describe('manifests', () => {
         storyDocsProvider,
       });
 
-      vol.fromNestedJSON({
-        '/output/services/core/docgen/button.json': JSON.stringify({
+      const store = writeSnapshots({
+        'core/docgen/button.json': {
           components: {
             button: {
               id: 'button',
@@ -409,8 +422,8 @@ describe('manifests', () => {
               jsDocTags: {},
             },
           },
-        }),
-        '/output/services/core/story-docs/button.json': JSON.stringify({
+        },
+        'core/story-docs/button.json': {
           nonManifestStories: {},
           components: {
             button: {
@@ -426,10 +439,10 @@ describe('manifests', () => {
               },
             },
           },
-        }),
+        },
       });
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, store);
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -506,8 +519,8 @@ describe('manifests', () => {
         storyDocsProvider,
       });
 
-      vol.fromNestedJSON({
-        '/output/services/core/story-docs/billboard.json': JSON.stringify({
+      const store = writeSnapshots({
+        'core/story-docs/billboard.json': {
           nonManifestStories: {},
           components: {
             billboard: {
@@ -517,12 +530,12 @@ describe('manifests', () => {
               stories: { 'billboard--default': { id: 'billboard--default', name: 'Default' } },
             },
           },
-        }),
+        },
         // Deliberately no /output/services/core/docgen/billboard.json snapshot: docgen extracted
         // nothing, because the story file names no component.
       });
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, store);
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -581,9 +594,9 @@ describe('manifests', () => {
           stories: { 'constructor--default': { id: 'constructor--default', name: 'Default' } },
         }),
       });
-      await writeOpenServiceStaticFiles('/output');
+      const store = await writeOpenServiceStaticFiles('/output');
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, store);
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -658,8 +671,8 @@ describe('manifests', () => {
         },
       };
 
-      vol.fromNestedJSON({
-        '/output/services/core/docgen/button.json': JSON.stringify({
+      const store = writeSnapshots({
+        'core/docgen/button.json': {
           components: {
             button: {
               id: 'button',
@@ -669,8 +682,8 @@ describe('manifests', () => {
               stories: [],
             },
           },
-        }),
-        '/output/services/addon-docs/mdx/button.json': JSON.stringify({
+        },
+        'addon-docs/mdx/button.json': {
           components: {
             button: {
               id: 'button',
@@ -687,8 +700,8 @@ describe('manifests', () => {
               },
             },
           },
-        }),
-        '/output/services/addon-docs/mdx/intro--docs.json': JSON.stringify({
+        },
+        'addon-docs/mdx/intro--docs.json': {
           components: {
             'intro--docs': {
               id: 'intro--docs',
@@ -705,10 +718,10 @@ describe('manifests', () => {
               },
             },
           },
-        }),
+        },
       });
 
-      await writeManifests('/output', mockPresets);
+      await writeManifests('/output', mockPresets, store);
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -1188,9 +1201,9 @@ describe('manifests', () => {
       let snapshot: string;
 
       beforeEach(async () => {
-        await writeOpenServiceStaticFiles('/output');
+        const store = await writeOpenServiceStaticFiles('/output');
         snapshot = await readFile(snapshotPath, 'utf8');
-        await writeManifests('/output', presets);
+        await writeManifests('/output', presets, store);
       });
 
       it('writes the manifests without an error', () => {
@@ -1354,8 +1367,8 @@ describe('manifests', () => {
     });
 
     it('has no stories ref in the build components.json', async () => {
-      await writeOpenServiceStaticFiles('/output');
-      await writeManifests('/output', presets);
+      const store = await writeOpenServiceStaticFiles('/output');
+      await writeManifests('/output', presets, store);
 
       const manifest = JSON.parse(await readFile('/output/manifests/components.json', 'utf8'));
       expect(manifest.components.button).not.toHaveProperty('stories');
@@ -1374,8 +1387,8 @@ describe('manifests', () => {
     });
 
     it('shows no import in the build components.html', async () => {
-      await writeOpenServiceStaticFiles('/output');
-      await writeManifests('/output', presets);
+      const store = await writeOpenServiceStaticFiles('/output');
+      await writeManifests('/output', presets, store);
       const html = await readFile('/output/manifests/components.html', 'utf8');
       expect(html).toContain('# Button documentation');
       expect(html).not.toContain(IMPORT);

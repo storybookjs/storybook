@@ -418,6 +418,7 @@ describe('server static builds', () => {
               { path: './nested/value.json', value: 'dot' },
               { path: '/rooted.json', value: 'rooted' },
               { path: 'windows\\style.json', value: 'windows' },
+              { path: 'nested/other.json', value: 'other' },
             ],
           },
         },
@@ -442,7 +443,20 @@ describe('server static builds', () => {
 
       registerService(customPathServiceDef);
 
-      await writeOpenServiceStaticFiles(outputDir);
+      const store = await writeOpenServiceStaticFiles(outputDir);
+
+      const fixtureDir = 'internal-fixture/write-open-service-static-files';
+      expect(store).toEqual({
+        [`${fixtureDir}/nested/value.json`]: { value: 'dot' },
+        [`${fixtureDir}/rooted.json`]: { value: 'rooted' },
+        [`${fixtureDir}/windows/style.json`]: { value: 'windows' },
+        [`${fixtureDir}/nested/other.json`]: { value: 'other' },
+      });
+      expect(vi.mocked(mkdir).mock.calls.map(([directory]) => directory)).toEqual([
+        join(outputDir, 'services', fixtureDir, 'nested'),
+        join(outputDir, 'services', fixtureDir),
+        join(outputDir, 'services', fixtureDir, 'windows'),
+      ]);
 
       await expect(
         readFile(

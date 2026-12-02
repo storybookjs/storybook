@@ -18,7 +18,6 @@ import { Feature } from 'storybook/internal/types';
 import picocolors from 'picocolors';
 import { coerce } from 'semver';
 import stripJsonComments from 'strip-json-comments';
-import invariant from 'tiny-invariant';
 
 import { getRendererDir } from './dirs.ts';
 
@@ -78,6 +77,7 @@ export function copyTemplate(templateRoot: string, destination = '.') {
 type CopyTemplateFilesOptions = {
   packageManager: JsPackageManager;
   templateLocation: SupportedFramework | SupportedRenderer;
+  templateVersion?: string;
   language: SupportedLanguage;
   commonAssetsDir?: string;
   destination?: string;
@@ -114,6 +114,7 @@ export const cliStoriesTargetPath = async () => {
 export async function copyTemplateFiles({
   packageManager,
   templateLocation,
+  templateVersion,
   language,
   destination,
   commonAssetsDir,
@@ -124,7 +125,7 @@ export async function copyTemplateFiles({
     [SupportedLanguage.TYPESCRIPT]: 'ts',
   };
   const templatePath = async () => {
-    const baseDir = await getRendererDir(packageManager, templateLocation);
+    const baseDir = await getRendererDir(packageManager, templateLocation, templateVersion);
 
     if (!baseDir) {
       return null;
@@ -183,12 +184,6 @@ export async function adjustTemplate(templatePath: string, templateData: Record<
   });
 
   await writeFile(templatePath, template);
-}
-
-export function coerceSemver(version: string) {
-  const coercedSemver = coerce(version);
-  invariant(coercedSemver != null, `Could not coerce ${version} into a semver.`);
-  return coercedSemver;
 }
 
 export function hasStorybookDependencies(packageManager: JsPackageManager) {

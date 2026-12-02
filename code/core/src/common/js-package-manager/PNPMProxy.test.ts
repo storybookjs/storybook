@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'pathe';
+import { dirname, join, resolve } from 'pathe';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,9 +13,11 @@ import { executeCommand, executeCommandSync } from '../utils/command.ts';
 import { getProjectRoot } from '../utils/paths.ts';
 import { JsPackageManager } from './JsPackageManager.ts';
 import { PNPMProxy } from './PNPMProxy.ts';
+import { STORYBOOK_PACKAGE_PATTERNS } from './util.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({
   prompt: {
+    executeTask: vi.fn(),
     executeTaskWithSpinner: vi.fn(),
     getPreferredStdio: vi.fn(() => 'inherit'),
     select: vi.fn(),
@@ -46,11 +48,7 @@ const mockPnpmVersion = (version: string) => {
 const expectedMinimumReleaseAgeExcludePackages = [
   'react',
   'webpack',
-  'storybook',
-  '@storybook/*',
-  'eslint-plugin-storybook',
-  '@chromatic-com/storybook',
-  'chromatic',
+  ...STORYBOOK_PACKAGE_PATTERNS,
 ];
 
 describe('PNPM Proxy', () => {
@@ -60,13 +58,25 @@ describe('PNPM Proxy', () => {
   const WORKSPACE_YAML = `${PROJECT_DIR}/pnpm-workspace.yaml`;
   const workspaceYaml = () => vol.toJSON()[WORKSPACE_YAML];
 
-  const useMemfsProject = (proxy: PNPMProxy, packageJson: Record<string, unknown> = {}) => {
-    vi.mocked(getProjectRoot).mockReturnValue(PROJECT_DIR);
-    vi.mocked(find.up).mockImplementation((name) =>
-      name === 'pnpm-workspace.yaml' && vol.existsSync(WORKSPACE_YAML) ? WORKSPACE_YAML : undefined
-    );
+  const useMemfsProject = (
+    proxy: PNPMProxy,
+    packageJson: Record<string, unknown> = {},
+    projectRoot = PROJECT_DIR
+  ) => {
+    vi.mocked(getProjectRoot).mockReturnValue(projectRoot);
+    vi.mocked(find.up).mockImplementation((name, options) => {
+      for (let dir = options?.cwd ?? projectRoot; ; dir = dirname(dir)) {
+        const file = join(dir, name);
+        if (vol.existsSync(file)) {
+          return file;
+        }
+        if (dir === options?.last || dir === dirname(dir)) {
+          return undefined;
+        }
+      }
+    });
     vi.spyOn(proxy, 'primaryPackageJson', 'get').mockReturnValue({
-      operationDir: PROJECT_DIR,
+      operationDir: projectRoot,
       packageJson: { dependencies: {}, devDependencies: {}, peerDependencies: {}, ...packageJson },
     } as any);
   };
@@ -85,8 +95,73 @@ describe('PNPM Proxy', () => {
     vi.spyOn(pnpmProxy, 'writePackageJson').mockImplementation(vi.fn());
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('type should be pnpm', () => {
     expect(pnpmProxy.type).toEqual('pnpm');
+  });
+
+  describe('installed packages in a workspace whose root declares storybook', () => {
+    const CHILD_DIR = `${PROJECT_DIR}/packages/child`;
+
+    beforeEach(() => {
+      JsPackageManager.installedVersionCache.clear();
+      vol.fromJSON({
+        [`${PROJECT_DIR}/node_modules/vitest/package.json`]: JSON.stringify({
+          name: '@voidzero-dev/vite-plus-test',
+          version: '0.1.16',
+          bundledVersions: { vitest: '4.1.2' },
+        }),
+        [`${CHILD_DIR}/node_modules/vitest/package.json`]: JSON.stringify({
+          name: 'vitest',
+          version: '5.0.5',
+        }),
+      });
+      // `empathic/find` reads the real file system, so this walks the memfs tree the same way.
+      vi.mocked(find.up).mockImplementation((name, { cwd = PROJECT_DIR, last } = {}) => {
+        for (let dir = cwd; ; dir = dirname(dir)) {
+          const candidate = join(dir, name);
+          if (vol.existsSync(candidate)) {
+            return candidate;
+          }
+          if (dir === last || dir === dirname(dir)) {
+            return undefined;
+          }
+        }
+      });
+    });
+
+    it('reads a package from the given directory before its parents', async () => {
+      await expect(pnpmProxy.getModulePackageJSON('vitest', CHILD_DIR)).resolves.toMatchObject({
+        name: 'vitest',
+        version: '5.0.5',
+      });
+    });
+
+    it('reads a package from the directory that declares storybook by default', async () => {
+      await expect(pnpmProxy.getModulePackageJSON('vitest')).resolves.toMatchObject({
+        name: '@voidzero-dev/vite-plus-test',
+        version: '0.1.16',
+      });
+    });
+
+    it('reports the version installed in the Storybook project over a root alias', async () => {
+      const childProxy = new PNPMProxy({ configDir: `${CHILD_DIR}/.storybook` });
+      vi.spyOn(childProxy, 'primaryPackageJson', 'get').mockReturnValue({
+        operationDir: PROJECT_DIR,
+        packageJson: { dependencies: {}, devDependencies: { storybook: '11.0.0' } },
+      } as any);
+      childProxy.findInstallations = vi.fn().mockResolvedValue({
+        dependencies: { vitest: [{ version: '5.0.5', location: '' }] },
+        duplicatedDependencies: {},
+        infoCommand: '',
+        dedupeCommand: '',
+      });
+
+      await expect(childProxy.getInstalledVersion('vitest')).resolves.toBe('5.0.5');
+    });
   });
 
   describe('getRegistryURL', () => {
@@ -118,19 +193,56 @@ describe('PNPM Proxy', () => {
   });
 
   describe('installDependencies', () => {
-    it('should run `pnpm install`', async () => {
-      // sort of un-mock part of the function so executeCommand (also mocked) is called
-      vi.mocked(prompt.executeTaskWithSpinner).mockImplementationOnce(async (fn: any) => {
-        await Promise.resolve(fn());
+    it('gives pnpm control of the terminal when a purge confirmation can be shown', async () => {
+      vi.stubGlobal('process', {
+        ...process,
+        stdin: { ...process.stdin, isTTY: true },
       });
-      const executeCommandSpy = mockedExecuteCommand.mockResolvedValue({ stdout: '7.1.0' } as any);
+      vi.mocked(prompt.executeTask).mockImplementationOnce(async (fn) => {
+        if (Array.isArray(fn)) {
+          await Promise.all(fn.map((factory) => factory()));
+        } else {
+          await fn();
+        }
+      });
+      mockedExecuteCommand.mockResolvedValueOnce({
+        stdout: '',
+      } as Awaited<ReturnType<typeof executeCommand>>);
 
       await pnpmProxy.installDependencies();
 
-      expect(executeCommandSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ command: 'pnpm', args: ['install'] })
+      expect(prompt.executeTask).toHaveBeenCalledOnce();
+      expect(mockedExecuteCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: 'pnpm',
+          args: ['install', '--no-frozen-lockfile'],
+          stdio: 'inherit',
+        })
       );
     });
+
+    it.each([
+      ['set', 'true'],
+      ['unset', undefined],
+    ])(
+      'runs `pnpm install --no-frozen-lockfile` when CI is %s, so the lockfile can change',
+      async (_, ci) => {
+        vi.stubEnv('CI', ci);
+        // sort of un-mock part of the function so executeCommand (also mocked) is called
+        vi.mocked(prompt.executeTaskWithSpinner).mockImplementationOnce(async (fn: any) => {
+          await Promise.resolve(fn());
+        });
+        const executeCommandSpy = mockedExecuteCommand.mockResolvedValue({
+          stdout: '7.1.0',
+        } as any);
+
+        await pnpmProxy.installDependencies();
+
+        expect(executeCommandSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ command: 'pnpm', args: ['install', '--no-frozen-lockfile'] })
+        );
+      }
+    );
 
     it('installs every workspace project from the workspace root', async () => {
       vi.mocked(prompt.executeTaskWithSpinner).mockImplementationOnce(async (fn: any) => {
@@ -142,7 +254,7 @@ describe('PNPM Proxy', () => {
       await pnpmProxy.installDependencies();
 
       expect(executeCommandSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ command: 'pnpm', args: ['install'] })
+        expect.objectContaining({ command: 'pnpm', args: ['install', '--no-frozen-lockfile'] })
       );
     });
 
@@ -187,7 +299,7 @@ describe('PNPM Proxy', () => {
         'Approved build scripts for esbuild in /project/pnpm-workspace.yaml'
       );
       expect(mockedExecuteCommand).toHaveBeenCalledWith(
-        expect.objectContaining({ command: 'pnpm', args: ['install'] })
+        expect.objectContaining({ command: 'pnpm', args: ['install', '--no-frozen-lockfile'] })
       );
     });
 
@@ -210,6 +322,22 @@ describe('PNPM Proxy', () => {
       expect(workspaceYaml()).toBe(
         '# my workspace\npackages:\n  - "packages/*"\n\ncatalog:\n  react: ^19 # pinned\nallowBuilds:\n  esbuild: true\n'
       );
+    });
+
+    it('allows esbuild at the workspace root when the Storybook project root is a workspace package', async () => {
+      const packageJsonPath = `${PROJECT_DIR}/packages/app/package.json`;
+      vol.fromJSON({
+        [WORKSPACE_YAML]: 'packages:\n  - "packages/*"\n',
+        [packageJsonPath]: '{}',
+      });
+      useMemfsProject(pnpmProxy, {}, dirname(packageJsonPath));
+
+      await install();
+
+      expect(vol.toJSON()).toEqual({
+        [WORKSPACE_YAML]: 'packages:\n  - "packages/*"\nallowBuilds:\n  esbuild: true\n',
+        [packageJsonPath]: '{}',
+      });
     });
 
     it('leaves a decision the user already recorded alone', async () => {
@@ -397,7 +525,7 @@ describe('PNPM Proxy', () => {
         expect.stringContaining('Could not allow build scripts of esbuild')
       );
       expect(mockedExecuteCommand).toHaveBeenCalledWith(
-        expect.objectContaining({ command: 'pnpm', args: ['install'] })
+        expect.objectContaining({ command: 'pnpm', args: ['install', '--no-frozen-lockfile'] })
       );
     });
 
@@ -549,6 +677,47 @@ describe('PNPM Proxy', () => {
         expect.any(String)
       );
       expect(executeCommandSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getPublishedPeerDependencies', () => {
+    const readPeers = () =>
+      pnpmProxy.getPublishedPeerDependencies('@storybook/react-native', '11.0.0-next.0');
+
+    describe('when the version has peer dependencies', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({ stdout: '{"storybook":"^10.5.4"}' } as any);
+      });
+
+      it('reads them through the package manager', async () => {
+        await expect(readPeers()).resolves.toEqual({ storybook: '^10.5.4' });
+        expect(mockedExecuteCommand).toHaveBeenCalledWith(
+          expect.objectContaining({
+            command: 'pnpm',
+            args: ['info', '@storybook/react-native@11.0.0-next.0', 'peerDependencies', '--json'],
+          })
+        );
+      });
+    });
+
+    describe('when the version has no peer dependencies', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({ stdout: '' } as any);
+      });
+
+      it('returns an empty object', async () => {
+        await expect(readPeers()).resolves.toEqual({});
+      });
+    });
+
+    describe('when the lookup fails', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockRejectedValue(new Error('401 Unauthorized'));
+      });
+
+      it('returns null', async () => {
+        await expect(readPeers()).resolves.toBeNull();
+      });
     });
   });
 
@@ -802,6 +971,74 @@ describe('PNPM Proxy', () => {
         }
       `);
     });
+
+    it('finds a package that only another package depends on', async () => {
+      mockedExecuteCommand.mockResolvedValue({
+        stdout: JSON.stringify([
+          {
+            devDependencies: {
+              'qa-wrapper': {
+                version: '1.0.0',
+                dependencies: { '@storybook/test-runner': { version: '0.24.0' } },
+              },
+            },
+          },
+        ]),
+      } as any);
+
+      const installations = await pnpmProxy.findInstallations(['@storybook/test-runner']);
+
+      expect(installations?.dependencies).toEqual({
+        '@storybook/test-runner': [{ version: '0.24.0', location: '' }],
+      });
+    });
+
+    it('reports a workspace package next to the registry copy a dependency brings in', async () => {
+      mockedExecuteCommand.mockResolvedValue({
+        stdout: JSON.stringify([
+          {
+            devDependencies: {
+              'has-flag': { version: 'link:packages/has-flag' },
+              'supports-color': {
+                version: '7.2.0',
+                dependencies: { 'has-flag': { version: '4.0.0' } },
+              },
+            },
+          },
+        ]),
+      } as any);
+
+      const installations = await pnpmProxy.findInstallations(['has-flag']);
+
+      expect(installations?.duplicatedDependencies).toEqual({
+        'has-flag': ['link:packages/has-flag', '4.0.0'],
+      });
+    });
+
+    it('lists the version the project depends on before the versions its dependencies bring in', async () => {
+      mockedExecuteCommand.mockResolvedValue({
+        stdout: JSON.stringify([
+          {
+            devDependencies: {
+              chalk: {
+                version: '4.1.2',
+                dependencies: { 'supports-color': { version: '7.2.0' } },
+              },
+              'supports-color': { version: '9.4.0' },
+            },
+          },
+        ]),
+      } as any);
+
+      const installations = await pnpmProxy.findInstallations(['supports-color']);
+
+      expect(installations?.dependencies).toEqual({
+        'supports-color': [
+          { version: '9.4.0', location: '' },
+          { version: '7.2.0', location: '' },
+        ],
+      });
+    });
   });
 
   describe('precheckStorybookPackageInstall', () => {
@@ -1011,13 +1248,7 @@ describe('PNPM Proxy', () => {
       mockedExecuteCommand
         .mockResolvedValueOnce({ stdout: '1440\n' } as any)
         .mockResolvedValueOnce({
-          stdout: JSON.stringify([
-            'storybook',
-            '@storybook/*',
-            'eslint-plugin-storybook',
-            '@chromatic-com/storybook',
-            'chromatic',
-          ]),
+          stdout: JSON.stringify(STORYBOOK_PACKAGE_PATTERNS),
         } as any);
 
       await expect(

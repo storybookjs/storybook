@@ -344,6 +344,54 @@ describe('NPM Proxy', () => {
       });
     });
 
+    it('finds installations nested beneath non-matching nodes (e.g. npm workspace members)', async () => {
+      mockedExecuteCommand.mockResolvedValue({
+        stdout: JSON.stringify({
+          dependencies: {
+            // a workspace root lists each workspace package as an entry of its
+            // own; gate packages live beneath them, not at the top level
+            '@acme/components': {
+              version: '1.0.0',
+              dependencies: {
+                '@storybook/sveltekit': { version: '10.0.0' },
+              },
+            },
+          },
+        }),
+      } as any);
+
+      const installations = await npmProxy.findInstallations(['@storybook/*']);
+
+      expect(installations).toMatchObject({
+        dependencies: {
+          '@storybook/sveltekit': [{ version: '10.0.0' }],
+        },
+      });
+    });
+
+    it('lists the version the project depends on before the versions its dependencies bring in', async () => {
+      mockedExecuteCommand.mockResolvedValue({
+        stdout: JSON.stringify({
+          dependencies: {
+            chalk: {
+              version: '4.1.2',
+              dependencies: { 'supports-color': { version: '7.2.0' } },
+            },
+            'supports-color': { version: '9.4.0' },
+          },
+        }),
+      } as any);
+
+      const installations = await npmProxy.findInstallations(['supports-color']);
+
+      expect(installations?.dependencies).toEqual({
+        'supports-color': [
+          { version: '9.4.0', location: '' },
+          { version: '7.2.0', location: '' },
+        ],
+      });
+    });
+
     it('retries with --depth=0 when the deep listing exits non-zero (e.g. peer dependency issues)', async () => {
       mockedExecuteCommand.mockReset();
       mockedExecuteCommand
@@ -384,6 +432,59 @@ describe('NPM Proxy', () => {
       const installations = await npmProxy.findInstallations(['@storybook/*']);
 
       expect(installations).toBeUndefined();
+    });
+  });
+
+  describe('getPublishedPeerDependencies', () => {
+    const readPeers = () =>
+      npmProxy.getPublishedPeerDependencies('@storybook/react-native', '11.0.0-next.0');
+
+    describe('when the version has peer dependencies', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({ stdout: '{"storybook":"^10.5.4"}' } as any);
+      });
+
+      it('reads them through the package manager', async () => {
+        await expect(readPeers()).resolves.toEqual({ storybook: '^10.5.4' });
+        expect(mockedExecuteCommand).toHaveBeenCalledWith(
+          expect.objectContaining({
+            command: 'npm',
+            args: ['info', '@storybook/react-native@11.0.0-next.0', 'peerDependencies', '--json'],
+          })
+        );
+      });
+    });
+
+    describe('when npm 12 wraps the peer dependencies in an array', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({
+          stdout: '[\n  {\n    "storybook": "^10.5.4"\n  }\n]\n',
+        } as any);
+      });
+
+      it('reads them from the wrapped object', async () => {
+        await expect(readPeers()).resolves.toEqual({ storybook: '^10.5.4' });
+      });
+    });
+
+    describe('when the version has no peer dependencies', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({ stdout: '' } as any);
+      });
+
+      it('returns an empty object', async () => {
+        await expect(readPeers()).resolves.toEqual({});
+      });
+    });
+
+    describe('when the lookup fails', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockRejectedValue(new Error('401 Unauthorized'));
+      });
+
+      it('returns null', async () => {
+        await expect(readPeers()).resolves.toBeNull();
+      });
     });
   });
 
@@ -568,9 +669,9 @@ describe('NPM Proxy', () => {
           },
           "duplicatedDependencies": {
             "@storybook/package": [
-              "5.4.2-alpha.0",
-              "7.0.0-alpha.21",
               "7.0.0-beta.11",
+              "7.0.0-alpha.21",
+              "5.4.2-alpha.0",
             ],
           },
           "infoCommand": "npm ls --depth=1",

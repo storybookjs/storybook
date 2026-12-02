@@ -6,14 +6,7 @@ import { logger } from 'storybook/internal/node-logger';
 import yaml from 'js-yaml';
 import { dedent } from 'ts-dedent';
 
-import {
-  type CsfOptions,
-  formatCsf,
-  isModuleMock,
-  isValidPreviewPath,
-  loadCsf,
-  printCsf,
-} from './CsfFile.ts';
+import { type CsfOptions, formatCsf, isModuleMock, loadCsf, printCsf } from './CsfFile.ts';
 import { parseExpression } from './estree/ast.ts';
 
 expect.addSnapshotSerializer({
@@ -838,7 +831,7 @@ describe('CsfFile', () => {
           title: foo/bar/baz
         stories:
           - id: foo-bar-baz--a
-            name: A
+            name: Story A
             localName: story1
             parameters:
               __id: foo-bar-baz--a
@@ -853,7 +846,7 @@ describe('CsfFile', () => {
               mount: false
               moduleMock: false
           - id: foo-bar-baz--あ
-            name: あ
+            name: Story B
             localName: story2
             parameters:
               __id: foo-bar-baz--あ
@@ -1108,16 +1101,16 @@ describe('CsfFile', () => {
         parse(
           dedent`
           export default { title: 'foo/bar' };
-          export { default as A } from './A';
-          export { B } from './B';
+          export { default as PrimaryButton } from './A';
+          export { SecondaryButton } from './B';
         `
         )
       ).toMatchInlineSnapshot(`
         meta:
           title: foo/bar
         stories:
-          - id: foo-bar--a
-            name: A
+          - id: foo-bar--primary-button
+            name: Primary Button
             localName: default
             __stats:
               play: false
@@ -1129,9 +1122,9 @@ describe('CsfFile', () => {
               storyFn: false
               mount: false
               moduleMock: false
-          - id: foo-bar--b
-            name: B
-            localName: B
+          - id: foo-bar--secondary-button
+            name: Secondary Button
+            localName: SecondaryButton
             __stats:
               play: false
               render: false
@@ -1143,6 +1136,21 @@ describe('CsfFile', () => {
               mount: false
               moduleMock: false
       `);
+    });
+
+    it('names an export specifier story after its export when it has no name of its own', () => {
+      const { stories } = loadCsf(
+        dedent`
+          export default { title: 'foo/bar' };
+          const Primary = { name: 'Local' };
+          const emptyName = { name: '' };
+          export { Primary as Local, emptyName as EmptyName };
+          export { Primary as RemoteStory } from './other.stories';
+        `,
+        { makeTitle }
+      ).parse();
+
+      expect(stories.map(({ name }) => name)).toEqual(['Local', 'Empty Name', 'Remote Story']);
     });
 
     it('named exports order', () => {
@@ -1285,6 +1293,18 @@ describe('CsfFile', () => {
         expect.objectContaining({ code: 'unsupported-initializer', target: { kind: 'meta' } })
       );
       expect(formatCsf(csf)).toBe(source);
+    });
+
+    it('does not read the meta of a destructured factory meta configuration', () => {
+      const source = dedent`
+        import preview from './preview';
+        const { config } = { config: { title: 'Inner' }, title: 'Outer' };
+        const meta = preview.meta(config);
+        export const Basic = meta.story({});
+      `;
+      const csf = loadCsf(source, { makeTitle }).parse();
+
+      expect(csf.meta.title).toBe('Default Title');
     });
 
     it('bad meta', () => {
@@ -1937,7 +1957,7 @@ describe('CsfFile', () => {
             - X
         stories:
           - id: foo-bar--exported-name
-            name: exportedName
+            name: Exported Name
             localName: localName
             parameters:
               __id: foo-bar--exported-name
@@ -2386,6 +2406,8 @@ describe('CsfFile', () => {
             - component-tag
             - story-tag
             - play-fn
+          metaTags:
+            - component-tag
           __id: component-id--a
           __stats:
             factory: false
@@ -2408,6 +2430,8 @@ describe('CsfFile', () => {
             - component-tag
             - story-tag
             - play-fn
+          metaTags:
+            - component-tag
           __id: component-id--b
           __stats:
             factory: false
@@ -2447,6 +2471,8 @@ describe('CsfFile', () => {
           title: custom foo title
           metaId: component-id
           tags:
+            - component-tag
+          metaTags:
             - component-tag
           __id: custom-story-id
           __stats:
@@ -2492,6 +2518,11 @@ describe('CsfFile', () => {
             - story-tag
             - story-tag-dup
             - story-tag-dup
+            - inherit-tag-dup
+          metaTags:
+            - component-tag
+            - component-tag-dup
+            - component-tag-dup
             - inherit-tag-dup
           __id: custom-foo-title--a
           __stats:
@@ -2553,6 +2584,7 @@ describe('CsfFile', () => {
         - exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2592,6 +2624,7 @@ describe('CsfFile', () => {
         - exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2631,6 +2664,7 @@ describe('CsfFile', () => {
           exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2670,6 +2704,7 @@ describe('CsfFile', () => {
           exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -3010,6 +3045,66 @@ describe('CsfFile', () => {
                 mount: false
                 moduleMock: false
         `);
+      });
+
+      it('combines the tags of the parent stories of an extend call', () => {
+        const { stories } = loadCsf(
+          dedent`
+            import { config } from '#.storybook/preview'
+            const meta = config.meta({ component: 'foo' });
+            const Base = meta.story({ tags: ['base'], play: async () => {} });
+            export const A = Base.extend({ tags: ['a'] });
+            export const B = A.extend({});
+            export const C = A.extend({ tags: ['!base', 'c'] });
+            export const D = meta.story({ tags: ['d'] });
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(Object.fromEntries(stories.map(({ name, tags }) => [name, tags]))).toEqual({
+          A: ['base', 'a', 'play-fn'],
+          B: ['base', 'a', 'play-fn'],
+          C: ['base', 'a', '!base', 'c', 'play-fn'],
+          D: ['d'],
+        });
+      });
+
+      it('combines the tags of a parent story that the extend call reads through an alias', () => {
+        const { stories } = loadCsf(
+          dedent`
+            import { config } from '#.storybook/preview'
+            const meta = config.meta({ component: 'foo' });
+            export const A = meta.story({ tags: ['a'], play: async () => {} });
+            const Alias = A;
+            export const B = Alias.extend({ tags: ['b'] });
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(Object.fromEntries(stories.map(({ name, tags }) => [name, tags]))).toEqual({
+          A: ['a', 'play-fn'],
+          B: ['a', 'b', 'play-fn'],
+        });
+      });
+
+      it('indexes a story whose parent story is not exported and has tags it cannot read', () => {
+        const { stories } = loadCsf(
+          dedent`
+            import { config } from '#.storybook/preview'
+            import { sharedTags } from './tags';
+            const meta = config.meta({ component: 'foo' });
+            const Base = meta.story({ tags: sharedTags });
+            const Spread = meta.story({ tags: [...sharedTags, 'spread'], play: async () => {} });
+            export const A = Base.extend({ tags: ['a'] });
+            export const B = Spread.extend({ tags: ['b'] });
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(Object.fromEntries(stories.map(({ name, tags }) => [name, tags]))).toEqual({
+          A: ['a'],
+          B: ['b', 'play-fn'],
+        });
       });
 
       it('story test - index snapshot', () => {
@@ -3500,24 +3595,5 @@ describe('isModuleMock', () => {
 
     expect(isModuleMock('#foo.mocktail')).toBe(false);
     expect(isModuleMock('#foo.mock.test.ts')).toBe(false);
-  });
-});
-
-describe('isValidPreviewPath', () => {
-  it.each([
-    ['#.storybook/preview', true],
-    ['../../.storybook/preview', true],
-    ['/path/to/.storybook/preview', true],
-    ['./preview', true],
-    ['./preview.ts', true],
-    ['./preview.tsx', true],
-    ['./preview.js', true],
-    ['./preview.jsx', true],
-    ['./preview.mjs', true],
-    ['foo', false],
-    ['#.storybook/bad-preview', false],
-    ['preview', false],
-  ])('isValidPreviewPath("%s") === %s', (path, expected) => {
-    expect(isValidPreviewPath(path)).toBe(expected);
   });
 });

@@ -1,5 +1,6 @@
 import { dirname, join, resolve } from 'node:path';
 
+import { relative } from 'pathe';
 import {
   type ComponentDoc,
   type FileParser,
@@ -8,19 +9,12 @@ import {
 } from 'react-docgen-typescript';
 import type ts from 'typescript';
 
-import {
-  extractComponentJsDocInfo,
-  resolveExportedSymbol,
-} from 'storybook/internal/component-meta';
-import type { JsDocTagMap } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 
 import { asyncCache, cached, findTsconfigPath } from './utils.ts';
 
 export type ComponentDocWithExportName = ComponentDoc & {
   exportName: string;
-  /** Canonical JSDoc tags from the TS export symbol (one value per occurrence). */
-  componentJsDocTags?: JsDocTagMap;
 };
 
 type TypeScriptRuntime = typeof import('typescript');
@@ -309,11 +303,12 @@ export function getReactDocgenTypescriptError(
   }: { importName?: string; localImportName?: string; componentName?: string },
   docs: ComponentDocWithExportName[]
 ) {
+  const file = `File: ${relative(process.cwd(), path)}`;
   if (docs.length === 0) {
     return {
       name: 'react-docgen-typescript found no component docs',
       message: [
-        `File: ${path}`,
+        file,
         'react-docgen-typescript did not return any component docs for this file.',
       ].join('\n'),
     };
@@ -322,7 +317,7 @@ export function getReactDocgenTypescriptError(
   return {
     name: 'react-docgen-typescript could not match component docs',
     message: [
-      `File: ${path}`,
+      file,
       "react-docgen-typescript returned component docs for this file, but none matched the story's component import.",
       `Looked for: componentName=${componentName}, localImportName=${localImportName ?? '<none>'}, importName=${importName ?? '<none>'}.`,
     ].join('\n'),
@@ -350,19 +345,9 @@ export const parseWithReactDocgenTypescript = asyncCache(
       const largeNonUserSources = getLargeNonUserPropSources(doc.props);
       // displayName is the resolved symbol name; map it to the public export name when aliased.
       const exportName = exportNameMap.get(doc.displayName) ?? doc.displayName;
-      // react-docgen-typescript collapses repeated tags into one newline-joined string on
-      // `doc.tags`. Read from the TS symbol instead so JsDocTagMap stays one value per occurrence.
-      const symbol = sourceFile
-        ? resolveExportedSymbol(typescript, checker, sourceFile, exportName)
-        : undefined;
-      const componentJsDocTags = symbol
-        ? extractComponentJsDocInfo(typescript, checker, symbol).jsDocTags
-        : undefined;
-
       return {
         ...doc,
         exportName,
-        componentJsDocTags,
         // Filter out bulk props from non-user sources (React built-ins, DOM, CSS-in-JS system props)
         props: Object.fromEntries(
           Object.entries(doc.props).filter(([, prop]) => {

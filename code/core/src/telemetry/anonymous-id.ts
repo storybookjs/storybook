@@ -32,7 +32,6 @@ export function unhashedProjectId(remoteUrl: string, projectRootPath: string) {
 }
 
 let anonymousProjectId: string;
-let getProjectSinceResult: Date | undefined;
 
 export const getAnonymousProjectId = () => {
   if (anonymousProjectId) {
@@ -54,33 +53,4 @@ export const getAnonymousProjectId = () => {
   }
 
   return anonymousProjectId;
-};
-
-export const getProjectSince = () => {
-  try {
-    if (getProjectSinceResult) {
-      return getProjectSinceResult;
-    }
-
-    const dateBuffer = executeCommandSync({
-      command: 'git',
-      args: ['log', '--reverse', '--format=%cd', '--date=iso'],
-      timeout: 1000,
-    });
-
-    const firstLine = String(dateBuffer).trim().split('\n')[0];
-
-    const date = new Date(firstLine);
-
-    if (Number.isNaN(date.getTime())) {
-      return undefined;
-    }
-
-    getProjectSinceResult = date;
-    return date;
-  } catch (_) {
-    //
-  }
-
-  return undefined;
 };

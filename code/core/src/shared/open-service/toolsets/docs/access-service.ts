@@ -115,10 +115,8 @@ function tryGetService<T>(getService: ToolsetGetService, serviceId: string): T |
   }
 }
 
-/**
- * The fields of a payload that basic detail promises. The query answers a basic request with a
- * full payload once one is stored, so picking them keeps a basic entry the same either way.
- */
+// The fields of a payload that basic detail promises. The query answers a basic request with a
+// full payload once one is stored, so picking them keeps a basic entry the same either way.
 function basicFields({ name, path, description, summary, jsDocTags }: DocgenPayload) {
   return {
     name,

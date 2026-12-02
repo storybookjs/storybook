@@ -4,6 +4,7 @@ import type { Server } from 'http';
 import type { InlineConfig, ServerOptions } from 'vite';
 
 import { createViteLogger } from './logger.ts';
+import { devServerWsOptions } from './utils/vite-features.ts';
 import { commonConfig } from './vite-config.ts';
 
 export async function createViteServer(options: Options, devServer: Server) {
@@ -18,10 +19,10 @@ export async function createViteServer(options: Options, devServer: Server) {
     server: {
       allowedHosts,
       middlewareMode: true,
-      hmr: {
+      ...devServerWsOptions({
         port: options.port,
         server: devServer,
-      },
+      }),
       fs: {
         strict: true,
       },

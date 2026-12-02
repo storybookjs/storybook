@@ -108,10 +108,19 @@ describe('checkRef', () => {
     expect(await checkRef('https://chromatic.com')).toBe(false);
   });
 
+  it('ignores a JSON answer when the plain request is not a 200', async () => {
+    vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: false, status: 401 } as Response)
+      .mockResolvedValueOnce(Response.json({}));
+    expect(await checkRef('https://chromatic.com')).toBe(false);
+  });
+
   it('sends both requests before either answers', async () => {
     let answer!: (response: Response) => void;
     const answered = new Promise<Response>((resolve) => (answer = resolve));
-    const fetchSpy = vi.spyOn(global, 'fetch').mockReturnValue(answered);
+    const fetchSpy = vi
+      .spyOn(global, 'fetch')
+      .mockImplementation(() => answered.then((r) => r.clone()));
 
     const pending = checkRef('https://chromatic.com');
     expect(fetchSpy).toHaveBeenCalledTimes(2);

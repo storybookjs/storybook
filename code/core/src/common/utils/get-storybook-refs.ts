@@ -52,18 +52,20 @@ export const getAutoRefs = async (options: Options): Promise<Record<string, Ref>
 const REF_CHECK_TIMEOUT_MS = 3_000;
 
 export const checkRef = async (url: string) => {
+  // Also aborted once the answer is known, so the other request does not stay open: an open
+  // request would keep the process alive until the timeout.
+  const done = new AbortController();
+  const signal = AbortSignal.any([done.signal, AbortSignal.timeout(REF_CHECK_TIMEOUT_MS)]);
   try {
-    const signal = AbortSignal.timeout(REF_CHECK_TIMEOUT_MS);
-    const { ok, status } = await fetch(`${url}/iframe.html`, { signal });
+    // Both at once. A private Storybook answers 200, but asked for JSON it returns a `loginUrl`;
+    // that answer only counts when the plain request is a 200.
+    const [{ ok, status }, data] = await Promise.all([
+      fetch(`${url}/iframe.html`, { signal }),
+      fetch(`${url}/iframe.html`, { headers: { Accept: 'application/json' }, signal }),
+    ]);
     if (!ok || status !== 200) {
       return false;
     }
-
-    // so the status is ok, but if we'd ask for JSON we might get a response saying we need to authenticate.
-    const data = await fetch(`${url}/iframe.html`, {
-      headers: { Accept: 'application/json' },
-      signal,
-    });
     if (!data.ok) {
       return true;
     }
@@ -75,6 +77,8 @@ export const checkRef = async (url: string) => {
     return !json.loginUrl;
   } catch {
     return false;
+  } finally {
+    done.abort();
   }
 };
 

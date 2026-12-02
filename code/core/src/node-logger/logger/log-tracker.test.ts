@@ -1,17 +1,15 @@
 import { promises as fs } from 'node:fs';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { logTracker } from './log-tracker.ts';
+
+vi.mock('node:fs', { spy: true });
 
 describe('logTracker', () => {
   beforeEach(() => {
     logTracker.clear();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.doUnmock('node:worker_threads');
+    vi.mocked(fs.writeFile).mockResolvedValue();
   });
 
   it('stores messages without terminal color codes', () => {
@@ -32,26 +30,15 @@ describe('logTracker', () => {
   });
 
   it('says in the log file how many earlier entries were dropped', async () => {
-    const writeFile = vi.spyOn(fs, 'writeFile').mockResolvedValue();
     for (let i = 0; i < 12_501; i++) {
       logTracker.addLog('debug', `entry ${i}`);
     }
 
     await logTracker.writeToFile('debug-storybook.log');
 
-    const lines = String(writeFile.mock.calls[0][1]).split('\n');
+    const lines = String(vi.mocked(fs.writeFile).mock.calls[0][1]).split('\n');
     expect(lines[0]).toBe('[2501 earlier entries were dropped]');
     expect(lines[1]).toMatch(/\[DEBUG\] entry 2501$/);
     expect(lines).toHaveLength(10_001);
-  });
-
-  it('keeps nothing in a worker thread, which never writes a log file', async () => {
-    vi.resetModules();
-    vi.doMock('node:worker_threads', () => ({ isMainThread: false }));
-    const { logTracker: workerLogTracker } = await import('./log-tracker.ts');
-
-    workerLogTracker.addLog('debug', 'docgen cache hit');
-
-    expect(workerLogTracker.logs).toEqual([]);
   });
 });

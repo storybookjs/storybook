@@ -1,7 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { isMainThread } from 'node:worker_threads';
 
 import type { LogLevel } from './logger.ts';
 
@@ -59,10 +58,6 @@ class LogTracker {
    * @param metadata - Optional metadata to attach to the log, can be any JSON serializable value
    */
   addLog(level: LogEntry['level'], message: string, metadata?: Metadata) {
-    // Only the main thread writes a log file, so a worker thread would keep entries nobody reads.
-    if (!isMainThread) {
-      return;
-    }
     this.#logs.push({
       timestamp: new Date(),
       level,

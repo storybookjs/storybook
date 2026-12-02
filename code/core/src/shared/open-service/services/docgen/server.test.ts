@@ -6,12 +6,15 @@ import { createTestChannel, type SpiedTestChannel } from '../../../../channels/t
 import { Tag } from '../../../../shared/constants/tags.ts';
 import type { DocsIndexEntry, IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
 import { buildStaticFiles, clearRegistry, getService } from '../../server.ts';
+import { validateSchemaSync } from '../../service-validation.ts';
 import { parseManifestRef } from '../../toolsets/docs/access-provider.ts';
 import { readAllComponents } from '../component-state-key.ts';
 import { registerTestModuleGraphService } from '../module-graph/module-graph.test-helpers.ts';
 import { docgenManifestRef } from './paths.ts';
 import { registerDocgenService, subscribeDocgenToModuleGraphChanges } from './server.ts';
 import type { DocgenPayload, DocgenProvider } from './types.ts';
+
+vi.mock('../../service-validation.ts', { spy: true });
 
 afterEach(() => {
   clearRegistry();
@@ -672,6 +675,34 @@ describe('docgen open service', () => {
           './button.stories.tsx',
         ])
       );
+    });
+
+    it('reads the stored components once per change, not once per changed component', async () => {
+      const entries = Array.from({ length: 10 }, (_, i) =>
+        makeStoryEntry(`comp${i}--primary`, `Comp${i}`)
+      );
+      const provider = vi.fn<DocgenProvider>(async ({ entry }) =>
+        makeDocgenPayload({ id: entry.id.split('--')[0] })
+      );
+      const getIndex = makeGetIndex(entries);
+      const service = registerDocgenService({ getIndex, docgenProvider: provider });
+      subscribeDocgenToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      await service.commands.extractAllDocgen(undefined);
+      vi.mocked(validateSchemaSync).mockClear();
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({
+        bumpedStoryFiles: entries.map((entry) => entry.importPath),
+      });
+
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(20));
+      // Each read of the query validates every stored component.
+      const reads = vi
+        .mocked(validateSchemaSync)
+        .mock.calls.filter(
+          ([, , meta]) => meta.name === 'docgenForAllComponents' && meta.phase === 'output'
+        );
+      expect(reads).toHaveLength(1);
     });
 
     it('refreshes a payload at the detail it is stored at', async () => {

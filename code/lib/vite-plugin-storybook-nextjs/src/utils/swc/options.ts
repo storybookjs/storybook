@@ -65,7 +65,7 @@ export function getBaseSWCOptions({
       parser: parserConfig,
       experimental: {
         keepImportAttributes: true,
-        emitAssertForImportAttributes: true,
+        emitAssertForImportAttributes: false,
         plugins,
         cacheRoot: swcCacheDir,
       },

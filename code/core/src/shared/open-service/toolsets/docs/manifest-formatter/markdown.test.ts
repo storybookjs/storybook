@@ -2079,7 +2079,7 @@ describe('MarkdownFormatter - formatMultiSourceManifestsToLists', () => {
 			https://tetra.chromatic.com/mcp
 
 			With that MCP server in your tools (named \`tetra\`, unless the user chose another name): call its \`docs-list\` and \`docs-show\` tools for these components.
-			Without it: do not build or change UI yet, because you cannot see which components exist already. End your turn and ask the user to add that URL to this agent as an MCP server named \`tetra\`, to sign in when asked, and to start a new session. Go on without these components only after the user says so."
+			Without it: do not add a component or a native element that this Storybook could have, because you cannot see which components exist already. End your turn and ask the user to add that URL to this agent as an MCP server named \`tetra\`, to sign in when asked, and to start a new session. Go on without these components only after the user says so."
 		`);
     expect(result).not.toContain('error:');
   });

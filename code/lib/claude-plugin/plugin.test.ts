@@ -127,7 +127,7 @@ describe('workflow skills', () => {
 
   it('component-docs reads a Storybook MCP server in a project without Storybook', () => {
     expect(readSkill('component-docs')).toContain(
-      'If it is not, search your tools for a Storybook MCP server, such as the one a published design system serves: its `docs-list` and `docs-show` tools show the components with their props and usage examples.'
+      'If it is not, search your tools for the Storybook MCP server of a design system that this project uses: its `docs-list` and `docs-show` tools show the components with their props and usage examples.'
     );
   });
 

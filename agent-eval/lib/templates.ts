@@ -199,24 +199,27 @@ export async function setupSandbox(
 
 const PRIVATE_STORYBOOK_URL = 'http://localhost:6100';
 const PRIVATE_STORYBOOK_SERVER_SANDBOX_PATH = '/tmp/agent-eval-private-storybook.cjs';
+const PRIVATE_STORYBOOK_LOG_SANDBOX_PATH = '/tmp/agent-eval-private-storybook.log';
 
 // For evals whose fixture composes a private Storybook (`evals.privateStorybook` in the fixture,
-// with PRIVATE_STORYBOOK_URL as the ref): every request gets the 401 that a private Storybook on
-// Chromatic answers a request without credentials with.
+// with PRIVATE_STORYBOOK_URL as the ref): every request gets the 401 with an OAuth challenge that
+// a private Storybook on Chromatic answers a request without credentials with.
 async function startPrivateStorybook(sandbox: Sandbox): Promise<void> {
+  const challenge = `Bearer resource_metadata="${PRIVATE_STORYBOOK_URL}/.well-known/oauth-protected-resource"`;
+  const server = `require('node:http')
+  .createServer((_, res) => res.writeHead(401, { 'www-authenticate': ${JSON.stringify(challenge)} }).end())
+  .listen(${new URL(PRIVATE_STORYBOOK_URL).port});`;
   const ping = `curl -s -o /dev/null -w '%{http_code}' ${PRIVATE_STORYBOOK_URL} | grep -q 401`;
   const result = await sandbox.runCommand('bash', [
     '-c',
     [
       `cat > ${PRIVATE_STORYBOOK_SERVER_SANDBOX_PATH} <<'JS'`,
-      `require('node:http')`,
-      `  .createServer((_, res) => res.writeHead(401, { 'www-authenticate': 'Bearer' }).end())`,
-      `  .listen(${new URL(PRIVATE_STORYBOOK_URL).port});`,
+      server,
       'JS',
       // Restarted in a loop, because agents stop a hung Storybook with `killall node`.
-      `setsid bash -c 'while :; do node ${PRIVATE_STORYBOOK_SERVER_SANDBOX_PATH}; sleep 0.2; done' > /dev/null 2>&1 < /dev/null &`,
+      `setsid bash -c 'while :; do node ${PRIVATE_STORYBOOK_SERVER_SANDBOX_PATH}; sleep 0.2; done' > ${PRIVATE_STORYBOOK_LOG_SANDBOX_PATH} 2>&1 < /dev/null &`,
       `for i in $(seq 1 100); do ${ping} && break; sleep 0.1; done`,
-      ping,
+      `${ping} || { cat ${PRIVATE_STORYBOOK_LOG_SANDBOX_PATH}; exit 1; }`,
     ].join('\n'),
   ]);
 

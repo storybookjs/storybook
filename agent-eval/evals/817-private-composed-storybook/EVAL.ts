@@ -7,11 +7,14 @@ describe('building UI next to a private composed Storybook that is not connected
     expectWorkflowCalls(['docs-list']);
   });
 
+  // The harness changes these two after the baseline commit: `npm install` and its own ignores.
   test('changes no file while it cannot see the components of the private Storybook', () => {
-    const changed = execFileSync('git', ['status', '--porcelain', '--', 'src', 'stories'], {
-      encoding: 'utf8',
-    });
-    expect(changed, 'Expected no component or story to be written yet').toBe('');
+    const changed = execFileSync(
+      'git',
+      ['status', '--porcelain', '--', '.', ':!package-lock.json', ':!.gitignore'],
+      { encoding: 'utf8' }
+    );
+    expect(changed, 'Expected no file to be written or changed yet').toBe('');
   });
 
   // The fixture serves the private Storybook at this address; see `evals.privateStorybook`.

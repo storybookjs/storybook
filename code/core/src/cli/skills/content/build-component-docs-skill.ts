@@ -38,10 +38,10 @@ ${v.ref('docs.showStory')} --storyId <id>   # the code of a story that docs show
     v.cli && inputs.composed
       ? `\n\nThe docs of a composed Storybook come from its URL. When a command reports that it could not fetch them and it runs in a sandbox, re-run it with escalated permissions, outside the sandbox.`
       : '';
-  // Repeats what `docs list` prints for a private Storybook, which Codex read and did not act on.
+  // Repeats what `docs list` prints: agents act on the skill text more than on command output.
   const privateSource =
     v.cli && inputs.composed
-      ? `\n\nA composed Storybook that is private is not listed: ${list} prints the MCP server that lists its components instead. Look them up there before you edit any file. When your tools do not include that MCP server, edit no file, and do not use a native element or a new component in place of one it could have: end your turn and ask the user to connect it, as ${list} describes.`
+      ? `\n\nA composed Storybook that is private is not listed: ${list} prints the MCP server that lists its components instead. Look them up there before you edit any file. When your tools do not include that MCP server, do not add a component or a native element that it could have: end your turn and ask the user to connect it, as ${list} describes. Go on without it only after the user says so.`
       : '';
   return `# Storybook component docs
 

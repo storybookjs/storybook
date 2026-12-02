@@ -47,9 +47,10 @@ export function getSourceMcpEndpoint(source: SourceWithUrl): string {
 }
 
 /**
- * A private composed Storybook cannot be read here, because its credentials belong to the user. The
- * notice routes the agent to that Storybook's own MCP server, and to the user when it is not
- * connected yet: only the user can sign in.
+ * Format what a listing prints in place of the components of a private composed Storybook.
+ *
+ * Its credentials belong to the user, so the text sends the agent to that Storybook's own MCP
+ * server, or to the user when that server is not connected yet.
  */
 export function formatRequiresOwnMcpNotice(
   source: Source,
@@ -73,7 +74,7 @@ export function formatRequiresOwnMcpNotice(
     `With that MCP server in your tools (named \`${source.id}\`, unless the user chose another name): call its \`${mcpTool('docs.list')}\` and \`${mcpTool('docs.show')}\` tools for these components.`
   );
   parts.push(
-    `Without it: do not build or change UI yet, because you cannot see which components exist already. End your turn and ask the user to add that URL to this agent as an MCP server named \`${source.id}\`, to sign in when asked, and to start a new session. Go on without these components only after the user says so.`
+    `Without it: do not add a component or a native element that this Storybook could have, because you cannot see which components exist already. End your turn and ask the user to add that URL to this agent as an MCP server named \`${source.id}\`, to sign in when asked, and to start a new session. Go on without these components only after the user says so.`
   );
 
   return parts.join('\n');

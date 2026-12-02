@@ -147,8 +147,8 @@ the agent installed the checkout's build.
 `817-private-composed-storybook` composes a private Storybook. Its fixture sets
 `"privateStorybook": true` under `evals` in `package.json`, and setup then
 starts a server at `http://localhost:6100` inside the sandbox that answers
-every request with 401, as a private Storybook on Chromatic does for a request
-without credentials. It runs on the plugin experiments only: with the MCP
+every request with 401 and an OAuth challenge, as a private Storybook on
+Chromatic does for a request without credentials. It runs on the plugin experiments only: with the MCP
 server, addon-mcp signs the agent in to a private Storybook instead, which a
 sandbox cannot do.
 
@@ -272,7 +272,7 @@ input for each.
 
 | Label / input                                      | Effect                                                                                                                                                                                                                    | When to use                                                                                                                                                                                            |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `agent-eval:all-evals` / `all_evals`               | Runs every 8xx workflow eval on every experiment, and the 82x lifecycle evals (`storybook init`, `storybook upgrade`) on the plugin experiments, instead of the single smoke eval `801-create-accessible-component` | The smoke eval shows that the setup works and that the agent finds Storybook. Use all evals when the change affects a specific workflow, such as writing stories, docs, testing, init or upgrade. |
+| `agent-eval:all-evals` / `all_evals`               | Runs every 8xx workflow eval on every experiment, and the plugin-only evals (the 82x lifecycle evals for `storybook init` and `storybook upgrade`, and `817-private-composed-storybook`) on the plugin experiments, instead of the single smoke eval `801-create-accessible-component` | The smoke eval shows that the setup works and that the agent finds Storybook. Use all evals when the change affects a specific workflow, such as writing stories, docs, testing, init or upgrade. |
 | `agent-eval:storybook-latest` / `storybook_latest` | Installs the published `latest` Storybook packages instead of the packages built from the PR, and runs the 9xx line                                                                                                       | Check whether a problem also exists in the last stable release. This is not related to the target branch of the PR: without this label, evals always use the code of the PR.                           |
 
 The `evals` input (dispatch only) runs specific evals by name, for example

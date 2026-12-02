@@ -16,7 +16,7 @@ describe('buildComponentDocsSkill', () => {
 
   it('stops for a private composed Storybook whose MCP server is not connected, on the CLI only', () => {
     const sentence =
-      'When your tools do not include that MCP server, edit no file, and do not use a native element or a new component in place of one it could have: end your turn and ask the user to connect it, as `docs list` describes.';
+      'When your tools do not include that MCP server, do not add a component or a native element that it could have: end your turn and ask the user to connect it, as `docs list` describes. Go on without it only after the user says so.';
 
     expect(buildComponentDocsSkill({ ...cli, composed: true })).toContain(sentence);
     expect(buildComponentDocsSkill(cli)).not.toContain('private');

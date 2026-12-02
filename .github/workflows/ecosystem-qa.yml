@@ -211,8 +211,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.job_minutes) }}
     permissions: {}
-    # The agent keys live in this environment. The push token lives in ecosystem-qa-file, which only
-    # the file job enters, so no job that runs the agent can read it.
+    # The agent keys live in this environment. The app key for the push tokens lives in
+    # ecosystem-qa-file, which only the file job enters, so no job that runs the agent can read it.
     environment: ecosystem-qa
     strategy:
       fail-fast: false
@@ -502,11 +502,43 @@ jobs:
           pattern: qa-*
           path: ecosystem-qa/results
 
+      - name: List the catalog repos to push to, per org
+        id: catalog-repos
+        run: node ecosystem-qa/push-repos.ts >> "$GITHUB_OUTPUT"
+
+      - name: Create a storybookjs catalog push token
+        id: storybookjs-push-token
+        # Without repositories, the token would cover every repo of the installation
+        if: steps.catalog-repos.outputs.storybookjs != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybookjs
+          repositories: ${{ steps.catalog-repos.outputs.storybookjs }}
+          permission-contents: write
+          # The pushed upgrade commits can change .github/workflows
+          permission-workflows: write
+
+      - name: Create a storybook-tmp catalog push token
+        id: storybook-tmp-push-token
+        # Without repositories, the token would cover every repo of the installation
+        if: steps.catalog-repos.outputs.storybook-tmp != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybook-tmp
+          repositories: ${{ steps.catalog-repos.outputs.storybook-tmp }}
+          permission-contents: write
+          # The pushed upgrade commits can change .github/workflows
+          permission-workflows: write
+
       - name: File issues and push evidence
         env:
           GH_TOKEN: ${{ github.token }}
-          ECOSYSTEM_QA_PUSH_TOKEN: ${{ secrets.ECOSYSTEM_QA_PUSH_TOKEN }}
-          ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP: ${{ secrets.ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP }}
+          ECOSYSTEM_QA_PUSH_TOKEN: ${{ steps.storybookjs-push-token.outputs.token }}
+          ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP: ${{ steps.storybook-tmp-push-token.outputs.token }}
         run: >-
           node ecosystem-qa/file.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
           --repo "$GITHUB_REPOSITORY"

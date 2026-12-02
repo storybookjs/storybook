@@ -112,14 +112,27 @@ jobs:
         id: generate
         run: yarn generate-sandboxes --local-registry
 
+      # An app token expires after one hour and the generation can take longer, so the job makes
+      # the token right before the publish step.
+      - name: Create a storybookjs/sandboxes token
+        id: sandboxes-token
+        if: ${{ !cancelled() }}
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybookjs
+          repositories: sandboxes
+          permission-contents: write
+
       - name: Publish
         # publish sandboxes even if the generation fails, as some sandboxes might have been generated successfully
         # when triggered manually, always publish to the `next` branch on the sandboxes repo
         if: ${{ !cancelled() }}
         env:
-          PAT: ${{ secrets.PAT_STORYBOOK_BOT }}
+          SANDBOXES_TOKEN: ${{ steps.sandboxes-token.outputs.token }}
           BRANCH: ${{ github.event_name == 'workflow_dispatch' && 'next' || matrix.branch }}
-        run: yarn publish-sandboxes --remote="https://storybook-bot:${PAT}@github.com/storybookjs/sandboxes.git" --push --branch="$BRANCH"
+        run: yarn publish-sandboxes --remote="https://x-access-token:${SANDBOXES_TOKEN}@github.com/storybookjs/sandboxes.git" --push --branch="$BRANCH"
 
       - name: Report failure to Discord
         if: failure()

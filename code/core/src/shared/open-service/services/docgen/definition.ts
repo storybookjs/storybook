@@ -29,6 +29,8 @@ export type ManifestIndex = {
     // False when only attached docs represent the component.
     storyBased: boolean;
     attachedDocIds: string[];
+    // The name and id of each story with the manifest tag, when story ids were asked for.
+    stories?: Array<{ id: string; name: string }>;
   }>;
   docs: Array<{ id: string; name: string; title: string }>;
 };
@@ -42,6 +44,7 @@ const manifestIndexSchema: v.GenericSchema<ManifestIndex> = v.object({
       title: v.string(),
       storyBased: v.boolean(),
       attachedDocIds: v.array(v.string()),
+      stories: v.optional(v.array(v.object({ id: v.string(), name: v.string() }))),
     })
   ),
   docs: v.array(v.object({ id: v.string(), name: v.string(), title: v.string() })),
@@ -181,7 +184,7 @@ export const docgenServiceDef = defineService({
     manifestIndex: {
       description:
         'Returns the components and standalone docs the story index publishes to manifests, in index order. Stores nothing: the story index is the only copy.',
-      input: v.undefined(),
+      input: v.optional(v.object({ withStoryIds: v.boolean() })),
       output: manifestIndexSchema,
       // Handler is supplied at registration time so it can close over the story index.
     },

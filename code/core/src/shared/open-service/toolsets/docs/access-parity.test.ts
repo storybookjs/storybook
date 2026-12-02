@@ -108,7 +108,10 @@ const mdxPayload = {
 function serviceToolset() {
   const services: Record<string, object> = {
     'core/docgen': {
-      commands: { manifestIndex: async () => toManifestIndex(storyIndex) },
+      commands: {
+        manifestIndex: async (input?: { withStoryIds: boolean }) =>
+          toManifestIndex(storyIndex, input),
+      },
       queries: {
         docgenForAllComponents: { loaded: async () => ({ button: docgenPayload }) },
         docgen: {
@@ -290,7 +293,8 @@ describe('docs tools render the same text in dev and from a built Storybook', ()
     const services: Record<string, object> = {
       'core/docgen': {
         commands: {
-          manifestIndex: async () => toManifestIndex(componentlessIndex),
+          manifestIndex: async (input?: { withStoryIds: boolean }) =>
+            toManifestIndex(componentlessIndex, input),
         },
         queries: {
           docgenForAllComponents: { loaded: async () => ({}) },

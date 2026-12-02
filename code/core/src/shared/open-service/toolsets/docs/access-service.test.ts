@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { IndexEntry, StoryIndex } from 'storybook/internal/types';
+import type { StoryIndex, StoryIndexEntry } from 'storybook/internal/types';
 
 import {
   OpenServiceDocgenMissingComponentError,
@@ -14,7 +14,7 @@ import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts'
 import { createServiceDocsAccess } from './access-service.ts';
 import { createDocsToolset } from './definition.ts';
 
-const storyEntry = (id: string, name: string, tags: string[]): IndexEntry => ({
+const storyEntry = (id: string, name: string, tags: string[]): StoryIndexEntry => ({
   type: 'story',
   subtype: 'story',
   id,
@@ -257,18 +257,29 @@ describe('createServiceDocsAccess list', () => {
     expect(manifests.componentManifest.components.alpha).not.toHaveProperty('stories');
   });
 
-  it('resolves story ids per component id when they are requested', async () => {
+  it('lists the name and id of each manifest story in index order when story ids are requested', async () => {
+    const { 'alpha--secondary': secondary, ...entries } = fullIndex.entries;
+    index = {
+      v: 5,
+      entries: {
+        'alpha--secondary': secondary,
+        ...entries,
+        'alpha--hidden': storyEntry('alpha--hidden', 'Hidden', ['dev']),
+        'alpha--test': { ...storyEntry('alpha--test', 'Test', ['manifest']), subtype: 'test' },
+      },
+    };
+
     const manifests = await createAccess().list({ withStoryIds: true });
 
     expect(manifests.componentManifest.components.alpha?.stories).toEqual([
-      { id: 'alpha--primary', name: 'Primary', snippet: '<Alpha />' },
       { id: 'alpha--secondary', name: 'Secondary' },
+      { id: 'alpha--primary', name: 'Primary' },
     ]);
-    expect(storyDocs).toHaveBeenCalledWith({ id: 'alpha', scope: 'manifest' });
-    expect(storyDocs).toHaveBeenCalledWith({ id: 'zebra', scope: 'manifest' });
-    // A docs-only component has no stories to resolve.
-    expect(storyDocs).not.toHaveBeenCalledWith({ id: 'only-docs', scope: 'manifest' });
+    expect(manifests.componentManifest.components.zebra?.stories).toEqual([
+      { id: 'zebra--primary', name: 'Primary' },
+    ]);
     expect(manifests.componentManifest.components['only-docs']).not.toHaveProperty('stories');
+    expect(storyDocs).not.toHaveBeenCalled();
   });
 
   it('names standalone docs from the index and summarizes them from MDX', async () => {

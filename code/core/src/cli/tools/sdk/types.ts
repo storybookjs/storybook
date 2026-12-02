@@ -100,6 +100,8 @@ export type ToolsCallOptions = {
   signal?: AbortSignal;
   /** Overrides the host's Storybook origin for this call. */
   origin?: string;
+  /** The caller reads only the outcome's `markdown`; see `ToolsetCtx.markdownOnly`. */
+  markdownOnly?: boolean;
 };
 
 type ToolsBase = {

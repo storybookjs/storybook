@@ -144,8 +144,10 @@ function isShowStorySelector({ storyId, componentId, storyName }: DocsShowStoryO
   return storyId !== undefined || (componentId !== undefined && storyName !== undefined);
 }
 
-// A story is printed without props or MDX, so its component needs no type checker.
-const STORY_RESOLVE_OPTIONS: ResolveOptions = { detail: 'basic' };
+// The Markdown of a story shows no props or MDX, so a caller that reads only the Markdown needs no
+// type checker. `data` carries the whole component, so every other caller gets full detail.
+const resolveOptionsFor = (ctx: ToolsetCtx): ResolveOptions | undefined =>
+  ctx.markdownOnly ? { detail: 'basic' } : undefined;
 
 /**
  * The component id a story id starts with (`button--primary` → `button`). Only a routing hint for
@@ -633,7 +635,7 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
             selected.access && resolveId !== undefined
               ? {
                   ...request,
-                  ...(await resolveFromSource(selected.access, resolveId, STORY_RESOLVE_OPTIONS)),
+                  ...(await resolveFromSource(selected.access, resolveId, resolveOptionsFor(ctx))),
                 }
               : { ...request, sourceError: selected.sourceError };
           if (
@@ -643,7 +645,7 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
           ) {
             data = {
               ...data,
-              ...(await resolveInOtherSource(resolveId, storybookId, STORY_RESOLVE_OPTIONS)),
+              ...(await resolveInOtherSource(resolveId, storybookId, resolveOptionsFor(ctx))),
             };
           }
 

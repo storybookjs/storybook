@@ -330,31 +330,11 @@ describe('createServiceDocsAccess resolve', () => {
     expect(mdxForAllComponents).not.toHaveBeenCalled();
   });
 
-  it('resolves a component at basic detail without its props or attached MDX', async () => {
-    docgen.mockResolvedValue({
-      ...alphaDocgen,
-      description: 'First',
-      reactComponentMeta: { props: { label: {} } },
-      subcomponents: { Icon: { name: 'Icon', path: './icon.tsx', jsDocTags: {} } },
-    });
-
+  it('resolves a component at basic detail without its attached MDX', async () => {
     const entry = await createAccess().resolve('alpha', { detail: 'basic' });
 
-    expect(entry).toEqual({
-      kind: 'component',
-      component: {
-        id: 'alpha',
-        name: 'Alpha',
-        path: './alpha.tsx',
-        description: 'First',
-        jsDocTags: {},
-        import: "import { Alpha } from './alpha'",
-        stories: [
-          { id: 'alpha--primary', name: 'Primary', snippet: '<Alpha />' },
-          { id: 'alpha--secondary', name: 'Secondary' },
-        ],
-      },
-    });
+    expect(entry).toMatchObject({ kind: 'component', component: { id: 'alpha', name: 'Alpha' } });
+    expect(entry?.kind === 'component' && entry.component.docs).toBeUndefined();
     expect(docgen).toHaveBeenCalledWith({ id: 'alpha', detail: 'basic' });
     expect(mdxForComponent).not.toHaveBeenCalled();
   });
@@ -507,24 +487,39 @@ describe('a story, read from the registered services', () => {
     return { docs, docgenProvider };
   };
 
-  it('extracts the docgen of its component at basic detail only', async () => {
+  const markdown =
+    "# Button - Primary\n\n```\nimport { Button } from './button'\n\n<Button />\n```";
+  const markdownOnly: ToolsetCtx = { ...ctx, markdownOnly: true };
+
+  it('extracts basic docgen for a caller that reads only the Markdown', async () => {
+    const { docs, docgenProvider } = setup();
+
+    const story = await docs.methods.showStory.handler({ storyId: primary.id }, markdownOnly);
+
+    expect(story.markdown).toBe(markdown);
+    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic']);
+  });
+
+  it('extracts full docgen for a caller that reads the data, such as `--json`', async () => {
     const { docs, docgenProvider } = setup();
 
     const story = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
 
-    expect(story.markdown).toBe(
-      "# Button - Primary\n\n```\nimport { Button } from './button'\n\n<Button />\n```"
-    );
-    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic']);
+    expect(story.markdown).toBe(markdown);
+    expect(story.data.entry).toMatchObject({
+      component: { reactComponentMeta: { props: { label: {} } } },
+    });
+    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['full']);
   });
 
-  it('shows the same once full docgen of its component is stored', async () => {
+  it('gives the data the same whether or not basic docgen was extracted first', async () => {
     const { docs } = setup();
-    const before = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+    await docs.methods.showStory.handler({ storyId: primary.id }, markdownOnly);
 
-    await docs.methods.show.handler({ id: 'button' }, ctx);
     const after = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+    clearRegistry();
+    const fresh = await setup().docs.methods.showStory.handler({ storyId: primary.id }, ctx);
 
-    expect(after).toEqual(before);
+    expect(after.data).toEqual(fresh.data);
   });
 });

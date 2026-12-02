@@ -436,7 +436,7 @@ describe('docs.showStory for a component the requested source does not have', ()
     const other = { ...docsAccess, resolve: vi.fn(docsAccess.resolve) };
     const outcome = await composed(other).methods.showStory.handler(
       { storyId: 'button--primary', storybookId: 'local' },
-      cliCtx
+      { ...cliCtx, markdownOnly: true }
     );
 
     expect(outcome.ok).toBe(true);
@@ -446,6 +446,17 @@ describe('docs.showStory for a component the requested source does not have', ()
     );
     expect(outcome.markdown).toContain('<Button />');
     expect(other.resolve).toHaveBeenCalledWith('button', { detail: 'basic' });
+  });
+
+  it('resolves at full detail in the other source when the caller reads the data', async () => {
+    const other = { ...docsAccess, resolve: vi.fn(docsAccess.resolve) };
+
+    await composed(other).methods.showStory.handler(
+      { storyId: 'button--primary', storybookId: 'local' },
+      cliCtx
+    );
+
+    expect(other.resolve).toHaveBeenCalledWith('button', undefined);
   });
 
   it('names the source to pass in MCP words', async () => {

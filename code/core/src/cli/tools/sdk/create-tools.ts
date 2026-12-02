@@ -438,6 +438,7 @@ function createToolsHost(args: {
       invokeToolsetMethod(toolset, methodName, validation.value, {
         ...baseCtx,
         ...(options.origin !== undefined ? { origin: options.origin } : {}),
+        ...(options.markdownOnly ? { markdownOnly: true } : {}),
       })
     );
   };

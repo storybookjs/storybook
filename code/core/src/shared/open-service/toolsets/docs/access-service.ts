@@ -24,7 +24,7 @@ import {
 import { Tag } from '../../../constants/tags.ts';
 import { readComponent } from '../../services/component-state-key.ts';
 import type { DocgenService } from '../../services/docgen/definition.ts';
-import { pickBasicDocgen, type DocgenDetail } from '../../services/docgen/types.ts';
+import type { DocgenDetail } from '../../services/docgen/types.ts';
 import type { StoryDocsService } from '../../services/story-docs/definition.ts';
 import type { ToolsetGetService } from '../../toolset-definition.ts';
 import { toShallowManifests, type DocsAccess, type ResolvedDocsEntry } from './access.ts';
@@ -233,7 +233,7 @@ export function createServiceDocsAccess({
     const docs = selectAttachedDocs(classification, id, mdxPayload);
 
     const core: CoreDocgenComponent = {
-      ...(docgenPayload && detail === 'basic' ? pickBasicDocgen(docgenPayload) : docgenPayload),
+      ...docgenPayload,
       id,
       name: docgenPayload?.name ?? id,
       ...(storyDocsPayload?.stories ? { stories: storyDocsPayload.stories } : {}),

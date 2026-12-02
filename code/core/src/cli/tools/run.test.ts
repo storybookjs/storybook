@@ -240,6 +240,20 @@ describe('local tools', () => {
     expect(result.output).toContain('<Button />');
   });
 
+  it('tells the tool it reads only the Markdown, unless --json asks for the data', async () => {
+    const tools = makeLocalTools();
+    const call = vi.spyOn(tools, 'call');
+    const { deps } = makeDeps({ createTools: vi.fn(async () => tools) });
+
+    await run(['docs', 'show-story', '--storyId', 'button--primary'], deps);
+    await run(['docs', 'show-story', '--storyId', 'button--primary', '--json'], deps);
+
+    expect(call.mock.calls.map(([, , options]) => options?.markdownOnly)).toEqual([
+      true,
+      undefined,
+    ]);
+  });
+
   it('prints the structured result data with --json', async () => {
     const { deps } = makeDeps();
 

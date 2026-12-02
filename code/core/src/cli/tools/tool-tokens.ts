@@ -204,17 +204,6 @@ export function parseToolsTokens(
   };
 }
 
-export function isToolsHelpRun(
-  toolset: string | undefined,
-  tool: string | undefined,
-  tokens: string[],
-  defaults: ToolsOutputFlags = {}
-): boolean {
-  const helpInToolSlot = tool === '--help' || tool === '-h';
-  const parsed = parseToolsTokens(tokens, helpInToolSlot ? { ...defaults, help: true } : defaults);
-  return parsed.ok && (!toolset || !tool || parsed.help);
-}
-
 /**
  * Whether an invocation is a `--json` data run — the case whose stdout must carry nothing but the
  * printed JSON result. Help requests and invalid tokens produce prose, not data, and are excluded.

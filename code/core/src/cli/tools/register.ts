@@ -11,12 +11,7 @@ import { nativeLoaderHint } from '../../shared/utils/config-loader.ts';
 import { resolveStorybookConfigDir } from './config-dir.ts';
 import { runToolsCommand, type ToolsRunResult } from './run.ts';
 import { reportToolsCommandEvent, sanitizeNamePart } from './sdk/command-telemetry.ts';
-import {
-  isJsonToolsRun,
-  isToolsHelpRun,
-  TOOLS_OPTION_SPECS,
-  type ToolsOutputFlags,
-} from './tool-tokens.ts';
+import { isJsonToolsRun, TOOLS_OPTION_SPECS, type ToolsOutputFlags } from './tool-tokens.ts';
 
 /** `handleCommandFailure` from `bin/core.ts`, passed in to avoid an import cycle. */
 export type CommandFailureHandler = (
@@ -117,13 +112,7 @@ export function registerToolsPassthrough(
           // opt-outs (env var, flag, loadable `core.disableTelemetry`) still apply.
           await withTelemetry(
             'tools-command',
-            {
-              cliOptions,
-              fallbackTelemetryState: true,
-              // Help sends no `tools-command` event. A help-shaped run that fails still sends one,
-              // without `boot`.
-              skipBoot: isToolsHelpRun(toolset, tool, tokens, flags),
-            },
+            { cliOptions, fallbackTelemetryState: true },
             async () => {
               // The dev server's listening socket keeps its event loop alive; this realm has no
               // server, and some of the async work the toolsets await (native parser/resolver calls

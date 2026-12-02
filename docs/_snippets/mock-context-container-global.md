@@ -4,11 +4,12 @@ import * as React from 'react';
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
 import { definePreview } from '@storybook/your-framework';
 
-import { normal as NavigationNormal } from '../components/Navigation.stories';
+// 👇 Import a mock component, not a story: stories import this preview file, so importing one here is a circular import
+import { NavigationMock } from '../components/NavigationMock';
 import GlobalContainerContext from '../components/lib/GlobalContainerContext';
 
 const context = {
-  NavigationContainer: NavigationNormal,
+  NavigationContainer: NavigationMock,
 };
 
 const AppDecorator = (storyFn) => {
@@ -29,11 +30,12 @@ import * as React from 'react';
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
 import { definePreview } from '@storybook/your-framework';
 
-import { normal as NavigationNormal } from '../components/Navigation.stories';
+// 👇 Import a mock component, not a story: stories import this preview file, so importing one here is a circular import
+import { NavigationMock } from '../components/NavigationMock';
 import GlobalContainerContext from '../components/lib/GlobalContainerContext';
 
 const context = {
-  NavigationContainer: NavigationNormal,
+  NavigationContainer: NavigationMock,
 };
 
 const AppDecorator = (storyFn) => {

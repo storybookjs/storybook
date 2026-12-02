@@ -1,4 +1,4 @@
-import { dirname } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
 
 import {
   type CsfFile,
@@ -125,6 +125,17 @@ export function readExportDocs(reader: ExportReader, filePath: string, exportNam
  *   its `@import` tag. For react-component-meta, `resolveStoryFileComponents` reads it from the
  *   docblock of the components the story file documents.
  */
+/**
+ * Classifies whether an import specifier refers to an external package rather than a local file
+ * or tsconfig `paths` alias. Unmatched bare specifiers are treated as packages.
+ */
+export function isPackageImport(importId: string | undefined, importerPath?: string): boolean {
+  if (!importId || importId.startsWith('.') || isAbsolute(importId)) {
+    return false;
+  }
+  return matchPath(importId, importerPath) === importId;
+}
+
 export const getComponents = async ({
   csf,
   storyFilePath,
@@ -217,7 +228,6 @@ export const getComponents = async ({
         };
 
         let path;
-        let isPackage = false;
         try {
           if (component.importId && storyFilePath) {
             path = cachedResolveImport(matchPath(component.importId, dirname(storyFilePath)), {
@@ -228,13 +238,7 @@ export const getComponents = async ({
           logger.debug(e);
         }
 
-        try {
-          if (component.importId && !component.importId.startsWith('.') && storyFilePath) {
-            // throws when it can not be resolved
-            cachedResolveImport(component.importId, { basedir: dirname(storyFilePath) });
-            isPackage = true;
-          }
-        } catch {}
+        const isPackage = isPackageImport(component.importId, storyFilePath);
 
         const componentWithPackage = { ...component, isPackage };
 

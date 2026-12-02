@@ -324,6 +324,25 @@ describe('Yarn 2 Proxy', () => {
         dedupeCommand: 'yarn dedupe',
       });
     });
+
+    it('should read the version from colourised yarn output', async () => {
+      // yarn info --name-only --recursive vitest, as Yarn prints it on GitHub Actions
+      mockedExecuteCommand.mockResolvedValue({
+        stdout:
+          '└─ \x1b[38;5;173mvitest\x1b[39m\x1b[38;5;111m@\x1b[39m\x1b[38;5;111mnpm:5.1.2\x1b[39m\n',
+      } as any);
+
+      const metadata = await yarn2Proxy.findInstallations(['vitest']);
+
+      expect(metadata?.dependencies).toEqual({
+        vitest: [{ location: '', version: '5.1.2' }],
+      });
+      expect(mockedExecuteCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          env: expect.objectContaining({ YARN_ENABLE_COLORS: 'false' }),
+        })
+      );
+    });
   });
 
   describe('precheckStorybookPackageInstall', () => {

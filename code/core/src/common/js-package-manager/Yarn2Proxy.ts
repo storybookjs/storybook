@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from 'node:util';
+
 import { prompt } from 'storybook/internal/node-logger';
 import {
   FindPackageVersionsError,
@@ -159,8 +161,11 @@ export class Yarn2Proxy extends JsPackageManager {
       const childProcess = await executeCommand({
         command: 'yarn',
         args: yarnArgs.concat(pattern),
+        // Yarn ignores FORCE_COLOR and colours its output on CI providers such as GitHub Actions.
         env: {
           FORCE_COLOR: 'false',
+          YARN_ENABLE_COLORS: 'false',
+          YARN_ENABLE_HYPERLINKS: 'false',
         },
         cwd: this.instanceDir,
       });
@@ -398,7 +403,8 @@ export class Yarn2Proxy extends JsPackageManager {
   }
 
   protected mapDependencies(input: string, pattern: string[]): InstallationMetadata {
-    const lines = input.split('\n');
+    // A colour escape left in a line coerces to a bogus version (`\x1b[39m` reads as 39.0.0).
+    const lines = stripVTControlCharacters(input).split('\n');
     const acc: Record<string, PackageMetadata[]> = {};
     const existingVersions: Record<string, string[]> = {};
     const duplicatedDependencies: Record<string, string[]> = {};

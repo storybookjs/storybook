@@ -27,7 +27,8 @@ Each run keeps the agent session, so a finding can be reopened with `claude --re
 
 ## Run it locally
 
-Install from the repo root with `yarn install`.
+`ecosystem-qa` is its own Yarn project with its own `yarn.lock`, so a `yarn install` at the repo root leaves its dependencies out.
+Install them from the repo root with `yarn --cwd ecosystem-qa install`.
 Then run one repo from the repo root:
 
 ```sh

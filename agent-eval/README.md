@@ -11,8 +11,12 @@ tests through the MCP server or the plugin skills.
 
 1. **Install dependencies:**
 
+   `agent-eval` is its own Yarn project with its own `yarn.lock`, so a `yarn install` at the
+   repository root leaves its dependencies out. Install both, the root first:
+
    ```bash
    yarn install
+   yarn --cwd agent-eval install
    ```
 
 2. **Configure environment variables:**
@@ -114,7 +118,7 @@ as CI does. A plain `yarn nx run-many -t compile` does not warm it, because the
 production build is cached separately:
 
 ```bash
-yarn workspace agent-eval run compile:checkout
+yarn compile:checkout
 ```
 
 This covers what the sandbox installs up front. In the lifecycle evals

@@ -1,11 +1,12 @@
 import { logger } from 'storybook/internal/node-logger';
 
 import { notify } from './notify.ts';
+import { reportMetadataError } from './report-metadata-error.ts';
 import { sanitizeError } from './sanitize.ts';
 import { getMetadataInput, getStorybookMetadata } from './storybook-metadata.ts';
 import { sendTelemetry } from './telemetry.ts';
+import type { EventCompletion } from './complete-event.ts';
 import type {
-  EventCompletion,
   EventType,
   Options,
   Payload,
@@ -16,7 +17,12 @@ import type {
 
 export { oneWayHash } from './one-way-hash.ts';
 
-export * from './storybook-metadata.ts';
+export {
+  computeStorybookMetadata,
+  getStorybookMetadata,
+  metaFrameworks,
+  sanitizeAddonName,
+} from './storybook-metadata.ts';
 
 export * from './types.ts';
 
@@ -197,12 +203,8 @@ async function _processAndSend(
         completion.metadataInput = await getMetadataInput(options?.configDir);
       }
     }
-  } catch (error: any) {
-    payload.metadataErrorMessage = sanitizeError(error).message;
-
-    if (options?.enableCrashReports) {
-      payload.metadataError = sanitizeError(error);
-    }
+  } catch (error) {
+    reportMetadataError(payload, error, options?.enableCrashReports);
   } finally {
     const { error } = payload;
     // make sure to anonymise possible paths from error messages

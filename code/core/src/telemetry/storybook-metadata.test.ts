@@ -1,3 +1,5 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { MockInstance } from 'vitest';
@@ -914,7 +916,7 @@ describe('collectStorybookMetadata', () => {
         { name: '@storybook/addon-docs', options: { transcludeMarkdown: () => true } },
       ],
       typescript: { check: true, reactDocgenTypescriptOptions: { propFilter: () => true } },
-      features: { experimentalTestSyntax: true },
+      features: { viewport: true },
       refs: { design: { title: 'Design', url: 'https://example.com' } },
       staticDirs: ['public'],
       babel: async (config: unknown) => config,
@@ -925,7 +927,7 @@ describe('collectStorybookMetadata', () => {
 
     const here = await computeStorybookMetadata({ ...input, configDir: '.storybook', mainConfig });
     const facts = await getMainConfigFacts(mainConfig, '.storybook');
-    const sent = JSON.parse(JSON.stringify({ ...input, mainConfig: facts }));
+    const sent = JSON.parse(JSON.stringify({ ...input, mainConfigKey: 'main', mainConfig: facts }));
     const there = await collectStorybookMetadata(sent);
 
     // What the endpoint receives: the event as JSON
@@ -957,5 +959,29 @@ describe('getMetadataInput', () => {
 
     expect(second).toBe(first);
     expect(loadMainConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the main config again, and collects new metadata, once the main config file changes', async () => {
+    const configDir = mkdtempSync(path.join(tmpdir(), 'sb-main-'));
+    writeFileSync(path.join(configDir, 'main.js'), 'export default {};');
+    vi.mocked(loadMainConfig).mockResolvedValueOnce({
+      ...mainJsMock,
+      features: { viewport: true },
+    });
+    vi.mocked(loadMainConfig).mockResolvedValueOnce({
+      ...mainJsMock,
+      features: { viewport: false },
+    });
+
+    const before = await getMetadataInput(configDir);
+    writeFileSync(path.join(configDir, 'main.js'), 'export default { features: {} };');
+    const after = await getMetadataInput(configDir);
+
+    expect(loadMainConfig).toHaveBeenCalledTimes(2);
+    expect((await collectStorybookMetadata(before)).features).toEqual({
+      viewport: true,
+    });
+    expect((await collectStorybookMetadata(after)).features).toEqual({ viewport: false });
+    rmSync(configDir, { recursive: true, force: true });
   });
 });

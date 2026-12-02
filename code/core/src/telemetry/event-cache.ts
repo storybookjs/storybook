@@ -11,6 +11,8 @@ interface UpgradeSummary {
 
 export interface CacheEntry {
   timestamp: number;
+  // The event as the command sent it: outside Windows, before the sender added the metadata and
+  // the anonymous project id
   body: TelemetryEvent;
 }
 

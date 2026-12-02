@@ -15,13 +15,8 @@ import { getAnonymousProjectId } from './anonymous-id.ts';
 import { detectAgent } from './detect-agent.ts';
 import { set as saveToCache } from './event-cache.ts';
 import { getSessionId } from './session-id.ts';
-import type {
-  EventCompletion,
-  Options,
-  SenderMessage,
-  TelemetryData,
-  TelemetryEvent,
-} from './types.ts';
+import type { EventCompletion, SenderMessage } from './complete-event.ts';
+import type { Options, TelemetryData, TelemetryEvent } from './types.ts';
 
 export const addToGlobalContext = (key: string, value: any) => {
   globalContext[key] = value;

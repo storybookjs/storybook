@@ -123,7 +123,10 @@ it('still posts an event it cannot complete, and the events after it', async () 
 
   expect(requests).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ eventType: 'dev' }),
+      expect.objectContaining({
+        eventType: 'dev',
+        payload: { metadataErrorMessage: expect.stringContaining('ENOENT') },
+      }),
       expect.objectContaining({ eventType: 'build' }),
     ])
   );

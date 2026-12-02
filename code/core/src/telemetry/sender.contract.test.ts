@@ -91,7 +91,8 @@ describe('the built sender', () => {
     expect(BUILT).toBe(true);
   });
 
-  it.runIf(BUILT)(
+  // On Windows the command collects them itself, so there is no sender to compare it with
+  it.runIf(BUILT && process.platform !== 'win32')(
     'adds the metadata and the anonymous project id that the command used to add itself',
     async () => {
       await runCommand();
@@ -128,7 +129,10 @@ describe('the built sender', () => {
         rmSync(project, { recursive: true });
       }
 
-      expect((await received()).eventType).toBe('dev');
+      const event = await received();
+      expect(event.eventType).toBe('dev');
+      // Either complete, or marked as an event whose metadata could not be collected
+      expect(event.metadata ?? event.payload.metadataErrorMessage).toBeDefined();
       expect(existsSync(project)).toBe(false);
     },
     60_000

@@ -130,6 +130,8 @@ export type MainConfigFacts = Pick<
 };
 
 export type MetadataInput = {
+  // The config dir and a hash of the main config file, which the metadata is cached by
+  mainConfigKey: string;
   packageJsonPath: string;
   packageJson: PackageJson;
   // Absent when the main config cannot be evaluated
@@ -185,7 +187,7 @@ export const computeStorybookMetadata = async ({
   mainConfig,
   configDir,
   ...input
-}: Omit<MetadataInput, 'mainConfig'> & {
+}: Omit<MetadataInput, 'mainConfig' | 'mainConfigKey'> & {
   mainConfig?: StorybookConfig & Record<string, any>;
   configDir: string;
 }): Promise<StorybookMetadata> =>
@@ -198,7 +200,7 @@ const computeMetadata = async ({
   packageJsonPath,
   packageJson,
   mainConfig,
-}: MetadataInput): Promise<StorybookMetadata> => {
+}: Omit<MetadataInput, 'mainConfigKey'>): Promise<StorybookMetadata> => {
   const settings = isCI() && !detectAgent() ? undefined : await globalSettings();
   const metadata: Partial<StorybookMetadata> = {
     generatedAt: new Date().getTime(),
@@ -377,6 +379,25 @@ async function getPackageJsonDetails() {
   };
 }
 
+// Cache metadata keyed by a hash of the main config file to avoid caching
+// empty/incorrect values during init flows when the configDir is created/updated.
+const metadataCache = new Map<string, StorybookMetadata>();
+
+async function hashMainConfig(configDir: string): Promise<string> {
+  try {
+    const mainPath = getInterpretedFile(resolve(configDir, 'main')) as string | null;
+
+    if (!mainPath || !existsSync(mainPath)) {
+      return 'missing';
+    }
+    const content = await readFile(mainPath);
+    const hash = createHash('sha256').update(new Uint8Array(content)).digest('hex');
+    return hash;
+  } catch {
+    return 'unknown';
+  }
+}
+
 function resolveDefaultConfigDir(packageJson: PackageJson): string {
   /*
     TODO: improve the way configDir is extracted, as a "storybook" script might not be present.
@@ -403,20 +424,6 @@ function resolveDefaultConfigDir(packageJson: PackageJson): string {
   return '.storybook';
 }
 
-async function hashMainConfig(configDir: string): Promise<string> {
-  try {
-    const mainPath = getInterpretedFile(resolve(configDir, 'main')) as string | null;
-
-    if (!mainPath || !existsSync(mainPath)) {
-      return 'missing';
-    }
-    const content = await readFile(mainPath);
-    return createHash('sha256').update(new Uint8Array(content)).digest('hex');
-  } catch {
-    return 'unknown';
-  }
-}
-
 // Read once per main config, because reading it evaluates the main config again, which for a
 // config that is not valid ESM also logs and writes a temporary copy.
 const inputCache = new Map<string, MetadataInput>();
@@ -424,8 +431,8 @@ const inputCache = new Map<string, MetadataInput>();
 export const getMetadataInput = async (_configDir?: string): Promise<MetadataInput> => {
   const { packageJson, packageJsonPath } = await getPackageJsonDetails();
   const configDir = _configDir || resolveDefaultConfigDir(packageJson);
-  const cacheKey = `${configDir}::${await hashMainConfig(configDir)}`;
-  const cached = inputCache.get(cacheKey);
+  const mainConfigKey = `${configDir}::${await hashMainConfig(configDir)}`;
+  const cached = inputCache.get(mainConfigKey);
 
   if (cached) {
     return cached;
@@ -433,28 +440,24 @@ export const getMetadataInput = async (_configDir?: string): Promise<MetadataInp
 
   const mainConfig = await loadMainConfig({ configDir }).catch(() => undefined);
   const input = {
+    mainConfigKey,
     packageJsonPath,
     packageJson,
     mainConfig: mainConfig && (await getMainConfigFacts(mainConfig, configDir)),
   };
-  inputCache.set(cacheKey, input);
+  inputCache.set(mainConfigKey, input);
   return input;
 };
 
-// Keyed by the input, which the command reads once per main config file, so a main config that is
-// created or changed, as during init, is not answered with the metadata of the config before it.
-const metadataCache = new Map<string, StorybookMetadata>();
-
 export const collectStorybookMetadata = async (input: MetadataInput) => {
-  const key = JSON.stringify(input);
-  const cached = metadataCache.get(key);
+  const cached = metadataCache.get(input.mainConfigKey);
 
   if (cached) {
     return cached;
   }
 
   const computed = await computeMetadata(input);
-  metadataCache.set(key, computed);
+  metadataCache.set(input.mainConfigKey, computed);
   return computed;
 };
 

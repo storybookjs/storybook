@@ -62,6 +62,23 @@ describe('startUpdateCheck', () => {
     expect(await result).toEqual({ success: false, cached: false, time: expect.any(Number) });
   });
 
+  it('still caches a fetch that answers after the wait gave up', async () => {
+    let answer!: (response: Response) => void;
+    vi.spyOn(global, 'fetch').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    const result = startUpdateCheck('10.0.0')();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(await result).toMatchObject({ success: false });
+
+    answer(Response.json(versions));
+    await vi.waitFor(() =>
+      expect(mockCacheSet).toHaveBeenCalledWith(
+        'lastUpdateCheck',
+        expect.objectContaining({ success: true, data: versions })
+      )
+    );
+  });
+
   it('returns the cached result without fetching within 24 hours', async () => {
     const fetchSpy = vi.spyOn(global, 'fetch');
     mockCacheGet.mockResolvedValue({ success: true, data: versions, time: Date.now() - 1_000 });

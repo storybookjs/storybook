@@ -6,15 +6,10 @@ import picocolors from 'picocolors';
 import semver from 'semver';
 import { dedent } from 'ts-dedent';
 
-const { STORYBOOK_VERSION_BASE = 'https://storybook.js.org', CI } = process.env;
-
 const UPDATE_CHECK_TIMEOUT_MS = 1_500;
 
-/**
- * Starts the update check now and returns a function that waits for its result. The wait, not the
- * fetch, is capped: a caller can start the check early, do its own work, and a fetch that has not
- * answered by then still gets the full budget. The returned promise never rejects.
- */
+// Starts the check now and returns a function that waits for it. The cap runs from the wait, not
+// the fetch, so work done before waiting does not use up the budget. The wait never rejects.
 export const startUpdateCheck = (version: string): (() => Promise<VersionCheck>) => {
   const time = Date.now();
   const check = updateCheck(version, time);
@@ -32,6 +27,7 @@ export const startUpdateCheck = (version: string): (() => Promise<VersionCheck>)
 };
 
 const updateCheck = async (version: string, time: number): Promise<VersionCheck> => {
+  const { STORYBOOK_VERSION_BASE = 'https://storybook.js.org', CI } = process.env;
   let result;
   try {
     const fromCache = await cache.get('lastUpdateCheck', { success: false, time: 0 });

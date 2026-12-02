@@ -41,7 +41,7 @@ import {
 import { getServerAddresses, getServerChannelUrl, getServerPort } from './utils/server-address.ts';
 import { getServer } from './utils/server-init.ts';
 import { stripCommentsAndStrings } from './utils/strip-comments-and-strings.ts';
-import { updateCheck } from './utils/update-check.ts';
+import { startUpdateCheck } from './utils/update-check.ts';
 import { warnOnIncompatibleAddons } from './utils/warnOnIncompatibleAddons.ts';
 import { warnWhenUsingArgTypesRegex } from './utils/warnWhenUsingArgTypesRegex.ts';
 
@@ -97,11 +97,11 @@ export async function buildDevStandalone(
       storybookVersion = versions.storybook;
     }
   }
-  // Awaited only before the dev server starts, so a stale cache's fetch overlaps the local work
-  // below. It never rejects: `updateCheck` turns every failure into `success: false`.
-  const versionCheckPromise = versionUpdates
-    ? updateCheck(storybookVersion)
-    : Promise.resolve({ success: false, cached: false, data: {}, time: Date.now() });
+  // Waited for only before the dev server starts, so a fetch (when the 24 h cache is stale)
+  // overlaps the local work below.
+  const waitForVersionCheck = versionUpdates
+    ? startUpdateCheck(storybookVersion)
+    : async () => ({ success: false, cached: false, data: {}, time: Date.now() });
   const port = await getServerPort(options.port, {
     exactPort: options.exactPort,
     host: options.host,
@@ -280,7 +280,7 @@ export async function buildDevStandalone(
 
   await presets.apply('experimental_serverChannel', channel);
 
-  const versionCheck = await versionCheckPromise;
+  const versionCheck = await waitForVersionCheck();
   options.versionCheck = versionCheck;
   if (versionCheck.success && !versionCheck.cached) {
     telemetry('version-update');

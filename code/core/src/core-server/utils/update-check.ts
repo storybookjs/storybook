@@ -8,19 +8,37 @@ import { dedent } from 'ts-dedent';
 
 const { STORYBOOK_VERSION_BASE = 'https://storybook.js.org', CI } = process.env;
 
-export const updateCheck = async (version: string): Promise<VersionCheck> => {
-  let result;
+const UPDATE_CHECK_TIMEOUT_MS = 1_500;
+
+/**
+ * Starts the update check now and returns a function that waits for its result. The wait, not the
+ * fetch, is capped: a caller can start the check early, do its own work, and a fetch that has not
+ * answered by then still gets the full budget. The returned promise never rejects.
+ */
+export const startUpdateCheck = (version: string): (() => Promise<VersionCheck>) => {
   const time = Date.now();
+  const check = updateCheck(version, time);
+  return () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // if fetch is too slow, we won't wait for it
+    const timeout = new Promise<VersionCheck>((resolve) => {
+      timer = setTimeout(
+        () => resolve({ success: false, cached: false, time }),
+        UPDATE_CHECK_TIMEOUT_MS
+      );
+    });
+    return Promise.race([check, timeout]).finally(() => clearTimeout(timer));
+  };
+};
+
+const updateCheck = async (version: string, time: number): Promise<VersionCheck> => {
+  let result;
   try {
     const fromCache = await cache.get('lastUpdateCheck', { success: false, time: 0 });
 
     // if last check was more then 24h ago
     if (time - 86400000 > fromCache.time && !CI) {
-      const fromFetch: any = await Promise.race([
-        fetch(`${STORYBOOK_VERSION_BASE}/versions.json?current=${version}`),
-        // if fetch is too slow, we won't wait for it
-        new Promise((res, rej) => global.setTimeout(rej, 1500)),
-      ]);
+      const fromFetch = await fetch(`${STORYBOOK_VERSION_BASE}/versions.json?current=${version}`);
       const data = await fromFetch.json();
       result = { success: true, cached: false, data, time };
       await cache.set('lastUpdateCheck', result);

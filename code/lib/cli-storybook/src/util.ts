@@ -1,9 +1,11 @@
+import { existsSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 
 import type { PackageJsonWithDepsAndDevDeps } from 'storybook/internal/common';
 import {
   HandledError,
   JsPackageManager,
+  LOCK_FILES,
   getPkgPrNewPackageSpecifier,
   getProjectRoot,
   isPkgPrNewVersionSpecifier,
@@ -19,11 +21,13 @@ import {
   UpgradeStorybookConfigDirNotFoundError,
   UpgradeStorybookToLowerVersionError,
   UpgradeStorybookUnknownCurrentVersionError,
+  YarnPnpNotSupportedError,
 } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
+import * as find from 'empathic/find';
 import * as walk from 'empathic/walk';
-import { normalize } from 'pathe';
+import { basename, dirname, join, normalize, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import { globby, globbySync } from 'globby';
 import picocolors from 'picocolors';
@@ -175,6 +179,16 @@ function validateVersion(version: string | undefined): asserts version is string
   }
 }
 
+// Yarn writes its Plug'n'Play loader next to the project's lockfile.
+export const hasYarnPnpLoader = (configDir: string) => {
+  const lockfile = find.any(LOCK_FILES, { cwd: resolve(configDir), last: getProjectRoot() });
+  return (
+    lockfile !== undefined &&
+    basename(lockfile) === 'yarn.lock' &&
+    ['.pnp.cjs', '.pnp.js'].some((file) => existsSync(join(dirname(lockfile), file)))
+  );
+};
+
 /**
  * Validates upgrade compatibility between versions
  *
@@ -313,6 +327,9 @@ const processProject = async ({
 
     // Validate version and upgrade compatibility
     logger.debug(`${name} - Validating before version... ${versionInstalled}`);
+    if (!versionInstalled && hasYarnPnpLoader(resolvedConfigDir)) {
+      throw new YarnPnpNotSupportedError();
+    }
     validateVersion(versionInstalled);
     const isCanary =
       isCanaryVersion(currentCLIVersion) ||
@@ -686,14 +703,19 @@ const unreadableReason = ({ error }: CollectProjectsErrorResult) => {
 };
 
 /** Names the projects the upgrade leaves alone, and why it could not read each one. */
-export const formatUnreadableProjects = (projects: readonly CollectProjectsErrorResult[]) =>
-  [
+export const formatUnreadableProjects = (projects: readonly CollectProjectsErrorResult[]) => {
+  const [pnpError] = projects.flatMap(({ error }) =>
+    error instanceof YarnPnpNotSupportedError ? [error] : []
+  );
+  return [
     'Not upgrading these Storybook projects, because Storybook could not read them:',
     ...projects.map(
       (project) =>
         `${logger.SYMBOLS.error} ${shortenPath(project.configDir)}: ${unreadableReason(project)}`
     ),
+    ...(pnpError ? [`More info on Yarn Plug'n'Play: ${pnpError.documentation}`] : []),
   ].join('\n');
+};
 
 /**
  * Gets and validates Storybook projects for upgrade

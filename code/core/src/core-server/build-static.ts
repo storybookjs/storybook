@@ -169,8 +169,8 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
         }
 
         if (shouldWriteManifests) {
-          // Ref-based components.json refers to the snapshots in outputDir/services/, so manifests
-          // are written after them.
+          // Manifests read the snapshot store, and the MDX snapshots in outputDir/services/, so
+          // they are written after the snapshots.
           await writeManifests(options.outputDir, presets, openServiceStaticStore);
         }
       })()

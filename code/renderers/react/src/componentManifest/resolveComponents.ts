@@ -1,18 +1,24 @@
 import {
+  type ExportReader,
   type ResolvedMetaComponent,
+  createMetaComponentResolver,
   extractDeclaredSubcomponents,
   readDeclarationDocs,
   resolveFileOrUndefined,
 } from 'storybook/internal/common';
 import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
 import {
+  type ComponentImportRef,
   type ESTreeNode,
   type ImportRef,
+  type ReferenceModule,
   type StoryReferences,
   collectImportBindings,
   createStoryArgsResolver,
   extractStoryJSDocInfo,
   loadCsf,
+  parseReferenceModule,
+  resolveComponentImport,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
 
@@ -24,8 +30,9 @@ import {
   type DocgenEngine,
   type DocgenTarget,
   type TypescriptOptions,
-  followers,
   getComponents,
+  isDeclaredInStoryFile,
+  moduleResolvers,
   readExportDocs,
 } from './getComponentImports.ts';
 import { findExactComponentMatch } from './subcomponents.ts';
@@ -107,30 +114,35 @@ export function findMatchingComponent(
   return best;
 }
 
-/**
- * Resolve a single CSF story file into its primary component and declared subcomponents.
- *
- * Reads + parses the file, scans it for component references via {@link getComponents}, then
- * matches the primary component and resolves each declared subcomponent. Throws if the file
- * cannot be read or parsed — callers decide whether that is fatal (manifest) or a skip (docgen).
- */
-export async function resolveStoryFileComponents(options: {
+// Reads a story file and resolves the component its meta names, as both resolvers below start.
+function openStoryFile({
+  storyPath,
+  title,
+  docgenEngine,
+}: {
   storyPath: string;
   title: string;
-  typescriptOptions?: Partial<TypescriptOptions>;
   docgenEngine: DocgenEngine;
-}): Promise<ResolvedStoryFile> {
-  const { storyPath, title, typescriptOptions, docgenEngine } = options;
-
-  const { reader, resolveMetaComponent } =
-    docgenEngine === 'react-component-meta' ? followers.types : followers.source;
-  const { resolver } = reader;
+}) {
+  const resolver =
+    docgenEngine === 'react-component-meta' ? moduleResolvers.types : moduleResolvers.source;
+  // Following a component to its declaration and reading the docblock there parse the same
+  // modules, so they share one parse per call.
+  const modules = new Map<string, ReferenceModule | undefined>();
+  const reader: ExportReader = {
+    resolver,
+    readModule: (filePath) => {
+      if (!modules.has(filePath)) {
+        modules.set(filePath, parseReferenceModule(filePath));
+      }
+      return modules.get(filePath);
+    },
+  };
+  const resolveMetaComponent = createMetaComponentResolver({ reader });
 
   const storyFile = cachedReadTextFileSync(storyPath);
   const csf = loadCsf(storyFile, { makeTitle: () => title, fileName: storyPath }).parse();
   const componentName = csf._meta?.component;
-
-  const declaredSubcomponents = extractDeclaredSubcomponents(csf);
 
   // The meta's component and subcomponents resolve as in every other renderer, so a name the story
   // file's import cannot reach, such as a barrel's `export * as UI`, still finds its declaration.
@@ -166,8 +178,52 @@ export async function resolveStoryFileComponents(options: {
     }
     return ownName;
   };
-  const metaComponentName = componentName && resolveName(componentName);
-  const declared = declaredSubcomponents.map((subcomponent) => ({
+
+  // react-component-meta reads the props through the type checker. The docs come from the docblock
+  // on the declaration: where the meta's expression leads, or else where the import of the story
+  // file leads, as for a component picked by the title.
+  const readImportDocs = (ref: ComponentImportRef) => {
+    const filePath = ref.importId && resolveFileOrUndefined(resolver, storyPath, ref.importId);
+    return filePath && ref.importName
+      ? readExportDocs(reader, filePath, ref.importName)
+      : undefined;
+  };
+  const readDocs = (ref: ComponentImportRef) => {
+    const declaration = declarations.get(ref.componentName);
+    if (declaration?.path) {
+      return readDeclarationDocs(declaration, reader.readModule);
+    }
+    // `Tabs.Root` of an imported `Tabs` is declared somewhere that the import does not say.
+    const isMemberOfImport = !!ref.member && !ref.namespace;
+    return declaration || isMemberOfImport ? undefined : readImportDocs(ref);
+  };
+
+  return {
+    storyPath,
+    title,
+    docgenEngine,
+    storyFile,
+    csf,
+    componentName,
+    metaComponentName: componentName && resolveName(componentName),
+    storyImports,
+    docgenTargets,
+    resolveName,
+    readDocs,
+    readImportDocs,
+  };
+}
+
+type OpenedStoryFile = ReturnType<typeof openStoryFile>;
+
+async function resolveComponents(
+  file: OpenedStoryFile,
+  typescriptOptions?: Partial<TypescriptOptions>
+): Promise<ResolvedStoryFile> {
+  const { storyPath, title, docgenEngine, storyFile, csf, componentName, metaComponentName } = file;
+  const { docgenTargets, resolveName } = file;
+
+  const declared = extractDeclaredSubcomponents(csf).map((subcomponent) => ({
     name: subcomponent.name,
     componentName: resolveName(subcomponent.componentName, subcomponent.node),
   }));
@@ -190,36 +246,66 @@ export async function resolveStoryFileComponents(options: {
     component: findExactComponentMatch(allComponents, subcomponent.componentName),
   }));
 
-  // react-component-meta reads the props through the type checker. The docs come from the docblock
-  // on the declaration: where the meta's expression leads, or else where the import of the story
-  // file leads, as for a component picked by the title.
   if (docgenEngine === 'react-component-meta') {
-    const readImportDocs = (ref: ComponentRef) => {
-      const filePath = ref.importId && resolveFileOrUndefined(resolver, storyPath, ref.importId);
-      return filePath && ref.importName
-        ? readExportDocs(reader, filePath, ref.importName)
-        : undefined;
-    };
     for (const ref of new Set([component, ...subcomponents.map((sub) => sub.component)])) {
       if (!ref) {
         continue;
       }
-      // `Tabs.Root` of an imported `Tabs` is declared somewhere that the import does not say.
-      const isMemberOfImport = !!ref.member && !ref.namespace;
-      const declaration = declarations.get(ref.componentName);
-      if (declaration?.path) {
-        ref.jsDoc = readDeclarationDocs(declaration);
-      } else if (!declaration && !isMemberOfImport) {
-        ref.jsDoc = readImportDocs(ref);
-      }
+      ref.jsDoc = file.readDocs(ref);
       // A member of a compound component is imported as the component itself is.
       const importTag =
-        ref.jsDoc?.tags.import ?? (ref.member ? readImportDocs(ref)?.tags.import : undefined);
+        ref.jsDoc?.tags.import ?? (ref.member ? file.readImportDocs(ref)?.tags.import : undefined);
       ref.importOverride = importTag?.[0]?.trim();
     }
   }
 
   return { storyPath, storyFile, csf, componentName, allComponents, component, subcomponents };
+}
+
+/**
+ * Resolve a single CSF story file into its primary component and declared subcomponents.
+ *
+ * Reads + parses the file, scans it for component references via {@link getComponents}, then
+ * matches the primary component and resolves each declared subcomponent. Throws if the file
+ * cannot be read or parsed — callers decide whether that is fatal (manifest) or a skip (docgen).
+ */
+export async function resolveStoryFileComponents(options: {
+  storyPath: string;
+  title: string;
+  typescriptOptions?: Partial<TypescriptOptions>;
+  docgenEngine: DocgenEngine;
+}): Promise<ResolvedStoryFile> {
+  return resolveComponents(openStoryFile(options), options.typescriptOptions);
+}
+
+// The component a story file documents, with the docs react-component-meta reads from source.
+export interface ResolvedPrimaryComponent extends Pick<
+  ResolvedStoryFile,
+  'storyPath' | 'storyFile' | 'csf' | 'componentName'
+> {
+  component: (ComponentImportRef & Pick<ComponentRef, 'jsDoc'>) | undefined;
+}
+
+// Resolves the component a story file documents and reads its docs, for react-component-meta, which
+// reads them from source. When `meta.component` names a component the story file does not declare
+// itself, that is the only one it resolves; otherwise the title picks among the components the
+// stories render, as `resolveStoryFileComponents` does.
+export async function resolvePrimaryComponent(options: {
+  storyPath: string;
+  title: string;
+}): Promise<ResolvedPrimaryComponent> {
+  const file = openStoryFile({ ...options, docgenEngine: 'react-component-meta' });
+  const { storyPath, storyFile, csf, componentName, metaComponentName, storyImports } = file;
+
+  // The full resolution keeps this name too, and a name's ref does not depend on the others.
+  if (metaComponentName && !isDeclaredInStoryFile(csf, storyImports, metaComponentName)) {
+    const ref = resolveComponentImport(metaComponentName, storyImports);
+    const component = { ...ref, jsDoc: file.readDocs(ref) };
+    return { storyPath, storyFile, csf, componentName, component };
+  }
+
+  const { component } = await resolveComponents(file);
+  return { storyPath, storyFile, csf, componentName, component };
 }
 
 /** Every story's snippet, plus the imports they need beyond the components in the file. */

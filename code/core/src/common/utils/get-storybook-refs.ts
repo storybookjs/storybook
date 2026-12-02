@@ -54,16 +54,15 @@ const REF_CHECK_TIMEOUT_MS = 3_000;
 export const checkRef = async (url: string) => {
   try {
     const signal = AbortSignal.timeout(REF_CHECK_TIMEOUT_MS);
-    const { ok, status } = await fetch(`${url}/iframe.html`, { signal });
+    // Both requests at once: the answer to the second only counts when the first is a 200.
+    const [{ ok, status }, data] = await Promise.all([
+      fetch(`${url}/iframe.html`, { signal }),
+      // so the status is ok, but if we'd ask for JSON we might get a response saying we need to authenticate.
+      fetch(`${url}/iframe.html`, { headers: { Accept: 'application/json' }, signal }),
+    ]);
     if (!ok || status !== 200) {
       return false;
     }
-
-    // so the status is ok, but if we'd ask for JSON we might get a response saying we need to authenticate.
-    const data = await fetch(`${url}/iframe.html`, {
-      headers: { Accept: 'application/json' },
-      signal,
-    });
     if (!data.ok) {
       return true;
     }

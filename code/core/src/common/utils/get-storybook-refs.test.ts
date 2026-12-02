@@ -100,6 +100,29 @@ describe('checkRef', () => {
       .mockRejectedValueOnce(new TypeError('fetch failed'));
     expect(await checkRef('https://chromatic.com')).toBe(false);
   });
+
+  it('returns false when the ref is not found and the JSON request fails', async () => {
+    vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: false, status: 404 } as Response)
+      .mockRejectedValueOnce(new TypeError('fetch failed'));
+    expect(await checkRef('https://chromatic.com')).toBe(false);
+  });
+
+  it('sends both requests before either answers', async () => {
+    let answer!: (response: Response) => void;
+    const answered = new Promise<Response>((resolve) => (answer = resolve));
+    const fetchSpy = vi.spyOn(global, 'fetch').mockReturnValue(answered);
+
+    const pending = checkRef('https://chromatic.com');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://chromatic.com/iframe.html',
+      expect.objectContaining({ headers: { Accept: 'application/json' } })
+    );
+
+    answer(new Response('<html>Storybook</html>'));
+    expect(await pending).toBe(true);
+  });
 });
 
 describe('getRefs', () => {

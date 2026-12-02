@@ -1,7 +1,12 @@
 // Integration tests for parseReExports — exercises the real oxc-parser binary.
 import { describe, expect, it } from 'vitest';
 
-import { parseDefaultImports, parseLocalBindings, parseReExports } from './index.ts';
+import {
+  parseBarrelInfo,
+  parseDefaultImports,
+  parseLocalBindings,
+  parseReExports,
+} from './index.ts';
 
 describe('parseReExports', () => {
   it('maps a named re-export to its source specifier and imported name', async () => {
@@ -61,6 +66,17 @@ describe('parseReExports', () => {
     const map = await parseReExports('/tmp/a.ts', '');
 
     expect(map).toBeInstanceOf(Map);
+  });
+});
+
+describe('parseBarrelInfo', () => {
+  it('maps an imported default that is exported by name to `default`', async () => {
+    const { named } = await parseBarrelInfo(
+      '/tmp/barrel.ts',
+      `import Button from './Button'; export { Button };`
+    );
+
+    expect(named.get('Button')).toEqual({ specifier: './Button', importedName: 'default' });
   });
 });
 

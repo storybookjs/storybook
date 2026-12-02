@@ -353,7 +353,7 @@ describe('createServiceDocsAccess resolve', () => {
     });
   });
 
-  it('returns undefined for ids the index does not know, without touching the services', async () => {
+  it('returns undefined for ids the index does not know, without loading a payload', async () => {
     await expect(createAccess().resolve('nope')).resolves.toBeUndefined();
     expect(docgen).not.toHaveBeenCalled();
     expect(storyDocs).not.toHaveBeenCalled();
@@ -370,7 +370,7 @@ describe('createServiceDocsAccess resolve', () => {
 describe('a story without the manifest tag, read from the registered services', () => {
   const primary = { id: 'button--primary', name: 'Primary', snippet: '<Button />' };
   const dark = { id: 'button--dark', name: 'Dark', snippet: '<Button dark />' };
-  const manifestIndex: StoryIndex = {
+  const storyIndex: StoryIndex = {
     v: 5,
     entries: {
       [primary.id]: { ...storyEntry(primary.id, 'Primary', [Tag.MANIFEST]), title: 'Button' },
@@ -381,7 +381,7 @@ describe('a story without the manifest tag, read from the registered services', 
   afterEach(() => clearRegistry());
 
   const toolset = () => {
-    const getIndex = async () => manifestIndex;
+    const getIndex = async () => storyIndex;
     registerDocgenService({
       getIndex,
       docgenProvider: async () => ({

@@ -77,7 +77,17 @@ export interface ComponentMetaProjectFactory<
   CL extends ProjectCommandLine = ProjectCommandLine,
 > {
   parseCommandLine(tsconfig: string): CL;
-  createConfiguredProject(commandLine: CL, tsconfig: string, getCommandLine: () => CL): P;
+  /**
+   * `ownsFile` tells, from include lists alone and without building a program, whether this is
+   * the tsconfig the manager would pick for a file. It can be wrong where the pick depends on
+   * which projects exist; use it to size a program, not to route a file.
+   */
+  createConfiguredProject(
+    commandLine: CL,
+    tsconfig: string,
+    getCommandLine: () => CL,
+    ownsFile: (fileName: string) => boolean
+  ): P;
   /** Project for files no discovered tsconfig covers; owns its own default compiler options. */
   createInferredProject(): P;
   /**

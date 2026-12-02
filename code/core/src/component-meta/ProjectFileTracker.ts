@@ -12,13 +12,19 @@ export class ProjectFileTracker<Snapshot> {
   private projectVersion = 0;
   private shouldCheckRootFiles = false;
   private readonly fileVersions = new Map<string, number>();
+  // With `isRootFile`: the program roots on the tsconfig's files that pass it, and on the files
+  // `ensureFiles` asked for.
+  private readonly ensured = new Set<string>();
+  private readonly rootFileCache = new Map<string, boolean>();
+  private rootFiles?: string[];
 
   constructor(
     private readonly fs: ProjectFileSystem,
     private readonly commandLine: { fileNames: string[] },
     private readonly snapshots: FileSnapshotCache<Snapshot>,
     private readonly createSnapshot: (text: string) => Snapshot,
-    private readonly getCommandLineFn?: () => { fileNames: string[] }
+    private readonly getCommandLineFn?: () => { fileNames: string[] },
+    private readonly isRootFile?: (fileName: string) => boolean
   ) {}
 
   getProjectVersion(): string {
@@ -28,7 +34,28 @@ export class ProjectFileTracker<Snapshot> {
 
   getScriptFileNames(): string[] {
     this.checkRootFilesUpdate();
-    return this.commandLine.fileNames;
+    if (!this.isRootFile) {
+      return this.commandLine.fileNames;
+    }
+    this.rootFiles ??= [
+      ...new Set([
+        ...this.commandLine.fileNames.filter((fileName) => this.isRoot(fileName)),
+        ...this.ensured,
+      ]),
+    ];
+    return this.rootFiles;
+  }
+
+  private isRoot(fileName: string): boolean {
+    if (this.ensured.has(fileName)) {
+      return true;
+    }
+    let isRoot = this.rootFileCache.get(fileName);
+    if (isRoot === undefined) {
+      isRoot = this.isRootFile!(fileName);
+      this.rootFileCache.set(fileName, isRoot);
+    }
+    return isRoot;
   }
 
   getScriptVersion(fileName: string): string {
@@ -68,12 +95,17 @@ export class ProjectFileTracker<Snapshot> {
     let added = false;
     for (const fileName of fileNames) {
       const normalized = slash(fileName);
+      if (this.isRootFile && !this.ensured.has(normalized)) {
+        this.ensured.add(normalized);
+        added = true;
+      }
       if (!this.commandLine.fileNames.includes(normalized)) {
         this.commandLine.fileNames.push(normalized);
         added = true;
       }
     }
     if (added) {
+      this.rootFiles = undefined;
       this.projectVersion++;
     }
   }
@@ -88,11 +120,27 @@ export class ProjectFileTracker<Snapshot> {
     const oldVersion = this.projectVersion;
     for (const { filePath, type } of changes) {
       const fileName = slash(filePath);
+      const wasRoot = this.rootFileCache.get(fileName);
+      this.rootFileCache.delete(fileName);
       if (type === 'changed') {
         if (isTracked(fileName)) {
+          this.rootFiles = undefined;
+          this.projectVersion++;
+        } else if (
+          this.isRootFile &&
+          !wasRoot &&
+          this.commandLine.fileNames.includes(fileName) &&
+          this.isRoot(fileName)
+        ) {
+          // An edit can turn a file nobody imports into one that declares globals.
+          this.rootFiles = undefined;
           this.projectVersion++;
         }
       } else {
+        if (type === 'deleted') {
+          this.ensured.delete(fileName);
+        }
+        this.rootFiles = undefined;
         this.projectVersion++;
         this.shouldCheckRootFiles = true;
       }
@@ -137,6 +185,7 @@ export class ProjectFileTracker<Snapshot> {
     const newFileNames = this.getCommandLineFn().fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
       this.commandLine.fileNames = newFileNames;
+      this.rootFiles = undefined;
       this.projectVersion++;
     }
   }

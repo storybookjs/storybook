@@ -44,9 +44,10 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     protected readonly typescript: NativeDocgenTypeScript,
     private commandLine: NativeCommandLine,
     readonly configFileName: string | undefined,
-    private readonly getCommandLineFn?: () => NativeCommandLine
+    private readonly getCommandLineFn?: () => NativeCommandLine,
+    protected readonly ownsFile?: (fileName: string) => boolean
   ) {
-    this.rootFiles = new Set(commandLine.fileNames);
+    this.rootFiles = new Set(this.selectRootFiles(commandLine.fileNames));
     this.snapshot = api.createSnapshot({
       createPrograms: [this.programParams(this.rootFiles, commandLine)],
     });
@@ -60,6 +61,16 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
 
   getCommandLine(): NativeCommandLine {
     return this.commandLine;
+  }
+
+  // The files of the tsconfig the program roots on; `ensureFiles` adds the others it is asked for.
+  protected selectRootFiles(fileNames: string[]): string[] {
+    return fileNames;
+  }
+
+  // Whether roots keep the tsconfig's order when files join, as they would in a fresh program.
+  protected ordersRootsLikeTsconfig(): boolean {
+    return false;
   }
 
   hasSourceFile(fileName: string): boolean {
@@ -81,7 +92,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     if (missing.length === 0) {
       return;
     }
-    const rootFiles = new Set([...this.rootFiles, ...missing]);
+    const rootFiles = this.inTsconfigOrder(new Set([...this.rootFiles, ...missing]));
     this.replaceSnapshot(
       this.snapshot.update({
         reconfigurePrograms: [this.reconfigureParams(rootFiles, this.commandLine)],
@@ -161,10 +172,21 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     let rootFiles = this.rootFiles;
     if ((created.length > 0 || deleted.length > 0) && this.getCommandLineFn) {
       commandLine = this.getCommandLineFn();
-      rootFiles = new Set([...this.rootFiles, ...commandLine.fileNames]);
+      rootFiles = this.inTsconfigOrder(
+        new Set([...this.rootFiles, ...this.selectRootFiles(commandLine.fileNames)]),
+        commandLine
+      );
       for (const fileName of deleted) {
         rootFiles.delete(fileName);
       }
+    }
+    const changedRoots = this.selectRootFiles(
+      changed.filter(
+        (fileName) => !rootFiles.has(fileName) && commandLine.fileNames.includes(fileName)
+      )
+    );
+    if (changedRoots.length > 0) {
+      rootFiles = this.inTsconfigOrder(new Set([...rootFiles, ...changedRoots]), commandLine);
     }
     const rootsChanged =
       rootFiles.size !== this.rootFiles.size ||
@@ -188,6 +210,9 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
         this.fileMtimes.delete(fileName);
       }
     }
+    if (reachesProgram) {
+      this.rootFiles = rootFiles;
+    }
     if (commandLine !== this.commandLine) {
       this.commandLine = commandLine;
       this.rootFiles = rootFiles;
@@ -195,6 +220,16 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
       this.moduleResolver = undefined;
     }
     return reachesProgram;
+  }
+
+  private inTsconfigOrder(rootFiles: Set<string>, commandLine = this.commandLine): Set<string> {
+    if (!this.ordersRootsLikeTsconfig()) {
+      return rootFiles;
+    }
+    return new Set([
+      ...commandLine.fileNames.filter((fileName) => rootFiles.has(fileName)),
+      ...rootFiles,
+    ]);
   }
 
   private programParams(rootFiles: Set<string>, commandLine: NativeCommandLine) {

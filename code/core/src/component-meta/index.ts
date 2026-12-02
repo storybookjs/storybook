@@ -1,4 +1,5 @@
 export { ComponentMetaManager, isFileInDir, sortTSConfigs } from './ComponentMetaManager.ts';
+export { isDocgenRootFile } from './docgen-root-files.ts';
 export { parseTsconfigCommandLine } from './parse-tsconfig.ts';
 export type { FileExtensionInfo, TsconfigParserModule } from './parse-tsconfig.ts';
 export { ProjectFileTracker, filterSourceFilePaths } from './ProjectFileTracker.ts';

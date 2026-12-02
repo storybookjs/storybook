@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Options } from 'storybook/internal/types';
 import { getToolAvailability } from 'storybook/internal/core-server';
-import { experimental_devServer } from './preset.ts';
+import { experimental_devServer } from './dev-server.ts';
 import * as mcpHandlerModule from './mcp-handler.ts';
 import { registerCoreToolsetsForTest } from './test-support/register-core-toolsets.ts';
 

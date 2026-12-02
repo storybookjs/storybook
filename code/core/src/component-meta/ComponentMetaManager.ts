@@ -50,6 +50,10 @@ export class ComponentMetaManager<
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
   private referencedTsConfigs = new Map<string, string[]>();
+  // Command lines of tsconfigs without a project, parsed to tell which project owns a file.
+  private parsedCommandLines = new Map<string, CL | null>();
+  private includedFiles = new WeakMap<string[], Set<string>>();
+  private ownershipChains = new Map<string, string[]>();
 
   // Our own file watching layer
   private watching = false;
@@ -184,11 +188,9 @@ export class ComponentMetaManager<
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L101-L234
   // ---------------------------------------------------------------------------
 
-  private findMatchTSConfig(filePath: string): string | null {
-    const fileName = slash(filePath);
-
-    // Adapted from:
-    // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L104-L118
+  // Adapted from:
+  // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L104-L118
+  private discoverRootTsConfigs(fileName: string): void {
     let dir = path.dirname(fileName);
     while (true) {
       if (this.searchedDirs.has(dir)) {
@@ -207,6 +209,120 @@ export class ComponentMetaManager<
       }
       dir = parent;
     }
+  }
+
+  // Whether `tsconfig` is the first tsconfig that lists the file, in the order findMatchTSConfig
+  // sorts them. It also reads tsconfigs without a project, so it can disagree with that search; a
+  // story it gets wrong joins its program when it is asked for.
+  private ownsByInclude(tsconfig: string, filePath: string): boolean {
+    const fileName = slash(filePath);
+    this.discoverRootTsConfigs(fileName);
+    const checked = new Set<string>();
+    for (const rootTsConfig of [...this.rootTsConfigs].sort((a, b) =>
+      sortTSConfigs(fileName, a, b)
+    )) {
+      let candidates = this.ownershipChains.get(rootTsConfig);
+      if (!candidates) {
+        const commandLine = this.commandLineOf(rootTsConfig);
+        candidates = commandLine
+          ? this.getReferencesChains(commandLine, rootTsConfig, [], (reference) =>
+              this.commandLineOf(reference)
+            )
+              .reverse()
+              .flatMap((chain) => chain.toReversed())
+          : [];
+        this.ownershipChains.set(rootTsConfig, candidates);
+      }
+      for (const candidate of candidates) {
+        if (checked.has(candidate)) {
+          continue;
+        }
+        checked.add(candidate);
+        const candidateCommandLine = this.commandLineOf(candidate);
+        if (candidateCommandLine && this.lists(candidateCommandLine, fileName)) {
+          return candidate === tsconfig;
+        }
+      }
+    }
+    return false;
+  }
+
+  private commandLineOf(tsconfig: string): ProjectCommandLine | null {
+    const project = this.configProjects.get(tsconfig);
+    if (project) {
+      return project.getCommandLine();
+    }
+    if (!this.parsedCommandLines.has(tsconfig)) {
+      try {
+        this.parsedCommandLines.set(tsconfig, this.factory.parseCommandLine(tsconfig));
+      } catch {
+        this.parsedCommandLines.set(tsconfig, null);
+      }
+    }
+    return this.parsedCommandLines.get(tsconfig) ?? null;
+  }
+
+  private lists(commandLine: ProjectCommandLine, fileName: string): boolean {
+    let fileNames = this.includedFiles.get(commandLine.fileNames);
+    if (fileNames?.size !== commandLine.fileNames.length) {
+      fileNames = new Set(commandLine.fileNames);
+      this.includedFiles.set(commandLine.fileNames, fileNames);
+    }
+    return fileNames.has(fileName);
+  }
+
+  // Adapted from:
+  // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L189-L229
+  private getReferencesChains(
+    commandLine: ProjectCommandLine,
+    tsConfig: string,
+    before: string[],
+    getCommandLine: (tsConfig: string) => ProjectCommandLine | null | undefined
+  ): string[][] {
+    if (commandLine.projectReferences?.length) {
+      const newChains: string[][] = [];
+
+      for (const projectReference of commandLine.projectReferences) {
+        let tsConfigPath = slash(projectReference.path);
+
+        // fix https://github.com/johnsoncodehk/volar/issues/712
+        if (this.typescript.sys.directoryExists(tsConfigPath)) {
+          const newTsConfigPath = slash(path.join(tsConfigPath, 'tsconfig.json'));
+          const newJsConfigPath = slash(path.join(tsConfigPath, 'jsconfig.json'));
+          if (this.typescript.sys.fileExists(newTsConfigPath)) {
+            tsConfigPath = newTsConfigPath;
+          } else if (this.typescript.sys.fileExists(newJsConfigPath)) {
+            tsConfigPath = newJsConfigPath;
+          }
+        }
+
+        const beforeIndex = before.indexOf(tsConfigPath); // cycle
+        if (beforeIndex >= 0) {
+          newChains.push(before.slice(0, Math.max(beforeIndex, 1)));
+        } else {
+          const referenceCommandLine = getCommandLine(tsConfigPath);
+          if (referenceCommandLine) {
+            for (const chain of this.getReferencesChains(
+              referenceCommandLine,
+              tsConfigPath,
+              [...before, tsConfig],
+              getCommandLine
+            )) {
+              newChains.push(chain);
+            }
+          }
+        }
+      }
+
+      return newChains;
+    } else {
+      return [[...before, tsConfig]];
+    }
+  }
+
+  private findMatchTSConfig(filePath: string): string | null {
+    const fileName = slash(filePath);
+    this.discoverRootTsConfigs(fileName);
 
     if (this.rootTsConfigs.size === 0) {
       return null;
@@ -261,10 +377,11 @@ export class ComponentMetaManager<
           let referenced = this.referencedTsConfigs.get(rootTsConfig);
           if (!referenced) {
             // This is to be consistent with tsserver behavior
-            const chains = getReferencesChains(
+            const chains = this.getReferencesChains(
               project.getCommandLine(),
               rootTsConfig,
-              []
+              [],
+              getCommandLine
             ).reverse();
             referenced = [...new Set(chains.flatMap((chain) => chain.toReversed()))];
             this.referencedTsConfigs.set(rootTsConfig, referenced);
@@ -284,52 +401,6 @@ export class ComponentMetaManager<
       }
 
       return null;
-    };
-
-    // Adapted from:
-    // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L189-L229
-    const getReferencesChains = (
-      commandLine: ProjectCommandLine,
-      tsConfig: string,
-      before: string[]
-    ): string[][] => {
-      if (commandLine.projectReferences?.length) {
-        const newChains: string[][] = [];
-
-        for (const projectReference of commandLine.projectReferences) {
-          let tsConfigPath = slash(projectReference.path);
-
-          // fix https://github.com/johnsoncodehk/volar/issues/712
-          if (this.typescript.sys.directoryExists(tsConfigPath)) {
-            const newTsConfigPath = path.join(tsConfigPath, 'tsconfig.json');
-            const newJsConfigPath = path.join(tsConfigPath, 'jsconfig.json');
-            if (this.typescript.sys.fileExists(newTsConfigPath)) {
-              tsConfigPath = newTsConfigPath;
-            } else if (this.typescript.sys.fileExists(newJsConfigPath)) {
-              tsConfigPath = newJsConfigPath;
-            }
-          }
-
-          const beforeIndex = before.indexOf(tsConfigPath); // cycle
-          if (beforeIndex >= 0) {
-            newChains.push(before.slice(0, Math.max(beforeIndex, 1)));
-          } else {
-            const referenceCommandLine = getCommandLine(tsConfigPath);
-            if (referenceCommandLine) {
-              for (const chain of getReferencesChains(referenceCommandLine, tsConfigPath, [
-                ...before,
-                tsConfig,
-              ])) {
-                newChains.push(chain);
-              }
-            }
-          }
-        }
-
-        return newChains;
-      } else {
-        return [[...before, tsConfig]];
-      }
     };
 
     // Adapted from:
@@ -355,7 +426,16 @@ export class ComponentMetaManager<
     if (!project) {
       try {
         const getCommandLine = () => this.factory.parseCommandLine(tsconfig);
-        project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
+        const commandLine = getCommandLine();
+        // The project's own roots ask `ownsByInclude`, which then reads this parse.
+        this.parsedCommandLines.set(tsconfig, commandLine);
+        project = this.factory.createConfiguredProject(
+          commandLine,
+          tsconfig,
+          getCommandLine,
+          (fileName) => this.ownsByInclude(tsconfig, fileName)
+        );
+        this.parsedCommandLines.delete(tsconfig);
         this.configProjects.set(tsconfig, project);
 
         // Auto-watch the project's directories if watching is active.
@@ -365,6 +445,7 @@ export class ComponentMetaManager<
           this.watchProgramSourceDirs(project);
         }
       } catch (err) {
+        this.parsedCommandLines.delete(tsconfig);
         logger.debug(`[component-meta] Failed to parse tsconfig ${tsconfig}: ${err}`);
         return null;
       }
@@ -398,6 +479,10 @@ export class ComponentMetaManager<
    * https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/kit/lib/createChecker.ts#L409-L432
    */
   onFilesChanged(changes: FileChange[]) {
+    if (changes.some(({ type }) => type !== 'changed')) {
+      this.parsedCommandLines.clear();
+      this.ownershipChains.clear();
+    }
     for (const project of this.configProjects.values()) {
       project.onFilesChanged(changes);
     }
@@ -424,6 +509,8 @@ export class ComponentMetaManager<
     // Without this, new tsconfigs in previously-scanned dirs would be invisible.
     this.searchedDirs.clear();
     this.referencedTsConfigs.clear();
+    this.parsedCommandLines.clear();
+    this.ownershipChains.clear();
   }
 
   // ---------------------------------------------------------------------------
@@ -605,7 +692,10 @@ export class ComponentMetaManager<
     // Reclassify: atomic save of tracked file → 'changed' (LSP Changed)
     if (type === 'created') {
       for (const project of this.configProjects.values()) {
-        if (project.hasSourceFile(filePath)) {
+        if (
+          project.hasSourceFile(filePath) ||
+          this.lists(project.getCommandLine(), slash(filePath))
+        ) {
           type = 'changed';
           break;
         }
@@ -636,6 +726,8 @@ export class ComponentMetaManager<
     this.searchedDirs.clear();
     this.rootTsConfigs.clear();
     this.referencedTsConfigs.clear();
+    this.parsedCommandLines.clear();
+    this.ownershipChains.clear();
   }
 }
 

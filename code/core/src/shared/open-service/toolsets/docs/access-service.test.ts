@@ -8,7 +8,7 @@ import {
 } from '../../../../server-errors.ts';
 import { Tag } from '../../../constants/tags.ts';
 import { clearRegistry, getService as getRegisteredService } from '../../server.ts';
-import { registerDocgenService, selectManifestEntries } from '../../services/docgen/server.ts';
+import { registerDocgenService, toManifestIndex } from '../../services/docgen/server.ts';
 import { registerStoryDocsService } from '../../services/story-docs/server.ts';
 import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts';
 import { createServiceDocsAccess } from './access-service.ts';
@@ -118,7 +118,7 @@ const mdxForComponent = vi.fn();
 
 const services: Record<string, unknown> = {
   'core/docgen': {
-    commands: { resolveManifestEntries: async () => selectManifestEntries(index) },
+    commands: { manifestIndex: async () => toManifestIndex(index) },
     queries: {
       docgenForAllComponents: { loaded: docgenForAllComponents },
       docgen: { loaded: docgen },

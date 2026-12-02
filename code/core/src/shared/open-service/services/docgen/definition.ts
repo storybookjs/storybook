@@ -22,7 +22,7 @@ const argTypesSchema = v.custom<StrictArgTypes>(
   (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 );
 
-export type ManifestEntries = {
+export type ManifestIndex = {
   components: Array<{
     id: string;
     title: string;
@@ -35,7 +35,7 @@ export type ManifestEntries = {
 
 // Annotated so the service's declaration carries the named type instead of the expanded schema,
 // which the bundled `.d.ts` would otherwise repeat for every reference to the service.
-const manifestEntriesSchema: v.GenericSchema<ManifestEntries> = v.object({
+const manifestIndexSchema: v.GenericSchema<ManifestIndex> = v.object({
   components: v.array(
     v.object({
       id: v.string(),
@@ -118,9 +118,9 @@ const docgenOutputSchema = v.optional(docgenPayloadSchema);
  * surfaces extraction errors. `docgenForAllComponents` delegates to the `extractAllDocgen`
  * command, whose handler is supplied at registration because it needs the story index.
  *
- * `resolveManifestEntries` stores nothing: it answers from the story index which components and
+ * `manifestIndex` stores nothing: it answers from the story index which components and
  * standalone docs the Storybook publishes, so an attached CLI asks the instance instead of
- * building the index itself.
+ * building that index itself.
  */
 export const docgenServiceDef = defineService({
   id: 'core/docgen',
@@ -178,11 +178,11 @@ export const docgenServiceDef = defineService({
       output: v.void(),
       // Handler is supplied at registration time so it can close over the story index.
     },
-    resolveManifestEntries: {
+    manifestIndex: {
       description:
         'Returns the components and standalone docs the story index publishes to manifests, in index order. Stores nothing: the story index is the only copy.',
       input: v.undefined(),
-      output: manifestEntriesSchema,
+      output: manifestIndexSchema,
       // Handler is supplied at registration time so it can close over the story index.
     },
   },

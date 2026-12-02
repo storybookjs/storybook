@@ -53,7 +53,7 @@ triggered by commands or loads is delegated and stays cheap. Eager work at regis
 
 Closures a toolset receives at registration are not delegated: a `getIndex()` call from a handler
 builds the story index in the caller. The docs toolset avoids that by asking `core/docgen`'s
-`resolveManifestEntries` command, which the instance answers from the index it already holds. The
+`manifestIndex` command, which the instance answers from the index it already holds. The
 stories toolset still calls `getIndex()` from its handlers.
 
 ## Topology

@@ -3,7 +3,7 @@
  * services actually registered — see `createLocalDocsAccess`).
  *
  * Two properties make this different from reading the service aggregates directly. Visibility comes
- * from `core/docgen`'s `resolveManifestEntries`, which the server answers from the story index, so the
+ * from `core/docgen`'s `manifestIndex`, which the server answers from the story index, so the
  * listing matches what core's manifest generator would emit — same `manifest` tag filter, same
  * component selection, same order — instead of whatever happens to have been extracted so far. And
  * single-entry lookups use the per-id queries, so resolving one component never triggers docgen
@@ -16,7 +16,7 @@ import {
   OpenServiceMissingServiceError,
 } from '../../../../server-errors.ts';
 import { readComponent } from '../../services/component-state-key.ts';
-import type { DocgenService, ManifestEntries } from '../../services/docgen/definition.ts';
+import type { DocgenService, ManifestIndex } from '../../services/docgen/definition.ts';
 import type { StoryDocsService } from '../../services/story-docs/definition.ts';
 import type { ToolsetGetService } from '../../toolset-definition.ts';
 import { toShallowManifests, type DocsAccess, type ResolvedDocsEntry } from './access.ts';
@@ -83,10 +83,10 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
   const getMdx = () => tryGetService<MdxService>(getService, MDX_SERVICE_ID);
   // A command, so an attached caller gets the answer from the instance's index instead of building
   // one. Asked on every call, which keeps the toolset in lock-step with HMR.
-  const resolveManifestEntries = () => getDocgen().commands.resolveManifestEntries(undefined);
+  const getManifestIndex = () => getDocgen().commands.manifestIndex(undefined);
 
   async function listComponents(
-    entries: ManifestEntries['components'],
+    entries: ManifestIndex['components'],
     withStoryIds: boolean
   ): Promise<Record<string, ComponentManifestV1>> {
     // Every component must be listed even without a prior extraction, so load rather than read.
@@ -127,7 +127,7 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
     return components;
   }
 
-  async function listDocs(entries: ManifestEntries['docs']): Promise<Record<string, DocV1>> {
+  async function listDocs(entries: ManifestIndex['docs']): Promise<Record<string, DocV1>> {
     if (entries.length === 0) {
       return {};
     }
@@ -152,7 +152,7 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
   async function resolveComponent({
     id,
     attachedDocIds,
-  }: ManifestEntries['components'][number]): Promise<ResolvedDocsEntry> {
+  }: ManifestIndex['components'][number]): Promise<ResolvedDocsEntry> {
     const mdx = getMdx();
     const [docgenPayload, storyDocsPayload] = await Promise.all([
       loadOptionalComponentPayload(getDocgen().queries.docgen.loaded({ id })),
@@ -190,10 +190,10 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
 
   return {
     async list({ withStoryIds }) {
-      const entries = await resolveManifestEntries();
+      const manifestIndex = await getManifestIndex();
       const [components, docs] = await Promise.all([
-        listComponents(entries.components, withStoryIds),
-        listDocs(entries.docs),
+        listComponents(manifestIndex.components, withStoryIds),
+        listDocs(manifestIndex.docs),
       ]);
       return toShallowManifests(components, docs);
     },
@@ -201,23 +201,23 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
     // A component is named by the last segment of its title, the name the React manifest falls back
     // to, so that suggesting close ids never runs docgen for every component.
     async listNames() {
-      const entries = await resolveManifestEntries();
+      const manifestIndex = await getManifestIndex();
       return [
-        ...entries.components.map(({ id, title }) => ({
+        ...manifestIndex.components.map(({ id, title }) => ({
           id,
           name: title.split('/').at(-1)!.replace(/\s+/g, ''),
         })),
-        ...entries.docs.map(({ id, title }) => ({ id, name: title })),
+        ...manifestIndex.docs.map(({ id, title }) => ({ id, name: title })),
       ];
     },
 
     async resolve(id) {
-      const entries = await resolveManifestEntries();
+      const manifestIndex = await getManifestIndex();
 
-      if (entries.docs.some((doc) => doc.id === id)) {
+      if (manifestIndex.docs.some((doc) => doc.id === id)) {
         return resolveStandaloneDoc(id);
       }
-      const component = entries.components.find((entry) => entry.id === id);
+      const component = manifestIndex.components.find((entry) => entry.id === id);
       return component ? resolveComponent(component) : undefined;
     },
   };

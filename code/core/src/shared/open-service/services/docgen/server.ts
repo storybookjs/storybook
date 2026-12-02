@@ -11,7 +11,7 @@ import {
   registerExtractionService,
   subscribeExtractionServiceToModuleGraphChanges,
 } from '../extraction-service.server.ts';
-import { detailOf, docgenServiceDef, type ManifestEntries } from './definition.ts';
+import { detailOf, docgenServiceDef, type ManifestIndex } from './definition.ts';
 import type { DocgenProvider } from './types.ts';
 
 export type RegisterDocgenServiceOptions = {
@@ -26,7 +26,7 @@ export type RegisterDocgenServiceOptions = {
 
 // The `manifest` tag filter and the component selection match core's manifest generator, so the
 // docs toolset lists what a manifest would.
-export function selectManifestEntries(index: StoryIndex): ManifestEntries {
+export function toManifestIndex(index: StoryIndex): ManifestIndex {
   const published = Object.values(index.entries).filter(isManifestEntry);
 
   const attachedDocIds = Map.groupBy(
@@ -89,8 +89,8 @@ export function registerDocgenService(options: RegisterDocgenServiceOptions) {
       }
     },
     commands: {
-      resolveManifestEntries: {
-        handler: async () => selectManifestEntries(await options.getIndex()),
+      manifestIndex: {
+        handler: async () => toManifestIndex(await options.getIndex()),
       },
     },
   });

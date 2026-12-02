@@ -57,6 +57,10 @@ const prepareStory = (story: unknown) => {
 // excludes it from the accessibility tree that getByRole matches against.
 const tabTitles = () =>
   Array.from(document.querySelectorAll('[role="tab"]')).map((el) => el.textContent);
+const selectedTabTitles = () =>
+  Array.from(document.querySelectorAll('[role="tab"][aria-selected="true"]')).map(
+    (el) => el.textContent
+  );
 
 const theme: Theme = ensure(themes.light);
 const renderPanel = () =>
@@ -69,6 +73,7 @@ const renderPanel = () =>
 describe('Panel container', () => {
   beforeEach(() => {
     mocks.getCurrentStoryData.mockReturnValue(undefined);
+    mocks.getSelectedPanel.mockReturnValue(null);
     mocks.getElements.mockReturnValue({
       'storybook/internal/flagged': flaggedPanel,
       'storybook/internal/static': staticallyDisabledPanel,
@@ -129,6 +134,21 @@ describe('Panel container', () => {
 
     prepareStory({ type: 'story', id: 'second', parameters: {} });
     expect(screen.getByRole('status').textContent).toBe('second');
+  });
+
+  it('selects the first visible panel when the selected panel is disabled for the story', () => {
+    mocks.getElements.mockReturnValue({
+      'storybook/internal/flagged': flaggedPanel,
+      'storybook/internal/plain': { title: 'Plain', render: () => <output>plain</output> },
+      'storybook/internal/other': { title: 'Other', render: () => <div>other</div> },
+    });
+    mocks.getSelectedPanel.mockReturnValue('storybook/internal/flagged');
+    renderPanel();
+
+    prepareStory({ type: 'story', parameters: {} });
+
+    expect(selectedTabTitles()).toEqual(['Plain']);
+    expect(screen.getByRole('status').textContent).toBe('plain');
   });
 
   it('keeps statically disabled panels hidden before and after a story is prepared', () => {

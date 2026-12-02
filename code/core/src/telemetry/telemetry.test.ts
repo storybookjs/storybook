@@ -17,6 +17,9 @@ const createSender = () =>
     send: vi.fn((_event: unknown, written: () => void) => written()),
     unref: vi.fn(),
     kill: vi.fn(),
+    disconnect: vi.fn(function (this: { connected: boolean }) {
+      this.connected = false;
+    }),
     channel: { unref: vi.fn() } as { unref: () => void } | undefined,
   });
 
@@ -31,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   sender.connected = false;
+  clearTimeout(globalThis.SB_TELEMETRY_SENDER_RELEASE);
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
@@ -124,7 +128,7 @@ it('stops waiting, and stops the process, when it does not take the event within
   expect(sender.kill).toHaveBeenCalled();
 });
 
-it('leaves no timer behind, whether the event is written or cannot be sent', async () => {
+it('leaves only the timer that lets the idle process go, whether the event is written or cannot be sent', async () => {
   vi.useFakeTimers();
 
   await sendTelemetry({ eventType: 'dev', payload: {} });
@@ -133,7 +137,83 @@ it('leaves no timer behind, whether the event is written or cannot be sent', asy
   });
   await sendTelemetry({ eventType: 'build', payload: {} });
 
-  expect(vi.getTimerCount()).toBe(0);
+  expect(vi.getTimerCount()).toBe(1);
+});
+
+it('does not keep this process alive for the timer that lets the idle process go', async () => {
+  await sendTelemetry({ eventType: 'dev', payload: {} });
+
+  expect(globalThis.SB_TELEMETRY_SENDER_RELEASE?.hasRef()).toBe(false);
+});
+
+it('lets the process go ten seconds after the last event, and starts another for the next event', async () => {
+  vi.useFakeTimers();
+  await sendTelemetry({ eventType: 'dev', payload: {} });
+  await vi.advanceTimersByTimeAsync(9000);
+  await sendTelemetry({ eventType: 'dev', payload: {} });
+
+  await vi.advanceTimersByTimeAsync(9999);
+  expect(sender.disconnect).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(1);
+  expect(sender.disconnect).toHaveBeenCalledTimes(1);
+  expect(sender.kill).not.toHaveBeenCalled();
+
+  const next = createSender();
+  sender = next;
+  await sendTelemetry({ eventType: 'build', payload: {} });
+
+  expect(spawn).toHaveBeenCalledTimes(2);
+  expect(next.send).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the process while an event is being written, and lets it go ten seconds after', async () => {
+  vi.useFakeTimers();
+  await sendTelemetry({ eventType: 'dev', payload: {} });
+  await vi.advanceTimersByTimeAsync(9000);
+  let written = () => {};
+  sender.send.mockImplementationOnce((_event, callback) => {
+    written = callback;
+  });
+  const sent = sendTelemetry({ eventType: 'build', payload: {} });
+
+  await vi.advanceTimersByTimeAsync(1500);
+  written();
+  await sent;
+  await vi.advanceTimersByTimeAsync(9999);
+  expect(sender.disconnect).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(1);
+  expect(sender.disconnect).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the process while another copy of this module sends to it', async () => {
+  vi.useFakeTimers();
+  await sendTelemetry({ eventType: 'dev', payload: {} });
+  await vi.advanceTimersByTimeAsync(9000);
+  vi.resetModules();
+  const copy = await import('./telemetry.ts');
+  sender.send.mockImplementationOnce(() => {});
+  void copy.sendTelemetry({ eventType: 'build', payload: {} });
+
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(spawn).toHaveBeenCalledTimes(1);
+  expect(sender.disconnect).not.toHaveBeenCalled();
+});
+
+it('keeps sending to the idle process when it cannot be let go', async () => {
+  vi.useFakeTimers();
+  sender.disconnect.mockImplementationOnce(() => {
+    throw new Error('not supported');
+  });
+  await sendTelemetry({ eventType: 'dev', payload: {} });
+
+  await vi.advanceTimersByTimeAsync(10_000);
+  await sendTelemetry({ eventType: 'build', payload: {} });
+
+  expect(sender.disconnect).toHaveBeenCalled();
+  expect(spawn).toHaveBeenCalledTimes(1);
+  expect(sentEvents()).toHaveLength(2);
 });
 
 it('saves the event it sends to the local event cache', async () => {

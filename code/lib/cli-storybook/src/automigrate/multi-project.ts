@@ -209,17 +209,23 @@ const formatProjectDirs = (list: AutomigrationCheckResult['reports']) => {
   return `${relativeDirs.slice(0, amountOfProjectsShown).join(', ')}${remaining > 0 ? ` and ${remaining} more...` : ''}`;
 };
 
-// A fix's prompt can say more with its check result, such as the files it changes, than the
-// one-line hint in the selection shows.
+// A box is printed for each project where a fix's check succeeded, in two cases: the prompt says
+// more with the check result, such as the files it changes, than the one-line hint in the
+// selection shows; or the fix is a notification. A notification has no run step, so its text only
+// reaches the user here, even when it does not depend on the check result.
 export const logAutomigrationDetails = (automigrations: AutomigrationCheckResult[]) => {
   for (const { fix, reports } of automigrations) {
     const hint = fix.prompt();
     for (const { result, status, project } of reports) {
-      const details = status === 'check_succeeded' ? fix.prompt(result) : hint;
-      if (details !== hint) {
-        const message = fix.link ? `${details}\n\nMore info: ${fix.link}` : details;
-        logger.logBox(message, { title: `${fix.id} (${shortenPath(project.configDir) || '.'})` });
+      if (status !== 'check_succeeded') {
+        continue;
       }
+      const details = fix.prompt(result);
+      if (details === hint && fix.promptType !== 'notification') {
+        continue;
+      }
+      const message = fix.link ? `${details}\n\nMore info: ${fix.link}` : details;
+      logger.logBox(message, { title: `${fix.id} (${shortenPath(project.configDir) || '.'})` });
     }
   }
 };

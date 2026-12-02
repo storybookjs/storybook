@@ -319,9 +319,11 @@ export async function baseGenerator(
     taskLog.message(`- Copying framework templates`);
 
     const templatePackage = getTemplatePackageName(templateLocation);
-    const templateVersion = templatePackage
-      ? await communityPackageVersion(packageManager, templatePackage, versions.storybook)
-      : undefined;
+    // A declared framework is not installed by init, and its templates resolve locally
+    const templateVersion =
+      templatePackage && !installedDependencies.has(templatePackage)
+        ? await communityPackageVersion(packageManager, templatePackage, versions.storybook)
+        : undefined;
 
     await copyTemplateFiles({
       templateLocation,

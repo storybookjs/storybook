@@ -144,6 +144,9 @@ function isShowStorySelector({ storyId, componentId, storyName }: DocsShowStoryO
   return storyId !== undefined || (componentId !== undefined && storyName !== undefined);
 }
 
+// A story is printed without props or MDX, so its component needs no type checker.
+const STORY_RESOLVE_OPTIONS: ResolveOptions = { detail: 'basic' };
+
 /**
  * The component id a story id starts with (`button--primary` → `button`). Only a routing hint for
  * which manifest entry to resolve — a match is reported solely when a story's `id` equals the
@@ -625,14 +628,12 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
                 ? componentId
                 : undefined;
 
-          // A story is printed without props or MDX, so its component needs no type checker.
-          const resolveOptions: ResolveOptions = { detail: 'basic' };
           const selected = resolveId !== undefined ? access(storybookId, ctx) : {};
           let data: DocsShowStoryOutput =
             selected.access && resolveId !== undefined
               ? {
                   ...request,
-                  ...(await resolveFromSource(selected.access, resolveId, resolveOptions)),
+                  ...(await resolveFromSource(selected.access, resolveId, STORY_RESOLVE_OPTIONS)),
                 }
               : { ...request, sourceError: selected.sourceError };
           if (
@@ -642,7 +643,7 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
           ) {
             data = {
               ...data,
-              ...(await resolveInOtherSource(resolveId, storybookId, resolveOptions)),
+              ...(await resolveInOtherSource(resolveId, storybookId, STORY_RESOLVE_OPTIONS)),
             };
           }
 

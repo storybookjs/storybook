@@ -29,6 +29,21 @@ export interface DocgenProviderInput {
  */
 export type DocgenDetail = ExtractionDetail;
 
+/**
+ * The fields of a payload that `basic` detail promises, plus its path. The docgen query answers a
+ * basic request with a full payload once one is stored; picking these keeps a basic read the same
+ * either way. A docgen `error` is not part of basic detail.
+ */
+export function pickBasicDocgen({ name, path, description, summary, jsDocTags }: DocgenPayload) {
+  return {
+    name,
+    path,
+    jsDocTags,
+    ...(description !== undefined ? { description } : {}),
+    ...(summary !== undefined ? { summary } : {}),
+  };
+}
+
 /** Free-form error attached to a payload or subcomponent. */
 export interface DocgenError {
   name: string;

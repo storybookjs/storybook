@@ -433,7 +433,8 @@ describe('docs.showStory for a component the requested source does not have', ()
     });
 
   it('shows the story from the one other source that has it, and says how to ask that source', async () => {
-    const outcome = await composed(docsAccess).methods.showStory.handler(
+    const other = { ...docsAccess, resolve: vi.fn(docsAccess.resolve) };
+    const outcome = await composed(other).methods.showStory.handler(
       { storyId: 'button--primary', storybookId: 'local' },
       cliCtx
     );
@@ -444,6 +445,7 @@ describe('docs.showStory for a component the requested source does not have', ()
       /^> "button" is not in source "local"; showing it from source "ds1"\. Pass --storybookId ds1/
     );
     expect(outcome.markdown).toContain('<Button />');
+    expect(other.resolve).toHaveBeenCalledWith('button', { detail: 'basic' });
   });
 
   it('names the source to pass in MCP words', async () => {

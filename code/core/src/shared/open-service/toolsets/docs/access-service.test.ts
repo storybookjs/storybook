@@ -9,8 +9,10 @@ import {
 import { Tag } from '../../../constants/tags.ts';
 import { clearRegistry, getService as getRegisteredService } from '../../server.ts';
 import { registerDocgenService } from '../../services/docgen/server.ts';
+import type { DocgenDetail } from '../../services/docgen/types.ts';
 import { registerStoryDocsService } from '../../services/story-docs/server.ts';
 import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts';
+import { createLocalDocsAccess } from './access-local.ts';
 import { createServiceDocsAccess } from './access-service.ts';
 import { createDocsToolset } from './definition.ts';
 
@@ -477,7 +479,7 @@ describe('a story, read from the registered services', () => {
 
   const setup = () => {
     const getIndex = async () => index;
-    const docgenProvider = vi.fn(async ({ detail }: { detail?: 'basic' | 'full' }) => ({
+    const docgenProvider = vi.fn(async ({ detail }: { detail?: DocgenDetail }) => ({
       id: 'button',
       name: 'Button',
       path: './button.tsx',
@@ -497,9 +499,9 @@ describe('a story, read from the registered services', () => {
       }),
     });
     const docs = createDocsToolset({
-      docsAccess: createServiceDocsAccess({
+      docsAccess: createLocalDocsAccess({
         storyIndex: { getIndex },
-        getService: getRegisteredService as ToolsetGetService,
+        getManifests: async () => ({}),
       }),
     });
     return { docs, docgenProvider };

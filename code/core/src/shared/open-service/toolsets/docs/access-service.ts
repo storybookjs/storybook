@@ -24,7 +24,7 @@ import {
 import { Tag } from '../../../constants/tags.ts';
 import { readComponent } from '../../services/component-state-key.ts';
 import type { DocgenService } from '../../services/docgen/definition.ts';
-import type { DocgenDetail, DocgenPayload } from '../../services/docgen/types.ts';
+import { pickBasicDocgen, type DocgenDetail } from '../../services/docgen/types.ts';
 import type { StoryDocsService } from '../../services/story-docs/definition.ts';
 import type { ToolsetGetService } from '../../toolset-definition.ts';
 import { toShallowManifests, type DocsAccess, type ResolvedDocsEntry } from './access.ts';
@@ -113,18 +113,6 @@ function tryGetService<T>(getService: ToolsetGetService, serviceId: string): T |
     }
     throw error;
   }
-}
-
-// The fields of a payload that basic detail promises. The query answers a basic request with a
-// full payload once one is stored, so picking them keeps a basic entry the same either way.
-function basicFields({ name, path, description, summary, jsDocTags }: DocgenPayload) {
-  return {
-    name,
-    path,
-    jsDocTags,
-    ...(description !== undefined ? { description } : {}),
-    ...(summary !== undefined ? { summary } : {}),
-  };
 }
 
 /**
@@ -245,7 +233,7 @@ export function createServiceDocsAccess({
     const docs = selectAttachedDocs(classification, id, mdxPayload);
 
     const core: CoreDocgenComponent = {
-      ...(docgenPayload && detail === 'basic' ? basicFields(docgenPayload) : docgenPayload),
+      ...(docgenPayload && detail === 'basic' ? pickBasicDocgen(docgenPayload) : docgenPayload),
       id,
       name: docgenPayload?.name ?? id,
       ...(storyDocsPayload?.stories ? { stories: storyDocsPayload.stories } : {}),

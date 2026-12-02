@@ -181,6 +181,8 @@ export const docgenServiceDef = defineService({
       output: v.void(),
       // Handler is supplied at registration time so it can close over the story index.
     },
+    // Temporary: answering from the story index is not the docgen service's job. The command lives
+    // here only until the story index itself is served by the open services, and goes away then.
     manifestIndex: {
       description:
         'Returns the components and standalone docs the story index publishes to manifests, in index order. Stores nothing: the story index is the only copy.',

@@ -1,3 +1,7 @@
+## 11.0.1
+
+- CLI: Scaffold CSF 4 and offer agent skills for SolidJS - [#37517](https://github.com/storybookjs/storybook/pull/37517), thanks @kachurun!
+
 ## 11.0.0
 
 > Ergonomic UI development for human and agents

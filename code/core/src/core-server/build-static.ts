@@ -135,14 +135,22 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     build,
   };
 
-  const effects: Promise<void>[] = [];
-
   globalThis.FEATURES = features;
   await applyServicesPresetOnce(presets);
 
+  // Before any effect starts, so a failing effect cannot reject while nothing awaits it yet.
+  if (options.debugWebpack) {
+    logConfig('Preview webpack config', await previewBuilder.getConfig(fullOptions));
+  }
+
+  const effects: Promise<void>[] = [];
+
   if (!options.previewOnly) {
-    await buildOrThrow(async () =>
-      managerBuilder.build({ startTime: process.hrtime(), options: fullOptions })
+    // The manager shares no output with the preview, so it builds while the preview does.
+    effects.push(
+      buildOrThrow(async () => {
+        await managerBuilder.build({ startTime: process.hrtime(), options: fullOptions });
+      })
     );
   }
 
@@ -183,10 +191,6 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     effects.push(
       extractStorybookMetadata(join(options.outputDir, 'project.json'), options.configDir)
     );
-  }
-
-  if (options.debugWebpack) {
-    logConfig('Preview webpack config', await previewBuilder.getConfig(fullOptions));
   }
 
   logger.info('Building preview..');

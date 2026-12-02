@@ -6,6 +6,17 @@ import { logTracker } from './log-tracker.ts';
 
 vi.mock('node:fs', { spy: true });
 
+const addEntries = (count: number) => {
+  for (let i = 0; i < count; i++) {
+    logTracker.addLog('debug', `entry ${i}`);
+  }
+};
+
+const writtenLines = async () => {
+  await logTracker.writeToFile('debug-storybook.log');
+  return String(vi.mocked(fs.writeFile).mock.calls[0][1]).split('\n');
+};
+
 describe('logTracker', () => {
   beforeEach(() => {
     logTracker.clear();
@@ -18,27 +29,40 @@ describe('logTracker', () => {
     expect(logTracker.logs.map((log) => log.message)).toEqual(['✔ addon-mcp installed']);
   });
 
-  it('keeps the latest entries of a long run, not all of them', () => {
-    for (let i = 0; i < 30_000; i++) {
-      logTracker.addLog('debug', `entry ${i}`);
-    }
+  it('keeps the first and the latest entries of a long run, not all of them', () => {
+    addEntries(100_000);
 
-    const { logs } = logTracker;
-    expect(logs).toHaveLength(12_493);
-    expect(logs.at(-1)?.message).toBe('entry 29999');
-    expect(logs.at(-10_000)?.message).toBe('entry 20000');
+    const messages = logTracker.logs.map((log) => log.message);
+    expect(messages.length).toBeLessThan(15_000);
+    expect(messages.slice(0, 1_000)).toEqual(Array.from({ length: 1_000 }, (_, i) => `entry ${i}`));
+    expect(messages.slice(-10_000)).toEqual(
+      Array.from({ length: 10_000 }, (_, i) => `entry ${90_000 + i}`)
+    );
   });
 
-  it('says in the log file how many earlier entries were dropped', async () => {
-    for (let i = 0; i < 12_501; i++) {
-      logTracker.addLog('debug', `entry ${i}`);
-    }
+  it('writes every entry when none were dropped', async () => {
+    addEntries(3);
 
-    await logTracker.writeToFile('debug-storybook.log');
+    const lines = await writtenLines();
 
-    const lines = String(vi.mocked(fs.writeFile).mock.calls[0][1]).split('\n');
-    expect(lines[0]).toBe('[2501 earlier entries were dropped]');
-    expect(lines[1]).toMatch(/\[DEBUG\] entry 2501$/);
-    expect(lines).toHaveLength(10_001);
+    expect(lines).toHaveLength(3);
+    expect(lines.map((line) => line.replace(/^\[.*?\] /, ''))).toEqual([
+      '[DEBUG] entry 0',
+      '[DEBUG] entry 1',
+      '[DEBUG] entry 2',
+    ]);
+  });
+
+  it('says in the log file how many entries were dropped, and where', async () => {
+    addEntries(100_000);
+    const kept = logTracker.logs.length;
+
+    const lines = await writtenLines();
+
+    const marker = lines.findIndex((line) => line.endsWith('entries were dropped here]'));
+    expect(lines).toHaveLength(kept + 1);
+    expect(lines[marker]).toBe(`[${100_000 - kept} entries were dropped here]`);
+    expect(lines[marker - 1]).toMatch(/\[DEBUG\] entry 999$/);
+    expect(lines[marker + 1]).toMatch(new RegExp(`\\[DEBUG\\] entry ${100_000 - kept + 1_000}$`));
   });
 });

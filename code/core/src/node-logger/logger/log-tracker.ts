@@ -14,10 +14,12 @@ export interface LogEntry {
 }
 
 const DEBUG_LOG_FILE_NAME = 'debug-storybook.log';
-// A dev server logs for hours, so the store keeps only the latest entries. It trims in batches of a
-// quarter of the limit, which keeps the cost per log call constant.
-const MAX_LOGS = 10_000;
-const TRIM_AT = MAX_LOGS * 1.25;
+// A dev server logs for hours, so the store keeps the first entries (versions, config, addons) and
+// the latest ones, and drops those in between. It trims once the latest part has grown by a quarter,
+// which keeps the cost per log call constant, so the store holds at most TRIM_AT entries.
+const KEEP_FIRST = 1_000;
+const KEEP_LATEST = 10_000;
+const TRIM_AT = KEEP_FIRST + KEEP_LATEST * 1.25;
 const DEFAULT_LOG_FILE_PATH = join(process.cwd(), DEBUG_LOG_FILE_NAME);
 
 /**
@@ -65,8 +67,8 @@ class LogTracker {
       metadata,
     });
     if (this.#logs.length > TRIM_AT) {
-      const excess = this.#logs.length - MAX_LOGS;
-      this.#logs.splice(0, excess);
+      const excess = this.#logs.length - KEEP_FIRST - KEEP_LATEST;
+      this.#logs.splice(KEEP_FIRST, excess);
       this.#dropped += excess;
     }
   }
@@ -87,18 +89,18 @@ class LogTracker {
   async writeToFile(filePath: string | boolean | undefined): Promise<string> {
     const logFilePath = typeof filePath === 'string' ? filePath : DEFAULT_LOG_FILE_PATH;
 
-    const logContent = this.#logs
-      .map((log) => {
-        const timestamp =
-          log.timestamp.toLocaleTimeString('en-US', { hour12: false }) +
-          `.${log.timestamp.getMilliseconds().toString().padStart(3, '0')}`;
-        const metadata = log.metadata ? ` ${JSON.stringify(log.metadata)}` : '';
-        return `[${timestamp}] [${log.level.toUpperCase()}] ${log.message}${metadata}`;
-      })
-      .join('\n');
-    const dropped = this.#dropped > 0 ? `[${this.#dropped} earlier entries were dropped]\n` : '';
+    const lines = this.#logs.map((log) => {
+      const timestamp =
+        log.timestamp.toLocaleTimeString('en-US', { hour12: false }) +
+        `.${log.timestamp.getMilliseconds().toString().padStart(3, '0')}`;
+      const metadata = log.metadata ? ` ${JSON.stringify(log.metadata)}` : '';
+      return `[${timestamp}] [${log.level.toUpperCase()}] ${log.message}${metadata}`;
+    });
+    if (this.#dropped > 0) {
+      lines.splice(KEEP_FIRST, 0, `[${this.#dropped} entries were dropped here]`);
+    }
 
-    await fs.writeFile(logFilePath, dropped + logContent, 'utf-8');
+    await fs.writeFile(logFilePath, lines.join('\n'), 'utf-8');
     this.clear();
 
     return logFilePath;

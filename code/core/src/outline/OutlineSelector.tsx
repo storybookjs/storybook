@@ -47,9 +47,8 @@ export const OutlineSelector = memo(function OutlineSelector() {
       padding="small"
       variant="ghost"
       pressed={isActive}
-      ariaLabel="Toggle outline"
+      ariaLabel="Outline tool"
       ariaDescription="When enabled, this tool displays the outline of every element in the preview area, which helps understand their layout."
-      tooltip="Toggle outline"
       onClick={toggleOutline}
     >
       <OutlineIcon />

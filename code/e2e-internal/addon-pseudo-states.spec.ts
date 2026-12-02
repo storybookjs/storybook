@@ -25,7 +25,7 @@ test.describe('pseudo-states addon', () => {
     await page.goto(`${storybookUrl}/?path=${STORY_A_PATH}`);
     await waitForPreviewReady(page);
 
-    const toolbarTrigger = page.getByRole('button', { name: 'Apply CSS pseudo states' });
+    const toolbarTrigger = page.getByRole('button', { name: 'CSS pseudo states' });
     await toolbarTrigger.click();
     await page.getByRole('option', { name: ':hover' }).click();
     // Click the toolbar heading to dismiss the listbox before navigating.

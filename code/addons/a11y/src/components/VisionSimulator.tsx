@@ -54,9 +54,8 @@ export const VisionSimulator = () => {
         onReset={() => updateGlobals({ [VISION_GLOBAL_KEY]: undefined })}
         icon={<AccessibilityIcon />}
         disabled={isLocked}
-        ariaLabel={isLocked ? 'Vision filter set by story globals' : 'Change vision filter'}
+        ariaLabel={isLocked ? 'Vision filter set by story globals' : 'Vision filter'}
         ariaDescription="Select a vision filter among predefined options, or reset to remove the filter."
-        tooltip={isLocked ? 'Vision filter set by story globals' : 'Change vision filter'}
         defaultOptions={value}
         options={options}
         onSelect={(selected) => updateGlobals({ [VISION_GLOBAL_KEY]: selected })}

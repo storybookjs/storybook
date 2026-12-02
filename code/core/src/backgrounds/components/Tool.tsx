@@ -90,8 +90,7 @@ const Pure = memo(function PureTool(props: PureProps) {
         key="grid"
         pressed={isGrid}
         disabled={isLocked}
-        ariaLabel={isLocked ? 'Grid set by story parameters' : 'Toggle grid visibility'}
-        tooltip={isLocked ? 'Grid set by story parameters' : 'Toggle grid visibility'}
+        ariaLabel={isLocked ? 'Grid set by story parameters' : 'Grid visibility'}
         onClick={() => update({ value: backgroundName, grid: !isGrid })}
       >
         <GridIcon />
@@ -104,8 +103,7 @@ const Pure = memo(function PureTool(props: PureProps) {
           disabled={isLocked}
           key="background"
           icon={<PhotoIcon />}
-          ariaLabel={isLocked ? 'Background set by story parameters' : 'Change background'}
-          tooltip={isLocked ? 'Background set by story parameters' : 'Change background'}
+          ariaLabel={isLocked ? 'Background set by story parameters' : 'Preview background'}
           defaultOptions={backgroundName}
           options={options}
           onSelect={(selected) => update({ value: selected as string, grid: isGrid })}

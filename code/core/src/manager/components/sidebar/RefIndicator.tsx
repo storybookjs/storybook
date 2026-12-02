@@ -193,8 +193,7 @@ export const RefIndicator = React.memo(
               <SubtleSelect
                 padding="small"
                 size="small"
-                ariaLabel="Choose version"
-                tooltip="Choose version"
+                ariaLabel="Version"
                 defaultOptions={currentVersion}
                 onSelect={(item) => {
                   // We only pass strings as version ids, so item is always a string

@@ -46,8 +46,7 @@ export const Tool = () => {
       pressed={measureEnabled}
       padding="small"
       variant="ghost"
-      ariaLabel="Toggle measure"
-      tooltip="Toggle measure"
+      ariaLabel="Measure tool"
       ariaDescription="When enabled, this tool shows dimensions and whitespace (margin, padding, border) for the currently hovered element in the preview area. Does not work with keyboard focus."
       onClick={toggleMeasure}
     >

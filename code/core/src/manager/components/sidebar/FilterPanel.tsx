@@ -213,7 +213,6 @@ export const FilterPanel = ({
                 key="reset-filters"
                 onClick={() => api.resetTagFilters()}
                 ariaLabel="Reset filters"
-                tooltip="Reset filters"
                 disabled={isDefaultSelection}
               >
                 <UndoIcon />

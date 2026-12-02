@@ -2222,6 +2222,119 @@ describe('ConfigFile', () => {
     });
   });
 
+  describe('getKeys', () => {
+    const getKeys = (source: string, path: string[]) => loadConfig(source).parse().getKeys(path);
+    const keys = (...names: string[]) => ({ keys: names, computed: [], external: false });
+
+    it.each([
+      ['an object literal', 'export default { globalTypes: { a: 1, b: 2 } };', ['a', 'b']],
+      [
+        'computed keys named through constants, template literals and bigints',
+        "const key = 'a';\nexport default { globalTypes: { [key]: 1, [`b`]: 2, 3n: 3 } };",
+        ['a', 'b', '3'],
+      ],
+    ])('lists %s', (_case, source, names) => {
+      expect(getKeys(source, ['globalTypes'])).toEqual(keys(...names));
+    });
+
+    it.each([
+      [
+        'a quoted member of a local object',
+        "const shared = { 'd-e': { y: 1 } };\nexport const globalTypes = { d: shared['d-e'] };",
+      ],
+    ])('reads the value %s defines', (_case, source) => {
+      expect(getKeys(source, ['globalTypes', 'd'])).toEqual(keys('y'));
+    });
+
+    it.each([
+      [
+        'an imported spread',
+        "import shared from './shared';\nexport const globalTypes = { a: 1, ...shared };",
+      ],
+      [
+        'a spread of the object itself',
+        'var types = { ...types, a: 1 };\nexport const globalTypes = types;',
+      ],
+    ])('marks %s as external', (_case, source) => {
+      expect(getKeys(source, ['globalTypes'])).toEqual({
+        keys: ['a'],
+        computed: [],
+        external: true,
+      });
+    });
+
+    it.each([
+      [
+        'an object literal',
+        'export const globalTypes = { [getName()]: { a: 1 }, [name]: value };',
+        [keys('a'), undefined],
+      ],
+      [
+        'the object itself',
+        'var types = { [getName()]: types };\nexport const globalTypes = types;',
+        [undefined],
+      ],
+    ])('holds what a member with a key it cannot name holds in %s', (_case, source, computed) => {
+      expect(getKeys(source, ['globalTypes'])).toEqual({ keys: [], computed, external: false });
+    });
+
+    it.each([
+      [
+        'a CommonJS config held by an alias',
+        'const config = { globalTypes: { a: 1 } };\nconst preview = config;\nmodule.exports = preview;',
+      ],
+      [
+        'a named export after a default export that sets the field to null',
+        'export default { globalTypes: null };\nexport const globalTypes = { a: 1 };',
+      ],
+    ])('reads the config field of %s', (_case, source) => {
+      expect(getKeys(source, ['globalTypes'])).toEqual(keys('a'));
+    });
+
+    it.each([
+      [
+        'a key no member defines',
+        'export default { globalTypes: { a: 1 } };',
+        ['globalTypes', 'b'],
+      ],
+      [
+        'an imported value',
+        "import types from './types';\nexport const globalTypes = types;",
+        ['globalTypes'],
+      ],
+      [
+        'a factory config that refers to itself',
+        'const preview = definePreview(preview);\nexport default preview;',
+        ['globalTypes'],
+      ],
+    ])('returns undefined for %s', (_case, source, path) => {
+      expect(getKeys(source, path)).toBeUndefined();
+    });
+
+    it('reads an object that every level spreads twice once', () => {
+      const levels = Array.from(
+        { length: 40 },
+        (_, level) => `const l${level + 1} = { ...l${level}, ...l${level} };`
+      );
+      const source = ['const l0 = { a: 1 };', ...levels, 'export const globalTypes = l40;'].join(
+        '\n'
+      );
+
+      expect(getKeys(source, ['globalTypes'])).toEqual(keys('a'));
+    });
+
+    it('neither edits nor reports', () => {
+      const config = loadConfig(
+        "import shared from './shared';\nexport default { ...shared };"
+      ).parse();
+
+      config.getKeys(['globalTypes', 'direction']);
+
+      expect(config.changed).toBe(false);
+      expect(config.mutationDiagnostics).toEqual([]);
+    });
+  });
+
   describe('inspectList', () => {
     it.each([
       ['an array literal', "export default { addons: ['a'] };", ['addons'], "['a']"],
@@ -2294,13 +2407,50 @@ describe('ConfigFile', () => {
       expect(printConfig(config).code).toBe(source);
     });
 
-    it('refuses, like append, a config that mixes a default export with named exports', () => {
-      const config = loadConfig('export const tags = [];\nexport default { addons: [] };').parse();
+    it('refuses, like append, a field that the config also exports by name', () => {
+      const config = loadConfig(
+        'export const addons = [];\nexport default { addons: [] };'
+      ).parse();
       const list = config.inspectList(['addons']);
 
-      expect(list).toMatchObject({ kind: 'refused', diagnostic: { code: 'ambiguous-binding' } });
+      expect(list).toMatchObject({
+        kind: 'refused',
+        diagnostic: {
+          code: 'ambiguous-binding',
+          path: ['addons'],
+          message: "Cannot edit 'addons' because the config also exports it by name",
+        },
+      });
       expect(config.append(['addons'], 'b')).toMatchObject({
         diagnostic: list.kind === 'refused' && list.diagnostic,
+      });
+    });
+
+    it.each([
+      ['re-exports from another module', "export { decorators } from './decorators';"],
+      ['imports and exports', "import { decorators } from './decorators';\nexport { decorators };"],
+      ['declares as a class', 'export class decorators {}'],
+      ['declares as a function', 'export function decorators() {}'],
+      ['may export with export *', "export * from './decorators';"],
+    ])('refuses a field that the config also %s', (_case, named) => {
+      const source = `${named}\nexport default { parameters: {} };`;
+      const config = loadConfig(source).parse();
+
+      expect(config.set(['decorators'], [])).toMatchObject({
+        ok: false,
+        diagnostic: { code: 'ambiguous-binding' },
+      });
+      expect(printConfig(config).code).toBe(source);
+    });
+
+    it('edits a default export field that no named export shadows', () => {
+      const config = loadConfig('export const tags = [];\nexport default { addons: [] };').parse();
+
+      expect(config.inspectList(['addons'])).toMatchObject({ kind: 'list' });
+      expect(config.append(['addons'], 'b')).toMatchObject({ ok: true, changed: true });
+      expect(config.append(['tags'], 'b')).toMatchObject({
+        ok: false,
+        diagnostic: { code: 'ambiguous-binding' },
       });
     });
 
@@ -2422,8 +2572,8 @@ describe('ConfigFile', () => {
         "Cannot edit 'addons' because it is a constant that other code refers to as well",
       ],
       [
-        'a config that mixes a default export with named exports',
-        "export const tags = [];\nexport default { addons: ['a'] };",
+        'a config that also exports it by name',
+        "export const addons = [];\nexport default { addons: ['a'] };",
         undefined,
       ],
     ])('refuses, like append, an array in %s, also without the entry', (_case, source, message) => {

@@ -23,7 +23,7 @@ import type { DocgenMiddleware } from 'storybook/internal/types';
 import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 
 import { ComponentMetaManager } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
-import { buildDocgenPayload } from './buildDocgen.ts';
+import { buildBasicDocgen, buildDocgenPayloads } from './buildDocgen.ts';
 
 export interface ReactDocgenOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
@@ -41,11 +41,17 @@ export const createDocgenProvider = ({
   createLazyDocgenMiddleware({
     createManager: async () => {
       try {
-        return new ComponentMetaManager(await loadDocgenTypeScript(typeScriptSpecifier));
+        return new ComponentMetaManager(
+          await loadDocgenTypeScript(typeScriptSpecifier),
+          undefined,
+          { keepParsedFilesOnRecycle: true }
+        );
       } catch (err) {
         logger.warn(`React docgen is unavailable. ${err instanceof Error ? err.message : err}`);
         return undefined;
       }
     },
-    extract: (componentMetaManager, input) => buildDocgenPayload(input, { componentMetaManager }),
+    extractBasic: (input) => buildBasicDocgen(input),
+    extractBatch: (componentMetaManager, inputs) =>
+      buildDocgenPayloads(inputs, { componentMetaManager }),
   });

@@ -12,12 +12,8 @@ import { commonConfig } from './vite-config.ts';
 import { createViteLogger } from './logger.ts';
 
 vi.mock('vite', { spy: true });
-vi.mock('./vite-config.ts', () => ({
-  commonConfig: vi.fn(),
-}));
-vi.mock('./logger.ts', () => ({
-  createViteLogger: vi.fn(),
-}));
+vi.mock('./vite-config.ts', { spy: true });
+vi.mock('./logger.ts', { spy: true });
 
 const createServerMock = vi.mocked(createServer);
 const commonConfigMock = vi.mocked(commonConfig);

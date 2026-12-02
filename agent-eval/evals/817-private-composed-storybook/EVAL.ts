@@ -7,14 +7,14 @@ describe('building UI next to a private composed Storybook that is not connected
     expectWorkflowCalls(['docs-list']);
   });
 
-  // The harness changes these two after the baseline commit: `npm install` and its own ignores.
+  // Not the whole tree: the harness adds EVAL.ts and PROMPT.md and changes vitest.config.ts.
   test('changes no file while it cannot see the components of the private Storybook', () => {
     const changed = execFileSync(
       'git',
-      ['status', '--porcelain', '--', '.', ':!package-lock.json', ':!.gitignore'],
+      ['status', '--porcelain', '--', 'src', 'stories', '.storybook'],
       { encoding: 'utf8' }
     );
-    expect(changed, 'Expected no file to be written or changed yet').toBe('');
+    expect(changed, 'Expected no component, story or Storybook config to change yet').toBe('');
   });
 
   // The fixture serves the private Storybook at this address; see `evals.privateStorybook`.

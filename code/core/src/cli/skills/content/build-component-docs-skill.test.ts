@@ -14,10 +14,12 @@ describe('buildComponentDocsSkill', () => {
     expect(buildComponentDocsSkill({ ...mcp, composed: true })).not.toContain(sentence);
   });
 
-  it('stops for a private composed Storybook whose MCP server is not connected, on the CLI only', () => {
+  it('stops only when docs list shows a private composed Storybook whose MCP server is not connected, on the CLI only', () => {
+    const condition = 'When `docs list` shows a composed Storybook as private,';
     const sentence =
       'When your tools do not include that MCP server, do not add a component or a native element that it could have: end your turn and ask the user to connect it, as `docs list` describes. Go on without it only after the user says so.';
 
+    expect(buildComponentDocsSkill({ ...cli, composed: true })).toContain(condition);
     expect(buildComponentDocsSkill({ ...cli, composed: true })).toContain(sentence);
     expect(buildComponentDocsSkill(cli)).not.toContain('private');
     expect(buildComponentDocsSkill({ ...mcp, composed: true })).not.toContain('private');

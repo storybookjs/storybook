@@ -253,17 +253,18 @@ const inputsByIndex = new WeakMap<StoryIndex, ReadonlyMap<string, ExtractionInpu
 
 const getExtractionInputs = (index: StoryIndex): ReadonlyMap<string, ExtractionInput> => {
   let inputs = inputsByIndex.get(index);
-  if (!inputs) {
-    const entries = Object.values(index.entries);
-    const storyEntries = Map.groupBy(entries.filter(isEligibleStoryEntry), getComponentIdFromEntry);
-    inputs = new Map(
-      Array.from(selectComponentEntriesByComponentId(entries), ([id, entry]) => [
-        id,
-        { entry, storyEntries: Object.freeze(storyEntries.get(id) ?? []) },
-      ])
-    );
-    inputsByIndex.set(index, inputs);
+  if (inputs) {
+    return inputs;
   }
+  const entries = Object.values(index.entries);
+  const storyEntries = Map.groupBy(entries.filter(isEligibleStoryEntry), getComponentIdFromEntry);
+  inputs = new Map(
+    Array.from(selectComponentEntriesByComponentId(entries), ([id, entry]) => [
+      id,
+      { entry, storyEntries: Object.freeze(storyEntries.get(id) ?? []) },
+    ])
+  );
+  inputsByIndex.set(index, inputs);
   return inputs;
 };
 

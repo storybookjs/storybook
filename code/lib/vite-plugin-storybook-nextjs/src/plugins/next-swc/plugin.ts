@@ -83,7 +83,7 @@ export function vitePluginNextSwc(
 
       // A build without source maps throws them away, so SWC need not make or chain them.
       const sourceMaps =
-        this.environment?.mode !== 'build' || Boolean(this.environment.config.build.sourcemap);
+        this.environment.mode !== 'build' || Boolean(this.environment.config.build.sourcemap);
       const inputSourceMap = sourceMaps ? this.getCombinedSourcemap() : undefined;
 
       const output = await transform(

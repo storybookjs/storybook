@@ -91,9 +91,10 @@ describe('vitePluginNextSwc env detection', () => {
     await plugin.config?.({}, { mode: 'development' } as never);
 
     await plugin.transform?.call(
-      { getCombinedSourcemap: () => null } as unknown as ThisParameterType<
-        NonNullable<typeof plugin.transform>
-      >,
+      {
+        getCombinedSourcemap: () => null,
+        environment: { mode: 'dev', config: { build: { sourcemap: false } } },
+      } as unknown as ThisParameterType<NonNullable<typeof plugin.transform>>,
       'export const x = typeof window;',
       '/src/example.ts'
     );
@@ -121,9 +122,10 @@ describe('vitePluginNextSwc env detection', () => {
     } as never);
 
     await plugin.transform?.call(
-      { getCombinedSourcemap: () => null } as unknown as ThisParameterType<
-        NonNullable<typeof plugin.transform>
-      >,
+      {
+        getCombinedSourcemap: () => null,
+        environment: { mode: 'dev', config: { build: { sourcemap: false } } },
+      } as unknown as ThisParameterType<NonNullable<typeof plugin.transform>>,
       'export const x = typeof window;',
       '/src/example.ts'
     );

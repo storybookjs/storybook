@@ -26,19 +26,6 @@ import { registerManifests, writeManifests } from './manifests.ts';
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/node-logger');
 
-// Writes open-service snapshots to `/output/services` and returns them, as the static build does.
-const writeSnapshots = (snapshots: Record<string, unknown>) => {
-  vol.fromNestedJSON(
-    Object.fromEntries(
-      Object.entries(snapshots).map(([path, state]) => [
-        `/output/services/${path}`,
-        JSON.stringify(state),
-      ])
-    )
-  );
-  return snapshots;
-};
-
 describe('manifests', () => {
   let mockGetIndex: ReturnType<typeof vi.fn<() => Promise<StoryIndex>>>;
   let mockGenerator: { getIndex: () => Promise<StoryIndex> };
@@ -132,7 +119,7 @@ describe('manifests', () => {
     it('should do nothing when manifests are empty', async () => {
       mockManifests = {};
 
-      await writeManifests('/output', mockPresets, {});
+      await writeManifests('/output', mockPresets, {}, 0);
 
       expect(vol.toJSON()).toEqual({});
     });
@@ -143,7 +130,7 @@ describe('manifests', () => {
         another: { items: [1, 2, 3] },
       };
 
-      await writeManifests('/output', mockPresets, {});
+      await writeManifests('/output', mockPresets, {}, 0);
 
       const files = vol.toJSON();
       expect(files['/output/manifests/custom.json']).toBe(
@@ -170,7 +157,7 @@ describe('manifests', () => {
         },
       };
 
-      await writeManifests('/output', mockPresets, {});
+      await writeManifests('/output', mockPresets, {}, 0);
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -197,7 +184,7 @@ describe('manifests', () => {
         components: componentsManifest,
       };
 
-      await writeManifests('/output', mockPresets, {});
+      await writeManifests('/output', mockPresets, {}, 0);
 
       const files = vol.toJSON();
       expect(files['/output/manifests/components.html']).toBeDefined();
@@ -227,7 +214,7 @@ describe('manifests', () => {
         } as ComponentsManifest,
       };
 
-      await writeManifests('/output', mockPresets, {});
+      await writeManifests('/output', mockPresets, {}, 0);
 
       const files = vol.toJSON();
       expect(files['/output/manifests/components.html']).toContain('ButtonIcon');
@@ -250,7 +237,7 @@ describe('manifests', () => {
         },
       };
 
-      await writeManifests('/output', mockPresets, {});
+      await writeManifests('/output', mockPresets, {}, 0);
 
       const files = vol.toJSON();
       expect(files['/output/manifests/components.html']).toBeDefined();
@@ -262,7 +249,7 @@ describe('manifests', () => {
       const error = new Error('Preset application failed');
       vi.mocked(mockPresets.apply).mockRejectedValue(error);
 
-      await writeManifests('/output', mockPresets, {});
+      await writeManifests('/output', mockPresets, {}, 0);
 
       expect(vi.mocked(logger).error).toHaveBeenCalledWith('Failed to generate manifests');
       expect(vi.mocked(logger).error).toHaveBeenCalledWith(error);
@@ -273,7 +260,7 @@ describe('manifests', () => {
       const errorString = 'Something went wrong';
       vi.mocked(mockPresets.apply).mockRejectedValue(errorString);
 
-      await writeManifests('/output', mockPresets, {});
+      await writeManifests('/output', mockPresets, {}, 0);
 
       expect(vi.mocked(logger).error).toHaveBeenCalledWith('Failed to generate manifests');
       expect(vi.mocked(logger).error).toHaveBeenCalledWith(errorString);
@@ -315,7 +302,7 @@ describe('manifests', () => {
 
       mockManifests = { custom: { data: 'value' } };
 
-      await writeManifests('/output', mockPresets, {});
+      await writeManifests('/output', mockPresets, {}, 0);
 
       expect(mockPresets.apply).toHaveBeenCalledWith(
         'experimental_manifests',
@@ -411,7 +398,7 @@ describe('manifests', () => {
         storyDocsProvider,
       });
 
-      const store = writeSnapshots({
+      const store = {
         'core/docgen/button.json': {
           components: {
             button: {
@@ -440,9 +427,9 @@ describe('manifests', () => {
             },
           },
         },
-      });
+      };
 
-      await writeManifests('/output', mockPresets, store);
+      await writeManifests('/output', mockPresets, store, 0);
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -454,12 +441,6 @@ describe('manifests', () => {
         docgen: { $ref: '../services/core/docgen/button.json#/components/button' },
         stories: { $ref: '../services/core/story-docs/button.json#/components/button' },
       });
-      const storyDocsJson = JSON.parse(
-        files['/output/services/core/story-docs/button.json'] as string
-      );
-      expect(storyDocsJson.components.button.stories).toEqual({
-        'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
-      });
       expect(files['/output/manifests/docs.json']).toBeDefined();
       expect(files['/output/manifests/components.html']).toContain('Button');
       expect(files['/output/manifests/components.html']).toContain('Unattached Docs');
@@ -469,7 +450,7 @@ describe('manifests', () => {
       const [componentId] = Object.keys(componentsJson.components);
       expect(componentId).toBe('button');
       expect(files['/output/manifests/components.html']).toContain(`id="${componentId}"`);
-      // Both components.json and the HTML come from the on-disk snapshot, so the build must not
+      // Both components.json and the HTML come from the snapshot store, so the build must not
       // re-extract docgen from the live service.
       expect(docgenProvider).not.toHaveBeenCalled();
     });
@@ -519,7 +500,7 @@ describe('manifests', () => {
         storyDocsProvider,
       });
 
-      const store = writeSnapshots({
+      const store = {
         'core/story-docs/billboard.json': {
           nonManifestStories: {},
           components: {
@@ -533,9 +514,9 @@ describe('manifests', () => {
         },
         // Deliberately no /output/services/core/docgen/billboard.json snapshot: docgen extracted
         // nothing, because the story file names no component.
-      });
+      };
 
-      await writeManifests('/output', mockPresets, store);
+      await writeManifests('/output', mockPresets, store, 0);
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -596,7 +577,7 @@ describe('manifests', () => {
       });
       const store = await writeOpenServiceStaticFiles('/output');
 
-      await writeManifests('/output', mockPresets, store);
+      await writeManifests('/output', mockPresets, store, 0);
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -671,7 +652,7 @@ describe('manifests', () => {
         },
       };
 
-      const store = writeSnapshots({
+      const store = {
         'core/docgen/button.json': {
           components: {
             button: {
@@ -719,9 +700,9 @@ describe('manifests', () => {
             },
           },
         },
-      });
+      };
 
-      await writeManifests('/output', mockPresets, store);
+      await writeManifests('/output', mockPresets, store, 0);
 
       const files = vol.toJSON();
       const componentsJson = JSON.parse(files['/output/manifests/components.json'] as string);
@@ -1203,7 +1184,7 @@ describe('manifests', () => {
       beforeEach(async () => {
         const store = await writeOpenServiceStaticFiles('/output');
         snapshot = await readFile(snapshotPath, 'utf8');
-        await writeManifests('/output', presets, store);
+        await writeManifests('/output', presets, store, 0);
       });
 
       it('writes the manifests without an error', () => {
@@ -1269,6 +1250,8 @@ describe('manifests', () => {
   describe('a component in the manifests only through its attached MDX', () => {
     const IMPORT = 'DocsOnlyButton';
     let presets: Presets;
+    // The test MDX service has no static path, so its snapshot is written by hand.
+    let mdxSnapshots: Record<string, unknown>;
 
     beforeEach(() => {
       presets = setupMockPresets({ docgenServer: true });
@@ -1336,6 +1319,8 @@ describe('manifests', () => {
         },
       };
       registerTestMdxService(mdx);
+      mdxSnapshots = { 'addon-docs/mdx/button.json': { components: mdx } };
+      // A deployed build serves it from disk, where the docs access below reads it.
       vol.fromJSON({
         '/output/services/addon-docs/mdx/button.json': JSON.stringify({ components: mdx }),
       });
@@ -1367,8 +1352,8 @@ describe('manifests', () => {
     });
 
     it('has no stories ref in the build components.json', async () => {
-      const store = await writeOpenServiceStaticFiles('/output');
-      await writeManifests('/output', presets, store);
+      const store = { ...(await writeOpenServiceStaticFiles('/output')), ...mdxSnapshots };
+      await writeManifests('/output', presets, store, 0);
 
       const manifest = JSON.parse(await readFile('/output/manifests/components.json', 'utf8'));
       expect(manifest.components.button).not.toHaveProperty('stories');
@@ -1387,12 +1372,19 @@ describe('manifests', () => {
     });
 
     it('shows no import in the build components.html', async () => {
-      const store = await writeOpenServiceStaticFiles('/output');
-      await writeManifests('/output', presets, store);
+      const store = { ...(await writeOpenServiceStaticFiles('/output')), ...mdxSnapshots };
+      await writeManifests('/output', presets, store, 0);
       const html = await readFile('/output/manifests/components.html', 'utf8');
       expect(html).toContain('# Button documentation');
       expect(html).not.toContain(IMPORT);
       expect(html).toContain('Specify an @import jsdoc tag');
+    });
+
+    it('shows how long building the snapshots took in the build components.html', async () => {
+      const store = { ...(await writeOpenServiceStaticFiles('/output')), ...mdxSnapshots };
+      await writeManifests('/output', presets, store, 2300);
+      const html = await readFile('/output/manifests/components.html', 'utf8');
+      expect(html).toContain('Generation took <strong>2.3s</strong>');
     });
 
     it('shows no import in the dev components.html either', async () => {

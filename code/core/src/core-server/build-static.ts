@@ -136,7 +136,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     build,
   };
 
-  const effects: Promise<void>[] = [];
+  const effects: Promise<unknown>[] = [];
 
   globalThis.FEATURES = features;
   await applyServicesPresetOnce(presets);
@@ -157,23 +157,25 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   effects.push(cp(coreServerPublicDir, options.outputDir, { recursive: true, force: true }));
 
   const hasRegisteredServices = getRegisteredServices().length > 0;
-  const shouldWriteManifests = features?.componentsManifest;
-  let openServiceStaticStore: StaticStore = {};
+  if (hasRegisteredServices) {
+    logger.info('Building open services..');
+  }
+  const snapshotsStartTime = performance.now();
+  const openServiceStaticStore: Promise<StaticStore> = hasRegisteredServices
+    ? writeOpenServiceStaticFiles(options.outputDir)
+    : Promise.resolve({});
+  effects.push(openServiceStaticStore);
 
-  if (hasRegisteredServices || shouldWriteManifests) {
+  if (features?.componentsManifest) {
     effects.push(
-      (async () => {
-        if (hasRegisteredServices) {
-          logger.info('Building open services..');
-          openServiceStaticStore = await writeOpenServiceStaticFiles(options.outputDir);
-        }
-
-        if (shouldWriteManifests) {
-          // Manifests read the snapshot store, and the MDX snapshots in outputDir/services/, so
-          // they are written after the snapshots.
-          await writeManifests(options.outputDir, presets, openServiceStaticStore);
-        }
-      })()
+      openServiceStaticStore.then((staticStore) =>
+        writeManifests(
+          options.outputDir,
+          presets,
+          staticStore,
+          Math.round(performance.now() - snapshotsStartTime)
+        )
+      )
     );
   }
 
@@ -232,7 +234,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
           if (storyIndex) {
             payload.storyIndex = summarizeIndex(storyIndex);
             if (features?.docgenServer) {
-              payload.storyDocs = summarizeStoryDocs(storyIndex, openServiceStaticStore);
+              payload.storyDocs = summarizeStoryDocs(storyIndex, await openServiceStaticStore);
             }
           }
           return payload;

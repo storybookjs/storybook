@@ -452,11 +452,14 @@ describe('server static builds', () => {
         [`${fixtureDir}/windows/style.json`]: { value: 'windows' },
         [`${fixtureDir}/nested/other.json`]: { value: 'other' },
       });
-      expect(vi.mocked(mkdir).mock.calls.map(([directory]) => directory)).toEqual([
-        join(outputDir, 'services', fixtureDir, 'nested'),
-        join(outputDir, 'services', fixtureDir),
-        join(outputDir, 'services', fixtureDir, 'windows'),
-      ]);
+      expect(mkdir).toHaveBeenCalledTimes(3);
+      expect(new Set(vi.mocked(mkdir).mock.calls.map(([directory]) => directory))).toEqual(
+        new Set([
+          join(outputDir, 'services', fixtureDir),
+          join(outputDir, 'services', fixtureDir, 'nested'),
+          join(outputDir, 'services', fixtureDir, 'windows'),
+        ])
+      );
 
       await expect(
         readFile(

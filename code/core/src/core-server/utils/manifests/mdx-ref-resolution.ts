@@ -3,23 +3,22 @@
  *
  * A single traversal (`resolveDocsRecord`) is parameterized by:
  *
- * - a {@link RefLoader} — where the referenced document comes from (an on-disk snapshot for the
- *   static build, or the live service for dev), and
+ * - a {@link RefLoader} — where the referenced document comes from (the snapshot store of the static
+ *   build, or the live service for dev), and
  * - an {@link EntryTransform} — how much of the resolved payload to keep (the full payload for the
  *   HTML debugger, or just the summary for the shallow JSON index).
  *
  * The `$ref` is always the source of truth: both loaders resolve the same JSON pointer against the
- * same document shape (`{ components: Record<id, MdxPayload> }`), so disk and service paths never
+ * same document shape (`{ components: Record<id, MdxPayload> }`), so build and service paths never
  * diverge.
  */
-import { readFile } from 'node:fs/promises';
-
 import type { Manifests } from 'storybook/internal/types';
 
-import { join } from 'pathe';
 import invariant from 'tiny-invariant';
 
+import { getOwn } from '../../../shared/open-service/plain-object.ts';
 import { getService } from '../../../shared/open-service/server.ts';
+import type { StaticStore } from '../../../shared/open-service/types.ts';
 import type { DocgenPayload } from '../../../shared/open-service/services/docgen/types.ts';
 import type { ComponentManifestWithStoryDocs } from './components-ref-manifest.ts';
 import {
@@ -38,7 +37,7 @@ type ComponentsWithDocs = {
   components?: Record<string, { docs?: Record<string, DocsManifestEntry> }>;
 };
 
-/** Loads the referenced document for one `$ref` relative path (cached per pass to dedupe reads). */
+/** Loads the referenced document for one `$ref` relative path. */
 type RefLoader = (relativePath: string) => Promise<unknown> | unknown;
 
 /** Projects a resolved payload onto the manifest entry that replaces the `$ref` row. */
@@ -55,19 +54,12 @@ export function hasMdxRef(entry: DocsManifestEntry | undefined): entry is DocsMa
   return typeof entry?.mdx?.$ref === 'string';
 }
 
-/** Reads MDX snapshots from `outputDir/manifests/<relativePath>`, deduping repeated reads. */
-export function createDiskLoader(outputDir: string): RefLoader {
-  const cache = new Map<string, Promise<unknown>>();
-  return (relativePath) => {
-    let pending = cache.get(relativePath);
-    if (!pending) {
-      pending = readFile(join(outputDir, 'manifests', relativePath), 'utf8').then(
-        (raw) => JSON.parse(raw) as unknown
-      );
-      cache.set(relativePath, pending);
-    }
-    return pending;
-  };
+/**
+ * Serves each ref from the open-service snapshots of a static build. A ref is relative to
+ * `manifests/`, so `../services/<key>` names the snapshot stored under `<key>`.
+ */
+export function createStaticStoreLoader(staticStore: StaticStore): RefLoader {
+  return (relativePath) => getOwn(staticStore, relativePath.replace(/^\.\.\/services\//, ''));
 }
 
 /** Serves every ref from the in-memory service output, ignoring the per-component relative path. */

@@ -24,9 +24,9 @@ import {
   toComponentManifestIndexEntries,
 } from './components-ref-manifest.ts';
 import {
-  createDiskLoader,
   createDocsOnlyDocgenPayload,
   createServiceLoader,
+  createStaticStoreLoader,
   fullTransform,
   getAttachedDocsByComponent,
   injectAttachedDocsSummaries,
@@ -257,6 +257,7 @@ async function writeManifestJsonFiles(
 async function writeDocgenServerManifests(
   outputDir: string,
   staticStore: StaticStore,
+  durationMs: number,
   manifests: Manifests,
   manifestComponentIds: string[],
   docsManifest?: DocsManifest
@@ -271,10 +272,8 @@ async function writeDocgenServerManifests(
   const manifestsDir = join(outputDir, 'manifests');
   await mkdir(manifestsDir, { recursive: true });
 
-  const startTime = performance.now();
   const docgenPayloads = readDocgenPayloads(staticStore, manifestComponentIds);
   const storyDocsPayloads = readStoryDocsPayloads(staticStore, manifestComponentIds, 'manifest');
-  const durationMs = Math.round(performance.now() - startTime);
   const docsByComponentId = getAttachedDocsByComponent(manifests.components);
   const mergedComponents = withDocsOnlyComponents(
     mergeServicePayloads(docgenPayloads, storyDocsPayloads, manifestComponentIds),
@@ -282,7 +281,7 @@ async function writeDocgenServerManifests(
     docsByComponentId
   );
 
-  const load = createDiskLoader(outputDir);
+  const load = createStaticStoreLoader(staticStore);
 
   const [attachedDocsWithSummaries, docsManifestWithSummaries] = await Promise.all([
     injectAttachedDocsSummaries(docsByComponentId, load),
@@ -356,12 +355,14 @@ async function writeLegacyManifests(
 
 /**
  * Writes manifest JSON (and HTML when applicable) to `outputDir/manifests/`, from the open
- * services' static snapshots that the build wrote to `outputDir/services/`.
+ * services' static snapshots that the build wrote to `outputDir/services/`. `durationMs` is how
+ * long building those snapshots took.
  */
 export async function writeManifests(
   outputDir: string,
   presets: Presets,
-  staticStore: StaticStore
+  staticStore: StaticStore,
+  durationMs: number
 ) {
   try {
     const features = await presets.apply('features');
@@ -373,6 +374,7 @@ export async function writeManifests(
       await writeDocgenServerManifests(
         outputDir,
         staticStore,
+        durationMs,
         manifests,
         getManifestComponentIds(manifestEntries),
         docsManifest

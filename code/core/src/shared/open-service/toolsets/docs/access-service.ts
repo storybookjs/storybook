@@ -24,6 +24,7 @@ import {
 import { Tag } from '../../../constants/tags.ts';
 import { readComponent } from '../../services/component-state-key.ts';
 import type { DocgenService } from '../../services/docgen/definition.ts';
+import type { DocgenDetail, DocgenPayload } from '../../services/docgen/types.ts';
 import type { StoryDocsService } from '../../services/story-docs/definition.ts';
 import type { ToolsetGetService } from '../../toolset-definition.ts';
 import { toShallowManifests, type DocsAccess, type ResolvedDocsEntry } from './access.ts';
@@ -112,6 +113,20 @@ function tryGetService<T>(getService: ToolsetGetService, serviceId: string): T |
     }
     throw error;
   }
+}
+
+/**
+ * The fields of a payload that basic detail promises. The query answers a basic request with a
+ * full payload once one is stored, so picking them keeps a basic entry the same either way.
+ */
+function basicFields({ name, path, description, summary, jsDocTags }: DocgenPayload) {
+  return {
+    name,
+    path,
+    jsDocTags,
+    ...(description !== undefined ? { description } : {}),
+    ...(summary !== undefined ? { summary } : {}),
+  };
 }
 
 /**
@@ -211,11 +226,14 @@ export function createServiceDocsAccess({
 
   async function resolveComponent(
     id: string,
-    classification: DocsClassification
+    classification: DocsClassification,
+    detail: DocgenDetail
   ): Promise<ResolvedDocsEntry> {
     const mdx = getMdx();
     const [docgenPayload, storyDocsPayload] = await Promise.all([
-      loadOptionalComponentPayload(getDocgen().queries.docgen.loaded({ id })),
+      loadOptionalComponentPayload(
+        getDocgen().queries.docgen.loaded(detail === 'basic' ? { id, detail } : { id })
+      ),
       loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
       ),
@@ -223,13 +241,13 @@ export function createServiceDocsAccess({
 
     const hasAttachedDocs = (classification.attachedDocsByComponent.get(id)?.length ?? 0) > 0;
     const mdxPayload =
-      hasAttachedDocs && mdx
+      detail === 'full' && hasAttachedDocs && mdx
         ? await loadOptionalComponentPayload(mdx.queries.mdxForComponent.loaded({ id }))
         : undefined;
     const docs = selectAttachedDocs(classification, id, mdxPayload);
 
     const core: CoreDocgenComponent = {
-      ...docgenPayload,
+      ...(docgenPayload && detail === 'basic' ? basicFields(docgenPayload) : docgenPayload),
       id,
       name: docgenPayload?.name ?? id,
       ...(storyDocsPayload?.stories ? { stories: storyDocsPayload.stories } : {}),
@@ -273,14 +291,14 @@ export function createServiceDocsAccess({
       return [...components, ...docs];
     },
 
-    async resolve(id) {
+    async resolve(id, { detail = 'full' } = {}) {
       const classification = await classify();
 
       if (classification.unattachedDocs.has(id)) {
         return resolveStandaloneDoc(id);
       }
       if (classification.componentIds.includes(id)) {
-        return resolveComponent(id, classification);
+        return resolveComponent(id, classification, detail);
       }
       return undefined;
     },

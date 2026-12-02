@@ -328,6 +328,35 @@ describe('createServiceDocsAccess resolve', () => {
     expect(mdxForAllComponents).not.toHaveBeenCalled();
   });
 
+  it('resolves a component at basic detail without its props or attached MDX', async () => {
+    docgen.mockResolvedValue({
+      ...alphaDocgen,
+      description: 'First',
+      reactComponentMeta: { props: { label: {} } },
+      subcomponents: { Icon: { name: 'Icon', path: './icon.tsx', jsDocTags: {} } },
+    });
+
+    const entry = await createAccess().resolve('alpha', { detail: 'basic' });
+
+    expect(entry).toEqual({
+      kind: 'component',
+      component: {
+        id: 'alpha',
+        name: 'Alpha',
+        path: './alpha.tsx',
+        description: 'First',
+        jsDocTags: {},
+        import: "import { Alpha } from './alpha'",
+        stories: [
+          { id: 'alpha--primary', name: 'Primary', snippet: '<Alpha />' },
+          { id: 'alpha--secondary', name: 'Secondary' },
+        ],
+      },
+    });
+    expect(docgen).toHaveBeenCalledWith({ id: 'alpha', detail: 'basic' });
+    expect(mdxForComponent).not.toHaveBeenCalled();
+  });
+
   it('resolves a component whose payloads are absent, falling back to the id', async () => {
     const entry = await createAccess().resolve('only-docs');
 
@@ -431,5 +460,69 @@ describe('a story without the manifest tag, read from the registered services', 
     expect(
       (await storyDocs.queries.storyDocs.loaded({ id: 'button', scope: 'all' }))?.stories
     ).toEqual({ [primary.id]: primary, [dark.id]: dark });
+  });
+});
+
+describe('a story, read from the registered services', () => {
+  const primary = { id: 'button--primary', name: 'Primary', snippet: '<Button />' };
+  const index: StoryIndex = {
+    v: 5,
+    entries: {
+      [primary.id]: { ...storyEntry(primary.id, 'Primary', [Tag.MANIFEST]), title: 'Button' },
+    },
+  };
+  const ctx: ToolsetCtx = { transport: 'cli', getService: () => ({}) as never };
+
+  afterEach(() => clearRegistry());
+
+  const setup = () => {
+    const getIndex = async () => index;
+    const docgenProvider = vi.fn(async ({ detail }: { detail?: 'basic' | 'full' }) => ({
+      id: 'button',
+      name: 'Button',
+      path: './button.tsx',
+      description: 'A button',
+      jsDocTags: {},
+      ...(detail === 'basic' ? {} : { reactComponentMeta: { props: { label: {} } } }),
+    }));
+    registerDocgenService({ getIndex, docgenProvider });
+    registerStoryDocsService({
+      getIndex,
+      storyDocsProvider: async () => ({
+        id: 'button',
+        name: 'Button',
+        path: './button.stories.tsx',
+        import: "import { Button } from './button'",
+        stories: { [primary.id]: primary },
+      }),
+    });
+    const docs = createDocsToolset({
+      docsAccess: createServiceDocsAccess({
+        storyIndex: { getIndex },
+        getService: getRegisteredService as ToolsetGetService,
+      }),
+    });
+    return { docs, docgenProvider };
+  };
+
+  it('extracts the docgen of its component at basic detail only', async () => {
+    const { docs, docgenProvider } = setup();
+
+    const story = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+
+    expect(story.markdown).toBe(
+      "# Button - Primary\n\n```\nimport { Button } from './button'\n\n<Button />\n```"
+    );
+    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic']);
+  });
+
+  it('shows the same once full docgen of its component is stored', async () => {
+    const { docs } = setup();
+    const before = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+
+    await docs.methods.show.handler({ id: 'button' }, ctx);
+    const after = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+
+    expect(after).toEqual(before);
   });
 });

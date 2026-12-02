@@ -2,7 +2,12 @@ import * as v from 'valibot';
 
 import { defineToolset, type ToolsetCtx, type ToolsetOutcome } from '../../toolset-definition.ts';
 import { getToolName, type ToolsetMethodId } from '../../toolset-names.ts';
-import { listEntryNames, type DocsAccess, type ResolvedDocsEntry } from './access.ts';
+import {
+  listEntryNames,
+  type DocsAccess,
+  type ResolveOptions,
+  type ResolvedDocsEntry,
+} from './access.ts';
 import {
   formatComponentManifest,
   formatDocsManifest,
@@ -359,10 +364,11 @@ async function readEntries({
 // A source that needs its own MCP is an answer to route the agent, not a failed lookup.
 async function resolveFromSource(
   access: DocsAccess,
-  id: string
+  id: string,
+  options?: ResolveOptions
 ): Promise<Pick<DocsShowOutput, 'entry' | 'notice'>> {
   try {
-    return { entry: await access.resolve(id) };
+    return { entry: await access.resolve(id, options) };
   } catch (error) {
     if (error instanceof RequiresOwnMcpError) {
       return { notice: error.message };
@@ -470,13 +476,14 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
   // storybookId.
   const resolveInOtherSource = async (
     id: string,
-    requestedStorybookId: string | undefined
+    requestedStorybookId: string | undefined,
+    options?: ResolveOptions
   ): Promise<Pick<DocsShowOutput, 'entry' | 'resolvedStorybookId'> | undefined> => {
     const others = sourceAccesses.filter((source) => source.storybookId !== requestedStorybookId);
     const lookups = await Promise.all(
       others.map(async (source) => ({
         source,
-        entry: await source.access.resolve(id).catch(() => undefined),
+        entry: await source.access.resolve(id, options).catch(() => undefined),
       }))
     );
 
@@ -618,17 +625,25 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
                 ? componentId
                 : undefined;
 
+          // A story is printed without props or MDX, so its component needs no type checker.
+          const resolveOptions: ResolveOptions = { detail: 'basic' };
           const selected = resolveId !== undefined ? access(storybookId, ctx) : {};
           let data: DocsShowStoryOutput =
             selected.access && resolveId !== undefined
-              ? { ...request, ...(await resolveFromSource(selected.access, resolveId)) }
+              ? {
+                  ...request,
+                  ...(await resolveFromSource(selected.access, resolveId, resolveOptions)),
+                }
               : { ...request, sourceError: selected.sourceError };
           if (
             multiSource &&
             resolveId !== undefined &&
             resolveShowStory(data).kind === 'component-missing'
           ) {
-            data = { ...data, ...(await resolveInOtherSource(resolveId, storybookId)) };
+            data = {
+              ...data,
+              ...(await resolveInOtherSource(resolveId, storybookId, resolveOptions)),
+            };
           }
 
           const resolution = resolveShowStory(data);

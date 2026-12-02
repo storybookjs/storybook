@@ -48,7 +48,7 @@ export function createLocalDocsAccess({
 
   return {
     list: (options) => pick().list(options),
-    resolve: (id) => pick().resolve(id),
+    resolve: (id, options) => pick().resolve(id, options),
     listNames: () => listEntryNames(pick()),
   };
 }

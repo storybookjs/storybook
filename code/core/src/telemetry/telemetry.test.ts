@@ -11,6 +11,8 @@ vi.mock('./event-cache.ts', { spy: true });
 vi.mock('./session-id.ts', { spy: true });
 vi.mock('node:child_process', { spy: true });
 
+const RELEASE = Symbol.for('storybook.telemetry.sender-release');
+
 const createSender = () =>
   Object.assign(new EventEmitter(), {
     connected: true,
@@ -34,10 +36,12 @@ beforeEach(() => {
 
 afterEach(() => {
   sender.connected = false;
-  clearTimeout(globalThis.SB_TELEMETRY_SENDER_RELEASE);
+  clearTimeout(release());
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
+
+const release = () => (sender as unknown as Record<symbol, NodeJS.Timeout | undefined>)[RELEASE];
 
 const sentEvents = () => sender.send.mock.calls.map(([event]) => event);
 
@@ -128,7 +132,7 @@ it('stops waiting, and stops the process, when it does not take the event within
   expect(sender.kill).toHaveBeenCalled();
 });
 
-it('leaves only the timer that lets the idle process go, whether the event is written or cannot be sent', async () => {
+it('leaves no timer but the one that lets the idle process go, whether the event is written or cannot be sent', async () => {
   vi.useFakeTimers();
 
   await sendTelemetry({ eventType: 'dev', payload: {} });
@@ -136,14 +140,15 @@ it('leaves only the timer that lets the idle process go, whether the event is wr
     throw new TypeError('Converting circular structure to JSON');
   });
   await sendTelemetry({ eventType: 'build', payload: {} });
+  clearTimeout(release());
 
-  expect(vi.getTimerCount()).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it('does not keep this process alive for the timer that lets the idle process go', async () => {
   await sendTelemetry({ eventType: 'dev', payload: {} });
 
-  expect(globalThis.SB_TELEMETRY_SENDER_RELEASE?.hasRef()).toBe(false);
+  expect(release()?.hasRef()).toBe(false);
 });
 
 it('lets the process go ten seconds after the last event, and starts another for the next event', async () => {

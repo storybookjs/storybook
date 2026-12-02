@@ -94,51 +94,54 @@ export async function sendTelemetry(data: TelemetryData, options: Partial<Option
 // Resolves when the event is written. That is asynchronous on Windows, and elsewhere for an event
 // larger than the pipe buffer, so an exit right after the call would lose the event.
 async function handOver(event: TelemetryEvent) {
+  // On globalThis, because this module can load more than once in one process. Every copy sends
+  // an unchanged TelemetryEvent, which the child posts as it is.
+  const sender: Sender = globalThis.SB_TELEMETRY_SENDER?.connected
+    ? globalThis.SB_TELEMETRY_SENDER
+    : (globalThis.SB_TELEMETRY_SENDER = startSender());
+  clearTimeout(sender[RELEASE]);
   let limit: ReturnType<typeof setTimeout> | undefined;
-  let used: ChildProcess | undefined;
-  clearTimeout(globalThis.SB_TELEMETRY_SENDER_RELEASE);
   try {
-    // On globalThis, because this module can load more than once in one process. Every copy sends
-    // an unchanged TelemetryEvent, which the child posts as it is.
-    const sender = globalThis.SB_TELEMETRY_SENDER?.connected
-      ? globalThis.SB_TELEMETRY_SENDER
-      : (globalThis.SB_TELEMETRY_SENDER = startSender());
-    used = sender;
     await new Promise<void>((resolve) => {
       // A child that does not read must not keep this process waiting, and the unfinished write
       // would keep this process from exiting. So that child is stopped.
       limit = setTimeout(() => {
         sender.kill();
         resolve();
-      }, 2000);
+      }, WRITE_LIMIT_MS);
       sender.send(event, () => resolve());
     });
   } catch {
     //
   } finally {
     clearTimeout(limit);
-    releaseWhenIdle(used);
+    releaseWhenIdle(sender);
   }
 }
 
 // A command exits soon after its last event and takes the sender along, but a dev server sends a
 // few events as it starts and then next to none. So the sender is let go once no event followed
-// for ten seconds; it posts what it was handed and exits, and the next event starts another.
-// Every write ends within the two seconds above, so the release never cuts one off: a write that
-// started before this timer ends long before it fires, and a later one clears it. The timer is on
-// globalThis, like the sender, so that every copy of this module clears it.
-function releaseWhenIdle(sender: ChildProcess | undefined) {
-  clearTimeout(globalThis.SB_TELEMETRY_SENDER_RELEASE);
-  globalThis.SB_TELEMETRY_SENDER_RELEASE = setTimeout(() => {
+// for IDLE_RELEASE_MS; it posts what it was handed and exits, and the next event starts another.
+// The release never cuts a write off, as long as WRITE_LIMIT_MS is the shorter: a write that
+// started before the timer ends long before it fires, and a later one clears it. The timer is on
+// the sender, so every copy of this module from this version on finds and clears it.
+const WRITE_LIMIT_MS = 2000;
+const IDLE_RELEASE_MS = 10_000;
+const RELEASE = Symbol.for('storybook.telemetry.sender-release');
+type Sender = ChildProcess & { [RELEASE]?: ReturnType<typeof setTimeout> };
+
+function releaseWhenIdle(sender: Sender) {
+  clearTimeout(sender[RELEASE]);
+  sender[RELEASE] = setTimeout(() => {
     try {
-      if (sender?.connected) {
+      if (sender.connected) {
         sender.disconnect();
       }
     } catch {
       // A throw here would end this process. The sender then stays in use.
     }
-  }, 10_000);
-  globalThis.SB_TELEMETRY_SENDER_RELEASE.unref?.();
+  }, IDLE_RELEASE_MS);
+  sender[RELEASE].unref?.();
 }
 
 // A detached child posts the events, so this process never waits for the endpoint. The child

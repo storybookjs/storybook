@@ -178,12 +178,19 @@ export class ComponentMetaProject
     );
     this.files.ensureFiles(allFiles);
     this.files.ensureFresh(allFiles);
-    // Prop types can live in any file reachable through imports, not just the component file.
-    this.files.ensureFresh(this.importClosureOf(allFiles));
 
-    const program = this.service.getProgram();
+    let program = this.service.getProgram();
     if (!program) {
       return;
+    }
+    // Prop types can live in any file reachable through imports, not just the component file.
+    const entryFiles = allFiles.flatMap((fileName) => this.getSourceFile(fileName) ?? []);
+    const closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
+    if (this.files.ensureFresh(closure)) {
+      program = this.service.getProgram();
+      if (!program) {
+        return;
+      }
     }
     extractEntries(
       {
@@ -200,14 +207,5 @@ export class ComponentMetaProject
       },
       entries
     );
-  }
-
-  private importClosureOf(fileNames: string[]): string[] {
-    const program = this.service.getProgram();
-    if (!program) {
-      return [];
-    }
-    const entryFiles = fileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []);
-    return importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
   }
 }

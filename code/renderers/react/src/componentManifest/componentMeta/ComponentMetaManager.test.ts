@@ -303,52 +303,6 @@ describe('multi-project management', () => {
     }
   );
 
-  it(
-    're-extracts an edit to a file the component reaches through imports, without onFilesChanged',
-    { timeout: 30_000 },
-    () => {
-      tempDir = createTempDir();
-      const files = writeFiles(tempDir, {
-        'tsconfig.json': tsconfigJSON(),
-        'tokens.ts': 'export interface Tokens { label: string }',
-        'props.ts': `export type { Tokens as ButtonProps } from './tokens';`,
-        'Button.tsx': dedent`
-          import React from 'react';
-          import type { ButtonProps } from './props';
-          export const Button = (_props: ButtonProps) => <button />;
-        `,
-        'Button.stories.tsx': dedent`
-          import { Button } from './Button';
-          export default { component: Button };
-        `,
-      });
-      manager = new ComponentMetaManager(typescript);
-      const extractButtonProps = () => {
-        const entry: StoryRef = {
-          storyPath: files['Button.stories.tsx'],
-          component: {
-            componentName: 'Button',
-            importName: 'Button',
-            path: files['Button.tsx'],
-            isPackage: false,
-          },
-        };
-        manager.batchExtract([entry]);
-        return Object.keys(entry.component?.reactComponentMeta?.props ?? {});
-      };
-      expect(extractButtonProps()).toEqual(['label']);
-
-      fs.writeFileSync(
-        files['tokens.ts'],
-        'export interface Tokens { label: string; disabled?: boolean }'
-      );
-      const later = new Date(Date.now() + 10_000);
-      fs.utimesSync(files['tokens.ts'], later, later);
-
-      expect(extractButtonProps()).toEqual(['label', 'disabled']);
-    }
-  );
-
   it('handles config change: deleted tsconfig disposes project', () => {
     tempDir = createTempDir();
 

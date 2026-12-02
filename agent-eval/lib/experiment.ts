@@ -36,6 +36,15 @@ const LIFECYCLE_STORYBOOK_EVALS = [
   '823-setup-outdated-storybook',
 ] as const;
 
+// A fixture that composes a private Storybook, which only the tools CLI answers with a notice:
+// addon-mcp signs the agent in to that Storybook instead, which a sandbox cannot do.
+const PRIVATE_COMPOSITION_STORYBOOK_EVALS = ['817-private-composed-storybook'] as const;
+
+const PLUGIN_ONLY_STORYBOOK_EVALS = [
+  ...LIFECYCLE_STORYBOOK_EVALS,
+  ...PRIVATE_COMPOSITION_STORYBOOK_EVALS,
+] as const;
+
 // The 9xx line: MCP-only ports from the old /eval system that still cover
 // unique tool shapes or fixtures the 8xx line does not (async mocks, story
 // drift, a11y:false, preview-by-path/id, vitest CLI, etc.). Twins of 8xx
@@ -58,7 +67,7 @@ const PORTED_WORKFLOW_STORYBOOK_EVALS = [
 
 type EvalName =
   | (typeof CORE_STORYBOOK_EVALS)[number]
-  | (typeof LIFECYCLE_STORYBOOK_EVALS)[number]
+  | (typeof PLUGIN_ONLY_STORYBOOK_EVALS)[number]
   | (typeof PORTED_WORKFLOW_STORYBOOK_EVALS)[number];
 
 // EVAL_STORYBOOK_LATEST=1 pins the sandbox Storybook to the stable release
@@ -70,12 +79,12 @@ const STORYBOOK_LATEST = process.env.EVAL_STORYBOOK_LATEST === '1';
 // By default only the first eval of the active line runs, to keep costs low.
 // EVAL_ALL=1 runs the full line; EVAL_ONLY=<name>[,<name>] narrows
 // the set to specific evals for local debugging.
-function resolveActiveEvals(): { core: EvalName[]; lifecycle: EvalName[] } {
+function resolveActiveEvals(): { core: EvalName[]; pluginOnly: EvalName[] } {
   const only = process.env.EVAL_ONLY;
   if (only !== undefined && only !== '') {
     const knownEvals = [
       ...CORE_STORYBOOK_EVALS,
-      ...LIFECYCLE_STORYBOOK_EVALS,
+      ...PLUGIN_ONLY_STORYBOOK_EVALS,
       ...PORTED_WORKFLOW_STORYBOOK_EVALS,
     ];
     const selected = only.split(',').map((name) => {
@@ -97,15 +106,15 @@ function resolveActiveEvals(): { core: EvalName[]; lifecycle: EvalName[] } {
     });
     const partitioned = {
       core: selected.filter(
-        (name) => !(LIFECYCLE_STORYBOOK_EVALS as readonly string[]).includes(name)
+        (name) => !(PLUGIN_ONLY_STORYBOOK_EVALS as readonly string[]).includes(name)
       ),
-      lifecycle: selected.filter((name) =>
-        (LIFECYCLE_STORYBOOK_EVALS as readonly string[]).includes(name)
+      pluginOnly: selected.filter((name) =>
+        (PLUGIN_ONLY_STORYBOOK_EVALS as readonly string[]).includes(name)
       ),
     };
-    if (partitioned.core.length === 0 && partitioned.lifecycle.length > 0) {
+    if (partitioned.core.length === 0 && partitioned.pluginOnly.length > 0) {
       console.warn(
-        'EVAL_ONLY selected only lifecycle (82x) evals; the MCP experiments will run zero evals.'
+        'EVAL_ONLY selected only plugin-only evals; the MCP experiments will run zero evals.'
       );
     }
     return partitioned;
@@ -113,30 +122,30 @@ function resolveActiveEvals(): { core: EvalName[]; lifecycle: EvalName[] } {
 
   if (process.env.EVAL_ALL === '1') {
     return STORYBOOK_LATEST
-      ? { core: [...PORTED_WORKFLOW_STORYBOOK_EVALS], lifecycle: [] }
+      ? { core: [...PORTED_WORKFLOW_STORYBOOK_EVALS], pluginOnly: [] }
       : {
           core: [...CORE_STORYBOOK_EVALS],
-          lifecycle: [...LIFECYCLE_STORYBOOK_EVALS],
+          pluginOnly: [...PLUGIN_ONLY_STORYBOOK_EVALS],
         };
   }
 
   return STORYBOOK_LATEST
-    ? { core: ['908-run-story-tests'], lifecycle: [] }
-    : { core: ['801-create-accessible-component'], lifecycle: [] };
+    ? { core: ['908-run-story-tests'], pluginOnly: [] }
+    : { core: ['801-create-accessible-component'], pluginOnly: [] };
 }
 
 const ACTIVE_EVALS = resolveActiveEvals();
 
-// Evals for the MCP experiments: the active line without the lifecycle 82x
-// evals (those need a Storybook the agent has not set up yet).
+// Evals for the MCP experiments: the active line without the plugin-only evals. The lifecycle
+// 82x evals need a Storybook the agent has not set up yet.
 export const WORKFLOW_STORYBOOK_EVALS: EvalName[] = ACTIVE_EVALS.core;
 
-// Plugin experiments additionally run the lifecycle 82x evals. Under
+// Plugin experiments additionally run the plugin-only evals. Under
 // EVAL_STORYBOOK_LATEST=1 they run nothing: the plugin skills target the
 // current workflow, not the stable release.
 export const PLUGIN_STORYBOOK_EVALS: EvalName[] = STORYBOOK_LATEST
   ? []
-  : [...ACTIVE_EVALS.core, ...ACTIVE_EVALS.lifecycle];
+  : [...ACTIVE_EVALS.core, ...ACTIVE_EVALS.pluginOnly];
 
 // For an experiment outside the default set: its evals run only when the experiment is named on
 // the command line (`agent-eval codex-plugin-gpt-6.1-sol-low`), so a bare `agent-eval`, which is

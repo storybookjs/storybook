@@ -13,6 +13,7 @@ type FixturePackageJson = {
   evals?: {
     template?: unknown;
     checkoutRegistry?: unknown;
+    privateStorybook?: unknown;
   };
 };
 
@@ -189,6 +190,38 @@ export async function setupSandbox(
 
   if (packageJson.evals?.checkoutRegistry === true) {
     await startCheckoutRegistry(sandbox, workspace);
+  }
+
+  if (packageJson.evals?.privateStorybook === true) {
+    await startPrivateStorybook(sandbox);
+  }
+}
+
+const PRIVATE_STORYBOOK_URL = 'http://localhost:6100';
+const PRIVATE_STORYBOOK_SERVER_SANDBOX_PATH = '/tmp/agent-eval-private-storybook.cjs';
+
+// For evals whose fixture composes a private Storybook (`evals.privateStorybook` in the fixture,
+// with PRIVATE_STORYBOOK_URL as the ref): every request gets the 401 that a private Storybook on
+// Chromatic answers a request without credentials with.
+async function startPrivateStorybook(sandbox: Sandbox): Promise<void> {
+  const ping = `curl -s -o /dev/null -w '%{http_code}' ${PRIVATE_STORYBOOK_URL} | grep -q 401`;
+  const result = await sandbox.runCommand('bash', [
+    '-c',
+    [
+      `cat > ${PRIVATE_STORYBOOK_SERVER_SANDBOX_PATH} <<'JS'`,
+      `require('node:http')`,
+      `  .createServer((_, res) => res.writeHead(401, { 'www-authenticate': 'Bearer' }).end())`,
+      `  .listen(${new URL(PRIVATE_STORYBOOK_URL).port});`,
+      'JS',
+      // Restarted in a loop, because agents stop a hung Storybook with `killall node`.
+      `setsid bash -c 'while :; do node ${PRIVATE_STORYBOOK_SERVER_SANDBOX_PATH}; sleep 0.2; done' > /dev/null 2>&1 < /dev/null &`,
+      `for i in $(seq 1 100); do ${ping} && break; sleep 0.1; done`,
+      ping,
+    ].join('\n'),
+  ]);
+
+  if (result.exitCode !== 0) {
+    throw new Error(`Failed to start the private Storybook: ${result.stderr || result.stdout}`);
   }
 }
 

@@ -125,6 +125,12 @@ describe('workflow skills', () => {
     expect(readSkill(name)).toContain(`\`npx storybook skills ${name}\``);
   });
 
+  it('component-docs reads a Storybook MCP server in a project without Storybook', () => {
+    expect(readSkill('component-docs')).toContain(
+      'If it is not, search your tools for a Storybook MCP server, such as the one a published design system serves: its `docs-list` and `docs-show` tools show the components with their props and usage examples.'
+    );
+  });
+
   it.each(WORKFLOW_SKILLS)('%s names no other workflow skill', (name) => {
     const others = WORKFLOW_SKILLS.filter((other) => other !== name);
     expect(readSkill(name)).not.toMatch(new RegExp(others.join('|')));

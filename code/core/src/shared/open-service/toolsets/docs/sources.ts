@@ -6,7 +6,10 @@
  * to a message in its own section rather than failing the whole listing.
  */
 
+import { getToolName } from '../../toolset-names.ts';
 import type { AllManifests } from './manifest-formatter/manifest-types.ts';
+
+const mcpTool = getToolName({ transport: 'mcp' });
 
 /** One Storybook in a composition. The local source has no `url`. */
 export type Source = {
@@ -44,8 +47,9 @@ export function getSourceMcpEndpoint(source: SourceWithUrl): string {
 }
 
 /**
- * A private composed Storybook cannot be proxied — its credentials belong to the user, not to this
- * server — so the answer is the address the agent should talk to instead.
+ * A private composed Storybook cannot be read here, because its credentials belong to the user. The
+ * notice routes the agent to that Storybook's own MCP server, and to the user when it is not
+ * connected yet: only the user can sign in.
  */
 export function formatRequiresOwnMcpNotice(
   source: Source,
@@ -61,11 +65,16 @@ export function formatRequiresOwnMcpNotice(
   }
 
   parts.push(
-    'This composed Storybook is private and cannot be read through the local Storybook MCP proxy.'
+    'This Storybook is private, so its components are not listed here. Only its own MCP server lists them:'
   );
-  parts.push('');
-  parts.push("Use this source's own MCP endpoint instead:");
   parts.push(endpoint);
+  parts.push('');
+  parts.push(
+    `With that MCP server in your tools (named \`${source.id}\`, unless the user chose another name): call its \`${mcpTool('docs.list')}\` and \`${mcpTool('docs.show')}\` tools for these components.`
+  );
+  parts.push(
+    `Without it: do not build or change UI yet, because you cannot see which components exist already. End your turn and ask the user to add that URL to this agent as an MCP server named \`${source.id}\`, to sign in when asked, and to start a new session. Go on without these components only after the user says so.`
+  );
 
   return parts.join('\n');
 }

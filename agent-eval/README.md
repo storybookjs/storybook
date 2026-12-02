@@ -62,8 +62,9 @@ request, see [Running evals in CI](#running-evals-in-ci).
 
 By default only the first core eval (`801-create-accessible-component`)
 runs. Set `EVAL_ALL=1` to run the full hand-crafted line — the 8xx
-workflow evals on every experiment plus the lifecycle 82x evals
-(`storybook-init`/`storybook-upgrade` scenarios) on the plugin experiments —
+workflow evals on every experiment plus the plugin-only evals on the plugin
+experiments: the lifecycle 82x evals (`storybook-init`/`storybook-upgrade`
+scenarios) and `817-private-composed-storybook` —
 or `EVAL_ONLY=<name>[,<name>]` to debug specific evals one at a time:
 
 ```bash
@@ -80,9 +81,9 @@ that an eval covers:
 EVAL_RUNS=5 EVAL_ONLY=803-edit-component yarn exec agent-eval cc-plugin-haiku-5.5-medium
 ```
 
-A full `EVAL_ALL=1` run (15 workflow evals × 4 experiments + 4
-lifecycle evals × 2 plugin experiments) costs roughly **$0.45** in agent
-tokens, as measured in November 2026: about $0.007 per eval on
+A full `EVAL_ALL=1` run (15 workflow evals × 4 experiments + 5
+plugin-only evals × 2 plugin experiments) costs roughly **$0.45** in agent
+tokens, as measured in November 2026 with one plugin-only eval fewer: about $0.007 per eval on
 Haiku 5.5 medium and on gpt-6-luna low with Sol's test rules, against about
 $0.11 per eval on gpt-6.1-sol low. The budget guardrail is **$75 per full run** — check the
 usage metadata in the results playground before growing the eval set past it
@@ -142,6 +143,14 @@ config at it. The registry:
 
 Each lifecycle eval checks with `expectStorybookInstalledFromCheckout` that
 the agent installed the checkout's build.
+
+`817-private-composed-storybook` composes a private Storybook. Its fixture sets
+`"privateStorybook": true` under `evals` in `package.json`, and setup then
+starts a server at `http://localhost:6100` inside the sandbox that answers
+every request with 401, as a private Storybook on Chromatic does for a request
+without credentials. It runs on the plugin experiments only: with the MCP
+server, addon-mcp signs the agent in to a private Storybook instead, which a
+sandbox cannot do.
 
 In the other evals, `storybook add` still adds a published addon next to the
 checkout packages, with the same version number. Right after the version on

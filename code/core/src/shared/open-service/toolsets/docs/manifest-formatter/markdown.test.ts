@@ -2075,10 +2075,11 @@ describe('MarkdownFormatter - formatMultiSourceManifestsToLists', () => {
 			"# Tetra Design System
 			id: tetra
 
-			This composed Storybook is private and cannot be read through the local Storybook MCP proxy.
+			This Storybook is private, so its components are not listed here. Only its own MCP server lists them:
+			https://tetra.chromatic.com/mcp
 
-			Use this source's own MCP endpoint instead:
-			https://tetra.chromatic.com/mcp"
+			With that MCP server in your tools (named \`tetra\`, unless the user chose another name): call its \`docs-list\` and \`docs-show\` tools for these components.
+			Without it: do not build or change UI yet, because you cannot see which components exist already. End your turn and ask the user to add that URL to this agent as an MCP server named \`tetra\`, to sign in when asked, and to start a new session. Go on without these components only after the user says so."
 		`);
     expect(result).not.toContain('error:');
   });

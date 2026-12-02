@@ -485,10 +485,11 @@ describe('a composed source that requires its own MCP', () => {
   const notice = `# Private
 id: private
 
-This composed Storybook is private and cannot be read through the local Storybook MCP proxy.
+This Storybook is private, so its components are not listed here. Only its own MCP server lists them:
+https://private.example.com/mcp
 
-Use this source's own MCP endpoint instead:
-https://private.example.com/mcp`;
+With that MCP server in your tools (named \`private\`, unless the user chose another name): call its \`docs-list\` and \`docs-show\` tools for these components.
+Without it: do not build or change UI yet, because you cannot see which components exist already. End your turn and ask the user to add that URL to this agent as an MCP server named \`private\`, to sign in when asked, and to start a new session. Go on without these components only after the user says so.`;
 
   it('answers show with the own-MCP notice', async () => {
     const outcome = await composed.methods.show.handler(

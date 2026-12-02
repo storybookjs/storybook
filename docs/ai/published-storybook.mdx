@@ -21,7 +21,7 @@ Your agent can look up components from a Storybook that doesn't run on your mach
 
 A published Storybook shares only the component docs. To write stories, run tests, and create reviews, your agent needs a local Storybook with [skills](./connect.mdx#install-the-skills) or the [MCP server](./reference/mcp-server.mdx).
 
-If the app's own Storybook can compose the published one, you can use [composition](../sharing/storybook-composition.mdx) instead. Your agent then finds the components of both Storybooks with the [`/component-docs`](./skills/component-docs.mdx) skill.
+If the app's own Storybook can compose the published one, you can use [composition](../sharing/storybook-composition.mdx) instead. Your agent then finds the components of both Storybooks with the [`/component-docs`](./skills/component-docs.mdx) skill. A private published Storybook also needs its MCP server. See [Compose a private Storybook](#compose-a-private-storybook).
 
 ## Publish with Chromatic
 
@@ -39,7 +39,7 @@ Before you publish, make sure that the [components manifest is on](./reference/m
 
 The published MCP server has the same access as your Storybook. If your Storybook is private, people sign in to Chromatic the first time their agent connects, and only people with access to your Chromatic project can use it. If your Storybook is public, anyone with the URL can use it.
 
-To add the server to an agent, follow [Add the MCP server to your agent](./reference/mcp-server.mdx#3-add-the-mcp-server-to-your-agent) with the [published URL](https://chromatic.com/docs/storybook-mcp/#use-the-mcp-server-without-a-local-storybook).
+To use the server, [connect a project to it](#connect-a-project-to-it).
 
 ## Self-host with `@storybook/mcp`
 
@@ -77,6 +77,30 @@ export async function handleRequest(request: Request): Promise<Response> {
 ```
 
 For a Node example, see [`serve.ts`](https://github.com/storybookjs/storybook/blob/next/code/lib/mcp/serve.ts) in the Storybook repository.
+
+## Connect a project to it
+
+These steps are for the teams that use your components, whether you publish with Chromatic or host the server yourself. Run them in the project where your agent works.
+
+1. Add the MCP server to your agent. Follow [Add the MCP server to your agent](./reference/mcp-server.mdx#3-add-the-mcp-server-to-your-agent) with the published URL, and name the server after the design system, such as `design-system`. If the Storybook is private, sign in when your agent asks.
+
+2. If the project has no Storybook, install the [`/component-docs`](./skills/component-docs.mdx) skill:
+
+   ```sh
+   npx skills add storybookjs/skills --skill component-docs
+   ```
+
+   The skill makes your agent look up components in the MCP server before it builds UI. Without it, some agents don't use the server until you name it in your prompt. A project with Storybook has the skill once you [install the skills](./connect.mdx#install-the-skills).
+
+3. Start a new agent session, then ask your agent to "List all documented components". The agent should call the `docs-list` tool of the server and list the components of the published Storybook.
+
+### Compose a private Storybook
+
+A project's own Storybook can list a private published Storybook in its [`refs`](../sharing/storybook-composition.mdx), but the [`/component-docs`](./skills/component-docs.mdx) skill can't read it: only you can sign in to it. Its components come from its MCP server instead.
+
+Add that server to your agent as in step 1, and name it after the key of the ref, such as `design-system`. Your agent then looks up your own components with the skill, and the components of the private Storybook with the MCP server.
+
+Until you add the server, your agent stops before it changes UI and asks you to add it, so that it doesn't build a component the private Storybook already has. To skip the private Storybook for a task, tell your agent to go on without it.
 
 </If>
 {/* End supported renderers */}

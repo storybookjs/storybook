@@ -246,3 +246,40 @@ describe('getIncompatiblePackagesSummary', () => {
     `);
   });
 });
+
+describe('@storybook/test-runner on Storybook 11', () => {
+  const analyse = async (storybookVersion: string) => {
+    const getModulePackageJSON = vi.fn().mockResolvedValue({
+      name: 'storybook-addon-test-codegen',
+      version: '3.0.4',
+      peerDependencies: { storybook: '^10.0.0' },
+    });
+    const packageManager = {
+      getAllDependencies: vi.fn().mockReturnValue({
+        storybook: `^${storybookVersion}`,
+        '@storybook/test-runner': '0.24.5',
+        'storybook-addon-test-codegen': '3.0.4',
+      }),
+      getModulePackageJSON,
+    } as Partial<JsPackageManager> as JsPackageManager;
+    const result = await getIncompatibleStorybookPackages({
+      currentStorybookVersion: storybookVersion,
+      packageManager,
+    });
+    return { result, getModulePackageJSON };
+  };
+
+  it('leaves the removed test runner out of the incompatible packages on Storybook 11', async () => {
+    const { result, getModulePackageJSON } = await analyse('11.0.0-rc.3');
+    expect(getModulePackageJSON).not.toHaveBeenCalledWith('@storybook/test-runner');
+    expect(result.map((pkg) => pkg.packageName)).toEqual(['storybook-addon-test-codegen']);
+    expect(getIncompatiblePackagesSummary(result, '11.0.0-rc.3')).toContain(
+      'Please consider updating your packages'
+    );
+  });
+
+  it('still analyses the test runner on Storybook 10', async () => {
+    const { getModulePackageJSON } = await analyse('10.6.0');
+    expect(getModulePackageJSON).toHaveBeenCalledWith('@storybook/test-runner');
+  });
+});

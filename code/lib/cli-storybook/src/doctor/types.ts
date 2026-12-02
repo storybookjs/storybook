@@ -33,6 +33,7 @@ export enum DiagnosticType {
   DUPLICATED_DEPENDENCIES = 'duplicated_dependencies',
   CONFIGURATION_ERROR = 'configuration_error',
   DEPRECATED_PACKAGES = 'deprecated_packages',
+  REMOVED_PACKAGES = 'removed_packages',
 }
 
 export enum DiagnosticStatus {

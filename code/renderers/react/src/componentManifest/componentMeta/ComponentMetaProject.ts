@@ -23,6 +23,7 @@ import type { StoryRef } from '../getComponentImports.ts';
 import {
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
+  importClosure,
 } from '@storybook/component-meta-typescript';
 import { extractEntries } from './extract-entries.ts';
 
@@ -177,6 +178,8 @@ export class ComponentMetaProject
     );
     this.files.ensureFiles(allFiles);
     this.files.ensureFresh(allFiles);
+    // Prop types can live in any file reachable through imports, not just the component file.
+    this.files.ensureFresh(this.importClosureOf(allFiles));
 
     const program = this.service.getProgram();
     if (!program) {
@@ -197,5 +200,14 @@ export class ComponentMetaProject
       },
       entries
     );
+  }
+
+  private importClosureOf(fileNames: string[]): string[] {
+    const program = this.service.getProgram();
+    if (!program) {
+      return [];
+    }
+    const entryFiles = fileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []);
+    return importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
   }
 }

@@ -1,4 +1,10 @@
-import { HandledError, getEnvConfig, optionalEnvToBoolean } from 'storybook/internal/common';
+import {
+  HandledError,
+  getEnvConfig,
+  isHandledError,
+  optionalEnvToBoolean,
+  parseList,
+} from 'storybook/internal/common';
 import { logTracker, logger } from 'storybook/internal/node-logger';
 import { addToGlobalContext } from 'storybook/internal/telemetry';
 
@@ -163,7 +169,7 @@ command('index')
 const handleCliCommandFailure =
   (logFilePath: string | boolean | undefined) =>
   async (error: unknown): Promise<never> => {
-    if (!(error instanceof HandledError)) {
+    if (!isHandledError(error)) {
       logger.error(String(error));
     }
     return handleCommandFailure(logFilePath ?? false);

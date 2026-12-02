@@ -27,6 +27,7 @@ export function vitePluginNextSwc(
   let isServerEnvironment: boolean;
   let isDev: boolean;
   let isEsmProject: boolean;
+  let sourceMaps = true;
   const filter = createFilter(included, excluded);
 
   const resolvedDir = resolve(rootDir);
@@ -76,18 +77,23 @@ export function vitePluginNextSwc(
         },
       };
     },
+    configResolved(config) {
+      // A build without `build.sourcemap` throws the maps away, so SWC need not make or chain them.
+      sourceMaps = config.command === 'serve' || Boolean(config.build.sourcemap);
+    },
     async transform(code, id) {
       if (id.includes('/node_modules/') || !filter(id)) {
         return;
       }
 
-      const inputSourceMap = this.getCombinedSourcemap();
+      const inputSourceMap = sourceMaps ? this.getCombinedSourcemap() : undefined;
 
       const output = await transform(
         code,
         await getVitestSWCTransformConfig({
           filename: id,
           inputSourceMap,
+          sourceMaps,
           isServerEnvironment,
           loadedJSConfig,
           nextConfig: await nextConfigResolver.promise,

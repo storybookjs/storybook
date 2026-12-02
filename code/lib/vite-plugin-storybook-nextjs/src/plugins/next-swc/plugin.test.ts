@@ -134,3 +134,75 @@ describe('vitePluginNextSwc env detection', () => {
     expect(lastCallArg?.isServerEnvironment).toBe(true);
   });
 });
+
+describe('vitePluginNextSwc source maps', () => {
+  const getCombinedSourcemap = vi.fn();
+
+  const transformWith = async (resolvedConfig: {
+    command: string;
+    build: { sourcemap: unknown };
+  }) => {
+    process.env.VITEST = 'false';
+    vi.resetModules();
+
+    const { vitePluginNextSwc } = await import('./plugin.ts');
+    const nextConfigResolver = createPromiseWithResolvers<NextConfigComplete>();
+    nextConfigResolver.resolve(nextConfig);
+    const plugin = vitePluginNextSwc('/root', nextConfigResolver);
+
+    await plugin.config?.({}, { mode: 'production' } as never);
+    plugin.configResolved?.(resolvedConfig as never);
+    await plugin.transform?.call(
+      { getCombinedSourcemap } as unknown as ThisParameterType<
+        NonNullable<typeof plugin.transform>
+      >,
+      'export const x = 1;',
+      '/src/example.ts'
+    );
+
+    const swcTransform = await import('../../utils/swc/transform.ts');
+    return vi.mocked(swcTransform.getVitestSWCTransformConfig).mock.calls.at(-1)?.[0];
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    getCombinedSourcemap.mockReturnValue({ mappings: 'AAAA' });
+
+    const loadJsConfigModule = await import('next/dist/build/load-jsconfig.js');
+    vi.mocked(loadJsConfigModule.default).mockResolvedValue({
+      jsConfig: { compilerOptions: {} },
+      resolvedBaseUrl: undefined,
+    } as unknown as Awaited<ReturnType<typeof loadJsConfig>>);
+
+    const NextUtils = await import('../../utils/nextjs.ts');
+    vi.mocked(NextUtils.findNextDirectories).mockReturnValue({
+      pagesDir: '/pages',
+      appDir: '/app',
+    });
+
+    const swc = await import('next/dist/build/swc/index.js');
+    vi.mocked(swc.transform).mockResolvedValue({ code: 'export {}', map: null });
+  });
+
+  it('skips source maps in a build that writes none', async () => {
+    const options = await transformWith({ command: 'build', build: { sourcemap: false } });
+
+    expect(getCombinedSourcemap).not.toHaveBeenCalled();
+    expect(options).toMatchObject({ inputSourceMap: undefined, sourceMaps: false });
+  });
+
+  it.each([true, 'inline', 'hidden'])(
+    'keeps source maps in a build with sourcemap %s',
+    async (sourcemap) => {
+      const options = await transformWith({ command: 'build', build: { sourcemap } });
+
+      expect(options).toMatchObject({ inputSourceMap: { mappings: 'AAAA' }, sourceMaps: true });
+    }
+  );
+
+  it('keeps source maps in dev', async () => {
+    const options = await transformWith({ command: 'serve', build: { sourcemap: false } });
+
+    expect(options).toMatchObject({ inputSourceMap: { mappings: 'AAAA' }, sourceMaps: true });
+  });
+});

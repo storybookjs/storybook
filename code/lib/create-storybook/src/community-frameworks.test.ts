@@ -6,6 +6,7 @@ import {
   COMMUNITY_FRAMEWORK_PACKAGES,
   communityFrameworkDistTag,
   communityPackageSpecifier,
+  communityPackageVersion,
   isCommunityFrameworkPackage,
 } from './community-frameworks.ts';
 
@@ -195,6 +196,45 @@ describe('communityPackageSpecifier', () => {
     await expect(communityPackageSpecifier(packageManager, 'react', '11.0.0-beta.1')).resolves.toBe(
       'react'
     );
+    expect(packageManager.latestVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe('communityPackageVersion', () => {
+  it('resolves the next version when init installs next', async () => {
+    mockRegistry({
+      'storybook-solidjs-vite@next': '11.0.0-next-20261201212654',
+      'storybook-solidjs-vite': '10.7.4',
+    });
+
+    await expect(
+      communityPackageVersion(packageManager, 'storybook-solidjs-vite', '11.0.0')
+    ).resolves.toBe('11.0.0-next-20261201212654');
+  });
+
+  it('resolves the latest version when init installs latest', async () => {
+    mockRegistry({
+      '@storybook-astro/framework@next': '1.1.0-beta.2',
+      '@storybook-astro/framework': '1.0.0',
+    });
+
+    await expect(
+      communityPackageVersion(packageManager, '@storybook-astro/framework', '11.0.0')
+    ).resolves.toBe('1.0.0');
+  });
+
+  it('returns undefined when the registry lookup fails', async () => {
+    mockRegistry({});
+
+    await expect(
+      communityPackageVersion(packageManager, 'storybook-solidjs-vite', '11.0.0')
+    ).resolves.toBeUndefined();
+  });
+
+  it('returns undefined for packages released from the monorepo', async () => {
+    await expect(
+      communityPackageVersion(packageManager, '@storybook/react-vite', '11.0.0')
+    ).resolves.toBeUndefined();
     expect(packageManager.latestVersion).not.toHaveBeenCalled();
   });
 });

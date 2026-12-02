@@ -97,3 +97,25 @@ export async function communityPackageSpecifier(
   const tag = await communityFrameworkDistTag(packageManager, packageName, storybookVersion);
   return tag === 'latest' ? packageName : `${packageName}@${tag}`;
 }
+
+/**
+ * Returns the version of a community framework package that `communityPackageSpecifier` installs,
+ * so files copied from the package's tarball before installation (the example stories) come from
+ * that same release. Returns `undefined` for every other package, or when the registry lookup
+ * fails.
+ */
+export async function communityPackageVersion(
+  packageManager: Pick<JsPackageManager, 'latestVersion'>,
+  packageName: string,
+  storybookVersion: string = versions.storybook
+): Promise<string | undefined> {
+  if (!isCommunityFrameworkPackage(packageName)) {
+    return undefined;
+  }
+
+  const tag = await communityFrameworkDistTag(packageManager, packageName, storybookVersion);
+  const version = await packageManager.latestVersion(
+    tag === 'latest' ? packageName : `${packageName}@${tag}`
+  );
+  return version ?? undefined;
+}

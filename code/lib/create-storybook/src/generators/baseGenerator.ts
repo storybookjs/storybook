@@ -14,6 +14,7 @@ import {
   getPackageDetails,
   isCI,
   optionalEnvToBoolean,
+  rendererPackages,
   versions,
 } from 'storybook/internal/common';
 import { prompt } from 'storybook/internal/node-logger';
@@ -23,7 +24,7 @@ import { dirname, join } from 'pathe';
 import invariant from 'tiny-invariant';
 import { dedent } from 'ts-dedent';
 
-import { communityPackageSpecifier } from '../community-frameworks.ts';
+import { communityPackageSpecifier, communityPackageVersion } from '../community-frameworks.ts';
 import { AddonService } from '../services/index.ts';
 import { configureMain, configurePreview } from './configure.ts';
 import { rewriteCopiedStoryPreviewImports, supportsCsfFactories } from './csf-factories.ts';
@@ -317,8 +318,16 @@ export async function baseGenerator(
 
     taskLog.message(`- Copying framework templates`);
 
+    const [templatePackage] =
+      Object.entries({ ...frameworkPackages, ...rendererPackages }).find(
+        ([, value]) => value === templateLocation
+      ) ?? [];
+
     await copyTemplateFiles({
       templateLocation,
+      templateVersion: templatePackage
+        ? await communityPackageVersion(packageManager, templatePackage, versions.storybook)
+        : undefined,
       packageManager: packageManager as any,
       language,
       destination,

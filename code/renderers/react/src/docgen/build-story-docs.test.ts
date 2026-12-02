@@ -108,6 +108,34 @@ describe('buildStoryDocsPayload', () => {
     expect(primaryStory!.snippet).toMatch(/<Button label="hi"/);
   });
 
+  it('imports the component as the `@import` tag in its docblock says', async () => {
+    tempDir = createTempDir('story-docs-import-tag');
+
+    const files = writeFiles(tempDir, {
+      'Button.tsx': dedent`
+        import React from 'react';
+        /**
+         * A button.
+         *
+         * @import import { Button } from '@acme/ui';
+         */
+        export const Button = (_props: { label: string }) => <button />;
+      `,
+      'Button.stories.tsx': dedent`
+        import { Button } from './Button';
+        export default { component: Button, title: 'Forms/Button' };
+        export const Primary = { args: { label: 'hi' } };
+      `,
+    });
+
+    const payload = await buildStoryDocsPayload(
+      { entry: makeStoryIndexEntry(files['Button.stories.tsx'], 'Forms/Button') },
+      { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
+    );
+
+    expect(payload?.import).toBe("import { Button } from '@acme/ui';");
+  });
+
   it('carries a template for the preview to fill next to the static snippet', async () => {
     tempDir = createTempDir('story-docs-build');
 
@@ -134,7 +162,7 @@ describe('buildStoryDocsPayload', () => {
     );
     expect(primary!.snippet).toBe('const Primary = () => <Button label="Save" primary />;');
     expect(formatTemplate(primary!.template!)).toMatchInlineSnapshot(
-      `"const Primary = () => <Button⟦attr label ~" "⟫ label="Save"⟧⟦attr primary ~" "⟫ primary⟧⟦attrs * except=["label","primary"]⟫⟧ />;"`
+      `"const Primary = () => <Button⟦attr label ~" "⟫ label="Save"⟧⟦attr primary ~" "⟫ primary⟧⟦attrs * except=["label","primary"] separator=" " ~" "⟫⟧ />;"`
     );
     expect(fixed!.snippet).toBe('const Fixed = () => <Button label="Fixed" />;');
     expect(fixed!.template).toEqual(['const Fixed = () => <Button label="Fixed" />;']);

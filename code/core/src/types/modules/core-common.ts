@@ -19,6 +19,7 @@ import type { SupportedRenderer } from './renderers.ts';
 import type { Addon_StorySortParameterV7 } from './addons.ts';
 
 export type {
+  DocgenDetail,
   DocgenError,
   DocgenJsDocTags,
   DocgenMiddleware,
@@ -516,6 +517,7 @@ export interface ComponentsManifest {
       | 'compodoc'
       | 'custom-elements-manifest'
       | 'svelte2tsx'
+      | 'solid-component-meta'
       | 'astro-docgen';
     durationMs: number;
   };

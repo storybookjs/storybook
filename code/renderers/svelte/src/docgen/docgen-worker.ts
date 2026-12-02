@@ -30,5 +30,9 @@ export const createDocgenProvider = (): DocgenMiddleware =>
         return undefined;
       }
     },
+    extractBasic: async (input) => {
+      const { buildBasicDocgen } = await import('./component-docgen/build-docgen.ts');
+      return buildBasicDocgen(input);
+    },
     extract: async (context, input) => context.buildDocgenPayload(input, context),
   });

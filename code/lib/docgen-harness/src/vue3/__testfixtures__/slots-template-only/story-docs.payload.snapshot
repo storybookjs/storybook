@@ -32,7 +32,7 @@ import TemplateOnlySlots from './TemplateOnlySlots.vue';
 </script>
 
 <template>
-  <TemplateOnlySlots⟦props * except=["default","header","item"] ~" "⟫⟧>
+  <TemplateOnlySlots⟦props * except=["default","header","item"] separator=" " ~" "⟫⟧>
     ⟦text default slot=true⟫Plain text content⟧
     <template #header>
       ⟦text header slot=true⟫Header text⟧

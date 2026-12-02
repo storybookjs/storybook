@@ -24,7 +24,7 @@ import { DOUBLE_SPACES } from './vitest-manager.ts';
 
 const setTestNamePattern = vi.hoisted(() => vi.fn());
 const vitest = vi.hoisted(() => ({
-  projects: [{}],
+  projects: [{ config: { env: {} }, matchesTestGlob: vi.fn(() => false) }] as any[],
   standalone: vi.fn(),
   init: vi.fn(),
   close: vi.fn(),
@@ -35,6 +35,8 @@ const vitest = vi.hoisted(() => ({
   provide: vi.fn(),
   runTestSpecifications: vi.fn(),
   cancelCurrentRun: vi.fn(),
+  enableCoverage: vi.fn(),
+  disableCoverage: vi.fn(),
   globTestSpecifications: vi.fn(),
   getModuleProjects: vi.fn(() => []),
   setGlobalTestNamePattern: setTestNamePattern,
@@ -70,7 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockVitestVersion.value = '4.1.6';
   mockStore.setState(() => storeOptions.initialState);
-  vitest.projects = [{}];
+  vitest.projects = [{ config: { env: {} }, matchesTestGlob: vi.fn(() => false) }];
   vitest.config.coverage.enabled = false;
   createVitest.mockResolvedValue(vitest);
 });
@@ -262,6 +264,188 @@ describe('TestManager', () => {
     expect(vitest.runTestSpecifications).toHaveBeenCalledWith(tests, true);
   });
 
+  describe('story files Vitest has not picked up yet', () => {
+    // A story file created outside the Vite root after startup: Storybook indexes it, but Vitest's
+    // cached test file list doesn't contain it because its watcher never reported the file.
+    const newFile = path.join(process.cwd(), 'path/to/new/file');
+    const indexWithNewFile = {
+      ...mockIndex,
+      entries: {
+        ...mockIndex.entries,
+        'new--story': {
+          type: 'story',
+          subtype: 'story',
+          id: 'new--story',
+          name: 'Story',
+          title: 'new',
+          importPath: 'path/to/new/file',
+          tags: [Tag.TEST],
+        },
+      },
+    } as StoryIndex;
+
+    /** A project that, like Vitest's, adds matching files to its cached test file list. */
+    const createProject = (
+      env: Record<string, string>,
+      {
+        initialFiles = [],
+        matches = () => true,
+      }: { initialFiles?: string[]; matches?: (moduleId: string) => boolean } = {}
+    ) => {
+      const files = new Set(initialFiles);
+      const project: any = {
+        config: { env, root: process.cwd(), setupFiles: [] },
+        files,
+        matchesTestGlob: vi.fn((moduleId: string) => {
+          if (files.has(moduleId)) {
+            return true;
+          }
+          if (!matches(moduleId)) {
+            return false;
+          }
+          files.add(moduleId);
+          return true;
+        }),
+        vite: {
+          moduleGraph: {
+            getModuleById: vi.fn(),
+            getModulesByFile: vi.fn(() => []),
+            invalidateModule: vi.fn(),
+          },
+          transformRequest: vi.fn(),
+        },
+      };
+      return project;
+    };
+    const storybookEnv = { __STORYBOOK_URL__: 'http://localhost:6006' };
+    const knownFiles = tests.map((test) => test.moduleId);
+
+    const useProjects = (...projects: any[]) => {
+      vitest.projects = projects;
+      // One spec per project and file, like Vitest's own globTestSpecifications
+      vitest.globTestSpecifications.mockImplementation(() =>
+        projects.flatMap((project) =>
+          [...project.files].map((moduleId: string) => ({ project, moduleId }))
+        )
+      );
+    };
+
+    it('runs a story file that was added to the index after startup', async () => {
+      const project = createProject(storybookEnv, { initialFiles: knownFiles });
+      useProjects(project);
+      const testManager = await startWithIndex();
+
+      testManager.storyIndex = indexWithNewFile;
+      expect(project.matchesTestGlob).toHaveBeenCalledWith(newFile);
+
+      await testManager.handleTriggerRunEvent({
+        type: 'TRIGGER_RUN',
+        payload: { storyIds: ['story--one', 'new--story'], triggeredBy: 'global' },
+      });
+
+      expect(vitest.runTestSpecifications).toHaveBeenCalledWith(
+        [
+          { project, moduleId: knownFiles[0] },
+          { project, moduleId: newFile },
+        ],
+        true
+      );
+    });
+
+    it('registers the new file with every Storybook project, not just the first one', async () => {
+      // The file is already cached by the first Storybook project and by a non-Storybook project
+      const first = createProject(storybookEnv, { initialFiles: [...knownFiles, newFile] });
+      const second = createProject(storybookEnv, { initialFiles: knownFiles });
+      const other = createProject({}, { initialFiles: [newFile] });
+      useProjects(first, second, other);
+      const testManager = await startWithIndex();
+
+      testManager.storyIndex = indexWithNewFile;
+      expect(other.matchesTestGlob).not.toHaveBeenCalled();
+
+      await testManager.handleTriggerRunEvent({
+        type: 'TRIGGER_RUN',
+        payload: { storyIds: ['new--story'], triggeredBy: 'global' },
+      });
+
+      expect(vitest.runTestSpecifications).toHaveBeenCalledWith(
+        [
+          { project: first, moduleId: newFile },
+          { project: second, moduleId: newFile },
+        ],
+        true
+      );
+    });
+
+    it('does not run an indexed file that the Vitest test globs exclude', async () => {
+      const project = createProject(storybookEnv, {
+        initialFiles: knownFiles,
+        matches: (moduleId) => moduleId !== newFile,
+      });
+      useProjects(project);
+      const testManager = await startWithIndex();
+
+      testManager.storyIndex = indexWithNewFile;
+
+      await testManager.handleTriggerRunEvent({
+        type: 'TRIGGER_RUN',
+        payload: { storyIds: ['new--story'], triggeredBy: 'global' },
+      });
+
+      expect(vitest.runTestSpecifications).toHaveBeenCalledWith([], true);
+    });
+
+    it('keeps going when checking one file against the test globs throws', async () => {
+      const project = createProject(storybookEnv, { initialFiles: knownFiles });
+      const matchesTestGlob = project.matchesTestGlob;
+      project.matchesTestGlob = vi.fn((moduleId: string) => {
+        if (moduleId === newFile) {
+          throw new Error('ENOENT: no such file or directory');
+        }
+        return matchesTestGlob(moduleId);
+      });
+      useProjects(project);
+      const testManager = await startWithIndex();
+
+      expect(() => {
+        testManager.storyIndex = indexWithNewFile;
+      }).not.toThrow();
+
+      await testManager.handleTriggerRunEvent({
+        type: 'TRIGGER_RUN',
+        payload: { storyIds: ['story--one', 'new--story'], triggeredBy: 'global' },
+      });
+
+      expect(vitest.runTestSpecifications).toHaveBeenCalledWith(
+        [{ project, moduleId: knownFiles[0] }],
+        true
+      );
+    });
+
+    it('includes the new file when a watch-mode change reruns all tests', async () => {
+      const previewFile = path.join(process.cwd(), '.storybook/preview.ts');
+      const project = createProject(storybookEnv, { initialFiles: knownFiles });
+      useProjects(project);
+      const testManager = await TestManager.start({
+        ...options,
+        previewAnnotations: [previewFile],
+      });
+      testManager.storyIndex = mockIndex;
+      mockStore.setState((s) => ({ ...s, watching: true }));
+      vi.spyOn(testManager.vitestManager as any, 'getTestDependencies').mockResolvedValue(
+        new Set()
+      );
+
+      testManager.storyIndex = indexWithNewFile;
+      // Changing a preview annotation affects every story, so all tests rerun
+      await testManager.vitestManager.runAffectedTestsAfterChange(previewFile, 'change');
+
+      expect(vitest.runTestSpecifications).toHaveBeenLastCalledWith(
+        expect.arrayContaining([{ project, moduleId: newFile }]),
+        false
+      );
+    });
+  });
   it('should provide merged config override before running tests', async () => {
     vitest.globTestSpecifications.mockImplementation(() => tests);
     const testManager = await startWithIndex();
@@ -386,6 +570,57 @@ describe('TestManager', () => {
     expect(mockStore.getState().currentRun.reports).toEqual({});
   });
 
+  it('leaves the passing and inapplicable axe rules out of the run results', async () => {
+    const testManager = await startWithIndex();
+    const axeResult = {
+      violations: [{ id: 'color-contrast' }],
+      incomplete: [{ id: 'aria-valid-attr' }],
+      passes: [{ id: 'button-name' }],
+      inapplicable: [{ id: 'video-caption' }],
+      url: 'http://localhost/iframe.html',
+    };
+
+    await testManager.runTestsWithState({
+      storyIds: ['story--one'],
+      triggeredBy: 'global',
+      callback: async () => {
+        testManager.onTestCaseResult({
+          storyId: 'story--one',
+          testResult: { state: 'passed', errors: [] } as unknown as TestResult,
+          reports: [
+            { type: 'a11y', status: 'failed', result: axeResult } as Report,
+            { type: 'custom', status: 'passed', result: { passes: [1] } } as Report,
+            { type: 'a11y', status: 'failed', result: undefined } as Report,
+          ],
+        });
+        testManager.onTestRunEnd({ totalTestCount: 1, unhandledErrors: [] });
+      },
+    });
+
+    const trimmed = {
+      violations: [{ id: 'color-contrast' }],
+      incomplete: [{ id: 'aria-valid-attr' }],
+      url: 'http://localhost/iframe.html',
+    };
+    const completed = vi
+      .mocked(mockStore.send)
+      .mock.calls.find(([event]) => event.type === 'TEST_RUN_COMPLETED');
+    expect(completed?.[0]).toEqual(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          a11yReports: { 'story--one': [trimmed, undefined] },
+          reports: {
+            'story--one': [
+              { type: 'a11y', status: 'failed', result: trimmed },
+              { type: 'custom', status: 'passed', result: { passes: [1] } },
+              { type: 'a11y', status: 'failed', result: undefined },
+            ],
+          },
+        }),
+      })
+    );
+  });
+
   it('keeps per-flush synced state bounded and materializes full results at run end', async () => {
     const testManager = await startWithIndex();
     const passedResult = {
@@ -486,6 +721,94 @@ describe('TestManager', () => {
           'expect(element).toBeInTheDocument()\n    at toBeInTheDocument (/project/src/stories/Page.stories.ts:30:60)',
       }),
     ]);
+  });
+
+  it('runs the story files Vitest matches for file filters, without a test name pattern', async () => {
+    vitest.globTestSpecifications.mockImplementation((filters?: string[]) =>
+      filters ? tests.slice(0, 1) : tests
+    );
+    const testManager = await startWithIndex();
+
+    await testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { fileFilters: ['to/file'], triggeredBy: 'global' },
+    });
+
+    expect(vitest.globTestSpecifications).toHaveBeenLastCalledWith(['to/file']);
+    expect(vitest.runTestSpecifications).toHaveBeenCalledWith(tests.slice(0, 1), true);
+    expect(setTestNamePattern.mock.calls.map(([pattern]) => pattern)).not.toContainEqual(
+      expect.any(RegExp)
+    );
+    expect(mockStore.getState().currentRun).toMatchObject({
+      storyIds: ['story--one', 'story--two'],
+      matchedFileCount: 1,
+    });
+    expect(mockComponentTestStatusStore.unset).toHaveBeenLastCalledWith([
+      'story--one',
+      'story--two',
+    ]);
+    expect(mockComponentTestStatusStore.unset).not.toHaveBeenCalledWith(undefined);
+  });
+
+  it('selects by test name only the requested stories inside the story files that match', async () => {
+    vitest.globTestSpecifications.mockImplementation((filters?: string[]) =>
+      filters ? tests.slice(0, 1) : tests
+    );
+    const testManager = await startWithIndex();
+
+    await testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: {
+        fileFilters: ['to/file'],
+        storyIds: ['story--one', 'another--two'],
+        triggeredBy: 'global',
+      },
+    });
+
+    expect(setTestNamePattern).toHaveBeenCalledWith(new RegExp('^One$'));
+    expect(vitest.runTestSpecifications).toHaveBeenCalledWith(tests.slice(0, 1), true);
+    expect(mockStore.getState().currentRun.storyIds).toEqual(['story--one']);
+  });
+
+  it('runs exactly the given story files, without a test name pattern', async () => {
+    vitest.globTestSpecifications.mockImplementation(() => tests);
+    const testManager = await startWithIndex();
+
+    await testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { storyFiles: ['path/to/another/file'], triggeredBy: 'global' },
+    });
+
+    expect(vitest.runTestSpecifications).toHaveBeenCalledWith(tests.slice(1), true);
+    expect(setTestNamePattern.mock.calls.map(([pattern]) => pattern)).not.toContainEqual(
+      expect.any(RegExp)
+    );
+    expect(mockStore.getState().currentRun).toMatchObject({
+      storyIds: ['another--one', 'another--two'],
+      matchedFileCount: undefined,
+    });
+  });
+
+  it('runs the given story files among the ones the file filters match, and counts the matched ones', async () => {
+    vitest.globTestSpecifications.mockImplementation((filters?: string[]) =>
+      filters ? tests : []
+    );
+    const testManager = await startWithIndex();
+
+    await testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: {
+        fileFilters: ['file'],
+        storyFiles: ['path/to/another/file'],
+        triggeredBy: 'global',
+      },
+    });
+
+    expect(vitest.runTestSpecifications).toHaveBeenCalledWith(tests.slice(1), true);
+    expect(mockStore.getState().currentRun).toMatchObject({
+      storyIds: ['another--one', 'another--two'],
+      matchedFileCount: 2,
+    });
   });
 
   it('should filter tests', async () => {
@@ -664,9 +987,15 @@ describe('TestManager', () => {
     expect(mockStore.getState().currentRun.totalTestCount).toBe(1);
   });
 
-  it('should restart Vitest before a test run if coverage is enabled', async () => {
+  it('should enable coverage without restarting Vitest before a test run', async () => {
     const testManager = await startWithIndex();
     expect(createVitest).toHaveBeenCalledTimes(1);
+    expect(createVitest).toHaveBeenCalledWith(
+      Tag.TEST,
+      expect.objectContaining({
+        coverage: expect.objectContaining({ enabled: false, reportsDirectory: expect.any(String) }),
+      })
+    );
     createVitest.mockClear();
 
     mockStore.setState((s) => ({
@@ -681,13 +1010,47 @@ describe('TestManager', () => {
       },
     });
 
-    expect(createVitest).toHaveBeenCalledTimes(1);
-    expect(createVitest).toHaveBeenCalledWith(
-      Tag.TEST,
-      expect.objectContaining({
-        coverage: expect.objectContaining({ enabled: true }),
-      })
+    expect(createVitest).not.toHaveBeenCalled();
+    expect(vitest.close).not.toHaveBeenCalled();
+    expect(vitest.enableCoverage).toHaveBeenCalledTimes(1);
+    expect(vitest.enableCoverage.mock.invocationCallOrder[0]).toBeGreaterThan(
+      vitest.cancelCurrentRun.mock.invocationCallOrder[0]
     );
+    expect(vitest.runTestSpecifications).toHaveBeenCalledTimes(1);
+
+    await testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: {
+        triggeredBy: 'global',
+      },
+    });
+
+    expect(vitest.enableCoverage).toHaveBeenCalledTimes(1);
+  });
+
+  it('should disable coverage without restarting Vitest when coverage is turned off', async () => {
+    const testManager = await startWithIndex();
+    mockStore.setState((s) => ({
+      ...s,
+      config: { coverage: true, a11y: false },
+    }));
+    await testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'global' },
+    });
+    createVitest.mockClear();
+
+    mockStore.setState((s) => ({
+      ...s,
+      config: { coverage: false, a11y: false },
+    }));
+    await testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'global' },
+    });
+
+    expect(createVitest).not.toHaveBeenCalled();
+    expect(vitest.disableCoverage).toHaveBeenCalledTimes(1);
   });
 
   it('should not restart with coverage enabled Vitest before a focused test run', async () => {
@@ -709,5 +1072,24 @@ describe('TestManager', () => {
     });
 
     expect(createVitest).not.toHaveBeenCalled();
+    expect(vitest.enableCoverage).not.toHaveBeenCalled();
   });
+
+  it.each([{ fileFilters: ['to/file'] }, { storyFiles: ['path/to/file'] }])(
+    'should not enable coverage for a run of story files: %o',
+    async (selection) => {
+      const testManager = await startWithIndex();
+      mockStore.setState((s) => ({
+        ...s,
+        config: { coverage: true, a11y: false },
+      }));
+
+      await testManager.handleTriggerRunEvent({
+        type: 'TRIGGER_RUN',
+        payload: { ...selection, triggeredBy: 'global' },
+      });
+
+      expect(vitest.enableCoverage).not.toHaveBeenCalled();
+    }
+  );
 });

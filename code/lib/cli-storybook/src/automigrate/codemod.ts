@@ -1,6 +1,6 @@
 import os from 'node:os';
 
-import { formatFileContent } from 'storybook/internal/common';
+import { HandledError, formatFileContent } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import { promises as fs } from 'fs';
@@ -14,6 +14,27 @@ export interface FileInfo {
   path: string;
   source: string;
   [key: string]: any;
+}
+
+export async function findFiles(globPattern: string): Promise<string[]> {
+  // Dynamically import these packages because they are pure ESM modules
+  // eslint-disable-next-line depend/ban-dependencies
+  const { globby } = await import('globby');
+
+  // glob only supports forward slashes
+  const files = await globby(slash(globPattern), {
+    followSymbolicLinks: true,
+    ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
+  });
+
+  if (!files.length) {
+    logger.error(
+      `No files found for glob pattern "${globPattern}".\nPlease try a different pattern.\n`
+    );
+    // Handled, so the CLI exits without repeating the message above.
+    throw new HandledError('No files matched');
+  }
+  return files;
 }
 
 /**
@@ -32,31 +53,16 @@ export interface FileInfo {
  * ```
  */
 export async function runCodemod(
-  globPattern = '**/*.{stories,story}.{js,jsx,ts,tsx,mjs,mjsx,mts,mtsx}',
-  transform: (source: FileInfo, ...rest: any) => Promise<string>,
+  // A list of files is used as is, so a path with `(` or `[` in it is not read as a glob.
+  globPattern: string | string[] = '**/*.{stories,story}.{js,jsx,ts,tsx,mjs,mjsx,mts,mtsx}',
+  transform: (source: FileInfo, ...rest: any) => string | Promise<string>,
   { dryRun = false, skipFormatting = false }: { dryRun?: boolean; skipFormatting?: boolean } = {}
 ) {
   let modifiedCount = 0;
   let unmodifiedCount = 0;
   let errorCount = 0;
 
-  // Dynamically import these packages because they are pure ESM modules
-  // eslint-disable-next-line depend/ban-dependencies
-  const { globby } = await import('globby');
-
-  // glob only supports forward slashes
-  const files = await globby(slash(globPattern), {
-    followSymbolicLinks: true,
-    ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
-  });
-
-  if (!files.length) {
-    logger.error(
-      `No files found for glob pattern "${globPattern}".\nPlease try a different pattern.\n`
-    );
-    // eslint-disable-next-line local-rules/no-uncategorized-errors
-    throw new Error('No files matched');
-  }
+  const files = typeof globPattern === 'string' ? await findFiles(globPattern) : globPattern;
 
   try {
     const pLimit = (await import('p-limit')).default;
@@ -112,4 +118,6 @@ export async function runCodemod(
       )
     );
   }
+
+  return { files, errorCount };
 }

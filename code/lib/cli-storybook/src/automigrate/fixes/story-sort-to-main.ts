@@ -1,12 +1,18 @@
 import { HandledError } from 'storybook/internal/common';
-import { type ConfigFile, type CsfValue, loadConfig } from 'storybook/internal/csf-tools';
+import {
+  type ConfigFile,
+  type CsfValue,
+  type ESTree,
+  loadConfig,
+} from 'storybook/internal/csf-tools';
 
 import picocolors from 'picocolors';
 
 import type { Fix } from '../types.ts';
 
 interface StorySortToMainOptions {
-  storySort: CsfValue | undefined;
+  // `undefined` when the preview's storySort cannot move.
+  storySort: CsfValue<ESTree.Expression>;
   // Why the preview cannot give up `storySort` safely; the main config then stays untouched too.
   previewProblem?: string;
 }
@@ -21,6 +27,19 @@ const fail = (reason: string): never => {
 
 const firstProblem = (config: ConfigFile) => config.mutationDiagnostics[0]?.message;
 
+const movableStorySort = (preview: ConfigFile): CsfValue<ESTree.Expression> => {
+  const expression = preview.get(storySortPath);
+  // A method detaches as an anonymous function expression, so requiring a name refuses both.
+  if (
+    expression?.type === 'ArrowFunctionExpression' ||
+    (expression?.type === 'FunctionExpression' && expression.id)
+  ) {
+    return expression;
+  }
+  const value = preview.getValue(storySortPath);
+  return value !== null && typeof value === 'object' ? value : undefined;
+};
+
 export const storySortToMain: Fix<StorySortToMainOptions> = {
   id: 'story-sort-to-main',
   link: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#storysort-in-the-preview-replaced-by-storysorts-in-main',
@@ -34,10 +53,14 @@ export const storySortToMain: Fix<StorySortToMainOptions> = {
       return null;
     }
     const preview = loadConfig(source, previewConfigPath).parse();
-    const storySort = preview.getValue(storySortPath);
+    const storySort = movableStorySort(preview);
     // The main config is visited first, so its hook learns here whether the preview edit will fail.
     preview.remove(storySortPath);
-    return { storySort, previewProblem: firstProblem(preview) };
+    const problem = firstProblem(preview);
+    return {
+      storySort,
+      previewProblem: problem && `${previewConfigPath} cannot be edited: ${problem}`,
+    };
   },
 
   prompt: () =>
@@ -50,11 +73,17 @@ export const storySortToMain: Fix<StorySortToMainOptions> = {
         if (previewProblem) {
           fail(previewProblem);
         }
-        if (main.get(['storySorts'])) {
+        const existing = main.inspect(['storySorts']);
+        if (existing.kind === 'unreadable') {
+          fail(existing.diagnostic.message);
+        }
+        if (existing.kind === 'value') {
           fail('The main config already defines storySorts');
         }
-        if (storySort === null || typeof storySort !== 'object') {
-          fail('storySort must be a statically readable object or array');
+        if (storySort === undefined) {
+          fail(
+            'storySort must be an inline arrow function or named function expression, or a statically readable object or array'
+          );
         }
         main.set(['storySorts'], [storySort]);
         const mainProblem = firstProblem(main);

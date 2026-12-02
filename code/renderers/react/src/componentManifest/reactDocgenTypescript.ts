@@ -1,5 +1,6 @@
 import { dirname, join, resolve } from 'node:path';
 
+import { relative } from 'pathe';
 import {
   type ComponentDoc,
   type FileParser,
@@ -12,7 +13,9 @@ import { logger } from 'storybook/internal/node-logger';
 
 import { asyncCache, cached, findTsconfigPath } from './utils.ts';
 
-export type ComponentDocWithExportName = ComponentDoc & { exportName: string };
+export type ComponentDocWithExportName = ComponentDoc & {
+  exportName: string;
+};
 
 type TypeScriptRuntime = typeof import('typescript');
 type ReactDocgenTypescriptRuntime = typeof import('react-docgen-typescript');
@@ -175,10 +178,20 @@ const previousProgramsByConfigKey = new Map<string, ts.Program | undefined>();
 let parserCache = new Map<string, ParserState>();
 let parserBuilds = new Map<string, Promise<ParserState>>();
 
+type TsconfigState = { config: unknown; parsed: ts.ParsedCommandLine };
+
+/**
+ * Parsed tsconfig files by normalized path, with the same lifetime as `parserCache`. The owning
+ * tsconfig lookup runs for every component file, and parsing a config expands its `include` globs,
+ * which is slow in large projects.
+ */
+let tsconfigCache = new Map<string, TsconfigState>();
+
 /** Rebuild the TS program incrementally so that file changes are picked up on the next parse. */
 export function invalidateParser() {
   parserCache = new Map();
   parserBuilds = new Map();
+  tsconfigCache = new Map();
   previousProgramsByConfigKey.clear();
 }
 
@@ -290,11 +303,12 @@ export function getReactDocgenTypescriptError(
   }: { importName?: string; localImportName?: string; componentName?: string },
   docs: ComponentDocWithExportName[]
 ) {
+  const file = `File: ${relative(process.cwd(), path)}`;
   if (docs.length === 0) {
     return {
       name: 'react-docgen-typescript found no component docs',
       message: [
-        `File: ${path}`,
+        file,
         'react-docgen-typescript did not return any component docs for this file.',
       ].join('\n'),
     };
@@ -303,7 +317,7 @@ export function getReactDocgenTypescriptError(
   return {
     name: 'react-docgen-typescript could not match component docs',
     message: [
-      `File: ${path}`,
+      file,
       "react-docgen-typescript returned component docs for this file, but none matched the story's component import.",
       `Looked for: componentName=${componentName}, localImportName=${localImportName ?? '<none>'}, importName=${importName ?? '<none>'}.`,
     ].join('\n'),
@@ -329,11 +343,11 @@ export const parseWithReactDocgenTypescript = asyncCache(
 
     return docs.map((doc) => {
       const largeNonUserSources = getLargeNonUserPropSources(doc.props);
+      // displayName is the resolved symbol name; map it to the public export name when aliased.
+      const exportName = exportNameMap.get(doc.displayName) ?? doc.displayName;
       return {
         ...doc,
-        // Use name-based lookup: displayName is the resolved symbol name, so look it up in the
-        // export map to get the public export name. Falls back to displayName when not aliased.
-        exportName: exportNameMap.get(doc.displayName) ?? doc.displayName,
+        exportName,
         // Filter out bulk props from non-user sources (React built-ins, DOM, CSS-in-JS system props)
         props: Object.fromEntries(
           Object.entries(doc.props).filter(([, prop]) => {
@@ -421,12 +435,20 @@ function parseTsconfig(typescript: TypeScriptRuntime, configPath: string) {
   return readTsconfig(typescript, configPath).parsed;
 }
 
-function readTsconfig(typescript: TypeScriptRuntime, configPath: string) {
+function readTsconfig(typescript: TypeScriptRuntime, configPath: string): TsconfigState {
+  const cacheKey = normalizeFileName(typescript, configPath);
+  const cachedTsconfig = tsconfigCache.get(cacheKey);
+  if (cachedTsconfig) {
+    return cachedTsconfig;
+  }
+
   const { config } = typescript.readConfigFile(configPath, typescript.sys.readFile);
-  return {
+  const state = {
     config,
     parsed: typescript.parseJsonConfigFileContent(config, typescript.sys, dirname(configPath)),
   };
+  tsconfigCache.set(cacheKey, state);
+  return state;
 }
 
 function isSameFileName(typescript: TypeScriptRuntime, left: string, right: string) {

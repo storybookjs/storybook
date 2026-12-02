@@ -39,10 +39,6 @@ describe('experimental_devServer', () => {
     } as unknown as Options;
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   const stubPrivateRefDiscovery = () => {
     vi.stubGlobal(
       'fetch',
@@ -100,6 +96,35 @@ describe('experimental_devServer', () => {
 
     expect(mockApp.post).toHaveBeenCalledWith('/mcp', expect.any(Function));
     expect(mcpHandler).toBeDefined();
+  });
+
+  it('mounts routes before ref discovery settles and waits for it before handling MCP', async () => {
+    const mcpServerHandler = vi
+      .spyOn(mcpHandlerModule, 'mcpServerHandler')
+      .mockResolvedValue(undefined);
+    let release!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (release = resolve)))
+    );
+
+    await (experimental_devServer as any)(mockApp, createOptionsWithPrivateRef());
+    await vi.waitFor(() => expect(release).toBeDefined());
+    expect(mockApp.post).toHaveBeenCalledWith('/mcp', expect.any(Function));
+
+    const pending = mcpHandler({ headers: { 'content-type': 'application/json' } }, {});
+    expect(mcpServerHandler).not.toHaveBeenCalled();
+    release(Response.json({ v: 1, components: {} }));
+    await pending;
+
+    expect(mcpServerHandler).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sources: [
+          { id: 'local', title: 'Local' },
+          { id: 'private', title: 'Private', url: 'https://private.example.com' },
+        ],
+      })
+    );
   });
 
   it('does not register any review-related channel listeners (handled by addon-review preset)', async () => {
@@ -192,84 +217,97 @@ describe('experimental_devServer', () => {
 
     expect(mcpServerHandler).toHaveBeenCalledWith(
       expect.objectContaining({
-        addonOptions: expect.objectContaining({
-          endpoint: '/custom-mcp',
-        }),
+        endpoint: '/custom-mcp',
         manifestProvider: undefined,
         sources: undefined,
       })
     );
   });
 
-  it('should use localhost manifests for the local source when refs are configured', async () => {
-    const handlers: Record<string, any> = {};
-    mockApp.get = vi.fn((path: string, handler: any) => {
-      handlers[path] = handler;
-    });
+  it.each([
+    {
+      name: 'default basePath',
+      basePath: undefined,
+      expected: 'http://localhost:6006/manifests/components.json',
+    },
+    {
+      name: 'non-root basePath',
+      basePath: '/__storybook/',
+      expected: 'http://localhost:6006/__storybook/manifests/components.json',
+    },
+  ])(
+    'should fetch local manifests from the base URL when refs are configured ($name)',
+    async ({ basePath, expected }) => {
+      const handlers: Record<string, any> = {};
+      mockApp.get = vi.fn((path: string, handler: any) => {
+        handlers[path] = handler;
+      });
 
-    const mcpServerHandler = vi
-      .spyOn(mcpHandlerModule, 'mcpServerHandler')
-      .mockResolvedValue(undefined);
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: () => Promise.resolve('{"v":1,"components":{}}'),
-    });
-    vi.stubGlobal('fetch', fetchMock);
+      const mcpServerHandler = vi
+        .spyOn(mcpHandlerModule, 'mcpServerHandler')
+        .mockResolvedValue(undefined);
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        text: () => Promise.resolve('{"v":1,"components":{}}'),
+      });
+      vi.stubGlobal('fetch', fetchMock);
 
-    const optionsWithRefs = {
-      ...mockOptions,
-      port: 6006,
-      endpoint: '/custom-mcp',
-      presets: {
-        apply: vi.fn((key: string) => {
-          if (key === 'refs') {
-            return Promise.resolve({
-              'design-system': {
-                title: 'Design System',
-                url: 'https://ds.example.com/storybook',
-              },
-            });
-          }
-          if (key === 'features') {
-            return Promise.resolve({ componentsManifest: false });
-          }
-          return Promise.resolve(undefined);
-        }),
-      },
-    } as unknown as Options;
+      const optionsWithRefs = {
+        ...mockOptions,
+        port: 6006,
+        basePath,
+        endpoint: '/custom-mcp',
+        presets: {
+          apply: vi.fn((key: string) => {
+            if (key === 'refs') {
+              return Promise.resolve({
+                'design-system': {
+                  title: 'Design System',
+                  url: 'https://ds.example.com/storybook',
+                },
+              });
+            }
+            if (key === 'features') {
+              return Promise.resolve({ componentsManifest: false });
+            }
+            return Promise.resolve(undefined);
+          }),
+        },
+      } as unknown as Options;
 
-    await (experimental_devServer as any)(mockApp, optionsWithRefs);
-    await handlers['/custom-mcp'](
-      {
-        headers: { accept: 'application/json' },
-      },
-      {}
-    );
+      await (experimental_devServer as any)(mockApp, optionsWithRefs);
+      await handlers['/custom-mcp'](
+        {
+          headers: { accept: 'application/json' },
+        },
+        {}
+      );
 
-    const firstCall = mcpServerHandler.mock.calls[0];
-    if (!firstCall) {
-      throw new Error('Expected mcpServerHandler to be called');
+      const firstCall = mcpServerHandler.mock.calls[0];
+      if (!firstCall) {
+        throw new Error('Expected mcpServerHandler to be called');
+      }
+      const { manifestProvider } = firstCall[0];
+      if (!manifestProvider) {
+        throw new Error('Expected refs to create a manifest provider');
+      }
+
+      await manifestProvider(
+        new Request('http://localhost:6006/custom-mcp?transport=sse'),
+        './manifests/components.json',
+        { id: 'local', title: 'Local' }
+      );
+
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        expected,
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            Accept: 'application/json',
+          }),
+        })
+      );
     }
-    const { manifestProvider } = firstCall[0];
-    if (!manifestProvider) {
-      throw new Error('Expected refs to create a manifest provider');
-    }
-
-    await manifestProvider(
-      new Request('http://localhost:6006/custom-mcp?transport=sse'),
-      './manifests/components.json',
-      { id: 'local', title: 'Local' }
-    );
-
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      'http://localhost:6006/manifests/components.json',
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          Accept: 'application/json',
-        }),
-      })
-    );
-  });
+  );
 
   it('should keep direct unauthenticated requests on the OAuth challenge path', async () => {
     const mcpServerHandler = vi
@@ -295,6 +333,83 @@ describe('experimental_devServer', () => {
     );
     expect(mockRes.end).toHaveBeenCalledWith('401 - Unauthorized');
     expect(mcpServerHandler).not.toHaveBeenCalled();
+  });
+
+  it('answers requests without re-checking an unreachable ref', async () => {
+    vi.useFakeTimers();
+    try {
+      const mcpServerHandler = vi
+        .spyOn(mcpHandlerModule, 'mcpServerHandler')
+        .mockResolvedValue(undefined);
+      const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
+      vi.stubGlobal('fetch', fetchMock);
+      await (experimental_devServer as any)(mockApp, createOptionsWithPrivateRef());
+      await mcpHandler({ headers: { 'content-type': 'application/json' } }, {});
+      fetchMock.mockClear();
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      const res = { writeHead: vi.fn(), end: vi.fn() };
+      await mcpHandler({ headers: { 'content-type': 'application/json' } }, res);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(res.writeHead).not.toHaveBeenCalledWith(401, expect.anything());
+      expect(mcpServerHandler).toHaveBeenCalledTimes(2);
+      expect(mcpServerHandler).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          sources: [
+            { id: 'local', title: 'Local' },
+            { id: 'private', title: 'Private', url: 'https://private.example.com' },
+          ],
+        })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should advertise the basePath-prefixed resource metadata in the OAuth challenge', async () => {
+    vi.spyOn(mcpHandlerModule, 'mcpServerHandler').mockResolvedValue(undefined);
+    stubPrivateRefDiscovery();
+
+    await (experimental_devServer as any)(mockApp, {
+      ...createOptionsWithPrivateRef(),
+      port: 5173,
+      basePath: '/__storybook/',
+    } as unknown as Options);
+
+    const mockRes = { writeHead: vi.fn(), end: vi.fn() } as any;
+    await mcpHandler({ headers: {} }, mockRes);
+
+    expect(mockRes.writeHead).toHaveBeenCalledWith(
+      401,
+      expect.objectContaining({
+        'WWW-Authenticate': expect.stringContaining(
+          'resource_metadata="http://localhost:5173/__storybook/.well-known/oauth-protected-resource"'
+        ),
+      })
+    );
+  });
+
+  it('should advertise the configured endpoint under the basePath as the protected resource', async () => {
+    const handlers: Record<string, any> = {};
+    mockApp.get = vi.fn((path: string, handler: any) => {
+      handlers[path] = handler;
+    });
+    stubPrivateRefDiscovery();
+
+    await (experimental_devServer as any)(mockApp, {
+      ...createOptionsWithPrivateRef(),
+      port: 5173,
+      basePath: '/__storybook/',
+      endpoint: '/custom-mcp',
+    } as unknown as Options);
+
+    const mockRes = { writeHead: vi.fn(), end: vi.fn() } as any;
+    await handlers['/.well-known/oauth-protected-resource']({}, mockRes);
+
+    expect(JSON.parse(mockRes.end.mock.calls[0][0]).resource).toBe(
+      'http://localhost:5173/__storybook/custom-mcp'
+    );
   });
 
   it('should serve HTML for browser GET requests', async () => {
@@ -345,46 +460,6 @@ describe('experimental_devServer', () => {
       expect(html).toContain(`<code>${tool}</code>`);
     }
     // Every placeholder must be substituted — no `{{...}}` may leak to the page.
-    expect(html).not.toMatch(/\{\{[A-Z_]+\}\}/);
-  });
-
-  it('marks dev tools disabled on the landing page when the dev toolset is turned off', async () => {
-    // Module graph IS supported, so `stories-find-by-component` would otherwise badge
-    // as enabled — proving the badge now also honors the `dev` toolset being disabled.
-    // Everything else here matches what `mockOptions`'s fixture (features: { componentsManifest:
-    // false }, no other presets) would resolve for real; only `moduleGraphSupported` is forced.
-    vi.mocked(getToolAvailability).mockResolvedValueOnce({
-      moduleGraphSupported: true,
-      docsEnabled: false,
-      docsEnabledForCli: false,
-      docsHasManifests: false,
-      docsFeatureEnabled: false,
-      testSupported: false,
-      a11yEnabled: false,
-      docgenServer: false,
-    });
-
-    let getHandler: any;
-    mockApp.get = vi.fn((_path, handler) => {
-      getHandler = handler;
-    });
-
-    const devOffOptions = {
-      ...mockOptions,
-      toolsets: { dev: false },
-    } as unknown as Options;
-
-    await (experimental_devServer as any)(mockApp, devOffOptions);
-
-    const mockRes = { writeHead: vi.fn(), end: vi.fn() } as any;
-    await getHandler({ headers: { accept: 'text/html' } } as any, mockRes);
-
-    const html = mockRes.end.mock.calls[0][0] as string;
-
-    expect(html).toMatch(
-      /<code>stories-find-by-component<\/code>\s*<span class="toolset-status disabled"/
-    );
-    expect(html).toContain('The <code>dev</code> toolset is disabled via addon options.');
     expect(html).not.toMatch(/\{\{[A-Z_]+\}\}/);
   });
 
@@ -827,27 +902,6 @@ describe('experimental_devServer', () => {
     );
   });
 
-  it('should handle partial toolsets configuration', async () => {
-    const partialOptions = {
-      presets: {
-        apply: vi.fn((key: string) => {
-          if (key === 'features') {
-            return Promise.resolve({ componentsManifest: false });
-          }
-          return Promise.resolve(undefined);
-        }),
-      },
-      toolsets: {
-        dev: false,
-      },
-    } as unknown as Options;
-
-    await (experimental_devServer as any)(mockApp, partialOptions);
-
-    expect(mockApp.post).toHaveBeenCalledWith('/mcp', expect.any(Function));
-    expect(mockApp.get).toHaveBeenCalledWith('/mcp', expect.any(Function));
-  });
-
   it('should register .well-known endpoint that returns 404 when no auth required', async () => {
     const handlers: Record<string, any> = {};
     mockApp.get = vi.fn((path: string, handler: any) => {
@@ -860,7 +914,7 @@ describe('experimental_devServer', () => {
     expect(wellKnownHandler).toBeDefined();
 
     const mockRes = { writeHead: vi.fn(), end: vi.fn() } as any;
-    wellKnownHandler({}, mockRes);
+    await wellKnownHandler({}, mockRes);
 
     expect(mockRes.writeHead).toHaveBeenCalledWith(404);
     expect(mockRes.end).toHaveBeenCalledWith('Not found');

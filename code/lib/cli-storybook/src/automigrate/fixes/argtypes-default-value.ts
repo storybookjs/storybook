@@ -1,33 +1,14 @@
-import { types as t } from 'storybook/internal/babel';
-import type { CsfObject } from 'storybook/internal/csf-tools';
+import { type CsfObject, anyKey } from 'storybook/internal/csf-tools';
 
 import picocolors from 'picocolors';
 
 import type { Fix } from '../types.ts';
 
-const argName = (property: t.ObjectProperty): string | undefined => {
-  if (t.isIdentifier(property.key) && !property.computed) {
-    return property.key.name;
-  }
-  if (t.isStringLiteral(property.key)) {
-    return property.key.value;
-  }
-  return undefined;
-};
-
+// An arg the source does not show a defaultValue for, such as `intl: intlArgType(...)`, is left.
+// `remove` refuses a config with mixed default and named exports even when nothing matches.
 const strip = (object: CsfObject) => {
-  const argTypes = object.get(['argTypes']);
-  if (!t.isObjectExpression(argTypes)) {
-    return;
-  }
-  for (const property of argTypes.properties) {
-    if (!t.isObjectProperty(property)) {
-      continue;
-    }
-    const name = argName(property);
-    if (name) {
-      object.remove(['argTypes', name, 'defaultValue']);
-    }
+  if (object.inspect(['argTypes']).kind !== 'missing') {
+    object.remove(['argTypes', anyKey, 'defaultValue']);
   }
 };
 
@@ -43,9 +24,7 @@ export const argtypesDefaultValue: Fix = {
     {
       filter: { kind: ['preview', 'story'], code: 'defaultValue' },
       editConfig: strip,
-      editCsf: (csf) => {
-        csf.objects().forEach(strip);
-      },
+      editCsf: (csf) => csf.objects().forEach(strip),
     },
   ],
 };

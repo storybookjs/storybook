@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mergeConfig } from 'vitest/config';
 import type { InlineConfig } from 'vitest/node';
 
-import { validateConfigurationFiles } from 'storybook/internal/common';
+import { validateConfigurationFiles, versions } from 'storybook/internal/common';
 import { StoryIndexGenerator, experimental_loadStorybook } from 'storybook/internal/core-server';
 import { isTelemetryModuleEnabled } from 'storybook/internal/telemetry';
 
@@ -79,6 +80,23 @@ async function getPluginConfig(invokingRoot: string, inputTestConfig?: InlineCon
   return { root: config.root, test: config.test, plugin };
 }
 
+describe('storybook version', () => {
+  it('refuses to start with a storybook package of another major', async () => {
+    const installedVersions: Record<string, string> = versions;
+    const coreVersion = installedVersions.storybook;
+    installedVersions.storybook = '1.0.0';
+
+    try {
+      await expect(storybookTest({ configDir: CONFIG_DIR })).rejects.toThrow(
+        'is not compatible with storybook@1.0.0'
+      );
+      expect(experimental_loadStorybook).not.toHaveBeenCalled();
+    } finally {
+      installedVersions.storybook = coreVersion;
+    }
+  });
+});
+
 describe('story test patterns', () => {
   // The plugin sets the project root itself, so story globs have to be written relative to that
   // root rather than to whichever root Vitest happened to be invoked with. When a Vitest config
@@ -139,6 +157,21 @@ describe('internal setup files', () => {
     expect([...project.config.setupFiles, ...(test.setupFiles as string[])]).toEqual([
       '/repo/my-own-setup.ts',
       resolve('@storybook/addon-vitest/internal/setup-file.browser.4'),
+      '@storybook/addon-vitest/internal/setup-file',
+      '@storybook/addon-vitest/internal/setup-file-with-project-annotations',
+    ]);
+  });
+
+  it.each([
+    ['a string', '/repo/my-own-setup.ts'],
+    ['an array', ['/repo/my-own-setup.ts']],
+  ])("keeps the user's setup file exactly once when it is %s", async (_kind, setupFiles) => {
+    const { test } = await getPluginConfig(PACKAGE_ROOT, { setupFiles });
+
+    const merged = mergeConfig({ test: { setupFiles } }, { test });
+
+    expect(merged.test.setupFiles).toEqual([
+      '/repo/my-own-setup.ts',
       '@storybook/addon-vitest/internal/setup-file',
       '@storybook/addon-vitest/internal/setup-file-with-project-annotations',
     ]);

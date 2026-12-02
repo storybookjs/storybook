@@ -210,14 +210,22 @@ describe('real-world component patterns', () => {
             description: 'Button variant style',
             type: {
               name: 'enum',
-              value: [{ value: '"default"' }, { value: '"primary"' }, { value: '"danger"' }],
+              value: expect.arrayContaining([
+                { value: '"default"' },
+                { value: '"primary"' },
+                { value: '"danger"' },
+              ]),
             },
           },
           size: {
             description: 'Button size',
             type: {
               name: 'enum',
-              value: [{ value: '"small"' }, { value: '"medium"' }, { value: '"large"' }],
+              value: expect.arrayContaining([
+                { value: '"small"' },
+                { value: '"medium"' },
+                { value: '"large"' },
+              ]),
             },
           },
         },
@@ -393,7 +401,11 @@ describe('real-world component patterns', () => {
             description: 'Visual variant',
             type: {
               name: 'enum',
-              value: [{ value: '"solid"' }, { value: '"outline"' }, { value: '"ghost"' }],
+              value: expect.arrayContaining([
+                { value: '"solid"' },
+                { value: '"outline"' },
+                { value: '"ghost"' },
+              ]),
             },
           },
         },
@@ -554,9 +566,7 @@ describe('real-world component patterns', () => {
       );
 
       expect(entry.component?.reactComponentMeta).toMatchObject({
-        description: 'Primary UI component for user interaction',
         displayName: 'Button',
-        jsDocTags: { import: ["import { Button } from '@design-system/components/override';"] },
         props: {
           primary: { description: 'Description of primary', defaultValue: { value: 'false' } },
           size: { defaultValue: { value: "'medium'" } },

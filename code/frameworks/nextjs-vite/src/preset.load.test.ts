@@ -1,18 +1,26 @@
-import { expect, it, vi } from 'vitest';
+import { registerHooks } from 'node:module';
 
-// Factories instead of `spy: true`, because only a factory runs when the module is loaded.
-const loaded = vi.hoisted(() => new Set<string>());
-vi.mock('vite-plugin-storybook-nextjs', async (importOriginal) => {
-  loaded.add('vite-plugin-storybook-nextjs');
-  return importOriginal();
-});
-vi.mock('vite', async (importOriginal) => {
-  loaded.add('vite');
-  return importOriginal();
-});
+import { expect, it } from 'vitest';
 
-it('loads neither the Next.js Vite plugin nor Vite when the preset is imported', async () => {
-  await import('./preset.ts');
+it('loads neither Next.js nor Vite when the preset is imported', async () => {
+  const loaded = new Set<string>();
+  // A module hook, because `vi.mock` matches single module ids, and Next.js loads hundreds of
+  // `next/dist/...` files itself.
+  const hooks = registerHooks({
+    load(url, context, nextLoad) {
+      const match = url.match(/\/node_modules\/(next|vite)\//);
+      if (match) {
+        loaded.add(match[1]);
+      }
+      return nextLoad(url, context);
+    },
+  });
+
+  try {
+    await import('./preset.ts');
+  } finally {
+    hooks.deregister();
+  }
 
   expect([...loaded]).toEqual([]);
 });

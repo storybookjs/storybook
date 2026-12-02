@@ -386,6 +386,13 @@ const devServerSubscriptions: Array<() => void> = [];
 
 globalThis.STORYBOOK_SERVICES_LOADED = globalThis.STORYBOOK_SERVICES_LOADED ?? false;
 
+// The specifiers the story index is built from. The `changed` tool matches files against the same.
+const getNormalizedStories = async (options: Options) =>
+  normalizeStories(await options.presets.apply('stories'), {
+    configDir: options.configDir,
+    workingDir: process.cwd(),
+  });
+
 export const services = async (_value: void, options: Options): Promise<void> => {
   if (globalThis.STORYBOOK_SERVICES_LOADED) {
     throw new OpenServiceServicesAppliedTwiceError();
@@ -434,10 +441,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
         // The specifiers the story index is built from, so a file matches exactly when the index
         // takes it in. Normalized here: the `storyIndexGenerator` preset would build the index.
         getStoriesMatcher: async () => {
-          const specifiers = normalizeStories(await options.presets.apply('stories'), {
-            configDir: options.configDir,
-            workingDir: process.cwd(),
-          });
+          const specifiers = await getNormalizedStories(options);
           const workingDir = realpathSync.native(process.cwd());
           return (file) => {
             const relativePath = pathe.relative(workingDir, file);
@@ -562,11 +566,7 @@ export const storyIndexGenerator: PresetPropertyFn<
   storyIndexGeneratorPromise = (async () => {
     const workingDir = process.cwd();
     const configDir = options.configDir;
-    const stories = await options.presets.apply('stories');
-    const normalizedStories = normalizeStories(stories, {
-      configDir,
-      workingDir,
-    });
+    const normalizedStories = await getNormalizedStories(options);
 
     const [indexers, docs, features] = await Promise.all([
       options.presets.apply('experimental_indexers', []),

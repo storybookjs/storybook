@@ -92,7 +92,7 @@ export const moduleGraphServiceDef = defineService({
   id: 'core/module-graph',
   internal: true,
   description:
-    'Story module dependency graph: status and revision counters for reactive updates, plus on-demand reverse-index lookups answered by the process that owns the graph.',
+    "Story module dependency graph: status and revision counters for reactive updates, plus on-demand reverse-index lookups answered by the process that owns the graph. It also looks up and resolves stories in that process's story index, so an attached caller never builds the index itself.",
   initialState: {
     workingDir: process.cwd(),
     status: { value: 'booting' },

@@ -263,10 +263,7 @@ function getModuleGraphService(ctx: ToolsetCtx): ModuleGraphService {
   return ctx.getService<ModuleGraphService>('core/module-graph', { internal: true });
 }
 
-function moduleGraphAccessFromCtx(
-  ctx: ToolsetCtx,
-  moduleGraph: ModuleGraphService = getModuleGraphService(ctx)
-): ModuleGraphAccess {
+function toModuleGraphAccess(moduleGraph: ModuleGraphService): ModuleGraphAccess {
   return {
     queries: {
       status: {
@@ -379,7 +376,7 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
         description: describeChanged,
         handler: async ({ since }, ctx): Promise<ToolsetOutcome<ChangedStoriesOutput, never>> => {
           const graphService = getModuleGraphService(ctx);
-          const moduleGraph = moduleGraphAccessFromCtx(ctx, graphService);
+          const moduleGraph = toModuleGraphAccess(graphService);
           const lookupStories: LookupStories = (lookup) =>
             graphService.commands.lookupStories(lookup);
           // Same readiness gate as findByComponent: an empty status store is not "no changes", so
@@ -524,7 +521,7 @@ Defaults to ${DEFAULT_MAX_DISTANCE}; raise it to widen recall, lower it to tight
             componentPaths: input.componentPaths,
             maxDistance,
             lookupStories: (lookup) => graphService.commands.lookupStories(lookup),
-            moduleGraph: moduleGraphAccessFromCtx(ctx, graphService),
+            moduleGraph: toModuleGraphAccess(graphService),
           });
 
           if (!lookup.available) {

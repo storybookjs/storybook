@@ -4,7 +4,7 @@ import { basename, dirname, extname, join, normalize, resolve } from 'pathe';
 
 import type { ModuleGraphServiceState } from '../../services/module-graph/definition.ts';
 import type { StorySummary } from '../../services/module-graph/schemas.ts';
-import { toStoryFileKey } from '../../services/module-graph/types.ts';
+import { formatStoryIndexPath } from '../../services/module-graph/types.ts';
 
 /** Lifecycle status reported by the `core/module-graph` service. */
 export type ModuleGraphStatus = ModuleGraphServiceState['status'];
@@ -90,7 +90,7 @@ function canonicalise(absolutePath: string): string | undefined {
 
 /** Groups stories by the story-index-relative file that declares them, as the module graph keys it. */
 export function groupStoriesByFile(stories: StorySummary[]): Map<string, StorySummary[]> {
-  return Map.groupBy(stories, (story) => toStoryFileKey(story.importPath));
+  return Map.groupBy(stories, (story) => formatStoryIndexPath(story.importPath));
 }
 
 /** Builds the unavailable reason for a non-`ready` module-graph status. */

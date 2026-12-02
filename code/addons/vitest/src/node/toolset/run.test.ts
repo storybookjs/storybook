@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as v from 'valibot';
 
-import { createStoriesToolset } from 'storybook/internal/core-server';
+import { createStoriesToolset, lookupStories } from 'storybook/internal/core-server';
 import { CHANGE_DETECTION_STATUS_TYPE_ID } from 'storybook/internal/types';
 import type { StoryIndex } from 'storybook/internal/types';
 import { clearToolsetRegistry, getToolset, registerToolset } from 'storybook/open-service';
@@ -692,14 +692,8 @@ describe('test run --changed and stories changed', () => {
       },
       commands: {
         storiesForFiles: async () => [],
-        // The dev server answers this from its story index.
-        lookupStories: async ({ storyIds = [] }: { storyIds?: string[] }) =>
-          storyIds.flatMap((id) => {
-            const entry = parityIndex.entries[id];
-            return entry?.type === 'story'
-              ? [{ id, title: entry.title, name: entry.name, importPath: entry.importPath }]
-              : [];
-          }),
+        lookupStories: async (input: Parameters<typeof lookupStories>[1]) =>
+          lookupStories(parityIndex, input),
       },
     };
     const ctx = { transport: 'cli' as const, getService: () => moduleGraph as never };

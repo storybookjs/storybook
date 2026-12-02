@@ -71,7 +71,11 @@ function isPosixAbsolutePath(path: string): boolean {
   return posix.isAbsolute(path);
 }
 
-function formatStoryIndexPath(path: string): string {
+/**
+ * Normalizes a story-index `importPath` to the `./`-prefixed, forward-slash form the module graph
+ * returns for its story files (e.g. `./src/Button.stories.tsx`).
+ */
+export function formatStoryIndexPath(path: string): string {
   const withoutDotSlash = path.startsWith('./') ? path.slice(2) : path;
   const normalized = slash(normalize(withoutDotSlash));
 
@@ -79,18 +83,6 @@ function formatStoryIndexPath(path: string): string {
     return normalized;
   }
 
-  return `./${normalized}`;
-}
-
-/**
- * Normalizes a story-index `importPath` to the `./`-prefixed, forward-slash form the module graph
- * returns for its story files (e.g. `./src/Button.stories.tsx`).
- */
-export function toStoryFileKey(importPath: string): string {
-  const normalized = slash(importPath);
-  if (normalized.startsWith('./') || normalized.startsWith('../')) {
-    return normalized;
-  }
   return `./${normalized}`;
 }
 

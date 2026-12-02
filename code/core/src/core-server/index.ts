@@ -69,6 +69,7 @@ export {
   type FoundStory,
   type NotFoundStory,
 } from '../shared/open-service/services/module-graph/find-story-ids.ts';
+export { lookupStories } from '../shared/open-service/services/module-graph/server.ts';
 export {
   storyInputArraySchema,
   type StoryInput,

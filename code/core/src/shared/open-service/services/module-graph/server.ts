@@ -8,7 +8,7 @@ import type { ChangeDetectionAdapter } from './engine/adapters/types.ts';
 import { ModuleGraphEngine, type ModuleGraphEngineOptions } from './engine/module-graph-engine.ts';
 import { findStoryIds } from './find-story-ids.ts';
 import type { ResolvedStory, StorySelector, StorySummary } from './schemas.ts';
-import { errorToErrorLike, lookupStoriesForFiles, toStoryFileKey } from './types.ts';
+import { errorToErrorLike, formatStoryIndexPath, lookupStoriesForFiles } from './types.ts';
 
 const summarize = ({ id, title, name, importPath }: IndexEntry): StorySummary => ({
   id,
@@ -29,7 +29,8 @@ export function lookupStories(
       (entry) =>
         entry.type === 'story' &&
         (ids.has(entry.id) ||
-          (!entry.importPath.startsWith('virtual:') && files.has(toStoryFileKey(entry.importPath))))
+          (!entry.importPath.startsWith('virtual:') &&
+            files.has(formatStoryIndexPath(entry.importPath))))
     )
     .map(summarize);
 }

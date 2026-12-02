@@ -63,7 +63,14 @@ export abstract class ProgramBackedProject<
     if (!program) {
       return [];
     }
-    return filterSourceFilePaths(program.getSourceFiles().map((sourceFile) => sourceFile.fileName));
+    return filterSourceFilePaths([
+      ...program.getSourceFiles().map((sourceFile) => sourceFile.fileName),
+      ...this.files.getUnrootedFileNames(),
+    ]);
+  }
+
+  onTsconfigChanged(): void {
+    this.files.onTsconfigChanged();
   }
 
   onFilesChanged(changes: FileChange[]): void {

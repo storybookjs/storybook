@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  renameSync,
   rmSync,
   watch,
   writeFileSync,
@@ -110,6 +111,22 @@ describe('ComponentMetaManager file watching', () => {
       .filter(({ filename }) => filename === 'src/Card.ts')
       .map(({ eventType }) => eventType);
     expect(cardEvents).toContain('rename');
+  });
+
+  it('reports an atomic save of a file the tsconfig lists but the program lacks as changed', async () => {
+    const listedFile = join(root, 'src', 'Listed.ts');
+    project.getCommandLine = () => ({ fileNames: [join(root, 'src', 'Button.ts'), listedFile] });
+
+    writeFileSync(`${listedFile}.tmp`, 'export const Listed = 1;');
+    renameSync(`${listedFile}.tmp`, listedFile);
+
+    await vi.waitFor(
+      () =>
+        expect(project.onFilesChanged).toHaveBeenCalledWith([
+          { filePath: listedFile, type: 'changed' },
+        ]),
+      { timeout: 5000 }
+    );
   });
 });
 

@@ -1,4 +1,5 @@
 import { isInNodeModules, slash } from '../shared/utils/paths.ts';
+import type { DocgenRootSelector } from './docgen-root-files.ts';
 import type { FileChange, ProjectFileSystem } from './types.ts';
 
 export type FileSnapshotCache<Snapshot> = Map<string, [number | undefined, Snapshot | undefined]>;
@@ -12,13 +13,18 @@ export class ProjectFileTracker<Snapshot> {
   private projectVersion = 0;
   private shouldCheckRootFiles = false;
   private readonly fileVersions = new Map<string, number>();
+  // With a root selector: the program roots on the tsconfig's files it picks, and on the files
+  // `ensureFiles` asked for.
+  private readonly ensured = new Set<string>();
+  private rootFiles?: string[];
 
   constructor(
     private readonly fs: ProjectFileSystem,
     private readonly commandLine: { fileNames: string[] },
     private readonly snapshots: FileSnapshotCache<Snapshot>,
     private readonly createSnapshot: (text: string) => Snapshot,
-    private readonly getCommandLineFn?: () => { fileNames: string[] }
+    private readonly getCommandLineFn?: () => { fileNames: string[] },
+    private readonly rootSelector?: DocgenRootSelector
   ) {}
 
   getProjectVersion(): string {
@@ -28,7 +34,27 @@ export class ProjectFileTracker<Snapshot> {
 
   getScriptFileNames(): string[] {
     this.checkRootFilesUpdate();
-    return this.commandLine.fileNames;
+    if (!this.rootSelector) {
+      return this.commandLine.fileNames;
+    }
+    this.rootFiles ??= [
+      ...new Set([
+        ...this.commandLine.fileNames.filter((fileName) => this.isRoot(fileName)),
+        ...this.ensured,
+      ]),
+    ];
+    return this.rootFiles;
+  }
+
+  private isRoot(fileName: string): boolean {
+    return this.ensured.has(fileName) || !!this.rootSelector?.isRoot(fileName);
+  }
+
+  /** The tsconfig's files that are not roots, so that the manager still watches their directories. */
+  getUnrootedFileNames(): string[] {
+    return this.rootSelector
+      ? this.commandLine.fileNames.filter((fileName) => !this.isRoot(fileName))
+      : [];
   }
 
   getScriptVersion(fileName: string): string {
@@ -68,12 +94,17 @@ export class ProjectFileTracker<Snapshot> {
     let added = false;
     for (const fileName of fileNames) {
       const normalized = slash(fileName);
+      if (this.rootSelector && !this.ensured.has(normalized)) {
+        this.ensured.add(normalized);
+        added = true;
+      }
       if (!this.commandLine.fileNames.includes(normalized)) {
         this.commandLine.fileNames.push(normalized);
         added = true;
       }
     }
     if (added) {
+      this.rootFiles = undefined;
       this.projectVersion++;
     }
   }
@@ -88,16 +119,34 @@ export class ProjectFileTracker<Snapshot> {
     const oldVersion = this.projectVersion;
     for (const { filePath, type } of changes) {
       const fileName = slash(filePath);
+      this.rootSelector?.invalidate(fileName);
       if (type === 'changed') {
         if (isTracked(fileName)) {
+          this.rootFiles = undefined;
+          this.projectVersion++;
+        } else if (this.commandLine.fileNames.includes(fileName) && this.isRoot(fileName)) {
+          // An edit can turn a file nobody imports into one that declares globals.
+          this.rootFiles = undefined;
           this.projectVersion++;
         }
       } else {
+        if (type === 'deleted') {
+          this.ensured.delete(fileName);
+        }
+        this.rootFiles = undefined;
         this.projectVersion++;
         this.shouldCheckRootFiles = true;
       }
     }
     return this.projectVersion !== oldVersion;
+  }
+
+  /** With a root selector, picks the roots again: another tsconfig may now own some stories. */
+  onTsconfigChanged(): void {
+    if (this.rootSelector) {
+      this.rootFiles = undefined;
+      this.projectVersion++;
+    }
   }
 
   ensureFresh(fileNames: string[]): boolean {
@@ -137,6 +186,7 @@ export class ProjectFileTracker<Snapshot> {
     const newFileNames = this.getCommandLineFn().fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
       this.commandLine.fileNames = newFileNames;
+      this.rootFiles = undefined;
       this.projectVersion++;
     }
   }

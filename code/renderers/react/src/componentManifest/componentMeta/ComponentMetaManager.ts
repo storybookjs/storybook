@@ -11,6 +11,7 @@ import {
   ComponentMetaManager as BaseComponentMetaManager,
   type FileSnapshotCache,
   type ProjectCommandLine,
+  createDocgenRootSelector,
   parseTsconfigCommandLine,
 } from 'storybook/internal/component-meta';
 import { logger } from 'storybook/internal/node-logger';
@@ -72,14 +73,15 @@ function createCompilerApiBackend(
   const factory: ComponentMetaBackend<ComponentMetaProject, ts.ParsedCommandLine>['factory'] = {
     parseCommandLine: (tsconfig) =>
       parseTsconfigCommandLine<ts.ParsedCommandLine>(typescript, tsconfig),
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine, ownsFile) =>
       new ComponentMetaProject(
         typescript,
         commandLine,
         tsconfig,
         fsFileSnapshots,
         getCommandLine,
-        documentRegistry
+        documentRegistry,
+        createDocgenRootSelector({ ownsFile, readFile: (file) => typescript.sys.readFile(file) })
       ),
     createInferredProject: () =>
       new ComponentMetaProject(
@@ -137,13 +139,18 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     const { fileSystem, factory } = createComponentMetaBackend(typescript, {
       compiler: (compilerApi) => createCompilerApiBackend(compilerApi, fsFileSnapshots),
       native: (modules) =>
-        createNativeBackend(modules, NativeComponentMetaProject, {
-          ...(DEFAULT_INFERRED_OPTIONS as RawCompilerOptions),
-          target: modules.ast.ScriptTarget.Latest,
-          module: modules.sync.ModuleKind.ESNext,
-          moduleResolution: modules.sync.ModuleResolutionKind.Bundler,
-          jsx: modules.sync.JsxEmit.ReactJSX,
-        }),
+        createNativeBackend(
+          modules,
+          NativeComponentMetaProject,
+          {
+            ...(DEFAULT_INFERRED_OPTIONS as RawCompilerOptions),
+            target: modules.ast.ScriptTarget.Latest,
+            module: modules.sync.ModuleKind.ESNext,
+            moduleResolution: modules.sync.ModuleResolutionKind.Bundler,
+            jsx: modules.sync.JsxEmit.ReactJSX,
+          },
+          { rootOnStories: true }
+        ),
     });
     super(fileSystem, factory, recycleHeapPressureRatio);
     this.fsFileSnapshots = fsFileSnapshots;

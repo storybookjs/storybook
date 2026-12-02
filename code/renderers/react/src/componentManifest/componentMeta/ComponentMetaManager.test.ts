@@ -129,12 +129,14 @@ describe('multi-project management', () => {
         import type { Variant } from '../shared.ts';
         export const Button = (_props: { variant: Variant }) => <button />;
       `,
+      'app/Button.stories.tsx': `import { Button } from './Button.tsx'; export default { component: Button };`,
       'lib/tsconfig.json': tsconfigJSON(),
       'lib/Card.tsx': dedent`
         import React from 'react';
         import type { Variant } from '../shared.ts';
         export const Card = (_props: { variant: Variant }) => <div />;
       `,
+      'lib/Card.stories.tsx': `import { Card } from './Card.tsx'; export default { component: Card };`,
     });
 
     manager = new ComponentMetaManager(typescript);

@@ -1,11 +1,14 @@
 import {
   type ComponentMetaProjectBase,
+  type DocgenRootSelector,
   type FileChange,
   type ProjectCommandLine,
   filterSourceFilePaths,
 } from 'storybook/internal/component-meta';
 
 import { statSync } from 'node:fs';
+
+import { slash } from 'storybook/internal/common';
 
 import { logger } from 'storybook/internal/node-logger';
 
@@ -33,6 +36,8 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
   private snapshot: Snapshot;
   private project: Project<SyntheticProjectId>;
   private rootFiles: Set<string>;
+  // With a root selector: the files `ensureFiles` added, which stay roots whatever the selector says.
+  private readonly ensured = new Set<string>();
   private moduleResolver?: ModuleResolver;
   private facades?: NativeFacades;
   private fileMtimes = new Map<string, number | undefined>();
@@ -44,9 +49,10 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     protected readonly typescript: NativeDocgenTypeScript,
     private commandLine: NativeCommandLine,
     readonly configFileName: string | undefined,
-    private readonly getCommandLineFn?: () => NativeCommandLine
+    private readonly getCommandLineFn?: () => NativeCommandLine,
+    private readonly rootSelector?: DocgenRootSelector
   ) {
-    this.rootFiles = new Set(commandLine.fileNames);
+    this.rootFiles = this.selectRootFiles(commandLine);
     this.snapshot = api.createSnapshot({
       createPrograms: [this.programParams(this.rootFiles, commandLine)],
     });
@@ -67,7 +73,26 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
   }
 
   getSourceFilePaths(): string[] {
-    return filterSourceFilePaths(this.project.program.getSourceFileNames());
+    // With a root selector, the tsconfig's other files are watched too, as the base program held them.
+    return filterSourceFilePaths([
+      ...this.project.program.getSourceFileNames(),
+      ...(this.rootSelector ? this.commandLine.fileNames : []),
+    ]);
+  }
+
+  onTsconfigChanged(): void {
+    if (this.disposed || !this.rootSelector) {
+      return;
+    }
+    const rootFiles = this.selectRootFiles(this.commandLine);
+    if (!sameFiles(rootFiles, this.rootFiles)) {
+      this.replaceSnapshot(
+        this.snapshot.update({
+          reconfigurePrograms: [this.reconfigureParams(rootFiles, this.commandLine)],
+        })
+      );
+      this.rootFiles = rootFiles;
+    }
   }
 
   getSourceFile(fileName: string): ts.SourceFile | undefined {
@@ -81,7 +106,12 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     if (missing.length === 0) {
       return;
     }
-    const rootFiles = new Set([...this.rootFiles, ...missing]);
+    for (const fileName of missing) {
+      this.ensured.add(fileName);
+    }
+    const rootFiles = this.rootSelector
+      ? this.selectRootFiles(this.commandLine)
+      : new Set([...this.rootFiles, ...missing]);
     this.replaceSnapshot(
       this.snapshot.update({
         reconfigurePrograms: [this.reconfigureParams(rootFiles, this.commandLine)],
@@ -157,18 +187,40 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     const changed = byType('changed');
     const known = changes.some((change) => this.hasSourceFile(change.filePath));
 
-    let commandLine = this.commandLine;
+    for (const { filePath } of changes) {
+      this.rootSelector?.invalidate(slash(filePath));
+    }
+    for (const fileName of deleted) {
+      this.ensured.delete(fileName);
+    }
+
+    const previousCommandLine = this.commandLine;
     let rootFiles = this.rootFiles;
     if ((created.length > 0 || deleted.length > 0) && this.getCommandLineFn) {
-      commandLine = this.getCommandLineFn();
-      rootFiles = new Set([...this.rootFiles, ...commandLine.fileNames]);
-      for (const fileName of deleted) {
-        rootFiles.delete(fileName);
+      // Set first: the selector asks the manager who owns a story, by this project's include list.
+      this.commandLine = this.getCommandLineFn();
+      if (this.rootSelector) {
+        rootFiles = this.selectRootFiles(this.commandLine);
+      } else {
+        rootFiles = new Set([...this.rootFiles, ...this.commandLine.fileNames]);
+        for (const fileName of deleted) {
+          rootFiles.delete(fileName);
+        }
       }
+    } else if (
+      this.rootSelector &&
+      changed.some(
+        (fileName) =>
+          !rootFiles.has(fileName) &&
+          this.commandLine.fileNames.includes(fileName) &&
+          this.rootSelector?.isRoot(fileName)
+      )
+    ) {
+      // An edit can turn a file nobody imports into one that declares globals.
+      rootFiles = this.selectRootFiles(this.commandLine);
     }
-    const rootsChanged =
-      rootFiles.size !== this.rootFiles.size ||
-      [...rootFiles].some((fileName) => !this.rootFiles.has(fileName));
+    const commandLine = this.commandLine;
+    const rootsChanged = !sameFiles(rootFiles, this.rootFiles);
 
     const reachesProgram = known || rootsChanged || created.length > 0;
     if (reachesProgram) {
@@ -187,14 +239,28 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
       for (const fileName of deleted) {
         this.fileMtimes.delete(fileName);
       }
-    }
-    if (commandLine !== this.commandLine) {
-      this.commandLine = commandLine;
       this.rootFiles = rootFiles;
+    }
+    if (commandLine !== previousCommandLine) {
       this.moduleResolver?.dispose();
       this.moduleResolver = undefined;
     }
     return reachesProgram;
+  }
+
+  // The tsconfig's files the selector picks and the ensured files, in the tsconfig's order, as a
+  // fresh program would hold them. Without a selector, every file of the tsconfig.
+  private selectRootFiles(commandLine: NativeCommandLine): Set<string> {
+    const selector = this.rootSelector;
+    if (!selector) {
+      return new Set(commandLine.fileNames);
+    }
+    return new Set([
+      ...commandLine.fileNames.filter(
+        (fileName) => this.ensured.has(fileName) || selector.isRoot(fileName)
+      ),
+      ...this.ensured,
+    ]);
   }
 
   private programParams(rootFiles: Set<string>, commandLine: NativeCommandLine) {
@@ -236,3 +302,6 @@ const modifiedTime = (fileName: string): number | undefined => {
     return undefined;
   }
 };
+
+const sameFiles = (a: Set<string>, b: Set<string>) =>
+  a.size === b.size && [...a].every((fileName) => b.has(fileName));

@@ -2075,7 +2075,7 @@ describe('MarkdownFormatter - formatMultiSourceManifestsToLists', () => {
 			"# Tetra Design System
 			id: tetra
 
-			This composed Storybook is private and cannot be read through the local Storybook MCP proxy.
+			This composed Storybook is private and cannot be read from this Storybook.
 
 			Use this source's own MCP endpoint instead:
 			https://tetra.chromatic.com/mcp"

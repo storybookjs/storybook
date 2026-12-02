@@ -485,7 +485,7 @@ describe('a composed source that requires its own MCP', () => {
   const notice = `# Private
 id: private
 
-This composed Storybook is private and cannot be read through the local Storybook MCP proxy.
+This composed Storybook is private and cannot be read from this Storybook.
 
 Use this source's own MCP endpoint instead:
 https://private.example.com/mcp`;

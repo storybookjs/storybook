@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import * as os from 'node:os';
 import { join } from 'node:path';
@@ -95,6 +95,7 @@ export async function sendTelemetry(data: TelemetryData, options: Partial<Option
 // larger than the pipe buffer, so an exit right after the call would lose the event.
 async function handOver(event: TelemetryEvent) {
   let limit: ReturnType<typeof setTimeout> | undefined;
+  let used: ChildProcess | undefined;
   clearTimeout(globalThis.SB_TELEMETRY_SENDER_RELEASE);
   try {
     // On globalThis, because this module can load more than once in one process. Every copy sends
@@ -102,6 +103,7 @@ async function handOver(event: TelemetryEvent) {
     const sender = globalThis.SB_TELEMETRY_SENDER?.connected
       ? globalThis.SB_TELEMETRY_SENDER
       : (globalThis.SB_TELEMETRY_SENDER = startSender());
+    used = sender;
     await new Promise<void>((resolve) => {
       // A child that does not read must not keep this process waiting, and the unfinished write
       // would keep this process from exiting. So that child is stopped.
@@ -115,7 +117,7 @@ async function handOver(event: TelemetryEvent) {
     //
   } finally {
     clearTimeout(limit);
-    releaseSenderWhenIdle();
+    releaseWhenIdle(used);
   }
 }
 
@@ -125,12 +127,12 @@ async function handOver(event: TelemetryEvent) {
 // Every write ends within the two seconds above, so the release never cuts one off: a write that
 // started before this timer ends long before it fires, and a later one clears it. The timer is on
 // globalThis, like the sender, so that every copy of this module clears it.
-function releaseSenderWhenIdle() {
+function releaseWhenIdle(sender: ChildProcess | undefined) {
   clearTimeout(globalThis.SB_TELEMETRY_SENDER_RELEASE);
   globalThis.SB_TELEMETRY_SENDER_RELEASE = setTimeout(() => {
     try {
-      if (globalThis.SB_TELEMETRY_SENDER?.connected) {
-        globalThis.SB_TELEMETRY_SENDER.disconnect();
+      if (sender?.connected) {
+        sender.disconnect();
       }
     } catch {
       // A throw here would end this process. The sender then stays in use.

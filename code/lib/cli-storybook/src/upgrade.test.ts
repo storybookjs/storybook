@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type * as sbcc from 'storybook/internal/common';
 import {
@@ -12,12 +12,21 @@ import {
   versions,
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
+import {
+  UpgradeStorybookUnknownCurrentVersionError,
+  YarnPnpNotSupportedError,
+} from 'storybook/internal/server-errors';
 
 import { getStorybookData as sourceGetStorybookData } from '../../../core/src/cli/getStorybookData.ts';
 import { getStorybookData } from './automigrate/helpers/mainConfigFile.ts';
 import type { UpgradeOptions } from './upgrade.ts';
 import { checkVersionConsistency, getStorybookVersion, withNpmForceFallback } from './upgrade.ts';
-import { collectProjects, generateUpgradeSpecs, isSuccessResult } from './util.ts';
+import {
+  type CollectProjectsErrorResult,
+  collectProjects,
+  generateUpgradeSpecs,
+  isSuccessResult,
+} from './util.ts';
 
 const findInstallationsMock =
   vi.fn<(arg: string[]) => Promise<sbcc.InstallationMetadata | undefined>>();
@@ -452,6 +461,69 @@ describe('toUpgradedDependencies', () => {
 describe('collectProjects', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  const collectProjectWithFiles = async (
+    files: string[],
+    configDir: string,
+    versionInstalled?: string
+  ) => {
+    const projectDir = await mkdtemp(join(tmpdir(), 'sb-upgrade-pnp-'));
+    onTestFinished(() => rm(projectDir, { recursive: true, force: true }));
+    for (const file of files) {
+      await mkdir(dirname(join(projectDir, file)), { recursive: true });
+      await writeFile(join(projectDir, file), '');
+    }
+    vi.mocked(getStorybookData).mockResolvedValue({
+      configDir: join(projectDir, configDir),
+      packageManager: { latestVersion: vi.fn().mockResolvedValue(null) },
+      versionInstalled,
+    } as unknown as Awaited<ReturnType<typeof getStorybookData>>);
+
+    const [result] = await collectProjects(
+      { force: true } as UpgradeOptions,
+      [join(projectDir, configDir)],
+      () => {}
+    );
+    return result;
+  };
+
+  it.each(['.pnp.cjs', '.pnp.js'])(
+    "names Yarn Plug'n'Play and the migration guide when a %s install leaves no installed version",
+    async (loader) => {
+      const result = await collectProjectWithFiles(['yarn.lock', loader], '.storybook');
+
+      const { error } = result as CollectProjectsErrorResult;
+      expect(error).toBeInstanceOf(YarnPnpNotSupportedError);
+      expect(error.message).toContain('`nodeLinker: node-modules`');
+      expect(error.message).toContain('`yarn install`');
+      expect(error.message).toContain('MIGRATION.md#yarn-pnp-support-removed');
+    }
+  );
+
+  it("keeps the unknown version error for pnpm's Plug'n'Play loader", async () => {
+    const result = await collectProjectWithFiles(['pnpm-lock.yaml', '.pnp.cjs'], '.storybook');
+
+    expect((result as CollectProjectsErrorResult).error).toBeInstanceOf(
+      UpgradeStorybookUnknownCurrentVersionError
+    );
+  });
+
+  it('keeps the unknown version error for a project with its own lockfile under a PnP root', async () => {
+    const result = await collectProjectWithFiles(
+      ['yarn.lock', '.pnp.cjs', 'examples/standalone/pnpm-lock.yaml'],
+      'examples/standalone/.storybook'
+    );
+
+    expect((result as CollectProjectsErrorResult).error).toBeInstanceOf(
+      UpgradeStorybookUnknownCurrentVersionError
+    );
+  });
+
+  it('collects a project whose Storybook is installed despite a leftover .pnp.cjs', async () => {
+    const result = await collectProjectWithFiles(['yarn.lock', '.pnp.cjs'], '.storybook', '8.0.0');
+
+    expect(isSuccessResult(result)).toBe(true);
   });
 
   it('still collects the project (does not throw) when the latest version cannot be fetched', async () => {

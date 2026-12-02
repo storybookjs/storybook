@@ -60,7 +60,6 @@ export const configureSWCLoader = async (
 
 async function getSupportedBrowsers(projectRoot: string, isDevelopment: boolean) {
   try {
-    // @ts-expect-error - Correct import since Next.js v16.2
     return (await import('next/dist/build/get-supported-browsers.js')).getSupportedBrowsers(
       projectRoot,
       isDevelopment

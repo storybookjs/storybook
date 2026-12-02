@@ -947,7 +947,7 @@ describe('prop extraction', () => {
   });
 
   describe('JSDoc', () => {
-    it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
+    it.each(['toString', 'hasOwnProperty'])(
       'preserves repeated @%s prop tags without dropping the component',
       async (tag) => {
         const entry = await extract(
@@ -971,6 +971,34 @@ describe('prop extraction', () => {
           jsDocTags: { [tag]: ['first', 'second'] },
         });
         expect(entry.component?.reactComponentMeta?.props?.plain).not.toHaveProperty('jsDocTags');
+      }
+    );
+
+    it.each(['constructor', '__proto__', 'prototype'])(
+      'omits forbidden @%s prop tags that open-service would strip',
+      async (tag) => {
+        const entry = await extract(
+          'Button',
+          dedent`
+            import React from 'react';
+            interface Props {
+              /**
+               * The button label.
+               * @${tag} first
+               * @example kept
+               */
+              label: string;
+            }
+            export const Button = (props: Props) => <button />;
+          `
+        );
+        expect(entry.component?.reactComponentMeta?.props?.label).toMatchObject({
+          description: 'The button label.',
+          jsDocTags: { example: ['kept'] },
+        });
+        expect(entry.component?.reactComponentMeta?.props?.label?.jsDocTags).not.toHaveProperty(
+          tag
+        );
       }
     );
 

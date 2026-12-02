@@ -19,10 +19,7 @@ export async function createViteServer(options: Options, devServer: Server) {
       allowedHosts,
       middlewareMode: true,
       hmr: {
-        // Do not set port: hmr.server already shares the dev server port, and
-        // a pinned port is baked into the HMR client, which breaks HMR behind
-        // a reverse proxy. Without a port Vite leaves hmrPort null, so the
-        // client uses the page's own port.
+        // No hmr.port: Vite bakes it into the client, which then bypasses a reverse proxy's port.
         server: devServer,
       },
       fs: {

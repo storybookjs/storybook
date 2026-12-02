@@ -12,6 +12,8 @@ Use this skill to get a branch-specific canary build from `pkg.pr.new`.
 
 Canary publishes are driven by the `publish-canary.yml` workflow.
 
+If a request to `pkg.pr.new` reports a TLS certificate error or warning, stop and report it to the user. Never bypass certificate verification (for example with `curl -k` or `strict-ssl=false`), and never install a package fetched that way.
+
 Automatic canary publishes:
 
 - Every push to `next`

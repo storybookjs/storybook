@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProjectInfo } from '../../project-info.ts';
 import { frameworkToRendererMap } from '../framework-renderer.ts';
+import { DOCS_CERTIFICATE_RULE } from '../setup-utils/docs-markdown-url.ts';
 import { DEFAULT_PROMPT_NAME, getSetupMarkdownOutput, PROMPT_NAMES } from './index.ts';
 
 const projectInfo: ProjectInfo = {
@@ -107,6 +108,18 @@ it.each([false, true])(
 
     expect(markdown).toContain(hasCsfFactoryPreview ? 'definePreview({' : 'const preview: Preview');
     expect(markdown).not.toMatch(/react|jsx|tsx|<Story|SessionProvider/i);
+  }
+);
+
+it.each([...new Set(PROMPT_NAMES)])(
+  '%s tells the agent to stop on a certificate error exactly when it names a docs URL',
+  async (name) => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', name);
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+
+    expect(markdown.includes(DOCS_CERTIFICATE_RULE)).toBe(
+      markdown.includes('https://storybook.js.org/')
+    );
   }
 );
 

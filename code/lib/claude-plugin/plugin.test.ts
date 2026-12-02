@@ -108,6 +108,13 @@ describe('canonical skills', () => {
       expect(content).not.toContain(harnessTool);
     }
   });
+
+  it.each(claudeSkills.filter(({ content }) => /https?:\/\//.test(content)))(
+    '$name names a URL, so it tells the agent to stop on a certificate error',
+    ({ content }) => {
+      expect(content).toMatch(/TLS certificate error.*stop/);
+    }
+  );
 });
 
 describe('workflow skills', () => {

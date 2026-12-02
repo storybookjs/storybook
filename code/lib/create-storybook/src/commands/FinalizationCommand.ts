@@ -112,6 +112,7 @@ export class FinalizationCommand {
     if (this.options.showAiInstructions) {
       logger.log(dedent`
       Official documentation reference: ${CLI_COLORS.cta('https://storybook.js.org/llms.txt')}
+      Agents: if fetching it reports a TLS certificate error or warning, stop and report it to the user. Never bypass certificate verification.
     `);
     } else {
       logger.log(dedent`

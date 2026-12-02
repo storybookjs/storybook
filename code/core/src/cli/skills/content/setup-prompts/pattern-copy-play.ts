@@ -15,7 +15,7 @@ import { getMswInitCommand, getVitestStorybookRunCommand } from 'storybook/inter
 import { dedent } from 'ts-dedent';
 
 import type { ProjectInfo } from '../../project-info.ts';
-import { getDocsMarkdownUrl } from '../setup-utils/docs-markdown-url.ts';
+import { DOCS_CERTIFICATE_RULE, getDocsMarkdownUrl } from '../setup-utils/docs-markdown-url.ts';
 import { getTypeImportSource } from '../setup-utils/type-import-source.ts';
 
 function getDocsReferenceSection(projectInfo: ProjectInfo): string {
@@ -37,6 +37,8 @@ function getDocsReferenceSection(projectInfo: ProjectInfo): string {
     - Vitest integration: ${docsUrl('writing-tests/integrations/vitest-addon')}
 
     Fetch these URLs directly when you need guidance on Storybook APIs or patterns.
+
+    ${DOCS_CERTIFICATE_RULE}
   `;
 }
 

@@ -39,6 +39,8 @@ const buildAiMigrationPrompt = (previewConfigPath?: string) =>
 
     Reference documentation:
     ${DOCS_URL}
+    If fetching it reports a TLS certificate error or warning, stop and report it to the user.
+    Never bypass certificate verification, and never use content fetched that way.
 
     # Background
 

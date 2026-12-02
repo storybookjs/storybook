@@ -1,7 +1,7 @@
 import { dedent } from 'ts-dedent';
 
 import type { ProjectInfo } from '../../project-info.ts';
-import { getDocsMarkdownUrl } from '../setup-utils/docs-markdown-url.ts';
+import { DOCS_CERTIFICATE_RULE, getDocsMarkdownUrl } from '../setup-utils/docs-markdown-url.ts';
 import { ext } from '../setup-utils/ext.ts';
 import { isReactProject } from '../setup-utils/is-react-project.ts';
 import { listDOD, listRules, listSteps } from '../setup-utils/markdown.ts';
@@ -112,5 +112,7 @@ export function instructions(projectInfo: ProjectInfo): string {
     - Vitest integration: ${docsUrl('writing-tests/integrations/vitest-addon')}
 
     Append \`?codeOnly=true\` to any docs URL for code-only snippets. Don't fetch unless a specific question can't be answered from this prompt.
+
+    ${DOCS_CERTIFICATE_RULE}
   `;
 }

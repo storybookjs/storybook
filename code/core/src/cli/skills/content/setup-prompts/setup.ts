@@ -15,6 +15,7 @@ import { getVitestStorybookRunCommand } from 'storybook/internal/common';
 import { dedent } from 'ts-dedent';
 
 import type { ProjectInfo } from '../../project-info.ts';
+import { DOCS_CERTIFICATE_RULE } from '../setup-utils/docs-markdown-url.ts';
 import { getTypeImportSource } from '../setup-utils/type-import-source.ts';
 
 function getPreviewDecoratorExample(projectInfo: ProjectInfo): string {
@@ -238,6 +239,8 @@ export function instructions(projectInfo: ProjectInfo): string {
     - Do NOT use \`any\` types. Use the component's prop types for type safety.
 
     Reference: https://storybook.js.org/docs/writing-stories
+
+    ${DOCS_CERTIFICATE_RULE}
 
     ### Step 4: Verify each story with Vitest
 

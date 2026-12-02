@@ -298,3 +298,5 @@ Before finishing, remove debug code, broad mocks added during diagnosis, unused 
 - Vitest integration: https://storybook.js.org/docs/10/writing-tests/vitest-plugin.md?renderer=react&language=ts
 
 Append `?codeOnly=true` to any docs URL for code-only snippets. Don't fetch unless a specific question can't be answered from this prompt.
+
+If fetching a docs URL reports a TLS certificate error or warning, stop and report it to the user. Never bypass certificate verification (for example with `curl -k`), and never use content fetched that way.

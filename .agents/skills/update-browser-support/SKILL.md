@@ -10,6 +10,8 @@ disable-model-invocation: true
 
 Need `PLAUSIBLE_API_KEY` in the environment. How the operator supplies the key is up to them. Do not print the key.
 
+If a request to `plausible.io` reports a TLS certificate error or warning, stop and report it to the user. Never bypass certificate verification (for example with `curl -k`): it would send the key, and take the data, over a connection that is not Plausible's.
+
 ## Query
 
 `POST https://plausible.io/api/v2/query`

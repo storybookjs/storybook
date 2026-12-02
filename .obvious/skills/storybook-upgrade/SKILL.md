@@ -31,6 +31,8 @@ npx storybook@<VERSION> upgrade
 npx --yes --allow-remote=all https://pkg.pr.new/storybook@<SHA> upgrade
 ```
 
+If the download reports a TLS certificate error or warning, stop and report it to the user. Never bypass certificate verification (for example with `strict-ssl=false`), and never install a package fetched that way.
+
 ### Upgrade to latest stable
 
 ```bash

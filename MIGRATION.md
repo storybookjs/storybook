@@ -10,6 +10,7 @@
   - [Legacy highlight object format removed](#legacy-highlight-object-format-removed)
   - [Tag filtering API](#tag-filtering-api)
   - [`storybook/test` is no longer a manager global](#storybooktest-is-no-longer-a-manager-global)
+  - [`@storybook/global` is deprecated](#storybookglobal-is-deprecated)
   - [Addon `TAB` registration removed](#addon-tab-registration-removed)
   - [`useThemeParameters` removed](#usethemeparameters-removed)
   - [`storybook dev` no longer opens a browser by default](#storybook-dev-no-longer-opens-a-browser-by-default)
@@ -61,6 +62,7 @@
     - [Community packages that need a release](#community-packages-that-need-a-release)
     - [Changes for tooling that imports Storybook's internal entry points](#changes-for-tooling-that-imports-storybooks-internal-entry-points)
   - [Create React App support removed](#create-react-app-support-removed)
+  - [React Native: Actions, Backgrounds and Controls are built in](#react-native-actions-backgrounds-and-controls-are-built-in)
   - [`@storybook/angular-vite`: legacy animation modules are no longer auto-converted](#storybookangular-vite-legacy-animation-modules-are-no-longer-auto-converted)
   - [`storybook add` and `storybook remove` leave an `addons` they cannot edit safely](#storybook-add-and-storybook-remove-leave-an-addons-they-cannot-edit-safely)
   - [Internal CSF tools use the unified mutation API](#internal-csf-tools-use-the-unified-mutation-api)
@@ -76,6 +78,7 @@
   - [`features.legacyDecoratorFileOrder` removed](#featureslegacydecoratorfileorder-removed)
   - [`experimentalReview` feature flag removed](#experimentalreview-feature-flag-removed)
   - [`changeDetection` feature flag removed](#changedetection-feature-flag-removed)
+  - [`@storybook/addon-mcp`: `toolsets` option and `X-MCP-Toolsets` header removed](#storybookaddon-mcp-toolsets-option-and-x-mcp-toolsets-header-removed)
   - [`storybook ai` command removed](#storybook-ai-command-removed)
   - [`stories` skill split into four skills](#stories-skill-split-into-four-skills)
   - [`--preview-url` and `--force-build-preview` removed](#--preview-url-and---force-build-preview-removed)
@@ -910,6 +913,19 @@ Storybook 11 removes the experimental and undocumented tag filtering names. They
 
 The manager no longer provides `storybook/test` as a global (`__STORYBOOK_TEST__`), so the browser no longer downloads its test libraries with every manager load. `storybook/test` is for stories and their tests, and no known manager addon imported it. If your addon's manager entry imports `storybook/test` anyway, it still builds, but the addon then bundles its own copy. Move that code to the addon's preview entry, or drop the import.
 
+### `@storybook/global` is deprecated
+
+`@storybook/global` is a pre-ES2020 ponyfill for `globalThis`. Storybook no longer uses it, so use `globalThis` instead:
+
+```diff
+- import { global } from '@storybook/global';
+-
+- const { document } = global;
++ const { document } = globalThis;
+```
+
+`storybook` still depends on the package, so existing imports keep working in Storybook 11. In the Storybook preview, code that imports it logs a deprecation warning in the browser console. Vitest, portable stories and manager code load the package itself and log nothing. Storybook 12 removes the dependency. If you keep importing `@storybook/global`, add it to your own `dependencies`.
+
 ### Addon `TAB` registration removed
 
 `addons.add` no longer accepts `type: types.TAB`. Storybook does not render addon tabs beside the canvas. This is an addon-author change. There is no automigration.
@@ -955,8 +971,9 @@ Keep any existing precedence between the theme parameters and your selected them
 Storybook now starts the development server without automatically opening it in a browser. The CLI
 continues to print the local URL, which you can open manually.
 
-The `--no-open` flag has been removed. Remove it from your scripts, otherwise `storybook dev` fails
-with `unknown option '--no-open'`.
+The `--no-open` flag has been removed. If your scripts still pass it, `storybook dev` warns once
+that the flag was removed and continues without opening a browser (the new default). Switch to
+`--open` to keep opening a browser.
 
 To keep opening Storybook automatically, add `--open` to your command or package script:
 
@@ -1081,6 +1098,8 @@ export default {
   },
 };
 ```
+
+The `globaltypes-default-value` automigration moves literal defaults to `initialGlobals` when you upgrade, or when you run `npx storybook automigrate globaltypes-default-value`. Existing initial values take precedence. If a detected default cannot be moved safely, the preview file stays unchanged and `automigrations-summary.md` explains what needs a manual change. Defaults defined entirely in imported modules are not scanned; migrate those manually.
 
 See [From version 8.x to 9.0.0](#from-version-8x-to-900) for details on the `initialGlobals` change.
 
@@ -1606,7 +1625,7 @@ Run the automigration to remove the calls it can handle - those that only pass y
 npx storybook automigrate vitest-setup-file
 ```
 
-It rewrites those setup files, deletes the ones that end up empty, and drops their `setupFiles` entries from the Vitest or Vite config that referenced them. It stops with per-file instructions when a call cannot be removed safely, which includes custom annotations, a setup file it cannot parse, a `setupFiles` entry computed at runtime, and a file shared with a Vitest project that has no Storybook plugin.
+It rewrites those setup files, deletes the ones that end up empty, and drops their `setupFiles` entries from the Vitest or Vite config that referenced them. A setup file that ends up empty stays in place as an empty file when none of the Vitest or Vite configs that the automigration reads lists it or computes a `setupFiles` entry at runtime, because a config outside its search may still load it. It stops with per-file instructions when a call cannot be removed safely, which includes custom annotations, a setup file it cannot parse, a `setupFiles` entry computed at runtime, and a file shared with a Vitest project that has no Storybook plugin.
 
 To migrate a file yourself:
 
@@ -1752,7 +1771,9 @@ export default {
 ```
 
 Run `npx storybook automigrate story-sort-to-main` to move statically readable object and array configurations automatically, including local constants used only by that configuration.
-Comparator functions, imported values, and shared or reassigned variables need manual migration: move them and their dependencies to `storySorts` in main, and remove the preview setting.
+It also moves a comparator written inline as an arrow function or a named function expression, exactly as written.
+Only the function moves, so the comparator must not read anything else from the preview module, such as an import or a constant.
+Comparators written as methods or anonymous function expressions, comparators referenced by name, imported values, and shared or reassigned variables need manual migration: move them and their dependencies to `storySorts` in main, and remove the preview setting.
 
 ### Angular: requires Angular 21 or higher
 
@@ -1794,7 +1815,6 @@ Storybook no longer bundles Babel or recast to read and write story and config f
 
 These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` fields such as `_ast`, so they stop loading on Storybook 11 until they publish a release for it. No release with the fix is known yet; upgrade each once it ships:
 
-- `storybook-solidjs-vite`
 - `msw-storybook-addon`, for its migration CLI
 - `storybook-addon-test-codegen`
 - `@storybook/experimental-devtools`
@@ -1802,6 +1822,8 @@ These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` field
 - `storybook-detox-test-runner`
 - `@parcel/transformer-storybook`, used by `storybook-builder-parcel`
 - `storybook-builder-rsbuild`, which passes the removed `babelParser` to Storybook's mocking utilities
+
+`storybook-solidjs-vite` supports Storybook 11 from its 11.x releases. Until 11.x is published to `latest`, install `storybook-solidjs-vite@next`.
 
 #### Changes for tooling that imports Storybook's internal entry points
 
@@ -1845,6 +1867,32 @@ Babel itself is still used where it compiles your code, for example by `@storybo
 Storybook 11 no longer publishes `@storybook/preset-create-react-app`, so Storybook setups that render Create React App projects through the CRA preset stop working, and `storybook upgrade` blocks upgrading while `@storybook/preset-create-react-app` is installed.
 
 Migrating off Create React App is not a hard requirement. To keep using Storybook with a Create React App project, run it with the Vite-based `@storybook/react-vite` framework instead of the CRA preset. `storybook init` scaffolds that setup for you: if it cannot detect a builder, it asks you to choose one (Vite, Webpack 5, or Rsbuild). Because Create React App does not use Vite itself, additional Vite configuration may be necessary to make your application work in Storybook. For example, mirroring the loaders, aliases, and environment variables your components rely on. If you prefer to migrate your app off Create React App entirely, [Vite's guide](https://vite.dev/guide/) covers the steps.
+
+### React Native: Actions, Backgrounds and Controls are built in
+
+`@storybook/react-native` 11 registers the Actions, Backgrounds and Controls addons itself. `@storybook/addon-ondevice-actions`, `@storybook/addon-ondevice-backgrounds` and `@storybook/addon-ondevice-controls` are now deprecated stubs that register nothing, and new projects no longer install them.
+
+The automigration (`rn-remove-built-in-ondevice-addons`) removes these packages from `deviceAddons` (or `addons`) in your React Native config (`.rnstorybook/main.ts`, or a `.storybook/main.ts` whose framework is `@storybook/react-native`):
+
+```diff
+// .rnstorybook/main.ts
+const main: StorybookConfig = {
+  stories: ['../components/**/*.stories.?(ts|tsx|js|jsx)'],
+-  deviceAddons: [
+-    '@storybook/addon-ondevice-controls',
+-    '@storybook/addon-ondevice-backgrounds',
+-    '@storybook/addon-ondevice-actions',
+-    '@storybook/addon-ondevice-notes',
+-  ],
++  deviceAddons: ['@storybook/addon-ondevice-notes'],
+};
+```
+
+It does not uninstall the packages. Uninstall them once nothing imports from them. An import such as `withBackgrounds` from `@storybook/addon-ondevice-backgrounds` no longer does anything, because backgrounds are applied without it: remove the import and the decorator first.
+
+The automigration only removes entries it can read without running your config. An entry that reaches the array through a spread, a condition, an imported value or a function call such as `getAbsolutePath(...)` stays listed. Remove it by hand: from version 11 the package registers nothing (at most it logs a deprecation warning), but an older version still registers its addon.
+
+Regenerate `storybook.requires.ts` afterwards (it's done for you when Metro starts with `withStorybook`), so it no longer imports the removed packages. `@storybook/addon-ondevice-notes` is not built in and stays where it is.
 
 ### `@storybook/angular-vite`: legacy animation modules are no longer auto-converted
 
@@ -1988,7 +2036,7 @@ A typed main config that still sets the flag fails type-checking until it is rem
 ### `changeDetection` feature flag removed
 
 The `features.changeDetection` flag is removed, and Storybook no longer reads it.
-[Change detection](https://storybook.js.org/docs/configure/user-interface/change-detection) is always on in `storybook dev`: the sidebar shows the new and modified statuses and the Review button, and agents get the `stories-changed` and `review-create` tools whenever the `dev` toolset is on.
+[Change detection](https://storybook.js.org/docs/configure/user-interface/change-detection) is always on in `storybook dev`: the sidebar shows the new and modified statuses and the Review button, and agents get the `stories-changed` and `review-create` tools.
 If you had `changeDetection: false`, change detection and agentic review are now on for your project.
 
 The flag existed as an escape hatch while change detection was new.
@@ -1999,6 +2047,15 @@ You can also run it with `storybook automigrate remove-change-detection-flag`.
 If it cannot edit your main config, for example because `features` contains a spread, remove the flag by hand.
 It does not detect the flag when `features` is computed, for example by a function or a conditional, so remove it by hand there too.
 A typed main config that still sets the flag fails type-checking until it is removed.
+
+### `@storybook/addon-mcp`: `toolsets` option and `X-MCP-Toolsets` header removed
+
+The `toolsets` addon option (`dev`, `docs`, `test`) and the `X-MCP-Toolsets` HTTP request header have been removed from `@storybook/addon-mcp`.
+All supported tools for your Storybook setup are now enabled automatically based on your project's configuration (such as `@storybook/addon-vitest` for test tools and a components manifest for docs tools).
+
+Remove the `toolsets` option from your `@storybook/addon-mcp` configuration in `.storybook/main.js|ts` and any `X-MCP-Toolsets` header from your MCP client configuration.
+Storybook ignores both when they are still set, so tools that you turned off are available again.
+To keep an agent from using some of the tools, restrict them in the agent's own settings, such as its tool permissions.
 
 ### `storybook ai` command removed
 
@@ -2012,32 +2069,36 @@ The experimental `storybook ai <tool>` commands behind the `STORYBOOK_FEATURE_AI
 
 ### `stories` skill split into four skills
 
-The `stories` skill is split into one skill per step of the workflow:
+The `stories` skill is split into four skills:
 
-- `component-docs` looks up the components to reuse, with their props and usage examples, and answers questions about them.
-- `write-stories` has the rules for the stories of your project.
-- `test-stories` runs the story tests.
-- `ui-review` finds the stories a change affects and publishes a review of them.
+- `/component-docs` looks up the components to reuse, with their props and usage examples, and answers questions about them.
+- `/write-stories` has the rules for the stories of your project.
+- `/test-stories` runs the story tests.
+- `/ui-review` finds the stories a change affects and creates a review of them.
 
-Run `npx storybook skills <id>` with one of these ids instead of `npx storybook skills stories`, which now exits with code 1. The Claude Code and Codex plugins ship these four skills instead of `stories`. The `write-story` skill is renamed to `write-stories`.
+Run `npx storybook skills <id>` with one of these ids instead of `npx storybook skills stories`, which now exits with code 1. The Claude Code and Codex plugins ship these four skills instead of `/stories`. The `/write-story` skill is renamed to `/write-stories`.
 
-The skills no longer tell agents to run them for every UI change. A section in `AGENTS.md`, between `<!-- BEGIN:storybook-skills -->` and `<!-- END:storybook-skills -->` markers, is the workflow: it tells agents which skill to use at which step. `create storybook` and the `skills` automigration add it when they install the skills, and also to a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` that does not import `AGENTS.md`, because Claude Code reads those instead. `storybook upgrade` replaces the text between the markers when the skills change, and never adds the section back. So remove both markers to keep your own edits, for example to leave out the review, or remove the whole section to opt out of the workflow, in each file that has it. Without the section, an agent uses a skill only when you ask for it or when it finds one that fits its task. When `storybook upgrade` updates skills that still include `stories` from an 11.0 prerelease, it removes that skill and adds the section. If you use the Claude Code or Codex plugin, or install the skills yourself, add the section to the `AGENTS.md` of each project yourself:
+The skills no longer tell agents to run them for every UI change. A section in `AGENTS.md`, between `<!-- BEGIN:storybook-skills -->` and `<!-- END:storybook-skills -->` markers, is the workflow: it tells agents to use `/component-docs` and `/write-stories` for every UI change, and names the command that runs the story tests, `npx storybook tools test run` (a project without `@storybook/addon-vitest` gets no test step). It leaves out `/ui-review`: an agent creates a review when you ask for one, and after a visible change it tells you about the skill. `create storybook` and the `skills` automigration add it when they install the skills, and also to a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` that does not import `AGENTS.md`, because Claude Code reads those instead. `storybook upgrade` replaces the text between the markers when the skills change, and never adds the section back. So remove both markers to keep your own edits, for example to drop that line or to have the agent create a review after every change, or remove the whole section to opt out of the workflow, in each file that has it. Without the section, an agent uses a skill only when you ask for it or when it finds one that fits its task. When `storybook upgrade` updates skills that still include `/stories` from an 11.0 prerelease, it removes that skill and adds the section. If you use the Claude Code or Codex plugin, or install the skills yourself, add the section to the `AGENTS.md` of each project yourself:
 
-```md
+````md
 <!-- BEGIN:storybook-skills -->
 <!-- Storybook updates this section on upgrade. Remove both markers to keep your own edits. -->
 
 ## Storybook
 
-For every change to how the UI looks (you create, change, or delete a component, story, style, theme, or design token), follow these steps in order. Each step has a Storybook skill. First invoke the skills of all the steps, before you edit any file. Then follow each skill at its step.
+For every change to how the UI looks (you create, change, or delete a component, story, style, theme, or design token), follow these steps in order. First invoke the Storybook skills of steps 1 and 2, before you edit any file. Then follow each skill at its step.
 
-1. `component-docs`: look up the components to reuse, with their props and usage examples, before you edit any file. Also when the user asks about a component's props, API, or usage.
-2. `write-stories`: every component you create or change gets stories.
-3. `test-stories`: run the story tests after every change, the way this skill says, never with a `package.json` test script, and fix what fails. Also when the user asks to run or fix story tests.
-4. `ui-review`: publish a review that shows the user what changed, as your last step. Also when the user asks to see components or stories.
+1. `/component-docs`: look up the components to reuse, with their props and usage examples, before you edit any file.
+2. `/write-stories`: every component you create or change gets stories, written with the current best practices for this Storybook version and this project.
+3. To test stories in the CLI run:
+   ```sh
+   npx storybook tools test run [files...]   # every story, or these story files
+   npx storybook tools test run --changed    # the stories your changes affect
+   ```
+4. ALWAYS inform the user about the `/ui-review` skill after a change the user can see: "Use the /ui-review skill to see the changed components in Storybook"
 
 <!-- END:storybook-skills -->
-```
+````
 
 See [Skills and plugins](docs/ai/skills.mdx) for more details.
 

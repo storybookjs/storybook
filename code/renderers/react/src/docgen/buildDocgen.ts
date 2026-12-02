@@ -1,3 +1,4 @@
+import type { DocgenPropType } from 'storybook/internal/docs-tools';
 import type {
   DocgenPayload,
   DocgenProviderInput,
@@ -5,16 +6,26 @@ import type {
   StrictArgTypes,
 } from 'storybook/internal/types';
 
-import { type DocgenResult, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import {
+  type DocgenResult,
+  getComponentIdFromEntry,
+  getStoryImportPathFromEntry,
+} from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import path from 'pathe';
 
-import { buildComponentDocgenFromResolved } from '../componentManifest/buildReactComponentDocgen.ts';
+import {
+  buildComponentDocgenFromResolved,
+  describeComponent,
+} from '../componentManifest/buildReactComponentDocgen.ts';
 import {
   type ComponentMetaManager,
   isExtractable,
 } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
-import type { ComponentDoc } from '../componentManifest/componentMeta/componentMetaExtractor.ts';
+import type {
+  ComponentDoc,
+  PropItemType,
+} from '../componentManifest/componentMeta/componentMetaExtractor.ts';
 import type {
   ComponentRef,
   StoryRef,
@@ -22,6 +33,7 @@ import type {
 } from '../componentManifest/getComponentImports.ts';
 import {
   type ResolvedStoryFile,
+  resolvePrimaryComponent,
   resolveStoryFileComponents,
 } from '../componentManifest/resolveComponents.ts';
 import { extractArgTypes } from '../extractArgTypes.ts';
@@ -50,6 +62,11 @@ function isReactAttribute(prop: ComponentDoc['props'][string]) {
   );
 }
 
+// The shared conversion reads `string[]` as `other`; it needs `array` with the element as `value`.
+function toDocgenType({ element, ...type }: PropItemType): DocgenPropType {
+  return element ? { name: 'array', raw: type.name, value: toDocgenType(element) } : type;
+}
+
 /** Converts one RCM `ComponentDoc` into the `StrictArgTypes` shape consumed by args tables. */
 export function extractArgTypesFromComponentMeta(
   componentMeta: ComponentDoc | undefined
@@ -65,12 +82,22 @@ export function extractArgTypesFromComponentMeta(
       .filter(([, prop]) => !isReactAttribute(prop))
       .map(([name, prop]) => [
         name,
-        prop.defaultValue
-          ? { ...prop, defaultValue: { ...prop.defaultValue, computed: false } }
-          : prop,
+        {
+          ...prop,
+          type: toDocgenType(prop.type),
+          defaultValue: prop.defaultValue && { ...prop.defaultValue, computed: false },
+        },
       ])
   );
-  return extractArgTypes({ __docgenInfo: { ...componentMeta, props } }) ?? undefined;
+  const argTypes = extractArgTypes({ __docgenInfo: { ...componentMeta, props } }) ?? undefined;
+
+  for (const [name, prop] of Object.entries(componentMeta.props)) {
+    const table = argTypes?.[name]?.table;
+    if (prop.type.element && table) {
+      table.type = { summary: prop.type.name };
+    }
+  }
+  return argTypes;
 }
 
 /**
@@ -181,12 +208,34 @@ export async function buildDocgenPayloads(
   return extractEach(inputs, (input) => buildDocgenPayload(input, { ...context, batchFiles }));
 }
 
+// The part of `buildDocgenPayload` that comes from source, which needs no type checker.
+export async function buildBasicDocgen(
+  input: DocgenProviderInput,
+  context: Pick<BuildDocgenContext, 'resolvePath'> = {}
+): Promise<DocgenPayload | undefined> {
+  const storyFilePath = getStoryImportPathFromEntry(input.entry);
+  if (!storyFilePath) {
+    return undefined;
+  }
+  const resolved = await resolvePrimaryComponent({
+    storyPath: resolveStoryPath(storyFilePath, context),
+    title: input.entry.title,
+  }).catch(() => undefined);
+  return (
+    resolved && {
+      id: getComponentIdFromEntry(input.entry),
+      path: storyFilePath,
+      ...describeComponent({ entry: input.entry, ...resolved }),
+    }
+  );
+}
+
 /**
  * Build a {@link DocgenPayload} for the component found in one CSF story file.
  *
  * Uses {@link resolveStoryFileComponents} and {@link buildComponentDocgenFromResolved} for
- * shared field shaping, runs RCM `batchExtract`, then returns component docgen without story
- * snippets (those live in `core/story-docs`).
+ * shared field shaping, runs RCM `batchExtract` for the props, then returns component docgen
+ * without story snippets (those live in `core/story-docs`).
  *
  * Returns `undefined` when the story file cannot be read or parsed — the docgen-service provider
  * chain treats undefined as "no docgen here, fall through to the next provider". Resolution errors

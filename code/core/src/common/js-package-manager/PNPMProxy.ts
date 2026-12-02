@@ -227,7 +227,7 @@ export class PNPMProxy extends JsPackageManager {
     };
   }
 
-  protected override getDeclaredRange(packageName: string, declared: string): string | null {
+  public override getDeclaredRange(packageName: string, declared: string): string | null {
     const catalogName = this.#getCatalogName(declared);
     if (catalogName === null) {
       return super.getDeclaredRange(packageName, declared);
@@ -468,7 +468,13 @@ export class PNPMProxy extends JsPackageManager {
     this.allowStorybookBuildScripts();
     return executeCommand({
       command: 'pnpm',
-      args: ['install', ...this.getInstallArgs('install'), ...(options?.force ? ['--force'] : [])],
+      args: [
+        'install',
+        // pnpm freezes the lockfile when CI is set.
+        '--no-frozen-lockfile',
+        ...this.getInstallArgs('install'),
+        ...(options?.force ? ['--force'] : []),
+      ],
       stdio: this.installUsesTerminal ? 'inherit' : prompt.getPreferredStdio(),
       cwd: this.cwd,
     });

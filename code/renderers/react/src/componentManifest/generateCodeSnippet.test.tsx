@@ -2,6 +2,7 @@ import { describe, expect, it, test } from 'vitest';
 
 import { loadCsf } from 'storybook/internal/csf-tools';
 import {
+  argChanges,
   fillTemplate,
   formatTemplate,
   printValue,
@@ -180,7 +181,13 @@ test('JSX Children', () => {
     };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const LinkButton = () => <Button><a href="/some-link">This is a link</a></Button>;"`
+    `
+    "const LinkButton = () => (
+      <Button>
+        <a href="/some-link">This is a link</a>
+      </Button>
+    );"
+  `
   );
 });
 
@@ -197,7 +204,19 @@ test('Object', () => {
     };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const ObjectArgs = () => <Button string="string" number={1} object={{ an: 'object'}} complexObject={{...{a: 1}, an: 'object'}} array={[1,2,3]}>Click me</Button>;"`
+    `
+    "const ObjectArgs = () => (
+      <Button
+        string="string"
+        number={1}
+        object={{ an: 'object'}}
+        complexObject={{...{a: 1}, an: 'object'}}
+        array={[1,2,3]}
+      >
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -319,7 +338,14 @@ test('Meta level render: Template (identifier referencing local function)', asyn
     };
   `;
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const CustomRenderWithOverideArgs = () => <Button foo="bar" override="overide">Click me</Button>;"`
+    `
+    "const CustomRenderWithOverideArgs = () => <Button
+      foo="bar"
+      override="overide"
+    >
+      Click me
+    </Button>;"
+  `
   );
 });
 
@@ -393,7 +419,14 @@ test('Meta level render', async () => {
     };
   `;
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const CustomRenderWithOverideArgs = () => <Button foo="bar" override="overide">Click me</Button>;"`
+    `
+    "const CustomRenderWithOverideArgs = () => <Button
+      foo="bar"
+      override="overide"
+    >
+      Click me
+    </Button>;"
+  `
   );
 });
 
@@ -428,7 +461,14 @@ test('CustomRenderWithMultipleSpreads only', async () => {
     };`
   );
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const CustomRenderWithMultipleSpreads = () => <Button foo="a" qux="q" bar="b" baz="c">Render</Button>;"`
+    `
+    "const CustomRenderWithMultipleSpreads = () => <Button
+      foo="a"
+      qux="q"
+      bar="b"
+      baz="c"
+    >Render</Button>;"
+  `
   );
 });
 
@@ -489,7 +529,13 @@ test('ObjectFalsyArgs only', async () => {
     };`
   );
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const ObjectFalsyArgs = () => <Button disabled={false} count={0} empty="">Click me</Button>;"`
+    `
+    "const ObjectFalsyArgs = () => (
+      <Button disabled={false} count={0} empty="">
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -500,7 +546,13 @@ test('ObjectUndefinedNull only', async () => {
     };`
   );
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const ObjectUndefinedNull = () => <Button thing={undefined} nada={null}>Click me</Button>;"`
+    `
+    "const ObjectUndefinedNull = () => (
+      <Button thing={undefined} nada={null}>
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -522,7 +574,13 @@ test('ObjectInvalidAttr only', async () => {
     };`
   );
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const ObjectInvalidAttr = () => <Button {...{ "1x": 'a', "bad key": 'b', "@foo": 'c', "-dash": 'd' }}>Click me</Button>;"`
+    `
+    "const ObjectInvalidAttr = () => (
+      <Button {...{ "1x": 'a', "bad key": 'b', "@foo": 'c', "-dash": 'd' }}>
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -789,7 +847,13 @@ test('a spread of a local const object contributes its args', () => {
     export const Default: Story = { args: { ...shared, label: 'local' } };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const Default = () => <Button primary size="large" label="local">Click me</Button>;"`
+    `
+    "const Default = () => (
+      <Button primary size="large" label="local">
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -918,7 +982,11 @@ test('a comma expression arg keeps its parentheses', () => {
     };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(`
-    "const Synthesized = () => <Button label={(f(), 'x')} {...{ "2x": (f(), 'y') }}>Click me</Button>;
+    "const Synthesized = () => (
+      <Button label={(f(), 'x')} {...{ "2x": (f(), 'y') }}>
+        Click me
+      </Button>
+    );
     const Rendered = () => <Button label={(f(), 'x')}>{(f(), 'z')}</Button>;"
   `);
 });
@@ -1009,12 +1077,18 @@ test('an arg value keeps a shorthand property shorthand', () => {
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
     `
-    "const Shorthand = () => <Button cfg={{
-      dep,
-      nested: {
-        size: 'md'
-      }
-    }}>Click me</Button>;"
+    "const Shorthand = () => (
+      <Button
+        cfg={{
+          dep,
+          nested: {
+            size: 'md'
+          }
+        }}
+      >
+        Click me
+      </Button>
+    );"
   `
   );
 });
@@ -1026,7 +1100,13 @@ test('a string arg prints as an attribute only when JSX reads it back unchanged'
     };
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(
-    `"const Strings = () => <Button quote={'say "hi"'} entity={'a &amp; b'} lines={'a\\nb'} path="C:\\temp">Click me</Button>;"`
+    `
+    "const Strings = () => (
+      <Button quote={'say "hi"'} entity={'a &amp; b'} lines={'a\\nb'} path="C:\\temp">
+        Click me
+      </Button>
+    );"
+  `
   );
 });
 
@@ -1093,19 +1173,29 @@ test('a multi-line arg lands at the indent of the line it is placed on', () => {
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(`
     "const Spread = () => <div>
-      <Button style={{
-        color: 'red',
-      }}>Click me</Button>
+      <Button
+        style={{
+          color: 'red',
+        }}
+      >
+        Click me
+      </Button>
     </div>;
     const Read = () => <div>
       <Button onClick={() => {
         console.log('clicked');
       }} />
     </div>;
-    const Synthesized = () => <Button items={[
-      'one',
-      'two',
-    ]}>Click me</Button>;"
+    const Synthesized = () => (
+      <Button
+        items={[
+          'one',
+          'two',
+        ]}
+      >
+        Click me
+      </Button>
+    );"
   `);
 });
 
@@ -1124,10 +1214,14 @@ test('a rebuilt arg object keeps its members inside the line it is placed on', (
   `);
   expect(generateExample(input)).toMatchInlineSnapshot(`
     "const Rebuilt = () => <div>
-      <Button style={{
-        color: 'red',
-        size: 2
-      }}>Click me</Button>
+      <Button
+        style={{
+          color: 'red',
+          size: 2
+        }}
+      >
+        Click me
+      </Button>
     </div>;"
   `);
 });
@@ -1161,7 +1255,7 @@ const templateOf = (code: string, story = 'S') =>
   getCodeSnippet(load(code), story, 'Button').template;
 
 const fill = (code: string, initialArgs: Args, unmappedArgs: Args, story = 'S') =>
-  fillTemplate(templateOf(code, story), { initialArgs, unmappedArgs }, printHole);
+  fillTemplate(templateOf(code, story), argChanges({ initialArgs, unmappedArgs }), printHole);
 
 describe('template', () => {
   // The places an arg prints, each as a story that writes the arg `arg` as `value`, the code of a
@@ -1197,7 +1291,11 @@ describe('template', () => {
     },
     'unnamed attribute': {
       arg: 'data.x',
-      story: (value) => withCSF3(`export const S = { args: { ${arg('"data.x"', value)} } };`),
+      story: (value) => dedent`
+        import { Button } from '@design-system/button';
+        export default { component: Button };
+        export const S = { args: { ${arg('"data.x"', value)} } };
+      `,
     },
     content: {
       arg: 'children',
@@ -1331,7 +1429,7 @@ describe('template', () => {
         'const S = () => <Button title="Go" label="Stop">Click me</Button>;'
       );
       expect(formatTemplate(templateOf(code))).toMatchInlineSnapshot(
-        `"const S = () => <Button⟦attr title ~" "⟫ title="Go"⟧⟦attr label ~" "⟫ label="Go"⟧⟦attrs * except=["title","label","children"]⟫⟧>⟦text children⟫Click me⟧</Button>;"`
+        `"const S = () => <Button⟦attr title ~" "⟫ title="Go"⟧⟦attr label ~" "⟫ label="Go"⟧⟦attrs * except=["title","label","children"] separator=" " ~" "⟫⟧>⟦text children⟫Click me⟧</Button>;"`
       );
     });
 
@@ -1425,7 +1523,7 @@ describe('template', () => {
       'const S = () => <Button label="Go" onClick={() => {}} theme="light">Click me</Button>;'
     );
     expect(formatTemplate(templateOf(code))).toMatchInlineSnapshot(
-      `"const S = () => <Button⟦attr label ~" "⟫ label="Go"⟧⟦attr onClick ~" "⟫ onClick={() => {}}⟧⟦attrs * except=["label","onClick","children"]⟫⟧>⟦text children⟫Click me⟧</Button>;"`
+      `"const S = () => <Button⟦attr label ~" "⟫ label="Go"⟧⟦attr onClick ~" "⟫ onClick={() => {}}⟧⟦attrs * except=["label","onClick","children"] separator=" " ~" "⟫⟧>⟦text children⟫Click me⟧</Button>;"`
     );
   });
 
@@ -1546,5 +1644,182 @@ describe('template', () => {
     expect(fill(code, initialArgs, { ...initialArgs, label: 'Stop' })).toBe(
       snippetOf(code).replace('label="Go"', 'label="Stop"')
     );
+  });
+});
+
+describe('an element too long for one line', () => {
+  const story = withCSF3(dedent`
+    export const S = {
+      args: {
+        imageAlt: 'Alt label',
+        imageSrc: '/snapshots/new.png',
+        imageSize: { width: 300, height: 300 },
+        disabled: true,
+      },
+    };
+  `);
+  const initialArgs = {
+    children: 'Click me',
+    imageAlt: 'Alt label',
+    imageSrc: '/snapshots/new.png',
+    imageSize: { width: 300, height: 300 },
+    disabled: true,
+  };
+
+  it('prints each attribute on its own line once the opening tag is too long', () => {
+    expect(snippetOf(story)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button
+          imageAlt="Alt label"
+          imageSrc="/snapshots/new.png"
+          imageSize={{ width: 300, height: 300 }}
+          disabled
+        >
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
+  it('keeps the attributes on the opening tag while it fits, and moves the content below', () => {
+    const code = withCSF3(
+      `export const WithAFairlyLongStoryName = { args: { size: 'large', label: 'Go' } };`
+    );
+    expect(snippetOf(code, 'WithAFairlyLongStoryName')).toMatchInlineSnapshot(`
+      "const WithAFairlyLongStoryName = () => (
+        <Button size="large" label="Go">
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
+  it('indents a value that spans lines with its attribute', () => {
+    const code = withCSF3(`export const S = { args: { style: {\n  color: 'red',\n} } };`);
+    expect(snippetOf(code)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button
+          style={{
+            color: 'red',
+          }}
+        >
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
+  it('drops the line of an attribute a control clears', () => {
+    const { disabled: _, ...args } = initialArgs;
+    expect(fill(story, initialArgs, args)).toBe(snippetOf(story).replace('\n    disabled', ''));
+  });
+
+  it('prints an attribute a control adds on its own line', () => {
+    expect(fill(story, initialArgs, { ...initialArgs, label: 'Go' })).toBe(
+      snippetOf(story).replace('disabled', 'disabled\n    label="Go"')
+    );
+  });
+
+  it('prints the story as written while no arg changes', () => {
+    expect(stripHoles(templateOf(story))).toBe(snippetOf(story));
+  });
+
+  it('keeps the whitespace at the ends of content on a line of its own', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: { children: ' Click me ', imageAlt: 'Alt label', imageSrc: '/snapshots/new.png' },
+      };
+    `);
+    expect(snippetOf(code)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button imageAlt="Alt label" imageSrc="/snapshots/new.png">
+          {' Click me '}
+        </Button>
+      );"
+    `);
+    const args = { children: ' Click me ', imageAlt: 'Alt label', imageSrc: '/snapshots/new.png' };
+    expect(fill(code, args, { ...args, children: ' Save ' })).toBe(
+      snippetOf(code).replace(`{' Click me '}`, '{" Save "}')
+    );
+  });
+
+  describe('spread in a render function', () => {
+    const rendered = withCSF3(dedent`
+      export const S = {
+        args: {
+          imageAlt: 'Alt label',
+          imageSrc: '/snapshots/new.png',
+          imageSize: { width: 300, height: 300 },
+        },
+        render: (args) => (
+          <div>
+            <Button {...args} />
+          </div>
+        ),
+      };
+    `);
+    const renderedArgs = {
+      children: 'Click me',
+      imageAlt: 'Alt label',
+      imageSrc: '/snapshots/new.png',
+      imageSize: { width: 300, height: 300 },
+    };
+
+    it('puts each attribute on a line of its own at the indent of the element', () => {
+      expect(snippetOf(rendered)).toMatchInlineSnapshot(`
+        "const S = () => <div>
+          <Button
+            imageAlt="Alt label"
+            imageSrc="/snapshots/new.png"
+            imageSize={{ width: 300, height: 300 }}
+          >
+            Click me
+          </Button>
+        </div>;"
+      `);
+    });
+
+    it('prints an attribute a control adds on its own line', () => {
+      expect(fill(rendered, renderedArgs, { ...renderedArgs, label: 'Go' })).toBe(
+        snippetOf(rendered).replace('300, height: 300 }}', '300, height: 300 }}\n    label="Go"')
+      );
+    });
+
+    it('drops the line of an attribute a control clears', () => {
+      const { imageAlt: _, ...args } = renderedArgs;
+      expect(fill(rendered, renderedArgs, args)).toBe(
+        snippetOf(rendered).replace('\n    imageAlt="Alt label"', '')
+      );
+    });
+  });
+
+  it('keeps an arg a control adds before a later spread, which writes over it', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: { imageAlt: 'Alt label', imageSrc: '/snapshots/new.png' },
+        render: (args) => <Button {...args} {...{ size: 'sm' }} />,
+      };
+    `);
+    const args = { children: 'Click me', imageAlt: 'Alt label', imageSrc: '/snapshots/new.png' };
+    const filled = fill(code, args, { ...args, size: 'lg' });
+    expect(filled.indexOf('size="lg"')).toBeLessThan(filled.indexOf("{...{ size: 'sm' }}"));
+    expect(filled).toContain(`size="lg"\n  {...{ size: 'sm' }}`);
+  });
+
+  it('keeps the space before content written inline where a control clears it', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: { children: 'there' },
+        render: (args) => <p><strong>Hello</strong> {args.children}<em>world</em></p>,
+      };
+    `);
+    expect(fill(code, { children: 'there' }, {})).toBe(
+      'const S = () => <p><strong>Hello</strong> <em>world</em></p>;'
+    );
+  });
+
+  it('leaves no empty line where a control clears the content', () => {
+    const { children: _, ...args } = initialArgs;
+    expect(fill(story, initialArgs, args)).toBe(snippetOf(story).replace('\n    Click me', ''));
   });
 });

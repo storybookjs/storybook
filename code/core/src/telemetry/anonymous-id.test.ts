@@ -2,12 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { executeCommandSync } from 'storybook/internal/common';
 
-import {
-  getAnonymousProjectId,
-  getProjectSince,
-  normalizeGitUrl,
-  unhashedProjectId,
-} from './anonymous-id.ts';
+import { getAnonymousProjectId, normalizeGitUrl, unhashedProjectId } from './anonymous-id.ts';
 
 vi.mock(import('storybook/internal/common'), async (actualModule) => {
   const actual = await actualModule();
@@ -124,39 +119,6 @@ describe('unhashedProjectId', () => {
     expect(
       unhashedProjectId('https://github.com/storybookjs/storybook.git\n', 'path\\to\\storybook')
     ).toBe('github.com/storybookjs/storybook.gitpath/to/storybook');
-  });
-});
-
-describe('getProjectSince', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.resetModules();
-  });
-
-  it('returns the Storybook creation date from git log output', () => {
-    vi.mocked(executeCommandSync).mockReturnValue(
-      '2025-12-11 16:24:01 +0530\n' + '2014-12-11 19:09:10 +0530'
-    );
-
-    expect(getProjectSince()).toEqual(new Date('2025-12-11T10:54:01.000Z'));
-  });
-
-  it('returns undefined if git log output is empty', async () => {
-    vi.mocked(executeCommandSync).mockReturnValue('');
-
-    const { getProjectSince: getProjSince } = await import('./anonymous-id.ts');
-
-    expect(getProjSince()).toBeUndefined();
-  });
-
-  it('returns undefined if git log fails', async () => {
-    vi.mocked(executeCommandSync).mockImplementation(() => {
-      throw new Error('git not available');
-    });
-
-    const { getProjectSince: getProjSince } = await import('./anonymous-id.ts');
-
-    expect(getProjSince()).toBeUndefined();
   });
 });
 

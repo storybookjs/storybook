@@ -173,6 +173,29 @@ describe('resolveSkillInputs', () => {
         new Error('EACCES'),
         true,
       ],
+      ['no stories yet, a wildcard folder', ['../packages/*/src/**/*.stories.svelte'], [], true],
+      ['no stories yet, braces with folders', ['../{src,lib}/**/*.stories.svelte'], [], true],
+      ['no stories yet, a fixed subfolder', ['../src/**/stories/*.stories.svelte'], [], true],
+      ['no stories yet, a .story.svelte name', ['../src/**/*.story.svelte'], [], true],
+      ['no stories yet, a wildcard extension', ['../src/**/stories/*.stories.*'], [], true],
+      ['no stories yet, an extglob', ['../src/**/*.stories.@(js|ts|svelte)'], [], true],
+      ['no stories yet, an exact file', ['../src/Button.stories.svelte'], [], true],
+      [
+        'no stories yet, no .svelte extension',
+        ['../packages/*/src/**/*.stories.@(ts|tsx)'],
+        [],
+        false,
+      ],
+      ['no stories yet, a negated .svelte', ['../src/**/*.stories.!(svelte)'], [], false],
+      ['no stories yet, a negated extglob', ['../src/**/*.story.!(ts|tsx)'], [], true],
+      ['no stories yet, a nested extglob', ['../src/**/*.@(mdx|story.@(ts|svelte))'], [], true],
+      ['no stories yet, a character class', ['../src/**/stories/[A-Z]*.stories.svelte'], [], true],
+      [
+        'no stories yet, a negated character class',
+        ['../src/**/stories/[^_]*.stories.svelte'],
+        [],
+        true,
+      ],
       ['no stories entries', [], [], false],
     ])('a Svelte project with %s: %s', async (_, stories, files, expected) => {
       expect(await svelteCsf('@storybook/sveltekit', stories, files)).toBe(expected);
@@ -188,32 +211,6 @@ describe('resolveSkillInputs', () => {
       ).toBe(false);
     });
   });
-
-  it('reads the MCP toolsets that main.ts turns on, and all of them without addon-mcp', async () => {
-    const toolsets = { dev: false, docs: true, test: true };
-    const withAddon = await resolveSkillInputs(
-      createMockOptions({ presets: { mcpToolsets: () => toolsets } })
-    );
-    expect(withAddon.mcpToolsets).toEqual(toolsets);
-
-    const withoutAddon = await resolveSkillInputs(createMockOptions());
-    expect(withoutAddon.mcpToolsets).toEqual({ dev: true, docs: true, test: true });
-  });
-
-  it('fails when addon-mcp rejects its options, as its server does', async () => {
-    await expect(
-      resolveSkillInputs(
-        createMockOptions({
-          presets: {
-            mcpToolsets: () => {
-              throw new Error('Invalid type: Expected boolean but received "false"');
-            },
-          },
-        })
-      )
-    ).rejects.toThrow('Expected boolean but received "false"');
-  });
-
   it('marks a project that composes other Storybooks', async () => {
     const composed = await resolveSkillInputs(
       createMockOptions({

@@ -6,7 +6,11 @@ import { type Plugin, createFilter } from 'vite';
 
 import { isVitestEnv } from '../../utils.ts';
 import * as NextUtils from '../../utils/nextjs.ts';
-import { getVitestSWCTransformConfig } from '../../utils/swc/transform.ts';
+import {
+  type SWCEnv,
+  getSupportedBrowsers,
+  getVitestSWCTransformConfig,
+} from '../../utils/swc/transform.ts';
 import { isDefined } from '../../utils/typescript.ts';
 
 /** Regular expression to exclude certain files from transformation */
@@ -27,6 +31,7 @@ export function vitePluginNextSwc(
   let isServerEnvironment: boolean;
   let isDev: boolean;
   let isEsmProject: boolean;
+  let swcEnv: SWCEnv;
   const filter = createFilter(included, excluded);
 
   const resolvedDir = resolve(rootDir);
@@ -61,6 +66,12 @@ export function vitePluginNextSwc(
           config.test?.browser?.enabled !== true;
       }
 
+      // Resolve once per build (as Next.js does per compiler) instead of per module; on Next.js < 16.2
+      // each call also pays for a failing dynamic import.
+      swcEnv = isServerEnvironment
+        ? { targets: { node: process.versions.node } }
+        : { targets: await getSupportedBrowsers(rootDir, isDev), bugfixes: true };
+
       return {
         // esbuild: {
         //   // We will use Next.js custom SWC transpiler instead of Vite's build-in esbuild
@@ -85,7 +96,7 @@ export function vitePluginNextSwc(
 
       const output = await transform(
         code,
-        await getVitestSWCTransformConfig({
+        getVitestSWCTransformConfig({
           filename: id,
           inputSourceMap,
           isServerEnvironment,
@@ -95,6 +106,7 @@ export function vitePluginNextSwc(
           rootDir,
           isDev,
           isEsmProject,
+          env: swcEnv,
         })
       );
 

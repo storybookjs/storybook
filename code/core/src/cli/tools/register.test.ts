@@ -465,7 +465,7 @@ describe('tools-command telemetry', () => {
     [['tools', 'unknown-toolset'], true],
     [['tools', 'docs', '--help', '--input', 'not-json'], false],
     [['tools', 'docs', 'list'], false],
-  ])('sets skipBoot for `%s` to %s', async (argv, skipBoot) => {
+  ])('sends a boot event for `%s` only when it runs a tool', async (argv, skipBoot) => {
     const { program } = buildProgram();
     await parse(program, argv);
 

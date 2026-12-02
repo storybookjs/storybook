@@ -1,16 +1,11 @@
-import { findConfigFile } from 'storybook/internal/common';
 import type { Options, PresetPropertyFn } from 'storybook/internal/types';
 
 import type { PluginOption } from 'vite';
 
-import { storybookConfigPlugin } from './plugins/storybook-config-plugin.ts';
-import { storybookOptimizeDepsPlugin } from './plugins/storybook-optimize-deps-plugin.ts';
-import { storybookProjectAnnotationsPlugin } from './plugins/storybook-project-annotations-plugin.ts';
-import { storybookSanitizeEnvs } from './plugins/storybook-runtime-plugin.ts';
-import { viteInjectMockerRuntime } from './plugins/vite-inject-mocker/plugin.ts';
-import { viteMockPlugin } from './plugins/vite-mock/plugin.ts';
 import { previewRuntimePath } from './utils/preview-runtime-path.ts';
-import { resolveVitePublicDir } from './vite-config.ts';
+
+// Every command that loads the config imports this preset, so it imports the plugins and the Vite
+// config only inside the properties that use them.
 
 export const optimizeViteDeps: string[] = [previewRuntimePath];
 
@@ -22,24 +17,8 @@ export async function viteCorePlugins(
   _: PluginOption[],
   options: Options
 ): Promise<PluginOption[]> {
-  const previewConfigPath = findConfigFile('preview', options.configDir);
-
-  return [
-    storybookProjectAnnotationsPlugin(options),
-    ...storybookConfigPlugin({ configDir: options.configDir }),
-    storybookOptimizeDepsPlugin(options),
-    ...(await storybookSanitizeEnvs(options)),
-    ...(previewConfigPath
-      ? [
-          viteInjectMockerRuntime({ previewConfigPath }),
-          viteMockPlugin({
-            previewConfigPath,
-            coreOptions: await options.presets.apply('core'),
-            configDir: options.configDir,
-          }),
-        ]
-      : []),
-  ];
+  const { corePlugins } = await import('./core-plugins.ts');
+  return corePlugins(options);
 }
 
 export const staticDirs: PresetPropertyFn<'staticDirs'> = async (values = [], options) => {
@@ -48,6 +27,7 @@ export const staticDirs: PresetPropertyFn<'staticDirs'> = async (values = [], op
     return values;
   }
 
+  const { resolveVitePublicDir } = await import('./vite-config.ts');
   const publicDir = await resolveVitePublicDir(options, 'build');
   return publicDir ? [...values, { from: publicDir, to: '/' }] : values;
 };

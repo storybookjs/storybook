@@ -4,11 +4,8 @@
  * consumers share this helper, so this is the single place the choice is pinned.
  */
 
-import type { StoryIndex } from 'storybook/internal/types';
-
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { listEntryNames } from './access.ts';
 import { createLocalDocsAccess } from './access-local.ts';
 import type { RawManifests } from './access-manifest.ts';
 
@@ -28,13 +25,7 @@ const manifests: RawManifests = {
   },
 };
 
-const emptyIndex = { v: 5, entries: {} } as StoryIndex;
-
-const createAccess = () =>
-  createLocalDocsAccess({
-    storyIndex: { getIndex: async () => emptyIndex },
-    getManifests: async () => manifests,
-  });
+const createAccess = () => createLocalDocsAccess({ getManifests: async () => manifests });
 
 beforeEach(() => {
   getRegisteredServices.mockReturnValue([]);
@@ -62,13 +53,6 @@ describe('createLocalDocsAccess', () => {
     const listing = await createAccess().list({ withStoryIds: false });
 
     expect(Object.keys(listing.componentManifest.components)).toEqual(['button']);
-    expect(getService).not.toHaveBeenCalled();
-  });
-
-  it('lists entry names from the story index once the docgen services registered', async () => {
-    getRegisteredServices.mockReturnValue([{ id: 'core/docgen' }, { id: 'core/story-docs' }]);
-
-    await expect(listEntryNames(createAccess())).resolves.toEqual([]);
     expect(getService).not.toHaveBeenCalled();
   });
 

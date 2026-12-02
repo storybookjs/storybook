@@ -1,11 +1,18 @@
 import type { ChannelLike } from 'storybook/internal/channels';
-import { getStoryImportPathFromEntry } from '../../../../common/utils/select-component-entry.ts';
+import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
+import {
+  getStoryImportPathFromEntry,
+  isManifestEntry,
+  selectComponentEntriesByComponentId,
+  selectManifestStoriesByComponentId,
+} from '../../../../common/utils/select-component-entry.ts';
 import type { StoryIndex } from '../../../../types/modules/indexer.ts';
+import { Tag } from '../../../constants/tags.ts';
 import {
   registerExtractionService,
   subscribeExtractionServiceToModuleGraphChanges,
 } from '../extraction-service.server.ts';
-import { detailOf, docgenServiceDef } from './definition.ts';
+import { detailOf, docgenServiceDef, type ManifestIndex } from './definition.ts';
 import type { DocgenProvider } from './types.ts';
 
 export type RegisterDocgenServiceOptions = {
@@ -17,6 +24,39 @@ export type RegisterDocgenServiceOptions = {
   /** Fully composed docgen provider chain from `presets.apply('experimental_docgenProvider', ...)`. */
   docgenProvider: DocgenProvider;
 };
+
+// The `manifest` tag filter and the component selection match core's manifest generator, so the
+// docs toolset lists what a manifest would.
+export function toManifestIndex(
+  index: StoryIndex,
+  { withStoryIds = false }: { withStoryIds?: boolean } = {}
+): ManifestIndex {
+  const published = Object.values(index.entries).filter(isManifestEntry);
+
+  const attachedDocIds = Map.groupBy(
+    published.filter(
+      (entry) =>
+        entry.type === 'docs' &&
+        entry.tags?.includes(Tag.ATTACHED_MDX) &&
+        !entry.tags.includes(Tag.UNATTACHED_MDX)
+    ),
+    getComponentIdFromEntry
+  );
+
+  const stories = withStoryIds ? selectManifestStoriesByComponentId(published) : undefined;
+  return {
+    components: Array.from(selectComponentEntriesByComponentId(published), ([id, entry]) => ({
+      id,
+      title: entry.title,
+      storyBased: entry.type === 'story',
+      attachedDocIds: attachedDocIds.get(id)?.map((doc) => doc.id) ?? [],
+      ...(stories ? { stories: stories.get(id) ?? [] } : {}),
+    })),
+    docs: published
+      .filter((entry) => entry.type === 'docs' && entry.tags?.includes(Tag.UNATTACHED_MDX))
+      .map(({ id, name, title }) => ({ id, name, title })),
+  };
+}
 
 /** Registers the `core/docgen` open service against the process-global registry. */
 export function registerDocgenService(options: RegisterDocgenServiceOptions) {
@@ -53,6 +93,11 @@ export function registerDocgenService(options: RegisterDocgenServiceOptions) {
         // A full payload has the basic fields too, from one extraction, so it is not replaced.
         state.components[key] = { ...payload, detail: 'basic' };
       }
+    },
+    commands: {
+      manifestIndex: {
+        handler: async (input) => toManifestIndex(await options.getIndex(), input),
+      },
     },
   });
 }

@@ -12,7 +12,6 @@ import {
 import {
   type ExportReader,
   createDocsModuleResolver,
-  createMetaComponentResolver,
   createModuleResolver,
   followExport,
   isModuleNotFoundError,
@@ -69,32 +68,25 @@ export type StoryRef = {
 
 const baseIdentifier = (component: string) => component.split('.')[0] ?? component;
 
-const followWith = (resolver: ExportReader['resolver']) => {
-  const reader: ExportReader = { resolver };
-  return { reader, resolveMetaComponent: createMetaComponentResolver({ reader }) };
-};
-
 // How a component is followed to its declaration, by what the engine documents. One instance of
 // each per process: a resolver caches its module resolutions.
-export const followers = {
+export const moduleResolvers = {
   // react-docgen and react-docgen-typescript document the source. Extensions are tried in the order
   // React's own lookup does, `.js` first as Vite does, so when `ui.js` sits next to `ui.tsx` both
   // pick the same file.
-  source: followWith(
-    createModuleResolver({
-      extensions: [...supportedExtensions],
-      extensionAlias: {
-        '.js': ['.js', '.ts', '.tsx'],
-        '.jsx': ['.jsx', '.tsx'],
-        '.mjs': ['.mjs', '.mts'],
-        '.cjs': ['.cjs', '.cts'],
-      },
-      mainFields: ['module', 'main'],
-      tsconfig: 'auto',
-    })
-  ),
+  source: createModuleResolver({
+    extensions: [...supportedExtensions],
+    extensionAlias: {
+      '.js': ['.js', '.ts', '.tsx'],
+      '.jsx': ['.jsx', '.tsx'],
+      '.mjs': ['.mjs', '.mts'],
+      '.cjs': ['.cjs', '.cts'],
+    },
+    mainFields: ['module', 'main'],
+    tsconfig: 'auto',
+  }),
   // react-component-meta documents what TypeScript does: the declaration file of a package.
-  types: followWith(createDocsModuleResolver()),
+  types: createDocsModuleResolver(),
 };
 
 // The docs on the declaration of what the module at `filePath` exports as `exportName`, which it
@@ -102,8 +94,27 @@ export const followers = {
 export function readExportDocs(reader: ExportReader, filePath: string, exportName: string) {
   const origin = followExport(reader, filePath, exportName);
   return origin?.kind === 'declaration'
-    ? readDeclarationDocs({ path: origin.filePath, exportName: origin.exportName })
+    ? readDeclarationDocs(
+        { path: origin.filePath, exportName: origin.exportName },
+        reader.readModule
+      )
     : undefined;
+}
+
+// Whether the story file binds the base of `componentName` itself, other than by an import. A name it
+// never binds, such as a global, is not declared in it.
+export function isDeclaredInStoryFile(
+  csf: CsfFile,
+  storyImports: ReadonlyMap<string, unknown>,
+  componentName: string
+): boolean {
+  const base = baseIdentifier(componentName);
+  // An imported name is bound by its import. Checking that first spares the scope analysis.
+  if (storyImports.has(base)) {
+    return false;
+  }
+  const binding = csf.editor.scopes.program.bindings.get(base);
+  return !!binding && binding.kind !== 'import';
 }
 
 /**
@@ -195,17 +206,8 @@ export const getComponents = async ({
   const components = Array.from(componentSet).sort((a, b) => a.localeCompare(b));
 
   // Filter out locally defined components (those whose base identifier has a local, non-import binding)
-  const isLocallyDefinedWithoutImport = (base: string): boolean => {
-    const binding = csf.editor.scopes.program.bindings.get(base);
-
-    if (!binding) {
-      return false; // missing binding -> keep (will become null import)
-    }
-    return binding.kind !== 'import';
-  };
-
   const filteredComponents = components.filter(
-    (c) => !isLocallyDefinedWithoutImport(baseIdentifier(c))
+    (c) => !isDeclaredInStoryFile(csf, localToImport, c)
   );
 
   const componentObjs = (
@@ -276,7 +278,7 @@ export const getComponents = async ({
               jsDoc =
                 reactDocgenTypescript &&
                 readExportDocs(
-                  followers.source.reader,
+                  { resolver: moduleResolvers.source },
                   docgenPath,
                   reactDocgenTypescript.exportName
                 );

@@ -7,9 +7,9 @@ Storybook must end up at 11.0 or later. An 11.0 prerelease (`11.0.0-alpha.x`, `-
 
 Upgrade with `npx storybook@latest upgrade`, run from the repository root.
 
-https://storybook.js.org/docs/releases/upgrading.md documents that command: its options, monorepo setups and troubleshooting. Use it as reference and run only `storybook` CLI commands from it. Read the raw file in its **entirety** (for example with `curl -sL`): a web fetch tool that returns a summary leaves details out.
+The upgrade guide documents the command's options, monorepo setups and troubleshooting: https://storybook.js.org/docs/releases/upgrading.md. Read the raw file with `curl -sL`, because a web fetch tool may return a summary. If `curl` reports a certificate error, stop and tell the user. Never use `-k` or `--insecure`.
 
-If the latest stable release is below 11.0, upgrade to the 11.0 prerelease with `npx storybook@next upgrade` instead. Its reference is https://storybook.js.org/docs/11/releases/upgrading.md.
+If the latest stable release is below 11.0, upgrade to the 11.0 prerelease with `npx storybook@next upgrade` instead.
 
 Never run `create storybook` here: it installs Storybook in a project without one, and on top of an installed Storybook it mixes versions.
 

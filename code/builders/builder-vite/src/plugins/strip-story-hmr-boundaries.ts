@@ -15,9 +15,10 @@ export async function stripStoryHMRBoundary() {
     name: 'storybook:strip-hmr-boundary-plugin',
     enforce: 'post',
     transform: {
-      filter: { id: include },
+      // Only dev adds HMR accept calls, so a build skips nearly every story file.
+      filter: { id: include, code: 'import.meta.hot.accept' },
       async handler(src, id) {
-        if (!filter(id)) {
+        if (!filter(id) || !src.includes('import.meta.hot.accept')) {
           return undefined;
         }
 

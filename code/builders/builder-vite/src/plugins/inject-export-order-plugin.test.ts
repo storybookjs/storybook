@@ -23,6 +23,14 @@ describe('injectExportOrderPlugin', () => {
     expect(result?.code).toContain(';export const __namedExportsOrder = ["Primary","Secondary"];');
   });
 
+  it('appends without moving existing code, so it returns no source map', async () => {
+    const code = 'export default {};\nexport const Primary = {};';
+    const result = await transform(code, '/src/Button.stories.js');
+
+    expect(result?.code.startsWith(code)).toBe(true);
+    expect(result?.map).toBeNull();
+  });
+
   it('suggests a JSX extension when a .js story file cannot be parsed', async () => {
     await expect(
       transform(

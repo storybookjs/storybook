@@ -1,12 +1,17 @@
 import { promises as fs } from 'node:fs';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { logTracker } from './log-tracker.ts';
 
 describe('logTracker', () => {
   beforeEach(() => {
     logTracker.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.doUnmock('node:worker_threads');
   });
 
   it('stores messages without terminal color codes', () => {
@@ -21,8 +26,7 @@ describe('logTracker', () => {
     }
 
     const { logs } = logTracker;
-    expect(logs.length).toBeGreaterThanOrEqual(10_000);
-    expect(logs.length).toBeLessThanOrEqual(12_500);
+    expect(logs).toHaveLength(12_493);
     expect(logs.at(-1)?.message).toBe('entry 29999');
     expect(logs.at(-10_000)?.message).toBe('entry 20000');
   });
@@ -49,6 +53,5 @@ describe('logTracker', () => {
     workerLogTracker.addLog('debug', 'docgen cache hit');
 
     expect(workerLogTracker.logs).toEqual([]);
-    vi.doUnmock('node:worker_threads');
   });
 });

@@ -16,7 +16,7 @@ export interface LogEntry {
 
 const DEBUG_LOG_FILE_NAME = 'debug-storybook.log';
 // A dev server logs for hours, so the store keeps only the latest entries. It trims in batches of a
-// quarter of the limit, so that dropping entries costs nothing per log call.
+// quarter of the limit, which keeps the cost per log call constant.
 const MAX_LOGS = 10_000;
 const TRIM_AT = MAX_LOGS * 1.25;
 const DEFAULT_LOG_FILE_PATH = join(process.cwd(), DEBUG_LOG_FILE_NAME);
@@ -28,7 +28,6 @@ const DEFAULT_LOG_FILE_PATH = join(process.cwd(), DEBUG_LOG_FILE_NAME);
 class LogTracker {
   /** Array to store log entries */
   #logs: LogEntry[] = [];
-  /** Number of entries dropped since the store was last cleared */
   #dropped = 0;
   /**
    * Flag indicating if logs should be written to file it is enabled either by users providing the

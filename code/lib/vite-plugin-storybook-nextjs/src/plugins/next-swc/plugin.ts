@@ -6,7 +6,11 @@ import { type Plugin, createFilter } from 'vite';
 
 import { isVitestEnv } from '../../utils.ts';
 import * as NextUtils from '../../utils/nextjs.ts';
-import { getSupportedBrowsers, getVitestSWCTransformConfig } from '../../utils/swc/transform.ts';
+import {
+  type SWCEnv,
+  getSupportedBrowsers,
+  getVitestSWCTransformConfig,
+} from '../../utils/swc/transform.ts';
 import { isDefined } from '../../utils/typescript.ts';
 
 /** Regular expression to exclude certain files from transformation */
@@ -27,7 +31,7 @@ export function vitePluginNextSwc(
   let isServerEnvironment: boolean;
   let isDev: boolean;
   let isEsmProject: boolean;
-  let supportedBrowsers: string[] | undefined;
+  let swcEnv: SWCEnv;
   const filter = createFilter(included, excluded);
 
   const resolvedDir = resolve(rootDir);
@@ -62,10 +66,11 @@ export function vitePluginNextSwc(
           config.test?.browser?.enabled !== true;
       }
 
-      // Resolved once, as Next.js does per compiler: before Next.js 16.2 every call also retries a failing import.
-      supportedBrowsers = isServerEnvironment
-        ? undefined
-        : await getSupportedBrowsers(rootDir, isDev);
+      // Resolve once per build (as Next.js does per compiler) instead of per module; on Next.js < 16.2
+      // each call also pays for a failing dynamic import.
+      swcEnv = isServerEnvironment
+        ? { targets: { node: process.versions.node } }
+        : { targets: await getSupportedBrowsers(rootDir, isDev), bugfixes: true };
 
       return {
         // esbuild: {
@@ -91,7 +96,7 @@ export function vitePluginNextSwc(
 
       const output = await transform(
         code,
-        await getVitestSWCTransformConfig({
+        getVitestSWCTransformConfig({
           filename: id,
           inputSourceMap,
           isServerEnvironment,
@@ -101,7 +106,7 @@ export function vitePluginNextSwc(
           rootDir,
           isDev,
           isEsmProject,
-          supportedBrowsers,
+          env: swcEnv,
         })
       );
 

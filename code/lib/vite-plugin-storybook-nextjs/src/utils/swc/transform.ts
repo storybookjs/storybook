@@ -16,14 +16,17 @@ type VitestSWCTransformConfigParams = {
   rootDir: string;
   isDev: boolean;
   isEsmProject: boolean;
-  // The result of `getSupportedBrowsers`, unused in a server environment
-  supportedBrowsers: string[] | undefined;
+  env: SWCEnv;
 };
+
+export type SWCEnv =
+  | { targets: { node: string } }
+  | { targets: Awaited<ReturnType<typeof getSupportedBrowsers>>; bugfixes: true };
 
 /**
  * Get the SWC transform options for a file which is passed to Next.js' custom SWC transpiler
  */
-export const getVitestSWCTransformConfig = async ({
+export const getVitestSWCTransformConfig = ({
   filename,
   inputSourceMap,
   isServerEnvironment,
@@ -33,7 +36,7 @@ export const getVitestSWCTransformConfig = async ({
   rootDir,
   isDev,
   isEsmProject,
-  supportedBrowsers,
+  env,
 }: VitestSWCTransformConfigParams) => {
   const { compilerOptions, ...restJSConfig } = loadedJSConfig.jsConfig ?? {};
   const { paths, ...restCompilerOptions } = compilerOptions ?? {};
@@ -78,21 +81,7 @@ export const getVitestSWCTransformConfig = async ({
         },
       },
     },
-    ...(isServerEnvironment
-      ? {
-          env: {
-            targets: {
-              // Targets the current version of Node.js
-              node: process.versions.node,
-            },
-          },
-        }
-      : {
-          env: {
-            targets: supportedBrowsers,
-            bugfixes: true,
-          },
-        }),
+    env,
     module: {
       type: isEsmProject && !useCjsModules ? 'es6' : 'commonjs',
     },

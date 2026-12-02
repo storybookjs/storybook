@@ -70,7 +70,7 @@ describe('vitePluginNextSwc env detection', () => {
     });
 
     const swcTransform = await import('../../utils/swc/transform.ts');
-    vi.mocked(swcTransform.getVitestSWCTransformConfig).mockResolvedValue(
+    vi.mocked(swcTransform.getVitestSWCTransformConfig).mockReturnValue(
       // biome-ignore lint/suspicious/noExplicitAny: <explanation>
       {} as any
     );
@@ -134,7 +134,7 @@ describe('vitePluginNextSwc env detection', () => {
     const lastCallArg = vi.mocked(swcTransform.getVitestSWCTransformConfig).mock.calls.at(-1)?.[0];
 
     expect(lastCallArg?.isServerEnvironment).toBe(true);
-    expect(lastCallArg?.supportedBrowsers).toBeUndefined();
+    expect(lastCallArg?.env).toEqual({ targets: { node: process.versions.node } });
     expect(swcTransform.getSupportedBrowsers).not.toHaveBeenCalled();
   });
 
@@ -162,6 +162,7 @@ describe('vitePluginNextSwc env detection', () => {
     expect(swcTransform.getSupportedBrowsers).toHaveBeenCalledTimes(1);
     expect(swcTransform.getSupportedBrowsers).toHaveBeenCalledWith('/root', false);
     const calls = vi.mocked(swcTransform.getVitestSWCTransformConfig).mock.calls;
-    expect(calls.map(([arg]) => arg.supportedBrowsers)).toEqual([['chrome 111'], ['chrome 111']]);
+    const env = { targets: ['chrome 111'], bugfixes: true };
+    expect(calls.map(([arg]) => arg.env)).toEqual([env, env]);
   });
 });

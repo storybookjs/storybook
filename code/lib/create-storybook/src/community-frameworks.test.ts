@@ -4,7 +4,7 @@ import type { JsPackageManager } from 'storybook/internal/common';
 
 import {
   COMMUNITY_FRAMEWORK_PACKAGES,
-  communityFrameworkDistTag,
+  resolveCommunityFrameworkRelease,
   communityPackageSpecifier,
   communityPackageVersion,
   isCommunityFrameworkPackage,
@@ -47,7 +47,7 @@ describe('COMMUNITY_FRAMEWORK_PACKAGES', () => {
   });
 });
 
-describe('communityFrameworkDistTag', () => {
+describe('resolveCommunityFrameworkRelease', () => {
   it.each(['11.0.0', '11.1.2'])(
     'installs latest for the stable Storybook %s when latest is on its major',
     async (storybookVersion) => {
@@ -57,8 +57,8 @@ describe('communityFrameworkDistTag', () => {
       });
 
       await expect(
-        communityFrameworkDistTag(packageManager, 'storybook-solidjs-vite', storybookVersion)
-      ).resolves.toBe('latest');
+        resolveCommunityFrameworkRelease(packageManager, 'storybook-solidjs-vite', storybookVersion)
+      ).resolves.toMatchObject({ tag: 'latest' });
     }
   );
 
@@ -71,10 +71,30 @@ describe('communityFrameworkDistTag', () => {
       });
 
       await expect(
-        communityFrameworkDistTag(packageManager, 'storybook-solidjs-vite', storybookVersion)
-      ).resolves.toBe('next');
+        resolveCommunityFrameworkRelease(packageManager, 'storybook-solidjs-vite', storybookVersion)
+      ).resolves.toMatchObject({ tag: 'next' });
     }
   );
+
+  it('returns the next version it installs for a stable Storybook', async () => {
+    mockRegistry({
+      'storybook-solidjs-vite@next': '11.0.0-next-20261201212654',
+      'storybook-solidjs-vite': '10.7.4',
+    });
+
+    await expect(
+      resolveCommunityFrameworkRelease(packageManager, 'storybook-solidjs-vite', '11.0.0')
+    ).resolves.toEqual({ tag: 'next', version: '11.0.0-next-20261201212654' });
+  });
+
+  it('skips the latest lookup for a stable Storybook when next is not on its major', async () => {
+    mockRegistry({ '@storybook-astro/framework@next': '1.1.0-beta.2' });
+
+    await expect(
+      resolveCommunityFrameworkRelease(packageManager, '@storybook-astro/framework', '11.0.0')
+    ).resolves.toEqual({ tag: 'latest', version: null });
+    expect(packageManager.latestVersion).toHaveBeenCalledTimes(1);
+  });
 
   it('installs latest for a stable Storybook when the framework versions independently', async () => {
     mockRegistry({
@@ -83,8 +103,8 @@ describe('communityFrameworkDistTag', () => {
     });
 
     await expect(
-      communityFrameworkDistTag(packageManager, '@storybook-astro/framework', '11.0.0')
-    ).resolves.toBe('latest');
+      resolveCommunityFrameworkRelease(packageManager, '@storybook-astro/framework', '11.0.0')
+    ).resolves.toMatchObject({ tag: 'latest' });
   });
 
   it('installs latest for a stable Storybook when next is on a newer major', async () => {
@@ -94,8 +114,8 @@ describe('communityFrameworkDistTag', () => {
     });
 
     await expect(
-      communityFrameworkDistTag(packageManager, 'storybook-solidjs-vite', '11.0.0')
-    ).resolves.toBe('latest');
+      resolveCommunityFrameworkRelease(packageManager, 'storybook-solidjs-vite', '11.0.0')
+    ).resolves.toMatchObject({ tag: 'latest' });
   });
 
   it.each([
@@ -105,8 +125,8 @@ describe('communityFrameworkDistTag', () => {
     mockRegistry(tags);
 
     await expect(
-      communityFrameworkDistTag(packageManager, 'storybook-solidjs-vite', '11.0.0')
-    ).resolves.toBe('latest');
+      resolveCommunityFrameworkRelease(packageManager, 'storybook-solidjs-vite', '11.0.0')
+    ).resolves.toMatchObject({ tag: 'latest' });
   });
 
   it.each(['11.0.0-alpha.6', '11.0.0-beta.1', '11.0.0-rc.1'])(
@@ -118,8 +138,8 @@ describe('communityFrameworkDistTag', () => {
       });
 
       await expect(
-        communityFrameworkDistTag(packageManager, 'storybook-solidjs-vite', storybookVersion)
-      ).resolves.toBe('next');
+        resolveCommunityFrameworkRelease(packageManager, 'storybook-solidjs-vite', storybookVersion)
+      ).resolves.toMatchObject({ tag: 'next' });
     }
   );
 
@@ -127,8 +147,8 @@ describe('communityFrameworkDistTag', () => {
     mockRegistry({ 'storybook-framework-qwik': '0.5.0' });
 
     await expect(
-      communityFrameworkDistTag(packageManager, 'storybook-framework-qwik', '11.0.0-beta.1')
-    ).resolves.toBe('latest');
+      resolveCommunityFrameworkRelease(packageManager, 'storybook-framework-qwik', '11.0.0-beta.1')
+    ).resolves.toMatchObject({ tag: 'latest' });
   });
 
   it('falls back to latest when next is a leftover from an earlier release cycle', async () => {
@@ -138,8 +158,12 @@ describe('communityFrameworkDistTag', () => {
     });
 
     await expect(
-      communityFrameworkDistTag(packageManager, '@storybook-astro/framework', '11.0.0-beta.1')
-    ).resolves.toBe('latest');
+      resolveCommunityFrameworkRelease(
+        packageManager,
+        '@storybook-astro/framework',
+        '11.0.0-beta.1'
+      )
+    ).resolves.toMatchObject({ tag: 'latest' });
   });
 
   it('falls back to latest when next and latest point to the same version', async () => {
@@ -149,16 +173,24 @@ describe('communityFrameworkDistTag', () => {
     });
 
     await expect(
-      communityFrameworkDistTag(packageManager, '@storybook-astro/framework', '11.0.0-beta.1')
-    ).resolves.toBe('latest');
+      resolveCommunityFrameworkRelease(
+        packageManager,
+        '@storybook-astro/framework',
+        '11.0.0-beta.1'
+      )
+    ).resolves.toMatchObject({ tag: 'latest' });
   });
 
   it('installs next when the latest lookup fails', async () => {
     mockRegistry({ '@storybook-astro/framework@next': '1.0.0-beta.1' });
 
     await expect(
-      communityFrameworkDistTag(packageManager, '@storybook-astro/framework', '11.0.0-beta.1')
-    ).resolves.toBe('next');
+      resolveCommunityFrameworkRelease(
+        packageManager,
+        '@storybook-astro/framework',
+        '11.0.0-beta.1'
+      )
+    ).resolves.toMatchObject({ tag: 'next' });
   });
 });
 
@@ -221,6 +253,25 @@ describe('communityPackageVersion', () => {
     await expect(
       communityPackageVersion(packageManager, '@storybook-astro/framework', '11.0.0')
     ).resolves.toBe('1.0.0');
+  });
+
+  it('resolves the next version for a Storybook prerelease', async () => {
+    mockRegistry({
+      '@storybook-astro/framework@next': '1.0.0-beta.1',
+      '@storybook-astro/framework': '0.9.0',
+    });
+
+    await expect(
+      communityPackageVersion(packageManager, '@storybook-astro/framework', '11.0.0-beta.1')
+    ).resolves.toBe('1.0.0-beta.1');
+  });
+
+  it('resolves the latest version when the package has no next dist-tag', async () => {
+    mockRegistry({ 'storybook-framework-qwik': '0.6.1' });
+
+    await expect(
+      communityPackageVersion(packageManager, 'storybook-framework-qwik', '11.0.0')
+    ).resolves.toBe('0.6.1');
   });
 
   it('returns undefined when the registry lookup fails', async () => {

@@ -7,6 +7,7 @@ import {
   configureEslintPlugin,
   copyTemplateFiles,
   extractEslintInfo,
+  getTemplatePackageName,
 } from 'storybook/internal/cli';
 import {
   type JsPackageManager,
@@ -14,7 +15,6 @@ import {
   getPackageDetails,
   isCI,
   optionalEnvToBoolean,
-  rendererPackages,
   versions,
 } from 'storybook/internal/common';
 import { prompt } from 'storybook/internal/node-logger';
@@ -318,16 +318,14 @@ export async function baseGenerator(
 
     taskLog.message(`- Copying framework templates`);
 
-    const [templatePackage] =
-      Object.entries({ ...frameworkPackages, ...rendererPackages }).find(
-        ([, value]) => value === templateLocation
-      ) ?? [];
+    const templatePackage = getTemplatePackageName(templateLocation);
+    const templateVersion = templatePackage
+      ? await communityPackageVersion(packageManager, templatePackage, versions.storybook)
+      : undefined;
 
     await copyTemplateFiles({
       templateLocation,
-      templateVersion: templatePackage
-        ? await communityPackageVersion(packageManager, templatePackage, versions.storybook)
-        : undefined,
+      templateVersion,
       packageManager: packageManager as any,
       language,
       destination,

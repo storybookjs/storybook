@@ -27,7 +27,6 @@ export function vitePluginNextSwc(
   let isServerEnvironment: boolean;
   let isDev: boolean;
   let isEsmProject: boolean;
-  let sourceMaps = true;
   const filter = createFilter(included, excluded);
 
   const resolvedDir = resolve(rootDir);
@@ -77,15 +76,14 @@ export function vitePluginNextSwc(
         },
       };
     },
-    configResolved(config) {
-      // A build without `build.sourcemap` throws the maps away, so SWC need not make or chain them.
-      sourceMaps = config.command === 'serve' || Boolean(config.build.sourcemap);
-    },
     async transform(code, id) {
       if (id.includes('/node_modules/') || !filter(id)) {
         return;
       }
 
+      // A build without source maps throws them away, so SWC need not make or chain them.
+      const sourceMaps =
+        this.environment?.mode !== 'build' || Boolean(this.environment.config.build.sourcemap);
       const inputSourceMap = sourceMaps ? this.getCombinedSourcemap() : undefined;
 
       const output = await transform(

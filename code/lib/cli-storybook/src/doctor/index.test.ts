@@ -4,10 +4,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JsPackageManager } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import { MainFileMissingError } from 'storybook/internal/server-errors';
+import { MainFileMissingError, YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import * as mainConfigFile from '../automigrate/helpers/mainConfigFile.ts';
+import * as util from '../util.ts';
 import {
   collectDeduplicatedDiagnostics,
   collectDoctorResultsByProject,
@@ -26,6 +27,16 @@ const projectData = {
 };
 
 describe('getDoctorDiagnostics', () => {
+  const hasYarnPnpLoader = vi.spyOn(util, 'hasYarnPnpLoader');
+
+  afterAll(() => {
+    hasYarnPnpLoader.mockRestore();
+  });
+
+  beforeEach(() => {
+    hasYarnPnpLoader.mockImplementation((configDir) => configDir === 'custom-config');
+  });
+
   it('reports a captured configuration error instead of the version fallback', async () => {
     const results = await getDoctorDiagnostics({
       ...projectData,
@@ -51,6 +62,16 @@ describe('getDoctorDiagnostics', () => {
 
     expect(results).toHaveLength(1);
     expect(results[0].message).toContain('Unable to determine Storybook version');
+  });
+
+  it("names Yarn Plug'n'Play and the migration guide when a PnP install leaves no installed version", async () => {
+    const results = await getDoctorDiagnostics({
+      ...projectData,
+      configDir: 'custom-config',
+      storybookVersion: undefined,
+    });
+
+    expect(results.map(({ message }) => message)).toEqual([new YarnPnpNotSupportedError().message]);
   });
 });
 

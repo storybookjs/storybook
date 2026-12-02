@@ -1,12 +1,13 @@
 import { JsPackageManager } from 'storybook/internal/common';
 import { CLI_COLORS, logTracker, logger } from 'storybook/internal/node-logger';
+import { YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import picocolors from 'picocolors';
 import { dedent } from 'ts-dedent';
 
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
-import { shortenPath } from '../util.ts';
+import { hasYarnPnpLoader, shortenPath } from '../util.ts';
 import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
 import { getDuplicatedDepsWarnings } from './getDuplicatedDepsWarnings.ts';
 import {
@@ -297,7 +298,9 @@ export async function getDoctorDiagnostics({
     results.push({
       type: DiagType.CONFIGURATION_ERROR,
       title: 'Version Detection Failed',
-      message: dedent`
+      message: hasYarnPnpLoader(configDir)
+        ? new YarnPnpNotSupportedError().message
+        : dedent`
         ❌ Unable to determine Storybook version so the command will not proceed.
         🤔 Are you running storybook doctor from your project directory? Please specify your Storybook config directory with the --config-dir flag.
       `,

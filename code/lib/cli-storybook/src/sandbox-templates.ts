@@ -444,7 +444,7 @@ export const baseTemplates = {
       renderer: 'storybook-solidjs-vite',
       builder: '@storybook/builder-vite',
     },
-    // During a Storybook prerelease, init installs the `next` dist-tag of storybook-solidjs-vite,
+    // init can install a storybook-solidjs-vite prerelease (resolveCommunityFrameworkRelease),
     // whose releases are often younger than the age gate.
     minAgeGateExemptions: ['storybook-solidjs-vite'],
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration'],
@@ -460,7 +460,7 @@ export const baseTemplates = {
     },
     // TODO: remove `inDevelopment` once the nightly sandbox generation has published this template.
     inDevelopment: true,
-    // init installs @storybook-astro's `latest` or `next` dist-tag (communityFrameworkDistTag),
+    // init installs @storybook-astro's `latest` or `next` dist-tag (resolveCommunityFrameworkRelease),
     // and its releases are often younger than the age gate.
     minAgeGateExemptions: ['@storybook-astro/*'],
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration', 'chromatic'],

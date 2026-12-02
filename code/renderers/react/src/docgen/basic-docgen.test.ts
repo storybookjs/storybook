@@ -151,6 +151,18 @@ const stories = {
     export default { component: Button as React.FC<{ label: string }> };
     export const Default = {};
   `,
+  ButtonAsSubcomponent: dedent`
+    import { Button } from './Button';
+    export default { subcomponents: { Button } };
+    export const Default = {};
+  `,
+  ButtonWrapper: dedent`
+    import React from 'react';
+    import { Button } from './Button';
+    const Wrapper = () => <div />;
+    export default { component: Wrapper, subcomponents: { Button } };
+    export const Default = {};
+  `,
 };
 
 let tempDir: string;
@@ -449,6 +461,43 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
         "name": "Button as React.FC<{ label: string }>",
         "summary": "for user actions",
       },
+      {
+        "description": "A button for the main action in a view.",
+        "name": "ButtonAsSubcomponent",
+        "summary": "for user actions",
+      },
+      {
+        "description": "A button for the main action in a view.",
+        "name": "Wrapper",
+        "summary": "for user actions",
+      },
     ]
   `);
+});
+
+it('reads the docs again after the component file changes, in a provider that stays up', async () => {
+  const files = writeFiles(tempDir, {
+    'Mutable.tsx': `/** Before the change. */\nexport const Mutable = () => null;`,
+    'Mutable.stories.tsx': dedent`
+      import { Mutable } from './Mutable';
+      export default { component: Mutable };
+      export const Default = {};
+    `,
+  });
+  const entry: IndexEntry = {
+    type: 'story',
+    subtype: 'story',
+    id: 'mutable--default',
+    name: 'Default',
+    title: 'Components/Mutable',
+    importPath: `./${path.relative(tempDir, files['Mutable.stories.tsx'])}`,
+  };
+  const provider = createDocgenProvider()(async () => undefined);
+  const readDescription = async () => (await provider({ entry, detail: 'basic' }))?.description;
+
+  expect(await readDescription()).toBe('Before the change.');
+  writeFiles(tempDir, {
+    'Mutable.tsx': `/** After the change. */\nexport const Mutable = () => null;`,
+  });
+  expect(await readDescription()).toBe('After the change.');
 });

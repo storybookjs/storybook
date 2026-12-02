@@ -444,7 +444,7 @@ export const baseTemplates = {
       renderer: 'storybook-solidjs-vite',
       builder: '@storybook/builder-vite',
     },
-    // During a Storybook prerelease, init installs the `next` dist-tag of storybook-solidjs-vite,
+    // init can install the `next` dist-tag of storybook-solidjs-vite (communityFrameworkDistTag),
     // whose releases are often younger than the age gate.
     minAgeGateExemptions: ['storybook-solidjs-vite'],
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration'],

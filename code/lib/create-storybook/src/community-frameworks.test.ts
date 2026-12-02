@@ -47,15 +47,66 @@ describe('COMMUNITY_FRAMEWORK_PACKAGES', () => {
 });
 
 describe('communityFrameworkDistTag', () => {
-  it.each(['11.0.0', '11.1.2', '10.6.2'])(
-    'installs latest for the stable Storybook %s without querying the registry',
+  it.each(['11.0.0', '11.1.2'])(
+    'installs latest for the stable Storybook %s when latest is on its major',
     async (storybookVersion) => {
+      mockRegistry({
+        'storybook-solidjs-vite@next': '11.2.0-next-20261201',
+        'storybook-solidjs-vite': '11.0.0',
+      });
+
       await expect(
         communityFrameworkDistTag(packageManager, 'storybook-solidjs-vite', storybookVersion)
       ).resolves.toBe('latest');
-      expect(packageManager.latestVersion).not.toHaveBeenCalled();
     }
   );
+
+  it.each(['11.0.0', '11.0.1', '11.1.2'])(
+    'installs next for the stable Storybook %s when only next is on its major',
+    async (storybookVersion) => {
+      mockRegistry({
+        'storybook-solidjs-vite@next': '11.0.0-next-20261201212654',
+        'storybook-solidjs-vite': '10.7.4',
+      });
+
+      await expect(
+        communityFrameworkDistTag(packageManager, 'storybook-solidjs-vite', storybookVersion)
+      ).resolves.toBe('next');
+    }
+  );
+
+  it('installs latest for a stable Storybook when the framework versions independently', async () => {
+    mockRegistry({
+      '@storybook-astro/framework@next': '1.1.0-beta.2',
+      '@storybook-astro/framework': '1.0.0',
+    });
+
+    await expect(
+      communityFrameworkDistTag(packageManager, '@storybook-astro/framework', '11.0.0')
+    ).resolves.toBe('latest');
+  });
+
+  it('installs latest for a stable Storybook when next is on a newer major', async () => {
+    mockRegistry({
+      'storybook-solidjs-vite@next': '12.0.0-alpha.1',
+      'storybook-solidjs-vite': '10.7.4',
+    });
+
+    await expect(
+      communityFrameworkDistTag(packageManager, 'storybook-solidjs-vite', '11.0.0')
+    ).resolves.toBe('latest');
+  });
+
+  it.each([
+    ['there is no next dist-tag', { 'storybook-solidjs-vite': '10.7.4' }],
+    ['the latest lookup fails', { 'storybook-solidjs-vite@next': '11.0.0-next-20261201212654' }],
+  ])('installs latest for a stable Storybook when %s', async (_, tags) => {
+    mockRegistry(tags);
+
+    await expect(
+      communityFrameworkDistTag(packageManager, 'storybook-solidjs-vite', '11.0.0')
+    ).resolves.toBe('latest');
+  });
 
   it.each(['11.0.0-alpha.6', '11.0.0-beta.1', '11.0.0-rc.1'])(
     'installs next for the Storybook prerelease %s when next is newer than latest',

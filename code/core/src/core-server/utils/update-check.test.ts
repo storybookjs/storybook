@@ -51,10 +51,8 @@ describe('startUpdateCheck with a stale cache', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     const result = wait();
     await vi.advanceTimersByTimeAsync(1_499);
-    let settled = false;
-    void result.then(() => (settled = true));
-    await Promise.resolve();
-    expect(settled).toBe(false);
+    // `race` returns `result` if it has settled by now, and 'pending' otherwise.
+    await expect(Promise.race([result, Promise.resolve('pending')])).resolves.toBe('pending');
 
     await vi.advanceTimersByTimeAsync(1);
     expect(await result).toEqual({ success: false, cached: false, time: expect.any(Number) });

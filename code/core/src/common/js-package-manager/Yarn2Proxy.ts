@@ -31,6 +31,10 @@ import {
   STORYBOOK_PACKAGE_PATTERNS,
 } from './util.ts';
 
+// Yarn forces colours on GitHub Actions regardless of FORCE_COLOR, so disable them explicitly
+// for every command whose output is parsed.
+const PLAIN_OUTPUT_ENV = { FORCE_COLOR: 'false', YARN_ENABLE_COLORS: 'false' };
+
 // more info at https://yarnpkg.com/advanced/error-codes
 const CRITICAL_YARN2_ERROR_CODES = {
   YN0001: 'EXCEPTION',
@@ -147,6 +151,7 @@ export class Yarn2Proxy extends JsPackageManager {
       args: [command, ...args],
       cwd: cwd ?? this.cwd,
       stdio,
+      ...(stdio === 'pipe' && { env: PLAIN_OUTPUT_ENV }),
     });
   }
 
@@ -161,12 +166,7 @@ export class Yarn2Proxy extends JsPackageManager {
       const childProcess = await executeCommand({
         command: 'yarn',
         args: yarnArgs.concat(pattern),
-        // Yarn ignores FORCE_COLOR and colours its output on CI providers such as GitHub Actions.
-        env: {
-          FORCE_COLOR: 'false',
-          YARN_ENABLE_COLORS: 'false',
-          YARN_ENABLE_HYPERLINKS: 'false',
-        },
+        env: PLAIN_OUTPUT_ENV,
         cwd: this.instanceDir,
       });
       const commandResult = typeof childProcess.stdout === 'string' ? childProcess.stdout : '';

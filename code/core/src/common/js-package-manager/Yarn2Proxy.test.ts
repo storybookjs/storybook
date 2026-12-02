@@ -326,7 +326,7 @@ describe('Yarn 2 Proxy', () => {
     });
 
     it('should read the version from colourised yarn output', async () => {
-      // yarn info --name-only --recursive vitest, as Yarn prints it on GitHub Actions
+      // yarn info --name-only --recursive vitest, as Yarn prints it with colour level 2, e.g. on GitHub Actions
       mockedExecuteCommand.mockResolvedValue({
         stdout:
           '└─ \x1b[38;5;173mvitest\x1b[39m\x1b[38;5;111m@\x1b[39m\x1b[38;5;111mnpm:5.1.2\x1b[39m\n',
@@ -337,6 +337,23 @@ describe('Yarn 2 Proxy', () => {
       expect(metadata?.dependencies).toEqual({
         vitest: [{ location: '', version: '5.1.2' }],
       });
+      expect(mockedExecuteCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          env: expect.objectContaining({ YARN_ENABLE_COLORS: 'false' }),
+        })
+      );
+    });
+
+    it('should disable colours for internal commands whose output is parsed', async () => {
+      mockedExecuteCommand.mockResolvedValue({ stdout: '4320\n' } as any);
+
+      await yarn2Proxy.runInternalCommand(
+        'config',
+        ['get', 'npmMinimalAgeGate'],
+        undefined,
+        'pipe'
+      );
+
       expect(mockedExecuteCommand).toHaveBeenCalledWith(
         expect.objectContaining({
           env: expect.objectContaining({ YARN_ENABLE_COLORS: 'false' }),

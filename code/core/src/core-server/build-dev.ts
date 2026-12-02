@@ -97,13 +97,15 @@ export async function buildDevStandalone(
       storybookVersion = versions.storybook;
     }
   }
-  // updateInfo are cached, so this is typically pretty fast
-  const [port, versionCheck] = await Promise.all([
-    getServerPort(options.port, { exactPort: options.exactPort, host: options.host }),
-    versionUpdates
-      ? updateCheck(storybookVersion)
-      : Promise.resolve({ success: false, cached: false, data: {}, time: Date.now() }),
-  ]);
+  // Awaited only before the dev server starts, so a stale cache's fetch overlaps the local work
+  // below. It never rejects: `updateCheck` turns every failure into `success: false`.
+  const versionCheckPromise = versionUpdates
+    ? updateCheck(storybookVersion)
+    : Promise.resolve({ success: false, cached: false, data: {}, time: Date.now() });
+  const port = await getServerPort(options.port, {
+    exactPort: options.exactPort,
+    host: options.host,
+  });
 
   if (!options.ci && !options.smokeTest && options.port != null && port !== options.port) {
     const shouldChangePort = await prompt.confirm({
@@ -138,7 +140,6 @@ export async function buildDevStandalone(
   }
 
   options.port = port;
-  options.versionCheck = versionCheck;
   options.configType = 'DEVELOPMENT';
   options.configDir = configDir;
   options.cacheKey = cacheKey;
@@ -219,10 +220,6 @@ export async function buildDevStandalone(
     throw new MissingBuilderError();
   }
 
-  if (versionCheck.success && !versionCheck.cached) {
-    telemetry('version-update');
-  }
-
   const resolvedPreviewBuilder = typeof builder === 'string' ? builder : builder.name;
   const [previewBuilder, managerBuilder] = await Promise.all([
     getPreviewBuilder(resolvedPreviewBuilder),
@@ -282,6 +279,12 @@ export async function buildDevStandalone(
   globalThis.FEATURES = features;
 
   await presets.apply('experimental_serverChannel', channel);
+
+  const versionCheck = await versionCheckPromise;
+  options.versionCheck = versionCheck;
+  if (versionCheck.success && !versionCheck.cached) {
+    telemetry('version-update');
+  }
 
   const fullOptions: Options = {
     ...options,

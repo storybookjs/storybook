@@ -1,4 +1,4 @@
-import { JsPackageManager } from 'storybook/internal/common';
+import { JsPackageManager, getProjectRelativePath } from 'storybook/internal/common';
 import { CLI_COLORS, logTracker, logger } from 'storybook/internal/node-logger';
 import { YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
@@ -7,7 +7,7 @@ import picocolors from 'picocolors';
 import { dedent } from 'ts-dedent';
 
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
-import { hasYarnPnpLoader, shortenPath } from '../util.ts';
+import { hasYarnPnpLoader } from '../util.ts';
 import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
 import { formatPackageIssues, getPackageIssues, mergePackageIssues } from './getPackageIssues.ts';
 import {
@@ -89,7 +89,7 @@ export function collectDeduplicatedDiagnostics(
   const packageIssues = diagnosticMap.get(DiagType.PACKAGE_ISSUES);
   const reports = Object.entries(projectResults).flatMap(
     ([configDir, { packageIssues: report }]) =>
-      report ? [{ project: shortenPath(configDir) || '.', report }] : []
+      report ? [{ project: getProjectRelativePath(configDir), report }] : []
   );
   if (packageIssues && reports.length > 1) {
     packageIssues.message = formatPackageIssues(mergePackageIssues(reports));
@@ -122,7 +122,7 @@ export function displayDoctorResults(
   // For single project, display per-project results
   if (projectCount === 1) {
     const [configDir, result] = Object.entries(projectResults)[0];
-    const projectName = shortenPath(configDir) || '.';
+    const projectName = getProjectRelativePath(configDir);
 
     if (result.status === 'healthy') {
       logger.log(`✅ ${projectName}: No issues found`);
@@ -179,11 +179,11 @@ export function displayDoctorResults(
 
       if (diagnostic.projects.length > 1) {
         const projectNames = diagnostic.projects
-          .map((p) => shortenPath(p.configDir) || '.')
+          .map((p) => getProjectRelativePath(p.configDir))
           .join(', ');
         messageWithProjects += `\n\nAffected projects: ${projectNames}`;
       } else {
-        const projectName = shortenPath(diagnostic.projects[0].configDir) || '.';
+        const projectName = getProjectRelativePath(diagnostic.projects[0].configDir);
         messageWithProjects += `\n\nAffected project: ${projectName}`;
       }
 

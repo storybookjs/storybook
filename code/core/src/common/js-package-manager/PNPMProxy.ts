@@ -17,7 +17,7 @@ import { Document, isMap, parseDocument } from 'yaml';
 import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { executeCommand, executeCommandSync } from '../utils/command.ts';
 import * as effects from '../utils/effects.ts';
-import { getProjectRelativePath, getProjectRoot } from '../utils/paths.ts';
+import { getProjectRelativePath } from '../utils/paths.ts';
 import { JsPackageManager, PackageManagerName } from './JsPackageManager.ts';
 import type { PackageJson } from './PackageJson.ts';
 import { type OverrideSource, toOverrides } from './overrides.ts';

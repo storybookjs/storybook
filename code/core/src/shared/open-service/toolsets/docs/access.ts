@@ -50,7 +50,7 @@ export async function listEntryNames(access: DocsAccess): Promise<EntryName[]> {
   ];
 }
 
-export async function resolveStories(
+export async function resolveStoryEntry(
   access: DocsAccess,
   id: string
 ): Promise<ResolvedDocsEntry | undefined> {

@@ -196,20 +196,21 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
     // Story docs name the component and carry its import, so a story is shown without docgen.
     async resolveStories(id) {
       const manifestIndex = await getManifestIndex();
-      if (!manifestIndex.components.some((entry) => entry.id === id)) {
+      const component = manifestIndex.components.find((entry) => entry.id === id);
+      if (!component) {
         return undefined;
       }
       const storyDocs = await loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
       );
+      // Web Components build no story docs when docgen throws: `resolve` then fails with that error.
+      if (!storyDocs) {
+        return resolveComponent(component);
+      }
+      const { name, import: componentImport, stories } = storyDocs;
       return {
         kind: 'component',
-        component: adaptCoreComponent({
-          id,
-          name: storyDocs?.name ?? id,
-          import: storyDocs?.import,
-          stories: storyDocs?.stories,
-        }),
+        component: adaptCoreComponent({ id, name, import: componentImport, stories }),
       };
     },
 

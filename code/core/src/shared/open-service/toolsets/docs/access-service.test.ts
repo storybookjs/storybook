@@ -404,6 +404,19 @@ describe('showStory over createServiceDocsAccess', () => {
     expect(docgen).not.toHaveBeenCalled();
     expect(mdxForComponent).not.toHaveBeenCalled();
   });
+
+  it('fails with the docgen error when a listed component has no story docs', async () => {
+    storyDocs.mockResolvedValue(undefined);
+    docgen.mockRejectedValue(new Error('docgen failed'));
+    const toolset = createDocsToolset({ docsAccess: createAccess() });
+
+    await expect(
+      toolset.methods.showStory.handler(
+        { storyId: 'alpha--primary' },
+        { transport: 'mcp', getService: () => ({}) as never }
+      )
+    ).rejects.toThrow('docgen failed');
+  });
 });
 
 describe('a story without the manifest tag, read from the registered services', () => {

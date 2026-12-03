@@ -4,7 +4,7 @@ import { defineToolset, type ToolsetCtx, type ToolsetOutcome } from '../../tools
 import { getToolName, type ToolsetMethodId } from '../../toolset-names.ts';
 import {
   listEntryNames,
-  resolveStories,
+  resolveStoryEntry,
   type DocsAccess,
   type ResolvedDocsEntry,
 } from './access.ts';
@@ -638,7 +638,7 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
             selected.access && resolveId !== undefined
               ? {
                   ...request,
-                  ...(await resolveFromSource(selected.access, resolveId, resolveStories)),
+                  ...(await resolveFromSource(selected.access, resolveId, resolveStoryEntry)),
                 }
               : { ...request, sourceError: selected.sourceError };
           if (
@@ -648,7 +648,7 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
           ) {
             data = {
               ...data,
-              ...(await resolveInOtherSource(resolveId, storybookId, resolveStories)),
+              ...(await resolveInOtherSource(resolveId, storybookId, resolveStoryEntry)),
             };
           }
 

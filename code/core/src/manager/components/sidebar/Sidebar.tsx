@@ -51,11 +51,7 @@ const Container = styled.header(({ theme }) => ({
   height: '100%',
   display: 'flex',
   flexDirection: 'column',
-  background: theme.background.content,
-
-  [MEDIA_DESKTOP_BREAKPOINT]: {
-    background: theme.background.app,
-  },
+  background: theme.background.app,
 }));
 
 const Stack = styled.div({

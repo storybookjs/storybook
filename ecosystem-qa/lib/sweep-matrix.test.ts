@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { ENTRY } from './fixtures.ts';
-import { parsePlan } from './qa-plan.ts';
+import { parsePlan } from './plan-parse.ts';
 import type { CatalogEntry } from './schema.ts';
 import { planMatrix, sweepMatrix, withoutResult } from './sweep-matrix.ts';
 

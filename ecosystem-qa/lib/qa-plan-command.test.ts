@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { draftOfPlan, parsePlan, type PlanDraft, planFromWindow, renderPlan } from './qa-plan.ts';
+import { draftOfPlan, planFromWindow } from './plan-draft.ts';
+import { renderPlan } from './plan-layout.ts';
+import { parsePlan } from './plan-parse.ts';
+import type { PlanDraft } from './plan-schema.ts';
 import { Window } from './window.ts';
 
 const COMMAND = new URL('../qa-plan.ts', import.meta.url).pathname;

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { byHarness, type Actor, type RunArtifact } from './github.ts';
-import { USD_PER_RUN } from './qa-plan.ts';
+import { USD_PER_RUN } from './plan-runs.ts';
 import { CheckResult, type Proposal, type RunResultFile } from './schema.ts';
 
 export const TRACKING_CATEGORY = 'QA sweeps';

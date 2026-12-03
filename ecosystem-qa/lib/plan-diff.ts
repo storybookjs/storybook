@@ -1,13 +1,6 @@
-import {
-  type Decision,
-  type DiscoveredRepo,
-  layoutPlan,
-  manualChecksOf,
-  type Place,
-  type Plan,
-  type PlanEntry,
-  placesOf,
-} from './qa-plan.ts';
+import { manualChecksOf, type Place, placesOf } from './plan-check.ts';
+import { layoutPlan } from './plan-layout.ts';
+import type { Decision, DiscoveredRepo, Plan, PlanEntry } from './plan-schema.ts';
 import type { Window } from './window.ts';
 
 const code = (value: string) => `\`${value}\``;

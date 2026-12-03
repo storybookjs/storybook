@@ -26,7 +26,7 @@ import { manualDiscussionsOf } from './lib/manual-qa.ts';
 import { PLANS_BRANCH } from './lib/plan-push.ts';
 import { readPlanScope } from './lib/plan-scope.ts';
 import { openIssueOf, QA_LABEL } from './lib/proposals.ts';
-import { planBatches } from './lib/qa-plan.ts';
+import { planBatches } from './lib/plan-runs.ts';
 import { loadResults } from './lib/results.ts';
 import { FiledIssues, PlanRecord, Proposal } from './lib/schema.ts';
 import {

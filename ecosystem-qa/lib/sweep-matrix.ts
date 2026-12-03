@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { planBatches, planRuns, type Plan } from './qa-plan.ts';
+import { planBatches, planRuns } from './plan-runs.ts';
+import type { Plan } from './plan-schema.ts';
 import { Engine, RepoClass, type CatalogEntry } from './schema.ts';
 
 const RunnerOs = z.enum(['linux', 'windows']);

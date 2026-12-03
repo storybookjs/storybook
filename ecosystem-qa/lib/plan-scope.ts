@@ -5,14 +5,9 @@ import { basename } from 'pathe';
 import { loadEntries } from './catalog.ts';
 import { versionLine } from './cycle.ts';
 import { fail } from './fail.ts';
-import {
-  checkPlanText,
-  planBatches,
-  planHash,
-  planRuns,
-  type Plan,
-  type PlanEntry,
-} from './qa-plan.ts';
+import { checkPlanText } from './plan-check.ts';
+import { planBatches, planHash, planRuns } from './plan-runs.ts';
+import type { Plan, PlanEntry } from './plan-schema.ts';
 import { PlanRecord, Tier } from './schema.ts';
 
 export interface PlanScope {

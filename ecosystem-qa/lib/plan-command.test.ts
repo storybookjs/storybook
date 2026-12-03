@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'pathe';
 import { describe, expect, it } from 'vitest';
 
-import { parsePlan, planHash, renderPlan } from './qa-plan.ts';
+import { renderPlan } from './plan-layout.ts';
+import { parsePlan } from './plan-parse.ts';
+import { planHash } from './plan-runs.ts';
 
 const COMMAND = new URL('../plan.ts', import.meta.url).pathname;
 const FIXTURE = parsePlan(readFileSync(new URL('./plan.fixture.md', import.meta.url), 'utf8'));

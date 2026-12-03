@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { diffPlans } from './plan-diff.ts';
-import type { DiscoveredRepo, Plan } from './qa-plan.ts';
+import type { DiscoveredRepo, Plan } from './plan-schema.ts';
 import type { Window } from './window.ts';
 
 const START = 'a'.repeat(40);

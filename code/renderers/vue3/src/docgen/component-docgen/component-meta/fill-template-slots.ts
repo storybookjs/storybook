@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+import { getProjectRoot } from 'storybook/internal/common';
 import { parseModule, staticKey } from 'storybook/internal/csf-tools';
 
 import {
@@ -6,6 +10,7 @@ import {
   type ElementNode,
   type TemplateChildNode,
 } from '@vue/compiler-dom';
+import { dirname, join, resolve } from 'pathe';
 import type { ComponentMeta, SlotMeta } from 'vue-component-meta';
 
 type TemplateSlot = {
@@ -26,30 +31,66 @@ export function fillTemplateSlots(
     filename.endsWith('.vue') &&
     sfcMeta &&
     (sfcMeta.slots.length === 0 || sfcMeta.slots.some((slot) => !slot.description)) &&
-    /<slot[\s/>]/.test(source)
+    /<slot[\s/>]|<template\b[^>]*\b(?:src|lang)\s*=/.test(source)
   ) {
-    mergeTemplateSlots(sfcMeta, collectTemplateSlots(source));
+    mergeTemplateSlots(sfcMeta, collectTemplateSlots(filename, source));
   }
 }
 
-function collectTemplateSlots(source: string): TemplateSlot[] {
+function collectTemplateSlots(filename: string, source: string): TemplateSlot[] {
   const template = parseTemplate(source, {
     parseMode: 'sfc',
     comments: true,
     // A malformed template should not fail the rest of the docgen.
     onError: () => {},
   }).children.find(
-    (node): node is ElementNode =>
-      node.type === NodeTypes.ELEMENT &&
-      node.tag === 'template' &&
-      !node.props.some(
-        (prop) =>
-          prop.type === NodeTypes.ATTRIBUTE &&
-          prop.name === 'lang' &&
-          prop.value?.content !== 'html'
-      )
+    (node): node is ElementNode => node.type === NodeTypes.ELEMENT && node.tag === 'template'
   );
-  return template ? slotsIn(template.children) : [];
+  if (!template) {
+    return [];
+  }
+
+  const src = attributeValue(template, 'src');
+  const lang = attributeValue(template, 'lang') ?? 'html';
+  if (lang !== 'html' && lang !== 'pug') {
+    return [];
+  }
+  if (!src && lang === 'html') {
+    return slotsIn(template.children);
+  }
+
+  const templateFile = src ? resolve(dirname(filename), src) : filename;
+  const content = src ? readFileSync(templateFile, 'utf-8') : (template.innerLoc?.source ?? '');
+  const html = lang === 'pug' ? renderPug(templateFile, content) : content;
+  return slotsIn(parseTemplate(html, { comments: true, onError: () => {} }).children);
+}
+
+function attributeValue(element: ElementNode, name: string): string | undefined {
+  const attribute = element.props.find(
+    (prop) => prop.type === NodeTypes.ATTRIBUTE && prop.name === name
+  );
+  return attribute?.type === NodeTypes.ATTRIBUTE ? attribute.value?.content : undefined;
+}
+
+// `pug` is the project's own install, needed by its Vue build, not a dependency of this package.
+function renderPug(filename: string, content: string): string {
+  const pug: typeof import('pug') = requireFromProject(filename, 'pug');
+  const lines = content.split('\n');
+  const indent = Math.min(
+    ...lines.filter((line) => line.trim()).map((line) => line.length - line.trimStart().length)
+  );
+  return pug.render(lines.map((line) => line.slice(indent)).join('\n'), {
+    doctype: 'html',
+    filename,
+  });
+}
+
+function requireFromProject<T>(filename: string, id: string): T {
+  try {
+    return createRequire(filename)(id);
+  } catch {
+    return createRequire(join(getProjectRoot(), 'package.json'))(id);
+  }
 }
 
 function slotsIn(children: TemplateChildNode[]): TemplateSlot[] {

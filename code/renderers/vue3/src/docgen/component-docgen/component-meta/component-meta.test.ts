@@ -82,6 +82,26 @@ describe('fillVolarMetaGaps template slots', () => {
       }),
     ]);
   });
+
+  it('should read the slots of a pug template', () => {
+    expect(templateSlotsOf('slots-pug.vue')).toEqual([
+      expect.objectContaining({ name: 'header', description: 'Rendered above the content.' }),
+      expect.objectContaining({ name: 'item', type: '{ entry: unknown }' }),
+    ]);
+  });
+
+  it('should read the slots of a template loaded through src', () => {
+    expect(templateSlotsOf('slots-template-src.vue')).toEqual([
+      expect.objectContaining({ name: 'default', description: 'The main content area.' }),
+    ]);
+  });
+
+  it.each(['slots-unsupported-template.vue', 'slots-missing-template-src.vue'])(
+    'should report no template slots when the template cannot be read (%s)',
+    (fixture) => {
+      expect(templateSlotsOf(fixture)).toEqual([]);
+    }
+  );
 });
 
 describe('collectComponentMetaSources events', () => {

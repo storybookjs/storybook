@@ -8680,6 +8680,7 @@ __metadata:
     "@vitejs/plugin-vue": "npm:^4.6.2"
     "@vue/compiler-dom": "npm:^3.4.0"
     "@vue/language-core": "npm:^3.2.7"
+    pug: "npm:^3.0.2"
     type-fest: "npm:^5.6.0"
     typescript: "npm:^6.0.3"
     vue: "npm:^3.2.47"

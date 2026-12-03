@@ -11,8 +11,10 @@ import {
 } from 'storybook/internal/telemetry';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
+import { getProjectObservation } from './utils/observe-project.ts';
 import { getErrorLevel, sendTelemetryError, withTelemetry } from './withTelemetry.ts';
 
+vi.mock('./utils/observe-project.ts', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/telemetry', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
@@ -570,6 +572,50 @@ describe('sendTelemetryError', () => {
         enableCrashReports: false,
       })
     );
+  });
+
+  it('adds the observation started for the config dir as setup', async () => {
+    const setup = { record: 'ok' as const, created: false, projectVersion: '11.0.1' };
+    vi.mocked(getProjectObservation).mockImplementation((configDir) =>
+      configDir === './.storybook' ? Promise.resolve(setup) : undefined
+    );
+
+    await sendTelemetryError(new Error('Test error'), 'dev', {
+      cliOptions: { configDir: './.storybook' },
+    });
+
+    expect(telemetry).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ setup }),
+      expect.anything()
+    );
+  });
+
+  it('waits for the observation also when telemetry is off', async () => {
+    let written = false;
+    vi.mocked(getProjectObservation).mockReturnValue(
+      new Promise((resolve) => {
+        setTimeout(() => {
+          written = true;
+          resolve(undefined);
+        }, 10);
+      })
+    );
+
+    await sendTelemetryError(new Error('Test error'), 'build', {
+      cliOptions: { configDir: './.storybook', disableTelemetry: true },
+    });
+
+    expect(written).toBe(true);
+    expect(telemetry).not.toHaveBeenCalled();
+  });
+
+  it('sends no setup when no observation was started', async () => {
+    await sendTelemetryError(new Error('Test error'), 'dev', {
+      cliOptions: { configDir: './.storybook' },
+    });
+
+    expect(vi.mocked(telemetry).mock.calls[0][1]).not.toHaveProperty('setup');
   });
 
   it('handles non-error instances and sends telemetry with no-message hash', async () => {

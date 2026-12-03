@@ -5,6 +5,7 @@ import {
   type IssueNode,
   issueNumbersOf,
   MANUAL_TESTING_CAP,
+  MAX_WALKS,
   manualTesting,
   PullNode,
   PULLS_QUERY,
@@ -288,6 +289,22 @@ describe('readMergedPulls', () => {
 
     expect(pulls.map((pr) => pr.number).sort()).toEqual([1, 2, 3, 4, 5]);
     expect(read).toEqual([null, 'a', null, 'c', null]);
+  });
+
+  it('stops with an error after a fixed number of walks over a list that changes on every read', () => {
+    let reads = 0;
+    const readPage = (): PullsPage => {
+      reads += 1;
+      if (reads > 100) {
+        throw new Error('read the list 100 times');
+      }
+      return page(null, at(1, new Date(Date.parse('2026-10-01T00:00:00Z') + reads).toISOString()));
+    };
+
+    expect(() => readMergedPulls(readPage, cutoff)).toThrow(
+      'The list of merged PRs kept changing while it was read; run window.ts again.'
+    );
+    expect(reads).toBe(MAX_WALKS);
   });
 
   it('stops at the last page', () => {

@@ -232,6 +232,10 @@ const readDownTo = (
   }
 };
 
+// A list read whole costs two walks and one in which a PR moved costs three, so a list that still
+// changes after this many walks changes faster than it can be read.
+export const MAX_WALKS = 5;
+
 // Every update comes after the merge, so past the cutoff no PR of the window is left. An update
 // moves a PR to the head of the list, past the pages already read, so the walk reads the head again
 // down to the newest update it saw before, until a walk finds no PR that changed.
@@ -240,13 +244,15 @@ export const readMergedPulls = (
   cutoff: string
 ): PullNode[] => {
   const pulls = new Map<number, PullNode>();
-  for (let since = cutoff; ;) {
+  let since = cutoff;
+  for (let walk = 0; walk < MAX_WALKS; walk += 1) {
     const { newest, changed } = readDownTo(readPage, since, pulls);
     if (!changed || !newest) {
       return [...pulls.values()];
     }
     since = newest;
   }
+  throw new Error('The list of merged PRs kept changing while it was read; run window.ts again.');
 };
 
 const closedIssues = (pr: PullNode): number[] =>

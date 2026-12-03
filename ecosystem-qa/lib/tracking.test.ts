@@ -54,6 +54,7 @@ const input = (overrides: Partial<BatchInput> = {}): BatchInput => ({
   version: '11.0.0-beta.3',
   runs: ['43900000001'],
   attempt: 1,
+  groups: undefined,
   filing: 'dry',
   planned: [job('mealdrop'), job('mealdrop', 2), job('mantine')],
   results: [result('mealdrop'), result('mealdrop', { part: 2, usd: null })],
@@ -628,8 +629,12 @@ describe('the filing line of a dry run', () => {
     ).toContain('-f from_runs=43900000001,43900000002 -f dry=false');
   });
 
-  it('prints the dispatch of the comment of the batch for a batch of a plan', () => {
-    const batch = input({ planned: [{ ...job('mantine'), engine: 'codex' }, job('mealdrop')] });
+  it('prints the dispatch of the comment of the batch for a batch of a plan, with the grouping that skipped a finding', () => {
+    const groups = '{"groups":[{"fingerprints":["a"],"skip":"a test of the repo"}]}';
+    const batch = input({
+      planned: [{ ...job('mantine'), engine: 'codex' }, job('mealdrop')],
+      groups,
+    });
     const comment = renderBatchComment(batchReport(batch), {
       spend: spentUsd([], HASH),
       cost: costOf([], batchReport(batch)),
@@ -645,13 +650,13 @@ describe('the filing line of a dry run', () => {
         version: batch.version,
         fromRuns: undefined,
         runId: batch.runs[0],
-        groups: '{"groups":[]}',
+        groups,
         plan: { scope: { ...batch.plan, batch: batch.batch }, planned: batch.planned },
       }),
       '2027-02-14'
     );
 
-    expect(summary).toContain('-f engines=claude,codex');
+    expect(summary).toContain(`-f engines=claude,codex -f groups='${groups}' -f from_runs=`);
     expect(comment.trimEnd().split('\n').at(-1)).toBe(summary);
   });
 

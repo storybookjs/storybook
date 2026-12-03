@@ -162,6 +162,8 @@ export type BatchInput = {
   // jobs" raises while the run id stays.
   attempt: number;
   budgetMinutes?: string;
+  // The groups.json document that the collect used in place of the model's grouping.
+  groups: string | undefined;
   filing: Filing;
   planned: PlannedJob[];
   results: ReportedResult[];
@@ -496,9 +498,14 @@ export type CommentContext = {
 
 // The inputs that make a dispatch with `from_runs` collect the results of `runs` again as they were
 // collected. Without a plan nothing else of a sweep plays a part once no agent runs.
-export type Collect = { ref: string; version: string; runs: string[] } & (
+export type Collect = {
+  ref: string;
+  version: string;
+  runs: string[];
+  groups: string | undefined;
+} & (
   | { plan: { file: string; hash: string }; batch: number; engines: string }
-  | { plan?: undefined; groups: string | undefined }
+  | { plan?: undefined }
 );
 
 export type CollectInput = {
@@ -529,6 +536,7 @@ export const collectOf = ({
         ref,
         version,
         runs,
+        groups,
         plan: { file: plan.scope.file, hash: plan.scope.hash },
         batch: plan.scope.batch,
         engines: enginesOf(plan.planned),
@@ -550,10 +558,8 @@ const fileCommand = (collect: Collect): string =>
           `-f version=${collect.version}`,
           `-f engines=${collect.engines}`,
         ]
-      : [
-          `-f version=${collect.version}`,
-          ...(collect.groups ? [`-f groups=${shellQuoted(collect.groups)}`] : []),
-        ]),
+      : [`-f version=${collect.version}`]),
+    ...(collect.groups ? [`-f groups=${shellQuoted(collect.groups)}`] : []),
     `-f from_runs=${collect.runs.join(',')}`,
     '-f dry=false',
   ].join(' ');

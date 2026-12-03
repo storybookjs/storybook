@@ -905,6 +905,7 @@ jobs:
           QA_DRY: ${{ needs.plan.outputs.dry }}
           QA_CHAIN: ${{ needs.plan.outputs.chain }}
           QA_BUDGET_MINUTES: ${{ needs.plan.outputs.budget_minutes }}
+          QA_GROUPS: ${{ needs.plan.outputs.groups }}
           QA_CAP_USD: ${{ vars.ECOSYSTEM_QA_CYCLE_CAP_USD }}
         run: |
           args=(
@@ -914,6 +915,7 @@ jobs:
           )
           if [[ -n "$QA_CAP_USD" ]]; then args+=(--cap-usd "$QA_CAP_USD"); fi
           if [[ -n "$QA_BUDGET_MINUTES" ]]; then args+=(--budget-minutes "$QA_BUDGET_MINUTES"); fi
+          if [[ -n "$QA_GROUPS" ]]; then args+=(--groups "$QA_GROUPS"); fi
           if [[ "$QA_DRY" == true ]]; then args+=(--filing dry); else args+=(--filing pending); fi
           if [[ "$QA_CHAIN" != true ]]; then args+=(--no-chain); fi
           node ecosystem-qa/track.ts "${args[@]}"

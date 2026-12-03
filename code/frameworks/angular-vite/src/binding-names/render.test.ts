@@ -157,6 +157,13 @@ describe('sameDeclarations', () => {
     expect(sameDeclarations(formatted, rendered)).toBe(true);
   });
 
+  it('holds when a formatter writes an escaped quote with other quotes', () => {
+    const withQuote = renderBindingNames([declaration({ names: { label: "it's" } })], location);
+
+    expect(withQuote).toContain("label: 'it\\'s';");
+    expect(sameDeclarations(withQuote.replace("'it\\'s'", '"it\'s"'), withQuote)).toBe(true);
+  });
+
   it('does not hold after a name changed', () => {
     const changed = renderBindingNames(
       [declaration({ names: { ...button.names, value: 'value' } }), select],

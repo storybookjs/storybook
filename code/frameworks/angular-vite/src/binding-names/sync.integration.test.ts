@@ -1,4 +1,5 @@
 import { Channel } from 'storybook/internal/channels';
+import { ANGULAR_ARGS_DECLARATION_REFERENCE } from 'storybook/internal/common';
 import { STORY_RENDERED } from 'storybook/internal/core-events';
 import { logger } from 'storybook/internal/node-logger';
 import type {
@@ -64,6 +65,10 @@ const fileText = () => (vol.existsSync(FILE) ? String(vol.readFileSync(FILE, 'ut
 beforeEach(async () => {
   vol.reset();
   vol.mkdirSync(CONFIG_DIR, { recursive: true });
+  vol.writeFileSync(
+    resolve(CONFIG_DIR, 'preview.ts'),
+    `${ANGULAR_ARGS_DECLARATION_REFERENCE}\nexport default {};\n`
+  );
   const memfs = (await vi.importActual<typeof import('memfs')>('memfs')).fs;
   vi.mocked(existsSync).mockImplementation(memfs.existsSync as typeof existsSync);
   vi.mocked(readFileSync).mockImplementation(memfs.readFileSync as typeof readFileSync);

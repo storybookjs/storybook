@@ -17,7 +17,7 @@ import type { StoryIndex } from 'storybook/internal/types';
 
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
-import { join, relative } from 'pathe';
+import { join } from 'pathe';
 
 import type { AngularBindingNamesDeclaration } from '../docgen/build-docgen.ts';
 import {
@@ -84,18 +84,21 @@ const replaceFile = (file: string, text: string) => {
   }
 };
 
-function createDeclarationWriter(file: string): (text: string) => boolean {
+function createDeclarationWriter(file: string): (text: string) => void {
+  let failure: string | undefined;
   return (text) => {
-    const onDisk = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-    const isCurrent =
-      onDisk === undefined
-        ? text === ANGULAR_ARGS_DECLARATION_HEADER
-        : sameDeclarations(onDisk, text);
-    if (isCurrent) {
-      return false;
+    try {
+      if (!existsSync(file) || !sameDeclarations(readFileSync(file, 'utf8'), text)) {
+        replaceFile(file, text);
+      }
+      failure = undefined;
+    } catch (error) {
+      const message = `Storybook could not write ${file}: ${String(error)}`;
+      if (message !== failure) {
+        failure = message;
+        logger.warn(message);
+      }
     }
-    replaceFile(file, text);
-    return onDisk === undefined;
   };
 }
 
@@ -109,17 +112,19 @@ export async function syncBindingNamesFile({
   getIndex,
   ...location
 }: BindingNamesSyncOptions): Promise<void> {
+  if (!isReferencedByPreview(location.configDir)) {
+    return;
+  }
   const file = join(location.configDir, ANGULAR_ARGS_DECLARATION_FILE);
-  const isReferenced = isReferencedByPreview(location.configDir);
+  const write = createDeclarationWriter(file);
   // A preview that references a missing file fails to compile.
-  if (isReferenced && !existsSync(file)) {
-    writeFileSync(file, ANGULAR_ARGS_DECLARATION_HEADER);
+  if (!existsSync(file)) {
+    write(ANGULAR_ARGS_DECLARATION_HEADER);
   }
 
   await firstRender(channel);
   const docgen = getDocgenService();
   const extractMissing = createBackgroundExtraction(docgen, getIndex);
-  const write = createDeclarationWriter(file);
 
   let declarations = new Map<string, AngularBindingNamesDeclaration>();
   let isFollowing = false;
@@ -129,19 +134,9 @@ export async function syncBindingNamesFile({
     }
     isFollowing = true;
     docgen.queries.docgenForAllComponents.subscribe({ detail: 'basic' }, ({ data }) => {
-      if (!data) {
-        return;
-      }
-      declarations = latestBindingNames(declarations, data);
-      try {
-        const isCreated = write(renderBindingNames([...declarations.values()], location));
-        if (isCreated && !isReferenced) {
-          logger.info(
-            `Storybook wrote ${relative(location.workingDir, file)}, which types story args by the names that aliased inputs and outputs bind under. To load it from your preview file and tsconfig, run: npx storybook automigrate angular-vite-args-declaration`
-          );
-        }
-      } catch (error) {
-        logger.warn(`Storybook could not write ${file}: ${String(error)}`);
+      if (data) {
+        declarations = latestBindingNames(declarations, data);
+        write(renderBindingNames([...declarations.values()], location));
       }
     });
   };

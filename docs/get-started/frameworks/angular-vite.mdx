@@ -252,12 +252,14 @@ declare module '../src/app/button.component' {
 
 | When                                             | What happens to the file                                              |
 | ------------------------------------------------ | --------------------------------------------------------------------- |
+| Your preview file does not load the file         | Nothing. Storybook does not read components for it, and writes none.  |
+| `storybook dev` starts, and the file is missing  | It is created with the header alone, so that the reference resolves.  |
 | `storybook dev` starts                           | No component is read until the first story or docs page has rendered. |
 | After the first render                           | Storybook reads every component that has stories, in the background.  |
 | Every component has been read once               | The file is written, if it differs from what is on disk.              |
 | You add, rename, or remove an alias              | The file follows.                                                     |
 | You delete a story file or move a component file | The component's entry goes, or moves to the new path.                 |
-| No component has an aliased input or output      | No file is created.                                                   |
+| No component has an aliased input or output      | The file keeps the header alone.                                      |
 | `storybook build`, or `docgenServer` is off      | The file is not touched.                                              |
 
 Commit the file.
@@ -300,8 +302,6 @@ If your stories do not import the preview and another tsconfig checks them, such
 
 Name the file or its directory.
 A glob such as `**/*.d.ts` does not match a directory whose name starts with a dot.
-
-If the preview references the file and the file is missing, `storybook dev` creates it again when it starts, so that the reference resolves.
 
 #### What is not covered
 

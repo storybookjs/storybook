@@ -38,6 +38,7 @@ beforeEach(async () => {
   vi.mocked(getService).mockImplementation(() => docgenService as never);
   vol.reset();
   vol.mkdirSync(CONFIG_DIR, { recursive: true });
+  vol.writeFileSync(PREVIEW, `${ANGULAR_ARGS_DECLARATION_REFERENCE}\nexport default {};\n`);
   const memfs = (await vi.importActual<typeof import('memfs')>('memfs')).fs;
   vi.mocked(existsSync).mockImplementation(memfs.existsSync as typeof existsSync);
   vi.mocked(readFileSync).mockImplementation(memfs.readFileSync as typeof readFileSync);
@@ -176,7 +177,7 @@ describe('syncBindingNamesFile', () => {
 
     expect(getIndex).not.toHaveBeenCalled();
     expect(docgen.extractDocgen).not.toHaveBeenCalled();
-    expect(fileText()).toBeUndefined();
+    expect(fileText()).toBe(ANGULAR_ARGS_DECLARATION_HEADER);
   });
 
   it.each([STORY_RENDERED, DOCS_RENDERED])(
@@ -211,7 +212,7 @@ describe('syncBindingNamesFile', () => {
         }
         "
       `);
-      expect(Object.keys(vol.toJSON(CONFIG_DIR))).toEqual([FILE]);
+      expect(Object.keys(vol.toJSON(CONFIG_DIR))).toEqual([PREVIEW, FILE]);
     }
   );
 
@@ -279,7 +280,7 @@ describe('syncBindingNamesFile', () => {
     pending.get('button')?.(button);
     await settled();
 
-    expect(fileText()).toBeUndefined();
+    expect(fileText()).toBe(ANGULAR_ARGS_DECLARATION_HEADER);
     pending.get('select')?.(select);
     await settled();
     expect(fileText()).toContain('interface SelectComponent');
@@ -299,7 +300,7 @@ describe('syncBindingNamesFile', () => {
     });
     channel.emit(STORY_RENDERED);
     await settled();
-    expect(fileText()).toBeUndefined();
+    expect(fileText()).toBe(ANGULAR_ARGS_DECLARATION_HEADER);
 
     isParsed = true;
     channel.emit(STORY_INDEX_INVALIDATED);
@@ -353,7 +354,7 @@ describe('syncBindingNamesFile', () => {
 
     expect(fileText()).toContain("backgroundColor: 'bg';");
     expect(fileText()).not.toContain('SelectComponent');
-    expect(Object.keys(vol.toJSON(CONFIG_DIR))).toEqual([FILE]);
+    expect(Object.keys(vol.toJSON(CONFIG_DIR))).toEqual([PREVIEW, FILE]);
   });
 
   it('keeps the block of a component whose extraction starts to fail', async () => {
@@ -367,13 +368,13 @@ describe('syncBindingNamesFile', () => {
     expect(fileText()).toBe(before);
   });
 
-  it('creates no file for a project that declares nothing', async () => {
+  it('keeps the header alone for a project that declares nothing', async () => {
     createDocgen(extractedFrom(payload('button')));
 
     start(async () => indexOf('button')).emit(STORY_RENDERED);
     await settled();
 
-    expect(vol.toJSON(CONFIG_DIR)).toEqual({ [CONFIG_DIR]: null });
+    expect(fileText()).toBe(ANGULAR_ARGS_DECLARATION_HEADER);
   });
 
   it('empties a file whose last declaration is gone', async () => {
@@ -386,7 +387,8 @@ describe('syncBindingNamesFile', () => {
     expect(fileText()).toBe(ANGULAR_ARGS_DECLARATION_HEADER);
   });
 
-  it('removes its temp file and reports when the file cannot be replaced', async () => {
+  it('removes its temp file and reports a failure once, however often it retries', async () => {
+    vol.writeFileSync(FILE, ANGULAR_ARGS_DECLARATION_HEADER);
     const docgen = createDocgen(extractedFrom(button));
     vi.mocked(renameSync).mockImplementation(() => {
       throw new Error('EACCES');
@@ -395,9 +397,11 @@ describe('syncBindingNamesFile', () => {
     start(async () => indexOf('button')).emit(STORY_RENDERED);
     await settled();
     docgen.store(payload('other'));
+    docgen.store(payload('another'));
 
-    expect(vol.toJSON(CONFIG_DIR)).toEqual({ [CONFIG_DIR]: null });
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('EACCES'));
+    expect(Object.keys(vol.toJSON(CONFIG_DIR))).toEqual([PREVIEW, FILE]);
+    expect(fileText()).toBe(ANGULAR_ARGS_DECLARATION_HEADER);
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('EACCES'));
   });
 
   describe('a file that the preview references', () => {
@@ -446,28 +450,16 @@ describe('syncBindingNamesFile', () => {
     });
   });
 
-  it('names the automigration once, when it creates a file the preview does not reference', async () => {
+  it('extracts and writes nothing for a preview that does not reference the file', async () => {
     vol.writeFileSync(PREVIEW, `export default {};\n`);
     const docgen = createDocgen(extractedFrom(button));
+    const getIndex = vi.fn(async () => indexOf('button'));
 
-    start(async () => indexOf('button')).emit(STORY_RENDERED);
+    start(getIndex).emit(STORY_RENDERED);
     await settled();
-    docgen.store(select);
 
-    expect(fileText()).toContain('interface SelectComponent');
-    expect(logger.info).toHaveBeenCalledExactlyOnceWith(
-      expect.stringMatching(
-        /^Storybook wrote \.storybook\/angular-args\.generated\.d\.ts,.* npx storybook automigrate angular-vite-args-declaration$/
-      )
-    );
-  });
-
-  it('creates no file at start for a preview that does not reference it', async () => {
-    vol.writeFileSync(PREVIEW, `export default {};\n`);
-    createDocgen(extractedFrom(button));
-
-    start(async () => indexOf('button'));
-
+    expect(getIndex).not.toHaveBeenCalled();
+    expect(docgen.extractDocgen).not.toHaveBeenCalled();
     expect(fileText()).toBeUndefined();
   });
 });

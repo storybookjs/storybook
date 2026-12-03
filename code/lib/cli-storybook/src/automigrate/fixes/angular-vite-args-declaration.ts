@@ -1,6 +1,10 @@
 import { existsSync } from 'node:fs';
 
-import { listArgsDeclaration, referenceArgsDeclaration } from 'storybook/internal/cli';
+import {
+  listArgsDeclaration,
+  listsArgsDeclaration,
+  referenceArgsDeclaration,
+} from 'storybook/internal/cli';
 import {
   ANGULAR_ARGS_DECLARATION_FILE,
   ANGULAR_ARGS_DECLARATION_HEADER,
@@ -20,9 +24,9 @@ interface ArgsDeclarationWiring {
   tsconfigPath?: string;
 }
 
-const listsArgsDeclaration = (tsconfigText: string): boolean => {
+const isListed = (tsconfigText: string): boolean => {
   try {
-    return listArgsDeclaration(tsconfigText) === tsconfigText;
+    return listsArgsDeclaration(tsconfigText);
   } catch {
     return false;
   }
@@ -54,7 +58,7 @@ export const angularViteArgsDeclaration: Fix<ArgsDeclarationWiring> = {
     const isWired =
       existsSync(declarationPath) &&
       referencesAngularArgsDeclaration(await files.read(previewConfigPath)) &&
-      (!tsconfigPath || listsArgsDeclaration(await files.read(tsconfigPath)));
+      (!tsconfigPath || isListed(await files.read(tsconfigPath)));
 
     return isWired ? null : { declarationPath, tsconfigPath };
   },

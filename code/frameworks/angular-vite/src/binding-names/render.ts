@@ -135,7 +135,9 @@ export function renderBindingNames(
 
 const comparable = (text: string) =>
   text.replace(/'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"|[\s;]+/g, (_token, single, double) =>
-    single !== undefined || double !== undefined ? `'${single ?? double}'` : ''
+    single !== undefined || double !== undefined
+      ? `'${(single ?? double).replace(/\\(.)/g, '$1')}'`
+      : ''
   );
 
 export const sameDeclarations = (left: string, right: string): boolean =>

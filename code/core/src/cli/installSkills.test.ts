@@ -183,7 +183,7 @@ describe('installSkills', () => {
 
     expect(packageManager.runPackageCommand).not.toHaveBeenCalled();
     expect(effects.describeDryRunChanges().map((line) => stripVTControlCharacters(line))).toEqual([
-      'run npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy',
+      'run npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy --skill component-docs write-stories test-stories ui-review storybook-setup storybook-upgrade',
     ]);
   });
 

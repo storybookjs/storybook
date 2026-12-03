@@ -84,6 +84,15 @@ export async function getTypeScriptSpecifierForDocgen({
   return docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined;
 }
 
+/** The absolute path of `typescript.docgenTsconfig`, for the docgen worker. */
+export async function getDocgenTsconfig({
+  configDir,
+  presets,
+}: Pick<Options, 'configDir' | 'presets'>): Promise<string | undefined> {
+  const { docgenTsconfig } = (await presets.apply('typescript', {})) ?? {};
+  return docgenTsconfig ? resolve(configDir, docgenTsconfig) : undefined;
+}
+
 const resolvePackageDirLikeMainConfig = ({
   specifier,
   configDir,

@@ -229,3 +229,109 @@ describe('ComponentMetaManager heap-pressure recycle', () => {
     expect(createConfiguredProject).toHaveBeenCalledOnce();
   });
 });
+
+describe('ComponentMetaManager docgen tsconfig', () => {
+  const button = '/project/src/components/Button.ts';
+  const card = '/project/src/components/Card.ts';
+  const page = '/project/src/app/Page.ts';
+  const appTsconfig = '/project/tsconfig.json';
+  const docgenTsconfig = '/project/.storybook/tsconfig.docgen.json';
+  const componentsTsconfig = '/project/tsconfig.components.json';
+
+  type CommandLine = { fileNames: string[]; projectReferences?: { path: string }[] };
+
+  const setup = (
+    commandLines: Record<string, CommandLine>,
+    options?: { programFiles?: string[] }
+  ) => {
+    const createConfiguredProject = vi.fn((commandLine: CommandLine, tsconfig: string) => ({
+      tsconfig,
+      getCommandLine: () => commandLine,
+      hasSourceFile: (fileName: string) =>
+        commandLine.fileNames.includes(fileName) ||
+        (tsconfig === docgenTsconfig && !!options?.programFiles?.includes(fileName)),
+      ensureFiles: vi.fn(),
+      onFilesChanged: vi.fn(),
+      getSourceFilePaths: vi.fn(() => []),
+      dispose: vi.fn(),
+    }));
+    return (tsconfig?: string) =>
+      new ComponentMetaManager(
+        {
+          sys: {
+            fileExists: (path) => normalize(path) in commandLines,
+            directoryExists: () => false,
+          },
+        },
+        {
+          parseCommandLine: (tsconfigPath) => {
+            if (!(tsconfigPath in commandLines)) {
+              throw new Error(`Cannot read ${tsconfigPath}`);
+            }
+            return commandLines[tsconfigPath];
+          },
+          createConfiguredProject,
+          createInferredProject: () => createConfiguredProject({ fileNames: [] }, 'inferred'),
+        },
+        undefined,
+        tsconfig
+      );
+  };
+
+  const appCommandLine = { fileNames: [button, card, page] };
+
+  beforeEach(() => {
+    vi.spyOn(once, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('uses the docgen tsconfig for a file that it includes', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(docgenTsconfig);
+    expect(createManager().getProjectForFile(button).tsconfig).toBe(appTsconfig);
+  });
+
+  it('uses the docgen tsconfig for a file that its program reaches through an import', () => {
+    const createManager = setup(
+      { [appTsconfig]: appCommandLine, [docgenTsconfig]: { fileNames: [button] } },
+      { programFiles: [card] }
+    );
+
+    expect(createManager(docgenTsconfig).getProjectForFile(card).tsconfig).toBe(docgenTsconfig);
+  });
+
+  it('uses a tsconfig that the docgen tsconfig references', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [], projectReferences: [{ path: componentsTsconfig }] },
+      [componentsTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(
+      componentsTsconfig
+    );
+  });
+
+  it('uses the closest tsconfig for a file that the docgen tsconfig does not include', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(appTsconfig);
+  });
+
+  it('warns and uses the closest tsconfig when it cannot read the docgen tsconfig', () => {
+    const createManager = setup({ [appTsconfig]: appCommandLine });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(appTsconfig);
+    expect(once.warn).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
+  });
+});

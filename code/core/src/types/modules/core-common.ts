@@ -392,6 +392,15 @@ export interface TypescriptOptions {
    * @default 'typescript'
    */
   docgenSpecifier?: string;
+
+  /**
+   * The tsconfig that docgen uses for each file it includes, directly or through its project
+   * references, in place of the closest `tsconfig.json`. A path, absolute or relative to the config
+   * directory. Docgen uses the closest `tsconfig.json` for each other file. Use it to give docgen a
+   * smaller program than the app's, for example one that includes only the components and their
+   * stories.
+   */
+  docgenTsconfig?: string;
 }
 
 export type Preset =

@@ -62,11 +62,15 @@ export class ComponentMetaManager<
   // Heap-pressure recycle: bytes of `heapUsed` past which the TS program(s) are disposed and rebuilt.
   private readonly heapRecycleThresholdBytes: number;
 
+  private readonly docgenTsconfig: string | undefined;
+
   /**
    * @param recycleHeapPressureRatio Fraction of the V8 heap limit at which the shared program(s) are
    *   recycled (see {@link RECYCLE_HEAP_PRESSURE_RATIO}). Exposed for tuning and for the memory
    *   regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
    *   without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
+   * @param docgenTsconfig Absolute path of `typescript.docgenTsconfig`. A file that it includes,
+   *   directly or through its project references, uses it in place of the closest root tsconfig.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple
@@ -74,11 +78,13 @@ export class ComponentMetaManager<
     // pass their own `typescript` module, which satisfies the shape via `ts.sys`.
     private typescript: ComponentMetaFileSystem,
     private factory: ComponentMetaProjectFactory<P, CL>,
-    recycleHeapPressureRatio: number = RECYCLE_HEAP_PRESSURE_RATIO
+    recycleHeapPressureRatio: number = RECYCLE_HEAP_PRESSURE_RATIO,
+    docgenTsconfig?: string
   ) {
     this.heapRecycleThresholdBytes = Math.floor(
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
+    this.docgenTsconfig = docgenTsconfig && slash(docgenTsconfig);
   }
 
   // ---------------------------------------------------------------------------
@@ -208,7 +214,7 @@ export class ComponentMetaManager<
       dir = parent;
     }
 
-    if (this.rootTsConfigs.size === 0) {
+    if (this.rootTsConfigs.size === 0 && !this.docgenTsconfig) {
       return null;
     }
 
@@ -231,31 +237,32 @@ export class ComponentMetaManager<
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L139-L147
-    const findIndirectReferenceTsconfig = () => {
+    const findIndirectReferenceTsconfig = (roots?: string[]) => {
       return findTSConfig((tsconfig) => {
         const project = this.configProjects.get(tsconfig);
         return !!project?.hasSourceFile(fileName);
-      });
+      }, roots);
     };
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L149-L158
-    const findDirectIncludeTsconfig = () => {
+    const findDirectIncludeTsconfig = (roots?: string[]) => {
       return findTSConfig((tsconfig) => {
         const commandLine = getCommandLine(tsconfig);
         const fileNames = new Set(commandLine?.fileNames ?? []);
         return fileNames.has(fileName);
-      });
+      }, roots);
     };
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L160-L188
-    const findTSConfig = (match: (tsconfig: string) => boolean): string | null => {
+    const findTSConfig = (
+      match: (tsconfig: string) => boolean,
+      roots = [...this.rootTsConfigs].sort((a, b) => sortTSConfigs(fileName, a, b))
+    ): string | null => {
       const checked = new Set<string>();
 
-      for (const rootTsConfig of [...this.rootTsConfigs].sort((a, b) =>
-        sortTSConfigs(fileName, a, b)
-      )) {
+      for (const rootTsConfig of roots) {
         const project = this.configProjects.get(rootTsConfig);
         if (project) {
           let referenced = this.referencedTsConfigs.get(rootTsConfig);
@@ -338,6 +345,20 @@ export class ComponentMetaManager<
       const project = this.getOrCreateConfiguredProject(tsConfig);
       return project?.getCommandLine();
     };
+
+    if (this.docgenTsconfig) {
+      if (getCommandLine(this.docgenTsconfig)) {
+        const roots = [this.docgenTsconfig];
+        const match = findDirectIncludeTsconfig(roots) ?? findIndirectReferenceTsconfig(roots);
+        if (match) {
+          return match;
+        }
+      } else {
+        once.warn(
+          `Docgen cannot read the \`typescript.docgenTsconfig\` file ${this.docgenTsconfig}, so it uses the closest tsconfig.`
+        );
+      }
+    }
 
     prepareClosestRootCommandLine();
 
@@ -616,7 +637,7 @@ export class ComponentMetaManager<
     }
 
     const basename = path.basename(filePath);
-    if (rootTsConfigNames.includes(basename)) {
+    if (rootTsConfigNames.includes(basename) || slash(filePath) === this.docgenTsconfig) {
       this.onConfigChanged(filePath, type);
       return;
     }

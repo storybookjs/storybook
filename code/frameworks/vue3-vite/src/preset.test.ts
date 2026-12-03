@@ -1,6 +1,9 @@
+import { existsSync } from 'node:fs';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  getProjectRoot,
   getTypeScriptForDocgenError,
   isDocgenServerDisabledInMainConfig,
 } from 'storybook/internal/common';
@@ -22,6 +25,7 @@ vi.mock('./plugins/vue-docgen.ts', { spy: true });
 
 vi.mock('storybook/internal/node-logger', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
+vi.mock('node:fs', { spy: true });
 
 beforeEach(() => {
   vi.mocked(deprecate).mockImplementation(() => {});
@@ -136,32 +140,51 @@ describe('builder docgen deprecation', () => {
   });
 });
 
-describe('docgen tsconfig with server docgen', () => {
-  it('warns that server docgen ignores it', async () => {
-    await pluginNames(
-      { plugin: 'vue-component-meta', tsconfig: 'tsconfig.docgen.json' },
-      { docgenServer: true }
-    );
-    expect(vi.mocked(once.warn)).toHaveBeenCalledWith(
-      expect.stringContaining('typescript.docgenTsconfig')
-    );
+describe('typescript', () => {
+  const docgenTsconfig = async (
+    docgen: FrameworkOptions['docgen'],
+    typescript: Record<string, string> = {}
+  ) => {
+    const { typescript: preset } = await import('./preset.ts');
+    const result = await (preset as Function)(typescript, optionsWith(docgen));
+    return result?.docgenTsconfig;
+  };
+
+  beforeEach(() => {
+    vi.mocked(getProjectRoot).mockReturnValue('/project');
+    vi.mocked(existsSync).mockReturnValue(true);
   });
 
-  it('stays quiet when typescript.docgenTsconfig is set', async () => {
-    const { viteFinal } = await import('./preset.ts');
-    await viteFinal!(
-      {},
-      optionsWith(
+  it('sets typescript.docgenTsconfig from docgen.tsconfig, from the project root', async () => {
+    expect(
+      await docgenTsconfig({ plugin: 'vue-component-meta', tsconfig: 'tsconfig.docgen.json' })
+    ).toBe('/project/tsconfig.docgen.json');
+  });
+
+  it('keeps a typescript.docgenTsconfig the main config sets', async () => {
+    expect(
+      await docgenTsconfig(
         { plugin: 'vue-component-meta', tsconfig: 'tsconfig.docgen.json' },
-        { docgenServer: true },
-        { docgenTsconfig: '../tsconfig.docgen.json' }
+        { docgenTsconfig: '../tsconfig.other.json' }
       )
-    );
-    expect(vi.mocked(once.warn)).not.toHaveBeenCalled();
+    ).toBe('../tsconfig.other.json');
   });
 
-  it('stays quiet when builder docgen reads it', async () => {
-    await pluginNames({ plugin: 'vue-component-meta', tsconfig: 'tsconfig.docgen.json' });
-    expect(vi.mocked(once.warn)).not.toHaveBeenCalled();
+  it('warns and leaves it unset when docgen.tsconfig does not exist', async () => {
+    vi.mocked(existsSync).mockReturnValue(false);
+
+    expect(
+      await docgenTsconfig({ plugin: 'vue-component-meta', tsconfig: 'tsconfig.missing.json' })
+    ).toBeUndefined();
+    expect(vi.mocked(once.warn)).toHaveBeenCalledWith(
+      expect.stringContaining('/project/tsconfig.missing.json')
+    );
   });
+
+  it.each([undefined, false as const, 'vue-component-meta' as const])(
+    'leaves it unset for docgen: %s',
+    async (docgen) => {
+      expect(await docgenTsconfig(docgen)).toBeUndefined();
+    }
+  );
 });

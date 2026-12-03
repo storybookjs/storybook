@@ -151,6 +151,8 @@ The GitHub Pages Action requires additional configuration options to customize t
 
 </Callout>
 
+If you publish Storybook to GitHub Pages from a branch, add an empty `.nojekyll` file to the root of your publishing source. This disables Jekyll, which skips directories with a leading underscore, including Storybook's `sb-manager/_manager-chunks` directory. If you use the `gh-pages` CLI, run `gh-pages -d storybook-static --nojekyll` after building.
+
 <details>
 <summary>
 <h3>Component Publishing Protocol (CPP)</h3>

@@ -1,6 +1,7 @@
 <h1>Migration</h1>
 
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
+  - [GitHub Pages branch deployments](#github-pages-branch-deployments)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
   - [ESLint plugin: `meta-inline-properties` replaced by `static-csf-properties`](#eslint-plugin-meta-inline-properties-replaced-by-static-csf-properties)
   - [Deprecated addon UI APIs removed](#deprecated-addon-ui-apis-removed)
@@ -652,6 +653,10 @@
   - [Deprecated embedded addons](#deprecated-embedded-addons)
 
 ## From version 10.x to 11.0.0
+
+### GitHub Pages branch deployments
+
+Storybook 11 puts manager chunks in `sb-manager/_manager-chunks`. If you publish to GitHub Pages from a branch with Jekyll enabled, [add a `.nojekyll` file to your publishing source](https://storybook.js.org/docs/sharing/publish-storybook#github-pages) to prevent `404` errors when Storybook loads those chunks.
 
 ### `@storybook/codemod` is no longer published
 

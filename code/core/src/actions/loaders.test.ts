@@ -4,7 +4,8 @@ import { onMockCall } from 'storybook/test';
 
 import { action } from './runtime/index.ts';
 
-vi.mock('storybook/test', { spy: true });
+// `storybook/test` re-exports chai's `expect`, which `{ spy: true }` cannot automock.
+vi.mock('storybook/test', () => ({ onMockCall: vi.fn() }));
 vi.mock('./runtime/index.ts', { spy: true });
 
 const handler = vi.fn();
@@ -18,16 +19,26 @@ describe('logActionsWhenMockCalled', () => {
     vi.mocked(action).mockReturnValue(handler);
   });
 
-  it('passes a spy call to action() as separate arguments', async () => {
+  const getListener = async () => {
     const { loaders } = await import('./loaders.ts');
     await loaders[0]({ parameters: {} } as any);
+    return vi.mocked(onMockCall).mock.calls[0][0];
+  };
 
-    const [listener] = vi.mocked(onMockCall).mock.calls[0];
+  it('passes a single spy argument to action() unwrapped', async () => {
+    const listener = await getListener();
     const event = { type: 'click' };
-    listener({ getMockName: () => 'onPress' } as any, [event, 2]);
+    listener(vi.fn().mockName('onPress'), [event]);
 
     expect(action).toHaveBeenCalledWith('onPress');
-    // One argument per spy argument, not a single array wrapping them all.
+    expect(handler).toHaveBeenCalledWith(event);
+  });
+
+  it('passes multiple spy arguments to action() as separate arguments', async () => {
+    const listener = await getListener();
+    const event = { type: 'click' };
+    listener(vi.fn().mockName('onPress'), [event, 2]);
+
     expect(handler).toHaveBeenCalledWith(event, 2);
   });
 });

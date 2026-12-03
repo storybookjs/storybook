@@ -7,14 +7,14 @@ import type { Ref } from 'storybook/internal/types';
 import { start } from './index.ts';
 import type { BuilderStartOptions } from './types.ts';
 import { getData } from './utils/data.ts';
+import { readOrderedFiles } from './utils/files.ts';
+import { buildFrameworkGlobalsFromOptions } from './utils/framework.ts';
 
 // `start` clears the addons directory, so `rm` must not reach the disk.
 vi.mock('node:fs/promises', { spy: true });
-vi.mock('./utils/data.ts', () => ({ getData: vi.fn() }));
-vi.mock('./utils/files.ts', () => ({
-  readOrderedFiles: async () => ({ cssFiles: [], jsFiles: [] }),
-}));
-vi.mock('./utils/framework.ts', () => ({ buildFrameworkGlobalsFromOptions: async () => ({}) }));
+vi.mock('./utils/data.ts', { spy: true });
+vi.mock('./utils/files.ts', { spy: true });
+vi.mock('./utils/framework.ts', { spy: true });
 
 type Handler = (...args: unknown[]) => unknown;
 type Data = Awaited<ReturnType<typeof getData>>;
@@ -43,6 +43,8 @@ const startWith = (routes: Map<string, Handler>) =>
 
 beforeEach(() => {
   vi.mocked(rm).mockResolvedValue();
+  vi.mocked(readOrderedFiles).mockResolvedValue({ cssFiles: [], jsFiles: [] });
+  vi.mocked(buildFrameworkGlobalsFromOptions).mockResolvedValue({});
 });
 
 it('starts before the ref check answers, and the page waits for it', async () => {

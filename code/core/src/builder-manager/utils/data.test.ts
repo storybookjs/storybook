@@ -2,19 +2,15 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import type { Options, Ref } from 'storybook/internal/types';
 
-import { getData } from './data.ts';
+import * as pkg from 'empathic/package';
 
-// `data.ts` imports the builder, which imports `data.ts`.
-vi.mock('../index.ts', () => ({
-  executor: { get: async () => vi.fn() },
-  getConfig: async () => ({}),
-}));
-vi.mock('./template.ts', () => ({ readTemplate: async () => '' }));
-// Without a package.json there are no auto-refs, so only the `refs` below exist.
-vi.mock('empathic/package', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('empathic/package')>()),
-  up: () => undefined,
-}));
+import { executor, getConfig } from '../index.ts';
+import { getData } from './data.ts';
+import { readTemplate } from './template.ts';
+
+vi.mock('../index.ts', { spy: true });
+vi.mock('./template.ts', { spy: true });
+vi.mock('empathic/package', { spy: true });
 
 const optionsWithRefs = (refs: () => Record<string, Ref>) =>
   ({
@@ -26,6 +22,11 @@ const optionsWithRefs = (refs: () => Record<string, Ref>) =>
   }) as unknown as Options;
 
 beforeEach(() => {
+  vi.mocked(executor.get).mockResolvedValue(vi.fn());
+  vi.mocked(getConfig).mockResolvedValue({ outdir: '/sb-addons', entryPoints: [] });
+  vi.mocked(readTemplate).mockResolvedValue('');
+  // Without a package.json there are no auto-refs, so only the `refs` below exist.
+  vi.mocked(pkg.up).mockReturnValue(undefined);
   vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
 });
 

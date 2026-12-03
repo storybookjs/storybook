@@ -69,8 +69,9 @@ export class ComponentMetaManager<
    *   recycled (see {@link RECYCLE_HEAP_PRESSURE_RATIO}). Exposed for tuning and for the memory
    *   regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
    *   without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
-   * @param docgenTsconfig Absolute path of `typescript.docgenTsconfig`. A file that it includes,
-   *   directly or through its project references, uses it in place of the closest root tsconfig.
+   *
+   * `docgenTsconfig` is the absolute path of `typescript.docgenTsconfig`. A file that its program
+   * reaches uses it in place of the closest root tsconfig.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple
@@ -432,7 +433,9 @@ export class ComponentMetaManager<
   onConfigChanged(configPath: string, type: 'created' | 'changed' | 'deleted') {
     configPath = slash(configPath);
     if (type === 'created') {
-      this.rootTsConfigs.add(configPath);
+      if (configPath !== this.docgenTsconfig) {
+        this.rootTsConfigs.add(configPath);
+      }
     } else if ((type === 'changed' || type === 'deleted') && this.configProjects.has(configPath)) {
       if (type === 'deleted') {
         this.rootTsConfigs.delete(configPath);
@@ -462,6 +465,10 @@ export class ComponentMetaManager<
     // eagerly, but startWatching() is only called once the manager is ready).
     for (const tsconfig of this.configProjects.keys()) {
       this.watchDirectory(path.dirname(tsconfig));
+    }
+    // Sees the docgen tsconfig when it is created after startup.
+    if (this.docgenTsconfig) {
+      this.watchDirectory(path.dirname(this.docgenTsconfig));
     }
 
     // Also watch directories containing source files resolved by the TS program.
@@ -637,7 +644,15 @@ export class ComponentMetaManager<
     }
 
     const basename = path.basename(filePath);
-    if (rootTsConfigNames.includes(basename) || slash(filePath) === this.docgenTsconfig) {
+    if (slash(filePath) === this.docgenTsconfig) {
+      // An editor that saves by rename reports an existing file as created.
+      this.onConfigChanged(
+        filePath,
+        type === 'created' && this.configProjects.has(this.docgenTsconfig) ? 'changed' : type
+      );
+      return;
+    }
+    if (rootTsConfigNames.includes(basename)) {
       this.onConfigChanged(filePath, type);
       return;
     }

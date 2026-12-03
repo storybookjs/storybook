@@ -9,13 +9,21 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { link } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { join } from 'pathe';
 
-import { getKnownVersion, readProjectRecord, updateProjectRecord } from './project-record.ts';
+import {
+  createFirstSeenRecord,
+  getKnownVersion,
+  readProjectRecord,
+  updateProjectRecord,
+} from './project-record.ts';
+
+vi.mock('node:fs/promises', { spy: true });
 
 const HEADER = `// Storybook wrote this file. Commit it. Do not edit it by hand.
 // It records which Storybook CLI commands ran on this project.
@@ -133,6 +141,107 @@ describe('getKnownVersion', () => {
   it('is undefined without either', () => {
     expect(getKnownVersion({ schema: 1 })).toBeUndefined();
   });
+});
+
+describe('createFirstSeenRecord', () => {
+  const firstSeen = {
+    version: '11.0.1',
+    at: '2026-12-10T09:41:07Z',
+    configSince: '2026-12-10T09:37:12Z',
+  };
+
+  it('creates a missing file with the header, the schema and firstSeen', async () => {
+    const created = await createFirstSeenRecord(configDir, firstSeen);
+
+    expect(created).toBe(true);
+    expect(readLock()).toBe(`${HEADER}{
+  "schema": 1,
+  "firstSeen": {
+    "version": "11.0.1",
+    "at": "2026-12-10T09:41:07Z",
+    "configSince": "2026-12-10T09:37:12Z"
+  }
+}
+`);
+  });
+
+  it.each([
+    ['a valid record', `${HEADER}{ "schema": 1, "projectVersion": "10.6.11", "custom": true }\n`],
+    ['an invalid file', '{ "schema": 1, '],
+    ['a newer schema', '{ "schema": 2, "projectVersion": "12.0.0" }'],
+  ])('writes nothing over %s', async (_, content) => {
+    writeLock(content);
+
+    const created = await createFirstSeenRecord(configDir, firstSeen);
+
+    expect(created).toBe(false);
+    expect(readLock()).toBe(content);
+  });
+
+  it('creates the file without a hard link on a file system that has none', async () => {
+    vi.mocked(link).mockRejectedValueOnce(Object.assign(new Error('no links'), { code: 'EPERM' }));
+
+    const created = await createFirstSeenRecord(configDir, firstSeen);
+
+    expect(created).toBe(true);
+    expect(readdirSync(configDir)).toEqual(['storybook.lock']);
+    expect(await readProjectRecord(configDir)).toEqual({
+      status: 'ok',
+      record: { schema: 1, firstSeen },
+    });
+  });
+
+  it('writes nothing over an existing file on a file system without hard links', async () => {
+    const content = '{ "schema": 1, "projectVersion": "10.6.11" }';
+    writeLock(content);
+    vi.mocked(link).mockRejectedValueOnce(Object.assign(new Error('no links'), { code: 'EPERM' }));
+
+    const created = await createFirstSeenRecord(configDir, firstSeen);
+
+    expect(created).toBe(false);
+    expect(readdirSync(configDir)).toEqual(['storybook.lock']);
+    expect(readLock()).toBe(content);
+  });
+
+  it('lets only one of two calls at the same time create the file', async () => {
+    const results = await Promise.all([
+      createFirstSeenRecord(configDir, firstSeen),
+      createFirstSeenRecord(configDir, { ...firstSeen, version: '11.0.2' }),
+    ]);
+
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const read = await readProjectRecord(configDir);
+    expect(read.status === 'ok' && read.record.firstSeen?.version).toBe(
+      results[0] ? '11.0.1' : '11.0.2'
+    );
+  });
+
+  it('never lets a reader see the file before its content is written', async () => {
+    const statuses = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      rmSync(lockPath, { force: true });
+      const [, read] = await Promise.all([
+        createFirstSeenRecord(configDir, firstSeen),
+        readProjectRecord(configDir),
+      ]);
+      statuses.add(read.status);
+    }
+
+    expect(statuses).not.toContain('invalid');
+    expect(readdirSync(configDir)).toEqual(['storybook.lock']);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'resolves to false and leaves no file in an unwritable config dir',
+    async () => {
+      chmodSync(configDir, 0o555);
+
+      const created = await createFirstSeenRecord(configDir, firstSeen);
+
+      expect(created).toBe(false);
+      expect(readdirSync(configDir)).toEqual([]);
+    }
+  );
 });
 
 describe('updateProjectRecord', () => {

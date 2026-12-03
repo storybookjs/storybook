@@ -17,8 +17,9 @@ export type ViteFinal = (
 export type StorybookConfigVite = {
   viteFinal?: ViteFinal;
   /**
-   * Import every story file and the project's preview file through these modules, each exporting an
-   * {@link ImportModule}. Entries are absolute paths, `file:` URLs or package specifiers.
+   * Import every story file and the project's preview file through these modules. Each exports
+   * `importModule`, typed as `ImportModule` from `storybook/internal/types`. Entries are absolute
+   * paths, `file:` URLs or package specifiers.
    *
    * Entries add up across presets. The last entry is asked first, and its `importFn` asks the entry
    * before it. In Addon Vitest only the preview file goes through them.

@@ -428,15 +428,18 @@ A plan that is merged into the branch `qa/plans` starts its sweep, and each batc
 The same push creates the plan's manual QA discussion.
 
 A plan sweep runs only with the harness and the workflow of `next`.
-Every job checks out the commit of its run, so the plan job of every run with a plan compares the harness with the tip of the default branch.
+Every job checks out the commit of its run, so the plan job of every run with a plan, and of every dispatch on a branch or tag other than `next`, compares the harness with the tip of the default branch.
 The harness is every path of `on.pull_request.paths` in the workflow file: `ecosystem-qa/`, the workflow file itself, and `scripts/utils/gh.ts` and `agent-eval/lib/usage.ts`, which the harness imports.
 The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, and the test files `*.test.ts` under `ecosystem-qa/`.
 So a change to a test or to this README on `next` stops no chain.
 That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.
+On `qa/plans`, as on any branch or tag other than `next`, it also covers a dispatch without a plan, such as a sweep of the fixed checklist or a collect with `from_runs`, since that run too enters the environments that hold the keys.
+A push that adds or changes no plan runs nothing and is not checked.
 When they differ, the plan job ends red before anything else of the run starts, with one error that names up to five of the files that differ, says how many more there are, and says to merge `next` into `qa/plans` and dispatch the run again.
 A re-run of the refused run checks out the same commit and is refused again.
 The merge itself starts no sweep, because it changes no plan.
 No input and no variable turns the check off.
+The cost is that a change to the harness gets no real run from `qa/plans` or any other branch before it is on `next`, so try it first as [Run it locally](#run-it-locally) describes.
 `tools/harness-drift.sh` makes that comparison for both jobs that run it, and it is the one place that lists the paths and what is left out.
 A unit test fails when its paths are not the paths of `on.pull_request.paths`.
 

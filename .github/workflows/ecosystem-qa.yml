@@ -290,7 +290,7 @@ jobs:
       default_branch: ${{ steps.matrix.outputs.default_branch }}
     steps:
       - name: Checkout
-        if: ${{ inputs.from_runs == '' || inputs.plan != '' }}
+        if: ${{ inputs.from_runs == '' || inputs.plan != '' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.sha }}
@@ -438,9 +438,10 @@ jobs:
             echo "job_minutes=$(( ${QA_BUDGET_MINUTES:-90} + 90 ))"
           } | tee -a "$GITHUB_OUTPUT"
 
-      # Every job checks out the commit of the run, so a plan sweep runs the harness of its branch.
-      - name: Refuse a plan sweep whose harness differs from the default branch
-        if: ${{ steps.matrix.outputs.plan != '' }}
+      # Every job checks out the commit of the run, so a run on another branch runs the harness of
+      # that branch. A push without a plan is left out because it runs nothing.
+      - name: Refuse a plan sweep or a dispatch on another branch whose harness differs from the default branch
+        if: ${{ steps.matrix.outputs.plan != '' || (github.event_name == 'workflow_dispatch' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)) }}
         env:
           QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: >-

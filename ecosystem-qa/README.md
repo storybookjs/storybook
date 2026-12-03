@@ -430,7 +430,7 @@ The same push creates the plan's manual QA discussion.
 
 A plan sweep runs only with the harness and the workflow of `next`.
 Every job checks out the commit of its run, so the plan job of every run with a plan, and of every dispatch on a branch or tag other than `next`, compares the harness with the tip of the default branch.
-The harness is every path of `on.pull_request.paths` in the workflow file: `ecosystem-qa/`, the workflow file itself, and `scripts/utils/gh.ts` and `agent-eval/lib/usage.ts`, which the harness imports.
+The harness is every path of `on.pull_request.paths` in the workflow file: `ecosystem-qa/`, the workflow file itself, `scripts/utils/gh.ts`, `agent-eval/lib/usage.ts` and `agent-eval/lib/utils/type.ts`, which the harness imports, and `.nvmrc`, `.yarnrc.yml` and `.yarn/releases/`, with which every job installs it.
 The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, and the test files `*.test.ts` under `ecosystem-qa/`.
 So a change to a test or to this README on `next` stops no chain.
 That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.

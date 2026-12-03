@@ -20,16 +20,31 @@ const withoutComments = (text: string): string => text.replace(/<!--[^]*?(?:-->|
 
 export const MANUAL_TESTING_CAP = 3000;
 
+const HEADING = /^#{1,6}[ \t]/;
+const FENCE = /^ {0,3}(?:```|~~~)/;
+
+// A `#` line inside a code block is a shell comment, not the heading that ends the section.
+const untilNextHeading = (text: string): string => {
+  const lines = text.split('\n');
+  let fenced = false;
+  for (const [index, line] of lines.entries()) {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+    } else if (!fenced && HEADING.test(line)) {
+      return lines.slice(0, index).join('\n');
+    }
+  }
+  return text;
+};
+
 export const manualTesting = (body: string): string | null => {
   const text = body.replace(/\r\n/g, '\n');
   const heading = /####\s*Manual testing/i.exec(text);
   if (!heading) {
     return null;
   }
-  const rest = text.slice(heading.index + heading[0].length);
-  const next = /\n#+[^#]/.exec(rest);
   const section = withoutComments(
-    (next ? rest.slice(0, next.index) : rest).replace(
+    untilNextHeading(text.slice(heading.index + heading[0].length)).replace(
       />\s*\[!CAUTION\][^]*?This section is mandatory[^]*?Thanks!/i,
       ''
     )
@@ -43,12 +58,14 @@ export const manualTesting = (body: string): string | null => {
 };
 
 export const hasQaHeading = (body: string): boolean =>
-  /^#{1,6}[ \t]+[^\n]*\b(?:QA|testing)\b/im.test(body);
+  body.split('\n').some((line) => HEADING.test(line) && /\b(?:QA|testing)\b/i.test(line));
 
 export const mentionedIssues = (body: string): number[] => {
-  const text = withoutComments(body);
+  const text = withoutComments(body)
+    .replace(/```[^]*?(?:```|$)/g, '')
+    .replace(/`[^`\n]*`/g, '');
   const numbers = [
-    ...text.matchAll(/(?:^|[^\w/&])#(\d+)\b/g),
+    ...text.matchAll(/(?:^|[^\w/&])#([1-9]\d*)\b/g),
     ...text.matchAll(/github\.com\/storybookjs\/storybook\/issues\/(\d+)\b/g),
   ].map((match) => Number(match[1]));
   return [...new Set(numbers)].sort((a, b) => a - b);
@@ -184,23 +201,42 @@ export type PullsPage = {
   nodes: PullNode[];
 };
 
-// Every update comes after the merge, so past the cutoff no PR of the window is left. A PR updated
-// while the pages are read moves up the list and shows twice, so the last copy of a number wins.
+const readDownTo = (
+  readPage: (cursor: string | null) => PullsPage,
+  since: string,
+  pulls: Map<number, PullNode>
+) => {
+  let newest: string | undefined;
+  let changed = false;
+  for (let cursor: string | null = null; ;) {
+    const page = readPage(cursor);
+    newest ??= page.nodes[0]?.updatedAt;
+    for (const pr of page.nodes) {
+      changed ||= pulls.get(pr.number)?.updatedAt !== pr.updatedAt;
+      pulls.set(pr.number, pr);
+    }
+    const oldest = page.nodes.at(-1)?.updatedAt;
+    if (!page.pageInfo.hasNextPage || !oldest || Date.parse(oldest) < Date.parse(since)) {
+      return { newest, changed };
+    }
+    cursor = page.pageInfo.endCursor;
+  }
+};
+
+// Every update comes after the merge, so past the cutoff no PR of the window is left. An update
+// moves a PR to the head of the list, past the pages already read, so the walk reads the head again
+// down to the newest update it saw before, until a walk finds no PR that changed.
 export const readMergedPulls = (
   readPage: (cursor: string | null) => PullsPage,
   cutoff: string
 ): PullNode[] => {
   const pulls = new Map<number, PullNode>();
-  for (let cursor: string | null = null; ;) {
-    const page = readPage(cursor);
-    for (const pr of page.nodes) {
-      pulls.set(pr.number, pr);
-    }
-    const oldest = page.nodes.at(-1)?.updatedAt;
-    if (!page.pageInfo.hasNextPage || !oldest || Date.parse(oldest) < Date.parse(cutoff)) {
+  for (let since = cutoff; ;) {
+    const { newest, changed } = readDownTo(readPage, since, pulls);
+    if (!changed || !newest) {
       return [...pulls.values()];
     }
-    cursor = page.pageInfo.endCursor;
+    since = newest;
   }
 };
 

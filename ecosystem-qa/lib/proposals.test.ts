@@ -1134,4 +1134,33 @@ describe('the plan entry of an issue', () => {
       body.indexOf('Also seen as:')
     );
   });
+
+  it('keeps the steps of a normal lead to its own check and names a related probe apart', () => {
+    const [lead, probe] = groupFindings([
+      planRun('plan.story-sort-in-main', 'b'.repeat(40)),
+      loaded('windows', 'codex', [finding({ checkId: 'plan.animation-probe' })]),
+    ]);
+    const cluster = { lead: lead!, members: [lead!, probe!] };
+    const body = renderIssueBody(
+      asIssue(toProposal(cluster, [], { ...OPTIONS, plan: fixturePlan })),
+      byName
+    );
+    const comment = renderCommentBody(
+      asComment(
+        toProposal(cluster, [issueOn(lead, { number: 9, labels: ['bug'], state: 'open' })], {
+          ...OPTIONS,
+          plan: fixturePlan,
+        })
+      )
+    );
+    const related =
+      'The related finding of the plan entry `animation-probe` comes from a probe: after the upgrade the run added `a story file src/AnimationProbe.stories.tsx with one story Fade In whose box fades in with a CSS animation of two seconds` to the project. The copy of what it added is in `animation-probe-added/` of the evidence in the artifact of the run.';
+
+    expect(body).toMatch(/^Written from agent output/);
+    expect(body).toContain('That commit holds the upgraded state, published in');
+    expect(body).not.toContain('the files the probe added');
+    expect(body).toContain(`\n${related}\n\nAlso seen as:`);
+    expect(comment).toMatch(/^Seen again by the ecosystem QA agent on:/);
+    expect(comment).toContain(`\n${related}\n\nAlso seen as:`);
+  });
 });

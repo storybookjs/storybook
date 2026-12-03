@@ -131,7 +131,7 @@ When that branch was rebased or squashed before its PR merged, the merge commit 
 node ecosystem-qa/window.ts --from v10.6.0 --to v11.0.0-beta.3 --out ecosystem-qa/plans/11.0.window.json
 ```
 
-For each PR it records the QA status from its labels, the area that the title prefix names, the manual testing section of its body, and the issues the PR closes or names, with their parent issue and whether they have a heading for QA or testing.
+For each PR it records the QA status from its labels, the area that the title prefix names, the manual testing section of its body, and the issues the PR closes or names outside code, with their parent issue and whether they have a heading for QA or testing.
 It records nothing about who wrote a PR, so it needs no special token: any token that can read this public repository writes the same window.
 It keeps a PR only when it was merged at most 30 days before the first tag, and it leaves out the release PRs, whose base is `next-release` or `latest-release`.
 So a PR merged into the branch of another PR more than 30 days before the first tag is dropped even when that branch reaches `next` inside the window, which happens when a long-lived stack merges late.
@@ -207,7 +207,7 @@ node ecosystem-qa/qa-plan.ts manual ecosystem-qa/plans/11.0.md --window ecosyste
 
 Merging the plan into `qa/plans` creates a discussion of this checklist, as [Sweep a plan from `qa/plans`](#sweep-a-plan-from-qaplans) describes.
 
-`diff` prints what differs between a plan before a change and after it, with the window of both: each PR whose place changed, the entries removed, added, and changed, the discovered repos removed and added, and the manual checks and the reasons for no QA removed and added, each with its PRs.
+`diff` prints what differs between a plan before a change and after it, with the window of both: each PR whose place changed, the entries removed, added, and changed, the discovered repos removed, added, and changed, and the manual checks and the reasons for no QA removed and added, each with its PRs.
 A place is the kind of decision and the entries or the group that hold the PR, so a reworded check or reason moves no PR and shows as one removed and one added.
 `--moved` names the PRs that the change is meant to move.
 `diff` marks the line of each other PR that moved, and exits 1 with a line for each of them and for each PR that `--moved` names and that did not move.
@@ -264,6 +264,7 @@ It also tells the agent that a probe has no baseline and that nothing of it is d
 `check` refuses `Probe:`, in any case, with spaces before the colon, and with the colon escaped as `Probe\:`, which GitHub shows as `Probe:`, in every other line of the plan, so no title, reason, step, or expected outcome reads as that mark.
 Whatever a run's record says, the loader takes the baseline of a finding whose check is a probe of the plan as not captured, so no later step reads it as pre-existing.
 The issue of a finding from a probe opens with a paragraph that says it comes from a probe, what the run added, and where the copy is, with the entry taken from the plan file by the check id. Its baseline line says that a probe has no baseline because the run adds it after the upgrade, and its reproduction section says that the steps start from the linked commit plus the added files, which that commit does not hold.
+A probe finding grouped under the finding of another check gets its own paragraph above the related findings, and the opening and the reproduction section stay those of the lead's own check.
 A comment that adds such a finding to an existing issue opens with the same paragraph.
 The title starts with `[SB 11 QA probe]:` instead of `[SB 11 QA]:`, so the dry filing, the filing report, the issue list, the batch comment of the tracking discussion, and collect's console show the mark too.
 The fingerprint and the repeat rule do not read the title. The grouping model reads the titles of the filed issues, which carry the mark for a probe, and the titles of the new findings, which do not.
@@ -443,6 +444,7 @@ A maintainer sets up three things once, before the first plan is merged:
 The plan job is the only job that reads the inputs and the event, and every other job reads its outputs.
 For a push it diffs the plans directory over the commits of the push, and only a path that is a plan file in `ecosystem-qa/plans/` is ever read.
 A push that adds or changes one plan runs batch 1 of it as a dry run.
+An unchanged rename or copy of a plan runs only when the old name was not the name of a plan, because a file of that name never ran.
 A push that adds or changes no plan ends with a green plan job that says so.
 So does the push that creates the branch, which runs no plan even when it carries one.
 A push that adds or changes a Markdown file in `ecosystem-qa/plans/` whose name is not the name of a plan, such as one with a space or a letter outside ASCII, ends in the plan job and names the file.

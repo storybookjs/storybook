@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   areaOf,
   type IssueNode,
+  issueNumbersOf,
   MANUAL_TESTING_CAP,
   manualTesting,
   PullNode,
@@ -113,6 +114,20 @@ describe('manualTesting', () => {
     expect(manualTesting(body('1. Run `yarn storybook`.\n2. Open the sidebar.'))).toBe(
       '1. Run `yarn storybook`.\n2. Open the sidebar.'
     );
+  });
+
+  it('keeps a commented shell block and a line that starts with an issue reference', () => {
+    const section = [
+      '1. Run:',
+      '```bash',
+      '# start the sandbox',
+      'yarn task --task sandbox',
+      '```',
+      '#1234 has the details.',
+      '2. Open the story',
+    ].join('\n');
+
+    expect(manualTesting(body(section))).toBe(section);
   });
 
   it('drops the callout of the template and every HTML comment', () => {
@@ -228,34 +243,46 @@ describe('readMergedPulls', () => {
   const cutoff = '2026-08-01T00:00:00Z';
   const at = (number: number, updatedAt: string) => pull({ number, updatedAt });
 
-  it('follows the pages until one ends before the cutoff, and keeps one copy of a PR that moved', () => {
-    const pages: Record<string, PullsPage> = {
-      first: {
-        pageInfo: { hasNextPage: true, endCursor: 'a' },
-        nodes: [at(3, '2026-10-03T00:00:00Z'), at(2, '2026-10-02T00:00:00Z')],
-      },
-      a: {
-        pageInfo: { hasNextPage: true, endCursor: 'b' },
-        nodes: [at(2, '2026-10-04T00:00:00Z'), at(1, '2026-07-01T00:00:00Z')],
-      },
-      b: {
-        pageInfo: { hasNextPage: false, endCursor: null },
-        nodes: [at(99, '2026-06-01T00:00:00Z')],
-      },
-    };
+  const page = (endCursor: string | null, ...nodes: PullNode[]): PullsPage => ({
+    pageInfo: { hasNextPage: endCursor !== null, endCursor },
+    nodes,
+  });
+  const answering = (...answers: PullsPage[]) => {
     const read: (string | null)[] = [];
-
-    const pulls = readMergedPulls((cursor) => {
+    const readPage = (cursor: string | null) => {
       read.push(cursor);
-      return pages[cursor ?? 'first']!;
-    }, cutoff);
+      return answers.shift()!;
+    };
+    return { read, readPage };
+  };
 
-    expect(read).toEqual([null, 'a']);
-    expect(pulls.map((pr) => [pr.number, pr.updatedAt])).toEqual([
-      [3, '2026-10-03T00:00:00Z'],
-      [2, '2026-10-04T00:00:00Z'],
-      [1, '2026-07-01T00:00:00Z'],
-    ]);
+  it('follows the pages until one ends before the cutoff, then finds the head of the list unchanged', () => {
+    const head = page('a', at(3, '2026-10-03T00:00:00Z'), at(2, '2026-10-02T00:00:00Z'));
+    const { read, readPage } = answering(
+      head,
+      page('b', at(1, '2026-07-01T00:00:00Z'), at(98, '2026-06-02T00:00:00Z')),
+      head
+    );
+
+    const pulls = readMergedPulls(readPage, cutoff);
+
+    expect(read).toEqual([null, 'a', null]);
+    expect(pulls.map((pr) => pr.number)).toEqual([3, 2, 1, 98]);
+  });
+
+  it('keeps a PR that an update moved from a page not read yet to the head of the list', () => {
+    const { read, readPage } = answering(
+      page('a', at(5, '2026-10-05T00:00:00Z'), at(3, '2026-10-03T00:00:00Z')),
+      page('b', at(2, '2026-10-02T00:00:00Z'), at(1, '2026-07-01T00:00:00Z')),
+      page('c', at(4, '2026-10-06T00:00:00Z'), at(5, '2026-10-05T00:00:00Z')),
+      page('d', at(3, '2026-10-03T00:00:00Z'), at(2, '2026-10-02T00:00:00Z')),
+      page('c', at(4, '2026-10-06T00:00:00Z'), at(5, '2026-10-05T00:00:00Z'))
+    );
+
+    const pulls = readMergedPulls(readPage, cutoff);
+
+    expect(pulls.map((pr) => pr.number).sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(read).toEqual([null, 'a', null, 'c', null]);
   });
 
   it('stops at the last page', () => {
@@ -265,6 +292,16 @@ describe('readMergedPulls', () => {
     };
 
     expect(readMergedPulls(() => page, cutoff)).toHaveLength(1);
+  });
+});
+
+describe('issueNumbersOf', () => {
+  it('reads no issue from code or from #0', () => {
+    const pr = pull({
+      body: 'Set `color: #333` as in #0.\n\n```css\n#35000 { color: red; }\n```\n\nFixes #35001.',
+    });
+
+    expect(issueNumbersOf(pr)).toEqual([35001]);
   });
 });
 

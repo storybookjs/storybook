@@ -12,6 +12,7 @@ import { diffPlans } from './lib/plan-diff.ts';
 import {
   checkPlanText,
   draftOfPlan,
+  formatPlanText,
   planBatches,
   planFromWindow,
   PlanDraft,
@@ -26,6 +27,7 @@ import { Window } from './lib/window.ts';
 
 const HELP = `Usage: node ecosystem-qa/qa-plan.ts render --window <file> [--draft <file>] --out <file>
        node ecosystem-qa/qa-plan.ts check <file> [--window <file>]
+       node ecosystem-qa/qa-plan.ts format <file>
        node ecosystem-qa/qa-plan.ts draft <file> --window <file> --out <file>
        node ecosystem-qa/qa-plan.ts ledger <file> --window <file> [--out <file>]
        node ecosystem-qa/qa-plan.ts manual <file> --window <file> [--out <file>]
@@ -44,6 +46,12 @@ and an estimate of its cost. With --window it also checks that every PR of that 
 entry or in one row of manual QA or of no QA, that every PR marked qa:skip is in one group, and
 that the plan names no other PR. Without --window it cannot tell a PR that has no place. It exits 1
 with the line of each problem.
+
+format rewrites a plan that was edited by hand in the form that render writes, in place: the
+spacing of its tables and lines, the order of the fields of an entry, and the rows of the overview,
+which render derives from the entries. It changes no decision, and says so when the plan is in that
+form already. It exits 1 with the line of the problem, and writes nothing, when it cannot read the
+plan, for example when a line was wrapped.
 
 ledger prints where each PR of the window ended up in the plan, with its status, area, and title,
 or writes it to --out.
@@ -153,6 +161,19 @@ if (files.length > fileCount) {
   console.log(
     `About ${(total * USD_PER_RUN).toFixed(2)} dollars: ${plural(total, 'run')} at ${USD_PER_RUN} dollars, what the most expensive static run so far cost.`
   );
+} else if (command === 'format' && file && !values.window && !values.draft && !values.out) {
+  const text = readFileSync(file, 'utf8');
+  const result = formatPlanText(text);
+  if ('problem' in result) {
+    console.error(`${file}:${result.problem.line}: ${result.problem.message}`);
+    process.exit(1);
+  }
+  if (result.text === text) {
+    console.log(`${file} is in its rendered form already. Nothing changed.`);
+  } else {
+    writeFileSync(file, result.text);
+    console.log(`Wrote ${file} in its rendered form. Run check on it.`);
+  }
 } else if (command === 'draft' && file && values.window && values.out && !values.draft) {
   const text = readFileSync(file, 'utf8');
   const { plan, problems } = checkPlanText(text, { catalog: [] });

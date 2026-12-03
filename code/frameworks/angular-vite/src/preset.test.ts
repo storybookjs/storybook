@@ -15,10 +15,12 @@ import { fileURLToPath } from 'node:url';
 import { fs as memfs, vol } from 'memfs';
 import { mergeConfig, normalizePath } from 'vite';
 
+import { syncBindingNamesFile } from './binding-names/sync.ts';
 import { ensureCompodocDocumentation } from './compodoc/ensure-documentation.ts';
 import {
   angularOptionsPlugin,
   compodocJsonStubPlugin,
+  experimental_devServer,
   experimental_docgenProvider,
   experimental_manifests,
   experimental_storyDocsProvider,
@@ -37,6 +39,7 @@ vi.mock(import('storybook/internal/common'), async (importOriginal) => ({
 }));
 vi.mock('storybook/internal/node-logger', { spy: true });
 vi.mock('./compodoc/ensure-documentation.ts', { spy: true });
+vi.mock('./binding-names/sync.ts', { spy: true });
 vi.mock('vite', { spy: true });
 // Spy-only mock: `styles` resolution stats candidate files, and only that call is redirected to a
 // memfs volume, so everything else in the preset keeps reading the real filesystem.
@@ -77,6 +80,55 @@ describe('docgen preset entry points', () => {
     ['experimental_storyDocsProvider', experimental_storyDocsProvider],
   ])('re-exports %s', (_name, entryPoint) => {
     expect(entryPoint).toBeTypeOf('function');
+  });
+});
+
+describe('experimental_devServer', () => {
+  const index = { v: 5, entries: {} };
+  const channel = {};
+  const devOptions = (docgenServer: boolean) =>
+    ({
+      configDir: resolve(WORKSPACE_ROOT, '.storybook'),
+      channel,
+      presets: {
+        apply: async (key: string) =>
+          key === 'features' ? { docgenServer } : { getIndex: async () => index },
+      },
+    }) as unknown as Parameters<typeof experimental_devServer>[1];
+  const app = {} as Parameters<typeof experimental_devServer>[0];
+
+  it('keeps the args declaration current while the docgen server runs', async () => {
+    vi.mocked(syncBindingNamesFile).mockImplementation(async () => {});
+
+    expect(await experimental_devServer(app, devOptions(true))).toBe(app);
+
+    expect(syncBindingNamesFile).toHaveBeenCalledExactlyOnceWith({
+      configDir: resolve(WORKSPACE_ROOT, '.storybook'),
+      workingDir: process.cwd(),
+      channel,
+      getIndex: expect.any(Function),
+    });
+    expect(await vi.mocked(syncBindingNamesFile).mock.calls[0][0].getIndex()).toBe(index);
+  });
+
+  it('writes no declaration with the docgen server off', async () => {
+    expect(await experimental_devServer(app, devOptions(false))).toBe(app);
+
+    expect(syncBindingNamesFile).not.toHaveBeenCalled();
+  });
+
+  it('starts the dev server all the same when keeping the declaration current fails', async () => {
+    vi.mocked(logger.debug).mockImplementation(() => {});
+    vi.mocked(syncBindingNamesFile).mockImplementation(async () => {
+      throw new Error('core/docgen is not registered');
+    });
+
+    expect(await experimental_devServer(app, devOptions(true))).toBe(app);
+    await vi.waitFor(() =>
+      expect(logger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('core/docgen is not registered')
+      )
+    );
   });
 });
 

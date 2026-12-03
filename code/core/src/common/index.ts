@@ -44,6 +44,7 @@ export {
   followExport,
   resolveFileOrUndefined,
 } from './utils/follow-export.ts';
+export * from './utils/angular-args-declaration.ts';
 export * from './utils/component-path-from-story.ts';
 export * from './utils/resolve-meta-component.ts';
 export * from './utils/declaration-docs.ts';

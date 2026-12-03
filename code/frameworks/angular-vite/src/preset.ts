@@ -6,18 +6,25 @@ import {
   getRealPath,
 } from 'storybook/internal/mocking-utils';
 import type { MockCall } from 'storybook/internal/mocking-utils';
+import type { StoryIndexGenerator } from 'storybook/internal/core-server';
 import { logger } from 'storybook/internal/node-logger';
 import {
   AngularMissingStylePreprocessorError,
   AngularUnresolvedStyleError,
 } from 'storybook/internal/server-errors';
-import type { Options, PresetProperty, StorybookConfigRaw } from 'storybook/internal/types';
+import type {
+  Options,
+  PresetProperty,
+  PresetPropertyFn,
+  StorybookConfigRaw,
+} from 'storybook/internal/types';
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { syncBindingNamesFile } from './binding-names/sync.ts';
 import { BUILDER_OPTIONS_ENV } from './builder-options-env.ts';
 import { DOCUMENTATION_JSON, resolveCompodocConfig } from './compodoc-config.ts';
 import { resolvePropsTable, warnAboutPropsTable } from './props-table.ts';
@@ -636,6 +643,25 @@ function storybookOxcPlugin() {
     },
   };
 }
+
+export const experimental_devServer: PresetPropertyFn<'experimental_devServer'> = async (
+  app,
+  options
+) => {
+  const features = await options.presets.apply('features');
+  if (features?.docgenServer) {
+    void syncBindingNamesFile({
+      configDir: options.configDir,
+      workingDir: process.cwd(),
+      channel: options.channel,
+      getIndex: async () =>
+        (await options.presets.apply<StoryIndexGenerator>('storyIndexGenerator')).getIndex(),
+    }).catch((error: unknown) =>
+      logger.debug(`Keeping the Angular args declaration current stopped: ${String(error)}`)
+    );
+  }
+  return app;
+};
 
 export const typescript: PresetProperty<'typescript'> = async (config) => {
   return {

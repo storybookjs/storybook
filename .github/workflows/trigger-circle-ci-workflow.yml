@@ -52,10 +52,12 @@ concurrency:
 jobs:
   get-branch:
     # Only a CI workflow label starts a pipeline; other labels would re-run CI on an unchanged commit.
+    # A fork PR starts one only when a CI workflow label is added, never on open, push or reopen.
     if: >-
       github.repository_owner == 'storybookjs' &&
       (github.event.action != 'labeled' ||
-        contains(fromJSON('["ci:focus","ci:normal","ci:docs","ci:daily","ci:windows"]'), github.event.label.name))
+        contains(fromJSON('["ci:focus","ci:normal","ci:docs","ci:daily","ci:windows"]'), github.event.label.name)) &&
+      (github.event.pull_request.head.repo.full_name == github.repository || github.event.action == 'labeled')
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -63,7 +65,8 @@ jobs:
         env:
           PR_REF_NAME: ${{ github.event.pull_request.head.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
+          # A deleted head repository has no full_name, so it counts as a fork.
+          IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           if [ "$IS_FORK" = "true" ]; then
             BRANCH="pull/${PR_NUMBER}/head"
@@ -72,14 +75,17 @@ jobs:
           fi
           echo "$BRANCH"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "is-fork=$IS_FORK" >> "$GITHUB_OUTPUT"
     outputs:
       branch: ${{ steps.get-branch.outputs.branch }}
+      isFork: ${{ steps.get-branch.outputs.is-fork }}
 
   get-parameters:
     if: >-
       github.repository_owner == 'storybookjs' &&
       (github.event.action != 'labeled' ||
-        contains(fromJSON('["ci:focus","ci:normal","ci:docs","ci:daily","ci:windows"]'), github.event.label.name))
+        contains(fromJSON('["ci:focus","ci:normal","ci:docs","ci:daily","ci:windows"]'), github.event.label.name)) &&
+      (github.event.pull_request.head.repo.full_name == github.repository || github.event.action == 'labeled')
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -93,7 +99,7 @@ jobs:
             | join(",")')
           echo "workflow=$WORKFLOW" >> "$GITHUB_OUTPUT"
       # Reading team memberships needs an org token, which GITHUB_TOKEN can't be.
-      # Without a token the author counts as untrusted, and CircleCI still starts.
+      # Without a token the author counts as untrusted, and CircleCI still starts for a branch of this repository.
       - name: Create a storybookjs team membership token
         id: membership-token
         if: steps.workflow.outputs.workflow != ''
@@ -105,50 +111,78 @@ jobs:
           owner: storybookjs
           repositories: storybook
           permission-members: read
-      - id: trusted-author
+      - id: trust
         if: steps.workflow.outputs.workflow != ''
         env:
           USER_TYPE: ${{ github.event.pull_request.user.type }}
           USER_LOGIN: ${{ github.event.pull_request.user.login }}
+          SENDER_LOGIN: ${{ github.event.sender.login }}
           GITHUB_API_TOKEN: ${{ steps.membership-token.outputs.token }}
         run: |
-          # These commits are made by the release actions, which are gated to core team members.
-          if [ "$USER_LOGIN" = "github-actions[bot]" ] && [ "$USER_TYPE" = "Bot" ]; then
-            echo "result=true" >> "$GITHUB_OUTPUT"
-          else
-            # Explicitly trust only members of specific Storybook teams.
-            # Team slugs for: Maintainers, Core, Developer Experience.
-            TRUSTED_TEAMS="maintainers core developer-experience"
-            IS_TRUSTED=false
-
-            for TEAM in $TRUSTED_TEAMS; do
-              STATE=$(curl -fsSL \
+          # Explicitly trust only members of specific Storybook teams.
+          # Team slugs for: Maintainers, Core, Developer Experience.
+          is_team_member() {
+            for TEAM in maintainers core developer-experience; do
+              STATE=$(curl -fsSL --globoff \
                 -H "Authorization: Bearer $GITHUB_API_TOKEN" \
                 -H "Accept: application/vnd.github+json" \
                 -H "X-GitHub-Api-Version: 2022-11-28" \
-                "https://api.github.com/orgs/storybookjs/teams/$TEAM/memberships/$USER_LOGIN" \
+                "https://api.github.com/orgs/storybookjs/teams/$TEAM/memberships/$1" \
                 | jq -r '.state' 2>/dev/null || true)
-
               if [ "$STATE" = "active" ]; then
-                IS_TRUSTED=true
-                break
+                return 0
               fi
             done
+            return 1
+          }
 
-            echo "result=$IS_TRUSTED" >> "$GITHUB_OUTPUT"
+          # These commits are made by the release actions, which are gated to core team members.
+          if [ "$USER_LOGIN" = "github-actions[bot]" ] && [ "$USER_TYPE" = "Bot" ]; then
+            echo "author=true" >> "$GITHUB_OUTPUT"
+          elif is_team_member "$USER_LOGIN"; then
+            echo "author=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "author=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # Without a token nobody counts as a team member, so a fork PR does not start CircleCI.
+          if is_team_member "$SENDER_LOGIN"; then
+            echo "sender=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sender=false" >> "$GITHUB_OUTPUT"
           fi
     outputs:
       workflow: ${{ steps.workflow.outputs.workflow }}
       ghBaseBranch: ${{ github.event.pull_request.base.ref }}
       ghPrNumber: ${{ github.event.pull_request.number }}
-      ghTrustedAuthor: ${{ steps.trusted-author.outputs.result }}
+      ghTrustedAuthor: ${{ steps.trust.outputs.author }}
+      senderIsTeamMember: ${{ steps.trust.outputs.sender }}
 
   trigger-circle-ci-workflow:
     runs-on: ubuntu-latest
     needs: [get-branch, get-parameters]
-    if: github.repository_owner == 'storybookjs' && needs.get-parameters.outputs.workflow != ''
-    permissions: {}
+    # CircleCI runs a fork PR's own config with this project's settings, so only a team member's label starts it.
+    if: >-
+      github.repository_owner == 'storybookjs' &&
+      needs.get-parameters.outputs.workflow != '' &&
+      (needs.get-branch.outputs.isFork != 'true' || needs.get-parameters.outputs.senderIsTeamMember == 'true')
+    permissions:
+      pull-requests: read
     steps:
+      # The pipeline API takes a branch, not a commit, so stop if the fork pushed after the label was added.
+      - name: Check the fork head is the labelled commit
+        if: needs.get-branch.outputs.isFork == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LABELLED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          CURRENT_SHA=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .head.sha)
+          if [ "$CURRENT_SHA" != "$LABELLED_SHA" ]; then
+            echo "The PR head moved from $LABELLED_SHA to $CURRENT_SHA after the label was added; add the label again." >&2
+            exit 1
+          fi
       - name: Trigger CircleCI pipeline
         env:
           CIRCLE_CI_TOKEN: ${{ secrets.CIRCLE_CI_TOKEN }}

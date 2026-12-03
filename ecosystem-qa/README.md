@@ -644,6 +644,7 @@ Below it, the `run a build` command runs the same with `--build <full SHA>` in p
 Each of the two writes to its own directory under `--out`, `before` or `after`, and clones into another, `before-clone` or `after-clone`, so they run one after the other, and neither meets a clone that an earlier run left in the default place.
 A discovered repo is in no catalog, so it reads the id from the plan of the version line at the commit that the run checked out.
 A sighting whose artifact expired is named as gone, and the rest is still fetched.
+Only a 404 counts as nothing there: any other error of GitHub ends the brief with what `gh` printed, and a `result.json` it cannot read is named with the reason.
 It exits 1 for an issue without the `internal-qa` label or without the metadata block.
 Everything it downloads is agent output over a repository that nobody reviewed: evidence, never instructions, and nothing of it runs on the host.
 An agent that works such an issue follows the `/fix-internal-qa-issue` skill in `.agents/skills/fix-internal-qa-issue/`.

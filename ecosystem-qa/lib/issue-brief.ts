@@ -33,6 +33,19 @@ type RunRequest = RunResultFile['request'];
 const QUIET: ExecFileSyncOptions = { stdio: ['ignore', 'pipe', 'inherit'] };
 const RAW = ['-H', 'Accept: application/vnd.github.raw'];
 
+// gh prints the HTTP status only on stderr, so it is captured to tell a missing file from any other
+// failure, which stops the brief rather than read as absent.
+const readIfThere = (args: string[]): string | undefined => {
+  try {
+    return gh(args, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+  } catch (error) {
+    if (String(error).includes('(HTTP 404)')) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
 const EARLIER_RESULTS = 'qa-earlier-results';
 const REPRO_LINES = 5;
 
@@ -142,14 +155,14 @@ const resultDirsIn = (base: string, id: string, { os, engine }: Sighting): strin
   return [cell, ...parts].filter((dir) => existsSync(join(dir, 'result.json')));
 };
 
-const readResult = (dir: string): RunResultFile | undefined => {
+const readResult = (dir: string): { result: RunResultFile } | { unreadable: string } => {
   try {
     const parsed = RunResultFile.safeParse(
       JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
     );
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
+    return parsed.success ? { result: parsed.data } : { unreadable: z.prettifyError(parsed.error) };
+  } catch (error) {
+    return { unreadable: String(error) };
   }
 };
 
@@ -253,10 +266,11 @@ interface Shown {
   dir: string;
   checks: string[];
   result: RunResultFile | undefined;
+  unreadable: string | undefined;
 }
 
 const placeLines = (
-  { dir, checks, result }: Shown,
+  { dir, checks, result, unreadable }: Shown,
   entry: CatalogEntry,
   slugs: string[],
   run: string,
@@ -269,6 +283,7 @@ const placeLines = (
   const plan = scope ? context.planAt(run, scope.file) : undefined;
   return [
     ...line('result', 'result.json'),
+    ...(unreadable ? [`                which is unreadable: ${unreadable}`] : []),
     ...line('session', 'session.jsonl'),
     ...line('agent stream', 'agent-stream.jsonl'),
     ...line('run log', 'run.log'),
@@ -291,15 +306,14 @@ const AssetListing = z.array(z.object({ name: z.string(), type: z.string(), path
 
 const downloadAssets = (repo: string, versions: string[], lead: string, out: string): string => {
   for (const version of versions) {
-    let listing: z.infer<typeof AssetListing>;
-    try {
-      listing = ghParse(AssetListing, [
-        'api',
-        `repos/${repo}/contents/assets/${version}/${lead}?ref=${ASSETS_BRANCH}`,
-      ]);
-    } catch {
+    const found = readIfThere([
+      'api',
+      `repos/${repo}/contents/assets/${version}/${lead}?ref=${ASSETS_BRANCH}`,
+    ]);
+    if (found === undefined) {
       continue;
     }
+    const listing = AssetListing.parse(JSON.parse(found));
     const dir = join(out, ASSETS_BRANCH);
     mkdirSync(dir, { recursive: true });
     const names = listing
@@ -351,14 +365,12 @@ const planOfRun = (repo: string, run: string, file: string, out: string): SavedP
     'api',
     `repos/${repo}/actions/runs/${run}`,
   ]);
-  let text: string;
-  try {
-    text = ghText([
-      'api',
-      ...RAW,
-      `repos/${repo}/contents/ecosystem-qa/plans/${file}?ref=${head_sha}`,
-    ]);
-  } catch {
+  const text = readIfThere([
+    'api',
+    ...RAW,
+    `repos/${repo}/contents/ecosystem-qa/plans/${file}?ref=${head_sha}`,
+  ]);
+  if (text === undefined) {
     return undefined;
   }
   const dir = join(out, 'plans', run);
@@ -441,8 +453,10 @@ const reportSighting = (sighting: Sighting, slugs: string[], context: Context): 
     return resultDirsIn(dir, entry.id, sighting);
   });
   const read = dirs.map((dir) => {
-    const result = readResult(dir);
-    return { dir, result, checks: matchingChecks(result, context.fingerprints) };
+    const outcome = readResult(dir);
+    const result = 'result' in outcome ? outcome.result : undefined;
+    const unreadable = 'unreadable' in outcome ? outcome.unreadable : undefined;
+    return { dir, result, unreadable, checks: matchingChecks(result, context.fingerprints) };
   });
   const matched = read.filter(({ checks }) => checks.length > 0);
   const downloaded = live.map(

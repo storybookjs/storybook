@@ -62,6 +62,8 @@ interface GitHub {
   comments?: string[];
   runs: Record<string, Artifact[]>;
   assets?: Record<string, string>;
+  // A call whose path holds the key fails with the value as the text gh prints.
+  failing?: Record<string, string>;
 }
 
 const write = (path: string, content: string) => {
@@ -72,8 +74,15 @@ const write = (path: string, content: string) => {
 // Answers the gh calls of the brief from `github`, and fails on any other, so a write would fail.
 const serve = (github: GitHub) => {
   const artifactsOf = (run: string) => github.runs[run] ?? [];
+  const failIfFailing = (path: string) => {
+    const failure = Object.entries(github.failing ?? {}).find(([part]) => path.includes(part));
+    if (failure) {
+      throw new Error(`Command failed: gh api ${path}\n${failure[1]}`);
+    }
+  };
   vi.mocked(ghJson).mockImplementation((args: string[]) => {
     const path = args.at(-1)!;
+    failIfFailing(path);
     const run = /actions\/runs\/(\d+)/.exec(path)?.[1] ?? '';
     if (path === `repos/${REPO}/issues/1`) {
       return {
@@ -104,15 +113,7 @@ const serve = (github: GitHub) => {
     if (path === `repos/${REPO}/actions/runs/${run}`) {
       return { head_sha: 'f'.repeat(40) };
     }
-    if (path.startsWith(`repos/${REPO}/contents/assets/`) && github.assets) {
-      const dir = path.slice(`repos/${REPO}/contents/`.length, path.indexOf('?'));
-      return Object.keys(github.assets).map((name) => ({
-        name,
-        type: 'file',
-        path: `${dir}/${name}`,
-      }));
-    }
-    throw new Error(`gh api ${path}: HTTP 404`);
+    throw new Error(`Command failed: gh api ${path}\ngh: Not Found (HTTP 404)`);
   });
   vi.mocked(gh).mockImplementation((args: string[]) => {
     if (args[0] === 'run' && args[1] === 'download') {
@@ -125,6 +126,7 @@ const serve = (github: GitHub) => {
       return '';
     }
     const path = args.at(-1)!;
+    failIfFailing(path);
     if (path.includes('/contents/ecosystem-qa/plans/11.0.md?ref=')) {
       return PLAN_TEXT;
     }
@@ -134,7 +136,13 @@ const serve = (github: GitHub) => {
     if (asset) {
       return Buffer.from(asset[1]);
     }
-    throw new Error(`gh ${args.join(' ')}: HTTP 404`);
+    if (path.startsWith(`repos/${REPO}/contents/assets/`) && github.assets) {
+      const dir = path.slice(`repos/${REPO}/contents/`.length, path.indexOf('?'));
+      return JSON.stringify(
+        Object.keys(github.assets).map((name) => ({ name, type: 'file', path: `${dir}/${name}` }))
+      );
+    }
+    throw new Error(`Command failed: gh ${args.join(' ')}\ngh: Not Found (HTTP 404)`);
   });
 };
 
@@ -403,6 +411,52 @@ describe('fetchIssue', () => {
     expect(printed).toContain('  1. yarn storybook --port 6006');
     expect(printed.join('\n')).not.toContain('injected');
     expect(printed.join('\n')).not.toContain('INJECTED STEP');
+  });
+
+  it.each([
+    ['the evidence on qa-assets', 'contents/assets/'],
+    ['the plan of the run', 'contents/ecosystem-qa/plans/'],
+  ])('fails on an error of GitHub other than a 404 for %s', (_, path) => {
+    const result = loaded('linux', 'claude', [finding()]);
+    result.result.request.plan = {
+      file: '11.0.md',
+      hash: '0123456789ab',
+      batch: 1,
+      part: 1,
+      entries: [{ id: 'animation-probe', prs: [31900] }],
+    };
+    serve({
+      issue: { body: filedBody(result) },
+      runs: {
+        1: [
+          {
+            name: 'qa-result-mealdrop-linux-claude',
+            files: resultFiles(result, 'mealdrop/linux/claude'),
+          },
+        ],
+      },
+      failing: { [path]: 'gh: Bad credentials (HTTP 401)' },
+    });
+
+    expect(() => brief()).toThrow('gh: Bad credentials (HTTP 401)');
+  });
+
+  it('says why a result it downloaded is unreadable', () => {
+    serve({
+      issue: { body: filedBody(loaded('linux', 'claude', [finding()])) },
+      runs: {
+        1: [
+          {
+            name: 'qa-result-mealdrop-linux-claude',
+            files: { 'mealdrop/linux/claude/result.json': '{"schemaVersion": 1' },
+          },
+        ],
+      },
+    });
+
+    const unreadable = lines().find((line) => line.includes('unreadable'));
+
+    expect(unreadable).toMatch(/^ {16}which is unreadable: SyntaxError: .*JSON/);
   });
 
   it('refuses an issue without the internal-qa label, and one without the metadata block', () => {

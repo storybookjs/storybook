@@ -45,7 +45,7 @@ import {
   trackingThreadsOf,
 } from './lib/tracking.ts';
 
-const HELP = `Usage: node ecosystem-qa/track.ts --results <dir> --plan <file> --batch <n> --version <storybook version> --planned <matrix> --repo <owner/name> [--proposals <proposals.json>] [--runs <run id>[,...]] --filing <dry|pending|filed|failed> [--filed <filed.json>] [--groups <groups.json document>] [--cap-usd <dollars>] [--budget-minutes <n>] [--no-chain] [--print]
+const HELP = `Usage: node ecosystem-qa/track.ts --results <dir> --plan <file> --batch <n> --version <storybook version> --planned <matrix> --repo <owner/name> [--proposals <proposals.json>] [--runs <run id>[,...]] --filing <dry|pending|filed|failed> [--filed <filed.json>] [--groups <groups.json>] [--cap-usd <dollars>] [--budget-minutes <n>] [--no-chain] [--print]
        node ecosystem-qa/track.ts --ended <hash|gone> --plan <file> --batch <n> --hash <hash> --runs <run id> --repo <owner/name> [--print]
 
 Writes the numbers of one batch of a QA plan into the tracking discussion of the plan, in the
@@ -64,7 +64,8 @@ unless a run of the report has new numbers, which it then writes over that comme
 It writes the comment after the dispatch, and if the dispatch fails, the comment says so in place of
 the next batch. A comment that starts no batch prints the dispatch that starts it by hand.
 --filing says what the comment says of the filing: dry prints the dispatch that files the batch,
-with --groups, the grouping the collect used, so that the filing skips what the dry run skipped,
+with the grouping of --groups, the groups.json the collect used, so that the filing skips and
+silences what the dry run did,
 pending says that the file job of this run files it next, filed names the issue of each finding,
 and failed says that the filing did not finish. A filed or failed comment names the issues of
 --filed, which file.ts --filed wrote, and without that file the open internal-qa issues.
@@ -207,7 +208,8 @@ const report = batchReport({
   runs,
   attempt: attemptOf(runs, process.env),
   budgetMinutes: values['budget-minutes'],
-  groups: values.groups,
+  groups:
+    values.groups && existsSync(values.groups) ? readFileSync(values.groups, 'utf8') : undefined,
   filing: filing,
   planned: jobs,
   results: loaded.map(({ result }) => result),

@@ -756,14 +756,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QA_VERSION: ${{ needs.plan.outputs.version }}
           QA_FROM_RUNS: ${{ needs.plan.outputs.from_runs }}
-          QA_GROUPS: ${{ needs.plan.outputs.groups }}
           QA_PLAN: ${{ needs.plan.outputs.plan }}
           QA_BATCH: ${{ needs.plan.outputs.batch }}
           QA_PLANNED: ${{ needs.plan.outputs.matrix }}
         run: >-
           node ecosystem-qa/file.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
           --repo "$GITHUB_REPOSITORY" --dry --version "$QA_VERSION" --from-runs "$QA_FROM_RUNS"
-          --run-id "$GITHUB_RUN_ID" ${QA_GROUPS:+--groups "$QA_GROUPS"}
+          --run-id "$GITHUB_RUN_ID" --groups ecosystem-qa/results/qa-proposals/groups.json
           ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --planned "$QA_PLANNED"}
 
   file:
@@ -937,17 +936,16 @@ jobs:
           QA_DRY: ${{ needs.plan.outputs.dry }}
           QA_CHAIN: ${{ needs.plan.outputs.chain }}
           QA_BUDGET_MINUTES: ${{ needs.plan.outputs.budget_minutes }}
-          QA_GROUPS: ${{ needs.plan.outputs.groups }}
           QA_CAP_USD: ${{ vars.ECOSYSTEM_QA_CYCLE_CAP_USD }}
         run: |
           args=(
             --results "$QA_RESULTS" --proposals ecosystem-qa/results/qa-proposals/proposals.json
+            --groups ecosystem-qa/results/qa-proposals/groups.json
             --plan "$QA_PLAN" --batch "$QA_BATCH" --version "$QA_VERSION" --planned "$QA_PLANNED"
             --runs "${QA_FROM_RUNS:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY"
           )
           if [[ -n "$QA_CAP_USD" ]]; then args+=(--cap-usd "$QA_CAP_USD"); fi
           if [[ -n "$QA_BUDGET_MINUTES" ]]; then args+=(--budget-minutes "$QA_BUDGET_MINUTES"); fi
-          if [[ -n "$QA_GROUPS" ]]; then args+=(--groups "$QA_GROUPS"); fi
           if [[ "$QA_DRY" == true ]]; then args+=(--filing dry); else args+=(--filing pending); fi
           if [[ "$QA_CHAIN" != true ]]; then args+=(--no-chain); fi
           node ecosystem-qa/track.ts "${args[@]}"

@@ -163,7 +163,7 @@ export type BatchInput = {
   // jobs" raises while the run id stays.
   attempt: number;
   budgetMinutes?: string;
-  // The groups.json document that the collect used in place of the model's grouping.
+  // The groups.json document that the collect used, passed in or made by the model.
   groups: string | undefined;
   filing: Filing;
   planned: PlannedJob[];
@@ -555,7 +555,11 @@ export const collectOf = ({
 
 const shellQuoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-const fileCommand = (collect: Collect): string =>
+// GitHub takes at most 65535 characters of dispatch inputs, and 65536 of a comment body, which
+// prints the dispatch. The grouping gets half, so the other inputs and the rest of the comment fit.
+export const MAX_GROUPS_CHARACTERS = 32_768;
+
+const fileCommand = (collect: Collect, groups: string | undefined): string =>
   [
     'gh workflow run ecosystem-qa.yml',
     `--ref ${collect.ref}`,
@@ -568,7 +572,7 @@ const fileCommand = (collect: Collect): string =>
           `-f engines=${collect.engines}`,
         ]
       : [`-f version=${collect.version}`]),
-    ...(collect.groups ? [`-f groups=${shellQuoted(collect.groups)}`] : []),
+    ...(groups ? [`-f groups=${shellQuoted(groups)}`] : []),
     `-f from_runs=${collect.runs.join(',')}`,
     '-f dry=false',
   ].join(' ');
@@ -584,8 +588,10 @@ export const dryFiling = (collect: Collect, expiresOn: string | undefined): stri
   if (collect.runs.length === 0) {
     return 'Dry run of local results, so nothing was filed, and no workflow run holds them to file.';
   }
+  const groups = collect.groups ? JSON.stringify(JSON.parse(collect.groups)) : undefined;
+  const tooLarge = groups !== undefined && groups.length > MAX_GROUPS_CHARACTERS;
   return expiresOn
-    ? `Dry run, so nothing was filed. To file this ${collect.plan ? 'batch' : 'sweep'}, run ${codeSpan(fileCommand(collect))} before its artifacts expire on ${expiresOn}.`
+    ? `Dry run, so nothing was filed. To file this ${collect.plan ? 'batch' : 'sweep'}, run ${codeSpan(fileCommand(collect, tooLarge ? undefined : groups))} before its artifacts expire on ${expiresOn}.${tooLarge ? ` The grouping of this run has ${groups.length} characters, more than the ${MAX_GROUPS_CHARACTERS} a dispatch can pass, so the filing groups the findings again and silences nothing as like-known.` : ''}`
     : `Dry run, so nothing was filed, and workflow run ${collect.runs.join(', ')} holds no result artifact to file.`;
 };
 

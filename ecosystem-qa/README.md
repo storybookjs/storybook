@@ -658,8 +658,11 @@ When only some of them are, the whole group is reported, so the other findings a
 A group that matches an issue only by similarity (`existingIssue`) becomes a comment on it while it is open, even when that issue is `qa:known`.
 A group whose `existingIssue` is closed as not planned and labelled `qa:known` is suppressed as `like-known`: it repeats a defect that was decided not to be fixed, so no new issue is proposed and the filing run writes nothing for it.
 An issue closed as completed does not count, even with the label: the bug came back, so it is filed again with a link.
-Here the grouping model's link alone silences the group and every finding merged into it, so a wrong link would hide a new defect.
-The dry run therefore lists every such group at the top of its summary, with its title, repos, issue and other members, and the Skip line of the group says how to undo it.
+Here the grouping's link alone silences the group and every finding merged into it, so a wrong link would hide a new defect.
+The dry run therefore lists every such group at the top of its summary, with its title, repos, issue and other members, and the Skip line of the group says how to undo it, also when the model made the grouping.
+A run that files silences a group as `like-known` only when its grouping was passed in with `groups`, which is what the reviewed dry run printed.
+When the model grouped the findings in the run that files them, no person saw that link, so the collect gets `--unreviewed-grouping` and the group becomes a new issue that says `Seen before as #N`.
+`collect.ts` run by hand silences as before unless it gets that flag.
 Before a filing run, check that each listed group is the defect of its issue and that no member is a different one; to file a group, remove `existingIssue` from it in `groups.json`, and to file one member, move it to a group of its own.
 A reviewer who leaves a group out because it repeats an issue closed as not planned with `qa:known` writes that issue as the group's `existingIssue` instead of a `skip`, and the collector then suppresses the group as `like-known` and says so.
 `existingIssue` is the only way to silence a group as `like-known`: a group without it is never silenced by similarity, however many `qa:known` issues exist.

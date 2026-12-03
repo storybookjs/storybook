@@ -323,6 +323,18 @@ describe('toProposal for a cluster', () => {
     expect(proposal.related.map(({ fingerprint }) => fingerprint)).toEqual([build!.fingerprint]);
   });
 
+  it('files a new issue that names an issue closed as not planned with qa:known when no person reviewed the link', () => {
+    const proposal = asIssue(
+      toProposal(cluster(20), [similar(20, ['bug', 'qa:known'], 'closed')], {
+        ...OPTIONS,
+        unreviewedGrouping: true,
+      })
+    );
+
+    expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 20 });
+    expect(renderIssueBody(proposal, () => null)).toContain('Seen before as #20, which is closed');
+  });
+
   it('files a new issue linked to a similar qa:known issue that was closed as completed', () => {
     const proposal = toProposal(
       cluster(20),

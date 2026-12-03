@@ -608,12 +608,14 @@ const closedAsKnown = (issue: QaIssue): boolean =>
 // members are in its body: the comment says that the report is expected and routes later sweeps of
 // the group to the issue. A group that the grouping file links to an issue closed as not planned
 // with qa:known is silenced as like it: the link is the one field a reviewer removes to file it
-// instead. Any other closed issue gets no comment: nobody watches it, so the bug that came back is
-// filed again with a link to that issue.
+// instead. A link that no person reviewed before the filing never silences. Any other closed issue
+// gets no comment: nobody watches it, so the bug that came back is filed again with a link to that
+// issue.
 const decide = (
   memberHits: Hit[][],
   similar: QaIssue | undefined,
-  publishedAt: string | undefined
+  publishedAt: string | undefined,
+  unreviewedGrouping: boolean
 ): Decision => {
   const silenced = memberHits.map((hits) => silencedBy(bodyHits(hits), publishedAt));
   const [first] = silenced;
@@ -634,7 +636,7 @@ const decide = (
   if (fixed) {
     return { kind: 'comment', issue: fixed.number, reason: 'fixed-later' };
   }
-  if (similar && closedAsKnown(similar)) {
+  if (similar && closedAsKnown(similar) && !unreviewedGrouping) {
     return { kind: 'suppressed', issue: similar.number, reason: 'like-known' };
   }
   const previous = exact[0] ?? similar;
@@ -646,6 +648,8 @@ interface ProposalOptions {
   // When the tested version was published; an issue closed as completed after it counts as known.
   publishedAt?: string | undefined;
   plan?: Plan | undefined;
+  // The model grouped the findings in the run that files them, so no person saw its links.
+  unreviewedGrouping?: boolean;
 }
 
 const planEntriesOf = (members: FindingGroup[], plan: Plan | undefined) =>
@@ -670,7 +674,7 @@ const planEntriesOf = (members: FindingGroup[], plan: Plan | undefined) =>
 export const toProposal = (
   { lead, members, existingIssue, skip }: Cluster,
   issues: QaIssue[],
-  { runUrl, publishedAt, plan }: ProposalOptions
+  { runUrl, publishedAt, plan, unreviewedGrouping = false }: ProposalOptions
 ): Proposal => {
   const { primary } = lead;
   const { version } = primary.result.request;
@@ -702,7 +706,8 @@ export const toProposal = (
   const decision = decide(
     members.map((member) => hitsFor(issues, [member.fingerprint])),
     issues.find((issue) => issue.number === existingIssue),
-    publishedAt
+    publishedAt,
+    unreviewedGrouping
   );
   if (decision.kind === 'suppressed') {
     return {

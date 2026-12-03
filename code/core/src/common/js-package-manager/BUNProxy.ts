@@ -164,7 +164,13 @@ export class BUNProxy extends JsPackageManager {
         // npm exits non-zero on peer dependency problems but still prints the full tree
         reject: false,
       });
-      return this.mapDependencies(JSON.parse(typeof stdout === 'string' ? stdout : ''), pattern);
+      const tree = JSON.parse(typeof stdout === 'string' ? stdout : '');
+      // In an isolated Bun workspace npm sees only Bun's .bun store, not this project's dependencies
+      const topLevel = Object.keys(tree.dependencies ?? {});
+      if (topLevel.length > 0 && topLevel.every((name) => name === '.bun')) {
+        return undefined;
+      }
+      return this.mapDependencies(tree, pattern);
     };
 
     try {

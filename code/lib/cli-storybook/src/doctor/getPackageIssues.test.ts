@@ -152,6 +152,22 @@ describe('getPackageIssues', () => {
     `);
   });
 
+  it('advises finding the older copy, not deduplicating, for two majors of any package', async () => {
+    const report = await issuesFor({
+      storybook: ['11.0.0'],
+      '@storybook/builder-vite': ['11.0.0', '10.6.7'],
+    });
+
+    expect(print(report)).toMatchInlineSnapshot(`
+      "These packages need attention:
+
+      @storybook/builder-vite
+        - installed in 2 versions: 11.0.0, 10.6.7 (this might cause unexpected behavior)
+
+      - Two major versions of a package can't be deduplicated. Find what requires the older one with npm ls <package-name> and update it."
+    `);
+  });
+
   it('names the stale framework of a partial upgrade next to the duplicated storybook', async () => {
     const report = await issuesFor({
       storybook: ['11.0.0', '10.6.7'],

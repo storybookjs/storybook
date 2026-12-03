@@ -266,6 +266,8 @@ export const formatPackageIssues = ({
 }: PackageIssuesReport) => {
   const reasons = issues.flatMap((issue) => issue.reasons);
   const has = (predicate: (reason: PackageIssueReason) => boolean) => reasons.some(predicate);
+  const spansMajors = (reason: PackageIssueReason) =>
+    reason.kind === 'duplicated' && !!hasMultipleVersions(reason.versions.filter(isValid));
   const mismatchVersions = [
     ...new Set(
       reasons.flatMap((reason) => (reason.kind === 'mismatch' ? [reason.storybookVersion] : []))
@@ -285,9 +287,9 @@ export const formatPackageIssues = ({
   const advice = [
     has(({ kind }) => kind === 'mismatch') &&
       `Set each Storybook package to the version of storybook in your package.json, or run ${picocolors.cyan(`npx storybook@${upgradeVersion} upgrade`)}.`,
-    has((reason) => reason.kind === 'duplicated' && reason.critical) &&
+    has(spansMajors) &&
       `Two major versions of a package can't be deduplicated. Find what requires the older one with ${picocolors.cyan(`${infoCommand} <package-name>`)} and update it.`,
-    has((reason) => reason.kind === 'duplicated' && !reason.critical) &&
+    has((reason) => reason.kind === 'duplicated' && !spansMajors(reason)) &&
       `Deduplicate the packages installed in several versions by running ${picocolors.cyan(dedupeCommand)}, or by regenerating your lockfile. ${picocolors.cyan(`${infoCommand} <package-name>`)} shows why a package is installed.`,
     has(({ kind }) => kind === 'incompatible') &&
       'Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283',

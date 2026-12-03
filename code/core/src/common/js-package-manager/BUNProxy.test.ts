@@ -364,6 +364,31 @@ describe('BUN Proxy', () => {
         storybook: ['11.0.0-beta.2', '10.6.7'],
       });
     });
+
+    describe('in an isolated Bun workspace, where npm only sees the .bun store', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({
+          exitCode: 1,
+          failed: true,
+          stdout: JSON.stringify({
+            name: 'workspace',
+            dependencies: {
+              '.bun': {
+                extraneous: true,
+                dependencies: {
+                  storybook: { version: '10.6.10' },
+                  '@storybook/react-vite': { version: '10.6.10' },
+                },
+              },
+            },
+          }),
+        } as any);
+      });
+
+      it('reports the installations as unknown', async () => {
+        expect(await bunProxy.findInstallations(['@storybook/*', 'storybook'])).toBeUndefined();
+      });
+    });
   });
 
   describe('getPublishedPeerDependencies', () => {

@@ -265,6 +265,8 @@ node ecosystem-qa/qa-plan.ts check ecosystem-qa/plans/11.0.md --window ecosystem
 
 Run `check` again on this branch, because its catalog is the one the sweep uses.
 The smoke job checks the plan against the window file next to it, so a row that someone deletes or moves by hand fails the plan PR, and so does a plan without its window file.
+It also fails the plan PR when `qa/plans` is behind `next` in `ecosystem-qa/` or the workflow, because the push of the merge would be refused and start no sweep.
+Then tell the operator that `next` has to be merged into `qa/plans`, never push to `qa/plans` yourself, and once it is merged, merge `origin/qa/plans` into your branch as below and push it.
 Commit the two files alone, with a message that names no PR or issue number.
 Other PRs merge into `qa/plans` while you work, so fetch it again before you push. When it moved, run `git merge origin/qa/plans` on your branch and `check` again, because the catalog may have changed. Never rebase or force-push a branch that has a PR.
 Open the PR against `qa/plans` with the title `Ecosystem QA: Plan for Storybook <line>` and the labels `build` and `qa:skip`, following `.agents/skills/pr/SKILL.md` for the template.

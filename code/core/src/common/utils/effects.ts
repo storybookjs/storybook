@@ -135,9 +135,10 @@ export const removeFileSync = (path: string): void => {
 };
 
 /**
- * Run a step that changes the project in a way a file write cannot stage, such as an install, or
- * that needs such a step first. A dry run records `description` instead, worded to follow "An
- * actual run would", and resolves to `undefined`.
+ * Run a step that changes the project in a way a file write cannot stage, such as configuring an
+ * addon, or that needs such a step first. A dry run records `description` instead, worded to follow
+ * "An actual run would", and resolves to `undefined`. A package manager command goes through
+ * `executeCommand` instead, which records it when it changes the project.
  */
 export const runStep = async <T>(
   description: string,
@@ -153,6 +154,18 @@ export const runCommand = async <T>(
   run: () => T | Promise<T>,
   { purpose }: { purpose?: string } = {}
 ): Promise<T | undefined> => record({ kind: 'command', command, purpose }, run);
+
+/**
+ * In a dry run, record `command` as one a run would run and return `true`, so the caller skips it.
+ * `executeCommand` calls this for each command that changes the project.
+ */
+export const skipCommand = (command: string): boolean => {
+  if (!state.dryRun) {
+    return false;
+  }
+  journal.push({ kind: 'command', command });
+  return true;
+};
 
 const record = async <T>(entry: JournalEntry, run: () => T | Promise<T>) => {
   if (state.dryRun) {

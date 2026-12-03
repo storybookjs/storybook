@@ -131,8 +131,8 @@ describe('manualDiscussionOf', () => {
       repo: 'storybookjs/storybook',
       commit: COMMIT,
     });
-  const created = () => {
-    const discussion = discussionOf();
+  const created = (plan = PLAN) => {
+    const discussion = discussionOf(plan);
     if (!('create' in discussion)) {
       throw new Error(`expected a discussion, got ${JSON.stringify(discussion)}`);
     }
@@ -150,6 +150,15 @@ describe('manualDiscussionOf', () => {
         'The sweep tests the rest of that plan and reports in the discussion `[SB 11 QA] Dynamic sweep 11.0.md`.',
         '',
       ].join('\n')
+    );
+  });
+
+  it('names no sweep discussion for a plan without a batch, since no sweep runs for it', () => {
+    const { body } = created({ ...PLAN, entries: [] });
+
+    expect(body).not.toContain('Dynamic sweep');
+    expect(body).toMatch(
+      /\nEvery PR of that plan is manual QA or no QA, so no sweep runs for it\.\n$/
     );
   });
 

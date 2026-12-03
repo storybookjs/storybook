@@ -445,6 +445,7 @@ push to qa/plans ──> plan job ─────────> runner jobs ─�
 The `manual-discussion` job creates the discussion `[SB 11 QA] Manual QA for Storybook 11.0 at 11.0.0-beta.3` in the category `QA sweeps`, next to the sweep's tracking discussion.
 A discussion is never read as a finding and stays out of every issue search.
 Its body starts with the hidden line `<!-- sb-qa-manual <hash> 11.0.md -->`, then holds the checklist that `qa-plan.ts manual` prints, and ends with a link to the plan at the pushed commit and the title of the sweep's discussion.
+For a plan without a batch it names no sweep discussion, since no sweep runs, and says that every PR of the plan is manual QA or no QA.
 It runs only for a push that adds or changes a plan, with `discussions: write`, no environment, and no secret, and no other job waits for it, so the sweep and the discussion fail apart.
 It creates nothing when a discussion of the plan's hash exists in that category whose first line is that hidden line and whose author is the workflow or an owner, member, or collaborator of the repository, since anyone can open a discussion with that line.
 It never edits a discussion, because people tick its boxes.

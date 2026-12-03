@@ -7,7 +7,7 @@ import type { Options, Presets } from 'storybook/internal/types';
 import { createServer } from 'vite';
 import type { ViteDevServer } from 'vite';
 
-import { devServerWsOptions } from '../utils/vite-features.ts';
+import { devServerWsOptions } from './utils/vite-features.ts';
 import { createViteServer } from './vite-server.ts';
 import { commonConfig } from './vite-config.ts';
 import { createViteLogger } from './logger.ts';

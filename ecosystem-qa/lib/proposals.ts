@@ -404,15 +404,22 @@ const reproLines = (raw: Finding, capped: Finding): string[] => {
   ];
 };
 
-const probeLines = ({ planEntries }: IssueProposal | CommentProposal): string[] =>
-  (planEntries ?? []).flatMap(({ slug, probe }) =>
-    probe === undefined
-      ? []
-      : [
-          `This finding comes from a probe, not from the project as it is: after the upgrade the run added ${probe} to the project for the plan entry \`${slug}\`. The copy of what it added is in \`${probeCopyDir(slug)}/\` of the evidence in the artifact of the run.`,
-          '',
-        ]
-  );
+const probeLines = (
+  { planEntries, finding }: IssueProposal | CommentProposal,
+  of: 'lead' | 'related'
+): string[] =>
+  (planEntries ?? []).flatMap(({ slug, probe }) => {
+    if (probe === undefined || (planCheckId(slug) === finding.checkId) !== (of === 'lead')) {
+      return [];
+    }
+    const copy = `The copy of what it added is in \`${probeCopyDir(slug)}/\` of the evidence in the artifact of the run.`;
+    return [
+      of === 'lead'
+        ? `This finding comes from a probe, not from the project as it is: after the upgrade the run added ${probe} to the project for the plan entry \`${slug}\`. ${copy}`
+        : `The related finding of the plan entry \`${slug}\` comes from a probe: after the upgrade the run added ${probe} to the project. ${copy}`,
+      '',
+    ];
+  });
 
 // Render the bug-template issue body, linking each evidence file through `evidenceUrl`.
 //
@@ -434,7 +441,7 @@ export const renderIssueBody = (
     image(finding.evidence.png, 'Screenshot of the actual result'),
     image(finding.evidence.gif, 'Recording of the actual result'),
   ].filter(Boolean);
-  const probes = probeLines(proposal);
+  const probes = probeLines(proposal, 'lead');
   const logs = finding.evidence.logs.map((log) => {
     const url = evidenceUrl(log);
     return url ? `- [${log}](${url})` : `- ${keptOut(log)}`;
@@ -491,6 +498,7 @@ export const renderIssueBody = (
       '</details>',
       '',
     ]),
+    ...probeLines(proposal, 'related'),
     ...relatedLines(proposal.related),
     metadataBlock(proposal),
     '',
@@ -499,7 +507,7 @@ export const renderIssueBody = (
 
 export const renderCommentBody = (proposal: CommentProposal): string =>
   [
-    ...probeLines(proposal),
+    ...probeLines(proposal, 'lead'),
     ...(proposal.reason === 'fixed-later'
       ? [
           `This issue was fixed after ${unique(proposal.sources.map((source) => source.version))} was published, so that version does not have the fix yet and the report below is expected. It is recorded here so that later runs recognise these findings. No new issue was filed.`,
@@ -512,6 +520,7 @@ export const renderCommentBody = (proposal: CommentProposal): string =>
     '',
     fence(sanitizeFinding(proposal.finding).actual, 'text'),
     '',
+    ...probeLines(proposal, 'related'),
     ...relatedLines(proposal.related),
     metadataBlock(proposal),
     '',

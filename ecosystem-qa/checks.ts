@@ -3,7 +3,7 @@
 // `gate` holds the probes that the prompt's upgrade steps run in any case; `must` runs on every
 // repo of every sweep; `extended` only when a dispatch asks for it.
 export const TIERS = ['gate', 'must', 'extended'] as const;
-export type Tier = (typeof TIERS)[number];
+type Tier = (typeof TIERS)[number];
 
 // The order the agent works in: each phase uses what the one before it left installed, running
 // or built.
@@ -17,7 +17,7 @@ interface CheckDefinition {
   readonly probe: string;
 }
 
-export const CHECKS = [
+const CHECKS = [
   {
     id: 'upgrade.command',
     label: 'The upgrade command completes without errors',

@@ -372,7 +372,7 @@ const titleLine = (line: string) => `# QA plan for Storybook ${line}`;
 const OVERVIEW_HEADING = '## Changes to test';
 const STEPS_HEADING = '## Steps';
 
-export type PlanLayout = {
+type PlanLayout = {
   meta: Record<MetaKey, number>;
   overview: number[];
   entries: {
@@ -653,7 +653,7 @@ export const parsePlan = (text: string): Plan => {
   return Plan.parse({ ...metaResult.data, entries, ...tables });
 };
 
-export type Problem = { line: number; message: string };
+type Problem = { line: number; message: string };
 
 export type CheckContext = { catalog: CatalogEntry[]; window?: Window };
 
@@ -1002,7 +1002,7 @@ const textStaysOnLocalhost: Rule = (input) =>
     ...decisionTexts(input),
   ].flatMap(({ text, line }) => offLocalhost(text).map((message) => ({ line, message })));
 
-export type ManualCheckRow = { manual: string; why: string; line: number; prs: number[] };
+type ManualCheckRow = { manual: string; why: string; line: number; prs: number[] };
 
 export const manualChecksOf = (plan: Plan, at: PlanLayout): ManualCheckRow[] => [
   ...plan.manual.flatMap((row, index) =>
@@ -1140,7 +1140,7 @@ const RULES: Rule[] = [
   matchesWindow,
 ];
 
-export const checkPlan = (plan: Plan, context: CheckContext): Problem[] => {
+const checkPlan = (plan: Plan, context: CheckContext): Problem[] => {
   const { lines, at } = layoutPlan(plan);
   return RULES.flatMap((rule) => rule({ ...context, plan, at, lines })).sort(
     (a, b) => a.line - b.line
@@ -1293,7 +1293,7 @@ export const renderPlanChecks = (entries: PlanEntry[], repo: string): string =>
 export const planBatches = (plan: Plan): number[] =>
   Array.from({ length: Math.max(0, ...plan.entries.map((entry) => entry.batch)) }, (_, i) => i + 1);
 
-export type PlanRun = { repo: string; part: number; entries: string[] };
+type PlanRun = { repo: string; part: number; entries: string[] };
 
 export const planRuns = (plan: Plan, batch: number): PlanRun[] => {
   const slugsOfRepo = new Map<string, string[]>();

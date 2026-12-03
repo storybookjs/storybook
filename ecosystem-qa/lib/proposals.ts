@@ -62,7 +62,7 @@ export const writtenOn = ({ body, comments }: Pick<QaIssue, 'body' | 'comments'>
 ];
 
 // Where an issue carries a fingerprint: in its body, or only in a comment of the harness.
-export interface Hit<Via extends 'body' | 'comment' = 'body' | 'comment'> {
+interface Hit<Via extends 'body' | 'comment' = 'body' | 'comment'> {
   issue: QaIssue;
   via: Via;
 }
@@ -89,7 +89,7 @@ export const hitsFor = (issues: QaIssue[], fingerprints: string[]): Hit[] =>
 
 // The harness trusts a comment of the workflow account to route a finding, never to silence one:
 // a comment follows from a similarity match or a merge, which only a person may turn into silence.
-export const bodyHits = (hits: Hit[]): Hit<'body'>[] =>
+const bodyHits = (hits: Hit[]): Hit<'body'>[] =>
   hits.filter((hit): hit is Hit<'body'> => hit.via === 'body');
 
 // A closed hit is the "came back" case the issue proposal exists for, so only an open one counts as
@@ -639,7 +639,7 @@ const decide = (
   return { kind: 'issue', ...(previous ? { previousIssue: previous.number } : {}) };
 };
 
-export interface ProposalOptions {
+interface ProposalOptions {
   runUrl: string;
   // When the tested version was published; an issue closed as completed after it counts as known.
   publishedAt?: string | undefined;

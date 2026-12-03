@@ -39,10 +39,10 @@ export const untrustedBecause = (
 };
 
 // The artifacts of one workflow run, as the Actions API lists them.
-export const RunArtifacts = z.object({
+const RunArtifacts = z.object({
   artifacts: z.array(z.object({ name: z.string(), created_at: z.string() })),
 });
-export type RunArtifacts = z.infer<typeof RunArtifacts>;
+type RunArtifacts = z.infer<typeof RunArtifacts>;
 
 // Every page of that listing as one: a whole sweep in one run can hold more artifacts than a page.
 export const RunArtifactPages = z

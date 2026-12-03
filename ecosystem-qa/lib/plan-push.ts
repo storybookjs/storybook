@@ -4,7 +4,7 @@ const PLAN_FILE = /^ecosystem-qa\/plans\/[\w.-]+\.md$/;
 // git quotes a path that holds a quote, a tab, a newline or a byte it is told to escape.
 const IN_PLANS = /^"?ecosystem-qa\/plans\//;
 
-export type PushPlan =
+type PushPlan =
   | { kind: 'run'; file: string }
   | { kind: 'skip'; reason: string }
   | { kind: 'error'; reason: string };

@@ -6,7 +6,7 @@ import type { CatalogEntry } from './schema.ts';
 // A run upgrades to a release on npm, or with `build` to the build that pkg.pr.new holds of one
 // commit of storybookjs/storybook. A build carries the version of the monorepo at that commit, which
 // is usually the last prerelease, so only `build` tells the two apart.
-export interface Target {
+interface Target {
   version: string;
   build?: string | undefined;
 }

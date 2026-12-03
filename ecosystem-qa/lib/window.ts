@@ -57,10 +57,10 @@ export const manualTesting = (body: string): string | null => {
     : section;
 };
 
-export const hasQaHeading = (body: string): boolean =>
+const hasQaHeading = (body: string): boolean =>
   body.split('\n').some((line) => HEADING.test(line) && /\b(?:QA|testing)\b/i.test(line));
 
-export const mentionedIssues = (body: string): number[] => {
+const mentionedIssues = (body: string): number[] => {
   const text = withoutComments(body)
     .replace(/```[^]*?(?:```|$)/g, '')
     .replace(/`[^`\n]*`/g, '');
@@ -78,11 +78,11 @@ const IssueFacts = z.strictObject({
   qaHeading: z.boolean(),
 });
 
-export const LinkedIssue = IssueFacts.extend({
+const LinkedIssue = IssueFacts.extend({
   closes: z.boolean(),
   parent: IssueFacts.nullable(),
 });
-export type LinkedIssue = z.infer<typeof LinkedIssue>;
+type LinkedIssue = z.infer<typeof LinkedIssue>;
 
 export const WindowPr = z.strictObject({
   number: z.number(),
@@ -142,7 +142,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // GitHub lists merged PRs by date, not by commit, so the pages stop at a date, and a PR merged
 // before it is dropped even when an update listed it early, which keeps the output stable. A
 // release tag sits on a version bump branched off next, so the date reaches back past the start.
-export const MERGED_BEFORE_START_DAYS = 30;
+const MERGED_BEFORE_START_DAYS = 30;
 
 export const windowCutoff = (startDate: string): string =>
   new Date(Date.parse(startDate) - MERGED_BEFORE_START_DAYS * DAY_MS).toISOString();

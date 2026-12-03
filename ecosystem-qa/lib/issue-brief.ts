@@ -327,14 +327,14 @@ const downloadAssets = (repo: string, versions: string[], lead: string, out: str
   return `- ${ASSETS_BRANCH} holds no evidence of ${lead}.`;
 };
 
-export interface BriefOptions {
+interface BriefOptions {
   repo: string;
   issue: number;
   out: string;
   catalog: CatalogEntry[];
 }
 
-export type Brief = { kind: 'refused'; reason: string } | { kind: 'brief'; lines: string[] };
+type Brief = { kind: 'refused'; reason: string } | { kind: 'brief'; lines: string[] };
 
 const loadIssue = (repo: string, number: number): QaIssue | undefined =>
   qaIssuesFrom([ghParse(IssueItem, ['api', `repos/${repo}/issues/${number}`])], (issue) =>

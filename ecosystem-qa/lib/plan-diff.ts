@@ -101,7 +101,7 @@ const noQaReasons = (plan: Plan) => [
   ),
 ];
 
-export type PlanDiff = { lines: string[]; unnamed: number[]; unmoved: number[] };
+type PlanDiff = { lines: string[]; unnamed: number[]; unmoved: number[] };
 
 export const diffPlans = (before: Plan, after: Plan, window: Window, named: number[]): PlanDiff => {
   const was = placesByPr(before, window);

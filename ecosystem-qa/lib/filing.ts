@@ -13,7 +13,7 @@ import type { CommentProposal, Cycle, EvidenceFile, FiledIssues, Proposal } from
 export const ASSETS_BRANCH = 'qa-assets';
 // Well under GitHub's 100 MB push limit, and small enough that a release cycle's evidence does not
 // turn the orphan branch into a download.
-export const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
+const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
 
 export type FilingStep =
   | { kind: 'skip'; reason: string }
@@ -29,7 +29,7 @@ export type FilingStep =
   | { kind: 'create-issue'; title: string; body: string; milestone: string; labels: string[] }
   | { kind: 'comment'; issue: number; body: string };
 
-export interface FilingOptions {
+interface FilingOptions {
   repo: string;
   // `assets` links evidence on the qa-assets branch of `repo`; `local` links the downloaded files.
   evidenceLinks: 'assets' | 'local';

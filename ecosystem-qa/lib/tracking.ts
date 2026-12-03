@@ -31,7 +31,7 @@ export const qaPrefix = (line: string): string => `[SB ${line.split('.')[0]} QA]
 export const trackingTitle = (line: string, file: string): string =>
   `${qaPrefix(line)} Dynamic sweep ${file}`;
 
-export type TrackedPlan = {
+type TrackedPlan = {
   file: string;
   hash: string;
   line: string;
@@ -61,7 +61,7 @@ export const renderTrackingThread = ({
   ].join('\n'),
 });
 
-export type ChainEnd = {
+type ChainEnd = {
   file: string;
   hash: string;
   batch: number;
@@ -107,7 +107,7 @@ export type ReportedResult = {
   checks: { state: CheckState }[];
 };
 
-export type ReportedFinding = { kind: Proposal['kind']; title: string; issue?: number };
+type ReportedFinding = { kind: Proposal['kind']; title: string; issue?: number };
 
 type Proposed =
   | { kind: 'issue'; title: string; fingerprint: string }
@@ -138,7 +138,7 @@ export const attemptOf = (
 ): number => (runs.length === 1 && runs[0] === GITHUB_RUN_ID ? Number(GITHUB_RUN_ATTEMPT) : 1);
 
 // `failed` is a file job whose filing did not finish.
-export type Filing = 'dry' | 'pending' | 'filed' | 'failed';
+type Filing = 'dry' | 'pending' | 'filed' | 'failed';
 
 export const PlannedMatrix = z.object({
   include: z.array(
@@ -171,7 +171,7 @@ export type BatchInput = {
   findings: ReportedFinding[] | null;
 };
 
-export type RunLine = {
+type RunLine = {
   key: string;
   job: PlannedJob;
   outcome: RunResultFile['status'] | 'no result';
@@ -235,7 +235,7 @@ export const batchReport = ({ planned, results, runs, ...input }: BatchInput): B
   };
 };
 
-export const batchMarker = ({ plan, batch, version, runs }: BatchReport): string =>
+const batchMarker = ({ plan, batch, version, runs }: BatchReport): string =>
   `<!-- sb-qa-batch ${plan.hash} batch=${batch} version=${version} runs=${runs.join(',')} -->`;
 
 export const batchCommentOf = <Comment extends Written>(
@@ -246,13 +246,13 @@ export const batchCommentOf = <Comment extends Written>(
     (comment) => byHarness(comment.author) && firstLine(comment.body) === batchMarker(report)
   );
 
-export type Total = { usd: number; runs: number };
+type Total = { usd: number; runs: number };
 
 // `held` is what the counted comments sum to, and `written` the spend of the most runs that any of
 // them was written with, which `held` reaches unless a comment that counted toward it is gone. `batches` are
 // the batches with a counted comment, `started` the batches that a counted comment started, and
 // `unreadable` names each comment of the workflow whose dollars cannot be counted, and why.
-export type Spend = Total & {
+type Spend = Total & {
   held: Total;
   written: Total;
   batches: number[];
@@ -349,7 +349,7 @@ const costScope = (comments: Written[], report: BatchReport): Written[] => {
 };
 
 // `reports` counts the comments of the batch that `batch` sums, this report's own included.
-export type Cost = { batch: Total & { reports: number }; plan: Total };
+type Cost = { batch: Total & { reports: number }; plan: Total };
 
 export const costOf = (comments: Written[], report: BatchReport): Cost => {
   const scope = costScope(comments, report);
@@ -374,9 +374,9 @@ const missingBatches = ({ batch }: BatchReport, { batches }: Spend): number[] =>
   );
 
 // `resume` is the batch that a person can start by hand once the reason of the stop is gone.
-export type NextStep = { start: number } | { stop: string; resume?: number };
+type NextStep = { start: number } | { stop: string; resume?: number };
 
-export type StepInput = {
+type StepInput = {
   report: BatchReport;
   spend: Spend;
   capUsd: number;
@@ -488,7 +488,7 @@ export const resultsExpireOn = (artifacts: ListedArtifact[]): string | undefined
     )
     .toSorted()[0];
 
-export type CommentContext = {
+type CommentContext = {
   spend: Spend;
   cost: Cost;
   // The cost of the plan may be short of what it spent, so the comment says "at least".
@@ -686,7 +686,7 @@ export const renderBatchComment = (
   ].join('\n');
 };
 
-export type TrackInput<Comment extends Written> = {
+type TrackInput<Comment extends Written> = {
   report: BatchReport;
   // Every comment of the tracking discussion of the plan, none when it has no discussion yet.
   comments: Comment[];
@@ -697,7 +697,7 @@ export type TrackInput<Comment extends Written> = {
   expiresOn: string | undefined;
 };
 
-export type Tracked<Comment extends Written> =
+type Tracked<Comment extends Written> =
   | { refuse: string }
   | { keep: string }
   | {

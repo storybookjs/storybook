@@ -60,10 +60,8 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   // A preset may leave an undefined entry
   const annotations = options.previewAnnotations.filter((path) => path !== undefined).map(toModule);
   const previewFile = options.previewFile ? toModule(options.previewFile) : undefined;
-  // The importers import the preview file only
   const hasImporters = moduleImporters.length > 0 && previewFile !== undefined;
 
-  // Prefer the updated module from an HMR update, otherwise the original module
   const moduleAt = (index: number, variable: string) =>
     `hmrPreviewAnnotationModules[${index}] ?? ${variable}`;
   const loadPreviewFile = ({ url, variable }: ReturnType<typeof toModule>, index: number) => {
@@ -71,13 +69,11 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
       return moduleAt(index, variable);
     }
     const importPath = JSON.stringify(toImportPath(url));
-    // The build's import of the preview file, which imports no other path
     const importFn =
       `async (path) => path === ${importPath} ? ${moduleAt(index, variable)} : ` +
       `Promise.reject(new Error(\`The preview file's importFn can't import \${path}\`))`;
     return `await ${genImportThroughModuleImporters(moduleImporters, importPath, importFn)}`;
   };
-  // After the module imports, with a blank line, so without importers the code stays the same
   const importerImports = hasImporters ? `\n\n${genModuleImporterImports(moduleImporters)}` : '';
   const maybeAsync = hasImporters ? 'async ' : '';
 

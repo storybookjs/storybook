@@ -567,6 +567,21 @@ test('ObjectDataAttr only', async () => {
   );
 });
 
+test('ObjectDollarAttr only', async () => {
+  const input = withCSF3(
+    `export const ObjectDollarAttr = {
+      args: { $direction: 'row', gap$: '3', 'data.x': 1 }
+    };`
+  );
+  expect(generateExample(input)).toMatchInlineSnapshot(`
+    "const ObjectDollarAttr = () => (
+      <Button $direction="row" gap$="3" {...{ "data.x": 1 }}>
+        Click me
+      </Button>
+    );"
+  `);
+});
+
 test('ObjectInvalidAttr only', async () => {
   const input = withCSF3(
     `export const ObjectInvalidAttr = {

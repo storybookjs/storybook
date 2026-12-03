@@ -120,8 +120,9 @@ An agent writes it with the `/qa-plan` skill in `.agents/skills/qa-plan/`, which
 
 ```
 window.ts ──> window.json ──> qa-plan.ts render ──> plans/<line>.md ──> qa-plan.ts check
-   │ PRs whose merge commit    │ + draft.json:          │ edited by hand     │ format, rules,
-   │ is between two tags       │ entries, decisions     │                    │ catalog, window
+   │ PRs whose merge commit    │ + draft.json:          │ edited by hand,    │ rendered form,
+   │ is between two tags       │ entries, decisions     │ qa-plan.ts format  │ rules, catalog,
+   │                           │                        │                    │ window
 ```
 
 `window.ts` lists every PR whose merge commit is in `next` between two tags, whatever branch the PR was merged into, so a PR merged into the branch of another PR is in the window too.
@@ -271,8 +272,18 @@ The fingerprint and the repeat rule do not read the title. The grouping model re
 
 A change takes the first of these that fits: a normal entry on a repo of the plan that has the state at its pin, a probe, a discovered repo, a manual check, and no QA with the reason.
 
-`check` accepts a file only when it equals what render would write for what it read, so a line that is not in the format, or an overview row that differs from its entry, fails at its line number.
-It then holds the plan against these rules and prints each problem as `<file>:<line>: <message>`:
+`check` accepts a file only when it equals what render would write for what it read, so a line that is not in the format, or an overview row that differs from its entry, fails at its line number, with a message that names `format`.
+`format` writes a plan that was edited by hand, or changed by a review suggestion, in that form again, in place:
+
+```sh
+node ecosystem-qa/qa-plan.ts format ecosystem-qa/plans/11.0.md
+```
+
+It sets the spacing of the tables, the blank lines, and the final newline, drops trailing spaces after a table row or a section heading, puts the fields of an entry in their order, and writes the overview of `## Changes to test` again from the entries, so an entry added, moved, or given another batch under `## Steps` needs no edit of the overview.
+It changes no decision and no text of a field, and says so when the plan is in that form already.
+It cannot read a line that was wrapped, a blank line inside a table, trailing spaces after the title of an entry or the text of a step or another field, or a list item that does not start with `- `: it then exits 1 with the line and the problem, and writes nothing.
+
+`check` then holds the plan against these rules and prints each problem as `<file>:<line>: <message>`:
 
 - Every slug, group, discovered id, manual check, and reason of a table is unique, every PR has at most one row in one table, and the version is on the plan's line.
 - Every text field is plain text, because GitHub renders the plan as Markdown, where `</td></tr></table><details>` in one reason folds every row after it into a closed block, and `&nbsp;`, `<br>`, `<i></i>`, or a filler character such as U+3164 shows a reason as blank. A text field is one line of printable ASCII, without `<`, `>`, or an `&` that starts a named, decimal, or hexadecimal character reference such as `&nbsp;`, `&#8203;`, or `&#x200B;`. The rule holds inside code spans and link URLs too, because where GitHub ends a code span or a link depends on its parser: `` \`</details>\` `` between escaped backticks is no code span. Write such a character in words instead: a folder named with accented and Korean letters, a version 5.4 or newer. No text field holds a Markdown link or image, since GitHub shows only its text, or nothing, while the agent reads the address too. A group source may link the issue or PR it comes from in the form the plan links a PR, `[#123](https://github.com/storybookjs/storybook/issues/123)`. Every reason and every manual check holds at least three letters.

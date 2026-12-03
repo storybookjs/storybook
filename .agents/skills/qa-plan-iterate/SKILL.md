@@ -35,7 +35,10 @@ Work in a directory outside the repository, such as `/tmp/qa-plan-11.0/`.
    node ecosystem-qa/qa-plan.ts draft /tmp/qa-plan-11.0/before.md --window /tmp/qa-plan-11.0/window.json --out /tmp/qa-plan-11.0/draft.json
    ```
 
-   `draft` exits 1 when someone edited the plan by hand. Then `check --window` names each row that differs from the window. When `check` passes all the same, the edit is in a part that `render` sets and `check` accepts at any value, such as `Entries per run`, the `Version` cell, or the order of the rows: set it back to what `render` writes.
+   `draft` exits 1 when someone edited the plan by hand.
+   When its message says that a line is not in its rendered form, run `node ecosystem-qa/qa-plan.ts format /tmp/qa-plan-11.0/before.md` and write the draft again.
+   `format` changes no decision, only the spacing, the order of the fields of an entry, and the overview rows that `render` derives from the entries.
+   Otherwise `check --window` names each row that differs from the window. When `check` passes all the same, the edit is in a part that `render` sets and `check` accepts at any value, such as `Entries per run`, the `Version` cell, or the order of the rows: set it back to what `render` writes.
 2. Decide what the change sets off, from the table below, and write down the PRs that you mean to move.
 3. Change `draft.json`, and nothing else. For more than a few edits, write a script that changes the draft, and keep it with your notes.
 4. Render and check:

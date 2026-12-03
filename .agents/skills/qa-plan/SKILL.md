@@ -244,7 +244,9 @@ node ecosystem-qa/qa-plan.ts check /tmp/qa-plan-11.0/11.0.md --window /tmp/qa-pl
 `render` fails when the draft decides or groups a PR that the window does not hold in that role, when a decision names other entries than the ones whose `prs` list the PR, and when it gives no QA to a PR that an entry lists.
 `check` prints each problem as `<file>:<line>: <message>`, one for the row of PRs still undecided and one for the row of PRs marked `qa:skip` without a group, so render and check early with a partial draft to see what is left.
 Fix the draft, never the rendered file, and render again until `check` exits 0.
-Run no formatter on the plan file: `check` refuses every byte that differs from what `render` writes.
+Run no Markdown formatter on the plan file: `check` refuses every byte that differs from what `render` writes.
+When a person edited the plan by hand, or applied a review suggestion to it, `node ecosystem-qa/qa-plan.ts format <file>` writes it in that form again, and `check` names that command at a line that differs only in its form.
+`format` cannot read a wrapped line, a blank line inside a table, or trailing spaces after the text of a field, and then exits 1 with the line.
 It then prints the plan's hash, how many of the entries with more than one PR name the PRs behind each step, its batches with their runs, and what the sweep costs. Keep that output for the PR body.
 Read the rendered plan once as the reviewer will, and merge entries that one test could cover.
 

@@ -8,6 +8,7 @@ import {
   checkPlanText,
   draftOfPlan,
   ENTRIES_PER_RUN,
+  formatPlanText,
   parsePlan,
   PlanDraft,
   planFromWindow,
@@ -307,11 +308,15 @@ describe('a group that an entry tests in part', () => {
 });
 
 describe('a file that is not in its rendered form', () => {
-  it('fails at the first line that differs', () => {
+  it('fails at the first line that differs, and names the command that formats it', () => {
     const text = replaced(FIXTURE, `| a change of this`, `|  a change of this`);
 
     expect(problemsOf(text)).toEqual([
-      { line: lineOf(text, 'a change of this'), message: expect.stringContaining('rendered form') },
+      {
+        line: lineOf(text, 'a change of this'),
+        message:
+          'not in its rendered form, expected "| a change of this repository\'s CI, no project can see it | [#36664](https://github.com/storybookjs/storybook/pull/36664) |"; run `node ecosystem-qa/qa-plan.ts format <file>` to write the plan in that form',
+      },
     ]);
   });
 
@@ -358,6 +363,76 @@ describe('a file that is not in its rendered form', () => {
         message: expect.stringContaining('the end of the file after a newline'),
       },
     ]);
+  });
+});
+
+describe('formatPlanText', () => {
+  const lines = FIXTURE.split('\n');
+  const swapped = (first: string, second: string) => {
+    const a = lines.findIndex((line) => line.startsWith(first));
+    const b = lines.findIndex((line) => line.startsWith(second));
+    return lines.map((line, i) => (i === a ? lines[b] : i === b ? lines[a] : line)).join('\n');
+  };
+
+  it.each([
+    ['other padding in a table', replaced(FIXTURE, '| Line | 11.0 |', '|   Line |  11.0   |')],
+    ['a separator row without spaces', replaced(FIXTURE, '| --- | --- |\n', '|---|---|\n')],
+    ['a missing blank line', replaced(FIXTURE, '## Steps\n\n', '## Steps\n')],
+    ['an extra blank line', replaced(FIXTURE, '## Steps\n', '\n\n## Steps\n')],
+    ['trailing spaces after a row', replaced(FIXTURE, '| Line | 11.0 |', '| Line | 11.0 |   ')],
+    ['no final newline', FIXTURE.trimEnd()],
+    ['the fields of an entry in another order', swapped('- PRs: [#36137]', '- Batch: 1')],
+    ['two rows of the overview swapped', swapped('| `story-sort', '| `preview-animations`')],
+    [
+      'a row of the overview deleted',
+      replaced(
+        FIXTURE,
+        '| `sidebar-tree` The rebuilt sidebar tree | 2 | `mealdrop`, `primer-react` | 2 |\n',
+        ''
+      ),
+    ],
+  ])('writes a plan with %s in the form that check accepts', (_, text) => {
+    expect(problemsOf(text)).toEqual([
+      { line: expect.any(Number), message: expect.stringContaining('qa-plan.ts format <file>') },
+    ]);
+
+    expect(formatPlanText(text)).toEqual({ text: FIXTURE });
+  });
+
+  it('adds the overview row of an entry that was added by hand', () => {
+    const entry = [
+      '### `docs-toc` The table of contents of a docs page',
+      '',
+      '- PRs: [#36664](https://github.com/storybookjs/storybook/pull/36664)',
+      '- Batch: 1',
+      '- Repo `mealdrop`: has docs pages',
+      '- Step: Open a docs page.',
+      '- Expected: The table of contents lists every heading.',
+    ].join('\n');
+    const { text } = formatPlanText(`${FIXTURE}\n${entry}\n`) as { text: string };
+
+    expect(text).toContain(`\n${entry}\n`);
+    expect(text).toContain(
+      '| `docs-toc` The table of contents of a docs page | 1 | `mealdrop` | 1 |'
+    );
+    expect(problemsOf(text)).not.toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining('rendered form') })
+    );
+  });
+
+  it('gives a plan in its rendered form back unchanged', () => {
+    expect(formatPlanText(FIXTURE)).toEqual({ text: FIXTURE });
+  });
+
+  it('gives the line and the problem of a plan that the parser cannot read', () => {
+    const text = replaced(FIXTURE, 'docs E2E tests cover', 'docs E2E tests\ncover');
+
+    expect(formatPlanText(text)).toEqual({
+      problem: {
+        line: lineOf(text, 'docs E2E tests'),
+        message: 'expected a table row that starts and ends with "|"',
+      },
+    });
   });
 });
 

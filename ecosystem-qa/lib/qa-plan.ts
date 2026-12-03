@@ -1147,6 +1147,17 @@ export const checkPlan = (plan: Plan, context: CheckContext): Problem[] => {
   );
 };
 
+export const formatPlanText = (text: string): { text: string } | { problem: Problem } => {
+  try {
+    return { text: renderPlan(parsePlan(text)) };
+  } catch (error) {
+    if (error instanceof PlanSyntaxError) {
+      return { problem: { line: error.line, message: error.message } };
+    }
+    throw error;
+  }
+};
+
 export const checkPlanText = (
   text: string,
   context: CheckContext
@@ -1169,7 +1180,12 @@ export const checkPlanText = (
       at === want.length - 1 ? 'the end of the file after a newline' : `"${want[at]}"`;
     return {
       plan: null,
-      problems: [{ line: at + 1, message: `not in its rendered form, expected ${expected}` }],
+      problems: [
+        {
+          line: at + 1,
+          message: `not in its rendered form, expected ${expected}; run \`node ecosystem-qa/qa-plan.ts format <file>\` to write the plan in that form`,
+        },
+      ],
     };
   }
   return { plan, problems: checkPlan(plan, context) };

@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
-import { getDocgenTsconfig, getTypeScriptSpecifierForDocgen } from 'storybook/internal/common';
+import { getDocgenTypeScriptOptions } from 'storybook/internal/common';
 import type { DocgenProviderDescriptor, Options } from 'storybook/internal/types';
 
 import type { ReactDocgenOptions } from './docgen-worker.ts';
@@ -23,10 +23,7 @@ export const experimental_docgenProvider = async (
 ): Promise<DocgenProviderDescriptor[]> => {
   const descriptor: DocgenProviderDescriptor<ReactDocgenOptions> = {
     moduleSpecifier: fileURLToPath(import.meta.resolve('@storybook/react/internal/docgen-worker')),
-    options: {
-      typeScriptSpecifier: await getTypeScriptSpecifierForDocgen(options),
-      tsconfig: await getDocgenTsconfig(options),
-    },
+    options: await getDocgenTypeScriptOptions(options),
   };
   return [...existing, descriptor];
 };

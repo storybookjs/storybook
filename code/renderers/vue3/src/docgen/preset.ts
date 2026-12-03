@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
-import { getDocgenTsconfig } from 'storybook/internal/common';
+import { getDocgenTypeScriptOptions } from 'storybook/internal/common';
 import type {
   DocgenProviderDescriptor,
   IndexEntry,
@@ -22,7 +22,7 @@ export const experimental_docgenProvider = async (
 ): Promise<DocgenProviderDescriptor[]> => {
   const descriptor: DocgenProviderDescriptor<VueDocgenOptions> = {
     moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
-    options: { tsconfig: options && (await getDocgenTsconfig(options)) },
+    options: { tsconfig: options && (await getDocgenTypeScriptOptions(options)).tsconfig },
   };
   return [...existing, descriptor];
 };

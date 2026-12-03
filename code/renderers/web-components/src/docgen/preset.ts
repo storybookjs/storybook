@@ -1,4 +1,4 @@
-import { getDocgenTsconfig, loadPreviewOrConfigFile } from 'storybook/internal/common';
+import { getDocgenTypeScriptOptions, loadPreviewOrConfigFile } from 'storybook/internal/common';
 import type {
   DocgenProviderDescriptor,
   IndexEntry,
@@ -28,7 +28,7 @@ export const experimental_docgenProvider = async (
     options: {
       manifestPaths: resolveManifestPaths(options.configDir, frameworkOptions),
       previewFilePath: loadPreviewOrConfigFile({ configDir: options.configDir }),
-      tsconfig: await getDocgenTsconfig(options),
+      tsconfig: (await getDocgenTypeScriptOptions(options)).tsconfig,
     },
   };
 

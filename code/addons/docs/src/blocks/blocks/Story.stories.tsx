@@ -193,6 +193,18 @@ export const ForceInitialArgs: Story = {
   args: {
     of: ButtonStories.Primary,
     storyExport: ButtonStories.Primary,
+    forceInitialArgs: true,
+  } as any,
+};
+
+export const ForceInitialArgsDeprecatedAlias: Story = {
+  ...StoryComponentStories.ForceInitialArgs,
+  parameters: {
+    chromatic: { disableSnapshot: true },
+  },
+  args: {
+    of: ButtonStories.Primary,
+    storyExport: ButtonStories.Primary,
     __forceInitialArgs: true,
   } as any,
 };

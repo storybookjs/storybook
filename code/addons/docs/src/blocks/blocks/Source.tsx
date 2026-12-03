@@ -41,7 +41,16 @@ export type SourceProps = SourceParameters & {
    */
   of?: ModuleExport;
 
-  /** Internal prop to control if a story re-renders on args updates */
+  /**
+   * Whether the story's source is rendered from its initial args instead of its current args.
+   * Set to `false` if the story uses `useArgs` to manage state (controlled components), so the
+   * displayed source follows the current args.
+   */
+  forceInitialArgs?: boolean;
+
+  /**
+   * @deprecated Use `forceInitialArgs` instead.
+   */
   __forceInitialArgs?: boolean;
 };
 
@@ -150,9 +159,10 @@ export const useSourceProps = (
 
   const storyContext = story ? docsContext.getStoryContext(story) : {};
 
-  const argsForSource = props.__forceInitialArgs
-    ? storyContext.initialArgs
-    : storyContext.unmappedArgs;
+  // Normalize the deprecated `__forceInitialArgs` alias once, so the source only reads one value.
+  const forceInitialArgs = props.forceInitialArgs ?? props.__forceInitialArgs ?? false;
+
+  const argsForSource = forceInitialArgs ? storyContext.initialArgs : storyContext.unmappedArgs;
 
   const source = story ? getStorySource(story.id, argsForSource, sourceContext) : null;
 
@@ -218,10 +228,14 @@ const SourceWithStoryDocsSnippet: FC<
   const args = useMemo(
     () => {
       const { unmappedArgs, initialArgs } = docsContext.getStoryContext(story);
-      return { unmappedArgs: props.__forceInitialArgs ? initialArgs : unmappedArgs, initialArgs };
+      return {
+        unmappedArgs:
+          (props.forceInitialArgs ?? props.__forceInitialArgs) ? initialArgs : unmappedArgs,
+        initialArgs,
+      };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `argsUpdate` is the trigger
-    [argsUpdate, story, docsContext, props.__forceInitialArgs]
+    [argsUpdate, story, docsContext, props.forceInitialArgs, props.__forceInitialArgs]
   );
   const { data } = useServiceStoryLiveSnippet(story, args);
   const serviceSnippet = data?.snippet ?? '';

@@ -46,6 +46,22 @@ type StoriesBlockParameters = {
     Story: PreparedStory<TRenderer>,
     Context: ReturnType<DocsContextProps['getStoryContext']>
   ) => boolean;
+
+  /**
+   * Whether stories in a <Stories> block are forced to always display their initial args, making
+   * them non-interactive in autodocs. Set to `false` if your stories use `useArgs` to manage state
+   * (controlled components), to make them interactive in autodocs.
+   *
+   * Note: when disabled, changing Controls will affect ALL instances of the story on the page,
+   * including the primary story shown above the Controls table.
+   *
+   * A `forceInitialArgs` prop passed directly to the <Stories> block takes precedence over this
+   * parameter.
+   *
+   * @default true
+   * @see https://storybook.js.org/docs/api/doc-blocks/doc-block-stories#forceinitialargs
+   */
+  forceInitialArgs?: boolean;
 };
 
 type ControlsBlockParameters = {

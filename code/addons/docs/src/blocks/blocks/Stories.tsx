@@ -9,17 +9,44 @@ import { Heading } from './Heading';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 import type { DocsParameters } from '../../types.ts';
 
-interface StoriesProps {
+export interface StoriesProps {
   title?: ReactElement | string;
   includePrimary?: boolean;
+  /**
+   * Whether stories in the list are forced to always display their initial args, making them
+   * non-interactive in autodocs. Set to `false` if your stories use `useArgs` to manage state
+   * (controlled components), to make them interactive in autodocs.
+   *
+   * Note: when disabled, changing Controls will affect ALL instances of the story on the page,
+   * including the primary story shown above the Controls table.
+   *
+   * Takes precedence over the `docs.stories.forceInitialArgs` parameter.
+   *
+   * @default true
+   * @see https://storybook.js.org/docs/api/doc-blocks/doc-block-stories#forceinitialargs
+   */
+  forceInitialArgs?: boolean;
 }
 
-const StoriesImpl: FC<StoriesProps> = ({ title = 'Stories', includePrimary = true }) => {
+/**
+ * Resolve whether stories in a <Stories> block are forced to display their initial args.
+ * A prop passed directly to the block wins over the `docs.stories.forceInitialArgs` parameter,
+ * which wins over the default of `true` (preserving the current autodocs behavior).
+ *
+ * The parameter is read from each story's merged parameters (global, component, then story),
+ * so a component or story can opt out of frozen args without touching the block.
+ */
+export const resolveStoriesForceInitialArgs = (
+  props: Pick<StoriesProps, 'forceInitialArgs'>,
+  parameters?: DocsParameters
+): boolean => props.forceInitialArgs ?? parameters?.docs?.stories?.forceInitialArgs ?? true;
+
+const StoriesImpl: FC<StoriesProps> = ({ title = 'Stories', includePrimary = true, ...props }) => {
   const { componentStories, projectAnnotations, getStoryContext } = useContext(DocsContext);
 
   let stories = componentStories();
-  const filter = (projectAnnotations.parameters as DocsParameters | undefined)?.docs?.stories
-    ?.filter;
+  const parameters = projectAnnotations.parameters as DocsParameters | undefined;
+  const filter = parameters?.docs?.stories?.filter;
   if (filter) {
     stories = stories.filter((story) => filter(story, getStoryContext(story)));
   }
@@ -49,7 +76,19 @@ const StoriesImpl: FC<StoriesProps> = ({ title = 'Stories', includePrimary = tru
       {typeof title === 'string' ? <Heading>{title}</Heading> : title}
       {stories.map(
         (story) =>
-          story && <DocsStory key={story.id} of={story.moduleExport} expanded __forceInitialArgs />
+          story && (
+            <DocsStory
+              key={story.id}
+              of={story.moduleExport}
+              expanded
+              // Resolve per story from its merged parameters, so a component or story level
+              // `docs.stories.forceInitialArgs` is honored. The block prop still wins.
+              forceInitialArgs={resolveStoriesForceInitialArgs(
+                props,
+                getStoryContext(story).parameters as DocsParameters
+              )}
+            />
+          )
       )}
     </>
   );

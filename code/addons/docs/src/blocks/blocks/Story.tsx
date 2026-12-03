@@ -52,7 +52,15 @@ type StoryParameters = {
   height?: string;
   /** Whether to run the story's play function */
   autoplay?: boolean;
-  /** Internal prop to control if a story re-renders on args updates */
+  /**
+   * Whether the story is forced to always display its initial args, making it non-interactive in
+   * autodocs. Set to `false` if the story uses `useArgs` to manage state (controlled components),
+   * to make it interactive in autodocs.
+   */
+  forceInitialArgs?: boolean;
+  /**
+   * @deprecated Use `forceInitialArgs` instead.
+   */
   __forceInitialArgs?: boolean;
   /** Internal prop if this story is the primary story */
   __primary?: boolean;
@@ -99,7 +107,7 @@ export const getStoryProps = <TFramework extends Renderer>(
       inline: true,
       height,
       autoplay,
-      forceInitialArgs: !!props.__forceInitialArgs,
+      forceInitialArgs: props.forceInitialArgs ?? props.__forceInitialArgs ?? false,
       primary: !!props.__primary,
       renderStoryToElement: context.renderStoryToElement as any,
     };

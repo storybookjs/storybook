@@ -46,3 +46,33 @@ Type: `string`
 Default: `'Stories'`
 
 Sets the heading content preceding the collection of stories.
+
+### `forceInitialArgs`
+
+Type: `boolean`
+
+Default: `true`
+
+Determines if the stories in the collection are forced to always display their initial args, making them non-interactive in autodocs.
+
+<Callout variant="info" icon="💡">
+
+Set `forceInitialArgs={false}` if your stories use [`useArgs`](../../writing-stories/args#setting-args-from-within-a-story) to manage state (controlled components), to make them interactive in autodocs. When disabled, changing Controls will affect ALL instances of the story on the page, including the primary story shown above the Controls table.
+
+</Callout>
+
+You can also set this for all `Stories` blocks in your project with the `docs.stories.forceInitialArgs` parameter:
+
+```js title=".storybook/preview.js"
+export default {
+  parameters: {
+    docs: {
+      stories: {
+        forceInitialArgs: false,
+      },
+    },
+  },
+};
+```
+
+A `forceInitialArgs` prop passed directly to a `Stories` block takes precedence over the parameter.

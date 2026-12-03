@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import * as pkg from 'empathic/package';
 import type { PackageJson } from 'type-fest';
@@ -36,10 +36,7 @@ export const getActualPackageJson = async (
     return undefined;
   }
   try {
-    const { default: packageJson } = await import(pathToFileURL(resolvedPackageJsonPath).href, {
-      with: { type: 'json' },
-    });
-    return packageJson;
+    return JSON.parse((await readFile(resolvedPackageJsonPath, 'utf8')).replace(/^\uFEFF/, ''));
   } catch {
     return undefined;
   }
@@ -60,20 +57,28 @@ const attempt = <T>(fn: () => T): T | undefined => {
  * the CLI's own dependency tree instead of the project's.
  */
 const resolvePackageJsonPath = (packageName: string): string | undefined => {
-  const projectRequire = createRequire(join(process.cwd(), 'package.json'));
-  return (
-    attempt(() => projectRequire.resolve(`${packageName}/package.json`)) ??
-    attempt(() => pkg.up({ cwd: projectRequire.resolve(packageName) }) || undefined) ??
-    findPackageJsonInNodeModules(packageName)
-  );
+  const cwd = process.cwd();
+  const inNodeModules = () => findPackageJsonInNodeModules(packageName, cwd);
+  const viaRequire = () => {
+    const projectRequire = createRequire(join(cwd, 'package.json'));
+    return (
+      attempt(() => projectRequire.resolve(`${packageName}/package.json`)) ??
+      attempt(() => pkg.up({ cwd: projectRequire.resolve(packageName) }) || undefined)
+    );
+  };
+  // Under Yarn PnP a node_modules hit can only be a stray install in a parent directory.
+  return 'pnp' in process.versions
+    ? (viaRequire() ?? inNodeModules())
+    : (inNodeModules() ?? viaRequire());
 };
 
-/**
- * Fallback for packages whose exports map hides both `./package.json` and any require-able entry:
- * walk up from the current working directory looking for `node_modules/<name>/package.json`.
- */
-const findPackageJsonInNodeModules = (packageName: string): string | undefined => {
-  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+// Walks up from `startDir` looking for `node_modules/<name>/package.json`. Unlike `require.resolve`
+// this also finds packages whose exports map hides `./package.json`.
+const findPackageJsonInNodeModules = (
+  packageName: string,
+  startDir: string
+): string | undefined => {
+  for (let dir = startDir; ; dir = dirname(dir)) {
     const candidate = join(dir, 'node_modules', packageName, 'package.json');
     if (existsSync(candidate)) {
       return candidate;

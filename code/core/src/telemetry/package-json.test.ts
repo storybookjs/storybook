@@ -62,4 +62,34 @@ describe('getActualPackageJson', () => {
       version: null,
     });
   });
+
+  it('strips a UTF-8 BOM from package.json files', async () => {
+    const packageDir = join(projectDir, 'node_modules', 'bom-pkg');
+    mkdirSync(packageDir, { recursive: true });
+    writeFileSync(
+      join(packageDir, 'package.json'),
+      `\uFEFF${JSON.stringify({ name: 'bom-pkg', version: '2.0.0' })}`
+    );
+
+    await expect(getActualPackageVersion('bom-pkg')).resolves.toEqual({
+      name: 'bom-pkg',
+      version: '2.0.0',
+    });
+  });
+
+  it('reads the package root manifest, not a nested one next to the entry file', async () => {
+    addPackage('nested-manifest', {
+      version: '4.5.6',
+      exports: { '.': { require: './dist/cjs/index.js' } },
+    });
+    const entryDir = join(projectDir, 'node_modules', 'nested-manifest', 'dist', 'cjs');
+    mkdirSync(entryDir, { recursive: true });
+    writeFileSync(join(entryDir, 'index.js'), 'module.exports = {};');
+    writeFileSync(join(entryDir, 'package.json'), JSON.stringify({ type: 'commonjs' }));
+
+    await expect(getActualPackageVersion('nested-manifest')).resolves.toEqual({
+      name: 'nested-manifest',
+      version: '4.5.6',
+    });
+  });
 });

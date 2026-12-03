@@ -14,7 +14,7 @@ import {
   updateDiscussionComment,
 } from './github.ts';
 
-vi.mock('../../scripts/utils/gh.ts', () => ({ gh: vi.fn(), ghJson: vi.fn() }));
+vi.mock('../../scripts/utils/gh.ts', { spy: true });
 
 const item = (extra: object = {}) => ({
   number: 5,
@@ -156,7 +156,11 @@ describe('the discussion calls', () => {
       .map((arg) => arg.slice(name.length + 1));
 
   beforeEach(() => {
-    vi.mocked(ghJson).mockReset();
+    vi.mocked(ghJson)
+      .mockReset()
+      .mockImplementation(() => {
+        throw new Error('A test of a discussion call answers ghJson itself.');
+      });
   });
 
   it('creates a discussion in the category with a body that is sent as raw text', () => {

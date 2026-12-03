@@ -5,7 +5,7 @@ import { basename, join, relative } from 'pathe';
 import { z } from 'zod';
 
 import { gh } from '../../scripts/utils/gh.ts';
-import { cycleRepo, readBundleHeader, versionLine } from './cycle.ts';
+import { cycleRepo, readBundleHeader } from './cycle.ts';
 import { ASSETS_BRANCH } from './filing.ts';
 import { fingerprint } from './fingerprint.ts';
 import {
@@ -32,6 +32,19 @@ type RunRequest = RunResultFile['request'];
 
 const QUIET: ExecFileSyncOptions = { stdio: ['ignore', 'pipe', 'inherit'] };
 const RAW = ['-H', 'Accept: application/vnd.github.raw'];
+
+// gh prints the HTTP status only on stderr, so it is captured to tell a missing file from any other
+// failure, which stops the brief rather than read as absent.
+const readIfThere = (args: string[]): string | undefined => {
+  try {
+    return gh(args, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+  } catch (error) {
+    if (String(error).includes('(HTTP 404)')) {
+      return undefined;
+    }
+    throw error;
+  }
+};
 
 const EARLIER_RESULTS = 'qa-earlier-results';
 const REPRO_LINES = 5;
@@ -73,21 +86,47 @@ const sightingsOf = (issue: QaIssue): Sighting[] =>
     });
   });
 
+type Block = { line: string } | { fenced: string[] };
+
+// Every field the agent wrote sits in a fence whose marker is longer than any backtick run inside
+// it, so only a line outside every fence is the harness's own.
+const blocksOf = (body: string): Block[] => {
+  const blocks: Block[] = [];
+  let open: { marker: string; fenced: string[] } | undefined;
+  for (const line of body.split('\n')) {
+    if (open) {
+      if (line === open.marker) {
+        blocks.push({ fenced: open.fenced });
+        open = undefined;
+      } else {
+        open.fenced.push(line);
+      }
+    } else {
+      const marker = /^`{3,}/.exec(line)?.[0];
+      if (marker) {
+        open = { marker, fenced: [] };
+      } else {
+        blocks.push({ line });
+      }
+    }
+  }
+  return open ? [...blocks, { fenced: open.fenced }] : blocks;
+};
+
 // The harness renders the steps as the first fence after this heading.
 const reproSteps = (body: string): string[] => {
-  const lines = body.split('\n');
-  const heading = lines.indexOf('### Reproduction steps');
-  const open = lines.findIndex((line, index) => index > heading && line.startsWith('```'));
-  if (heading === -1 || open === -1) {
-    return [];
-  }
-  const marker = /^`+/.exec(lines[open]!)![0];
-  const close = lines.findIndex((line, index) => index > open && line === marker);
-  return lines.slice(open + 1, close === -1 ? undefined : close);
+  const blocks = blocksOf(body);
+  const heading = blocks.findIndex(
+    (block) => 'line' in block && block.line === '### Reproduction steps'
+  );
+  const steps = heading === -1 ? undefined : blocks.slice(heading + 1).find((b) => 'fenced' in b);
+  return steps && 'fenced' in steps ? steps.fenced : [];
 };
 
 const planEntryLines = (body: string): string[] =>
-  body.split('\n').filter((line) => line.startsWith('Plan entry `'));
+  blocksOf(body).flatMap((block) =>
+    'line' in block && block.line.startsWith('Plan entry `') ? [block.line] : []
+  );
 
 const planSlugs = (body: string): string[] =>
   planEntryLines(body).flatMap((line) => /^Plan entry `([^`]+)`/.exec(line)?.[1] ?? []);
@@ -116,14 +155,14 @@ const resultDirsIn = (base: string, id: string, { os, engine }: Sighting): strin
   return [cell, ...parts].filter((dir) => existsSync(join(dir, 'result.json')));
 };
 
-const readResult = (dir: string): RunResultFile | undefined => {
+const readResult = (dir: string): { result: RunResultFile } | { unreadable: string } => {
   try {
     const parsed = RunResultFile.safeParse(
       JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
     );
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
+    return parsed.success ? { result: parsed.data } : { unreadable: z.prettifyError(parsed.error) };
+  } catch (error) {
+    return { unreadable: String(error) };
   }
 };
 
@@ -227,10 +266,11 @@ interface Shown {
   dir: string;
   checks: string[];
   result: RunResultFile | undefined;
+  unreadable: string | undefined;
 }
 
 const placeLines = (
-  { dir, checks, result }: Shown,
+  { dir, checks, result, unreadable }: Shown,
   entry: CatalogEntry,
   slugs: string[],
   run: string,
@@ -243,6 +283,7 @@ const placeLines = (
   const plan = scope ? context.planAt(run, scope.file) : undefined;
   return [
     ...line('result', 'result.json'),
+    ...(unreadable ? [`                which is unreadable: ${unreadable}`] : []),
     ...line('session', 'session.jsonl'),
     ...line('agent stream', 'agent-stream.jsonl'),
     ...line('run log', 'run.log'),
@@ -265,15 +306,14 @@ const AssetListing = z.array(z.object({ name: z.string(), type: z.string(), path
 
 const downloadAssets = (repo: string, versions: string[], lead: string, out: string): string => {
   for (const version of versions) {
-    let listing: z.infer<typeof AssetListing>;
-    try {
-      listing = ghParse(AssetListing, [
-        'api',
-        `repos/${repo}/contents/assets/${version}/${lead}?ref=${ASSETS_BRANCH}`,
-      ]);
-    } catch {
+    const found = readIfThere([
+      'api',
+      `repos/${repo}/contents/assets/${version}/${lead}?ref=${ASSETS_BRANCH}`,
+    ]);
+    if (found === undefined) {
       continue;
     }
+    const listing = AssetListing.parse(JSON.parse(found));
     const dir = join(out, ASSETS_BRANCH);
     mkdirSync(dir, { recursive: true });
     const names = listing
@@ -320,19 +360,32 @@ interface SavedPlan {
   text: string;
 }
 
-const planOfRun = (repo: string, run: string, file: string, out: string): SavedPlan | undefined => {
-  const { head_sha } = ghParse(z.object({ head_sha: z.string() }), [
+const headOf = (repo: string, run: string): string =>
+  ghParse(z.object({ head_sha: z.string() }), ['api', `repos/${repo}/actions/runs/${run}`])
+    .head_sha;
+
+const planNamesAt = (repo: string, head: string): string[] => {
+  const listing = readIfThere(['api', `repos/${repo}/contents/ecosystem-qa/plans?ref=${head}`]);
+  return listing === undefined
+    ? []
+    : AssetListing.parse(JSON.parse(listing))
+        .filter(({ type, name }) => type === 'file' && name.endsWith('.md'))
+        .map(({ name }) => name);
+};
+
+const planOfRun = (
+  repo: string,
+  run: string,
+  head: string,
+  file: string,
+  out: string
+): SavedPlan | undefined => {
+  const text = readIfThere([
     'api',
-    `repos/${repo}/actions/runs/${run}`,
+    ...RAW,
+    `repos/${repo}/contents/ecosystem-qa/plans/${file}?ref=${head}`,
   ]);
-  let text: string;
-  try {
-    text = ghText([
-      'api',
-      ...RAW,
-      `repos/${repo}/contents/ecosystem-qa/plans/${file}?ref=${head_sha}`,
-    ]);
-  } catch {
+  if (text === undefined) {
     return undefined;
   }
   const dir = join(out, 'plans', run);
@@ -347,19 +400,21 @@ interface Context {
   catalog: CatalogEntry[];
   fingerprints: string[];
   artifacts: (run: string) => Artifact[];
+  planNames: (run: string) => string[];
   planAt: (run: string, file: string) => SavedPlan | undefined;
 }
 
-// A discovered repo is in no catalog. Its id is in the plan of its version line at the commit that
-// the run checked out.
-const discoveredIn = (run: string, version: string, context: Context): CatalogEntry[] => {
-  const plan = context.planAt(run, `${versionLine(version)}.md`);
-  try {
-    return plan ? discoveredEntries(parsePlan(plan.text)) : [];
-  } catch {
-    return [];
-  }
-};
+// A discovered repo is in no catalog. Its id is in the plan that the run checked out, and nothing
+// before its result names that plan, so every plan at the commit of the run is read.
+const discoveredIn = (run: string, context: Context): CatalogEntry[] =>
+  context.planNames(run).flatMap((file) => {
+    const plan = context.planAt(run, file);
+    try {
+      return plan ? discoveredEntries(parsePlan(plan.text)) : [];
+    } catch {
+      return [];
+    }
+  });
 
 interface Report {
   line: string;
@@ -368,9 +423,7 @@ interface Report {
 
 const entryOf = (sighting: Sighting, context: Context): CatalogEntry | undefined => {
   const isIt = (entry: CatalogEntry) => cycleRepo(entry) === sighting.repo;
-  return (
-    context.catalog.find(isIt) ?? discoveredIn(sighting.run, sighting.version, context).find(isIt)
-  );
+  return context.catalog.find(isIt) ?? discoveredIn(sighting.run, context).find(isIt);
 };
 
 const reportSighting = (sighting: Sighting, slugs: string[], context: Context): Report => {
@@ -415,8 +468,10 @@ const reportSighting = (sighting: Sighting, slugs: string[], context: Context): 
     return resultDirsIn(dir, entry.id, sighting);
   });
   const read = dirs.map((dir) => {
-    const result = readResult(dir);
-    return { dir, result, checks: matchingChecks(result, context.fingerprints) };
+    const outcome = readResult(dir);
+    const result = 'result' in outcome ? outcome.result : undefined;
+    const unreadable = 'unreadable' in outcome ? outcome.unreadable : undefined;
+    return { dir, result, unreadable, checks: matchingChecks(result, context.fingerprints) };
   });
   const matched = read.filter(({ checks }) => checks.length > 0);
   const downloaded = live.map(
@@ -475,6 +530,9 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
     };
   }
   const listed = new Map<string, Artifact[]>();
+  const heads = new Map<string, string>();
+  const head = (run: string) => heads.get(run) ?? heads.set(run, headOf(repo, run)).get(run)!;
+  const names = new Map<string, string[]>();
   const plans = new Map<string, SavedPlan | undefined>();
   const context: Context = {
     repo,
@@ -488,10 +546,11 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
       ),
     ],
     artifacts: (run) => listed.get(run) ?? listed.set(run, artifactsOf(repo, run)).get(run)!,
+    planNames: (run) => names.get(run) ?? names.set(run, planNamesAt(repo, head(run))).get(run)!,
     planAt: (run, file) => {
       const key = `${run}/${file}`;
       if (!plans.has(key)) {
-        plans.set(key, planOfRun(repo, run, file, out));
+        plans.set(key, planOfRun(repo, run, head(run), file, out));
       }
       return plans.get(key);
     },

@@ -21,6 +21,7 @@ const STARTED = /^Batch (\d+) is started\.$/;
 const RUN_LEDGER = /^<!-- sb-qa-run (\S+) usd=(\d+(?:\.\d+)?) -->$/;
 const TOTAL_LINE = /^<!-- sb-qa-total usd=(\d+(?:\.\d+)?) runs=(\d+) -->$/;
 const RESUME_LINE = /^To start batch (\d+) by hand /;
+const FILED_LINE = /^<!-- sb-qa-filing (filed|failed) -->$/;
 // The first form is the line that the workflow wrote before the cost of a batch had a line of its
 // own, which a discussion may still hold.
 const SHORT_SPEND = /^(?:Spent on this plan:|The plan cost) at least /m;
@@ -638,6 +639,7 @@ export const renderBatchComment = (
       ({ key, usd }) => `<!-- sb-qa-run ${key} usd=${usd.toFixed(6)} -->`
     ),
     `<!-- sb-qa-total usd=${(spend.usd + gone.usd).toFixed(6)} runs=${spend.runs + gone.runs} -->`,
+    `<!-- sb-qa-filing ${report.filing} -->`,
     `### Batch ${report.batch} of ${report.batches} on Storybook ${report.version}`,
     '',
     `${runCount(report.planned)} planned, ${report.lines.length - lost} finished, ${lost} without a result, ${report.runs.length > 0 ? `from workflow run ${report.runs.join(', ')}` : 'from local results'}.`,
@@ -697,6 +699,7 @@ export type TrackInput<Comment extends Written> = {
 
 export type Tracked<Comment extends Written> =
   | { refuse: string }
+  | { keep: string }
   | {
       existing: Comment | undefined;
       next: NextStep;
@@ -716,6 +719,15 @@ export const trackBatch = <Comment extends Written>({
   if (existing && editedByOther(existing)) {
     return {
       refuse: `Batch ${report.batch} is not reported again, because someone other than the workflow edited ${existing.url}, and writing over it would hide that edit. Every later batch of this plan stops at that comment.`,
+    };
+  }
+  if (
+    existing &&
+    (report.filing === 'dry' || report.filing === 'pending') &&
+    lineOf(existing.body, FILED_LINE) !== undefined
+  ) {
+    return {
+      keep: `Batch ${report.batch} is not reported again, because ${existing.url} reports its filing, and this ${report.filing} report would drop the issues it names. That comment stays as it is.`,
     };
   }
   const step = {
@@ -749,7 +761,7 @@ export const trackBatch = <Comment extends Written>({
 // The body to write once the next batch was dispatched, or once its dispatch failed, so that no
 // comment says that a batch is started before it is.
 export const startNext = <Comment extends Written>(
-  tracked: Exclude<Tracked<Comment>, { refuse: string }>,
+  tracked: Extract<Tracked<Comment>, { body: string }>,
   dispatch: (batch: number) => void
 ): { body: string; failure?: string } => {
   if (!('start' in tracked.next)) {

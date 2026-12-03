@@ -421,6 +421,14 @@ Two requests over the same findings can group a borderline pair differently, so 
 A plan that is merged into the branch `qa/plans` starts its sweep, and each batch starts the next one once its numbers are in the tracking discussion.
 The same push creates the plan's manual QA discussion.
 
+A plan sweep runs only with the harness and the workflow of `next`.
+Every job checks out the commit of its run, so the plan job of every run with a plan compares `ecosystem-qa/` without `ecosystem-qa/plans/`, and this workflow file, with the tip of the default branch.
+That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.
+When they differ, the plan job ends red before anything else of the run starts, with one error that names up to five of the files that differ, says how many more there are, and says to merge `next` into `qa/plans` and dispatch the run again.
+A re-run of the refused run checks out the same commit and is refused again.
+The merge itself starts no sweep, because it changes no plan.
+No input and no variable turns the check off.
+
 ```text
 push to qa/plans ──> plan job ─────────> runner jobs ──────> collect ──> track ──> gh workflow run
                      plan.ts --push      one per repo and               track.ts   batch n+1, same
@@ -469,6 +477,8 @@ It starts the next batch only when `chain` is set.
 A run with a plan runs the tier `gate` and the checks of its batch, on Linux, with `repo`, `os` and `tier` left out.
 When `plan_hash` is given and the plan at that commit has another hash or is gone, the plan job ends green with a notice and runs nothing, and the `track` job adds a comment to the discussion of the plan as it was, which says that the run ran nothing for that batch and what it found.
 A dispatched batch of a plan has a concurrency group of its plan, batch and `from_runs`, and the batch 1 that a push starts has a group of its commit, so a chained batch never waits behind the batch that started it.
+A dry collect and a filing of the same runs share that group, so one waits for the other.
+For that, a `from_runs` of a plan must name each run id once and in ascending order, as the dispatch that a batch comment prints does, and the plan job refuses another order and names the right one.
 
 The `track` job runs `track.ts` for every run with a plan that was not cancelled, also when the collect failed, except a collect of earlier runs that failed, which has nothing to report.
 The first batch of a plan creates the discussion `[SB 11 QA] Dynamic sweep 11.0.md`, with a hidden marker of the plan's hash in its first line.
@@ -520,6 +530,7 @@ In a run that files, the `file` job runs after the `track` job, and then edits t
 The file step writes the issue that each finding created or was found filed as into a file that the last step reads, because GitHub's listing of the `internal-qa` issues can miss an issue created a second before.
 When the file step left no such file, the comment names the issues of that listing.
 Its last line says `Filed.` only when the file step succeeded, and otherwise that the filing did not finish.
+Once a comment reports a filing, a dry or pending report of the same batch, version and runs leaves it as it is and says so in a notice, so a re-run of the `track` job of the batch cannot drop the issues that it names.
 
 To see what a batch would write without writing it, run `track.ts --print` on its results, here the fake run and collect of the fixture plan above:
 

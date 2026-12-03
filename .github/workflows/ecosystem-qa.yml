@@ -371,9 +371,18 @@ jobs:
             echo "::error::dry '$QA_DRY' and chain '$QA_CHAIN' are each true or false"
             exit 1
           fi
-          if [[ -n "$QA_FROM_RUNS" && ! "$QA_FROM_RUNS" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
+          if [[ -n "$QA_FROM_RUNS" && ! "$QA_FROM_RUNS" =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]]; then
             echo "::error::from_runs '$QA_FROM_RUNS' is not a comma-separated list of run ids"
             exit 1
+          fi
+          # The concurrency group names from_runs as given, and the batch comment names the runs sorted,
+          # so one spelling per set of runs keeps two collects of one comment in one group.
+          if [[ -n "$QA_PLAN" && -n "$QA_FROM_RUNS" ]]; then
+            ascending="$(tr , '\n' <<<"$QA_FROM_RUNS" | sort -nu | paste -sd , -)"
+            if [[ "$ascending" != "$QA_FROM_RUNS" ]]; then
+              echo "::error::from_runs '$QA_FROM_RUNS' of a plan must name each run id once, in ascending order: $ascending"
+              exit 1
+            fi
           fi
           # A job of a hosted runner ends after six hours whatever it is given.
           if [[ -n "$QA_BUDGET_MINUTES" ]] && { [[ ! "$QA_BUDGET_MINUTES" =~ ^[1-9][0-9]{0,2}$ ]] || (( QA_BUDGET_MINUTES > 270 )); }; then
@@ -417,6 +426,22 @@ jobs:
             # job that is cancelled before that writes no result at all.
             echo "job_minutes=$(( ${QA_BUDGET_MINUTES:-90} + 90 ))"
           } | tee -a "$GITHUB_OUTPUT"
+
+      # Every job checks out the commit of the run, so a plan sweep runs the harness of its branch.
+      - name: Refuse a plan sweep whose harness differs from the default branch
+        if: ${{ steps.matrix.outputs.plan != '' }}
+        env:
+          QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git fetch --no-tags --depth=1 origin "refs/heads/$QA_DEFAULT_BRANCH"
+          drift="$(git -c core.quotePath=false diff --name-only FETCH_HEAD HEAD -- ecosystem-qa ':(exclude)ecosystem-qa/plans' .github/workflows/ecosystem-qa.yml)"
+          if [[ -n "$drift" ]]; then
+            count="$(wc -l <<<"$drift")"
+            shown="$(head -n 5 <<<"$drift" | paste -sd ' ' -)"
+            if (( count > 5 )); then shown+=" and $(( count - 5 )) more"; fi
+            echo "::error::The harness or the workflow on $GITHUB_REF_NAME differs from $QA_DEFAULT_BRANCH in $shown. Merge $QA_DEFAULT_BRANCH into $GITHUB_REF_NAME, then dispatch the run again, since a re-run checks out the same commit."
+            exit 1
+          fi
 
   manual-discussion:
     name: Create the manual QA discussion of the plan

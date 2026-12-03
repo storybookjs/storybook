@@ -156,6 +156,8 @@ function createSvelteProjectFactory(
     createInferredProject: () => new SvelteDocgenProject(inferredCommandLine(), cache),
     recycle: () => Object.assign(cache, createDocgenCache()),
     dispose: () => Object.assign(cache, createDocgenCache()),
+    rootsOnStories:
+      "Svelte docgen roots its program only on the tsconfig's .svelte files, and needs all of them for the types one component reads from another.",
   };
 }
 

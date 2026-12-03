@@ -44,14 +44,15 @@ function createCompilerApiBackend(
   >['factory'] = {
     parseCommandLine: (tsconfig) =>
       parseTsconfigCommandLine<ts.ParsedCommandLine>(typescript, tsconfig),
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootSelector) =>
       new AngularComponentMetaProject(
         typescript,
         commandLine,
         tsconfig,
         fsFileSnapshots,
         getCommandLine,
-        documentRegistry
+        documentRegistry,
+        rootSelector
       ),
     createInferredProject: () =>
       new AngularComponentMetaProject(
@@ -75,6 +76,7 @@ function createCompilerApiBackend(
     // any single one and have to be dropped alongside them.
     recycle: () => fsFileSnapshots.clear(),
     dispose: () => fsFileSnapshots.clear(),
+    rootsOnStories: true,
   };
 
   return { fileSystem: typescript, factory };

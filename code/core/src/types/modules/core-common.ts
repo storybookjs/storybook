@@ -403,7 +403,8 @@ export interface TypescriptOptions {
    *
    * `'stories-only'` keeps the closest `tsconfig.json`, but roots its program on the stories and on
    * the files that can change types without being imported, not on every file it includes. Smaller
-   * and faster, but a type can differ from the editor's in rare cases. React only.
+   * and faster, but a type can differ from the editor's in rare cases. React, Angular and Vue
+   * support it; Svelte and web components warn and use the closest `tsconfig.json`.
    */
   docgenTsconfig?: 'stories-only' | (string & {});
 }

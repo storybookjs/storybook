@@ -23,6 +23,7 @@ import {
   ComponentMetaManager,
   type ComponentMetaProjectBase,
   type ComponentMetaProjectFactory,
+  type DocgenRootSelector,
   type FileChange,
 } from 'storybook/internal/component-meta';
 
@@ -237,13 +238,16 @@ function createVueProjectFactory(
         fileNames: fileNames.map(slash),
       };
     },
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootSelector) =>
       new VueComponentMetaProject(
-        createChecker(tsconfig, CHECKER_OPTIONS),
+        rootSelector
+          ? createCheckerOnRoots(tsconfig, commandLine.fileNames, rootSelector)
+          : createChecker(tsconfig, CHECKER_OPTIONS),
         commandLine,
         tsconfig,
         getCommandLine
       ),
+    rootsOnStories: true,
     createInferredProject: () =>
       new VueComponentMetaProject(
         createCheckerByJson(
@@ -255,6 +259,26 @@ function createVueProjectFactory(
         undefined
       ),
   };
+}
+
+/**
+ * With 'stories-only': a checker with the tsconfig's options whose program roots only on the files
+ * the selector picks. Other files join later through `updateFile`, as `ensureFiles` does.
+ */
+function createCheckerOnRoots(
+  tsconfig: string,
+  fileNames: string[],
+  rootSelector: DocgenRootSelector
+): ComponentMetaChecker {
+  return createCheckerByJson(
+    dirname(tsconfig),
+    {
+      extends: tsconfig,
+      files: fileNames.filter((file) => rootSelector.isRoot(file)),
+      include: [],
+    },
+    CHECKER_OPTIONS
+  );
 }
 
 export class VueComponentMetaManager extends ComponentMetaManager<

@@ -1,3 +1,5 @@
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -314,5 +316,36 @@ describe('VueComponentMetaManager', () => {
     project.getCommandLine();
     expect(getCommandLine).toHaveBeenCalledOnce();
     expect(checker.updateFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("VueComponentMetaManager with typescript.docgenTsconfig: 'stories-only'", () => {
+  it('extracts the same docgen from a checker without the files nothing imports', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vue-stories-only-'));
+    cpSync(referencesDir, dir, { recursive: true });
+    const unrelated = join(dir, 'src/server.ts').replace(/\\/g, '/');
+    writeFileSync(unrelated, 'export const handler = () => 1;\n');
+    const storiesOnly = new VueComponentMetaManager(ts, 'stories-only');
+    const automatic = new VueComponentMetaManager(ts);
+    try {
+      const docgen = (target: VueComponentMetaManager) =>
+        buildDocgenPayload(
+          { entry: entryFor('./src/RefButton.stories.ts', 'Example/RefButton') },
+          {
+            getChecker: (componentPath) => target.getCheckerForFile(componentPath),
+            resolvePath: (importPath) => join(dir, importPath),
+            typescript: ts,
+          }
+        );
+      const componentPath = join(dir, 'src/RefButton.vue').replace(/\\/g, '/');
+
+      expect(await docgen(storiesOnly)).toEqual(await docgen(automatic));
+      expect(storiesOnly.getProjectForFile(componentPath).hasSourceFile(unrelated)).toBe(false);
+      expect(automatic.getProjectForFile(componentPath).hasSourceFile(unrelated)).toBe(true);
+    } finally {
+      storiesOnly.dispose();
+      automatic.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

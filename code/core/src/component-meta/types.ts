@@ -1,3 +1,5 @@
+import type { DocgenRootSelector } from './docgen-root-files.ts';
+
 /** LSP-style file change type broadcast to projects (Volar Kit checker vocabulary). */
 export type FileChangeType = 'changed' | 'created' | 'deleted';
 
@@ -31,6 +33,7 @@ export interface ComponentMetaFileSystem {
   sys: {
     fileExists(path: string): boolean;
     directoryExists(path: string): boolean;
+    readFile?(path: string): string | undefined;
   };
 }
 
@@ -82,16 +85,21 @@ export interface ComponentMetaProjectFactory<
 > {
   parseCommandLine(tsconfig: string): CL;
   /**
-   * `ownsFile` tells, from include lists alone and without building a program, whether this is
-   * the tsconfig the manager would pick for a file. It can be wrong where the pick depends on
-   * which projects exist; use it to size a program, not to route a file.
+   * `rootSelector` is passed only with `typescript.docgenTsconfig: 'stories-only'`, to a factory
+   * that sets {@link rootsOnStories}: the project then roots its program on the files it picks, not
+   * on every file of the command line, which stays whole for matching files to tsconfigs.
    */
   createConfiguredProject(
     commandLine: CL,
     tsconfig: string,
     getCommandLine: () => CL,
-    ownsFile: (fileName: string) => boolean
+    rootSelector?: DocgenRootSelector
   ): P;
+  /**
+   * `true` when the factory supports `typescript.docgenTsconfig: 'stories-only'`, or a sentence
+   * saying why it does not, which the manager logs once when the option asks for it.
+   */
+  rootsOnStories?: true | string;
   /** Project for files no discovered tsconfig covers; owns its own default compiler options. */
   createInferredProject(): P;
   /**

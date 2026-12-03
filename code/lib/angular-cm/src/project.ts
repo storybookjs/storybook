@@ -1,6 +1,7 @@
 import { slash } from 'storybook/internal/common';
 import {
   type FileSnapshotCache,
+  type DocgenRootSelector,
   ProgramBackedProject,
   ProjectFileTracker,
 } from 'storybook/internal/component-meta';
@@ -28,6 +29,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
   protected readonly service: ts.LanguageService;
   protected readonly files: ProjectFileTracker<ts.IScriptSnapshot>;
   private readonly docgenTypeScript: DocgenTypeScript;
+  readonly rootsOnStories: boolean;
 
   constructor(
     private typescript: typeof ts,
@@ -35,16 +37,20 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     public readonly configFileName: string | undefined,
     fsFileSnapshots: FsFileSnapshots = new Map(),
     getCommandLineFn?: () => ts.ParsedCommandLine,
-    private documentRegistry?: ts.DocumentRegistry
+    private documentRegistry?: ts.DocumentRegistry,
+    // With 'stories-only': the program roots on what it picks, not on every file.
+    rootSelector?: DocgenRootSelector
   ) {
     super();
+    this.rootsOnStories = !!rootSelector;
     this.docgenTypeScript = createCompilerDocgenTypeScript(typescript);
     this.files = new ProjectFileTracker(
       typescript,
       commandLine,
       fsFileSnapshots,
       (text) => typescript.ScriptSnapshot.fromString(text),
-      getCommandLineFn
+      getCommandLineFn,
+      rootSelector
     );
     const { sys } = typescript;
     // No `getProjectReferences`: honoring it drops a referenced project's files from this program.

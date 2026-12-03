@@ -21,7 +21,7 @@ import { dedent } from 'ts-dedent';
 import * as v8 from 'v8';
 
 import { slash } from '../shared/utils/paths.ts';
-import { DOCGEN_TSCONFIG_STORIES_ONLY } from './docgen-root-files.ts';
+import { DOCGEN_TSCONFIG_STORIES_ONLY, createDocgenRootSelector } from './docgen-root-files.ts';
 import type {
   ComponentMetaFileSystem,
   ComponentMetaProjectBase,
@@ -66,6 +66,7 @@ export class ComponentMetaManager<
   private readonly heapRecycleThresholdBytes: number;
 
   private readonly docgenTsconfig: string | undefined;
+  private readonly rootOnStories: boolean = false;
 
   /**
    * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s) are
@@ -74,8 +75,8 @@ export class ComponentMetaManager<
    * without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
    *
    * `docgenTsconfig` is the absolute path of `typescript.docgenTsconfig`. It replaces the closest
-   * root tsconfig for every file. A renderer that supports {@link DOCGEN_TSCONFIG_STORIES_ONLY}
-   * handles that value itself and does not pass it here.
+   * root tsconfig for every file. {@link DOCGEN_TSCONFIG_STORIES_ONLY} keeps the closest tsconfig
+   * and roots each program on the stories, where the factory supports it.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple
@@ -92,9 +93,13 @@ export class ComponentMetaManager<
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
     if (docgenTsconfig === DOCGEN_TSCONFIG_STORIES_ONLY) {
-      once.warn(
-        `Docgen of this renderer does not support \`typescript.docgenTsconfig: '${DOCGEN_TSCONFIG_STORIES_ONLY}'\`, so it uses the closest tsconfig. Only React supports it.`
-      );
+      if (factory.rootsOnStories === true) {
+        this.rootOnStories = true;
+      } else {
+        once.warn(
+          `Docgen ignores \`typescript.docgenTsconfig: '${DOCGEN_TSCONFIG_STORIES_ONLY}'\` and uses the closest tsconfig: ${factory.rootsOnStories ?? 'this renderer does not support it.'}`
+        );
+      }
       docgenTsconfig = undefined;
     }
     this.docgenTsconfig = docgenTsconfig && slash(docgenTsconfig);
@@ -463,7 +468,12 @@ export class ComponentMetaManager<
           commandLine,
           tsconfig,
           getCommandLine,
-          (fileName) => this.ownsByInclude(configFile, fileName, ownCommandLine)
+          this.rootOnStories
+            ? createDocgenRootSelector({
+                ownsFile: (fileName) => this.ownsByInclude(configFile, fileName, ownCommandLine),
+                readFile: (fileName) => this.typescript.sys.readFile?.(fileName),
+              })
+            : undefined
         );
         this.parsedCommandLines.delete(tsconfig);
         this.configProjects.set(tsconfig, project);

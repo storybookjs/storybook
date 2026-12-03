@@ -171,7 +171,7 @@ describe('typescript', () => {
     ).toBe('../tsconfig.other.json');
   });
 
-  it("keeps typescript.docgenTsconfig: 'stories-only', which core then warns Vue does not support", async () => {
+  it("keeps typescript.docgenTsconfig: 'stories-only' over docgen.tsconfig", async () => {
     expect(
       await docgenTsconfig(
         { plugin: 'vue-component-meta', tsconfig: 'tsconfig.docgen.json' },

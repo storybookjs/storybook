@@ -359,3 +359,23 @@ describe('AngularComponentMetaManager', () => {
     expect(names).not.toContain('disabled');
   });
 });
+
+describe("AngularComponentMetaManager with typescript.docgenTsconfig: 'stories-only'", () => {
+  it('extracts the same inputs from a program without the files nothing imports', async () => {
+    const storiesOnly = new AngularComponentMetaManager(await loadTestTypeScript(), 'stories-only');
+    try {
+      const result = storiesOnly.extractComponentMeta(togglePath, {
+        exportName: 'ToggleComponent',
+      });
+      const unrelated = normalize(join(fixturesDir, 'default-export.component.ts'));
+
+      expect(inputsOf(result)).toEqual(
+        inputsOf(manager.extractComponentMeta(togglePath, { exportName: 'ToggleComponent' }))
+      );
+      expect(storiesOnly.getProjectForFile(togglePath).hasSourceFile(unrelated)).toBe(false);
+      expect(manager.getProjectForFile(togglePath).hasSourceFile(unrelated)).toBe(true);
+    } finally {
+      storiesOnly.dispose();
+    }
+  });
+});

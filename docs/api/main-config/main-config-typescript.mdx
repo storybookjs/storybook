@@ -112,7 +112,7 @@ Set this option when the `typescript` package must stay on TypeScript 6, for exa
 
 ## `docgenTsconfig`
 
-Type: `string`, or `'stories-only'` for React
+Type: `string` or `'stories-only'`
 
 The tsconfig that Storybook uses to read your component types for Controls and the Docs args table. The value is a path, absolute or relative to the config directory. Storybook uses it in place of the closest `tsconfig.json` for every file. A file that the tsconfig and its project references do not list joins its program, so it still gets docs, read with this tsconfig's compiler options. If Storybook cannot read the file, docgen reports an error instead of falling back to the closest `tsconfig.json`. For Vue, `@storybook/vue3-vite` sets this option from `framework.options.docgen.tsconfig` when you do not set it. For Angular, `@storybook/angular-vite` reads this option. Only server-side docgen (`features.docgenServer`, on by default) reads it. Builder docgen ignores it.
 
@@ -122,7 +122,7 @@ By default, Storybook builds a TypeScript program from the closest `tsconfig.jso
 
 </If>
 
-<If renderer="react">
+<If renderer={['react', 'angular', 'vue', 'web-components', 'svelte']}>
 
 ### `'stories-only'`
 
@@ -134,10 +134,10 @@ The trade-off: your editor reads every file of the tsconfig, so in rare cases a 
 - A global declaration in a package that only a non-story file imports, such as test matchers, is left out.
 - With two copies of the same package version, TypeScript 6 can resolve a type to the other copy.
 
-Only React supports this value. Other renderers warn and use the closest `tsconfig.json`.
+React, Angular and Vue support this value. Svelte and web components log a warning and use the closest `tsconfig.json`: Svelte's program already contains only the tsconfig's `.svelte` files, and web components docgen searches all of the tsconfig's files for the one that defines a tag.
 
 ```ts title=".storybook/main.ts"
-// Replace your-framework with the framework you are using, e.g. react-vite or nextjs.
+// Replace your-framework with the framework you are using, e.g. react-vite, nextjs, vue3-vite, etc.
 import { defineMain } from '@storybook/your-framework/node';
 
 export default defineMain({

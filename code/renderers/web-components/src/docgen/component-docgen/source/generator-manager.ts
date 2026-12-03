@@ -28,6 +28,8 @@ function createGeneratorProjectFactory(
       parseTsconfigCommandLine<ts.ParsedCommandLine>(typescript, tsconfig),
     createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
       new GeneratorProject(typescript, generator, commandLine, tsconfig, getCommandLine),
+    rootsOnStories:
+      'web components docgen builds no program from the tsconfig: it searches all its files for the file that defines a tag.',
     createInferredProject: () =>
       new GeneratorProject(
         typescript,

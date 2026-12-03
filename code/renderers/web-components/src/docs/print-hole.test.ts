@@ -180,12 +180,14 @@ describe('a changed arg', () => {
     return { arg, own, story: Object.values(payload!.stories)[0]! };
   };
 
-  // A template is laid out for the story's own args; a changed value is printed in that layout.
+  // A template is laid out for the story's own args; a changed value is printed in that layout. A
+  // story written with a line break in a value breaks its start tag, which the seed's does not.
   it.each(places.map((place) => [place.name, place] as const))(
     'prints a value in %s as the static snippet of a story written with it',
     async (_name, place) => {
       const { own: seedArg, story: seed } = await build(place, 'Seed');
-      for (const value of values.filter(place.values)) {
+      const sameLayout = (value: unknown) => !(JSON.stringify(value) ?? '').includes('\\n');
+      for (const value of values.filter(place.values).filter(sameLayout)) {
         const { arg, own, story } = await build(place, value);
         const filled = fillTemplate(
           seed.template as HtmlSnippetTemplate,

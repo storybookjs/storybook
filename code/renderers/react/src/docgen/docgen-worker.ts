@@ -23,7 +23,7 @@ import type { DocgenMiddleware } from 'storybook/internal/types';
 import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 
 import { ComponentMetaManager } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
-import { buildDocgenPayloads } from './buildDocgen.ts';
+import { buildBasicDocgen, buildDocgenPayloads } from './buildDocgen.ts';
 
 export interface ReactDocgenOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
@@ -51,6 +51,7 @@ export const createDocgenProvider = ({
         return undefined;
       }
     },
+    extractBasic: (input) => buildBasicDocgen(input),
     extractBatch: (componentMetaManager, inputs) =>
       buildDocgenPayloads(inputs, { componentMetaManager }),
   });

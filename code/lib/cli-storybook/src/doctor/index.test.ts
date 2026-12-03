@@ -1,21 +1,25 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stripVTControlCharacters } from 'node:util';
+
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JsPackageManager } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import { MainFileMissingError } from 'storybook/internal/server-errors';
+import { MainFileMissingError, YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import * as mainConfigFile from '../automigrate/helpers/mainConfigFile.ts';
+import * as util from '../util.ts';
 import {
   collectDeduplicatedDiagnostics,
   collectDoctorResultsByProject,
   doctor,
   getDoctorDiagnostics,
 } from './index.ts';
-import type { DoctorCheckResult } from './types.ts';
-import { DiagnosticType } from './types.ts';
+import type { DoctorCheckResult, ProjectDoctorResults } from './types.ts';
+import { DiagnosticStatus, DiagnosticType } from './types.ts';
 
 const getStorybookData = vi.spyOn(mainConfigFile, 'getStorybookData');
+const hasStorybookDependency = vi.spyOn(JsPackageManager, 'hasStorybookDependency');
 
 const projectData = {
   configDir: '.storybook',
@@ -24,6 +28,16 @@ const projectData = {
 };
 
 describe('getDoctorDiagnostics', () => {
+  const hasYarnPnpLoader = vi.spyOn(util, 'hasYarnPnpLoader');
+
+  afterAll(() => {
+    hasYarnPnpLoader.mockRestore();
+  });
+
+  beforeEach(() => {
+    hasYarnPnpLoader.mockImplementation((configDir) => configDir === 'custom-config');
+  });
+
   it('reports a captured configuration error instead of the version fallback', async () => {
     const results = await getDoctorDiagnostics({
       ...projectData,
@@ -49,6 +63,106 @@ describe('getDoctorDiagnostics', () => {
 
     expect(results).toHaveLength(1);
     expect(results[0].message).toContain('Unable to determine Storybook version');
+  });
+
+  describe('installed versions', () => {
+    beforeEach(() => {
+      hasStorybookDependency.mockReturnValue(true);
+    });
+    afterEach(() => hasStorybookDependency.mockReset());
+
+    const diagnose = (
+      installed: Record<string, string[]>,
+      addonPeerRange = '^11.0.0-0'
+    ): ReturnType<typeof getDoctorDiagnostics> =>
+      getDoctorDiagnostics({
+        ...projectData,
+        storybookVersion: '11.0.0-beta.2',
+        packageManager: {
+          packageJsonPaths: ['package.json'],
+          getAllDependencies: () => ({
+            storybook: '^11.0.0-beta.2',
+            'storybook-addon-tag-badges': '^3.1.0',
+          }),
+          getModulePackageJSON: async (name: string) => ({
+            name,
+            version: '3.1.0',
+            peerDependencies: { storybook: addonPeerRange },
+          }),
+          findInstallations: async () => ({
+            dependencies: Object.fromEntries(
+              Object.entries(installed).map(([name, versions]) => [
+                name,
+                versions.map((version) => ({ version, location: '' })),
+              ])
+            ),
+            duplicatedDependencies: Object.fromEntries(
+              Object.entries(installed).filter(([, versions]) => versions.length > 1)
+            ),
+            infoCommand: 'npm ls',
+            dedupeCommand: 'npm dedupe',
+          }),
+          getOverrideSources: () => [],
+        } as unknown as JsPackageManager,
+      });
+
+    it.each([
+      ['the stale copy is listed first', ['10.6.7', '11.0.0-beta.2']],
+      ['the current copy is listed first', ['11.0.0-beta.2', '10.6.7']],
+    ])(
+      'lists a duplicated storybook next to an incompatible addon when %s',
+      async (_, storybook) => {
+        const results = await diagnose(
+          { storybook, '@storybook/react-vite': ['11.0.0-beta.2'] },
+          '^10.0.0'
+        );
+
+        expect(results.map(({ type }) => type)).toEqual([DiagnosticType.PACKAGE_ISSUES]);
+        expect(stripVTControlCharacters(results[0].message)).toBe(
+          [
+            'These packages need attention:',
+            `storybook\n  - installed in 2 versions: ${storybook.join(', ')} (this WILL cause unexpected behavior)`,
+            'storybook-addon-tag-badges\n  - 3.1.0 requires Storybook ^10.0.0, which excludes 11.0.0-beta.2',
+            [
+              "- Two major versions of a package can't be deduplicated. Find what requires the older one with npm ls <package-name> and update it.",
+              '- Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283',
+            ].join('\n'),
+          ].join('\n\n')
+        );
+      }
+    );
+
+    it('counts a duplicated framework as critical', async () => {
+      const results = await diagnose({
+        storybook: ['11.0.0-beta.2'],
+        '@storybook/react-vite': ['11.0.0-beta.2', '10.6.7'],
+      });
+
+      expect(results.map(({ type }) => type)).toEqual([DiagnosticType.PACKAGE_ISSUES]);
+      expect(results[0].message).toContain('this WILL cause unexpected behavior');
+    });
+
+    it('names the stale framework of a partial upgrade when storybook is duplicated', async () => {
+      const results = await diagnose({
+        storybook: ['11.0.0-beta.2', '10.6.7'],
+        '@storybook/react-vite': ['10.6.7'],
+      });
+
+      expect(results.map(({ type }) => type)).toEqual([DiagnosticType.PACKAGE_ISSUES]);
+      expect(stripVTControlCharacters(results[0].message)).toContain(
+        '@storybook/react-vite\n  - 10.6.7 is installed, but storybook is 11.0.0-beta.2'
+      );
+    });
+  });
+
+  it("names Yarn Plug'n'Play and the migration guide when a PnP install leaves no installed version", async () => {
+    const results = await getDoctorDiagnostics({
+      ...projectData,
+      configDir: 'custom-config',
+      storybookVersion: undefined,
+    });
+
+    expect(results.map(({ message }) => message)).toEqual([new YarnPnpNotSupportedError().message]);
   });
 });
 
@@ -232,6 +346,50 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
   });
 });
 
+describe('getDoctorDiagnostics unmet peer dependencies check', () => {
+  const hasStorybookDependency = vi.spyOn(JsPackageManager, 'hasStorybookDependency');
+
+  afterAll(() => {
+    hasStorybookDependency.mockRestore();
+  });
+
+  it('reports a framework whose non-Storybook peers are out of range', async () => {
+    hasStorybookDependency.mockReturnValue(true);
+    const installed: Record<string, object> = {
+      storybook: { name: 'storybook', version: '11.0.0' },
+      '@storybook/sveltekit': {
+        name: '@storybook/sveltekit',
+        version: '11.0.0',
+        peerDependencies: { '@sveltejs/kit': '^3.0.0', storybook: '^11.0.0' },
+      },
+      '@sveltejs/kit': { name: '@sveltejs/kit', version: '2.52.2' },
+    };
+    const packageManager = {
+      packageJsonPaths: ['package.json'],
+      getAllDependencies: () => ({
+        storybook: '^11.0.0',
+        '@storybook/sveltekit': '^11.0.0',
+        '@sveltejs/kit': '^2.0.0',
+      }),
+      getModulePackageJSON: async (name: string) => installed[name] ?? null,
+      findInstallations: async () => undefined,
+      getOverrideSources: () => [],
+    } as unknown as JsPackageManager;
+
+    const results = await getDoctorDiagnostics({
+      ...projectData,
+      packageManager,
+      storybookVersion: '11.0.0',
+    });
+
+    const unmet = results.filter(({ type }) => type === DiagnosticType.UNMET_PEER_DEPENDENCIES);
+    expect(unmet).toHaveLength(1);
+    expect(stripVTControlCharacters(unmet[0].message)).toContain(
+      '@storybook/sveltekit@11.0.0 requires @sveltejs/kit@^3.0.0, but 2.52.2 is installed'
+    );
+  });
+});
+
 describe('collectDeduplicatedDiagnostics', () => {
   const packageManagerWith = (dependencies: Record<string, string>) =>
     ({
@@ -240,6 +398,56 @@ describe('collectDeduplicatedDiagnostics', () => {
       findInstallations: async () => undefined,
       getOverrideSources: () => [],
     }) as unknown as JsPackageManager;
+
+  it('lists each duplicated package once across projects, naming the project a reason is limited to', async () => {
+    const installedIn = (installed: Record<string, string[]>) =>
+      ({
+        ...packageManagerWith({ storybook: '^11.0.0' }),
+        findInstallations: async () => ({
+          dependencies: Object.fromEntries(
+            Object.entries(installed).map(([name, versions]) => [
+              name,
+              versions.map((version) => ({ version, location: '' })),
+            ])
+          ),
+          duplicatedDependencies: Object.fromEntries(
+            Object.entries(installed).filter(([, versions]) => versions.length > 1)
+          ),
+          infoCommand: 'npm ls',
+          dedupeCommand: 'npm dedupe',
+        }),
+      }) as unknown as JsPackageManager;
+    const shared = { storybook: ['11.0.0', '10.6.7'] };
+
+    const projectResults = await collectDoctorResultsByProject([
+      {
+        configDir: 'apps/web',
+        packageManager: installedIn({ ...shared, '@storybook/icons': ['2.0.1', '2.0.0'] }),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+      {
+        configDir: 'apps/docs',
+        packageManager: installedIn(shared),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+    ]);
+
+    const [packageIssues] = collectDeduplicatedDiagnostics(projectResults).filter(
+      ({ type }) => type === DiagnosticType.PACKAGE_ISSUES
+    );
+
+    const message = stripVTControlCharacters(packageIssues.message);
+    expect(message.match(/^storybook$/gm)).toHaveLength(1);
+    expect(message).toContain(
+      '@storybook/icons\n  - installed in 2 versions: 2.0.1, 2.0.0 (this might cause unexpected behavior) (in apps/web)'
+    );
+    expect(packageIssues.projects.map(({ configDir }) => configDir)).toEqual([
+      'apps/web',
+      'apps/docs',
+    ]);
+  });
 
   it('merges deprecation messages across projects with different deprecated packages', async () => {
     const projectResults = await collectDoctorResultsByProject([
@@ -330,6 +538,94 @@ describe('collectDeduplicatedDiagnostics', () => {
       'apps/docs',
       'apps/mobile',
     ]);
+  });
+
+  it('keeps the workspace list of each install when the projects belong to separate workspace roots', () => {
+    const outdatedWorkspaces = (configDir: string, message: string) => ({
+      configDir,
+      status: 'has_issues' as const,
+      diagnostics: { [DiagnosticType.OUTDATED_WORKSPACE_PACKAGES]: DiagnosticStatus.HAS_ISSUES },
+      messages: { [DiagnosticType.OUTDATED_WORKSPACE_PACKAGES]: message },
+    });
+
+    const [diagnostic] = collectDeduplicatedDiagnostics({
+      'web/.storybook': outdatedWorkspaces(
+        'web/.storybook',
+        '- test/e2e/package.json: storybook ^10.6.6'
+      ),
+      'docs/.storybook': outdatedWorkspaces(
+        'docs/.storybook',
+        '- tools/eslint/package.json: eslint-plugin-storybook ^10.6.3'
+      ),
+    } as unknown as Record<string, ProjectDoctorResults>);
+
+    expect(diagnostic.message).toContain('- test/e2e/package.json: storybook ^10.6.6');
+    expect(diagnostic.message).toContain(
+      '- tools/eslint/package.json: eslint-plugin-storybook ^10.6.3'
+    );
+  });
+
+  it('keeps the unmet peer dependencies of every project', async () => {
+    const packageManagerWithPeers = (
+      framework: string,
+      peerName: string,
+      peerRange: string,
+      installedVersion: string
+    ) => {
+      const installed: Record<string, object> = {
+        [framework]: {
+          name: framework,
+          version: '11.0.0',
+          peerDependencies: { [peerName]: peerRange },
+        },
+        [peerName]: { name: peerName, version: installedVersion },
+      };
+      return {
+        packageJsonPaths: ['package.json'],
+        getAllDependencies: () => ({ storybook: '^11.0.0', [framework]: '^11.0.0' }),
+        getModulePackageJSON: async (name: string) => installed[name] ?? null,
+        findInstallations: async () => undefined,
+        getOverrideSources: () => [],
+      } as unknown as JsPackageManager;
+    };
+
+    const projectResults = await collectDoctorResultsByProject([
+      {
+        configDir: 'apps/web',
+        packageManager: packageManagerWithPeers(
+          '@storybook/sveltekit',
+          '@sveltejs/kit',
+          '^3.0.0',
+          '2.52.2'
+        ),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+      {
+        configDir: 'apps/admin',
+        packageManager: packageManagerWithPeers(
+          '@storybook/angular-vite',
+          '@angular/core',
+          '>=21.0.0 < 23.0.0',
+          '20.3.0'
+        ),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+    ]);
+
+    const unmet = collectDeduplicatedDiagnostics(projectResults).filter(
+      ({ type }) => type === DiagnosticType.UNMET_PEER_DEPENDENCIES
+    );
+
+    expect(unmet).toHaveLength(1);
+    expect(stripVTControlCharacters(unmet[0].message)).toContain(
+      'requires @sveltejs/kit@^3.0.0, but 2.52.2 is installed'
+    );
+    expect(stripVTControlCharacters(unmet[0].message)).toContain(
+      'requires @angular/core@>=21.0.0 < 23.0.0, but 20.3.0 is installed'
+    );
+    expect(unmet[0].projects.map(({ configDir }) => configDir)).toEqual(['apps/web', 'apps/admin']);
   });
 });
 

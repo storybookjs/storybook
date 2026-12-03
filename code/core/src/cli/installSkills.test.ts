@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -17,6 +18,7 @@ import { vol } from 'memfs';
 
 import { addStorybookAgentInstructions } from './agentInstructions.ts';
 import {
+  PLUGIN_ONLY_SKILLS,
   hasStorybookSkills,
   installSkills,
   refreshAgentInstructions,
@@ -185,6 +187,13 @@ describe('installSkills', () => {
         'claude-code',
         'universal',
         '--copy',
+        '--skill',
+        'component-docs',
+        'write-stories',
+        'test-stories',
+        'ui-review',
+        'storybook-setup',
+        'storybook-upgrade',
       ],
       useRemotePkg: true,
       cwd: PROJECT_ROOT,
@@ -193,6 +202,30 @@ describe('installSkills', () => {
       timeout: 120_000,
     });
     expect(result).toEqual({ result: 'installed', source: 'ai-feature' });
+  });
+
+  it('installs every skill of the plugin except the plugin-only ones', async () => {
+    await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    // `skills add` skips a name the repository does not have, so a renamed or a new skill would
+    // stay out of projects without an error.
+    const { args } = vi.mocked(packageManager.runPackageCommand).mock.calls[0][0];
+    const pluginSkills = readdirSync(
+      join(import.meta.dirname, '../../../lib/claude-plugin/skills'),
+      {
+        withFileTypes: true,
+      }
+    )
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    expect([...args.slice(args.indexOf('--skill') + 1), ...PLUGIN_ONLY_SKILLS].sort()).toEqual(
+      pluginSkills.sort()
+    );
   });
 
   it('disables Vercel telemetry when Storybook telemetry is disabled', async () => {
@@ -220,7 +253,7 @@ describe('installSkills', () => {
 
     expect(logger.log).toHaveBeenCalledWith(
       expect.stringContaining(
-        'npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy'
+        'npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy --skill component-docs write-stories test-stories ui-review storybook-setup storybook-upgrade'
       )
     );
     expect(logger.log).toHaveBeenCalledWith(
@@ -330,10 +363,41 @@ describe('installSkills', () => {
     });
 
     expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
-      args: ['skills@latest', 'remove', 'stories', 'ui-workflow', '--yes'],
+      args: ['skills@latest', 'remove', 'stories', 'ui-workflow', 'storybook-init', '--yes'],
       cwd: PROJECT_ROOT,
     });
     expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+  });
+
+  it('removes the storybook-init skill on a refresh, and only updates the section', async () => {
+    vol.fromNestedJSON({
+      [LOCK_PATH]: JSON.stringify({
+        version: 1,
+        skills: {
+          'storybook-init': { source: 'storybookjs/skills' },
+          'storybook-setup': { source: 'storybookjs/skills' },
+          'storybook-upgrade': { source: 'storybookjs/skills' },
+        },
+      }),
+    });
+
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
+      args: ['skills@latest', 'remove', 'storybook-init', '--yes'],
+    });
+    expect(logger.log).toHaveBeenCalledWith(
+      'Removed the Storybook skills that a project no longer gets: storybook-init.'
+    );
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'update', {
       testSupported: true,
       sawEveryStorybook: true,
     });
@@ -473,7 +537,7 @@ describe('installSkills', () => {
     expect(result).toEqual({ result: 'failed', source: 'automigration', exitCode: 1 });
     expect(addStorybookAgentInstructions).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
-      'Could not install the Storybook skills, continuing without them. Install them later with: npx skills@latest add storybookjs/skills#v10.6.0'
+      'Could not install the Storybook skills, continuing without them. Install them later with: npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy --skill component-docs write-stories test-stories ui-review storybook-setup storybook-upgrade'
     );
   });
 });

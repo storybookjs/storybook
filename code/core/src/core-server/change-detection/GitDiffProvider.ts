@@ -21,114 +21,9 @@ type GitFileSystem = {
   stat: typeof stat;
 };
 
-// Git's `-z` output: NUL-separated fields, paths as stored, never quoted.
-function splitNul(stdout: string): string[] {
-  return stdout.split('\0').filter(Boolean);
-}
-
-// The entry's path, after the given number of space-separated fields.
-function pathAfterFields(entry: string, fields: number): string {
-  let start = 0;
-  for (let field = 0; field < fields; field++) {
-    start = entry.indexOf(' ', start) + 1;
-  }
-  return entry.slice(start);
-}
-
-// The status code of a file that changed but was not added or deleted: modified, type-changed,
-// renamed or copied.
-function isChange(code: string): boolean {
-  return 'MTRC'.includes(code);
-}
-
-// Merges two lists of paths that are each in git's byte order.
-function mergeInPathOrder(a: string[], b: string[]): string[] {
-  const merged: string[] = [];
-  let [i, j] = [0, 0];
-  while (i < a.length && j < b.length) {
-    merged.push(Buffer.compare(Buffer.from(a[i]), Buffer.from(b[j])) <= 0 ? a[i++] : b[j++]);
-  }
-  return [...merged, ...a.slice(i), ...b.slice(j)];
-}
-
-// Sorts `git status --porcelain=v2 -z -uall` entries: modified, type-changed, renamed or copied
-// files, staged or not, are changed (by their new path); added, intent-to-add and untracked files
-// are new; files with a merge conflict are changed; deleted files are left out; a submodule with
-// only untracked files is not changed. The sets are in the order `git diff` lists them (staged
-// before unstaged, each in path order; added before intent-to-add before untracked), because
-// callers show only the first files.
-function parseStatus(stdout: string): GitDiffResult {
-  const stagedChanged: string[] = [];
-  const unmerged: string[] = [];
-  const unstagedChanged: string[] = [];
-  const stagedAdded: string[] = [];
-  const intentToAdd: string[] = [];
-  const untracked: string[] = [];
-  const addTracked = (entry: string, path: string) => {
-    const [staged, unstaged] = [entry[2], entry[3]];
-    // `N...` for a file; `S<commit><tracked><untracked>` for a submodule.
-    const submodule = entry.slice(5, 9);
-    const worktreeChanged =
-      submodule[0] === 'S' ? submodule[1] === 'C' || submodule[2] === 'M' : isChange(unstaged);
-    if (isChange(staged)) {
-      stagedChanged.push(path);
-    } else if (staged === 'A') {
-      stagedAdded.push(path);
-    }
-    if (worktreeChanged) {
-      unstagedChanged.push(path);
-    } else if (unstaged === 'A') {
-      intentToAdd.push(path);
-    }
-  };
-  const entries = splitNul(stdout);
-  for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i];
-    switch (entry[0]) {
-      case '1':
-        addTracked(entry, pathAfterFields(entry, 8));
-        break;
-      case '2':
-        addTracked(entry, pathAfterFields(entry, 9));
-        // A rename or copy is followed by its original path.
-        i++;
-        break;
-      case 'u':
-        unmerged.push(pathAfterFields(entry, 10));
-        break;
-      case '?':
-        untracked.push(pathAfterFields(entry, 1));
-        break;
-      default:
-      // Headers (`#`) are not changes.
-    }
-  }
-  return {
-    // Git lists unmerged files after the others; `git diff` lists them in path order.
-    changed: new Set([...mergeInPathOrder(stagedChanged, unmerged), ...unstagedChanged]),
-    new: new Set([...stagedAdded, ...intentToAdd, ...untracked]),
-  };
-}
-
-// Sorts `git diff --name-status -z` entries: added files are new, deleted files are left out, and
-// every other file is changed (a rename or copy by its new path).
-function parseNameStatus(stdout: string): GitDiffResult {
-  const result: GitDiffResult = { changed: new Set(), new: new Set() };
-  const fields = splitNul(stdout);
-  let i = 0;
-  while (i < fields.length) {
-    const status = fields[i][0];
-    // A rename or copy names the original path, then the new one.
-    const entryLength = 'RC'.includes(status) ? 3 : 2;
-    const path = fields[i + entryLength - 1];
-    i += entryLength;
-    if (status === 'A') {
-      result.new.add(path);
-    } else if (status !== 'D') {
-      result.changed.add(path);
-    }
-  }
-  return result;
+// Git's `-z` output is NUL-separated and unquoted, preserving spaces and non-ASCII paths.
+function parseChangedFiles(stdout: string): Set<string> {
+  return new Set(stdout.split('\0').filter(Boolean));
 }
 
 export class GitDiffProvider {
@@ -179,22 +74,40 @@ export class GitDiffProvider {
     const repoRoot = await this.getRepoRoot();
     const runGitCommand = (args: string[]) => this.runGitCommand(repoRoot, args);
 
-    if (since === undefined) {
-      return parseStatus((await runGitCommand(['status', '--porcelain=v2', '-z', '-uall'])).stdout);
+    if (since !== undefined) {
+      // The working tree against the fork point, so a file that was committed on the branch and
+      // deleted since is left out, as any other deleted file.
+      const forkPoint = await this.getForkPoint(repoRoot, since);
+      const [changed, added, untracked] = await Promise.all([
+        runGitCommand(['diff', '--name-only', '-z', '--diff-filter=ad', forkPoint]),
+        runGitCommand(['diff', '--name-only', '-z', '--diff-filter=A', forkPoint]),
+        runGitCommand(['ls-files', '--others', '--exclude-standard', '-z']),
+      ]);
+      return {
+        changed: parseChangedFiles(changed.stdout),
+        new: new Set([...parseChangedFiles(added.stdout), ...parseChangedFiles(untracked.stdout)]),
+      };
     }
 
-    // The working tree against the fork point, so a file that was committed on the branch and
-    // deleted since is left out, as any other deleted file.
-    const forkPoint = await this.getForkPoint(repoRoot, since);
-    const [diff, untracked] = await Promise.all([
-      runGitCommand(['diff', '--name-status', '-z', forkPoint]),
+    const [staged, unstaged, added, intentToAdd, untracked] = await Promise.all([
+      runGitCommand(['diff', '--name-only', '-z', '--diff-filter=ad', '--cached']),
+      runGitCommand(['diff', '--name-only', '-z', '--diff-filter=ad']),
+      runGitCommand(['diff', '--name-only', '-z', '--diff-filter=A', '--cached']),
+      runGitCommand(['diff', '--name-only', '-z', '--diff-filter=A']),
       runGitCommand(['ls-files', '--others', '--exclude-standard', '-z']),
     ]);
-    const result = parseNameStatus(diff.stdout);
-    for (const path of splitNul(untracked.stdout)) {
-      result.new.add(path);
-    }
-    return result;
+
+    return {
+      changed: new Set([
+        ...parseChangedFiles(staged.stdout),
+        ...parseChangedFiles(unstaged.stdout),
+      ]),
+      new: new Set([
+        ...parseChangedFiles(added.stdout),
+        ...parseChangedFiles(intentToAdd.stdout),
+        ...parseChangedFiles(untracked.stdout),
+      ]),
+    };
   }
 
   /** The commit where this branch forked from `since`: what `<since>...HEAD` diffs against. */

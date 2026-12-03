@@ -35,7 +35,7 @@ async function changedFiles(cwd = repo) {
 }
 
 beforeEach(() => {
-  // The developer's own git config, such as `status.renames` or `core.quotePath`, must not change
+  // The developer's own git config, such as `diff.renames` or `core.quotePath`, must not change
   // what these tests see.
   vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
@@ -203,9 +203,18 @@ describe('GitDiffProvider.getChangedFiles()', () => {
     });
   });
 
-  it('keeps a path with non-ASCII characters as git stores it', async () => {
+  it('keeps paths with non-ASCII characters and leading spaces as git stores them', async () => {
+    write('src/Größe.tsx', 'initial');
+    write('src/ Leading.tsx', 'initial');
+    git('add', 'src/Größe.tsx', 'src/ Leading.tsx');
+    git('commit', '-qm', 'add non-ascii and leading-space files');
+    write('src/Größe.tsx', 'edited');
+    write('src/ Leading.tsx', 'edited');
     write('src/Knöpfe.tsx', 'untracked');
 
-    expect(await changedFiles()).toEqual({ changed: [], new: ['src/Knöpfe.tsx'] });
+    expect(await changedFiles()).toEqual({
+      changed: ['src/ Leading.tsx', 'src/Größe.tsx'],
+      new: ['src/Knöpfe.tsx'],
+    });
   });
 });

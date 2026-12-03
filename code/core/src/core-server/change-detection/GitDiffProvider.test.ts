@@ -126,21 +126,22 @@ function getLatestWatcherByPath(
 
 describe('GitDiffProvider', () => {
   let repoRootResult: ExecaMockResult;
-  let changedFilesResult: ExecaMockResult;
+  let stagedResult: ExecaMockResult;
+  let unstagedResult: ExecaMockResult;
+  let untrackedResult: ExecaMockResult;
+  let stagedAddedResult: ExecaMockResult;
+  let intentToAddResult: ExecaMockResult;
   let headCommitResult: ExecaMockResult;
   let statusPorcelainResult: ExecaMockResult;
 
   beforeEach(() => {
     vi.clearAllMocks();
     repoRootResult = resolved('/repo');
-    changedFilesResult = resolved(
-      [
-        '1 MM N... 100644 100644 100644 1111111 2222222 src/Button.tsx',
-        '1 A. N... 000000 100644 100644 0000000 3333333 src/NewButton.stories.tsx',
-        '? src/Button.css',
-        '',
-      ].join('\0')
-    );
+    stagedResult = resolved('src/Button.tsx\0');
+    unstagedResult = resolved('src/Button.tsx\0');
+    untrackedResult = resolved('src/Button.css\0');
+    stagedAddedResult = resolved('src/NewButton.stories.tsx\0');
+    intentToAddResult = resolved('');
     headCommitResult = resolved('abc123\n');
     statusPorcelainResult = resolved('');
 
@@ -150,13 +151,21 @@ describe('GitDiffProvider', () => {
       const result =
         gitArgs === 'rev-parse --show-toplevel'
           ? repoRootResult
-          : gitArgs === 'status --porcelain=v2 -z -uall'
-            ? changedFilesResult
-            : gitArgs === 'rev-parse HEAD'
-              ? headCommitResult
-              : gitArgs === 'status --porcelain'
-                ? statusPorcelainResult
-                : undefined;
+          : gitArgs === 'diff --name-only -z --diff-filter=ad --cached'
+            ? stagedResult
+            : gitArgs === 'diff --name-only -z --diff-filter=ad'
+              ? unstagedResult
+              : gitArgs === 'ls-files --others --exclude-standard -z'
+                ? untrackedResult
+                : gitArgs === 'diff --name-only -z --diff-filter=A --cached'
+                  ? stagedAddedResult
+                  : gitArgs === 'diff --name-only -z --diff-filter=A'
+                    ? intentToAddResult
+                    : gitArgs === 'rev-parse HEAD'
+                      ? headCommitResult
+                      : gitArgs === 'status --porcelain'
+                        ? statusPorcelainResult
+                        : undefined;
 
       if (!result) {
         throw new Error(`Unexpected git args: ${gitArgs}`);
@@ -174,7 +183,7 @@ describe('GitDiffProvider', () => {
     vi.clearAllMocks();
   });
 
-  it('returns changed and new files', async () => {
+  it('returns changed and new files without overlap', async () => {
     const provider = new GitDiffProvider('/repo');
 
     await expect(provider.getChangedFiles()).resolves.toEqual({
@@ -183,20 +192,13 @@ describe('GitDiffProvider', () => {
     });
   });
 
-  it('reads renamed files by their new path, and paths with spaces whole', async () => {
-    changedFilesResult = resolved(
-      [
-        '2 R. N... 100644 100644 100644 1111111 1111111 R100 src/New Name.tsx',
-        'src/Old Name.tsx',
-        '1 .A N... 000000 000000 100644 0000000 0000000 src/Intent To Add.ts',
-        '',
-      ].join('\0')
-    );
+  it('includes intent-to-add files in new', async () => {
+    intentToAddResult = resolved('src/IntentToAdd.ts\0');
     const provider = new GitDiffProvider('/repo');
 
     await expect(provider.getChangedFiles()).resolves.toEqual({
-      changed: new Set(['src/New Name.tsx']),
-      new: new Set(['src/Intent To Add.ts']),
+      changed: new Set(['src/Button.tsx']),
+      new: new Set(['src/Button.css', 'src/NewButton.stories.tsx', 'src/IntentToAdd.ts']),
     });
   });
 
@@ -231,15 +233,17 @@ describe('GitDiffProvider', () => {
     );
   });
 
-  it('attributes git status failures to the specific git command', async () => {
-    changedFilesResult = rejected(new Error('index is locked'));
+  it('attributes staged diff failures to the specific git command', async () => {
+    stagedResult = rejected(new Error('index is locked'));
 
     const provider = new GitDiffProvider('/repo');
 
     await expect(provider.getChangedFiles()).rejects.toEqual(
       expect.objectContaining({
         name: 'ChangeDetectionFailureError',
-        message: expect.stringContaining('git status --porcelain=v2 -z -uall failed'),
+        message: expect.stringContaining(
+          'git diff --name-only -z --diff-filter=ad --cached failed'
+        ),
       })
     );
     await expect(provider.getChangedFiles()).rejects.toBeInstanceOf(ChangeDetectionFailureError);

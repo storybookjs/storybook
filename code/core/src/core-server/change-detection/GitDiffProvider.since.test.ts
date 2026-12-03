@@ -28,7 +28,7 @@ async function changedFiles(since?: string, cwd = repo) {
 }
 
 beforeEach(() => {
-  // The developer's own git config, such as `status.renames` or `core.quotePath`, must not change
+  // The developer's own git config, such as `diff.renames` or `core.quotePath`, must not change
   // what these tests see.
   vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
@@ -113,13 +113,14 @@ describe('GitDiffProvider.getChangedFiles(since)', () => {
   });
 
   it('keeps paths with non-ASCII characters as git stores them', async () => {
+    git('mv', 'app/src/Button.tsx', 'app/src/Über.tsx');
     write('app/src/Größe.tsx', 'committed');
     git('add', '-A');
     git('commit', '-qm', 'feature work');
     write('app/src/Knöpfe.tsx', 'untracked');
 
     expect(await changedFiles('main')).toEqual({
-      changed: [],
+      changed: ['app/src/Über.tsx'],
       new: ['app/src/Größe.tsx', 'app/src/Knöpfe.tsx'],
     });
   });

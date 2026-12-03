@@ -420,7 +420,8 @@ It also stops, and collects nothing, when one of the runs holds no result it can
 Any run of the repository can upload an artifact with the name of a result, also the run of a pull request from a fork, and the filing job pushes and files what the results say.
 It uploads them again as `qa-earlier-results`, so the filing job finds their evidence and cycle bundles.
 To split a wrong merge, or to collect when the model is unavailable, paste a `groups.json` document into `groups`; the job uses it instead of asking the model.
-Two requests over the same findings can group a borderline pair differently, so start the run that files with the `groups.json` of the dry run you reviewed.
+Two requests over the same findings can group a borderline pair differently, so the dispatch that a dry run prints to file its findings carries the `groups.json` that its collect used, also when the model made it.
+The filing then groups exactly as the dry run you reviewed, unless that document is too large to pass, as [Dry mode](#dry-mode) describes.
 
 ### Sweep a plan from `qa/plans`
 
@@ -428,15 +429,18 @@ A plan that is merged into the branch `qa/plans` starts its sweep, and each batc
 The same push creates the plan's manual QA discussion.
 
 A plan sweep runs only with the harness and the workflow of `next`.
-Every job checks out the commit of its run, so the plan job of every run with a plan compares the harness with the tip of the default branch.
+Every job checks out the commit of its run, so the plan job of every run with a plan, and of every dispatch on a branch or tag other than `next`, compares the harness with the tip of the default branch.
 The harness is every path of `on.pull_request.paths` in the workflow file: `ecosystem-qa/`, the workflow file itself, and `scripts/utils/gh.ts` and `agent-eval/lib/usage.ts`, which the harness imports.
 The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, and the test files `*.test.ts` under `ecosystem-qa/`.
 So a change to a test or to this README on `next` stops no chain.
 That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.
+On `qa/plans`, as on any branch or tag other than `next`, it also covers a dispatch without a plan, such as a sweep of the fixed checklist or a collect with `from_runs`, since that run too enters the environments that hold the keys.
+A push that adds or changes no plan runs nothing and is not checked.
 When they differ, the plan job ends red before anything else of the run starts, with one error that names up to five of the files that differ, says how many more there are, and says to merge `next` into `qa/plans` and dispatch the run again.
 A re-run of the refused run checks out the same commit and is refused again.
 The merge itself starts no sweep, because it changes no plan.
 No input and no variable turns the check off.
+The cost is that a change to the harness gets no real run from `qa/plans` or any other branch before it is on `next`, so try it first as [Run it locally](#run-it-locally) describes.
 `tools/harness-drift.sh` makes that comparison for both jobs that run it, and it is the one place that lists the paths and what is left out.
 A unit test fails when its paths are not the paths of `on.pull_request.paths`.
 
@@ -637,9 +641,13 @@ A run whose agent did not finish is never read this way.
 
 Dry mode is the default, and a push to `qa/plans` is always a dry run.
 The filer writes each proposal, with its full issue body and the evidence it would upload, to the Step Summary and changes nothing.
-Above the proposals the summary prints the dispatch that files them from the same results, with `from_runs` set to the runs that hold them, `dry` set to false, and the branch, `version` and `groups` of the run, or for a batch of a plan the same dispatch as its comment, and the day the result artifacts expire.
+Above the proposals the summary prints the dispatch that files them from the same results, with `from_runs` set to the runs that hold them, `dry` set to false, the branch and `version` of the run, and as `groups` the `groups.json` that its collect used, or for a batch of a plan the same dispatch as its comment, and the day the result artifacts expire.
 Dry mode files no finding, but a batch with a plan still reports its numbers in the tracking discussion.
-Its comment prints the dispatch that files the batch, with `from_runs` and `dry` set to false, the `groups` of the run, so that the filing skips what the dry run skipped, and the day its result artifacts expire, after which the batch can no longer be filed.
+Its comment prints the dispatch that files the batch, with `from_runs` and `dry` set to false, the `groups.json` of its collect as `groups`, so that the filing skips and silences what the dry run did, and the day its result artifacts expire, after which the batch can no longer be filed.
+Both take that document from the `qa-proposals` artifact, so the model is asked once per dry run, and they pass it whether a person or the model wrote it.
+GitHub takes at most 65535 characters of inputs for a dispatch, and at most 65536 for the body of a comment, which holds the dispatch.
+A grouping of more than 32768 characters, half of that, is left out of the dispatch, and the line says that it is too large to pass, so the filing groups the findings again and silences nothing as `like-known`.
+The groupings of real sweeps had 1.5 to 4.2 kB for 15 to 29 groups.
 Without dry mode it pushes the evidence to the `qa-assets` branch with the job token, pushes the upgraded state to the catalog repo with the push token of the target's org, and files the issue in milestone 11.
 That is `ECOSYSTEM_QA_PUSH_TOKEN` for `storybookjs` and `ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP` for `storybook-tmp`. Both are Storybook bot GitHub App tokens that the filing job makes for the catalog repos of that org (`push-repos.ts` lists them). The app must be installed on every one of those repos: if one is missing, the token step fails and the job files nothing.
 The upgraded state lands under `refs/qa/`, never as a branch: a branch push would start the catalog repo's own workflows and run the agent's commits with that repo's secrets before anyone read the diff.
@@ -655,8 +663,11 @@ When only some of them are, the whole group is reported, so the other findings a
 A group that matches an issue only by similarity (`existingIssue`) becomes a comment on it while it is open, even when that issue is `qa:known`.
 A group whose `existingIssue` is closed as not planned and labelled `qa:known` is suppressed as `like-known`: it repeats a defect that was decided not to be fixed, so no new issue is proposed and the filing run writes nothing for it.
 An issue closed as completed does not count, even with the label: the bug came back, so it is filed again with a link.
-Here the grouping model's link alone silences the group and every finding merged into it, so a wrong link would hide a new defect.
-The dry run therefore lists every such group at the top of its summary, with its title, repos, issue and other members, and the Skip line of the group says how to undo it.
+Here the grouping's link alone silences the group and every finding merged into it, so a wrong link would hide a new defect.
+The dry run therefore lists every such group at the top of its summary, with its title, repos, issue and other members, and the Skip line of the group says how to undo it, also when the model made the grouping.
+A run that files silences a group as `like-known` only when its grouping was passed in with `groups`, which is what the reviewed dry run printed.
+When the model grouped the findings in the run that files them, no person saw that link, so the collect gets `--unreviewed-grouping` and the group becomes a new issue that says `Seen before as #N`.
+`collect.ts` run by hand silences as before unless it gets that flag.
 Before a filing run, check that each listed group is the defect of its issue and that no member is a different one; to file a group, remove `existingIssue` from it in `groups.json`, and to file one member, move it to a group of its own.
 A reviewer who leaves a group out because it repeats an issue closed as not planned with `qa:known` writes that issue as the group's `existingIssue` instead of a `skip`, and the collector then suppresses the group as `like-known` and says so.
 `existingIssue` is the only way to silence a group as `like-known`: a group without it is never silenced by similarity, however many `qa:known` issues exist.

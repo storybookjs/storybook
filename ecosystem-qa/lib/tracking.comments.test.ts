@@ -15,6 +15,7 @@ import {
   costOf,
   dryFiling,
   findingsOf,
+  MAX_GROUPS_CHARACTERS,
   renderBatchComment,
   renderTrackingThread,
   resultsExpireOn,
@@ -473,6 +474,30 @@ describe('the filing line of a dry run', () => {
 
     expect(dryFiling(collectOf(sweep({ groups })), '2027-02-14')).toBe(
       'Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f groups=\'{"groups":[{"fingerprints":["a"],"skip":"it\'\\\'\'s `next` only"}]}\' -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14.'
+    );
+  });
+
+  it('carries the grouping that the model wrote over several lines as one compact shell word', () => {
+    const groups = JSON.stringify(
+      { groups: [{ members: ['a', 'b'], existingIssue: 20 }, { members: ['c'] }] },
+      null,
+      2
+    );
+
+    expect(dryFiling(collectOf(sweep({ groups })), '2027-02-14')).toContain(
+      `-f groups='{"groups":[{"members":["a","b"],"existingIssue":20},{"members":["c"]}]}' -f from_runs=43846197088 -f dry=false`
+    );
+  });
+
+  it('leaves a grouping too large for a dispatch out of the command and says that the filing groups again', () => {
+    const members = Array.from({ length: 2000 }, (_, index) => ({
+      members: [index.toString(16).padStart(16, '0')],
+    }));
+    const groups = JSON.stringify({ groups: members });
+
+    expect(groups.length).toBeGreaterThan(MAX_GROUPS_CHARACTERS);
+    expect(dryFiling(collectOf(sweep({ groups })), '2027-02-14')).toBe(
+      `Dry run, so nothing was filed. To file this sweep, run \`gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false\` before its artifacts expire on 2027-02-14. The grouping of this run has ${groups.length} characters, more than the ${MAX_GROUPS_CHARACTERS} a dispatch can pass, so the filing groups the findings again and silences nothing as like-known.`
     );
   });
 

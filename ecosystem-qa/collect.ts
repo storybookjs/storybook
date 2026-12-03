@@ -14,7 +14,7 @@ import { loadFindingGroups, QA_LABEL, toProposal } from './lib/proposals.ts';
 import { upgraded } from './lib/results.ts';
 import { CheckResult, Grouping, type Proposal } from './lib/schema.ts';
 
-const HELP = `Usage: node ecosystem-qa/collect.ts --results <dir> --version <storybook version> --out <proposals.json> --repo <owner/name> [--run-url <url>] [--groups <groups.json>] [--plan <file> --batch <n> [--tier <tier>]]
+const HELP = `Usage: node ecosystem-qa/collect.ts --results <dir> --version <storybook version> --out <proposals.json> --repo <owner/name> [--run-url <url>] [--groups <groups.json> [--unreviewed-grouping]] [--plan <file> --batch <n> [--tier <tier>]]
 
 Reads the result.json of every catalog repo, os and engine under --results, either from a downloaded
 artifact (<results>/qa-result-<id>-<os>-<engine>/<id>/<os>/<engine>) or from a local run
@@ -26,6 +26,9 @@ proposal per group to --out.
 --groups merges fingerprints that share a root cause into one proposal, led by each group's first
 member and optionally matched to an existing issue by similarity; without it each fingerprint is its
 own group. Every fingerprint of this collect must be in exactly one group.
+A group linked to an issue closed as not planned with qa:known is suppressed as like-known.
+--unreviewed-grouping says that the model made --groups in the run that files these proposals, so
+no person reviewed its links: such a group then becomes a new issue that names the closed one.
 --plan and --batch collect the runs of one batch of a QA plan, which ran the tier --tier (default:
 gate): its discovered repos load with the catalog. A record is ignored with a warning when it ran
 another plan, batch or tier, when the batch has no run of its repo and part, or when it reports a
@@ -42,6 +45,7 @@ const { values } = parseArgs({
     repo: { type: 'string' },
     'run-url': { type: 'string' },
     groups: { type: 'string' },
+    'unreviewed-grouping': { type: 'boolean', default: false },
     plan: { type: 'string' },
     batch: { type: 'string' },
     tier: { type: 'string' },
@@ -90,7 +94,12 @@ if ('problems' in clustering) {
   process.exit(1);
 }
 const proposals = clustering.clusters.map((cluster) =>
-  toProposal(cluster, issues, { runUrl, publishedAt, plan: scope?.plan })
+  toProposal(cluster, issues, {
+    runUrl,
+    publishedAt,
+    plan: scope?.plan,
+    unreviewedGrouping: values['unreviewed-grouping'],
+  })
 );
 writeFileSync(out, `${JSON.stringify(proposals, null, 2)}\n`);
 

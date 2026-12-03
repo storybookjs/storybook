@@ -290,7 +290,7 @@ jobs:
       default_branch: ${{ steps.matrix.outputs.default_branch }}
     steps:
       - name: Checkout
-        if: ${{ inputs.from_runs == '' || inputs.plan != '' }}
+        if: ${{ inputs.from_runs == '' || inputs.plan != '' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.sha }}
@@ -438,9 +438,10 @@ jobs:
             echo "job_minutes=$(( ${QA_BUDGET_MINUTES:-90} + 90 ))"
           } | tee -a "$GITHUB_OUTPUT"
 
-      # Every job checks out the commit of the run, so a plan sweep runs the harness of its branch.
-      - name: Refuse a plan sweep whose harness differs from the default branch
-        if: ${{ steps.matrix.outputs.plan != '' }}
+      # Every job checks out the commit of the run, so a run on another branch runs the harness of
+      # that branch. A push without a plan is left out because it runs nothing.
+      - name: Refuse a plan sweep or a dispatch on another branch whose harness differs from the default branch
+        if: ${{ steps.matrix.outputs.plan != '' || (github.event_name == 'workflow_dispatch' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)) }}
         env:
           QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: >-
@@ -703,10 +704,11 @@ jobs:
       - name: Collect proposals
         env:
           GH_TOKEN: ${{ github.token }}
+          QA_UNREVIEWED: ${{ needs.plan.outputs.groups == '' && needs.plan.outputs.dry == 'false' && 'true' || '' }}
         run: >-
           node ecosystem-qa/collect.ts --results "$QA_RESULTS" --version "$QA_VERSION"
           --out ecosystem-qa/proposals.json --repo "$GITHUB_REPOSITORY" --groups ecosystem-qa/groups.json
-          ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
+          ${QA_UNREVIEWED:+--unreviewed-grouping} ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
 
       - name: Upload the proposals
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -754,14 +756,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QA_VERSION: ${{ needs.plan.outputs.version }}
           QA_FROM_RUNS: ${{ needs.plan.outputs.from_runs }}
-          QA_GROUPS: ${{ needs.plan.outputs.groups }}
           QA_PLAN: ${{ needs.plan.outputs.plan }}
           QA_BATCH: ${{ needs.plan.outputs.batch }}
           QA_PLANNED: ${{ needs.plan.outputs.matrix }}
         run: >-
           node ecosystem-qa/file.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
           --repo "$GITHUB_REPOSITORY" --dry --version "$QA_VERSION" --from-runs "$QA_FROM_RUNS"
-          --run-id "$GITHUB_RUN_ID" ${QA_GROUPS:+--groups "$QA_GROUPS"}
+          --run-id "$GITHUB_RUN_ID" --groups ecosystem-qa/results/qa-proposals/groups.json
           ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --planned "$QA_PLANNED"}
 
   file:
@@ -935,17 +936,16 @@ jobs:
           QA_DRY: ${{ needs.plan.outputs.dry }}
           QA_CHAIN: ${{ needs.plan.outputs.chain }}
           QA_BUDGET_MINUTES: ${{ needs.plan.outputs.budget_minutes }}
-          QA_GROUPS: ${{ needs.plan.outputs.groups }}
           QA_CAP_USD: ${{ vars.ECOSYSTEM_QA_CYCLE_CAP_USD }}
         run: |
           args=(
             --results "$QA_RESULTS" --proposals ecosystem-qa/results/qa-proposals/proposals.json
+            --groups ecosystem-qa/results/qa-proposals/groups.json
             --plan "$QA_PLAN" --batch "$QA_BATCH" --version "$QA_VERSION" --planned "$QA_PLANNED"
             --runs "${QA_FROM_RUNS:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY"
           )
           if [[ -n "$QA_CAP_USD" ]]; then args+=(--cap-usd "$QA_CAP_USD"); fi
           if [[ -n "$QA_BUDGET_MINUTES" ]]; then args+=(--budget-minutes "$QA_BUDGET_MINUTES"); fi
-          if [[ -n "$QA_GROUPS" ]]; then args+=(--groups "$QA_GROUPS"); fi
           if [[ "$QA_DRY" == true ]]; then args+=(--filing dry); else args+=(--filing pending); fi
           if [[ "$QA_CHAIN" != true ]]; then args+=(--no-chain); fi
           node ecosystem-qa/track.ts "${args[@]}"

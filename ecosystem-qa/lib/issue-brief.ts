@@ -27,7 +27,7 @@ import {
   writtenOn,
   type QaIssue,
 } from './proposals.ts';
-import { discoveredEntries, parsePlan, probeCopyDir } from './qa-plan.ts';
+import { discoveredEntries, parsePlan, PlanSyntaxError, probeCopyDir } from './qa-plan.ts';
 import { RunResultFile, type CatalogEntry } from './schema.ts';
 
 type RunRequest = RunResultFile['request'];
@@ -393,26 +393,48 @@ interface Context {
   planAt: (run: string, file: string) => SavedPlan | undefined;
 }
 
+interface Discovered {
+  entries: CatalogEntry[];
+  unparsed: string[];
+}
+
 // A discovered repo is in no catalog. Its id is in the plan that the run checked out, and nothing
 // before its result names that plan, so every plan at the commit of the run is read.
-const discoveredIn = (run: string, context: Context): CatalogEntry[] =>
-  context.planNames(run).flatMap((file) => {
+const discoveredIn = (run: string, context: Context): Discovered => {
+  const found: Discovered = { entries: [], unparsed: [] };
+  for (const file of context.planNames(run)) {
     const plan = context.planAt(run, file);
-    try {
-      return plan ? discoveredEntries(parsePlan(plan.text)) : [];
-    } catch {
-      return [];
+    if (!plan) {
+      continue;
     }
-  });
+    try {
+      found.entries.push(...discoveredEntries(parsePlan(plan.text)));
+    } catch (error) {
+      if (!(error instanceof PlanSyntaxError)) {
+        throw error;
+      }
+      found.unparsed.push(`${plan.shown} does not parse, line ${error.line}: ${error.message}`);
+    }
+  }
+  return found;
+};
 
 interface Report {
   line: string;
   places: string[];
 }
 
-const entryOf = (sighting: Sighting, context: Context): CatalogEntry | undefined => {
+const entryOf = (
+  sighting: Sighting,
+  context: Context
+): { entry: CatalogEntry | undefined; unparsed: string[] } => {
   const isIt = (entry: CatalogEntry) => cycleRepo(entry) === sighting.repo;
-  return context.catalog.find(isIt) ?? discoveredIn(sighting.run, context).find(isIt);
+  const listed = context.catalog.find(isIt);
+  if (listed) {
+    return { entry: listed, unparsed: [] };
+  }
+  const { entries, unparsed } = discoveredIn(sighting.run, context);
+  return { entry: entries.find(isIt), unparsed };
 };
 
 const reportSighting = (sighting: Sighting, slugs: string[], context: Context): Report => {
@@ -421,10 +443,12 @@ const reportSighting = (sighting: Sighting, slugs: string[], context: Context): 
   if (sighting.run === 'unknown') {
     return say('its metadata names no run.');
   }
-  const entry = entryOf(sighting, context);
+  const { entry, unparsed } = entryOf(sighting, context);
   if (!entry) {
     return say(
-      `${sighting.repo} is neither a catalog repo nor a discovered repo of the plan that the run checked out, so no result can be told to be its own.`
+      unparsed.length === 0
+        ? `${sighting.repo} is neither a catalog repo nor a discovered repo of the plan that the run checked out, so no result can be told to be its own.`
+        : `${sighting.repo} is neither a catalog repo nor a discovered repo of a plan that the run checked out and that parses, so no result can be told to be its own. ${unparsed.join('. ')}.`
     );
   }
   const holders = holdersOf(context.artifacts(sighting.run), entry.id, sighting);

@@ -203,18 +203,46 @@ describe('GitDiffProvider.getChangedFiles()', () => {
     });
   });
 
-  it('keeps paths with non-ASCII characters and leading spaces as git stores them', async () => {
+  it('keeps paths with non-ASCII characters as git stores them', async () => {
     write('src/Größe.tsx', 'initial');
-    write('src/ Leading.tsx', 'initial');
-    git('add', 'src/Größe.tsx', 'src/ Leading.tsx');
-    git('commit', '-qm', 'add non-ascii and leading-space files');
+    git('add', 'src/Größe.tsx');
+    git('commit', '-qm', 'add non-ascii file');
     write('src/Größe.tsx', 'edited');
-    write('src/ Leading.tsx', 'edited');
     write('src/Knöpfe.tsx', 'untracked');
 
     expect(await changedFiles()).toEqual({
-      changed: ['src/ Leading.tsx', 'src/Größe.tsx'],
+      changed: ['src/Größe.tsx'],
       new: ['src/Knöpfe.tsx'],
     });
   });
+
+  it('keeps the leading space of a path at the repository root', async () => {
+    write(' Leading.tsx', 'initial');
+    git('add', ' Leading.tsx');
+    git('commit', '-qm', 'add leading-space file');
+    write(' Leading.tsx', 'edited');
+    write(' Untracked.tsx', 'untracked');
+
+    expect(await changedFiles()).toEqual({
+      changed: [' Leading.tsx'],
+      new: [' Untracked.tsx'],
+    });
+  });
+
+  // Windows file names cannot contain `"`.
+  it.skipIf(process.platform === 'win32')(
+    'keeps a quote in a path, which git would otherwise quote',
+    async () => {
+      write('src/q"uote.tsx', 'initial');
+      git('add', 'src/q"uote.tsx');
+      git('commit', '-qm', 'add a file with a quote');
+      write('src/q"uote.tsx', 'edited');
+      write('src/un"tracked.tsx', 'untracked');
+
+      expect(await changedFiles()).toEqual({
+        changed: ['src/q"uote.tsx'],
+        new: ['src/un"tracked.tsx'],
+      });
+    }
+  );
 });

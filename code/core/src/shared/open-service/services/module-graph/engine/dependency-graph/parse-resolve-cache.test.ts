@@ -1,34 +1,31 @@
 // Tests for ParseResolveCache focusing on the multi-hop barrel chain-following logic.
-// Most tests stub the registry parser, and readFile returns empty strings so the stub owns all
-// edge/barrel decisions. The last block parses with the built-in parser.
+// Most tests stub the registry parser and parseBarrelInfo, and readFile returns empty strings so
+// the stubs own all edge/barrel decisions. The last block parses with the built-in parser.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readFile } from 'node:fs/promises';
 
-import type { BarrelInfo } from 'storybook/internal/oxc-parser';
+import * as oxcParser from 'storybook/internal/oxc-parser';
 
 import { builtinImportParsers } from '../parser-registry/builtins.ts';
 import { ParserRegistry } from '../parser-registry/parser-registry.ts';
-import type { ImportEdge, ImportParser, ModuleParser } from '../parser-registry/types.ts';
+import type { ImportEdge, ImportParser } from '../parser-registry/types.ts';
 import { ParseResolveCache } from './parse-resolve-cache.ts';
 import type { ChangeDetectionResolverFactory } from './resolver-factory.ts';
 
 vi.mock('node:fs/promises', { spy: true });
+vi.mock('storybook/internal/oxc-parser', { spy: true });
 
 type Resolutions = Map<string, string | null>;
-type BarrelInfoMap = Map<string, BarrelInfo>;
+type BarrelInfoMap = Map<string, oxcParser.BarrelInfo>;
 type EdgesMap = Map<string, ImportEdge[]>;
 
-function makeRegistry(edges: EdgesMap, barrelInfos: BarrelInfoMap): ParserRegistry {
-  const parser: ModuleParser = {
+function makeRegistry(edges: EdgesMap): ParserRegistry {
+  const parser: ImportParser = {
     extensions: ['.ts', '.tsx', '.js', '.jsx'],
-    parse: async ({ filePath }) => edges.get(filePath) ?? [],
-    parseModule: async ({ filePath }) => ({
-      edges: edges.get(filePath) ?? [],
-      barrel: barrelInfos.get(filePath) ?? { named: new Map(), wildcards: [] },
-    }),
+    parse: vi.fn(async ({ filePath }) => edges.get(filePath) ?? []),
   };
-  return new ParserRegistry({ defaultParsers: [parser], pluginParsers: [] });
+  return new ParserRegistry({ defaultParsers: [], pluginParsers: [parser] });
 }
 
 function makeResolver(resolutions: Resolutions): ChangeDetectionResolverFactory {
@@ -50,8 +47,11 @@ function makeCache(opts: {
   workspaceRoots?: Set<string>;
 }): ParseResolveCache {
   vi.mocked(readFile).mockImplementation(async () => '');
+  vi.mocked(oxcParser.parseBarrelInfo).mockImplementation(async (filePath) => {
+    return opts.barrelInfos.get(filePath) ?? { named: new Map(), wildcards: [] };
+  });
   return new ParseResolveCache({
-    registry: makeRegistry(opts.edges, opts.barrelInfos),
+    registry: makeRegistry(opts.edges),
     resolver: makeResolver(opts.resolutions),
     workspaceRoots: opts.workspaceRoots ?? new Set(),
     projectRoot: opts.projectRoot ?? '/repo',
@@ -246,7 +246,7 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
           {
             named: new Map([
               ['Link', { specifier: './Link.tsx', importedName: 'Link' }],
-              // type re-export — the parse must include it
+              // type re-export — parseBarrelInfo must include it
               ['ButtonType', { specifier: './types.ts', importedName: 'ButtonType' }],
             ]),
             wildcards: [],
@@ -360,18 +360,20 @@ describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
 
     expect([...deps].sort()).toEqual([button, barrel].sort());
     expect(vi.mocked(readFile).mock.calls.filter(([path]) => path === barrel)).toHaveLength(1);
+    expect(oxcParser.parseBarrelInfo).not.toHaveBeenCalled();
   });
 
-  it('reaches the re-exported file through the barrel when a plugin parser handles it', async () => {
+  it('reads the re-exports separately when a plugin parser handles the barrel', async () => {
     const sources = new Map([
       [story, `import { Button } from '@ui';`],
       [barrel, `export { Button } from './Button';`],
     ]);
     vi.mocked(readFile).mockImplementation(async (path) => sources.get(String(path)) ?? '');
-    const plugin: ImportParser = {
-      extensions: ['.ts'],
-      parse: async () => [{ specifier: './Button', kind: 'static', importedNames: null }],
-    };
+    vi.mocked(oxcParser.parseBarrelInfo).mockResolvedValue({
+      named: new Map([['Button', { specifier: './Button', importedName: 'Button' }]]),
+      wildcards: [],
+    });
+    const plugin: ImportParser = { extensions: ['.ts'], parse: vi.fn(async () => []) };
     const cache = new ParseResolveCache({
       registry: new ParserRegistry({
         defaultParsers: builtinImportParsers,
@@ -388,8 +390,8 @@ describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
       logger,
     });
 
-    expect([...(await cache.resolveOnce(story))]).toEqual([barrel]);
-    expect([...(await cache.resolveOnce(barrel))]).toEqual([button]);
+    expect([...(await cache.resolveOnce(story))].sort()).toEqual([button, barrel].sort());
+    expect(oxcParser.parseBarrelInfo).toHaveBeenCalledWith(barrel, sources.get(barrel));
   });
 
   it('follows the new re-exports after the barrel is invalidated', async () => {

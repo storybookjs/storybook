@@ -48,6 +48,6 @@ export interface BarrelInfo {
 /** What one oxc parse of a file yields: its import edges and its re-exports. */
 export interface ParsedModule {
   edges: ImportEdge[];
-  /** Absent when oxc did not parse the file, such as one a plugin parser handled. */
-  barrel?: BarrelInfo;
+  /** `null` when this parse did not read the re-exports, such as for a file too large to parse. */
+  barrel: BarrelInfo | null;
 }

@@ -6,7 +6,7 @@ import type { ModuleParser } from './types.ts';
 
 /** Default parser for JavaScript/TypeScript source. Uses `oxc-parser` under the hood. */
 export const oxcImportParser: ModuleParser = {
-  extensions: [...jsTsSourceExtensions, '.mts', '.cts'],
+  extensions: [...jsTsSourceExtensions],
   parseModule({ filePath, source }) {
     return parseModuleWithOxc(filePath, source);
   },
@@ -19,7 +19,7 @@ export const oxcImportParser: ModuleParser = {
 export const mdxImportParser: ModuleParser = {
   extensions: ['.mdx'],
   async parseModule({ source }) {
-    return { edges: await mdxParse(source) };
+    return { edges: await mdxParse(source), barrel: null };
   },
   async parse(args) {
     return (await mdxImportParser.parseModule(args)).edges;

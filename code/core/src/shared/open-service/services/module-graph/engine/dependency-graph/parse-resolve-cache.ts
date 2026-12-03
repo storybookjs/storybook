@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 
 import { normalize } from 'pathe';
 
-import type { ParsedModule } from 'storybook/internal/oxc-parser';
+import { parseBarrelInfo } from 'storybook/internal/oxc-parser';
+import type { BarrelInfo, ParsedModule } from 'storybook/internal/oxc-parser';
 
 import type { ParserRegistry } from '../parser-registry/parser-registry.ts';
 import type { ImportEdge } from './types.ts';
@@ -63,6 +64,7 @@ export class ParseResolveCache {
 
   private readonly parseCache = new Map<string, Promise<ParsedModule>>();
   private readonly resolveCache = new Map<string, Promise<Set<string>>>();
+  private readonly barrelInfoCache = new Map<string, Promise<BarrelInfo>>();
   private readonly debugTrace: BarrelResolutionEvent[] | null;
 
   constructor(opts: CacheOptions) {
@@ -97,7 +99,7 @@ export class ParseResolveCache {
     const promise = (async (): Promise<ParsedModule> => {
       // No parser claims the file, so reading it here would be wasted.
       if (!this.registry.parserFor(filePath)) {
-        return { edges: [] };
+        return { edges: [], barrel: null };
       }
       let source: string;
       try {
@@ -106,15 +108,15 @@ export class ParseResolveCache {
         this.logger.debug(
           `Change detection: could not read ${filePath}: ${error instanceof Error ? error.message : String(error)}`
         );
-        return { edges: [] };
+        return { edges: [], barrel: null };
       }
       try {
-        return (await this.registry.parse(filePath, source)) ?? { edges: [] };
+        return (await this.registry.parse(filePath, source)) ?? { edges: [], barrel: null };
       } catch (error) {
         this.logger.debug(
           `Change detection: failed to parse ${filePath}: ${error instanceof Error ? error.message : String(error)}`
         );
-        return { edges: [] };
+        return { edges: [], barrel: null };
       }
     })();
     this.parseCache.set(filePath, promise);
@@ -235,15 +237,10 @@ export class ParseResolveCache {
     visited.add(barrelPath);
     barrels.add(barrelPath);
 
-    // The re-exports come from the same parse as the file's edges. A file oxc did not parse has
-    // none and is not followed: the barrel stays the dependency, and its own edges lead on.
-    const info = (await this.parseModuleOnce(barrelPath)).barrel;
-    if (!info) {
-      return null;
-    }
+    const info = await this.barrelInfoOnce(barrelPath);
 
-    // NOTE: the re-exports also include two-step re-exports (import { x } from './y'; export { x }),
-    // and a re-exported default import as `default`. A re-exported namespace import
+    // NOTE: parseBarrelInfo also tracks two-step re-exports (import { x } from './y'; export { x }),
+    // and maps a re-exported default import to `default`. A re-exported namespace import
     // (import * as ns from './y'; export { ns }) has no single source name and falls back to the barrel.
     const entry = info.named.get(name);
     if (entry) {
@@ -290,15 +287,49 @@ export class ParseResolveCache {
     return null;
   }
 
+  /**
+   * Barrel info (named re-exports + wildcard specifiers) for `filePath`. Comes from the
+   * file's cached parse when the built-in oxc parser handled it; other files are read
+   * and parsed for their re-exports separately. Empty for files that cannot be read or
+   * have no exports.
+   */
+  private barrelInfoOnce(filePath: string): Promise<BarrelInfo> {
+    const existing = this.barrelInfoCache.get(filePath);
+    if (existing) {
+      return existing;
+    }
+    const promise = (async (): Promise<BarrelInfo> => {
+      const { barrel } = await this.parseModuleOnce(filePath);
+      if (barrel) {
+        return barrel;
+      }
+      let source: string;
+      try {
+        source = await readFile(filePath, 'utf8');
+      } catch {
+        return { named: new Map(), wildcards: [] };
+      }
+      try {
+        return await parseBarrelInfo(filePath, source);
+      } catch {
+        return { named: new Map(), wildcards: [] };
+      }
+    })();
+    this.barrelInfoCache.set(filePath, promise);
+    return promise;
+  }
+
   /** Drops all cached entries for `filePath`. Call on every `change`/`unlink` event. */
   invalidate(filePath: string): void {
     this.parseCache.delete(filePath);
     this.resolveCache.delete(filePath);
+    this.barrelInfoCache.delete(filePath);
   }
 
   /** Test-only: full reset. */
   clear(): void {
     this.parseCache.clear();
     this.resolveCache.clear();
+    this.barrelInfoCache.clear();
   }
 }

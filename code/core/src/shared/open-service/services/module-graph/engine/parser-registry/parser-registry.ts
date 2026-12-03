@@ -27,9 +27,12 @@ export class ParserRegistry {
     for (const p of opts.defaultParsers) {
       this.register(p, (args) => p.parseModule(args));
     }
-    // A plugin returns edges only, so a barrel it handles is not followed.
+    // A plugin returns edges only; its re-exports are read separately.
     for (const p of opts.pluginParsers) {
-      this.register(p, async (args) => ({ edges: (await p.parse(args, this.context)) ?? [] }));
+      this.register(p, async (args) => ({
+        edges: (await p.parse(args, this.context)) ?? [],
+        barrel: null,
+      }));
     }
   }
 
@@ -49,7 +52,8 @@ export class ParserRegistry {
 
   /**
    * Returns `null` when no parser claims the extension — callers interpret this as
-   * "opaque leaf, do not walk into".
+   * "opaque leaf, do not walk into". `barrel` is `null` when the parse did not read the
+   * re-exports.
    */
   async parse(filePath: string, source: string): Promise<ParsedModule | null> {
     const parser = this.byExtension.get(extname(filePath).toLowerCase());

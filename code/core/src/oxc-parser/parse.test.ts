@@ -50,44 +50,4 @@ describe('oxcParse', () => {
     expect(reads).toBeGreaterThan(0);
     expect(parsed.edges).toEqual([{ specifier: './b', kind: 'require', importedNames: null }]);
   });
-
-  it('reads the imports and re-exports of a file over 2 MB, but not its AST', async () => {
-    const { reads, parsed } = await programReads(
-      '/src/big.js',
-      `import './a';\nexport { b } from './b';\nrequire('./c');\n// ${'x'.repeat(2_000_000)}`
-    );
-
-    expect(reads).toBe(0);
-    expect(parsed.edges.map((edge) => edge.specifier)).toEqual(['./a', './b']);
-    expect(parsed.barrel?.named.get('b')).toEqual({ specifier: './b', importedName: 'b' });
-  });
-});
-
-describe('the re-exports of oxcParse', () => {
-  it('maps an imported default that is exported by name to `default`', async () => {
-    const { barrel } = await oxcParse(
-      '/tmp/barrel.ts',
-      `import Button from './Button'; export { Button };`
-    );
-
-    expect(barrel?.named.get('Button')).toEqual({ specifier: './Button', importedName: 'default' });
-  });
-
-  it('maps an imported name that is exported in a second statement', async () => {
-    const { barrel } = await oxcParse(
-      '/tmp/barrel.ts',
-      `import { Button } from './Button'; export { Button };`
-    );
-
-    expect(barrel?.named.get('Button')).toEqual({ specifier: './Button', importedName: 'Button' });
-  });
-
-  it('skips an imported namespace that is exported by name', async () => {
-    const { barrel } = await oxcParse(
-      '/tmp/barrel.ts',
-      `import * as NS from './ns'; export { NS };`
-    );
-
-    expect(barrel).toEqual({ named: new Map(), wildcards: [] });
-  });
 });

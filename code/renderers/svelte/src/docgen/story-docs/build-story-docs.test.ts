@@ -772,6 +772,21 @@ describe('the HTML comment above a Svelte CSF story', () => {
     expect(story?.summary).toBe('reset first');
   });
 
+  it('keeps the relative indentation of nested lines', async () => {
+    vol.fromJSON({
+      [svelteEntry.importPath]: storyFile(`<!--
+    Intro.
+      - nested
+    @summary s
+  -->`),
+    });
+    const story = (await buildStoryDocsPayload({ entry: svelteEntry }))?.stories[
+      'example--default'
+    ];
+    expect(story?.description).toBe('Intro.\n  - nested');
+    expect(story?.summary).toBe('s');
+  });
+
   it('leaves the description and summary unset for a story without a comment', async () => {
     vol.fromJSON({ [svelteEntry.importPath]: storyFile('') });
     const story = (await buildStoryDocsPayload({ entry: svelteEntry }))?.stories[

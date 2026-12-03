@@ -25,7 +25,7 @@ import { extractStoryTemplateSnippetBlock } from '../../svelte-csf/parser/extrac
 import type { ESTreeAST, SvelteAST } from '../../svelte-csf/parser/ast.ts';
 import { type Edit, applyEdits, scriptFile, span } from './markup.ts';
 import type { TemplateParameter } from './print-template.ts';
-import { dedentComment } from '../component-docgen/component-comment.ts';
+import { dedent } from 'ts-dedent';
 
 export interface StoryMarkup {
   template?: string;
@@ -110,7 +110,8 @@ export async function readSvelteCsfFile(file: string, filename: string): Promise
     const parameter = templateParameter(content.component, nodes, filename);
     // The HTML comment above a story is its docblock, so it resolves like the JSDoc of a CSF story.
     const { description, summary } = extractComponentDescription(
-      (story.comment && dedentComment(story.comment.data)) || undefined,
+      // The same text the Svelte CSF compiler gives the story description.
+      (story.comment && dedent(story.comment.data).trim()) || undefined,
       undefined
     );
     stories.set(exportName, {

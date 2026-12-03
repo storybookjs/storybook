@@ -28,11 +28,6 @@ export function generateImportFnScriptCode(
         return [importPath, genDynamicImport(importPath)];
       }
 
-      /**
-       * Relative paths get passed either with no leading './' - e.g. 'src/Foo.stories.js', or with
-       * a leading '../', e.g. '../src/Foo.stories.js'. We want to deal in importPaths relative to
-       * the working dir, so we normalize
-       */
       const absolutePath = normalize(join(process.cwd(), importPath));
 
       return [toImportPath(importPath), genDynamicImport(absolutePath)];

@@ -132,7 +132,7 @@ function expose(
   entry: MemberEntry<Property>,
   name: string
 ): boolean {
-  const added = { ...entry, value: { ...entry.value, name } };
+  const added = { ...entry, hostDirective: true as const, value: { ...entry.value, name } };
   const bound = boundName(added, bucket);
   if (members[bucket].some((own) => boundName(own, bucket) === bound)) {
     return false;

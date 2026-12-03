@@ -73,6 +73,36 @@ describe('host directives', () => {
     expect(component.propertiesClass).toEqual([]);
   });
 
+  it('names no class field for an exposed binding, which is a field of the directive', () => {
+    const component = componentIn(
+      `
+        import { Component } from '@angular/core';
+
+        import { TooltipDirective } from './tooltip.ts';
+
+        @Component({
+          selector: 'sb-chip',
+          template: '',
+          hostDirectives: [
+            {
+              directive: TooltipDirective,
+              inputs: ['text: tooltip', 'tooltipDisabled', 'open: tooltipOpen'],
+              outputs: ['shown: tooltipShown', 'openChange: tooltipOpenChange'],
+            },
+          ],
+        })
+        export class ChipComponent {}
+      `,
+      { 'tooltip.ts': TOOLTIP }
+    );
+
+    expect(names(component.inputsClass)).toEqual(['tooltip', 'tooltipDisabled', 'tooltipOpen']);
+    expect(names(component.outputsClass)).toEqual(['tooltipOpen', 'tooltipShown']);
+    for (const binding of [...component.inputsClass, ...component.outputsClass]) {
+      expect(binding).not.toHaveProperty('field');
+    }
+  });
+
   it('exposes nothing for a bare directive reference', () => {
     const component = componentIn(
       `

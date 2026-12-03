@@ -1,5 +1,6 @@
 import type * as ts from 'typescript';
 
+import type { Property } from '../types.ts';
 import type { AnalyzerContext } from './context.ts';
 import { resolveClassMembers } from './inheritance.ts';
 import type { ClassMembers, DocumentedClassKind, MemberEntry } from './members.ts';
@@ -28,13 +29,17 @@ function sortMembers(members: ClassMembers): void {
   members.methods.sort(byName);
 }
 
-/** Drop the collection-only identity, leaving the arrays the emitted record carries. */
 function emitMembers(members: ClassMembers): EmittedMembers {
   const values = <T>(entries: MemberEntry<T>[]) => entries.map((entry) => entry.value);
   return {
-    inputs: values(members.inputs),
-    outputs: values(members.outputs),
+    inputs: members.inputs.map(emitBinding),
+    outputs: members.outputs.map(emitBinding),
     properties: values(members.properties),
     methods: values(members.methods),
   };
 }
+
+const emitBinding = (entry: MemberEntry<Property>): Property =>
+  entry.hostDirective || entry.declName === entry.value.name
+    ? entry.value
+    : { ...entry.value, field: entry.declName };

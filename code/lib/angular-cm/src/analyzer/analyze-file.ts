@@ -70,7 +70,15 @@ export function analyzeSourceFile(
     const name = statement.name.text;
     const file = sourceFile.fileName;
     const members = collectClassMembers(ctx, statement, kind);
-    const common = { file };
+    const typeParameters = statement.typeParameters?.map((parameter) => parameter.name.text);
+    const hasBaseClass = statement.heritageClauses?.some(
+      (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword
+    );
+    const common = {
+      file,
+      ...(typeParameters?.length ? { typeParameters } : {}),
+      ...(hasBaseClass ? { hasBaseClass: true as const } : {}),
+    };
 
     if (kind === 'component' || kind === 'directive') {
       const { selector, standalone } = componentMetadata(ctx, statement, kind);

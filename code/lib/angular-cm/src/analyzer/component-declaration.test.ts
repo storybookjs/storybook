@@ -213,6 +213,7 @@ const IO_DECLARATION = `
 describe('inputs and outputs read from the compiled maps', () => {
   const binding = (property: Property) => ({
     name: property.name,
+    field: property.field,
     type: unionMembers(property.type),
     required: property.required,
     optional: property.optional,
@@ -254,6 +255,23 @@ describe('inputs and outputs read from the compiled maps', () => {
       'toggled',
     ]);
     expect(byName(fromDeclaration.outputsClass, 'toggled').type).toBe('boolean');
+  });
+
+  it('names the class field behind each aliased input and output', () => {
+    const fieldsByName = (items: Property[]) =>
+      Object.fromEntries(items.flatMap((item) => (item.field ? [[item.name, item.field]] : [])));
+
+    expect(fieldsByName(fromDeclaration.inputsClass)).toEqual({
+      expanded: 'open',
+      metaAlias: 'viaMeta',
+      publicName: 'aliased',
+      total: 'count',
+    });
+    expect(fieldsByName(fromDeclaration.outputsClass)).toEqual({
+      dismissed: 'closed',
+      expanded: 'open',
+      renamed: 'internal',
+    });
   });
 
   it('leaves no input or output among the plain properties', () => {

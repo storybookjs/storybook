@@ -128,6 +128,122 @@ describe('@Input and @Output aliases', () => {
   });
 });
 
+describe('the class field behind an aliased binding', () => {
+  const fieldsByName = (items: Property[]) =>
+    Object.fromEntries(items.map((item) => [item.name, item.field]));
+
+  it('records the field for every way an input or output takes an alias', () => {
+    const component = componentIn(`
+      import {
+        Component,
+        EventEmitter,
+        Input,
+        Output,
+        input,
+        model,
+        numberAttribute,
+        output,
+      } from '@angular/core';
+
+      @Component({
+        selector: 'sb-aliases',
+        template: '',
+        inputs: ['metadataInput: metadata-input'],
+        outputs: ['metadataOutput: metadata-output'],
+      })
+      export class AliasesComponent {
+        @Input('decorator-string') decoratorString = '';
+        @Input({ alias: 'decorator-object' }) decoratorObject = '';
+        @Input({ alias: 'decorator-transform', transform: numberAttribute }) decoratorTransform = 0;
+        metadataInput = '';
+        signalInput = input('none', { alias: 'signal-input' });
+        requiredInput = input.required<string>({ alias: 'required-input' });
+        transformInput = input(0, { alias: 'transform-input', transform: numberAttribute });
+        value = model(0, { alias: 'val' });
+
+        @Output('decorator-output') decoratorOutput = new EventEmitter<void>();
+        metadataOutput = new EventEmitter<void>();
+        signalOutput = output<void>({ alias: 'signal-output' });
+      }
+    `);
+
+    expect(fieldsByName(component.inputsClass)).toEqual({
+      'decorator-object': 'decoratorObject',
+      'decorator-string': 'decoratorString',
+      'decorator-transform': 'decoratorTransform',
+      'metadata-input': 'metadataInput',
+      'required-input': 'requiredInput',
+      'signal-input': 'signalInput',
+      'transform-input': 'transformInput',
+      val: 'value',
+    });
+    expect(fieldsByName(component.outputsClass)).toEqual({
+      'decorator-output': 'decoratorOutput',
+      'metadata-output': 'metadataOutput',
+      'signal-output': 'signalOutput',
+      val: 'value',
+    });
+  });
+
+  it('records no field for a binding that is public under its own name', () => {
+    const component = componentIn(`
+      import { Component, EventEmitter, Input, Output, input, model, output } from '@angular/core';
+
+      @Component({ selector: 'sb-plain', template: '', inputs: ['metadataInput'] })
+      export class PlainComponent {
+        @Input() decorated = '';
+        @Input('sameName') sameName = '';
+        metadataInput = '';
+        signalInput = input('');
+        value = model(0);
+        @Output() saved = new EventEmitter<void>();
+        closed = output<void>();
+      }
+    `);
+
+    for (const binding of [...component.inputsClass, ...component.outputsClass]) {
+      expect(binding).not.toHaveProperty('field');
+    }
+  });
+
+  it('follows the field through a base class, where a subclass declaration of it decides the name', () => {
+    const meta = analyze(`
+      import { Component, Input, input } from '@angular/core';
+
+      @Component({ selector: 'sb-base', template: '' })
+      export class BaseComponent {
+        @Input('label') text = '';
+        tone = input('neutral', { alias: 'kind' });
+      }
+
+      @Component({ selector: 'sb-inherits', template: '' })
+      export class InheritsComponent extends BaseComponent {}
+
+      @Component({ selector: 'sb-redeclares', template: '' })
+      export class RedeclaresComponent extends BaseComponent {
+        override text = 'own default';
+      }
+
+      @Component({ selector: 'sb-re-aliases', template: '' })
+      export class ReAliasesComponent extends BaseComponent {
+        @Input('caption') override text = '';
+      }
+
+      @Component({ selector: 'sb-un-aliases', template: '' })
+      export class UnAliasesComponent extends BaseComponent {
+        @Input() override text = '';
+      }
+    `);
+    const inputFields = (name: string) =>
+      fieldsByName((byName(meta.components, name) as Directive).inputsClass);
+
+    expect(inputFields('InheritsComponent')).toEqual({ kind: 'tone', label: 'text' });
+    expect(inputFields('RedeclaresComponent')).toEqual({ kind: 'tone', label: 'text' });
+    expect(inputFields('ReAliasesComponent')).toEqual({ caption: 'text', kind: 'tone' });
+    expect(inputFields('UnAliasesComponent')).toEqual({ kind: 'tone', text: undefined });
+  });
+});
+
 describe('aliased decorator imports', () => {
   it('recognizes decorators imported under another name, as Angular itself does', () => {
     const component = componentIn(`

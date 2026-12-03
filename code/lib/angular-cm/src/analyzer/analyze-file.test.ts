@@ -394,6 +394,52 @@ describe('@Input and @Output', () => {
   });
 });
 
+describe('what a record says of the class declaration itself', () => {
+  it('names the type parameters of a generic class, without constraints or defaults', () => {
+    const meta = analyze(`
+      import { Component, input } from '@angular/core';
+
+      @Component({ selector: 'sb-select', template: '' })
+      export class SelectComponent<TOption extends { id: string }, TValue = TOption['id']> {
+        options = input<TOption[]>([]);
+      }
+
+      @Component({ selector: 'sb-plain', template: '' })
+      export class PlainComponent {}
+    `);
+
+    expect(byName(meta.components, 'SelectComponent').typeParameters).toEqual([
+      'TOption',
+      'TValue',
+    ]);
+    expect(byName(meta.components, 'PlainComponent')).not.toHaveProperty('typeParameters');
+  });
+
+  it('marks a class that extends another, of any kind', () => {
+    const meta = analyze(`
+      import { Component, Directive } from '@angular/core';
+
+      export class Base {}
+
+      export interface Labelled {}
+
+      @Component({ selector: 'sb-child', template: '' })
+      export class ChildComponent extends Base implements Labelled {}
+
+      @Directive({ selector: '[sbChild]' })
+      export class ChildDirective extends Base {}
+
+      @Component({ selector: 'sb-root', template: '' })
+      export class RootComponent implements Labelled {}
+    `);
+
+    expect(byName(meta.components, 'ChildComponent').hasBaseClass).toBe(true);
+    expect(byName(meta.directives, 'ChildDirective').hasBaseClass).toBe(true);
+    expect(byName(meta.components, 'RootComponent')).not.toHaveProperty('hasBaseClass');
+    expect(byName(meta.classes, 'Base')).not.toHaveProperty('hasBaseClass');
+  });
+});
+
 describe('signal inputs and outputs', () => {
   it('reads required-ness and the default out of the `input()` call', () => {
     const component = componentIn(`

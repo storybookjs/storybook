@@ -34,6 +34,7 @@ export interface MemberEntry<T> {
   declName: string;
   isStatic: boolean;
   declaration: ts.NamedDeclaration;
+  hostDirective?: true;
   /** A metadata type the class property's checker type does not represent. */
   typeSource?: { kind: 'signal'; signalKind: 'input' | 'output' | 'model' } | InputTransformSource;
   value: T;

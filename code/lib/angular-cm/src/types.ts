@@ -57,7 +57,15 @@ export type PropertyInitializer =
   | { kind: 'expression'; text: string };
 
 export interface Property {
+  /** The public name: the alias when the binding has one. */
   name: string;
+  /**
+   * The class field an aliased input or output is declared as.
+   *
+   * Absent when `name` is the field's own name, and for a binding a host directive exposes, which
+   * is no field of the class.
+   */
+  field?: string;
   decorators?: Decorator[];
   /** TypeScript accessibility, omitted for a public member. */
   visibility?: 'private' | 'protected';
@@ -168,6 +176,10 @@ interface AnalyzerFields {
   selector?: string;
   /** The resolved value, Angular's default when omitted, or `undefined` when unreadable. */
   standalone?: boolean;
+  /** Names of the class's type parameters; absent for a class with none. */
+  typeParameters?: string[];
+  /** The class has an `extends` clause. */
+  hasBaseClass?: true;
 }
 
 export type AngularDirectiveMeta = Directive & AnalyzerFields;

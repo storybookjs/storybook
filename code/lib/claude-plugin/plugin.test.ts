@@ -108,14 +108,6 @@ describe('canonical skills', () => {
       expect(content).not.toContain(harnessTool);
     }
   });
-
-  it('marks only storybook-init internal, so `skills add` installs every other skill into a project', () => {
-    const internalSkills = claudeSkills
-      .filter(({ content }) => /^metadata:\n {2}internal: true$/m.test(content.split('\n---\n')[0]))
-      .map(({ name }) => name);
-
-    expect(internalSkills).toEqual(['storybook-init']);
-  });
 });
 
 describe('workflow skills', () => {

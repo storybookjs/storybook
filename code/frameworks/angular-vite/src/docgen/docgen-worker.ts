@@ -1,8 +1,4 @@
-import {
-  getStoryImportPathFromEntry,
-  STORY_FILE_TEST_REGEXP,
-  type TypeScriptSpecifierForDocgen,
-} from 'storybook/internal/common';
+import { getStoryImportPathFromEntry, STORY_FILE_TEST_REGEXP } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type {
   DocgenMiddleware,
@@ -22,14 +18,16 @@ const workerLogger: ParsingLogger = {
   debug: (message) => logger.debug(`[storybook-angular-vite] ${message}`),
 };
 
-const createManager = async (
-  typeScriptSpecifier: TypeScriptSpecifierForDocgen | undefined
-): Promise<AngularComponentMetaManager | undefined> => {
+const createManager = async ({
+  typeScriptSpecifier,
+  tsconfig,
+}: AngularDocgenOptions): Promise<AngularComponentMetaManager | undefined> => {
   try {
     // Imported at first use so the analyzer sees the TypeScript version the project builds with,
     // which this package deliberately does not ship.
     const manager = new AngularComponentMetaManager(
-      await loadDocgenTypeScript(typeScriptSpecifier)
+      await loadDocgenTypeScript(typeScriptSpecifier),
+      tsconfig
     );
     manager.startWatching();
     return manager;
@@ -50,7 +48,7 @@ const createManager = async (
 export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddleware => {
   let managerPromise: Promise<AngularComponentMetaManager | undefined> | undefined;
   const extractFull = async (input: DocgenProviderInput): Promise<DocgenPayload | undefined> => {
-    const manager = await (managerPromise ??= createManager(options.typeScriptSpecifier));
+    const manager = await (managerPromise ??= createManager(options));
     if (!manager) {
       return undefined;
     }

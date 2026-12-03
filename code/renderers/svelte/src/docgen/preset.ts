@@ -1,20 +1,27 @@
 import { fileURLToPath } from 'node:url';
 
+import { getDocgenTsconfig } from 'storybook/internal/common';
 import type {
   DocgenProviderDescriptor,
   IndexEntry,
+  Options,
   PresetPropertyFn,
   StorybookConfigRaw,
 } from 'storybook/internal/types';
 
+import type { SvelteDocgenOptions } from './docgen-worker.ts';
 import { DOCGEN_WORKER_SPECIFIER } from './worker-specifier.ts';
 
 export const experimental_docgenProvider = async (
-  existing: DocgenProviderDescriptor[] = []
-): Promise<DocgenProviderDescriptor[]> => [
-  ...existing,
-  { moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)) },
-];
+  existing: DocgenProviderDescriptor[] = [],
+  options?: Options
+): Promise<DocgenProviderDescriptor[]> => {
+  const descriptor: DocgenProviderDescriptor<SvelteDocgenOptions> = {
+    moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
+    options: { tsconfig: options && (await getDocgenTsconfig(options)) },
+  };
+  return [...existing, descriptor];
+};
 
 export const experimental_manifests: PresetPropertyFn<
   'experimental_manifests',

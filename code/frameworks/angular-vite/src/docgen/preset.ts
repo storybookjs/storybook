@@ -9,7 +9,7 @@ import type {
 
 import { fileURLToPath } from 'node:url';
 
-import { getTypeScriptSpecifierForDocgen } from 'storybook/internal/common';
+import { getDocgenTsconfig, getTypeScriptSpecifierForDocgen } from 'storybook/internal/common';
 
 import { resolvePropsTable } from '../props-table.ts';
 import type { AngularDocgenOptions } from './build-docgen.ts';
@@ -27,6 +27,7 @@ export const experimental_docgenProvider = async (
     options: {
       propsTable: resolvePropsTable(await options?.presets?.apply('frameworkOptions'), features),
       typeScriptSpecifier: options && (await getTypeScriptSpecifierForDocgen(options)),
+      tsconfig: options && (await getDocgenTsconfig(options)),
     },
   };
 

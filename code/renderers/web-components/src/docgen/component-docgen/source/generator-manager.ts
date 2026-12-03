@@ -10,8 +10,8 @@ import type { GeneratorAdapter } from './generator.ts';
 import { GeneratorProject } from './generator-project.ts';
 
 export class GeneratorManager extends ComponentMetaManager<GeneratorProject, ts.ParsedCommandLine> {
-  constructor(typescript: typeof ts, generator: GeneratorAdapter) {
-    super(typescript, createGeneratorProjectFactory(typescript, generator));
+  constructor(typescript: typeof ts, generator: GeneratorAdapter, tsconfig?: string) {
+    super(typescript, createGeneratorProjectFactory(typescript, generator), undefined, tsconfig);
   }
 }
 

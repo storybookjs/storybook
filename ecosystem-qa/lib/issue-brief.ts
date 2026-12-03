@@ -337,10 +337,17 @@ interface BriefOptions {
 
 type Brief = { kind: 'refused'; reason: string } | { kind: 'brief'; lines: string[] };
 
-const loadIssue = (repo: string, number: number): QaIssue | undefined =>
-  qaIssuesFrom([ghParse(IssueItem, ['api', `repos/${repo}/issues/${number}`])], (issue) =>
-    harnessComments(pages(IssueComment, `repos/${repo}/issues/${issue}/comments?per_page=100`))
+// GitHub keeps the `\r\n` of a body that a person edited in the web UI.
+const lf = (text: string) => text.replaceAll('\r\n', '\n');
+
+const loadIssue = (repo: string, number: number): QaIssue | undefined => {
+  const item = ghParse(IssueItem, ['api', `repos/${repo}/issues/${number}`]);
+  return qaIssuesFrom([{ ...item, body: item.body && lf(item.body) }], (issue) =>
+    harnessComments(pages(IssueComment, `repos/${repo}/issues/${issue}/comments?per_page=100`)).map(
+      lf
+    )
   )[0];
+};
 
 // A plan file as the run checked it out, saved below `out` under the name the run recorded, which is
 // the name `run.ts --plan` records again.

@@ -486,6 +486,56 @@ describe('fetchIssue', () => {
     expect(printed.join('\n')).not.toContain('INJECTED STEP');
   });
 
+  it('reads a body and comments with Windows line endings as the same text with \\n', () => {
+    const probe = loaded('linux', 'claude', [finding({ checkId: 'plan.animation-probe' })]);
+    const again = loaded('macos', 'claude', [finding({ checkId: 'plan.animation-probe' })]);
+    const body = filedBody(probe);
+    const filed: QaIssue = {
+      number: 1,
+      title: 't',
+      state: 'open',
+      labels: ['internal-qa'],
+      body,
+      comments: [],
+    };
+    const [group] = groupFindings([again]);
+    const comment = toProposal({ lead: group!, members: [group!] }, [filed], {
+      runUrl: runUrl('2'),
+    });
+    if (comment.kind !== 'comment') {
+      throw new Error(comment.kind);
+    }
+    const github = (newline: string): GitHub => ({
+      issue: { body: body.replaceAll('\n', newline) },
+      comments: [renderCommentBody(comment).replaceAll('\n', newline)],
+      runs: {
+        1: [
+          {
+            name: 'qa-result-mealdrop-linux-claude',
+            files: resultFiles(probe, 'mealdrop/linux/claude'),
+          },
+        ],
+        2: [
+          {
+            name: 'qa-result-mealdrop-macos-claude',
+            files: resultFiles(again, 'mealdrop/macos/claude'),
+          },
+        ],
+      },
+    });
+    serve(github('\n'));
+    const unix = lines();
+    vol.reset();
+    serve(github('\r\n'));
+
+    expect(lines()).toEqual(unix);
+    expect(unix.find((line) => line.startsWith('Plan entry `animation-probe`'))).toBeDefined();
+    expect(unix).toContain('  1. yarn storybook --port 6006');
+    expect(
+      unix.filter((line) => line.startsWith(`- ${VERSION} storybookjs/mealdrop`))
+    ).toHaveLength(2);
+  });
+
   it.each([
     ['the evidence on qa-assets', 'absent', 'contents/assets/', {}],
     ['the plan of the run', 'absent', 'contents/ecosystem-qa/plans/', {}],

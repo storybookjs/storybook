@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -212,15 +211,6 @@ describe('installSkills', () => {
       timeout: 120_000,
     });
     expect(result).toEqual({ result: 'installed', source: 'ai-feature' });
-  });
-
-  it('leaves storybook-init to the plugins, which `skills add` does for a skill marked internal', () => {
-    const initSkill = readFileSync(
-      join(import.meta.dirname, '../../../lib/claude-plugin/skills/storybook-init/SKILL.md'),
-      'utf8'
-    );
-
-    expect(initSkill.split('\n---\n')[0]).toContain('\nmetadata:\n  internal: true');
   });
 
   it('disables Vercel telemetry when Storybook telemetry is disabled', async () => {

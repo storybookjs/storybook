@@ -16,8 +16,8 @@ import {
 const SKILLS_REPO = 'storybookjs/skills';
 
 // Skills that a project no longer gets, so an install removes them from a project that has them:
-// those of 11.0 prereleases that the skills repository no longer has, and `storybook-init`, which the
-// stable 11.0 releases installed. Its frontmatter now marks it internal, so `skills add` skips it.
+// those of 11.0 prereleases that the skills repository no longer has, and `storybook-init`, which
+// 11.0.0 to 11.0.2 installed. Its frontmatter marks it internal, so `skills add` skips it.
 const REMOVED_SKILLS = ['stories', 'ui-workflow', 'storybook-init'];
 
 export type SkillsSource = 'ai-feature' | 'refresh' | 'automigration';
@@ -131,9 +131,6 @@ export async function installSkills({
     return { result: 'skipped', source: 'ci' };
   }
 
-  const removedSkills = (await getStorybookSkillNames()).filter((name) =>
-    REMOVED_SKILLS.includes(name)
-  );
   const skillsRef = `${SKILLS_REPO}#v${versions.storybook}`;
   const args = [
     'skills@latest',
@@ -173,6 +170,9 @@ export async function installSkills({
     };
   }
 
+  const removedSkills = (await getStorybookSkillNames()).filter((name) =>
+    REMOVED_SKILLS.includes(name)
+  );
   if (removedSkills.length > 0) {
     await removeSkills(packageManager, removedSkills, stdio);
   }

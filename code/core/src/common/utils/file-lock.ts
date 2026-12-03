@@ -9,9 +9,9 @@
 import { logger } from 'storybook/internal/node-logger';
 
 import { randomUUID } from 'node:crypto';
-// eslint-disable-next-line local-rules/project-writes-through-effects -- lock files, not project files
+// eslint-disable-next-line local-rules/project-writes-through-effects -- lock files that coordinate Storybook processes, not the user's code or config, so a dry run takes them too
 import { readFileSync, rmSync } from 'node:fs';
-// eslint-disable-next-line local-rules/project-writes-through-effects -- lock files, not project files
+// eslint-disable-next-line local-rules/project-writes-through-effects -- lock files that coordinate Storybook processes, not the user's code or config, so a dry run takes them too
 import { mkdir, open, readFile, rm, stat, utimes } from 'node:fs/promises';
 import { dirname } from 'node:path';
 

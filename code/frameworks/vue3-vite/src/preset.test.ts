@@ -143,10 +143,11 @@ describe('builder docgen deprecation', () => {
 describe('typescript', () => {
   const docgenTsconfig = async (
     docgen: FrameworkOptions['docgen'],
-    typescript: Record<string, string> = {}
+    typescript: Record<string, string> = {},
+    features: Record<string, boolean> = { docgenServer: true }
   ) => {
     const { typescript: preset } = await import('./preset.ts');
-    const result = await (preset as Function)(typescript, optionsWith(docgen));
+    const result = await (preset as Function)(typescript, optionsWith(docgen, features));
     return result?.docgenTsconfig;
   };
 
@@ -179,6 +180,19 @@ describe('typescript', () => {
     expect(vi.mocked(once.warn)).toHaveBeenCalledWith(
       expect.stringContaining('/project/tsconfig.missing.json')
     );
+  });
+
+  it('leaves it unset and stays quiet when builder docgen reads docgen.tsconfig', async () => {
+    vi.mocked(existsSync).mockReturnValue(false);
+
+    expect(
+      await docgenTsconfig(
+        { plugin: 'vue-component-meta', tsconfig: 'tsconfig.missing.json' },
+        {},
+        { docgenServer: false }
+      )
+    ).toBeUndefined();
+    expect(vi.mocked(once.warn)).not.toHaveBeenCalled();
   });
 
   it.each([undefined, false as const, 'vue-component-meta' as const])(

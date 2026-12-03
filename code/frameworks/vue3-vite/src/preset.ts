@@ -15,12 +15,11 @@ import {
   VUE_COMPONENT_META,
   VUE_BUILDER_DOCGEN_DEPRECATION,
   resolveDocgenContext,
-  resolveDocgenOptions,
 } from './docgen/options.ts';
 import { type VueDocgenEngine, vueComponentMeta } from './plugins/vue-component-meta.ts';
 import { vueDocgen } from './plugins/vue-docgen.ts';
 import { templateCompilation } from './plugins/vue-template.ts';
-import type { FrameworkOptions, StorybookConfig } from './types.ts';
+import type { StorybookConfig } from './types.ts';
 
 export const core: PresetProperty<'core'> = {
   builder: import.meta.resolve('@storybook/builder-vite'),
@@ -30,12 +29,12 @@ export const core: PresetProperty<'core'> = {
 /**
  * Server docgen reads `typescript.docgenTsconfig`. A `docgen.tsconfig` from Storybook 10 sets it, from
  * the project root as before, unless the main config sets `typescript.docgenTsconfig` itself.
- * Storybook 10 ignored a `docgen.tsconfig` that does not exist, so that one only warns.
+ * Storybook 10 ignored a `docgen.tsconfig` that does not exist, so that one only warns. Builder docgen
+ * reads `docgen.tsconfig` itself.
  */
 export const typescript: PresetProperty<'typescript'> = async (config, options) => {
-  const frameworkOptions = await options.presets.apply<FrameworkOptions | null>('frameworkOptions');
-  const docgen = resolveDocgenOptions(frameworkOptions?.docgen);
-  if (config?.docgenTsconfig || !docgen || !docgen.tsconfig) {
+  const { docgen, docgenServerActive } = await resolveDocgenContext(options);
+  if (!docgenServerActive || config?.docgenTsconfig || !docgen || !docgen.tsconfig) {
     return config;
   }
   const docgenTsconfig = join(getProjectRoot(), docgen.tsconfig);

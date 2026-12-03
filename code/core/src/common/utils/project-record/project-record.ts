@@ -1,5 +1,6 @@
-import { createHmac } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { createHmac, randomUUID } from 'node:crypto';
+// eslint-disable-next-line local-rules/project-writes-through-effects -- createFirstSeenRecord needs an exclusive create, and its callers (dev, build, Vitest) have no dry run
+import { link, readFile, rm, writeFile } from 'node:fs/promises';
 
 import { logger } from 'storybook/internal/node-logger';
 
@@ -143,6 +144,9 @@ const serialize = (record: ProjectRecord) => {
   return `${HEADER}\n${JSON.stringify({ ...content, checksum }, null, 2)}\n`;
 };
 
+/** Format a date as `storybook.lock` stores it: ISO 8601 in UTC, to the second. */
+export const formatRecordDate = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
 /** Read `storybook.lock` in a config dir. Never throws. */
 export async function readProjectRecord(configDir: string): Promise<ProjectRecordReadResult> {
   let content: string;
@@ -183,6 +187,43 @@ export async function readProjectRecord(configDir: string): Promise<ProjectRecor
 /** Get the Storybook version that a project record says the project is set up for. */
 export function getKnownVersion(record: ProjectRecord): string | undefined {
   return record.projectVersion ?? record.firstSeen?.version;
+}
+
+/**
+ * Create `storybook.lock` in a config dir with `firstSeen`, for `storybook dev`, `storybook build`
+ * and the Vitest plugin. Writes nothing when any file exists there, also an invalid one. Never
+ * throws, and resolves to `true` when this call created the file.
+ */
+export async function createFirstSeenRecord(
+  configDir: string,
+  firstSeen: NonNullable<ProjectRecord['firstSeen']>
+): Promise<boolean> {
+  const target = join(configDir, FILE_NAME);
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  const content = serialize({ schema: 1, firstSeen });
+  try {
+    await writeFile(temporary, content, 'utf8');
+    try {
+      // `link` fails when the file exists, so two processes that start at once cannot both write, and
+      // the file appears with its whole content: no reader or exit sees it empty.
+      await link(temporary, target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw error;
+      }
+      // A file system without hard links. `wx` also fails when the file exists, but a reader can see
+      // the file before its content is written.
+      await writeFile(target, content, { encoding: 'utf8', flag: 'wx' });
+    }
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+      logger.debug(`Could not create ${FILE_NAME}: ${String(error)}`);
+    }
+    return false;
+  } finally {
+    await rm(temporary, { force: true }).catch(() => {});
+  }
 }
 
 /**

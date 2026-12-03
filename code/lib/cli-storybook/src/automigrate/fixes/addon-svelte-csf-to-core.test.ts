@@ -37,6 +37,8 @@ const STORY = resolve('/project/src/Button.stories.svelte');
 const LEGACY_STORY = resolve('/project/src/Legacy.stories.svelte');
 const HELPER = resolve('/project/src/lib/args.ts');
 const DOCS = resolve('/project/src/Button.mdx');
+// Not matched by the `stories` globs, like the folders a project leaves out of Storybook.
+const UNLISTED_STORY = resolve('/project/packages/core/Login.stories.svelte');
 
 const mainConfigFile = (addon: string) => dedent`
   import type { StorybookConfig } from '@storybook/sveltekit';
@@ -82,8 +84,11 @@ describe('addon-svelte-csf-to-core', () => {
     replaceDependency: vi.fn(),
   } as unknown as JsPackageManager;
 
+  // The story paths that the `stories` globs match.
   const storyFiles = () =>
-    [...written].filter((path) => path.includes('.stories.') || path.endsWith('.mdx'));
+    [...written].filter(
+      (path) => path !== UNLISTED_STORY && (path.includes('.stories.') || path.endsWith('.mdx'))
+    );
 
   const mainConfig = { framework: '@storybook/sveltekit', addons: ['@storybook/addon-svelte-csf'] };
 
@@ -138,6 +143,7 @@ describe('addon-svelte-csf-to-core', () => {
         importFiles: [STORY],
         legacyStoryFiles: [],
         legacySyntax: {},
+        otherImportFiles: [],
       });
     });
 
@@ -166,6 +172,24 @@ describe('addon-svelte-csf-to-core', () => {
       expect(result?.importFiles).toEqual([STORY]);
     });
 
+    it('reports files outside the stories and the config directory that import the addon', async () => {
+      write(HELPER, "import type { Args } from '@storybook/addon-svelte-csf';");
+      write(UNLISTED_STORY, STORY_FILE);
+
+      const result = await check();
+
+      expect(result?.importFiles).toEqual([STORY]);
+      expect(result?.otherImportFiles).toEqual([UNLISTED_STORY, HELPER].sort());
+    });
+
+    it('does not report files that only mention the addon outside an import', async () => {
+      write(HELPER, "export const addon = '@storybook/addon-svelte-csf';");
+
+      const result = await check();
+
+      expect(result?.otherImportFiles).toEqual([]);
+    });
+
     it('returns null when the project does not use the addon', async () => {
       vi.mocked(packageManager.getAllDependencies).mockReturnValue({});
 
@@ -191,6 +215,15 @@ describe('addon-svelte-csf-to-core', () => {
 
       expect(prompt).toContain(`besides package.json:\n${listed(MAIN)}\n${listed(STORY)}`);
       expect(prompt).toContain(`by hand:\n${listed(LEGACY_STORY)} (no defineMeta)`);
+    });
+
+    it('names the files outside the stories and the config directory to change by hand', async () => {
+      write(UNLISTED_STORY, STORY_FILE);
+
+      const prompt = addonSvelteCsfToCore.prompt((await check())!);
+
+      expect(prompt).toContain(`so change them by hand:\n${listed(UNLISTED_STORY)}`);
+      expect(prompt).not.toContain('Change other files that import the addon by hand.');
     });
 
     it('lists the main config once when it also imports the addon', async () => {

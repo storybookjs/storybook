@@ -247,6 +247,7 @@ Fix the draft, never the rendered file, and render again until `check` exits 0.
 Run no Markdown formatter on the plan file: `check` refuses every byte that differs from what `render` writes.
 When a person edited the plan by hand, or applied a review suggestion to it, `node ecosystem-qa/qa-plan.ts format <file>` writes it in that form again, and `check` names that command at a line that differs only in its form.
 `format` cannot read a wrapped line, a blank line inside a table, or trailing spaces after the text of a field, and then exits 1 with the line.
+It also exits 1, and writes nothing, at each line it would drop or change in more than its spacing: a field written twice, or a row of the overview that differs from its entry or has none, so make such a change in the entry under `## Steps`.
 It then prints the plan's hash, how many of the entries with more than one PR name the PRs behind each step, its batches with their runs, and what the sweep costs. Keep that output for the PR body.
 Read the rendered plan once as the reviewer will, and merge entries that one test could cover.
 

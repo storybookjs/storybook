@@ -43,7 +43,10 @@ format rewrites a plan that was edited by hand in the form that render writes, i
 spacing of its tables and lines, the order of the fields of an entry, and the rows of the overview,
 which render derives from the entries. It changes no decision, and says so when the plan is in that
 form already. It exits 1 with the line of the problem, and writes nothing, when it cannot read the
-plan, for example when a line was wrapped.
+plan, for example when a line was wrapped. It also exits 1 and writes nothing when it would drop or
+change a line in more than its spacing, and names each such line: a field of an entry or a row of
+the table at the top written twice, of which the plan keeps only the last, or a row of the overview
+that differs from its entry or has none, since format writes the overview from the entries.
 
 ledger prints where each PR of the window ended up in the plan, with its status, area, and title,
 or writes it to --out.
@@ -156,8 +159,11 @@ if (files.length > fileCount) {
 } else if (command === 'format' && file && !values.window && !values.draft && !values.out) {
   const text = readFileSync(file, 'utf8');
   const result = formatPlanText(text);
-  if ('problem' in result) {
-    console.error(`${file}:${result.problem.line}: ${result.problem.message}`);
+  if ('problems' in result) {
+    for (const problem of result.problems) {
+      console.error(`${file}:${problem.line}: ${problem.message}`);
+    }
+    console.error(`${plural(result.problems.length, 'problem')}. Wrote nothing.`);
     process.exit(1);
   }
   if (result.text === text) {

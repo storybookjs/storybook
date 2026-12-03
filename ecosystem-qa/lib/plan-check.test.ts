@@ -244,66 +244,144 @@ describe('formatPlanText', () => {
     const b = lines.findIndex((line) => line.startsWith(second));
     return lines.map((line, i) => (i === a ? lines[b] : i === b ? lines[a] : line)).join('\n');
   };
+  const twice = (line: string, again: string) => replaced(FIXTURE, line, `${line}\n${again}`);
+  const added = [
+    '### `docs-toc` The table of contents of a docs page',
+    '',
+    `- PRs: ${pr(31900)}`,
+    '- Batch: 1',
+    '- Repo `mealdrop`: has docs pages',
+    '- Step: Open a docs page.',
+    '- Expected: The table of contents lists every heading.',
+  ].join('\n');
+  const probeRow = lines.find((line) => line.startsWith('| Probe: `animation-probe`'))!;
+  const previewRow = lines.find((line) => line.startsWith('| `preview-animations`'))!;
+  const lost =
+    'format would drop or change this line: a field written twice keeps only its last value, so remove the one you do not mean';
+  const overview =
+    'format would drop or change this row of the overview, which it writes from the entries under "## Steps": change or add the entry there instead';
 
-  it.each([
-    ['other padding in a table', replaced(FIXTURE, '| Line | 11.0 |', '|   Line |  11.0   |')],
-    ['a separator row without spaces', replaced(FIXTURE, '| --- | --- |\n', '|---|---|\n')],
-    ['a missing blank line', replaced(FIXTURE, '## Steps\n\n', '## Steps\n')],
-    ['an extra blank line', replaced(FIXTURE, '## Steps\n', '\n\n## Steps\n')],
-    ['trailing spaces after a row', replaced(FIXTURE, '| Line | 11.0 |', '| Line | 11.0 |   ')],
-    ['no final newline', FIXTURE.trimEnd()],
-    ['the fields of an entry in another order', swapped('- PRs: [#36137]', '- Batch: 1')],
-    ['two rows of the overview swapped', swapped('| `story-sort', '| `preview-animations`')],
+  type Refusal = { at: string; after?: number; message?: string }[];
+  it.each<[string, string, { text: string } | Refusal]>([
     [
-      'a row of the overview deleted',
+      'other padding in a table',
+      replaced(FIXTURE, '| Line | 11.0 |', '|   Line |  11.0   |'),
+      { text: FIXTURE },
+    ],
+    [
+      'a separator row without spaces',
+      replaced(FIXTURE, '| --- | --- |\n', '|---|---|\n'),
+      { text: FIXTURE },
+    ],
+    ['a missing blank line', replaced(FIXTURE, '## Steps\n\n', '## Steps\n'), { text: FIXTURE }],
+    ['an extra blank line', replaced(FIXTURE, '## Steps\n', '\n\n## Steps\n'), { text: FIXTURE }],
+    [
+      'trailing spaces after a row',
+      replaced(FIXTURE, '| Line | 11.0 |', '| Line | 11.0 |   '),
+      { text: FIXTURE },
+    ],
+    [
+      'trailing spaces after a section heading',
+      replaced(FIXTURE, '## Steps\n', '## Steps   \n'),
+      { text: FIXTURE },
+    ],
+    ['no final newline', FIXTURE.trimEnd(), { text: FIXTURE }],
+    ['two final newlines', `${FIXTURE}\n`, { text: FIXTURE }],
+    ['two meta rows swapped', swapped('| Line |', '| Version |'), { text: FIXTURE }],
+    [
+      'the fields of an entry in another order',
+      swapped('- PRs: [#36137]', '- Batch: 1'),
+      { text: FIXTURE },
+    ],
+    [
+      'two rows of the overview swapped',
+      swapped('| `story-sort', '| `preview-animations`'),
+      { text: FIXTURE },
+    ],
+    ['a row of the overview deleted', replaced(FIXTURE, `${probeRow}\n`, ''), { text: FIXTURE }],
+    [
+      'an entry added under "## Steps" only',
+      `${FIXTURE}\n${added}\n`,
+      {
+        text: replaced(
+          `${FIXTURE}\n${added}\n`,
+          probeRow,
+          `${probeRow}\n| \`docs-toc\` The table of contents of a docs page | 1 | \`mealdrop\` | 1 |`
+        ),
+      },
+    ],
+    ['nothing to change', FIXTURE, { text: FIXTURE }],
+    [
+      'a line that the parser cannot read',
+      replaced(FIXTURE, 'docs E2E tests cover', 'docs E2E tests\ncover'),
+      [{ at: 'docs E2E tests', message: 'expected a table row that starts and ends with "|"' }],
+    ],
+    [
+      'a second PRs field',
+      twice(`- PRs: ${pr(31900)}\n- Batch: 1`, `- PRs: ${pr(36137)}`),
+      [{ at: `- PRs: ${pr(31900)}` }],
+    ],
+    [
+      'a second Batch field',
+      twice(`- PRs: ${pr(31900)}\n- Batch: 1`, '- Batch: 2'),
+      [
+        { at: '| `preview-animations`', message: overview },
+        { at: `- PRs: ${pr(31900)}`, after: 1 },
+      ],
+    ],
+    [
+      'a Batch field written twice alike',
+      twice(`- PRs: ${pr(31900)}\n- Batch: 1`, '- Batch: 1'),
+      [{ at: `- PRs: ${pr(31900)}`, after: 2 }],
+    ],
+    [
+      'a second Expected field',
+      twice(
+        '- Expected: The screenshot shows the end state of the transition, the same as the baseline.',
+        '- Expected: Nothing changes.'
+      ),
+      [{ at: '- Expected: The screenshot shows the end state of the transition' }],
+    ],
+    [
+      'a second Probe field',
+      twice(`- Probe: ${PROBE}`, '- Probe: a story file src/Other.stories.tsx'),
+      [{ at: `- Probe: ${PROBE}` }],
+    ],
+    [
+      'a meta row written twice',
       replaced(
         FIXTURE,
-        '| `sidebar-tree` The rebuilt sidebar tree | 2 | `mealdrop`, `primer-react` | 2 |\n',
-        ''
+        '| Entries per run | 2 |',
+        '| Entries per run | 3 |\n| Entries per run | 2 |'
       ),
+      [{ at: '| Entries per run | 3 |' }],
     ],
-  ])('writes a plan with %s in the form that check accepts', (_, text) => {
-    expect(problemsOf(text)).toEqual([
-      { line: expect.any(Number), message: expect.stringContaining('qa-plan.ts format <file>') },
-    ]);
-
-    expect(formatPlanText(text)).toEqual({ text: FIXTURE });
-  });
-
-  it('adds the overview row of an entry that was added by hand', () => {
-    const entry = [
-      '### `docs-toc` The table of contents of a docs page',
-      '',
-      '- PRs: [#36664](https://github.com/storybookjs/storybook/pull/36664)',
-      '- Batch: 1',
-      '- Repo `mealdrop`: has docs pages',
-      '- Step: Open a docs page.',
-      '- Expected: The table of contents lists every heading.',
-    ].join('\n');
-    const { text } = formatPlanText(`${FIXTURE}\n${entry}\n`) as { text: string };
-
-    expect(text).toContain(`\n${entry}\n`);
-    expect(text).toContain(
-      '| `docs-toc` The table of contents of a docs page | 1 | `mealdrop` | 1 |'
-    );
-    expect(problemsOf(text)).not.toContainEqual(
-      expect.objectContaining({ message: expect.stringContaining('rendered form') })
-    );
-  });
-
-  it('gives a plan in its rendered form back unchanged', () => {
-    expect(formatPlanText(FIXTURE)).toEqual({ text: FIXTURE });
-  });
-
-  it('gives the line and the problem of a plan that the parser cannot read', () => {
-    const text = replaced(FIXTURE, 'docs E2E tests cover', 'docs E2E tests\ncover');
-
-    expect(formatPlanText(text)).toEqual({
-      problem: {
-        line: lineOf(text, 'docs E2E tests'),
-        message: 'expected a table row that starts and ends with "|"',
-      },
-    });
+    [
+      'another batch in a row of the overview',
+      replaced(FIXTURE, previewRow, previewRow.replace('| 1 |', '| 2 |')),
+      [{ at: '| `preview-animations`', message: overview }],
+    ],
+    [
+      'another title in a row of the overview',
+      replaced(FIXTURE, previewRow, previewRow.replace(' only in the preview', '')),
+      [{ at: '| `preview-animations`', message: overview }],
+    ],
+    [
+      'a row of the overview without an entry',
+      replaced(FIXTURE, previewRow, `| \`ghost\` A ghost | 1 | \`mealdrop\` | 1 |\n${previewRow}`),
+      [{ at: '| `ghost`', message: overview }],
+    ],
+  ])('writes or refuses a plan with %s', (_, text, want) => {
+    if (!Array.isArray(want)) {
+      expect(formatPlanText(text)).toEqual(want);
+      expect(problemsOf(want.text)).toEqual([]);
+    } else {
+      const problems = want.map(({ at, after = 0, message = lost }) => ({
+        line: lineOf(text, at) + after,
+        message,
+      }));
+      expect(formatPlanText(text)).toEqual({ problems });
+    }
   });
 });
 

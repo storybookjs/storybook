@@ -1,5 +1,12 @@
 import { SEMVER } from './cycle.ts';
-import { boundCell, layoutPlan, type PlanLayout, renderPlan, TABLES } from './plan-layout.ts';
+import {
+  boundCell,
+  layoutPlan,
+  OVERVIEW_HEADING,
+  type PlanLayout,
+  renderPlan,
+  TABLES,
+} from './plan-layout.ts';
 import { parsePlan, PlanSyntaxError } from './plan-parse.ts';
 import { readStep } from './plan-runs.ts';
 import type { Decision, GroupRow, ManualRow, NoQaRow, Plan, PlanEntry } from './plan-schema.ts';
@@ -500,15 +507,62 @@ const checkPlan = (plan: Plan, context: CheckContext): Problem[] => {
   );
 };
 
-export const formatPlanText = (text: string): { text: string } | { problem: Problem } => {
+// The spacing in and around table cells, the dashes of a separator row, and spaces at the ends of a
+// line are what format repairs, so two lines that differ only there are the same line.
+const formOf = (line: string) => {
+  const text = line.trim();
+  if (!text.startsWith('|')) {
+    return text;
+  }
+  const cells = text
+    .slice(1, -1)
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim());
+  return cells.every((cell) => /^:?-+:?$/.test(cell)) ? '|---|' : `| ${cells.join(' | ')} |`;
+};
+
+// Lines count per heading, so that of two equal lines in one entry the one that goes is named,
+// and not an equal line of another entry.
+const linesUnderHeadings = (text: string) => {
+  let heading = '';
+  return text.split('\n').flatMap((line, index) => {
+    const form = formOf(line);
+    heading = form.startsWith('#') ? form : heading;
+    return form === '' ? [] : [{ heading, key: `${heading}\n${form}`, line: index + 1 }];
+  });
+};
+
+const LINE_LOST =
+  'format would drop or change this line: a field written twice keeps only its last value, so remove the one you do not mean';
+const OVERVIEW_LOST =
+  'format would drop or change this row of the overview, which it writes from the entries under "## Steps": change or add the entry there instead';
+
+const droppedLines = (text: string, formatted: string): Problem[] => {
+  const left = new Map<string, number>();
+  for (const { key } of linesUnderHeadings(formatted)) {
+    left.set(key, (left.get(key) ?? 0) + 1);
+  }
+  return linesUnderHeadings(text).flatMap(({ heading, key, line }) => {
+    const count = left.get(key) ?? 0;
+    left.set(key, count - 1);
+    return count > 0
+      ? []
+      : [{ line, message: heading === OVERVIEW_HEADING ? OVERVIEW_LOST : LINE_LOST }];
+  });
+};
+
+export const formatPlanText = (text: string): { text: string } | { problems: Problem[] } => {
+  let formatted: string;
   try {
-    return { text: renderPlan(parsePlan(text)) };
+    formatted = renderPlan(parsePlan(text));
   } catch (error) {
     if (error instanceof PlanSyntaxError) {
-      return { problem: { line: error.line, message: error.message } };
+      return { problems: [{ line: error.line, message: error.message }] };
     }
     throw error;
   }
+  const problems = droppedLines(text, formatted);
+  return problems.length ? { problems } : { text: formatted };
 };
 
 export const checkPlanText = (

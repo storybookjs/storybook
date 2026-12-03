@@ -1,16 +1,25 @@
+import { realpathSync } from 'node:fs';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { executeCommandSync } from 'storybook/internal/common';
+import { executeCommandSync, getProjectRoot } from 'storybook/internal/common';
 
-import { getAnonymousProjectId, normalizeGitUrl, unhashedProjectId } from './anonymous-id.ts';
+import {
+  getAnonymousProjectId,
+  getConfigId,
+  normalizeGitUrl,
+  unhashedProjectId,
+} from './anonymous-id.ts';
+import { oneWayHash } from './one-way-hash.ts';
 
+vi.mock('node:fs', { spy: true });
 vi.mock(import('storybook/internal/common'), async (actualModule) => {
   const actual = await actualModule();
 
   return {
     ...actual,
     executeCommandSync: vi.fn(actual.executeCommandSync),
-    getProjectRoot: () => '/path/to/project/root',
+    getProjectRoot: vi.fn(() => '/path/to/project/root'),
   };
 });
 
@@ -147,5 +156,32 @@ describe('getAnonymousProjectId', () => {
     const result = getAnonId();
 
     expect(result).toBeUndefined();
+  });
+});
+
+describe('getConfigId', () => {
+  const remoteUrl = 'git@github.com:storybookjs/storybook.git';
+
+  it('hashes the origin remote with the real path of the config dir from the project root', () => {
+    // A symlinked project root, as /var is on macOS.
+    vi.mocked(realpathSync).mockImplementation(((path: string) =>
+      path.replace(/^\/var\//, '/private/var/')) as unknown as typeof realpathSync);
+    vi.mocked(getProjectRoot).mockReturnValue('/private/var/repo');
+    vi.mocked(executeCommandSync).mockReturnValue(remoteUrl);
+
+    const ui = getConfigId('/var/repo/packages/ui/.storybook');
+    const docs = getConfigId('/var/repo/packages/docs/.storybook');
+
+    expect(ui).toBe(oneWayHash(unhashedProjectId(remoteUrl, 'packages/ui/.storybook')));
+    expect(docs).toBe(oneWayHash(unhashedProjectId(remoteUrl, 'packages/docs/.storybook')));
+    expect(ui).not.toBe(docs);
+  });
+
+  it('is undefined without an origin remote', () => {
+    vi.mocked(executeCommandSync).mockImplementation(() => {
+      throw new Error('no remote');
+    });
+
+    expect(getConfigId('/repo/.storybook')).toBeUndefined();
   });
 });

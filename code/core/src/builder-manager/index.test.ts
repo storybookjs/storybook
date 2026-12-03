@@ -41,7 +41,12 @@ const startWith = (routes: Map<string, Handler>) =>
     router: { use: (path: string, handler: Handler) => routes.set(path, handler) },
   } as unknown as BuilderStartOptions);
 
+// What `getData` resolves to; each test sets its own.
+let data: Data;
+
 beforeEach(() => {
+  data = dataWith({});
+  vi.mocked(getData).mockImplementation(async () => data);
   vi.mocked(rm).mockResolvedValue();
   vi.mocked(readOrderedFiles).mockResolvedValue({ cssFiles: [], jsFiles: [] });
   vi.mocked(buildFrameworkGlobalsFromOptions).mockResolvedValue({});
@@ -49,7 +54,7 @@ beforeEach(() => {
 
 it('starts before the ref check answers, and the page waits for it', async () => {
   const refs = Promise.withResolvers<Record<string, Ref>>();
-  vi.mocked(getData).mockResolvedValue(dataWith({ refs: refs.promise }));
+  data = dataWith({ refs: refs.promise });
 
   const routes = new Map<string, Handler>();
   await startWith(routes);
@@ -74,9 +79,10 @@ it('starts before the ref check answers, and the page waits for it', async () =>
 });
 
 it('fails the start when the page cannot be rendered, without waiting for the ref check', async () => {
-  vi.mocked(getData).mockResolvedValue(
-    dataWith({ refs: new Promise(() => {}), customHead: Promise.resolve({ not: 'a string' }) })
-  );
+  data = dataWith({
+    refs: new Promise(() => {}),
+    customHead: Promise.resolve({ not: 'a string' }),
+  });
 
   await expect(startWith(new Map())).rejects.toThrow(TypeError);
 });

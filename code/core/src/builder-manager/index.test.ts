@@ -1,0 +1,80 @@
+import { rm } from 'node:fs/promises';
+
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import type { Ref } from 'storybook/internal/types';
+
+import { start } from './index.ts';
+import type { BuilderStartOptions } from './types.ts';
+import { getData } from './utils/data.ts';
+
+// `start` clears the addons directory, so `rm` must not reach the disk.
+vi.mock('node:fs/promises', { spy: true });
+vi.mock('./utils/data.ts', () => ({ getData: vi.fn() }));
+vi.mock('./utils/files.ts', () => ({
+  readOrderedFiles: async () => ({ cssFiles: [], jsFiles: [] }),
+}));
+vi.mock('./utils/framework.ts', () => ({ buildFrameworkGlobalsFromOptions: async () => ({}) }));
+
+type Handler = (...args: unknown[]) => unknown;
+type Data = Awaited<ReturnType<typeof getData>>;
+
+const dataWith = (overrides: Record<string, unknown>) =>
+  ({
+    config: { outdir: '/sb-addons' },
+    instance: async () => ({ outputFiles: [] }),
+    template: Promise.resolve('<%- head %><%- globals.REFS %>'),
+    title: Promise.resolve('Example'),
+    favicon: Promise.resolve('favicon.svg'),
+    customHead: Promise.resolve(''),
+    features: Promise.resolve({}),
+    logLevel: Promise.resolve('info'),
+    docsOptions: Promise.resolve({}),
+    tagsOptions: Promise.resolve({}),
+    ...overrides,
+  }) as unknown as Data;
+
+const startWith = (routes: Map<string, Handler>) =>
+  start({
+    startTime: process.hrtime(),
+    options: { quiet: true },
+    router: { use: (path: string, handler: Handler) => routes.set(path, handler) },
+  } as unknown as BuilderStartOptions);
+
+beforeEach(() => {
+  vi.mocked(rm).mockResolvedValue();
+});
+
+it('starts before the ref check answers, and the page waits for it', async () => {
+  const refs = Promise.withResolvers<Record<string, Ref>>();
+  vi.mocked(getData).mockResolvedValue(dataWith({ refs: refs.promise }));
+
+  const routes = new Map<string, Handler>();
+  await startWith(routes);
+
+  const res = { setHeader: vi.fn(), write: vi.fn(), end: vi.fn() };
+  const served = routes.get('/')!({ url: '/' }, res, vi.fn());
+  await new Promise(setImmediate);
+  expect(res.end).not.toHaveBeenCalled();
+
+  refs.resolve({
+    icons: {
+      id: 'icons',
+      title: 'Icons',
+      url: 'https://example.com',
+      version: '1.0.0',
+      type: 'server-checked',
+    },
+  });
+  await served;
+  expect(res.write).toHaveBeenCalledWith(expect.stringContaining('"type": "server-checked"'));
+  expect(res.end).toHaveBeenCalled();
+});
+
+it('fails the start when the page cannot be rendered, without waiting for the ref check', async () => {
+  vi.mocked(getData).mockResolvedValue(
+    dataWith({ refs: new Promise(() => {}), customHead: Promise.resolve({ not: 'a string' }) })
+  );
+
+  await expect(startWith(new Map())).rejects.toThrow(TypeError);
+});

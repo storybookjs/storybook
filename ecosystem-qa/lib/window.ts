@@ -201,23 +201,42 @@ export type PullsPage = {
   nodes: PullNode[];
 };
 
-// Every update comes after the merge, so past the cutoff no PR of the window is left. A PR updated
-// while the pages are read moves up the list and shows twice, so the last copy of a number wins.
+const readDownTo = (
+  readPage: (cursor: string | null) => PullsPage,
+  since: string,
+  pulls: Map<number, PullNode>
+) => {
+  let newest: string | undefined;
+  let changed = false;
+  for (let cursor: string | null = null; ;) {
+    const page = readPage(cursor);
+    newest ??= page.nodes[0]?.updatedAt;
+    for (const pr of page.nodes) {
+      changed ||= pulls.get(pr.number)?.updatedAt !== pr.updatedAt;
+      pulls.set(pr.number, pr);
+    }
+    const oldest = page.nodes.at(-1)?.updatedAt;
+    if (!page.pageInfo.hasNextPage || !oldest || Date.parse(oldest) < Date.parse(since)) {
+      return { newest, changed };
+    }
+    cursor = page.pageInfo.endCursor;
+  }
+};
+
+// Every update comes after the merge, so past the cutoff no PR of the window is left. An update
+// moves a PR to the head of the list, past the pages already read, so the walk reads the head again
+// down to the newest update it saw before, until a walk finds no PR that changed.
 export const readMergedPulls = (
   readPage: (cursor: string | null) => PullsPage,
   cutoff: string
 ): PullNode[] => {
   const pulls = new Map<number, PullNode>();
-  for (let cursor: string | null = null; ;) {
-    const page = readPage(cursor);
-    for (const pr of page.nodes) {
-      pulls.set(pr.number, pr);
-    }
-    const oldest = page.nodes.at(-1)?.updatedAt;
-    if (!page.pageInfo.hasNextPage || !oldest || Date.parse(oldest) < Date.parse(cutoff)) {
+  for (let since = cutoff; ;) {
+    const { newest, changed } = readDownTo(readPage, since, pulls);
+    if (!changed || !newest) {
       return [...pulls.values()];
     }
-    cursor = page.pageInfo.endCursor;
+    since = newest;
   }
 };
 

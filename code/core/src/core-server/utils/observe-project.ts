@@ -40,7 +40,7 @@ const pickFirstSeen = ({ version, at, configSince }: NonNullable<ProjectRecord['
   ...(configSince && { configSince }),
 });
 
-const observe = async (configDir: string, mainConfigPath: string): Promise<Observation> => {
+const observe = async (configDir: string): Promise<Observation> => {
   const { ci, ciProvider, agent } = detectRunEnvironment();
   const environment = { ...(ciProvider && { ciProvider }), ...(agent && { agent }) };
 
@@ -65,7 +65,7 @@ const observe = async (configDir: string, mainConfigPath: string): Promise<Obser
   }
 
   // Only a project with no file reads git history: the first run stores the date in the file.
-  const git = await probeConfigGit(configDir, mainConfigPath);
+  const git = await probeConfigGit(configDir);
   const observation: Observation = {
     record: 'missing',
     created: false,
@@ -101,11 +101,10 @@ export function observeProject(configDir: string): Promise<Observation | undefin
   let observation = observations.get(key);
   if (!observation) {
     // Without a main config the command fails, and a file there would be in a dir that is no config dir.
-    const mainConfigPath = findConfigFile('main', key);
-    if (!mainConfigPath) {
+    if (!findConfigFile('main', key)) {
       return Promise.resolve(undefined);
     }
-    observation = observe(key, mainConfigPath).catch((error) => {
+    observation = observe(key).catch((error) => {
       logger.debug(`Could not observe the project: ${String(error)}`);
       return undefined;
     });

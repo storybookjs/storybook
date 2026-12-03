@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 
-import { basename, relative } from 'pathe';
+import { basename } from 'pathe';
 
 import { formatRecordDate } from './project-record.ts';
 
@@ -33,13 +33,10 @@ const git = (args: string[], cwd: string, signal: AbortSignal) =>
 
 /**
  * Find when git first saw a config dir, from the first commit that added a file in it. Reports a
- * shallow clone, an untracked main config and a config dir that a commit moved there, because git
- * has no usable date for them. Never throws, and stops git after 3 seconds.
+ * shallow clone, a config dir that the last commit does not have and a config dir that a commit moved
+ * there, because git has no usable date for them. Never throws, and stops git after 3 seconds.
  */
-export async function probeConfigGit(
-  configDir: string,
-  mainConfigPath: string
-): Promise<ConfigGit> {
+export async function probeConfigGit(configDir: string): Promise<ConfigGit> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
     let lines: string[];
@@ -65,11 +62,9 @@ export async function probeConfigGit(
     const configPath = prefix.replace(/\/$/, '') || '.';
 
     try {
-      await git(
-        ['ls-files', '--error-unmatch', '--', `${prefix}${relative(configDir, mainConfigPath)}`],
-        topLevel,
-        signal
-      );
+      // A config dir that the last commit does not have is new, also when its files are staged or
+      // the repository has no commit yet. One that it has is old, also when its main config is new.
+      await git(['cat-file', '-e', `HEAD:${prefix}`], topLevel, signal);
     } catch (error) {
       if (error instanceof GitFailed) {
         return { state: 'untracked' };

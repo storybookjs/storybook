@@ -1,8 +1,17 @@
-import { readTypeScriptPackageForDocgen } from 'storybook/internal/common';
+import {
+  RENDERERS_WITH_TYPESCRIPT_DOCGEN,
+  readTypeScriptPackageForDocgen,
+} from 'storybook/internal/common';
+import { SupportedRenderer } from 'storybook/internal/types';
 
 import { coerce } from 'semver';
 
 import type { CheckOptions } from '../types.ts';
+
+export const RENDERERS_REQUIRING_TYPESCRIPT: readonly SupportedRenderer[] = [
+  ...RENDERERS_WITH_TYPESCRIPT_DOCGEN,
+  SupportedRenderer.ANGULAR,
+];
 
 export async function getDocgenTypeScriptVersion({
   mainConfig,

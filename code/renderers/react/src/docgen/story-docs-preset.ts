@@ -1,15 +1,16 @@
+import { fileURLToPath } from 'node:url';
+
 import { STORY_FILE_TEST_REGEXP, getStoryImportPathFromEntry } from 'storybook/internal/common';
-import type { StoryDocsProviderPreset } from 'storybook/internal/types';
+import type { StoryDocsProvider, StoryDocsProviderPreset } from 'storybook/internal/types';
 
 import type { TypescriptOptions } from '../componentManifest/getComponentImports.ts';
-import { buildStoryDocsPayload } from './build-story-docs.ts';
 
 /**
  * React renderer story-docs provider.
  *
  * Receives the authoritative index `entry` from the story-docs service. Bails to `nextStoryDocs`
  * when the entry does not resolve to a CSF story file. Otherwise delegates to
- * {@link buildStoryDocsPayload} which parses the CSF file and returns snippets + imports without
+ * `buildStoryDocsPayload` which parses the CSF file and returns snippets + imports without
  * running RCM.
  *
  * When extraction succeeds, the payload is merged with downstream via the documented
@@ -27,20 +28,27 @@ export const experimental_storyDocsProvider: StoryDocsProviderPreset = async (
     {}
   ) ?? Promise.resolve({})) as Promise<Partial<TypescriptOptions>>;
 
-  return async (input) => {
+  const extract: StoryDocsProvider['extract'] = async (input) => {
     const storyImportPath = getStoryImportPathFromEntry(input.entry);
     if (!storyImportPath || !STORY_FILE_TEST_REGEXP.test(storyImportPath)) {
-      return nextStoryDocs(input);
+      return nextStoryDocs.extract(input);
     }
 
+    // Loaded here, as registering the services applies this hook on every `storybook tools` call.
+    const { buildStoryDocsPayload } = await import('./build-story-docs.ts');
     const ours = await buildStoryDocsPayload(input, {
       typescriptOptions: await typescriptOptionsPromise,
     });
     if (!ours) {
-      return nextStoryDocs(input);
+      return nextStoryDocs.extract(input);
     }
 
-    const downstream = await nextStoryDocs(input);
+    const downstream = await nextStoryDocs.extract(input);
     return { ...downstream, ...ours };
+  };
+  return {
+    ...nextStoryDocs,
+    extract,
+    printHole: fileURLToPath(import.meta.resolve('@storybook/react/internal/register-print-hole')),
   };
 };

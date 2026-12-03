@@ -44,9 +44,13 @@ vi.mock('es-toolkit/object', async () => {
   return actual;
 });
 
-vi.mock('../../cli/index.ts', () => ({
+vi.mock('../../cli/globalSettings.ts', () => ({
   globalSettings: vi.fn(),
 }));
+// The CLI barrel pulls the CLI helpers into every command that loads the common preset.
+vi.mock('../../cli/index.ts', () => {
+  throw new Error('the checklist must not import the CLI barrel');
+});
 
 const testProviderStateChangeListeners: Array<(...args: any[]) => void> = [];
 vi.mock('../stores/test-provider.ts', () => ({
@@ -105,6 +109,10 @@ async function setAiFlags({
   vi.mocked(flags.hasAiSetupRun).mockResolvedValue(setupRan);
 }
 
+it('loads the checklist without the CLI barrel', async () => {
+  await expect(import('./checklist.ts')).resolves.toBeDefined();
+});
+
 describe('initializeChecklist', () => {
   let mockStore: MockUniversalStore<StoreState, StoreEvent>;
   let mockSettingsValue: { checklist?: Record<string, unknown> };
@@ -125,7 +133,7 @@ describe('initializeChecklist', () => {
     );
 
     mockSettingsValue = { checklist: undefined };
-    const { globalSettings } = await import('../../cli/index.ts');
+    const { globalSettings } = await import('../../cli/globalSettings.ts');
     vi.mocked(globalSettings).mockResolvedValue({
       filePath: '/mock/path',
       value: mockSettingsValue,

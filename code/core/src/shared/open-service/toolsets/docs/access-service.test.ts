@@ -1,15 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { IndexEntry, StoryIndex } from 'storybook/internal/types';
+import type { StoryIndex, StoryIndexEntry } from 'storybook/internal/types';
 
 import {
   OpenServiceDocgenMissingComponentError,
   OpenServiceMissingServiceError,
 } from '../../../../server-errors.ts';
-import type { ToolsetGetService } from '../../toolset-definition.ts';
+import { Tag } from '../../../constants/tags.ts';
+import { clearRegistry, getService as getRegisteredService } from '../../server.ts';
+import { registerDocgenService, toManifestIndex } from '../../services/docgen/server.ts';
+import { registerStoryDocsService } from '../../services/story-docs/server.ts';
+import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts';
 import { createServiceDocsAccess } from './access-service.ts';
+import { createDocsToolset } from './definition.ts';
 
-const storyEntry = (id: string, name: string, tags: string[]): IndexEntry => ({
+const storyEntry = (id: string, name: string, tags: string[]): StoryIndexEntry => ({
   type: 'story',
   subtype: 'story',
   id,
@@ -113,6 +118,9 @@ const mdxForComponent = vi.fn();
 
 const services: Record<string, unknown> = {
   'core/docgen': {
+    commands: {
+      manifestIndex: async (input?: { withStoryIds: boolean }) => toManifestIndex(index, input),
+    },
     queries: {
       docgenForAllComponents: { loaded: docgenForAllComponents },
       docgen: { loaded: docgen },
@@ -131,11 +139,7 @@ let index: StoryIndex;
 let mdxAvailable: boolean;
 let getService: ToolsetGetService;
 
-const createAccess = () =>
-  createServiceDocsAccess({
-    storyIndex: { getIndex: async () => index },
-    getService,
-  });
+const createAccess = () => createServiceDocsAccess({ getService });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -239,6 +243,12 @@ describe('createServiceDocsAccess list', () => {
     expect(manifests.docsManifest?.docs).not.toHaveProperty('untagged--docs');
   });
 
+  it('asks for docgen at the detail that needs no type checker', async () => {
+    await createAccess().list({ withStoryIds: false });
+
+    expect(docgenForAllComponents).toHaveBeenCalledWith({ detail: 'basic' });
+  });
+
   it('skips story-docs entirely when story ids are not requested', async () => {
     const manifests = await createAccess().list({ withStoryIds: false });
 
@@ -246,18 +256,29 @@ describe('createServiceDocsAccess list', () => {
     expect(manifests.componentManifest.components.alpha).not.toHaveProperty('stories');
   });
 
-  it('resolves story ids per component id when they are requested', async () => {
+  it('lists the name and id of each manifest story in index order when story ids are requested', async () => {
+    const { 'alpha--secondary': secondary, ...entries } = fullIndex.entries;
+    index = {
+      v: 5,
+      entries: {
+        'alpha--secondary': secondary,
+        ...entries,
+        'alpha--hidden': storyEntry('alpha--hidden', 'Hidden', ['dev']),
+        'alpha--test': { ...storyEntry('alpha--test', 'Test', ['manifest']), subtype: 'test' },
+      },
+    };
+
     const manifests = await createAccess().list({ withStoryIds: true });
 
     expect(manifests.componentManifest.components.alpha?.stories).toEqual([
-      { id: 'alpha--primary', name: 'Primary', snippet: '<Alpha />' },
       { id: 'alpha--secondary', name: 'Secondary' },
+      { id: 'alpha--primary', name: 'Primary' },
     ]);
-    expect(storyDocs).toHaveBeenCalledWith({ id: 'alpha' });
-    expect(storyDocs).toHaveBeenCalledWith({ id: 'zebra' });
-    // A docs-only component has no stories to resolve.
-    expect(storyDocs).not.toHaveBeenCalledWith({ id: 'only-docs' });
+    expect(manifests.componentManifest.components.zebra?.stories).toEqual([
+      { id: 'zebra--primary', name: 'Primary' },
+    ]);
     expect(manifests.componentManifest.components['only-docs']).not.toHaveProperty('stories');
+    expect(storyDocs).not.toHaveBeenCalled();
   });
 
   it('names standalone docs from the index and summarizes them from MDX', async () => {
@@ -313,6 +334,7 @@ describe('createServiceDocsAccess resolve', () => {
       },
     });
     expect(docgen).toHaveBeenCalledWith({ id: 'alpha' });
+    expect(storyDocs).toHaveBeenCalledWith({ id: 'alpha', scope: 'manifest' });
     expect(mdxForAllComponents).not.toHaveBeenCalled();
   });
 
@@ -344,7 +366,7 @@ describe('createServiceDocsAccess resolve', () => {
     });
   });
 
-  it('returns undefined for ids the index does not know, without touching the services', async () => {
+  it('returns undefined for ids the index does not know, without loading a payload', async () => {
     await expect(createAccess().resolve('nope')).resolves.toBeUndefined();
     expect(docgen).not.toHaveBeenCalled();
     expect(storyDocs).not.toHaveBeenCalled();
@@ -355,5 +377,68 @@ describe('createServiceDocsAccess resolve', () => {
     mdxAvailable = false;
 
     await expect(createAccess().resolve('guide--docs')).resolves.toBeUndefined();
+  });
+});
+
+describe('a story without the manifest tag, read from the registered services', () => {
+  const primary = { id: 'button--primary', name: 'Primary', snippet: '<Button />' };
+  const dark = { id: 'button--dark', name: 'Dark', snippet: '<Button dark />' };
+  const storyIndex: StoryIndex = {
+    v: 5,
+    entries: {
+      [primary.id]: { ...storyEntry(primary.id, 'Primary', [Tag.MANIFEST]), title: 'Button' },
+      [dark.id]: { ...storyEntry(dark.id, 'Dark', ['dev', 'test']), title: 'Button' },
+    },
+  };
+
+  afterEach(() => clearRegistry());
+
+  const toolset = () => {
+    const getIndex = async () => storyIndex;
+    registerDocgenService({
+      getIndex,
+      docgenProvider: async () => ({
+        id: 'button',
+        name: 'Button',
+        path: './button.tsx',
+        jsDocTags: {},
+      }),
+    });
+    registerStoryDocsService({
+      getIndex,
+      storyDocsProvider: async () => ({
+        id: 'button',
+        name: 'Button',
+        path: './button.stories.tsx',
+        stories: { [primary.id]: primary, [dark.id]: dark },
+      }),
+    });
+    return createDocsToolset({
+      docsAccess: createServiceDocsAccess({
+        getService: getRegisteredService as ToolsetGetService,
+      }),
+    });
+  };
+
+  it.each(['cli', 'mcp'] as const)('is not shown through %s', async (transport) => {
+    const docs = toolset();
+    const ctx: ToolsetCtx = { transport, getService: () => ({}) as never };
+
+    const shown = await docs.methods.show.handler({ id: 'button' }, ctx);
+    expect(shown.markdown).toContain('Primary');
+    expect(shown.markdown).not.toContain('Dark');
+    const listed = await docs.methods.list.handler({ withStoryIds: true });
+    expect(listed.markdown).not.toContain(dark.id);
+    const story = await docs.methods.showStory.handler({ storyId: dark.id }, ctx);
+    expect(story.markdown).not.toContain('<Button dark />');
+  });
+
+  it('is still read by the Storybook UI', async () => {
+    toolset();
+    const storyDocs = getRegisteredService('core/story-docs', { internal: true });
+
+    expect(
+      (await storyDocs.queries.storyDocs.loaded({ id: 'button', scope: 'all' }))?.stories
+    ).toEqual({ [primary.id]: primary, [dark.id]: dark });
   });
 });

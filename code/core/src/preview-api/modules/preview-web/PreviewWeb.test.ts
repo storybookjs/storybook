@@ -10,6 +10,7 @@ import {
   FORCE_REMOUNT,
   FORCE_RE_RENDER,
   GLOBALS_UPDATED,
+  NAVIGATE_URL,
   PLAY_FUNCTION_THREW_EXCEPTION,
   PREVIEW_KEYDOWN,
   RESET_STORY_ARGS,
@@ -3942,6 +3943,34 @@ describe('PreviewWeb', () => {
     });
   });
 
+  describe('onNavigateUrl', () => {
+    it('scrolls the view to the anchor when NAVIGATE_URL is emitted on the channel', async () => {
+      document.location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = await createAndRenderPreview();
+
+      emitter.emit(NAVIGATE_URL, '#a-heading');
+
+      expect(preview.view.scrollToAnchor).toHaveBeenCalledWith('#a-heading');
+    });
+
+    it('does not scroll for a url that is not an in-page anchor', async () => {
+      document.location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = await createAndRenderPreview();
+
+      emitter.emit(NAVIGATE_URL, '/?path=/story/component-one--a');
+
+      expect(preview.view.scrollToAnchor).not.toHaveBeenCalled();
+    });
+
+    it('does not throw when the view does not implement scrollToAnchor', async () => {
+      document.location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = await createAndRenderPreview();
+      preview.view.scrollToAnchor = undefined;
+
+      expect(() => preview.onNavigateUrl('#a-heading')).not.toThrow();
+    });
+  });
+
   describe('onKeydown', () => {
     it('forwards F6 from inputs and keeps the browser from acting on it, so landmarks can be navigated from anywhere in the story', async () => {
       vi.stubGlobal('parent', {});
@@ -4050,6 +4079,22 @@ describe('PreviewWeb', () => {
         composedPath: vi
           .fn()
           .mockReturnValue([{ tagName: 'input', getAttribute: vi.fn().mockReturnValue(null) }]),
+      } as any);
+
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(
+        PREVIEW_KEYDOWN,
+        expect.objectContaining({})
+      );
+    });
+
+    it('does not emit PREVIEW_KEYDOWN for select elements', async () => {
+      location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = await createAndRenderPreview();
+
+      preview.onKeydown({
+        composedPath: vi
+          .fn()
+          .mockReturnValue([{ tagName: 'select', getAttribute: vi.fn().mockReturnValue(null) }]),
       } as any);
 
       expect(mockChannel.emit).not.toHaveBeenCalledWith(

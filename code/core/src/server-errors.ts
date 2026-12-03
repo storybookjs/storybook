@@ -309,7 +309,7 @@ export class OpenServiceRemoteCommandConfigDriftError extends StorybookError {
       name: 'OpenServiceRemoteCommandConfigDriftError',
       category: Category.CORE_COMMON,
       code: 30,
-      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other). Restart the attached Storybook with a configuration matching this process.`,
+      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other) or different Storybook versions. Restart the attached Storybook so that it matches this process.`,
     });
   }
 }
@@ -1294,6 +1294,22 @@ export class UpgradeStorybookConfigDirNotFoundError extends StorybookError {
       code: 6,
       message:
         'No .storybook directory was found. Pass --config-dir <path> to upgrade a Storybook whose configuration lives elsewhere.',
+    });
+  }
+}
+
+export class YarnPnpNotSupportedError extends StorybookError {
+  constructor() {
+    super({
+      name: 'YarnPnpNotSupportedError',
+      category: Category.CLI,
+      code: 8,
+      documentation:
+        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#yarn-pnp-support-removed',
+      message: dedent`
+        Storybook 11 removed support for Yarn Plug'n'Play.
+
+        For Yarn 2 and later, set \`nodeLinker: node-modules\` in \`.yarnrc.yml\`, run \`yarn install\`, then run the command again.`,
     });
   }
 }

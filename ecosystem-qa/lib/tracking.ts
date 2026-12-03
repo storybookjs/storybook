@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { byHarness, type Actor } from './github.ts';
+import { byHarness, type Actor, type RunArtifact } from './github.ts';
 import { USD_PER_RUN } from './qa-plan.ts';
 import { CheckResult, type Proposal, type RunResultFile } from './schema.ts';
 
@@ -476,12 +476,15 @@ const findingLine = (filing: Filing, { kind, title, issue }: ReportedFinding) =>
   return `- ${where}: ${inline(title)}`;
 };
 
-type ListedArtifact = { name: string; expires_at: string };
+type ListedArtifact = Pick<RunArtifact, 'name' | 'expires_at'>;
 
 export const resultsExpireOn = (artifacts: ListedArtifact[]): string | undefined =>
   artifacts
-    .filter(({ name }) => name.startsWith('qa-result-'))
-    .map(({ expires_at }) => new Date(expires_at).toISOString().slice(0, 10))
+    .flatMap(({ name, expires_at }) =>
+      name.startsWith('qa-result-') && expires_at !== null
+        ? [new Date(expires_at).toISOString().slice(0, 10)]
+        : []
+    )
     .toSorted()[0];
 
 export type CommentContext = {

@@ -372,6 +372,22 @@ describe('fetchIssue', () => {
     }
   );
 
+  it('names each plan at the commit of the run that does not parse when no plan lists the repo of a sighting', () => {
+    const elsewhere = { ...ENTRY, id: 'elsewhere', repo: 'someone/elsewhere' };
+    const result = onEntry(elsewhere, [finding()], null);
+    serve({
+      issue: { body: filedBody(result) },
+      plans: { '11.0.md': PLAN_TEXT, '10.0.md': '# Not a plan\n' },
+      runs: {},
+    });
+
+    const printed = lines();
+
+    expect(printed.find((line) => line.includes('someone/elsewhere linux claude'))).toBe(
+      `- ${VERSION} someone/elsewhere linux claude, run 1, from the issue body: someone/elsewhere is neither a catalog repo nor a discovered repo of a plan that the run checked out and that parses, so no result can be told to be its own. plans/1/10.0.md does not parse, line 1: expected "# QA plan for Storybook <line>".`
+    );
+  });
+
   it('lists a sighting from a comment of the workflow with its own run, and still fetches the rest when one artifact expired', () => {
     const first = loaded('linux', 'claude', [finding()]);
     const again = loaded('macos', 'claude', [finding()]);

@@ -14,8 +14,10 @@ import {
   harnessComments,
   IssueComment,
   IssueItem,
+  listRunArtifacts,
   pages,
   qaIssuesFrom,
+  type RunArtifact,
 } from './github.ts';
 import {
   carriedBy,
@@ -25,7 +27,7 @@ import {
   writtenOn,
   type QaIssue,
 } from './proposals.ts';
-import { discoveredEntries, parsePlan, probeCopyDir } from './qa-plan.ts';
+import { discoveredEntries, parsePlan, PlanSyntaxError, probeCopyDir } from './qa-plan.ts';
 import { RunResultFile, type CatalogEntry } from './schema.ts';
 
 type RunRequest = RunResultFile['request'];
@@ -62,15 +64,6 @@ interface Sighting {
   run: string;
   on: string;
 }
-
-const Artifact = z.object({
-  name: z.string(),
-  expired: z.boolean(),
-  expires_at: z.string().nullable(),
-});
-type Artifact = z.infer<typeof Artifact>;
-
-const ArtifactPages = z.array(z.object({ artifacts: z.array(Artifact) }));
 
 const day = (at: string | null) => (at ? at.slice(0, 10) : 'an unknown day');
 
@@ -138,7 +131,11 @@ const probeParagraph = (body: string): string | undefined => {
 
 // A collect with `from_runs` holds every result it filed in one artifact; a sweep's own run holds
 // one artifact for each repo, system, engine and part. Both keep the same layout inside.
-const holdersOf = (artifacts: Artifact[], id: string, { os, engine }: Sighting): Artifact[] => {
+const holdersOf = (
+  artifacts: RunArtifact[],
+  id: string,
+  { os, engine }: Sighting
+): RunArtifact[] => {
   const own = `qa-result-${id}-${os}-${engine}`;
   return artifacts.filter(
     ({ name }) => name === EARLIER_RESULTS || name === own || name.startsWith(`${own}-part-`)
@@ -344,14 +341,6 @@ const loadIssue = (repo: string, number: number): QaIssue | undefined =>
     harnessComments(pages(IssueComment, `repos/${repo}/issues/${issue}/comments?per_page=100`))
   )[0];
 
-const artifactsOf = (repo: string, run: string): Artifact[] =>
-  ghParse(ArtifactPages, [
-    'api',
-    '--paginate',
-    '--slurp',
-    `repos/${repo}/actions/runs/${run}/artifacts?per_page=100`,
-  ]).flatMap((page) => page.artifacts);
-
 // A plan file as the run checked it out, saved below `out` under the name the run recorded, which is
 // the name `run.ts --plan` records again.
 interface SavedPlan {
@@ -399,31 +388,53 @@ interface Context {
   out: string;
   catalog: CatalogEntry[];
   fingerprints: string[];
-  artifacts: (run: string) => Artifact[];
+  artifacts: (run: string) => RunArtifact[];
   planNames: (run: string) => string[];
   planAt: (run: string, file: string) => SavedPlan | undefined;
 }
 
+interface Discovered {
+  entries: CatalogEntry[];
+  unparsed: string[];
+}
+
 // A discovered repo is in no catalog. Its id is in the plan that the run checked out, and nothing
 // before its result names that plan, so every plan at the commit of the run is read.
-const discoveredIn = (run: string, context: Context): CatalogEntry[] =>
-  context.planNames(run).flatMap((file) => {
+const discoveredIn = (run: string, context: Context): Discovered => {
+  const found: Discovered = { entries: [], unparsed: [] };
+  for (const file of context.planNames(run)) {
     const plan = context.planAt(run, file);
-    try {
-      return plan ? discoveredEntries(parsePlan(plan.text)) : [];
-    } catch {
-      return [];
+    if (!plan) {
+      continue;
     }
-  });
+    try {
+      found.entries.push(...discoveredEntries(parsePlan(plan.text)));
+    } catch (error) {
+      if (!(error instanceof PlanSyntaxError)) {
+        throw error;
+      }
+      found.unparsed.push(`${plan.shown} does not parse, line ${error.line}: ${error.message}`);
+    }
+  }
+  return found;
+};
 
 interface Report {
   line: string;
   places: string[];
 }
 
-const entryOf = (sighting: Sighting, context: Context): CatalogEntry | undefined => {
+const entryOf = (
+  sighting: Sighting,
+  context: Context
+): { entry: CatalogEntry | undefined; unparsed: string[] } => {
   const isIt = (entry: CatalogEntry) => cycleRepo(entry) === sighting.repo;
-  return context.catalog.find(isIt) ?? discoveredIn(sighting.run, context).find(isIt);
+  const listed = context.catalog.find(isIt);
+  if (listed) {
+    return { entry: listed, unparsed: [] };
+  }
+  const { entries, unparsed } = discoveredIn(sighting.run, context);
+  return { entry: entries.find(isIt), unparsed };
 };
 
 const reportSighting = (sighting: Sighting, slugs: string[], context: Context): Report => {
@@ -432,10 +443,12 @@ const reportSighting = (sighting: Sighting, slugs: string[], context: Context): 
   if (sighting.run === 'unknown') {
     return say('its metadata names no run.');
   }
-  const entry = entryOf(sighting, context);
+  const { entry, unparsed } = entryOf(sighting, context);
   if (!entry) {
     return say(
-      `${sighting.repo} is neither a catalog repo nor a discovered repo of the plan that the run checked out, so no result can be told to be its own.`
+      unparsed.length === 0
+        ? `${sighting.repo} is neither a catalog repo nor a discovered repo of the plan that the run checked out, so no result can be told to be its own.`
+        : `${sighting.repo} is neither a catalog repo nor a discovered repo of a plan that the run checked out and that parses, so no result can be told to be its own. ${unparsed.join('. ')}.`
     );
   }
   const holders = holdersOf(context.artifacts(sighting.run), entry.id, sighting);
@@ -529,7 +542,7 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
       reason: `#${number} has no metadata block of the workflow, so it names no run.`,
     };
   }
-  const listed = new Map<string, Artifact[]>();
+  const listed = new Map<string, RunArtifact[]>();
   const heads = new Map<string, string>();
   const head = (run: string) => heads.get(run) ?? heads.set(run, headOf(repo, run)).get(run)!;
   const names = new Map<string, string[]>();
@@ -545,7 +558,7 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
           .filter((value) => value !== undefined)
       ),
     ],
-    artifacts: (run) => listed.get(run) ?? listed.set(run, artifactsOf(repo, run)).get(run)!,
+    artifacts: (run) => listed.get(run) ?? listed.set(run, listRunArtifacts(repo, run)).get(run)!,
     planNames: (run) => names.get(run) ?? names.set(run, planNamesAt(repo, head(run))).get(run)!,
     planAt: (run, file) => {
       const key = `${run}/${file}`;

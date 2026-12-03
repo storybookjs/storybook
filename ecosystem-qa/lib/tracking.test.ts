@@ -671,10 +671,11 @@ describe('the filing line of a dry run', () => {
 });
 
 describe('resultsExpireOn', () => {
-  it('is the day the first result artifact expires, whatever the other artifacts say', () => {
+  it('is the day the first result artifact with a date expires, whatever the other artifacts say', () => {
     expect(
       resultsExpireOn([
         { name: 'qa-proposals', expires_at: '2026-11-20T08:00:00Z' },
+        { name: 'qa-result-primer-react-linux-claude-part-1', expires_at: null },
         { name: 'qa-result-mealdrop-linux-claude-part-2', expires_at: '2026-11-30T23:30:00Z' },
         { name: 'qa-result-mantine-linux-claude-part-1', expires_at: '2026-11-29T10:00:00Z' },
       ])

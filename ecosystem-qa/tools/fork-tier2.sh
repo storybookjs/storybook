@@ -50,6 +50,10 @@ rows=$(node -e '
     console.log([entry.repo, entry.pushTo, commit].join(" "));
   }
 ' "$catalog" "$pins")
+if [[ -z "$rows" ]]; then
+  echo "No tier 2 entry of the catalog has a push target, so there is nothing to fork." >&2
+  exit 0
+fi
 
 while read -r repo fork commit; do
   echo "== $repo -> $fork at $commit" >&2

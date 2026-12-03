@@ -10,7 +10,6 @@ import { useStorybookApi, type State } from 'storybook/manager-api';
 import { styled } from 'storybook/theming/emotion';
 
 import { focusableUIElements, isPagesViewMode } from '../../../manager-api/modules/layout.ts';
-import { MEDIA_DESKTOP_BREAKPOINT } from '../../constants.ts';
 import { useLandmark } from '../../hooks/useLandmark.ts';
 import { useLayout } from '../layout/LayoutProvider.tsx';
 import { ChecklistWidget } from './ChecklistWidget.tsx';

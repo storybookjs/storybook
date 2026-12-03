@@ -46,7 +46,6 @@ export class ComponentMetaManager<
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L34-L37
   private configProjects = new Map<string, P>();
-  private unreadableTsConfigs = new Set<string>();
   private inferredProject: P | undefined;
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
@@ -349,7 +348,10 @@ export class ComponentMetaManager<
     };
 
     if (this.docgenTsconfig) {
-      if (getCommandLine(this.docgenTsconfig)) {
+      if (
+        this.typescript.sys.fileExists(this.docgenTsconfig) &&
+        getCommandLine(this.docgenTsconfig)
+      ) {
         const roots = [this.docgenTsconfig];
         const match = findDirectIncludeTsconfig(roots) ?? findIndirectReferenceTsconfig(roots);
         if (match) {
@@ -374,9 +376,6 @@ export class ComponentMetaManager<
 
   private getOrCreateConfiguredProject(tsconfig: string): P | null {
     tsconfig = slash(tsconfig);
-    if (this.unreadableTsConfigs.has(tsconfig)) {
-      return null;
-    }
     let project = this.configProjects.get(tsconfig);
     if (!project) {
       try {
@@ -392,7 +391,6 @@ export class ComponentMetaManager<
         }
       } catch (err) {
         logger.debug(`[component-meta] Failed to parse tsconfig ${tsconfig}: ${err}`);
-        this.unreadableTsConfigs.add(tsconfig);
         return null;
       }
     }
@@ -437,7 +435,6 @@ export class ComponentMetaManager<
    */
   onConfigChanged(configPath: string, type: 'created' | 'changed' | 'deleted') {
     configPath = slash(configPath);
-    this.unreadableTsConfigs.delete(configPath);
     if (type === 'created') {
       if (configPath !== this.docgenTsconfig) {
         this.rootTsConfigs.add(configPath);

@@ -242,7 +242,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
 
   const setup = (
     commandLines: Record<string, CommandLine>,
-    options?: { programFiles?: string[] }
+    options?: { programFiles?: string[]; parseMissingAsEmpty?: boolean }
   ) => {
     const createConfiguredProject = vi.fn((commandLine: CommandLine, tsconfig: string) => ({
       tsconfig,
@@ -266,6 +266,9 @@ describe('ComponentMetaManager docgen tsconfig', () => {
         {
           parseCommandLine: (tsconfigPath) => {
             if (!(tsconfigPath in commandLines)) {
+              if (options?.parseMissingAsEmpty) {
+                return { fileNames: [] };
+              }
               throw new Error(`Cannot read ${tsconfigPath}`);
             }
             return commandLines[tsconfigPath];
@@ -335,15 +338,11 @@ describe('ComponentMetaManager docgen tsconfig', () => {
     expect(once.warn).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
   });
 
-  it('reads the docgen tsconfig again only after it changes', () => {
-    const commandLines: Record<string, CommandLine> = { [appTsconfig]: appCommandLine };
-    const manager = setup(commandLines)(docgenTsconfig);
-    expect(manager.getProjectForFile(button).tsconfig).toBe(appTsconfig);
+  it('warns and uses the closest tsconfig when the docgen tsconfig does not exist', () => {
+    // TypeScript parses a missing file as `{}` instead of throwing.
+    const createManager = setup({ [appTsconfig]: appCommandLine }, { parseMissingAsEmpty: true });
 
-    commandLines[docgenTsconfig] = { fileNames: [card, page] };
-    expect(manager.getProjectForFile(card).tsconfig).toBe(appTsconfig);
-
-    manager.onConfigChanged(docgenTsconfig, 'created');
-    expect(manager.getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
+    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(appTsconfig);
+    expect(once.warn).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
   });
 });

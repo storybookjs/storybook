@@ -24,8 +24,9 @@ import {
   type KnownIssue,
 } from './lib/filing.ts';
 import { cycleRef } from './lib/cycle.ts';
+import { fail } from './lib/fail.ts';
 import { listQaIssues, listRunArtifacts, ghText, pages } from './lib/github.ts';
-import { readPlanScope, refuse } from './lib/plan-scope.ts';
+import { readPlanScope } from './lib/plan-scope.ts';
 import { copyRedacted } from './lib/redact.ts';
 import { hitsFor, openHit, QA_LABEL, writtenOn, type QaIssue } from './lib/proposals.ts';
 import { pushTokenEnv } from './lib/push-targets.ts';
@@ -289,7 +290,7 @@ const checkPrerequisites = () => {
 const dryCollect = (): Collect => {
   const scope = readPlanScope(values);
   if (scope && !values.planned) {
-    refuse(`--plan needs --planned.\n\n${HELP}`);
+    fail(`--plan needs --planned.\n\n${HELP}`, { annotate: false });
   }
   const collect = collectOf({
     ref: process.env.GITHUB_REF_NAME ?? '',
@@ -303,9 +304,9 @@ const dryCollect = (): Collect => {
     },
   });
   if (collect.runs.length > 0 && (!collect.ref || !collect.version)) {
-    refuse(
-      'A dispatch that files workflow runs needs --version and the branch in GITHUB_REF_NAME.'
-    );
+    fail('A dispatch that files workflow runs needs --version and the branch in GITHUB_REF_NAME.', {
+      annotate: false,
+    });
   }
   return collect;
 };

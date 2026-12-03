@@ -28,7 +28,12 @@ export const viteFinal: StorybookConfig['viteFinal'] = async (config, options) =
 
   const { docgen, docgenServerActive } = await resolveDocgenContext(options);
 
-  if (docgenServerActive && docgen !== false && docgen.tsconfig) {
+  if (
+    docgenServerActive &&
+    docgen !== false &&
+    docgen.tsconfig &&
+    !(await options.presets.apply('typescript', {}))?.docgenTsconfig
+  ) {
     once.warn(VUE_DOCGEN_TSCONFIG_IGNORED);
   }
 

@@ -32,12 +32,19 @@ beforeEach(() => {
   vi.mocked(vueDocgen).mockResolvedValue({ name: 'vue-docgen-api' });
 });
 
-const optionsWith = (docgen: FrameworkOptions['docgen'], features: Record<string, boolean> = {}) =>
+const optionsWith = (
+  docgen: FrameworkOptions['docgen'],
+  features: Record<string, boolean> = {},
+  typescript: Record<string, string> = {}
+) =>
   ({
     presets: {
       apply: async (key: string) => {
         if (key === 'frameworkOptions') {
           return { docgen };
+        }
+        if (key === 'typescript') {
+          return typescript;
         }
         return key === 'features' ? features : {};
       },
@@ -138,6 +145,19 @@ describe('docgen tsconfig with server docgen', () => {
     expect(vi.mocked(once.warn)).toHaveBeenCalledWith(
       expect.stringContaining('typescript.docgenTsconfig')
     );
+  });
+
+  it('stays quiet when typescript.docgenTsconfig is set', async () => {
+    const { viteFinal } = await import('./preset.ts');
+    await viteFinal!(
+      {},
+      optionsWith(
+        { plugin: 'vue-component-meta', tsconfig: 'tsconfig.docgen.json' },
+        { docgenServer: true },
+        { docgenTsconfig: '../tsconfig.docgen.json' }
+      )
+    );
+    expect(vi.mocked(once.warn)).not.toHaveBeenCalled();
   });
 
   it('stays quiet when builder docgen reads it', async () => {

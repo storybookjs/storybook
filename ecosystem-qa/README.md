@@ -207,7 +207,7 @@ node ecosystem-qa/qa-plan.ts manual ecosystem-qa/plans/11.0.md --window ecosyste
 
 Merging the plan into `qa/plans` creates a discussion of this checklist, as [Sweep a plan from `qa/plans`](#sweep-a-plan-from-qaplans) describes.
 
-`diff` prints what differs between a plan before a change and after it, with the window of both: each PR whose place changed, the entries removed, added, and changed, the discovered repos removed and added, and the manual checks and the reasons for no QA removed and added, each with its PRs.
+`diff` prints what differs between a plan before a change and after it, with the window of both: each PR whose place changed, the entries removed, added, and changed, the discovered repos removed, added, and changed, and the manual checks and the reasons for no QA removed and added, each with its PRs.
 A place is the kind of decision and the entries or the group that hold the PR, so a reworded check or reason moves no PR and shows as one removed and one added.
 `--moved` names the PRs that the change is meant to move.
 `diff` marks the line of each other PR that moved, and exits 1 with a line for each of them and for each PR that `--moved` names and that did not move.

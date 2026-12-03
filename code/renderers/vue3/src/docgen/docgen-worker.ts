@@ -15,6 +15,10 @@ import type { DocgenMiddleware } from 'storybook/internal/types';
 import { buildBasicDocgen, buildDocgenPayload } from './component-docgen/build-docgen.ts';
 import { VueComponentMetaManager } from './component-docgen/component-meta/vue-project-manager.ts';
 
+export interface VueDocgenOptions {
+  tsconfig?: string;
+}
+
 /**
  * Builds the Vue docgen middleware. Owns one {@link VueComponentMetaManager} for the worker's
  * lifetime: one `vue-component-meta` checker per matched tsconfig, kept warm across components and
@@ -22,12 +26,13 @@ import { VueComponentMetaManager } from './component-docgen/component-meta/vue-p
  * manager is created lazily on the first eligible request and memoized; when it cannot be created
  * the middleware passes through to the rest of the chain.
  */
-export const createDocgenProvider = (): DocgenMiddleware =>
+export const createDocgenProvider = ({ tsconfig }: VueDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
       try {
         const manager = new VueComponentMetaManager(
-          await loadTypeScriptCompilerApi(() => import('typescript'))
+          await loadTypeScriptCompilerApi(() => import('typescript')),
+          tsconfig
         );
         manager.startWatching();
         return manager;

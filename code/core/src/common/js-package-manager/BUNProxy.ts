@@ -30,7 +30,7 @@ import {
 } from './util.ts';
 
 type NpmDependency = {
-  version: string;
+  version?: string;
   resolved?: string;
   overridden?: boolean;
   dependencies?: NpmDependencies;
@@ -152,8 +152,8 @@ export class BUNProxy extends JsPackageManager {
   }
 
   public async findInstallations(pattern: string[], { depth = 99 }: { depth?: number } = {}) {
-    const exec = async ({ packageDepth }: { packageDepth: number }) => {
-      return executeCommand({
+    const list = async (packageDepth: number) => {
+      const { stdout } = await executeCommand({
         command: 'npm',
         args: ['ls', '--json', `--depth=${packageDepth}`],
         cwd: this.cwd,
@@ -161,29 +161,27 @@ export class BUNProxy extends JsPackageManager {
         env: {
           FORCE_COLOR: 'false',
         },
+        // npm exits non-zero on peer dependency problems but still prints the full tree
+        reject: false,
       });
+      const tree = JSON.parse(typeof stdout === 'string' ? stdout : '');
+      // In an isolated Bun workspace npm sees only Bun's .bun store, not this project's dependencies
+      const topLevel = Object.keys(tree.dependencies ?? {});
+      if (topLevel.length > 0 && topLevel.every((name) => name === '.bun')) {
+        return undefined;
+      }
+      return this.mapDependencies(tree, pattern);
     };
 
     try {
-      const process = await exec({ packageDepth: depth });
-      const result = await process;
-      const commandResult = typeof result.stdout === 'string' ? result.stdout : '';
-      const parsedOutput = JSON.parse(commandResult);
-
-      return this.mapDependencies(parsedOutput, pattern);
-    } catch (e) {
-      // when --depth is higher than 0, npm can return a non-zero exit code
-      // in case the user's project has peer dependency issues. So we try again with no depth
+      return await list(depth);
+    } catch {
+      // A deep tree can exceed execa's output limit and get cut off; the top level is far smaller
       try {
-        const process = await exec({ packageDepth: 0 });
-        const result = await process;
-        const commandResult = typeof result.stdout === 'string' ? result.stdout : '';
-        const parsedOutput = JSON.parse(commandResult);
-
-        return this.mapDependencies(parsedOutput, pattern);
-      } catch (err) {
+        return await list(0);
+      } catch (e) {
         logger.debug(
-          `An issue occurred while trying to find dependencies metadata using npm: ${err}`
+          `An issue occurred while trying to find dependencies metadata using npm: ${e}`
         );
         return undefined;
       }
@@ -421,7 +419,7 @@ export class BUNProxy extends JsPackageManager {
   protected mapDependencies(input: NpmListOutput, pattern: string[]): InstallationMetadata {
     return {
       ...findInstallationsInDependencyTree(input.dependencies, pattern),
-      infoCommand: 'npm ls --depth=1',
+      infoCommand: 'npm ls',
       dedupeCommand: 'npm dedupe',
     };
   }

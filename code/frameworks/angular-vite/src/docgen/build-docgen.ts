@@ -28,6 +28,7 @@ import { type ResolvedStorySubcomponent, resolveStoryComponents } from './resolv
 export interface AngularDocgenOptions {
   propsTable: PropsTableMode;
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
+  tsconfig?: string;
 }
 
 export interface SnippetEnum {

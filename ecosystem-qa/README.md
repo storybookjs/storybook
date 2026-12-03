@@ -428,6 +428,7 @@ When they differ, the plan job ends red before anything else of the run starts, 
 A re-run of the refused run checks out the same commit and is refused again.
 The merge itself starts no sweep, because it changes no plan.
 No input and no variable turns the check off.
+`tools/harness-drift.sh` makes that comparison for both jobs that run it.
 
 ```text
 push to qa/plans ──> plan job ─────────> runner jobs ──────> collect ──> track ──> gh workflow run
@@ -453,6 +454,28 @@ To see what the job would do without writing, run it with `--print` on the plan 
 ```sh
 node ecosystem-qa/manual-discussion.ts --print --plan ecosystem-qa/plans/11.0.md \
   --window ecosystem-qa/plans/11.0.window.json --repo storybookjs/storybook --commit "$(git rev-parse HEAD)"
+```
+
+A plan PR shows the drift before its merge.
+The smoke job of a pull request against `qa/plans` checks out the merge of the pull request into `qa/plans`, which is the commit the push of its merge runs, and makes the same comparison there.
+When it differs, the smoke job ends red with the same kind of error, which says to merge `next` into `qa/plans` and then update the branch of the pull request, so that its check runs again on the new merge.
+A pull request against `next` is not checked, because it changes the harness on purpose, and neither is one against any other branch.
+The check holds for the state of `qa/plans` and `next` when it ran, so a push to `next` after it can still get the push of the merge refused.
+
+When the push that merged a plan was refused all the same, it started no batch and created no manual QA discussion, and the merge of `next` that fixes the drift starts neither, because it changes no plan.
+Start both by hand once `next` is merged into `qa/plans`, the discussion first, so that the tracking discussion that batch 1 creates names it.
+From a checkout of `qa/plans` with `ecosystem-qa` installed, and `gh` logged in as an owner, member, or collaborator of the repository who may create a discussion, print the discussion with `--print`, then run the same command without it:
+
+```sh
+node ecosystem-qa/manual-discussion.ts --plan ecosystem-qa/plans/11.0.md \
+  --window ecosystem-qa/plans/11.0.window.json --repo storybookjs/storybook --commit "$(git rev-parse HEAD)"
+```
+
+The tracking discussion names a discussion of such an author as it names one that the job created.
+Then start batch 1 as the push would have, with Claude, as a dry run, at the version of the plan, and chained:
+
+```sh
+gh workflow run ecosystem-qa.yml --ref qa/plans -f plan=11.0.md -f batch=1 -f chain=true
 ```
 
 A maintainer sets up three things once, before the first plan is merged:
@@ -541,7 +564,9 @@ node ecosystem-qa/track.ts --print --filing dry --results ecosystem-qa/results \
   --proposals ecosystem-qa/results/proposals.json --repo storybookjs/storybook
 ```
 
-A pull request that touches `ecosystem-qa/` or the workflow runs only the smoke job: typecheck, tests, `qa-plan.ts check` on the fixture plan and on every plan in `ecosystem-qa/plans/`, and a fake run through collect and a dry filing, with no environment and no secrets.
+A pull request that touches `ecosystem-qa/` or the workflow runs only the smoke job and the key proxy job.
+The smoke job runs typecheck, tests, `qa-plan.ts check` on the fixture plan and on every plan in `ecosystem-qa/plans/`, and a fake run through collect and a dry filing, with no environment and no secrets.
+For a pull request against `qa/plans` it also compares the harness of the merge with `next`, as [Sweep a plan from `qa/plans`](#sweep-a-plan-from-qaplans) describes.
 That is how a pull request against `qa/plans` that adds a plan gets its red or green check.
 
 ## Where results land

@@ -182,6 +182,17 @@ jobs:
           node ecosystem-qa/file.ts --proposals ecosystem-qa/plan-results/proposals.json
           --repo "$GITHUB_REPOSITORY" --dry
 
+      # The checkout is the merge of this pull request into its base, which is what the push of its
+      # merge runs, and the plan job refuses that push when its harness differs from the default branch.
+      - name: Check that the harness of the merged pull request is the one of the default branch
+        if: ${{ !cancelled() && github.base_ref == 'qa/plans' }}
+        env:
+          QA_BASE: ${{ github.base_ref }}
+          QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: >-
+          ecosystem-qa/tools/harness-drift.sh "$QA_DEFAULT_BRANCH" "on $QA_BASE with this pull request merged"
+          "Merge $QA_DEFAULT_BRANCH into $QA_BASE, then update the branch of this pull request."
+
   # Runs like the agent job, on ubuntu-latest and without the hardening step of the smoke job, so
   # that its call over Docker's default bridge holds for the agent's sandbox.
   key-proxy:
@@ -432,16 +443,9 @@ jobs:
         if: ${{ steps.matrix.outputs.plan != '' }}
         env:
           QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          git fetch --no-tags --depth=1 origin "refs/heads/$QA_DEFAULT_BRANCH"
-          drift="$(git -c core.quotePath=false diff --name-only FETCH_HEAD HEAD -- ecosystem-qa ':(exclude)ecosystem-qa/plans' .github/workflows/ecosystem-qa.yml)"
-          if [[ -n "$drift" ]]; then
-            count="$(wc -l <<<"$drift")"
-            shown="$(head -n 5 <<<"$drift" | paste -sd ' ' -)"
-            if (( count > 5 )); then shown+=" and $(( count - 5 )) more"; fi
-            echo "::error::The harness or the workflow on $GITHUB_REF_NAME differs from $QA_DEFAULT_BRANCH in $shown. Merge $QA_DEFAULT_BRANCH into $GITHUB_REF_NAME, then dispatch the run again, since a re-run checks out the same commit."
-            exit 1
-          fi
+        run: >-
+          ecosystem-qa/tools/harness-drift.sh "$QA_DEFAULT_BRANCH" "on $GITHUB_REF_NAME"
+          "Merge $QA_DEFAULT_BRANCH into $GITHUB_REF_NAME, then dispatch the run again, since a re-run checks out the same commit."
 
   manual-discussion:
     name: Create the manual QA discussion of the plan

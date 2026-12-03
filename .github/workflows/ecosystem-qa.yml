@@ -418,6 +418,22 @@ jobs:
             echo "job_minutes=$(( ${QA_BUDGET_MINUTES:-90} + 90 ))"
           } | tee -a "$GITHUB_OUTPUT"
 
+      # Every job checks out the commit of the run, so a plan sweep runs the harness of its branch.
+      - name: Refuse a plan sweep whose harness differs from the default branch
+        if: ${{ steps.matrix.outputs.plan != '' }}
+        env:
+          QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git fetch --no-tags --depth=1 origin "refs/heads/$QA_DEFAULT_BRANCH"
+          drift="$(git -c core.quotePath=false diff --name-only FETCH_HEAD HEAD -- ecosystem-qa ':(exclude)ecosystem-qa/plans' .github/workflows/ecosystem-qa.yml)"
+          if [[ -n "$drift" ]]; then
+            count="$(wc -l <<<"$drift")"
+            shown="$(head -n 5 <<<"$drift" | paste -sd ' ' -)"
+            if (( count > 5 )); then shown+=" and $(( count - 5 )) more"; fi
+            echo "::error::The harness or the workflow on $GITHUB_REF_NAME differs from $QA_DEFAULT_BRANCH in $shown. Merge $QA_DEFAULT_BRANCH into $GITHUB_REF_NAME, then dispatch the run again, since a re-run checks out the same commit."
+            exit 1
+          fi
+
   manual-discussion:
     name: Create the manual QA discussion of the plan
     needs: plan

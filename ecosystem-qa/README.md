@@ -410,6 +410,14 @@ Two requests over the same findings can group a borderline pair differently, so 
 A plan that is merged into the branch `qa/plans` starts its sweep, and each batch starts the next one once its numbers are in the tracking discussion.
 The same push creates the plan's manual QA discussion.
 
+A plan sweep runs only with the harness and the workflow of `next`.
+Every job checks out the commit of its run, so the plan job of every run with a plan compares `ecosystem-qa/` without `ecosystem-qa/plans/`, and this workflow file, with the tip of the default branch.
+That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.
+When they differ, the plan job ends red before anything else of the run starts, with one error that names up to five of the files that differ, says how many more there are, and says to merge `next` into `qa/plans` and dispatch the run again.
+A re-run of the refused run checks out the same commit and is refused again.
+The merge itself starts no sweep, because it changes no plan.
+No input and no variable turns the check off.
+
 ```text
 push to qa/plans ──> plan job ─────────> runner jobs ──────> collect ──> track ──> gh workflow run
                      plan.ts --push      one per repo and               track.ts   batch n+1, same

@@ -85,19 +85,25 @@ export const buildVersion = async (
     };
   }
   const url = buildUrl(commit);
-  const response = await load(url);
-  if (response.status === 404) {
-    return { refusal: `${url} does not exist. ${NO_BUILD}` };
+  try {
+    const response = await load(url);
+    if (response.status === 404) {
+      return { refusal: `${url} does not exist. ${NO_BUILD}` };
+    }
+    if (!response.ok) {
+      return { refusal: `${url} answered HTTP ${response.status}.` };
+    }
+    const manifest = tarEntry(
+      gunzipSync(Buffer.from(await response.arrayBuffer())),
+      'package/package.json'
+    );
+    const version: unknown = manifest ? JSON.parse(manifest.toString('utf8')).version : undefined;
+    return typeof version === 'string' && SEMVER.test(version)
+      ? { version }
+      : { refusal: `${url} holds no package.json with a Storybook version.` };
+  } catch (error) {
+    const { message, cause } = error as Error;
+    const reason = cause instanceof Error ? `${message}: ${cause.message}` : message;
+    return { refusal: `${url} could not be read: ${reason}.` };
   }
-  if (!response.ok) {
-    return { refusal: `${url} answered HTTP ${response.status}.` };
-  }
-  const manifest = tarEntry(
-    gunzipSync(Buffer.from(await response.arrayBuffer())),
-    'package/package.json'
-  );
-  const version: unknown = manifest ? JSON.parse(manifest.toString('utf8')).version : undefined;
-  return typeof version === 'string' && SEMVER.test(version)
-    ? { version }
-    : { refusal: `${url} holds no package.json with a Storybook version.` };
 };

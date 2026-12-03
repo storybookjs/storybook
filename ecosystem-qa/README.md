@@ -665,6 +665,7 @@ node ecosystem-qa/run.ts --repo mealdrop --build <full commit SHA> --engine clau
 A run keeps its clone and refuses a clone directory that exists, so each of the two names its own with `--clone-dir`.
 
 The run takes the full 40-character SHA, and refuses before it clones anything a commit that pkg.pr.new has no build of.
+It also refuses, with the cause in one line, when pkg.pr.new cannot be reached or answers with a tarball it cannot read.
 The version of the run is the one in the `package.json` of the build, usually the last prerelease, so the plan's line rule and the check `upgrade.installed-version` compare with what the build installs.
 The upgrade runs through `npx --yes --allow-remote=all https://pkg.pr.new/storybook@<commit>` with every package manager, and writes the pkg.pr.new address of each Storybook package into `package.json`.
 `request.build` in `result.json` records the commit, the summary names the address, and the cycle branch is `qa/sb-<version>-build-<first 10 characters of the commit>/<os>-<engine>`.

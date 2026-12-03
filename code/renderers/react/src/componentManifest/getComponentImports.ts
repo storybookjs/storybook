@@ -33,7 +33,7 @@ import {
   parseWithReactDocgenTypescript,
 } from './reactDocgenTypescript.ts';
 import type { ReactDocgenConfig } from './reactDocgen/utils.ts';
-import { getImportTag, matchPath } from './resolveComponentPath.ts';
+import { getImportTag, matchPath, matchesTsconfigPathKey } from './resolveComponentPath.ts';
 import type { ComponentRef } from './types.ts';
 import { cachedResolveImport } from './utils.ts';
 
@@ -107,6 +107,27 @@ export function readExportDocs(reader: ExportReader, filePath: string, exportNam
 }
 
 /**
+ * Classifies whether an import specifier refers to an external package rather than a local path
+ * (`.`, `~`, `#`, absolute) or tsconfig `paths` alias. Unmatched bare specifiers are treated as
+ * packages.
+ */
+export function isPackageImport(importId: string | undefined, importerPath?: string): boolean {
+  if (
+    !importId ||
+    importId.startsWith('.') ||
+    importId.startsWith('~') ||
+    importId.startsWith('#') ||
+    isAbsolute(importId)
+  ) {
+    return false;
+  }
+  return (
+    matchPath(importId, importerPath) === importId &&
+    !matchesTsconfigPathKey(importId, importerPath)
+  );
+}
+
+/**
  * Collects all React component references used by a CSF story file and resolves as much import and
  * docgen information as possible.
  *
@@ -125,17 +146,6 @@ export function readExportDocs(reader: ExportReader, filePath: string, exportNam
  *   its `@import` tag. For react-component-meta, `resolveStoryFileComponents` reads it from the
  *   docblock of the components the story file documents.
  */
-/**
- * Classifies whether an import specifier refers to an external package rather than a local file
- * or tsconfig `paths` alias. Unmatched bare specifiers are treated as packages.
- */
-export function isPackageImport(importId: string | undefined, importerPath?: string): boolean {
-  if (!importId || importId.startsWith('.') || isAbsolute(importId)) {
-    return false;
-  }
-  return matchPath(importId, importerPath) === importId;
-}
-
 export const getComponents = async ({
   csf,
   storyFilePath,
@@ -228,6 +238,7 @@ export const getComponents = async ({
         };
 
         let path;
+        let isPackage = false;
         try {
           if (component.importId && storyFilePath) {
             path = cachedResolveImport(matchPath(component.importId, dirname(storyFilePath)), {
@@ -238,7 +249,13 @@ export const getComponents = async ({
           logger.debug(e);
         }
 
-        const isPackage = isPackageImport(component.importId, storyFilePath);
+        try {
+          if (component.importId && !component.importId.startsWith('.') && storyFilePath) {
+            // throws when it can not be resolved
+            cachedResolveImport(component.importId, { basedir: dirname(storyFilePath) });
+            isPackage = true;
+          }
+        } catch {}
 
         const componentWithPackage = { ...component, isPackage };
 

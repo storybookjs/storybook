@@ -71,9 +71,7 @@ function findDeclaration(module: ReferenceModule, exportName: string) {
       }
     }
   }
-  const statements = body.filter((candidate) =>
-    declares(module, declarationOf(candidate), localName)
-  );
+  const statements = body.filter((candidate) => declares(declarationOf(candidate), localName));
   const statement = statements.find(
     (candidate) => !TYPE_DECLARATIONS.has(declarationOf(candidate).type)
   );

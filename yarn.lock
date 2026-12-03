@@ -10235,6 +10235,7 @@ __metadata:
     knitwork: "npm:^1.1.0"
     magic-string: "npm:^1.1.0"
     pathe: "npm:^1.1.2"
+    tinyglobby: "npm:^0.2.15"
     ts-dedent: "npm:^2.2.0"
     vite: "npm:^7.3.8"
   peerDependencies:

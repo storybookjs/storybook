@@ -127,11 +127,12 @@ jobs:
 
       - name: Publish
         # publish sandboxes even if the generation fails, as some sandboxes might have been generated successfully
-        # when triggered manually, always publish to the `next` branch on the sandboxes repo
+        # `main` publishes to the sandboxes `main` branch; every other branch, including a manual run
+        # from a feature branch, publishes to `next`
         if: ${{ !cancelled() }}
         env:
           SANDBOXES_TOKEN: ${{ steps.sandboxes-token.outputs.token }}
-          BRANCH: ${{ github.event_name == 'workflow_dispatch' && 'next' || matrix.branch }}
+          BRANCH: ${{ matrix.branch == 'main' && 'main' || 'next' }}
         run: yarn publish-sandboxes --remote="https://x-access-token:${SANDBOXES_TOKEN}@github.com/storybookjs/sandboxes.git" --push --branch="$BRANCH"
 
       - name: Report failure to Discord

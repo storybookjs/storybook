@@ -15,6 +15,7 @@ Type:
   check?: boolean;
   checkOptions?: CheckOptions;
   docgenSpecifier?: string;
+  docgenTsconfig?: string;
   reactDocgen?: 'react-docgen' | 'react-docgen-typescript' | false;
   reactDocgenTypescriptOptions?: ReactDocgenTypescriptOptions;
   skipCompiler?: boolean;
@@ -30,13 +31,27 @@ Type:
   check?: boolean;
   checkOptions?: CheckOptions;
   docgenSpecifier?: string;
+  docgenTsconfig?: string;
   skipCompiler?: boolean;
 }
 ```
 
 </If>
 
-<If renderer={['vue', 'web-components', 'ember', 'html', 'svelte', 'preact', 'qwik','solid' ]}>
+<If renderer={['vue', 'web-components', 'svelte']}>
+
+```ts
+{
+  check?: boolean;
+  checkOptions?: CheckOptions;
+  docgenTsconfig?: string;
+  skipCompiler?: boolean;
+}
+```
+
+</If>
+
+<If renderer={['ember', 'html', 'preact', 'qwik','solid' ]}>
 
 ```ts
 {
@@ -90,6 +105,20 @@ Set this option when the `typescript` package must stay on TypeScript 6, for exa
 ```
 
 <CodeSnippets path="main-config-typescript-docgen-specifier.md" />
+
+</If>
+
+<If renderer={['react', 'angular', 'vue', 'web-components', 'svelte']}>
+
+## `docgenTsconfig`
+
+Type: `string`
+
+The tsconfig that Storybook uses to read your component types for Controls and the Docs args table. The value is a path, absolute or relative to the config directory. For each file that this tsconfig includes, directly or through its project references, Storybook uses it in place of the closest `tsconfig.json`. For each other file, Storybook uses the closest `tsconfig.json`.
+
+By default, Storybook builds a TypeScript program from the closest `tsconfig.json`, which often includes the whole app. Set this option to give docgen a smaller program, for example a tsconfig that includes only your components and their stories, or one that maps app modules to stub declarations with `paths`. A smaller program uses less time and memory.
+
+<CodeSnippets path="main-config-typescript-docgen-tsconfig.md" />
 
 </If>
 

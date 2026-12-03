@@ -1286,7 +1286,7 @@ You can also run it with `storybook automigrate docgen-server`.
 Server-side docgen replaces React's `typescript.reactDocgen` and Vue's `framework.options.docgen`.
 For React it reads props from TypeScript types, and defaults from inline destructuring and `defaultProps`, with destructuring taking precedence.
 It does not read `propTypes`, so a component that declares its props only through `propTypes` shows no props.
-RDT options such as `propFilter` and a Vue docgen `tsconfig` have no server equivalent.
+RDT options such as `propFilter` have no server equivalent. To keep a Vue docgen `tsconfig`, set it as [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig), relative to the config directory rather than the project root.
 Set `features.docgenServer: false` to keep builder extraction.
 For Angular-Vite, `framework.options.compodoc: false` does not disable the docgen server; use the feature flag to opt out.
 

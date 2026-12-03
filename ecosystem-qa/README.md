@@ -446,6 +446,7 @@ The plan job is the only job that reads the inputs and the event, and every othe
 For a push it diffs the plans directory over the commits of the push, and only a path that is a plan file in `ecosystem-qa/plans/` is ever read.
 A push that adds or changes one plan runs batch 1 of it as a dry run.
 An unchanged rename or copy of a plan runs only when the old name was not the name of a plan, because a file of that name never ran.
+A plan whose every PR is manual QA or no QA has no batch, so its push ends with a green plan job that says so, starts no runner and no `track` job, and still creates the manual QA discussion.
 A push that adds or changes no plan ends with a green plan job that says so.
 So does the push that creates the branch, which runs no plan even when it carries one.
 A push that adds or changes a Markdown file in `ecosystem-qa/plans/` whose name is not the name of a plan, such as one with a space or a letter outside ASCII, ends in the plan job and names the file.
@@ -466,8 +467,9 @@ Both count the comments of the earlier batches and of this batch up to its own c
 A batch with more than one report, such as a second run with another version, sums them, a run that two of them hold once, and ends the line of the batch with `in 2 reports`.
 Collecting the same runs again edits that comment and starts no batch.
 The spend of a plan is the sum of the dollars in the comments that the workflow wrote, and a run without a result or without a price counts as the flat price `USD_PER_RUN` of `lib/qa-plan.ts`.
-A run is counted once however often it is reported, and a job that leaves no result is counted once for each attempt of its workflow run that reports it, so a "Re-run failed jobs" that loses it again costs one more flat price.
-Two cases count too much, and stay so because they err on the safe side: a job lost in two runs that are collected together is priced a third time, and a re-run of only the `file` or `track` job prices each lost job once more.
+A run is counted once however often it is reported, and a job that leaves no result is counted once for the runs that report it, whatever their attempt, so a re-run of only the `file` or `track` job adds nothing.
+A "Re-run failed jobs" that finishes a lost job adds the price of its run, and one that loses it again adds nothing, so that case counts one flat price too little.
+A job lost in two runs that are collected together is priced a third time, which counts too much and stays so because it errs on the safe side.
 Each batch comment also carries, in a hidden line, the spend of the plan that it was written with.
 A changed plan has another hash, so it starts a cycle of its own with a new discussion and a spend of zero.
 
@@ -571,7 +573,7 @@ Dry mode is the default, and a push to `qa/plans` is always a dry run.
 The filer writes each proposal, with its full issue body and the evidence it would upload, to the Step Summary and changes nothing.
 Above the proposals the summary prints the dispatch that files them from the same results, with `from_runs` set to the runs that hold them, `dry` set to false, and the branch, `version` and `groups` of the run, or for a batch of a plan the same dispatch as its comment, and the day the result artifacts expire.
 Dry mode files no finding, but a batch with a plan still reports its numbers in the tracking discussion.
-Its comment prints the dispatch that files the batch, with `from_runs` and `dry` set to false, and the day its result artifacts expire, after which the batch can no longer be filed.
+Its comment prints the dispatch that files the batch, with `from_runs` and `dry` set to false, the `groups` of the run, so that the filing skips what the dry run skipped, and the day its result artifacts expire, after which the batch can no longer be filed.
 Without dry mode it pushes the evidence to the `qa-assets` branch with the job token, pushes the upgraded state to the catalog repo with the push token of the target's org, and files the issue in milestone 11.
 That is `ECOSYSTEM_QA_PUSH_TOKEN` for `storybookjs` and `ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP` for `storybook-tmp`. Both are Storybook bot GitHub App tokens that the filing job makes for the catalog repos of that org (`push-repos.ts` lists them). The app must be installed on every one of those repos: if one is missing, the token step fails and the job files nothing.
 The upgraded state lands under `refs/qa/`, never as a branch: a branch push would start the catalog repo's own workflows and run the agent's commits with that repo's secrets before anyone read the diff.

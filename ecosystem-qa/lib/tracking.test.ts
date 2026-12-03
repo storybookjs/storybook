@@ -54,6 +54,7 @@ const input = (overrides: Partial<BatchInput> = {}): BatchInput => ({
   version: '11.0.0-beta.3',
   runs: ['43900000001'],
   attempt: 1,
+  groups: undefined,
   filing: 'dry',
   planned: [job('mealdrop'), job('mealdrop', 2), job('mantine')],
   results: [result('mealdrop'), result('mealdrop', { part: 2, usd: null })],
@@ -628,8 +629,12 @@ describe('the filing line of a dry run', () => {
     ).toContain('-f from_runs=43900000001,43900000002 -f dry=false');
   });
 
-  it('prints the dispatch of the comment of the batch for a batch of a plan', () => {
-    const batch = input({ planned: [{ ...job('mantine'), engine: 'codex' }, job('mealdrop')] });
+  it('prints the dispatch of the comment of the batch for a batch of a plan, with the grouping that skipped a finding', () => {
+    const groups = '{"groups":[{"fingerprints":["a"],"skip":"a test of the repo"}]}';
+    const batch = input({
+      planned: [{ ...job('mantine'), engine: 'codex' }, job('mealdrop')],
+      groups,
+    });
     const comment = renderBatchComment(batchReport(batch), {
       spend: spentUsd([], HASH),
       cost: costOf([], batchReport(batch)),
@@ -645,13 +650,13 @@ describe('the filing line of a dry run', () => {
         version: batch.version,
         fromRuns: undefined,
         runId: batch.runs[0],
-        groups: '{"groups":[]}',
+        groups,
         plan: { scope: { ...batch.plan, batch: batch.batch }, planned: batch.planned },
       }),
       '2027-02-14'
     );
 
-    expect(summary).toContain('-f engines=claude,codex');
+    expect(summary).toContain(`-f engines=claude,codex -f groups='${groups}' -f from_runs=`);
     expect(comment.trimEnd().split('\n').at(-1)).toBe(summary);
   });
 
@@ -945,9 +950,9 @@ describe('trackBatch', () => {
     expect(track(batchTwo(1, { runs: ['6'] }), [batchOne, lost]).next).toEqual({ start: 3 });
   });
 
-  it('prices a job again that a second attempt of the run lost again, and once more when it finishes', () => {
+  it('prices a lost job once when a later attempt of the run reports it again, and its run on top once it finishes', () => {
     const planned = [job('mealdrop'), job('mantine')];
-    const attempt = (number: number, results = [result('mealdrop', { usd: 5 })]) =>
+    const attempt = (number: number, results = [result('mealdrop', { usd: 1 })]) =>
       batchReport(input({ attempt: number, planned, results }));
     const reportOf = (report: BatchReport, comments: Written[]) => {
       const tracked = trackBatch({
@@ -967,15 +972,17 @@ describe('trackBatch', () => {
     const second = reportOf(attempt(2), [first]);
     const third = reportOf(
       attempt(3, [
-        result('mealdrop', { usd: 5 }),
+        result('mealdrop', { usd: 1 }),
         result('mantine', { usd: 4, startedAt: '2026-11-16T15:00:00Z' }),
       ]),
-      [first]
+      [second]
     );
+    const totalLine = ({ body }: Written) =>
+      body.split('\n').find((line) => /sb-qa-total/.test(line));
 
-    expect(spentUsd([first], HASH).usd).toBeCloseTo(5 + USD_PER_RUN);
-    expect(spentUsd([second], HASH).usd).toBeCloseTo(5 + 2 * USD_PER_RUN);
-    expect(spentUsd([third], HASH).usd).toBeCloseTo(5 + USD_PER_RUN + 4);
+    expect(totalLine(first)).toBe('<!-- sb-qa-total usd=3.590000 runs=2 -->');
+    expect(totalLine(second)).toBe('<!-- sb-qa-total usd=3.590000 runs=2 -->');
+    expect(spentUsd([third], HASH).usd).toBeCloseTo(1 + USD_PER_RUN + 4);
   });
 
   it('reads the same runs collected in another order as the same report', () => {

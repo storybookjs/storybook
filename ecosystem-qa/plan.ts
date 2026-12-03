@@ -1,12 +1,12 @@
 import './lib/installed.ts';
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import { loadEntries } from './lib/catalog.ts';
 import { versionLine } from './lib/cycle.ts';
 import { planOfPush } from './lib/plan-push.ts';
-import { readPlanScope } from './lib/plan-scope.ts';
+import { checkedPlanOf, readPlanScope } from './lib/plan-scope.ts';
 import { planBatches, planHash } from './lib/qa-plan.ts';
 import { planMatrix, sweepMatrix } from './lib/sweep-matrix.ts';
 
@@ -25,7 +25,8 @@ engine of --engines (default: claude), and fails on a plan that qa-plan.ts check
 hash, the batch, the number of batches, and the version, which is --version or the plan's own. It
 fails when --version is not on the plan's line. When --hash is not the hash of the plan, it says why
 on stderr and prints an empty matrix, the plan, --hash, the batch, and ended=<the plan's hash now,
-or gone>.
+or gone>. For a plan without a batch, because every PR of it is manual QA or no QA, it says so on
+stderr and prints an empty matrix, the plan, its hash, and batches=0, whatever batch is asked for.
 
 With --push, reads the --name-status diff over ecosystem-qa/plans/ of the commits of a push, and
 prints the plan file that the push runs. It prints nothing and says why on stderr when the push runs
@@ -102,6 +103,20 @@ const changedPlan = (): string[] | undefined => {
   ];
 };
 
+const unbatched = (): string[] | undefined => {
+  const { plan = '' } = values;
+  const checked = statSync(plan, { throwIfNoEntry: false })?.isFile()
+    ? checkedPlanOf(plan, readFileSync(plan))
+    : undefined;
+  if (typeof checked !== 'object' || planBatches(checked.plan).length > 0) {
+    return undefined;
+  }
+  notice(
+    `${plan} has no batch, because every PR of it is manual QA or no QA, so the sweep runs nothing.`
+  );
+  return ['matrix={"include":[]}', `plan=${plan}`, `plan_hash=${checked.hash}`, 'batches=0'];
+};
+
 const outputsOf = ({ scope, matrix }: ReturnType<typeof planned>): string[] => {
   const { version } = values;
   if ('problems' in matrix) {
@@ -136,7 +151,7 @@ const swept = () => {
 if (values.push) {
   pushed();
 } else if (values.plan && values.outputs) {
-  console.log((changedPlan() ?? outputsOf(planned())).join('\n'));
+  console.log((changedPlan() ?? unbatched() ?? outputsOf(planned())).join('\n'));
 } else {
   const matrix = values.plan ? planned().matrix : swept();
   if ('problems' in matrix) {

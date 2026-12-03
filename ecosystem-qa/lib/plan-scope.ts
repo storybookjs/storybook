@@ -42,6 +42,24 @@ const wholeNumber = (flag: string, value: string): number | Refusal =>
     ? Number(value)
     : `${flag} must be a whole number from 1, found "${value}".`;
 
+export const checkedPlanOf = (
+  path: string,
+  bytes: Uint8Array
+): Pick<PlanScope, 'file' | 'hash' | 'plan'> | Refusal => {
+  const file = basename(path);
+  if (!PlanRecord.shape.file.safeParse(file).success) {
+    return `${path} cannot name a run record: use letters, digits, dots and hyphens, ending in .md.`;
+  }
+  const { plan, problems } = checkPlanText(Buffer.from(bytes).toString('utf8'), {
+    catalog: loadEntries(),
+  });
+  if (!plan || problems.length > 0) {
+    const [first] = problems;
+    return `${path} is not a plan that can run, line ${first!.line}: ${first!.message}`;
+  }
+  return { file, hash: planHash(bytes), plan };
+};
+
 // Check a plan file and pick one batch of it, as --plan, --batch and --tier name them.
 export const planScopeOf = (
   path: string,
@@ -59,22 +77,15 @@ export const planScopeOf = (
   if (!parsedTier.success) {
     return `--tier ${JSON.stringify(tier)}: ${parsedTier.error.issues[0]!.message}.`;
   }
-  const file = basename(path);
-  if (!PlanRecord.shape.file.safeParse(file).success) {
-    return `${path} cannot name a run record: use letters, digits, dots and hyphens, ending in .md.`;
+  const checked = checkedPlanOf(path, bytes);
+  if (typeof checked === 'string') {
+    return checked;
   }
-  const { plan, problems } = checkPlanText(Buffer.from(bytes).toString('utf8'), {
-    catalog: loadEntries(),
-  });
-  if (!plan || problems.length > 0) {
-    const [first] = problems;
-    return `${path} is not a plan that can run, line ${first!.line}: ${first!.message}`;
-  }
-  const batches = planBatches(plan);
+  const batches = planBatches(checked.plan);
   if (!batches.includes(number)) {
     return `${path} has no batch ${number}, only 1 to ${batches.length}.`;
   }
-  return { file, hash: planHash(bytes), plan, batch: number, tier: parsedTier.data };
+  return { ...checked, batch: number, tier: parsedTier.data };
 };
 
 // Read the scope of a script's --plan, --batch and --tier, refusing anything that does not name

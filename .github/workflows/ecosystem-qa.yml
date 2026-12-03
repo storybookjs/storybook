@@ -392,7 +392,7 @@ jobs:
           elif [[ -n "$plan" ]]; then
             tier=gate
             outputs="$(node ecosystem-qa/plan.ts --plan "$plan" --batch "$QA_BATCH" --engines "$QA_ENGINES" --outputs ${QA_PLAN_HASH:+--hash "$QA_PLAN_HASH"} ${QA_VERSION:+--version "$QA_VERSION"})"
-            if [[ "$outputs" == *$'\n'ended=* ]]; then
+            if [[ "$outputs" == *$'\n'ended=* || "$outputs" == *$'\n'batches=0 ]]; then
               skip=true
             fi
           elif [[ -n "$QA_FROM_RUNS" ]]; then
@@ -421,8 +421,9 @@ jobs:
   manual-discussion:
     name: Create the manual QA discussion of the plan
     needs: plan
-    # Only the push that merges a plan, so a chained or dispatched batch never creates one.
-    if: ${{ github.event_name == 'push' && needs.plan.outputs.skip != 'true' && needs.plan.outputs.plan != '' }}
+    # Only the push that merges a plan, so a chained or dispatched batch never creates one. A plan
+    # whose every PR is manual QA or no QA skips the sweep and still gets its discussion.
+    if: ${{ github.event_name == 'push' && needs.plan.outputs.plan != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Two pushes of the same plan at once would each find no discussion and each create one.
@@ -845,7 +846,7 @@ jobs:
     # empty report would replace the comment of those runs.
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plan != ''
-      && (needs.plan.outputs.ended != '' || needs.plan.outputs.from_runs == ''
+      && needs.plan.outputs.batches != '0' && (needs.plan.outputs.ended != '' || needs.plan.outputs.from_runs == ''
       || needs.collect.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -905,6 +906,7 @@ jobs:
           QA_DRY: ${{ needs.plan.outputs.dry }}
           QA_CHAIN: ${{ needs.plan.outputs.chain }}
           QA_BUDGET_MINUTES: ${{ needs.plan.outputs.budget_minutes }}
+          QA_GROUPS: ${{ needs.plan.outputs.groups }}
           QA_CAP_USD: ${{ vars.ECOSYSTEM_QA_CYCLE_CAP_USD }}
         run: |
           args=(
@@ -914,6 +916,7 @@ jobs:
           )
           if [[ -n "$QA_CAP_USD" ]]; then args+=(--cap-usd "$QA_CAP_USD"); fi
           if [[ -n "$QA_BUDGET_MINUTES" ]]; then args+=(--budget-minutes "$QA_BUDGET_MINUTES"); fi
+          if [[ -n "$QA_GROUPS" ]]; then args+=(--groups "$QA_GROUPS"); fi
           if [[ "$QA_DRY" == true ]]; then args+=(--filing dry); else args+=(--filing pending); fi
           if [[ "$QA_CHAIN" != true ]]; then args+=(--no-chain); fi
           node ecosystem-qa/track.ts "${args[@]}"

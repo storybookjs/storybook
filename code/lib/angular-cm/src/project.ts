@@ -11,14 +11,10 @@ import type * as ts from 'typescript';
 import {
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
+  importClosure,
 } from '@storybook/component-meta-typescript';
 
-import {
-  type ComponentNames,
-  debugExtraction,
-  extractComponent,
-  importClosure,
-} from './extract-component.ts';
+import { type ComponentNames, debugExtraction, extractComponent } from './extract-component.ts';
 import type { AngularComponentMetaResult } from './types.ts';
 
 export type FsFileSnapshots = FileSnapshotCache<ts.IScriptSnapshot>;
@@ -103,7 +99,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     // Sweeping every cached snapshot instead costs one stat per project file per component.
     if (
       this.files.ensureFresh(
-        importClosure(this.docgenTypeScript, program.getTypeChecker(), sourceFile)
+        importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile])
       )
     ) {
       program = this.service.getProgram();

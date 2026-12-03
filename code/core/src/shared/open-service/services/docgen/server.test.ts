@@ -481,6 +481,105 @@ describe('docgen open service', () => {
     );
   });
 
+  describe('manifestIndex command', () => {
+    const attachedDocs = (id: string, title: string, tags: string[]): DocsIndexEntry => ({
+      id,
+      name: 'Docs',
+      title,
+      type: 'docs',
+      importPath: `./${title.toLowerCase()}.mdx`,
+      storiesImports: [`./${title.toLowerCase()}.stories.tsx`],
+      tags: [Tag.ATTACHED_MDX, ...tags],
+    });
+    const tagged = (entry: IndexEntry): IndexEntry => ({ ...entry, tags: [Tag.MANIFEST] });
+
+    it('returns the manifest-tagged components and standalone docs in index order', async () => {
+      const service = registerDocgenService({
+        getIndex: makeGetIndex([
+          tagged(makeStoryEntry('zebra--primary', 'Zebra')),
+          tagged(makeStoryEntry('alpha--primary', 'Alpha')),
+          makeStoryEntry('untagged--primary', 'Untagged'),
+          attachedDocs('alpha--docs', 'Alpha', [Tag.MANIFEST]),
+          attachedDocs('alpha--private', 'Alpha', []),
+          attachedDocs('only-docs--docs', 'Only-Docs', [Tag.MANIFEST]),
+          {
+            id: 'guide--docs',
+            name: 'Guide',
+            title: 'Guides/Intro',
+            type: 'docs',
+            importPath: './guide.mdx',
+            storiesImports: [],
+            tags: [Tag.UNATTACHED_MDX, Tag.MANIFEST],
+          },
+        ]),
+        docgenProvider: async () => undefined,
+      });
+
+      await expect(service.commands.manifestIndex(undefined)).resolves.toEqual({
+        components: [
+          { id: 'zebra', title: 'Zebra', storyBased: true, attachedDocIds: [] },
+          { id: 'alpha', title: 'Alpha', storyBased: true, attachedDocIds: ['alpha--docs'] },
+          {
+            id: 'only-docs',
+            title: 'Only-Docs',
+            storyBased: false,
+            attachedDocIds: ['only-docs--docs'],
+          },
+        ],
+        docs: [{ id: 'guide--docs', name: 'Guide', title: 'Guides/Intro' }],
+      });
+    });
+
+    it('returns the name and id of each manifest story only when story ids are asked for', async () => {
+      const service = registerDocgenService({
+        getIndex: makeGetIndex([
+          tagged(makeStoryEntry('button--primary', 'Button')),
+          makeStoryEntry('button--hidden', 'Button'),
+          tagged(makeStoryEntry('button--secondary', 'Button')),
+        ]),
+        docgenProvider: async () => undefined,
+      });
+
+      const listed = await service.commands.manifestIndex({ withStoryIds: true });
+      const plain = await service.commands.manifestIndex(undefined);
+
+      expect(listed.components[0].stories).toEqual([
+        { id: 'button--primary', name: 'primary' },
+        { id: 'button--secondary', name: 'secondary' },
+      ]);
+      expect(plain.components[0]).not.toHaveProperty('stories');
+    });
+
+    it('reads the index again on every call', async () => {
+      const entries = [tagged(makeStoryEntry('button--primary', 'Button'))];
+      const service = registerDocgenService({
+        getIndex: () => makeGetIndex(entries)(),
+        docgenProvider: async () => undefined,
+      });
+
+      await service.commands.manifestIndex(undefined);
+      entries.push(tagged(makeStoryEntry('card--primary', 'Card')));
+      const { components } = await service.commands.manifestIndex(undefined);
+
+      expect(components.map(({ id }) => id)).toEqual(['button', 'card']);
+    });
+
+    it('lists a docs entry tagged both attached and unattached as a standalone doc only', async () => {
+      const service = registerDocgenService({
+        getIndex: makeGetIndex([
+          tagged(makeStoryEntry('button--primary', 'Button')),
+          attachedDocs('button--docs', 'Button', [Tag.UNATTACHED_MDX, Tag.MANIFEST]),
+        ]),
+        docgenProvider: async () => undefined,
+      });
+
+      await expect(service.commands.manifestIndex(undefined)).resolves.toEqual({
+        components: [{ id: 'button', title: 'Button', storyBased: true, attachedDocIds: [] }],
+        docs: [{ id: 'button--docs', name: 'Docs', title: 'Button' }],
+      });
+    });
+  });
+
   describe('module graph hot refresh', () => {
     let channel: SpiedTestChannel;
 

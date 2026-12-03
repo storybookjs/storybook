@@ -1,4 +1,5 @@
 import type { E, Node } from '../../csf-tools/estree/ast.ts';
+import { patternIdentifiers } from '../../csf-tools/estree/scope.ts';
 import { parseReferenceModule } from '../../csf-tools/story-shape/reference-context.ts';
 import type { ReferenceModule } from '../../csf-tools/story-shape/resolve-members.ts';
 import type { ModuleResolver } from './module-resolver.ts';
@@ -92,7 +93,7 @@ export function followExport(
       continue;
     }
     // A declared export also shadows any `export *` of the same name.
-    if (statement.declaration && declares(module, statement.declaration, exportName)) {
+    if (statement.declaration && declares(statement.declaration, exportName)) {
       return { kind: 'declaration', filePath, exportName, localName: exportName };
     }
     const specifier = statement.specifiers.find(
@@ -227,12 +228,11 @@ function isAmbientValue(declaration: Node | null | undefined): boolean {
   );
 }
 
-export function declares(module: ReferenceModule, declaration: Node, name: string): boolean {
+export function declares(declaration: Node, name: string): boolean {
   if (declaration.type === 'VariableDeclaration') {
-    // A destructuring pattern can bind the name anywhere inside it, so the scope says where.
-    const identifier = module.editor.scopes.program.bindings.get(name)?.identifier;
-    return (
-      !!identifier && identifier.start >= declaration.start && identifier.end <= declaration.end
+    // A destructuring pattern can bind the name anywhere inside it.
+    return declaration.declarations.some((declarator) =>
+      patternIdentifiers(declarator.id).some((identifier) => identifier.name === name)
     );
   }
   // Functions, classes, enums and TS namespaces name themselves in `id`.

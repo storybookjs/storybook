@@ -443,6 +443,7 @@ A maintainer sets up three things once, before the first plan is merged:
 The plan job is the only job that reads the inputs and the event, and every other job reads its outputs.
 For a push it diffs the plans directory over the commits of the push, and only a path that is a plan file in `ecosystem-qa/plans/` is ever read.
 A push that adds or changes one plan runs batch 1 of it as a dry run.
+A plan whose every PR is manual QA or no QA has no batch, so its push ends with a green plan job that says so, starts no runner and no `track` job, and still creates the manual QA discussion.
 A push that adds or changes no plan ends with a green plan job that says so.
 So does the push that creates the branch, which runs no plan even when it carries one.
 A push that adds or changes a Markdown file in `ecosystem-qa/plans/` whose name is not the name of a plan, such as one with a space or a letter outside ASCII, ends in the plan job and names the file.

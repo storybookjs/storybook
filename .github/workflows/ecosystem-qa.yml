@@ -392,7 +392,7 @@ jobs:
           elif [[ -n "$plan" ]]; then
             tier=gate
             outputs="$(node ecosystem-qa/plan.ts --plan "$plan" --batch "$QA_BATCH" --engines "$QA_ENGINES" --outputs ${QA_PLAN_HASH:+--hash "$QA_PLAN_HASH"} ${QA_VERSION:+--version "$QA_VERSION"})"
-            if [[ "$outputs" == *$'\n'ended=* ]]; then
+            if [[ "$outputs" == *$'\n'ended=* || "$outputs" == *$'\n'batches=0 ]]; then
               skip=true
             fi
           elif [[ -n "$QA_FROM_RUNS" ]]; then
@@ -421,8 +421,9 @@ jobs:
   manual-discussion:
     name: Create the manual QA discussion of the plan
     needs: plan
-    # Only the push that merges a plan, so a chained or dispatched batch never creates one.
-    if: ${{ github.event_name == 'push' && needs.plan.outputs.skip != 'true' && needs.plan.outputs.plan != '' }}
+    # Only the push that merges a plan, so a chained or dispatched batch never creates one. A plan
+    # whose every PR is manual QA or no QA skips the sweep and still gets its discussion.
+    if: ${{ github.event_name == 'push' && needs.plan.outputs.plan != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Two pushes of the same plan at once would each find no discussion and each create one.
@@ -845,7 +846,7 @@ jobs:
     # empty report would replace the comment of those runs.
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plan != ''
-      && (needs.plan.outputs.ended != '' || needs.plan.outputs.from_runs == ''
+      && needs.plan.outputs.batches != '0' && (needs.plan.outputs.ended != '' || needs.plan.outputs.from_runs == ''
       || needs.collect.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

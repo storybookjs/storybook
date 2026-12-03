@@ -1,5 +1,6 @@
 import {
   getStoryImportPathFromEntry,
+  getDocgenTsconfig,
   getTypeScriptSpecifierForDocgen,
   selectComponentEntriesByComponentId,
 } from 'storybook/internal/common';
@@ -55,7 +56,10 @@ export const manifests: PresetPropertyFn<
   const startTime = performance.now();
   const manager =
     docgenEngine === 'react-component-meta'
-      ? await getSharedComponentMetaManager(await getTypeScriptSpecifierForDocgen(options))
+      ? await getSharedComponentMetaManager(
+          await getTypeScriptSpecifierForDocgen(options),
+          await getDocgenTsconfig(options)
+        )
       : undefined;
 
   const entriesByUniqueComponent = [

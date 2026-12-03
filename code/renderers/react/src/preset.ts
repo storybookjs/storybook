@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   getProjectRoot,
+  getDocgenTsconfig,
   getTypeScriptSpecifierForDocgen,
   isModuleNotFoundError,
   isTypeScriptReadyForDocgen,
@@ -165,6 +166,7 @@ export async function internal_getArgTypesData(
         configDir && presets
           ? await getTypeScriptSpecifierForDocgen({ configDir, presets })
           : undefined,
+      tsconfig: configDir && presets ? await getDocgenTsconfig({ configDir, presets }) : undefined,
     });
   }
 

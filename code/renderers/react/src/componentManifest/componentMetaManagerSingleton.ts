@@ -21,12 +21,19 @@ let componentMetaManagerPromise: Promise<ComponentMetaManager | undefined> | und
  * `internal_getArgTypesData` (ghost stories), which only run in their own processes.
  */
 export function getSharedComponentMetaManager(
-  typeScriptSpecifier?: TypeScriptSpecifierForDocgen
+  typeScriptSpecifier?: TypeScriptSpecifierForDocgen,
+  tsconfig?: string
 ): Promise<ComponentMetaManager | undefined> {
   if (!componentMetaManagerPromise) {
     componentMetaManagerPromise = (async () => {
       try {
-        return new ComponentMetaManager(await loadDocgenTypeScript(typeScriptSpecifier));
+        return new ComponentMetaManager(
+          await loadDocgenTypeScript(typeScriptSpecifier),
+          undefined,
+          {
+            tsconfig,
+          }
+        );
       } catch (err) {
         logger.debug(`[reactComponentMeta] Skipping component metadata extraction: ${err}`);
         return undefined;

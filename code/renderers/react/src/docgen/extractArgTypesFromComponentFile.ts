@@ -16,12 +16,14 @@ export async function extractArgTypesFromComponentFile({
   componentFilePath,
   componentExportName = 'default',
   typeScriptSpecifier,
+  tsconfig,
 }: {
   componentFilePath: string;
   componentExportName?: string;
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
+  tsconfig?: string;
 }): Promise<StrictArgTypes | null> {
-  const manager = await getSharedComponentMetaManager(typeScriptSpecifier);
+  const manager = await getSharedComponentMetaManager(typeScriptSpecifier, tsconfig);
   if (!manager) {
     return null;
   }

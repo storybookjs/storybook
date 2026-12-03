@@ -57,7 +57,8 @@ of their result artifacts expires.
 Then it starts the next batch with gh workflow run, with the same plan hash, unless the plan has no
 next batch, --no-chain is given, the batch was reported before, it left no result, the spend of the
 plan may be short of what it spent, the discussion holds a report of a later batch, or the plan has
-spent --cap-usd (default ${DEFAULT_CAP_USD}). It never writes over a comment that someone else edited.
+spent --cap-usd (default ${DEFAULT_CAP_USD}). It never writes over a comment that someone else edited,
+and a dry or pending report leaves a comment of the same runs that reports a filing as it is.
 It writes the comment after the dispatch, and if the dispatch fails, the comment says so in place of
 the next batch. A comment that starts no batch prints the dispatch that starts it by hand.
 --filing says what the comment says of the filing: dry prints the dispatch that files the batch,
@@ -244,6 +245,10 @@ const tracked = trackBatch({
   chain: values.chain,
   expiresOn,
 });
+if ('keep' in tracked) {
+  console.log(process.env.GITHUB_ACTIONS ? `::notice::${tracked.keep}` : tracked.keep);
+  process.exit(0);
+}
 const settled = 'refuse' in tracked ? fail(tracked.refuse) : tracked;
 const { existing, next, body } = settled;
 const newThread = renderTrackingThread({

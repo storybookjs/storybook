@@ -46,8 +46,8 @@ reads the internal-qa issues with gh, so it shows what filing now would do, skip
 It also prints the dispatch that files these proposals from the same results on the branch
 $GITHUB_REF_NAME, and the day their result artifacts expire: the runs are --from-runs, else
 --run-id, and without either the results are local and no dispatch can file them. The dispatch
-repeats --version and --groups, or for a batch of a QA plan the plan, batch, hash and engines of
---planned, the same dispatch that the comment of the batch prints.
+repeats --version and --groups, and for a batch of a QA plan also the plan, batch, hash and engines
+of --planned, the same dispatch that the comment of the batch prints.
 Without --dry it checks that the milestones and labels exist, then for each proposal pushes the
 cycle branch to the catalog repo with the push token of that repo's org, pushes evidence to the
 qa-assets branch of --repo and creates the issue or comment with GH_TOKEN. A failed proposal does

@@ -158,6 +158,7 @@ describe('batchReport and renderBatchComment', () => {
       <!-- sb-qa-run mealdrop/2/linux/claude/2026-11-16T10:00:00.000Z usd=2.590000 -->
       <!-- sb-qa-run mantine/1/linux/claude/lost-43900000001 usd=2.590000 -->
       <!-- sb-qa-total usd=6.430000 runs=3 -->
+      <!-- sb-qa-filing dry -->
       ### Batch 1 of 2 on Storybook 11.0.0-beta.3
 
       3 runs planned, 2 finished, 1 without a result, from workflow run 43900000001.
@@ -717,8 +718,8 @@ describe('trackBatch', () => {
       discussions,
       expiresOn: '2027-02-14',
     });
-    if ('refuse' in tracked) {
-      throw new Error(tracked.refuse);
+    if (!('body' in tracked)) {
+      throw new Error(JSON.stringify(tracked));
     }
     return tracked;
   };
@@ -879,6 +880,44 @@ describe('trackBatch', () => {
     });
   });
 
+  it.each([
+    ['filed', 'dry'],
+    ['filed', 'pending'],
+    ['failed', 'dry'],
+  ] as const)(
+    'leaves a %s comment of the batch as it is when a %s report of the same runs comes again',
+    (before, after) => {
+      const reported = comment(track(batchTwo(5, { filing: before }), [batchOne]).body);
+
+      expect(
+        trackBatch({
+          report: batchTwo(5, { filing: after }),
+          comments: [batchOne, reported],
+          capUsd: 250,
+          chain: false,
+          discussions: [],
+          expiresOn: '2027-02-14',
+        })
+      ).toEqual({
+        keep: `Batch 2 is not reported again, because ${reported.url} reports its filing, and this ${after} report would drop the issues it names. That comment stays as it is.`,
+      });
+    }
+  );
+
+  it.each([
+    ['dry', 'dry'],
+    ['pending', 'dry'],
+    ['filed', 'filed'],
+    ['failed', 'filed'],
+  ] as const)(
+    'edits a %s comment of the batch for a %s report of the same runs',
+    (before, after) => {
+      const reported = comment(track(batchTwo(5, { filing: before }), [batchOne]).body);
+
+      expect(track(batchTwo(5, { filing: after }), [batchOne, reported]).existing).toBe(reported);
+    }
+  );
+
   it('starts the next batch only when the discussion holds a report of every batch before this one', () => {
     const batchThree = batchReport(input({ batch: 3, batches: 4, runs: ['43900000003'] }));
     const missing = (batch: number) => ({
@@ -963,8 +1002,8 @@ describe('trackBatch', () => {
         discussions: [],
         expiresOn: '2027-02-14',
       });
-      if ('refuse' in tracked) {
-        throw new Error(tracked.refuse);
+      if (!('body' in tracked)) {
+        throw new Error(JSON.stringify(tracked));
       }
       return comment(tracked.body);
     };

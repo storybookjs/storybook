@@ -174,7 +174,10 @@ function resolveShowStory(data: DocsShowStoryOutput): ShowStoryResolution {
     storyId !== undefined
       ? component.stories?.find((candidate) => candidate.id === storyId)
       : component.stories?.find((candidate) => candidate.name === storyName);
-  return story ? { kind: 'found', component, story } : { kind: 'story-missing', component };
+  // Of the component's stories, only the asked one is returned.
+  return story
+    ? { kind: 'found', component: { ...component, stories: [story] }, story }
+    : { kind: 'story-missing', component };
 }
 
 /**
@@ -362,7 +365,7 @@ async function readEntries({
   }
 }
 
-/** What a lookup reads from a source: the whole entry for `show`, the stories for `showStory`. */
+// What a lookup reads from a source: the whole entry for `show`, the stories for `showStory`.
 type Resolve = (access: DocsAccess, id: string) => Promise<ResolvedDocsEntry | undefined>;
 const resolveEntry: Resolve = (access, id) => access.resolve(id);
 
@@ -649,12 +652,9 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
             };
           }
 
-          let resolution = resolveShowStory(data);
+          const resolution = resolveShowStory(data);
           if (resolution.kind === 'found') {
-            // Of the component's stories, only the asked one is returned.
-            const component = { ...resolution.component, stories: [resolution.story] };
-            data = { ...data, entry: { kind: 'component', component } };
-            resolution = { ...resolution, component };
+            data = { ...data, entry: { kind: 'component', component: resolution.component } };
           }
           const markdown = renderShowStory(resolution, data, ctx);
 

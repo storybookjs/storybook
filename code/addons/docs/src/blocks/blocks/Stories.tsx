@@ -4,7 +4,6 @@ import React from 'react';
 import { DocsStory } from './DocsStory';
 import { Heading } from './Heading';
 import { useDocsStories } from './useDocsStories.ts';
-import { usePrimaryStory } from './usePrimaryStory.ts';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 
 interface StoriesProps {
@@ -13,12 +12,7 @@ interface StoriesProps {
 }
 
 const StoriesImpl: FC<StoriesProps> = ({ title = 'Stories', includePrimary = true }) => {
-  const primaryStory = usePrimaryStory();
-  let stories = useDocsStories();
-
-  if (!includePrimary) {
-    stories = stories.filter((story) => story.id !== primaryStory?.id);
-  }
+  const stories = useDocsStories({ includePrimary });
 
   if (!stories || stories.length === 0) {
     return null;

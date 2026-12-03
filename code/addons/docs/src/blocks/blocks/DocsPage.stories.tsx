@@ -58,5 +58,8 @@ export const PrimaryStoryLeftOutOfStories: Story = {
     await expect(
       await canvas.findByText('This is the description for the other story')
     ).toBeVisible();
+    await expect(
+      canvas.queryByText('This is the description for the mount story')
+    ).not.toBeInTheDocument();
   },
 };

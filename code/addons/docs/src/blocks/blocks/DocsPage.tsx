@@ -12,8 +12,7 @@ import { usePrimaryStory } from './usePrimaryStory.ts';
 
 export const DocsPage: FC = () => {
   const primaryStory = usePrimaryStory();
-  const otherStories = useDocsStories().filter((story) => story.id !== primaryStory?.id);
-  const isSingleStory = otherStories.length === 0;
+  const isSingleStory = useDocsStories({ includePrimary: false }).length === 0;
 
   return (
     <>

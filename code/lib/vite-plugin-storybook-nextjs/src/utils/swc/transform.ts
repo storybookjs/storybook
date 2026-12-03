@@ -16,12 +16,17 @@ type VitestSWCTransformConfigParams = {
   rootDir: string;
   isDev: boolean;
   isEsmProject: boolean;
+  env: SWCEnv;
 };
+
+export type SWCEnv =
+  | { targets: { node: string } }
+  | { targets: Awaited<ReturnType<typeof getSupportedBrowsers>>; bugfixes: true };
 
 /**
  * Get the SWC transform options for a file which is passed to Next.js' custom SWC transpiler
  */
-export const getVitestSWCTransformConfig = async ({
+export const getVitestSWCTransformConfig = ({
   filename,
   inputSourceMap,
   isServerEnvironment,
@@ -31,6 +36,7 @@ export const getVitestSWCTransformConfig = async ({
   rootDir,
   isDev,
   isEsmProject,
+  env,
 }: VitestSWCTransformConfigParams) => {
   const { compilerOptions, ...restJSConfig } = loadedJSConfig.jsConfig ?? {};
   const { paths, ...restCompilerOptions } = compilerOptions ?? {};
@@ -75,21 +81,7 @@ export const getVitestSWCTransformConfig = async ({
         },
       },
     },
-    ...(isServerEnvironment
-      ? {
-          env: {
-            targets: {
-              // Targets the current version of Node.js
-              node: process.versions.node,
-            },
-          },
-        }
-      : {
-          env: {
-            targets: await getSupportedBrowsers(rootDir, isDev),
-            bugfixes: true,
-          },
-        }),
+    env,
     module: {
       type: isEsmProject && !useCjsModules ? 'es6' : 'commonjs',
     },
@@ -108,12 +100,12 @@ export const getVitestSWCTransformConfig = async ({
   };
 };
 
-async function getSupportedBrowsers(projectRoot: string, isDevelopment: boolean) {
+export async function getSupportedBrowsers(
+  projectRoot: string,
+  isDevelopment: boolean
+): Promise<string[]> {
   try {
-    const getSupportedBrowserModule = await import(
-      // @ts-expect-error - Correct import since Next.js v16.2
-      'next/dist/build/get-supported-browsers.js'
-    );
+    const getSupportedBrowserModule = await import('next/dist/build/get-supported-browsers.js');
     return getSupportedBrowserModule.getSupportedBrowsers(projectRoot, isDevelopment);
   } catch (e) {
     // TODO: Remove as soon as we don't have to support Next.js < 16.2 anymore

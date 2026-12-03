@@ -138,7 +138,7 @@ function relativizeComponentMetaPaths(doc: ComponentDoc): ComponentDoc {
 
 // The docblock of a component: as read from the source on its declaration, or as react-docgen
 // reports it of the component it found.
-const getJsDoc = (component: ComponentRef | undefined) =>
+const getJsDoc = (component: Pick<ComponentRef, 'jsDoc' | 'reactDocgen'> | undefined) =>
   component?.jsDoc ??
   (component?.reactDocgen?.type === 'success'
     ? { description: component.reactDocgen.data.description, tags: undefined }
@@ -239,7 +239,7 @@ export function describeComponent({
   entry: IndexEntry;
   csf: ParsedCsf;
   componentName: string | undefined;
-  component: ComponentRef | undefined;
+  component: Pick<ComponentRef, 'jsDoc' | 'reactDocgen'> | undefined;
 }) {
   const jsDoc = getJsDoc(component);
   return {

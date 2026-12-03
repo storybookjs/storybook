@@ -102,7 +102,8 @@ export const typescriptCompilerApi: Fix<{ version: string }> = {
       : null;
   },
 
-  // The upgrade prints the full prompt only when it differs from the one-line hint without a result.
+  // The upgrade prints the full prompt only when it differs from the one-line hint without a result,
+  // or when the fix is a notification.
   prompt(result) {
     if (!result) {
       return 'TypeScript 7 has no compiler API, so Storybook cannot read your component types. Install TypeScript 6 side by side.';

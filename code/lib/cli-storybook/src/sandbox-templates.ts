@@ -444,13 +444,10 @@ export const baseTemplates = {
       renderer: 'storybook-solidjs-vite',
       builder: '@storybook/builder-vite',
     },
-    // `chromatic` is skipped: the published storybook-solidjs-vite imports
-    // `storybook/internal/babel`, which Storybook 11 removed, so its preset fails to load and
-    // the built Storybook renders no stories ("Expected your framework's preset to export a
-    // `renderToCanvas` field"). Creating and building the sandbox still pass.
-    // Fix: https://github.com/solidjs-community/storybook/pull/76
-    // Re-enable once storybook-solidjs-vite releases a version that works with Storybook 11.
-    skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration', 'chromatic'],
+    // init can install a storybook-solidjs-vite prerelease (resolveCommunityFrameworkRelease),
+    // whose releases are often younger than the age gate.
+    minAgeGateExemptions: ['storybook-solidjs-vite'],
+    skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration'],
   },
   'astro-vite/default-ts': {
     name: 'Astro Latest (Vite | TypeScript)',
@@ -463,7 +460,7 @@ export const baseTemplates = {
     },
     // TODO: remove `inDevelopment` once the nightly sandbox generation has published this template.
     inDevelopment: true,
-    // init installs @storybook-astro's `latest` or `next` dist-tag (communityFrameworkDistTag),
+    // init installs @storybook-astro's `latest` or `next` dist-tag (resolveCommunityFrameworkRelease),
     // and its releases are often younger than the age gate.
     minAgeGateExemptions: ['@storybook-astro/*'],
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration', 'chromatic'],

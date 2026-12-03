@@ -1,12 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
 import { cleanup, createTempDir, tsconfigJSON, writeFiles } from './componentMeta/test-helpers.ts';
-import type { ComponentRef, DocgenEngine } from './getComponentImports.ts';
+import { type ComponentRef, type DocgenEngine, getComponents } from './getComponentImports.ts';
 import { invalidateParser } from './reactDocgenTypescript.ts';
-import { resolveStoryFileComponents } from './resolveComponents.ts';
+import { resolvePrimaryComponent, resolveStoryFileComponents } from './resolveComponents.ts';
 import { invalidateCache } from './utils.ts';
+
+vi.mock('./getComponentImports.ts', { spy: true });
 
 let tempDir: string | undefined;
 
@@ -407,5 +409,68 @@ describe('the docs of a component with react-component-meta', () => {
       jsDoc: { description: 'The root of the tabs.', tags: {} },
       importOverride: "import { Tabs } from '@acme/tabs';",
     });
+  });
+});
+
+describe('resolvePrimaryComponent', () => {
+  beforeEach(() => {
+    vi.mocked(getComponents).mockClear();
+  });
+
+  const givenStory = (story: string) => {
+    tempDir = createTempDir('resolve-primary-component');
+    const written = writeFiles(tempDir, {
+      'tsconfig.json': tsconfigJSON(),
+      'Button.tsx': dedent`
+        import React from 'react';
+        /** A button for the main action in a view. */
+        export const Button = (_props: { label: string }) => <button />;
+      `,
+      'Icon.tsx': dedent`
+        import React from 'react';
+        /** An icon. */
+        export const Icon = (_props: { glyph: string }) => <i />;
+      `,
+      'Button.stories.tsx': story,
+    });
+    const options = { storyPath: written['Button.stories.tsx'], title: 'Example/Button' };
+    return {
+      primary: () => resolvePrimaryComponent(options),
+      full: () => resolveStoryFileComponents({ ...options, docgenEngine: 'react-component-meta' }),
+    };
+  };
+
+  it('resolves only the component that meta.component imports, with the docs the full resolution reads', async () => {
+    const { primary, full } = givenStory(dedent`
+      import React from 'react';
+      import { Button } from './Button';
+      import { Icon } from './Icon';
+      export default { component: Button, subcomponents: { Icon } };
+      export const Default = { render: () => <Button label="A" /> };
+    `);
+
+    const { component } = await primary();
+    expect(getComponents).not.toHaveBeenCalled();
+    expect(component?.jsDoc).toEqual((await full()).component?.jsDoc);
+    expect(component).toMatchObject({
+      componentName: 'Button',
+      jsDoc: { description: 'A button for the main action in a view.' },
+    });
+  });
+
+  it('picks among the rendered components and subcomponents by title when the story file declares the meta component', async () => {
+    const { primary, full } = givenStory(dedent`
+      import React from 'react';
+      import { Button } from './Button';
+      import { Icon } from './Icon';
+      const Wrapper = () => <div />;
+      export default { component: Wrapper, subcomponents: { Button, Icon } };
+      export const Default = {};
+    `);
+
+    const { component } = await primary();
+    expect(getComponents).toHaveBeenCalled();
+    expect(component).toEqual((await full()).component);
+    expect(component?.jsDoc?.description).toBe('A button for the main action in a view.');
   });
 });

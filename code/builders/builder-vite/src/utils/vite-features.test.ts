@@ -1,8 +1,10 @@
+import { createServer } from 'node:http';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import type { UserConfig } from 'vite';
 
-import { applyChunkedPreviewRuntime } from './vite-features.ts';
+import { applyChunkedPreviewRuntime, devServerWsOptions } from './vite-features.ts';
 
 describe('applyChunkedPreviewRuntime', () => {
   it('does not add a second preview runtime alias', () => {
@@ -66,5 +68,17 @@ describe('applyChunkedPreviewRuntime', () => {
       ],
     });
     expect(output.manualChunks).toBeUndefined();
+  });
+});
+
+describe('devServerWsOptions', () => {
+  const options = { port: 6006, server: createServer() };
+
+  it.each(['6.3.0', '7.3.8', '8.0.16'])('keeps server.hmr on Vite %s', (viteVersion) => {
+    expect(devServerWsOptions(options, viteVersion)).toEqual({ hmr: options });
+  });
+
+  it.each(['8.1.0', '8.3.8', '9.0.0-beta.1'])('uses server.ws on Vite %s', (viteVersion) => {
+    expect(devServerWsOptions(options, viteVersion)).toEqual({ ws: options });
   });
 });

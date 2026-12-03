@@ -114,7 +114,6 @@ describe('ParserRegistry', () => {
         { specifier: 'y', kind: 'static', importedNames: new Set(['default']) },
         { specifier: 'b', kind: 'static', importedNames: null },
       ],
-      barrel: null,
     });
     expect(observedEdges).toEqual(parsed?.edges);
   });
@@ -136,7 +135,6 @@ describe('ParserRegistry', () => {
 
     expect(parsed).toEqual({
       edges: [{ specifier: 'foo', kind: 'static', importedNames: null }],
-      barrel: null,
     });
     expect(pluginParse).toHaveBeenCalledWith(
       { filePath: '/tmp/a.foo', source: 'some source' },
@@ -154,7 +152,6 @@ describe('ParserRegistry', () => {
 
     await expect(registry.parse('/tmp/a.foo', 'source')).resolves.toEqual({
       edges: [{ specifier: 'x', kind: 'static', importedNames: null }],
-      barrel: null,
     });
     expect(plugin.parseModule).not.toHaveBeenCalled();
   });
@@ -169,7 +166,6 @@ describe('ParserRegistry', () => {
 
     await expect(registry.parse('/tmp/a.foo', 'some source')).resolves.toEqual({
       edges: [],
-      barrel: null,
     });
   });
 

@@ -19,7 +19,7 @@ export const oxcImportParser: ModuleParser = {
 export const mdxImportParser: ModuleParser = {
   extensions: ['.mdx'],
   async parseModule({ source }) {
-    return { edges: await mdxParse(source), barrel: null };
+    return { edges: await mdxParse(source) };
   },
   async parse(args) {
     return (await mdxImportParser.parseModule(args)).edges;

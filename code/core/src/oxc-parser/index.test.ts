@@ -1,12 +1,8 @@
 // Integration tests for the oxc-parser helpers in index.ts — exercises the real oxc-parser binary.
 import { describe, expect, it } from 'vitest';
 
-import {
-  parseBarrelInfo,
-  parseDefaultImports,
-  parseLocalBindings,
-  parseReExports,
-} from './index.ts';
+import { parseDefaultImports, parseLocalBindings, parseReExports } from './index.ts';
+import { oxcParse } from './parse.ts';
 
 describe('parseReExports', () => {
   it('maps a named re-export to its source specifier and imported name', async () => {
@@ -69,32 +65,32 @@ describe('parseReExports', () => {
   });
 });
 
-describe('parseBarrelInfo', () => {
+describe('the re-exports of oxcParse', () => {
   it('maps an imported default that is exported by name to `default`', async () => {
-    const { named } = await parseBarrelInfo(
+    const { barrel } = await oxcParse(
       '/tmp/barrel.ts',
       `import Button from './Button'; export { Button };`
     );
 
-    expect(named.get('Button')).toEqual({ specifier: './Button', importedName: 'default' });
+    expect(barrel?.named.get('Button')).toEqual({ specifier: './Button', importedName: 'default' });
   });
 
   it('maps an imported name that is exported in a second statement', async () => {
-    const { named } = await parseBarrelInfo(
+    const { barrel } = await oxcParse(
       '/tmp/barrel.ts',
       `import { Button } from './Button'; export { Button };`
     );
 
-    expect(named.get('Button')).toEqual({ specifier: './Button', importedName: 'Button' });
+    expect(barrel?.named.get('Button')).toEqual({ specifier: './Button', importedName: 'Button' });
   });
 
   it('skips an imported namespace that is exported by name', async () => {
-    const info = await parseBarrelInfo(
+    const { barrel } = await oxcParse(
       '/tmp/barrel.ts',
       `import * as NS from './ns'; export { NS };`
     );
 
-    expect(info).toEqual({ named: new Map(), wildcards: [] });
+    expect(barrel).toEqual({ named: new Map(), wildcards: [] });
   });
 });
 

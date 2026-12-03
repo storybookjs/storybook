@@ -6,8 +6,8 @@ import {
   type VariableDeclaration,
 } from 'oxc-parser';
 
-import { collectBarrelInfo, oxcParse } from './parse.ts';
-import type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
+import { oxcParse } from './parse.ts';
+import type { ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
 import { disposeOxcParsePool, getOxcParsePool } from './worker-pool.ts';
 
 export type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
@@ -42,32 +42,6 @@ export async function parseWithOxc(filePath: string, source: string): Promise<Im
 }
 
 export { disposeOxcParsePool };
-
-/**
- * Parses both named re-exports and wildcard re-export specifiers from a module.
- * Named re-exports are keyed by exported name; wildcard specifiers come from
- * `export * from '...'` and `export type * from '...'` statements. Used by the
- * barrel chain-follower so it can recurse through `export *` hops when a requested
- * name is not found as a direct named re-export.
- *
- * Type re-exports (`export type { Foo } from '...'`) are intentionally included:
- * consumers may import type-shaped names without the `type` keyword, and those
- * names still need to be chain-followed to their source files so the barrel itself
- * is not added as a fallback dep (which would cause false-positive change signals).
- */
-export async function parseBarrelInfo(filePath: string, source: string): Promise<BarrelInfo> {
-  let parseResult: Awaited<ReturnType<typeof oxcRawParseSync>>;
-  try {
-    parseResult = oxcRawParseSync(filePath, source);
-  } catch {
-    return { named: new Map(), wildcards: [] };
-  }
-  const moduleInfo = parseResult.module;
-  if (!moduleInfo) {
-    return { named: new Map(), wildcards: [] };
-  }
-  return collectBarrelInfo(moduleInfo.staticExports);
-}
 
 /** Adds the binding name(s) introduced by a top-level declaration node to `names`. */
 function collectDeclaredNames(

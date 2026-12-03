@@ -50,7 +50,6 @@ vi.mock('node:worker_threads', async () => {
           ok: true,
           parsed: {
             edges: [{ specifier: `edge-for:${msg.filePath}`, kind: 'static', importedNames: null }],
-            barrel: null,
           },
         });
       });
@@ -93,7 +92,6 @@ describe('OxcWorkerPool', () => {
 
     expect(parsed).toEqual({
       edges: [{ specifier: 'edge-for:/src/a.ts', kind: 'static', importedNames: null }],
-      barrel: null,
     });
     await pool.dispose();
   });

@@ -20,7 +20,7 @@ const MAX_PARSE_SIZE = 2_000_000;
  */
 export async function oxcParse(filePath: string, source: string): Promise<ParsedModule> {
   if (source.length > MAX_PARSE_SIZE) {
-    return { edges: [], barrel: null };
+    return { edges: [] };
   }
   let parseResult: Awaited<ReturnType<typeof oxcRawParse>>;
   try {
@@ -114,8 +114,10 @@ export async function oxcParse(filePath: string, source: string): Promise<Parsed
   return { edges, barrel: collectBarrelInfo(moduleInfo.staticExports) };
 }
 
-/** The re-exports of a module, as `parseBarrelInfo` in `index.ts` describes them. */
-export function collectBarrelInfo(staticExports: StaticExport[]): BarrelInfo {
+// Type re-exports (`export type { Foo } from '...'`) are included: a consumer may import a
+// type-shaped name without the `type` keyword, and the barrel follower must still trace that name
+// to its source file, or the barrel itself becomes a dependency and signals false changes.
+function collectBarrelInfo(staticExports: StaticExport[]): BarrelInfo {
   const named = new Map<string, ReExportEntry>();
   const wildcards: string[] = [];
 

@@ -44,8 +44,8 @@ function toSpecifier(moduleImporter: unknown): string {
   return moduleImporter;
 }
 
-// The export is checked on use, so a module without `importModule` fails one import with an error
-// Storybook shows, not the whole preview
+// The export is checked on use, so a module without `importModule` gives an error Storybook shows,
+// not a blank page
 export function genModuleImporterImports(moduleImporters: string[]): string {
   const imports = moduleImporters.map((specifier, index) =>
     genImport(specifier, { name: '*', as: `moduleImporter_${index}` })

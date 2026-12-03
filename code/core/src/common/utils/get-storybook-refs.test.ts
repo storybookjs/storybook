@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { checkRef, getRefs } from './get-storybook-refs.ts';
+import { checkRef, checkRefs, getUncheckedRefs } from './get-storybook-refs.ts';
 
 // getAutoRefs walks upward from configDir looking for a package manifest to auto-discover refs
 // from. Pin it to nothing so the test cannot pick up refs from the host filesystem.
@@ -140,20 +140,35 @@ describe('checkRef', () => {
   });
 });
 
-describe('getRefs', () => {
+describe('checkRefs', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('normalizes camelCase ref keys to lowercase and drops the original entry', async () => {
-    vi.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 401 } as Response);
+  it('types each ref by whether it is publicly reachable', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (url) =>
+        new Response('', { status: String(url).startsWith('https://public.test') ? 200 : 401 })
+    );
 
-    const refs = await getRefs({
+    const refs = await checkRefs({
+      open: { id: 'open', title: 'Open', url: 'https://public.test', version: '' },
+      closed: { id: 'closed', title: 'Closed', url: 'https://private.test', version: '' },
+    });
+
+    expect(refs.open.type).toBe('server-checked');
+    expect(refs.closed.type).toBe('unknown');
+  });
+});
+
+describe('getUncheckedRefs', () => {
+  it('normalizes camelCase ref keys to lowercase and drops the original entry', async () => {
+    const refs = await getUncheckedRefs({
       configDir: 'storybook-get-refs-config-dir',
       presets: {
         apply: async () => ({
           qaWorking: { title: 'QA', url: 'http://localhost:6007' },
         }),
       },
-    } as unknown as Parameters<typeof getRefs>[0]);
+    } as unknown as Parameters<typeof getUncheckedRefs>[0]);
 
     expect(Object.keys(refs)).toEqual(['qaworking']);
     expect(refs.qaworking).toMatchObject({

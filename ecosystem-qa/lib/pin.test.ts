@@ -105,7 +105,13 @@ describe('storybookFacts', () => {
     expect(storybookFacts(own, {}, { main }).frameworks).toEqual(['@storybook/angular']);
   });
 
-  it('gives no major for a range it cannot read', () => {
-    expect(storybookFacts({ dependencies: { storybook: 'workspace:*' } }, {}).major).toBeNull();
+  it.each([
+    ['^10.6.3', 10],
+    ['^9', 9],
+    ['9', 9],
+    ['>=8 <10', 8],
+    ['workspace:*', null],
+  ])('reads the major of %j as %j', (range, major) => {
+    expect(storybookFacts({ dependencies: { storybook: range } }, {}).major).toBe(major);
   });
 });

@@ -87,7 +87,7 @@ export const storybookFacts = (
   const source = deps.storybook === undefined ? frameworks[0] : 'storybook';
   const declared = source && deps[source];
   const range = source && declared ? resolve(declared, source, catalogs) : null;
-  const major = /^[\^~>=v]*(\d+)\./.exec(range ?? '')?.[1];
+  const major = /^[\^~>=v]*(\d+)\b/.exec(range ?? '')?.[1];
   return {
     storybook: range,
     major: major === undefined ? null : Number(major),

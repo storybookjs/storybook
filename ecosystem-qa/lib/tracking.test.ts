@@ -945,9 +945,9 @@ describe('trackBatch', () => {
     expect(track(batchTwo(1, { runs: ['6'] }), [batchOne, lost]).next).toEqual({ start: 3 });
   });
 
-  it('prices a job again that a second attempt of the run lost again, and once more when it finishes', () => {
+  it('prices a lost job once when a later attempt of the run reports it again, and its run on top once it finishes', () => {
     const planned = [job('mealdrop'), job('mantine')];
-    const attempt = (number: number, results = [result('mealdrop', { usd: 5 })]) =>
+    const attempt = (number: number, results = [result('mealdrop', { usd: 1 })]) =>
       batchReport(input({ attempt: number, planned, results }));
     const reportOf = (report: BatchReport, comments: Written[]) => {
       const tracked = trackBatch({
@@ -967,15 +967,17 @@ describe('trackBatch', () => {
     const second = reportOf(attempt(2), [first]);
     const third = reportOf(
       attempt(3, [
-        result('mealdrop', { usd: 5 }),
+        result('mealdrop', { usd: 1 }),
         result('mantine', { usd: 4, startedAt: '2026-11-16T15:00:00Z' }),
       ]),
-      [first]
+      [second]
     );
+    const totalLine = ({ body }: Written) =>
+      body.split('\n').find((line) => /sb-qa-total/.test(line));
 
-    expect(spentUsd([first], HASH).usd).toBeCloseTo(5 + USD_PER_RUN);
-    expect(spentUsd([second], HASH).usd).toBeCloseTo(5 + 2 * USD_PER_RUN);
-    expect(spentUsd([third], HASH).usd).toBeCloseTo(5 + USD_PER_RUN + 4);
+    expect(totalLine(first)).toBe('<!-- sb-qa-total usd=3.590000 runs=2 -->');
+    expect(totalLine(second)).toBe('<!-- sb-qa-total usd=3.590000 runs=2 -->');
+    expect(spentUsd([third], HASH).usd).toBeCloseTo(1 + USD_PER_RUN + 4);
   });
 
   it('reads the same runs collected in another order as the same report', () => {

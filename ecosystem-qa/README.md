@@ -463,8 +463,9 @@ Both count the comments of the earlier batches and of this batch up to its own c
 A batch with more than one report, such as a second run with another version, sums them, a run that two of them hold once, and ends the line of the batch with `in 2 reports`.
 Collecting the same runs again edits that comment and starts no batch.
 The spend of a plan is the sum of the dollars in the comments that the workflow wrote, and a run without a result or without a price counts as the flat price `USD_PER_RUN` of `lib/qa-plan.ts`.
-A run is counted once however often it is reported, and a job that leaves no result is counted once for each attempt of its workflow run that reports it, so a "Re-run failed jobs" that loses it again costs one more flat price.
-Two cases count too much, and stay so because they err on the safe side: a job lost in two runs that are collected together is priced a third time, and a re-run of only the `file` or `track` job prices each lost job once more.
+A run is counted once however often it is reported, and a job that leaves no result is counted once for the runs that report it, whatever their attempt, so a re-run of only the `file` or `track` job adds nothing.
+A "Re-run failed jobs" that finishes a lost job adds the price of its run, and one that loses it again adds nothing, so that case counts one flat price too little.
+A job lost in two runs that are collected together is priced a third time, which counts too much and stays so because it errs on the safe side.
 Each batch comment also carries, in a hidden line, the spend of the plan that it was written with.
 A changed plan has another hash, so it starts a cycle of its own with a new discussion and a spend of zero.
 

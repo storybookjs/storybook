@@ -209,10 +209,11 @@ const resultLine = (result: ReportedResult): RunLine => {
 export const batchReport = ({ planned, results, runs, ...input }: BatchInput): BatchReport => {
   const sorted = runs.toSorted((a, b) => Number(a) - Number(b));
   const finished = new Set(results.map((result) => jobKey(jobOf(result))));
+  // Not keyed by the attempt: a re-run of only the file or track job raises the attempt of every job.
   const lost = planned
     .filter((job) => !finished.has(jobKey(job)))
     .map((job): RunLine => ({
-      key: `${jobKey(job)}/lost-${sorted.join('+')}${input.attempt > 1 ? `-attempt-${input.attempt}` : ''}`,
+      key: `${jobKey(job)}/lost-${sorted.join('+')}`,
       job,
       outcome: 'no result',
       usd: USD_PER_RUN,

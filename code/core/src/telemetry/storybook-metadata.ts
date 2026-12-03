@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
 
 import {
   getStorybookConfiguration,
@@ -17,6 +16,7 @@ import type { PackageJson, StorybookConfig } from 'storybook/internal/types';
 import { RN_STORYBOOK_DIR } from '../shared/constants/config-folder.ts';
 
 import * as pkg from 'empathic/package';
+import { dirname, join, resolve } from 'pathe';
 
 import { version } from '../../package.json';
 import { globalSettings } from '../cli/globalSettings.ts';
@@ -139,9 +139,11 @@ export const computeStorybookMetadata = async ({
     ...packageJson?.peerDependencies,
   };
 
+  const projectDir = dirname(packageJsonPath);
+
   const metaFramework = Object.keys(allDependencies).find((dep) => !!metaFrameworks[dep]);
   if (metaFramework) {
-    const { version } = await getActualPackageVersion(metaFramework);
+    const { version } = await getActualPackageVersion(metaFramework, projectDir);
     metadata.metaFramework = {
       name: metaFrameworks[metaFramework],
       packageName: metaFramework,
@@ -149,7 +151,7 @@ export const computeStorybookMetadata = async ({
     };
   }
 
-  metadata.knownPackages = await analyzeEcosystemPackages(packageJson);
+  metadata.knownPackages = await analyzeEcosystemPackages(packageJson, projectDir);
   metadata.hasRouterPackage = getHasRouterPackage(packageJson);
   metadata.hasTurbopack = getHasTurbopack(packageJson);
   metadata.hasModuleFederation = getHasModuleFederation(packageJson);
@@ -172,8 +174,7 @@ export const computeStorybookMetadata = async ({
   }
   metadata.hasCustomBabel = !!mainConfig.babel;
   metadata.hasCustomWebpack =
-    !!mainConfig.webpackFinal ||
-    (!!allDependencies.next && getHasNextCustomWebpack(dirname(packageJsonPath)));
+    !!mainConfig.webpackFinal || (!!allDependencies.next && getHasNextCustomWebpack(projectDir));
   metadata.hasCustomVite = !!mainConfig.viteFinal;
   metadata.hasStaticDirs = !!mainConfig.staticDirs;
 
@@ -186,7 +187,7 @@ export const computeStorybookMetadata = async ({
   const rendererPackages = Object.fromEntries(
     await Promise.all(
       getRendererPackages(frameworkInfo.renderer).map(async (packageName) => {
-        const { version } = await getActualPackageVersion(packageName);
+        const { version } = await getActualPackageVersion(packageName, projectDir);
         return [packageName, version || 'unknown'];
       })
     )
@@ -234,7 +235,7 @@ export const computeStorybookMetadata = async ({
     };
   }
 
-  const addonVersions = await getActualPackageVersions(addons);
+  const addonVersions = await getActualPackageVersions(addons, projectDir);
   addonVersions.forEach(({ name, version }) => {
     addons[name] = addons[name] || {
       name,
@@ -255,7 +256,7 @@ export const computeStorybookMetadata = async ({
       };
     }, {}) as Record<string, Dependency>;
 
-  const storybookPackageVersions = await getActualPackageVersions(storybookPackages);
+  const storybookPackageVersions = await getActualPackageVersions(storybookPackages, projectDir);
   storybookPackageVersions.forEach(({ name, version }) => {
     storybookPackages[name] = storybookPackages[name] || {
       name,
@@ -283,7 +284,7 @@ export const computeStorybookMetadata = async ({
   }
 
   const portableStoriesFileCount = await getPortableStoriesFileCount();
-  const applicationFileCount = await getApplicationFileCount(dirname(packageJsonPath));
+  const applicationFileCount = await getApplicationFileCount(projectDir);
 
   return {
     ...metadata,
@@ -300,18 +301,47 @@ export const computeStorybookMetadata = async ({
   };
 };
 
-async function getPackageJsonDetails() {
-  const packageJsonPath = pkg.up();
-  if (packageJsonPath) {
-    return {
-      packageJsonPath,
-      packageJson: JSON.parse(await readFile(packageJsonPath, 'utf8')),
-    };
+const declaresDependencies = (packageJson: PackageJson) =>
+  !!(packageJson.dependencies || packageJson.devDependencies || packageJson.peerDependencies);
+
+async function readPackageJsonUp(cwd: string) {
+  const packageJsonPath = pkg.up({ cwd });
+  if (!packageJsonPath) {
+    return undefined;
+  }
+  const packageJson: PackageJson = JSON.parse(await readFile(packageJsonPath, 'utf8'));
+  return { packageJsonPath, packageJson };
+}
+
+/**
+ * Finds the `package.json` of the project that owns `configDir` by walking up from the config dir
+ * itself, so `-c .` (passed as an absolute path by dev and build) finds the project's own manifest.
+ * A `package.json` inside the config dir that declares no dependencies (e.g. `{ "type": "module" }`
+ * in `.storybook`) only sets the module type, so the search continues above it.
+ */
+async function findProjectPackageJson(configDir: string) {
+  const found = await readPackageJsonUp(configDir);
+  if (
+    found &&
+    dirname(found.packageJsonPath) === configDir &&
+    !declaresDependencies(found.packageJson)
+  ) {
+    return (await readPackageJsonUp(dirname(configDir))) ?? found;
+  }
+  return found;
+}
+
+async function getPackageJsonDetails(configDir?: string) {
+  const found = configDir
+    ? await findProjectPackageJson(resolve(configDir))
+    : await readPackageJsonUp(process.cwd());
+  if (found) {
+    return found;
   }
 
   // If we don't find a `package.json`, we assume it "would have" been in the current working directory
   return {
-    packageJsonPath: process.cwd(),
+    packageJsonPath: join(process.cwd(), 'package.json'),
     packageJson: {},
   };
 }
@@ -362,7 +392,7 @@ function resolveDefaultConfigDir(packageJson: PackageJson): string {
 }
 
 export const getStorybookMetadata = async (_configDir?: string) => {
-  const { packageJson, packageJsonPath } = await getPackageJsonDetails();
+  const { packageJson, packageJsonPath } = await getPackageJsonDetails(_configDir);
   const configDir = _configDir || resolveDefaultConfigDir(packageJson);
   const contentHash = await hashMainConfig(configDir);
   const cacheKey = `${configDir}::${contentHash}`;

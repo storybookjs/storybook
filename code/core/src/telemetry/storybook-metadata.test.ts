@@ -13,6 +13,7 @@ import {
 } from 'storybook/internal/types';
 
 import { detect } from 'package-manager-detector';
+import { join, resolve } from 'pathe';
 
 import { type Settings, globalSettings } from '../cli/globalSettings.ts';
 import { detectAgent } from './detect-agent.ts';
@@ -121,8 +122,8 @@ beforeEach(() => {
     version: 'x.x.x',
   }));
 
-  vi.mocked(getActualPackageVersions).mockImplementation((packages) =>
-    Promise.all(Object.keys(packages).map(getActualPackageVersion))
+  vi.mocked(getActualPackageVersions).mockImplementation((packages, cwd) =>
+    Promise.all(Object.keys(packages).map((name) => getActualPackageVersion(name, cwd)))
   );
 });
 
@@ -896,6 +897,36 @@ describe('storybook-metadata', () => {
           },
         }
       `);
+    });
+  });
+
+  describe('project directory anchoring', () => {
+    const projectDir = resolve('/workspace/apps/web');
+
+    it('anchors every resolver lookup to the directory of packageJsonPath', async () => {
+      await computeStorybookMetadata({
+        configDir: '.storybook',
+        packageJson: {
+          name: 'web',
+          dependencies: { react: '18.0.0', '@storybook/react': '8.0.0' },
+        } as PackageJson,
+        packageJsonPath: join(projectDir, 'package.json'),
+        mainConfig: { stories: [], addons: ['@storybook/addon-docs'] },
+      });
+
+      expect(analyzeEcosystemPackages).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'web' }),
+        projectDir
+      );
+      expect(getActualPackageVersion).toHaveBeenCalledWith('react', projectDir);
+      expect(getActualPackageVersions).toHaveBeenCalledWith(
+        expect.objectContaining({ '@storybook/addon-docs': expect.anything() }),
+        projectDir
+      );
+      expect(getActualPackageVersions).toHaveBeenCalledWith(
+        expect.objectContaining({ '@storybook/react': expect.anything() }),
+        projectDir
+      );
     });
   });
 });

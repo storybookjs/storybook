@@ -1,3 +1,4 @@
+import storybookPeerDependencies from './peer-dependencies.ts';
 import versions from './versions.ts';
 
 /// <reference types="@types/compression" />
@@ -42,9 +43,11 @@ export {
   type ExportReader,
   followBinding,
   followExport,
+  resolveFileOrUndefined,
 } from './utils/follow-export.ts';
 export * from './utils/component-path-from-story.ts';
 export * from './utils/resolve-meta-component.ts';
+export * from './utils/declaration-docs.ts';
 export * from './utils/subcomponents.ts';
 export * from './utils/remove.ts';
 export * from './utils/resolve-path-in-sb-cache.ts';
@@ -79,7 +82,7 @@ export * from './utils/file-lock.ts';
 export * from './utils/process-ancestry.ts';
 export * from './node-version.ts';
 
-export { versions };
+export { storybookPeerDependencies, versions };
 
 export { createFileSystemCache, FileSystemCache } from './utils/file-cache.ts';
 export { registerService } from '../shared/open-service/server.ts';

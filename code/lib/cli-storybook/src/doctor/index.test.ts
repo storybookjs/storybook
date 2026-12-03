@@ -1,21 +1,24 @@
+import { stripVTControlCharacters } from 'node:util';
+
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JsPackageManager, getProjectRoot } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import { MainFileMissingError } from 'storybook/internal/server-errors';
+import { MainFileMissingError, YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import { join } from 'pathe';
 
 import * as mainConfigFile from '../automigrate/helpers/mainConfigFile.ts';
+import * as util from '../util.ts';
 import {
   collectDeduplicatedDiagnostics,
   collectDoctorResultsByProject,
   doctor,
   getDoctorDiagnostics,
 } from './index.ts';
-import type { DoctorCheckResult } from './types.ts';
-import { DiagnosticType } from './types.ts';
+import type { DoctorCheckResult, ProjectDoctorResults } from './types.ts';
+import { DiagnosticStatus, DiagnosticType } from './types.ts';
 
 const getStorybookData = vi.spyOn(mainConfigFile, 'getStorybookData');
 
@@ -26,6 +29,16 @@ const projectData = {
 };
 
 describe('getDoctorDiagnostics', () => {
+  const hasYarnPnpLoader = vi.spyOn(util, 'hasYarnPnpLoader');
+
+  afterAll(() => {
+    hasYarnPnpLoader.mockRestore();
+  });
+
+  beforeEach(() => {
+    hasYarnPnpLoader.mockImplementation((configDir) => configDir === 'custom-config');
+  });
+
   it('reports a captured configuration error instead of the version fallback', async () => {
     const results = await getDoctorDiagnostics({
       ...projectData,
@@ -51,6 +64,16 @@ describe('getDoctorDiagnostics', () => {
 
     expect(results).toHaveLength(1);
     expect(results[0].message).toContain('Unable to determine Storybook version');
+  });
+
+  it("names Yarn Plug'n'Play and the migration guide when a PnP install leaves no installed version", async () => {
+    const results = await getDoctorDiagnostics({
+      ...projectData,
+      configDir: 'custom-config',
+      storybookVersion: undefined,
+    });
+
+    expect(results.map(({ message }) => message)).toEqual([new YarnPnpNotSupportedError().message]);
   });
 });
 
@@ -234,6 +257,50 @@ describe('getDoctorDiagnostics deprecated packages check', () => {
   });
 });
 
+describe('getDoctorDiagnostics unmet peer dependencies check', () => {
+  const hasStorybookDependency = vi.spyOn(JsPackageManager, 'hasStorybookDependency');
+
+  afterAll(() => {
+    hasStorybookDependency.mockRestore();
+  });
+
+  it('reports a framework whose non-Storybook peers are out of range', async () => {
+    hasStorybookDependency.mockReturnValue(true);
+    const installed: Record<string, object> = {
+      storybook: { name: 'storybook', version: '11.0.0' },
+      '@storybook/sveltekit': {
+        name: '@storybook/sveltekit',
+        version: '11.0.0',
+        peerDependencies: { '@sveltejs/kit': '^3.0.0', storybook: '^11.0.0' },
+      },
+      '@sveltejs/kit': { name: '@sveltejs/kit', version: '2.52.2' },
+    };
+    const packageManager = {
+      packageJsonPaths: ['package.json'],
+      getAllDependencies: () => ({
+        storybook: '^11.0.0',
+        '@storybook/sveltekit': '^11.0.0',
+        '@sveltejs/kit': '^2.0.0',
+      }),
+      getModulePackageJSON: async (name: string) => installed[name] ?? null,
+      findInstallations: async () => undefined,
+      getOverrideSources: () => [],
+    } as unknown as JsPackageManager;
+
+    const results = await getDoctorDiagnostics({
+      ...projectData,
+      packageManager,
+      storybookVersion: '11.0.0',
+    });
+
+    const unmet = results.filter(({ type }) => type === DiagnosticType.UNMET_PEER_DEPENDENCIES);
+    expect(unmet).toHaveLength(1);
+    expect(stripVTControlCharacters(unmet[0].message)).toContain(
+      '@storybook/sveltekit@11.0.0 requires @sveltejs/kit@^3.0.0, but 2.52.2 is installed'
+    );
+  });
+});
+
 describe('collectDeduplicatedDiagnostics', () => {
   const packageManagerWith = (dependencies: Record<string, string>) =>
     ({
@@ -332,6 +399,94 @@ describe('collectDeduplicatedDiagnostics', () => {
       'apps/docs',
       'apps/mobile',
     ]);
+  });
+
+  it('keeps the workspace list of each install when the projects belong to separate workspace roots', () => {
+    const outdatedWorkspaces = (configDir: string, message: string) => ({
+      configDir,
+      status: 'has_issues' as const,
+      diagnostics: { [DiagnosticType.OUTDATED_WORKSPACE_PACKAGES]: DiagnosticStatus.HAS_ISSUES },
+      messages: { [DiagnosticType.OUTDATED_WORKSPACE_PACKAGES]: message },
+    });
+
+    const [diagnostic] = collectDeduplicatedDiagnostics({
+      'web/.storybook': outdatedWorkspaces(
+        'web/.storybook',
+        '- test/e2e/package.json: storybook ^10.6.6'
+      ),
+      'docs/.storybook': outdatedWorkspaces(
+        'docs/.storybook',
+        '- tools/eslint/package.json: eslint-plugin-storybook ^10.6.3'
+      ),
+    } as unknown as Record<string, ProjectDoctorResults>);
+
+    expect(diagnostic.message).toContain('- test/e2e/package.json: storybook ^10.6.6');
+    expect(diagnostic.message).toContain(
+      '- tools/eslint/package.json: eslint-plugin-storybook ^10.6.3'
+    );
+  });
+
+  it('keeps the unmet peer dependencies of every project', async () => {
+    const packageManagerWithPeers = (
+      framework: string,
+      peerName: string,
+      peerRange: string,
+      installedVersion: string
+    ) => {
+      const installed: Record<string, object> = {
+        [framework]: {
+          name: framework,
+          version: '11.0.0',
+          peerDependencies: { [peerName]: peerRange },
+        },
+        [peerName]: { name: peerName, version: installedVersion },
+      };
+      return {
+        packageJsonPaths: ['package.json'],
+        getAllDependencies: () => ({ storybook: '^11.0.0', [framework]: '^11.0.0' }),
+        getModulePackageJSON: async (name: string) => installed[name] ?? null,
+        findInstallations: async () => undefined,
+        getOverrideSources: () => [],
+      } as unknown as JsPackageManager;
+    };
+
+    const projectResults = await collectDoctorResultsByProject([
+      {
+        configDir: 'apps/web',
+        packageManager: packageManagerWithPeers(
+          '@storybook/sveltekit',
+          '@sveltejs/kit',
+          '^3.0.0',
+          '2.52.2'
+        ),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+      {
+        configDir: 'apps/admin',
+        packageManager: packageManagerWithPeers(
+          '@storybook/angular-vite',
+          '@angular/core',
+          '>=21.0.0 < 23.0.0',
+          '20.3.0'
+        ),
+        storybookVersion: '11.0.0',
+        mainConfig: {} as StorybookConfigRaw,
+      },
+    ]);
+
+    const unmet = collectDeduplicatedDiagnostics(projectResults).filter(
+      ({ type }) => type === DiagnosticType.UNMET_PEER_DEPENDENCIES
+    );
+
+    expect(unmet).toHaveLength(1);
+    expect(stripVTControlCharacters(unmet[0].message)).toContain(
+      'requires @sveltejs/kit@^3.0.0, but 2.52.2 is installed'
+    );
+    expect(stripVTControlCharacters(unmet[0].message)).toContain(
+      'requires @angular/core@>=21.0.0 < 23.0.0, but 20.3.0 is installed'
+    );
+    expect(unmet[0].projects.map(({ configDir }) => configDir)).toEqual(['apps/web', 'apps/admin']);
   });
 });
 

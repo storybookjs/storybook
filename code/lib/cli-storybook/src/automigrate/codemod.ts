@@ -16,6 +16,27 @@ export interface FileInfo {
   [key: string]: any;
 }
 
+export async function findFiles(globPattern: string): Promise<string[]> {
+  // Dynamically import these packages because they are pure ESM modules
+  // eslint-disable-next-line depend/ban-dependencies
+  const { globby } = await import('globby');
+
+  // glob only supports forward slashes
+  const files = await globby(slash(globPattern), {
+    followSymbolicLinks: true,
+    ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
+  });
+
+  if (!files.length) {
+    logger.error(
+      `No files found for glob pattern "${globPattern}".\nPlease try a different pattern.\n`
+    );
+    // Handled, so the CLI exits without repeating the message above.
+    throw new HandledError('No files matched');
+  }
+  return files;
+}
+
 /**
  * Runs a codemod transformation on files matching the specified glob pattern.
  *
@@ -41,26 +62,7 @@ export async function runCodemod(
   let unmodifiedCount = 0;
   let errorCount = 0;
 
-  // Dynamically import these packages because they are pure ESM modules
-  // eslint-disable-next-line depend/ban-dependencies
-  const { globby } = await import('globby');
-
-  // glob only supports forward slashes
-  const files =
-    typeof globPattern === 'string'
-      ? await globby(slash(globPattern), {
-          followSymbolicLinks: true,
-          ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/build/**'],
-        })
-      : globPattern;
-
-  if (!files.length) {
-    logger.error(
-      `No files found for glob pattern "${globPattern}".\nPlease try a different pattern.\n`
-    );
-    // Handled, so the CLI exits without repeating the message above.
-    throw new HandledError('No files matched');
-  }
+  const files = typeof globPattern === 'string' ? await findFiles(globPattern) : globPattern;
 
   try {
     const pLimit = (await import('p-limit')).default;

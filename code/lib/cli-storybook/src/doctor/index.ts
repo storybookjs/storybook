@@ -1,11 +1,13 @@
 import { JsPackageManager, getProjectRelativePath } from 'storybook/internal/common';
 import { CLI_COLORS, logTracker, logger } from 'storybook/internal/node-logger';
+import { YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import picocolors from 'picocolors';
 import { dedent } from 'ts-dedent';
 
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
+import { hasYarnPnpLoader } from '../util.ts';
 import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
 import { getDuplicatedDepsWarnings } from './getDuplicatedDepsWarnings.ts';
 import {
@@ -13,6 +15,14 @@ import {
   getIncompatibleStorybookPackages,
 } from './getIncompatibleStorybookPackages.ts';
 import { getMismatchingVersionsWarnings } from './getMismatchingVersionsWarning.ts';
+import {
+  getOutdatedWorkspacePackages,
+  getOutdatedWorkspacePackagesSummary,
+} from './getOutdatedWorkspacePackages.ts';
+import {
+  getUnmetPeerDependencies,
+  getUnmetPeerDependenciesSummary,
+} from './getUnmetPeerDependencies.ts';
 import {
   STORYBOOK_OVERRIDES_TITLE,
   getStorybookOverrides,
@@ -28,6 +38,13 @@ import type {
   ProjectDoctorData,
   ProjectDoctorResults,
 } from './types.ts';
+
+// Their message is built from each project's own dependencies
+const MERGED_MESSAGE_TYPES = new Set<DiagnosticType>([
+  DiagType.DEPRECATED_PACKAGES,
+  DiagType.OUTDATED_WORKSPACE_PACKAGES,
+  DiagType.UNMET_PEER_DEPENDENCIES,
+]);
 
 /** Collects deduplicated diagnostic results across multiple projects */
 export function collectDeduplicatedDiagnostics(
@@ -48,10 +65,11 @@ export function collectDeduplicatedDiagnostics(
           const existing = diagnosticMap.get(diagnosticType);
           if (existing) {
             // Add project to existing diagnostic. Messages can differ between projects (each
-            // project's deprecation message is built from its own dependencies), so keep the
-            // later project's text instead of dropping it.
+            // project's deprecation message is built from its own dependencies, and its outdated
+            // workspaces from its own workspace root), so keep the later project's text instead
+            // of dropping it.
             existing.projects.push({ configDir });
-            if (diagnosticType === DiagType.DEPRECATED_PACKAGES) {
+            if (MERGED_MESSAGE_TYPES.has(diagnosticType)) {
               const seen = seenMessages.get(diagnosticType);
               if (seen && !seen.has(message)) {
                 seen.add(message);
@@ -280,7 +298,9 @@ export async function getDoctorDiagnostics({
     results.push({
       type: DiagType.CONFIGURATION_ERROR,
       title: 'Version Detection Failed',
-      message: dedent`
+      message: hasYarnPnpLoader(configDir)
+        ? new YarnPnpNotSupportedError().message
+        : dedent`
         ❌ Unable to determine Storybook version so the command will not proceed.
         🤔 Are you running storybook doctor from your project directory? Please specify your Storybook config directory with the --config-dir flag.
       `,
@@ -356,6 +376,19 @@ export async function getDoctorDiagnostics({
     });
   }
 
+  const unmetPeerDependenciesMessage = getUnmetPeerDependenciesSummary(
+    await getUnmetPeerDependencies(packageManager)
+  );
+
+  if (unmetPeerDependenciesMessage) {
+    results.push({
+      type: DiagType.UNMET_PEER_DEPENDENCIES,
+      title: 'Unmet peer dependencies',
+      message: unmetPeerDependenciesMessage,
+      project: { configDir },
+    });
+  }
+
   const overrides = getStorybookOverrides({ packageManager, targetVersion: storybookVersion });
 
   if (overrides.length > 0) {
@@ -366,6 +399,24 @@ export async function getDoctorDiagnostics({
         overrides,
         storybookVersion,
         'reinstall your dependencies'
+      ),
+      project: { configDir },
+    });
+  }
+
+  const outdatedWorkspacePackages = getOutdatedWorkspacePackages({
+    packageJsonPaths: packageManager.packageJsonPaths,
+    storybookVersion,
+  });
+
+  if (outdatedWorkspacePackages.length > 0) {
+    results.push({
+      type: DiagType.OUTDATED_WORKSPACE_PACKAGES,
+      title: 'Workspaces declare an older Storybook',
+      message: getOutdatedWorkspacePackagesSummary(
+        outdatedWorkspacePackages,
+        storybookVersion,
+        packageManager
       ),
       project: { configDir },
     });

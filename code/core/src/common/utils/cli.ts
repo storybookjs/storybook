@@ -140,6 +140,6 @@ export const createLogStream = async (
   });
 };
 
-export const isCorePackage = (pkg: string) =>
-  !!storybookPackagesVersions[pkg as keyof typeof storybookPackagesVersions];
+export const isCorePackage = (pkg: string): pkg is keyof typeof storybookPackagesVersions =>
+  Object.hasOwn(storybookPackagesVersions, pkg);
 export const isSatelliteAddon = (pkg: string) => satelliteAddons.includes(pkg);

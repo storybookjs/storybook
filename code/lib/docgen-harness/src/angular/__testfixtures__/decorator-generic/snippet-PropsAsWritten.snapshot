@@ -1,4 +1,5 @@
 <sb-decorator-generic
-    [items]="['alpha', 'beta']"
-    [selected]="'alpha'">
+  [items]="['alpha', 'beta']"
+  [selected]="'alpha'"
+>
 </sb-decorator-generic>

@@ -101,7 +101,6 @@ export function getBaseSWCOptions({
         },
       },
     },
-    sourceMaps: true,
     removeConsole: compiler?.removeConsole,
     reactRemoveProperties: false,
     relay: compiler?.relay,

@@ -129,6 +129,7 @@ export class GeneratorExecutionCommand {
       }
 
       return {
+        configDir: frameworkOptions.storybookConfigFolder,
         shouldRunDev: frameworkOptions.shouldRunDev,
         storybookCommand: frameworkOptions.storybookCommand,
         extraAddons: [],

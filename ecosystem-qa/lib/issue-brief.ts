@@ -5,7 +5,7 @@ import { basename, join, relative } from 'pathe';
 import { z } from 'zod';
 
 import { gh } from '../../scripts/utils/gh.ts';
-import { cycleRepo, readBundleHeader, versionLine } from './cycle.ts';
+import { cycleRepo, readBundleHeader } from './cycle.ts';
 import { ASSETS_BRANCH } from './filing.ts';
 import { fingerprint } from './fingerprint.ts';
 import {
@@ -360,15 +360,30 @@ interface SavedPlan {
   text: string;
 }
 
-const planOfRun = (repo: string, run: string, file: string, out: string): SavedPlan | undefined => {
-  const { head_sha } = ghParse(z.object({ head_sha: z.string() }), [
-    'api',
-    `repos/${repo}/actions/runs/${run}`,
-  ]);
+const headOf = (repo: string, run: string): string =>
+  ghParse(z.object({ head_sha: z.string() }), ['api', `repos/${repo}/actions/runs/${run}`])
+    .head_sha;
+
+const planNamesAt = (repo: string, head: string): string[] => {
+  const listing = readIfThere(['api', `repos/${repo}/contents/ecosystem-qa/plans?ref=${head}`]);
+  return listing === undefined
+    ? []
+    : AssetListing.parse(JSON.parse(listing))
+        .filter(({ type, name }) => type === 'file' && name.endsWith('.md'))
+        .map(({ name }) => name);
+};
+
+const planOfRun = (
+  repo: string,
+  run: string,
+  head: string,
+  file: string,
+  out: string
+): SavedPlan | undefined => {
   const text = readIfThere([
     'api',
     ...RAW,
-    `repos/${repo}/contents/ecosystem-qa/plans/${file}?ref=${head_sha}`,
+    `repos/${repo}/contents/ecosystem-qa/plans/${file}?ref=${head}`,
   ]);
   if (text === undefined) {
     return undefined;
@@ -385,19 +400,21 @@ interface Context {
   catalog: CatalogEntry[];
   fingerprints: string[];
   artifacts: (run: string) => Artifact[];
+  planNames: (run: string) => string[];
   planAt: (run: string, file: string) => SavedPlan | undefined;
 }
 
-// A discovered repo is in no catalog. Its id is in the plan of its version line at the commit that
-// the run checked out.
-const discoveredIn = (run: string, version: string, context: Context): CatalogEntry[] => {
-  const plan = context.planAt(run, `${versionLine(version)}.md`);
-  try {
-    return plan ? discoveredEntries(parsePlan(plan.text)) : [];
-  } catch {
-    return [];
-  }
-};
+// A discovered repo is in no catalog. Its id is in the plan that the run checked out, and nothing
+// before its result names that plan, so every plan at the commit of the run is read.
+const discoveredIn = (run: string, context: Context): CatalogEntry[] =>
+  context.planNames(run).flatMap((file) => {
+    const plan = context.planAt(run, file);
+    try {
+      return plan ? discoveredEntries(parsePlan(plan.text)) : [];
+    } catch {
+      return [];
+    }
+  });
 
 interface Report {
   line: string;
@@ -406,9 +423,7 @@ interface Report {
 
 const entryOf = (sighting: Sighting, context: Context): CatalogEntry | undefined => {
   const isIt = (entry: CatalogEntry) => cycleRepo(entry) === sighting.repo;
-  return (
-    context.catalog.find(isIt) ?? discoveredIn(sighting.run, sighting.version, context).find(isIt)
-  );
+  return context.catalog.find(isIt) ?? discoveredIn(sighting.run, context).find(isIt);
 };
 
 const reportSighting = (sighting: Sighting, slugs: string[], context: Context): Report => {
@@ -515,6 +530,9 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
     };
   }
   const listed = new Map<string, Artifact[]>();
+  const heads = new Map<string, string>();
+  const head = (run: string) => heads.get(run) ?? heads.set(run, headOf(repo, run)).get(run)!;
+  const names = new Map<string, string[]>();
   const plans = new Map<string, SavedPlan | undefined>();
   const context: Context = {
     repo,
@@ -528,10 +546,11 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
       ),
     ],
     artifacts: (run) => listed.get(run) ?? listed.set(run, artifactsOf(repo, run)).get(run)!,
+    planNames: (run) => names.get(run) ?? names.set(run, planNamesAt(repo, head(run))).get(run)!,
     planAt: (run, file) => {
       const key = `${run}/${file}`;
       if (!plans.has(key)) {
-        plans.set(key, planOfRun(repo, run, file, out));
+        plans.set(key, planOfRun(repo, run, head(run), file, out));
       }
       return plans.get(key);
     },

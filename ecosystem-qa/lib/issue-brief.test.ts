@@ -62,6 +62,8 @@ interface GitHub {
   comments?: string[];
   runs: Record<string, Artifact[]>;
   assets?: Record<string, string>;
+  // The plans at the commit of every run, by file name; 11.0.md alone when not given.
+  plans?: Record<string, string>;
   // A call whose path holds the key fails with the value as the text gh prints.
   failing?: Record<string, string>;
 }
@@ -127,8 +129,20 @@ const serve = (github: GitHub) => {
     }
     const path = args.at(-1)!;
     failIfFailing(path);
-    if (path.includes('/contents/ecosystem-qa/plans/11.0.md?ref=')) {
-      return PLAN_TEXT;
+    const plans = github.plans ?? { '11.0.md': PLAN_TEXT };
+    if (path.startsWith(`repos/${REPO}/contents/ecosystem-qa/plans?ref=`)) {
+      return JSON.stringify(
+        Object.keys(plans).flatMap((name) => [
+          { name, type: 'file', path: `ecosystem-qa/plans/${name}` },
+          { name: name.replace(/\.md$/, '.window.json'), type: 'file', path: 'x' },
+        ])
+      );
+    }
+    const plan = Object.entries(plans).find(([name]) =>
+      path.includes(`/contents/ecosystem-qa/plans/${name}?ref=`)
+    );
+    if (plan) {
+      return plan[1];
     }
     const asset = Object.entries(github.assets ?? {}).find(([name]) =>
       path.includes(`/${name}?ref=qa-assets`)
@@ -313,33 +327,40 @@ describe('fetchIssue', () => {
     ]);
   });
 
-  it('finds a discovered repo through the plan of the run and names its bundle as the only upgraded state', () => {
-    const result = onEntry(PRIMER, [finding({ checkId: 'plan.sidebar-tree' })], null);
-    const bundle = `# v2 git bundle\n-${PRIMER.ref}\n${'d'.repeat(40)} refs/heads/qa/sb-${VERSION}/linux-claude\n\n`;
-    serve({
-      issue: { body: filedBody(result) },
-      runs: {
-        1: [
-          {
-            name: 'qa-result-primer-react-linux-claude-part-1',
-            files: {
-              ...resultFiles(result, 'primer-react/linux/claude/part-1'),
-              'primer-react/linux/claude/part-1/cycle.bundle': bundle,
+  it.each(['11.0.md', '11.0-since-beta.5.md'])(
+    'finds a discovered repo through the plan %s of the run and names its bundle as the only upgraded state',
+    (planName) => {
+      const result = onEntry(PRIMER, [finding({ checkId: 'plan.sidebar-tree' })], null);
+      const bundle = `# v2 git bundle\n-${PRIMER.ref}\n${'d'.repeat(40)} refs/heads/qa/sb-${VERSION}/linux-claude\n\n`;
+      serve({
+        issue: { body: filedBody(result) },
+        plans: { [planName]: PLAN_TEXT },
+        runs: {
+          1: [
+            {
+              name: 'qa-result-primer-react-linux-claude-part-1',
+              files: {
+                ...resultFiles(result, 'primer-react/linux/claude/part-1'),
+                'primer-react/linux/claude/part-1/cycle.bundle': bundle,
+              },
             },
-          },
-        ],
-      },
-    });
+          ],
+        },
+      });
 
-    const printed = lines();
+      const printed = lines();
 
-    expect(printed).toContain(
-      `Upgraded state: primer/react has no fork, so the upgraded state exists only as the cycle.bundle in the artifact of the run, listed below. The run started from https://github.com/primer/react/tree/${PRIMER.ref}.`
-    );
-    expect(printed).toContain(
-      `                in a clone of https://github.com/primer/react at ${PRIMER.ref}: git fetch /out/runs/1/qa-result-primer-react-linux-claude-part-1/primer-react/linux/claude/part-1/cycle.bundle refs/heads/qa/sb-${VERSION}/linux-claude && git checkout FETCH_HEAD`
-    );
-  });
+      expect(printed).toContain(
+        `- ${VERSION} primer/react linux claude, run 1, from the issue body: downloaded qa-result-primer-react-linux-claude-part-1, which expires on 2026-12-03.`
+      );
+      expect(printed).toContain(
+        `Upgraded state: primer/react has no fork, so the upgraded state exists only as the cycle.bundle in the artifact of the run, listed below. The run started from https://github.com/primer/react/tree/${PRIMER.ref}.`
+      );
+      expect(printed).toContain(
+        `                in a clone of https://github.com/primer/react at ${PRIMER.ref}: git fetch /out/runs/1/qa-result-primer-react-linux-claude-part-1/primer-react/linux/claude/part-1/cycle.bundle refs/heads/qa/sb-${VERSION}/linux-claude && git checkout FETCH_HEAD`
+      );
+    }
+  );
 
   it('lists a sighting from a comment of the workflow with its own run, and still fetches the rest when one artifact expired', () => {
     const first = loaded('linux', 'claude', [finding()]);

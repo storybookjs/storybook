@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Actor, Discussion } from './github.ts';
 import { manualDiscussionOf, manualDiscussionsOf, renderManualChecklist } from './manual-qa.ts';
-import { parsePlan } from './qa-plan.ts';
+import { parsePlan } from './plan-parse.ts';
 import { Window } from './window.ts';
 
 const HASH = '090a651bcbd5';

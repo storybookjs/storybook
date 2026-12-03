@@ -27,7 +27,8 @@ import {
   writtenOn,
   type QaIssue,
 } from './proposals.ts';
-import { discoveredEntries, parsePlan, PlanSyntaxError, probeCopyDir } from './qa-plan.ts';
+import { parsePlan, PlanSyntaxError } from './plan-parse.ts';
+import { discoveredEntries, probeCopyDir } from './plan-runs.ts';
 import { RunResultFile, type CatalogEntry } from './schema.ts';
 
 type RunRequest = RunResultFile['request'];

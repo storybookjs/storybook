@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { loaded } from './fixtures.ts';
-import { USD_PER_RUN } from './qa-plan.ts';
+import { USD_PER_RUN } from './plan-runs.ts';
 import {
   attemptOf,
   findingsOf,

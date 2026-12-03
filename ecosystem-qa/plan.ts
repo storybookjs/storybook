@@ -8,7 +8,7 @@ import { versionLine } from './lib/cycle.ts';
 import { fail } from './lib/fail.ts';
 import { planOfPush } from './lib/plan-push.ts';
 import { checkedPlanOf, readPlanScope } from './lib/plan-scope.ts';
-import { planBatches, planHash } from './lib/qa-plan.ts';
+import { planBatches, planHash } from './lib/plan-runs.ts';
 import { planMatrix, sweepMatrix } from './lib/sweep-matrix.ts';
 
 const HELP = `Usage: node ecosystem-qa/plan.ts --repos <id or class>[,...] --os <linux|windows>[,...] --engines <claude|codex>[,...]

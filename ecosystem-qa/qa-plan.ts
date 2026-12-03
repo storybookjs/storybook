@@ -9,20 +9,12 @@ import { z } from 'zod';
 import { loadEntries } from './lib/catalog.ts';
 import { renderManualChecklist } from './lib/manual-qa.ts';
 import { diffPlans } from './lib/plan-diff.ts';
-import {
-  checkPlanText,
-  draftOfPlan,
-  formatPlanText,
-  planBatches,
-  planFromWindow,
-  PlanDraft,
-  planHash,
-  planRuns,
-  readStep,
-  renderLedger,
-  renderPlan,
-  USD_PER_RUN,
-} from './lib/qa-plan.ts';
+import { checkPlanText, formatPlanText } from './lib/plan-check.ts';
+import { draftOfPlan, planFromWindow } from './lib/plan-draft.ts';
+import { renderPlan } from './lib/plan-layout.ts';
+import { renderLedger } from './lib/plan-ledger.ts';
+import { planBatches, planHash, planRuns, readStep, USD_PER_RUN } from './lib/plan-runs.ts';
+import { PlanDraft } from './lib/plan-schema.ts';
 import { Window } from './lib/window.ts';
 
 const HELP = `Usage: node ecosystem-qa/qa-plan.ts render --window <file> [--draft <file>] --out <file>

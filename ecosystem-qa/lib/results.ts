@@ -5,7 +5,8 @@ import { isAbsolute, join, relative } from 'pathe';
 import { CHECK_IDS, checksFor } from '../checks.ts';
 import { cycleBranchName, cycleRepo, publishedCycleBranch, readBundleHeader } from './cycle.ts';
 import type { PlanScope } from './plan-scope.ts';
-import { isProbeCheck, planCheckId, planRuns } from './qa-plan.ts';
+import { isProbeCheck, planRuns } from './plan-runs.ts';
+import { planCheckId } from './plan-schema.ts';
 import {
   Engine,
   Os,

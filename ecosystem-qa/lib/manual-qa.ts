@@ -1,6 +1,9 @@
 import { byHarness, type Discussion } from './github.ts';
 import { inlineTitle } from './proposals.ts';
-import { layoutPlan, manualChecksOf, type Plan, prCell } from './qa-plan.ts';
+import { prCell } from './plan-cells.ts';
+import { manualChecksOf } from './plan-check.ts';
+import { layoutPlan } from './plan-layout.ts';
+import type { Plan } from './plan-schema.ts';
 import { firstLine, qaPrefix, trackingTitle } from './tracking.ts';
 import type { Window } from './window.ts';
 

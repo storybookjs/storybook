@@ -24,7 +24,8 @@ import {
   toProposal,
   type QaIssue,
 } from './proposals.ts';
-import { discoveredEntries, parsePlan } from './qa-plan.ts';
+import { parsePlan } from './plan-parse.ts';
+import { discoveredEntries } from './plan-runs.ts';
 import type { CatalogEntry, Finding } from './schema.ts';
 
 vi.mock('node:fs', { spy: true });

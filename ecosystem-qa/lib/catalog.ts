@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
-import { discoveredEntries, type Plan } from './qa-plan.ts';
+import { discoveredEntries } from './plan-runs.ts';
+import type { Plan } from './plan-schema.ts';
 import { Catalog, type CatalogEntry } from './schema.ts';
 
 export const loadEntries = (plan?: Plan): CatalogEntry[] =>

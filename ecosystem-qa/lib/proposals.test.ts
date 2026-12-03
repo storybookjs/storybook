@@ -27,7 +27,7 @@ import {
   type IssueHit,
   type QaIssue,
 } from './proposals.ts';
-import { parsePlan } from './qa-plan.ts';
+import { parsePlan } from './plan-parse.ts';
 import type { CommentProposal, Finding, Proposal } from './schema.ts';
 
 const OPTIONS = { runUrl: RUN_URL };

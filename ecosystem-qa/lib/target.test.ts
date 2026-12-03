@@ -14,11 +14,14 @@ const scratch = mkdtempSync(join(tmpdir(), 'ecosystem-qa-target-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 // A tarball as npm packs it, made by the system tar, with a file before the manifest.
-const packed = (manifest: object): Buffer => {
+const packed = (manifest: object | string): Buffer => {
   const dir = mkdtempSync(join(scratch, 'pack-'));
   mkdirSync(join(dir, 'package/dist'), { recursive: true });
   writeFileSync(join(dir, 'package/dist/index.js'), 'x'.repeat(1300));
-  writeFileSync(join(dir, 'package/package.json'), JSON.stringify(manifest));
+  writeFileSync(
+    join(dir, 'package/package.json'),
+    typeof manifest === 'string' ? manifest : JSON.stringify(manifest)
+  );
   execFileSync('tar', ['-czf', 'build.tgz', 'package/dist/index.js', 'package/package.json'], {
     cwd: dir,
     env: { ...process.env, COPYFILE_DISABLE: '1' },
@@ -65,6 +68,23 @@ describe('buildVersion', () => {
     ).resolves.toEqual({
       refusal: `${buildUrl(COMMIT)} holds no package.json with a Storybook version.`,
     });
+  });
+
+  it.each([
+    ['a body that is no gzip', answering(200, Buffer.from('<html>')), /incorrect header check/],
+    ['a package.json that is no JSON', answering(200, packed('{')), /JSON/],
+    [
+      'a request that fails',
+      vi.fn(async (_url: string): Promise<Response> => {
+        throw new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND') });
+      }),
+      /fetch failed: getaddrinfo ENOTFOUND/,
+    ],
+  ])('refuses %s and names the cause', async (_case, load, cause) => {
+    const found = await buildVersion(COMMIT, load);
+
+    expect(found).toEqual({ refusal: expect.stringContaining(`${buildUrl(COMMIT)} `) });
+    expect(found).toEqual({ refusal: expect.stringMatching(cause) });
   });
 });
 

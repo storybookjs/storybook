@@ -79,8 +79,12 @@ export const startKeyProxy = async (options: KeyProxyOptions): Promise<KeyProxy>
   });
   await new Promise<void>((listening, failed) => {
     server.once('error', failed);
-    server.listen(0, options.host, listening);
+    server.listen(0, options.host, () => {
+      server.off('error', failed);
+      listening();
+    });
   });
+  server.on('error', (error) => options.log(`Key proxy: ${error.message}`));
   const { port } = server.address() as AddressInfo;
   return { server, baseUrl: `http://${options.host}:${port}` };
 };

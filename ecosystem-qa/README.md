@@ -381,6 +381,7 @@ A Claude Code run in the Docker sandbox on Linux with `ANTHROPIC_API_KEY` keeps 
 `run.ts` starts a proxy on the gateway of Docker's default bridge, gives the agent that address as `ANTHROPIC_BASE_URL` and a placeholder as its key, and puts the real key on each request it forwards to the Anthropic API.
 `run.ts` deletes the key from its own environment as soon as it reads it, before the sandbox exists, so neither the docker CLI that runs the project install nor any other process it starts inherits it.
 The proxy forwards only `POST /v1/messages` and `POST /v1/messages/count_tokens`, answers only the sandbox container's address, and writes one line for each request that Node's HTTP parser accepts, with method, path and status, or `closed by the caller` when the caller goes away first, to the job log and to `run.log`.
+An error of the proxy's server after it listens, such as a connection it cannot accept, goes to the same two logs, and the proxy keeps serving.
 Before the agent starts, the runner reads the environment of the sandbox and the variables that Sandcastle exports in front of the agent's command, ends the run when the real key is in either, and writes `Neither the environment of the sandbox nor the variables Sandcastle exports for the agent hold the provider key.` otherwise.
 Where the Docker daemon runs in a VM, as Docker Desktop does on Linux too, the bridge gateway is no address of the host, so the proxy cannot listen there and the run ends with an error that says so.
 Every other run still hands the real key to the agent: Codex, any run on macOS or on Windows (the Windows cells run without a sandbox), a run on Linux in bwrap or without a sandbox, and a run with `CLAUDE_CODE_OAUTH_TOKEN` and no `ANTHROPIC_API_KEY`.
@@ -668,6 +669,7 @@ node ecosystem-qa/run.ts --repo mealdrop --build <full commit SHA> --engine clau
 A run keeps its clone and refuses a clone directory that exists, so each of the two names its own with `--clone-dir`.
 
 The run takes the full 40-character SHA, and refuses before it clones anything a commit that pkg.pr.new has no build of.
+It also refuses, with the cause in one line, when pkg.pr.new cannot be reached or answers with a tarball it cannot read.
 The version of the run is the one in the `package.json` of the build, usually the last prerelease, so the plan's line rule and the check `upgrade.installed-version` compare with what the build installs.
 The upgrade runs through `npx --yes --allow-remote=all https://pkg.pr.new/storybook@<commit>` with every package manager, and writes the pkg.pr.new address of each Storybook package into `package.json`.
 `request.build` in `result.json` records the commit, the summary names the address, and the cycle branch is `qa/sb-<version>-build-<first 10 characters of the commit>/<os>-<engine>`.

@@ -43,6 +43,11 @@ export type Builder = z.infer<typeof Builder>;
 export const Feature = z.enum(['vitest', 'docs', 'a11y', 'test-runner', 'msw']);
 export type Feature = z.infer<typeof Feature>;
 
+const VITE_WITHOUT_SUFFIX = new Set<Framework>([
+  '@storybook/sveltekit',
+  '@storybook/tanstack-react',
+]);
+
 export const builderOf = (framework: Framework): Builder => {
   if (framework.endsWith('-rsbuild')) {
     return 'rsbuild';
@@ -50,7 +55,7 @@ export const builderOf = (framework: Framework): Builder => {
   if (framework === '@storybook/react-native') {
     return 'metro';
   }
-  return framework.endsWith('-vite') || framework === '@storybook/sveltekit' ? 'vite' : 'webpack5';
+  return framework.endsWith('-vite') || VITE_WITHOUT_SUFFIX.has(framework) ? 'vite' : 'webpack5';
 };
 
 export const Tags = z

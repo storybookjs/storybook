@@ -394,11 +394,12 @@ export interface TypescriptOptions {
   docgenSpecifier?: string;
 
   /**
-   * The tsconfig that docgen uses for each file its program reaches, through `include`, project
-   * references or imports, in place of the closest `tsconfig.json`. A path, absolute or relative to the config
-   * directory. Docgen uses the closest `tsconfig.json` for each other file. Use it to give docgen a
-   * smaller program than the app's, for example one that includes only the components and their
-   * stories. Only server-side docgen (`features.docgenServer`) reads it.
+   * The tsconfig that docgen uses for every file, in place of the closest `tsconfig.json`. A path,
+   * absolute or relative to the config directory. A file that the tsconfig and its project
+   * references do not list joins its program. Use it to give docgen a smaller program than the
+   * app's, for example one that includes only the components and their stories. Only server-side
+   * docgen (`features.docgenServer`) reads it. `@storybook/vue3-vite` sets it from
+   * `framework.options.docgen.tsconfig`.
    */
   docgenTsconfig?: string;
 }

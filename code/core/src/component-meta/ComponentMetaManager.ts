@@ -70,8 +70,8 @@ export class ComponentMetaManager<
    * regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
    * without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
    *
-   * `docgenTsconfig` is the absolute path of `typescript.docgenTsconfig`. A file that its program
-   * reaches uses it in place of the closest root tsconfig.
+   * `docgenTsconfig` is the absolute path of `typescript.docgenTsconfig`. It replaces the closest
+   * root tsconfig for every file.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple
@@ -350,20 +350,22 @@ export class ComponentMetaManager<
     };
 
     if (this.docgenTsconfig) {
+      // The chosen tsconfig serves every file, so a wrong path never falls back to the big program.
       if (
-        this.typescript.sys.fileExists(this.docgenTsconfig) &&
-        getCommandLine(this.docgenTsconfig)
+        !this.typescript.sys.fileExists(this.docgenTsconfig) ||
+        !getCommandLine(this.docgenTsconfig)
       ) {
-        const roots = [this.docgenTsconfig];
-        const match = findDirectIncludeTsconfig(roots) ?? findIndirectReferenceTsconfig(roots);
-        if (match) {
-          return match;
-        }
-      } else {
-        once.warn(
-          `Docgen cannot read the \`typescript.docgenTsconfig\` file ${this.docgenTsconfig}, so it uses the closest tsconfig.`
-        );
+        const message = `Docgen cannot read the \`typescript.docgenTsconfig\` file ${this.docgenTsconfig}, so it reads no component types. Fix the path or remove the option.`;
+        once.error(message);
+        throw new Error(message);
       }
+      const roots = [this.docgenTsconfig];
+      // A file that neither the tsconfig nor its project references list joins its own program.
+      return (
+        findDirectIncludeTsconfig(roots) ??
+        findIndirectReferenceTsconfig(roots) ??
+        this.docgenTsconfig
+      );
     }
 
     prepareClosestRootCommandLine();

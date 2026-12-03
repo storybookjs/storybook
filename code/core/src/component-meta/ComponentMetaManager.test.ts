@@ -157,10 +157,9 @@ describe('ComponentMetaManager docgen tsconfig watching', () => {
   const docgenProjects = () => projects.get(docgenTsconfig) ?? [];
 
   it('uses a docgen tsconfig that is created after watching starts', async () => {
+    vi.spyOn(once, 'error').mockImplementation(() => undefined);
     manager.startWatching();
-    expect(manager.getProjectForFile(trackedFile)).toBe(
-      projects.get(join(root, 'tsconfig.json'))?.[0]
-    );
+    expect(() => manager.getProjectForFile(trackedFile)).toThrow(docgenTsconfig);
 
     writeFileSync(docgenTsconfig, '{}');
 
@@ -355,7 +354,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
   const appCommandLine = { fileNames: [button, card, page] };
 
   beforeEach(() => {
-    vi.spyOn(once, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(once, 'error').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -393,27 +392,37 @@ describe('ComponentMetaManager docgen tsconfig', () => {
     );
   });
 
-  it('uses the closest tsconfig for a file that the docgen tsconfig does not include', () => {
+  it('uses the docgen tsconfig for a file that it does not include', () => {
     const createManager = setup({
       [appTsconfig]: appCommandLine,
       [docgenTsconfig]: { fileNames: [button] },
     });
 
-    expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(appTsconfig);
+    expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
   });
 
-  it('warns and uses the closest tsconfig when it cannot read the docgen tsconfig', () => {
+  it('uses the docgen tsconfig for a file that none of its project references lists', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [], projectReferences: [{ path: componentsTsconfig }] },
+      [componentsTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
+  });
+
+  it('reports an error instead of using the closest tsconfig when it cannot read the docgen tsconfig', () => {
     const createManager = setup({ [appTsconfig]: appCommandLine });
 
-    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(appTsconfig);
-    expect(once.warn).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
+    expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
+    expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
   });
 
-  it('warns and uses the closest tsconfig when the docgen tsconfig does not exist', () => {
+  it('reports an error instead of using the closest tsconfig when the docgen tsconfig does not exist', () => {
     // TypeScript parses a missing file as `{}` instead of throwing.
     const createManager = setup({ [appTsconfig]: appCommandLine }, { parseMissingAsEmpty: true });
 
-    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(appTsconfig);
-    expect(once.warn).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
+    expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
+    expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
   });
 });

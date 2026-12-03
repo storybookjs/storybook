@@ -32,7 +32,7 @@ export type FrameworkOptions = {
          * Tsconfig path to use. Should be set if your main `tsconfig.json` includes references to
          * other tsconfig files like `tsconfig.app.json`. Otherwise docgen might not be generated
          * correctly (e.g. import aliases are not resolved). The path is resolved relative to
-         * project root.
+         * project root. Server docgen does not read it: set `typescript.docgenTsconfig` instead.
          *
          * For further information, see our
          * [docs](https://storybook.js.org/docs/get-started/vue3-vite#override-the-default-configuration).

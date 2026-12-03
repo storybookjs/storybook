@@ -19,7 +19,6 @@ export interface WebComponentsDocgenOptions {
   manifestPaths: string[];
   /** Also searched for element registrations when generating from sources. */
   previewFilePath?: string;
-  /** Absolute path of `typescript.docgenTsconfig`. */
   tsconfig?: string;
 }
 

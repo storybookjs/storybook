@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage='Usage: harness-drift.sh <default branch> <where HEAD is> <what to do>'
+# The paths of `on.pull_request.paths` in the workflow, as globs; a unit test keeps the two lists equal.
+harness=('ecosystem-qa/**' '.github/workflows/ecosystem-qa.yml' 'agent-eval/lib/usage.ts' 'scripts/utils/gh.ts')
+# What no sweep executes, so a change on the default branch there leaves a running chain alone.
+unused=('ecosystem-qa/plans/**' 'ecosystem-qa/README.md' 'ecosystem-qa/**/*.test.ts')
+
+if [[ "${1:-}" == --paths ]]; then
+  printf '%s\n' "${harness[@]}"
+  exit 0
+fi
+
+usage='Usage: harness-drift.sh <default branch> <where HEAD is> <what to do>
+       harness-drift.sh --paths'
 default_branch="${1:?$usage}"
 where="${2:?$usage}"
 fix="${3:?$usage}"
 
 # Only the two trees are compared, so a checkout of depth 1 is enough.
 git fetch --no-tags --depth=1 origin "refs/heads/$default_branch"
-drift="$(git -c core.quotePath=false diff --name-only FETCH_HEAD HEAD -- ecosystem-qa ':(exclude)ecosystem-qa/plans' .github/workflows/ecosystem-qa.yml)"
+drift="$(git -c core.quotePath=false diff --name-only FETCH_HEAD HEAD -- "${harness[@]/#/:(glob)}" "${unused[@]/#/:(glob,exclude)}")"
 if [[ -n "$drift" ]]; then
   count="$(wc -l <<<"$drift")"
   shown="$(head -n 5 <<<"$drift" | paste -sd ' ' -)"

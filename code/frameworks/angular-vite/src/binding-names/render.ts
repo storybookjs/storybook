@@ -133,7 +133,10 @@ export function renderBindingNames(
   ].join('');
 }
 
-const comparable = (text: string) => text.replace(/[\s;]/g, '').replaceAll('"', "'");
+const comparable = (text: string) =>
+  text.replace(/'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"|[\s;]+/g, (_token, single, double) =>
+    single !== undefined || double !== undefined ? `'${single ?? double}'` : ''
+  );
 
 export const sameDeclarations = (left: string, right: string): boolean =>
   comparable(left) === comparable(right);

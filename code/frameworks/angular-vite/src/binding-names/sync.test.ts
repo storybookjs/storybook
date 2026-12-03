@@ -23,7 +23,7 @@ import type { AngularBindingNamesDeclaration } from '../docgen/build-docgen.ts';
 import { syncBindingNamesFile } from './sync.ts';
 
 vi.mock('node:fs', { spy: true });
-vi.mock('storybook/internal/core-server', () => ({ getService: vi.fn() }));
+vi.mock('storybook/internal/core-server', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
 
 const WORKING_DIR = resolve('/work');
@@ -31,7 +31,11 @@ const CONFIG_DIR = resolve('/work/.storybook');
 const FILE = resolve(CONFIG_DIR, 'angular-args.generated.d.ts');
 const PREVIEW = resolve(CONFIG_DIR, 'preview.ts');
 
+let docgenService: unknown;
+
 beforeEach(async () => {
+  docgenService = undefined;
+  vi.mocked(getService).mockImplementation(() => docgenService as never);
   vol.reset();
   vol.mkdirSync(CONFIG_DIR, { recursive: true });
   const memfs = (await vi.importActual<typeof import('memfs')>('memfs')).fs;
@@ -120,7 +124,7 @@ const createDocgen = (extract: (id: string) => Promise<DocgenPayload | undefined
     }),
   };
 
-  vi.mocked(getService).mockReturnValue({
+  docgenService = {
     queries: {
       docgen: {
         get: ({ id }: { id: string }) =>
@@ -138,7 +142,7 @@ const createDocgen = (extract: (id: string) => Promise<DocgenPayload | undefined
       },
     },
     commands: { extractDocgen: docgen.extractDocgen },
-  } as never);
+  };
 
   return docgen;
 };
@@ -319,6 +323,22 @@ describe('syncBindingNamesFile', () => {
     expect(fileText()).toBe(formatted);
   });
 
+  it('rewrites a file whose module path differs only in a space', async () => {
+    const at = (module: string) =>
+      payload('button', {
+        angularBindingNames: { ...declaration('ButtonComponent', { label: 'text' }), module },
+      });
+    createDocgen(extractedFrom(at('./src/my app/button.ts')));
+    start(async () => indexOf('button')).emit(STORY_RENDERED);
+    await settled();
+
+    createDocgen(extractedFrom(at('./src/myapp/button.ts')));
+    start(async () => indexOf('button')).emit(STORY_RENDERED);
+    await settled();
+
+    expect(fileText()).toContain("declare module '../src/myapp/button'");
+  });
+
   it('follows the stored payloads once every component was extracted', async () => {
     const docgen = createDocgen(extractedFrom(button, select));
     start(async () => indexOf('button', 'select')).emit(STORY_RENDERED);
@@ -366,7 +386,7 @@ describe('syncBindingNamesFile', () => {
     expect(fileText()).toBe(ANGULAR_ARGS_DECLARATION_HEADER);
   });
 
-  it('removes its temp file and reports once when the file cannot be replaced', async () => {
+  it('removes its temp file and reports when the file cannot be replaced', async () => {
     const docgen = createDocgen(extractedFrom(button));
     vi.mocked(renameSync).mockImplementation(() => {
       throw new Error('EACCES');
@@ -377,7 +397,7 @@ describe('syncBindingNamesFile', () => {
     docgen.store(payload('other'));
 
     expect(vol.toJSON(CONFIG_DIR)).toEqual({ [CONFIG_DIR]: null });
-    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('EACCES'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('EACCES'));
   });
 
   describe('a file that the preview references', () => {
@@ -411,6 +431,18 @@ describe('syncBindingNamesFile', () => {
 
       expect(fileText()).toContain('interface ButtonComponent');
       expect(logger.info).not.toHaveBeenCalled();
+    });
+
+    it('is written again when it is deleted after the server wrote it', async () => {
+      vol.writeFileSync(PREVIEW, `${ANGULAR_ARGS_DECLARATION_REFERENCE}\nexport default {};\n`);
+      const docgen = createDocgen(extractedFrom(button));
+      start(async () => indexOf('button')).emit(STORY_RENDERED);
+      await settled();
+
+      vol.unlinkSync(FILE);
+      docgen.store(payload('other'));
+
+      expect(fileText()).toContain('interface ButtonComponent');
     });
   });
 

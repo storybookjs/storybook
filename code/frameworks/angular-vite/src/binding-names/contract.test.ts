@@ -3,7 +3,7 @@ import type { DocgenPayload } from 'storybook/internal/types';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { dirname, join, relative } from 'pathe';
 import ts from 'typescript';
@@ -35,19 +35,19 @@ const storyOf = (importClause: string, specifier: string, component: string) => 
 `;
 
 let rendering: Promise<string> | undefined;
+let storySource = '';
+
+beforeEach(async () => {
+  const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
+  vi.mocked(readFileSync).mockImplementation(((
+    path: Parameters<typeof readFileSync>[0],
+    ...rest
+  ) =>
+    path === STORY_PATH ? storySource : actual.readFileSync(path, ...rest)) as typeof readFileSync);
+});
 
 const renderFixtureDeclarations = () =>
   (rendering ??= (async () => {
-    const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
-    let storySource = '';
-    vi.mocked(readFileSync).mockImplementation(((
-      path: Parameters<typeof readFileSync>[0],
-      ...rest
-    ) =>
-      path === STORY_PATH
-        ? storySource
-        : actual.readFileSync(path, ...rest)) as typeof readFileSync);
-
     const typescript = await import('typescript');
     const manager = new AngularComponentMetaManager({
       api: 'compiler',

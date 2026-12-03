@@ -85,12 +85,7 @@ const replaceFile = (file: string, text: string) => {
 };
 
 function createDeclarationWriter(file: string): (text: string) => boolean {
-  let latest: string | undefined;
   return (text) => {
-    if (text === latest) {
-      return false;
-    }
-    latest = text;
     const onDisk = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
     const isCurrent =
       onDisk === undefined

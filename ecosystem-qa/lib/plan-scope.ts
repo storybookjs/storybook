@@ -4,6 +4,7 @@ import { basename } from 'pathe';
 
 import { loadEntries } from './catalog.ts';
 import { versionLine } from './cycle.ts';
+import { fail } from './fail.ts';
 import {
   checkPlanText,
   planBatches,
@@ -31,11 +32,6 @@ export interface PlannedRun {
 
 // The one line a script prints before it exits 1.
 type Refusal = string;
-
-export const refuse = (message: Refusal): never => {
-  console.error(message);
-  process.exit(1);
-};
 
 const wholeNumber = (flag: string, value: string): number | Refusal =>
   /^[1-9]\d*$/.test(value)
@@ -97,17 +93,17 @@ export const readPlanScope = (values: {
 }): PlanScope | undefined => {
   const { plan: path, batch } = values;
   if (!path) {
-    return batch ? refuse('--batch needs --plan.') : undefined;
+    return batch ? fail('--batch needs --plan.') : undefined;
   }
   const stats = statSync(path, { throwIfNoEntry: false });
   if (!stats) {
-    return refuse(`${path} does not exist.`);
+    return fail(`${path} does not exist.`);
   }
   if (!stats.isFile()) {
-    return refuse(`${path} is not a file.`);
+    return fail(`${path} is not a file.`);
   }
   const scope = planScopeOf(path, readFileSync(path), values);
-  return typeof scope === 'string' ? refuse(scope) : scope;
+  return typeof scope === 'string' ? fail(scope) : scope;
 };
 
 // Pick the part of the scope's batch that one run of `repo` on `version` does.

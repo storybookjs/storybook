@@ -36,10 +36,10 @@ export const FRAMEWORKS = [
   'storybook-vue3-rsbuild',
   'storybook-web-components-rsbuild',
 ] as const;
-export const Framework = z.enum(FRAMEWORKS);
-export type Framework = z.infer<typeof Framework>;
-export const Builder = z.enum(['vite', 'webpack5', 'rsbuild', 'metro']);
-export type Builder = z.infer<typeof Builder>;
+const Framework = z.enum(FRAMEWORKS);
+type Framework = z.infer<typeof Framework>;
+const Builder = z.enum(['vite', 'webpack5', 'rsbuild', 'metro']);
+type Builder = z.infer<typeof Builder>;
 export const Feature = z.enum(['vitest', 'docs', 'a11y', 'test-runner', 'msw']);
 export type Feature = z.infer<typeof Feature>;
 
@@ -58,7 +58,7 @@ export const builderOf = (framework: Framework): Builder => {
   return framework.endsWith('-vite') || VITE_WITHOUT_SUFFIX.has(framework) ? 'vite' : 'webpack5';
 };
 
-export const Tags = z
+const Tags = z
   .strictObject({
     framework: Framework,
     builder: Builder,

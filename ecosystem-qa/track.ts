@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import { loadEntries } from './lib/catalog.ts';
 import { versionLine } from './lib/cycle.ts';
+import { fail } from './lib/fail.ts';
 import {
   addDiscussionComment,
   createDiscussion,
@@ -99,11 +100,6 @@ if (values.help) {
   process.exit(0);
 }
 
-const fail = (message: string): never => {
-  console.error(process.env.GITHUB_ACTIONS ? `::error::${message}` : message);
-  process.exit(1);
-};
-
 const warn = (message: string) =>
   console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message);
 
@@ -122,8 +118,8 @@ const endChain = (ended: string): never => {
   if (!/^\d+$/.test(runs) || !repo) {
     fail(`--ended needs the one run id of --runs and --repo.\n\n${HELP}`);
   }
-  const place = discussionPlace(repo!, TRACKING_CATEGORY);
-  const [thread] = trackingThreadsOf(listDiscussions(repo!, place.categoryId), hash);
+  const place = discussionPlace(repo, TRACKING_CATEGORY);
+  const [thread] = trackingThreadsOf(listDiscussions(repo, place.categoryId), hash);
   if (!thread) {
     console.log(`No discussion tracks the plan with the hash ${hash}, so nothing is said there.`);
     process.exit(0);
@@ -159,7 +155,7 @@ const filing = z.enum(['dry', 'pending', 'filed', 'failed']).safeParse(values.fi
 if (!filing) {
   fail(`--filing is dry, pending, filed or failed, found "${values.filing}".`);
 }
-versionLine(version!);
+versionLine(version);
 const scope = readPlanScope(values)!;
 const runs = values.runs === '' ? [] : values.runs.split(',');
 if (runs.some((id) => !/^\d+$/.test(id))) {
@@ -170,10 +166,10 @@ if (!Number.isFinite(capUsd) || capUsd < 0) {
   fail(`--cap-usd must be a number of dollars, found "${values['cap-usd']}".`);
 }
 
-const jobs = PlannedMatrix.parse(JSON.parse(planned!)).include;
+const jobs = PlannedMatrix.parse(JSON.parse(planned)).include;
 
-const loaded = loadResults(results!, {
-  version: version!,
+const loaded = loadResults(results, {
+  version: version,
   catalog: loadEntries(scope.plan),
   plan: scope,
   warn,
@@ -193,7 +189,7 @@ const issuesOfFindings = () =>
   values.filed && existsSync(values.filed)
     ? new Map(Object.entries(FiledIssues.parse(JSON.parse(readFileSync(values.filed, 'utf8')))))
     : openIssueOf(
-        listQaIssues(repo!, QA_LABEL),
+        listQaIssues(repo, QA_LABEL),
         proposals!.map(({ fingerprint }) => fingerprint)
       );
 const filed =
@@ -206,22 +202,22 @@ const report = batchReport({
   ref: process.env.GITHUB_REF_NAME ?? PLANS_BRANCH,
   batch: scope.batch,
   batches: planBatches(scope.plan).length,
-  version: version!,
+  version: version,
   runs,
   attempt: attemptOf(runs, process.env),
   budgetMinutes: values['budget-minutes'],
   groups: values.groups,
-  filing: filing!,
+  filing: filing,
   planned: jobs,
   results: loaded.map(({ result }) => result),
   findings: proposals ? findingsOf(proposals, filed) : null,
 });
 
-const expiresOn = resultsExpireOn(runs.flatMap((id) => listRunArtifacts(repo!, id)));
+const expiresOn = resultsExpireOn(runs.flatMap((id) => listRunArtifacts(repo, id)));
 
 const placeOf = (): DiscussionPlace | undefined => {
   try {
-    return discussionPlace(repo!, TRACKING_CATEGORY);
+    return discussionPlace(repo, TRACKING_CATEGORY);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (values.print) {
@@ -233,7 +229,7 @@ const placeOf = (): DiscussionPlace | undefined => {
 };
 
 const place = placeOf();
-const discussions = place ? listDiscussions(repo!, place.categoryId) : [];
+const discussions = place ? listDiscussions(repo, place.categoryId) : [];
 const threads = trackingThreadsOf(discussions, scope.hash);
 const [thread] = threads;
 const comments: DiscussionComment[] = thread ? listDiscussionComments(thread.id) : [];
@@ -255,11 +251,11 @@ const newThread = renderTrackingThread({
   file: scope.file,
   hash: scope.hash,
   line: scope.plan.line,
-  version: version!,
+  version: version,
   manualDiscussion: manualDiscussionsOf(discussions, scope.hash)[0]?.number,
 });
 
-const dispatch = (batch: number) => [...batchDispatch(report, batch), '--repo', repo!];
+const dispatch = (batch: number) => [...batchDispatch(report, batch), '--repo', repo];
 
 if (values.print) {
   console.log(

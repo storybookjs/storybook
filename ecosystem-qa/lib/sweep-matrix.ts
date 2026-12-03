@@ -13,13 +13,13 @@ const RUNNER: Record<RunnerOs, { runner: string; sandbox: 'docker' | 'none' }> =
 };
 
 // Comma-separated lists, as the workflow inputs give them.
-export interface SweepRequest {
+interface SweepRequest {
   repos: string;
   oses: string;
   engines: string;
 }
 
-export interface SweepJob {
+interface SweepJob {
   repo: string;
   os: RunnerOs;
   engine: Engine;
@@ -118,7 +118,7 @@ export const sweepMatrix = (
     : { problems: [`Nothing to run for ${names.join(', ')} on ${oses} with ${engines}`] };
 };
 
-export interface PlanJob extends SweepJob {
+interface PlanJob extends SweepJob {
   part: number;
 }
 

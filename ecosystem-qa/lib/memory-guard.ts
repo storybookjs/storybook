@@ -2,14 +2,14 @@ import { appendFileSync } from 'node:fs';
 
 import { STALLED_PERCENT, type HostSample, type Report } from './host-watch.ts';
 
-export interface SandboxProcess {
+interface SandboxProcess {
   pid: number;
   parent: number;
   rssMb: number;
   command: string;
 }
 
-export interface Command {
+interface Command {
   // The process the command began with, and the one of its processes that holds the most memory.
   started: SandboxProcess;
   largest: SandboxProcess;

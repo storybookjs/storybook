@@ -44,7 +44,7 @@ export const renderManualChecklist = (plan: Plan, window: Window): string => {
 };
 
 // GitHub publishes no limit for a discussion body, so this is the one it enforces on an issue body.
-export const DISCUSSION_BODY_LIMIT = 65_536;
+const DISCUSSION_BODY_LIMIT = 65_536;
 
 const MANUAL_MARKER = /^<!-- sb-qa-manual ([0-9a-f]{12}) \S+ -->$/;
 
@@ -65,7 +65,7 @@ export const manualDiscussionsOf = <Thread extends Discussion>(
     )
     .toSorted((a, b) => a.number - b.number);
 
-export type ManualPlan = {
+type ManualPlan = {
   plan: Plan;
   window: Window;
   file: string;
@@ -75,7 +75,7 @@ export type ManualPlan = {
   commit: string;
 };
 
-export type ManualDiscussion =
+type ManualDiscussion =
   | { create: { title: string; body: string } }
   | { skip: string }
   | { refuse: string };

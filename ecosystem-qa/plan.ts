@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 
 import { loadEntries } from './lib/catalog.ts';
 import { versionLine } from './lib/cycle.ts';
+import { fail } from './lib/fail.ts';
 import { planOfPush } from './lib/plan-push.ts';
 import { checkedPlanOf, readPlanScope } from './lib/plan-scope.ts';
 import { planBatches, planHash } from './lib/qa-plan.ts';
@@ -50,11 +51,6 @@ if (values.help) {
   console.log(HELP);
   process.exit(0);
 }
-
-const fail = (message: string): never => {
-  console.error(process.env.GITHUB_ACTIONS ? `::error::${message}` : message);
-  process.exit(1);
-};
 
 const notice = (message: string) =>
   console.error(process.env.GITHUB_ACTIONS ? `::notice::${message}` : message);

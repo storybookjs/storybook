@@ -32,6 +32,7 @@ import { checklistOf, type Checklist } from './lib/checklist.ts';
 import { loadEntries } from './lib/catalog.ts';
 import { shipsSandcastleFiles } from './lib/clone-guard.ts';
 import { cycleBranchName, cycleRepo, versionLine } from './lib/cycle.ts';
+import { fail } from './lib/fail.ts';
 import { runFake } from './lib/fake-run.ts';
 import { outputOf, watchHost, type Report } from './lib/host-watch.ts';
 import {
@@ -44,7 +45,7 @@ import {
 import { forJobLog, liveLine } from './lib/live-log.ts';
 import { memoryGuard } from './lib/memory-guard.ts';
 import { CHECKOUT_GUIDE, guideFor } from './lib/migration-guide.ts';
-import { plannedRun, readPlanScope, refuse, type PlannedRun } from './lib/plan-scope.ts';
+import { plannedRun, readPlanScope, type PlannedRun } from './lib/plan-scope.ts';
 import { budgetRecord, msUntilHardStop, parseBudget, type RunBudget } from './lib/run-budget.ts';
 import {
   Effort,
@@ -143,16 +144,14 @@ const DOCKER_HOME = '/home/agent';
 // Where Sandcastle's Docker sandbox mounts the worktree.
 const DOCKER_WORKSPACE = `${DOCKER_HOME}/workspace`;
 
-const fail = (message: string): never => {
-  console.error(`${message}\n\n${HELP}`);
-  process.exit(1);
-};
+const usage = { help: HELP, annotate: false };
+const plain = { annotate: false };
 
 const parsedFlag = <T>(schema: z.ZodType<T>, flag: string, value: unknown): T => {
   const parsed = schema.safeParse(value);
   return parsed.success
     ? parsed.data
-    : refuse(`--${flag} ${JSON.stringify(value)}: ${parsed.error.issues[0]!.message}.`);
+    : fail(`--${flag} ${JSON.stringify(value)}: ${parsed.error.issues[0]!.message}.`, plain);
 };
 
 const planOfRun = (
@@ -161,19 +160,19 @@ const planOfRun = (
   version: string
 ): (PlannedRun & { tier: Tier }) | undefined => {
   if (!values.plan && (values.batch || values.part)) {
-    return refuse('--batch and --part need --plan.');
+    return fail('--batch and --part need --plan.', plain);
   }
   const scope = readPlanScope(values);
   if (!scope) {
     return undefined;
   }
   const planned = plannedRun(scope, { repo, version, build: values.build, part: values.part });
-  return typeof planned === 'string' ? refuse(planned) : { ...planned, tier: scope.tier };
+  return typeof planned === 'string' ? fail(planned, plain) : { ...planned, tier: scope.tier };
 };
 
 const versionOfBuild = async (commit: string): Promise<string> => {
   const found = await buildVersion(commit);
-  return 'version' in found ? found.version : refuse(found.refusal);
+  return 'version' in found ? found.version : fail(found.refusal, plain);
 };
 
 const git = (cwd: string, ...args: string[]) =>
@@ -211,27 +210,27 @@ const parseRequest = async () => {
   const { repo, build, out } = values;
 
   if (!repo || !(values.version || build) || !out || !values.engine || !values.sandbox) {
-    return fail('Missing one of --repo, --version or --build, --engine, --sandbox, --out.');
+    return fail('Missing one of --repo, --version or --build, --engine, --sandbox, --out.', usage);
   }
   if (values.version && build) {
-    return fail('Pass --version or --build, not both: a build carries its own version.');
+    return fail('Pass --version or --build, not both: a build carries its own version.', usage);
   }
   const version = build ? await versionOfBuild(build) : values.version!;
 
   try {
     versionLine(version);
   } catch (error) {
-    return fail((error as Error).message);
+    return fail((error as Error).message, usage);
   }
 
-  const os = HOST_OS[process.platform] ?? fail(`Unsupported platform ${process.platform}.`);
+  const os = HOST_OS[process.platform] ?? fail(`Unsupported platform ${process.platform}.`, usage);
   const budget = parseBudget(values['budget-minutes'], values['hard-stop-minutes']);
   if (typeof budget === 'string') {
-    return fail(budget);
+    return fail(budget, usage);
   }
 
   if (values.fake && process.env.ECOSYSTEM_QA_FAKE !== '1') {
-    return fail('--fake needs ECOSYSTEM_QA_FAKE=1.');
+    return fail('--fake needs ECOSYSTEM_QA_FAKE=1.', usage);
   }
 
   const planned = planOfRun(values, repo, version);
@@ -240,18 +239,18 @@ const parseRequest = async () => {
   const entries = loadEntries(planned?.plan);
   const entry =
     entries.find((candidate) => candidate.id === repo) ??
-    refuse(`No catalog entry "${repo}". Known: ${entries.map(({ id }) => id).join(', ')}`);
+    fail(`No catalog entry "${repo}". Known: ${entries.map(({ id }) => id).join(', ')}`, plain);
   const sandbox = parsedFlag(SandboxKind, 'sandbox', values.sandbox);
   // A fake run starts no agent and runs nothing of the repo.
   const refusal = sandbox === 'none' && !values.fake ? unsandboxedRefusal(entry, os) : undefined;
   if (refusal) {
-    return fail(refusal);
+    return fail(refusal, usage);
   }
   const outDir = resolve(out);
   // A run owns its output directory: the log, the agent stream and the evidence of an earlier run
   // would otherwise be read as this run's.
   if (existsSync(outDir) && readdirSync(outDir).length > 0) {
-    return fail(`${outDir} is not empty. Delete it or pass another --out.`);
+    return fail(`${outDir} is not empty. Delete it or pass another --out.`, usage);
   }
   const request: RunRequest = {
     entry,
@@ -283,7 +282,7 @@ const parseRequest = async () => {
 
 const clone = (entry: CatalogEntry, cloneDir: string): string => {
   if (existsSync(cloneDir)) {
-    return fail(`${cloneDir} already exists. Delete it or pass another --clone-dir.`);
+    return fail(`${cloneDir} already exists. Delete it or pass another --clone-dir.`, usage);
   }
   // The larger catalog repos have several GB of history and a run only needs the start commit.
   git(process.cwd(), 'init', '--quiet', cloneDir);
@@ -292,7 +291,8 @@ const clone = (entry: CatalogEntry, cloneDir: string): string => {
   git(cloneDir, 'checkout', '--quiet', '-B', 'qa/start', 'FETCH_HEAD');
   if (shipsSandcastleFiles(cloneDir)) {
     return fail(
-      `${cycleRepo(entry)} ships a .sandcastle directory. Sandcastle would give the agent the variables of its .env file, so this repo cannot run.`
+      `${cycleRepo(entry)} ships a .sandcastle directory. Sandcastle would give the agent the variables of its .env file, so this repo cannot run.`,
+      usage
     );
   }
   git(cloneDir, 'config', 'user.name', 'Storybook Ecosystem QA');
@@ -774,7 +774,7 @@ const runSandcastle = async (
 ): Promise<Outcome> => {
   const credential = credentialFor(request, process.env);
   if (typeof credential === 'string') {
-    return fail(credential);
+    return fail(credential, usage);
   }
   const evidenceDir = join(request.outDir, 'evidence');
   writeFileSync(join(evidenceDir, 'budget.json'), budgetRecord(startedAt, budget));

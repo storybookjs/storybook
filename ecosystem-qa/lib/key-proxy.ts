@@ -17,7 +17,7 @@ const AGENT_RUN_CALLS = new Set(['POST /v1/messages', 'POST /v1/messages/count_t
 
 export const PLACEHOLDER_KEY = 'key-proxy-adds-the-real-key';
 
-export interface KeyProxyOptions {
+interface KeyProxyOptions {
   host: string;
   callerAddress: string;
   upstreamOrigin: string;
@@ -25,7 +25,7 @@ export interface KeyProxyOptions {
   log: (line: string) => void;
 }
 
-export interface KeyProxy {
+interface KeyProxy {
   server: Server;
   baseUrl: string;
 }

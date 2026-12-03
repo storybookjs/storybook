@@ -111,11 +111,14 @@ const byRank = (a: PackageIssue, b: PackageIssue) => rank(a) - rank(b);
 
 export const collectPackageIssues = ({
   storybookVersion,
+  installedStorybookVersion = storybookVersion,
   incompatible,
   mismatching,
   duplicated,
 }: {
   storybookVersion: string;
+  /** The `storybook` version mismatches were compared against. */
+  installedStorybookVersion?: string;
   incompatible: AnalysedPackage[];
   mismatching: ReturnType<typeof getMismatchingVersions>;
   duplicated: ReturnType<typeof getDuplicatedDependencies>;
@@ -143,7 +146,7 @@ export const collectPackageIssues = ({
     }
   });
   mismatching.forEach(({ name, version, critical }) =>
-    add(name, { kind: 'mismatch', version, storybookVersion, critical })
+    add(name, { kind: 'mismatch', version, storybookVersion: installedStorybookVersion, critical })
   );
   duplicated.forEach(({ name, versions, critical }) =>
     add(name, { kind: 'duplicated', versions, critical })
@@ -174,6 +177,7 @@ export const getPackageIssues = async ({
 
   const issues = collectPackageIssues({
     storybookVersion,
+    installedStorybookVersion: reference,
     incompatible,
     mismatching: installationMetadata
       ? getMismatchingVersions(installationMetadata, reference)
@@ -190,8 +194,11 @@ export const getPackageIssues = async ({
     : undefined;
 };
 
+// Discovery order of duplicated versions differs between projects, so it is not part of the key.
 const reasonKey = ({ projects: _projects, ...reason }: PackageIssueReason) =>
-  JSON.stringify(reason);
+  JSON.stringify(
+    reason.kind === 'duplicated' ? { ...reason, versions: [...reason.versions].sort() } : reason
+  );
 
 export const mergePackageIssues = (
   reports: { project: string; report: PackageIssuesReport }[]
@@ -229,8 +236,8 @@ export const mergePackageIssues = (
         ),
       }))
       .sort(byRank),
-    dedupeCommand: reports[0]?.report.dedupeCommand ?? '',
-    infoCommand: reports[0]?.report.infoCommand ?? '',
+    dedupeCommand: reports.find(({ report }) => report.dedupeCommand)?.report.dedupeCommand ?? '',
+    infoCommand: reports.find(({ report }) => report.infoCommand)?.report.infoCommand ?? '',
   };
 };
 

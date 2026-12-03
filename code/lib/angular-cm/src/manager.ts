@@ -44,15 +44,17 @@ function createCompilerApiBackend(
   >['factory'] = {
     parseCommandLine: (tsconfig) =>
       parseTsconfigCommandLine<ts.ParsedCommandLine>(typescript, tsconfig),
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootsOnStories) =>
       new AngularComponentMetaProject(
         typescript,
         commandLine,
         tsconfig,
         fsFileSnapshots,
         getCommandLine,
-        documentRegistry
+        documentRegistry,
+        rootsOnStories
       ),
+    rootsOnStories: true,
     createInferredProject: () =>
       new AngularComponentMetaProject(
         typescript,

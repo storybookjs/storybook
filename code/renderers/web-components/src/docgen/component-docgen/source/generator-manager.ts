@@ -28,6 +28,8 @@ function createGeneratorProjectFactory(
       parseTsconfigCommandLine<ts.ParsedCommandLine>(typescript, tsconfig),
     createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
       new GeneratorProject(typescript, generator, commandLine, tsconfig, getCommandLine),
+    rootsOnStories:
+      'It builds no program from the tsconfig: it reads the import closure of the files that mention a tag.',
     createInferredProject: () =>
       new GeneratorProject(
         typescript,

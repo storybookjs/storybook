@@ -35,7 +35,8 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     public readonly configFileName: string | undefined,
     fsFileSnapshots: FsFileSnapshots = new Map(),
     getCommandLineFn?: () => ts.ParsedCommandLine,
-    private documentRegistry?: ts.DocumentRegistry
+    private documentRegistry?: ts.DocumentRegistry,
+    rootsOnStories = false
   ) {
     super();
     this.docgenTypeScript = createCompilerDocgenTypeScript(typescript);
@@ -44,7 +45,8 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       commandLine,
       fsFileSnapshots,
       (text) => typescript.ScriptSnapshot.fromString(text),
-      getCommandLineFn
+      getCommandLineFn,
+      rootsOnStories
     );
     const { sys } = typescript;
     // No `getProjectReferences`: honoring it drops a referenced project's files from this program.

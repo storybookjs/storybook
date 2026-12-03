@@ -13,7 +13,8 @@ type NativeProjectClass<Project extends NativeProject> = new (
   typescript: NativeDocgenTypeScript,
   commandLine: NativeCommandLine,
   configFileName: string | undefined,
-  getCommandLine?: () => NativeCommandLine
+  getCommandLine?: () => NativeCommandLine,
+  rootsOnStories?: boolean
 ) => Project;
 
 export function createNativeBackend<Project extends NativeProject>(
@@ -34,8 +35,9 @@ export function createNativeBackend<Project extends NativeProject>(
           projectReferences,
         };
       },
-      createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
-        new ProjectClass(api, typescript, commandLine, tsconfig, getCommandLine),
+      createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootsOnStories) =>
+        new ProjectClass(api, typescript, commandLine, tsconfig, getCommandLine, rootsOnStories),
+      rootsOnStories: true,
       createInferredProject: () =>
         new ProjectClass(api, typescript, { fileNames: [], options: inferredOptions }, undefined),
       dispose: () => api.close(),

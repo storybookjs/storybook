@@ -112,13 +112,33 @@ Set this option when the `typescript` package must stay on TypeScript 6, for exa
 
 ## `docgenTsconfig`
 
-Type: `string`
+Type: `string` or `'stories-only'`
 
 The tsconfig that Storybook uses to read your component types for Controls and the Docs args table. The value is a path, absolute or relative to the config directory. Storybook uses it in place of the closest `tsconfig.json` for every file. A file that the tsconfig and its project references do not list joins its program, so it still gets docs, read with this tsconfig's compiler options. If Storybook cannot read the file, docgen reports an error instead of falling back to the closest `tsconfig.json`. For Vue, `@storybook/vue3-vite` sets this option from `framework.options.docgen.tsconfig` when you do not set it. For Angular, `@storybook/angular-vite` reads this option. Only server-side docgen (`features.docgenServer`, on by default) reads it. Builder docgen ignores it.
 
 By default, Storybook builds a TypeScript program from the closest `tsconfig.json`, which often includes the whole app. Set this option to give docgen a smaller program, for example a tsconfig that includes only your components and their stories, or one that maps app modules to stub declarations with `paths`. A smaller program uses less time and memory.
 
 <CodeSnippets path="main-config-typescript-docgen-tsconfig.md" />
+
+### `'stories-only'`
+
+Set `docgenTsconfig: 'stories-only'` to keep the closest `tsconfig.json` but parse less of it. Storybook then builds each tsconfig's program from its story files (`*.stories.*` and `*.story.*`) and its `.d.ts` files only. Your components and everything they use come in through the stories' imports. In a monorepo, where the root tsconfig includes the whole repository, docgen then uses much less memory and time.
+
+The trade-off: your editor reads every file of the tsconfig, Storybook does not. Types that a `.ts` file no story imports adds to other modules or to the global scope are not seen, so they are missing from Controls and the docs. That covers a `declare module` or `declare global`, a script that declares globals, and an import of an augmentation package such as `import '@mui/lab/themeAugmentation'`. Move such declarations to a `.d.ts` file that the tsconfig includes.
+
+React, Angular and Vue support this value. Svelte and web components log a warning and ignore it.
+
+```ts title=".storybook/main.ts"
+// Replace your-framework with the framework you are using, e.g. react-vite, nextjs, vue3-vite, etc.
+import { defineMain } from '@storybook/your-framework/node';
+
+export default defineMain({
+  framework: '@storybook/your-framework',
+  typescript: {
+    docgenTsconfig: 'stories-only',
+  },
+});
+```
 
 </If>
 

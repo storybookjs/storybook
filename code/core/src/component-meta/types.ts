@@ -77,7 +77,18 @@ export interface ComponentMetaProjectFactory<
   CL extends ProjectCommandLine = ProjectCommandLine,
 > {
   parseCommandLine(tsconfig: string): CL;
-  createConfiguredProject(commandLine: CL, tsconfig: string, getCommandLine: () => CL): P;
+  /** `rootsOnStories` asks for a program rooted on the stories, if the factory sets {@link rootsOnStories}. */
+  createConfiguredProject(
+    commandLine: CL,
+    tsconfig: string,
+    getCommandLine: () => CL,
+    rootsOnStories?: boolean
+  ): P;
+  /**
+   * `true` when projects can root on the stories, for `typescript.docgenTsconfig: 'stories-only'`,
+   * or why they cannot.
+   */
+  rootsOnStories?: true | string;
   /** Project for files no discovered tsconfig covers; owns its own default compiler options. */
   createInferredProject(): P;
   /**

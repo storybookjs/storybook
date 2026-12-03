@@ -55,6 +55,15 @@ describe('getDocgenTypeScriptOptions', () => {
       })
     ).resolves.toMatchObject({ tsconfig: resolve(configDir, '../tsconfig.docgen.json') });
   });
+
+  it("passes 'stories-only' through instead of resolving it as a path", async () => {
+    await expect(
+      getDocgenTypeScriptOptions({
+        configDir,
+        presets: presetsWith({ docgenTsconfig: 'stories-only' }),
+      })
+    ).resolves.toMatchObject({ tsconfig: 'stories-only' });
+  });
 });
 
 describe('readTypeScriptPackageForDocgen', () => {

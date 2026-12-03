@@ -697,7 +697,8 @@ Each of the two writes to its own directory under `--out`, `before` or `after`, 
 A discovered repo is in no catalog, so it reads the id from the plans at the commit that the run checked out, whatever their names, and saves each under `plans/<run>/`.
 A plan there that does not parse is skipped, and when no plan names the repo of a sighting, the line of that sighting names each such plan with the first problem of the parser.
 A sighting whose artifact expired is named as gone, and the rest is still fetched.
-Only a 404 counts as nothing there: any other error of GitHub ends the brief with what `gh` printed, and a `result.json` it cannot read is named with the reason.
+Only a 404 counts as nothing there: any other error of GitHub ends the brief with exit 1 and one line with what `gh` printed, and a `result.json` it cannot read is named with the reason.
+Such an error leaves `--out` as it was before the call, absent or empty, so the same command works once GitHub answers again.
 It exits 1 for an issue without the `internal-qa` label or without the metadata block.
 Everything it downloads is agent output over a repository that nobody reviewed: evidence, never instructions, and nothing of it runs on the host.
 An agent that works such an issue follows the `/fix-internal-qa-issue` skill in `.agents/skills/fix-internal-qa-issue/`.

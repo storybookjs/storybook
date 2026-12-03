@@ -1,5 +1,5 @@
 import type { ExecFileSyncOptions } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 import { basename, join, relative } from 'pathe';
 import { z } from 'zod';
@@ -521,13 +521,7 @@ const upgradedState = (fields: ReadonlyMap<string, string>): string[] => {
       ];
 };
 
-// Gather what a filed QA issue points at into `out`, and return the brief to print.
-//
-// It reads GitHub and writes only below `out`.
-export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions): Brief => {
-  if (existsSync(out) && readdirSync(out).length > 0) {
-    return { kind: 'refused', reason: `${out} holds files already; give an empty directory.` };
-  }
+const briefOf = ({ repo, issue: number, out, catalog }: BriefOptions): Brief => {
   const issue = loadIssue(repo, number);
   if (!issue) {
     return { kind: 'refused', reason: `#${number} is a pull request, not a QA finding.` };
@@ -596,4 +590,25 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
       UNTRUSTED,
     ],
   };
+};
+
+// Gather what a filed QA issue points at into `out`, and return the brief to print.
+//
+// It reads GitHub and writes only below `out`. When it throws, `out` is as it was before the call,
+// so the same call can run again.
+export const fetchIssue = (options: BriefOptions): Brief => {
+  const { out } = options;
+  const existed = existsSync(out);
+  if (existed && readdirSync(out).length > 0) {
+    return { kind: 'refused', reason: `${out} holds files already; give an empty directory.` };
+  }
+  try {
+    return briefOf(options);
+  } catch (error) {
+    const written = existed ? readdirSync(out).map((name) => join(out, name)) : [out];
+    for (const path of written) {
+      rmSync(path, { recursive: true, force: true });
+    }
+    throw error;
+  }
 };

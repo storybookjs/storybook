@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 
@@ -58,6 +59,7 @@ beforeEach(() => {
   vi.mocked(readdirSync).mockImplementation(memfs.readdirSync as typeof readdirSync);
   vi.mocked(readFileSync).mockImplementation(memfs.readFileSync as typeof readFileSync);
   vi.mocked(readSync).mockImplementation(memfs.readSync as typeof readSync);
+  vi.mocked(rmSync).mockImplementation(memfs.rmSync as typeof rmSync);
   vi.mocked(writeFileSync).mockImplementation(memfs.writeFileSync as typeof writeFileSync);
 });
 
@@ -462,32 +464,40 @@ describe('fetchIssue', () => {
   });
 
   it.each([
-    ['the evidence on qa-assets', 'contents/assets/'],
-    ['the plan of the run', 'contents/ecosystem-qa/plans/'],
-  ])('fails on an error of GitHub other than a 404 for %s', (_, path) => {
-    const result = loaded('linux', 'claude', [finding()]);
-    result.result.request.plan = {
-      file: '11.0.md',
-      hash: '0123456789ab',
-      batch: 1,
-      part: 1,
-      entries: [{ id: 'animation-probe', prs: [31900] }],
-    };
-    serve({
-      issue: { body: filedBody(result) },
-      runs: {
-        1: [
-          {
-            name: 'qa-result-mealdrop-linux-claude',
-            files: resultFiles(result, 'mealdrop/linux/claude'),
-          },
-        ],
-      },
-      failing: { [path]: 'gh: Bad credentials (HTTP 401)' },
-    });
+    ['the evidence on qa-assets', 'absent', 'contents/assets/', {}],
+    ['the plan of the run', 'absent', 'contents/ecosystem-qa/plans/', {}],
+    ['the evidence on qa-assets', 'empty', 'contents/assets/', { [OUT]: null }],
+  ])(
+    'fails on an error of GitHub other than a 404 for %s, and leaves an %s --out as it was',
+    (_, before, path, after) => {
+      if (before === 'empty') {
+        memfs.mkdirSync(OUT);
+      }
+      const result = loaded('linux', 'claude', [finding()]);
+      result.result.request.plan = {
+        file: '11.0.md',
+        hash: '0123456789ab',
+        batch: 1,
+        part: 1,
+        entries: [{ id: 'animation-probe', prs: [31900] }],
+      };
+      serve({
+        issue: { body: filedBody(result) },
+        runs: {
+          1: [
+            {
+              name: 'qa-result-mealdrop-linux-claude',
+              files: resultFiles(result, 'mealdrop/linux/claude'),
+            },
+          ],
+        },
+        failing: { [path]: 'gh: Bad credentials (HTTP 401)' },
+      });
 
-    expect(() => brief()).toThrow('gh: Bad credentials (HTTP 401)');
-  });
+      expect(() => brief()).toThrow('gh: Bad credentials (HTTP 401)');
+      expect(vol.toJSON()).toEqual(after);
+    }
+  );
 
   it('says why a result it downloaded is unreadable', () => {
     serve({

@@ -1,3 +1,5 @@
+import './lib/installed.ts';
+
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 

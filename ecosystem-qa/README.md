@@ -27,7 +27,8 @@ Each run keeps the agent session, so a finding can be reopened with `claude --re
 
 ## Run it locally
 
-Install from the repo root with `yarn install`.
+`ecosystem-qa` is its own Yarn project with its own `yarn.lock`, so a `yarn install` at the repo root leaves its dependencies out.
+Install them from the repo root with `yarn --cwd ecosystem-qa install`.
 Then run one repo from the repo root:
 
 ```sh
@@ -372,7 +373,8 @@ Start the `Ecosystem QA` workflow by hand and pick the repos, version, engines a
 `repo` takes catalog ids separated by commas, and `owned`, `tier1` or `tier2` for every repo of that class, so `owned,tier1,tier2` with `linux,windows` is a whole static sweep in one run.
 `plan.ts` turns the inputs into one job for each repo, operating system and engine, and a repo runs on Windows only when the catalog marks it `windows`.
 Linux runs the agent in `docker()`; Windows runs it with `noSandbox()`, and the API key is the only secret in that job.
-The agent keys live in the `ecosystem-qa` environment, and the push token in `ecosystem-qa-file`, which only the filing job enters.
+Screenshots on Windows come from the runner's Google Chrome, not from the Chromium that Playwright pins, so a Windows screenshot can differ from a Linux one in how the browser renders.
+The agent keys live in the `ecosystem-qa` environment, and the app key that makes the push tokens in `ecosystem-qa-file`, which only the filing job enters.
 
 A Claude Code run in the Docker sandbox on Linux with `ANTHROPIC_API_KEY` keeps the key out of the sandbox.
 `run.ts` starts a proxy on the gateway of Docker's default bridge, gives the agent that address as `ANTHROPIC_BASE_URL` and a placeholder as its key, and puts the real key on each request it forwards to the Anthropic API.
@@ -568,7 +570,7 @@ Above the proposals the summary prints the dispatch that files them from the sam
 Dry mode files no finding, but a batch with a plan still reports its numbers in the tracking discussion.
 Its comment prints the dispatch that files the batch, with `from_runs` and `dry` set to false, and the day its result artifacts expire, after which the batch can no longer be filed.
 Without dry mode it pushes the evidence to the `qa-assets` branch with the job token, pushes the upgraded state to the catalog repo with the push token of the target's org, and files the issue in milestone 11.
-That is `ECOSYSTEM_QA_PUSH_TOKEN` for `storybookjs` and `ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP` for `storybook-tmp`, both from the `ecosystem-qa-file` environment.
+That is `ECOSYSTEM_QA_PUSH_TOKEN` for `storybookjs` and `ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP` for `storybook-tmp`. Both are Storybook bot GitHub App tokens that the filing job makes for the catalog repos of that org (`push-repos.ts` lists them). The app must be installed on every one of those repos: if one is missing, the token step fails and the job files nothing.
 The upgraded state lands under `refs/qa/`, never as a branch: a branch push would start the catalog repo's own workflows and run the agent's commits with that repo's secrets before anyone read the diff.
 The issue body carries the fetch command, and the one push that turns the ref into a branch once a person has looked at it.
 The collector proposes one finding per root cause: `--groups groups.json` lists which fingerprints belong together, and without it every fingerprint is its own group.

@@ -9,11 +9,10 @@ import {
   HandledError,
   type JsPackageManager,
   JsPackageManagerFactory,
-  isCI,
   isCorePackage,
   isNpmPeerResolutionError,
   resolveStorybookVersionSpecifier,
-  getProcessAncestry,
+  runStorybookInstallPrecheck,
 } from 'storybook/internal/common';
 import {
   CLI_COLORS,
@@ -24,7 +23,6 @@ import {
 } from 'storybook/internal/node-logger';
 import type { LogLevel } from 'storybook/internal/node-logger';
 import {
-  MinimumReleaseAgeHandledError,
   UpgradeStorybookToLowerVersionError,
   UpgradeStorybookUnknownCurrentVersionError,
 } from 'storybook/internal/server-errors';
@@ -35,7 +33,7 @@ import picocolors from 'picocolors';
 import semver, { clean, lt } from 'semver';
 import { dedent } from 'ts-dedent';
 
-import { processAutoblockerResults } from './autoblock/utils.ts';
+import { getFiredBlockers, processAutoblockerResults } from './autoblock/utils.ts';
 import {
   type AutomigrationCheckResult,
   type AutomigrationResult,
@@ -73,35 +71,7 @@ export const getStorybookVersion = (line: string) => {
   };
 };
 
-const deprecatedPackages = [
-  {
-    minVersion: '6.0.0-alpha.0',
-    url: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#60-deprecations',
-    deprecations: [
-      '@storybook/addon-notes',
-      '@storybook/addon-info',
-      '@storybook/addon-contexts',
-      '@storybook/addon-options',
-      '@storybook/addon-centered',
-    ],
-  },
-  {
-    minVersion: '11.0.0',
-    url: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#nextjs-storybooknextjs-is-deprecated',
-    deprecations: ['@storybook/nextjs'],
-  },
-];
-
 const formatPackage = (pkg: Package) => `${pkg.package}@${pkg.version}`;
-
-const getStorybookVersionSpecifierFromCli = (): string | undefined => {
-  try {
-    return resolveStorybookVersionSpecifier(getProcessAncestry());
-  } catch {
-    // Ignore ancestry lookup failures and fall back to the dispatcher env var or embedded versions.
-    return resolveStorybookVersionSpecifier([]);
-  }
-};
 
 const warnPackages = (pkgs: Package[]) => pkgs.map((pkg) => `- ${formatPackage(pkg)}`).join('\n');
 
@@ -129,19 +99,6 @@ export const checkVersionConsistency = () => {
       ${warnPackages(outdated)}`
     );
   }
-
-  deprecatedPackages.forEach(({ minVersion, url, deprecations }) => {
-    if (semver.gte(latestVersion, minVersion)) {
-      const deprecated = storybookPackages.filter((pkg) => deprecations.includes(pkg.package));
-      if (deprecated.length > 0) {
-        logger.warn(
-          dedent`Found ${deprecated.length} deprecated packages since ${minVersion}
-          See ${url}
-          ${warnPackages(deprecated)}`
-        );
-      }
-    }
-  });
   logger.debug('End of version consistency check');
 };
 
@@ -368,7 +325,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     throw new HandledError('--features cannot be combined with --skip-automigrations');
   }
 
-  const storybookVersionSpecifier = getStorybookVersionSpecifierFromCli();
+  const storybookVersionSpecifier = resolveStorybookVersionSpecifier();
   const projectsResult = await getProjects(options);
 
   if (projectsResult === undefined || projectsResult.selectedProjects.length === 0) {
@@ -415,6 +372,14 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
+      const blockers = new Set(
+        getFiredBlockers(storybookProjects).map(({ blocker }) => blocker.id)
+      );
+      await telemetry(
+        'exit',
+        { eventType: 'upgrade', reason: 'blockers', blockers: [...blockers] },
+        { stripMetadata: true }
+      );
       throw new HandledError('Blockers detected');
     }
 
@@ -435,21 +400,11 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     // Update dependencies in package.jsons for all projects
     if (!options.dryRun) {
       for (const project of storybookProjects) {
-        try {
-          await project.packageManager.precheckStorybookPackageInstall({
-            storybookVersion: project.currentCLIVersion,
-            nonInteractive: !!options.yes || !process.stdout.isTTY || !!isCI(),
-            installContext: 'upgrade',
-          });
-        } catch (error) {
-          if (error instanceof MinimumReleaseAgeHandledError) {
-            throw error;
-          }
-
-          logger.debug(
-            `Skipping minimum-release-age precheck for ${project.configDir} after an unexpected failure: ${error}`
-          );
-        }
+        await runStorybookInstallPrecheck(project.packageManager, {
+          storybookVersion: project.currentCLIVersion,
+          installContext: 'upgrade',
+          yes: !!options.yes,
+        });
       }
 
       const task = prompt.taskLog({
@@ -597,6 +552,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       packageManager: project.packageManager,
       storybookVersion: project.currentCLIVersion,
       mainConfig: project.mainConfig,
+      warnedFixIds: automigrationResults[project.configDir]?.warnedFixIds,
     }));
 
     logger.step('Checking the health of your project(s)..');
@@ -627,24 +583,12 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         }
       });
       const automigrationFailureCount = Object.keys(resultData.automigrationErrors).length;
-      const automigrationPreCheckFailure =
-        project.autoblockerCheckResults && project.autoblockerCheckResults.length > 0
-          ? project.autoblockerCheckResults
-              ?.map((result) => {
-                if (result.result !== null) {
-                  return result.blocker.id;
-                }
-                return null;
-              })
-              .filter(Boolean)
-          : null;
       await telemetry('upgrade', {
         beforeVersion: project.beforeVersion,
         afterVersion: project.currentCLIVersion,
         automigrationResults: resultData.automigrationStatuses,
         automigrationErrors: resultData.automigrationErrors,
         automigrationFailureCount,
-        automigrationPreCheckFailure,
         doctorResults: doctorResults[project.configDir]?.diagnostics || {},
         doctorFailureCount,
         doctorErrorCount,
@@ -690,6 +634,8 @@ export const withNpmForceFallback = async (
       // npm/cli#8059 shows --force can spin on large trees, making it only a last resort.
       logger.warn('Peer dependency conflict detected; retrying with --legacy-peer-deps');
       await operation({ legacyPeerDeps: true });
+      logger.log('Installing again, as --legacy-peer-deps leaves out peer dependencies');
+      await packageManager.installDependencies();
     } catch {
       logger.warn('Retry with --legacy-peer-deps failed; retrying with --force');
       await operation({ force: true });

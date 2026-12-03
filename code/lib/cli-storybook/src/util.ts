@@ -1,7 +1,11 @@
+import { existsSync } from 'node:fs';
+import { stripVTControlCharacters } from 'node:util';
+
 import type { PackageJsonWithDepsAndDevDeps } from 'storybook/internal/common';
 import {
   HandledError,
   JsPackageManager,
+  LOCK_FILES,
   getPkgPrNewPackageSpecifier,
   getProjectRoot,
   isPkgPrNewVersionSpecifier,
@@ -17,11 +21,13 @@ import {
   UpgradeStorybookConfigDirNotFoundError,
   UpgradeStorybookToLowerVersionError,
   UpgradeStorybookUnknownCurrentVersionError,
+  YarnPnpNotSupportedError,
 } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
+import * as find from 'empathic/find';
 import * as walk from 'empathic/walk';
-import { normalize } from 'pathe';
+import { basename, dirname, join, normalize, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import { globby, globbySync } from 'globby';
 import picocolors from 'picocolors';
@@ -66,7 +72,7 @@ export interface CollectProjectsSuccessResult extends UpgradeConfig {
 }
 
 /** Result when project collection fails */
-interface CollectProjectsErrorResult {
+export interface CollectProjectsErrorResult {
   /** Path to the configuration directory that failed */
   readonly configDir: string;
   /** Error that occurred during collection */
@@ -172,6 +178,16 @@ function validateVersion(version: string | undefined): asserts version is string
     throw new UpgradeStorybookUnknownCurrentVersionError();
   }
 }
+
+// Yarn writes its Plug'n'Play loader next to the project's lockfile.
+export const hasYarnPnpLoader = (configDir: string) => {
+  const lockfile = find.any(LOCK_FILES, { cwd: resolve(configDir), last: getProjectRoot() });
+  return (
+    lockfile !== undefined &&
+    basename(lockfile) === 'yarn.lock' &&
+    ['.pnp.cjs', '.pnp.js'].some((file) => existsSync(join(dirname(lockfile), file)))
+  );
+};
 
 /**
  * Validates upgrade compatibility between versions
@@ -311,6 +327,9 @@ const processProject = async ({
 
     // Validate version and upgrade compatibility
     logger.debug(`${name} - Validating before version... ${versionInstalled}`);
+    if (!versionInstalled && hasYarnPnpLoader(resolvedConfigDir)) {
+      throw new YarnPnpNotSupportedError();
+    }
     validateVersion(versionInstalled);
     const isCanary =
       isCanaryVersion(currentCLIVersion) ||
@@ -615,13 +634,11 @@ export const shortenPath = (path: string) => {
  * Handles multiple project selection and validation
  *
  * @param validProjects - Array of valid project results
- * @param errorProjects - Array of error project results
  * @param detectedConfigDirs - Array of detected configuration directories
  * @returns Promise resolving to selected projects or undefined
  */
 const handleMultipleProjects = async (
   validProjects: readonly CollectProjectsSuccessResult[],
-  errorProjects: readonly CollectProjectsErrorResult[],
   detectedConfigDirs: readonly string[],
   yes: boolean
 ): Promise<CollectProjectsSuccessResult[] | undefined> => {
@@ -639,14 +656,6 @@ const handleMultipleProjects = async (
     ];
     if (validProjects.length > 0) {
       projectsFoundMessage.push(formatProjectDirectories(validProjects, logger.SYMBOLS.success));
-    }
-    if (errorProjects.length > 0) {
-      logTracker.enableLogWriting();
-      projectsFoundMessage.push(
-        `There were some errors while collecting data for the following projects:\n${formatProjectDirectories(errorProjects, logger.SYMBOLS.error)}`,
-        '',
-        'Full logs will be available in the Storybook debug logs at the end of the run.'
-      );
     }
     logger.log(projectsFoundMessage.join('\n'));
 
@@ -667,7 +676,8 @@ const handleMultipleProjects = async (
   if (detectedConfigDirs.length > 1) {
     const selectedConfigDirs = await prompt.multiselect({
       message: 'Select which projects to upgrade',
-      options: detectedConfigDirs.map((configDir) => ({
+      // Only the projects it can upgrade; the others were named above.
+      options: validProjects.map(({ configDir }) => ({
         label: shortenPath(configDir),
         value: configDir,
       })),
@@ -677,6 +687,34 @@ const handleMultipleProjects = async (
   }
 
   return undefined;
+};
+
+// The error that made a project unreadable, as one line. A main config that failed to evaluate
+// keeps the original error in `data.error`.
+const unreadableReason = ({ error }: CollectProjectsErrorResult) => {
+  const original = (error as { data?: { error?: unknown } } | undefined)?.data?.error ?? error;
+  const message = original instanceof Error ? original.message : String(original);
+  const [first = '', second = ''] = stripVTControlCharacters(message)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  // A syntax error comes as "Transform failed with 1 error:", with the error on the next line.
+  return first.endsWith(':') ? `${first} ${second}` : first;
+};
+
+/** Names the projects the upgrade leaves alone, and why it could not read each one. */
+export const formatUnreadableProjects = (projects: readonly CollectProjectsErrorResult[]) => {
+  const [pnpError] = projects.flatMap(({ error }) =>
+    error instanceof YarnPnpNotSupportedError ? [error] : []
+  );
+  return [
+    'Not upgrading these Storybook projects, because Storybook could not read them:',
+    ...projects.map(
+      (project) =>
+        `${logger.SYMBOLS.error} ${shortenPath(project.configDir)}: ${unreadableReason(project)}`
+    ),
+    ...(pnpError ? [`More info on Yarn Plug'n'Play: ${pnpError.documentation}`] : []),
+  ].join('\n');
 };
 
 /**
@@ -743,6 +781,12 @@ export const getProjects = async (
       `Found ${validProjects.length} valid projects and ${errorProjects.length} error projects`
     );
 
+    if (validProjects.length > 0 && errorProjects.length > 0) {
+      // The debug log has the full errors.
+      logTracker.enableLogWriting();
+      logger.warn(formatUnreadableProjects(errorProjects));
+    }
+
     // Handle single project case
     if (validProjects.length === 1) {
       return {
@@ -769,7 +813,6 @@ export const getProjects = async (
     // Handle multiple projects
     const selectedProjects = await handleMultipleProjects(
       validProjects,
-      errorProjects,
       detectedConfigDirs,
       options.yes
     );

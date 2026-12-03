@@ -449,8 +449,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             commands: {
               async resetMousePosition(ctx) {
                 if (ctx.provider.name === 'playwright') {
-                  const frame = await ctx.frame();
-                  await frame.page().mouse.move(-1000, -1000);
+                  await ctx.page.mouse.move(-1000, -1000);
                 }
               },
             },

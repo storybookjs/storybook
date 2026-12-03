@@ -1029,10 +1029,13 @@ export class CsfFile {
           }
           this._storyAnnotations[exportName] = annotations;
           this._storyStatements[exportName] = decl as Node;
+          // A story of another file has its name there, and the preview takes an empty name as none
+          const ownName =
+            !node.source && isStringLiteral(annotations.name) && annotations.name.value;
           this._stories[exportName] = {
             exportName,
             id: 'FIXME',
-            name: exportName,
+            name: ownName || storyNameFromExport(exportName),
             localName,
             parameters: {},
             factory: storyIsFactory,
@@ -1364,15 +1367,18 @@ export class CsfFile {
 
     const index: IndexInput[] = [];
 
+    // don't remove any duplicates or negations -- tags will be combined in the index
+    const metaTags = this._meta?.tags ?? [];
+
     Object.entries(this._stories).map(([exportName, story]) => {
-      // don't remove any duplicates or negations -- tags will be combined in the index
-      const tags = [...(this._meta?.tags ?? []), ...(story.tags ?? [])];
+      const tags = [...metaTags, ...(story.tags ?? [])];
       const storyInput = {
         rawComponentPath: this._rawComponentPath,
         exportName,
         title: this.meta?.title,
         metaId: this.meta?.id,
         tags,
+        metaTags: [...metaTags],
         __id: story.id,
         __stats: story.__stats,
       };

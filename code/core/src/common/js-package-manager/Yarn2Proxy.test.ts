@@ -7,6 +7,7 @@ import { logger } from '../../node-logger/index.ts';
 import { executeCommand } from '../utils/command.ts';
 import { JsPackageManager } from './JsPackageManager.ts';
 import { Yarn2Proxy } from './Yarn2Proxy.ts';
+import { STORYBOOK_PACKAGE_PATTERNS } from './util.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({
   prompt: {
@@ -323,6 +324,42 @@ describe('Yarn 2 Proxy', () => {
         dedupeCommand: 'yarn dedupe',
       });
     });
+
+    it('should read the version from colourised yarn output', async () => {
+      // yarn info --name-only --recursive vitest, as Yarn prints it with colour level 2, e.g. on GitHub Actions
+      mockedExecuteCommand.mockResolvedValue({
+        stdout:
+          '└─ \x1b[38;5;173mvitest\x1b[39m\x1b[38;5;111m@\x1b[39m\x1b[38;5;111mnpm:5.1.2\x1b[39m\n',
+      } as any);
+
+      const metadata = await yarn2Proxy.findInstallations(['vitest']);
+
+      expect(metadata?.dependencies).toEqual({
+        vitest: [{ location: '', version: '5.1.2' }],
+      });
+      expect(mockedExecuteCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          env: expect.objectContaining({ YARN_ENABLE_COLORS: 'false' }),
+        })
+      );
+    });
+
+    it('should disable colours for internal commands whose output is parsed', async () => {
+      mockedExecuteCommand.mockResolvedValue({ stdout: '4320\n' } as any);
+
+      await yarn2Proxy.runInternalCommand(
+        'config',
+        ['get', 'npmMinimalAgeGate'],
+        undefined,
+        'pipe'
+      );
+
+      expect(mockedExecuteCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          env: expect.objectContaining({ YARN_ENABLE_COLORS: 'false' }),
+        })
+      );
+    });
   });
 
   describe('precheckStorybookPackageInstall', () => {
@@ -333,7 +370,6 @@ describe('Yarn 2 Proxy', () => {
 
     afterEach(() => {
       vi.useRealTimers();
-      vi.unstubAllGlobals();
     });
 
     it('should update npmPreapprovedPackages in non-interactive mode when npmMinimalAgeGate blocks Storybook', async () => {
@@ -377,13 +413,7 @@ describe('Yarn 2 Proxy', () => {
             'set',
             'npmPreapprovedPackages',
             '--json',
-            JSON.stringify([
-              'storybook',
-              '@storybook/*',
-              'eslint-plugin-storybook',
-              '@chromatic-com/storybook',
-              'chromatic',
-            ]),
+            JSON.stringify(STORYBOOK_PACKAGE_PATTERNS),
           ],
         })
       );
@@ -457,11 +487,7 @@ describe('Yarn 2 Proxy', () => {
             JSON.stringify([
               'foo',
               '@storybook/preset-react-webpack',
-              'storybook',
-              '@storybook/*',
-              'eslint-plugin-storybook',
-              '@chromatic-com/storybook',
-              'chromatic',
+              ...STORYBOOK_PACKAGE_PATTERNS,
             ]),
           ],
         })
@@ -592,8 +618,7 @@ describe('Yarn 2 Proxy', () => {
       mockedExecuteCommand
         .mockResolvedValueOnce({ stdout: '1440\n' } as any)
         .mockResolvedValueOnce({
-          stdout:
-            "[\n  'storybook',\n  '@storybook/*',\n  'eslint-plugin-storybook',\n  '@chromatic-com/storybook',\n  'chromatic',\n]\n",
+          stdout: `[\n${STORYBOOK_PACKAGE_PATTERNS.map((pattern) => `  '${pattern}',`).join('\n')}\n]\n`,
         } as any);
 
       await expect(

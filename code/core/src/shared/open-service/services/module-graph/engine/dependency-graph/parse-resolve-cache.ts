@@ -231,9 +231,9 @@ export class ParseResolveCache {
 
     const info = await this.barrelInfoOnce(barrelPath);
 
-    // NOTE: parseBarrelInfo only tracks direct re-exports (export { x } from './y').
-    // Two-step re-exports (import { x } from './y'; export { x }) are not detected,
-    // causing the barrel fallback to be used for those patterns.
+    // NOTE: parseBarrelInfo also tracks two-step re-exports (import { x } from './y'; export { x }),
+    // and maps a re-exported default import to `default`. A re-exported namespace import
+    // (import * as ns from './y'; export { ns }) has no single source name and falls back to the barrel.
     const entry = info.named.get(name);
     if (entry) {
       const sourceResolved = await this.resolver.resolve(barrelPath, entry.specifier);

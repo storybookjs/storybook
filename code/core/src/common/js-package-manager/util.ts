@@ -1,30 +1,69 @@
+import { MinimumReleaseAgeHandledError } from 'storybook/internal/server-errors';
+
 import { compare, gt, prerelease, valid } from 'semver';
 
+import { logger } from '../../node-logger/index.ts';
+import { isCI } from '../utils/envs.ts';
+import versions from '../versions.ts';
 import type { JsPackageManager } from './JsPackageManager.ts';
 import { PackageManagerName } from './JsPackageManager.ts';
 import type { InstallationMetadata } from './types.ts';
 
 export type StorybookInstallContext = 'create' | 'upgrade';
 
-export const STORYBOOK_PACKAGE_PATTERNS = [
-  'storybook',
-  '@storybook/*',
-  'eslint-plugin-storybook',
+// Storybook's packages depend on each other at exact versions, so an age gate that lets one of them
+// through has to let all of them through.
+export const STORYBOOK_PACKAGE_NAMES: readonly string[] = [
+  ...Object.keys(versions),
   '@chromatic-com/storybook',
   'chromatic',
-] as const;
+];
+
+export const STORYBOOK_PACKAGE_PATTERNS: readonly string[] = [
+  '@storybook/*',
+  ...STORYBOOK_PACKAGE_NAMES.filter((name) => !name.startsWith('@storybook/')),
+];
 
 const escapePatternForRegex = (pattern: string) => pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const packagePatternToRegex = (pattern: string) =>
   new RegExp(`^${escapePatternForRegex(pattern).replace(/\\\*/g, '.*')}$`);
 
-export const hasStorybookMinimumAgeExclusions = (configuredPatterns: string[]) => {
+export const hasStorybookMinimumAgeExclusions = (configuredPatterns: readonly string[]) => {
   return STORYBOOK_PACKAGE_PATTERNS.every((storybookPattern) =>
     configuredPatterns.some((configuredPattern) =>
       packagePatternToRegex(configuredPattern).test(storybookPattern)
     )
   );
+};
+
+/** For a package manager that matches exclusions against exact package names, such as Bun. */
+export const hasStorybookMinimumAgeExclusionNames = (configuredNames: readonly string[]) =>
+  STORYBOOK_PACKAGE_NAMES.every((name) => configuredNames.includes(name));
+
+/**
+ * Checks whether the package manager's age gate would block this Storybook version, before a
+ * command installs it. Throws `MinimumReleaseAgeHandledError` once the user has been told how to
+ * go on. A precheck that fails for another reason does not stop the command.
+ */
+export const runStorybookInstallPrecheck = async (
+  packageManager: Pick<JsPackageManager, 'precheckStorybookPackageInstall'>,
+  {
+    yes,
+    ...options
+  }: { storybookVersion: string; installContext: StorybookInstallContext; yes: boolean }
+) => {
+  try {
+    await packageManager.precheckStorybookPackageInstall({
+      ...options,
+      nonInteractive: yes || !process.stdout.isTTY || !!isCI(),
+    });
+  } catch (error) {
+    if (error instanceof MinimumReleaseAgeHandledError) {
+      throw error;
+    }
+    logger.debug(`Skipping minimum-release-age precheck after an unexpected failure: ${error}`);
+  }
 };
 
 type DependencyTree = Record<string, { version: string; dependencies?: DependencyTree }>;
@@ -165,12 +204,17 @@ export const parseReleaseTime = (value: unknown): Date | null => {
   return Number.isNaN(releaseTime.getTime()) ? null : releaseTime;
 };
 
+/**
+ * Unwrap the one-element array that npm 12 puts around an object field printed by `npm info <spec>
+ * <field> --json`. pnpm < 11 forwards `view` to npm, so its output can be wrapped too.
+ *
+ * https://github.com/npm/cli/releases/tag/v12.0.0
+ */
+export const unwrapNpmInfoField = (value: unknown): unknown =>
+  Array.isArray(value) && value.length === 1 ? value[0] : value;
+
 export const parsePackageTimeMap = (value: unknown): Record<string, string> | null => {
-  // pnpm < 11 forwards `view` to npm. With npm 12, the time map is wrapped in an array.
-  // https://github.com/npm/cli/releases/tag/v12.0.0
-  if (Array.isArray(value) && value.length === 1) {
-    value = value[0];
-  }
+  value = unwrapNpmInfoField(value);
 
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null;

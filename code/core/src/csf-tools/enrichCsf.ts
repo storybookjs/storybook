@@ -1,6 +1,7 @@
 import { type CsfEnricher } from 'storybook/internal/types';
 
 import type { CsfFile } from './CsfFile.ts';
+import type { Docblock } from './jsdoc.ts';
 import { type E, type Node, staticKey } from './estree/ast.ts';
 import {
   type SourceEditor,
@@ -127,6 +128,21 @@ export const extractSource = (node: Node, code: string) => {
 const leadingComments = (node: Node | undefined, editor: SourceEditor) => {
   const start = (node as { start?: number } | undefined)?.start;
   return start === undefined ? [] : triviaBefore(editor, start).comments;
+};
+
+/** Each docblock directly above a node, with `\n` line endings and the column it starts at. */
+export const leadingDocblocks = (node: Node | undefined, editor: SourceEditor): Docblock[] => {
+  const source = editor.code;
+  return leadingComments(node, editor).flatMap((comment) =>
+    comment.type === 'Line' || !comment.value.startsWith('*')
+      ? []
+      : [
+          {
+            text: source.slice(comment.start, comment.end),
+            column: comment.start - (source.lastIndexOf('\n', comment.start - 1) + 1),
+          },
+        ]
+  );
 };
 
 export const extractDescription = (node: Node | undefined, editor: SourceEditor) => {

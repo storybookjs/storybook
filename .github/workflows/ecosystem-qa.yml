@@ -87,8 +87,7 @@ jobs:
   smoke:
     name: Smoke-test the harness
     if: ${{ github.event_name == 'pull_request' }}
-    # Not ubuntu-latest: the pinned Playwright has no Chromium build for Ubuntu 26.04.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       issues: read # list the internal-qa issues
@@ -110,16 +109,16 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Typecheck
-        run: yarn workspace ecosystem-qa typecheck
+        run: yarn --cwd ecosystem-qa run typecheck
 
       - name: Test
-        run: yarn workspace ecosystem-qa test
+        run: yarn --cwd ecosystem-qa run test
 
       - name: Check the QA plans
         run: |
@@ -138,9 +137,6 @@ jobs:
 
       - name: Plan a whole sweep from the catalog
         run: node ecosystem-qa/plan.ts --repos owned,tier1,tier2 --os linux,windows --engines claude,codex
-
-      - name: Install Chromium for the evidence tools
-        run: cd ecosystem-qa && npx playwright install --with-deps chromium
 
       - name: Run a fake Claude run
         env:
@@ -208,10 +204,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Call a stand-in provider through the key proxy from a container
         run: |
@@ -295,11 +291,11 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         if: ${{ inputs.from_runs == '' || inputs.plan != '' }}
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Build the repo x os x engine matrix
         id: matrix
@@ -447,10 +443,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Create the discussion unless the plan has one
         env:
@@ -467,8 +463,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.job_minutes) }}
     permissions: {}
-    # The agent keys live in this environment. The push token lives in ecosystem-qa-file, which only
-    # the file job enters, so no job that runs the agent can read it.
+    # The agent keys live in this environment. The app key for the push tokens lives in
+    # ecosystem-qa-file, which only the file job enters, so no job that runs the agent can read it.
     environment: ecosystem-qa
     strategy:
       fail-fast: false
@@ -505,10 +501,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       # A node_modules tree under the Sandcastle worktree exceeds Windows' 260-character path
       # limit, and git refuses to remove the worktree without this.
@@ -531,10 +527,6 @@ jobs:
           docker build --build-arg AGENT_UID="$(id -u)" --build-arg AGENT_GID="$(id -g)"
           --build-arg CLAUDE_CODE_VERSION="$CLAUDE_CODE_VERSION" --build-arg CODEX_VERSION="$CODEX_VERSION"
           -t sb-ecosystem-qa ecosystem-qa
-
-      - name: Install Chromium for the evidence tools on the host
-        if: ${{ matrix.sandbox == 'none' }}
-        run: cd ecosystem-qa && npx playwright install --with-deps chromium
 
       - name: Install the agent CLIs on the host
         if: ${{ matrix.sandbox == 'none' }}
@@ -620,10 +612,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Download the run results
         if: ${{ needs.plan.outputs.from_runs == '' }}
@@ -716,10 +708,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Download the run results and proposals
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -773,10 +765,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Download the run results and proposals
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -784,12 +776,44 @@ jobs:
           pattern: qa-*
           path: ecosystem-qa/results
 
+      - name: List the catalog repos to push to, per org
+        id: catalog-repos
+        run: node ecosystem-qa/push-repos.ts >> "$GITHUB_OUTPUT"
+
+      - name: Create a storybookjs catalog push token
+        id: storybookjs-push-token
+        # Without repositories, the token would cover every repo of the installation
+        if: steps.catalog-repos.outputs.storybookjs != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybookjs
+          repositories: ${{ steps.catalog-repos.outputs.storybookjs }}
+          permission-contents: write
+          # The pushed upgrade commits can change .github/workflows
+          permission-workflows: write
+
+      - name: Create a storybook-tmp catalog push token
+        id: storybook-tmp-push-token
+        # Without repositories, the token would cover every repo of the installation
+        if: steps.catalog-repos.outputs.storybook-tmp != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybook-tmp
+          repositories: ${{ steps.catalog-repos.outputs.storybook-tmp }}
+          permission-contents: write
+          # The pushed upgrade commits can change .github/workflows
+          permission-workflows: write
+
       - name: File issues and push evidence
         id: file
         env:
           GH_TOKEN: ${{ github.token }}
-          ECOSYSTEM_QA_PUSH_TOKEN: ${{ secrets.ECOSYSTEM_QA_PUSH_TOKEN }}
-          ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP: ${{ secrets.ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP }}
+          ECOSYSTEM_QA_PUSH_TOKEN: ${{ steps.storybookjs-push-token.outputs.token }}
+          ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP: ${{ steps.storybook-tmp-push-token.outputs.token }}
         run: >-
           node ecosystem-qa/file.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
           --repo "$GITHUB_REPOSITORY" --filed "$RUNNER_TEMP/filed.json"
@@ -844,10 +868,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Say in the tracking discussion that the chain of the plan ended
         if: ${{ needs.plan.outputs.ended != '' }}

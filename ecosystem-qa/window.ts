@@ -1,3 +1,5 @@
+import './lib/installed.ts';
+
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';

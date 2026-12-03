@@ -1,18 +1,28 @@
 import { JsPackageManager } from 'storybook/internal/common';
 import { CLI_COLORS, logTracker, logger } from 'storybook/internal/node-logger';
+import { YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import picocolors from 'picocolors';
 import { dedent } from 'ts-dedent';
 
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
-import { shortenPath } from '../util.ts';
+import { hasYarnPnpLoader, shortenPath } from '../util.ts';
+import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
 import { getDuplicatedDepsWarnings } from './getDuplicatedDepsWarnings.ts';
 import {
   getIncompatiblePackagesSummary,
   getIncompatibleStorybookPackages,
 } from './getIncompatibleStorybookPackages.ts';
 import { getMismatchingVersionsWarnings } from './getMismatchingVersionsWarning.ts';
+import {
+  getOutdatedWorkspacePackages,
+  getOutdatedWorkspacePackagesSummary,
+} from './getOutdatedWorkspacePackages.ts';
+import {
+  getUnmetPeerDependencies,
+  getUnmetPeerDependenciesSummary,
+} from './getUnmetPeerDependencies.ts';
 import {
   STORYBOOK_OVERRIDES_TITLE,
   getStorybookOverrides,
@@ -29,11 +39,21 @@ import type {
   ProjectDoctorResults,
 } from './types.ts';
 
+// Their message is built from each project's own dependencies
+const MERGED_MESSAGE_TYPES = new Set<DiagnosticType>([
+  DiagType.DEPRECATED_PACKAGES,
+  DiagType.OUTDATED_WORKSPACE_PACKAGES,
+  DiagType.UNMET_PEER_DEPENDENCIES,
+]);
+
 /** Collects deduplicated diagnostic results across multiple projects */
 export function collectDeduplicatedDiagnostics(
   projectResults: Record<string, ProjectDoctorResults>
 ): DiagnosticResult[] {
   const diagnosticMap = new Map<DiagnosticType, DiagnosticResult>();
+  // Messages seen per diagnostic type, so a later project repeating an earlier project's
+  // message is not joined onto the already-merged text (A, B, A must not yield A, B, A).
+  const seenMessages = new Map<DiagnosticType, Set<string>>();
 
   Object.entries(projectResults).forEach(([configDir, result]) => {
     Object.entries(result.diagnostics).forEach(([type, status]) => {
@@ -44,8 +64,18 @@ export function collectDeduplicatedDiagnostics(
         if (message) {
           const existing = diagnosticMap.get(diagnosticType);
           if (existing) {
-            // Add project to existing diagnostic
+            // Add project to existing diagnostic. Messages can differ between projects (each
+            // project's deprecation message is built from its own dependencies, and its outdated
+            // workspaces from its own workspace root), so keep the later project's text instead
+            // of dropping it.
             existing.projects.push({ configDir });
+            if (MERGED_MESSAGE_TYPES.has(diagnosticType)) {
+              const seen = seenMessages.get(diagnosticType);
+              if (seen && !seen.has(message)) {
+                seen.add(message);
+                existing.message = [existing.message, message].join('\n\n');
+              }
+            }
           } else {
             // Create new diagnostic entry
             diagnosticMap.set(diagnosticType, {
@@ -54,6 +84,7 @@ export function collectDeduplicatedDiagnostics(
               message,
               projects: [{ configDir }],
             });
+            seenMessages.set(diagnosticType, new Set([message]));
           }
         }
       }
@@ -183,6 +214,7 @@ export async function runMultiProjectDoctor(
     storybookVersion: project.storybookVersion,
     mainConfig: project.mainConfig,
     configurationError: project.configurationError,
+    warnedFixIds: project.warnedFixIds,
   }));
 
   // Always return the project-based results structure
@@ -193,6 +225,7 @@ export async function runMultiProjectDoctor(
 export const doctor = async ({
   configDir: userSpecifiedConfigDir,
   packageManager: packageManagerName,
+  warnedFixIds,
 }: DoctorOptions) => {
   logger.step('Checking the health of your Storybook..');
 
@@ -229,6 +262,7 @@ export const doctor = async ({
       storybookVersion: versionInstalled,
       mainConfig,
       configurationError,
+      warnedFixIds,
     },
   ]);
 
@@ -246,6 +280,7 @@ export async function getDoctorDiagnostics({
   storybookVersion,
   mainConfig,
   configurationError,
+  warnedFixIds,
 }: ProjectDoctorData): Promise<DoctorCheckResult[]> {
   const results: DoctorCheckResult[] = [];
 
@@ -263,7 +298,9 @@ export async function getDoctorDiagnostics({
     results.push({
       type: DiagType.CONFIGURATION_ERROR,
       title: 'Version Detection Failed',
-      message: dedent`
+      message: hasYarnPnpLoader(configDir)
+        ? new YarnPnpNotSupportedError().message
+        : dedent`
         ❌ Unable to determine Storybook version so the command will not proceed.
         🤔 Are you running storybook doctor from your project directory? Please specify your Storybook config directory with the --config-dir flag.
       `,
@@ -299,6 +336,27 @@ export async function getDoctorDiagnostics({
     });
   }
 
+  // Deprecations come from the one table in ./deprecatedPackages.ts, applied to the version and the
+  // project's dependencies. A fix whose skip warning was printed this run already told the user,
+  // so its packages stay silent here and the deprecation shows exactly once per run. A fix that
+  // cancelled itself from `run` printed no warning and is not in the list, so it still gets the
+  // doctor's deprecation.
+  const appliedDeprecations = getAppliedDeprecations({
+    storybookVersion,
+    installedDependencies: packageManager.getAllDependencies(),
+  }).filter(
+    ({ entry }) => !(entry.automigrateFixId && warnedFixIds?.includes(entry.automigrateFixId))
+  );
+
+  if (appliedDeprecations.length > 0) {
+    results.push({
+      type: DiagType.DEPRECATED_PACKAGES,
+      title: 'Deprecated packages',
+      message: getDeprecatedPackagesMessage(appliedDeprecations),
+      project: { configDir },
+    });
+  }
+
   // Check for incompatible packages
   const incompatibleStorybookPackagesList = await getIncompatibleStorybookPackages({
     currentStorybookVersion: storybookVersion,
@@ -318,6 +376,19 @@ export async function getDoctorDiagnostics({
     });
   }
 
+  const unmetPeerDependenciesMessage = getUnmetPeerDependenciesSummary(
+    await getUnmetPeerDependencies(packageManager)
+  );
+
+  if (unmetPeerDependenciesMessage) {
+    results.push({
+      type: DiagType.UNMET_PEER_DEPENDENCIES,
+      title: 'Unmet peer dependencies',
+      message: unmetPeerDependenciesMessage,
+      project: { configDir },
+    });
+  }
+
   const overrides = getStorybookOverrides({ packageManager, targetVersion: storybookVersion });
 
   if (overrides.length > 0) {
@@ -328,6 +399,24 @@ export async function getDoctorDiagnostics({
         overrides,
         storybookVersion,
         'reinstall your dependencies'
+      ),
+      project: { configDir },
+    });
+  }
+
+  const outdatedWorkspacePackages = getOutdatedWorkspacePackages({
+    packageJsonPaths: packageManager.packageJsonPaths,
+    storybookVersion,
+  });
+
+  if (outdatedWorkspacePackages.length > 0) {
+    results.push({
+      type: DiagType.OUTDATED_WORKSPACE_PACKAGES,
+      title: 'Workspaces declare an older Storybook',
+      message: getOutdatedWorkspacePackagesSummary(
+        outdatedWorkspacePackages,
+        storybookVersion,
+        packageManager
       ),
       project: { configDir },
     });

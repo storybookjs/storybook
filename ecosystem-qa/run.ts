@@ -1,3 +1,5 @@
+import './lib/installed.ts';
+
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,

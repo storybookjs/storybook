@@ -398,7 +398,7 @@ export interface TypescriptOptions {
    * references or imports, in place of the closest `tsconfig.json`. A path, absolute or relative to the config
    * directory. Docgen uses the closest `tsconfig.json` for each other file. Use it to give docgen a
    * smaller program than the app's, for example one that includes only the components and their
-   * stories.
+   * stories. Only server-side docgen (`features.docgenServer`) reads it.
    */
   docgenTsconfig?: string;
 }

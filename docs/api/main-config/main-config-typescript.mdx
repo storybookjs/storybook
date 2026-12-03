@@ -89,7 +89,7 @@ Type: `string`
 
 Default: `'typescript'`
 
-The TypeScript package that Storybook loads to read your component types for Controls and the Docs args table. Storybook resolves it as if your main config imported it, so the value is a package name, a `file:` URL, or a path to the package's folder, absolute or relative to the config directory. Do not include a subpath such as `/sync`. For Angular, `@storybook/angular-vite` reads this option.
+The TypeScript package that Storybook loads to read your component types for Controls and the Docs args table. Storybook resolves it as if your main config imported it, so the value is a package name, a `file:` URL, or a path to the package's folder, absolute or relative to the config directory. Do not include a subpath such as `/sync`. For Angular, `@storybook/angular-vite` reads this option. Only server-side docgen (`features.docgenServer`, on by default) reads it. Builder docgen ignores it.
 
 Storybook reads the package's version and uses the API that version has: the compiler API of TypeScript 5.9 and 6, or the API of TypeScript 7.1 and newer, which is faster. TypeScript 7.0 has neither.
 
@@ -114,7 +114,7 @@ Set this option when the `typescript` package must stay on TypeScript 6, for exa
 
 Type: `string`
 
-The tsconfig that Storybook uses to read your component types for Controls and the Docs args table. The value is a path, absolute or relative to the config directory. For each file that this tsconfig's program reaches, through `include`, project references or imports, Storybook uses it in place of the closest `tsconfig.json`. For each other file, Storybook uses the closest `tsconfig.json`. For Angular, `@storybook/angular-vite` reads this option.
+The tsconfig that Storybook uses to read your component types for Controls and the Docs args table. The value is a path, absolute or relative to the config directory. For each file that this tsconfig's program reaches, through `include`, project references or imports, Storybook uses it in place of the closest `tsconfig.json`. For each other file, Storybook uses the closest `tsconfig.json`. For Angular, `@storybook/angular-vite` reads this option. Only server-side docgen (`features.docgenServer`, on by default) reads it. Builder docgen ignores it.
 
 By default, Storybook builds a TypeScript program from the closest `tsconfig.json`, which often includes the whole app. Set this option to give docgen a smaller program, for example a tsconfig that includes only your components and their stories, or one that maps app modules to stub declarations with `paths`. A smaller program uses less time and memory.
 

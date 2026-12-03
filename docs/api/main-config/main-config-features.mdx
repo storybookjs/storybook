@@ -362,7 +362,7 @@ To use the legacy builder-based docgen path, turn the server off:
 <CodeSnippets path="main-config-features-docgen-server.md" />
 
 Server-side docgen replaces React's `typescript.reactDocgen`, and the `framework.options.docgen` option of Vue and Svelte.
-There is no translation for `reactDocgenTypescriptOptions`, including `propFilter`, or for a custom Vue docgen `tsconfig`.
+There is no translation for `reactDocgenTypescriptOptions`, including `propFilter`. A custom Vue docgen `tsconfig` carries over as [`typescript.docgenTsconfig`](./main-config-typescript.mdx#docgentsconfig).
 Set `docgenServer: false` if your project depends on those settings.
 
 On `@storybook/angular-vite`, `framework.options.compodoc: false` only prevents Compodoc from running on the legacy path. It does not turn off `docgenServer`; use the feature option for that.

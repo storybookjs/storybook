@@ -305,20 +305,16 @@ describe('PNPM Proxy', () => {
       );
     });
 
-    it('stages the approval and records the install instead of running it, in a dry run', async () => {
+    it('stages the approval in a dry run', async () => {
       effects.setDryRun(true);
       onTestFinished(() => effects.setDryRun(false));
 
-      await pnpmProxy.installDependencies();
+      await install();
 
       expect(workspaceYaml()).toBeUndefined();
-      expect(mockedExecuteCommand).not.toHaveBeenCalledWith(
-        expect.objectContaining({ args: expect.arrayContaining(['install']) })
-      );
       expect(effects.describeDryRunChanges()).toEqual([
         expect.stringMatching(/^create .*pnpm-workspace\.yaml$/),
         '↳ + allowBuilds.esbuild: true',
-        'run pnpm install',
       ]);
     });
 
@@ -1108,30 +1104,6 @@ describe('PNPM Proxy', () => {
           ],
         })
       );
-    });
-
-    it('records the minimumReleaseAgeExclude update instead of running it, in a dry run', async () => {
-      effects.setDryRun(true);
-      onTestFinished(() => effects.setDryRun(false));
-      mockedExecuteCommand
-        .mockResolvedValueOnce({ stdout: '1440\n' } as any)
-        .mockResolvedValueOnce({ stdout: JSON.stringify(['react', 'webpack']) } as any)
-        .mockResolvedValueOnce({ stdout: JSON.stringify(packageTimeMap) } as any)
-        .mockResolvedValueOnce({ stdout: JSON.stringify(packageTimeMap) } as any)
-        .mockResolvedValueOnce({ stdout: JSON.stringify(['react', 'webpack']) } as any);
-
-      await pnpmProxy.precheckStorybookPackageInstall({
-        storybookVersion: '10.4.0-alpha.17',
-        nonInteractive: true,
-        installContext: 'create',
-      });
-
-      expect(mockedExecuteCommand).not.toHaveBeenCalledWith(
-        expect.objectContaining({ args: expect.arrayContaining(['set']) })
-      );
-      expect(effects.describeDryRunChanges()).toEqual([
-        `run pnpm config set --location=project --json minimumReleaseAgeExclude '${JSON.stringify(expectedMinimumReleaseAgeExcludePackages)}'`,
-      ]);
     });
 
     it('should let the user update minimumReleaseAgeExclude interactively', async () => {

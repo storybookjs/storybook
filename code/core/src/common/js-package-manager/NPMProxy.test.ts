@@ -295,17 +295,6 @@ describe('NPM Proxy', () => {
       await rm(dir, { recursive: true, force: true });
     });
 
-    it('records an install instead of running it', async () => {
-      await npmProxy.addDependencies({ type: 'devDependencies' }, ['storybook']);
-      await npmProxy.installDependencies();
-
-      expect(mockedExecuteCommand).not.toHaveBeenCalled();
-      expect(effects.describeDryRunChanges()).toEqual([
-        'run npm install -D storybook',
-        'run npm install',
-      ]);
-    });
-
     it('stages a package.json change, and lists the versions it sets', async () => {
       vi.mocked(npmProxy.writePackageJson).mockRestore();
       const packageJsonPath = join(dir, 'package.json');

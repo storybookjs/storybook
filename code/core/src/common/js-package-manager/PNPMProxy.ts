@@ -317,10 +317,6 @@ export class PNPMProxy extends JsPackageManager {
 
   // From pnpm 11, an unreviewed build script fails a non-interactive install outright, and
   // `pnpm install` has no flag to approve one, so record the approval like `pnpm approve-builds`.
-  protected override prepareInstall(): void {
-    this.allowStorybookBuildScripts();
-  }
-
   protected allowStorybookBuildScripts(): void {
     if (!this.#pnpmGte(PNPM_ALLOW_BUILDS_MIN)) {
       return;
@@ -472,7 +468,7 @@ export class PNPMProxy extends JsPackageManager {
   }
 
   protected runInstall(options?: { force?: boolean }) {
-    // eslint-disable-next-line local-rules/project-writes-through-effects -- installDependencies runs this through effects, which records it in a dry run
+    this.allowStorybookBuildScripts();
     return executeCommand({
       command: 'pnpm',
       args: [
@@ -618,6 +614,7 @@ export class PNPMProxy extends JsPackageManager {
 
     const commandArgs = ['add', ...args, ...this.getInstallArgs('add')];
 
+    this.allowStorybookBuildScripts();
     return executeCommand({
       command: 'pnpm',
       args: commandArgs,
@@ -782,25 +779,26 @@ export class PNPMProxy extends JsPackageManager {
       new Set([...currentMinimumReleaseAgeExclude, ...STORYBOOK_PACKAGE_PATTERNS])
     );
 
-    const value = JSON.stringify(nextMinimumReleaseAgeExclude);
-    await effects.runCommand(
-      `${this.getCommandName()} config set --location=project --json minimumReleaseAgeExclude '${value}'`,
+    await prompt.executeTaskWithSpinner(
       () =>
-        prompt.executeTaskWithSpinner(
-          () =>
-            this.runInternalCommand(
-              'config',
-              ['set', '--location=project', '--json', 'minimumReleaseAgeExclude', value],
-              undefined,
-              'pipe'
-            ),
-          {
-            id: 'update-pnpm-minimum-release-age-exclude',
-            intro: 'Updating pnpm minimumReleaseAgeExclude...',
-            error: 'Failed to update pnpm minimumReleaseAgeExclude.',
-            success: 'Updated pnpm minimumReleaseAgeExclude',
-          }
-        )
+        this.runInternalCommand(
+          'config',
+          [
+            'set',
+            '--location=project',
+            '--json',
+            'minimumReleaseAgeExclude',
+            JSON.stringify(nextMinimumReleaseAgeExclude),
+          ],
+          undefined,
+          'pipe'
+        ),
+      {
+        id: 'update-pnpm-minimum-release-age-exclude',
+        intro: 'Updating pnpm minimumReleaseAgeExclude...',
+        error: 'Failed to update pnpm minimumReleaseAgeExclude.',
+        success: 'Updated pnpm minimumReleaseAgeExclude',
+      }
     );
   }
 

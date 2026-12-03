@@ -11,7 +11,6 @@ const ruleTester = new RuleTester({
 });
 
 const fsWrite = [{ messageId: 'fsWrite' }];
-const command = [{ messageId: 'command' }];
 
 ruleTester.run('project-writes-through-effects', rule, {
   valid: [
@@ -21,10 +20,6 @@ ruleTester.run('project-writes-through-effects', rule, {
     "import * as fs from 'node:fs'; fs.existsSync('a');",
     "import type { WriteStream } from 'node:fs';",
     "await effects.writeFile('a', 'b');",
-    "await this.runInternalCommand('config', ['get', 'registry']);",
-    "await executeCommand({ command: 'npm', args: ['view', 'storybook'] });",
-    "await effects.runCommand('pnpm install', () => executeCommand({ command: 'pnpm', args: ['install'] }));",
-    "await effects.runCommand('yarn config set', () => prompt.task(() => this.runInternalCommand('config', ['set', 'a', 'b'])));",
   ],
   invalid: [
     { code: "import { writeFile } from 'node:fs/promises';", errors: fsWrite },
@@ -33,18 +28,5 @@ ruleTester.run('project-writes-through-effects', rule, {
     { code: "import * as fs from 'node:fs'; fs.unlinkSync('a');", errors: fsWrite },
     { code: "import { promises } from 'node:fs'; await promises.rm('a');", errors: fsWrite },
     { code: "import fs from 'node:fs'; await fs.promises.cp('a', 'b');", errors: fsWrite },
-    {
-      code: "await this.runInternalCommand('config', ['set', 'minimumReleaseAgeExclude', '[]']);",
-      errors: command,
-    },
-    { code: "await this.runInternalCommand('dedupe', []);", errors: command },
-    {
-      code: "await executeCommand({ command: 'pnpm', args: ['add', 'storybook'] });",
-      errors: command,
-    },
-    {
-      code: "executeCommandSync({ command: 'yarn', args: ['config', 'set', 'a', 'b'] });",
-      errors: command,
-    },
   ],
 });

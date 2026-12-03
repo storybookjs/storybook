@@ -205,20 +205,7 @@ export abstract class JsPackageManager {
     return false;
   }
 
-  /**
-   * Prepare the files an install reads, such as the build scripts pnpm may run. A dry run stages
-   * these changes, and only records the install itself.
-   */
-  protected prepareInstall(): void {}
-
   async installDependencies(options?: { force?: boolean; legacyPeerDeps?: boolean }) {
-    this.prepareInstall();
-    await effects.runCommand(`${this.getCommandName()} install`, () =>
-      this.#installDependencies(options)
-    );
-  }
-
-  async #installDependencies(options?: { force?: boolean; legacyPeerDeps?: boolean }) {
     try {
       const executeTask = this.installUsesTerminal
         ? prompt.executeTask
@@ -252,15 +239,8 @@ export abstract class JsPackageManager {
   }): Promise<void> {}
 
   async dedupeDependencies(options?: { force?: boolean; legacyPeerDeps?: boolean }) {
-    await effects.runCommand(`${this.getCommandName()} dedupe`, () =>
-      this.#dedupeDependencies(options)
-    );
-  }
-
-  async #dedupeDependencies(options?: { force?: boolean; legacyPeerDeps?: boolean }) {
     await prompt.executeTask(
       (_signal) =>
-        // eslint-disable-next-line local-rules/project-writes-through-effects -- dedupeDependencies runs this through effects, which records it in a dry run
         this.runInternalCommand(
           'dedupe',
           [
@@ -478,33 +458,25 @@ export abstract class JsPackageManager {
       Object.assign(targetDeps, dependenciesMap);
       this.writePackageJson(packageJson, operationDir);
     } else {
-      const dev = options.type === 'devDependencies';
-      this.prepareInstall();
-      return effects.runCommand(this.getInstallCommand(dependencies, dev), () =>
-        this.#runAddDependencies(dependencies, dev, writeOutputToFile)
-      );
-    }
-  }
+      try {
+        const result = this.runAddDeps(
+          dependencies,
+          Boolean(options.type === 'devDependencies'),
+          writeOutputToFile
+        );
 
-  #runAddDependencies(
-    dependencies: string[],
-    installAsDevDependencies: boolean,
-    writeOutputToFile: boolean
-  ) {
-    try {
-      const result = this.runAddDeps(dependencies, installAsDevDependencies, writeOutputToFile);
+        // Clear installed version cache after adding dependencies
+        this.clearInstalledVersionCache();
 
-      // Clear installed version cache after adding dependencies
-      this.clearInstalledVersionCache();
-
-      return result;
-    } catch (e: any) {
-      logger.error('\nAn error occurred while adding dependencies to your package.json:');
-      logger.log(String(e));
-      if (e?.fromStorybook) {
-        throw e;
+        return result;
+      } catch (e: any) {
+        logger.error('\nAn error occurred while adding dependencies to your package.json:');
+        logger.log(String(e));
+        if (e?.fromStorybook) {
+          throw e;
+        }
+        throw new HandledError(e);
       }
-      throw new HandledError(e);
     }
   }
 

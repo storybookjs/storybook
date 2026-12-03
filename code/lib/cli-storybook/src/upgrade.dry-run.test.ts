@@ -13,15 +13,16 @@ import {
 } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 
+// eslint-disable-next-line depend/ban-dependencies
+import { execa, execaCommandSync } from 'execa';
 import { join, relative } from 'pathe';
 
-import { executeCommand, executeCommandSync } from '../../../core/src/common/utils/command.ts';
 import { runAutomigrations } from './automigrate/multi-project.ts';
 import { runMultiProjectDoctor } from './doctor/index.ts';
 import { upgrade } from './upgrade.ts';
 import { type CollectProjectsSuccessResult, getProjects } from './util.ts';
 
-vi.mock('../../../core/src/common/utils/command.ts', { spy: true });
+vi.mock('execa');
 vi.mock('storybook/internal/node-logger', { spy: true });
 vi.mock('storybook/internal/telemetry');
 vi.mock('./automigrate/multi-project.ts', { spy: true });
@@ -62,8 +63,8 @@ beforeEach(() => {
   vi.stubEnv('STORYBOOK_PROJECT_ROOT', root);
   invalidateProjectRootCache();
 
-  vi.mocked(executeCommand).mockResolvedValue({ stdout: '' } as never);
-  vi.mocked(executeCommandSync).mockReturnValue('10.0.0');
+  vi.mocked(execa).mockResolvedValue({ stdout: '' } as never);
+  vi.mocked(execaCommandSync).mockReturnValue({ stdout: '10.0.0' } as never);
   for (const method of ['info', 'step', 'log', 'warn', 'debug'] as const) {
     vi.mocked(logger[method]).mockImplementation(() => {});
   }
@@ -125,9 +126,10 @@ const dryRunUpgrade = async () => {
 
   await upgrade({ skipCheck: true, yes: true, force: false, disableTelemetry: true });
 
-  const commands = vi
-    .mocked(executeCommand)
-    .mock.calls.map(([{ command, args = [] }]) => [command, ...args].join(' '));
+  const commands = [
+    ...vi.mocked(execa).mock.calls.map((call) => call.slice(0, 2).flat().join(' ')),
+    ...vi.mocked(execaCommandSync).mock.calls.map(([line]) => String(line)),
+  ];
   expect(
     commands.filter((command) => /\b(install|add|dedupe|remove|set|dlx)\b/.test(command))
   ).toEqual([]);
@@ -142,7 +144,7 @@ it('changes the project only through effects, and lists every change a run would
 
   expect(await dryRunUpgrade()).toEqual([
     ...versionChanges,
-    'run pnpm install',
+    'run pnpm install --no-frozen-lockfile',
     'run pnpm dedupe',
     expect.stringMatching(/^run pnpm dlx skills@latest add storybookjs\/skills#v/),
     doctor,
@@ -154,7 +156,7 @@ it('leaves the skills out of the list in CI, where a run skips them', async () =
 
   expect(await dryRunUpgrade()).toEqual([
     ...versionChanges,
-    'run pnpm install',
+    'run pnpm install --no-frozen-lockfile',
     'run pnpm dedupe',
     doctor,
   ]);

@@ -115,6 +115,20 @@ describe('manualTesting', () => {
     );
   });
 
+  it('keeps a commented shell block and a line that starts with an issue reference', () => {
+    const section = [
+      '1. Run:',
+      '```bash',
+      '# start the sandbox',
+      'yarn task --task sandbox',
+      '```',
+      '#1234 has the details.',
+      '2. Open the story',
+    ].join('\n');
+
+    expect(manualTesting(body(section))).toBe(section);
+  });
+
   it('drops the callout of the template and every HTML comment', () => {
     const section = [
       '> [!CAUTION]',

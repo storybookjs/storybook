@@ -20,16 +20,31 @@ const withoutComments = (text: string): string => text.replace(/<!--[^]*?(?:-->|
 
 export const MANUAL_TESTING_CAP = 3000;
 
+const HEADING = /^#{1,6}[ \t]/;
+const FENCE = /^ {0,3}(?:```|~~~)/;
+
+// A `#` line inside a code block is a shell comment, not the heading that ends the section.
+const untilNextHeading = (text: string): string => {
+  const lines = text.split('\n');
+  let fenced = false;
+  for (const [index, line] of lines.entries()) {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+    } else if (!fenced && HEADING.test(line)) {
+      return lines.slice(0, index).join('\n');
+    }
+  }
+  return text;
+};
+
 export const manualTesting = (body: string): string | null => {
   const text = body.replace(/\r\n/g, '\n');
   const heading = /####\s*Manual testing/i.exec(text);
   if (!heading) {
     return null;
   }
-  const rest = text.slice(heading.index + heading[0].length);
-  const next = /\n#+[^#]/.exec(rest);
   const section = withoutComments(
-    (next ? rest.slice(0, next.index) : rest).replace(
+    untilNextHeading(text.slice(heading.index + heading[0].length)).replace(
       />\s*\[!CAUTION\][^]*?This section is mandatory[^]*?Thanks!/i,
       ''
     )
@@ -43,7 +58,7 @@ export const manualTesting = (body: string): string | null => {
 };
 
 export const hasQaHeading = (body: string): boolean =>
-  /^#{1,6}[ \t]+[^\n]*\b(?:QA|testing)\b/im.test(body);
+  body.split('\n').some((line) => HEADING.test(line) && /\b(?:QA|testing)\b/i.test(line));
 
 export const mentionedIssues = (body: string): number[] => {
   const text = withoutComments(body);

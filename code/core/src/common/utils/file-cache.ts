@@ -1,8 +1,8 @@
 /** This file is a modified copy from https://git.nfp.is/TheThing/fs-cache-fast */
 import { createHash, randomBytes } from 'node:crypto';
-// eslint-disable-next-line local-rules/project-writes-through-effects -- Storybook's own cache, not the user's code or config, so a dry run writes it too
+// eslint-disable-next-line local-rules/project-writes-through-effects -- needs to write to cache/temp/lock files
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-// eslint-disable-next-line local-rules/project-writes-through-effects -- Storybook's own cache, not the user's code or config, so a dry run writes it too
+// eslint-disable-next-line local-rules/project-writes-through-effects -- needs to write to cache/temp/lock files
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

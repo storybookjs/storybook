@@ -19,7 +19,7 @@ Apply them when writing or reviewing code, not just when asked.
   Do not check `effects.isDryRun()` to skip a write, or to reword or hide a message: a dry run prints what a run prints, and only the command's intro and outro say it is a dry run.
   The list at the end says what a run would change.
   In `lib/cli-storybook`, `core/src/cli`, `core/src/common` and `core/src/csf-tools`, the `local-rules/project-writes-through-effects` lint rule rejects `node:fs` writes, and package manager commands that change the project outside `effects.runCommand`.
-  A write that is not a project change, such as a cache, a lock or a temporary file, disables the rule with a reason, for example `// eslint-disable-next-line local-rules/project-writes-through-effects -- cache files, not project files`.
+  A write that is not a project change, such as a cache, a lock or a temporary file, disables the rule with a reason, for example `// eslint-disable-next-line local-rules/project-writes-through-effects -- needs to write to cache/temp/lock files`.
 - **Put a story's human-facing description in JSDoc above the `meta` const**, not in a `description` parameter.
 - **Keep historical telemetry string names stable** when renaming tools or APIs that emit telemetry, unless the field is brand-new and has no existing data.
 - **Use git worktrees for parallel or experimental work.** Keep the primary workspace clean and base feature branches on `origin/next`, not a dirty local `next`.

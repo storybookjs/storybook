@@ -423,13 +423,23 @@ A plan that is merged into the branch `qa/plans` starts its sweep, and each batc
 The same push creates the plan's manual QA discussion.
 
 A plan sweep runs only with the harness and the workflow of `next`.
-Every job checks out the commit of its run, so the plan job of every run with a plan compares `ecosystem-qa/` without `ecosystem-qa/plans/`, and this workflow file, with the tip of the default branch.
+Every job checks out the commit of its run, so the plan job of every run with a plan compares the harness with the tip of the default branch.
+The harness is every path of `on.pull_request.paths` in the workflow file: `ecosystem-qa/`, the workflow file itself, and `scripts/utils/gh.ts` and `agent-eval/lib/usage.ts`, which the harness imports.
+The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, and the test files `*.test.ts` under `ecosystem-qa/`.
+So a change to a test or to this README on `next` stops no chain.
 That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.
 When they differ, the plan job ends red before anything else of the run starts, with one error that names up to five of the files that differ, says how many more there are, and says to merge `next` into `qa/plans` and dispatch the run again.
 A re-run of the refused run checks out the same commit and is refused again.
 The merge itself starts no sweep, because it changes no plan.
 No input and no variable turns the check off.
-`tools/harness-drift.sh` makes that comparison for both jobs that run it.
+`tools/harness-drift.sh` makes that comparison for both jobs that run it, and it is the one place that lists the paths and what is left out.
+A unit test fails when its paths are not the paths of `on.pull_request.paths`.
+
+When `next` changes the harness while a chain runs, the next batch is refused.
+Its run is red in the list of workflow runs, and the tracking discussion gets no comment for it, because the `track` job needs a successful plan job.
+So the last comment of the discussion still says that the next batch is started.
+To go on, merge `next` into `qa/plans`, then dispatch that batch by hand with the command that a comment prints when the chain stops, with the plan, hash, version and engines of the last comment, such as `gh workflow run ecosystem-qa.yml --ref qa/plans -f plan=11.0.md -f batch=2 -f plan_hash=e526520a70c0 -f chain=true -f version=11.0.0-beta.3 -f engines=claude`.
+Add `-f budget_minutes=<n>` when the sweep ran with a budget.
 
 ```text
 push to qa/plans ──> plan job ─────────> runner jobs ──────> collect ──> track ──> gh workflow run
@@ -555,6 +565,8 @@ The file step writes the issue that each finding created or was found filed as i
 When the file step left no such file, the comment names the issues of that listing.
 Its last line says `Filed.` only when the file step succeeded, and otherwise that the filing did not finish.
 Once a comment reports a filing, a dry or pending report of the same batch, version and runs leaves it as it is and says so in a notice, so a re-run of the `track` job of the batch cannot drop the issues that it names.
+That holds only while the report holds the same runs at the same prices.
+When a run of the report has new numbers, such as a lost job that "Re-run failed jobs" finished, the report replaces the comment and says so in a notice, because the spend of the plan must count that run; the issues the comment named stay in its edit history.
 
 To see what a batch would write without writing it, run `track.ts --print` on its results, here the fake run and collect of the fixture plan above:
 

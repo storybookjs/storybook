@@ -59,7 +59,8 @@ Then it starts the next batch with gh workflow run, with the same plan hash, unl
 next batch, --no-chain is given, the batch was reported before, it left no result, the spend of the
 plan may be short of what it spent, the discussion holds a report of a later batch, or the plan has
 spent --cap-usd (default ${DEFAULT_CAP_USD}). It never writes over a comment that someone else edited,
-and a dry or pending report leaves a comment of the same runs that reports a filing as it is.
+and a dry or pending report leaves a comment of the same runs that reports a filing as it is,
+unless a run of the report has new numbers, which it then writes over that comment.
 It writes the comment after the dispatch, and if the dispatch fails, the comment says so in place of
 the next batch. A comment that starts no batch prints the dispatch that starts it by hand.
 --filing says what the comment says of the filing: dry prints the dispatch that files the batch,
@@ -246,7 +247,10 @@ if ('keep' in tracked) {
   process.exit(0);
 }
 const settled = 'refuse' in tracked ? fail(tracked.refuse) : tracked;
-const { existing, next, body } = settled;
+const { existing, next, body, notice } = settled;
+if (notice) {
+  console.log(process.env.GITHUB_ACTIONS ? `::notice::${notice}` : notice);
+}
 const newThread = renderTrackingThread({
   file: scope.file,
   hash: scope.hash,

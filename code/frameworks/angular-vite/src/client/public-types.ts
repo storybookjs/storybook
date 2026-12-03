@@ -11,6 +11,7 @@ import type {
   ProjectAnnotations,
 } from 'storybook/internal/types';
 import type * as AngularCore from '@angular/core';
+import type { BINDING_NAMES_KEY } from '../binding-names/key.ts';
 import type { AngularRenderer } from './types.ts';
 
 export type { Args, ArgTypes, Parameters, StrictArgs } from 'storybook/internal/types';
@@ -53,16 +54,64 @@ export type StoryContext<TArgs = StrictArgs> = GenericStoryContext<AngularRender
 export type Preview = ProjectAnnotations<AngularRenderer>;
 
 /**
- * Transforms InputSignal, ModelSignal, OutputEmitterRef and EventEmitter member
- * types into the values/handlers Storybook args expect.
+ * The names a component's aliased inputs and outputs bind under, keyed by the class field that
+ * declares them.
  *
- * Do NOT reorder: `TransformModelSignalType` must stay innermost. It synthesizes
- * the `${K}Change` output key before the outer transforms run, and because
+ * Storybook generates one per component into the config directory. Do not write it by hand.
+ */
+export interface AngularBindingNames<_TNames extends Record<string, string>> {
+  // No member reads `_TNames`: one that did would make a subclass that declares other names
+  // incompatible with its base.
+}
+
+type BindingNamesKey = typeof BINDING_NAMES_KEY;
+
+type IsAny<T> = 0 extends 1 & T ? true : false;
+
+type NoBindingNames = Record<never, never>;
+
+// Names declared against another copy of this module infer as the constraint, which names nothing.
+type BindingNamesOf<T> = T extends {
+  readonly [K in BindingNamesKey]?: AngularBindingNames<infer TNames>;
+}
+  ? string extends keyof TNames
+    ? NoBindingNames
+    : TNames
+  : NoBindingNames;
+
+type RenameBindings<T, TNames> = {
+  [
+    K in keyof T as K extends BindingNamesKey
+      ? never
+      : K extends keyof TNames
+        ? TNames[K] & string
+        : K extends TNames[keyof TNames]
+          ? never
+          : K
+  ]: T[K];
+};
+
+type WithBindingNames<T> =
+  IsAny<T> extends true
+    ? T
+    : T extends unknown
+      ? BindingNamesKey extends keyof T
+        ? RenameBindings<T, BindingNamesOf<T>>
+        : T
+      : never;
+
+/**
+ * Transforms InputSignal, ModelSignal, OutputEmitterRef and EventEmitter member
+ * types into the values/handlers Storybook args expect, under the names the
+ * bindings have in a template.
+ *
+ * Do NOT reorder: `TransformModelSignalType` must stay inside the other transforms. It
+ * synthesizes the `${K}Change` output key before they run, and because
  * `ModelSignal<T> extends InputSignal<T>` the model value field is then
  * idempotently re-collapsed by `TransformInputSignalType` to the same type.
  */
 export type TransformComponentType<T> = TransformInputSignalType<
-  TransformOutputSignalType<TransformEventType<TransformModelSignalType<T>>>
+  TransformOutputSignalType<TransformEventType<TransformModelSignalType<WithBindingNames<T>>>>
 >;
 
 // @ts-ignore Angular < 17.2 doesn't export InputSignal

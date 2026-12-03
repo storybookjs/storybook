@@ -695,6 +695,7 @@ It prints the `run.ts` command that runs the part of the result again in the Doc
 Below it, the `run a build` command runs the same with `--build <full SHA>` in place of `--version`, as "Prove a fix on a build" below says.
 Each of the two writes to its own directory under `--out`, `before` or `after`, and clones into another, `before-clone` or `after-clone`, so they run one after the other, and neither meets a clone that an earlier run left in the default place.
 A discovered repo is in no catalog, so it reads the id from the plans at the commit that the run checked out, whatever their names, and saves each under `plans/<run>/`.
+When two of those plans list the repo under different ids, it takes the id under which the run holds an artifact.
 A plan there that does not parse is skipped, and when no plan names the repo of a sighting, the line of that sighting names each such plan with the first problem of the parser.
 A sighting whose artifact expired is named as gone, and the rest is still fetched.
 Only a 404 counts as nothing there: any other error of GitHub ends the brief with exit 1 and one line with what `gh` printed, and a `result.json` it cannot read is named with the reason.

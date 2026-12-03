@@ -375,6 +375,29 @@ describe('fetchIssue', () => {
     }
   );
 
+  it('takes the id under which the run holds an artifact when two plans list the repo of a sighting', () => {
+    const result = onEntry(PRIMER, [finding({ checkId: 'plan.sidebar-tree' })], null);
+    serve({
+      issue: { body: filedBody(result) },
+      plans: {
+        '11.0-a.md': PLAN_TEXT.replaceAll('primer-react', 'primer-old'),
+        '11.0-since-beta.3.md': PLAN_TEXT,
+      },
+      runs: {
+        1: [
+          {
+            name: 'qa-result-primer-react-linux-claude',
+            files: resultFiles(result, 'primer-react/linux/claude'),
+          },
+        ],
+      },
+    });
+
+    expect(lines()).toContain(
+      `- ${VERSION} primer/react linux claude, run 1, from the issue body: downloaded qa-result-primer-react-linux-claude, which expires on 2026-12-03.`
+    );
+  });
+
   it('names each plan at the commit of the run that does not parse when no plan lists the repo of a sighting', () => {
     const elsewhere = { ...ENTRY, id: 'elsewhere', repo: 'someone/elsewhere' };
     const result = onEntry(elsewhere, [finding()], null);

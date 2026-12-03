@@ -435,7 +435,13 @@ const entryOf = (
     return { entry: listed, unparsed: [] };
   }
   const { entries, unparsed } = discoveredIn(sighting.run, context);
-  return { entry: entries.find(isIt), unparsed };
+  // Two plans at the commit of the run can list the same repo under different ids, and only the id
+  // that the run checked out names its artifacts.
+  const matching = entries.filter(isIt);
+  const held = matching.find(
+    ({ id }) => holdersOf(context.artifacts(sighting.run), id, sighting).length > 0
+  );
+  return { entry: held ?? matching[0], unparsed };
 };
 
 const reportSighting = (sighting: Sighting, slugs: string[], context: Context): Report => {

@@ -1,4 +1,5 @@
 import { dirname } from 'pathe';
+import { parse } from 'yaml';
 import { z } from 'zod';
 
 import { FRAMEWORKS, type CatalogEntry, type Feature } from './schema.ts';
@@ -49,33 +50,17 @@ export const PackageJson = z.object({
 });
 export type PackageJson = z.infer<typeof PackageJson>;
 
-// pnpm names the top-level `catalog:` `default`, and each catalog entry maps one package name to
-// one specifier.
+// YAML reads a bare `9` as a number, which is still a version specifier.
+const PnpmCatalog = z.record(z.string(), z.coerce.string());
+const PnpmWorkspace = z.object({
+  catalog: PnpmCatalog.optional(),
+  catalogs: z.record(z.string(), PnpmCatalog).optional(),
+});
+
+// pnpm names the top-level `catalog:` `default`.
 export const pnpmCatalogs = (yaml: string): Record<string, Record<string, string>> => {
-  const catalogs: Record<string, Record<string, string>> = {};
-  let section: 'catalog' | 'catalogs' | undefined;
-  let current: Record<string, string> | undefined;
-  for (const line of yaml.split('\n')) {
-    if (/^\S/.test(line)) {
-      section = /^catalog:\s*$/.test(line)
-        ? 'catalog'
-        : /^catalogs:\s*$/.test(line)
-          ? 'catalogs'
-          : undefined;
-      current = section === 'catalog' ? (catalogs.default = {}) : undefined;
-      continue;
-    }
-    const named = section === 'catalogs' ? /^ {2}(['"]?)([^'":\s]+)\1:\s*$/.exec(line) : null;
-    if (named) {
-      current = catalogs[named[2]!] = {};
-      continue;
-    }
-    const entry = /^\s+(['"]?)([^'":\s]+)\1:\s*(['"]?)([^'"\s#]+)\3/.exec(line);
-    if (current && entry) {
-      current[entry[2]!] = entry[4]!;
-    }
-  }
-  return catalogs;
+  const { catalog, catalogs } = PnpmWorkspace.parse(parse(yaml) ?? {});
+  return { ...catalogs, ...(catalog && { default: catalog }) };
 };
 
 const resolve = (range: string, name: string, catalogs: Record<string, Record<string, string>>) => {

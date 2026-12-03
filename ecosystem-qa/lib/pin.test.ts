@@ -63,6 +63,7 @@ describe('storybookFacts', () => {
         '  - ui/*',
         'catalog:',
         "  '@storybook/svelte-vite': ^10.4.4",
+        '# kept in step with the docs',
         '  storybook: ^10.4.4 # pinned for the docs',
         'catalogs:',
         '  old:',

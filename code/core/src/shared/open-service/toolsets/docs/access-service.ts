@@ -193,9 +193,10 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
       ];
     },
 
-    // Story docs name the component and carry its import, so a story is shown without docgen.
+    // The stories come from the index, and their snippets and the component's name and import from
+    // story docs, so a story is shown without docgen. Without story docs it has no snippet.
     async resolveStories(id) {
-      const manifestIndex = await getManifestIndex();
+      const manifestIndex = await getManifestIndex({ withStoryIds: true });
       const component = manifestIndex.components.find((entry) => entry.id === id);
       if (!component) {
         return undefined;
@@ -203,14 +204,17 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
       const storyDocs = await loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
       );
-      // Web Components build no story docs when docgen throws: `resolve` then fails with that error.
-      if (!storyDocs) {
-        return resolveComponent(component);
-      }
-      const { name, import: componentImport, stories } = storyDocs;
       return {
         kind: 'component',
-        component: adaptCoreComponent({ id, name, import: componentImport, stories }),
+        component: adaptCoreComponent({
+          id,
+          name: storyDocs?.name ?? id,
+          import: storyDocs?.import,
+          stories: (component.stories ?? []).map((story) => ({
+            ...story,
+            ...storyDocs?.stories[story.id],
+          })),
+        }),
       };
     },
 

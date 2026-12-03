@@ -405,17 +405,19 @@ describe('showStory over createServiceDocsAccess', () => {
     expect(mdxForComponent).not.toHaveBeenCalled();
   });
 
-  it('fails with the docgen error when a listed component has no story docs', async () => {
+  it('returns the story without a snippet, and still without docgen, when it has no story docs', async () => {
     storyDocs.mockResolvedValue(undefined);
-    docgen.mockRejectedValue(new Error('docgen failed'));
     const toolset = createDocsToolset({ docsAccess: createAccess() });
 
-    await expect(
-      toolset.methods.showStory.handler(
-        { storyId: 'alpha--primary' },
-        { transport: 'mcp', getService: () => ({}) as never }
-      )
-    ).rejects.toThrow('docgen failed');
+    const outcome = await toolset.methods.showStory.handler(
+      { storyId: 'alpha--primary' },
+      { transport: 'mcp', getService: () => ({}) as never }
+    );
+
+    expect(outcome.markdown).toBe(
+      '# alpha - Primary\n\nStory ID: alpha--primary\n\nNo code snippet was extracted for this story.'
+    );
+    expect(docgen).not.toHaveBeenCalled();
   });
 });
 

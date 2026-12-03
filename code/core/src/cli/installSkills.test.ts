@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -19,7 +19,6 @@ import { vol } from 'memfs';
 
 import { addStorybookAgentInstructions } from './agentInstructions.ts';
 import {
-  PLUGIN_ONLY_SKILLS,
   hasStorybookSkills,
   installSkills,
   refreshAgentInstructions,
@@ -205,13 +204,6 @@ describe('installSkills', () => {
         'claude-code',
         'universal',
         '--copy',
-        '--skill',
-        'component-docs',
-        'write-stories',
-        'test-stories',
-        'ui-review',
-        'storybook-setup',
-        'storybook-upgrade',
       ],
       useRemotePkg: true,
       cwd: PROJECT_ROOT,
@@ -222,28 +214,13 @@ describe('installSkills', () => {
     expect(result).toEqual({ result: 'installed', source: 'ai-feature' });
   });
 
-  it('installs every skill of the plugin except the plugin-only ones', async () => {
-    await installSkills({
-      packageManager,
-      source: 'ai-feature',
-      testSupported: true,
-      sawEveryStorybook: true,
-    });
-
-    // `skills add` skips a name the repository does not have, so a renamed or a new skill would
-    // stay out of projects without an error.
-    const { args } = vi.mocked(packageManager.runPackageCommand).mock.calls[0][0];
-    const pluginSkills = readdirSync(
-      join(import.meta.dirname, '../../../lib/claude-plugin/skills'),
-      {
-        withFileTypes: true,
-      }
-    )
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-    expect([...args.slice(args.indexOf('--skill') + 1), ...PLUGIN_ONLY_SKILLS].sort()).toEqual(
-      pluginSkills.sort()
+  it('leaves storybook-init to the plugins, which `skills add` does for a skill marked internal', () => {
+    const initSkill = readFileSync(
+      join(import.meta.dirname, '../../../lib/claude-plugin/skills/storybook-init/SKILL.md'),
+      'utf8'
     );
+
+    expect(initSkill.split('\n---\n')[0]).toContain('\nmetadata:\n  internal: true');
   });
 
   it('disables Vercel telemetry when Storybook telemetry is disabled', async () => {
@@ -271,7 +248,7 @@ describe('installSkills', () => {
 
     expect(logger.log).toHaveBeenCalledWith(
       expect.stringContaining(
-        'npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy --skill component-docs write-stories test-stories ui-review storybook-setup storybook-upgrade'
+        'npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy'
       )
     );
     expect(logger.log).toHaveBeenCalledWith(
@@ -555,7 +532,7 @@ describe('installSkills', () => {
     expect(result).toEqual({ result: 'failed', source: 'automigration', exitCode: 1 });
     expect(addStorybookAgentInstructions).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
-      'Could not install the Storybook skills, continuing without them. Install them later with: npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy --skill component-docs write-stories test-stories ui-review storybook-setup storybook-upgrade'
+      'Could not install the Storybook skills, continuing without them. Install them later with: npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy'
     );
   });
 });

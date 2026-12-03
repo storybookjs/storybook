@@ -15,24 +15,10 @@ import {
 
 const SKILLS_REPO = 'storybookjs/skills';
 
-// Skills that only the plugins have. `storybook-init` adds Storybook to a project without one, and
-// a project gets its skills from the Storybook it already has.
-export const PLUGIN_ONLY_SKILLS = ['storybook-init'];
-
-// The skills a project gets: every skill of the plugins except the plugin-only ones.
-const PROJECT_SKILLS = [
-  'component-docs',
-  'write-stories',
-  'test-stories',
-  'ui-review',
-  'storybook-setup',
-  'storybook-upgrade',
-];
-
 // Skills that a project no longer gets, so an install removes them from a project that has them:
-// those of 11.0 prereleases that the skills repository no longer has, and the plugin-only ones,
-// which the stable 11.0 releases installed.
-const REMOVED_SKILLS = ['stories', 'ui-workflow', ...PLUGIN_ONLY_SKILLS];
+// those of 11.0 prereleases that the skills repository no longer has, and `storybook-init`, which the
+// stable 11.0 releases installed. Its frontmatter now marks it internal, so `skills add` skips it.
+const REMOVED_SKILLS = ['stories', 'ui-workflow', 'storybook-init'];
 
 export type SkillsSource = 'ai-feature' | 'refresh' | 'automigration';
 
@@ -158,8 +144,6 @@ export async function installSkills({
     'claude-code',
     'universal',
     '--copy',
-    '--skill',
-    ...PROJECT_SKILLS,
   ];
 
   const command = packageManager.getRemoteRunCommand(args);

@@ -270,6 +270,11 @@ const ledgerOf = (body: string): LedgerEntry[] =>
     return match ? [{ key: match[1]!, usd: Number(match[2]) }] : [];
   });
 
+const saysNothingNew = (existing: Written, report: BatchReport): boolean => {
+  const ledger = new Map(ledgerOf(existing.body).map(({ key, usd }) => [key, usd]));
+  return report.lines.every(({ key, usd }) => ledger.get(key) === Number(usd.toFixed(6)));
+};
+
 export const carriedRuns = (existing: Written | undefined, report: BatchReport): LedgerEntry[] => {
   const reported = new Set(report.lines.map(({ key }) => key));
   return existing ? ledgerOf(existing.body).filter(({ key }) => !reported.has(key)) : [];
@@ -703,6 +708,8 @@ type Tracked<Comment extends Written> =
   | {
       existing: Comment | undefined;
       next: NextStep;
+      // Why a comment that reports a filing is written over, none when it is not.
+      notice: string | undefined;
       body: string;
       stopped: (stop: string) => string;
     };
@@ -721,11 +728,11 @@ export const trackBatch = <Comment extends Written>({
       refuse: `Batch ${report.batch} is not reported again, because someone other than the workflow edited ${existing.url}, and writing over it would hide that edit. Every later batch of this plan stops at that comment.`,
     };
   }
-  if (
+  const overFiling =
     existing &&
     (report.filing === 'dry' || report.filing === 'pending') &&
-    lineOf(existing.body, FILED_LINE) !== undefined
-  ) {
+    lineOf(existing.body, FILED_LINE) !== undefined;
+  if (overFiling && saysNothingNew(existing, report)) {
     return {
       keep: `Batch ${report.batch} is not reported again, because ${existing.url} reports its filing, and this ${report.filing} report would drop the issues it names. That comment stays as it is.`,
     };
@@ -752,6 +759,9 @@ export const trackBatch = <Comment extends Written>({
   return {
     existing,
     next,
+    notice: overFiling
+      ? `Batch ${report.batch} is reported again over ${existing.url}, which reports its filing, because a run of this ${report.filing} report has new numbers that the spend must count. The issues that comment named stay in its edit history.`
+      : undefined,
     body: renderBatchComment(report, { ...context, next }),
     stopped: (stop) =>
       renderBatchComment(report, { ...context, next: { stop, resume: report.batch + 1 } }),

@@ -554,6 +554,8 @@ The file step writes the issue that each finding created or was found filed as i
 When the file step left no such file, the comment names the issues of that listing.
 Its last line says `Filed.` only when the file step succeeded, and otherwise that the filing did not finish.
 Once a comment reports a filing, a dry or pending report of the same batch, version and runs leaves it as it is and says so in a notice, so a re-run of the `track` job of the batch cannot drop the issues that it names.
+That holds only while the report holds the same runs at the same prices.
+When a run of the report has new numbers, such as a lost job that "Re-run failed jobs" finished, the report replaces the comment and says so in a notice, because the spend of the plan must count that run; the issues the comment named stay in its edit history.
 
 To see what a batch would write without writing it, run `track.ts --print` on its results, here the fake run and collect of the fixture plan above:
 

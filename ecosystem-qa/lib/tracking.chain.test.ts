@@ -431,6 +431,116 @@ describe('trackBatch', () => {
     expect(spentUsd([third], HASH).usd).toBeCloseTo(1 + USD_PER_RUN + 4);
   });
 
+  describe('a filed or failed comment and the reports that come after it', () => {
+    const planned = [job('mealdrop'), job('mantine')];
+    const mealdrop = result('mealdrop', { usd: 1 });
+    const mantine = result('mantine', { usd: 2, startedAt: '2026-11-16T15:00:00Z' });
+    const runOf100 = (
+      filing: BatchInput['filing'],
+      { attempt = 1, results = [mealdrop] }: Partial<BatchInput> = {}
+    ) => batchReport(input({ runs: ['100'], batches: 3, attempt, filing, planned, results }));
+    const discussion = () => {
+      const comments: Written[] = [];
+      return {
+        comments,
+        report: (report: BatchReport) => {
+          const tracked = trackBatch({
+            report,
+            comments,
+            capUsd: 250,
+            chain: false,
+            discussions: [],
+            expiresOn: '2027-02-14',
+          });
+          if ('body' in tracked) {
+            const at = tracked.existing ? comments.indexOf(tracked.existing) : comments.length;
+            comments[at] = { ...(tracked.existing ?? comment('')), body: tracked.body };
+          }
+          return tracked;
+        },
+        total: () =>
+          comments[0]!.body.split('\n').find((line) => line.startsWith('<!-- sb-qa-total')),
+        filing: () =>
+          comments[0]!.body.split('\n').find((line) => line.startsWith('<!-- sb-qa-filing')),
+      };
+    };
+
+    it('records a run that a later attempt finished after the filing, and replaces the filed comment', () => {
+      const thread = discussion();
+
+      thread.report(runOf100('dry'));
+      expect(thread.total()).toBe('<!-- sb-qa-total usd=3.590000 runs=2 -->');
+      thread.report(runOf100('filed'));
+      expect(thread.total()).toBe('<!-- sb-qa-total usd=3.590000 runs=2 -->');
+      expect(thread.filing()).toBe('<!-- sb-qa-filing filed -->');
+      const again = thread.report(runOf100('dry', { attempt: 2, results: [mealdrop, mantine] }));
+
+      expect(again).toMatchObject({
+        notice: `Batch 1 is reported again over ${thread.comments[0]!.url}, which reports its filing, because a run of this dry report has new numbers that the spend must count. The issues that comment named stay in its edit history.`,
+      });
+      expect(thread.total()).toBe('<!-- sb-qa-total usd=5.590000 runs=3 -->');
+      expect(spentUsd(thread.comments, HASH).usd).toBeCloseTo(1 + USD_PER_RUN + 2);
+    });
+
+    it('counts that run toward the cap of the next batch', () => {
+      const thread = discussion();
+      thread.report(runOf100('dry'));
+      thread.report(runOf100('filed'));
+      thread.report(runOf100('dry', { attempt: 2, results: [mealdrop, mantine] }));
+      const batchTwoOf = batchReport(
+        input({
+          batch: 2,
+          batches: 3,
+          runs: ['101'],
+          planned: [job('primer-react')],
+          results: [result('primer-react', { usd: 0.25 })],
+        })
+      );
+
+      expect(
+        nextStep({
+          report: batchTwoOf,
+          spend: spentUsd(thread.comments, HASH, batchTwoOf),
+          capUsd: 5,
+          chain: true,
+          reported: undefined,
+          discussions: [],
+        })
+      ).toEqual({
+        stop: 'Batch 3 was not started, because $5.84 is spent and the cap is $5.00.',
+        resume: 3,
+      });
+    });
+
+    it('keeps the filed comment when the same dry report comes again with nothing new', () => {
+      const thread = discussion();
+      thread.report(runOf100('dry'));
+      thread.report(runOf100('filed'));
+      const filed = thread.comments[0]!.body;
+
+      expect(thread.report(runOf100('dry'))).toEqual({
+        keep: `Batch 1 is not reported again, because ${thread.comments[0]!.url} reports its filing, and this dry report would drop the issues it names. That comment stays as it is.`,
+      });
+      expect(thread.comments[0]!.body).toBe(filed);
+      expect(thread.total()).toBe('<!-- sb-qa-total usd=3.590000 runs=2 -->');
+    });
+
+    it('ends filed with the spend unchanged when a new filing run reports pending after a failed filing', () => {
+      const thread = discussion();
+      thread.report(runOf100('dry'));
+      thread.report(runOf100('failed'));
+      expect(thread.filing()).toBe('<!-- sb-qa-filing failed -->');
+
+      expect(thread.report(runOf100('pending'))).toMatchObject({ keep: expect.any(String) });
+      expect(thread.filing()).toBe('<!-- sb-qa-filing failed -->');
+      thread.report(runOf100('filed'));
+
+      expect(thread.filing()).toBe('<!-- sb-qa-filing filed -->');
+      expect(thread.total()).toBe('<!-- sb-qa-total usd=3.590000 runs=2 -->');
+      expect(thread.comments).toHaveLength(1);
+    });
+  });
+
   it('reads the same runs collected in another order as the same report', () => {
     const forward = batchReport(input({ runs: ['43900000009', '43900000001'] }));
     const backward = batchReport(input({ runs: ['43900000001', '43900000009'] }));

@@ -1,0 +1,119 @@
+import {
+  type ConfigGit,
+  type ProjectRecord,
+  type ProjectRecordDecision,
+  createFirstSeenRecord,
+  findConfigFile,
+  formatRecordDate,
+  probeConfigGit,
+  readProjectRecord,
+  versions,
+} from 'storybook/internal/common';
+import { logger } from 'storybook/internal/node-logger';
+import { detectRunEnvironment } from 'storybook/internal/telemetry';
+
+import { join, relative, resolve } from 'pathe';
+
+/** What a run saw of `storybook.lock` and the config dir. The `setup` field of telemetry events. */
+export interface Observation {
+  /** The status of the file before this run wrote. */
+  record: 'missing' | 'ok' | 'invalid' | 'unsupported';
+  /** True when this run created the file. */
+  created: boolean;
+  projectVersion?: string;
+  firstSeen?: ProjectRecord['firstSeen'];
+  decisions?: Record<string, Omit<ProjectRecordDecision, 'version'>>;
+  /** Left out when the git probe did not run. */
+  configGit?: ConfigGit['state'];
+  /** Only when `configGit` is `tracked`. */
+  configSince?: string;
+  ciProvider?: string;
+  agent?: string;
+}
+
+const observations = new Map<string, Promise<Observation | undefined>>();
+
+// Telemetry sends only the fields that this version knows, not unknown fields of a newer writer.
+const pickFirstSeen = ({ version, at, configSince }: NonNullable<ProjectRecord['firstSeen']>) => ({
+  version,
+  at,
+  ...(configSince && { configSince }),
+});
+
+const observe = async (configDir: string, mainConfigPath: string): Promise<Observation> => {
+  const { ci, ciProvider, agent } = detectRunEnvironment();
+  const environment = { ...(ciProvider && { ciProvider }), ...(agent && { agent }) };
+
+  const read = await readProjectRecord(configDir);
+  if (read.status !== 'missing') {
+    const record = read.status === 'ok' ? read.record : undefined;
+    return {
+      record: read.status,
+      created: false,
+      ...(record?.projectVersion && { projectVersion: record.projectVersion }),
+      ...(record?.firstSeen && { firstSeen: pickFirstSeen(record.firstSeen) }),
+      ...(record?.decisions && {
+        decisions: Object.fromEntries(
+          Object.entries(record.decisions).map(([id, { answer, by }]) => [
+            id,
+            { answer, ...(by && { by }) },
+          ])
+        ),
+      }),
+      ...environment,
+    };
+  }
+
+  // Only a project with no file reads git history: the first run stores the date in the file.
+  const git = await probeConfigGit(configDir, mainConfigPath);
+  const observation: Observation = {
+    record: 'missing',
+    created: false,
+    configGit: git.state,
+    ...(git.state === 'tracked' && { configSince: git.since }),
+    ...environment,
+  };
+  if (ci) {
+    return observation;
+  }
+
+  const at = formatRecordDate(new Date());
+  const configSince =
+    git.state === 'tracked' ? git.since : git.state === 'untracked' ? at : undefined;
+  const firstSeen = { version: versions.storybook, at, ...(configSince && { configSince }) };
+  if (!(await createFirstSeenRecord(configDir, firstSeen))) {
+    return observation;
+  }
+  logger.info(
+    `Storybook created ${relative(process.cwd(), join(configDir, 'storybook.lock'))}. Commit this file. It records the Storybook version that this project is set up for.`
+  );
+  return { ...observation, created: true, firstSeen };
+};
+
+/**
+ * Read `storybook.lock` in a config dir and create it when it is missing, for `storybook dev`,
+ * `storybook build` and the Vitest plugin. Runs once per config dir in a process, never rejects,
+ * and must not be awaited before the command does its work. Resolves to `undefined` without a main
+ * config in the config dir, and on an unexpected error.
+ */
+export function observeProject(configDir: string): Promise<Observation | undefined> {
+  const key = resolve(configDir);
+  let observation = observations.get(key);
+  if (!observation) {
+    // Without a main config the command fails, and a file there would be in a dir that is no config dir.
+    const mainConfigPath = findConfigFile('main', key);
+    if (!mainConfigPath) {
+      return Promise.resolve(undefined);
+    }
+    observation = observe(key, mainConfigPath).catch((error) => {
+      logger.debug(`Could not observe the project: ${String(error)}`);
+      return undefined;
+    });
+    observations.set(key, observation);
+  }
+  return observation;
+}
+
+export const getProjectObservation = (
+  configDir: string
+): Promise<Observation | undefined> | undefined => observations.get(resolve(configDir));

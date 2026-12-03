@@ -1,7 +1,8 @@
-import { relative } from 'node:path';
+import { realpathSync } from 'node:fs';
 
 import { executeCommandSync, getProjectRoot } from 'storybook/internal/common';
 
+import { relative, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
 
@@ -53,4 +54,31 @@ export const getAnonymousProjectId = () => {
   }
 
   return anonymousProjectId;
+};
+
+const configIds = new Map<string, string | undefined>();
+
+// Like the anonymous project id, but for one config dir: two Storybooks that run from the same
+// working directory get two ids. Undefined without an `origin` remote.
+export const getConfigId = (configDir: string): string | undefined => {
+  const key = resolve(configDir);
+  if (configIds.has(key)) {
+    return configIds.get(key);
+  }
+
+  let configId: string | undefined;
+  try {
+    const remoteUrl = executeCommandSync({
+      command: 'git',
+      args: ['config', '--get', 'remote.origin.url'],
+      timeout: 1000,
+    });
+    const relativeConfigDir = relative(realpathSync(getProjectRoot()), realpathSync(configDir));
+    configId = oneWayHash(unhashedProjectId(remoteUrl, relativeConfigDir));
+  } catch (_) {
+    //
+  }
+
+  configIds.set(key, configId);
+  return configId;
 };

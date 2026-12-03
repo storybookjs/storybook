@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
 
 import {
   getStorybookConfiguration,
@@ -17,6 +16,7 @@ import type { PackageJson, StorybookConfig } from 'storybook/internal/types';
 import { RN_STORYBOOK_DIR } from '../shared/constants/config-folder.ts';
 
 import * as pkg from 'empathic/package';
+import { dirname, join, resolve } from 'pathe';
 
 import { version } from '../../package.json';
 import { globalSettings } from '../cli/globalSettings.ts';

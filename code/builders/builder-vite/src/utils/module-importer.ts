@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { inspect } from 'node:util';
 
 import {
   ViteModuleImporterPathError,
@@ -19,7 +20,7 @@ export async function getModuleImporters(options: Options): Promise<string[]> {
     options
   );
   if (!Array.isArray(moduleImporters)) {
-    throw new ViteModuleImportersNotArrayError({ moduleImporters: String(moduleImporters) });
+    throw new ViteModuleImportersNotArrayError({ moduleImporters: inspect(moduleImporters) });
   }
   const specifiers = moduleImporters.map(toSpecifier);
   return specifiers.filter((specifier, index) => specifiers.lastIndexOf(specifier) === index);
@@ -27,7 +28,7 @@ export async function getModuleImporters(options: Options): Promise<string[]> {
 
 function toSpecifier(moduleImporter: unknown): string {
   if (typeof moduleImporter !== 'string' || moduleImporter === '') {
-    throw new ViteModuleImporterPathError({ moduleImporter: String(moduleImporter) });
+    throw new ViteModuleImporterPathError({ moduleImporter: inspect(moduleImporter) });
   }
   if (moduleImporter.startsWith('file:')) {
     return normalize(fileURLToPath(moduleImporter));
@@ -38,7 +39,7 @@ function toSpecifier(moduleImporter: unknown): string {
   // The generated modules import the importer, so a relative path would resolve against them, and
   // a URL other than `file:` is not a module of the project
   if (moduleImporter.startsWith('.') || /^[a-z][a-z\d+.-]+:/i.test(moduleImporter)) {
-    throw new ViteModuleImporterPathError({ moduleImporter });
+    throw new ViteModuleImporterPathError({ moduleImporter: inspect(moduleImporter) });
   }
   return moduleImporter;
 }

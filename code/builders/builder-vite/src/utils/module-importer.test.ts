@@ -58,6 +58,15 @@ describe('getModuleImporters', () => {
     );
   });
 
+  it('shows an object that was given as the value or as an entry', async () => {
+    await expect(
+      getModuleImporters(optionsWith({ importer: '/project/importer.js' }))
+    ).rejects.toThrow("received: { importer: '/project/importer.js' }");
+    await expect(
+      getModuleImporters(optionsWith([{ importer: '/project/importer.js' }]))
+    ).rejects.toThrow("received: { importer: '/project/importer.js' }");
+  });
+
   it('rejects a relative path', async () => {
     await expect(getModuleImporters(optionsWith(['./importer.js']))).rejects.toThrow(
       'must be an absolute path, a `file:` URL or a package specifier'

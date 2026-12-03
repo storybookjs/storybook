@@ -246,7 +246,7 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
           {
             named: new Map([
               ['Link', { specifier: './Link.tsx', importedName: 'Link' }],
-              // type re-export — parseBarrelInfo must include it
+              // type re-export — the parse must include it
               ['ButtonType', { specifier: './types.ts', importedName: 'ButtonType' }],
             ]),
             wildcards: [],
@@ -362,13 +362,16 @@ describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
     expect(vi.mocked(readFile).mock.calls.filter(([path]) => path === barrel)).toHaveLength(1);
   });
 
-  it('keeps the barrel as the dependency when a plugin parser handles it', async () => {
+  it('reaches the re-exported file through the barrel when a plugin parser handles it', async () => {
     const sources = new Map([
       [story, `import { Button } from '@ui';`],
       [barrel, `export { Button } from './Button';`],
     ]);
     vi.mocked(readFile).mockImplementation(async (path) => sources.get(String(path)) ?? '');
-    const plugin: ImportParser = { extensions: ['.ts'], parse: vi.fn(async () => []) };
+    const plugin: ImportParser = {
+      extensions: ['.ts'],
+      parse: async () => [{ specifier: './Button', kind: 'static', importedNames: null }],
+    };
     const cache = new ParseResolveCache({
       registry: new ParserRegistry({
         defaultParsers: builtinImportParsers,
@@ -386,6 +389,7 @@ describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
     });
 
     expect([...(await cache.resolveOnce(story))]).toEqual([barrel]);
+    expect([...(await cache.resolveOnce(barrel))]).toEqual([button]);
   });
 
   it('follows the new re-exports after the barrel is invalidated', async () => {

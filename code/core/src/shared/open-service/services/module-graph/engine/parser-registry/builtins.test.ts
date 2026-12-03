@@ -15,7 +15,29 @@ const noopContext: ImportParserContext = {
 
 describe('oxcImportParser', () => {
   it('claims the core JS/TS extensions', () => {
-    expect(oxcImportParser.extensions).toEqual(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
+    expect(oxcImportParser.extensions).toEqual([
+      '.ts',
+      '.tsx',
+      '.js',
+      '.jsx',
+      '.mjs',
+      '.cjs',
+      '.mts',
+      '.cts',
+    ]);
+  });
+
+  it('returns the re-exports of a `.mts` barrel from the same parse as its edges', async () => {
+    const parsed = await oxcImportParser.parseModule({
+      filePath: '/tmp/index.mts',
+      source: `export { Button } from './Button.mts';`,
+    });
+
+    expect(parsed.edges.map((edge) => edge.specifier)).toEqual(['./Button.mts']);
+    expect(parsed.barrel?.named.get('Button')).toEqual({
+      specifier: './Button.mts',
+      importedName: 'Button',
+    });
   });
 
   it('extracts a regular static `import x from "y"`', async () => {

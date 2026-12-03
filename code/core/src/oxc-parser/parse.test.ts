@@ -51,3 +51,32 @@ describe('oxcParse', () => {
     expect(parsed.edges).toEqual([{ specifier: './b', kind: 'require', importedNames: null }]);
   });
 });
+
+describe('the re-exports of oxcParse', () => {
+  it('maps an imported default that is exported by name to `default`', async () => {
+    const { barrel } = await oxcParse(
+      '/tmp/barrel.ts',
+      `import Button from './Button'; export { Button };`
+    );
+
+    expect(barrel?.named.get('Button')).toEqual({ specifier: './Button', importedName: 'default' });
+  });
+
+  it('maps an imported name that is exported in a second statement', async () => {
+    const { barrel } = await oxcParse(
+      '/tmp/barrel.ts',
+      `import { Button } from './Button'; export { Button };`
+    );
+
+    expect(barrel?.named.get('Button')).toEqual({ specifier: './Button', importedName: 'Button' });
+  });
+
+  it('skips an imported namespace that is exported by name', async () => {
+    const { barrel } = await oxcParse(
+      '/tmp/barrel.ts',
+      `import * as NS from './ns'; export { NS };`
+    );
+
+    expect(barrel).toEqual({ named: new Map(), wildcards: [] });
+  });
+});

@@ -235,8 +235,8 @@ export class ParseResolveCache {
     visited.add(barrelPath);
     barrels.add(barrelPath);
 
-    // The re-exports come from the same parse as the file's edges. A file without them (not
-    // parsed by oxc, unreadable, too large) is not followed, so the barrel stays a dependency.
+    // The re-exports come from the same parse as the file's edges. A file oxc did not parse has
+    // none and is not followed: the barrel stays the dependency, and its own edges lead on.
     const info = (await this.parseModuleOnce(barrelPath)).barrel;
     if (!info) {
       return null;

@@ -62,7 +62,9 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     public readonly checker: ComponentMetaChecker,
     private commandLine: ts.ParsedCommandLine,
     public readonly configFileName: string | undefined,
-    private getCommandLineFn?: () => ts.ParsedCommandLine
+    private getCommandLineFn?: () => ts.ParsedCommandLine,
+    // With 'stories-only' the checker roots on picked files, and a saved file it lacks stays out.
+    readonly rootsOnStories = false
   ) {}
 
   getCommandLine(): ts.ParsedCommandLine {
@@ -241,11 +243,12 @@ function createVueProjectFactory(
     createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootSelector) =>
       new VueComponentMetaProject(
         rootSelector
-          ? createCheckerOnRoots(tsconfig, commandLine.fileNames, rootSelector)
+          ? createCheckerOnRoots(tsconfig, commandLine, rootSelector)
           : createChecker(tsconfig, CHECKER_OPTIONS),
         commandLine,
         tsconfig,
-        getCommandLine
+        getCommandLine,
+        !!rootSelector
       ),
     rootsOnStories: true,
     createInferredProject: () =>
@@ -267,7 +270,7 @@ function createVueProjectFactory(
  */
 function createCheckerOnRoots(
   tsconfig: string,
-  fileNames: string[],
+  { fileNames, projectReferences }: ts.ParsedCommandLine,
   rootSelector: DocgenRootSelector
 ): ComponentMetaChecker {
   return createCheckerByJson(
@@ -276,6 +279,8 @@ function createCheckerOnRoots(
       extends: tsconfig,
       files: fileNames.filter((file) => rootSelector.isRoot(file)),
       include: [],
+      // `extends` does not carry `references` over.
+      references: projectReferences?.map(({ path }) => ({ path })),
     },
     CHECKER_OPTIONS
   );

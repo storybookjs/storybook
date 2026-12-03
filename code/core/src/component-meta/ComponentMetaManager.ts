@@ -53,6 +53,9 @@ export class ComponentMetaManager<
   private referencedTsConfigs = new Map<string, string[]>();
   // Command lines of tsconfigs without a project, parsed to tell which project owns a file.
   private parsedCommandLines = new Map<string, CL | null>();
+  // Reference chains read by ownership checks, apart from routing's: routing builds its chains
+  // through projects, and must not reuse one that skipped creating them.
+  private ownerReferencedTsConfigs = new Map<string, string[]>();
 
   // Our own file watching layer
   private watching = false;
@@ -285,7 +288,8 @@ export class ComponentMetaManager<
       if (withProjectOnly && !this.configProjects.has(rootTsConfig)) {
         continue;
       }
-      let referenced = this.referencedTsConfigs.get(rootTsConfig);
+      const cache = withProjectOnly ? this.referencedTsConfigs : this.ownerReferencedTsConfigs;
+      let referenced = cache.get(rootTsConfig);
       if (!referenced) {
         const commandLine = commandLineOf(rootTsConfig);
         if (!commandLine) {
@@ -299,7 +303,7 @@ export class ComponentMetaManager<
           commandLineOf
         ).reverse();
         referenced = [...new Set(chains.flatMap((chain) => chain.toReversed()))];
-        this.referencedTsConfigs.set(rootTsConfig, referenced);
+        cache.set(rootTsConfig, referenced);
       }
 
       for (const tsconfig of referenced) {
@@ -522,6 +526,7 @@ export class ComponentMetaManager<
     // tsconfig with another name than `tsconfig.json` arrives here too.
     if (changes.some(({ type, filePath }) => type !== 'changed' || filePath.endsWith('.json'))) {
       this.parsedCommandLines.clear();
+      this.ownerReferencedTsConfigs.clear();
     }
     for (const project of this.configProjects.values()) {
       project.onFilesChanged(changes);
@@ -552,6 +557,7 @@ export class ComponentMetaManager<
     this.searchedDirs.clear();
     this.referencedTsConfigs.clear();
     this.parsedCommandLines.clear();
+    this.ownerReferencedTsConfigs.clear();
     // Which tsconfig owns a story can change, so the projects that stay pick their roots again.
     for (const project of this.configProjects.values()) {
       project.onTsconfigChanged?.();
@@ -780,6 +786,7 @@ export class ComponentMetaManager<
     this.rootTsConfigs.clear();
     this.referencedTsConfigs.clear();
     this.parsedCommandLines.clear();
+    this.ownerReferencedTsConfigs.clear();
   }
 }
 

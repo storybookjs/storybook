@@ -124,7 +124,11 @@ export class ProjectFileTracker<Snapshot> {
         if (isTracked(fileName)) {
           this.rootFiles = undefined;
           this.projectVersion++;
-        } else if (this.commandLine.fileNames.includes(fileName) && this.isRoot(fileName)) {
+        } else if (
+          this.rootSelector &&
+          this.commandLine.fileNames.includes(fileName) &&
+          this.isRoot(fileName)
+        ) {
           // An edit can turn a file nobody imports into one that declares globals.
           this.rootFiles = undefined;
           this.projectVersion++;

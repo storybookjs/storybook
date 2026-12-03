@@ -16,6 +16,7 @@ import { once } from 'storybook/internal/node-logger';
 import { join, normalize } from 'pathe';
 
 import { ComponentMetaManager } from './ComponentMetaManager.ts';
+import type { DocgenRootSelector } from './docgen-root-files.ts';
 import type { ComponentMetaProjectBase, FileChange } from './types.ts';
 
 const isWindows = process.platform === 'win32';
@@ -334,9 +335,21 @@ describe('ComponentMetaManager docgen tsconfig', () => {
 
   const setup = (
     commandLines: Record<string, CommandLine>,
-    options?: { programFiles?: string[]; parseMissingAsEmpty?: boolean }
+    options?: { programFiles?: string[]; parseMissingAsEmpty?: boolean; rootsOnStories?: true }
   ) => {
-    const createConfiguredProject = vi.fn((commandLine: CommandLine, tsconfig: string) => ({
+    const createConfiguredProject = vi.fn(
+      (
+        commandLine: CommandLine,
+        tsconfig: string,
+        _getCommandLine?: () => CommandLine,
+        rootSelector?: DocgenRootSelector
+      ) => {
+        // A project that roots on stories asks the selector while it is created, as native does.
+        commandLine.fileNames.forEach((fileName) => rootSelector?.isRoot(fileName));
+        return createFakeProject(commandLine, tsconfig);
+      }
+    );
+    const createFakeProject = (commandLine: CommandLine, tsconfig: string) => ({
       tsconfig,
       getCommandLine: () => commandLine,
       hasSourceFile: (fileName: string) =>
@@ -346,7 +359,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
       onFilesChanged: vi.fn(),
       getSourceFilePaths: vi.fn(() => []),
       dispose: vi.fn(),
-    }));
+    });
     return (tsconfig?: string) =>
       new ComponentMetaManager(
         {
@@ -367,6 +380,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
           },
           createConfiguredProject,
           createInferredProject: () => createConfiguredProject({ fileNames: [] }, 'inferred'),
+          rootsOnStories: options?.rootsOnStories,
         },
         { docgenTsconfig: tsconfig }
       );
@@ -447,25 +461,34 @@ describe('ComponentMetaManager docgen tsconfig', () => {
     expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
     expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
   });
-  it('routes a file through the root tsconfig references like tsserver', () => {
-    const root = '/repo/tsconfig.json';
-    const pkg = '/repo/pkg/tsconfig.json';
-    const other = '/repo/x/tsconfig.json';
-    const nested = '/repo/pkg/a/tsconfig.json';
-    const file = '/repo/pkg/a/f.ts';
-    const createManager = setup({
-      // The root lists z.ts, so the first lookup stops at the root before it reaches pkg.
-      [root]: { fileNames: ['/repo/z.ts'], projectReferences: [{ path: pkg }, { path: other }] },
-      [pkg]: { fileNames: [file] },
-      [other]: { fileNames: [file] },
-      [nested]: { fileNames: [] },
-    });
-    const manager = createManager();
+  it.each([undefined, 'stories-only'])(
+    'routes a file through the root tsconfig references like tsserver, with docgenTsconfig %s',
+    (docgenTsconfigValue) => {
+      const root = '/repo/tsconfig.json';
+      const pkg = '/repo/pkg/tsconfig.json';
+      const other = '/repo/x/tsconfig.json';
+      const nested = '/repo/pkg/a/tsconfig.json';
+      const file = '/repo/pkg/a/f.ts';
+      const createManager = setup(
+        {
+          // The root lists z.ts, so the first lookup stops at the root before it reaches pkg.
+          [root]: {
+            fileNames: ['/repo/z.ts', '/repo/z.stories.ts'],
+            projectReferences: [{ path: pkg }, { path: other }],
+          },
+          [pkg]: { fileNames: [file] },
+          [other]: { fileNames: [file] },
+          [nested]: { fileNames: [] },
+        },
+        { rootsOnStories: true }
+      );
+      const manager = createManager(docgenTsconfigValue);
 
-    manager.getProjectForFile('/repo/z.ts');
+      manager.getProjectForFile('/repo/z.ts');
 
-    expect(manager.getProjectForFile(file).tsconfig).toBe(pkg);
-  });
+      expect(manager.getProjectForFile(file).tsconfig).toBe(pkg);
+    }
+  );
 
   it("warns and uses the closest tsconfig for 'stories-only' when the renderer does not handle it, without treating it as a path", () => {
     const createManager = setup({ [appTsconfig]: appCommandLine });

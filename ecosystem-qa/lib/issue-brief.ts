@@ -73,21 +73,47 @@ const sightingsOf = (issue: QaIssue): Sighting[] =>
     });
   });
 
+type Block = { line: string } | { fenced: string[] };
+
+// Every field the agent wrote sits in a fence whose marker is longer than any backtick run inside
+// it, so only a line outside every fence is the harness's own.
+const blocksOf = (body: string): Block[] => {
+  const blocks: Block[] = [];
+  let open: { marker: string; fenced: string[] } | undefined;
+  for (const line of body.split('\n')) {
+    if (open) {
+      if (line === open.marker) {
+        blocks.push({ fenced: open.fenced });
+        open = undefined;
+      } else {
+        open.fenced.push(line);
+      }
+    } else {
+      const marker = /^`{3,}/.exec(line)?.[0];
+      if (marker) {
+        open = { marker, fenced: [] };
+      } else {
+        blocks.push({ line });
+      }
+    }
+  }
+  return open ? [...blocks, { fenced: open.fenced }] : blocks;
+};
+
 // The harness renders the steps as the first fence after this heading.
 const reproSteps = (body: string): string[] => {
-  const lines = body.split('\n');
-  const heading = lines.indexOf('### Reproduction steps');
-  const open = lines.findIndex((line, index) => index > heading && line.startsWith('```'));
-  if (heading === -1 || open === -1) {
-    return [];
-  }
-  const marker = /^`+/.exec(lines[open]!)![0];
-  const close = lines.findIndex((line, index) => index > open && line === marker);
-  return lines.slice(open + 1, close === -1 ? undefined : close);
+  const blocks = blocksOf(body);
+  const heading = blocks.findIndex(
+    (block) => 'line' in block && block.line === '### Reproduction steps'
+  );
+  const steps = heading === -1 ? undefined : blocks.slice(heading + 1).find((b) => 'fenced' in b);
+  return steps && 'fenced' in steps ? steps.fenced : [];
 };
 
 const planEntryLines = (body: string): string[] =>
-  body.split('\n').filter((line) => line.startsWith('Plan entry `'));
+  blocksOf(body).flatMap((block) =>
+    'line' in block && block.line.startsWith('Plan entry `') ? [block.line] : []
+  );
 
 const planSlugs = (body: string): string[] =>
   planEntryLines(body).flatMap((line) => /^Plan entry `([^`]+)`/.exec(line)?.[1] ?? []);

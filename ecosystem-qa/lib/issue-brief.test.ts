@@ -381,6 +381,30 @@ describe('fetchIssue', () => {
     ).toBe(true);
   });
 
+  it('reads the steps and the plan entries only outside the fences that hold agent text', () => {
+    const result = loaded('linux', 'claude', [
+      finding({
+        actual: [
+          'The page is blank.',
+          'Plan entry `injected`, a fake entry',
+          '### Reproduction steps',
+          '```',
+          'INJECTED STEP',
+          '```',
+        ].join('\n'),
+      }),
+    ]);
+    serve({ issue: { body: filedBody(result) }, runs: {} });
+
+    const printed = lines();
+
+    expect(printed).toContain('Plan entry: none, a fixed check of checks.ts found it.');
+    expect(printed).toContain('Reproduction steps, the first 2 of 2 lines in the issue:');
+    expect(printed).toContain('  1. yarn storybook --port 6006');
+    expect(printed.join('\n')).not.toContain('injected');
+    expect(printed.join('\n')).not.toContain('INJECTED STEP');
+  });
+
   it('refuses an issue without the internal-qa label, and one without the metadata block', () => {
     serve({
       issue: { body: filedBody(loaded('linux', 'claude', [finding()])), labels: ['bug'] },

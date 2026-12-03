@@ -283,6 +283,9 @@ node ecosystem-qa/qa-plan.ts format ecosystem-qa/plans/11.0.md
 It sets the spacing of the tables, the blank lines, and the final newline, drops trailing spaces after a table row or a section heading, puts the fields of an entry in their order, and writes the overview of `## Changes to test` again from the entries, so an entry added, moved, or given another batch under `## Steps` needs no edit of the overview.
 It changes no decision and no text of a field, and says so when the plan is in that form already.
 It cannot read a line that was wrapped, a blank line inside a table, trailing spaces after the title of an entry or the text of a step or another field, or a list item that does not start with `- `: it then exits 1 with the line and the problem, and writes nothing.
+It also refuses a plan when it would drop or change a line in more than its spacing, and names each such line: a field of an entry or a row of the table at the top written twice, of which the plan keeps only the last, and a row of the overview that differs from its entry or has no entry.
+The overview is written from the entries under `## Steps`, so an edit of the overview belongs in its entry.
+A row of the overview that is missing is no loss, and `format` writes it again.
 
 `check` then holds the plan against these rules and prints each problem as `<file>:<line>: <message>`:
 
@@ -453,6 +456,7 @@ push to qa/plans ──> plan job ─────────> runner jobs ─�
 The `manual-discussion` job creates the discussion `[SB 11 QA] Manual QA for Storybook 11.0 at 11.0.0-beta.3` in the category `QA sweeps`, next to the sweep's tracking discussion.
 A discussion is never read as a finding and stays out of every issue search.
 Its body starts with the hidden line `<!-- sb-qa-manual <hash> 11.0.md -->`, then holds the checklist that `qa-plan.ts manual` prints, and ends with a link to the plan at the pushed commit and the title of the sweep's discussion.
+For a plan without a batch it names no sweep discussion, since no sweep runs, and says that every PR of the plan is manual QA or no QA.
 It runs only for a push that adds or changes a plan, with `discussions: write`, no environment, and no secret, and no other job waits for it, so the sweep and the discussion fail apart.
 It creates nothing when a discussion of the plan's hash exists in that category whose first line is that hidden line and whose author is the workflow or an owner, member, or collaborator of the repository, since anyone can open a discussion with that line.
 It never edits a discussion, because people tick its boxes.

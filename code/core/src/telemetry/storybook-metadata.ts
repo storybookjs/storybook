@@ -11,6 +11,7 @@ import {
   versions,
 } from 'storybook/internal/common';
 import { getInterpretedFile } from 'storybook/internal/common';
+import { readConfig } from 'storybook/internal/csf-tools';
 import type { PackageJson, StorybookConfig } from 'storybook/internal/types';
 
 import { RN_STORYBOOK_DIR } from '../shared/constants/config-folder.ts';
@@ -25,7 +26,6 @@ import { getChromaticVersionSpecifier } from './get-chromatic-version.ts';
 import { getFrameworkInfo } from './get-framework-info.ts';
 import { getHasModuleFederation } from './get-has-module-federation.ts';
 import { getHasRouterPackage } from './get-has-router-package.ts';
-import { getPreviewUsesGlobals } from './get-preview-uses-globals.ts';
 import { getHasNextCustomWebpack } from './get-has-next-custom-webpack.ts';
 import { getRendererPackages } from './get-renderer-packages.ts';
 import { getHasTurbopack } from './get-has-turbopack.ts';
@@ -272,7 +272,10 @@ export const computeStorybookMetadata = async ({
   try {
     const { previewConfigPath: previewConfig } = storybookInfo;
     if (previewConfig) {
-      const usesGlobals = await getPreviewUsesGlobals(previewConfig);
+      const config = await readConfig(previewConfig);
+      const usesGlobals = !!(
+        config.getFieldNode(['globals']) || config.getFieldNode(['globalTypes'])
+      );
       metadata.preview = { ...metadata.preview, usesGlobals };
     }
   } catch (e) {

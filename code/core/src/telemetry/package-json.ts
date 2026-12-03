@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
+import * as find from 'empathic/find';
 import * as pkg from 'empathic/package';
 import type { PackageJson } from 'type-fest';
 
@@ -58,7 +58,8 @@ const attempt = <T>(fn: () => T): T | undefined => {
  */
 const resolvePackageJsonPath = (packageName: string): string | undefined => {
   const cwd = process.cwd();
-  const inNodeModules = () => findPackageJsonInNodeModules(packageName, cwd);
+  // Unlike `require.resolve` this also finds packages whose exports map hides `./package.json`.
+  const inNodeModules = () => find.up(join('node_modules', packageName, 'package.json'), { cwd });
   const viaRequire = () => {
     const projectRequire = createRequire(join(cwd, 'package.json'));
     return (
@@ -70,21 +71,4 @@ const resolvePackageJsonPath = (packageName: string): string | undefined => {
   return 'pnp' in process.versions
     ? (viaRequire() ?? inNodeModules())
     : (inNodeModules() ?? viaRequire());
-};
-
-// Walks up from `startDir` looking for `node_modules/<name>/package.json`. Unlike `require.resolve`
-// this also finds packages whose exports map hides `./package.json`.
-const findPackageJsonInNodeModules = (
-  packageName: string,
-  startDir: string
-): string | undefined => {
-  for (let dir = startDir; ; dir = dirname(dir)) {
-    const candidate = join(dir, 'node_modules', packageName, 'package.json');
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-    if (dirname(dir) === dir) {
-      return undefined;
-    }
-  }
 };

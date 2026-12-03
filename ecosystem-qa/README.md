@@ -66,6 +66,8 @@ node ecosystem-qa/pin.ts dnum-mi/vue-dsfr >> pins.jsonl
 ```
 
 It prints one line of JSON with the commit, the package manager, each Storybook directory with its version range, framework packages and feature addons, the stars, the last push and the archived flag.
+A range written as `catalog:` is read from `pnpm-workspace.yaml` as the text the file holds, so `10.0` stays `10.0`, and an entry without a value counts as no entry.
+A `pnpm-workspace.yaml` that is no YAML, or whose shape is not a workspace file, ends it with exit 1 and one line that names the file and the problem.
 GitHub truncates the file tree of a very large repository, and then `--dir` names the Storybook directory to read.
 With a line in `pins.jsonl` for every tier 2 entry, `ecosystem-qa/tools/fork-tier2.sh pins.jsonl` forks each one with a `pushTo` into `storybook-tmp` and creates its `qa/base` at the commit of its line, and `--dry` before the file prints the calls without making any write.
 Run it twice and the second run changes nothing; it stops where a `qa/base` exists at another commit, because it never moves one.

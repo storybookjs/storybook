@@ -161,7 +161,7 @@ jobs:
   trigger-circle-ci-workflow:
     runs-on: ubuntu-latest
     needs: [get-branch, get-parameters]
-    # CircleCI runs a fork PR's own config with this project's settings, so only a team member's label starts it.
+    # For a fork PR, only a CI workflow label added by a team member starts CircleCI.
     if: >-
       github.repository_owner == 'storybookjs' &&
       needs.get-parameters.outputs.workflow != '' &&

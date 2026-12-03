@@ -20,7 +20,7 @@ const readIfPresent = (path: string) => {
   }
 };
 
-// Reads the config of the nearest `.git` at or above `startDir`, which is the repository git uses.
+// Reads the config of the nearest `.git` at or above `startDir`.
 function readGitConfigFile(startDir: string): string | undefined {
   const dotGit = find.up('.git', { cwd: startDir });
   if (!dotGit) {

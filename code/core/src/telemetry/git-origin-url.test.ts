@@ -23,8 +23,19 @@ const readConfig = (config: string) => {
   return readOriginUrlFromGitConfig(join(root, 'repo'));
 };
 
+const gitEnvOverrides = [
+  'GIT_DIR',
+  'GIT_COMMON_DIR',
+  'GIT_CEILING_DIRECTORIES',
+  'GIT_CONFIG',
+  'GIT_CONFIG_COUNT',
+  'GIT_CONFIG_PARAMETERS',
+];
+
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'sb-telemetry-git-origin-url-')));
+  // A developer's shell may export one of these.
+  gitEnvOverrides.forEach((variable) => vi.stubEnv(variable, undefined));
 });
 
 afterEach(() => {
@@ -127,14 +138,7 @@ describe('readOriginUrlFromGitConfig', () => {
     expect(readConfig(config)).toBeUndefined();
   });
 
-  it.each([
-    'GIT_DIR',
-    'GIT_COMMON_DIR',
-    'GIT_CEILING_DIRECTORIES',
-    'GIT_CONFIG',
-    'GIT_CONFIG_COUNT',
-    'GIT_CONFIG_PARAMETERS',
-  ])('returns undefined when %s is set', (variable) => {
+  it.each(gitEnvOverrides)('returns undefined when %s is set', (variable) => {
     vi.stubEnv(variable, '/custom/location');
 
     expect(readConfig(originConfig(url))).toBeUndefined();

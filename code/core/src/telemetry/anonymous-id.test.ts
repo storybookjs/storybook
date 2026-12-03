@@ -19,6 +19,7 @@ vi.mock(import('storybook/internal/common'), async (actualModule) => {
 
 beforeEach(() => {
   vi.mocked(executeCommandSync).mockReset();
+  vi.mocked(readOriginUrlFromGitConfig).mockReset();
 });
 
 describe('normalizeGitUrl', () => {

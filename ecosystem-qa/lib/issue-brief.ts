@@ -1,5 +1,5 @@
 import type { ExecFileSyncOptions } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 import { basename, join, relative } from 'pathe';
 import { z } from 'zod';
@@ -337,10 +337,17 @@ interface BriefOptions {
 
 type Brief = { kind: 'refused'; reason: string } | { kind: 'brief'; lines: string[] };
 
-const loadIssue = (repo: string, number: number): QaIssue | undefined =>
-  qaIssuesFrom([ghParse(IssueItem, ['api', `repos/${repo}/issues/${number}`])], (issue) =>
-    harnessComments(pages(IssueComment, `repos/${repo}/issues/${issue}/comments?per_page=100`))
+// GitHub keeps the `\r\n` of a body that a person edited in the web UI.
+const lf = (text: string) => text.replaceAll('\r\n', '\n');
+
+const loadIssue = (repo: string, number: number): QaIssue | undefined => {
+  const item = ghParse(IssueItem, ['api', `repos/${repo}/issues/${number}`]);
+  return qaIssuesFrom([{ ...item, body: item.body && lf(item.body) }], (issue) =>
+    harnessComments(pages(IssueComment, `repos/${repo}/issues/${issue}/comments?per_page=100`)).map(
+      lf
+    )
   )[0];
+};
 
 // A plan file as the run checked it out, saved below `out` under the name the run recorded, which is
 // the name `run.ts --plan` records again.
@@ -435,7 +442,13 @@ const entryOf = (
     return { entry: listed, unparsed: [] };
   }
   const { entries, unparsed } = discoveredIn(sighting.run, context);
-  return { entry: entries.find(isIt), unparsed };
+  // Two plans at the commit of the run can list the same repo under different ids, and only the id
+  // that the run checked out names its artifacts.
+  const matching = entries.filter(isIt);
+  const held = matching.find(
+    ({ id }) => holdersOf(context.artifacts(sighting.run), id, sighting).length > 0
+  );
+  return { entry: held ?? matching[0], unparsed };
 };
 
 const reportSighting = (sighting: Sighting, slugs: string[], context: Context): Report => {
@@ -521,13 +534,7 @@ const upgradedState = (fields: ReadonlyMap<string, string>): string[] => {
       ];
 };
 
-// Gather what a filed QA issue points at into `out`, and return the brief to print.
-//
-// It reads GitHub and writes only below `out`.
-export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions): Brief => {
-  if (existsSync(out) && readdirSync(out).length > 0) {
-    return { kind: 'refused', reason: `${out} holds files already; give an empty directory.` };
-  }
+const briefOf = ({ repo, issue: number, out, catalog }: BriefOptions): Brief => {
   const issue = loadIssue(repo, number);
   if (!issue) {
     return { kind: 'refused', reason: `#${number} is a pull request, not a QA finding.` };
@@ -596,4 +603,25 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
       UNTRUSTED,
     ],
   };
+};
+
+// Gather what a filed QA issue points at into `out`, and return the brief to print.
+//
+// It reads GitHub and writes only below `out`. When it throws, `out` is as it was before the call,
+// so the same call can run again.
+export const fetchIssue = (options: BriefOptions): Brief => {
+  const { out } = options;
+  const existed = existsSync(out);
+  if (existed && readdirSync(out).length > 0) {
+    return { kind: 'refused', reason: `${out} holds files already; give an empty directory.` };
+  }
+  try {
+    return briefOf(options);
+  } catch (error) {
+    const written = existed ? readdirSync(out).map((name) => join(out, name)) : [out];
+    for (const path of written) {
+      rmSync(path, { recursive: true, force: true });
+    }
+    throw error;
+  }
 };

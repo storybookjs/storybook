@@ -1,5 +1,5 @@
 import { dirname } from 'pathe';
-import { parse } from 'yaml';
+import { parse, YAMLParseError } from 'yaml';
 import { z } from 'zod';
 
 import { FRAMEWORKS, type CatalogEntry, type Feature } from './schema.ts';
@@ -50,17 +50,42 @@ export const PackageJson = z.object({
 });
 export type PackageJson = z.infer<typeof PackageJson>;
 
-// YAML reads a bare `9` as a number, which is still a version specifier.
-const PnpmCatalog = z.record(z.string(), z.coerce.string());
+// The failsafe schema reads every scalar as the text of the file, so `10.0` stays `10.0`, and a key
+// without a value as ''.
+const orEmpty = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? {} : value), schema);
+const PnpmCatalog = orEmpty(z.record(z.string(), z.string())).transform((entries) =>
+  Object.fromEntries(Object.entries(entries).filter(([, version]) => version !== ''))
+);
 const PnpmWorkspace = z.object({
   catalog: PnpmCatalog.optional(),
-  catalogs: z.record(z.string(), PnpmCatalog).optional(),
+  catalogs: orEmpty(z.record(z.string(), PnpmCatalog)).optional(),
 });
 
 // pnpm names the top-level `catalog:` `default`.
-export const pnpmCatalogs = (yaml: string): Record<string, Record<string, string>> => {
-  const { catalog, catalogs } = PnpmWorkspace.parse(parse(yaml) ?? {});
-  return { ...catalogs, ...(catalog && { default: catalog }) };
+export const pnpmCatalogs = (
+  yaml: string
+): { catalogs: Record<string, Record<string, string>> } | { problem: string } => {
+  let data: unknown;
+  try {
+    data = parse(yaml, { schema: 'failsafe' }) ?? {};
+  } catch (error) {
+    if (!(error instanceof YAMLParseError)) {
+      throw error;
+    }
+    // The message goes on with an excerpt of the file after a line that ends with a colon.
+    return { problem: error.message.split('\n')[0]!.replace(/:$/, '') };
+  }
+  const parsed = PnpmWorkspace.safeParse(data);
+  if (!parsed.success) {
+    return {
+      problem: parsed.error.issues
+        .map(({ path, message }) => `${path.join('.') || 'the top level'}: ${message}`)
+        .join('; '),
+    };
+  }
+  const { catalog, catalogs } = parsed.data;
+  return { catalogs: { ...catalogs, ...(catalog && { default: catalog }) } };
 };
 
 const resolve = (range: string, name: string, catalogs: Record<string, Record<string, string>>) => {

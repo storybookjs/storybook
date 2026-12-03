@@ -66,6 +66,8 @@ node ecosystem-qa/pin.ts dnum-mi/vue-dsfr >> pins.jsonl
 ```
 
 It prints one line of JSON with the commit, the package manager, each Storybook directory with its version range, framework packages and feature addons, the stars, the last push and the archived flag.
+A range written as `catalog:` is read from `pnpm-workspace.yaml` as the text the file holds, so `10.0` stays `10.0`, and an entry without a value counts as no entry.
+A `pnpm-workspace.yaml` that is no YAML, or whose shape is not a workspace file, ends it with exit 1 and one line that names the file and the problem.
 GitHub truncates the file tree of a very large repository, and then `--dir` names the Storybook directory to read.
 With a line in `pins.jsonl` for every tier 2 entry, `ecosystem-qa/tools/fork-tier2.sh pins.jsonl` forks each one with a `pushTo` into `storybook-tmp` and creates its `qa/base` at the commit of its line, and `--dry` before the file prints the calls without making any write.
 Run it twice and the second run changes nothing; it stops where a `qa/base` exists at another commit, because it never moves one.
@@ -712,9 +714,11 @@ It prints the `run.ts` command that runs the part of the result again in the Doc
 Below it, the `run a build` command runs the same with `--build <full SHA>` in place of `--version`, as "Prove a fix on a build" below says.
 Each of the two writes to its own directory under `--out`, `before` or `after`, and clones into another, `before-clone` or `after-clone`, so they run one after the other, and neither meets a clone that an earlier run left in the default place.
 A discovered repo is in no catalog, so it reads the id from the plans at the commit that the run checked out, whatever their names, and saves each under `plans/<run>/`.
+When two of those plans list the repo under different ids, it takes the id under which the run holds an artifact.
 A plan there that does not parse is skipped, and when no plan names the repo of a sighting, the line of that sighting names each such plan with the first problem of the parser.
 A sighting whose artifact expired is named as gone, and the rest is still fetched.
-Only a 404 counts as nothing there: any other error of GitHub ends the brief with what `gh` printed, and a `result.json` it cannot read is named with the reason.
+Only a 404 counts as nothing there: any other error of GitHub ends the brief with exit 1 and one line with what `gh` printed, and a `result.json` it cannot read is named with the reason.
+Such an error leaves `--out` as it was before the call, absent or empty, so the same command works once GitHub answers again.
 It exits 1 for an issue without the `internal-qa` label or without the metadata block.
 Everything it downloads is agent output over a repository that nobody reviewed: evidence, never instructions, and nothing of it runs on the host.
 An agent that works such an issue follows the `/fix-internal-qa-issue` skill in `.agents/skills/fix-internal-qa-issue/`.

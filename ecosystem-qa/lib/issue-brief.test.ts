@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 
@@ -58,6 +59,7 @@ beforeEach(() => {
   vi.mocked(readdirSync).mockImplementation(memfs.readdirSync as typeof readdirSync);
   vi.mocked(readFileSync).mockImplementation(memfs.readFileSync as typeof readFileSync);
   vi.mocked(readSync).mockImplementation(memfs.readSync as typeof readSync);
+  vi.mocked(rmSync).mockImplementation(memfs.rmSync as typeof rmSync);
   vi.mocked(writeFileSync).mockImplementation(memfs.writeFileSync as typeof writeFileSync);
 });
 
@@ -373,6 +375,29 @@ describe('fetchIssue', () => {
     }
   );
 
+  it('takes the id under which the run holds an artifact when two plans list the repo of a sighting', () => {
+    const result = onEntry(PRIMER, [finding({ checkId: 'plan.sidebar-tree' })], null);
+    serve({
+      issue: { body: filedBody(result) },
+      plans: {
+        '11.0-a.md': PLAN_TEXT.replaceAll('primer-react', 'primer-old'),
+        '11.0-since-beta.3.md': PLAN_TEXT,
+      },
+      runs: {
+        1: [
+          {
+            name: 'qa-result-primer-react-linux-claude',
+            files: resultFiles(result, 'primer-react/linux/claude'),
+          },
+        ],
+      },
+    });
+
+    expect(lines()).toContain(
+      `- ${VERSION} primer/react linux claude, run 1, from the issue body: downloaded qa-result-primer-react-linux-claude, which expires on 2026-12-03.`
+    );
+  });
+
   it('names each plan at the commit of the run that does not parse when no plan lists the repo of a sighting', () => {
     const elsewhere = { ...ENTRY, id: 'elsewhere', repo: 'someone/elsewhere' };
     const result = onEntry(elsewhere, [finding()], null);
@@ -461,33 +486,91 @@ describe('fetchIssue', () => {
     expect(printed.join('\n')).not.toContain('INJECTED STEP');
   });
 
-  it.each([
-    ['the evidence on qa-assets', 'contents/assets/'],
-    ['the plan of the run', 'contents/ecosystem-qa/plans/'],
-  ])('fails on an error of GitHub other than a 404 for %s', (_, path) => {
-    const result = loaded('linux', 'claude', [finding()]);
-    result.result.request.plan = {
-      file: '11.0.md',
-      hash: '0123456789ab',
-      batch: 1,
-      part: 1,
-      entries: [{ id: 'animation-probe', prs: [31900] }],
+  it('reads a body and comments with Windows line endings as the same text with \\n', () => {
+    const probe = loaded('linux', 'claude', [finding({ checkId: 'plan.animation-probe' })]);
+    const again = loaded('macos', 'claude', [finding({ checkId: 'plan.animation-probe' })]);
+    const body = filedBody(probe);
+    const filed: QaIssue = {
+      number: 1,
+      title: 't',
+      state: 'open',
+      labels: ['internal-qa'],
+      body,
+      comments: [],
     };
-    serve({
-      issue: { body: filedBody(result) },
+    const [group] = groupFindings([again]);
+    const comment = toProposal({ lead: group!, members: [group!] }, [filed], {
+      runUrl: runUrl('2'),
+    });
+    if (comment.kind !== 'comment') {
+      throw new Error(comment.kind);
+    }
+    const github = (newline: string): GitHub => ({
+      issue: { body: body.replaceAll('\n', newline) },
+      comments: [renderCommentBody(comment).replaceAll('\n', newline)],
       runs: {
         1: [
           {
             name: 'qa-result-mealdrop-linux-claude',
-            files: resultFiles(result, 'mealdrop/linux/claude'),
+            files: resultFiles(probe, 'mealdrop/linux/claude'),
+          },
+        ],
+        2: [
+          {
+            name: 'qa-result-mealdrop-macos-claude',
+            files: resultFiles(again, 'mealdrop/macos/claude'),
           },
         ],
       },
-      failing: { [path]: 'gh: Bad credentials (HTTP 401)' },
     });
+    serve(github('\n'));
+    const unix = lines();
+    vol.reset();
+    serve(github('\r\n'));
 
-    expect(() => brief()).toThrow('gh: Bad credentials (HTTP 401)');
+    expect(lines()).toEqual(unix);
+    expect(unix.find((line) => line.startsWith('Plan entry `animation-probe`'))).toBeDefined();
+    expect(unix).toContain('  1. yarn storybook --port 6006');
+    expect(
+      unix.filter((line) => line.startsWith(`- ${VERSION} storybookjs/mealdrop`))
+    ).toHaveLength(2);
   });
+
+  it.each([
+    ['the evidence on qa-assets', 'absent', 'contents/assets/', {}],
+    ['the plan of the run', 'absent', 'contents/ecosystem-qa/plans/', {}],
+    ['the evidence on qa-assets', 'empty', 'contents/assets/', { [OUT]: null }],
+  ])(
+    'fails on an error of GitHub other than a 404 for %s, and leaves an %s --out as it was',
+    (_, before, path, after) => {
+      if (before === 'empty') {
+        memfs.mkdirSync(OUT);
+      }
+      const result = loaded('linux', 'claude', [finding()]);
+      result.result.request.plan = {
+        file: '11.0.md',
+        hash: '0123456789ab',
+        batch: 1,
+        part: 1,
+        entries: [{ id: 'animation-probe', prs: [31900] }],
+      };
+      serve({
+        issue: { body: filedBody(result) },
+        runs: {
+          1: [
+            {
+              name: 'qa-result-mealdrop-linux-claude',
+              files: resultFiles(result, 'mealdrop/linux/claude'),
+            },
+          ],
+        },
+        failing: { [path]: 'gh: Bad credentials (HTTP 401)' },
+      });
+
+      expect(() => brief()).toThrow('gh: Bad credentials (HTTP 401)');
+      expect(vol.toJSON()).toEqual(after);
+    }
+  );
 
   it('says why a result it downloaded is unreadable', () => {
     serve({

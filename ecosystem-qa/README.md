@@ -131,7 +131,7 @@ When that branch was rebased or squashed before its PR merged, the merge commit 
 node ecosystem-qa/window.ts --from v10.6.0 --to v11.0.0-beta.3 --out ecosystem-qa/plans/11.0.window.json
 ```
 
-For each PR it records the QA status from its labels, the area that the title prefix names, the manual testing section of its body, and the issues the PR closes or names, with their parent issue and whether they have a heading for QA or testing.
+For each PR it records the QA status from its labels, the area that the title prefix names, the manual testing section of its body, and the issues the PR closes or names outside code, with their parent issue and whether they have a heading for QA or testing.
 It records nothing about who wrote a PR, so it needs no special token: any token that can read this public repository writes the same window.
 It keeps a PR only when it was merged at most 30 days before the first tag, and it leaves out the release PRs, whose base is `next-release` or `latest-release`.
 So a PR merged into the branch of another PR more than 30 days before the first tag is dropped even when that branch reaches `next` inside the window, which happens when a long-lived stack merges late.

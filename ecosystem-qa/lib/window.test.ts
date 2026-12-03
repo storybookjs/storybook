@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   areaOf,
   type IssueNode,
+  issueNumbersOf,
   MANUAL_TESTING_CAP,
   manualTesting,
   PullNode,
@@ -279,6 +280,16 @@ describe('readMergedPulls', () => {
     };
 
     expect(readMergedPulls(() => page, cutoff)).toHaveLength(1);
+  });
+});
+
+describe('issueNumbersOf', () => {
+  it('reads no issue from code or from #0', () => {
+    const pr = pull({
+      body: 'Set `color: #333` as in #0.\n\n```css\n#35000 { color: red; }\n```\n\nFixes #35001.',
+    });
+
+    expect(issueNumbersOf(pr)).toEqual([35001]);
   });
 });
 

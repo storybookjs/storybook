@@ -61,9 +61,11 @@ export const hasQaHeading = (body: string): boolean =>
   body.split('\n').some((line) => HEADING.test(line) && /\b(?:QA|testing)\b/i.test(line));
 
 export const mentionedIssues = (body: string): number[] => {
-  const text = withoutComments(body);
+  const text = withoutComments(body)
+    .replace(/```[^]*?(?:```|$)/g, '')
+    .replace(/`[^`\n]*`/g, '');
   const numbers = [
-    ...text.matchAll(/(?:^|[^\w/&])#(\d+)\b/g),
+    ...text.matchAll(/(?:^|[^\w/&])#([1-9]\d*)\b/g),
     ...text.matchAll(/github\.com\/storybookjs\/storybook\/issues\/(\d+)\b/g),
   ].map((match) => Number(match[1]));
   return [...new Set(numbers)].sort((a, b) => a - b);

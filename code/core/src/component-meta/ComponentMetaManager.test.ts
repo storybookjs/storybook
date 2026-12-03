@@ -276,8 +276,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
           createConfiguredProject,
           createInferredProject: () => createConfiguredProject({ fileNames: [] }, 'inferred'),
         },
-        undefined,
-        tsconfig
+        { docgenTsconfig: tsconfig }
       );
   };
 

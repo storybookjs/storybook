@@ -65,10 +65,10 @@ export class ComponentMetaManager<
   private readonly docgenTsconfig: string | undefined;
 
   /**
-   * @param recycleHeapPressureRatio Fraction of the V8 heap limit at which the shared program(s) are
-   *   recycled (see {@link RECYCLE_HEAP_PRESSURE_RATIO}). Exposed for tuning and for the memory
-   *   regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
-   *   without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
+   * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s) are
+   * recycled (see {@link RECYCLE_HEAP_PRESSURE_RATIO}). Exposed for tuning and for the memory
+   * regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
+   * without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
    *
    * `docgenTsconfig` is the absolute path of `typescript.docgenTsconfig`. A file that its program
    * reaches uses it in place of the closest root tsconfig.
@@ -79,8 +79,10 @@ export class ComponentMetaManager<
     // pass their own `typescript` module, which satisfies the shape via `ts.sys`.
     private typescript: ComponentMetaFileSystem,
     private factory: ComponentMetaProjectFactory<P, CL>,
-    recycleHeapPressureRatio: number = RECYCLE_HEAP_PRESSURE_RATIO,
-    docgenTsconfig?: string
+    {
+      recycleHeapPressureRatio = RECYCLE_HEAP_PRESSURE_RATIO,
+      docgenTsconfig,
+    }: { recycleHeapPressureRatio?: number; docgenTsconfig?: string } = {}
   ) {
     this.heapRecycleThresholdBytes = Math.floor(
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio

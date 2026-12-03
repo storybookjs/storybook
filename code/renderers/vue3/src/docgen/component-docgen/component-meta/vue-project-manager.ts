@@ -266,7 +266,7 @@ export class VueComponentMetaManager extends ComponentMetaManager<
     tsconfig?: string
   ) {
     const typescript = typeScriptModule;
-    super(typescript, createVueProjectFactory(typescript), undefined, tsconfig);
+    super(typescript, createVueProjectFactory(typescript), { docgenTsconfig: tsconfig });
   }
 
   /**

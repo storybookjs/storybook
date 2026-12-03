@@ -102,7 +102,7 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
           moduleResolution: modules.sync.ModuleResolutionKind.Bundler,
         }),
     });
-    super(fileSystem, factory, undefined, tsconfig);
+    super(fileSystem, factory, { docgenTsconfig: tsconfig });
   }
 
   /**

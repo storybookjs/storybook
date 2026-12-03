@@ -148,7 +148,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
           jsx: modules.sync.JsxEmit.ReactJSX,
         }),
     });
-    super(fileSystem, factory, recycleHeapPressureRatio, tsconfig);
+    super(fileSystem, factory, { recycleHeapPressureRatio, docgenTsconfig: tsconfig });
     this.fsFileSnapshots = fsFileSnapshots;
     this.keepParsedFilesOnRecycle = keepParsedFilesOnRecycle;
   }

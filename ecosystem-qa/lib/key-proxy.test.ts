@@ -46,7 +46,7 @@ const proxyTo = async (origin: string, caller = '127.0.0.1') => {
     log: (line) => log.push(line),
   });
   closers.push(() => proxy.server.close());
-  return { url: proxy.baseUrl, log };
+  return { url: proxy.baseUrl, log, server: proxy.server };
 };
 
 const send = (url: string, method = 'POST', requestTarget?: string) => {
@@ -206,6 +206,20 @@ describe('startKeyProxy', () => {
     const [res] = (await once(send(`${url}/v1/messages`), 'response')) as [IncomingMessage];
     res.resume();
     await expect(once(res, 'end')).rejects.toThrow('aborted');
+  });
+
+  it('logs every server error after it listens, and keeps serving', async () => {
+    const provider = await standIn((req, res) => {
+      req.resume();
+      res.end();
+    });
+    const { url, log, server } = await proxyTo(provider.origin);
+
+    server.emit('error', new Error('accept EMFILE'));
+    server.emit('error', new Error('accept ENFILE'));
+
+    expect(log).toEqual(['Key proxy: accept EMFILE', 'Key proxy: accept ENFILE']);
+    expect((await answerOf(`${url}/v1/messages`)).status).toBe(200);
   });
 });
 

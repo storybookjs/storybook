@@ -1,4 +1,10 @@
-import { ApplicationRef, ChangeDetectionStrategy, Component, type OnInit, inject } from '@angular/core';
+import {
+  ApplicationRef,
+  ChangeDetectionStrategy,
+  Component,
+  type OnInit,
+  inject,
+} from '@angular/core';
 
 @Component({
   selector: 'storybook-async-update',

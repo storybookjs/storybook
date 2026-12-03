@@ -89,7 +89,7 @@ export function collectDeduplicatedDiagnostics(
   const packageIssues = diagnosticMap.get(DiagType.PACKAGE_ISSUES);
   const reports = Object.entries(projectResults).flatMap(
     ([configDir, { packageIssues: report }]) =>
-      report ? [{ project: shortenPath(configDir) || '.', report }] : []
+      report ? [{ project: getProjectRelativePath(configDir), report }] : []
   );
   if (packageIssues && reports.length > 1) {
     packageIssues.message = formatPackageIssues(mergePackageIssues(reports));

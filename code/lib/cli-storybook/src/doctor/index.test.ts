@@ -420,16 +420,18 @@ describe('collectDeduplicatedDiagnostics', () => {
         }),
       }) as unknown as JsPackageManager;
     const shared = { storybook: ['11.0.0', '10.6.7'] };
+    const web = join(getProjectRoot(), 'apps/web');
+    const docs = join(getProjectRoot(), 'apps/docs');
 
     const projectResults = await collectDoctorResultsByProject([
       {
-        configDir: 'apps/web',
+        configDir: web,
         packageManager: installedIn({ ...shared, '@storybook/icons': ['2.0.1', '2.0.0'] }),
         storybookVersion: '11.0.0',
         mainConfig: {} as StorybookConfigRaw,
       },
       {
-        configDir: 'apps/docs',
+        configDir: docs,
         packageManager: installedIn(shared),
         storybookVersion: '11.0.0',
         mainConfig: {} as StorybookConfigRaw,
@@ -445,10 +447,7 @@ describe('collectDeduplicatedDiagnostics', () => {
     expect(message).toContain(
       '@storybook/icons\n  - installed in 2 versions: 2.0.1, 2.0.0 (this might cause unexpected behavior) (in apps/web)'
     );
-    expect(packageIssues.projects.map(({ configDir }) => configDir)).toEqual([
-      'apps/web',
-      'apps/docs',
-    ]);
+    expect(packageIssues.projects.map(({ configDir }) => configDir)).toEqual([web, docs]);
   });
 
   it('merges deprecation messages across projects with different deprecated packages', async () => {

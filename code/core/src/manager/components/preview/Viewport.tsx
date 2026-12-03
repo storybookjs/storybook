@@ -63,6 +63,7 @@ const FrameWrapper = styled.div<{
   position: 'relative',
   minWidth: VIEWPORT_MIN_WIDTH,
   minHeight: VIEWPORT_MIN_HEIGHT,
+  flexShrink: 0, // keep the selected height; the canvas scrolls instead
   boxSizing: 'content-box', // we're sizing the contents, not the box itself
   border: `1px solid ${theme.button.border}`,
   borderWidth: isDefault ? 0 : 1,

@@ -5,7 +5,7 @@ import { logger } from 'storybook/internal/node-logger';
 
 import { warnOnIncompatibleAddons } from './warnOnIncompatibleAddons.ts';
 
-vi.mock('storybook/internal/node-logger', () => ({ logger: { warn: vi.fn() } }));
+vi.mock('storybook/internal/node-logger', { spy: true });
 
 const packageManagerWith = (dependencies: Record<string, string>) =>
   ({
@@ -24,6 +24,7 @@ const packageManagerWith = (dependencies: Record<string, string>) =>
 describe('warnOnIncompatibleAddons', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(logger.warn).mockImplementation(() => {});
   });
 
   it('warns that the test runner support was removed on Storybook 11', async () => {

@@ -1,21 +1,18 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { JsPackageManager } from 'storybook/internal/common';
+import { type JsPackageManager, versions } from 'storybook/internal/common';
 
 import { deprecatedPackages } from '../doctor/deprecatedPackages.ts';
 import { removedPackageBlockers } from './block-removed-packages.ts';
 import type { AutoblockOptions, BlockerMessage } from './types.ts';
 
-const storybookVersion = vi.hoisted(() => ({ value: '11.0.0' }));
+vi.mock('storybook/internal/common', { spy: true });
 
-vi.mock('storybook/internal/common', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('storybook/internal/common')>()),
-  versions: {
-    get storybook() {
-      return storybookVersion.value;
-    },
-  },
-}));
+const realStorybookVersion = versions.storybook;
+
+afterAll(() => {
+  versions.storybook = realStorybookVersion;
+});
 
 const mockPackageManager = {
   isDependencyInstalled: vi.fn(),
@@ -37,7 +34,7 @@ const blockerFor = async (id: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  storybookVersion.value = '11.0.0';
+  versions.storybook = '11.0.0';
   mockPackageManager.isDependencyInstalled.mockReturnValue(false);
   mockPackageManager.getInstalledVersion.mockResolvedValue(null);
 });
@@ -64,7 +61,7 @@ describe('testRunner blocker', () => {
   });
 
   test('does not exist when upgrading to Storybook 10', async () => {
-    storybookVersion.value = '10.6.0';
+    versions.storybook = '10.6.0';
 
     expect(await blockerFor('testRunner')).toBeUndefined();
   });
@@ -116,7 +113,7 @@ describe('a removal that only exists in the table', () => {
 
     expect(await blockerFor('nextjs')).toBeUndefined();
 
-    storybookVersion.value = '12.0.0';
+    versions.storybook = '12.0.0';
     expect(await (await blockerFor('nextjs'))?.check(createOptions())).toBe(true);
   });
 });

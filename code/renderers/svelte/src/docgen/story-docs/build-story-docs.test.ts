@@ -768,10 +768,7 @@ describe('the HTML comment above a Svelte CSF story', () => {
     const story = (await buildStoryDocsPayload({ entry: svelteEntry }))?.stories[
       'example--default'
     ];
-    // The indentation of the second line is #37476.
-    expect(story?.description).toMatch(
-      /^Reset the styles with \/\* reset \*\/\n\s*before you add a tag\.$/
-    );
+    expect(story?.description).toBe('Reset the styles with /* reset */\nbefore you add a tag.');
     expect(story?.summary).toBe('reset first');
   });
 

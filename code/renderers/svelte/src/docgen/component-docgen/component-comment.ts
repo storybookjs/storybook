@@ -8,12 +8,23 @@ export function extractComponentComment(root: AST.Root) {
   const comment = comments.find((node) => /^\s*@component\b/.test(node.data)) ?? comments[0];
   return comment
     ? extractJSDocInfo(
-        comment.data
-          .replace(/@component\b/, '')
+        dedentComment(comment.data.replace(/@component\b/, ''))
           .replace(/\s+(@[a-zA-Z]+\b)/g, '\n$1')
           .trim()
       )
     : undefined;
+}
+
+// The text of an HTML comment without the indentation its lines share. The first line starts
+// right after `<!--` (or `@component`), so its indentation does not count.
+export function dedentComment(text: string): string {
+  const [first, ...rest] = text.split('\n');
+  const indentOf = (line: string) => line.length - line.trimStart().length;
+  const indents = rest.filter((line) => line.trim()).map(indentOf);
+  const indent = indents.length ? Math.min(...indents) : 0;
+  return [first, ...rest.map((line) => line.slice(Math.min(indent, indentOf(line))))]
+    .join('\n')
+    .trim();
 }
 
 // The description, summary and tags a component's source gives it, in its `@component` comment.

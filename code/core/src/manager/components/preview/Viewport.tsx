@@ -370,7 +370,15 @@ export const Viewport = ({
               transformOrigin: 'top left',
             }}
           >
-            <IFrame allowFullScreen active={active} key={id} id={id} title={id} src={src} scale={1} />
+            <IFrame
+              allowFullScreen
+              active={active}
+              key={id}
+              id={id}
+              title={id}
+              src={src}
+              scale={1}
+            />
             {!isDefault && (
               <>
                 <ScrollEdge data-edge="right" />

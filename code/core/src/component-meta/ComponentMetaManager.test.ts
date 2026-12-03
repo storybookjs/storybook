@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  renameSync,
   rmSync,
   watch,
   writeFileSync,
@@ -110,6 +111,76 @@ describe('ComponentMetaManager file watching', () => {
       .filter(({ filename }) => filename === 'src/Card.ts')
       .map(({ eventType }) => eventType);
     expect(cardEvents).toContain('rename');
+  });
+});
+
+describe('ComponentMetaManager docgen tsconfig watching', () => {
+  let root: string;
+  let docgenDir: string;
+  let trackedFile: string;
+  let docgenTsconfig: string;
+  let manager: ComponentMetaManager<ReturnType<typeof createProject>>;
+  let projects: Map<string, ReturnType<typeof createProject>[]>;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'component-meta-docgen-watch-'));
+    trackedFile = join(root, 'src', 'Button.ts');
+    // Outside the project root, so no watch on the root sees it.
+    docgenDir = mkdtempSync(join(tmpdir(), 'component-meta-docgen-config-'));
+    docgenTsconfig = join(docgenDir, 'tsconfig.docgen.json');
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'tsconfig.json'), '{}');
+    writeFileSync(trackedFile, 'export const Button = 1;');
+
+    projects = new Map();
+    manager = new ComponentMetaManager(
+      { sys: { fileExists: existsSync, directoryExists: existsSync } },
+      {
+        parseCommandLine: () => ({ fileNames: [trackedFile] }),
+        createConfiguredProject: (_commandLine, tsconfig) => {
+          const project = createProject(trackedFile);
+          projects.set(tsconfig, [...(projects.get(tsconfig) ?? []), project]);
+          return project;
+        },
+        createInferredProject: () => createProject(trackedFile),
+      },
+      { docgenTsconfig }
+    );
+  });
+
+  afterEach(() => {
+    manager.dispose();
+    rmSync(root, { recursive: true, force: true });
+    rmSync(docgenDir, { recursive: true, force: true });
+  });
+
+  const docgenProjects = () => projects.get(docgenTsconfig) ?? [];
+
+  it('uses a docgen tsconfig that is created after watching starts', async () => {
+    vi.spyOn(once, 'error').mockImplementation(() => undefined);
+    manager.startWatching();
+    expect(() => manager.getProjectForFile(trackedFile)).toThrow(docgenTsconfig);
+
+    writeFileSync(docgenTsconfig, '{}');
+
+    await vi.waitFor(
+      () => expect(manager.getProjectForFile(trackedFile)).toBe(docgenProjects()[0]),
+      { timeout: 5000 }
+    );
+  });
+
+  it('rebuilds the docgen project after an atomic save of the docgen tsconfig', async () => {
+    writeFileSync(docgenTsconfig, '{}');
+    manager.startWatching();
+    const first = manager.getProjectForFile(trackedFile);
+    expect(first).toBe(docgenProjects()[0]);
+
+    writeFileSync(`${docgenTsconfig}.tmp`, '{ }');
+    renameSync(`${docgenTsconfig}.tmp`, docgenTsconfig);
+
+    await vi.waitFor(() => expect(first.dispose).toHaveBeenCalled(), { timeout: 5000 });
+    expect(manager.getProjectForFile(trackedFile)).toBe(docgenProjects().at(-1));
+    expect(docgenProjects().length).toBeGreaterThan(1);
   });
 });
 
@@ -227,5 +298,131 @@ describe('ComponentMetaManager heap-pressure recycle', () => {
 
     expect(project.dispose).toHaveBeenCalledOnce();
     expect(createConfiguredProject).toHaveBeenCalledOnce();
+  });
+});
+
+describe('ComponentMetaManager docgen tsconfig', () => {
+  const button = '/project/src/components/Button.ts';
+  const card = '/project/src/components/Card.ts';
+  const page = '/project/src/app/Page.ts';
+  const appTsconfig = '/project/tsconfig.json';
+  const docgenTsconfig = '/project/.storybook/tsconfig.docgen.json';
+  const componentsTsconfig = '/project/tsconfig.components.json';
+
+  type CommandLine = { fileNames: string[]; projectReferences?: { path: string }[] };
+
+  const setup = (
+    commandLines: Record<string, CommandLine>,
+    options?: { programFiles?: string[]; parseMissingAsEmpty?: boolean }
+  ) => {
+    const createConfiguredProject = vi.fn((commandLine: CommandLine, tsconfig: string) => ({
+      tsconfig,
+      getCommandLine: () => commandLine,
+      hasSourceFile: (fileName: string) =>
+        commandLine.fileNames.includes(fileName) ||
+        (tsconfig === docgenTsconfig && !!options?.programFiles?.includes(fileName)),
+      ensureFiles: vi.fn(),
+      onFilesChanged: vi.fn(),
+      getSourceFilePaths: vi.fn(() => []),
+      dispose: vi.fn(),
+    }));
+    return (tsconfig?: string) =>
+      new ComponentMetaManager(
+        {
+          sys: {
+            fileExists: (path) => normalize(path) in commandLines,
+            directoryExists: () => false,
+          },
+        },
+        {
+          parseCommandLine: (tsconfigPath) => {
+            if (!(tsconfigPath in commandLines)) {
+              if (options?.parseMissingAsEmpty) {
+                return { fileNames: [] };
+              }
+              throw new Error(`Cannot read ${tsconfigPath}`);
+            }
+            return commandLines[tsconfigPath];
+          },
+          createConfiguredProject,
+          createInferredProject: () => createConfiguredProject({ fileNames: [] }, 'inferred'),
+        },
+        { docgenTsconfig: tsconfig }
+      );
+  };
+
+  const appCommandLine = { fileNames: [button, card, page] };
+
+  beforeEach(() => {
+    vi.spyOn(once, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('uses the docgen tsconfig for a file that it includes', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(docgenTsconfig);
+    expect(createManager().getProjectForFile(button).tsconfig).toBe(appTsconfig);
+  });
+
+  it('uses the docgen tsconfig for a file that its program reaches through an import', () => {
+    const createManager = setup(
+      { [appTsconfig]: appCommandLine, [docgenTsconfig]: { fileNames: [button] } },
+      { programFiles: [card] }
+    );
+
+    expect(createManager(docgenTsconfig).getProjectForFile(card).tsconfig).toBe(docgenTsconfig);
+  });
+
+  it('uses a tsconfig that the docgen tsconfig references', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [], projectReferences: [{ path: componentsTsconfig }] },
+      [componentsTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(
+      componentsTsconfig
+    );
+  });
+
+  it('uses the docgen tsconfig for a file that it does not include', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
+  });
+
+  it('uses the docgen tsconfig for a file that none of its project references lists', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [], projectReferences: [{ path: componentsTsconfig }] },
+      [componentsTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
+  });
+
+  it('reports an error instead of using the closest tsconfig when it cannot read the docgen tsconfig', () => {
+    const createManager = setup({ [appTsconfig]: appCommandLine });
+
+    expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
+    expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
+  });
+
+  it('reports an error instead of using the closest tsconfig when the docgen tsconfig does not exist', () => {
+    // TypeScript parses a missing file as `{}` instead of throwing.
+    const createManager = setup({ [appTsconfig]: appCommandLine }, { parseMissingAsEmpty: true });
+
+    expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
+    expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
   });
 });

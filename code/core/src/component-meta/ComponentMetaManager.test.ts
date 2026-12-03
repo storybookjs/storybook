@@ -334,4 +334,16 @@ describe('ComponentMetaManager docgen tsconfig', () => {
     expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(appTsconfig);
     expect(once.warn).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
   });
+
+  it('reads the docgen tsconfig again only after it changes', () => {
+    const commandLines: Record<string, CommandLine> = { [appTsconfig]: appCommandLine };
+    const manager = setup(commandLines)(docgenTsconfig);
+    expect(manager.getProjectForFile(button).tsconfig).toBe(appTsconfig);
+
+    commandLines[docgenTsconfig] = { fileNames: [card, page] };
+    expect(manager.getProjectForFile(card).tsconfig).toBe(appTsconfig);
+
+    manager.onConfigChanged(docgenTsconfig, 'created');
+    expect(manager.getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
+  });
 });

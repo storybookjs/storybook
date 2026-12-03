@@ -1,6 +1,14 @@
 // Real temp git repositories: the probe runs git itself.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -47,8 +55,7 @@ const commitAll = (message: string, date?: string) => {
   git(root, ['commit', '-m', message], date);
 };
 
-const probe = (configDir = '.storybook') =>
-  probeConfigGit(join(root, configDir), join(root, configDir, 'main.ts'));
+const probe = (configDir = '.storybook') => probeConfigGit(join(root, configDir));
 
 describe('probeConfigGit', () => {
   it('reports no-git outside a repository', async () => {
@@ -87,14 +94,32 @@ describe('probeConfigGit', () => {
     expect(await probe()).toEqual({ state: 'untracked' });
   });
 
-  it('reports error when the main config is staged but never committed', async () => {
+  it('reports untracked when the config dir is staged but never committed', async () => {
     git(root, ['init', '-q']);
     addFile('README.md');
     commitAll('init');
     addFile('.storybook/main.ts');
     git(root, ['add', '-A']);
 
-    expect(await probe()).toEqual({ state: 'error' });
+    expect(await probe()).toEqual({ state: 'untracked' });
+  });
+
+  it('reports untracked when the config dir is staged in a repository with no commit', async () => {
+    git(root, ['init', '-q']);
+    addFile('.storybook/main.ts');
+    git(root, ['add', '-A']);
+
+    expect(await probe()).toEqual({ state: 'untracked' });
+  });
+
+  it('reports tracked with the first date when the main config was renamed and not committed', async () => {
+    git(root, ['init', '-q']);
+    addFile('.storybook/main.js');
+    addFile('.storybook/preview.js');
+    commitAll('add storybook', '2019-06-01T12:00:00Z');
+    renameSync(join(root, '.storybook/main.js'), join(root, '.storybook/main.ts'));
+
+    expect(await probe()).toEqual({ state: 'tracked', since: '2019-06-01T12:00:00Z' });
   });
 
   it('reports moved when the first commit moved the config dir there', async () => {

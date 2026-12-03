@@ -2,7 +2,12 @@ import * as v from 'valibot';
 
 import { defineToolset, type ToolsetCtx, type ToolsetOutcome } from '../../toolset-definition.ts';
 import { getToolName, type ToolsetMethodId } from '../../toolset-names.ts';
-import { listEntryNames, type DocsAccess, type ResolvedDocsEntry } from './access.ts';
+import {
+  listEntryNames,
+  resolveStories,
+  type DocsAccess,
+  type ResolvedDocsEntry,
+} from './access.ts';
 import {
   formatComponentManifest,
   formatDocsManifest,
@@ -77,6 +82,7 @@ export type DocsShowStoryOutput = {
   componentId?: string;
   storyName?: string;
   storyId?: string;
+  /** The component the story is in, with only the asked story; on a miss, with all its stories. */
   entry?: ResolvedDocsEntry;
   storybookId?: string;
   /** The source the component came from, set only when that is not the one that was asked. */
@@ -356,13 +362,18 @@ async function readEntries({
   }
 }
 
+/** What a lookup reads from a source: the whole entry for `show`, the stories for `showStory`. */
+type Resolve = (access: DocsAccess, id: string) => Promise<ResolvedDocsEntry | undefined>;
+const resolveEntry: Resolve = (access, id) => access.resolve(id);
+
 // A source that needs its own MCP is an answer to route the agent, not a failed lookup.
 async function resolveFromSource(
   access: DocsAccess,
-  id: string
+  id: string,
+  resolve = resolveEntry
 ): Promise<Pick<DocsShowOutput, 'entry' | 'notice'>> {
   try {
-    return { entry: await access.resolve(id) };
+    return { entry: await resolve(access, id) };
   } catch (error) {
     if (error instanceof RequiresOwnMcpError) {
       return { notice: error.message };
@@ -470,13 +481,14 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
   // storybookId.
   const resolveInOtherSource = async (
     id: string,
-    requestedStorybookId: string | undefined
+    requestedStorybookId: string | undefined,
+    resolve = resolveEntry
   ): Promise<Pick<DocsShowOutput, 'entry' | 'resolvedStorybookId'> | undefined> => {
     const others = sourceAccesses.filter((source) => source.storybookId !== requestedStorybookId);
     const lookups = await Promise.all(
       others.map(async (source) => ({
         source,
-        entry: await source.access.resolve(id).catch(() => undefined),
+        entry: await resolve(source.access, id).catch(() => undefined),
       }))
     );
 
@@ -621,17 +633,29 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
           const selected = resolveId !== undefined ? access(storybookId, ctx) : {};
           let data: DocsShowStoryOutput =
             selected.access && resolveId !== undefined
-              ? { ...request, ...(await resolveFromSource(selected.access, resolveId)) }
+              ? {
+                  ...request,
+                  ...(await resolveFromSource(selected.access, resolveId, resolveStories)),
+                }
               : { ...request, sourceError: selected.sourceError };
           if (
             multiSource &&
             resolveId !== undefined &&
             resolveShowStory(data).kind === 'component-missing'
           ) {
-            data = { ...data, ...(await resolveInOtherSource(resolveId, storybookId)) };
+            data = {
+              ...data,
+              ...(await resolveInOtherSource(resolveId, storybookId, resolveStories)),
+            };
           }
 
-          const resolution = resolveShowStory(data);
+          let resolution = resolveShowStory(data);
+          if (resolution.kind === 'found') {
+            // Of the component's stories, only the asked one is returned.
+            const component = { ...resolution.component, stories: [resolution.story] };
+            data = { ...data, entry: { kind: 'component', component } };
+            resolution = { ...resolution, component };
+          }
           const markdown = renderShowStory(resolution, data, ctx);
 
           const telemetry = {

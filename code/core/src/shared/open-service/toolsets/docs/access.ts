@@ -28,6 +28,8 @@ export type DocsAccess = {
   list(options: { withStoryIds: boolean }): Promise<AllManifests>;
   /** One component or standalone docs entry, fully assembled; undefined when the id is unknown. */
   resolve(id: string): Promise<ResolvedDocsEntry | undefined>;
+  /** One component with only its stories, for an access whose `resolve` runs docgen for them. */
+  resolveStories?(id: string): Promise<ResolvedDocsEntry | undefined>;
   /** The id and name of every listed entry, for an access that reads them more cheaply than `list`. */
   listNames?(): Promise<EntryName[]>;
 };
@@ -46,6 +48,22 @@ export async function listEntryNames(access: DocsAccess): Promise<EntryName[]> {
       name: title ?? name,
     })),
   ];
+}
+
+/** A component with its name, import and stories, and none of its docgen or attached docs. */
+export async function resolveStories(
+  access: DocsAccess,
+  id: string
+): Promise<ResolvedDocsEntry | undefined> {
+  if (access.resolveStories) {
+    return access.resolveStories(id);
+  }
+  const entry = await access.resolve(id);
+  if (entry?.kind !== 'component') {
+    return undefined;
+  }
+  const { name, import: componentImport, stories } = entry.component;
+  return { kind: 'component', component: { id, name, import: componentImport, stories } };
 }
 
 /** A listing with no components and no standalone docs. */

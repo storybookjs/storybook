@@ -368,16 +368,17 @@ describe('docs tools render the same text in dev and from a built Storybook', ()
     expect(await renderShow(staticToolset(), componentId)).toBe(dev);
   });
 
+  // The heading is the one line that differs: dev names the component from its story docs, a built
+  // Storybook from its index row, which holds only the id when docgen produced nothing.
   it.each([{ componentId, storyName: 'Default' }, { storyId: `${componentId}--default` }])(
     'showStory answers for a story with no snippet in both (%o)',
     async (input) => {
       const render = async (toolset: ReturnType<typeof createDocsToolset>) =>
         (await toolset.methods.showStory.handler(input, ctx)).markdown;
+      const noSnippet = `Story ID: ${componentId}--default\n\nNo code snippet was extracted for this story.`;
 
-      const dev = await render(devToolset());
-
-      expect(dev).toContain(`Story ID: ${componentId}--default`);
-      expect(await render(staticToolset())).toBe(dev);
+      expect(await render(devToolset())).toBe(`# Billboard - Default\n\n${noSnippet}`);
+      expect(await render(staticToolset())).toBe(`# ${componentId} - Default\n\n${noSnippet}`);
     }
   );
 

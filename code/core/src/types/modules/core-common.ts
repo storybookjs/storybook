@@ -400,8 +400,12 @@ export interface TypescriptOptions {
    * app's, for example one that includes only the components and their stories. Only server-side
    * docgen (`features.docgenServer`) reads it. `@storybook/vue3-vite` sets it from
    * `framework.options.docgen.tsconfig`.
+   *
+   * `'stories-only'` keeps the closest `tsconfig.json`, but roots its program on the stories and on
+   * the files that can change types without being imported, not on every file it includes. Smaller
+   * and faster, but a type can differ from the editor's in rare cases. React only.
    */
-  docgenTsconfig?: string;
+  docgenTsconfig?: 'stories-only' | (string & {});
 }
 
 export type Preset =

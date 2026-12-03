@@ -11,6 +11,8 @@ import {
   ComponentMetaManager as BaseComponentMetaManager,
   type FileSnapshotCache,
   type ProjectCommandLine,
+  DOCGEN_TSCONFIG_STORIES_ONLY,
+  createDocgenRootSelector,
   parseTsconfigCommandLine,
 } from 'storybook/internal/component-meta';
 import { logger } from 'storybook/internal/node-logger';
@@ -52,7 +54,8 @@ type ManagedProject = ComponentMetaProject | NativeComponentMetaProject;
  */
 function createCompilerApiBackend(
   typescript: typeof ts,
-  fsFileSnapshots: FsFileSnapshots
+  fsFileSnapshots: FsFileSnapshots,
+  rootOnStories: boolean
 ): ComponentMetaBackend<ComponentMetaProject, ts.ParsedCommandLine> {
   /**
    * Shared across every project so they reuse parsed+bound SourceFiles instead of each holding a
@@ -72,14 +75,20 @@ function createCompilerApiBackend(
   const factory: ComponentMetaBackend<ComponentMetaProject, ts.ParsedCommandLine>['factory'] = {
     parseCommandLine: (tsconfig) =>
       parseTsconfigCommandLine<ts.ParsedCommandLine>(typescript, tsconfig),
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine, ownsFile) =>
       new ComponentMetaProject(
         typescript,
         commandLine,
         tsconfig,
         fsFileSnapshots,
         getCommandLine,
-        documentRegistry
+        documentRegistry,
+        rootOnStories
+          ? createDocgenRootSelector({
+              ownsFile,
+              readFile: (file) => typescript.sys.readFile(file),
+            })
+          : undefined
       ),
     createInferredProject: () =>
       new ComponentMetaProject(
@@ -125,6 +134,9 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
    * docgen worker. A recycle then keeps the parsed files of the projects the batch used, so the next
    * request does not parse them again. Without it a recycle frees them, which suits a caller that
    * extracts everything in one batch and needs the heap for other work afterwards.
+   *
+   * `tsconfig` is `typescript.docgenTsconfig`: a tsconfig path, or
+   * {@link DOCGEN_TSCONFIG_STORIES_ONLY} to root each program on the stories.
    */
   constructor(
     typescript: LoadedDocgenTypeScript,
@@ -137,18 +149,28 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/kit/lib/createChecker.ts#L83
     const fsFileSnapshots: FsFileSnapshots = new Map();
+    const rootOnStories = tsconfig === DOCGEN_TSCONFIG_STORIES_ONLY;
     const { fileSystem, factory } = createComponentMetaBackend(typescript, {
-      compiler: (compilerApi) => createCompilerApiBackend(compilerApi, fsFileSnapshots),
+      compiler: (compilerApi) =>
+        createCompilerApiBackend(compilerApi, fsFileSnapshots, rootOnStories),
       native: (modules) =>
-        createNativeBackend(modules, NativeComponentMetaProject, {
-          ...(DEFAULT_INFERRED_OPTIONS as RawCompilerOptions),
-          target: modules.ast.ScriptTarget.Latest,
-          module: modules.sync.ModuleKind.ESNext,
-          moduleResolution: modules.sync.ModuleResolutionKind.Bundler,
-          jsx: modules.sync.JsxEmit.ReactJSX,
-        }),
+        createNativeBackend(
+          modules,
+          NativeComponentMetaProject,
+          {
+            ...(DEFAULT_INFERRED_OPTIONS as RawCompilerOptions),
+            target: modules.ast.ScriptTarget.Latest,
+            module: modules.sync.ModuleKind.ESNext,
+            moduleResolution: modules.sync.ModuleResolutionKind.Bundler,
+            jsx: modules.sync.JsxEmit.ReactJSX,
+          },
+          { rootOnStories }
+        ),
     });
-    super(fileSystem, factory, { recycleHeapPressureRatio, docgenTsconfig: tsconfig });
+    super(fileSystem, factory, {
+      recycleHeapPressureRatio,
+      docgenTsconfig: rootOnStories ? undefined : tsconfig,
+    });
     this.fsFileSnapshots = fsFileSnapshots;
     this.keepParsedFilesOnRecycle = keepParsedFilesOnRecycle;
   }

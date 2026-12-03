@@ -171,6 +171,15 @@ describe('typescript', () => {
     ).toBe('../tsconfig.other.json');
   });
 
+  it("keeps typescript.docgenTsconfig: 'stories-only', which core then warns Vue does not support", async () => {
+    expect(
+      await docgenTsconfig(
+        { plugin: 'vue-component-meta', tsconfig: 'tsconfig.docgen.json' },
+        { docgenTsconfig: 'stories-only' }
+      )
+    ).toBe('stories-only');
+  });
+
   it('warns and leaves it unset when docgen.tsconfig does not exist', async () => {
     vi.mocked(existsSync).mockReturnValue(false);
 

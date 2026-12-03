@@ -76,6 +76,13 @@ export interface TypeScriptSpecifierForDocgen {
   configDir: string;
 }
 
+/**
+ * The `typescript.docgenTsconfig` value that keeps the automatic tsconfig lookup but roots each
+ * program on the stories and the files that change types without an import, not on every file of
+ * the tsconfig.
+ */
+export const DOCGEN_TSCONFIG_STORIES_ONLY = 'stories-only';
+
 export interface DocgenTypeScriptOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
   tsconfig?: string;
@@ -88,7 +95,10 @@ export async function getDocgenTypeScriptOptions({
   const { docgenSpecifier, docgenTsconfig } = (await presets.apply('typescript', {})) ?? {};
   return {
     typeScriptSpecifier: docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined,
-    tsconfig: docgenTsconfig ? resolve(configDir, docgenTsconfig) : undefined,
+    tsconfig:
+      docgenTsconfig && docgenTsconfig !== DOCGEN_TSCONFIG_STORIES_ONLY
+        ? resolve(configDir, docgenTsconfig)
+        : docgenTsconfig,
   };
 }
 

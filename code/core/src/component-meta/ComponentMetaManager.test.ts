@@ -27,6 +27,7 @@ const createProject = (trackedFile: string) =>
     ensureFiles: vi.fn(),
     onFilesChanged: vi.fn<(changes: FileChange[]) => void>(),
     getSourceFilePaths: vi.fn(() => []),
+    rootsOnStories: false as boolean,
     dispose: vi.fn(),
   }) satisfies ComponentMetaProjectBase;
 
@@ -112,6 +113,26 @@ describe('ComponentMetaManager file watching', () => {
       .map(({ eventType }) => eventType);
     expect(cardEvents).toContain('rename');
   });
+
+  it.each([
+    { rootsOnStories: true, type: 'changed' },
+    { rootsOnStories: false, type: 'created' },
+  ])(
+    'reports an atomic save of a file the tsconfig lists but the program lacks as $type when rootsOnStories is $rootsOnStories',
+    async ({ rootsOnStories, type }) => {
+      const listedFile = join(root, 'src', 'Listed.ts');
+      project.getCommandLine = () => ({ fileNames: [join(root, 'src', 'Button.ts'), listedFile] });
+      project.rootsOnStories = rootsOnStories;
+
+      writeFileSync(`${listedFile}.tmp`, 'export const Listed = 1;');
+      renameSync(`${listedFile}.tmp`, listedFile);
+
+      await vi.waitFor(
+        () => expect(project.onFilesChanged).toHaveBeenCalledWith([{ filePath: listedFile, type }]),
+        { timeout: 5000 }
+      );
+    }
+  );
 });
 
 describe('ComponentMetaManager docgen tsconfig watching', () => {
@@ -355,6 +376,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
 
   beforeEach(() => {
     vi.spyOn(once, 'error').mockImplementation(() => undefined);
+    vi.spyOn(once, 'warn').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -424,5 +446,32 @@ describe('ComponentMetaManager docgen tsconfig', () => {
 
     expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
     expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
+  });
+  it('routes a file through the root tsconfig references like tsserver', () => {
+    const root = '/repo/tsconfig.json';
+    const pkg = '/repo/pkg/tsconfig.json';
+    const other = '/repo/x/tsconfig.json';
+    const nested = '/repo/pkg/a/tsconfig.json';
+    const file = '/repo/pkg/a/f.ts';
+    const createManager = setup({
+      // The root lists z.ts, so the first lookup stops at the root before it reaches pkg.
+      [root]: { fileNames: ['/repo/z.ts'], projectReferences: [{ path: pkg }, { path: other }] },
+      [pkg]: { fileNames: [file] },
+      [other]: { fileNames: [file] },
+      [nested]: { fileNames: [] },
+    });
+    const manager = createManager();
+
+    manager.getProjectForFile('/repo/z.ts');
+
+    expect(manager.getProjectForFile(file).tsconfig).toBe(pkg);
+  });
+
+  it("warns and uses the closest tsconfig for 'stories-only' when the renderer does not handle it, without treating it as a path", () => {
+    const createManager = setup({ [appTsconfig]: appCommandLine });
+
+    expect(createManager('stories-only').getProjectForFile(button).tsconfig).toBe(appTsconfig);
+    expect(once.warn).toHaveBeenCalledWith(expect.stringContaining("'stories-only'"));
+    expect(once.error).not.toHaveBeenCalled();
   });
 });

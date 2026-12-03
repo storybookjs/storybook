@@ -8,6 +8,7 @@ import {
   type FileSnapshotCache,
   ProgramBackedProject,
   ProjectFileTracker,
+  type DocgenRootSelector,
 } from 'storybook/internal/component-meta';
 
 import { FileMap, createLanguage } from '@volar/language-core';
@@ -39,6 +40,7 @@ export class ComponentMetaProject
   /** Invalidation state machine shared with the Angular component-meta project. */
   protected readonly files: ProjectFileTracker<ts.IScriptSnapshot>;
   private readonly docgenTypeScript: DocgenTypeScript;
+  readonly rootsOnStories: boolean;
   private warmupTimer?: ReturnType<typeof setTimeout>;
   /** Entries to extract - set by the generator, replayed during warmup for targeted type resolution. */
   private entries: StoryRef[] = [];
@@ -55,7 +57,9 @@ export class ComponentMetaProject
      * SourceFiles. The snapshot cache above dedupes the file *reads*, not the ASTs: without a shared
      * registry each LanguageService re-parses lib.d.ts, React's types and node_modules from scratch.
      */
-    private documentRegistry?: ts.DocumentRegistry
+    private documentRegistry?: ts.DocumentRegistry,
+    // Set for a tsconfig: the program then roots on what it picks, not on every file.
+    rootSelector?: DocgenRootSelector
   ) {
     super();
     this.docgenTypeScript = createCompilerDocgenTypeScript(typescript);
@@ -64,8 +68,10 @@ export class ComponentMetaProject
       commandLine,
       fsFileSnapshots,
       (text) => typescript.ScriptSnapshot.fromString(text),
-      getCommandLineFn
+      getCommandLineFn,
+      rootSelector
     );
+    this.rootsOnStories = !!rootSelector;
 
     // Adapted from the language construction in @volar/kit's createChecker.
     const language = createLanguage<string>(
@@ -145,6 +151,15 @@ export class ComponentMetaProject
     return this.service.getProgram()?.getSourceFile(fileName);
   }
 
+  // A file the stories already import joins the program without becoming a root.
+  override ensureFiles(fileNames: string[]): void {
+    this.files.ensureFiles(
+      this.rootsOnStories
+        ? fileNames.filter((fileName) => !this.hasSourceFile(fileName))
+        : fileNames
+    );
+  }
+
   override onFilesChanged(changes: FileChange[]): void {
     // Membership probe against the pre-event program; captured once so the batch cannot rebuild
     // the program mid-loop.
@@ -176,7 +191,7 @@ export class ComponentMetaProject
     const allFiles = entries.flatMap((entry) =>
       entry.component?.path ? [entry.storyPath, entry.component.path] : [entry.storyPath]
     );
-    this.files.ensureFiles(allFiles);
+    this.ensureFiles(allFiles);
     this.files.ensureFresh(allFiles);
 
     let program = this.service.getProgram();

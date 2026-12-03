@@ -17,7 +17,7 @@ import type { StoryIndex } from 'storybook/internal/types';
 
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
-import { join } from 'pathe';
+import { join, relative } from 'pathe';
 
 import type { AngularBindingNamesDeclaration } from '../docgen/build-docgen.ts';
 import {
@@ -41,9 +41,6 @@ const firstRender = (channel: BindingNamesSyncOptions['channel']) =>
     channel.once(DOCS_RENDERED, () => resolve());
   });
 
-// Extracts every indexed component that has no payload at full detail, one after the other. The
-// docgen worker answers in arrival order, so one request in flight is what bounds how long a story
-// the user opens waits behind this. A call during a run makes that run go round once more.
 function createBackgroundExtraction(
   docgen: DocgenService,
   getIndex: BindingNamesSyncOptions['getIndex']
@@ -76,8 +73,6 @@ function createBackgroundExtraction(
   };
 }
 
-// The temp file's name must not start with `preview`, which would rebuild the story index, and
-// must not end like a TypeScript file, which the Angular compiler would pick up.
 const replaceFile = (file: string, text: string) => {
   const temp = `${file}.${process.pid}.tmp`;
   try {
@@ -89,11 +84,11 @@ const replaceFile = (file: string, text: string) => {
   }
 };
 
-function createDeclarationWriter(file: string): (text: string) => void {
+function createDeclarationWriter(file: string): (text: string) => boolean {
   let latest: string | undefined;
   return (text) => {
     if (text === latest) {
-      return;
+      return false;
     }
     latest = text;
     const onDisk = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
@@ -101,39 +96,32 @@ function createDeclarationWriter(file: string): (text: string) => void {
       onDisk === undefined
         ? text === ANGULAR_ARGS_DECLARATION_HEADER
         : sameDeclarations(onDisk, text);
-    if (!isCurrent) {
-      replaceFile(file, text);
+    if (isCurrent) {
+      return false;
     }
+    replaceFile(file, text);
+    return onDisk === undefined;
   };
 }
 
-// A preview that references a missing file fails to compile, and nothing declared comes before the
-// first extraction has gone round.
-const recreateReferencedFile = (configDir: string, file: string) => {
+const isReferencedByPreview = (configDir: string) => {
   const preview = findConfigFile('preview', configDir);
-  if (
-    preview &&
-    !existsSync(file) &&
-    referencesAngularArgsDeclaration(readFileSync(preview, 'utf8'))
-  ) {
-    writeFileSync(file, ANGULAR_ARGS_DECLARATION_HEADER);
-  }
+  return !!preview && referencesAngularArgsDeclaration(readFileSync(preview, 'utf8'));
 };
 
-// Keeps the declaration file equal to the binding names `core/docgen` holds, for the life of the
-// dev server. Nothing is extracted before the preview has rendered once, and nothing declared is
-// written before every indexed component was extracted once, so a file from an earlier session is
-// never replaced by a part of itself. Rejects when `core/docgen` is not registered.
 export async function syncBindingNamesFile({
   channel,
   getIndex,
   ...location
 }: BindingNamesSyncOptions): Promise<void> {
   const file = join(location.configDir, ANGULAR_ARGS_DECLARATION_FILE);
-  recreateReferencedFile(location.configDir, file);
+  const isReferenced = isReferencedByPreview(location.configDir);
+  // A preview that references a missing file fails to compile.
+  if (isReferenced && !existsSync(file)) {
+    writeFileSync(file, ANGULAR_ARGS_DECLARATION_HEADER);
+  }
 
   await firstRender(channel);
-  // Every preset has registered its services by now, whatever order the hooks ran in.
   const docgen = getDocgenService();
   const extractMissing = createBackgroundExtraction(docgen, getIndex);
   const write = createDeclarationWriter(file);
@@ -145,15 +133,18 @@ export async function syncBindingNamesFile({
       return;
     }
     isFollowing = true;
-    // At `basic` detail the query answers with every stored payload, and its load extracts only a
-    // component that has no payload at all.
     docgen.queries.docgenForAllComponents.subscribe({ detail: 'basic' }, ({ data }) => {
       if (!data) {
         return;
       }
       declarations = latestBindingNames(declarations, data);
       try {
-        write(renderBindingNames([...declarations.values()], location));
+        const isCreated = write(renderBindingNames([...declarations.values()], location));
+        if (isCreated && !isReferenced) {
+          logger.info(
+            `Storybook wrote ${relative(location.workingDir, file)}, which types story args by the names that aliased inputs and outputs bind under. To load it from your preview file and tsconfig, run: npx storybook automigrate angular-vite-args-declaration`
+          );
+        }
       } catch (error) {
         logger.warn(`Storybook could not write ${file}: ${String(error)}`);
       }

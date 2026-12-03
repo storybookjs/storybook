@@ -353,6 +353,40 @@ describe('configurePreview', () => {
     `);
   });
 
+  it('should put the header of the framework above the first import', async () => {
+    await configurePreview({
+      language: SupportedLanguage.TYPESCRIPT,
+      storybookConfigFolder: '.storybook',
+      frameworkPackage: '@storybook/angular-vite',
+      frameworkPreviewParts: {
+        header: '/// <reference path="./angular-args.generated.d.ts" />',
+        prefix: "import './styles.css';",
+      },
+      renderer: SupportedRenderer.ANGULAR,
+    });
+
+    const [, previewConfigContent] = vi.mocked(fsp.writeFile).mock.calls[0];
+
+    expect(previewConfigContent).toMatchInlineSnapshot(`
+      "/// <reference path="./angular-args.generated.d.ts" />
+      import type { Preview } from '@storybook/angular-vite'
+      import './styles.css';
+
+      const preview: Preview = {
+        parameters: {
+          controls: {
+            matchers: {
+             color: /(background|color)$/i,
+             date: /Date$/i,
+            },
+          },
+        },
+      };
+
+      export default preview;"
+    `);
+  });
+
   it('should generate definePreview when csfFactories is enabled', async () => {
     vi.mocked(fsp.stat).mockRejectedValueOnce({});
     await configurePreview({

@@ -1,6 +1,7 @@
 import { csfFactories } from '../../codemod/csf-factories.ts';
 import type { CommandFix, Fix } from '../types.ts';
 import { angularToAngularVite } from './angular-to-angular-vite.ts';
+import { angularViteArgsDeclaration } from './angular-vite-args-declaration.ts';
 import { angularViteRemoveCompodoc } from './angular-vite-remove-compodoc.ts';
 import { webComponentsRuntimeManifest } from './web-components-runtime-manifest.ts';
 import { csfNextMockedArgs } from './csf-next-mocked-args.ts';
@@ -48,6 +49,7 @@ export const allFixes: Fix[] = [
   nextjsToNextjsVite,
   angularToAngularVite,
   angularViteRemoveCompodoc,
+  angularViteArgsDeclaration,
   webComponentsRuntimeManifest,
   reactViteToTanstackReact,
   addonSvelteCsfToCore,

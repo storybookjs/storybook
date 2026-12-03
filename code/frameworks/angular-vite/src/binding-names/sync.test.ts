@@ -23,7 +23,6 @@ import type { AngularBindingNamesDeclaration } from '../docgen/build-docgen.ts';
 import { syncBindingNamesFile } from './sync.ts';
 
 vi.mock('node:fs', { spy: true });
-// A factory, because the module is all of the server and only the service lookup is used.
 vi.mock('storybook/internal/core-server', () => ({ getService: vi.fn() }));
 vi.mock('storybook/internal/node-logger', { spy: true });
 
@@ -42,6 +41,7 @@ beforeEach(async () => {
   vi.mocked(renameSync).mockImplementation(memfs.renameSync as typeof renameSync);
   vi.mocked(rmSync).mockImplementation(memfs.rmSync as typeof rmSync);
   vi.mocked(logger.debug).mockImplementation(() => {});
+  vi.mocked(logger.info).mockImplementation(() => {});
   vi.mocked(logger.warn).mockImplementation(() => {});
 });
 
@@ -88,7 +88,6 @@ const indexOf = (...componentIds: string[]): StoryIndex => ({
   ),
 });
 
-// Stands in for `core/docgen`: a store of payloads, and an extraction the test decides the outcome of.
 const createDocgen = (extract: (id: string) => Promise<DocgenPayload | undefined>) => {
   const components: Record<string, DocgenPayload> = {};
   const subscribers = new Set<(state: { data: Record<string, DocgenPayload> }) => void>();
@@ -400,6 +399,35 @@ describe('syncBindingNamesFile', () => {
 
       expect(fileText()).toBe('from an earlier session');
     });
+
+    it('is created again without a word about wiring, when it is deleted while the server runs', async () => {
+      vol.writeFileSync(PREVIEW, `${ANGULAR_ARGS_DECLARATION_REFERENCE}\nexport default {};\n`);
+      createDocgen(extractedFrom(button));
+
+      const channel = start(async () => indexOf('button'));
+      vol.unlinkSync(FILE);
+      channel.emit(STORY_RENDERED);
+      await settled();
+
+      expect(fileText()).toContain('interface ButtonComponent');
+      expect(logger.info).not.toHaveBeenCalled();
+    });
+  });
+
+  it('names the automigration once, when it creates a file the preview does not reference', async () => {
+    vol.writeFileSync(PREVIEW, `export default {};\n`);
+    const docgen = createDocgen(extractedFrom(button));
+
+    start(async () => indexOf('button')).emit(STORY_RENDERED);
+    await settled();
+    docgen.store(select);
+
+    expect(fileText()).toContain('interface SelectComponent');
+    expect(logger.info).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(
+        /^Storybook wrote \.storybook\/angular-args\.generated\.d\.ts,.* npx storybook automigrate angular-vite-args-declaration$/
+      )
+    );
   });
 
   it('creates no file at start for a preview that does not reference it', async () => {

@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,9 +7,15 @@ import {
   AngularJSON,
   ProjectType,
   copyTemplate,
+  listArgsDeclaration,
   toDevkitVersion,
 } from 'storybook/internal/cli';
-import { MIN_SUPPORTED_TYPES_NODE_RANGE } from 'storybook/internal/common';
+import {
+  ANGULAR_ARGS_DECLARATION_FILE,
+  ANGULAR_ARGS_DECLARATION_HEADER,
+  ANGULAR_ARGS_DECLARATION_REFERENCE,
+  MIN_SUPPORTED_TYPES_NODE_RANGE,
+} from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { SupportedBuilder, SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
 
@@ -145,6 +151,15 @@ export default defineGeneratorModule({
       rmSync(join(storybookFolder, 'tsconfig.doc.json'), { force: true });
     }
 
+    if (isVite) {
+      const tsconfigPath = join(storybookFolder, 'tsconfig.json');
+      writeFileSync(tsconfigPath, listArgsDeclaration(readFileSync(tsconfigPath, 'utf8')));
+      writeFileSync(
+        join(storybookFolder, ANGULAR_ARGS_DECLARATION_FILE),
+        ANGULAR_ARGS_DECLARATION_HEADER
+      );
+    }
+
     const devkitVersion = toDevkitVersion(angularVersion);
 
     const extraAngularDeps = [
@@ -186,6 +201,9 @@ export default defineGeneratorModule({
       componentsDestinationPath: root ? `${root}/src/stories` : undefined,
       storybookConfigFolder: storybookFolder,
       storybookCommand: `ng run ${angularProjectName}:storybook`,
+      ...(isVite && {
+        frameworkPreviewParts: { header: ANGULAR_ARGS_DECLARATION_REFERENCE },
+      }),
       ...(useCompodoc && {
         frameworkPreviewParts: {
           prefix: dedent`

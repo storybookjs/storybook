@@ -28,7 +28,10 @@ interface ConfigureMainOptions {
 }
 
 export interface FrameworkPreviewParts {
-  prefix: string;
+  prefix?: string;
+  // Lines above the first import, such as a triple-slash directive, which TypeScript reads as a
+  // plain comment anywhere else.
+  header?: string;
 }
 
 interface ConfigurePreviewOptions {
@@ -124,7 +127,7 @@ export async function configureMain({
 }
 
 export async function configurePreview(options: ConfigurePreviewOptions) {
-  const { prefix: frameworkPrefix = '' } = options.frameworkPreviewParts || {};
+  const { prefix: frameworkPrefix = '', header = '' } = options.frameworkPreviewParts || {};
   const isTypescript = options.language === SupportedLanguage.TYPESCRIPT;
   const isJsx = [
     SupportedRenderer.REACT,
@@ -193,7 +196,9 @@ export async function configurePreview(options: ConfigurePreviewOptions) {
     .replace('  \n', '')
     .trim();
 
-  await writeFile(previewConfigPath, preview, { encoding: 'utf8' });
+  await writeFile(previewConfigPath, [header, preview].filter(Boolean).join('\n'), {
+    encoding: 'utf8',
+  });
 
   return { previewConfigPath };
 }

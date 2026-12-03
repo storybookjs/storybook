@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  renameSync,
   rmSync,
   watch,
   writeFileSync,
@@ -110,6 +111,77 @@ describe('ComponentMetaManager file watching', () => {
       .filter(({ filename }) => filename === 'src/Card.ts')
       .map(({ eventType }) => eventType);
     expect(cardEvents).toContain('rename');
+  });
+});
+
+describe('ComponentMetaManager docgen tsconfig watching', () => {
+  let root: string;
+  let docgenDir: string;
+  let trackedFile: string;
+  let docgenTsconfig: string;
+  let manager: ComponentMetaManager<ReturnType<typeof createProject>>;
+  let projects: Map<string, ReturnType<typeof createProject>[]>;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'component-meta-docgen-watch-'));
+    trackedFile = join(root, 'src', 'Button.ts');
+    // Outside the project root, so no watch on the root sees it.
+    docgenDir = mkdtempSync(join(tmpdir(), 'component-meta-docgen-config-'));
+    docgenTsconfig = join(docgenDir, 'tsconfig.docgen.json');
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'tsconfig.json'), '{}');
+    writeFileSync(trackedFile, 'export const Button = 1;');
+
+    projects = new Map();
+    manager = new ComponentMetaManager(
+      { sys: { fileExists: existsSync, directoryExists: existsSync } },
+      {
+        parseCommandLine: () => ({ fileNames: [trackedFile] }),
+        createConfiguredProject: (_commandLine, tsconfig) => {
+          const project = createProject(trackedFile);
+          projects.set(tsconfig, [...(projects.get(tsconfig) ?? []), project]);
+          return project;
+        },
+        createInferredProject: () => createProject(trackedFile),
+      },
+      { docgenTsconfig }
+    );
+  });
+
+  afterEach(() => {
+    manager.dispose();
+    rmSync(root, { recursive: true, force: true });
+    rmSync(docgenDir, { recursive: true, force: true });
+  });
+
+  const docgenProjects = () => projects.get(docgenTsconfig) ?? [];
+
+  it('uses a docgen tsconfig that is created after watching starts', async () => {
+    manager.startWatching();
+    expect(manager.getProjectForFile(trackedFile)).toBe(
+      projects.get(join(root, 'tsconfig.json'))?.[0]
+    );
+
+    writeFileSync(docgenTsconfig, '{}');
+
+    await vi.waitFor(
+      () => expect(manager.getProjectForFile(trackedFile)).toBe(docgenProjects()[0]),
+      { timeout: 5000 }
+    );
+  });
+
+  it('rebuilds the docgen project after an atomic save of the docgen tsconfig', async () => {
+    writeFileSync(docgenTsconfig, '{}');
+    manager.startWatching();
+    const first = manager.getProjectForFile(trackedFile);
+    expect(first).toBe(docgenProjects()[0]);
+
+    writeFileSync(`${docgenTsconfig}.tmp`, '{ }');
+    renameSync(`${docgenTsconfig}.tmp`, docgenTsconfig);
+
+    await vi.waitFor(() => expect(first.dispose).toHaveBeenCalled(), { timeout: 5000 });
+    expect(manager.getProjectForFile(trackedFile)).toBe(docgenProjects().at(-1));
+    expect(docgenProjects().length).toBeGreaterThan(1);
   });
 });
 

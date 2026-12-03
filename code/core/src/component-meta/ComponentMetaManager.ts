@@ -471,10 +471,6 @@ export class ComponentMetaManager<
     for (const tsconfig of this.configProjects.keys()) {
       this.watchDirectory(path.dirname(tsconfig));
     }
-    // Sees the docgen tsconfig when it is created after startup.
-    if (this.docgenTsconfig) {
-      this.watchDirectory(path.dirname(this.docgenTsconfig));
-    }
 
     // Also watch directories containing source files resolved by the TS program.
     // This covers files reached via path aliases (e.g. monorepos where stories

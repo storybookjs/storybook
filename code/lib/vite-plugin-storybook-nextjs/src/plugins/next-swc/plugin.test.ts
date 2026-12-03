@@ -93,9 +93,10 @@ describe('vitePluginNextSwc env detection', () => {
     await plugin.config?.({}, { mode: 'development' } as never);
 
     await plugin.transform?.call(
-      { getCombinedSourcemap: () => null } as unknown as ThisParameterType<
-        NonNullable<typeof plugin.transform>
-      >,
+      {
+        getCombinedSourcemap: () => null,
+        environment: { mode: 'dev', config: { build: { sourcemap: false } } },
+      } as unknown as ThisParameterType<NonNullable<typeof plugin.transform>>,
       'export const x = typeof window;',
       '/src/example.ts'
     );
@@ -123,9 +124,10 @@ describe('vitePluginNextSwc env detection', () => {
     } as never);
 
     await plugin.transform?.call(
-      { getCombinedSourcemap: () => null } as unknown as ThisParameterType<
-        NonNullable<typeof plugin.transform>
-      >,
+      {
+        getCombinedSourcemap: () => null,
+        environment: { mode: 'dev', config: { build: { sourcemap: false } } },
+      } as unknown as ThisParameterType<NonNullable<typeof plugin.transform>>,
       'export const x = typeof window;',
       '/src/example.ts'
     );
@@ -165,5 +167,56 @@ describe('vitePluginNextSwc env detection', () => {
     const calls = vi.mocked(swcTransform.getVitestSWCTransformConfig).mock.calls;
     const env = { targets: ['chrome 111'], bugfixes: true };
     expect(calls.map(([arg]) => arg.env)).toEqual([env, env]);
+  });
+});
+
+describe('vitePluginNextSwc source maps', () => {
+  const getCombinedSourcemap = vi.fn();
+
+  const transformIn = async (environment: {
+    mode: string;
+    config: { build: { sourcemap: unknown } };
+  }) => {
+    const { vitePluginNextSwc } = await import('./plugin.ts');
+    const nextConfigResolver = createPromiseWithResolvers<NextConfigComplete>();
+    nextConfigResolver.resolve(nextConfig);
+    const plugin = vitePluginNextSwc('/root', nextConfigResolver);
+
+    await plugin.transform?.call(
+      { getCombinedSourcemap, environment } as unknown as ThisParameterType<
+        NonNullable<typeof plugin.transform>
+      >,
+      'export const x = 1;',
+      '/src/example.ts'
+    );
+
+    const swcTransform = await import('../../utils/swc/transform.ts');
+    return vi.mocked(swcTransform.getVitestSWCTransformConfig).mock.calls.at(-1)?.[0];
+  };
+
+  beforeEach(() => {
+    getCombinedSourcemap.mockReturnValue({ mappings: 'AAAA' });
+  });
+
+  it('skips source maps in a build that writes none', async () => {
+    const options = await transformIn({ mode: 'build', config: { build: { sourcemap: false } } });
+
+    expect(getCombinedSourcemap).not.toHaveBeenCalled();
+    expect(options).toMatchObject({ inputSourceMap: undefined, sourceMaps: false });
+  });
+
+  it.each([true, 'inline', 'hidden'])(
+    'keeps source maps in a build with sourcemap %s',
+    async (sourcemap) => {
+      const options = await transformIn({ mode: 'build', config: { build: { sourcemap } } });
+
+      expect(options).toMatchObject({ inputSourceMap: { mappings: 'AAAA' }, sourceMaps: true });
+    }
+  );
+
+  it('keeps source maps in dev', async () => {
+    const options = await transformIn({ mode: 'dev', config: { build: { sourcemap: false } } });
+
+    expect(options).toMatchObject({ inputSourceMap: { mappings: 'AAAA' }, sourceMaps: true });
   });
 });

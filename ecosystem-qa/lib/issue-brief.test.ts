@@ -28,7 +28,7 @@ import { discoveredEntries, parsePlan } from './qa-plan.ts';
 import type { CatalogEntry, Finding } from './schema.ts';
 
 vi.mock('node:fs', { spy: true });
-vi.mock('../../scripts/utils/gh.ts', () => ({ gh: vi.fn(), ghJson: vi.fn() }));
+vi.mock('../../scripts/utils/gh.ts', { spy: true });
 
 // Read before the file system is redirected to memfs.
 const PLAN_TEXT = readFileSync(new URL('./plan.fixture.md', import.meta.url), 'utf8');
@@ -40,6 +40,16 @@ const OUT = '/out';
 
 beforeEach(() => {
   vol.reset();
+  vi.mocked(gh)
+    .mockReset()
+    .mockImplementation(() => {
+      throw new Error('A test answers gh with serve.');
+    });
+  vi.mocked(ghJson)
+    .mockReset()
+    .mockImplementation(() => {
+      throw new Error('A test answers ghJson with serve.');
+    });
   vi.mocked(closeSync).mockImplementation(memfs.closeSync as typeof closeSync);
   vi.mocked(existsSync).mockImplementation(memfs.existsSync as typeof existsSync);
   vi.mocked(mkdirSync).mockImplementation(memfs.mkdirSync as typeof mkdirSync);

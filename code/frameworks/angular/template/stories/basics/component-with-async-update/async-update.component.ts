@@ -2,6 +2,7 @@ import {
   ApplicationRef,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   type OnInit,
   inject,
 } from '@angular/core';
@@ -17,10 +18,13 @@ export class AsyncUpdateComponent implements OnInit {
 
   private applicationRef = inject(ApplicationRef);
 
+  private destroyRef = inject(DestroyRef);
+
   ngOnInit(): void {
-    setTimeout(() => {
+    const timeout = setTimeout(() => {
       this.text = 'loaded';
       this.applicationRef.tick();
     }, 100);
+    this.destroyRef.onDestroy(() => clearTimeout(timeout));
   }
 }

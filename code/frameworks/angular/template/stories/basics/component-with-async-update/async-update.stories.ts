@@ -8,7 +8,8 @@ const meta: Meta<AsyncUpdateComponent> = {
   component: AsyncUpdateComponent,
   decorators: [
     // Gives `tick()` its zone-based meaning, checking every non-OnPush view, without zone.js,
-    // which the sandboxes do not install.
+    // which the sandboxes do not install. It relies on overriding the framework's zoneless provider,
+    // so Angular's NG0408 warning about both being provided is expected.
     applicationConfig({
       providers: [provideZoneChangeDetection(), { provide: NgZone, useClass: ɵNoopNgZone }],
     }),

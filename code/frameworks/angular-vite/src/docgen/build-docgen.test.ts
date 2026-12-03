@@ -1,6 +1,7 @@
 import type { IndexEntry } from 'storybook/internal/types';
 
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -615,6 +616,184 @@ describe('buildDocgenPayload', () => {
       expect(payload?.error?.message).toContain('./nope.component');
       expect(payload?.error?.message).not.toContain(FIXTURES);
       expect(manager.extractComponentMeta).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('binding names', () => {
+    const forDev: BuildDocgenContext['options'] = { propsTable: 'all', bindingNames: true };
+    const aliased = {
+      inputsClass: [
+        { name: 'label', type: 'string', optional: false },
+        { name: 'background-color', field: 'backgroundColor', type: 'string', optional: false },
+        { name: 'val', field: 'value', type: 'number', optional: false },
+      ],
+      outputsClass: [
+        { name: 'val', field: 'value', type: 'number' },
+        { name: 'closed', field: 'close', type: 'void' },
+      ],
+    };
+    const managerDeclaringIn = (overrides: Record<string, unknown> = aliased) => ({
+      extractComponentMeta: vi.fn<AngularComponentMetaSource['extractComponentMeta']>((file) =>
+        metaFor(componentEntry({ file, ...overrides }))
+      ),
+    });
+
+    it('names the field behind each aliased binding, with the module and its export', () => {
+      givenStoryFile();
+
+      const payload = buildDocgenPayload({ entry }, context(managerDeclaringIn(), forDev));
+
+      expect(payload?.angularBindingNames).toEqual({
+        module: projectPath(COMPONENT_PATH),
+        exportName: 'ButtonComponent',
+        className: 'ButtonComponent',
+        typeParameters: [],
+        names: { backgroundColor: 'background-color', value: 'val', close: 'closed' },
+      });
+    });
+
+    it('names a default export by its class and a generic class by its type parameters', () => {
+      givenStoryFile(`
+        import Button from './default-button.component';
+        export default { title: 'Button', component: Button };
+      `);
+      const manager = managerDeclaringIn({
+        ...aliased,
+        name: 'DefaultExportedButtonComponent',
+        typeParameters: ['TOption', 'TValue'],
+      });
+
+      const payload = buildDocgenPayload({ entry }, context(manager, forDev));
+
+      expect(payload?.angularBindingNames).toMatchObject({
+        module: projectPath(join(FIXTURES, 'default-button.component.ts')),
+        exportName: 'default',
+        className: 'DefaultExportedButtonComponent',
+        typeParameters: ['TOption', 'TValue'],
+      });
+    });
+
+    it('declares a subclass that has no aliased binding, and no other class without one', () => {
+      givenStoryFile();
+      const unaliased = { inputsClass: [aliased.inputsClass[0]], outputsClass: [] };
+
+      const subclass = buildDocgenPayload(
+        { entry },
+        context(managerDeclaringIn({ ...unaliased, hasBaseClass: true }), forDev)
+      );
+      const plain = buildDocgenPayload({ entry }, context(managerDeclaringIn(unaliased), forDev));
+
+      expect(subclass?.angularBindingNames).toMatchObject({ names: {} });
+      expect(plain?.argTypes?.label).toBeDefined();
+      expect(plain).not.toHaveProperty('angularBindingNames');
+    });
+
+    it('leaves a payload as it was when binding names are not asked for', () => {
+      givenStoryFile();
+      const withoutField = (binding: { field?: string }) => {
+        const { field: _, ...rest } = binding;
+        return rest;
+      };
+      const withoutFields = {
+        inputsClass: aliased.inputsClass.map(withoutField),
+        outputsClass: aliased.outputsClass.map(withoutField),
+      };
+
+      const payload = buildDocgenPayload({ entry }, context(managerDeclaringIn()));
+      const before = buildDocgenPayload({ entry }, context(managerDeclaringIn(withoutFields)));
+
+      expect(payload?.argTypes?.['background-color']).toBeDefined();
+      expect(JSON.stringify(payload)).toBe(JSON.stringify(before));
+    });
+
+    it('names no path of this machine', () => {
+      givenStoryFile();
+
+      const payload = buildDocgenPayload({ entry }, context(managerDeclaringIn(), forDev));
+
+      expect(payload?.angularBindingNames).toBeDefined();
+      expect(JSON.stringify(payload)).not.toContain(homedir());
+      expect(JSON.stringify(payload)).not.toContain(process.cwd());
+    });
+
+    it('declares nothing for a subcomponent', () => {
+      givenStoryFile(`
+        import { ButtonComponent } from './button.component';
+        import { IconComponent } from './icon.component';
+        export default {
+          title: 'Button',
+          component: ButtonComponent,
+          subcomponents: { Icon: IconComponent },
+        };
+      `);
+
+      const payload = buildDocgenPayload({ entry }, context(managerDeclaringIn(), forDev));
+
+      expect(payload?.angularBindingNames).toBeDefined();
+      expect(payload?.subcomponents?.Icon?.argTypes?.['background-color']).toBeDefined();
+      expect(payload?.subcomponents?.Icon).not.toHaveProperty('angularBindingNames');
+    });
+
+    describe('a class that a declaration cannot reach', () => {
+      it('is a class the story file declares', () => {
+        givenStoryFile(`
+          class ButtonComponent {}
+          export default { title: 'Button', component: ButtonComponent };
+        `);
+        const manager = managerDeclaringIn();
+
+        const payload = buildDocgenPayload({ entry }, context(manager, forDev));
+
+        expect(manager.extractComponentMeta).toHaveBeenCalledWith(STORY_PATH, expect.anything());
+        expect(payload?.argTypes?.['background-color']).toBeDefined();
+        expect(payload).not.toHaveProperty('angularBindingNames');
+      });
+
+      it('is a class its module does not export', () => {
+        givenStoryFile(`
+          import { config } from './button.private';
+          export default { title: 'Button', component: config.component };
+        `);
+        const manager = managerDeclaringIn();
+
+        const payload = buildDocgenPayload({ entry }, context(manager, forDev));
+
+        expect(manager.extractComponentMeta).toHaveBeenCalledWith(
+          join(FIXTURES, 'button.private.ts'),
+          { exportName: 'PrivateButtonComponent', localName: 'PrivateButtonComponent' }
+        );
+        expect(payload?.argTypes?.['background-color']).toBeDefined();
+        expect(payload).not.toHaveProperty('angularBindingNames');
+      });
+
+      it('is a class the analyzer found in another file than the import resolved to', () => {
+        givenStoryFile();
+        const manager = managerReturning(
+          metaFor(componentEntry({ ...aliased, file: join(FIXTURES, 'icon.component.ts') }))
+        );
+
+        const payload = buildDocgenPayload({ entry }, context(manager, forDev));
+
+        expect(payload?.argTypes?.['background-color']).toBeDefined();
+        expect(payload).not.toHaveProperty('angularBindingNames');
+      });
+
+      it('is a class that node_modules declares', () => {
+        givenStoryFile(`
+          import { EventEmitter } from '@angular/core';
+          export default { title: 'Button', component: EventEmitter };
+        `);
+        const manager = managerDeclaringIn();
+
+        const payload = buildDocgenPayload({ entry }, context(manager, forDev));
+
+        expect(manager.extractComponentMeta).toHaveBeenCalledWith(
+          expect.stringContaining('node_modules'),
+          expect.anything()
+        );
+        expect(payload?.argTypes?.['background-color']).toBeDefined();
+        expect(payload).not.toHaveProperty('angularBindingNames');
+      });
     });
   });
 

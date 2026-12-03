@@ -84,6 +84,30 @@ it('builds a real payload through the TypeScript-backed analyzer', async () => {
   });
 }, 30_000);
 
+it('names the fields behind real aliased bindings, for the dev server', async () => {
+  const storyPath = join(FIXTURES, 'select.stories.ts');
+  const payload = await withRealAnalyzer((manager) =>
+    buildDocgenPayload(
+      { entry: entryFor(storyPath, 'select', 'Select') },
+      {
+        manager,
+        options: { propsTable: 'api', bindingNames: true },
+        logger: { warn: vi.fn(), debug: vi.fn() },
+        resolvePath: () => storyPath,
+      }
+    )
+  );
+
+  expect(payload?.error).toBeUndefined();
+  expect(payload?.angularBindingNames).toEqual({
+    module: `./${relative(process.cwd(), join(FIXTURES, 'select.component.ts')).replaceAll('\\', '/')}`,
+    exportName: 'SelectComponent',
+    className: 'SelectComponent',
+    typeParameters: ['TOption'],
+    names: { options: 'select-options', value: 'val', ariaLabel: 'aria-label', close: 'closed' },
+  });
+}, 30_000);
+
 it('documents a real `model()` as one two-way input and one Change output', async () => {
   const payload = await withRealAnalyzer((manager) =>
     buildDocgenPayload(

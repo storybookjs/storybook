@@ -7,10 +7,12 @@ import { experimental_docgenProvider } from './preset.ts';
 const optionsWith = (
   features: Record<string, unknown>,
   frameworkOptions: Record<string, unknown> = {},
-  typescript: Record<string, unknown> = {}
+  typescript: Record<string, unknown> = {},
+  configType?: Options['configType']
 ) =>
   ({
     configDir: '/workspace/.storybook',
+    configType,
     presets: {
       apply: async (key: string) => {
         if (key === 'features') {
@@ -55,6 +57,15 @@ describe('experimental_docgenProvider', () => {
     );
 
     expect(result[0].options).toEqual({ propsTable: 'all' });
+  });
+
+  it('asks the worker for binding names in the dev server, and not in a build', async () => {
+    const dev = await experimental_docgenProvider([], optionsWith({}, {}, {}, 'DEVELOPMENT'));
+    const build = await experimental_docgenProvider([], optionsWith({}, {}, {}, 'PRODUCTION'));
+
+    expect(dev[0].options).toEqual({ propsTable: 'api', bindingNames: true });
+    expect(build[0].options).toEqual({ propsTable: 'api' });
+    expect(build[0].options).not.toHaveProperty('bindingNames');
   });
 
   it('hands the worker the docgenSpecifier with the config directory it resolves from', async () => {

@@ -14,6 +14,8 @@ import type {
 
 import { resolve } from 'node:path';
 
+import { isAbsolute, normalize } from 'pathe';
+
 import type {
   AngularClassMeta,
   AngularComponentMetaResult,
@@ -28,6 +30,7 @@ import { type ResolvedStorySubcomponent, resolveStoryComponents } from './resolv
 export interface AngularDocgenOptions {
   propsTable: PropsTableMode;
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
+  bindingNames?: true;
 }
 
 export interface SnippetEnum {
@@ -47,9 +50,18 @@ export interface AngularComponentSnippetMeta {
   enums: SnippetEnum[];
 }
 
+export interface AngularBindingNamesDeclaration {
+  module: string;
+  exportName: string;
+  className: string;
+  typeParameters: string[];
+  names: Record<string, string>;
+}
+
 export type AngularDocgenPayload = DocgenPayload & {
   // The analyzer's record for the class, never filtered by `propsTable`.
   angularComponentMeta?: AngularComponentSnippetMeta;
+  angularBindingNames?: AngularBindingNamesDeclaration;
 };
 
 // Structural on purpose: tests hand in a stub instead of a real TypeScript-backed analyzer.
@@ -102,6 +114,42 @@ export const metaToSnippetMeta = (
   };
 };
 
+// A class in `node_modules` can be imported through several entry points.
+const bindingNamesOf = (
+  entry: AngularClassMeta,
+  component: ResolvedMetaComponent,
+  toPayloadPath: (file: string) => string
+): AngularBindingNamesDeclaration | undefined => {
+  const file = normalize(entry.file);
+  const declaredWhereResolved =
+    component.importId !== undefined &&
+    component.path !== undefined &&
+    normalize(component.path) === file;
+  if (!declaredWhereResolved || file.includes('/node_modules/')) {
+    return undefined;
+  }
+  // A file on another drive has no relative path.
+  const module = toPayloadPath(entry.file);
+  if (isAbsolute(module)) {
+    return undefined;
+  }
+  const names = Object.fromEntries(
+    [...inputsOf(entry), ...outputsOf(entry)].flatMap(({ field, name }) =>
+      field === undefined ? [] : [[field, name]]
+    )
+  );
+  if (Object.keys(names).length === 0 && !entry.hasBaseClass) {
+    return undefined;
+  }
+  return {
+    module,
+    exportName: component.exportName,
+    className: entry.name,
+    typeParameters: entry.typeParameters ?? [],
+    names,
+  };
+};
+
 type DocgenError = NonNullable<DocgenPayload['error']>;
 
 // A payload names files by `importPath`, never by `filePath`, which is a path on the build machine.
@@ -116,6 +164,7 @@ type ClassDocgen =
   | (Pick<DocgenPayload, 'apiDescription'> &
       Required<Pick<DocgenPayload, 'argTypes'>> & {
         angularComponentMeta: AngularComponentSnippetMeta;
+        angularBindingNames?: AngularBindingNamesDeclaration;
       });
 
 const notFound = (message: string): { error: DocgenError } => ({
@@ -249,10 +298,15 @@ const extractClassDocgen = (
           context: meta.context,
         });
 
+  const angularBindingNames = options.bindingNames
+    ? bindingNamesOf(meta.entry, component, pathLikeStory)
+    : undefined;
+
   return {
     argTypes,
     apiDescription: buildApiDescription(apiArgTypes, meta.entry.name),
     angularComponentMeta: metaToSnippetMeta(meta),
+    ...(angularBindingNames ? { angularBindingNames } : {}),
   };
 };
 
@@ -289,7 +343,7 @@ const buildSubcomponentDocgen = (
   if ('error' in docgen) {
     return { ...docs, name, path: story.importPath, error: docgen.error };
   }
-  const { angularComponentMeta: _, ...props } = docgen;
+  const { angularComponentMeta: _, angularBindingNames: __, ...props } = docgen;
   // Like Vue and Svelte, a documented subcomponent points at the file that declares it.
   const { path } = resolution.component;
   return {

@@ -27,6 +27,7 @@ export const experimental_docgenProvider = async (
     options: {
       propsTable: resolvePropsTable(await options?.presets?.apply('frameworkOptions'), features),
       typeScriptSpecifier: options && (await getTypeScriptSpecifierForDocgen(options)),
+      ...(options?.configType === 'DEVELOPMENT' ? { bindingNames: true as const } : {}),
     },
   };
 

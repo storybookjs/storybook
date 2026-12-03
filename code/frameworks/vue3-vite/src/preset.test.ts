@@ -4,7 +4,7 @@ import {
   getTypeScriptForDocgenError,
   isDocgenServerDisabledInMainConfig,
 } from 'storybook/internal/common';
-import { deprecate } from 'storybook/internal/node-logger';
+import { deprecate, once } from 'storybook/internal/node-logger';
 import { TypeScriptWithoutCompilerApiError } from 'storybook/internal/server-errors';
 
 import type { Options } from 'storybook/internal/types';
@@ -25,6 +25,7 @@ vi.mock('storybook/internal/common', { spy: true });
 
 beforeEach(() => {
   vi.mocked(deprecate).mockImplementation(() => {});
+  vi.mocked(once.warn).mockImplementation(() => {});
   vi.mocked(isDocgenServerDisabledInMainConfig).mockResolvedValue(true);
   vi.mocked(templateCompilation).mockResolvedValue({ name: 'template' });
   vi.mocked(vueComponentMeta).mockResolvedValue({ name: 'vue-component-meta' });
@@ -125,5 +126,22 @@ describe('builder docgen deprecation', () => {
       await expect(pluginNames(undefined)).resolves.toContain('vue-docgen-api');
       expect(vi.mocked(deprecate)).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('docgen tsconfig with server docgen', () => {
+  it('warns that server docgen ignores it', async () => {
+    await pluginNames(
+      { plugin: 'vue-component-meta', tsconfig: 'tsconfig.docgen.json' },
+      { docgenServer: true }
+    );
+    expect(vi.mocked(once.warn)).toHaveBeenCalledWith(
+      expect.stringContaining('typescript.docgenTsconfig')
+    );
+  });
+
+  it('stays quiet when builder docgen reads it', async () => {
+    await pluginNames({ plugin: 'vue-component-meta', tsconfig: 'tsconfig.docgen.json' });
+    expect(vi.mocked(once.warn)).not.toHaveBeenCalled();
   });
 });

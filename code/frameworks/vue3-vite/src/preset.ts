@@ -2,7 +2,7 @@ import {
   getTypeScriptForDocgenError,
   isDocgenServerDisabledInMainConfig,
 } from 'storybook/internal/common';
-import { deprecate } from 'storybook/internal/node-logger';
+import { deprecate, once } from 'storybook/internal/node-logger';
 import type { PresetProperty } from 'storybook/internal/types';
 
 import type { Plugin } from 'vite';
@@ -10,6 +10,7 @@ import type { Plugin } from 'vite';
 import {
   VUE_COMPONENT_META,
   VUE_BUILDER_DOCGEN_DEPRECATION,
+  VUE_DOCGEN_TSCONFIG_IGNORED,
   resolveDocgenContext,
 } from './docgen/options.ts';
 import { type VueDocgenEngine, vueComponentMeta } from './plugins/vue-component-meta.ts';
@@ -26,6 +27,10 @@ export const viteFinal: StorybookConfig['viteFinal'] = async (config, options) =
   const plugins: Plugin[] = [await templateCompilation()];
 
   const { docgen, docgenServerActive } = await resolveDocgenContext(options);
+
+  if (docgenServerActive && docgen !== false && docgen.tsconfig) {
+    once.warn(VUE_DOCGEN_TSCONFIG_IGNORED);
+  }
 
   // Test builds turn `docgenServer` off to skip docgen entirely, not to fall back to builder docgen.
   if (docgen !== false && !docgenServerActive && !options.build?.test?.disableDocgen) {

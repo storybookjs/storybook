@@ -8,6 +8,10 @@ export const VUE_BUILDER_DOCGEN_DEPRECATION =
   `Builder docgen (the \`docgen\` option of \`@storybook/vue3-vite\`, with \`vue-docgen-api\` or \`vue-component-meta\`) is deprecated and will be removed in Storybook 12. ` +
   `It runs because your Storybook main config sets \`features.docgenServer: false\`. Remove that setting to use server-side docgen.`;
 
+export const VUE_DOCGEN_TSCONFIG_IGNORED =
+  `Server-side docgen ignores the \`docgen.tsconfig\` option of \`@storybook/vue3-vite\`. ` +
+  `Set \`typescript.docgenTsconfig\` in your Storybook main config instead, relative to the config directory.`;
+
 export type ResolvedDocgenOptions = false | { plugin: VueDocgenPlugin; tsconfig?: string };
 
 export interface DocgenContext {

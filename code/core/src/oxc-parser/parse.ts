@@ -5,11 +5,11 @@ import { OxcParseError } from './errors.ts';
 import type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
 
 /**
- * Files larger than this are treated as opaque-leaf and skipped — protects the require-walk
- * iterator (and the worker IPC roundtrip) from O(MB) AST traversals on minified bundles or
- * generated artefacts that happen to land in `code/`.
+ * A file larger than this is not walked for `require()` calls: deserializing and traversing the
+ * AST of a minified bundle or a generated artefact costs too much. Its imports and re-exports
+ * come from oxc's module record and are still read.
  */
-const MAX_PARSE_SIZE = 2_000_000;
+const MAX_REQUIRE_WALK_SIZE = 2_000_000;
 
 /**
  * Extracts literal-string import edges and the re-exports from a JS/TS/JSX/TSX source file
@@ -19,9 +19,6 @@ const MAX_PARSE_SIZE = 2_000_000;
  * opaque-leaf.
  */
 export async function oxcParse(filePath: string, source: string): Promise<ParsedModule> {
-  if (source.length > MAX_PARSE_SIZE) {
-    return { edges: [] };
-  }
   let parseResult: Awaited<ReturnType<typeof oxcRawParse>>;
   try {
     parseResult = await oxcRawParse(filePath, source);
@@ -103,10 +100,10 @@ export async function oxcParse(filePath: string, source: string): Promise<Parsed
     edges.push({ specifier: literal, kind: 'dynamic', importedNames: null });
   }
 
-  // oxc-parser does not surface require() calls separately. Walk the AST only after two
-  // cheap gates: ESM-exclusive extensions skip the walk entirely, and a source-level
+  // oxc-parser does not surface require() calls separately. Walk the AST only after the cheap
+  // gates: ESM-exclusive extensions and oversized files skip the walk entirely, and a source-level
   // substring prefilter rules out files that cannot contain the literal `require(` token.
-  // `program` is a getter that deserializes the whole AST, so it is read only after both gates.
+  // `program` is a getter that deserializes the whole AST, so it is read only after the gates.
   if (canContainRequireCall(filePath, source) && parseResult.program?.body) {
     collectRequireSpecifiers(parseResult.program, edges, seen);
   }
@@ -146,6 +143,9 @@ function collectBarrelInfo(staticExports: StaticExport[]): BarrelInfo {
 }
 
 function canContainRequireCall(filePath: string, source: string): boolean {
+  if (source.length > MAX_REQUIRE_WALK_SIZE) {
+    return false;
+  }
   const dot = filePath.lastIndexOf('.');
   if (dot !== -1) {
     const ext = filePath.slice(dot).toLowerCase();

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { JsPackageManager } from 'storybook/internal/common';
-import { getProjectRoot, isCI, versions } from 'storybook/internal/common';
+import { effects, getProjectRoot, isCI, versions } from 'storybook/internal/common';
 import { CLI_COLORS, logger } from 'storybook/internal/node-logger';
 import { detectAgent, isTelemetryModuleEnabled } from 'storybook/internal/telemetry';
 import { SupportedBuilder, SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
@@ -15,8 +15,24 @@ import {
 
 const SKILLS_REPO = 'storybookjs/skills';
 
-// Skills of 11.0 prereleases that the skills repository no longer has, so a refresh removes them.
-const REMOVED_SKILLS = ['stories', 'ui-workflow'];
+// Skills that only the plugins have. `storybook-init` adds Storybook to a project without one, and
+// a project gets its skills from the Storybook it already has.
+export const PLUGIN_ONLY_SKILLS = ['storybook-init'];
+
+// The skills a project gets: every skill of the plugins except the plugin-only ones.
+const PROJECT_SKILLS = [
+  'component-docs',
+  'write-stories',
+  'test-stories',
+  'ui-review',
+  'storybook-setup',
+  'storybook-upgrade',
+];
+
+// Skills that a project no longer gets, so an install removes them from a project that has them:
+// those of 11.0 prereleases that the skills repository no longer has, and the plugin-only ones,
+// which the stable 11.0 releases installed.
+const REMOVED_SKILLS = ['stories', 'ui-workflow', ...PLUGIN_ONLY_SKILLS];
 
 export type SkillsSource = 'ai-feature' | 'refresh' | 'automigration';
 
@@ -42,6 +58,7 @@ export function supportsSkills(
     renderer === SupportedRenderer.REACT ||
     renderer === SupportedRenderer.SVELTE ||
     renderer === SupportedRenderer.WEB_COMPONENTS ||
+    renderer === SupportedRenderer.SOLID ||
     renderer === SupportedRenderer.ASTRO ||
     framework === SupportedFramework.VUE3_VITE ||
     framework === SupportedFramework.ANGULAR_VITE
@@ -141,21 +158,26 @@ export async function installSkills({
     'claude-code',
     'universal',
     '--copy',
+    '--skill',
+    ...PROJECT_SKILLS,
   ];
 
-  logger.log(CLI_COLORS.cta(packageManager.getRemoteRunCommand(args)));
+  const command = packageManager.getRemoteRunCommand(args);
+  logger.log(CLI_COLORS.cta(command));
   try {
-    await packageManager.runPackageCommand({
-      args,
-      useRemotePkg: true,
-      cwd: getProjectRoot(),
-      stdio,
-      env: isTelemetryModuleEnabled() ? {} : { DISABLE_TELEMETRY: '1' },
-      timeout: 120_000,
-    });
+    await effects.runCommand(command, () =>
+      packageManager.runPackageCommand({
+        args,
+        useRemotePkg: true,
+        cwd: getProjectRoot(),
+        stdio,
+        env: isTelemetryModuleEnabled() ? {} : { DISABLE_TELEMETRY: '1' },
+        timeout: 120_000,
+      })
+    );
   } catch (error) {
     logger.warn(
-      `Could not install the Storybook skills, continuing without them. Install them later with: ${packageManager.getRemoteRunCommand(['skills@latest', 'add', skillsRef])}`
+      `Could not install the Storybook skills, continuing without them. Install them later with: ${packageManager.getRemoteRunCommand(args)}`
     );
     logger.debug(error);
     // pnpm and Yarn Berry failures arrive as package-install errors because the args contain `add`
@@ -190,20 +212,24 @@ async function removeSkills(
 ): Promise<void> {
   const args = ['skills@latest', 'remove', ...names, '--yes'];
   try {
-    await packageManager.runPackageCommand({
-      args,
-      useRemotePkg: true,
-      cwd: getProjectRoot(),
-      stdio,
-      env: isTelemetryModuleEnabled() ? {} : { DISABLE_TELEMETRY: '1' },
-      timeout: 120_000,
-    });
+    await effects.runCommand(packageManager.getRemoteRunCommand(args), () =>
+      packageManager.runPackageCommand({
+        args,
+        useRemotePkg: true,
+        cwd: getProjectRoot(),
+        stdio,
+        env: isTelemetryModuleEnabled() ? {} : { DISABLE_TELEMETRY: '1' },
+        timeout: 120_000,
+      })
+    );
   } catch (error) {
     logger.warn(
       `Could not remove the replaced Storybook skills ${names.join(', ')}. Remove them with: ${packageManager.getRemoteRunCommand(args)}`
     );
     logger.debug(error);
+    return;
   }
+  logger.log(`Removed the Storybook skills that a project no longer gets: ${names.join(', ')}.`);
 }
 
 const listFiles = (files: string[]) =>

@@ -269,7 +269,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-The server does not translate a custom docgen `tsconfig`. Keep `docgenServer: false` to continue using that builder-based configuration in Storybook 11.
+Server-side docgen does not need this for `tsconfig` references, because it follows them from the closest `tsconfig.json`. If you keep `docgen.tsconfig` with server-side docgen, Storybook reads it, relative to the project root, as [`typescript.docgenTsconfig`](../../api/main-config/main-config-typescript.mdx#docgentsconfig), which applies that tsconfig to every component. When you set `typescript.docgenTsconfig` yourself, that value wins.
 
 <Callout variant="info">
 

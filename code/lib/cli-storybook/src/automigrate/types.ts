@@ -125,7 +125,6 @@ export type Fix<ResultType = any> =
     } & BaseFix<ResultType>);
 
 export type CommandFixRunOptions = Omit<RunOptions<null>, 'files' | 'addonsToPostinstall'> & {
-  dryRun?: boolean;
   /** Glob pattern for story files (for csf-factories codemod) */
   glob?: string;
 };
@@ -160,7 +159,6 @@ export interface AutofixOptionsFromCLI {
   fixes?: Fix[];
   yes?: boolean;
   packageManager?: PackageManagerName;
-  dryRun?: boolean;
   configDir: string;
   skipInstall?: boolean;
   hideMigrationSummary?: boolean;
@@ -182,18 +180,15 @@ export enum FixStatus {
 /**
  * The fix ids whose `skipWarning` was actually printed this run: fixes the user declined at the
  * prompt or left unselected in the multi-project prompt. A fix that cancelled itself from `run` is
- * skipped without a warning, so it is not warned and the doctor still reports its deprecation. A
- * dry run printed no warning, so it returns `undefined` and the doctor owns the deprecation.
+ * skipped without a warning, so it is not warned and the doctor still reports its deprecation.
  */
 export const getWarnedFixIds = (
   fixResults: Record<FixId, FixStatus>,
-  { cancelledFixIds = [], dryRun }: { cancelledFixIds?: FixId[]; dryRun?: boolean } = {}
-): FixId[] | undefined =>
-  dryRun
-    ? undefined
-    : Object.entries(fixResults)
-        .filter(([id, status]) => status === FixStatus.SKIPPED && !cancelledFixIds.includes(id))
-        .map(([id]) => id);
+  { cancelledFixIds = [] }: { cancelledFixIds?: FixId[] } = {}
+): FixId[] =>
+  Object.entries(fixResults)
+    .filter(([id, status]) => status === FixStatus.SKIPPED && !cancelledFixIds.includes(id))
+    .map(([id]) => id);
 
 export type FixSummary = {
   skipped: FixId[];

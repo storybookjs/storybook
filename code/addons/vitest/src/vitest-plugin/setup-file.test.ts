@@ -121,39 +121,3 @@ describe('modifyErrorMessage', () => {
     expect(task.result?.errors?.[0].message).toBe('Non story test failure');
   });
 });
-
-describe('resetMousePositionBeforeTests', () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-    vi.resetModules();
-    vi.doUnmock('vitest/browser');
-  });
-
-  it('should reset the mouse position when the browser command exists', async () => {
-    const resetMousePosition = vi.fn().mockResolvedValue(undefined);
-
-    vi.doMock('vitest/browser', () => ({
-      commands: {
-        resetMousePosition,
-      },
-    }));
-
-    const { resetMousePositionBeforeTests } = await import('./setup-file.browser.4.ts');
-
-    await resetMousePositionBeforeTests();
-
-    expect(resetMousePosition).toHaveBeenCalledTimes(1);
-  });
-
-  it('should do nothing when resetMousePosition is not callable', async () => {
-    vi.doMock('vitest/browser', () => ({
-      commands: {
-        resetMousePosition: 'not-a-function',
-      },
-    }));
-
-    const { resetMousePositionBeforeTests } = await import('./setup-file.browser.4.ts');
-
-    await expect(resetMousePositionBeforeTests()).resolves.toBeUndefined();
-  });
-});

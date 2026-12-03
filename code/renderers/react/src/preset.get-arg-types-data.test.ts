@@ -63,7 +63,7 @@ test('loads the TypeScript that typescript.docgenSpecifier names', async () => {
   });
 
   expect(getSharedComponentMetaManager).toHaveBeenLastCalledWith({
-    specifier: '@typescript/native',
-    configDir,
+    typeScriptSpecifier: { specifier: '@typescript/native', configDir },
+    tsconfig: undefined,
   });
 }, 60_000);

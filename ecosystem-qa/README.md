@@ -137,6 +137,7 @@ It records nothing about who wrote a PR, so it needs no special token: any token
 It keeps a PR only when it was merged at most 30 days before the first tag, and it leaves out the release PRs, whose base is `next-release` or `latest-release`.
 So a PR merged into the branch of another PR more than 30 days before the first tag is dropped even when that branch reaches `next` inside the window, which happens when a long-lived stack merges late.
 It reads GitHub, fetches a tag that the local repository lacks, and writes nothing but the file of `--out`, whose directory it creates.
+An update moves a PR to the head of the list of merged PRs, so `window.ts` reads the head of that list again until a walk finds nothing new, and when the list still changes after five walks it stops with an error and asks to run it again.
 
 `qa-plan.ts render` writes the plan from the window and a JSON draft, and `check` validates it:
 

@@ -21,20 +21,31 @@ const withoutComments = (text: string): string => text.replace(/<!--[^]*?(?:-->|
 export const MANUAL_TESTING_CAP = 3000;
 
 const HEADING = /^#{1,6}[ \t]/;
-const FENCE = /^ {0,3}(?:```|~~~)/;
+const OPENING_FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+const CODE_SPAN = /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g;
 
-// A `#` line inside a code block is a shell comment, not the heading that ends the section.
-const untilNextHeading = (text: string): string => {
-  const lines = text.split('\n');
-  let fenced = false;
-  for (const [index, line] of lines.entries()) {
-    if (FENCE.test(line)) {
-      fenced = !fenced;
-    } else if (!fenced && HEADING.test(line)) {
-      return lines.slice(0, index).join('\n');
+// The lines of the text with each line of a fenced code block blanked, so that a `#` line in a
+// shell block is no heading and `#333` in CSS no issue. As in CommonMark, a block closes only at a
+// fence of its own character that is at least as long, and an unclosed block runs to the end.
+const linesOutsideCode = (text: string): string[] => {
+  let fence: string | undefined;
+  return text.split(/\r?\n/).map((line) => {
+    if (fence === undefined) {
+      fence = OPENING_FENCE.exec(line)?.[1];
+      return fence === undefined ? line : '';
     }
-  }
-  return text;
+    const closing = CLOSING_FENCE.exec(line)?.[1];
+    if (closing && closing[0] === fence[0] && closing.length >= fence.length) {
+      fence = undefined;
+    }
+    return '';
+  });
+};
+
+const untilNextHeading = (text: string): string => {
+  const end = linesOutsideCode(text).findIndex((line) => HEADING.test(line));
+  return end === -1 ? text : text.split('\n').slice(0, end).join('\n');
 };
 
 export const manualTesting = (body: string): string | null => {
@@ -58,15 +69,13 @@ export const manualTesting = (body: string): string | null => {
 };
 
 const hasQaHeading = (body: string): boolean =>
-  body.split('\n').some((line) => HEADING.test(line) && /\b(?:QA|testing)\b/i.test(line));
+  linesOutsideCode(body).some((line) => HEADING.test(line) && /\b(?:QA|testing)\b/i.test(line));
 
 const mentionedIssues = (body: string): number[] => {
-  const text = withoutComments(body)
-    .replace(/```[^]*?(?:```|$)/g, '')
-    .replace(/`[^`\n]*`/g, '');
+  const text = linesOutsideCode(withoutComments(body)).join('\n').replace(CODE_SPAN, '');
   const numbers = [
     ...text.matchAll(/(?:^|[^\w/&])#([1-9]\d*)\b/g),
-    ...text.matchAll(/github\.com\/storybookjs\/storybook\/issues\/(\d+)\b/g),
+    ...text.matchAll(/github\.com\/storybookjs\/storybook\/issues\/([1-9]\d*)\b/g),
   ].map((match) => Number(match[1]));
   return [...new Set(numbers)].sort((a, b) => a - b);
 };
@@ -223,6 +232,10 @@ const readDownTo = (
   }
 };
 
+// A list read whole costs two walks and one in which a PR moved costs three, so a list that still
+// changes after this many walks changes faster than it can be read.
+export const MAX_WALKS = 5;
+
 // Every update comes after the merge, so past the cutoff no PR of the window is left. An update
 // moves a PR to the head of the list, past the pages already read, so the walk reads the head again
 // down to the newest update it saw before, until a walk finds no PR that changed.
@@ -231,13 +244,15 @@ export const readMergedPulls = (
   cutoff: string
 ): PullNode[] => {
   const pulls = new Map<number, PullNode>();
-  for (let since = cutoff; ;) {
+  let since = cutoff;
+  for (let walk = 0; walk < MAX_WALKS; walk += 1) {
     const { newest, changed } = readDownTo(readPage, since, pulls);
     if (!changed || !newest) {
       return [...pulls.values()];
     }
     since = newest;
   }
+  throw new Error('The list of merged PRs kept changing while it was read; run window.ts again.');
 };
 
 const closedIssues = (pr: PullNode): number[] =>

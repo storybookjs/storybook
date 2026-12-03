@@ -5,6 +5,7 @@ import {
   type IssueNode,
   issueNumbersOf,
   MANUAL_TESTING_CAP,
+  MAX_WALKS,
   manualTesting,
   PullNode,
   PULLS_QUERY,
@@ -116,18 +117,23 @@ describe('manualTesting', () => {
     );
   });
 
-  it('keeps a commented shell block and a line that starts with an issue reference', () => {
-    const section = [
-      '1. Run:',
-      '```bash',
-      '# start the sandbox',
-      'yarn task --task sandbox',
-      '```',
-      '#1234 has the details.',
-      '2. Open the story',
-    ].join('\n');
+  it.each([
+    ['a commented shell block', ['```bash', '# start the sandbox', 'yarn task', '```']],
+    ['a ~~~ block with a # line', ['~~~sh', '# start the sandbox', '~~~']],
+    ['a block of four backticks that holds three', ['````md', '```', '# Title', '```', '````']],
+    ['a backtick block that holds ~~~', ['```md', '~~~', '# Title', '```']],
+    ['a ~~~ block that holds backticks', ['~~~md', '```', '# Title', '~~~']],
+    ['a block closed by a longer fence', ['```sh', '# start', '`````']],
+  ])('keeps %s and the line after it', (_, block) => {
+    const section = ['1. Run:', ...block, '#1234 has the details.', '2. Open the story'].join('\n');
 
     expect(manualTesting(body(section))).toBe(section);
+  });
+
+  it('reads a block that is never closed up to the end of the body', () => {
+    expect(manualTesting(body('```sh\n# start'))).toBe(
+      '```sh\n# start\n\n### Documentation\n\n- [ ] MIGRATION.md'
+    );
   });
 
   it('drops the callout of the template and every HTML comment', () => {
@@ -285,6 +291,22 @@ describe('readMergedPulls', () => {
     expect(read).toEqual([null, 'a', null, 'c', null]);
   });
 
+  it('stops with an error after a fixed number of walks over a list that changes on every read', () => {
+    let reads = 0;
+    const readPage = (): PullsPage => {
+      reads += 1;
+      if (reads > 100) {
+        throw new Error('read the list 100 times');
+      }
+      return page(null, at(1, new Date(Date.parse('2026-10-01T00:00:00Z') + reads).toISOString()));
+    };
+
+    expect(() => readMergedPulls(readPage, cutoff)).toThrow(
+      'The list of merged PRs kept changing while it was read; run window.ts again.'
+    );
+    expect(reads).toBe(MAX_WALKS);
+  });
+
   it('stops at the last page', () => {
     const page = {
       pageInfo: { hasNextPage: false, endCursor: 'x' },
@@ -296,12 +318,28 @@ describe('readMergedPulls', () => {
 });
 
 describe('issueNumbersOf', () => {
-  it('reads no issue from code or from #0', () => {
-    const pr = pull({
-      body: 'Set `color: #333` as in #0.\n\n```css\n#35000 { color: red; }\n```\n\nFixes #35001.',
-    });
+  it.each([
+    ['a code span', 'Set `color: #333` and fix #35001.', [35001]],
+    ['a code span of two backticks', 'Set `` color: #333 `` and fix #35001.', [35001]],
+    ['a backtick block', '```css\n#35000 { color: red; }\n```\nFixes #35001.', [35001]],
+    ['a ~~~ block', '~~~css\n#333 { color: red; }\n~~~\nFixes #35001.', [35001]],
+    ['a block of four backticks that holds three', '````\n```\n#333\n````\n#35001', [35001]],
+    ['a block that is never closed', 'Fixes #35001.\n```\n#35002', [35001]],
+    ['Windows line endings', '```css\r\n#333\r\n```\r\nFixes #35001.', [35001]],
+    ['#0', 'As in #0, fix #35001.', [35001]],
+    [
+      'issue 0 by its address',
+      'See github.com/storybookjs/storybook/issues/0 and #35001.',
+      [35001],
+    ],
+  ])('reads no issue from %s', (_, body, numbers) => {
+    expect(issueNumbersOf(pull({ body }))).toEqual(numbers);
+  });
 
-    expect(issueNumbersOf(pr)).toEqual([35001]);
+  it('reads a reference right after a code span', () => {
+    expect(issueNumbersOf(pull({ body: 'Set `a`#35001 and ``b`` #35002.' }))).toEqual([
+      35001, 35002,
+    ]);
   });
 });
 
@@ -340,6 +378,15 @@ describe('windowPr', () => {
         },
       },
     ]);
+  });
+
+  it('reads no QA heading from a comment in a code block of the issue', () => {
+    const shell = issue(35000, { body: '### Steps\r\n\r\n```sh\r\n# testing the fix\r\n```' });
+    const issues = new Map<number, IssueNode>([
+      [35000, { __typename: 'Issue', ...shell, parent: null }],
+    ]);
+
+    expect(windowPr(pull({ body: 'Fixes #35000.' }), issues).issues[0]?.qaHeading).toBe(false);
   });
 
   it('records an issue that the body only names, and not one that another repo closes', () => {

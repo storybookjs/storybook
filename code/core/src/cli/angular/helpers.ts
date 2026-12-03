@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 
+import { effects } from 'storybook/internal/common';
 import { prompt } from 'storybook/internal/node-logger';
 import { MissingAngularJsonError } from 'storybook/internal/server-errors';
 
@@ -12,8 +13,6 @@ import {
   printParseErrorCode,
 } from 'jsonc-parser';
 import semver from 'semver';
-
-import * as effects from '../../common/utils/effects.ts';
 
 export const ANGULAR_JSON_PATH = 'angular.json';
 

@@ -67,6 +67,40 @@ describe('generateProjectAnnotationsCodeFromPreviews', () => {
 });
 
 describe('generateProjectAnnotationsCodeFromPreviews with module importers', () => {
+  it('evaluates the module importer before the project preview', async () => {
+    const projectRoot = '/virtual/importer-initialization';
+    const previewFile = `${projectRoot}/preview.js`;
+    const importerFile = `${projectRoot}/importer.js`;
+    let initialized = false;
+
+    vi.doMock(importerFile, () => {
+      initialized = true;
+      return {
+        importModule: ((path, importFn) => importFn(path)) satisfies ImportModule,
+      };
+    });
+    vi.doMock(previewFile, () => {
+      if (!initialized) {
+        throw new Error('Project preview evaluated before the module importer');
+      }
+      return { default: { composed: { initialized } } };
+    });
+
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+    const code = generateProjectAnnotationsCodeFromPreviews({
+      ...options,
+      previewAnnotations: [],
+      previewFile,
+      projectRoot,
+      isCsf4: true,
+      moduleImporters: [importerFile],
+    });
+    cwd.mockRestore();
+
+    const { getProjectAnnotations } = await importGeneratedCode(code);
+    expect(await getProjectAnnotations()).toEqual({ initialized: true });
+  });
+
   it('loads a CSF Next preview file through the importModule function of the importer', () => {
     vi.spyOn(process, 'cwd').mockReturnValue('/project');
 

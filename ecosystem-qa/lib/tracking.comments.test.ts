@@ -473,7 +473,13 @@ describe('the filing line of a dry run', () => {
     const groups = '{"groups":[{"fingerprints":["a"],"skip":"it\'s `next` only"}]}';
 
     expect(dryFiling(collectOf(sweep({ groups })), '2027-02-14')).toBe(
-      'Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f groups=\'{"groups":[{"fingerprints":["a"],"skip":"it\'\\\'\'s `next` only"}]}\' -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14.'
+      'Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f \'groups={"groups":[{"fingerprints":["a"],"skip":"it\'\\\'\'s `next` only"}]}\' -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14.'
+    );
+  });
+
+  it('quotes a branch name that a shell reads as more than one word, in a code span that its backtick cannot end', () => {
+    expect(dryFiling(collectOf(sweep({ ref: "qa/x;echo${IFS}hi;#`@o'<img>" })), '2027-02-14')).toBe(
+      "Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa.yml --ref 'qa/x;echo${IFS}hi;#`@o'\\''<img>' -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14."
     );
   });
 
@@ -485,7 +491,7 @@ describe('the filing line of a dry run', () => {
     );
 
     expect(dryFiling(collectOf(sweep({ groups })), '2027-02-14')).toContain(
-      `-f groups='{"groups":[{"members":["a","b"],"existingIssue":20},{"members":["c"]}]}' -f from_runs=43846197088 -f dry=false`
+      `-f 'groups={"groups":[{"members":["a","b"],"existingIssue":20},{"members":["c"]}]}' -f from_runs=43846197088 -f dry=false`
     );
   });
 
@@ -534,7 +540,7 @@ describe('the filing line of a dry run', () => {
       '2027-02-14'
     );
 
-    expect(summary).toContain(`-f engines=claude,codex -f groups='${groups}' -f from_runs=`);
+    expect(summary).toContain(`-f engines=claude,codex -f 'groups=${groups}' -f from_runs=`);
     expect(comment.trimEnd().split('\n').at(-1)).toBe(summary);
   });
 

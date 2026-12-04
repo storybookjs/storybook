@@ -39,6 +39,7 @@ import {
   PlannedMatrix,
   renderTrackingThread,
   resultsExpireOn,
+  shellLine,
   startNext,
   TRACKING_CATEGORY,
   trackBatch,
@@ -272,7 +273,7 @@ if (values.print) {
   console.log(existing ? `Edit of comment ${existing.url}:\n` : 'New comment:\n');
   console.log(body);
   console.log(
-    'start' in next ? `Dispatch: gh ${dispatch(next.start).join(' ')}` : 'Dispatch: none.'
+    'start' in next ? `Dispatch: ${shellLine(['gh', ...dispatch(next.start)])}` : 'Dispatch: none.'
   );
   process.exit(0);
 }

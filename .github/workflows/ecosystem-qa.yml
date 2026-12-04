@@ -622,8 +622,12 @@ jobs:
   collect:
     name: Collect and dedupe findings
     needs: [plan, runner]
-    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' }}
+    # Runner jobs that failed still leave results to collect, so only a cancel stops this job.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
+    # The install, the downloads, and up to three grouping answers of 16000 tokens each, at about
+    # five minutes per answer.
+    timeout-minutes: 30
     permissions:
       actions: read # download the artifacts of earlier runs
       issues: read # list the internal-qa issues

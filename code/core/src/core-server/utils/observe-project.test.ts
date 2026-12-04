@@ -129,6 +129,14 @@ describe('observeProject', () => {
     expect(readLock()).toBe(content);
   });
 
+  it('reports a file it cannot read as unreadable and writes nothing', async () => {
+    vol.mkdirSync(lockPath, { recursive: true });
+
+    expect(await observe()).toEqual({ record: 'unreadable', created: false });
+    expect(probeConfigGit).not.toHaveBeenCalled();
+    expect(vol.statSync(lockPath).isDirectory()).toBe(true);
+  });
+
   it('sends only the known firstSeen fields', async () => {
     vol.writeFileSync(
       lockPath,

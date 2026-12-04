@@ -98,7 +98,7 @@
     "execa": "^9.6.1",
     "fast-folder-size": "^2.2.0",
     "fast-glob": "^3.3.2",
-    "glob": "^10.5.0",
+    "glob": "^15.0.0",
     "globby": "^14.1.0",
     "http-server": "^14.1.1",
     "jiti": "^2.6.1",
@@ -107,7 +107,7 @@
     "knip": "^6.38.0",
     "memfs": "^4.68.2",
     "memoizerific": "^1.11.3",
-    "minimatch": "^10.0.1",
+    "minimatch": "^11.0.10",
     "node-gyp": "^12.1.0",
     "npm-registry-client": "^8.6.0",
     "ora": "^5.4.1",
@@ -151,7 +151,7 @@
     "watchpack": "^2.5.0",
     "window-size": "^1.1.1",
     "yaml": "^2.8.1",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "optionalDependencies": {
     "@verdaccio/types": "^10.8.0",

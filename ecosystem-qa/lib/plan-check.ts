@@ -382,15 +382,23 @@ const textStaysOnLocalhost: Rule = (input) =>
 
 // The upgrade commit of the run reads `qa: upgrade storybook to <version>`.
 const VERSION_MENTION =
-  /(?<![\w-])((?:create-)?storybook@|upgrade storybook to )(\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)/gi;
+  /(?<![\w-])((?:@storybook\/[\w.-]+@|(?:create-)?storybook@)[\^~]?|upgrade storybook to )(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)/gi;
+const UPGRADE = /(?<![\w-])storybook(?:@\S+)?\s+upgrade\b|\bupgrade storybook to\b/i;
 
-// A version of another line, such as the 10.x a project starts from, is a choice of the step.
+const isStartOfUpgrade = (prefix: string, rest: string) =>
+  (prefix.toLowerCase().startsWith('create-storybook@') || /^\s+init\b/.test(rest)) &&
+  UPGRADE.test(rest);
+
+// A version of another line, such as the 10.x a project starts from, is a choice of the step, and so
+// is the version a project is made with before the step upgrades it.
 const versionsAreThePlans: Rule = (input) => {
   const { version, line: planLine } = input.plan;
   return planTexts(input).flatMap(({ text, line }) =>
-    [...text.matchAll(VERSION_MENTION)].flatMap(([mention, prefix, named]) => {
+    [...text.matchAll(VERSION_MENTION)].flatMap(({ 0: mention, 1: prefix, 2: named, index }) => {
       const [major, minor] = named!.split('.');
-      return `${major}.${minor}` === planLine && named !== version
+      return `${major}.${minor}` === planLine &&
+        named !== version &&
+        !isStartOfUpgrade(prefix!, text.slice(index + mention.length))
         ? [
             {
               line,
@@ -402,12 +410,13 @@ const versionsAreThePlans: Rule = (input) => {
   );
 };
 
-// A path such as `/index.json` or `/blog` is also how a step names the path of a page, so only a
-// path under a folder of the system, or of the home directory, counts as one of the filesystem.
+// A path such as `/index.json`, `/run/42`, or `/home` is also how a step names a route of an app, so
+// only a path under a folder that a scratch or machine file lands in counts as one of the
+// filesystem, and `/home` only with a user and a file below it.
 const SYSTEM_PATH =
-  /(?<![\w.:/~$-])(?:~(?=\/)|\$\{?(?:HOME|TMPDIR)\}?|\/(?:tmp|var|private|home|Users|root|etc|usr|opt|mnt|media|srv|dev|proc|sys|run|Volumes)(?![\w.-]))(?:\/[^\s`'"),;]*)?/g;
+  /(?<![\w.:/~$-])(?:~(?=\/)|\$\{?(?:HOME|TMPDIR)\}?|\/(?:tmp|var|private|Users|root|etc|usr|dev|proc|sys|Volumes)(?![\w.-])|\/home(?=(?:\/[^\s/`'"),;]+){2}))(?:\/[^\s`'"),;]*)?/gi;
 const URL_WITH_AUTHORITY = /(?<![a-z])[a-z][a-z\d+.-]*:\/\/\S*/gi;
-const NO_CONTENT = new Set(['/dev/null']);
+const NO_CONTENT = new Set(['/dev/null', '/dev/stdout', '/dev/stderr']);
 
 const withoutWebUrls = (text: string) =>
   text.replace(URL_WITH_AUTHORITY, (url) =>

@@ -570,16 +570,29 @@ jobs:
         # the monorepo, because ecosystem-qa is one of its workspaces.
         run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" # zizmor: ignore[adhoc-packages]
 
+      # On Linux the environment a process started with stays readable in /proc/self/environ, so
+      # the run that the key proxy covers gets its key on standard input. The others hand the key
+      # to their agent anyway.
       - name: Run the QA agent
         env:
-          ANTHROPIC_API_KEY: ${{ matrix.engine == 'claude' && secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY || '' }}
+          QA_PROXIED_KEY: ${{ matrix.engine == 'claude' && matrix.os == 'linux' && matrix.sandbox == 'docker' && secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.engine == 'claude' && !(matrix.os == 'linux' && matrix.sandbox == 'docker') && secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY || '' }}
           CODEX_API_KEY: ${{ matrix.engine == 'codex' && secrets.ECOSYSTEM_QA_OPENAI_API_KEY || '' }}
-        run: >-
-          node ecosystem-qa/run.ts --repo "$QA_REPO" --version "$QA_VERSION" --engine "$QA_ENGINE"
-          --sandbox "$QA_SANDBOX" --out "$QA_RUN_DIR"
-          --clone-dir "$RUNNER_TEMP/qa-work/$QA_REPO" --tier "$QA_TIER"
-          ${QA_BUDGET_MINUTES:+--budget-minutes "$QA_BUDGET_MINUTES"}
-          ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --part "$QA_PART"}
+        run: |
+          args=(
+            --repo "$QA_REPO" --version "$QA_VERSION" --engine "$QA_ENGINE"
+            --sandbox "$QA_SANDBOX" --out "$QA_RUN_DIR"
+            --clone-dir "$RUNNER_TEMP/qa-work/$QA_REPO" --tier "$QA_TIER"
+            ${QA_BUDGET_MINUTES:+--budget-minutes "$QA_BUDGET_MINUTES"}
+            ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --part "$QA_PART"}
+          )
+          if [[ -n "$QA_PROXIED_KEY" ]]; then
+            key="$QA_PROXIED_KEY"
+            unset QA_PROXIED_KEY
+            printf '%s' "$key" | node ecosystem-qa/run.ts --key-stdin "${args[@]}"
+          else
+            node ecosystem-qa/run.ts "${args[@]}"
+          fi
 
       - name: Report free disk after the run (Linux)
         if: ${{ always() && matrix.os == 'linux' }}

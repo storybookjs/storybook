@@ -285,6 +285,37 @@ describe('credentialFor', () => {
     }
   );
 
+  it('takes the key from standard input, for the variable the agent reads', () => {
+    expect(credentialFor(proxyPath, { GITHUB_ACTIONS: 'true' }, REAL_KEY)).toEqual({
+      name: 'ANTHROPIC_API_KEY',
+      value: REAL_KEY,
+      proxied: true,
+    });
+    expect(credentialFor({ ...proxyPath, engine: 'codex' }, {}, REAL_KEY)).toEqual({
+      name: 'CODEX_API_KEY',
+      value: REAL_KEY,
+      proxied: false,
+    });
+  });
+
+  it('refuses standard input that holds no key', () => {
+    expect(credentialFor(proxyPath, {}, '')).toBe('--key-stdin read no key from standard input.');
+  });
+
+  it.each([
+    ['from the environment', undefined],
+    ['from standard input', REAL_KEY],
+  ])(
+    'refuses a key in the environment on the proxy path in GitHub Actions, taken %s',
+    (_, fromStdin) => {
+      const env = { ANTHROPIC_API_KEY: REAL_KEY, GITHUB_ACTIONS: 'true' };
+
+      expect(credentialFor(proxyPath, env, fromStdin)).toBe(
+        'ANTHROPIC_API_KEY is in the environment of run.ts, where Linux keeps it readable in /proc/self/environ while the run lasts. In GitHub Actions, pass the key with --key-stdin and leave it out of the environment.'
+      );
+    }
+  );
+
   it('names the variables it looked for when none is set', () => {
     expect(credentialFor(proxyPath, { CODEX_API_KEY: REAL_KEY })).toBe(
       'None of ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN is set.'

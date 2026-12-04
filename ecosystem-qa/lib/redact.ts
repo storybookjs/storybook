@@ -25,34 +25,69 @@ const decodesToSecret = (run: string): boolean => {
   );
 };
 
+// A coloured word diff puts colour codes in the middle of a word, and so of a credential.
+const ANSI_ESCAPE = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+
+const spansIn = (text: string): [number, number][] => [
+  ...SECRET_PATTERNS.flatMap((pattern) =>
+    [...text.matchAll(pattern)].map(({ index, 0: match, 1: prefix = '' }): [number, number] => [
+      index + prefix.length,
+      index + match.length,
+    ])
+  ),
+  ...[...text.matchAll(BASE64_RUN)]
+    .filter(([run]) => decodesToSecret(run))
+    .map(({ index, 0: run }): [number, number] => [index, index + run.length]),
+];
+
 export const redactSecrets = (text: string): string => {
-  let redacted = text;
-  for (const pattern of SECRET_PATTERNS) {
-    redacted = redacted.replace(pattern, (match, prefix?: string) =>
-      typeof prefix === 'string' ? `${prefix}${REDACTED}` : REDACTED
-    );
+  const visible = text.replace(ANSI_ESCAPE, '');
+  // Where each colour code sat in `visible`, and how many characters of `text` lie before it.
+  const escapes: { at: number; before: number }[] = [];
+  let removed = 0;
+  for (const { index, 0: escape } of text.matchAll(ANSI_ESCAPE)) {
+    removed += escape.length;
+    escapes.push({ at: index + escape.length - removed, before: removed });
   }
-  return redacted.replace(BASE64_RUN, (run) => (decodesToSecret(run) ? REDACTED : run));
+  const inText = (at: number) => at + (escapes.findLast((escape) => escape.at <= at)?.before ?? 0);
+  const spans = spansIn(visible)
+    .map(([start, end]): [number, number] => [inText(start), inText(end - 1) + 1])
+    .sort(([a], [b]) => a - b);
+  let redacted = '';
+  let done = 0;
+  for (const [start, end] of spans) {
+    if (end <= done) {
+      continue;
+    }
+    redacted += start > done ? `${text.slice(done, start)}${REDACTED}` : '';
+    done = end;
+  }
+  return `${redacted}${text.slice(done)}`;
 };
 
-// Copy an evidence file, redacting credentials when it is text. A file counts as text when it is
-// valid UTF-8 without a NUL byte, whatever its extension; images and other binaries are copied as
-// they are.
+// Every byte is a character in latin1 and back, so redacting a file of any bytes keeps every byte
+// outside a credential.
+const redactedFile = (path: string): { before: string; after: string } => {
+  const before = readFileSync(path, 'latin1');
+  return { before, after: redactSecrets(before) };
+};
+
 export const copyRedacted = (source: string, target: string): void => {
-  const content = readFileSync(source);
-  const text = content.toString('utf8');
-  const isText = !content.includes(0) && Buffer.from(text, 'utf8').equals(content);
-  writeFileSync(target, isText ? redactSecrets(text) : content);
+  writeFileSync(target, redactedFile(source).after, 'latin1');
 };
 
-// Redact every regular text file under `dir` in place; symlinks and binaries are left alone.
+// Redact every regular file under `dir` in place, writing back only the files that held a
+// credential; symlinks are left alone.
 export const redactTree = (dir: string): void => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
       redactTree(path);
     } else if (entry.isFile()) {
-      copyRedacted(path, path);
+      const { before, after } = redactedFile(path);
+      if (after !== before) {
+        writeFileSync(path, after, 'latin1');
+      }
     }
   }
 };

@@ -408,6 +408,8 @@ The agent keys live in the `ecosystem-qa` environment, and the app key that make
 A Claude Code run in the Docker sandbox on Linux with `ANTHROPIC_API_KEY` keeps the key out of the sandbox.
 `run.ts` starts a proxy on the gateway of Docker's default bridge, gives the agent that address as `ANTHROPIC_BASE_URL` and a placeholder as its key, and puts the real key on each request it forwards to the Anthropic API.
 `run.ts` deletes the key from its own environment as soon as it reads it, before the sandbox exists, so neither the docker CLI that runs the project install nor any other process it starts inherits it.
+Linux still keeps the environment that `run.ts` started with readable in `/proc/self/environ` for as long as it runs, so `--key-stdin`, which reads the key from standard input, is the way that keeps it out of reach.
+The workflow passes the key that way, and in GitHub Actions a run that the key proxy covers ends at once when it finds its key in the environment.
 The proxy forwards only `POST /v1/messages` and `POST /v1/messages/count_tokens`, answers only the sandbox container's address, and writes one line for each request that Node's HTTP parser accepts, with method, path and status, or `closed by the caller` when the caller goes away first, to the job log and to `run.log`.
 An error of the proxy's server after it listens, such as a connection it cannot accept, goes to the same two logs, and the proxy keeps serving.
 Before the agent starts, the runner reads the environment of the sandbox and the variables that Sandcastle exports in front of the agent's command, ends the run when the real key is in either, and writes `Neither the environment of the sandbox nor the variables Sandcastle exports for the agent hold the provider key.` otherwise.
@@ -627,6 +629,8 @@ It then asks the agent once, in the same session, for the answer with what it ha
 The record of such a run has status `ok` and says in `cutShort` why the run was stopped.
 For that the runner copies the session of the stopped agent out of the sandbox itself, because Sandcastle does so only when a turn ends.
 It can do that in the Docker sandbox with Claude Code, and it needs no copy without a sandbox.
+A file that the runner or Sandcastle copies out of the Docker sandbox, the session after every turn included, has to arrive as a regular file.
+Anything else, such as a symlink, is deleted unread, and the run ends with status `agent-failed` and a line in `run.log` that names the path in the sandbox, without another turn.
 In every other case, and when the agent gives no answer that can be used then, the record has status `timeout` and no checks; the evidence, the logs and the commits are kept.
 In CI the job itself is cancelled 90 minutes after the budget, which is after all of that; a cancelled job writes no record.
 While a run works, the runner writes what the machine looks like to `evidence/host-samples.jsonl` every 30 seconds, the project install included: host memory and swap, load, free disk, the memory and process count of the Docker sandbox, how much of the last minute the processes of the sandbox and of a Linux host spent waiting for memory, and how late the reading itself came.
@@ -641,6 +645,8 @@ That is why the job that runs the agent has no such step: without it the same te
 Whatever else may hold memory outside the sandbox, the runner also ends the command that holds the most memory in the sandbox, under the same rules and at once, when what the machine has available and what is left of its swap are together less than 15% of its memory.
 It does so only when what the machine holds outside the sandbox, in memory and in swap, is more than the share the sandbox was not given, so that a sandbox that is merely full on a machine without swap is left alone.
 The agent sees that command end as one the kernel ended, and `evidence/memory-guard.log` names it.
+The sandbox can change every file in the evidence directory, so while the sandbox exists the runner writes there only to a regular file, and never through a symlink.
+A write it refuses goes to the job log instead, and the run goes on: the memory guard still ends the command.
 It prints a reading to the job log every twenty minutes, and on a GitHub runner it puts a warning on the page of the run the first time the machine runs short.
 None of this explains a runner that stops answering: such a job hands over no log, no artifact and no warning, because the runner sends them only when a step or the job ends.
 The only way to see what such a run did is to have its job page open while it runs.

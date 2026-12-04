@@ -51,6 +51,12 @@ describe('redactSecrets', () => {
     );
   });
 
+  it('redacts 20000 credentials that colour codes split within the time of a test', () => {
+    const line = `\x1b[32m+ghp_${'A'.repeat(10)}\x1b[0m\x1b[32m${'B'.repeat(26)}\x1b[0m\n`;
+
+    expect(redactSecrets(line.repeat(20_000))).toBe('\x1b[32m+[redacted]\x1b[0m\n'.repeat(20_000));
+  });
+
   it('leaves ordinary log text alone', () => {
     const text =
       'yarn install --immutable\n➤ YN0000: · Done with warnings in 2s 503ms\nsk-ant is a prefix';

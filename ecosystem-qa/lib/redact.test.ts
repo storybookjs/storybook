@@ -28,6 +28,10 @@ describe('redactSecrets', () => {
     );
   });
 
+  it('marks a credential at the start of the text', () => {
+    expect(redactSecrets(`${token} leaked`)).toBe('[redacted] leaked');
+  });
+
   it('leaves package names that merely contain sk- alone', () => {
     const names = 'react-mask-input-component-for-forms task-queue-worker-process-helper';
 
@@ -49,6 +53,12 @@ describe('redactSecrets', () => {
     expect(redactSecrets(`\x1b[31mkey\x1b[0m ${head}\x1b[0m\x1b[32m${tail}\x1b[0m done`)).toBe(
       '\x1b[31mkey\x1b[0m [redacted]\x1b[0m done'
     );
+  });
+
+  it('redacts 20000 credentials that colour codes split within the time of a test', () => {
+    const line = `\x1b[32m+ghp_${'A'.repeat(10)}\x1b[0m\x1b[32m${'B'.repeat(26)}\x1b[0m\n`;
+
+    expect(redactSecrets(line.repeat(20_000))).toBe('\x1b[32m+[redacted]\x1b[0m\n'.repeat(20_000));
   });
 
   it('leaves ordinary log text alone', () => {

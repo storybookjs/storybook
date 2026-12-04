@@ -570,9 +570,10 @@ jobs:
         # the monorepo, because ecosystem-qa is one of its workspaces.
         run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" # zizmor: ignore[adhoc-packages]
 
-      # On Linux the environment a process started with stays readable in /proc/self/environ, so
-      # the run that the key proxy covers gets its key on standard input. The others hand the key
-      # to their agent anyway.
+      # On Linux the environment a process started with stays readable in /proc/<pid>/environ for as
+      # long as it runs, so the run that the key proxy covers gets its key on standard input, and the
+      # shell, which started with the key, replaces itself with node. The others hand the key to
+      # their agent anyway.
       - name: Run the QA agent
         env:
           QA_PROXIED_KEY: ${{ matrix.engine == 'claude' && matrix.os == 'linux' && matrix.sandbox == 'docker' && secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY || '' }}
@@ -589,7 +590,7 @@ jobs:
           if [[ -n "$QA_PROXIED_KEY" ]]; then
             key="$QA_PROXIED_KEY"
             unset QA_PROXIED_KEY
-            printf '%s' "$key" | node ecosystem-qa/run.ts --key-stdin "${args[@]}"
+            exec node ecosystem-qa/run.ts --key-stdin "${args[@]}" < <(printf '%s' "$key")
           else
             node ecosystem-qa/run.ts "${args[@]}"
           fi
@@ -603,11 +604,18 @@ jobs:
         shell: pwsh
         run: Get-PSDrive -PSProvider FileSystem
 
+      # A sandbox that outlived a crashed or cancelled run still mounts its evidence directory, and
+      # could put a link back there while the steps below read it.
+      - name: Remove the sandbox containers that still run
+        if: ${{ always() && matrix.sandbox == 'docker' }}
+        run: docker ps --quiet | xargs --no-run-if-empty docker rm --force
+
       # The upload stores what a symlink points to, so a link the agent left in its evidence
-      # directory would publish a runner file; collect only sees the links that survive.
-      - name: Remove symlinks from the run result
+      # directory would publish a runner file, and a read of a FIFO waits for a writer that never
+      # comes. Only regular files and directories stay; collect sees what survives.
+      - name: Remove everything but regular files and directories from the run result
         if: ${{ always() }}
-        run: if [[ -d ecosystem-qa/results ]]; then find ecosystem-qa/results -type l -print -delete; fi
+        run: if [[ -d ecosystem-qa/results ]]; then find ecosystem-qa/results ! -type f ! -type d -print -delete; fi
 
       # run.ts redacts its output when it reaches its end. A run that crashed or was cancelled did
       # not, and the upload publishes whatever is there.

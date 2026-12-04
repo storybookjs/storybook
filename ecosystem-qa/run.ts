@@ -33,6 +33,7 @@ import { loadEntries } from './lib/catalog.ts';
 import { shipsSandcastleFiles } from './lib/clone-guard.ts';
 import { RefusedCopy, regularFilesOut } from './lib/copy-out.ts';
 import { cycleBranchName, cycleRepo, versionLine } from './lib/cycle.ts';
+import { readEvidence } from './lib/evidence-file.ts';
 import { fail } from './lib/fail.ts';
 import { runFake } from './lib/fake-run.ts';
 import { outputOf, watchHost, type Report } from './lib/host-watch.ts';
@@ -454,7 +455,7 @@ const isIdleTimeout = (error: unknown): boolean =>
   error instanceof Error && error.name.endsWith('AgentIdleTimeoutError');
 
 const readNumber = (file: string): number | undefined => {
-  const value = existsSync(file) ? Number(readFileSync(file, 'utf8')) : Number.NaN;
+  const value = Number(readEvidence(file));
   return Number.isFinite(value) ? value : undefined;
 };
 
@@ -819,9 +820,7 @@ const runSandcastle = async (
     diskDir: request.outDir,
     // Sandcastle hands the sandbox over only after the project install, and the install is part of
     // what the watch is for.
-    container: () =>
-      progress.sandbox?.sandboxId ??
-      (existsSync(sandboxNameFile) ? readFileSync(sandboxNameFile, 'utf8').trim() : undefined),
+    container: () => progress.sandbox?.sandboxId ?? readEvidence(sandboxNameFile)?.trim(),
     report,
     onSample: memoryGuard({
       agent: request.engine,

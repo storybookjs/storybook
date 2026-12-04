@@ -49,18 +49,29 @@ export const redactSecrets = (text: string): string => {
     removed += escape.length;
     escapes.push({ at: index + escape.length - removed, before: removed });
   }
-  const inText = (at: number) => at + (escapes.findLast((escape) => escape.at <= at)?.before ?? 0);
-  const spans = spansIn(visible)
-    .map(([start, end]): [number, number] => [inText(start), inText(end - 1) + 1])
-    .sort(([a], [b]) => a - b);
+  // The loop below asks for positions in increasing order only, so the colour codes before a
+  // position are found by moving forward, never by searching from the start.
+  let passed = 0;
+  const inText = (at: number) => {
+    while (passed < escapes.length && escapes[passed]!.at <= at) {
+      passed += 1;
+    }
+    return at + (escapes[passed - 1]?.before ?? 0);
+  };
   let redacted = '';
   let done = 0;
-  for (const [start, end] of spans) {
-    if (end <= done) {
+  let visibleDone = 0;
+  for (const [start, end] of spansIn(visible).sort(([a], [b]) => a - b)) {
+    if (end <= visibleDone) {
       continue;
     }
-    redacted += start > done ? `${text.slice(done, start)}${REDACTED}` : '';
-    done = end;
+    // A span that starts inside the one before only extends it.
+    if (start >= visibleDone) {
+      const from = inText(start);
+      redacted += from > done || done === 0 ? `${text.slice(done, from)}${REDACTED}` : '';
+    }
+    done = inText(end - 1) + 1;
+    visibleDone = end;
   }
   return `${redacted}${text.slice(done)}`;
 };

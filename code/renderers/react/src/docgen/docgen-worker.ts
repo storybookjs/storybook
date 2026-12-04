@@ -8,9 +8,9 @@
  * threading itself — it only describes this module to core through the `experimental_docgenProvider`
  * preset.
  *
- * The only `typescript` option this provider reads is `docgenSpecifier`, the package it loads
- * TypeScript from. `ComponentMetaManager` builds its own program, and the other docgen-relevant TS
- * option (`reactDocgenTypescriptOptions`, including `propFilter`) applies solely to the
+ * The `typescript` options this provider reads are `docgenSpecifier`, the package it loads
+ * TypeScript from, and `docgenTsconfig`. `ComponentMetaManager` builds its own program, and the other
+ * docgen-relevant TS option (`reactDocgenTypescriptOptions`, including `propFilter`) applies solely to the
  * `react-docgen-typescript` engine used by the legacy manifest path — not here.
  */
 import {
@@ -27,6 +27,7 @@ import { buildBasicDocgen, buildDocgenPayloads } from './buildDocgen.ts';
 
 export interface ReactDocgenOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
+  tsconfig?: string;
 }
 
 /**
@@ -37,6 +38,7 @@ export interface ReactDocgenOptions {
  */
 export const createDocgenProvider = ({
   typeScriptSpecifier,
+  tsconfig,
 }: ReactDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
@@ -44,7 +46,7 @@ export const createDocgenProvider = ({
         return new ComponentMetaManager(
           await loadDocgenTypeScript(typeScriptSpecifier),
           undefined,
-          { keepParsedFilesOnRecycle: true }
+          { keepParsedFilesOnRecycle: true, tsconfig }
         );
       } catch (err) {
         logger.warn(`React docgen is unavailable. ${err instanceof Error ? err.message : err}`);

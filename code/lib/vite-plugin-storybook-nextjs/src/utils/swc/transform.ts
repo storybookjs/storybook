@@ -8,7 +8,8 @@ import { getBaseSWCOptions } from './options.ts';
 
 type VitestSWCTransformConfigParams = {
   filename: string;
-  inputSourceMap: SourceMap;
+  inputSourceMap: SourceMap | undefined;
+  sourceMaps: boolean;
   isServerEnvironment: boolean;
   loadedJSConfig: Awaited<ReturnType<typeof loadJsConfig>>;
   nextDirectories: ReturnType<typeof findPagesDir>;
@@ -16,14 +17,20 @@ type VitestSWCTransformConfigParams = {
   rootDir: string;
   isDev: boolean;
   isEsmProject: boolean;
+  env: SWCEnv;
 };
+
+export type SWCEnv =
+  | { targets: { node: string } }
+  | { targets: Awaited<ReturnType<typeof getSupportedBrowsers>>; bugfixes: true };
 
 /**
  * Get the SWC transform options for a file which is passed to Next.js' custom SWC transpiler
  */
-export const getVitestSWCTransformConfig = async ({
+export const getVitestSWCTransformConfig = ({
   filename,
   inputSourceMap,
+  sourceMaps,
   isServerEnvironment,
   loadedJSConfig,
   nextDirectories,
@@ -31,6 +38,7 @@ export const getVitestSWCTransformConfig = async ({
   rootDir,
   isDev,
   isEsmProject,
+  env,
 }: VitestSWCTransformConfigParams) => {
   const { compilerOptions, ...restJSConfig } = loadedJSConfig.jsConfig ?? {};
   const { paths, ...restCompilerOptions } = compilerOptions ?? {};
@@ -58,6 +66,7 @@ export const getVitestSWCTransformConfig = async ({
 
   return {
     ...baseOptions,
+    sourceMaps,
     fontLoaders: {
       fontLoaders: ['next/font/local', 'next/font/google'],
       relativeFilePathFromRoot: path.relative(rootDir, filename),
@@ -75,21 +84,7 @@ export const getVitestSWCTransformConfig = async ({
         },
       },
     },
-    ...(isServerEnvironment
-      ? {
-          env: {
-            targets: {
-              // Targets the current version of Node.js
-              node: process.versions.node,
-            },
-          },
-        }
-      : {
-          env: {
-            targets: await getSupportedBrowsers(rootDir, isDev),
-            bugfixes: true,
-          },
-        }),
+    env,
     module: {
       type: isEsmProject && !useCjsModules ? 'es6' : 'commonjs',
     },
@@ -108,7 +103,10 @@ export const getVitestSWCTransformConfig = async ({
   };
 };
 
-async function getSupportedBrowsers(projectRoot: string, isDevelopment: boolean) {
+export async function getSupportedBrowsers(
+  projectRoot: string,
+  isDevelopment: boolean
+): Promise<string[]> {
   try {
     const getSupportedBrowserModule = await import('next/dist/build/get-supported-browsers.js');
     return getSupportedBrowserModule.getSupportedBrowsers(projectRoot, isDevelopment);

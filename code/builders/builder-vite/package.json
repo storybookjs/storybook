@@ -54,6 +54,7 @@
     "knitwork": "^1.1.0",
     "magic-string": "^1.1.0",
     "pathe": "^1.1.2",
+    "tinyglobby": "^0.2.15",
     "ts-dedent": "^2.2.0",
     "vite": "^7.3.8"
   },

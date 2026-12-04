@@ -7,7 +7,7 @@ import { addons } from 'storybook/preview-api';
 // A factory that throws is the only way to fail on import; `spy: true` mocks still load the module.
 const loadBlocks = vi.hoisted(() =>
   vi.fn(() => {
-    throw new Error('the docs blocks must not load before the first story has finished');
+    throw new Error('the docs blocks were loaded');
   })
 );
 vi.mock('@storybook/addon-docs/blocks', loadBlocks);

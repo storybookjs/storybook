@@ -34,6 +34,16 @@ export const core: PresetProperty<'core'> = {
  */
 export const typescript: PresetProperty<'typescript'> = async (config, options) => {
   const { docgen, docgenServerActive } = await resolveDocgenContext(options);
+  if (
+    docgenServerActive &&
+    config?.docgenTsconfig === 'stories-only' &&
+    docgen &&
+    docgen.tsconfig
+  ) {
+    once.warn(
+      "Server-side docgen ignores `framework.options.docgen.tsconfig`, because `typescript.docgenTsconfig` is 'stories-only'."
+    );
+  }
   if (!docgenServerActive || config?.docgenTsconfig || !docgen || !docgen.tsconfig) {
     return config;
   }

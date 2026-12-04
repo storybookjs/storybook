@@ -88,7 +88,10 @@ export async function getDocgenTypeScriptOptions({
   const { docgenSpecifier, docgenTsconfig } = (await presets.apply('typescript', {})) ?? {};
   return {
     typeScriptSpecifier: docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined,
-    tsconfig: docgenTsconfig ? resolve(configDir, docgenTsconfig) : undefined,
+    tsconfig:
+      docgenTsconfig && docgenTsconfig !== 'stories-only'
+        ? resolve(configDir, docgenTsconfig)
+        : docgenTsconfig,
   };
 }
 

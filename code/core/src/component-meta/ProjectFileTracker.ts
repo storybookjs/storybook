@@ -1,3 +1,4 @@
+import { STORY_FILE_TEST_REGEXP } from '../common/utils/select-component-entry.ts';
 import { isInNodeModules, slash } from '../shared/utils/paths.ts';
 import type { FileChange, ProjectFileSystem } from './types.ts';
 
@@ -6,6 +7,18 @@ export type FileSnapshotCache<Snapshot> = Map<string, [number | undefined, Snaps
 /** Normalize program file paths and drop node_modules, for the manager's directory watching. */
 export function filterSourceFilePaths(fileNames: readonly string[]): string[] {
   return fileNames.map(slash).filter((fileName) => !isInNodeModules(fileName));
+}
+
+/**
+ * With `typescript.docgenTsconfig: 'stories-only'`, a program roots on its tsconfig's story files and
+ * on its declaration files outside node_modules. Other files join through imports, or when docgen
+ * asks for them.
+ */
+export function isStoriesOnlyRoot(fileName: string): boolean {
+  return (
+    STORY_FILE_TEST_REGEXP.test(fileName) ||
+    (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName))
+  );
 }
 
 export class ProjectFileTracker<Snapshot> {
@@ -18,8 +31,12 @@ export class ProjectFileTracker<Snapshot> {
     private readonly commandLine: { fileNames: string[] },
     private readonly snapshots: FileSnapshotCache<Snapshot>,
     private readonly createSnapshot: (text: string) => Snapshot,
-    private readonly getCommandLineFn?: () => { fileNames: string[] }
+    private readonly getCommandLineFn?: () => { fileNames: string[] },
+    // 'stories-only': the program roots on the story and declaration files, and on ensured files.
+    private readonly rootsOnStories = false
   ) {}
+
+  private readonly ensured = new Set<string>();
 
   getProjectVersion(): string {
     this.checkRootFilesUpdate();
@@ -28,7 +45,10 @@ export class ProjectFileTracker<Snapshot> {
 
   getScriptFileNames(): string[] {
     this.checkRootFilesUpdate();
-    return this.commandLine.fileNames;
+    if (!this.rootsOnStories) {
+      return this.commandLine.fileNames;
+    }
+    return [...new Set([...this.commandLine.fileNames.filter(isStoriesOnlyRoot), ...this.ensured])];
   }
 
   getScriptVersion(fileName: string): string {
@@ -68,6 +88,10 @@ export class ProjectFileTracker<Snapshot> {
     let added = false;
     for (const fileName of fileNames) {
       const normalized = slash(fileName);
+      if (this.rootsOnStories && !this.ensured.has(normalized)) {
+        this.ensured.add(normalized);
+        added = true;
+      }
       if (!this.commandLine.fileNames.includes(normalized)) {
         this.commandLine.fileNames.push(normalized);
         added = true;
@@ -136,6 +160,15 @@ export class ProjectFileTracker<Snapshot> {
     }
     const newFileNames = this.getCommandLineFn().fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
+      if (this.rootsOnStories) {
+        // A created file becomes a root, as without the option: an import that failed to resolve
+        // before it existed is only retried when the roots change.
+        const old = new Set(this.commandLine.fileNames);
+        newFileNames.filter((fileName) => !old.has(fileName)).forEach((f) => this.ensured.add(f));
+        [...this.ensured]
+          .filter((f) => !newFileNames.includes(f))
+          .forEach((f) => this.ensured.delete(f));
+      }
       this.commandLine.fileNames = newFileNames;
       this.projectVersion++;
     }

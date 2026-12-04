@@ -63,6 +63,7 @@ export class ComponentMetaManager<
   private readonly heapRecycleThresholdBytes: number;
 
   private readonly docgenTsconfig: string | undefined;
+  private readonly rootsOnStories: boolean = false;
 
   /**
    * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s) are
@@ -87,6 +88,15 @@ export class ComponentMetaManager<
     this.heapRecycleThresholdBytes = Math.floor(
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
+    if (docgenTsconfig === 'stories-only') {
+      this.rootsOnStories = factory.rootsOnStories === true;
+      if (!this.rootsOnStories) {
+        once.warn(
+          `This renderer's docgen ignores \`typescript.docgenTsconfig: 'stories-only'\`. ${factory.rootsOnStories ?? ''}`
+        );
+      }
+      docgenTsconfig = undefined;
+    }
     this.docgenTsconfig = docgenTsconfig && slash(docgenTsconfig);
   }
 
@@ -384,7 +394,12 @@ export class ComponentMetaManager<
     if (!project) {
       try {
         const getCommandLine = () => this.factory.parseCommandLine(tsconfig);
-        project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
+        project = this.factory.createConfiguredProject(
+          getCommandLine(),
+          tsconfig,
+          getCommandLine,
+          this.rootsOnStories
+        );
         this.configProjects.set(tsconfig, project);
 
         // Auto-watch the project's directories if watching is active.

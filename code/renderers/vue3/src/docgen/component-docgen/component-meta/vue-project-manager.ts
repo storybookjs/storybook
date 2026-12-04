@@ -24,6 +24,7 @@ import {
   type ComponentMetaProjectBase,
   type ComponentMetaProjectFactory,
   type FileChange,
+  isStoriesOnlyRoot,
 } from 'storybook/internal/component-meta';
 
 import { createParsedCommandLine, getAllExtensions } from '@vue/language-core';
@@ -61,7 +62,8 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     public readonly checker: ComponentMetaChecker,
     private commandLine: ts.ParsedCommandLine,
     public readonly configFileName: string | undefined,
-    private getCommandLineFn?: () => ts.ParsedCommandLine
+    private getCommandLineFn?: () => ts.ParsedCommandLine,
+    private readonly rootsOnStories = false
   ) {}
 
   getCommandLine(): ts.ParsedCommandLine {
@@ -85,7 +87,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     this.commandLine = commandLine;
     const rootFiles = new Set(commandLine.fileNames);
     for (const fileName of pendingCreatedFiles) {
-      if (!rootFiles.has(fileName)) {
+      if (!rootFiles.has(fileName) || (this.rootsOnStories && !isStoriesOnlyRoot(fileName))) {
         continue;
       }
       const text = tryReadFile(fileName);
@@ -237,13 +239,27 @@ function createVueProjectFactory(
         fileNames: fileNames.map(slash),
       };
     },
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootsOnStories) =>
       new VueComponentMetaProject(
-        createChecker(tsconfig, CHECKER_OPTIONS),
+        rootsOnStories
+          ? // 'stories-only': the tsconfig's options, rooted on its story and declaration files.
+            createCheckerByJson(
+              dirname(tsconfig),
+              {
+                extends: tsconfig,
+                files: commandLine.fileNames.filter(isStoriesOnlyRoot),
+                include: [],
+                references: commandLine.projectReferences?.map(({ path }) => ({ path })),
+              },
+              CHECKER_OPTIONS
+            )
+          : createChecker(tsconfig, CHECKER_OPTIONS),
         commandLine,
         tsconfig,
-        getCommandLine
+        getCommandLine,
+        rootsOnStories
       ),
+    rootsOnStories: true,
     createInferredProject: () =>
       new VueComponentMetaProject(
         createCheckerByJson(

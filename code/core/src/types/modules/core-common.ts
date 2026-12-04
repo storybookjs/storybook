@@ -400,8 +400,13 @@ export interface TypescriptOptions {
    * app's, for example one that includes only the components and their stories. Only server-side
    * docgen (`features.docgenServer`) reads it. `@storybook/vue3-vite` sets it from
    * `framework.options.docgen.tsconfig`.
+   *
+   * `'stories-only'` keeps the closest `tsconfig.json`, but roots its program on the tsconfig's
+   * story files and `.d.ts` files only; other files come in through imports. Types that a `.ts` file
+   * no story imports adds to other modules or to the global scope are then not seen; move them to a
+   * `.d.ts` file. React, Angular and Vue support it; Svelte and web components warn and ignore it.
    */
-  docgenTsconfig?: string;
+  docgenTsconfig?: 'stories-only' | (string & {});
 }
 
 export type Preset =

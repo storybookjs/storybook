@@ -156,6 +156,8 @@ function createSvelteProjectFactory(
     createInferredProject: () => new SvelteDocgenProject(inferredCommandLine(), cache),
     recycle: () => Object.assign(cache, createDocgenCache()),
     dispose: () => Object.assign(cache, createDocgenCache()),
+    rootsOnStories:
+      'Its program already roots only on the .svelte files, and needs them all for the types one component reads from another.',
   };
 }
 

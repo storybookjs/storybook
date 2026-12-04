@@ -425,4 +425,13 @@ describe('ComponentMetaManager docgen tsconfig', () => {
     expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
     expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
   });
+
+  it("warns and uses the closest tsconfig for 'stories-only' when the renderer does not support it", () => {
+    vi.spyOn(once, 'warn').mockImplementation(() => undefined);
+    const createManager = setup({ [appTsconfig]: appCommandLine });
+
+    expect(createManager('stories-only').getProjectForFile(button).tsconfig).toBe(appTsconfig);
+    expect(once.warn).toHaveBeenCalledWith(expect.stringContaining("'stories-only'"));
+    expect(once.error).not.toHaveBeenCalled();
+  });
 });

@@ -4,6 +4,7 @@ import {
   type FileSnapshotCache,
   ProjectFileTracker,
   filterSourceFilePaths,
+  isStoriesOnlyRoot,
 } from './ProjectFileTracker.ts';
 
 describe('filterSourceFilePaths', () => {
@@ -75,5 +76,46 @@ describe('ProjectFileTracker path keys', () => {
     // The edit counter is what moves here: the mtime is pinned, so a version derived from mtime
     // alone would be unchanged and the DocumentRegistry would keep serving the old AST.
     expect(tracker.getScriptVersion('C:\\repo\\Tag.tsx')).not.toBe(before);
+  });
+});
+
+describe("ProjectFileTracker with typescript.docgenTsconfig: 'stories-only'", () => {
+  const fileNames = [
+    '/repo/src/Button.tsx',
+    '/repo/src/Button.stories.tsx',
+    '/repo/src/theme.ts',
+    '/repo/src/env.d.ts',
+    '/repo/node_modules/pkg/index.d.ts',
+  ];
+  const createTracker = (rootsOnStories: boolean) =>
+    new ProjectFileTracker<string>(
+      { sys: { fileExists: () => true, readFile: () => '' } },
+      { fileNames: [...fileNames] },
+      new Map(),
+      (text) => text,
+      undefined,
+      rootsOnStories
+    );
+
+  it('roots on the story files and the declaration files outside node_modules', () => {
+    expect(fileNames.filter(isStoriesOnlyRoot)).toEqual([
+      '/repo/src/Button.stories.tsx',
+      '/repo/src/env.d.ts',
+    ]);
+    expect(createTracker(true).getScriptFileNames()).toEqual([
+      '/repo/src/Button.stories.tsx',
+      '/repo/src/env.d.ts',
+    ]);
+  });
+
+  it('roots on a file docgen asks for', () => {
+    const tracker = createTracker(true);
+    tracker.ensureFiles(['/repo/src/Button.tsx']);
+
+    expect(tracker.getScriptFileNames()).toContain('/repo/src/Button.tsx');
+  });
+
+  it('roots on every file without the option', () => {
+    expect(createTracker(false).getScriptFileNames()).toEqual(fileNames);
   });
 });

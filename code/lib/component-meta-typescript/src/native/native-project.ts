@@ -3,6 +3,7 @@ import {
   type FileChange,
   type ProjectCommandLine,
   filterSourceFilePaths,
+  isStoriesOnlyRoot,
 } from 'storybook/internal/component-meta';
 
 import { statSync } from 'node:fs';
@@ -44,9 +45,11 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     protected readonly typescript: NativeDocgenTypeScript,
     private commandLine: NativeCommandLine,
     readonly configFileName: string | undefined,
-    private readonly getCommandLineFn?: () => NativeCommandLine
+    private readonly getCommandLineFn?: () => NativeCommandLine,
+    // 'stories-only': roots on the story and declaration files, and on files docgen asks for.
+    private readonly rootsOnStories = false
   ) {
-    this.rootFiles = new Set(commandLine.fileNames);
+    this.rootFiles = new Set(this.rootsOf(commandLine));
     this.snapshot = api.createSnapshot({
       createPrograms: [this.programParams(this.rootFiles, commandLine)],
     });
@@ -161,7 +164,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     let rootFiles = this.rootFiles;
     if ((created.length > 0 || deleted.length > 0) && this.getCommandLineFn) {
       commandLine = this.getCommandLineFn();
-      rootFiles = new Set([...this.rootFiles, ...commandLine.fileNames]);
+      rootFiles = new Set([...this.rootFiles, ...this.rootsOf(commandLine)]);
       for (const fileName of deleted) {
         rootFiles.delete(fileName);
       }
@@ -195,6 +198,10 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
       this.moduleResolver = undefined;
     }
     return reachesProgram;
+  }
+
+  private rootsOf({ fileNames }: NativeCommandLine): string[] {
+    return this.rootsOnStories ? fileNames.filter(isStoriesOnlyRoot) : fileNames;
   }
 
   private programParams(rootFiles: Set<string>, commandLine: NativeCommandLine) {

@@ -165,6 +165,7 @@ export default defineMain({
     expect(preview).toBe(`import { definePreview } from '@storybook/react-native';
 
 export default definePreview({
+  addons: [],
   parameters: {
     controls: {
       matchers: {
@@ -221,6 +222,7 @@ const meta = {
 } satisfies Meta<typeof Button>;
 
 export default meta;
+type Unused = StoryObj<typeof meta>;
 type Story = StoryObj<typeof meta>;
 const args: Partial<Story['args']> = { label: 'Save' };
 export const Primary: Story = { args };
@@ -245,6 +247,8 @@ export const Primary: Story = { args };
 
     expect(once).toContain('preview.meta(');
     expect(once).toContain('meta.story(');
+    expect(once).not.toContain('type Unused');
+    expect(once).not.toContain('Primary: Story');
     expect(once).toContain('type Story = StoryObj<typeof meta>');
     expect(once).toContain("Partial<Story['args']>");
     expect(twice).toBe(once);

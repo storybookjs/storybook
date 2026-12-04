@@ -5,7 +5,7 @@ import { storybookConfigExtensions } from '../../../../../core/src/shared/consta
 
 import { basename, dirname } from 'pathe';
 
-import { rewriteCopiedStoryPreviewImports } from '../csf-factories.ts';
+import { rewritePreviewImport } from '../csf-factories.ts';
 
 const STORY_FILE = /\.(stories|story)\.(js|jsx|ts|tsx|mjs|mts|mjsx|mtsx|svelte)$/;
 
@@ -23,9 +23,24 @@ function configFile(files: readonly string[], destination: string, kind: 'main' 
   );
 }
 
-async function writeConverted(filePath: string, source: string, converted: string) {
-  if (converted !== source) {
-    await effects.writeFile(filePath, converted);
+function withPreviewAddons(source: string) {
+  if (/\baddons\s*:/.test(source)) {
+    return source;
+  }
+  return source.replace(/definePreview\(\s*\{/, 'definePreview({\n  addons: [],');
+}
+
+type ConvertedFile = {
+  filePath: string;
+  source: string;
+  converted: string;
+};
+
+async function writeConverted(files: readonly ConvertedFile[]) {
+  for (const { filePath, source, converted } of files) {
+    if (converted !== source) {
+      await effects.writeFile(filePath, converted);
+    }
   }
 }
 
@@ -42,38 +57,49 @@ export async function scaffoldReactNativeCsf4(destination: string, copiedFiles: 
   const { configToCsfFactory } = await configToCsfFactoryModule();
   const { storyToCsfFactory } = await storyToCsfFactoryModule();
 
-  const convertConfig = async (filePath: string, configType: 'main' | 'preview') => {
+  const convertConfig = async (
+    filePath: string,
+    configType: 'main' | 'preview'
+  ): Promise<ConvertedFile> => {
     const source = await effects.readFile(filePath);
     const converted = await configToCsfFactory(
       { path: filePath, source },
       { configType, frameworkPackage: RN_FRAMEWORK_PACKAGE }
     );
-    await writeConverted(filePath, source, converted);
+    return {
+      filePath,
+      source,
+      converted: configType === 'preview' ? withPreviewAddons(converted) : converted,
+    };
   };
 
+  const pending: ConvertedFile[] = [];
+
   if (mainFile) {
-    await convertConfig(mainFile, 'main');
+    pending.push(await convertConfig(mainFile, 'main'));
   }
   if (!previewFile) {
+    await writeConverted(pending);
     return;
   }
 
-  await convertConfig(previewFile, 'preview');
-
-  await Promise.all(
-    storyFiles.map(async (filePath) => {
-      const source = await effects.readFile(filePath);
-      const converted = await storyToCsfFactory(
-        { path: filePath, source },
-        { useSubPathImports: false, previewConfigPath: previewFile }
-      );
-      await writeConverted(filePath, source, converted);
-    })
+  pending.push(await convertConfig(previewFile, 'preview'));
+  pending.push(
+    ...(await Promise.all(
+      storyFiles.map(async (filePath) => {
+        const source = await effects.readFile(filePath);
+        const converted = rewritePreviewImport(
+          await storyToCsfFactory(
+            { path: filePath, source },
+            { useSubPathImports: false, previewConfigPath: previewFile }
+          ),
+          filePath,
+          previewFile
+        );
+        return { filePath, source, converted };
+      })
+    ))
   );
 
-  await rewriteCopiedStoryPreviewImports({
-    destination,
-    previewConfigPath: previewFile,
-    files: storyFiles,
-  });
+  await writeConverted(pending);
 }

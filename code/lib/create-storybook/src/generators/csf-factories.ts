@@ -82,6 +82,15 @@ export function previewImportFromStory(storyPath: string, previewConfigPath: str
   return previewPath.startsWith('.') ? previewPath : `./${previewPath}`;
 }
 
+export function rewritePreviewImport(
+  source: string,
+  storyPath: string,
+  previewConfigPath: string
+): string {
+  const importPath = previewImportFromStory(storyPath, previewConfigPath);
+  return source.replace(PREVIEW_IMPORT, `from '${importPath}'`);
+}
+
 // Native CSF4 templates ship `../../.storybook/preview` for `src/stories`.
 export async function rewriteCopiedStoryPreviewImports({
   destination,
@@ -100,8 +109,7 @@ export async function rewriteCopiedStoryPreviewImports({
   await Promise.all(
     storyFiles.map(async (filePath) => {
       const source = await effects.readFile(filePath);
-      const importPath = previewImportFromStory(filePath, absolutePreviewConfigPath);
-      const rewritten = source.replace(PREVIEW_IMPORT, `from '${importPath}'`);
+      const rewritten = rewritePreviewImport(source, filePath, absolutePreviewConfigPath);
 
       if (rewritten !== source) {
         await effects.writeFile(filePath, rewritten);

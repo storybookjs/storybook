@@ -1,7 +1,6 @@
 import type { JsPackageManager } from 'storybook/internal/common';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
-import { major, minor } from 'semver';
 import { dedent } from 'ts-dedent';
 
 import { RENDERERS_REQUIRING_TYPESCRIPT } from '../automigrate/helpers/docgen-typescript.ts';
@@ -89,12 +88,6 @@ export const blocker = createBlocker({
   },
   log(outdated: OutdatedPackage[]) {
     return outdated.map(logOutdatedPackage);
-  },
-  telemetry(outdated) {
-    return outdated.map(
-      ({ packageName, installedVersion }) =>
-        `${packageName}@${major(installedVersion)}.${minor(installedVersion)}`
-    );
   },
 });
 

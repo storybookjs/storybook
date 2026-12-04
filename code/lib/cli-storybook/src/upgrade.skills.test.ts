@@ -9,6 +9,8 @@ import { type JsPackageManager, isCI } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { telemetry } from 'storybook/internal/telemetry';
 
+import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
+import { blocker as webpack5Blocker } from './autoblock/block-webpack5-frameworks.ts';
 import { runAutomigrations } from './automigrate/multi-project.ts';
 import { FixStatus } from './automigrate/types.ts';
 import { displayDoctorResults, runMultiProjectDoctor } from './doctor/index.ts';
@@ -326,13 +328,13 @@ describe('upgrade: telemetry', () => {
     useProjects(
       project('/repo/a/.storybook', {
         autoblockerCheckResults: [
-          { result: true, blocker: blocker('dependenciesVersions') },
+          { result: true, blocker: blocker('majorVersionGap') },
           { result: false, blocker: blocker('passingBlocker') },
         ],
       }),
       project('/repo/b/.storybook', {
         autoblockerCheckResults: [
-          { result: { packageName: 'webpack' }, blocker: blocker('dependenciesVersions') },
+          { result: { configDir: '.storybook' }, blocker: blocker('majorVersionGap') },
           { result: true, blocker: blocker('storybookOverrides') },
         ],
       })
@@ -345,28 +347,34 @@ describe('upgrade: telemetry', () => {
       {
         eventType: 'upgrade',
         reason: 'blockers',
-        blockers: ['dependenciesVersions', 'storybookOverrides'],
+        blockers: ['majorVersionGap', 'storybookOverrides'],
       },
       { stripMetadata: true }
     );
     expect(telemetry).not.toHaveBeenCalledWith('upgrade', expect.anything());
   });
 
-  it('reports the outdated dependencies that the blockers describe, once each', async () => {
-    const dependencies = {
-      id: 'dependenciesVersions',
-      check: async () => false as const,
-      log: () => ({ title: 'outdated', message: 'outdated' }),
-      telemetry: (names: unknown) => names as string[],
-    };
+  it('reports each dependency the dependencies blocker found outdated once, by name and major.minor', async () => {
+    const outdated = (packageName: string, installedVersion: string) => ({
+      packageName,
+      installedVersion,
+      minimumVersion: '99.0.0',
+    });
     useProjects(
       project('/repo/a/.storybook', {
         autoblockerCheckResults: [
-          { result: ['typescript@5.8', 'vite@5.4'], blocker: dependencies },
+          {
+            result: [outdated('typescript', '5.8.2'), outdated('vite', '5.4.0-beta.0')],
+            blocker: dependenciesBlocker,
+          },
         ],
       }),
       project('/repo/b/.storybook', {
-        autoblockerCheckResults: [{ result: ['vite@5.4'], blocker: dependencies }],
+        autoblockerCheckResults: [
+          { result: [outdated('vite', '5.4.1')], blocker: dependenciesBlocker },
+          // Shares the id, but reports a single package that this field leaves out.
+          { result: outdated('@storybook/vue3-webpack5', '8.6.0'), blocker: webpack5Blocker },
+        ],
       })
     );
     await expect(upgrade({ ...baseOptions, yes: true })).rejects.toThrow('Blockers detected');

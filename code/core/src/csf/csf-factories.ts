@@ -335,7 +335,13 @@ function defineStory<
       const test = this.extend({
         ...annotations,
         name,
-        tags: [Tag.TEST_FN, `!${Tag.AUTODOCS}`, ...(annotations.tags ?? [])],
+        tags: [
+          // Before the built-ins, so testTags can't remove test-fn or add autodocs, as in the index
+          ...(this.meta.preview.composed.testTags ?? []),
+          Tag.TEST_FN,
+          `!${Tag.AUTODOCS}`,
+          ...(annotations.tags ?? []),
+        ],
         play,
       });
       __children.push(test);

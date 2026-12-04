@@ -19,6 +19,7 @@ describe('composeConfigs', () => {
       afterEach: [],
       runStep: expect.any(Function),
       tags: [],
+      testTags: [],
     });
   });
 
@@ -47,6 +48,7 @@ describe('composeConfigs', () => {
       afterEach: [],
       runStep: expect.any(Function),
       tags: [],
+      testTags: [],
     });
   });
 
@@ -79,6 +81,7 @@ describe('composeConfigs', () => {
       afterEach: [],
       runStep: expect.any(Function),
       tags: [],
+      testTags: [],
     });
   });
 
@@ -117,6 +120,7 @@ describe('composeConfigs', () => {
       afterEach: [],
       runStep: expect.any(Function),
       tags: [],
+      testTags: [],
     });
   });
 
@@ -158,6 +162,7 @@ describe('composeConfigs', () => {
       afterEach: [],
       runStep: expect.any(Function),
       tags: [],
+      testTags: [],
     });
   });
 
@@ -168,11 +173,13 @@ describe('composeConfigs', () => {
           argsEnhancers: ['1', '2'],
           argTypesEnhancers: ['1', '2'],
           loaders: ['1', '2'],
+          testTags: ['!snapshot'],
         },
         {
           argsEnhancers: ['3', '4'],
           argTypesEnhancers: ['3', '4'],
           loaders: ['3', '4'],
+          testTags: ['snapshot', 'visual'],
         },
       ])
     ).toEqual({
@@ -190,6 +197,7 @@ describe('composeConfigs', () => {
       afterEach: [],
       runStep: expect.any(Function),
       tags: [],
+      testTags: ['!snapshot', 'snapshot', 'visual'],
     });
   });
 
@@ -222,6 +230,7 @@ describe('composeConfigs', () => {
       afterEach: [],
       runStep: expect.any(Function),
       tags: [],
+      testTags: [],
     });
   });
 
@@ -250,6 +259,7 @@ describe('composeConfigs', () => {
       afterEach: [],
       runStep: expect.any(Function),
       tags: [],
+      testTags: [],
     });
   });
 
@@ -279,6 +289,7 @@ describe('composeConfigs', () => {
       afterEach: [],
       runStep: expect.any(Function),
       tags: [],
+      testTags: [],
     });
   });
 
@@ -314,6 +325,7 @@ describe('composeConfigs', () => {
       applyDecorators: 'applyDecorators-2',
       runStep: expect.any(Function),
       tags: [],
+      testTags: [],
     });
   });
 

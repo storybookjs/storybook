@@ -1,8 +1,11 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { copyTemplateFiles } from 'storybook/internal/cli';
-import { executeCommand } from 'storybook/internal/common';
-import { logger, prompt } from 'storybook/internal/node-logger';
+import { logger } from 'storybook/internal/node-logger';
 import { SupportedFramework, SupportedLanguage } from 'storybook/internal/types';
 
 import { versions } from 'storybook/internal/common';
@@ -74,6 +77,7 @@ describe('REACT_NATIVE generator module', () => {
 
     expect(generateReactNativeEntrypoint).toHaveBeenCalledWith({
       language: SupportedLanguage.JAVASCRIPT,
+      templateVariant: 'default',
     });
     expect(packageManager.getVersionedPackages).toHaveBeenCalledWith(
       expect.arrayContaining([
@@ -96,7 +100,12 @@ describe('REACT_NATIVE generator module', () => {
       'storybook:ios': 'cross-env STORYBOOK_ENABLED=true react-native run-ios',
       'storybook:android': 'cross-env STORYBOOK_ENABLED=true react-native run-android',
     });
-    expect(runMetroCodemodOrFallback).toHaveBeenCalled();
+    expect(packageManager.getVersionedPackages).toHaveBeenCalledWith(
+      expect.not.arrayContaining(['react-native-reanimated', '@gorhom/bottom-sheet'])
+    );
+    expect(runMetroCodemodOrFallback).toHaveBeenCalledWith(
+      expect.objectContaining({ liteMode: true })
+    );
     expect(packageManager.writePackageJson).toHaveBeenCalledWith(
       expect.objectContaining({
         imports: expect.objectContaining({
@@ -205,6 +214,44 @@ describe('REACT_NATIVE generator module', () => {
     expect(logged).toContain('Could not infer');
   });
 
+  it('installs the full UI pinned to the Expo SDK, without liteMode, for Expo projects', async () => {
+    const projectDir = await mkdtemp(join(tmpdir(), 'rn-expo-'));
+    await mkdir(join(projectDir, 'node_modules', 'expo'), { recursive: true });
+    await writeFile(
+      join(projectDir, 'node_modules', 'expo', 'bundledNativeModules.json'),
+      JSON.stringify({ 'react-native-reanimated': '4.7.1', 'react-native-svg': '15.16.0' })
+    );
+    const packageManager = createPackageManager({ ios: 'expo start --ios' });
+    packageManager.getAllDependencies = vi.fn().mockReturnValue({ expo: '~58.1.0' });
+    packageManager.primaryPackageJson.operationDir = projectDir;
+
+    await reactNativeGenerator.configure(packageManager, {
+      framework: null,
+      renderer: reactNativeGenerator.metadata.renderer,
+      builder: reactNativeGenerator.metadata.builderOverride as any,
+      language: SupportedLanguage.TYPESCRIPT,
+      telemetryService,
+      features: new Set(),
+      dependencyCollector: new DependencyCollector(),
+      yes: true,
+    });
+
+    expect(packageManager.getVersionedPackages).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        'react-native-reanimated@4.7.1',
+        'react-native-svg@15.16.0',
+        '@gorhom/bottom-sheet',
+      ])
+    );
+    expect(generateReactNativeEntrypoint).toHaveBeenCalledWith(
+      expect.objectContaining({ templateVariant: 'expo' })
+    );
+    expect(runMetroCodemodOrFallback).toHaveBeenCalledWith(
+      expect.objectContaining({ liteMode: false })
+    );
+    await rm(projectDir, { recursive: true, force: true });
+  });
+
   it('does not add cross-env when it is already a dependency', async () => {
     const packageManager = createPackageManager({
       ios: 'react-native run-ios',
@@ -228,70 +275,6 @@ describe('REACT_NATIVE generator module', () => {
     expect(packageManager.getVersionedPackages).toHaveBeenCalledWith(
       expect.not.arrayContaining(['cross-env'])
     );
-  });
-});
-
-describe('REACT_NATIVE generator postInstall', () => {
-  const createPackageManagerWithDeps = (allDependencies: Record<string, string>) =>
-    ({
-      getAllDependencies: vi.fn().mockReturnValue(allDependencies),
-    }) as any;
-
-  beforeEach(() => {
-    vi.mocked(prompt.taskLog).mockReturnValue({
-      message: vi.fn(),
-      success: vi.fn(),
-      error: vi.fn(),
-    } as unknown as ReturnType<typeof prompt.taskLog>);
-    vi.mocked(executeCommand).mockReturnValue({
-      stdout: '',
-    } as unknown as ReturnType<typeof executeCommand>);
-    vi.mocked(logger.warn).mockImplementation(() => {});
-  });
-
-  it('runs `npx expo install --fix` when expo is a dependency', async () => {
-    const packageManager = createPackageManagerWithDeps({ expo: '^54.0.0' });
-
-    await reactNativeGenerator.postInstall?.({ packageManager });
-
-    expect(executeCommand).toHaveBeenCalledWith(
-      expect.objectContaining({
-        command: 'npx',
-        args: ['expo', 'install', '--fix'],
-      })
-    );
-  });
-
-  it('runs `npx expo install --fix` when only expo-router is a dependency', async () => {
-    const packageManager = createPackageManagerWithDeps({ 'expo-router': '^4.0.0' });
-
-    await reactNativeGenerator.postInstall?.({ packageManager });
-
-    expect(executeCommand).toHaveBeenCalledWith(
-      expect.objectContaining({
-        command: 'npx',
-        args: ['expo', 'install', '--fix'],
-      })
-    );
-  });
-
-  it('skips `npx expo install --fix` for plain (non-expo) React Native projects', async () => {
-    const packageManager = createPackageManagerWithDeps({ 'react-native': '0.76.0' });
-
-    await reactNativeGenerator.postInstall?.({ packageManager });
-
-    expect(executeCommand).not.toHaveBeenCalled();
-  });
-
-  it('does not throw when `npx expo install --fix` fails and prints a warning instead', async () => {
-    const packageManager = createPackageManagerWithDeps({ expo: '^54.0.0' });
-    vi.mocked(executeCommand).mockImplementationOnce(() => {
-      throw new Error('boom');
-    });
-
-    await expect(reactNativeGenerator.postInstall?.({ packageManager })).resolves.toBeUndefined();
-
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('npx expo install --fix'));
   });
 });
 

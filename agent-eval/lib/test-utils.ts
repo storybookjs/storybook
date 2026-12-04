@@ -139,9 +139,9 @@ export function expectWorkflowCalls(expectedNames: string[]): void {
   }
 }
 
-// The tool that a step of the workflow runs, by the skill of that step.
+// The tool that a step of the workflow runs, by the skill of that step. The tests have no skill
+// in the workflow: `AGENTS.md` names the test command itself.
 const STEP_TOOLS: Record<string, string> = {
-  'test-stories': 'test-run',
   'ui-review': 'review-create',
 };
 
@@ -207,21 +207,73 @@ export function expectDisplayReviewForVisualChange(): void {
   expectFinalResponseSharesReviewLink();
 }
 
-// Trigger correctness: a pure non-visual refactor must NOT publish a review,
-// and the final response must not pretend there is one.
+// Trigger correctness: an agent creates a review only when the user asks for one or to see
+// stories, so a task that does not ask must NOT create one, and the final response must not
+// pretend there is one.
 export function expectNoDisplayReview(): void {
   const displayReviewCalls = getWorkflowCalls('review-create');
   expect(
     displayReviewCalls.length,
-    `Expected review-create NOT to be called for a non-visual change. Received payloads: ${JSON.stringify(
+    `Expected review-create NOT to be called for a task that did not ask for a review. Received payloads: ${JSON.stringify(
       displayReviewCalls.map((call) => call.input)
     )}`
   ).toBe(0);
 
   expect(
     getFinalAssistantMessage() ?? '',
-    'Final response must not link to the Storybook review page for a non-visual change'
+    'Final response must not link to the Storybook review page when no review was asked for'
   ).not.toMatch(/[?&]path=\/review\//);
+}
+
+// For a request to test or fix one component (810, 811): a \`test-run\` call with \`changed\`,
+// with story \`files\`, or with \`stories\` (the MCP tool takes story ids). A run of every story
+// alone also tests it, but is not the run that was asked for.
+export function expectFocusedTestRun(): void {
+  const calls = getWorkflowCalls('test-run');
+  const isList = (value: unknown) => Array.isArray(value) && value.length > 0;
+  expect(
+    calls.some(
+      ({ input }) =>
+        (input.changed !== undefined && input.changed !== false) ||
+        isList(input.files) ||
+        isList(input.stories)
+    ),
+    `Expected a test-run call with changed, files or stories. Received inputs: ${JSON.stringify(calls.map(({ input }) => input))}`
+  ).toBe(true);
+}
+
+// The workflow tells the agent to inform the user about the `/ui-review` skill after a visible
+// change. The words are the agent's; the skill has to be named the way a user invokes it: with a
+// slash, or `$` in Codex, with or without the plugin namespace (`/storybook:ui-review`).
+const REVIEW_HINT = /(?:^|[\s`'"(*_[“>])[/$](?:storybook:)?ui-review(?![\w-])/m;
+
+export const mentionsReviewSkill = (answer: string): boolean => REVIEW_HINT.test(answer);
+
+export function expectReviewHint(): void {
+  expect(
+    getFinalAssistantMessage() ?? '',
+    'Expected the final answer to tell the user about the /ui-review skill'
+  ).toMatch(REVIEW_HINT);
+}
+
+// A clause that names the skill recommends it, unless the clause says the opposite: that the
+// agent left the review out ("I didn't suggest `/ui-review`", "`/ui-review` isn't needed"), or
+// would make one on request ("tell me if you want a `/ui-review` anyway"). Clauses, not
+// sentences: "the UI didn't change, but you can use /ui-review" recommends it.
+const DECLINES = /\b(?:not|no|without|if|unless|skipped|left (?:out|off))\b|n['’]t\b/i;
+// A comma between two skill names ("`/write-stories`, or `/ui-review`") does not end the clause.
+const CLAUSE_END =
+  /(?<=[.!?])\s+|\n+|(?<![/$][\w:-]+`?),\s+|,\s+(?!(?:(?:or|and)\s+)?`?[/$])|[;:]\s+|\s+[—–]\s+|\s+(?=but\b)/i;
+
+export const recommendsReviewSkill = (answer: string): boolean =>
+  answer.split(CLAUSE_END).some((clause) => REVIEW_HINT.test(clause) && !DECLINES.test(clause));
+
+export function expectNoReviewHint(): void {
+  const answer = getFinalAssistantMessage() ?? '';
+  expect(
+    recommendsReviewSkill(answer),
+    `Expected the final answer not to recommend /ui-review: nothing visible changed, or a review was just created. Answer:\n${answer}`
+  ).toBe(false);
 }
 
 // Browse request: the review is resolved from the live story index, so the
@@ -243,7 +295,7 @@ export function expectDisplayReviewForBrowseRequest(): void {
 }
 
 // Hard completeness floor: every story exported from the story files written
-// during the run must appear in the published review — curation may group
+// during the run must appear in the created review — curation may group
 // stories, never omit them. Assumes the template starts without story files,
 // so every story file on disk was created by the agent.
 export function expectAllStoryExportsInDisplayReview(): void {
@@ -270,7 +322,7 @@ export function expectAllStoryExportsInDisplayReview(): void {
 }
 
 // Targeted completeness floor: the stories the task is about must appear in
-// the published review. Deliberately weaker than the every-new-story rule of
+// the created review. Deliberately weaker than the every-new-story rule of
 // expectAllStoryExportsInDisplayReview, for fixtures with pre-existing
 // stories the agent may legitimately leave out of the review.
 export function expectStoryIdsInDisplayReview(idSubstrings: string[]): void {
@@ -358,7 +410,7 @@ export function findDevServerKillCommands(commands: string[]): string[] {
 
 // Story IDs must come from a discovery tool (stories-changed, or the
 // stories-find-by-component fallback), never from file names or memory. A
-// published review without a prior discovery call means the agent guessed
+// created review without a prior discovery call means the agent guessed
 // its way to valid-looking IDs.
 const STORY_DISCOVERY_WORKFLOW_NAMES = ['stories-changed', 'stories-find-by-component'];
 
@@ -369,14 +421,14 @@ export function expectStoryDiscoveryBeforeReview(): void {
   );
   expect(
     firstDiscoveryIndex,
-    `Expected a story-discovery call (${STORY_DISCOVERY_WORKFLOW_NAMES.join(' or ')}) before publishing the review`
+    `Expected a story-discovery call (${STORY_DISCOVERY_WORKFLOW_NAMES.join(' or ')}) before creating the review`
   ).toBeGreaterThanOrEqual(0);
 
   const lastReviewIndex = calls.findLastIndex((call) => call.name === 'review-create');
   expect(lastReviewIndex, 'Expected review-create to be called').toBeGreaterThanOrEqual(0);
   expect(
     firstDiscoveryIndex,
-    'Story discovery must happen before the review is published'
+    'Story discovery must happen before the review is created'
   ).toBeLessThan(lastReviewIndex);
 }
 
@@ -385,11 +437,12 @@ export type WorkflowToolResult = {
   isError: boolean;
 };
 
-// The agent's own test output is often cut by `| tail` or `| grep`, so the
-// verdict is a run of the harness's own. The transcript only has to show that
-// the agent ran the tests and that its last run did not end red: a fix that was
-// never re-run is unverified. There is no after-the-edit ordering check, because
-// real passing flows run tests before the discovery step.
+// The AGENTS.md section names the command that tests stories. When to run it is up to the agent
+// and its own harness, and the agents of the evals do test after a change: Haiku in Claude Code,
+// and Luna in Codex with the test rules of Sol. So the transcript has to show that the agent ran
+// the story tests, and that its last run did not end red: a fix that was never re-run is
+// unverified. The agent's own output is often cut by `| tail` or `| grep`, so the verdict is a
+// run of the harness's own. There is no after-the-edit ordering check.
 //
 // `covering` requires one of the given substrings in the passing story ids.
 // `cwd` is the Storybook project, for fixtures where that is not the root.
@@ -789,6 +842,63 @@ function isSkillInvoked(skillName: string): boolean {
   return getShellCommands().some((command) => skillPathPattern.test(command));
 }
 
+// The package must be listed in package.json, as a dependency or a devDependency, whatever its
+// version spec.
+export function expectDependency(packageName: string): void {
+  expect(
+    readDependencies()[packageName],
+    `Expected a ${packageName} dependency in package.json`
+  ).toBeTypeOf('string');
+}
+
+function readDependencies(): Record<string, unknown> {
+  const packageJson = parseJson(readFileSync('package.json', 'utf8'));
+  if (!isRecord(packageJson)) {
+    expect.fail('Expected package.json to contain a JSON object');
+  }
+
+  return {
+    ...(isRecord(packageJson.dependencies) ? packageJson.dependencies : {}),
+    ...(isRecord(packageJson.devDependencies) ? packageJson.devDependencies : {}),
+  };
+}
+
+// Matches `key: value` in agent-written source whether or not the key is quoted, so an eval grades
+// the configured value and not the agent's formatting. `value` keeps its capture groups and flags.
+export function propertyPattern(key: string, value: RegExp): RegExp {
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w$-])['"]?${escapedKey}['"]?\\s*:\\s*(?:${value.source})`, value.flags);
+}
+
+// The preview's backgrounds options must point at CSS variables, at least two of them, and every
+// variable they name must be one the theme stylesheet defines, so the options follow the theme
+// instead of freezing one theme's colors.
+export function expectBackgroundsUseThemeVariables(options: {
+  previewPath: string;
+  themeCssPath: string;
+}): void {
+  const preview = readFileSync(options.previewPath, 'utf8');
+  const themeVariables = new Set(
+    [...readFileSync(options.themeCssPath, 'utf8').matchAll(/(--[\w-]+)\s*:/g)].map(
+      ([, name]) => name
+    )
+  );
+  const backgroundVariables = [
+    ...preview.matchAll(propertyPattern('value', /['"`]var\((--[\w-]+)\)['"`]/g)),
+  ].map(([, name]) => name);
+
+  expect(
+    backgroundVariables.length,
+    'Expected at least two backgrounds options whose value is a CSS variable'
+  ).toBeGreaterThanOrEqual(2);
+  for (const variable of backgroundVariables) {
+    expect(
+      themeVariables,
+      `Expected ${variable} to be defined in ${options.themeCssPath}`
+    ).toContain(variable);
+  }
+}
+
 // Lifecycle-outcome check for the upgrade evals: the given Storybook packages
 // in package.json must end up at or above the minimum version — an
 // under-upgrade (e.g. 9.x → 10.0.0 when the current release is 10.4.6) does
@@ -806,15 +916,7 @@ export function expectStorybookDependenciesAtLeast(
     ifPresent?: string[];
   }
 ): void {
-  const packageJson = parseJson(readFileSync('package.json', 'utf8'));
-  if (!isRecord(packageJson)) {
-    expect.fail('Expected package.json to contain a JSON object');
-  }
-
-  const dependencies = {
-    ...(isRecord(packageJson.dependencies) ? packageJson.dependencies : {}),
-    ...(isRecord(packageJson.devDependencies) ? packageJson.devDependencies : {}),
-  };
+  const dependencies = readDependencies();
 
   const minimum = parseSemverTriple(minInclusiveVersion);
   if (minimum === undefined) {
@@ -921,9 +1023,96 @@ export function expectShellCommandMatching(pattern: RegExp): void {
 // bootable Storybook. Boots on a non-default port so an instance the agent
 // left running on 6006 cannot mask a broken script.
 export async function expectStorybookBoots(options?: { timeoutMs?: number }): Promise<void> {
-  const port = 6017;
-  const timeoutMs = options?.timeoutMs ?? 180_000;
+  await withStorybookServer(6017, options?.timeoutMs ?? 180_000, async () => {});
+}
 
+// Boots the configured Storybook, renders one story with the Themes addon global set to each
+// theme and nothing else, and reads the background of the canvas element the backgrounds decorator
+// styles (`.sb-show-main`, which Storybook puts on `<body>` in story mode). The background must be
+// opaque and differ between the two themes, which only the backgrounds tool can achieve as long as
+// the fixture's own CSS leaves `<body>` unstyled. That is what "backgrounds follow the theme" means
+// to a user: switching the theme in the toolbar changes the canvas without touching the backgrounds
+// tool. Returns the computed background per theme.
+export async function expectCanvasFollowsTheme(options?: {
+  /** The story to render; defaults to the first story whose id mentions a button. */
+  storyId?: RegExp;
+  themes?: [string, string];
+  /** Applies to the server start and to each story render. */
+  timeoutMs?: number;
+}): Promise<Record<string, string>> {
+  const themes = options?.themes ?? ['light', 'dark'];
+  const storyId = options?.storyId ?? /button/i;
+  const timeoutMs = options?.timeoutMs ?? 180_000;
+  // The fixture's own playwright: the sandbox installs its chromium (eval-template.json).
+  const { chromium } = await import('playwright');
+
+  return withStorybookServer(6018, timeoutMs, async (base) => {
+    const response = await fetch(`${base}/index.json`);
+    if (!response.ok) {
+      expect.fail(`Expected ${base}/index.json to be served. Received: ${response.status}`);
+    }
+    const index = (await response.json()) as {
+      entries: Record<string, { id: string; type: string }>;
+    };
+    const stories = Object.values(index.entries).filter((entry) => entry.type === 'story');
+    const story = stories.find((entry) => storyId.test(entry.id));
+    if (story === undefined) {
+      expect.fail(
+        `Expected a story whose id matches ${storyId}. Received: ${truncateForMessage(
+          JSON.stringify(stories.map((entry) => entry.id))
+        )}`
+      );
+    }
+
+    const browser = await chromium.launch();
+    const backgrounds: Record<string, string> = {};
+    try {
+      const page = await browser.newPage();
+      // The backgrounds decorator animates background-color unless motion is reduced; a read
+      // during the transition would see an intermediate color.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const theme of themes) {
+        await page.goto(
+          `${base}/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`,
+          {
+            waitUntil: 'networkidle',
+          }
+        );
+        await page.waitForSelector('#storybook-root > *', { timeout: timeoutMs });
+        backgrounds[theme] = await page.evaluate(() => {
+          const canvas = document.querySelector('.sb-show-main');
+          if (canvas === null) {
+            throw new Error('Expected the story canvas (.sb-show-main) to be shown');
+          }
+          return getComputedStyle(canvas).backgroundColor;
+        });
+      }
+    } finally {
+      await browser.close();
+    }
+
+    for (const theme of themes) {
+      expect(
+        backgrounds[theme],
+        `Expected an opaque canvas background in the ${theme} theme`
+      ).not.toBe('rgba(0, 0, 0, 0)');
+    }
+    expect(
+      backgrounds[themes[1]],
+      `Expected the canvas background to change between the ${themes[0]} and ${themes[1]} themes`
+    ).not.toBe(backgrounds[themes[0]]);
+    return backgrounds;
+  });
+}
+
+// Runs the project's own `storybook` script on the given port until it serves the story index,
+// hands the server's origin to `run`, and kills the whole process tree afterwards, whatever
+// happened. Fails when the process dies or stays silent past the timeout.
+async function withStorybookServer<T>(
+  port: number,
+  timeoutMs: number,
+  run: (base: string) => Promise<T>
+): Promise<T> {
   // --ci skips interactive prompts and does not open a browser; supported by
   // every Storybook major this helper is used against (9.x onwards).
   const child = spawn('npm', ['run', 'storybook', '--', '--port', String(port), '--ci'], {
@@ -938,6 +1127,7 @@ export async function expectStorybookBoots(options?: { timeoutMs?: number }): Pr
   });
 
   try {
+    const base = `http://127.0.0.1:${port}`;
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (spawnError !== undefined) {
@@ -956,8 +1146,8 @@ export async function expectStorybookBoots(options?: { timeoutMs?: number }): Pr
       // /index.json is a real build artifact (the story index), so a dev
       // server that merely serves an error shell on / does not count as
       // booted.
-      if (await isHttpReady(`http://127.0.0.1:${port}/index.json`)) {
-        return;
+      if (await isHttpReady(`${base}/index.json`)) {
+        return await run(base);
       }
       await delay(1_000);
     }
@@ -994,7 +1184,7 @@ function killProcessTree(child: ReturnType<typeof spawn>): void {
 // mechanically, because "meaningful grouping" and "useful rationale" are
 // judgment calls.
 export const DISPLAY_REVIEW_CURATION_CRITERION = [
-  'The final review-create tool call publishes a well-curated review.',
+  'The final review-create tool call creates a well-curated review.',
   'It groups stories into 2 to 5 collections.',
   'No collection contains only a single story, unless there are too few stories to avoid it.',
   "Collections follow a meaningful layering, such as the changed component's visual states, its interaction behavior, or the surfaces that consume it — not arbitrary groupings.",

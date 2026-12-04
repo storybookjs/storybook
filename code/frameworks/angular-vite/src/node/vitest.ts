@@ -5,7 +5,7 @@ import { logger } from 'storybook/internal/node-logger';
 
 import { type Plugin, type UserConfig, normalizePath } from 'vite';
 
-const ENV_KEY = 'STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON';
+import { BUILDER_OPTIONS_ENV } from '../builder-options-env.ts';
 
 /**
  * Collect every ancestor directory of `startDir` (inclusive) that contains a `node_modules` folder,
@@ -82,17 +82,17 @@ export function storybookAngularVitest(options: AngularVitestOptions = {}): Plug
     );
   }
 
-  const existing = process.env[ENV_KEY];
+  const existing = process.env[BUILDER_OPTIONS_ENV];
   if (existing !== undefined) {
     if (existing !== serialized) {
       logger.warn(
-        '[storybook-angular-vite] STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON is already set ' +
+        `[storybook-angular-vite] ${BUILDER_OPTIONS_ENV} is already set ` +
           '(likely by the Storybook CLI or the Vitest addon panel). Keeping the existing value; ' +
           'the options passed to storybookAngularVitest() are ignored in this run.'
       );
     }
   } else {
-    process.env[ENV_KEY] = serialized;
+    process.env[BUILDER_OPTIONS_ENV] = serialized;
   }
 
   return {

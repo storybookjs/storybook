@@ -11,6 +11,7 @@ import { vol } from 'memfs';
 
 import {
   type SnippetTemplate,
+  argChanges,
   fillTemplate,
   formatTemplate,
   stripHoles,
@@ -69,7 +70,7 @@ const fill = (story: StoryDoc, initialArgs: Record<string, unknown>, args = init
   expect(stripHoles(story.template!)).toBe(story.snippet);
   // The build writes Angular's places, which the payload type leaves to the renderer.
   const template = story.template as SnippetTemplate<AngularHolePlace>;
-  return fillTemplate(template, { initialArgs, unmappedArgs: args }, printHole);
+  return fillTemplate(template, argChanges({ initialArgs, unmappedArgs: args }), printHole);
 };
 
 const IMPORTS = dedent`
@@ -87,7 +88,7 @@ describe('story-docs templates', () => {
       };
     `);
     expect(formatTemplate(story!.template!)).toContain(
-      `[label]="⟦bind label⟫'Go'⟧"\n        [config]="⟦bind config⟫{a: 1}⟧"\n        [formatter]="formatter"`
+      `[label]="⟦bind label⟫'Go'⟧"\n      [config]="⟦bind config⟫{a: 1}⟧"\n      [formatter]="formatter"`
     );
     expect(formatTemplate(story!.template!)).toContain(
       'formatter = ⟦field formatter⟫(value) => value.trim()⟧;'
@@ -96,7 +97,7 @@ describe('story-docs templates', () => {
     const own = { label: 'Go', config: { a: 1 }, formatter: () => '' };
     expect(fill(story!, own)).toBe(story!.snippet);
     const changed = fill(story!, own, { ...own, label: 'Stop', config: { a: 2, b: 'x' } });
-    expect(changed).toContain(`[label]="'Stop'"\n        [config]="{a: 2, b: 'x'}"`);
+    expect(changed).toContain(`[label]="'Stop'"\n      [config]="{a: 2, b: 'x'}"`);
     expect(changed).toContain('formatter = (value) => value.trim();');
   });
 
@@ -218,11 +219,11 @@ describe('story-docs templates', () => {
         args: { label: 'A label long enough to break the element over lines', size: 'large' },
       };
     `);
-    expect(story!.snippet).toContain('\n        [label]=');
+    expect(story!.snippet).toContain('\n      [label]=');
     const own = { label: 'A label long enough to break the element over lines', size: 'large' };
     expect(fill(story!, own)).toBe(story!.snippet);
     expect(fill(story!, own, { ...own, label: 'Short' })).toContain(
-      `\n        [label]="'Short'"\n        [size]="'large'"`
+      `\n      [label]="'Short'"\n      [size]="'large'"`
     );
   });
 
@@ -354,7 +355,7 @@ describe('story-docs templates', () => {
     `);
     expect(fill(story!, own)).toBe(story!.snippet);
     expect(fill(story!, own, { ...own, size: undefined, config: { a: 1 } })).toContain(
-      `<sb-button\n        [label]="'${own.label}'"\n        [config]="{a: 1}">`
+      `<sb-button\n      [label]="'${own.label}'"\n      [config]="{a: 1}"\n    >`
     );
   });
 

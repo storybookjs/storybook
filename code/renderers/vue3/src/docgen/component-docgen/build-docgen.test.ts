@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
@@ -37,6 +37,29 @@ const docgenFor = (importPath: string, title: string) =>
       typescript: ts,
     }
   );
+
+// How a payload names a file outside the story index: never as a path on this machine.
+const fromWorkingDirectory = (fixture: string) =>
+  relative(process.cwd(), join(fixturesDir, fixture)).replaceAll('\\', '/');
+
+describe('buildDocgenPayload file paths', () => {
+  it('names the component file relative to the working directory', async () => {
+    const payload = await docgenFor('./Button.stories.ts', 'Example/Button');
+
+    expect(payload?.vueComponentMeta).toMatchObject({
+      sourceFiles: fromWorkingDirectory('Button.vue'),
+    });
+  });
+
+  it('names the module relative to the working directory when it has no component', async () => {
+    const payload = await docgenFor('./PlainValue.stories.ts', 'Example/PlainValue');
+
+    expect(payload?.error).toEqual({
+      name: 'No docgen found',
+      message: `vue-component-meta extracted no component metadata for the "plainValue" export of ${fromWorkingDirectory('plain-value.ts')}.`,
+    });
+  });
+});
 
 describe('buildDocgenPayload subcomponents', () => {
   it('documents each declared subcomponent through the primary extraction chain', async () => {

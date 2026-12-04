@@ -7,6 +7,7 @@ export {
   type DocgenTypeChecker,
   type DocgenTypeScript,
 } from './docgen-typescript.ts';
+export { importClosure } from './import-closure.ts';
 export { NativeFacades } from './native/native-facades.ts';
 export {
   createNativeDocgenTypeScript,

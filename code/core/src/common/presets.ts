@@ -26,7 +26,10 @@ import { validateConfigurationFiles } from './utils/validate-configuration-files
 export type InterPresetOptions = Omit<
   CLIOptions &
     LoadOptions &
-    BuilderOptions & { isCritical?: boolean; build?: StorybookConfigRaw['build'] },
+    BuilderOptions & {
+      isCritical?: boolean;
+      build?: StorybookConfigRaw['build'];
+    },
   'frameworkPresets'
 >;
 
@@ -59,7 +62,10 @@ function resolvePresetFunction<T = any>(
 function readAddonManifest(dir: string): { name?: string; exports?: unknown } | undefined {
   try {
     const { name, exports } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-    return { name: typeof name === 'string' && name !== '' ? name : undefined, exports };
+    return {
+      name: typeof name === 'string' && name !== '' ? name : undefined,
+      exports,
+    };
   } catch {
     return undefined;
   }
@@ -98,7 +104,10 @@ export const resolveAddonName = (
 
   const resolveEntryFile = (entry: string) =>
     (exportsSpecifier
-      ? safeResolveModule({ specifier: `${exportsSpecifier}/${entry}`, parent: name })
+      ? safeResolveModule({
+          specifier: `${exportsSpecifier}/${entry}`,
+          parent: name,
+        })
       : undefined) ?? safeResolveModule({ specifier: join(name, entry), parent: configDir });
 
   const presetFile = resolveEntryFile('preset');
@@ -296,7 +305,8 @@ function applyPresets(
   extension: string,
   config: any,
   args: any,
-  storybookOptions: InterPresetOptions
+  storybookOptions: InterPresetOptions,
+  adaptLink?: (previous: any, returned: any) => any
 ): Promise<any> {
   const presetResult = new Promise((res) => res(config));
 
@@ -321,25 +331,35 @@ function applyPresets(
           ...options,
           presetsList: presets,
           presets: {
-            apply: async (ext: string, c: any, a = {}) =>
-              applyPresets(presets, ext, c, a, storybookOptions),
+            apply: async (
+              ext: string,
+              c: any,
+              a = {},
+              linkAdapter?: (previous: any, returned: any) => any
+            ) => applyPresets(presets, ext, c, a, storybookOptions, linkAdapter),
           },
         },
       };
 
-      return accumulationPromise.then((newConfig) =>
-        extensionFn.call(context.preset, newConfig, context.combinedOptions)
-      );
+      return accumulationPromise.then(async (newConfig) => {
+        const result = await extensionFn.call(context.preset, newConfig, context.combinedOptions);
+        return adaptLink ? adaptLink(newConfig, result) : result;
+      });
     }
 
     return accumulationPromise.then((newConfig) => {
+      // Array presets concatenate; there is no link to adapt, and handing an array to the
+      // adapter would merge it like an object.
       if (Array.isArray(newConfig) && Array.isArray(change)) {
         return [...newConfig, ...change];
       }
-      if (isObject(newConfig) && isObject(change)) {
-        return { ...newConfig, ...change };
+      // With an adapter, it owns the merge policy: it receives the raw change and decides
+      // what the next link is (see adaptStoryDocsProviderLink). Without one, an object
+      // preset merges into the accumulated value and anything else replaces it.
+      if (adaptLink) {
+        return adaptLink(newConfig, change);
       }
-      return change;
+      return isObject(newConfig) && isObject(change) ? { ...newConfig, ...change } : change;
     });
   }, presetResult);
 }
@@ -351,8 +371,12 @@ export async function getPresets(
   const loadedPresets: LoadedPreset[] = await loadPresets(presets, 0, storybookOptions);
 
   return {
-    apply: async (extension: string, config?: any, args = {}) =>
-      applyPresets(loadedPresets, extension, config, args, storybookOptions),
+    apply: async (
+      extension: string,
+      config?: any,
+      args = {},
+      adaptLink?: (previous: any, returned: any) => any
+    ) => applyPresets(loadedPresets, extension, config, args, storybookOptions, adaptLink),
   };
 }
 

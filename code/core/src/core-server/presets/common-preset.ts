@@ -47,6 +47,11 @@ import {
   subscribeStoryDocsToModuleGraphChanges,
 } from '../../shared/open-service/services/story-docs/server.ts';
 import { createLocalDocsAccess } from '../../shared/open-service/toolsets/docs/access-local.ts';
+import {
+  adaptStoryDocsProviderLink,
+  normalizeStoryDocsProvider,
+  toCallableStoryDocsProvider,
+} from '../../shared/open-service/services/story-docs/provider.ts';
 import { sourceUrlManifestProvider } from '../../shared/open-service/toolsets/docs/access-provider.ts';
 import { registerToolset } from '../../shared/open-service/toolset-registry.ts';
 import { createDocsToolset } from '../../shared/open-service/toolsets/docs/definition.ts';
@@ -345,10 +350,30 @@ export const resolvedReact = async (existing: any) => {
 
 const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
 
+/**
+ * Applies the `experimental_storyDocsProvider` chain and returns the provider in the current
+ * `{ extract, printHole? }` shape. The chain is seeded with a callable no-op (see
+ * `toCallableStoryDocsProvider`), each preset's contribution is adapted to the next link between
+ * preset calls (see `adaptStoryDocsProviderLink` — this is what keeps a legacy function-shaped
+ * preset from crashing on a plain-object link, and the other way around). The adapter keeps the
+ * previous link when a preset contributes nothing usable, `undefined` included, so the
+ * normalization fallback to `noStoryDocs` only guards against hand-written `Presets`
+ * implementations that drop the `adaptLink` argument.
+ */
+async function applyStoryDocsProvider(options: Options): Promise<StoryDocsProvider> {
+  const composed = await options.presets.apply(
+    'experimental_storyDocsProvider',
+    toCallableStoryDocsProvider(noStoryDocs),
+    undefined,
+    adaptStoryDocsProviderLink
+  );
+  return normalizeStoryDocsProvider(composed) ?? noStoryDocs;
+}
+
 async function getPrintHoleModule(options: Options): Promise<string | undefined> {
   const features = await options.presets.apply('features');
   return features?.docgenServer && features.experimentalLiveServerSnippets
-    ? (await options.presets.apply('experimental_storyDocsProvider', noStoryDocs)).printHole
+    ? (await applyStoryDocsProvider(options)).printHole
     : undefined;
 }
 
@@ -457,7 +482,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
   if (features?.docgenServer) {
     const [docgenDescriptors, storyDocsProvider] = await Promise.all([
       options.presets.apply<DocgenProviderDescriptor[]>('experimental_docgenProvider', []),
-      options.presets.apply('experimental_storyDocsProvider', noStoryDocs),
+      applyStoryDocsProvider(options),
     ]);
 
     // Docgen extraction runs in a long-lived worker so its CPU-bound TypeScript work never starves

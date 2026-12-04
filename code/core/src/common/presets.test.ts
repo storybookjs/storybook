@@ -827,3 +827,64 @@ describe('getPresets sequential module loading', () => {
     expect(importOrder).toEqual(['preset-first', 'preset-second']);
   });
 });
+
+describe('getPresets link adaptation', () => {
+  afterEach(() => {
+    mockedResolveUtils.importModule.mockReset();
+  });
+
+  // Faithful mini version of adaptStoryDocsProviderLink (shared/open-service): merges the
+  // returned fields over the previous link and keeps the link callable.
+  const adapt = (previous: any, returned: any) => {
+    if (!returned) {
+      return previous;
+    }
+    const link = { ...previous, ...returned };
+    return Object.assign((input: unknown) => link.extract(input), link);
+  };
+
+  it('adapts the story-docs chain when a preset hook applies it through the nested options.presets.apply', async () => {
+    mockedResolveUtils.safeResolveModule.mockImplementation(({ specifier }) => specifier);
+    mockedResolveUtils.importModule.mockImplementation(async (path: string) => {
+      if (path === 'preset-services') {
+        // A preset hook like `services` in common-preset: it applies the story-docs chain
+        // through the nested options.presets.apply the engine hands it.
+        return {
+          services: async (config: unknown, options: any) =>
+            options.presets.apply(
+              'experimental_storyDocsProvider',
+              { extract: async () => undefined },
+              undefined,
+              adapt
+            ),
+        };
+      }
+      if (path === 'preset-current-provider') {
+        // The documented `{ ...next, extract }` idiom as a static object contribution.
+        return { experimental_storyDocsProvider: { printHole: '/react/register-print-hole.js' } };
+      }
+      if (path === 'preset-legacy') {
+        // The legacy function shape: it receives the next link and returns a bare extract
+        // that calls `next(input)` at extraction time.
+        return {
+          experimental_storyDocsProvider:
+            (next: (input: unknown) => Promise<unknown>) => async () =>
+              next(undefined),
+        };
+      }
+      return {};
+    });
+
+    const presets = await getPresets(
+      ['preset-services', 'preset-current-provider', 'preset-legacy'],
+      {} as any
+    );
+    const provider = (await presets.apply('services', {})) as any;
+
+    // The legacy preset's bare extract calls `next(undefined)`: when the nested apply drops
+    // the adapter, it hands the plain merged object over and this crashes with
+    // `TypeError: next is not a function`; with it, every link stays callable.
+    await expect(provider(undefined)).resolves.toBeUndefined();
+    expect(provider.printHole).toBe('/react/register-print-hole.js');
+  });
+});

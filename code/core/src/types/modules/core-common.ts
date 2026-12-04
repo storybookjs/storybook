@@ -157,12 +157,34 @@ export interface Presets {
   apply(
     extension: 'experimental_storyDocsProvider',
     config: StoryDocsProvider,
-    args?: any
+    args?: any,
+    /**
+     * Adapts each preset contribution into the next chain link between preset calls. Only
+     * the legacy function-shaped story-docs provider support needs it.
+     *
+     * TODO: remove in Storybook 12, with the legacy function-shaped provider support.
+     *
+     * @internal
+     */
+    adaptLink?: (previous: StoryDocsProvider, returned: unknown) => StoryDocsProvider
   ): Promise<StoryDocsProvider>;
 
   /** The second and third parameter are not needed. And make type inference easier. */
   apply<T extends keyof StorybookConfigRaw>(extension: T): Promise<StorybookConfigRaw[T]>;
-  apply<T>(extension: string, config?: T, args?: unknown): Promise<T>;
+  apply<T>(
+    extension: string,
+    config?: T,
+    args?: unknown,
+    /**
+     * Adapts each preset contribution into the next chain link between preset calls. Only
+     * the legacy function-shaped story-docs provider support needs it.
+     *
+     * TODO: remove in Storybook 12, with the legacy function-shaped provider support.
+     *
+     * @internal
+     */
+    adaptLink?: (previous: unknown, returned: unknown) => unknown
+  ): Promise<T>;
 }
 
 export interface LoadedPreset {

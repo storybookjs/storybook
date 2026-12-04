@@ -87,7 +87,7 @@ describe('readArtifact', () => {
     });
   });
 
-  it('refuses a FIFO without waiting for a writer', () => {
+  it.skipIf(process.platform === 'win32')('refuses a FIFO without waiting for a writer', () => {
     writeArtifact();
     rmSync(join(dir, 'check.txt'));
     execFileSync('mkfifo', [join(dir, 'check.txt')]);

@@ -1,0 +1,208 @@
+name: 'Ecosystem QA: write the plan'
+
+on:
+  workflow_dispatch:
+    inputs:
+      line:
+        description: 'The release line to write the QA plan of, such as 11.1'
+        type: string
+        required: true
+      version:
+        description: 'A prerelease of the line other than the newest one, such as 11.1.0-beta.2 (empty: the newest)'
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: ecosystem-qa-plan-${{ inputs.line }}
+  cancel-in-progress: false
+
+jobs:
+  write:
+    name: Write the plan
+    runs-on: ubuntu-latest
+    # The agent is stopped after 240 minutes; the checkout and the image take about 15.
+    timeout-minutes: 270
+    permissions:
+      contents: read
+    # The agent key lives in this environment.
+    environment: ecosystem-qa
+    outputs:
+      line: ${{ steps.inputs.outputs.line }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The whole history with every tag and branch, because the sandbox mounts the checkout
+      # read-only and the window script reads the tags of the window from it.
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install ecosystem-qa
+        run: |
+          corepack enable
+          yarn --cwd ecosystem-qa install --immutable
+
+      - name: Check the inputs
+        id: inputs
+        env:
+          QA_LINE: ${{ inputs.line }}
+          QA_VERSION: ${{ inputs.version }}
+          QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$QA_DEFAULT_BRANCH" ]]; then
+            echo "::error::Start this workflow on $QA_DEFAULT_BRANCH, whose harness the plan sweep runs."
+            exit 1
+          fi
+          inputs="$(node ecosystem-qa/write-plan.ts --check-inputs --line="$QA_LINE" --version="$QA_VERSION")"
+          line="$(sed -n 's/^line=//p' <<<"$inputs")"
+          if git cat-file -e "origin/qa/plans:ecosystem-qa/plans/$line.md" 2>/dev/null; then
+            echo "::error::qa/plans has a plan for $line already. Change it with the qa-plan-iterate skill; this workflow writes only new plans."
+            exit 1
+          fi
+          echo "$inputs" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Build the sandbox image
+        run: >-
+          docker build --build-arg AGENT_UID="$(id -u)" --build-arg AGENT_GID="$(id -g)"
+          -t sb-ecosystem-qa ecosystem-qa
+
+      # On Linux the environment a process started with stays readable in /proc/<pid>/environ for as
+      # long as it runs, so the key comes on standard input, and the shell, which started with the
+      # key, replaces itself with node.
+      - name: Write the plan
+        env:
+          QA_PROXIED_KEY: ${{ secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          QA_LINE: ${{ steps.inputs.outputs.line }}
+          QA_VERSION: ${{ steps.inputs.outputs.version }}
+        run: |
+          key="$QA_PROXIED_KEY"
+          unset QA_PROXIED_KEY
+          exec node ecosystem-qa/write-plan.ts --key-stdin --line="$QA_LINE" --version="$QA_VERSION" \
+            --out "$RUNNER_TEMP/qa-plan" < <(printf '%s' "$key")
+
+      - name: Remove the sandbox containers that still run
+        if: ${{ always() }}
+        run: docker ps --quiet | xargs --no-run-if-empty docker rm --force
+
+      - name: Upload the plan
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qa-plan
+          path: ${{ runner.temp }}/qa-plan/
+          retention-days: 90
+          if-no-files-found: error
+
+  # No environment and no model: everything of the artifact is untrusted until it passes the checks.
+  open-pr:
+    name: Open the plan PR
+    needs: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # push the branch of the plan PR
+      pull-requests: write # open the plan PR
+    defaults:
+      run:
+        shell: bash
+    env:
+      QA_LINE: ${{ needs.write.outputs.line }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install ecosystem-qa
+        run: |
+          corepack enable
+          yarn --cwd ecosystem-qa install --immutable
+
+      - name: Download the plan
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: qa-plan
+          path: ${{ runner.temp }}/qa-plan
+
+      - name: Check the artifact
+        run: node ecosystem-qa/plan-artifact.ts --line="$QA_LINE" "$RUNNER_TEMP/qa-plan"
+
+      - name: Checkout qa/plans
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: qa/plans
+          path: qa-plans
+          persist-credentials: false
+
+      - name: Install the ecosystem-qa of qa/plans
+        working-directory: qa-plans
+        run: yarn --cwd ecosystem-qa install --immutable
+
+      # The catalog of qa/plans is the one the sweep runs with.
+      - name: Check the plan on qa/plans
+        working-directory: qa-plans
+        run: |
+          plan="ecosystem-qa/plans/$QA_LINE.md"
+          window="ecosystem-qa/plans/$QA_LINE.window.json"
+          if [[ -e "$plan" || -e "$window" ]]; then
+            echo "::error::qa/plans has a plan for $QA_LINE already, and this workflow changes no plan."
+            exit 1
+          fi
+          cp "$RUNNER_TEMP/qa-plan/$QA_LINE.md" "$plan"
+          cp "$RUNNER_TEMP/qa-plan/$QA_LINE.window.json" "$window"
+          node ecosystem-qa/qa-plan.ts check "$plan" --window "$window" | tee "$RUNNER_TEMP/check-on-qa-plans.txt"
+
+      - name: Commit the plan and open the PR
+        working-directory: qa-plans
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="qa-plan/$QA_LINE-$GITHUB_RUN_ID"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json url --jq '.[0].url // empty')"
+          if [[ -n "$existing" ]]; then
+            echo "::notice::This run opened $existing already."
+            exit 0
+          fi
+          git switch --quiet -c "$branch"
+          git add "ecosystem-qa/plans/$QA_LINE.md" "ecosystem-qa/plans/$QA_LINE.window.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet -m "Ecosystem QA: Plan for Storybook $QA_LINE" -m "Written by $run_url"
+          # The token travels in git's config environment, never in argv, which an error repeats.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          # The branch belongs to this run alone, so a re-run whose PR failed may replace it.
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git push --quiet --force origin "HEAD:refs/heads/$branch"
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo "The workflow run $run_url wrote this QA plan for Storybook $QA_LINE with the qa-plan skill."
+            echo 'Review it like any plan: merging it starts the sweep.'
+            echo
+            echo '`qa-plan.ts check` on `qa/plans` printed:'
+            echo
+            echo '```text'
+            cat "$RUNNER_TEMP/check-on-qa-plans.txt"
+            echo '```'
+          } >"$body"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base qa/plans --head "$branch" \
+            --title "Ecosystem QA: Plan for Storybook $QA_LINE" --body-file "$body" \
+            --label build --label qa:skip

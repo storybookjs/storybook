@@ -1,4 +1,12 @@
-import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+} from 'node:fs';
 
 import { basename, join } from 'pathe';
 
@@ -30,6 +38,10 @@ export const readHandedOver = (file: string, where: string): Read => {
   const name = basename(file);
   let fd: number | undefined;
   try {
+    // Windows has no O_NOFOLLOW.
+    if (lstatSync(file).isSymbolicLink()) {
+      return { refusal: `${name} of ${where} is a symlink.` };
+    }
     fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const stats = fstatSync(fd);
     if (!stats.isFile()) {

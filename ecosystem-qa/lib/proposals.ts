@@ -608,9 +608,10 @@ const closedAsKnown = (issue: QaIssue): boolean =>
 // members are in its body: the comment says that the report is expected and routes later sweeps of
 // the group to the issue. A group that the grouping file links to an issue closed as not planned
 // with qa:known is silenced as like it: the link is the one field a reviewer removes to file it
-// instead. A link that no person reviewed before the filing never silences. Any other closed issue
-// gets no comment: nobody watches it, so the bug that came back is filed again with a link to that
-// issue.
+// instead. A grouping that no person reviewed before the filing never silences and never routes
+// a group to a closed issue, because the comment there would call a new finding expected. Any other
+// closed issue gets no comment: nobody watches it, so the bug that came back is filed again with a
+// link to that issue.
 const decide = (
   memberHits: Hit[][],
   similar: QaIssue | undefined,
@@ -633,7 +634,7 @@ const decide = (
   const fixed = [...exact, ...(similar ? [similar] : [])].find((issue) =>
     fixedAfter(issue, publishedAt)
   );
-  if (fixed) {
+  if (fixed && !unreviewedGrouping) {
     return { kind: 'comment', issue: fixed.number, reason: 'fixed-later' };
   }
   if (similar && closedAsKnown(similar) && !unreviewedGrouping) {

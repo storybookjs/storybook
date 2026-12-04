@@ -555,29 +555,34 @@ export const collectOf = ({
 
 const shellQuoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
+// A leading `=` is left out because zsh expands `=name` to the path of a command.
+const PLAINLY_SAFE = /^[\w./:,+-][\w./:,+=-]*$/;
+
+// Join arguments into one line for a person to paste into a shell, quoting every argument that a
+// shell could split or expand, such as a branch name, which may hold `;`, `$` or a backtick.
+export const shellLine = (args: string[]): string =>
+  args.map((arg) => (PLAINLY_SAFE.test(arg) ? arg : shellQuoted(arg))).join(' ');
+
 // GitHub takes at most 65535 characters of dispatch inputs, and 65536 of a comment body, which
 // prints the dispatch. The grouping gets half, so the other inputs and the rest of the comment fit.
 export const MAX_GROUPS_CHARACTERS = 32_768;
 
 const fileCommand = (collect: Collect, groups: string | undefined): string =>
-  [
-    'gh workflow run ecosystem-qa.yml',
-    `--ref ${collect.ref}`,
+  shellLine([
+    ...['gh', 'workflow', 'run', 'ecosystem-qa.yml', '--ref', collect.ref],
     ...(collect.plan
       ? [
-          `-f plan=${collect.plan.file}`,
-          `-f batch=${collect.batch}`,
-          `-f plan_hash=${collect.plan.hash}`,
-          `-f version=${collect.version}`,
-          `-f engines=${collect.engines}`,
+          ...['-f', `plan=${collect.plan.file}`, '-f', `batch=${collect.batch}`],
+          ...['-f', `plan_hash=${collect.plan.hash}`, '-f', `version=${collect.version}`],
+          ...['-f', `engines=${collect.engines}`],
         ]
-      : [`-f version=${collect.version}`]),
-    ...(groups ? [`-f groups=${shellQuoted(groups)}`] : []),
-    `-f from_runs=${collect.runs.join(',')}`,
-    '-f dry=false',
-  ].join(' ');
+      : ['-f', `version=${collect.version}`]),
+    ...(groups ? ['-f', `groups=${groups}`] : []),
+    ...['-f', `from_runs=${collect.runs.join(',')}`, '-f', 'dry=false'],
+  ]);
 
-// A reason in a pasted groups.json may hold a backtick, which would end a one-backtick span.
+// A reason in a pasted groups.json or a branch name may hold a backtick, which would end a
+// one-backtick span.
 const codeSpan = (text: string) => {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(longest + 1);
@@ -688,7 +693,7 @@ export const renderBatchComment = (
     ...('resume' in next && next.resume !== undefined
       ? [
           '',
-          `To start batch ${next.resume} by hand once the reason is gone, run \`gh ${batchDispatch(report, next.resume).join(' ')}\`.`,
+          `To start batch ${next.resume} by hand once the reason is gone, run ${codeSpan(shellLine(['gh', ...batchDispatch(report, next.resume)]))}.`,
         ]
       : []),
     '',

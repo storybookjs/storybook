@@ -694,6 +694,15 @@ describe('trackBatch', () => {
     expect(again.body).toContain(line);
   });
 
+  it('quotes a branch name that a shell reads as more than one word in the start by hand, in a span that its backtick cannot end', () => {
+    const ref = 'qa/x;echo${IFS}hi;#`@o';
+    const lost = track(batchTwo(1, { ref, results: [] }), [batchOne], 250);
+
+    expect(lost.body).toContain(
+      "To start batch 3 by hand once the reason is gone, run `` gh workflow run ecosystem-qa.yml --ref 'qa/x;echo${IFS}hi;#`@o' -f plan=11.0.md -f batch=3 -f plan_hash=3f9c2a7b10de -f chain=true -f version=11.0.0-beta.3 -f engines=claude ``."
+    );
+  });
+
   it('prints no start by hand for a batch that is started, that a report went past, or after the last batch', () => {
     const started = comment(track(batchTwo(1), [batchOne], 250).body);
 

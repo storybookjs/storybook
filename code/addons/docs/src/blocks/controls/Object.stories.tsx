@@ -132,6 +132,17 @@ export const SetArray: Story = {
   },
 };
 
+export const SetArrayFromDefaultValue: Story = {
+  args: {
+    value: undefined,
+    defaultValue: ['comfort food'],
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Set array' }));
+    await expect(args.onChange).toHaveBeenCalledWith([]);
+  },
+};
+
 export const DelayedObject: Story = {
   render: (args) => {
     const [value, setValue] = useState<object | undefined>(undefined);

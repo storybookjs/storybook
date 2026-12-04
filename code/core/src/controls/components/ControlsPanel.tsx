@@ -120,6 +120,7 @@ function ControlsPanelTable({
         compact={!expanded && hasControls}
         rows={withPresetColors}
         args={args}
+        initialArgs={initialArgs}
         globals={globals}
         updateArgs={updateArgs}
         resetArgs={resetArgs}

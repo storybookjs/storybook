@@ -319,6 +319,7 @@ export const ObjectControl: FC<ObjectProps> = ({
   storyId,
   controlsId,
   value,
+  defaultValue,
   onChange,
   argType,
   required,
@@ -329,7 +330,10 @@ export const ObjectControl: FC<ObjectProps> = ({
   const hadDataRef = useRef(hasData);
 
   const readonly = !!argType?.table?.readonly;
-  const isArray = argType?.type?.name === 'array';
+  const isArray =
+    argType?.type?.name === 'array' ||
+    argType?.control?.type === 'array' ||
+    Array.isArray(defaultValue);
 
   // Set by the "Set object" / "Set array" button, and cleared once the raw editor that opens on
   // the seeded value has taken focus.

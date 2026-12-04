@@ -16,6 +16,7 @@ import type { ArgType, Args, TableAnnotation } from './types';
 interface ArgRowProps {
   row: ArgType;
   arg: any;
+  defaultValue?: any;
   updateArgs?: (args: Args) => void;
   compact?: boolean;
   expandable?: boolean;

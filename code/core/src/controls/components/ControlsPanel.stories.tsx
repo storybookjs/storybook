@@ -68,6 +68,33 @@ const serviceManagerContext: any = {
   },
 };
 
+const arrayValuedInitialArgStoryData = {
+  ...storyData,
+  args: {},
+  initialArgs: { categories: ['burgers', 'comfort food'] },
+  argTypes: {
+    categories: {
+      name: 'categories',
+      type: { name: 'other', value: 'string[]' },
+      control: { type: 'object' },
+    },
+  },
+};
+
+const arrayValuedInitialArgManagerContext: any = {
+  ...managerContext,
+  state: {
+    ...managerContext.state,
+    path: arrayValuedInitialArgStoryData.id,
+  },
+  api: {
+    ...managerContext.api,
+    getCurrentStoryData: fn(() => arrayValuedInitialArgStoryData).mockName(
+      'api::getCurrentStoryData'
+    ),
+  },
+};
+
 // Same story, but not yet prepared. Used by the build-mode story to prove docgen is fetched
 // immediately, without waiting for prepare or render.
 const serviceUnpreparedStoryData = {
@@ -185,6 +212,24 @@ type Story = StoryObj<typeof meta>;
 export const RefStoryControlsLoad: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('label')).toBeInTheDocument();
+  },
+};
+
+/** An array-valued initial arg seeds an empty array even when docgen reports an object-like type. */
+export const ArrayValuedInitialArgSetsArray: Story = {
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={arrayValuedInitialArgManagerContext}>
+        {storyFn()}
+      </ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Set array' }));
+
+    await expect(
+      await canvas.findByRole('textbox', { name: 'Edit categories as JSON' })
+    ).toHaveValue('[]');
   },
 };
 

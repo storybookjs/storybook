@@ -88,6 +88,82 @@ describe('removeUnusedTypes', () => {
     `);
   });
 
+  it('keeps Story when a decorator parameter shares its name and Partial<Story["args"]> uses it', () => {
+    const source = dedent`
+      import type { StoryObj } from '@storybook/react';
+      import { Button } from './Button';
+
+      const meta = {
+        component: Button,
+        decorators: [(Story) => <Story />],
+      };
+      type Story = StoryObj<typeof meta>;
+      const args: Partial<Story['args']> = {};
+
+      export default meta;
+    `;
+
+    const transformed = getTransformed(source);
+
+    expect(transformed).toContain('type Story = StoryObj<typeof meta>');
+    expect(transformed).toContain("Partial<Story['args']>");
+    expect(transformed).toContain('StoryObj');
+  });
+
+  it('removes Story when a standalone callback parameter is its only namesake', () => {
+    const source = dedent`
+      import type { StoryObj } from '@storybook/react';
+
+      const withTheme = (Story) => <Story />;
+      type Story = StoryObj;
+
+      export default {};
+    `;
+
+    const transformed = getTransformed(source);
+
+    expect(transformed).not.toContain('type Story');
+    expect(transformed).not.toContain('StoryObj');
+    expect(transformed).toContain('const withTheme = (Story) =>');
+  });
+
+  it('keeps Partial<Story["args"]> beside a standalone callback parameter named Story', () => {
+    const source = dedent`
+      import type { StoryObj } from '@storybook/react';
+
+      const withTheme = (Story = null) => <Story />;
+      type Story = StoryObj;
+      const args: Partial<Story['args']> = {};
+
+      export default {};
+    `;
+
+    const transformed = getTransformed(source);
+
+    expect(transformed).toContain('type Story = StoryObj');
+    expect(transformed).toContain("Partial<Story['args']>");
+    expect(transformed).toContain('const withTheme = (Story = null) =>');
+  });
+
+  it('removes Story when a decorator parameter is its only namesake', () => {
+    const source = dedent`
+      import type { StoryObj } from '@storybook/react';
+
+      const meta = {
+        decorators: [(Story) => <Story />],
+      };
+      type Story = StoryObj<typeof meta>;
+
+      export default meta;
+    `;
+
+    const transformed = getTransformed(source);
+
+    expect(transformed).not.toContain('type Story');
+    expect(transformed).not.toContain('StoryObj');
+    expect(transformed).toContain('(Story) =>');
+  });
+
   it('should not remove used Storybook types', async () => {
     const source = dedent`
       // Nothing in this file should be removed or modified

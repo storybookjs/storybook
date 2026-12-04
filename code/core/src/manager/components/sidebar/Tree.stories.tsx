@@ -1675,6 +1675,45 @@ export const CollapseAllKeepsTreeInTabOrder: Story = {
   },
 };
 
+/**
+ * Tab enters the tree at its first row when the selected story is under a collapsed branch, and
+ * the arrow keys move on from there.
+ */
+export const TabEntersTreeWhenSelectionIsCollapsed: Story = {
+  args: { refId: DEFAULT_REF_ID },
+  render: (args) => {
+    const [selectedId, setSelectedId] = useState(storyId);
+    return (
+      <>
+        <button type="button">Before the tree</button>
+        <Tree {...args} data={index} selectedStoryId={selectedId} onSelectStoryId={setSelectedId} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const focusedId = () =>
+      canvasElement
+        .querySelector('[data-item-id][data-focused="true"]')
+        ?.getAttribute('data-item-id') ?? null;
+
+    await canvas.findByText('marketing hero');
+    const collapseAll = managerContext.api.on.mock.calls
+      .filter(([event]: [string]) => event === STORIES_COLLAPSE_ALL)
+      .at(-1)?.[1];
+    collapseAll();
+    await waitFor(() =>
+      expect(canvasElement.querySelector(`[data-item-id="${storyId}"]`)).toBeNull()
+    );
+
+    canvas.getByRole('button', { name: 'Before the tree' }).focus();
+    await userEvent.tab();
+    await waitFor(() => expect(focusedId()).toBe(rowIdsFromTop(canvasElement)[0]));
+    await userEvent.keyboard('{ArrowDown}');
+    await waitFor(() => expect(focusedId()).toBe(rowIdsFromTop(canvasElement)[1]));
+  },
+};
+
 /** Plain arrow keys must move focus between rows (react-aria keyboard navigation). */
 export const KeyboardNavigation: Story = {
   args: {

@@ -166,6 +166,20 @@ const reposAreKnown: Rule = (input) => {
   ];
 };
 
+const discoveredReposAreListed: Rule = (input) => {
+  const listed = new Set(entryRepos(input).map(({ id }) => id));
+  return input.plan.discovered.flatMap((repo, index) =>
+    listed.has(repo.id)
+      ? []
+      : [
+          {
+            line: input.at.tables.discovered.rows[index]!,
+            message: `\`${repo.id}\` is a discovered repo that no entry lists: list it in the repos of an entry, or remove its row`,
+          },
+        ]
+  );
+};
+
 const reposAreCurrent: Rule = (input) => {
   const { plan, catalog } = input;
   const oldest = Number(plan.line.split('.')[0]) - 1;
@@ -487,6 +501,7 @@ const RULES: Rule[] = [
   prsHaveOnePlace,
   versionIsOnLine,
   reposAreKnown,
+  discoveredReposAreListed,
   reposAreCurrent,
   rowsAreDecided,
   batchesHaveNoGap,

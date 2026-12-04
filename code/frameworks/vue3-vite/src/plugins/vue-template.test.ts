@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { normalize } from 'pathe';
 import { createServer } from 'vite';
 
 import { templateCompilation } from './vue-template.ts';
@@ -12,7 +13,7 @@ async function resolve(id: string) {
   });
   try {
     const resolved = await server.environments.ssr.pluginContainer.resolveId(id);
-    return resolved?.id.replaceAll('\\', '/');
+    return resolved && normalize(resolved.id);
   } finally {
     await server.close();
   }

@@ -28,6 +28,10 @@ describe('redactSecrets', () => {
     );
   });
 
+  it('marks a credential at the start of the text', () => {
+    expect(redactSecrets(`${token} leaked`)).toBe('[redacted] leaked');
+  });
+
   it('leaves package names that merely contain sk- alone', () => {
     const names = 'react-mask-input-component-for-forms task-queue-worker-process-helper';
 

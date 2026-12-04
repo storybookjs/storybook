@@ -68,7 +68,7 @@ export const redactSecrets = (text: string): string => {
     // A span that starts inside the one before only extends it.
     if (start >= visibleDone) {
       const from = inText(start);
-      redacted += from > done ? `${text.slice(done, from)}${REDACTED}` : '';
+      redacted += from > done || done === 0 ? `${text.slice(done, from)}${REDACTED}` : '';
     }
     done = inText(end - 1) + 1;
     visibleDone = end;

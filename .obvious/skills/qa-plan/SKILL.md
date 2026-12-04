@@ -61,6 +61,16 @@ To know what a run does before and around your steps, read `ecosystem-qa/prompts
 - **Fewest runs.** A run upgrades one repo and tests up to `Entries per run` entries of one batch on it, and the cost of a batch is its number of runs. `render` sets `Entries per run` to 4, what one run checks within its time budget, and no draft key changes it. A repo with five entries in one batch costs two runs, so move the fifth to another batch or another repo when one fits as well. When two repos fit an entry equally well, take the one that other entries of the same batch already list.
 - **Batch 1 first.** The sweep runs batch 1 first, and a spend cap can stop it before the last batch. Put what matters most into batch 1: breaking changes and removals that every upgrade meets, automigrations, and changes of a default.
 
+## Without a person
+
+The workflow "Ecosystem QA: write the plan" runs steps 1 to 6 with nobody to ask, and opens the plan PR itself.
+Where this skill or `qa-plan-iterate` asks a person, it does this instead:
+
+- It makes no choice: a change that the sweep could test gets an entry, never a decision of the kind "A choice".
+- It writes only a new plan. The workflow refuses a line that `qa/plans` has a plan for, so it never changes a merged plan.
+- It does not stop when `qa/plans` is behind `next`: the smoke check of the plan PR says so, and the reviewer merges `next` into `qa/plans` first.
+- It answers no review thread. The reviewer of the plan PR does, and only that person merges it.
+
 ## Step 1: Collect the window
 
 Work in a directory outside the repository, such as `/tmp/qa-plan-<line>/`, for `window.json`, `draft.json`, and the rendered plan.

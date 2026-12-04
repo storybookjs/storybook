@@ -570,9 +570,10 @@ jobs:
         # the monorepo, because ecosystem-qa is one of its workspaces.
         run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" # zizmor: ignore[adhoc-packages]
 
-      # On Linux the environment a process started with stays readable in /proc/self/environ, so
-      # the run that the key proxy covers gets its key on standard input. The others hand the key
-      # to their agent anyway.
+      # On Linux the environment a process started with stays readable in /proc/<pid>/environ for as
+      # long as it runs, so the run that the key proxy covers gets its key on standard input, and the
+      # shell, which started with the key, replaces itself with node. The others hand the key to
+      # their agent anyway.
       - name: Run the QA agent
         env:
           QA_PROXIED_KEY: ${{ matrix.engine == 'claude' && matrix.os == 'linux' && matrix.sandbox == 'docker' && secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY || '' }}
@@ -589,7 +590,7 @@ jobs:
           if [[ -n "$QA_PROXIED_KEY" ]]; then
             key="$QA_PROXIED_KEY"
             unset QA_PROXIED_KEY
-            printf '%s' "$key" | node ecosystem-qa/run.ts --key-stdin "${args[@]}"
+            exec node ecosystem-qa/run.ts --key-stdin "${args[@]}" < <(printf '%s' "$key")
           else
             node ecosystem-qa/run.ts "${args[@]}"
           fi

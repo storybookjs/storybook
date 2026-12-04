@@ -1,5 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { Channel } from 'storybook/internal/channels';
+import { PRELOAD_ENTRIES, STORY_FINISHED } from 'storybook/internal/core-events';
+import { addons } from 'storybook/preview-api';
+
 // A factory that throws is the only way to fail on import; `spy: true` mocks still load the module.
 const loadBlocks = vi.hoisted(() =>
   vi.fn(() => {
@@ -8,26 +12,52 @@ const loadBlocks = vi.hoisted(() =>
 );
 vi.mock('@storybook/addon-docs/blocks', loadBlocks);
 
+// `addons.ready()` resolves once, with the first channel, so every test shares this one.
+const channel = new Channel({ transport: { setHandler: () => {}, send: () => {} } });
+addons.setChannel(channel);
+
+const openPreview = async (search: string) => {
+  vi.stubGlobal('location', { search });
+  await import('./index.ts');
+  await vi.dynamicImportSettled();
+};
+
+const emit = async (event: string) => {
+  channel.emit(event, {});
+  await vi.dynamicImportSettled();
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
+  channel.removeAllListeners();
   loadBlocks.mockClear();
 });
 
 test('does not load the docs blocks when the preview opens on a story', async () => {
-  vi.stubGlobal('location', { search: '?id=example-button--primary&viewMode=story' });
-
-  await expect(import('./index.ts')).resolves.toBeDefined();
-  await vi.dynamicImportSettled();
+  await openPreview('?id=example-button--primary&viewMode=story');
+  await emit(STORY_FINISHED);
 
   expect(loadBlocks).not.toHaveBeenCalled();
 });
 
-test('starts loading the docs blocks when the preview opens on a docs page', async () => {
-  vi.stubGlobal('location', { search: '?id=example-button--docs&viewMode=docs' });
+test('does not load the docs blocks for a preload before the first story has finished', async () => {
+  await openPreview('?id=example-button--primary&viewMode=story');
+  await emit(PRELOAD_ENTRIES);
 
-  await expect(import('./index.ts')).resolves.toBeDefined();
-  await vi.dynamicImportSettled();
+  expect(loadBlocks).not.toHaveBeenCalled();
+});
+
+test('loads the docs blocks when the manager preloads entries after the first story', async () => {
+  await openPreview('?id=example-button--primary&viewMode=story');
+  await emit(STORY_FINISHED);
+  await emit(PRELOAD_ENTRIES);
+
+  expect(loadBlocks).toHaveBeenCalled();
+});
+
+test('starts loading the docs blocks when the preview opens on a docs page', async () => {
+  await openPreview('?id=example-button--docs&viewMode=docs');
 
   expect(loadBlocks).toHaveBeenCalled();
 });

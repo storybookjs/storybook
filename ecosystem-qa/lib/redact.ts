@@ -28,52 +28,22 @@ const decodesToSecret = (run: string): boolean => {
 // A coloured word diff puts colour codes in the middle of a word, and so of a credential.
 const ANSI_ESCAPE = /\x1b\[[0-?]*[ -/]*[@-~]/g;
 
-const spansIn = (text: string): [number, number][] => [
-  ...SECRET_PATTERNS.flatMap((pattern) =>
-    [...text.matchAll(pattern)].map(({ index, 0: match, 1: prefix = '' }): [number, number] => [
-      index + prefix.length,
-      index + match.length,
-    ])
-  ),
-  ...[...text.matchAll(BASE64_RUN)]
-    .filter(([run]) => decodesToSecret(run))
-    .map(({ index, 0: run }): [number, number] => [index, index + run.length]),
-];
+const redactVisible = (text: string): string => {
+  let redacted = text;
+  for (const pattern of SECRET_PATTERNS) {
+    redacted = redacted.replace(pattern, (match, prefix?: string) =>
+      typeof prefix === 'string' ? `${prefix}${REDACTED}` : REDACTED
+    );
+  }
+  return redacted.replace(BASE64_RUN, (run) => (decodesToSecret(run) ? REDACTED : run));
+};
 
+// A text that holds a credential comes back without its colour codes, because one of them may sit
+// inside the credential. Any other text comes back as it is.
 export const redactSecrets = (text: string): string => {
   const visible = text.replace(ANSI_ESCAPE, '');
-  // Where each colour code sat in `visible`, and how many characters of `text` lie before it.
-  const escapes: { at: number; before: number }[] = [];
-  let removed = 0;
-  for (const { index, 0: escape } of text.matchAll(ANSI_ESCAPE)) {
-    removed += escape.length;
-    escapes.push({ at: index + escape.length - removed, before: removed });
-  }
-  // The loop below asks for positions in increasing order only, so the colour codes before a
-  // position are found by moving forward, never by searching from the start.
-  let passed = 0;
-  const inText = (at: number) => {
-    while (passed < escapes.length && escapes[passed]!.at <= at) {
-      passed += 1;
-    }
-    return at + (escapes[passed - 1]?.before ?? 0);
-  };
-  let redacted = '';
-  let done = 0;
-  let visibleDone = 0;
-  for (const [start, end] of spansIn(visible).sort(([a], [b]) => a - b)) {
-    if (end <= visibleDone) {
-      continue;
-    }
-    // A span that starts inside the one before only extends it.
-    if (start >= visibleDone) {
-      const from = inText(start);
-      redacted += from > done || done === 0 ? `${text.slice(done, from)}${REDACTED}` : '';
-    }
-    done = inText(end - 1) + 1;
-    visibleDone = end;
-  }
-  return `${redacted}${text.slice(done)}`;
+  const redacted = redactVisible(visible);
+  return redacted === visible ? text : redacted;
 };
 
 // Every byte is a character in latin1 and back, so redacting a file of any bytes keeps every byte

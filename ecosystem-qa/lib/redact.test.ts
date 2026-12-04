@@ -48,17 +48,23 @@ describe('redactSecrets', () => {
     expect(redactSecrets(`basic ${encoded} sha ${hash}`)).toBe(`basic [redacted] sha ${hash}`);
   });
 
-  it('replaces a credential that colour codes split, with the codes inside it', () => {
+  it('replaces a credential that colour codes split, and drops the colour codes of that text', () => {
     const [head, tail] = [anthropicKey.slice(0, 7), anthropicKey.slice(7)];
     expect(redactSecrets(`\x1b[31mkey\x1b[0m ${head}\x1b[0m\x1b[32m${tail}\x1b[0m done`)).toBe(
-      '\x1b[31mkey\x1b[0m [redacted]\x1b[0m done'
+      'key [redacted] done'
     );
+  });
+
+  it('keeps the colour codes of a text without a credential', () => {
+    const text = '\x1b[31mfailed\x1b[0m in 2s';
+
+    expect(redactSecrets(text)).toBe(text);
   });
 
   it('redacts 20000 credentials that colour codes split within the time of a test', () => {
     const line = `\x1b[32m+ghp_${'A'.repeat(10)}\x1b[0m\x1b[32m${'B'.repeat(26)}\x1b[0m\n`;
 
-    expect(redactSecrets(line.repeat(20_000))).toBe('\x1b[32m+[redacted]\x1b[0m\n'.repeat(20_000));
+    expect(redactSecrets(line.repeat(20_000))).toBe('+[redacted]\n'.repeat(20_000));
   });
 
   it('leaves ordinary log text alone', () => {

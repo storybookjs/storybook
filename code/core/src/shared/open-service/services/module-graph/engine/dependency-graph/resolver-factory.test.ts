@@ -49,6 +49,62 @@ describe('ChangeDetectionResolverFactory', () => {
       expect(await r.resolve(a, './b')).toBe(b);
     });
 
+    it('strips query and fragment suffixes from resolved file paths', async () => {
+      const a = write('src/a.ts');
+      const css = write('src/styles.css', '.btn {}');
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(a, './styles.css?inline')).toBe(css);
+      expect(await r.resolve(a, './styles.css?raw#section')).toBe(css);
+      expect(await r.resolve(a, './styles.css#section')).toBe(css);
+      expect(await r.resolve(a, './styles.css?url=/foo/bar')).toBe(css);
+    });
+
+    it('preserves hash characters in ancestor directories when stripping suffixes', async () => {
+      const a = write('pkg#1/src/a.ts');
+      const css = write('pkg#1/src/styles.css', '.btn {}');
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(a, './styles.css')).toBe(css);
+      expect(await r.resolve(a, './styles.css?inline')).toBe(css);
+    });
+
+    it('preserves real filenames containing `#`', async () => {
+      const a = write('src/a.ts');
+      const button = write('src/Button#v2.tsx');
+      const css = write('src/x#y.css', '.btn {}');
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(a, './Button#v2')).toBe(button);
+      expect(await r.resolve(a, './Button#v2.tsx')).toBe(button);
+      expect(await r.resolve(a, './x#y.css')).toBe(css);
+    });
+
+    it('strips queries on package subpath imports and node_modules resolutions', async () => {
+      const internalCss = write('src/s.css', '.btn {}');
+      writeFileSync(
+        join(dir, 'package.json'),
+        JSON.stringify({ name: 'app', imports: { '#internal/*': './src/*' } })
+      );
+      const pkgCss = write('node_modules/query-pkg/styles.css', '.pkg {}');
+      writeFileSync(
+        join(dir, 'node_modules/query-pkg/package.json'),
+        JSON.stringify({ name: 'query-pkg', exports: { './style.css': './styles.css' } })
+      );
+      const from = write('src/a.ts');
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(from, '#internal/s.css?raw')).toBe(internalCss);
+      expect(await r.resolve(from, 'query-pkg/style.css?inline')).toBe(pkgCss);
+    });
+
+    it('strips queries contributed by alias targets', async () => {
+      const from = write('src/a.ts');
+      const css = write('src/styles.css', '.btn {}');
+      const r = new ChangeDetectionResolverFactory({
+        projectRoot: dir,
+        alias: { '@s': join(dir, 'src/styles.css?inline') },
+      });
+      expect(await r.resolve(from, '@s')).toBe(css);
+      expect(await r.resolve(from, '@s?raw')).toBe(css);
+    });
+
     it('returns null for bare specifiers without node_modules', async () => {
       const a = write('src/a.ts');
       const r = new ChangeDetectionResolverFactory({ projectRoot: dir });

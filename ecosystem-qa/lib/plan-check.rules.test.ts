@@ -489,11 +489,52 @@ describe('checkPlanText', () => {
       '- Step: Take a screenshot',
       'another step of `sidebar-tree` names its PRs, so this one does too',
     ],
+    [
+      'a step that names another version of the line',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook@11.0.0-beta.2 doctor` and build Storybook.',
+      'storybook@11.0.0-beta.2 doctor',
+      '`storybook@11.0.0-beta.2` names 11.0.0-beta.2, but the plan tests 11.0.0-beta.3: write `storybook@11.0.0-beta.3`',
+    ],
+    [
+      'a manual check that names another version of the line',
+      'create-storybook@11.0.0-beta.3 --type react',
+      'create-storybook@11.0.0-rc.0 --type react',
+      'create-storybook@11.0.0-rc.0',
+      '`create-storybook@11.0.0-rc.0` names 11.0.0-rc.0, but the plan tests 11.0.0-beta.3',
+    ],
+    [
+      'an expected outcome that names the upgrade commit of another version',
+      '- Expected: The build ends with exit 0',
+      '- Expected: The commit `qa: upgrade storybook to 11.0.0-beta.1` holds the change, the build ends with exit 0',
+      'qa: upgrade storybook to 11.0.0-beta.1',
+      '`upgrade storybook to 11.0.0-beta.1` names 11.0.0-beta.1, but the plan tests 11.0.0-beta.3: write `upgrade storybook to 11.0.0-beta.3`',
+    ],
   ])('refuses %s with its line', (_, from, to, lineNeedle, message) => {
     const text = edited(from, to);
     expect(problemsOf(text)).toContainEqual({
       line: lineOf(text, lineNeedle),
       message: expect.stringContaining(message),
     });
+  });
+
+  it.each([
+    [
+      'a version of another line, such as the one a project starts from',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook@10.6.0 doctor`, then `npx create-storybook@11.1.0-alpha.0`, and build Storybook.',
+    ],
+    [
+      'the version of the plan',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook@11.0.0-beta.3 doctor` and build Storybook.',
+    ],
+    [
+      'a package whose name ends in storybook',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx eslint-plugin-storybook@11.0.0-beta.1 --help` and build Storybook.',
+    ],
+  ])('accepts %s', (_, from, to) => {
+    expect(problemsOf(edited(from, to))).toEqual([]);
   });
 });

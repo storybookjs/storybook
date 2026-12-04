@@ -361,20 +361,46 @@ const decisionTexts = ({ plan, at }: RuleInput) => [
   ),
 ];
 
+const planTexts = (input: RuleInput) => [
+  ...input.plan.entries.flatMap((entry, index) => {
+    const layout = input.at.entries[index]!;
+    return [
+      { text: entry.title, line: layout.heading },
+      ...(entry.probe === undefined ? [] : [{ text: entry.probe, line: layout.probe! }]),
+      ...entry.repos.map((repo, n) => ({ text: repo.reason, line: layout.repos[n]! })),
+      ...entry.steps.map((text, step) => ({ text, line: layout.steps[step]! })),
+      { text: entry.expected, line: layout.expected },
+    ];
+  }),
+  ...decisionTexts(input),
+];
+
 const textStaysOnLocalhost: Rule = (input) =>
-  [
-    ...input.plan.entries.flatMap((entry, index) => {
-      const layout = input.at.entries[index]!;
-      return [
-        { text: entry.title, line: layout.heading },
-        ...(entry.probe === undefined ? [] : [{ text: entry.probe, line: layout.probe! }]),
-        ...entry.repos.map((repo, n) => ({ text: repo.reason, line: layout.repos[n]! })),
-        ...entry.steps.map((text, step) => ({ text, line: layout.steps[step]! })),
-        { text: entry.expected, line: layout.expected },
-      ];
-    }),
-    ...decisionTexts(input),
-  ].flatMap(({ text, line }) => offLocalhost(text).map((message) => ({ line, message })));
+  planTexts(input).flatMap(({ text, line }) =>
+    offLocalhost(text).map((message) => ({ line, message }))
+  );
+
+// The upgrade commit of the run reads `qa: upgrade storybook to <version>`.
+const VERSION_MENTION =
+  /(?<![\w-])((?:create-)?storybook@|upgrade storybook to )(\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)/gi;
+
+// A version of another line, such as the 10.x a project starts from, is a choice of the step.
+const versionsAreThePlans: Rule = (input) => {
+  const { version, line: planLine } = input.plan;
+  return planTexts(input).flatMap(({ text, line }) =>
+    [...text.matchAll(VERSION_MENTION)].flatMap(([mention, prefix, named]) => {
+      const [major, minor] = named!.split('.');
+      return `${major}.${minor}` === planLine && named !== version
+        ? [
+            {
+              line,
+              message: `\`${mention}\` names ${named}, but the plan tests ${version}: write \`${prefix}${version}\``,
+            },
+          ]
+        : [];
+    })
+  );
+};
 
 type ManualCheckRow = { manual: string; why: string; line: number; prs: number[] };
 
@@ -500,6 +526,7 @@ const RULES: Rule[] = [
   namesAreUnique,
   prsHaveOnePlace,
   versionIsOnLine,
+  versionsAreThePlans,
   reposAreKnown,
   discoveredReposAreListed,
   reposAreCurrent,

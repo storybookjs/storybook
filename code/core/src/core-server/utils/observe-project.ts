@@ -17,7 +17,7 @@ import { join, relative, resolve } from 'pathe';
 /** What a run saw of `storybook.lock` and the config dir. The `setup` field of telemetry events. */
 export interface Observation {
   /** The status of the file before this run wrote. */
-  record: 'missing' | 'ok' | 'invalid' | 'unsupported';
+  record: 'missing' | 'ok' | 'invalid' | 'unreadable' | 'unsupported';
   /** True when this run created the file. */
   created: boolean;
   projectVersion?: string;

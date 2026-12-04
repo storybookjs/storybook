@@ -276,6 +276,78 @@ describe('prop extraction via story JSX', () => {
     });
   });
 
+  it('pre-specialized component documents the substituted type', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/StringSelect.tsx': dedent`
+          import React from 'react';
+          interface SelectProps<T> {
+            /** The selected value. */
+            value: T;
+            /** Static title */
+            title?: string;
+          }
+          export function Select<T>(props: SelectProps<T>) {
+            return <div>{props.title}</div>;
+          }
+          export const StringSelect = Select<string>;
+        `,
+        'path1/StringSelect.stories.tsx': dedent`
+          import React from 'react';
+          import { StringSelect } from './StringSelect';
+          export default { component: StringSelect };
+          export const Default = () => <StringSelect value="a" title="Name" />;
+        `,
+      },
+      'path1/StringSelect.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      displayName: 'StringSelect',
+      props: {
+        value: { type: { name: 'string' }, required: true, description: 'The selected value.' },
+        title: { type: { name: 'string' }, required: false, description: 'Static title' },
+      },
+    });
+  });
+
+  it('generic union component documents type parameters on each variant', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Choice.tsx': dedent`
+          import React from 'react';
+          type ChoiceProps<T> =
+            | { kind: 'one'; value: T }
+            | { kind: 'many'; values: T[] };
+          export function Choice<T>(props: ChoiceProps<T>) {
+            return <div>{props.kind}</div>;
+          }
+        `,
+        'path1/Choice.stories.tsx': dedent`
+          import React from 'react';
+          import { Choice } from './Choice';
+          export default { component: Choice };
+          export const One = () => <Choice kind="one" value="a" />;
+        `,
+      },
+      'path1/Choice.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        kind: {
+          required: true,
+          type: {
+            name: 'enum',
+            value: expect.arrayContaining([{ value: '"one"' }, { value: '"many"' }]),
+          },
+        },
+        value: { type: { name: 'T' }, required: false },
+        values: { type: { name: 'T[]', element: { name: 'T' } }, required: false },
+      },
+    });
+  });
+
   it('polymorphic function documents its element type parameter', async () => {
     const entry = await extractFromStory(
       {

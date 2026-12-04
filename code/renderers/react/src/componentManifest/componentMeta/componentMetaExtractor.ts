@@ -94,6 +94,74 @@ function isUnionType(type: ts.Type): type is ts.UnionType {
   return type.isUnion();
 }
 
+// getApparentProperties() on a union type only returns common members.
+// For discriminated unions (e.g. Reshaped Slider: ControlledProps | UncontrolledProps),
+// variant-specific props like `value`, `defaultValue` would be lost.
+// Collect all properties across all union members, deduplicating by name.
+// When deduplicating, prefer symbols with real types (e.g. `value: number` over
+// `value?: never` which resolves to `undefined`). Props that are degraded or
+// optional in any variant are force-optional since the caller doesn't always need them.
+function collectApparentProperties(
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  propsType: ts.Type,
+  contextNode: ts.Node
+): { properties: ts.Symbol[]; forceOptional?: Set<string> } {
+  if (!isUnionType(propsType)) {
+    return { properties: propsType.getApparentProperties() };
+  }
+
+  const seen = new Map<string, ts.Symbol>();
+  const forceOptional = new Set<string>();
+  const allMemberPropSets: Set<string>[] = [];
+  for (const member of propsType.types) {
+    const memberPropNames = new Set<string>();
+    for (const prop of member.getApparentProperties()) {
+      const name = prop.getName();
+      memberPropNames.add(name);
+
+      const propType = checker.getTypeOfSymbolAtLocation(prop, contextNode);
+      const isOptional = !!(prop.flags & typescript.SymbolFlags.Optional);
+      // `value?: never` resolves to type `undefined` (Never + Optional → Undefined).
+      // Detect these "degraded" props so we can prefer the real variant.
+      const isDegraded =
+        !!(propType.getFlags() & typescript.TypeFlags.Never) ||
+        !!(propType.getFlags() & typescript.TypeFlags.Undefined);
+
+      // Props with degraded type or optional in any variant → force optional
+      if (isOptional || isDegraded) {
+        forceOptional.add(name);
+      }
+
+      const existing = seen.get(name);
+      if (!existing) {
+        seen.set(name, prop);
+      } else if (!isDegraded) {
+        // Replace if existing is degraded but this one isn't
+        const existingType = checker.getTypeOfSymbolAtLocation(existing, contextNode);
+        const existingIsDegraded =
+          !!(existingType.getFlags() & typescript.TypeFlags.Never) ||
+          !!(existingType.getFlags() & typescript.TypeFlags.Undefined);
+        if (existingIsDegraded) {
+          seen.set(name, prop);
+        }
+      }
+    }
+    allMemberPropSets.push(memberPropNames);
+  }
+
+  // Props not present in ALL union members → force optional.
+  // A prop that exists in variant B but not variant A must be optional
+  // since the caller may pass variant A which doesn't have it.
+  for (const name of seen.keys()) {
+    if (!allMemberPropSets.every((memberNames) => memberNames.has(name))) {
+      forceOptional.add(name);
+    }
+  }
+
+  return { properties: Array.from(seen.values()), forceOptional };
+}
+
 function isWrappedExpression(
   typescript: DocgenTypeScript,
   expression: ts.Expression
@@ -393,42 +461,92 @@ function mentionsTypeParameter(text: string, names: readonly string[]): boolean 
   });
 }
 
-// The prop list stays on the instantiated signature. Props whose declared type still names a type
-// parameter use that declaration, so `<Select {...args} />` documents `T` rather than `unknown`.
+function callSignaturePropsType(
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  signature: ts.Signature | undefined
+): ts.Type | undefined {
+  const parameter = signature?.getParameters()[0];
+  if (!parameter) {
+    return undefined;
+  }
+  const propsType = checker.getTypeOfSymbol(parameter);
+  if (propsType.flags & typescript.TypeFlags.Any) {
+    return undefined;
+  }
+  return propsType;
+}
+
+// The component's own call signature, before this JSX element instantiates it. `Select<string>`
+// has already substituted T here, even though the signature's declaration is still `Select<T>`.
+function propsTypeBeforeJsxInference(
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  resolved: ts.Signature,
+  componentType: ts.Type,
+  genericFunction: GenericFunctionNode
+): { propsType: ts.Type; at: ts.Node } | undefined {
+  const signatures = componentType.getCallSignatures();
+  const exposed =
+    signatures.find((signature) => signature.declaration === resolved.declaration) ?? signatures[0];
+  if (exposed) {
+    const propsType = callSignaturePropsType(typescript, checker, exposed);
+    const parameter = exposed.getParameters()[0];
+    return propsType && parameter
+      ? { propsType, at: parameter.valueDeclaration ?? genericFunction }
+      : undefined;
+  }
+
+  const declared = checker.getSignatureFromDeclaration(genericFunction);
+  const propsType = callSignaturePropsType(typescript, checker, declared);
+  const parameter = declared?.getParameters()[0];
+  return propsType ? { propsType, at: parameter?.valueDeclaration ?? genericFunction } : undefined;
+}
+
+// Props that still name a type parameter on the component's own signature use that signature.
+// The prop list still includes instantiated-only props, and each union variant's props.
 function declaredGenericPropTypes(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
   signature: ts.Signature,
   instantiated: ts.Type,
-  at: ts.Node
+  at: ts.Node,
+  componentType: ts.Type
 ): ReadonlyMap<string, ts.Type> | undefined {
   const declaration = signature.declaration;
   const genericFunction = declaration && genericFunctionNode(typescript, declaration);
   if (!genericFunction) {
     return undefined;
   }
-  const genericSignature = checker.getSignatureFromDeclaration(genericFunction);
-  const parameter = genericSignature?.parameters[0];
-  if (!parameter) {
-    return undefined;
-  }
-  const declaredProps = checker.getTypeOfSymbol(parameter);
-  if (declaredProps.flags & typescript.TypeFlags.Any) {
-    return undefined;
-  }
-
   const names = genericFunction.typeParameters?.map((typeParameter) => typeParameter.name.text);
   if (!names?.length) {
     return undefined;
   }
-  const declaredAt = parameter.valueDeclaration ?? genericFunction;
+  const declared = propsTypeBeforeJsxInference(
+    typescript,
+    checker,
+    signature,
+    componentType,
+    genericFunction
+  );
+  if (!declared) {
+    return undefined;
+  }
+
+  const instantiatedByName = new Map(
+    collectApparentProperties(typescript, checker, instantiated, at).properties.map((prop) => [
+      prop.getName(),
+      prop,
+    ])
+  );
   const overrides = new Map<string, ts.Type>();
-  for (const prop of instantiated.getApparentProperties()) {
-    const declaredProp = declaredProps.getProperty(prop.getName());
-    if (!declaredProp) {
+  for (const prop of collectApparentProperties(typescript, checker, declared.propsType, declared.at)
+    .properties) {
+    const instantiatedProp = instantiatedByName.get(prop.getName());
+    if (!instantiatedProp) {
       continue;
     }
-    const declaredType = checker.getTypeOfSymbolAtLocation(declaredProp, declaredAt);
+    const declaredType = checker.getTypeOfSymbolAtLocation(prop, declared.at);
     const declaredText = checker.typeToString(
       declaredType,
       undefined,
@@ -437,7 +555,7 @@ function declaredGenericPropTypes(
     if (!mentionsTypeParameter(declaredText, names)) {
       continue;
     }
-    const instantiatedType = checker.getTypeOfSymbolAtLocation(prop, at);
+    const instantiatedType = checker.getTypeOfSymbolAtLocation(instantiatedProp, at);
     if (checker.typeToString(instantiatedType) === checker.typeToString(declaredType)) {
       continue;
     }
@@ -496,7 +614,14 @@ export function resolvePropsFromStoryFile(
     const propsType = checker.getTypeOfSymbolAtLocation(params[0], node);
     return {
       propsType,
-      propTypeOverrides: declaredGenericPropTypes(typescript, checker, sig, propsType, node),
+      propTypeOverrides: declaredGenericPropTypes(
+        typescript,
+        checker,
+        sig,
+        propsType,
+        node,
+        checker.getTypeAtLocation(node.tagName)
+      ),
     };
   }
 
@@ -1681,72 +1806,9 @@ export function serializeComponentDoc(
         .find((candidate) => candidate.getName() === exportName)
     : undefined;
 
-  // getApparentProperties() on a union type only returns common members.
-  // For discriminated unions (e.g. Reshaped Slider: ControlledProps | UncontrolledProps),
-  // variant-specific props like `value`, `defaultValue` would be lost.
-  // Collect all properties across all union members, deduplicating by name.
-  // When deduplicating, prefer symbols with real types (e.g. `value: number` over
-  // `value?: never` which resolves to `undefined`). Props that are degraded or
-  // optional in any variant are force-optional since the caller doesn't always need them.
-  let allProperties: ts.Symbol[];
-  let unionForceOptional: Set<string> | undefined;
-  if (isUnionType(propsType)) {
-    const seen = new Map<string, ts.Symbol>();
-    const forceOptional = new Set<string>();
-    const unionMembers = propsType.types;
-
-    const allMemberPropSets: Set<string>[] = [];
-    for (const member of unionMembers) {
-      const memberPropNames = new Set<string>();
-      for (const prop of member.getApparentProperties()) {
-        const name = prop.getName();
-        memberPropNames.add(name);
-
-        const propType = checker.getTypeOfSymbolAtLocation(prop, contextNode);
-        const isOptional = !!(prop.flags & typescript.SymbolFlags.Optional);
-        // `value?: never` resolves to type `undefined` (Never + Optional → Undefined).
-        // Detect these "degraded" props so we can prefer the real variant.
-        const isDegraded =
-          !!(propType.getFlags() & typescript.TypeFlags.Never) ||
-          !!(propType.getFlags() & typescript.TypeFlags.Undefined);
-
-        // Props with degraded type or optional in any variant → force optional
-        if (isOptional || isDegraded) {
-          forceOptional.add(name);
-        }
-
-        const existing = seen.get(name);
-        if (!existing) {
-          seen.set(name, prop);
-        } else if (!isDegraded) {
-          // Replace if existing is degraded but this one isn't
-          const existingType = checker.getTypeOfSymbolAtLocation(existing, contextNode);
-          const existingIsDegraded =
-            !!(existingType.getFlags() & typescript.TypeFlags.Never) ||
-            !!(existingType.getFlags() & typescript.TypeFlags.Undefined);
-          if (existingIsDegraded) {
-            seen.set(name, prop);
-          }
-        }
-      }
-      allMemberPropSets.push(memberPropNames);
-    }
-
-    // Props not present in ALL union members → force optional.
-    // A prop that exists in variant B but not variant A must be optional
-    // since the caller may pass variant A which doesn't have it.
-    for (const name of seen.keys()) {
-      if (!allMemberPropSets.every((s) => s.has(name))) {
-        forceOptional.add(name);
-      }
-    }
-
-    allProperties = Array.from(seen.values());
-    unionForceOptional = forceOptional;
-  } else {
-    allProperties = propsType.getApparentProperties();
-  }
-  allProperties = orderByDeclaration(allProperties);
+  const collected = collectApparentProperties(typescript, checker, propsType, contextNode);
+  const allProperties = orderByDeclaration(collected.properties);
+  const unionForceOptional = collected.forceOptional;
   const excluded = getBulkSourceExclusions(typescript, allProperties);
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.

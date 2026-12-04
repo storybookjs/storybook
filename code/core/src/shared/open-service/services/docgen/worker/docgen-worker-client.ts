@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs';
+import { totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { getHeapStatistics } from 'node:v8';
 import { Worker } from 'node:worker_threads';
 
 import { logger } from 'storybook/internal/node-logger';
@@ -12,6 +14,19 @@ import type { DocgenWorkerRequest, DocgenWorkerResponse } from './protocol.ts';
 
 // Resolved via the export map, not a hard-coded dist path, so strict layouts like pnpm's work.
 const WORKER_SPECIFIER = 'storybook/internal/docgen-worker';
+
+const MB = 1024 * 1024;
+// Twice Node's default ceiling, so a leaking worker still hits a limit.
+const MAX_WORKER_HEAP_MB = 8192;
+
+// Half, because the worker shares the memory with the dev server. An explicit
+// `--max-old-space-size` needs no check: V8 applies it to every isolate, over `resourceLimits`.
+function getWorkerHeapLimitMb(): number | undefined {
+  const machine = totalmem();
+  const available = Math.min(machine, process.constrainedMemory() || machine);
+  const limitMb = Math.min(MAX_WORKER_HEAP_MB, Math.floor(available / MB / 2));
+  return limitMb > getHeapStatistics().heap_size_limit / MB ? limitMb : undefined;
+}
 
 interface Pending {
   resolve: (payload: DocgenPayload | undefined) => void;
@@ -45,7 +60,11 @@ class DocgenWorker implements DocgenWorkerClient {
   private served = false;
 
   constructor(scriptPath: string, descriptors: DocgenProviderDescriptor[]) {
-    this.worker = new Worker(scriptPath);
+    const maxOldGenerationSizeMb = getWorkerHeapLimitMb();
+    this.worker = new Worker(
+      scriptPath,
+      maxOldGenerationSizeMb ? { resourceLimits: { maxOldGenerationSizeMb } } : undefined
+    );
     this.worker.on('message', (msg: DocgenWorkerResponse) => this.handleMessage(msg));
     this.worker.on('error', (error) => this.fail(error));
     this.worker.on('exit', (code) => {

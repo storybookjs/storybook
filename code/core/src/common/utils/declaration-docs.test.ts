@@ -48,6 +48,12 @@ describe('readDeclarationDocs', () => {
     expect(read('Pair.tsx', 'Second')?.description).toBe('Two components that share a docblock.');
   });
 
+  it('reads the docblock of every statement that declares a redeclared variable, as TypeScript does', () => {
+    expect(read('Redeclared.js', 'Button')?.description).toBe(
+      'A button, as first declared.\nA button, as exported.'
+    );
+  });
+
   it('does not take the docblock above an import for the one on the declaration', () => {
     expect(read('kit.ts', 'Panel')).toBeUndefined();
   });

@@ -411,7 +411,7 @@ export const NODE_MODULES_CACHE_KEY = (platform: CachePlatform = 'linux') =>
 
 export const NODE_MODULES_CACHE_PATHS = [
   // Yarn's record of what it linked, so only meaningful beside the tree it describes.
-  '.yarn/root-install-state.gz',
+  '.yarn/install-state.gz',
   'node_modules',
   'code/node_modules',
   'scripts/node_modules',

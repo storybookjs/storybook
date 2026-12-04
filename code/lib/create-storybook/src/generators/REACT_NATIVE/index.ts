@@ -167,7 +167,7 @@ export default defineGeneratorModule({
     }
 
     // Copy React Native templates
-    await copyTemplateFiles({
+    const copiedFiles = await copyTemplateFiles({
       packageManager: packageManager as any,
       templateLocation: SupportedRenderer.REACT_NATIVE,
       templateVersion: onDeviceVersion,
@@ -175,7 +175,7 @@ export default defineGeneratorModule({
       destination: RN_STORYBOOK_DIR,
       features: context.features,
     });
-    await scaffoldReactNativeCsf4(RN_STORYBOOK_DIR);
+    await scaffoldReactNativeCsf4(RN_STORYBOOK_DIR, copiedFiles);
     await generateReactNativeEntrypoint({ language: context.language });
 
     lastMetroCodemodResult = await runMetroCodemodOrFallback({

@@ -1,5 +1,6 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 
+import { effects } from 'storybook/internal/common';
 import { SupportedFramework } from 'storybook/internal/types';
 
 import { dirname, join, parse, relative, resolve } from 'pathe';
@@ -85,21 +86,25 @@ export function previewImportFromStory(storyPath: string, previewConfigPath: str
 export async function rewriteCopiedStoryPreviewImports({
   destination,
   previewConfigPath,
+  files,
 }: {
   destination: string;
   previewConfigPath: string;
+  files?: readonly string[];
 }) {
   const absolutePreviewConfigPath = resolve(previewConfigPath);
-  const storyFiles = await collectStoryFiles(destination);
+  const storyFiles = files
+    ? files.filter((file) => CLI_STORY_FILE.test(file))
+    : await collectStoryFiles(destination);
 
   await Promise.all(
     storyFiles.map(async (filePath) => {
-      const source = await readFile(filePath, 'utf8');
+      const source = await effects.readFile(filePath);
       const importPath = previewImportFromStory(filePath, absolutePreviewConfigPath);
       const rewritten = source.replace(PREVIEW_IMPORT, `from '${importPath}'`);
 
       if (rewritten !== source) {
-        await writeFile(filePath, rewritten);
+        await effects.writeFile(filePath, rewritten);
       }
     })
   );

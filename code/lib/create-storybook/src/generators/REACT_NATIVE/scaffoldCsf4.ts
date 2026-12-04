@@ -1,16 +1,13 @@
-import { readdir } from 'node:fs/promises';
-
 import { effects } from 'storybook/internal/common';
 
-import {
-  DOCUMENTED_PREVIEW_IMPORT,
-  RN_FRAMEWORK_PACKAGE,
-} from '../../../../../core/src/shared/constants/config-folder.ts';
+import { RN_FRAMEWORK_PACKAGE } from '../../../../../core/src/shared/constants/config-folder.ts';
 import { storybookConfigExtensions } from '../../../../../core/src/shared/constants/extensions.ts';
 
-import { join } from 'pathe';
+import { basename, dirname } from 'pathe';
 
-import { collectStoryFiles, previewImportFromStory } from '../csf-factories.ts';
+import { rewriteCopiedStoryPreviewImports } from '../csf-factories.ts';
+
+const STORY_FILE = /\.(stories|story)\.(js|jsx|ts|tsx|mjs|mts|mjsx|mtsx|svelte)$/;
 
 // `@storybook/cli` depends on `create-storybook`, so this stays dynamic.
 const configToCsfFactoryModule = () =>
@@ -18,83 +15,65 @@ const configToCsfFactoryModule = () =>
 const storyToCsfFactoryModule = () =>
   import('../../../../cli-storybook/src/codemod/helpers/story-to-csf-factory.ts');
 
-function configFileName(
-  entries: { name: string; isFile: () => boolean }[],
-  kind: 'main' | 'preview'
-) {
-  return storybookConfigExtensions
-    .map((extension) => `${kind}${extension}`)
-    .find((name) => entries.some((entry) => entry.isFile() && entry.name === name));
+function configFile(files: readonly string[], destination: string, kind: 'main' | 'preview') {
+  return files.find(
+    (file) =>
+      dirname(file) === destination &&
+      storybookConfigExtensions.some((extension) => basename(file) === `${kind}${extension}`)
+  );
 }
 
-async function writeIfChanged(filePath: string, next: string) {
-  const current = await effects.readFile(filePath);
-  if (next !== current) {
-    await effects.writeFile(filePath, next);
+async function writeConverted(filePath: string, source: string, converted: string) {
+  if (converted !== source) {
+    await effects.writeFile(filePath, converted);
   }
 }
 
-function withRelativePreviewImport(source: string, storyPath: string, previewConfigPath: string) {
-  const relativePath = previewImportFromStory(storyPath, previewConfigPath);
-  return source
-    .replaceAll(`'${DOCUMENTED_PREVIEW_IMPORT}'`, `'${relativePath}'`)
-    .replaceAll(`"${DOCUMENTED_PREVIEW_IMPORT}"`, `"${relativePath}"`);
-}
+// Only the files this init run copied. A later init must not rewrite stories the user added.
+export async function scaffoldReactNativeCsf4(destination: string, copiedFiles: readonly string[]) {
+  const mainFile = configFile(copiedFiles, destination, 'main');
+  const previewFile = configFile(copiedFiles, destination, 'preview');
+  const storyFiles = copiedFiles.filter((file) => STORY_FILE.test(file));
 
-// Copied on-device examples are CSF 3. Rewrite them to CSF 4 stories that import preview relatively.
-export async function scaffoldReactNativeCsf4(destination: string) {
-  let entries;
-
-  try {
-    entries = await readdir(destination, { withFileTypes: true });
-  } catch {
-    return;
-  }
-
-  const mainName = configFileName(entries, 'main');
-  const previewName = configFileName(entries, 'preview');
-  const storyFiles = await collectStoryFiles(destination);
-
-  if (!mainName && !previewName && storyFiles.length === 0) {
+  if (!mainFile && !previewFile && storyFiles.length === 0) {
     return;
   }
 
   const { configToCsfFactory } = await configToCsfFactoryModule();
   const { storyToCsfFactory } = await storyToCsfFactoryModule();
 
-  const convertConfig = async (fileName: string, configType: 'main' | 'preview') => {
-    const filePath = join(destination, fileName);
+  const convertConfig = async (filePath: string, configType: 'main' | 'preview') => {
     const source = await effects.readFile(filePath);
     const converted = await configToCsfFactory(
       { path: filePath, source },
       { configType, frameworkPackage: RN_FRAMEWORK_PACKAGE }
     );
-    await writeIfChanged(filePath, converted);
+    await writeConverted(filePath, source, converted);
   };
 
-  if (mainName) {
-    await convertConfig(mainName, 'main');
+  if (mainFile) {
+    await convertConfig(mainFile, 'main');
   }
-  if (previewName) {
-    await convertConfig(previewName, 'preview');
-  }
-  if (!previewName) {
+  if (!previewFile) {
     return;
   }
 
-  const previewConfigPath = join(destination, previewName);
+  await convertConfig(previewFile, 'preview');
 
   await Promise.all(
     storyFiles.map(async (filePath) => {
       const source = await effects.readFile(filePath);
       const converted = await storyToCsfFactory(
         { path: filePath, source },
-        { useSubPathImports: false, previewConfigPath }
+        { useSubPathImports: false, previewConfigPath: previewFile }
       );
-      await writeIfChanged(
-        filePath,
-        withRelativePreviewImport(converted, filePath, previewConfigPath)
-      );
+      await writeConverted(filePath, source, converted);
     })
   );
+
+  await rewriteCopiedStoryPreviewImports({
+    destination,
+    previewConfigPath: previewFile,
+    files: storyFiles,
+  });
 }

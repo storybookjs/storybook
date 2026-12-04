@@ -39,20 +39,8 @@ const functionParams = (node: Node | null) => {
   return undefined;
 };
 
-const propertyName = (node: Node) => {
-  if (node.type !== 'Property' || node.computed) {
-    return undefined;
-  }
-  if (node.key.type === 'Identifier') {
-    return node.key.name;
-  }
-  return node.key.type === 'Literal' && typeof node.key.value === 'string'
-    ? node.key.value
-    : undefined;
-};
-
-// `(Story) =>` in a decorators list binds a value. It does not use `type Story`.
-const isDecoratorParameter = (editor: SourceEditor, node: Node) => {
+// A function parameter is a value binding, including `(Story = Button) =>`. It does not use `type Story`.
+const isParameterBinding = (editor: SourceEditor, node: Node) => {
   if (node.type !== 'Identifier') {
     return false;
   }
@@ -60,24 +48,7 @@ const isDecoratorParameter = (editor: SourceEditor, node: Node) => {
   const parent = editor.parentOf(node);
   const pattern = parent?.type === 'AssignmentPattern' && parent.left === node ? parent : node;
   const fn = pattern === node ? parent : editor.parentOf(pattern);
-  if (!functionParams(fn)?.some((param) => param === pattern)) {
-    return false;
-  }
-
-  for (let current: Node | null = fn; current; current = editor.parentOf(current)) {
-    if (propertyName(current) === 'decorators') {
-      return true;
-    }
-    if (
-      current.type === 'VariableDeclarator' &&
-      current.id.type === 'Identifier' &&
-      current.id.name === 'decorators'
-    ) {
-      return true;
-    }
-  }
-
-  return false;
+  return !!functionParams(fn)?.some((param) => param === pattern);
 };
 
 /**
@@ -118,10 +89,7 @@ export function removeUnusedTypes(editor: SourceEditor): void {
           referencedTypes.add(node.id.name);
         }
       } else if (node.type === 'Identifier') {
-        if (
-          (isTypeDeclaration(parent) && parent.id === node) ||
-          isDecoratorParameter(editor, node)
-        ) {
+        if ((isTypeDeclaration(parent) && parent.id === node) || isParameterBinding(editor, node)) {
           return;
         }
         if (declaredTypes.has(node.name)) {

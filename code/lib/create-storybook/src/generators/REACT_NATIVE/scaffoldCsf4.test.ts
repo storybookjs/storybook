@@ -72,6 +72,7 @@ import { Button } from './Button';
 
 const meta = preview.meta({
   component: Button,
+  args: { label: '#.storybook/preview' },
 });
 
 export const Primary = meta.story({
@@ -92,8 +93,16 @@ describe('scaffoldReactNativeCsf4', () => {
     );
   });
 
-  it('does nothing when the on-device config directory is missing', async () => {
-    await scaffoldReactNativeCsf4('/missing/.rnstorybook');
+  const copiedTemplate = [
+    `${root}/main.ts`,
+    `${root}/preview.tsx`,
+    `${root}/stories/Button.stories.tsx`,
+    `${root}/index.ts`,
+    `${root}/storybook.requires.ts`,
+  ];
+
+  it('does nothing when this run copied no stories or config', async () => {
+    await scaffoldReactNativeCsf4('/missing/.rnstorybook', []);
 
     expect(vol.toJSON()).toEqual({});
   });
@@ -112,7 +121,7 @@ describe('scaffoldReactNativeCsf4', () => {
       },
     });
 
-    await scaffoldReactNativeCsf4(root);
+    await scaffoldReactNativeCsf4(root, copiedTemplate);
 
     const files = vol.toJSON() as Record<string, string>;
     const button = files[`${root}/stories/Button.stories.tsx`];
@@ -183,43 +192,83 @@ export default definePreview({
       },
     });
 
-    await scaffoldReactNativeCsf4(root);
+    await scaffoldReactNativeCsf4(root, [
+      `${root}/preview.tsx`,
+      `${root}/stories/Button.stories.tsx`,
+    ]);
 
     const button = (vol.toJSON() as Record<string, string>)[`${root}/stories/Button.stories.tsx`];
     expect(button).toContain("import preview from '../preview'");
-    expect(button).not.toContain('#.storybook/preview');
+    expect(button).toContain("label: '#.storybook/preview'");
+    expect(button).not.toContain("from '#.storybook/preview'");
     expect(button).toContain('preview.meta(');
   });
 
-  it('keeps Partial<Story["args"]> in a story visited again', async () => {
-    const source = `import preview from '#.storybook/preview';
-import type { StoryObj } from '@storybook/react';
+  it('leaves a user story unchanged and converts a copied CSF 3 story that uses Partial<Story["args"]>', async () => {
+    const userStory = `import type { Meta } from '@storybook/react-native';
 
-const meta = preview.meta({
+const meta = { title: 'Mine' } satisfies Meta;
+
+export default meta;
+export const One = {};
+`;
+    const copiedStory = `import type { Meta, StoryObj } from '@storybook/react-native';
+import { Button } from './Button';
+
+const meta = {
+  component: Button,
   decorators: [(Story) => <Story />],
-});
+} satisfies Meta<typeof Button>;
 
+export default meta;
 type Story = StoryObj<typeof meta>;
-const args: Partial<Story['args']> = {};
-
-export const Primary = meta.story({ args });
+const args: Partial<Story['args']> = { label: 'Save' };
+export const Primary: Story = { args };
 `;
 
     vol.fromNestedJSON({
       [root]: {
-        'preview.tsx':
-          "import { definePreview } from '@storybook/react-native';\n\nexport default definePreview({});\n",
+        'main.ts': csf3Main,
+        'preview.tsx': csf3Preview,
         stories: {
-          'Button.stories.tsx': source,
+          'Button.stories.tsx': copiedStory,
+          'Mine.stories.tsx': userStory,
         },
       },
     });
 
-    await scaffoldReactNativeCsf4(root);
+    const copied = [`${root}/main.ts`, `${root}/preview.tsx`, `${root}/stories/Button.stories.tsx`];
+    await scaffoldReactNativeCsf4(root, copied);
+    const once = (vol.toJSON() as Record<string, string>)[`${root}/stories/Button.stories.tsx`];
+    await scaffoldReactNativeCsf4(root, copied);
+    const twice = (vol.toJSON() as Record<string, string>)[`${root}/stories/Button.stories.tsx`];
 
-    const button = (vol.toJSON() as Record<string, string>)[`${root}/stories/Button.stories.tsx`];
-    expect(button).toContain("import preview from '../preview'");
-    expect(button).toContain('type Story = StoryObj<typeof meta>');
-    expect(button).toContain("Partial<Story['args']>");
+    expect(once).toContain('preview.meta(');
+    expect(once).toContain('meta.story(');
+    expect(once).toContain('type Story = StoryObj<typeof meta>');
+    expect(once).toContain("Partial<Story['args']>");
+    expect(twice).toBe(once);
+    expect((vol.toJSON() as Record<string, string>)[`${root}/stories/Mine.stories.tsx`]).toBe(
+      userStory
+    );
+  });
+
+  it('converts a copied main when the copied files have no preview', async () => {
+    vol.fromNestedJSON({
+      [root]: {
+        'main.ts': csf3Main,
+        stories: {
+          'Mine.stories.tsx': 'export default { title: "Mine" };\nexport const One = {};\n',
+        },
+      },
+    });
+
+    await scaffoldReactNativeCsf4(root, [`${root}/main.ts`, `${root}/stories/Mine.stories.tsx`]);
+
+    const files = vol.toJSON() as Record<string, string>;
+    expect(files[`${root}/main.ts`]).toContain('defineMain');
+    expect(files[`${root}/stories/Mine.stories.tsx`]).toBe(
+      'export default { title: "Mine" };\nexport const One = {};\n'
+    );
   });
 });

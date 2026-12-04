@@ -127,12 +127,15 @@ window.ts ──> window.json ──> qa-plan.ts render ──> plans/<line>.md 
    │                           │                        │                    │ window
 ```
 
-`window.ts` lists every PR whose merge commit is in `next` between two tags, whatever branch the PR was merged into, so a PR merged into the branch of another PR is in the window too.
+`window.ts` lists every PR whose merge commit is between two tags, whatever branch the PR was merged into, so a PR merged into the branch of another PR is in the window too.
 When that branch was rebased or squashed before its PR merged, the merge commit of the PR merged into it is not in `next`, so `window.ts` also keeps a PR whose base is the head branch of a kept PR from this repository and that was merged before that PR:
 
 ```sh
 node ecosystem-qa/window.ts --from v10.6.0 --to v11.0.0-beta.3 --out ecosystem-qa/plans/11.0.window.json
 ```
+
+A patch release copies PRs merged into `next` onto its branch with `git cherry-pick -x`, so the merge commit of such a PR is not between the tags, and `window.ts` also lists every PR whose merge commit a commit between the tags names in a `(cherry picked from commit <hash>)` line.
+It skips a named commit that the first tag already holds, because a release branch merged back into `next` brings the copies of PRs that shipped before the window.
 
 For each PR it records the QA status from its labels, the area that the title prefix names, the manual testing section of its body, and the issues the PR closes or names outside code, with their parent issue and whether they have a heading for QA or testing.
 It records nothing about who wrote a PR, so it needs no special token: any token that can read this public repository writes the same window.

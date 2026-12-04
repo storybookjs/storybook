@@ -1,57 +1,89 @@
+import { readFile } from 'node:fs/promises';
+
 import type { Plugin } from 'vite';
 
-type TransformerOptions = { include?: unknown; exclude?: unknown } | false | undefined;
+export const JSX_IN_JS_STORY_HINT =
+  'If you are using JSX, make sure to name the file with the .jsx or .tsx extension.';
+
+type BundlerError = Error & { id?: string; code?: string; errors?: BundlerError[] };
+
+const STORY_FILE = /\.stories\.js$/;
+// Rollup marks syntax errors with a `PARSE_ERROR` code, Rolldown, esbuild and oxc only name them in the message.
+const SYNTAX_ERROR = /\[PARSE_ERROR\]|\bJSX\b/;
+// Rollup (Vite 7 and older) reads `jsx` and Rolldown (Vite 8) reads `lang`, each ignores the other.
+const JSX_PARSE_OPTIONS = { jsx: true, lang: 'jsx' };
 
 /**
- * Explains why a `.js` story file with JSX fails to build.
- *
- * Vite 8 reports a bare `[PARSE_ERROR] Unexpected JSX expression` for it, and the plugin that adds
- * the hint after parsing never runs. The file is checked first, before Vite parses it. Files that
- * the project's own transform already handles, such as `.js` files with a JSX loader, are skipped.
+ * Whether a failure in a `.stories.js` file is caused by JSX in it. This only runs after Vite or
+ * the bundler failed, so the project's own transforms have had their chance first. The failure
+ * has to look like a syntax error, and the file has to parse once JSX is enabled, which keeps real
+ * syntax errors free of the hint.
  */
-export async function jsxInJsStoryPlugin() {
-  const { createFilter } = await import('vite');
+async function isJsxFailure(error: BundlerError) {
+  const file = error.id?.split('?')[0];
+  if (!file || !STORY_FILE.test(file) || error.message.includes(JSX_IN_JS_STORY_HINT)) {
+    return false;
+  }
+  if (error.code !== 'PARSE_ERROR' && !SYNTAX_ERROR.test(error.message)) {
+    return false;
+  }
+  try {
+    const { parseAst } = await import('vite');
+    parseAst(await readFile(file, 'utf8'), JSX_PARSE_OPTIONS);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
-  const include = [/\.stories\.js$/];
-  const filter = createFilter(include);
-  let isTransformed = (_id: string) => false;
-
+/**
+ * Explains why a `.js` story file with JSX fails.
+ *
+ * Vite does not compile JSX in `.js` files by default. `vite build` then fails with a bare parse
+ * error from the bundler, and in dev the error of whichever plugin parses the file first can come
+ * without a hint too. The plugin never parses or rejects a file up front, so everything that builds
+ * today keeps building, including `.js` files that the project compiles with its own plugin or with
+ * the `oxc`/`esbuild` options. After a failure it appends the hint to the original error, which
+ * keeps its message, location and code frame.
+ */
+export function jsxInJsStoryPlugin() {
   return {
     name: 'storybook:jsx-in-js-story-plugin',
-    enforce: 'pre',
-    configResolved(config) {
-      // `oxc` is Vite 8 and `esbuild` is Vite 7 and older, so neither is in every type definition.
-      const { oxc, esbuild } = config as unknown as Record<string, TransformerOptions>;
-      const filters = [oxc, esbuild].flatMap((options) =>
-        options && options.include
-          ? [createFilter(options.include as string, options.exclude as string)]
-          : []
-      );
-      isTransformed = (id) => filters.some((matches) => matches(id));
+    async buildEnd(error?: Error) {
+      if (!error) {
+        return;
+      }
+      const failure: BundlerError = error;
+      // Rolldown (Vite 8) reports an aggregate error and Rollup (Vite 7 and older) the error itself.
+      for (const item of failure.errors ?? [failure]) {
+        if (!(await isJsxFailure(item))) {
+          continue;
+        }
+        if (failure.errors) {
+          // Rolldown builds its message from its own copy of the errors, so the hint is an added error.
+          this.error({ message: `${item.id}: ${JSX_IN_JS_STORY_HINT}`, id: item.id });
+        } else {
+          item.message += `\n${JSX_IN_JS_STORY_HINT}`;
+        }
+      }
     },
-    transform: {
-      filter: { id: include },
-      handler(code: string, id: string) {
-        if (!filter(id) || isTransformed(id)) {
-          return undefined;
-        }
-
-        try {
-          this.parse(code);
-        } catch (error) {
-          // The hint uses Vite's wording so dev and build give the same advice.
-          // Rollup adds the file, location and code frame from the separate `pos` argument.
-          this.error(
-            {
-              message:
-                'Failed to parse the story file. If you are using JSX, make sure to name the file with the .jsx or .tsx extension.',
-              cause: error,
-            },
-            (error as { pos?: number }).pos
-          );
-        }
-        return undefined;
-      },
+    configureServer(server) {
+      // Added after Vite's own middlewares, so it sees the errors of the module requests that fail.
+      return () => {
+        server.middlewares.use(
+          async (
+            error: BundlerError,
+            _request: unknown,
+            _response: unknown,
+            next: (e?: unknown) => void
+          ) => {
+            if (await isJsxFailure(error)) {
+              error.message += `\n${JSX_IN_JS_STORY_HINT}`;
+            }
+            next(error);
+          }
+        );
+      };
     },
   } satisfies Plugin;
 }

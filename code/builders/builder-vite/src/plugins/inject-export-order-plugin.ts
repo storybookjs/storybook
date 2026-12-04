@@ -2,6 +2,8 @@ import { type ExportSpecifier, type ParseError, parse } from 'es-module-lexer';
 import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
 
+import { JSX_IN_JS_STORY_HINT } from './jsx-in-js-story-plugin.ts';
+
 export async function injectExportOrderPlugin() {
   const { createFilter } = await import('vite');
 
@@ -29,9 +31,7 @@ export async function injectExportOrderPlugin() {
           const { idx } = error as ParseError;
           // Vite transpiles JSX only in .jsx/.tsx, and JSX in .ts already fails in esbuild.
           // The hint uses Vite's wording so dev and build give the same advice.
-          const hint = id.endsWith('.js')
-            ? ' If you are using JSX, make sure to name the file with the .jsx or .tsx extension.'
-            : '';
+          const hint = id.endsWith('.js') ? ` ${JSX_IN_JS_STORY_HINT}` : '';
           // Raise here rather than returning undefined: in `storybook build` the file reaches
           // Rollup's own parser next, and its error has no JSX hint.
           // Rollup adds the file, location and code frame from the separate `pos` argument.

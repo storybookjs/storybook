@@ -15,8 +15,8 @@ export async function storybookEntryPlugin(options: Options): Promise<Plugin[]> 
   return [
     // Pre-enforcement: handles virtual module resolution and loading (must run first)
     codeGeneratorPlugin(options),
-    // Pre-enforcement: explains JSX in .js story files before Vite fails to parse them
-    await jsxInJsStoryPlugin(),
+    // Adds a hint to the error when a .js story file fails because of JSX in it
+    jsxInJsStoryPlugin(),
     // Post-enforcement: injects __namedExportsOrder after TypeScript transpilation
     await injectExportOrderPlugin(),
     // Post-enforcement: removes import.meta.hot.accept() from story files

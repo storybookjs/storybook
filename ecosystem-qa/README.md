@@ -288,6 +288,7 @@ It cannot read a line that was wrapped, a blank line inside a table, trailing sp
 It also refuses a plan when it would drop or change a line in more than its spacing, and names each such line: a field of an entry or a row of the table at the top written twice, of which the plan keeps only the last, and a row of the overview that differs from its entry or has no entry.
 The overview is written from the entries under `## Steps`, so an edit of the overview belongs in its entry.
 A row of the overview that is missing is no loss, and `format` writes it again.
+So the message at such a row says what to do for both edits: when the entry is what you changed, delete the row and run `format` again, which writes it from the entry; when the row is what you changed, make that change in the entry.
 
 `check` then holds the plan against these rules and prints each problem as `<file>:<line>: <message>`:
 

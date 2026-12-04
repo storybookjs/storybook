@@ -535,7 +535,7 @@ const linesUnderHeadings = (text: string) => {
 const LINE_LOST =
   'format would drop or change this line: a field written twice keeps only its last value, so remove the one you do not mean';
 const OVERVIEW_LOST =
-  'format would drop or change this row of the overview, which it writes from the entries under "## Steps": change or add the entry there instead';
+  'format writes the overview from the entries under "## Steps", and this row disagrees with its entry or has none: when the entry is what you changed, delete this row and run format again; when this row is what you changed, change or add the entry instead';
 
 const droppedLines = (text: string, formatted: string): Problem[] => {
   const left = new Map<string, number>();

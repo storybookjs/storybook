@@ -256,10 +256,15 @@ describe('formatPlanText', () => {
   ].join('\n');
   const probeRow = lines.find((line) => line.startsWith('| Probe: `animation-probe`'))!;
   const previewRow = lines.find((line) => line.startsWith('| `preview-animations`'))!;
+  const previewInBatch2 = replaced(
+    FIXTURE,
+    `- PRs: ${pr(31900)}\n- Batch: 1`,
+    `- PRs: ${pr(31900)}\n- Batch: 2`
+  );
   const lost =
     'format would drop or change this line: a field written twice keeps only its last value, so remove the one you do not mean';
   const overview =
-    'format would drop or change this row of the overview, which it writes from the entries under "## Steps": change or add the entry there instead';
+    'format writes the overview from the entries under "## Steps", and this row disagrees with its entry or has none: when the entry is what you changed, delete this row and run format again; when this row is what you changed, change or add the entry instead';
 
   type Refusal = { at: string; after?: number; message?: string }[];
   it.each<[string, string, { text: string } | Refusal]>([
@@ -360,6 +365,18 @@ describe('formatPlanText', () => {
       'another batch in a row of the overview',
       replaced(FIXTURE, previewRow, previewRow.replace('| 1 |', '| 2 |')),
       [{ at: '| `preview-animations`', message: overview }],
+    ],
+    [
+      'another batch in an entry and its old row of the overview',
+      previewInBatch2,
+      [{ at: '| `preview-animations`', message: overview }],
+    ],
+    [
+      'another batch in an entry whose row of the overview is deleted',
+      replaced(previewInBatch2, `${previewRow}\n`, ''),
+      {
+        text: replaced(previewInBatch2, previewRow, previewRow.replace('| 1 |', '| 2 |')),
+      },
     ],
     [
       'another title in a row of the overview',

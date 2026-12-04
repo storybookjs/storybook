@@ -159,12 +159,13 @@ export function pitch(this: any) {
   (async () => {
     let isWasm: boolean = false;
 
-    if (!!nextSwcUtils.isWasm) {
-      isWasm = await nextSwcUtils.isWasm();
-      // @ts-expect-error Relevant from Next.js >= 16.0.2-canary.12
+    // Next.js < 16.0.2 exports `isWasm`; later versions only have `getBindingsSync`.
+    const legacySwcUtils: typeof nextSwcUtils & { isWasm?: () => Promise<boolean> } = nextSwcUtils;
+
+    if (!!legacySwcUtils.isWasm) {
+      isWasm = await legacySwcUtils.isWasm();
     } else if (!!nextSwcUtils.getBindingsSync) {
       await nextSwcUtils.loadBindings();
-      // @ts-expect-error Relevant from Next.js >= 16.0.2-canary.12
       isWasm = nextSwcUtils.getBindingsSync().isWasm;
     }
 

@@ -1,16 +1,16 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { extractJSDocInfo } from 'storybook/internal/csf-tools';
-
 import svelte2tsx, { internalHelpers } from 'svelte2tsx';
-import { VERSION, parse } from 'svelte/compiler';
+import { VERSION } from 'svelte/compiler';
 import ts from 'typescript';
 
 export type Docgen = {
   name?: string;
-  description?: string;
-  jsDocTags?: Record<string, string[]>;
+  /** The `generics` attribute of the instance script, such as `Value extends string`. */
+  typeParams?: string;
+  /** The library types the props extend whose members `props` leaves out, such as `HTMLInputAttributes`. */
+  omittedTypes?: string[];
   props: PropInfo[];
   events?: PropInfo[];
   slots?: PropInfo[];
@@ -69,6 +69,9 @@ export type Type =
 type DefaultValue = {
   text: string;
 };
+
+/** The default text for an initializer the extractor cannot print, such as `id = slugify()`. */
+export const UNPRINTABLE_DEFAULT = '...';
 
 function convertType(type: ts.Type, checker: ts.TypeChecker): Type | undefined {
   // TypeScript compiler uses bit flags to represent type information.
@@ -195,27 +198,52 @@ function initializerToDefaultValue(
     case ts.SyntaxKind.NullKeyword:
       return { text: 'null' };
   }
-  return { text: '...' };
+  return { text: UNPRINTABLE_DEFAULT };
 }
 
-function loadConfig(basepath: string): [ts.CompilerOptions, Set<string>] {
-  const configPath =
+const FORCED_OPTIONS: ts.CompilerOptions = {
+  sourceMap: false,
+  noEmit: true,
+  strict: true,
+  allowJs: true,
+  checkJs: true,
+  skipLibCheck: true,
+  skipDefaultLibCheck: true,
+};
+
+/**
+ * A parsed config, as a docgen program is built from it. `rootNames` are the config's `.svelte` files
+ * as svelte2tsx `.svelte.tsx` files, then the svelte2tsx shim; `fileNames` and `projectReferences` are
+ * what core's component-meta manager matches components against.
+ */
+export interface SvelteCommandLine {
+  fileNames: string[];
+  rootNames: string[];
+  options: ts.CompilerOptions;
+  projectReferences?: readonly ts.ProjectReference[];
+}
+
+export type DocgenOptions = { server?: boolean };
+
+/** Map a `.svelte` component to the `.svelte.tsx` file svelte2tsx compiles it to. */
+export function virtualFileName(fileName: string): string {
+  return fileName.endsWith('.svelte') ? `${fileName}.tsx` : fileName;
+}
+
+function shimFileName(server: boolean): string {
+  const shimFilename = import.meta.resolve('svelte2tsx/svelte-shims-v4.d.ts');
+  return server ? fileURLToPath(shimFilename) : shimFilename;
+}
+
+// A tsconfig anywhere up the tree wins over a closer jsconfig.
+function findSvelteConfig(basepath: string): string | undefined {
+  return (
     ts.findConfigFile(basepath, ts.sys.fileExists) ||
-    ts.findConfigFile(basepath, ts.sys.fileExists, 'jsconfig.json');
+    ts.findConfigFile(basepath, ts.sys.fileExists, 'jsconfig.json')
+  );
+}
 
-  const forcedOptions = {
-    sourceMap: false,
-    noEmit: true,
-    strict: true,
-    allowJs: true,
-    checkJs: true,
-    skipLibCheck: true,
-    skipDefaultLibCheck: true,
-  };
-  if (!configPath) {
-    return [forcedOptions, new Set()];
-  }
-
+export function parseSvelteConfig(configPath: string, server = true): SvelteCommandLine {
   const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
   const config = ts.parseJsonConfigFileContent(
     configFile.config,
@@ -233,19 +261,30 @@ function loadConfig(basepath: string): [ts.CompilerOptions, Set<string>] {
     ]
   );
 
-  const fileNames = new Set(
-    config.fileNames
-      .filter((fileName) => fileName.endsWith('.svelte'))
-      .map((fileName) => fileName + '.tsx')
-  );
-
-  return [
-    {
+  return {
+    fileNames: config.fileNames,
+    projectReferences: config.projectReferences,
+    rootNames: [
+      ...config.fileNames
+        .filter((fileName) => fileName.endsWith('.svelte'))
+        .map((fileName) => fileName + '.tsx'),
+      shimFileName(server),
+    ],
+    options: {
       ...config.options,
-      ...forcedOptions,
+      ...FORCED_OPTIONS,
     },
-    fileNames,
-  ];
+  };
+}
+
+/** Build the config for a component no tsconfig or jsconfig covers. */
+export function inferredCommandLine(server = true): SvelteCommandLine {
+  return { fileNames: [], rootNames: [shimFileName(server)], options: FORCED_OPTIONS };
+}
+
+function loadConfig(basepath: string, server: boolean): SvelteCommandLine {
+  const configPath = findSvelteConfig(basepath);
+  return configPath ? parseSvelteConfig(configPath, server) : inferredCommandLine(server);
 }
 
 export interface DocgenCache {
@@ -269,39 +308,131 @@ export function createDocgenCache(): DocgenCache {
 const LARGE_DECLARATION_FILE_THRESHOLD = 30;
 
 function declarationFile(prop: ts.Symbol): string | undefined {
-  const declaration =
-    prop.valueDeclaration ?? (prop as any)?.links?.syntheticOrigin?.valueDeclaration;
-  return declaration?.getSourceFile().fileName;
+  return declaration(prop)?.getSourceFile().fileName;
 }
 
-// The props a mapped type such as `Pick<HTMLButtonAttributes, 'type'>` selects count apart from the
-// props the declaration file brings by inheritance, so a few picked props stay.
-function declarationSource(prop: ts.Symbol): object | string | undefined {
-  return (prop as any)?.links?.mappedType ?? declarationFile(prop);
+// A prop that went through `Omit` points back to the prop it copies. Through `Omit<Omit<...>>`, as in
+// bits-ui's props, that prop is a copy too.
+function declaration(prop: ts.Symbol | undefined): ts.Declaration | undefined {
+  return (
+    prop &&
+    (prop.valueDeclaration ??
+      declaration((prop as any).links?.syntheticOrigin) ??
+      unionDeclaration(prop))
+  );
 }
 
-function isLibraryProp(prop: ts.Symbol): boolean {
-  const file = declarationFile(prop);
+// A prop of a union of `Omit`s, as `WithoutChild<CalendarRootProps>` gives for bits-ui's single and
+// multiple calendar, has one declaration per member and no value declaration. It counts as a library
+// prop only when every member declares it in the same library file.
+function unionDeclaration(prop: ts.Symbol): ts.Declaration | undefined {
+  if (!(prop as any).links?.containingType?.isUnion()) {
+    return undefined;
+  }
+  const [first, ...rest] = prop.declarations ?? [];
+  const file = first?.getSourceFile().fileName;
+  return first && rest.every((other) => other.getSourceFile().fileName === file)
+    ? first
+    : undefined;
+}
+
+function isLibraryFile(file: string | undefined): boolean {
   return !!file && (file.endsWith('.d.ts') || file.includes('/node_modules/'));
 }
 
-function largeDeclarationSources(props: ts.Symbol[]): Set<object | string> {
-  const counts = new Map<object | string, number>();
+// Walks the props type down to the library types it extends, such as `HTMLInputAttributes` in
+// `interface Props extends HTMLInputAttributes` or `Omit<HTMLInputAttributes, 'type'>` in an
+// intersection, and keeps those that brought a left-out prop.
+function libraryTypesWithOmittedProps(
+  type: ts.Type,
+  omitted: Set<string>,
+  checker: ts.TypeChecker
+): string[] {
+  const alias = type.aliasSymbol?.declarations?.[0];
+  // `type Props = Omit<HTMLLabelAttributes, 'id'>` gives the library's `Omit` the local alias.
+  const localAlias =
+    alias && ts.isTypeAliasDeclaration(alias) && !isLibraryFile(alias.getSourceFile().fileName)
+      ? alias
+      : undefined;
+  const symbol = localAlias ? type.getSymbol() : (type.aliasSymbol ?? type.getSymbol());
+  if (isLibraryFile(symbol?.declarations?.[0]?.getSourceFile().fileName)) {
+    if (!type.getProperties().some((prop) => omitted.has(prop.getName()))) {
+      return [];
+    }
+    // The alias name means nothing outside the component, so print what it stands for.
+    return [
+      localAlias && !type.aliasTypeArguments
+        ? localAlias.type.getText()
+        : checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation),
+    ];
+  }
+  // In a union, such as bits-ui's single and multiple calendar, each variant can extend its own library
+  // type. Joined with `&`, they would ask for the props of both variants at once.
+  if (type.isUnion()) {
+    const variants = [
+      ...new Set(
+        type.types
+          .map((member) => libraryTypesWithOmittedProps(member, omitted, checker).join(' & '))
+          .filter(Boolean)
+      ),
+    ];
+    return variants.length > 1 ? [`(${variants.join(' | ')})`] : variants;
+  }
+  if (type.isIntersection()) {
+    return type.types.flatMap((member) => libraryTypesWithOmittedProps(member, omitted, checker));
+  }
+  if (type.isClassOrInterface()) {
+    return (checker.getBaseTypes(type) ?? []).flatMap((base) =>
+      libraryTypesWithOmittedProps(base, omitted, checker)
+    );
+  }
+  return [];
+}
+
+// The props a mapped type such as `Pick<HTMLButtonAttributes, 'type'>` selects count apart from the
+// props the declaration file brings by inheritance, so a few picked props stay. Within a mapped type
+// each file counts apart, so `Omit<CheckboxRootProps, 'child'>` keeps bits-ui's own props.
+function bulkLibraryProps(props: ts.Symbol[]): Set<ts.Symbol> {
+  const groups = new Map<string, Map<object | string, ts.Symbol[]>>();
   for (const prop of props) {
-    const source = declarationSource(prop);
-    if (source && isLibraryProp(prop)) {
-      counts.set(source, (counts.get(source) ?? 0) + 1);
+    const file = declarationFile(prop);
+    if (file && isLibraryFile(file)) {
+      const mappedType = (prop as any).links?.mappedType ?? file;
+      const byMappedType = groups.get(file) ?? new Map<object | string, ts.Symbol[]>();
+      groups.set(file, byMappedType);
+      const group = byMappedType.get(mappedType) ?? [];
+      byMappedType.set(mappedType, group);
+      group.push(prop);
     }
   }
   return new Set(
-    [...counts]
-      .filter(([, count]) => count > LARGE_DECLARATION_FILE_THRESHOLD)
-      .map(([source]) => source)
+    [...groups.values()]
+      .flatMap((byMappedType) => [...byMappedType.values()])
+      .filter((group) => group.length > LARGE_DECLARATION_FILE_THRESHOLD)
+      .flat()
+  );
+}
+
+// svelte2tsx returns `bindings: __sveltets_$$bindings('ref', 'value')` for the `$bindable()` props.
+// The builder program has no svelte2tsx shims to type it, so the names are read from the call.
+function bindableNames(renderFunction: ts.FunctionDeclaration): Set<string> {
+  const returned = renderFunction.body?.statements.find(ts.isReturnStatement)?.expression;
+  const bindings =
+    returned && ts.isObjectLiteralExpression(returned)
+      ? returned.properties.find(
+          (property): property is ts.PropertyAssignment =>
+            ts.isPropertyAssignment(property) && property.name.getText() === 'bindings'
+        )?.initializer
+      : undefined;
+  return new Set(
+    bindings && ts.isCallExpression(bindings)
+      ? bindings.arguments.filter(ts.isStringLiteral).map((argument) => argument.text)
+      : []
   );
 }
 
 // TypeScript 7's `typescript` package exports only its version, without the compiler API.
-function assertCompilerApi() {
+export function assertCompilerApi() {
   if (typeof ts.createProgram !== 'function') {
     // eslint-disable-next-line local-rules/no-uncategorized-errors
     throw new Error(
@@ -315,23 +446,40 @@ function assertCompilerApi() {
 export function generateDocgen(
   targetFileName: string,
   cache: DocgenCache,
-  options: { server?: boolean; documentationSource?: string } = {}
+  options: DocgenOptions = {}
 ): Docgen {
   assertCompilerApi();
-  if (targetFileName.endsWith('.svelte')) {
-    targetFileName = targetFileName + '.tsx';
-  }
+  targetFileName = virtualFileName(targetFileName);
 
   if (cache.options === undefined || !cache.rootNames?.has(targetFileName)) {
-    [cache.options, cache.rootNames] = loadConfig(targetFileName);
-
-    const shimFilename = import.meta.resolve('svelte2tsx/svelte-shims-v4.d.ts');
-    cache.rootNames.add(options.server ? fileURLToPath(shimFilename) : shimFilename);
-    cache.rootNames.add(targetFileName);
+    const commandLine = loadConfig(targetFileName, !!options.server);
+    cache.options = commandLine.options;
+    cache.rootNames = new Set([...commandLine.rootNames, targetFileName]);
   }
 
+  const program = createDocgenProgram(
+    Array.from(cache.rootNames),
+    cache.options,
+    cache,
+    cache.oldProgram
+  );
+  cache.oldProgram = program;
+  return extractDocgen(program, program.getTypeChecker(), targetFileName, options);
+}
+
+/**
+ * Build a program over `rootNames` whose host compiles `.svelte` files with svelte2tsx, reusing every
+ * source file whose mtime has not moved since `cache` saw it.
+ */
+export function createDocgenProgram(
+  rootNames: string[],
+  compilerOptions: ts.CompilerOptions,
+  cache: DocgenCache,
+  oldProgram?: ts.Program
+): ts.Program {
+  assertCompilerApi();
   // Create a custom host
-  const originalHost = ts.createCompilerHost(cache.options);
+  const originalHost = ts.createCompilerHost(compilerOptions);
   const host: ts.CompilerHost = {
     ...originalHost,
     readFile(fileName) {
@@ -450,15 +598,16 @@ export function generateDocgen(
     },
   };
 
-  const program = ts.createProgram({
-    rootNames: Array.from(cache.rootNames),
-    options: cache.options,
-    host,
-    oldProgram: cache.oldProgram,
-  });
-  cache.oldProgram = program;
+  return ts.createProgram({ rootNames, options: compilerOptions, host, oldProgram });
+}
 
-  const checker = program.getTypeChecker();
+/** Read the docs of `targetFileName`, a `.svelte.tsx` file of `program`, through `checker`. */
+export function extractDocgen(
+  program: ts.Program,
+  checker: ts.TypeChecker,
+  targetFileName: string,
+  options: DocgenOptions
+): Docgen {
   const sourceFile = program.getSourceFile(targetFileName);
   if (sourceFile === undefined) {
     return {
@@ -467,6 +616,7 @@ export function generateDocgen(
   }
 
   const propMap: Map<string, PropInfo> = new Map();
+  const omitted = new Set<string>();
   const events: PropInfo[] = [];
   const slots: PropInfo[] = [];
 
@@ -520,7 +670,9 @@ export function generateDocgen(
         const decl = signature.getDeclaration();
         propsType = checker.getTypeOfSymbolAtLocation(retObjProp, decl);
         const props = propsType.getProperties();
-        const bulkSources = largeDeclarationSources(props);
+        const bulkProps = bulkLibraryProps(props);
+        // `value = $bindable()` makes the `value` of `HTMLInputAttributes` part of the component's API.
+        const bindable = bindableNames(renderFunction);
         props.forEach((prop) => {
           const name = prop.getName();
           let description =
@@ -539,12 +691,13 @@ export function generateDocgen(
 
           // Ignore props from svelte/elements.d.ts (HTMLAttributes, AriaAttributes and DOMAttributes).
           // Some libraries use these for {...$$restProps}
-          const source = declarationSource(prop);
           if (
-            options.server
-              ? source !== undefined && bulkSources.has(source) && isLibraryProp(prop)
-              : declarationFile(prop)?.includes('node_modules/svelte/elements.d.ts')
+            !bindable.has(name) &&
+            (options.server
+              ? bulkProps.has(prop)
+              : declarationFile(prop)?.includes('node_modules/svelte/elements.d.ts'))
           ) {
+            omitted.add(name);
             return;
           }
 
@@ -584,17 +737,24 @@ export function generateDocgen(
 
           if (isPropsRune || isPropsType) {
             declaration.name.elements.forEach((element) => {
-              const name = element.name.getText();
+              // `class: className = ''` declares the prop `class`.
+              const key = element.propertyName ?? element.name;
+              const name =
+                ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : key.getText();
               const prop = propMap.get(name);
               if (prop && element.initializer) {
-                if (
+                const bindable =
                   ts.isCallExpression(element.initializer) &&
                   ts.isIdentifier(element.initializer.expression) &&
                   element.initializer.expression.text === '$bindable'
-                ) {
+                    ? element.initializer
+                    : undefined;
+                if (bindable) {
                   prop.jsDocTags = [...(prop.jsDocTags ?? []), { name: 'bindable', text: '' }];
                 }
-                const defaultValue = initializerToDefaultValue(element.initializer, checker);
+                // `$bindable('')` defaults to its argument, and `$bindable()` has no default.
+                const initializer = bindable ? bindable.arguments[0] : element.initializer;
+                const defaultValue = initializer && initializerToDefaultValue(initializer, checker);
                 if (defaultValue) {
                   prop.defaultValue = defaultValue;
                 }
@@ -623,25 +783,18 @@ export function generateDocgen(
     }
   });
 
-  const source = options.documentationSource;
-  const comment =
-    source &&
-    parse(source, { modern: true }).fragment.nodes.find(
-      (node) => node.type === 'Comment' && /@component\b/.test(node.data)
-    );
-  const docs =
-    comment && comment.type === 'Comment'
-      ? extractJSDocInfo(
-          comment.data
-            .replace(/@component\b/, '')
-            .replace(/\s+(@[a-zA-Z]+\b)/g, '\n$1')
-            .trim()
-        )
-      : undefined;
+  // svelte2tsx gives the render function the type params of both the `generics` attribute and
+  // Svelte 4's `type T = $$Generic<string>`.
+  const typeParams = renderFunction.typeParameters?.map((param) => param.getText()).join(', ');
+  const omittedTypes =
+    propsType && omitted.size
+      ? [...new Set(libraryTypesWithOmittedProps(propsType, omitted, checker))]
+      : [];
   return {
     props: Array.from(propMap.values()),
     events,
     slots,
-    ...(docs ? { description: docs.description.trim(), jsDocTags: docs.tags } : {}),
+    ...(typeParams ? { typeParams } : {}),
+    ...(omittedTypes.length ? { omittedTypes } : {}),
   };
 }

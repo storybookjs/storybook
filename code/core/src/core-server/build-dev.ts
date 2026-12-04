@@ -18,7 +18,6 @@ import { CLI_COLORS, deprecate, logger, prompt } from 'storybook/internal/node-l
 import { MissingBuilderError, NoStatsForViteDevError } from 'storybook/internal/server-errors';
 import { detectAgent, oneWayHash, telemetry } from 'storybook/internal/telemetry';
 import type { BuilderOptions, CLIOptions, LoadOptions, Options } from 'storybook/internal/types';
-import { global } from '@storybook/global';
 
 import { join, relative, resolve } from 'pathe';
 import invariant from 'tiny-invariant';
@@ -42,7 +41,7 @@ import {
 import { getServerAddresses, getServerChannelUrl, getServerPort } from './utils/server-address.ts';
 import { getServer } from './utils/server-init.ts';
 import { stripCommentsAndStrings } from './utils/strip-comments-and-strings.ts';
-import { updateCheck } from './utils/update-check.ts';
+import { startUpdateCheck } from './utils/update-check.ts';
 import { warnOnIncompatibleAddons } from './utils/warnOnIncompatibleAddons.ts';
 import { warnWhenUsingArgTypesRegex } from './utils/warnWhenUsingArgTypesRegex.ts';
 
@@ -80,6 +79,9 @@ export async function buildDevStandalone(
       previewConfigPath?: string;
     }
 ): Promise<{ port: number; address: string; networkAddress: string }> {
+  // lets a Vite plugin loaded through vite.config.ts tell a CLI run from an embedded one
+  process.env.STORYBOOK_CLI = 'true';
+
   const { packageJson, versionUpdates } = options;
   let { storybookVersion, previewConfigPath } = options;
   const configDir = resolve(options.configDir);
@@ -95,13 +97,15 @@ export async function buildDevStandalone(
       storybookVersion = versions.storybook;
     }
   }
-  // updateInfo are cached, so this is typically pretty fast
-  const [port, versionCheck] = await Promise.all([
-    getServerPort(options.port, { exactPort: options.exactPort }),
-    versionUpdates
-      ? updateCheck(storybookVersion)
-      : Promise.resolve({ success: false, cached: false, data: {}, time: Date.now() }),
-  ]);
+  // Waited for only before the dev server starts, so a fetch (when the 24 h cache is stale)
+  // overlaps the local work below.
+  const waitForVersionCheck = versionUpdates
+    ? startUpdateCheck(storybookVersion)
+    : async () => ({ success: false, cached: false, data: {}, time: Date.now() });
+  const port = await getServerPort(options.port, {
+    exactPort: options.exactPort,
+    host: options.host,
+  });
 
   if (!options.ci && !options.smokeTest && options.port != null && port !== options.port) {
     const shouldChangePort = await prompt.confirm({
@@ -136,7 +140,6 @@ export async function buildDevStandalone(
   }
 
   options.port = port;
-  options.versionCheck = versionCheck;
   options.configType = 'DEVELOPMENT';
   options.configDir = configDir;
   options.cacheKey = cacheKey;
@@ -144,6 +147,8 @@ export async function buildDevStandalone(
   options.serverChannelUrl = getServerChannelUrl(port, options);
   options.localAddress = localAddress;
   options.networkAddress = networkAddress;
+  // The CLI dev server always serves from the root; only `loadStorybook` callers mount it elsewhere.
+  options.basePath = '/';
 
   const config = await loadMainConfig(options);
   const { core, framework } = config;
@@ -215,10 +220,6 @@ export async function buildDevStandalone(
     throw new MissingBuilderError();
   }
 
-  if (versionCheck.success && !versionCheck.cached) {
-    telemetry('version-update');
-  }
-
   const resolvedPreviewBuilder = typeof builder === 'string' ? builder : builder.name;
   const [previewBuilder, managerBuilder] = await Promise.all([
     getPreviewBuilder(resolvedPreviewBuilder),
@@ -275,9 +276,15 @@ export async function buildDevStandalone(
   });
 
   const features = await presets.apply('features');
-  global.FEATURES = features;
+  globalThis.FEATURES = features;
 
   await presets.apply('experimental_serverChannel', channel);
+
+  const versionCheck = await waitForVersionCheck();
+  options.versionCheck = versionCheck;
+  if (versionCheck.success && !versionCheck.cached) {
+    telemetry('version-update');
+  }
 
   const fullOptions: Options = {
     ...options,

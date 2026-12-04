@@ -1,12 +1,14 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'pathe';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { prompt } from 'storybook/internal/node-logger';
 import { MinimumReleaseAgeHandledError } from 'storybook/internal/server-errors';
 
 import { executeCommand } from '../utils/command.ts';
+import * as effects from '../utils/effects.ts';
 import { JsPackageManager } from './JsPackageManager.ts';
 import { NPMProxy } from './NPMProxy.ts';
 
@@ -20,6 +22,7 @@ vi.mock('storybook/internal/node-logger', () => ({
     warn: vi.fn(),
     error: vi.fn(),
   },
+  CLI_COLORS: { dryRunChange: (text: string) => text },
 }));
 
 vi.mock(import('../utils/command.ts'), { spy: true });
@@ -279,6 +282,42 @@ describe('NPM Proxy', () => {
     });
   });
 
+  describe('in a dry run', () => {
+    let dir: string;
+
+    beforeEach(async () => {
+      effects.setDryRun(true);
+      dir = await mkdtemp(join(tmpdir(), 'sb-npm-dry-run-'));
+    });
+
+    afterEach(async () => {
+      effects.setDryRun(false);
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    it('stages a package.json change, and lists the versions it sets', async () => {
+      vi.mocked(npmProxy.writePackageJson).mockRestore();
+      const packageJsonPath = join(dir, 'package.json');
+      const content = `${JSON.stringify({ devDependencies: { storybook: '10.0.0' } }, null, 2)}\n`;
+      await writeFile(packageJsonPath, content);
+
+      await npmProxy.addDependencies(
+        {
+          type: 'devDependencies',
+          skipInstall: true,
+          packageJsonInfo: JsPackageManager.getPackageJsonInfo(packageJsonPath),
+        },
+        ['storybook@^11.0.0']
+      );
+
+      expect(await readFile(packageJsonPath, 'utf8')).toBe(content);
+      expect(effects.describeDryRunChanges()).toEqual([
+        expect.stringMatching(/^update .*package\.json$/),
+        '↳ devDependencies.storybook: 10.0.0 → ^11.0.0',
+      ]);
+    });
+  });
+
   describe('removeDependencies', () => {
     describe('skipInstall', () => {
       it('should only change package.json without running install', async () => {
@@ -369,32 +408,77 @@ describe('NPM Proxy', () => {
       });
     });
 
-    it('retries with --depth=0 when the deep listing exits non-zero (e.g. peer dependency issues)', async () => {
+    it('keeps the deep listing when npm exits non-zero but still prints the tree (e.g. an invalid peer)', async () => {
+      mockedExecuteCommand.mockReset();
+      mockedExecuteCommand.mockResolvedValueOnce({
+        exitCode: 1,
+        failed: true,
+        stdout: JSON.stringify({
+          error: { code: 'ELSPROBLEMS' },
+          dependencies: {
+            storybook: { version: '11.0.0-beta.2' },
+            '@storybook/addon-docs': {
+              version: '11.0.0-beta.2',
+              dependencies: { storybook: { version: '10.6.7', invalid: true } },
+            },
+          },
+        }),
+      } as any);
+
+      const installations = await npmProxy.findInstallations(['@storybook/*', 'storybook']);
+
+      expect(mockedExecuteCommand).toHaveBeenCalledTimes(1);
+      expect(mockedExecuteCommand).toHaveBeenCalledWith(
+        expect.objectContaining({ args: ['ls', '--json', '--depth=99'], reject: false })
+      );
+      expect(installations?.duplicatedDependencies).toEqual({
+        storybook: ['11.0.0-beta.2', '10.6.7'],
+      });
+    });
+
+    it('lists the version the project depends on before the versions its dependencies bring in', async () => {
+      mockedExecuteCommand.mockResolvedValue({
+        stdout: JSON.stringify({
+          dependencies: {
+            chalk: {
+              version: '4.1.2',
+              dependencies: { 'supports-color': { version: '7.2.0' } },
+            },
+            'supports-color': { version: '9.4.0' },
+          },
+        }),
+      } as any);
+
+      const installations = await npmProxy.findInstallations(['supports-color']);
+
+      expect(installations?.dependencies).toEqual({
+        'supports-color': [
+          { version: '9.4.0', location: '' },
+          { version: '7.2.0', location: '' },
+        ],
+      });
+    });
+
+    it('retries with --depth=0 when the deep listing is cut off at the output limit', async () => {
       mockedExecuteCommand.mockReset();
       mockedExecuteCommand
-        .mockRejectedValueOnce(new Error('npm error code ELSPROBLEMS'))
         .mockResolvedValueOnce({
-          stdout: JSON.stringify({
-            dependencies: {
-              '@storybook/react': { version: '1.2.3' },
-            },
-          }),
+          failed: true,
+          isMaxBuffer: true,
+          stdout: '{"dependencies":{"@storybook/react":{"version":"1.2',
+        } as any)
+        .mockResolvedValueOnce({
+          stdout: JSON.stringify({ dependencies: { '@storybook/react': { version: '1.2.3' } } }),
         } as any);
 
       const installations = await npmProxy.findInstallations(['@storybook/*']);
 
       expect(mockedExecuteCommand).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({ args: ['ls', '--json', '--depth=99'] })
-      );
-      expect(mockedExecuteCommand).toHaveBeenNthCalledWith(
         2,
         expect.objectContaining({ args: ['ls', '--json', '--depth=0'] })
       );
       expect(installations).toMatchObject({
-        dependencies: {
-          '@storybook/react': [{ version: '1.2.3' }],
-        },
+        dependencies: { '@storybook/react': [{ version: '1.2.3' }] },
       });
     });
 
@@ -409,6 +493,59 @@ describe('NPM Proxy', () => {
       const installations = await npmProxy.findInstallations(['@storybook/*']);
 
       expect(installations).toBeUndefined();
+    });
+  });
+
+  describe('getPublishedPeerDependencies', () => {
+    const readPeers = () =>
+      npmProxy.getPublishedPeerDependencies('@storybook/react-native', '11.0.0-next.0');
+
+    describe('when the version has peer dependencies', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({ stdout: '{"storybook":"^10.5.4"}' } as any);
+      });
+
+      it('reads them through the package manager', async () => {
+        await expect(readPeers()).resolves.toEqual({ storybook: '^10.5.4' });
+        expect(mockedExecuteCommand).toHaveBeenCalledWith(
+          expect.objectContaining({
+            command: 'npm',
+            args: ['info', '@storybook/react-native@11.0.0-next.0', 'peerDependencies', '--json'],
+          })
+        );
+      });
+    });
+
+    describe('when npm 12 wraps the peer dependencies in an array', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({
+          stdout: '[\n  {\n    "storybook": "^10.5.4"\n  }\n]\n',
+        } as any);
+      });
+
+      it('reads them from the wrapped object', async () => {
+        await expect(readPeers()).resolves.toEqual({ storybook: '^10.5.4' });
+      });
+    });
+
+    describe('when the version has no peer dependencies', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({ stdout: '' } as any);
+      });
+
+      it('returns an empty object', async () => {
+        await expect(readPeers()).resolves.toEqual({});
+      });
+    });
+
+    describe('when the lookup fails', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockRejectedValue(new Error('401 Unauthorized'));
+      });
+
+      it('returns null', async () => {
+        await expect(readPeers()).resolves.toBeNull();
+      });
     });
   });
 
@@ -593,12 +730,12 @@ describe('NPM Proxy', () => {
           },
           "duplicatedDependencies": {
             "@storybook/package": [
-              "5.4.2-alpha.0",
-              "7.0.0-alpha.21",
               "7.0.0-beta.11",
+              "7.0.0-alpha.21",
+              "5.4.2-alpha.0",
             ],
           },
-          "infoCommand": "npm ls --depth=1",
+          "infoCommand": "npm ls",
         }
       `);
     });

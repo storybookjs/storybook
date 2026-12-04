@@ -30,3 +30,8 @@ declare module 'next/dist/compiled/react' {
     defaultValue: T
   ): Context<T>;
 }
+
+// Removed in Next.js 16; the preset only loads `config/preview` on Next.js 15.
+declare module 'next/config' {
+  export function setConfig(configValue: unknown): void;
+}

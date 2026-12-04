@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProjectType, installSkills } from 'storybook/internal/cli';
-import { HandledError, type JsPackageManager, loadMainConfig } from 'storybook/internal/common';
+import {
+  HandledError,
+  type JsPackageManager,
+  loadMainConfig,
+  updateProjectRecord,
+  versions,
+} from 'storybook/internal/common';
 import { telemetry } from 'storybook/internal/telemetry';
 import {
   Feature,
@@ -34,6 +40,7 @@ vi.mock(import('storybook/internal/common'), async (importOriginal) => ({
   ...(await importOriginal()),
   cache: { set: vi.fn().mockResolvedValue(undefined) } as never,
   loadMainConfig: vi.fn(),
+  updateProjectRecord: vi.fn(),
 }));
 
 const packageManager = {
@@ -44,6 +51,7 @@ const initiateWith = (...features: Feature[]) => {
   vi.mocked(executeUserPreferences).mockResolvedValue({
     newUser: false,
     selectedFeatures: new Set(features),
+    userDecidedFeatures: new Set(Object.values(Feature)),
   });
   return doInitiate({ packageManager: 'npm' } as Parameters<typeof doInitiate>[0]);
 };
@@ -75,6 +83,7 @@ beforeEach(() => {
   vi.mocked(executeFinalization).mockResolvedValue(undefined);
   vi.mocked(installSkills).mockResolvedValue({ result: 'installed', source: 'ai-feature' });
   vi.mocked(loadMainConfig).mockResolvedValue({ stories: [] } as never);
+  vi.mocked(updateProjectRecord).mockResolvedValue(true);
 });
 
 describe('init: the skills step', () => {
@@ -185,6 +194,7 @@ describe('init: dependency installation', () => {
     vi.mocked(executeUserPreferences).mockResolvedValue({
       newUser: false,
       selectedFeatures: new Set([Feature.DOCS]),
+      userDecidedFeatures: new Set(Object.values(Feature)),
     });
 
     const result = await doInitiate({ packageManager: 'npm', dev: true } as Parameters<
@@ -192,5 +202,40 @@ describe('init: dependency installation', () => {
     >[0]);
 
     expect(result).toMatchObject({ shouldRunDev: true });
+  });
+});
+
+describe('init: the project record', () => {
+  it('records the version and a decision for each feature in the config dir', async () => {
+    vi.mocked(executeUserPreferences).mockResolvedValue({
+      newUser: true,
+      selectedFeatures: new Set([Feature.DOCS, Feature.A11Y, Feature.ONBOARDING]),
+      userDecidedFeatures: new Set([Feature.ONBOARDING, Feature.AI]),
+    });
+    vi.mocked(
+      FeatureCompatibilityService.prototype.validateTestFeatureCompatibility
+    ).mockResolvedValue({ compatible: false });
+
+    await doInitiate({ packageManager: 'npm' } as Parameters<typeof doInitiate>[0]);
+
+    const version = versions.storybook;
+    expect(updateProjectRecord).toHaveBeenCalledWith('.storybook', {
+      projectVersion: version,
+      decisions: {
+        docs: { answer: 'yes', version, by: 'default' },
+        a11y: { answer: 'yes', version, by: 'default' },
+        test: { answer: 'unavailable', version },
+        onboarding: { answer: 'yes', version, by: 'user' },
+        ai: { answer: 'no', version, by: 'user' },
+      },
+    });
+  });
+
+  it('records nothing when init fails', async () => {
+    vi.mocked(executeDependencyInstallation).mockRejectedValue(new Error('install failed'));
+
+    await expect(initiateWith(Feature.DOCS)).rejects.toThrow('install failed');
+
+    expect(updateProjectRecord).not.toHaveBeenCalled();
   });
 });

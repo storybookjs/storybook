@@ -27,6 +27,8 @@ export interface UserPreferencesResult {
    * installed based on the project type or other constraints.
    */
   selectedFeatures: Set<Feature>;
+  /** The features that a prompt or the `--features` flag decided, not a default. */
+  userDecidedFeatures: Set<Feature>;
 }
 
 export interface UserPreferencesOptions {
@@ -64,7 +66,7 @@ export class UserPreferencesCommand {
     const skipPrompt = !isInteractive || !!this.commandOptions.yes;
 
     // Get new user preference
-    const newUser = await this.promptNewUser(skipPrompt);
+    const { newUser, prompted: promptedNewUser } = await this.promptNewUser(skipPrompt);
 
     const commandOptionsFeatures = this.handleCommandOptionsFeatureFlag();
 
@@ -72,7 +74,13 @@ export class UserPreferencesCommand {
       return {
         newUser,
         selectedFeatures: commandOptionsFeatures,
+        userDecidedFeatures: new Set(Object.values(Feature)),
       };
+    }
+
+    const userDecidedFeatures = new Set<Feature>();
+    if (promptedNewUser) {
+      userDecidedFeatures.add(Feature.ONBOARDING);
     }
 
     // Get install type
@@ -80,10 +88,16 @@ export class UserPreferencesCommand {
       !newUser && !this.commandOptions.features
         ? await this.promptInstallType(skipPrompt, options.isTestFeatureAvailable)
         : 'recommended';
+    if (!newUser && !skipPrompt) {
+      userDecidedFeatures.add(Feature.DOCS).add(Feature.A11Y).add(Feature.TEST);
+    }
 
     const useAi = options.isAiAvailable
       ? await this.promptAiSetup(skipPrompt, options.isAiSetupAvailable)
       : false;
+    if (options.isAiAvailable && !skipPrompt) {
+      userDecidedFeatures.add(Feature.AI);
+    }
 
     const selectedFeatures = this.determineFeatures(
       installType,
@@ -94,7 +108,12 @@ export class UserPreferencesCommand {
       options.isAiSetupAvailable
     );
 
-    return { newUser, selectedFeatures };
+    // Accepting AI setup turns off the onboarding that a new user asked for, without a question.
+    if (newUser && !selectedFeatures.has(Feature.ONBOARDING)) {
+      userDecidedFeatures.delete(Feature.ONBOARDING);
+    }
+
+    return { newUser, selectedFeatures, userDecidedFeatures };
   }
 
   private handleCommandOptionsFeatureFlag(): Set<Feature> | null {
@@ -115,12 +134,15 @@ export class UserPreferencesCommand {
   }
 
   /** Prompt user about onboarding */
-  private async promptNewUser(skipPrompt: boolean): Promise<boolean> {
+  private async promptNewUser(
+    skipPrompt: boolean
+  ): Promise<{ newUser: boolean; prompted: boolean }> {
     const settings = await globalSettings();
     const { skipOnboarding } = settings.value.init || {};
     let isNewUser = skipOnboarding !== undefined ? !skipOnboarding : true;
+    const prompted = !skipPrompt && !skipOnboarding;
 
-    if (skipPrompt || skipOnboarding) {
+    if (!prompted) {
       settings.value.init ||= {};
       settings.value.init.skipOnboarding = !!skipOnboarding;
     } else {
@@ -155,7 +177,7 @@ export class UserPreferencesCommand {
       logger.warn(`Failed to save user settings: ${err}`);
     }
 
-    return isNewUser;
+    return { newUser: isNewUser, prompted };
   }
 
   /** Prompt user for install type */

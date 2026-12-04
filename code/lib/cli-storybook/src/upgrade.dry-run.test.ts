@@ -120,6 +120,9 @@ const versionChanges = [
   expect.stringMatching(/^↳ devDependencies\.@storybook\/react-vite: 10\.3\.0 → \^?\d+\.\d+\.\d+/),
 ];
 const doctor = 'run pnpm exec storybook doctor to verify the upgrade went well';
+const projectRecord = expect.stringMatching(
+  /^record \d+\.\d+\.\d+\S* as the project version in \.storybook\/storybook\.lock$/
+);
 
 const dryRunUpgrade = async () => {
   const before = files();
@@ -144,10 +147,12 @@ it('changes the project only through effects, and lists every change a run would
 
   expect(await dryRunUpgrade()).toEqual([
     ...versionChanges,
+    'record 10.3.0 as the project version in .storybook/storybook.lock',
     'run pnpm install --no-frozen-lockfile',
     'run pnpm dedupe',
     expect.stringMatching(/^run pnpm dlx skills@latest add storybookjs\/skills#v/),
     doctor,
+    projectRecord,
   ]);
 });
 
@@ -156,8 +161,10 @@ it('leaves the skills out of the list in CI, where a run skips them', async () =
 
   expect(await dryRunUpgrade()).toEqual([
     ...versionChanges,
+    'record 10.3.0 as the project version in .storybook/storybook.lock',
     'run pnpm install --no-frozen-lockfile',
     'run pnpm dedupe',
     doctor,
+    projectRecord,
   ]);
 });

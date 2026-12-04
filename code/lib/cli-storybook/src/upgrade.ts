@@ -10,11 +10,14 @@ import {
   type JsPackageManager,
   JsPackageManagerFactory,
   effects,
+  getKnownVersion,
   getProjectRelativePath,
   isCorePackage,
   isNpmPeerResolutionError,
+  readProjectRecord,
   resolveStorybookVersionSpecifier,
   runStorybookInstallPrecheck,
+  updateProjectRecord,
 } from 'storybook/internal/common';
 import {
   CLI_COLORS,
@@ -268,6 +271,17 @@ function logUpgradeResults(
   );
 }
 
+const readKnownVersion = async (configDir: string) => {
+  const result = await readProjectRecord(configDir);
+  return result.status === 'ok' ? getKnownVersion(result.record) : undefined;
+};
+
+const recordProjectVersion = (configDir: string, projectVersion: string) =>
+  effects.runStep(
+    `record ${projectVersion} as the project version in ${getProjectRelativePath(configDir)}/storybook.lock`,
+    () => updateProjectRecord(configDir, { projectVersion })
+  );
+
 interface MultiUpgradeTelemetryOptions {
   allProjects: CollectProjectsSuccessResult[];
   selectedProjects: CollectProjectsSuccessResult[];
@@ -349,6 +363,12 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
   const automigrationResults: Record<string, AutomigrationResult> = {};
   let doctorResults: Record<string, ProjectDoctorResults> = {};
 
+  const knownVersions = new Map<string, string | undefined>();
+  for (const { configDir } of storybookProjects) {
+    knownVersions.set(configDir, await readKnownVersion(configDir));
+  }
+  const updatedConfigDirs = new Set<string>();
+
   // Set up signal handling for interruptions
   const handleInterruption = async () => {
     logger.log('\n\nUpgrade interrupted by user.');
@@ -408,6 +428,14 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       });
     }
 
+    // A project with no known version records the version it starts from before package.json
+    // changes, so an upgrade that stops in any way leaves the gap visible to the next run.
+    for (const project of storybookProjects) {
+      if (knownVersions.get(project.configDir) === undefined) {
+        await recordProjectVersion(project.configDir, project.beforeVersion);
+      }
+    }
+
     const task = prompt.taskLog({
       id: 'upgrade-dependencies',
       title: `Fetching versions to update package.json files..`,
@@ -432,6 +460,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
           isCLIExactPrerelease: project.isCLIExactPrerelease,
           storybookVersionSpecifier: storybookVersionSpecifier ?? project.storybookVersionSpecifier,
         });
+        updatedConfigDirs.add(project.configDir);
       }
       task.success(`Updated package versions in package.json files`);
     } catch (err) {
@@ -571,8 +600,23 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     // Display upgrade results summary
     logUpgradeResults(automigrationResults, detectedAutomigrations, doctorResults);
 
+    const { failedProjects } = getUpgradeResults(automigrationResults, doctorResults);
+    const failedConfigDirs = new Set(failedProjects.map(({ configDir }) => configDir));
+
+    for (const project of storybookProjects) {
+      if (
+        !options.skipAutomigrations &&
+        updatedConfigDirs.has(project.configDir) &&
+        !failedConfigDirs.has(project.configDir)
+      ) {
+        await recordProjectVersion(project.configDir, project.currentCLIVersion);
+      }
+    }
+
     // TELEMETRY
     for (const project of storybookProjects) {
+      const knownVersion = knownVersions.get(project.configDir);
+
       const resultData = automigrationResults[project.configDir] || {
         automigrationStatuses: {},
         automigrationErrors: {},
@@ -589,17 +633,22 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         }
       });
       const automigrationFailureCount = Object.keys(resultData.automigrationErrors).length;
-      await telemetry('upgrade', {
-        beforeVersion: project.beforeVersion,
-        afterVersion: project.currentCLIVersion,
-        automigrationResults: resultData.automigrationStatuses,
-        automigrationErrors: resultData.automigrationErrors,
-        automigrationFailureCount,
-        doctorResults: doctorResults[project.configDir]?.diagnostics || {},
-        doctorFailureCount,
-        doctorErrorCount,
-        skills,
-      });
+      await telemetry(
+        'upgrade',
+        {
+          beforeVersion: project.beforeVersion,
+          afterVersion: project.currentCLIVersion,
+          automigrationResults: resultData.automigrationStatuses,
+          automigrationErrors: resultData.automigrationErrors,
+          automigrationFailureCount,
+          doctorResults: doctorResults[project.configDir]?.diagnostics || {},
+          doctorFailureCount,
+          doctorErrorCount,
+          skills,
+          knownVersion,
+        },
+        { configDir: project.configDir }
+      );
     }
 
     await sendMultiUpgradeTelemetry({
@@ -609,7 +658,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       doctorResults,
     });
 
-    if (getUpgradeResults(automigrationResults, doctorResults).failedProjects.length > 0) {
+    if (failedProjects.length > 0) {
       throw new HandledError(
         'Some automigrations failed or skipped files. Review the upgrade output.'
       );

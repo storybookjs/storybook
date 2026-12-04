@@ -32,7 +32,7 @@ import {
   TREE_ROW_HEIGHT,
 } from './treeGeometry.ts';
 
-const StyledTreeItem = styled(TreeItem)<{
+const TreeRow = styled.div<{
   $level: number;
   $textColor: string | null;
   $startsSection: boolean;
@@ -540,11 +540,18 @@ export const TreeNode = React.memo<TreeNodeProps>(function TreeNode({
   }, [item, itemIsBranch, isExpanded]);
 
   return (
-    <StyledTreeItem
-      $level={item.depth}
-      $textColor={statusTextColor}
-      $startsSection={startsSection}
-      $isRoot={item.type === 'root'}
+    <TreeItem
+      // React-aria renders every item into its hidden collection, and only the visible ones as
+      // rows. `render` runs for a row only, so the other items skip the row's styles.
+      render={(props) => (
+        <TreeRow
+          {...props}
+          $level={item.depth}
+          $textColor={statusTextColor}
+          $startsSection={startsSection}
+          $isRoot={item.type === 'root'}
+        />
+      )}
       textValue={item.name}
       hasChildItems={hasChildItems}
       aria-label={ariaLabel}
@@ -585,6 +592,6 @@ export const TreeNode = React.memo<TreeNodeProps>(function TreeNode({
         )}
       </TreeItemContent>
       {children}
-    </StyledTreeItem>
+    </TreeItem>
   );
 });

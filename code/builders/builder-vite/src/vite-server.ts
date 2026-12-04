@@ -5,6 +5,7 @@ import type { InlineConfig, ServerOptions } from 'vite';
 
 import { createViteLogger } from './logger.ts';
 import { devServerWsOptions } from './utils/vite-features.ts';
+import { SB_VIRTUAL_FILES, getResolvedVirtualModuleId } from './virtual-file-names.ts';
 import { commonConfig } from './vite-config.ts';
 
 export async function createViteServer(options: Options, devServer: Server) {
@@ -43,5 +44,15 @@ export async function createViteServer(options: Options, devServer: Server) {
   const { createServer } = await import('vite');
 
   finalConfig.customLogger ??= await createViteLogger();
-  return createServer(finalConfig);
+  const server = await createServer(finalConfig);
+
+  // Once Storybook listens, because a warm-up that starts earlier delays the start. Vite transforms
+  // the preview entry and its static imports, and logs a failure itself instead of rejecting.
+  devServer.once('listening', () => {
+    void server.environments.client.warmupRequest(
+      getResolvedVirtualModuleId(SB_VIRTUAL_FILES.VIRTUAL_APP_FILE)
+    );
+  });
+
+  return server;
 }

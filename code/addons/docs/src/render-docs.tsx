@@ -9,8 +9,7 @@ import { renderElement, unmountElement } from '../../../renderers/react/src/reac
 // @ts-ignore (these types only work once the package is compiled)
 import { AnchorMdx, CodeOrSourceMdx, Docs, HeadersMdx } from '@storybook/addon-docs/blocks';
 
-// TS doesn't like that we export a component with types that it doesn't know about (TS4203)
-export const defaultComponents: Record<string, any> = {
+const defaultComponents = {
   code: CodeOrSourceMdx,
   a: AnchorMdx,
   ...HeadersMdx,

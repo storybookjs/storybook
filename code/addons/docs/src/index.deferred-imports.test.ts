@@ -14,8 +14,11 @@ afterEach(() => {
   loadBlocks.mockClear();
 });
 
-test('loads the addon entry without the docs blocks', async () => {
+test('does not load the docs blocks when the preview opens on a story', async () => {
+  vi.stubGlobal('location', { search: '?id=example-button--primary&viewMode=story' });
+
   await expect(import('./index.ts')).resolves.toBeDefined();
+  await vi.dynamicImportSettled();
 
   expect(loadBlocks).not.toHaveBeenCalled();
 });
@@ -24,6 +27,7 @@ test('starts loading the docs blocks when the preview opens on a docs page', asy
   vi.stubGlobal('location', { search: '?id=example-button--docs&viewMode=docs' });
 
   await expect(import('./index.ts')).resolves.toBeDefined();
+  await vi.dynamicImportSettled();
 
-  await vi.waitFor(() => expect(loadBlocks).toHaveBeenCalled());
+  expect(loadBlocks).toHaveBeenCalled();
 });

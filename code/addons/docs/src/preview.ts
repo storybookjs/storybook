@@ -2,7 +2,7 @@ import type { PreparedStory, TagOptions } from 'storybook/internal/types';
 
 import { DocsRenderer } from './DocsRenderer.ts';
 
-// A preview that opens on a docs page needs the docs blocks, so they load with the rest of it.
+// A docs page needs the docs blocks: start loading them now, not after the index and the CSF file.
 if (new URLSearchParams(globalThis.location?.search).get('viewMode') === 'docs') {
   import('./render-docs.tsx').catch(() => {});
 }

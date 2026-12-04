@@ -19,6 +19,7 @@ import picocolors from 'picocolors';
 import { dedent } from 'ts-dedent';
 
 import { isAtOrPastVersion } from '../helpers/versionBoundary.ts';
+import { globWorkspaceFiles } from '../helpers/workspace-files.ts';
 import { type FileKind, collectFiles } from '../pipeline.ts';
 import type { Fix } from '../types.ts';
 
@@ -36,6 +37,8 @@ const COMMENT_IMPORT = /(\bimport\s*\(\s*)(['"`])@storybook\/addon-svelte-csf\2/
 // Attribute values such as `generics="T extends Record<string, unknown>"` can contain `>`.
 const SCRIPT_BLOCK = /(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/script>)/g;
 const REWRITTEN_KINDS: FileKind[] = ['main', 'preview', 'manager', 'config', 'story'];
+// Files that can import the addon. The fix only rewrites stories and config files.
+const SOURCE_FILES = ['**/*.{svelte,js,jsx,mjs,cjs,ts,tsx,mts,cts,mdx}'];
 
 export interface AddonSvelteCsfToCoreResult {
   framework: string;
@@ -46,6 +49,9 @@ export interface AddonSvelteCsfToCoreResult {
   legacyStoryFiles: string[];
   // `defineMeta` stories that still use legacy `<Story>` syntax, with the syntax each one uses.
   legacySyntax: Record<string, string[]>;
+  // Files outside the stories and the config directory that import the addon. The fix leaves them
+  // for the user to change by hand.
+  otherImportFiles: string[];
 }
 
 const isAddonSvelteCsf = (addon: NonNullable<StorybookConfigRaw['addons']>[number]) =>
@@ -338,12 +344,32 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
       }
     }
 
+    const visited = new Set(projectFiles.map(({ id }) => resolve(id)));
+    const otherImportFiles: string[] = [];
+    for (const path of (await globWorkspaceFiles(SOURCE_FILES))
+      .map((file) => resolve(file))
+      .sort()) {
+      if (visited.has(path)) {
+        continue;
+      }
+      let code: string;
+      try {
+        code = await files.read(path);
+      } catch {
+        continue;
+      }
+      if (code.includes(ADDON_SVELTE_CSF) && rewriteImports(code, path, framework) !== null) {
+        otherImportFiles.push(path);
+      }
+    }
+
     return {
       framework,
       mainConfigPath: addonEntry ? mainConfigPath : undefined,
       importFiles,
       legacyStoryFiles,
       legacySyntax,
+      otherImportFiles,
     };
   },
 
@@ -358,12 +384,20 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
         ...result.importFiles,
       ]),
     ];
+    const otherImportFiles = result.otherImportFiles ?? [];
     const changes =
       changedFiles.length > 0
-        ? `\n\nFiles that change, besides package.json:\n${fileList(changedFiles)}\n\nChange other files that import the addon by hand.`
+        ? `\n\nFiles that change, besides package.json:\n${fileList(changedFiles)}` +
+          (otherImportFiles.length > 0
+            ? ''
+            : '\n\nChange other files that import the addon by hand.')
+        : '';
+    const others =
+      otherImportFiles.length > 0
+        ? `\n\nThese files import the addon but are outside your \`stories\` globs and the Storybook config directory, so change them by hand:\n${fileList(otherImportFiles)}`
         : '';
     const legacy = needsLegacyWarning(result) ? `\n\n${legacyWarning(result)}` : '';
-    return summary + changes + legacy;
+    return summary + changes + others + legacy;
   },
 
   transform: ({ result }) => {

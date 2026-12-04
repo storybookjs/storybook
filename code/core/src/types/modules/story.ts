@@ -32,6 +32,19 @@ export interface WebRenderer extends Renderer {
 export type ModuleExport = any;
 export type ModuleExports = Record<string, ModuleExport>;
 export type ModuleImportFn = (path: Path) => Promise<ModuleExports>;
+/**
+ * Return the module the preview uses for `importPath`, a path as in the story index. `importFn`
+ * imports it through the importers before this one, then from the build, and rejects for a path
+ * the build doesn't have.
+ *
+ * Return the same object for the same module: the store caches by it, and a new object remounts
+ * the story. Cache a fetched module by its path, and a module derived from what `importFn` returns
+ * in a `WeakMap` keyed by that result, which changes after an HMR update.
+ */
+export type ImportModule = (
+  importPath: Path,
+  importFn: ModuleImportFn
+) => ModuleExports | Promise<ModuleExports>;
 
 type MaybePromise<T> = Promise<T> | T;
 export type TeardownRenderToCanvas = () => MaybePromise<void>;

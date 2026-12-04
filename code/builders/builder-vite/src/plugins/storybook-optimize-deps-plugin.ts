@@ -3,10 +3,11 @@ import type { StoryIndexGenerator } from 'storybook/internal/core-server';
 import { extractMockCalls, findMockRedirect } from 'storybook/internal/mocking-utils';
 import type { Options, PreviewAnnotation, StoryIndex } from 'storybook/internal/types';
 
-import { resolve } from 'pathe';
+import { isAbsolute, resolve } from 'pathe';
 import { isDynamicPattern } from 'tinyglobby';
 import { type Plugin, version } from 'vite';
 
+import { getModuleImporters } from '../utils/module-importer.ts';
 import { processPreviewAnnotation } from '../utils/process-preview-annotation.ts';
 import { getUniqueImportPaths } from '../utils/unique-import-paths.ts';
 
@@ -47,11 +48,13 @@ export function storybookOptimizeDepsPlugin(options: Options): Plugin {
 
       const projectRoot = resolve(options.configDir, '..');
 
-      const [extraOptimizeDeps, storyIndexGenerator, previewAnnotations] = await Promise.all([
-        options.presets.apply<string[]>('optimizeViteDeps', []),
-        options.presets.apply<StoryIndexGenerator>('storyIndexGenerator'),
-        options.presets.apply<PreviewAnnotation[]>('previewAnnotations', [], options),
-      ]);
+      const [extraOptimizeDeps, storyIndexGenerator, previewAnnotations, moduleImporters] =
+        await Promise.all([
+          options.presets.apply<string[]>('optimizeViteDeps', []),
+          options.presets.apply<StoryIndexGenerator>('storyIndexGenerator'),
+          options.presets.apply<PreviewAnnotation[]>('previewAnnotations', [], options),
+          getModuleImporters(options),
+        ]);
 
       const index: StoryIndex = await storyIndexGenerator.getIndex();
 
@@ -90,6 +93,10 @@ export function storybookOptimizeDepsPlugin(options: Options): Plugin {
             ...mockRedirectIncludeEntries,
             ...getUniqueImportPaths(index).map((path) => escapeGlobPath(path)),
             ...previewAnnotationEntries.map((path) => escapeGlobPath(path)),
+            // The module importers' own dependencies, for those that are files of the project
+            ...moduleImporters
+              .filter((path) => isAbsolute(path))
+              .map((path) => escapeGlobPath(path)),
           ],
           // Extra deps explicitly included by Storybook presets (e.g. framework-specific packages).
           include: [...extraOptimizeDeps, ...(config.optimizeDeps?.include ?? [])],

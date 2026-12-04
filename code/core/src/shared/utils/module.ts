@@ -4,7 +4,6 @@ import { win32 } from 'node:path/win32';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { resolveModulePath } from 'exsolve';
-import semver from 'semver';
 import { dirname, join } from 'pathe';
 
 import { jsModuleExtensions } from '../constants/extensions.ts';
@@ -46,18 +45,49 @@ export const resolvePackageDir = (
   }
 };
 
+/**
+ * First release per Node.js line in which a CommonJS module imported through in-thread hooks gets a
+ * full `require` (nodejs/node#59929). Before it, `require.extensions` is undefined there, which
+ * crashes packages such as `tsconfig-paths` (storybookjs/storybook#35951). Node 23 never got the
+ * fix.
+ */
+const firstSafeReleases: Partial<Record<number, readonly [minor: number, patch: number]>> = {
+  22: [22, 3],
+  24: [11, 1],
+  25: [1, 0],
+};
+
+/**
+ * Whether Storybook loads TypeScript through in-thread `module.registerHooks()` on this Node.js
+ * version, instead of a `module.register()` hooks worker that every later import has to wait on.
+ * Parsed by hand to keep semver out of this module, which other packages bundle from source.
+ */
+export const usesRegisterHooks = (nodeVersion: string) => {
+  const [major, minor, patch] = nodeVersion.split('.').map((part) => parseInt(part, 10));
+  if (major >= 26) {
+    return true;
+  }
+  const firstSafe = firstSafeReleases[major];
+  if (!firstSafe) {
+    return false;
+  }
+  const [safeMinor, safePatch] = firstSafe;
+  return minor > safeMinor || (minor === safeMinor && patch >= safePatch);
+};
+
 let typescriptLoaderRegistration: Promise<void> | null = null;
 let typescriptLoaderRegistrationError: unknown = null;
 
 function registerTypescriptLoader() {
   typescriptLoaderRegistration ??= (async () => {
-    if (semver.gte(process.versions.node, '26.0.0')) {
+    if (usesRegisterHooks(process.versions.node)) {
       try {
         const { load } = await import('storybook/internal/bin/loader');
         nodeModule.registerHooks({ load });
         return;
       } catch {
-        // Fallback in case nodejs/node#62786 caused an exception
+        // Fall back to the hooks worker if in-thread hooks cannot be registered here
+        // (nodejs/node#62786)
       }
     }
 

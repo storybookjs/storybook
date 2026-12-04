@@ -1,5 +1,7 @@
 # Agent Evaluation Suite
 
+For benchmark setup and story-writing runs on real repos, see [`scripts/eval/`](../scripts/eval/README.md); for upgrade QA of real projects across operating systems, see [`ecosystem-qa/`](../ecosystem-qa/README.md).
+
 Runs coding agents (Claude Code and Codex) against fixture projects in
 sandboxes and asserts that they follow the Storybook workflows this repo
 ships — writing stories, previewing or reviewing them, and running story
@@ -9,8 +11,12 @@ tests through the MCP server or the plugin skills.
 
 1. **Install dependencies:**
 
+   `agent-eval` is its own Yarn project with its own `yarn.lock`, so a `yarn install` at the
+   repository root leaves its dependencies out. Install both, the root first:
+
    ```bash
    yarn install
+   yarn --cwd agent-eval install
    ```
 
 2. **Configure environment variables:**
@@ -46,7 +52,7 @@ yarn eval
 Run a single experiment:
 
 ```bash
-yarn exec agent-eval cc-mcp-opus-5.5-medium
+yarn exec agent-eval cc-mcp-haiku-5.5-medium
 ```
 
 AI agents validate their changes locally: only the evals affected by the change
@@ -65,10 +71,21 @@ EVAL_ALL=1 yarn eval
 EVAL_ONLY=803-edit-component yarn eval
 ```
 
-A full `EVAL_ALL=1` run (14 workflow evals × 4 experiments + 4
-lifecycle evals × 2 plugin experiments) costs roughly **$6** in agent
-tokens at the averages measured in October 2026 (under $0.01 per eval on Haiku 5.5 low, and about
-$0.05–0.17 per eval on GPT-6.1-Sol low and the medium MCP experiments). The budget guardrail is **$75 per full run** — check the
+Every eval runs once, so one result says little about an eval that passes most
+of the time. `EVAL_RUNS=<n>` runs each selected eval `n` times, to the end, and
+the summary gives the pass rate. Measure it before and after a change to a text
+that an eval covers:
+
+```bash
+EVAL_RUNS=5 EVAL_ONLY=803-edit-component yarn exec agent-eval cc-plugin-haiku-5.5-medium
+```
+
+A full `EVAL_ALL=1` run (15 workflow evals × 4 experiments + 6
+lifecycle evals × 2 plugin experiments) costs roughly **$0.50** in agent
+tokens: about $0.007 per eval on Haiku 5.5 medium and on gpt-6-luna low with
+Sol's test rules, against about $0.11 per eval on gpt-6.1-sol low. The
+November 2026 measurement gave $0.45 with four lifecycle evals; the two
+theme evals add four plugin runs. The budget guardrail is **$75 per full run** — check the
 usage metadata in the results playground before growing the eval set past it
 (see [storybookjs/mcp#324](https://github.com/storybookjs/mcp/pull/324)).
 
@@ -102,12 +119,12 @@ as CI does. A plain `yarn nx run-many -t compile` does not warm it, because the
 production build is cached separately:
 
 ```bash
-yarn workspace agent-eval run compile:checkout
+yarn compile:checkout
 ```
 
 This covers what the sandbox installs up front. In the lifecycle evals
-(820–823) the agent installs Storybook itself, with `npm create storybook` or
-`storybook upgrade`. Their fixtures set `"checkoutRegistry": true` under
+(820–825) the agent installs Storybook packages itself, with `npm create storybook`,
+`storybook upgrade` or `storybook add`. Their fixtures set `"checkoutRegistry": true` under
 `evals` in `package.json`, and setup then starts a small npm registry inside
 the sandbox (`lib/checkout-registry-server.mjs`) and points the user-level npm
 config at it. The registry:
@@ -119,7 +136,8 @@ config at it. The registry:
   `latest` as well. It serves
   `create-storybook`, `@storybook/cli`, `storybook`, the React + Vite
   framework, the addons `create storybook` installs, the MCP addon (which an
-  upgrade through 10.x adds), and the monorepo packages those depend on;
+  upgrade through 10.x adds), the Themes addon (which the setup skill sometimes
+  adds), and the monorepo packages those depend on;
 - withholds the published versions of the checkout's `major.minor` and up,
   so nothing in that line can come from npm;
 - redirects every other request to npm.
@@ -134,7 +152,7 @@ therefore fails.
 
 The harness commits the fixture to git before setup runs. Every experiment in
 `experiments/` ends its `setup` with `commitSandboxBaseline`, which commits
-everything setup wrote (the template, skills, browser mocks, MCP config), so
+everything setup wrote (the template, skills, MCP config), so
 the template and setup files no longer look like the agent's changes:
 `storybook tools stories changed` reports only what the agent changed, and
 `git status` shows that plus the `package-lock.json` the harness's
@@ -159,17 +177,19 @@ Configured experiments (Claude Code experiments use the direct Anthropic API
 via `ANTHROPIC_API_KEY`; Codex experiments use the direct Codex API via
 `OPENAI_API_KEY`):
 
-- `cc-mcp-opus-5.5-medium`: Claude Code (Opus 5.5 at medium effort) with project-local Storybook MCP config in `.mcp.json`.
-- `cc-plugin-haiku-5.5-low`: Claude Code (Haiku 5.5 at low effort) with Storybook plugin skills copied to `.claude/skills`, and the Storybook section that `create storybook` writes in `AGENTS.md`.
-- `codex-mcp-gpt-6.1-sol-medium`: Codex (gpt-6.1-sol at medium reasoning effort) with project-local Storybook MCP config in `.codex/config.toml` and the Storybook MCP server instructions in `AGENTS.md` (none with `EVAL_STORYBOOK_LATEST=1`).
-- `codex-plugin-gpt-6.1-sol-low`: Codex (gpt-6.1-sol at low reasoning effort) with Storybook plugin skills copied to `.agents/skills`, and the Storybook section that `create storybook` writes in `AGENTS.md`.
+- `cc-mcp-haiku-5.5-medium`: Claude Code (Haiku 5.5 at medium effort) with project-local Storybook MCP config in `.mcp.json` and the Storybook MCP server instructions in `AGENTS.md` (none with `EVAL_STORYBOOK_LATEST=1`).
+- `cc-plugin-haiku-5.5-medium`: Claude Code (Haiku 5.5 at medium effort) with Storybook plugin skills copied to `.claude/skills`, and the Storybook section that `create storybook` writes in `AGENTS.md`.
+- `codex-mcp-gpt-6-luna-low`: Codex (gpt-6-luna at low reasoning effort) with project-local Storybook MCP config in `.codex/config.toml` and the Storybook MCP server instructions in `AGENTS.md` (none with `EVAL_STORYBOOK_LATEST=1`).
+- `codex-plugin-gpt-6-luna-low`: Codex (gpt-6-luna at low reasoning effort) with Storybook plugin skills copied to `.agents/skills`, and the Storybook section that `create storybook` writes in `AGENTS.md`.
 
-These four are the default set: a bare `yarn eval`, which is what CI runs, runs them and they have to stay green. Four more plugin experiments run only when you name them by their exact file name (a glob does not select them), for example `yarn exec agent-eval codex-plugin-gpt-6-luna-low`:
+The two Codex experiments give gpt-6-luna the test rules of gpt-6.1-sol in its system prompt: Luna's own rules say not to run tests unless asked. They stand in for gpt-6.1-sol in CI at about 1/12 of the cost.
+
+These four are the default set: a bare `yarn eval`, which is what CI runs, runs them and they have to stay green. Five more experiments run only when you name them by their exact file name (a glob does not select them), for example `yarn exec agent-eval codex-plugin-gpt-6.1-sol-low`:
 
 - `cc-plugin-sonnet-5.5-low`: Claude Code (Sonnet 5.5 at low effort).
 - `cc-plugin-opus-5.5-medium`: Claude Code (Opus 5.5 at medium effort).
 - `codex-plugin-gpt-6.1-sol-medium`: Codex (gpt-6.1-sol at medium reasoning effort).
-- `codex-plugin-gpt-6-luna-low`: Codex (gpt-6-luna at low reasoning effort). Its Codex system prompt says not to run tests unless asked, so evals do not require it to run the story tests itself.
+- `codex-mcp-gpt-6.1-sol-low` and `codex-plugin-gpt-6.1-sol-low`: Codex (gpt-6.1-sol at low reasoning effort, with its own system prompt), set up like the two Luna experiments: MCP config and server instructions, or plugin skills.
 
 ## Running evals in CI
 
@@ -184,7 +204,7 @@ CI in two cases:
   label.
 
 Every run costs money in agent tokens. The default smoke eval is cheap, a
-run of all evals costs roughly $30–45.
+run of all evals costs roughly $0.50.
 
 ### When to use
 
@@ -360,7 +380,10 @@ Three templates exist today:
   lifecycle fixtures use it directly (820 init) or layer an old Storybook on
   top (821/822 upgrades and 823 setup-on-outdated, which list exact versions
   instead of `workspace:*`, so the harness keeps them); 812 layers a full
-  Storybook setup with zero stories on top.
+  Storybook setup with zero stories on top, and 824/825 a current Storybook plus a
+  themed app for the setup skill: 824 switches CSS variables by a data attribute,
+  825 writes literal colors per theme under an `html.dark` class, with the
+  light theme being the absence of that class.
 - `monorepo`: an npm-workspaces repo where the runnable Storybook lives in the
   `packages/ui` leaf, so evals can cover agents working inside a workspace
   package. `workspace:*` works in workspace package.json files too.

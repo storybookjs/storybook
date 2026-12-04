@@ -1,16 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { JsPackageManager } from 'storybook/internal/common';
-import { getProjectRoot, isCI } from 'storybook/internal/common';
+import { effects, getProjectRoot, isCI } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import {
   ExecaCommandFailedError,
   PackageInstallFailedError,
 } from 'storybook/internal/server-errors';
-import { isTelemetryModuleEnabled } from 'storybook/internal/telemetry';
+import { detectAgent, isTelemetryModuleEnabled } from 'storybook/internal/telemetry';
 import { SupportedBuilder, SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
 
 import { vol } from 'memfs';
@@ -20,6 +21,7 @@ import {
   hasStorybookSkills,
   installSkills,
   refreshAgentInstructions,
+  skipsSkillsInCI,
   supportsSkills,
   supportsAiSetup,
 } from './installSkills.ts';
@@ -47,9 +49,24 @@ beforeEach(async () => {
   vol.reset();
   vi.mocked(getProjectRoot).mockReturnValue(PROJECT_ROOT);
   vi.mocked(isCI).mockReturnValue(false);
+  vi.mocked(detectAgent).mockReturnValue(undefined);
   vi.mocked(addStorybookAgentInstructions).mockResolvedValue([
     { file: 'AGENTS.md', change: 'added' },
   ]);
+});
+
+describe('skipsSkillsInCI', () => {
+  it.each([
+    [false, undefined, false],
+    [true, undefined, true],
+    [true, { name: 'claude' }, false],
+    [false, { name: 'claude' }, false],
+  ])('with CI %s and agent %o, returns %s', (ci, agent, expected) => {
+    vi.mocked(isCI).mockReturnValue(ci);
+    vi.mocked(detectAgent).mockReturnValue(agent);
+
+    expect(skipsSkillsInCI()).toBe(expected);
+  });
 });
 
 describe('supportsSkills', () => {
@@ -64,6 +81,8 @@ describe('supportsSkills', () => {
     [SupportedRenderer.SVELTE, SupportedFramework.SVELTE_VITE, true],
     [SupportedRenderer.SVELTE, SupportedFramework.SVELTEKIT, true],
     [SupportedRenderer.WEB_COMPONENTS, SupportedFramework.WEB_COMPONENTS_VITE, true],
+    [SupportedRenderer.SOLID, SupportedFramework.SOLID, true],
+    [SupportedRenderer.ASTRO, SupportedFramework.ASTRO, true],
     [SupportedRenderer.HTML, SupportedFramework.HTML_VITE, false],
     [undefined, undefined, false],
   ])('%s (%s) is %s', (renderer, framework, expected) => {
@@ -149,8 +168,30 @@ describe('installSkills', () => {
     vi.mocked(logger.debug).mockImplementation(() => {});
   });
 
+  it('records the skills CLI instead of running it, in a dry run', async () => {
+    effects.setDryRun(true);
+    onTestFinished(() => effects.setDryRun(false));
+
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: false,
+      sawEveryStorybook: true,
+    });
+
+    expect(packageManager.runPackageCommand).not.toHaveBeenCalled();
+    expect(effects.describeDryRunChanges().map((line) => stripVTControlCharacters(line))).toEqual([
+      'run npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy',
+    ]);
+  });
+
   it('installs from the tag of the running Storybook version', async () => {
-    const result = await installSkills({ packageManager, source: 'ai-feature' });
+    const result = await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(packageManager.runPackageCommand).toHaveBeenCalledWith({
       args: [
@@ -175,7 +216,12 @@ describe('installSkills', () => {
   it('disables Vercel telemetry when Storybook telemetry is disabled', async () => {
     vi.mocked(isTelemetryModuleEnabled).mockReturnValue(false);
 
-    await installSkills({ packageManager, source: 'ai-feature' });
+    await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(vi.mocked(packageManager.runPackageCommand).mock.calls[0][0].env).toEqual({
       DISABLE_TELEMETRY: '1',
@@ -183,7 +229,12 @@ describe('installSkills', () => {
   });
 
   it('prints the literal command and how to remove the skills', async () => {
-    await installSkills({ packageManager, source: 'ai-feature' });
+    await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(logger.log).toHaveBeenCalledWith(
       expect.stringContaining(
@@ -191,14 +242,36 @@ describe('installSkills', () => {
       )
     );
     expect(logger.log).toHaveBeenCalledWith(
-      'Remove the Storybook skills with: npx skills@latest remove'
+      'If you want to remove the Storybook skills, run "npx skills@latest remove"'
     );
   });
 
-  it('adds the section that tells agents when to use the skills', async () => {
-    await installSkills({ packageManager, source: 'ai-feature' });
+  it('leaves the test step out of the section when no main config lists addon-vitest', async () => {
+    await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: false,
+      sawEveryStorybook: true,
+    });
 
-    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install');
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install', {
+      testSupported: false,
+      sawEveryStorybook: true,
+    });
+  });
+
+  it('adds the section that tells agents when to use the skills', async () => {
+    await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
     expect(logger.log).toHaveBeenCalledWith(
       expect.stringContaining('Added a Storybook section to AGENTS.md')
     );
@@ -211,9 +284,17 @@ describe('installSkills', () => {
       { file: '.claude/CLAUDE.md', change: 'updated' },
     ]);
 
-    await installSkills({ packageManager, source: 'refresh' });
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
-    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'update');
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'update', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
     expect(logger.log).toHaveBeenCalledWith(
       'Updated the Storybook section in AGENTS.md, CLAUDE.md, and .claude/CLAUDE.md.'
     );
@@ -222,7 +303,12 @@ describe('installSkills', () => {
   it('warns about an update, not an addition, when a refresh cannot write the section', async () => {
     vi.mocked(addStorybookAgentInstructions).mockRejectedValue(new Error('EACCES'));
 
-    await installSkills({ packageManager, source: 'refresh' });
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(logger.warn).toHaveBeenCalledWith(
       'Could not update the Storybook section for agents in AGENTS.md.'
@@ -232,29 +318,124 @@ describe('installSkills', () => {
   it('says nothing about the section when a refresh changes nothing', async () => {
     vi.mocked(addStorybookAgentInstructions).mockResolvedValue([]);
 
-    await installSkills({ packageManager, source: 'refresh' });
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(logger.log).not.toHaveBeenCalledWith(expect.stringContaining('Storybook section'));
   });
 
-  it('replaces the stories skill of an 11.0 prerelease on a refresh', async () => {
+  it('replaces the skills of an 11.0 prerelease on a refresh', async () => {
     vol.fromNestedJSON({
       [LOCK_PATH]: JSON.stringify({
         version: 1,
         skills: {
           stories: { source: 'storybookjs/skills' },
+          'ui-workflow': { source: 'storybookjs/skills' },
           'storybook-init': { source: 'storybookjs/skills' },
         },
       }),
     });
 
-    await installSkills({ packageManager, source: 'refresh' });
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
-      args: ['skills@latest', 'remove', 'stories', '--yes'],
+      args: ['skills@latest', 'remove', 'stories', 'ui-workflow', 'storybook-init', '--yes'],
       cwd: PROJECT_ROOT,
     });
-    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install');
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+  });
+
+  it('removes the storybook-init skill on a refresh, and only updates the section', async () => {
+    vol.fromNestedJSON({
+      [LOCK_PATH]: JSON.stringify({
+        version: 1,
+        skills: {
+          'storybook-init': { source: 'storybookjs/skills' },
+          'storybook-setup': { source: 'storybookjs/skills' },
+          'storybook-upgrade': { source: 'storybookjs/skills' },
+        },
+      }),
+    });
+
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
+      args: ['skills@latest', 'remove', 'storybook-init', '--yes'],
+    });
+    expect(logger.log).toHaveBeenCalledWith(
+      'Removed the Storybook skills that a project no longer gets: storybook-init.'
+    );
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'update', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+  });
+
+  it('removes a storybook-init skill that the install itself added', async () => {
+    vi.mocked(packageManager.runPackageCommand).mockImplementationOnce(() => {
+      vol.fromNestedJSON({
+        [LOCK_PATH]: JSON.stringify({
+          version: 1,
+          skills: {
+            'storybook-init': { source: 'storybookjs/skills' },
+            'storybook-setup': { source: 'storybookjs/skills' },
+          },
+        }),
+      });
+      return Promise.resolve() as never;
+    });
+
+    await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
+      args: ['skills@latest', 'remove', 'storybook-init', '--yes'],
+    });
+  });
+
+  it('does not add the section back when a refresh replaces the ui-workflow skill', async () => {
+    vol.fromNestedJSON({
+      [LOCK_PATH]: JSON.stringify({
+        version: 1,
+        skills: { 'ui-workflow': { source: 'storybookjs/skills' } },
+      }),
+    });
+
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
+      args: ['skills@latest', 'remove', 'ui-workflow', '--yes'],
+    });
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'update', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
   });
 
   it('keeps the installed skills when removing the stories skill fails', async () => {
@@ -268,13 +449,21 @@ describe('installSkills', () => {
       .mockResolvedValueOnce(undefined as never)
       .mockRejectedValueOnce(new Error('remove failed'));
 
-    const result = await installSkills({ packageManager, source: 'refresh' });
+    const result = await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(result).toEqual({ result: 'installed', source: 'refresh' });
     expect(logger.warn).toHaveBeenCalledWith(
       'Could not remove the replaced Storybook skills stories. Remove them with: npx skills@latest remove stories --yes'
     );
-    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install');
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
   });
 
   it('does not remove a stories skill from another repository', async () => {
@@ -282,7 +471,12 @@ describe('installSkills', () => {
       [LOCK_PATH]: JSON.stringify({ version: 1, skills: { stories: { source: 'acme/skills' } } }),
     });
 
-    await installSkills({ packageManager, source: 'refresh' });
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(packageManager.runPackageCommand).toHaveBeenCalledTimes(1);
   });
@@ -290,7 +484,12 @@ describe('installSkills', () => {
   it('still installs when AGENTS.md cannot be written', async () => {
     vi.mocked(addStorybookAgentInstructions).mockRejectedValue(new Error('EACCES'));
 
-    const result = await installSkills({ packageManager, source: 'ai-feature' });
+    const result = await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(result).toEqual({ result: 'installed', source: 'ai-feature' });
     expect(logger.warn).toHaveBeenCalledWith(
@@ -301,10 +500,34 @@ describe('installSkills', () => {
   it('spawns nothing under CI', async () => {
     vi.mocked(isCI).mockReturnValue(true);
 
-    const result = await installSkills({ packageManager, source: 'refresh' });
+    const result = await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(packageManager.runPackageCommand).not.toHaveBeenCalled();
     expect(result).toEqual({ result: 'skipped', source: 'ci' });
+  });
+
+  it('installs when a coding agent set CI', async () => {
+    vi.mocked(isCI).mockReturnValue(true);
+    vi.mocked(detectAgent).mockReturnValue({ name: 'claude' });
+
+    const result = await installSkills({
+      packageManager,
+      source: 'automigration',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    expect(packageManager.runPackageCommand).toHaveBeenCalled();
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+    expect(result).toEqual({ result: 'installed', source: 'automigration' });
   });
 
   it.each([
@@ -315,12 +538,17 @@ describe('installSkills', () => {
       new Err({ command, args: [], exitCode: 1, logs: '' })
     );
 
-    const result = await installSkills({ packageManager, source: 'automigration' });
+    const result = await installSkills({
+      packageManager,
+      source: 'automigration',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
 
     expect(result).toEqual({ result: 'failed', source: 'automigration', exitCode: 1 });
     expect(addStorybookAgentInstructions).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
-      'Could not install the Storybook skills, continuing without them. Install them later with: npx skills@latest add storybookjs/skills#v10.6.0'
+      'Could not install the Storybook skills, continuing without them. Install them later with: npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy'
     );
   });
 });
@@ -335,17 +563,32 @@ describe('refreshAgentInstructions', () => {
       { file: 'AGENTS.md', change: 'updated' },
     ]);
 
-    await refreshAgentInstructions();
+    await refreshAgentInstructions({ testSupported: false, sawEveryStorybook: true });
 
-    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'update');
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'update', {
+      testSupported: false,
+      sawEveryStorybook: true,
+    });
     expect(logger.log).toHaveBeenCalledWith('Updated the Storybook section in AGENTS.md.');
   });
 
   it('does nothing under CI', async () => {
     vi.mocked(isCI).mockReturnValue(true);
 
-    await refreshAgentInstructions();
+    await refreshAgentInstructions({ testSupported: true, sawEveryStorybook: true });
 
     expect(addStorybookAgentInstructions).not.toHaveBeenCalled();
+  });
+
+  it('updates the section when a coding agent set CI', async () => {
+    vi.mocked(isCI).mockReturnValue(true);
+    vi.mocked(detectAgent).mockReturnValue({ name: 'claude' });
+
+    await refreshAgentInstructions({ testSupported: true, sawEveryStorybook: true });
+
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'update', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
   });
 });

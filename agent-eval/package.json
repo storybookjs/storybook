@@ -1,6 +1,5 @@
 {
   "name": "agent-eval",
-  "version": "11.0.0-alpha.8",
   "private": true,
   "type": "module",
   "imports": {
@@ -33,6 +32,17 @@
     "test:run": "vitest run",
     "typecheck": "tsc --noEmit"
   },
+  "resolutions": {
+    "@ai-sdk/anthropic": "^2.0.0",
+    "@babel/runtime": "latest",
+    "@babel/types": "^7.28.4",
+    "@types/node": "^22.19.1",
+    "@vercel/agent-eval@npm:1.2.0": "patch:@vercel/agent-eval@npm%3A1.2.0#~/.yarn/patches/@vercel-agent-eval-npm-1.2.0-861deb21a0.patch",
+    "caniuse-lite": "1.0.30001810",
+    "esbuild": "^0.28.0",
+    "radix-ui@npm:^1.4.3": "1.6.0",
+    "typescript": "^6.0.3"
+  },
   "dependencies": {
     "vercel": "^54.18.5"
   },
@@ -47,18 +57,15 @@
     "@vercel/agent-eval": "1.2.0",
     "@vercel/agent-eval-playground": "0.1.3",
     "@vitejs/plugin-react-swc": "4.2.2",
-    "@vitest/coverage-v8": "^5.0.0",
+    "@vitest/coverage-v8": "5.0.5",
     "diff": "^8.0.4",
     "memfs": "^4.68.0",
-    "next": "16.1.6",
+    "next": "16.2.12",
     "picomatch": "^4.0.5",
     "postcss": "^8.5.16",
     "tailwindcss": "^4.3.2",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.0",
+    "vitest": "5.0.5",
     "yargs": "^17.7.3"
-  },
-  "installConfig": {
-    "hoistingLimits": "workspaces"
   }
 }

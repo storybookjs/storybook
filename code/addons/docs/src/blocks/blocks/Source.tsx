@@ -3,7 +3,7 @@ import React, { useContext, useMemo } from 'react';
 
 import { SourceType } from 'storybook/internal/docs-tools';
 import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
-import type { Args, ModuleExport, StoryId } from 'storybook/internal/types';
+import type { Args, ModuleExport, PreparedStory, StoryId } from 'storybook/internal/types';
 
 import type { SourceCodeProps } from '../components/Source';
 import { Source as PureSource, SourceError } from '../components/Source';
@@ -11,8 +11,9 @@ import type { DocsContextProps } from './DocsContext';
 import { DocsContext } from './DocsContext';
 import type { SourceContextProps, SourceItem } from './SourceContainer';
 import { SourceContext, UNKNOWN_ARGS_HASH, argsHash } from './SourceContainer';
-import { useServiceStorySnippet, useServiceStoryWarning } from './use-service-story-docs.ts';
-import { useTransformCode } from './useTransformCode';
+import { useArgs } from './useArgs.ts';
+import { useServiceStoryLiveSnippet } from './use-service-story-docs.ts';
+import { useTransformCode } from './useTransformCode.tsx';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 
 export type SourceParameters = SourceCodeProps & {
@@ -47,8 +48,6 @@ export type SourceProps = SourceParameters & {
 
 const EMPTY_SOURCE_CONTEXT: SourceContextProps = { sources: {} };
 
-const IDENTITY_TRANSFORM = (code: string) => code;
-
 const getStorySource = (
   storyId: StoryId,
   args: Args,
@@ -76,14 +75,15 @@ const useCode = ({
 }: {
   props: SourceProps;
   sourceParameters: SourceParameters;
-  snippet: string;
+  snippet: SourceItem | null;
   serviceSnippet: string;
   storyContext: ReturnType<DocsContextProps['getStoryContext']>;
-}): { code: string; hasDirectCode: boolean } => {
+}): SourceItem & { hasDirectCode: boolean } => {
   const directCode = props.code ?? sourceParameters.code;
   const hasDirectCode = directCode !== undefined;
 
   let codeToTransform: string;
+  let language: SourceItem['language'];
   let transformer: SourceProps['transform'] | undefined;
 
   if (hasDirectCode) {
@@ -93,7 +93,7 @@ const useCode = ({
   } else {
     const { __isArgsStory: isArgsStory } = storyContext.parameters ?? {};
     const type = props.type || sourceParameters.type || SourceType.AUTO;
-    const staticSnippet = serviceSnippet || snippet;
+    const staticSnippet = serviceSnippet || snippet?.code;
     const useSnippet =
       // if user has explicitly set this as dynamic, use snippet
       type === SourceType.DYNAMIC ||
@@ -110,22 +110,23 @@ const useCode = ({
       sourceKind === 'service'
         ? serviceSnippet
         : sourceKind === 'emitted'
-          ? snippet
+          ? snippet?.code || ''
           : sourceParameters.originalSource || '';
+    language = sourceKind === 'emitted' ? snippet?.language : undefined;
 
     // The emitted snippet is already transformed by emitTransformCode,
     // so only props.transform applies to it.
     transformer =
-      sourceKind === 'emitted' ? props.transform : (props.transform ?? sourceParameters.transform);
+      props.transform ?? (sourceKind === 'emitted' ? undefined : sourceParameters.transform);
   }
 
-  const transformedCode = useTransformCode(
-    codeToTransform,
-    transformer ?? IDENTITY_TRANSFORM,
+  const transformedSource = useTransformCode(
+    { code: codeToTransform, language },
+    transformer,
     storyContext
   );
 
-  return { code: transformer ? transformedCode : codeToTransform, hasDirectCode };
+  return { ...transformedSource, hasDirectCode };
 };
 
 // state is used by the Canvas block, which also calls useSourceProps
@@ -163,10 +164,14 @@ export const useSourceProps = (
   const source = story ? getStorySource(story.id, argsForSource, sourceContext) : null;
   const sourceParameters = (story?.parameters?.docs?.source || {}) as SourceParameters;
 
-  const { code, hasDirectCode } = useCode({
+  const {
+    code,
+    language: snippetLanguage,
+    hasDirectCode,
+  } = useCode({
     props,
     sourceParameters,
-    snippet: source ? source.code : '',
+    snippet: source,
     serviceSnippet,
     storyContext: { ...storyContext, args: argsForSource },
   });
@@ -175,7 +180,7 @@ export const useSourceProps = (
     throw new InvalidBlockOfPropError();
   }
 
-  const language = props.language ?? sourceParameters.language ?? 'jsx';
+  const language = props.language ?? sourceParameters.language;
   const dark = props.dark ?? sourceParameters.dark ?? false;
 
   if (!hasDirectCode && !story) {
@@ -185,7 +190,7 @@ export const useSourceProps = (
   const format = props.code !== undefined ? props.format : (source?.format ?? true);
 
   if (hasDirectCode) {
-    return { code, format, language, dark };
+    return { code, format, language: language ?? 'jsx', dark };
   }
 
   let warning: string | undefined;
@@ -198,7 +203,7 @@ export const useSourceProps = (
   return {
     code,
     format,
-    language,
+    language: language ?? snippetLanguage ?? 'jsx',
     dark,
     warning,
   };
@@ -208,11 +213,23 @@ const SourceWithStoryDocsSnippet: FC<
   SourceProps & {
     docsContext: DocsContextProps;
     sourceContext: SourceContextProps;
-    storyId: string;
+    story: PreparedStory;
   }
-> = ({ storyId, docsContext, sourceContext, ...props }) => {
-  const serviceSnippet = useServiceStorySnippet(storyId).data ?? '';
-  const serviceWarning = useServiceStoryWarning(storyId).data;
+> = ({ story, docsContext, sourceContext, ...props }) => {
+  // The story context holds the args before and after mapping; the snippet fills those before, as
+  // the static snippet reads them. `argsUpdate` only signals when to read it again.
+  const [argsUpdate] = useArgs(story, docsContext);
+  const args = useMemo(
+    () => {
+      const { unmappedArgs, initialArgs } = docsContext.getStoryContext(story);
+      return { unmappedArgs: props.__forceInitialArgs ? initialArgs : unmappedArgs, initialArgs };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `argsUpdate` is the trigger
+    [argsUpdate, story, docsContext, props.__forceInitialArgs]
+  );
+  const { data } = useServiceStoryLiveSnippet(story, args);
+  const serviceSnippet = data?.snippet ?? '';
+  const serviceWarning = data?.warning;
   const sourceProps = useSourceProps(
     props,
     docsContext,
@@ -250,7 +267,7 @@ const SourceWithStorySnippet = (props: SourceProps) => {
         {...props}
         docsContext={docsContext}
         sourceContext={sourceContext}
-        storyId={story.id}
+        story={story}
       />
     );
   }

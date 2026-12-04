@@ -1,3 +1,4 @@
+// eslint-disable-next-line local-rules/project-writes-through-effects -- needs to write to cache/temp/lock files
 import { writeFile } from 'node:fs/promises';
 
 type File = Parameters<typeof writeFile>[0];

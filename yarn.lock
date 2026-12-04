@@ -8157,7 +8157,6 @@ __metadata:
   resolution: "@storybook/preact@workspace:code/renderers/preact"
   dependencies:
     preact: "npm:^11.0.0"
-    ts-dedent: "npm:^2.2.0"
     typescript: "npm:^6.0.3"
   peerDependencies:
     preact: ^10.9.0 || >= 11.0.0-0

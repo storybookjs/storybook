@@ -79,6 +79,7 @@ const LARGE_SOURCE_THRESHOLD = 30;
 /** Max recursion depth for unwrapping React.memo/forwardRef/Object.assign chains. */
 const MAX_UNWRAP_DEPTH = 5;
 const MAX_SERIALIZATION_DEPTH = 5;
+const MAX_TYPE_PARAMETER_WALK = 32;
 const ARRAY_SYMBOL_NAMES = new Set(['Array', 'ReadonlyArray']);
 type WrappedExpression =
   | ts.ParenthesizedExpression
@@ -440,15 +441,14 @@ type GenericFunctionNode =
 function genericFunctionNode(
   typescript: DocgenTypeScript,
   node: ts.Node
-): { declaration: GenericFunctionNode; names: readonly string[] } | undefined {
+): GenericFunctionNode | undefined {
   if (
     typescript.isFunctionDeclaration(node) ||
     typescript.isFunctionExpression(node) ||
     typescript.isArrowFunction(node) ||
     typescript.isFunctionTypeNode(node)
   ) {
-    const names = node.typeParameters?.map((typeParameter) => typeParameter.name.text);
-    return names?.length ? { declaration: node, names } : undefined;
+    return node.typeParameters?.length ? node : undefined;
   }
   return undefined;
 }
@@ -458,44 +458,68 @@ function typeMentionsParameter(
   checker: DocgenTypeChecker,
   type: ts.Type,
   parameters: ReadonlySet<ts.Node>,
-  seen: Set<ts.Type>
+  seen: Set<ts.Type>,
+  seenTargets: Set<ts.Symbol>,
+  depth: number
 ): boolean {
   if (seen.has(type)) {
     return false;
   }
-  seen.add(type);
-
   if ((type.getFlags() & typescript.TypeFlags.TypeParameter) !== 0) {
     const declarations = type.getSymbol()?.getDeclarations() ?? [];
-    if (declarations.some((declaration) => parameters.has(declaration))) {
-      return true;
-    }
+    return declarations.some((declaration) => parameters.has(declaration));
   }
+  if (depth >= MAX_TYPE_PARAMETER_WALK) {
+    return false;
+  }
+  seen.add(type);
 
   if (
     (type.isUnion() || type.isIntersection()) &&
-    type.types.some((part) => typeMentionsParameter(typescript, checker, part, parameters, seen))
+    type.types.some((part) =>
+      typeMentionsParameter(typescript, checker, part, parameters, seen, seenTargets, depth + 1)
+    )
   ) {
     return true;
   }
 
-  for (const signature of type.getCallSignatures()) {
-    const parameterMentions = signature
-      .getParameters()
-      .some((parameter) =>
+  // `Chain<string>` and `Chain<string[]>` are different types with one alias. Walking the alias
+  // body again cannot find a type parameter the first instantiation did not already reach.
+  const target = type.aliasSymbol ?? (type as ts.TypeReference).target?.symbol;
+  const repeatedTarget = !!target && seenTargets.has(target);
+  if (target && !repeatedTarget) {
+    seenTargets.add(target);
+  }
+
+  if (!repeatedTarget) {
+    for (const signature of type.getCallSignatures()) {
+      const parameterMentions = signature
+        .getParameters()
+        .some((parameter) =>
+          typeMentionsParameter(
+            typescript,
+            checker,
+            checker.getTypeOfSymbol(parameter),
+            parameters,
+            seen,
+            seenTargets,
+            depth + 1
+          )
+        );
+      if (
+        parameterMentions ||
         typeMentionsParameter(
           typescript,
           checker,
-          checker.getTypeOfSymbol(parameter),
+          signature.getReturnType(),
           parameters,
-          seen
+          seen,
+          seenTargets,
+          depth + 1
         )
-      );
-    if (
-      parameterMentions ||
-      typeMentionsParameter(typescript, checker, signature.getReturnType(), parameters, seen)
-    ) {
-      return true;
+      ) {
+        return true;
+      }
     }
   }
 
@@ -503,20 +527,30 @@ function typeMentionsParameter(
   if ((objectFlags & typescript.ObjectFlags.Reference) !== 0) {
     const mentioned = checker
       .getTypeArguments(type as ts.TypeReference)
-      .some((argument) => typeMentionsParameter(typescript, checker, argument, parameters, seen));
+      .some((argument) =>
+        typeMentionsParameter(
+          typescript,
+          checker,
+          argument,
+          parameters,
+          seen,
+          seenTargets,
+          depth + 1
+        )
+      );
     if (mentioned) {
       return true;
     }
   }
 
-  // `keyof T` stores T on `type`. The native facade exposes the same field for index types only.
-  const indexed = (type as { type?: ts.Type }).type;
-  return (
-    !!indexed &&
-    indexed !== type &&
-    typeof indexed.getFlags === 'function' &&
-    typeMentionsParameter(typescript, checker, indexed, parameters, seen)
-  );
+  if ((type.getFlags() & typescript.TypeFlags.Index) !== 0) {
+    const indexed = (type as ts.IndexType).type;
+    return (
+      !!indexed &&
+      typeMentionsParameter(typescript, checker, indexed, parameters, seen, seenTargets, depth + 1)
+    );
+  }
+  return false;
 }
 
 function callSignaturePropsType(
@@ -577,7 +611,7 @@ function declaredGenericPropTypes(
     checker,
     signature,
     componentType,
-    genericFunction.declaration
+    genericFunction
   );
   if (!declared) {
     return undefined;
@@ -588,7 +622,7 @@ function declaredGenericPropTypes(
       (prop) => [prop.getName(), prop]
     )
   );
-  const parameters = new Set(genericFunction.declaration.typeParameters ?? []);
+  const parameters = new Set(genericFunction.typeParameters ?? []);
   const overrides = new Map<string, ts.Type>();
   for (const prop of collectApparentProperties(typescript, checker, instantiated, at).properties) {
     const name = prop.getName();
@@ -599,7 +633,9 @@ function declaredGenericPropTypes(
       continue;
     }
     const declaredType = checker.getTypeOfSymbolAtLocation(declaredProp, declared.at);
-    if (!typeMentionsParameter(typescript, checker, declaredType, parameters, new Set())) {
+    if (
+      !typeMentionsParameter(typescript, checker, declaredType, parameters, new Set(), new Set(), 0)
+    ) {
       continue;
     }
     overrides.set(name, declaredType);

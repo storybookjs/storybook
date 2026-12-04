@@ -391,6 +391,40 @@ describe('prop extraction via story JSX', () => {
     });
   });
 
+  it('jsx story documents a generic component with a recursive function prop', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Example.tsx': dedent`
+          import React from 'react';
+          export type Chain<U> = () => Chain<U[]>;
+          export type Loop = () => Loop;
+          export function Example<T>(props: { value: T; chain: Chain<string>; loop: Loop }) {
+            return <div>{props.value}</div>;
+          }
+        `,
+        'path1/Example.stories.tsx': dedent`
+          import React from 'react';
+          import { Example, type Chain, type Loop } from './Example';
+          function chain(): Chain<string> {
+            return chain;
+          }
+          const loop: Loop = () => loop;
+          export default { component: Example };
+          export const Hello = () => <Example value="hello" chain={chain} loop={loop} />;
+        `,
+      },
+      'path1/Example.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+        chain: { type: { name: 'Chain<string>' }, required: true },
+        loop: { type: { name: 'Loop' }, required: true },
+      },
+    });
+  });
+
   it('jsx story keeps a constrained type parameter as an enum control', async () => {
     const entry = await extractFromStory(
       {

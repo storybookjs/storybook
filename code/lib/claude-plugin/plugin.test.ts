@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { dirname, resolve } from 'pathe';
 import { x } from 'tinyexec';
 import { describe, expect, it } from 'vitest';
 
@@ -21,6 +21,8 @@ const claudeSkills = readdirSync(resolve(packageRoot, 'skills'), { withFileTypes
 type ClaudeMarketplaceJson = {
   plugins?: Array<{
     source?: string;
+    description?: string;
+    keywords?: string[];
   }>;
 };
 
@@ -161,6 +163,21 @@ describe('Storybook Claude plugin CLI validation', () => {
     expect(packageMarketplace.plugins?.[0]?.source).toBe('./');
     expect(rootMarketplace.plugins?.[0]?.source).toBe('./code/lib/claude-plugin');
     expect(normalizeMarketplace(rootMarketplace)).toEqual(normalizeMarketplace(packageMarketplace));
+  });
+
+  it.each([
+    '.claude-plugin/marketplace.json',
+    'code/lib/claude-plugin/.claude-plugin/marketplace.json',
+  ])('%s matches the plugin description and keywords', (path) => {
+    const manifest = JSON.parse(
+      readFileSync(resolve(packageRoot, '.claude-plugin/plugin.json'), 'utf8')
+    );
+    const marketplace = readMarketplace(resolve(repoRoot, path));
+
+    expect(marketplace.plugins?.[0]).toMatchObject({
+      description: manifest.description,
+      keywords: manifest.keywords,
+    });
   });
 
   it.skipIf(!hasClaudeCli)(

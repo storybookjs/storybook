@@ -122,8 +122,8 @@ An agent writes it with the `/qa-plan` skill in `.agents/skills/qa-plan/`, which
 
 ```
 window.ts ──> window.json ──> qa-plan.ts render ──> plans/<line>.md ──> qa-plan.ts check
-   │ PRs whose merge commit    │ + draft.json:          │ edited by hand,    │ rendered form,
-   │ is between two tags       │ entries, decisions     │ qa-plan.ts format  │ rules, catalog,
+   │ PRs that shipped          │ + draft.json:          │ edited by hand,    │ rendered form,
+   │ between two tags          │ entries, decisions     │ qa-plan.ts format  │ rules, catalog,
    │                           │                        │                    │ window
 ```
 

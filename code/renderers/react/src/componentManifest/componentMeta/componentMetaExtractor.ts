@@ -16,10 +16,11 @@
  * symbol and component ref from that target so member components keep their own metadata.
  *
  * TypeScript resolves props the same way as autocompletion — by calling
- * `checker.getResolvedSignature()` on the JSX element. For polymorphic components with generic call
- * signatures (e.g. Mantine's polymorphicFactory), TypeScript instantiates the generic with its
- * default type parameter, giving the correct concrete props. This avoids the `ComponentProps<T>` /
- * `infer P` limitation (TS #61133).
+ * `checker.getResolvedSignature()` on the JSX element. A polymorphic component whose call signature
+ * lives on an interface (Mantine's polymorphicFactory) is instantiated with its default type
+ * parameter, which supplies concrete props the component type does not list (TS #61133). A generic
+ * function, arrow, function expression, or function type keeps its declared type parameters for
+ * props that use them.
  */
 import type ts from 'typescript';
 
@@ -360,6 +361,91 @@ export function metaComponentMatchesRef(
   return false;
 }
 
+type GenericFunctionNode =
+  | ts.FunctionDeclaration
+  | ts.FunctionExpression
+  | ts.ArrowFunction
+  | ts.FunctionTypeNode;
+
+// Interface call signatures stay instantiated: that is how polymorphic `as` components gain the
+// default element's props. A generic function's type parameters are the component's API.
+function genericFunctionNode(
+  typescript: DocgenTypeScript,
+  node: ts.Node
+): GenericFunctionNode | undefined {
+  if (
+    typescript.isFunctionDeclaration(node) ||
+    typescript.isFunctionExpression(node) ||
+    typescript.isArrowFunction(node) ||
+    typescript.isFunctionTypeNode(node)
+  ) {
+    return node.typeParameters?.length ? node : undefined;
+  }
+  return undefined;
+}
+
+function mentionsTypeParameter(text: string, names: readonly string[]): boolean {
+  return names.some((name) => {
+    const pattern = new RegExp(
+      `(?<![\\w$])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`
+    );
+    return pattern.test(text);
+  });
+}
+
+// The prop list stays on the instantiated signature. Props whose declared type still names a type
+// parameter use that declaration, so `<Select {...args} />` documents `T` rather than `unknown`.
+function declaredGenericPropTypes(
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  signature: ts.Signature,
+  instantiated: ts.Type,
+  at: ts.Node
+): ReadonlyMap<string, ts.Type> | undefined {
+  const declaration = signature.declaration;
+  const genericFunction = declaration && genericFunctionNode(typescript, declaration);
+  if (!genericFunction) {
+    return undefined;
+  }
+  const genericSignature = checker.getSignatureFromDeclaration(genericFunction);
+  const parameter = genericSignature?.parameters[0];
+  if (!parameter) {
+    return undefined;
+  }
+  const declaredProps = checker.getTypeOfSymbol(parameter);
+  if (declaredProps.flags & typescript.TypeFlags.Any) {
+    return undefined;
+  }
+
+  const names = genericFunction.typeParameters?.map((typeParameter) => typeParameter.name.text);
+  if (!names?.length) {
+    return undefined;
+  }
+  const declaredAt = parameter.valueDeclaration ?? genericFunction;
+  const overrides = new Map<string, ts.Type>();
+  for (const prop of instantiated.getApparentProperties()) {
+    const declaredProp = declaredProps.getProperty(prop.getName());
+    if (!declaredProp) {
+      continue;
+    }
+    const declaredType = checker.getTypeOfSymbolAtLocation(declaredProp, declaredAt);
+    const declaredText = checker.typeToString(
+      declaredType,
+      undefined,
+      typescript.TypeFormatFlags.NoTruncation
+    );
+    if (!mentionsTypeParameter(declaredText, names)) {
+      continue;
+    }
+    const instantiatedType = checker.getTypeOfSymbolAtLocation(prop, at);
+    if (checker.typeToString(instantiatedType) === checker.typeToString(declaredType)) {
+      continue;
+    }
+    overrides.set(prop.getName(), declaredType);
+  }
+  return overrides.size > 0 ? overrides : undefined;
+}
+
 /**
  * Resolves the selected component symbol and props type by finding JSX usage of the target
  * component in a story file.
@@ -367,7 +453,7 @@ export function metaComponentMatchesRef(
  * Story files already contain JSX like `<Button />` that TypeScript has resolved. This function
  * walks the story AST to find a JSX element matching the target component and extracts the props
  * type via `getResolvedSignature()` — the same mechanism as autocomplete and the former probe
- * approach.
+ * approach. Generic functions then keep declared type parameters for props that use them.
  *
  * @param importSpecifier - The import specifier as written in the story file (e.g., './Button',
  *   '@mantine/core')
@@ -397,7 +483,7 @@ export function resolvePropsFromStoryFile(
 
   function extractPropsFromJsx(
     node: ts.JsxSelfClosingElement | ts.JsxOpeningElement
-  ): ts.Type | undefined {
+  ): Pick<ResolvedComponentTarget, 'propsType' | 'propTypeOverrides'> | undefined {
     const sig = checker.getResolvedSignature(node);
     if (!sig) {
       return undefined;
@@ -405,9 +491,13 @@ export function resolvePropsFromStoryFile(
     const params = sig.getParameters();
     if (params.length === 0) {
       // Component with no props
-      return typescript.getEmptyObjectType(checker);
+      return { propsType: typescript.getEmptyObjectType(checker) };
     }
-    return checker.getTypeOfSymbolAtLocation(params[0], node);
+    const propsType = checker.getTypeOfSymbolAtLocation(params[0], node);
+    return {
+      propsType,
+      propTypeOverrides: declaredGenericPropTypes(typescript, checker, sig, propsType, node),
+    };
   }
 
   function visit(node: ts.Node) {
@@ -423,15 +513,15 @@ export function resolvePropsFromStoryFile(
         if (typescript.isPropertyAccessExpression(tagName) && tagName.name.text === memberAccess) {
           const leftSym = checker.getSymbolAtLocation(tagName.expression);
           if (leftSym && importSymbol && leftSym === importSymbol) {
-            const propsType = extractPropsFromJsx(node);
-            if (propsType) {
+            const resolvedProps = extractPropsFromJsx(node);
+            if (resolvedProps) {
               const memberSymbol =
                 checker.getSymbolAtLocation(tagName.name) ??
                 checker.getTypeAtLocation(tagName.expression).getProperty(tagName.name.text) ??
                 resolveComponentSymbolFromNode(typescript, checker, tagName);
               result = {
                 componentRef,
-                propsType,
+                ...resolvedProps,
                 symbol: memberSymbol
                   ? resolveComponentSymbol(typescript, checker, memberSymbol, tagName.name)
                   : resolveAliasedSymbol(typescript, checker, importSymbol),
@@ -445,11 +535,11 @@ export function resolvePropsFromStoryFile(
         if (typescript.isIdentifier(tagName)) {
           const sym = checker.getSymbolAtLocation(tagName);
           if (sym && importSymbol && sym === importSymbol) {
-            const propsType = extractPropsFromJsx(node);
-            if (propsType) {
+            const resolvedProps = extractPropsFromJsx(node);
+            if (resolvedProps) {
               result = {
                 componentRef,
-                propsType,
+                ...resolvedProps,
                 symbol: resolveAliasedSymbol(typescript, checker, sym),
               };
               return;
@@ -843,7 +933,13 @@ function serializeType(
   }
 
   const constraint = type.getConstraint?.();
-  if (constraint && constraint !== type) {
+  // The parameter's name is the documented API. Folding it into its constraint would turn
+  // `as?: C` into every element name. `keyof T` still folds: that type is not a type parameter.
+  if (
+    constraint &&
+    constraint !== type &&
+    (type.getFlags() & typescript.TypeFlags.TypeParameter) === 0
+  ) {
     return serializeType(typescript, checker, constraint, isRequired, depth + 1);
   }
 
@@ -1701,7 +1797,7 @@ export function serializeComponentDoc(
       prop,
       contextNode,
       defaultsMap,
-      unionPropType
+      resolvedComponent.propTypeOverrides?.get(prop.getName()) ?? unionPropType
     );
     if (unionForceOptional?.has(prop.getName())) {
       item.required = false;

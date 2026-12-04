@@ -55,7 +55,7 @@ describe('prop extraction via story JSX', () => {
     });
   });
 
-  it('generic component (TypeScript resolves type parameters)', async () => {
+  it('generic component documents its type parameters', async () => {
     const entry = await extractFromStory(
       {
         'path1/GenericList.tsx': dedent`
@@ -89,13 +89,13 @@ describe('prop extraction via story JSX', () => {
       exportName: 'GenericList',
       props: {
         items: {
-          type: { name: 'string[]' },
+          type: { name: 'T[]', element: { name: 'T' } },
           required: true,
           description: 'The items to render',
           parent: { name: 'ListProps' },
         },
         renderItem: {
-          type: { name: '(item: string) => ReactNode' },
+          type: { name: '(item: T) => ReactNode' },
           required: true,
           description: 'Render function for each item',
           parent: { name: 'ListProps' },
@@ -149,6 +149,214 @@ describe('prop extraction via story JSX', () => {
         },
       },
     });
+  });
+
+  it('generic component documents its type parameters when the story spreads args', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Select.tsx': dedent`
+          import React from 'react';
+          export type SelectProps<T> = {
+            /** The selected value. */
+            value: T;
+            /** Called with the newly selected value. */
+            onChange: (value: T) => void;
+            /** Available choices. */
+            options: T[];
+            /** Optional per-option label formatter. */
+            getLabel?: (option: T) => string;
+            /** Static title */
+            title?: string;
+          };
+          export const Select = <T,>(props: SelectProps<T>) => <div>{props.title}</div>;
+        `,
+        'path1/Select.stories.tsx': dedent`
+          import React from 'react';
+          import { Select, type SelectProps } from './Select';
+          const args: SelectProps<unknown> = {
+            value: 'a',
+            options: ['a', 'b'],
+            onChange: () => {},
+          };
+          export default { component: Select };
+          export const Default = () => <Select {...args} onChange={(value) => value} />;
+        `,
+      },
+      'path1/Select.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      displayName: 'Select',
+      props: {
+        value: { type: { name: 'T' }, required: true, description: 'The selected value.' },
+        onChange: {
+          type: { name: '(value: T) => void' },
+          required: true,
+          description: 'Called with the newly selected value.',
+        },
+        options: {
+          type: { name: 'T[]', element: { name: 'T' } },
+          required: true,
+          description: 'Available choices.',
+        },
+        getLabel: {
+          type: { name: '(option: T) => string' },
+          required: false,
+          description: 'Optional per-option label formatter.',
+        },
+        title: { type: { name: 'string' }, required: false, description: 'Static title' },
+      },
+    });
+  });
+
+  it('generic forwardRef function type documents its type parameters', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/SelectForward.tsx': dedent`
+          import React from 'react';
+          interface SelectProps<T> {
+            value: T;
+            onChange: (value: T) => void;
+          }
+          export const SelectForward = React.forwardRef(function SelectForward<T>(
+            props: SelectProps<T>,
+            ref: React.Ref<HTMLSelectElement>
+          ) {
+            return <select ref={ref} />;
+          }) as <T>(
+            props: SelectProps<T> & React.RefAttributes<HTMLSelectElement>
+          ) => React.ReactElement | null;
+        `,
+        'path1/SelectForward.stories.tsx': dedent`
+          import React from 'react';
+          import { SelectForward } from './SelectForward';
+          export default { component: SelectForward };
+          export const Default = () => <SelectForward value="a" onChange={() => {}} />;
+        `,
+      },
+      'path1/SelectForward.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+        onChange: { type: { name: '(value: T) => void' }, required: true },
+      },
+    });
+  });
+
+  it('generic component documents keyof of its type parameter', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/RowView.tsx': dedent`
+          import React from 'react';
+          interface RowProps<T extends { id: string }> {
+            item: T;
+            sortBy: keyof T;
+          }
+          export function RowView<T extends { id: string }>(props: RowProps<T>) {
+            return <div>{props.sortBy}</div>;
+          }
+        `,
+        'path1/RowView.stories.tsx': dedent`
+          import React from 'react';
+          import { RowView } from './RowView';
+          export default { component: RowView };
+          export const Default = () => <RowView item={{ id: '1', name: 'a' }} sortBy="name" />;
+        `,
+      },
+      'path1/RowView.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        item: { type: { name: 'T' }, required: true },
+        sortBy: { type: { name: 'string | number | symbol' }, required: true },
+      },
+    });
+  });
+
+  it('polymorphic function documents its element type parameter', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Box.tsx': dedent`
+          import React from 'react';
+          type LinkProps = {
+            /** Destination */
+            href?: string;
+          };
+          export function Box<C extends 'div' | 'a' = 'div'>(
+            props: { as?: C; label: string } & (C extends 'a' ? LinkProps : {})
+          ) {
+            return <div>{props.label}</div>;
+          }
+        `,
+        'path1/Box.stories.tsx': dedent`
+          import React from 'react';
+          import { Box } from './Box';
+          export default { component: Box };
+          export const Link = () => <Box as="a" href="/docs" label="Docs" />;
+        `,
+      },
+      'path1/Box.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        as: { type: { name: 'C' }, required: false },
+        label: { type: { name: 'string' }, required: true },
+        href: { type: { name: 'string' }, required: false, description: 'Destination' },
+      },
+    });
+  });
+
+  it('polymorphic interface call signature keeps the element from the story', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/PolyButton.tsx': dedent`
+          import React from 'react';
+          type Merge<A, B> = Omit<A, keyof B> & B;
+          interface PolymorphicForwardRefComponent<
+            DefaultElement extends React.ElementType,
+            OwnProps = {}
+          > extends React.ForwardRefExoticComponent<
+            Merge<React.ComponentPropsWithRef<DefaultElement>, OwnProps & { as?: DefaultElement }>
+          > {
+            <As extends React.ElementType = DefaultElement>(
+              props: Merge<React.ComponentPropsWithRef<As>, OwnProps & { as?: As }>
+            ): React.ReactElement | null;
+          }
+          interface ButtonProps {
+            /** Button variant style */
+            variant?: 'default' | 'primary';
+          }
+          export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>((props, ref) => (
+            <button ref={ref} />
+          )) as PolymorphicForwardRefComponent<'button', ButtonProps>;
+        `,
+        'path1/PolyButton.stories.tsx': dedent`
+          import React from 'react';
+          import { Button } from './PolyButton';
+          export default { component: Button };
+          export const Link = () => <Button as="a" variant="primary" />;
+        `,
+      },
+      'path1/PolyButton.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        as: { type: { name: 'enum', value: [{ value: '"a"' }] } },
+        variant: {
+          description: 'Button variant style',
+          type: {
+            name: 'enum',
+            value: expect.arrayContaining([{ value: '"default"' }, { value: '"primary"' }]),
+          },
+        },
+      },
+    });
+    expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('className');
   });
 
   it('forwardRef component', async () => {

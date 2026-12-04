@@ -1,10 +1,7 @@
-// A generic component's props are not resolvable from its own file: the first parameter stays
-// `Props<T>` until a call site instantiates it. The story's JSX gives a resolved call signature, so
-// it is tried first, and a story with no JSX falls back to the component's own export. Nothing else
-// needs the use site - forwardRef, memo, styled() and HOC wrappers all resolve the same either way.
-//
-// The first matching JSX element wins, so for a component rendered with different type arguments
-// across stories, the documented type is the one the earliest story pins.
+// JSX is tried first. An interface call signature is instantiated there, which is what adds the
+// default element's props. A generic function keeps the type parameters from its declaration, so a
+// story's inference does not replace `T`. A story with no JSX falls back to the component export.
+// The first matching JSX element still chooses the prop list.
 import { logger } from 'storybook/internal/node-logger';
 
 import type ts from 'typescript';

@@ -164,6 +164,16 @@ const TRUNKS = new Set(['next', 'main', 'master']);
 const mergedSince = (pr: PullNode, cutoff: string) =>
   !RELEASE_BASES.has(pr.baseRefName) && Date.parse(pr.mergedAt) >= Date.parse(cutoff);
 
+// A patch release copies PRs merged into next onto its branch with `git cherry-pick -x`, which ends
+// the message of each copy with this line, so the merge commit of such a PR is not in the range.
+export const cherryPickSources = (messages: string): string[] => [
+  ...new Set(
+    [...messages.matchAll(/^\(cherry picked from commit ([0-9a-f]{40})\)$/gm)].map(
+      (match) => match[1]!
+    )
+  ),
+];
+
 // A PR merged into the branch of another PR reaches the range through that PR's merge. Its own
 // merge commit is in the range too, unless the branch was rebased or squashed before it merged, so
 // such a PR is kept by the branch it was merged into, for as long as that PR had not merged yet.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   areaOf,
+  cherryPickSources,
   type IssueNode,
   issueNumbersOf,
   MANUAL_TESTING_CAP,
@@ -226,6 +227,43 @@ describe('windowPulls', () => {
         36166,
       ]);
     });
+  });
+});
+
+describe('cherryPickSources', () => {
+  const SOURCE = '8b9f43f7d35c9e95a1dcab0cf9d31887816c593c';
+  const OTHER = '0918c95dd82c7e92036cbc5e0e3d48b9c016dc34';
+
+  it('reads the commit that a patch release copied a merge from', () => {
+    const message = [
+      'Merge pull request #37517 from kachurun/kachurun/solidjs-2',
+      '',
+      'CLI: Scaffold CSF 4 and offer agent skills for SolidJS',
+      `(cherry picked from commit ${SOURCE})`,
+    ].join('\n');
+
+    expect(cherryPickSources(message)).toEqual([SOURCE]);
+  });
+
+  it('reads every source of a message that names two', () => {
+    const message = `Fix\n\n(cherry picked from commit ${SOURCE})\n(cherry picked from commit ${OTHER})`;
+
+    expect(cherryPickSources(message)).toEqual([SOURCE, OTHER]);
+  });
+
+  it('reads a source once when two messages name it', () => {
+    const message = `A\n(cherry picked from commit ${SOURCE})\n\nB\n(cherry picked from commit ${SOURCE})`;
+
+    expect(cherryPickSources(message)).toEqual([SOURCE]);
+  });
+
+  it.each([
+    ['a message without a source', 'Merge pull request #37922 from storybookjs/valentin/fix'],
+    ['a line whose hash is too short', '(cherry picked from commit 8b9f43f7d35)'],
+    ['a line whose hash is too long', `(cherry picked from commit ${SOURCE}0)`],
+    ['a line that only quotes one', `See "(cherry picked from commit ${SOURCE})".`],
+  ])('reads no source from %s', (_, message) => {
+    expect(cherryPickSources(message)).toEqual([]);
   });
 });
 

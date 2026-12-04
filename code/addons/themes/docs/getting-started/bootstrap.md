@@ -60,8 +60,6 @@ Bootstrap now supports light and dark color modes out of the box as well as the 
 To enable switching between these modes in a click for your stories, use our `withThemeByDataAttribute` decorator by adding the following code to your `.storybook/preview.js` file.
 
 ```diff
--import { Preview } from '@storybook/your-renderer';
-+import { Preview, Renderer } from '@storybook/your-renderer';
 +import { withThemeByDataAttribute } from '@storybook/addon-themes';
 
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -70,7 +68,7 @@ import 'bootstrap/dist/js/bootstrap.bundle';
 const preview: Preview = {
   parameters: { /* ... */ },
 + decorators: [
-+  withThemeByDataAttribute<Renderer>({
++  withThemeByDataAttribute({
 +    themes: {
 +      light: 'light',
 +      dark: 'dark',

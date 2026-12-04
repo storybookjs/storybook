@@ -510,6 +510,42 @@ describe('checkPlanText', () => {
       'qa: upgrade storybook to 11.0.0-beta.1',
       '`upgrade storybook to 11.0.0-beta.1` names 11.0.0-beta.1, but the plan tests 11.0.0-beta.3: write `upgrade storybook to 11.0.0-beta.3`',
     ],
+    ...[
+      [
+        'a file under /tmp',
+        'Run `time npx storybook index -o /tmp/qa-index.json`',
+        '/tmp/qa-index.json',
+      ],
+      [
+        'a folder under /tmp in words',
+        'Make a folder under /tmp and copy the project into it',
+        '/tmp',
+      ],
+      ['an assignment of /tmp', 'Start it with `XDG_CONFIG_HOME=/tmp/sb-xdg` set', '/tmp/sb-xdg'],
+      ['a file in the home directory', 'Copy the build to `~/qa-www/sb`', '~/qa-www/sb'],
+      ['a variable of the home directory', 'Copy the build to `$HOME/qa-www`', '$HOME/qa-www'],
+      ['a file URL', 'Open `file:///tmp/qa/index.html`', '/tmp/qa/index.html'],
+    ].map(([name, step, path]) => [
+      `a step that names ${name}`,
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      `- Step: ${step}.`,
+      `- Step: ${step}.`,
+      `\`${path}\` is an absolute path outside the project and the evidence directory`,
+    ]),
+    [
+      'an expected outcome that names a file of the sandbox home',
+      '- Expected: The build ends with exit 0',
+      '- Expected: `/home/agent/.config/storybook` holds `settings.json`, the build ends with exit 0',
+      '/home/agent/.config/storybook',
+      '`/home/agent/.config/storybook` is an absolute path outside the project and the evidence directory: check cannot tell a read from a write, so it refuses the path whatever the step does with it; write a path relative to the project, or a file name in the evidence directory',
+    ],
+    [
+      'a probe line that names a file outside the project',
+      '- Probe: a story file src/AnimationProbe.stories.tsx',
+      '- Probe: a story file /var/qa/AnimationProbe.stories.tsx',
+      '- Probe:',
+      '`/var/qa/AnimationProbe.stories.tsx` is an absolute path outside the project',
+    ],
   ])('refuses %s with its line', (_, from, to, lineNeedle, message) => {
     const text = edited(from, to);
     expect(problemsOf(text)).toContainEqual({
@@ -533,6 +569,21 @@ describe('checkPlanText', () => {
       'a package whose name ends in storybook',
       '- Step: Run `npx storybook doctor` and build Storybook.',
       '- Step: Run `npx eslint-plugin-storybook@11.0.0-beta.1 --help` and build Storybook.',
+    ],
+    [
+      'the path of a URL, also one that starts like a folder of the system',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Fetch `http://localhost:4000/tmp/report` and `http://localhost:6006/?path=/story/x`, then open `/index.json` on the dev server.',
+    ],
+    [
+      'output thrown away into /dev/null',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      "- Step: Run `curl -s -o /dev/null -w '%{http_code}' http://localhost:9009` and build Storybook.",
+    ],
+    [
+      'a path relative to the project that holds a folder named like one of the system',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Read `src/tmp/fixtures.ts` and `./var/x.json`, and save the log as `doctor.log` in the evidence directory.',
     ],
   ])('accepts %s', (_, from, to) => {
     expect(problemsOf(edited(from, to))).toEqual([]);

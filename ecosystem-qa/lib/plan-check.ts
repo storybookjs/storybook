@@ -402,6 +402,40 @@ const versionsAreThePlans: Rule = (input) => {
   );
 };
 
+// A path such as `/index.json` or `/blog` is also how a step names the path of a page, so only a
+// path under a folder of the system, or of the home directory, counts as one of the filesystem.
+const SYSTEM_PATH =
+  /(?<![\w.:/~$-])(?:~(?=\/)|\$\{?(?:HOME|TMPDIR)\}?|\/(?:tmp|var|private|home|Users|root|etc|usr|opt|mnt|media|srv|dev|proc|sys|run|Volumes)(?![\w.-]))(?:\/[^\s`'"),;]*)?/g;
+const URL_WITH_AUTHORITY = /(?<![a-z])[a-z][a-z\d+.-]*:\/\/\S*/gi;
+const NO_CONTENT = new Set(['/dev/null']);
+
+const withoutWebUrls = (text: string) =>
+  text.replace(URL_WITH_AUTHORITY, (url) =>
+    url.toLowerCase().startsWith('file://') ? ` ${url.slice('file://'.length)}` : ' '
+  );
+
+const outsidePaths = (text: string): string[] =>
+  [...withoutWebUrls(text).matchAll(SYSTEM_PATH)]
+    .map(([path]) => path.replace(TRAILING_PUNCTUATION, ''))
+    .filter((path) => !NO_CONTENT.has(path));
+
+// A run reads and writes only in the project and the evidence directory, and the plans name the
+// evidence directory in words, so an absolute path never lies in it.
+const stepsStayInProject: Rule = ({ plan, at }) =>
+  plan.entries.flatMap((entry, index) => {
+    const layout = at.entries[index]!;
+    return [
+      ...(entry.probe === undefined ? [] : [{ text: entry.probe, line: layout.probe! }]),
+      ...entry.steps.map((text, step) => ({ text, line: layout.steps[step]! })),
+      { text: entry.expected, line: layout.expected },
+    ].flatMap(({ text, line }) =>
+      outsidePaths(text).map((path) => ({
+        line,
+        message: `\`${path}\` is an absolute path outside the project and the evidence directory: check cannot tell a read from a write, so it refuses the path whatever the step does with it; write a path relative to the project, or a file name in the evidence directory`,
+      }))
+    );
+  });
+
 type ManualCheckRow = { manual: string; why: string; line: number; prs: number[] };
 
 export const manualChecksOf = (plan: Plan, at: PlanLayout): ManualCheckRow[] => [
@@ -538,6 +572,7 @@ const RULES: Rule[] = [
   groupsAreDecided,
   noPrivateLinks,
   textStaysOnLocalhost,
+  stepsStayInProject,
   manualChecksStayInert,
   matchesWindow,
 ];

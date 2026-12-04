@@ -29,6 +29,7 @@ import {
   REACT_NATIVE_ON_DEVICE_PACKAGES,
   resolveReactNativeOnDeviceVersion,
 } from './onDevicePackages.ts';
+import { scaffoldReactNativeCsf4 } from './scaffoldCsf4.ts';
 
 let lastMetroCodemodResult: MetroCodemodResult | undefined;
 let lastScriptDerivationResult: StorybookPlatformScriptDerivationResult | undefined;
@@ -174,6 +175,7 @@ export default defineGeneratorModule({
       destination: RN_STORYBOOK_DIR,
       features: context.features,
     });
+    await scaffoldReactNativeCsf4(RN_STORYBOOK_DIR);
     await generateReactNativeEntrypoint({ language: context.language });
 
     lastMetroCodemodResult = await runMetroCodemodOrFallback({

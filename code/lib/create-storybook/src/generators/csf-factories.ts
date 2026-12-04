@@ -27,7 +27,7 @@ export function supportsCsfFactories(framework: SupportedFramework): boolean {
     case SupportedFramework.ASTRO:
     case SupportedFramework.SOLID:
       return true;
-    // on-device RN is not in this enum; its generator skips this helper and stays CSF3 until @storybook/react-native 11 is what init installs
+    // On-device React Native has no SupportedFramework case. Its generator rewrites the copied templates.
     // no definePreview, and no tracker for adding it
     case SupportedFramework.EMBER:
     // no definePreview, and no tracker for adding it

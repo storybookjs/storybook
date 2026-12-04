@@ -8,6 +8,7 @@ import * as pico from 'picomatch';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
 
+import { getOnDiskCasing } from './get-on-disk-casing.ts';
 import { globToRegexp } from './glob-to-regexp.ts';
 import { normalizeStoryPath } from './paths.ts';
 
@@ -85,7 +86,7 @@ export const normalizeStoriesEntry = (
     getDirectoryFromWorkingDir({
       configDir,
       workingDir,
-      directory: directoryRelativeToConfig,
+      directory: getOnDiskCasing(workingDir, resolve(configDir, directoryRelativeToConfig)),
     })
   ).replace(/\/$/, '');
 

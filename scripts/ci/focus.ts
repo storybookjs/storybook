@@ -220,6 +220,7 @@ export const PATH_TRIGGERED_JOBS: readonly {
       'scripts/utils/',
       '.github/ISSUE_TEMPLATE/bug_report.yml',
       '.github/workflows/ecosystem-qa.yml',
+      '.github/workflows/ecosystem-qa-plan.yml',
       'code/vitest.helpers.ts',
       'code/core/src/cli/agentInstructions.ts',
       'code/core/src/cli/skills/',

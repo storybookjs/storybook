@@ -80,7 +80,7 @@ if (values.help) {
 
 const request = planRequest(values.line ?? '', values.version);
 if (typeof request === 'string') {
-  fail(request, { help: HELP });
+  fail(request);
 }
 if (values['check-inputs']) {
   console.log(`line=${request.line}\nversion=${request.version ?? ''}`);

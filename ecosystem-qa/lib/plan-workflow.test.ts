@@ -11,7 +11,11 @@ import { z } from 'zod';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const WORKFLOW = new URL('../../.github/workflows/ecosystem-qa-plan.yml', import.meta.url);
 
-const Step = z.object({ name: z.string(), uses: z.string().optional(), run: z.string().optional() });
+const Step = z.object({
+  name: z.string(),
+  uses: z.string().optional(),
+  run: z.string().optional(),
+});
 const workflow = z
   .object({
     permissions: z.record(z.string(), z.string()),

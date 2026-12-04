@@ -183,8 +183,9 @@ jobs:
           fi
           git switch --quiet -c "$branch"
           git add "ecosystem-qa/plans/$QA_LINE.md" "ecosystem-qa/plans/$QA_LINE.window.json"
+          # No hook may format the plan: check accepts only the bytes that render wrote.
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --quiet -m "Ecosystem QA: Plan for Storybook $QA_LINE" -m "Written by $run_url"
+            commit --quiet --no-verify -m "Ecosystem QA: Plan for Storybook $QA_LINE" -m "Written by $run_url"
           # The token travels in git's config environment, never in argv, which an error repeats.
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           echo "::add-mask::$auth"

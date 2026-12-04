@@ -1463,28 +1463,31 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
 // >30 bulk source filter
 // ---------------------------------------------------------------------------
 
-/**
- * Identifies properties from declaration files or node_modules interfaces with more than
- * LARGE_SOURCE_THRESHOLD properties (e.g. HTMLAttributes, Panda CSS styled-system types). These are
- * filtered to keep the manifest focused on user-defined props.
- *
- * Checks both `node_modules` paths AND `.d.ts` files. The `.d.ts` check catches generated type
- * systems like Panda CSS's `styled-system/` that live outside node_modules but still inject
- * hundreds of CSS properties. Project-local `.d.ts` with fewer than 30 props per file are
- * unaffected.
- */
 function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
   properties: ts.Symbol[]
 ): Set<string> {
+  const isReactTypes = (source: string) => /[\\/]@types[\\/]react[\\/]/.test(source);
+  const isGeneratedStyleTypes = (source: string) => /[\\/]styled-system[\\/]/.test(source);
+  // Count external augmentations with their React declaration parent type.
+  const reactParents = new Set(
+    properties.flatMap((prop) => {
+      const source = getPropSourceFile(prop);
+      return source && isReactTypes(source) ? [getParentType(typescript, prop)?.name] : [];
+    })
+  );
+  // Preserve library declarations while filtering React attributes and generated style types.
   const bulkCandidates = properties.flatMap((prop) => {
     const source = getPropSourceFile(prop);
-    if (!source || !(source.includes('node_modules') || source.endsWith('.d.ts'))) {
+    const parent = getParentType(typescript, prop)?.name;
+    if (
+      !source ||
+      !(source.includes('node_modules') || source.endsWith('.d.ts')) ||
+      (!isReactTypes(source) && !isGeneratedStyleTypes(source) && !reactParents.has(parent))
+    ) {
       return [];
     }
-    // A module augmentation (e.g. Next.js adding `tw` to React's HTMLAttributes) declares a single
-    // prop in its own file, so the interface it extends is counted alongside the file.
-    return [{ prop, source, parent: getParentType(typescript, prop)?.name }];
+    return [{ prop, source, parent }];
   });
 
   const countBy = (keys: (string | undefined)[]) => {

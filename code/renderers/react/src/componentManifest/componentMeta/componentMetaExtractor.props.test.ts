@@ -798,6 +798,103 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(['label']);
     });
 
+    it('keeps props from large library interfaces', async () => {
+      const libraryProps = [
+        'open',
+        'title',
+        'onOk',
+        ...Array.from({ length: 28 }, (_, index) => `prop${index}`),
+      ]
+        .map((name) => `  ${name}: string;`)
+        .join('\n');
+      const entry = await extractFromStory(
+        {
+          'library/props.d.ts': `export interface LibraryProps {\n${libraryProps}\n}`,
+          'library/Component.tsx': dedent`
+            import type { LibraryProps } from './props';
+            export const Component = (props: LibraryProps) => <div />;
+          `,
+          'library/Component.stories.tsx': dedent`
+            import { Component } from './Component';
+            export default { component: Component };
+            export const Primary = {};
+          `,
+        },
+        'library/Component.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(31);
+      expect(entry.component?.reactComponentMeta?.props).toMatchObject({
+        open: expect.anything(),
+        title: expect.anything(),
+        onOk: expect.anything(),
+      });
+    });
+
+    it('filters large generated styled-system interfaces', async () => {
+      const styleProps = Array.from(
+        { length: 31 },
+        (_, index) => `  css${index}: string;`
+      ).join('\n');
+      const entry = await extractFromStory(
+        {
+          'styled-system/props.d.ts': `export interface StyleProps {\n${styleProps}\n}`,
+          'styled-system/Component.tsx': dedent`
+            import type { StyleProps } from './props';
+            export const Component = (props: StyleProps) => <div />;
+          `,
+          'styled-system/Component.stories.tsx': dedent`
+            import { Component } from './Component';
+            export default { component: Component };
+            export const Primary = {};
+          `,
+        },
+        'styled-system/Component.stories.tsx'
+      );
+
+      expect(entry.component?.reactComponentMeta?.props).toEqual({});
+    });
+
+    it('keeps props inherited through a generic library component', async () => {
+      const entry = await extractFromStory(
+        {
+          'base-ui/combobox.d.ts': dedent`
+            import type * as React from 'react';
+            export declare const Combobox: {
+              Root: <T>(props: {
+                items: T[];
+                value: T;
+                onValueChange: (value: T) => void;
+                disabled?: boolean;
+              }) => React.ReactElement;
+            };
+          `,
+          'base-ui/ExampleSelect.tsx': dedent`
+            import type * as React from 'react';
+            import { Combobox } from './combobox';
+            type ExampleSelectProps = React.ComponentProps<typeof Combobox.Root<string>> & {
+              hint?: string;
+            };
+            export const ExampleSelect = (props: ExampleSelectProps) => <div />;
+          `,
+          'base-ui/ExampleSelect.stories.tsx': dedent`
+            import { ExampleSelect } from './ExampleSelect';
+            export default { component: ExampleSelect };
+            export const Primary = {};
+          `,
+        },
+        'base-ui/ExampleSelect.stories.tsx'
+      );
+
+      expect(entry.component?.reactComponentMeta?.props).toMatchObject({
+        items: expect.anything(),
+        value: expect.anything(),
+        onValueChange: expect.anything(),
+        disabled: expect.anything(),
+        hint: expect.anything(),
+      });
+    });
+
     it('keeps HTML attributes when Pick narrows below threshold', async () => {
       const entry = await extract(
         'Button',

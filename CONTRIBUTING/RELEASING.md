@@ -241,7 +241,7 @@ The canonical skills live in [`code/lib/claude-plugin/skills/`](../code/lib/clau
 Step 8 runs [`scripts/release/sync-skills.ts`](../scripts/release/sync-skills.ts), which:
 
 1. Clones `storybookjs/skills`: `next` for a prerelease, `main` for a release.
-2. Replaces its `skills/` directory with [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/) at the release tag `v<version>` created in step 5.
+2. Replaces its `skills/` directory with [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/) at the release tag `v<version>` created in step 5, without `storybook-init`. That skill adds Storybook to a project that has none, so only the plugins have it: `storybook init` and `storybook upgrade` install every skill of the repository.
 3. Commits only when something changed.
 4. Tags the branch head `v<version>` and pushes branch and tag together.
 

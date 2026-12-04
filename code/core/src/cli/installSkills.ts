@@ -15,24 +15,11 @@ import {
 
 const SKILLS_REPO = 'storybookjs/skills';
 
-// Skills that only the plugins have. `storybook-init` adds Storybook to a project without one, and
-// a project gets its skills from the Storybook it already has.
-export const PLUGIN_ONLY_SKILLS = ['storybook-init'];
-
-// The skills a project gets: every skill of the plugins except the plugin-only ones.
-const PROJECT_SKILLS = [
-  'component-docs',
-  'write-stories',
-  'test-stories',
-  'ui-review',
-  'storybook-setup',
-  'storybook-upgrade',
-];
-
 // Skills that a project no longer gets, so an install removes them from a project that has them:
-// those of 11.0 prereleases that the skills repository no longer has, and the plugin-only ones,
-// which the stable 11.0 releases installed.
-const REMOVED_SKILLS = ['stories', 'ui-workflow', ...PLUGIN_ONLY_SKILLS];
+// those of 11.0 prereleases that the skills repository no longer has, and `storybook-init`, which
+// 11.0.0 to 11.0.2 installed. Since then `scripts/release/sync-skills.ts` leaves it out of the
+// skills repository (`PLUGIN_ONLY_SKILLS` there).
+const REMOVED_SKILLS = ['stories', 'ui-workflow', 'storybook-init'];
 
 export type SkillsSource = 'ai-feature' | 'refresh' | 'automigration';
 
@@ -145,9 +132,6 @@ export async function installSkills({
     return { result: 'skipped', source: 'ci' };
   }
 
-  const removedSkills = (await getStorybookSkillNames()).filter((name) =>
-    REMOVED_SKILLS.includes(name)
-  );
   const skillsRef = `${SKILLS_REPO}#v${versions.storybook}`;
   const args = [
     'skills@latest',
@@ -158,8 +142,6 @@ export async function installSkills({
     'claude-code',
     'universal',
     '--copy',
-    '--skill',
-    ...PROJECT_SKILLS,
   ];
 
   logger.log(CLI_COLORS.cta(packageManager.getRemoteRunCommand(args)));
@@ -186,6 +168,9 @@ export async function installSkills({
     };
   }
 
+  const removedSkills = (await getStorybookSkillNames()).filter((name) =>
+    REMOVED_SKILLS.includes(name)
+  );
   if (removedSkills.length > 0) {
     await removeSkills(packageManager, removedSkills, stdio);
   }

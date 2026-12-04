@@ -388,6 +388,32 @@ describe('installSkills', () => {
     });
   });
 
+  it('removes a storybook-init skill that the install itself added', async () => {
+    vi.mocked(packageManager.runPackageCommand).mockImplementationOnce(async () => {
+      vol.fromNestedJSON({
+        [LOCK_PATH]: JSON.stringify({
+          version: 1,
+          skills: {
+            'storybook-init': { source: 'storybookjs/skills' },
+            'storybook-setup': { source: 'storybookjs/skills' },
+          },
+        }),
+      });
+      return undefined as never;
+    });
+
+    await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
+      args: ['skills@latest', 'remove', 'storybook-init', '--yes'],
+    });
+  });
+
   it('does not add the section back when a refresh replaces the ui-workflow skill', async () => {
     vol.fromNestedJSON({
       [LOCK_PATH]: JSON.stringify({

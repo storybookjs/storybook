@@ -31,6 +31,7 @@ import { answerAfterRepairs, answerOfFinishedAgent } from './lib/answer.ts';
 import { checklistOf, type Checklist } from './lib/checklist.ts';
 import { loadEntries } from './lib/catalog.ts';
 import { shipsSandcastleFiles } from './lib/clone-guard.ts';
+import { RefusedCopy, regularFilesOut } from './lib/copy-out.ts';
 import { cycleBranchName, cycleRepo, versionLine } from './lib/cycle.ts';
 import { fail } from './lib/fail.ts';
 import { runFake } from './lib/fake-run.ts';
@@ -316,7 +317,8 @@ const planSandbox = (
   cloneDir: string,
   evidenceDir: string,
   image: string,
-  migrationFile: string
+  migrationFile: string,
+  refused: (refusal: RefusedCopy) => void
 ): SandboxPlan => {
   const toolsDir = join(QA_DIR, 'tools');
   const identity = (path: string, readonly: boolean) => ({
@@ -369,15 +371,18 @@ const planSandbox = (
       const sandboxMigration = `${DOCKER_HOME}/qa-input/MIGRATION.md`;
       const sandboxEvidence = `${DOCKER_HOME}/qa-evidence`;
       return {
-        provider: docker({
-          imageName: image,
-          env: UPGRADE_ENV,
-          mounts: [
-            ...toolMounts,
-            { hostPath: migrationFile, sandboxPath: sandboxMigration, readonly: true },
-            { hostPath: evidenceDir, sandboxPath: sandboxEvidence },
-          ],
-        }),
+        provider: regularFilesOut(
+          docker({
+            imageName: image,
+            env: UPGRADE_ENV,
+            mounts: [
+              ...toolMounts,
+              { hostPath: migrationFile, sandboxPath: sandboxMigration, readonly: true },
+              { hostPath: evidenceDir, sandboxPath: sandboxEvidence },
+            ],
+          }),
+          refused
+        ),
         toolsDir,
         migrationFile: sandboxMigration,
         evidenceDir: sandboxEvidence,
@@ -491,6 +496,7 @@ interface Progress {
   sandbox?: Sandbox;
   keyProxy?: ProxiedKey;
   agentStarted: boolean;
+  refusal?: RefusedCopy;
 }
 
 // Create the sandbox with the project installed in it, and hand it to the readings and the close at
@@ -559,6 +565,15 @@ const runAgent = async ({
   const note = (line: string) => {
     console.log(line);
     appendFileSync(logFile, `${line}\n`);
+  };
+  // What a sandbox hands over after it handed over a link cannot be trusted either, so the run ends.
+  const refusedIn = (problem: unknown): Ending | undefined => {
+    const refusal = problem instanceof RefusedCopy ? problem : progress.refusal;
+    if (!refusal) {
+      return undefined;
+    }
+    note(refusal.message);
+    return { kind: 'failed', error: refusal.message };
   };
   if (credential.proxied) {
     const addresses = sandboxAddresses(
@@ -662,10 +677,12 @@ const runAgent = async ({
             error: `${why.record} Asked for what it had, it gave no answer that could be used: ${reading.problem}`,
           };
     } catch (problem) {
-      return {
-        kind: 'stopped',
-        error: `${why.record} It could not be asked for what it had: ${problem instanceof Error ? problem.message : String(problem)}`,
-      };
+      return (
+        refusedIn(problem) ?? {
+          kind: 'stopped',
+          error: `${why.record} It could not be asked for what it had: ${problem instanceof Error ? problem.message : String(problem)}`,
+        }
+      );
     }
   };
 
@@ -710,6 +727,10 @@ const runAgent = async ({
         ? { kind: 'answered', output: reading.answer }
         : { kind: 'invalid', problem: reading.problem };
     } catch (error) {
+      const refused = refusedIn(error);
+      if (refused) {
+        return refused;
+      }
       // The sandbox can fail after an agent that had already answered, for example while it
       // collects the commits.
       const answer = existsSync(logFile)
@@ -814,7 +835,9 @@ const runSandcastle = async (
       saveTo: join(scratchDir(), 'guides', target.guideRef, 'MIGRATION.md'),
     });
     migrationGuide = guide.ref;
-    const plan = planSandbox(request, cloneDir, evidenceDir, image, guide.file);
+    const plan = planSandbox(request, cloneDir, evidenceDir, image, guide.file, (refusal) => {
+      progress.refusal = refusal;
+    });
     const sandbox = await openSandbox(cloneDir, cycleBranch, plan, evidenceDir, progress);
     ran = await runAgent({
       request,

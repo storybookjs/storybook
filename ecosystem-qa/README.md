@@ -627,6 +627,8 @@ It then asks the agent once, in the same session, for the answer with what it ha
 The record of such a run has status `ok` and says in `cutShort` why the run was stopped.
 For that the runner copies the session of the stopped agent out of the sandbox itself, because Sandcastle does so only when a turn ends.
 It can do that in the Docker sandbox with Claude Code, and it needs no copy without a sandbox.
+A file that the runner or Sandcastle copies out of the Docker sandbox, the session after every turn included, has to arrive as a regular file.
+Anything else, such as a symlink, is deleted unread, and the run ends with status `agent-failed` and a line in `run.log` that names the path in the sandbox, without another turn.
 In every other case, and when the agent gives no answer that can be used then, the record has status `timeout` and no checks; the evidence, the logs and the commits are kept.
 In CI the job itself is cancelled 90 minutes after the budget, which is after all of that; a cancelled job writes no record.
 While a run works, the runner writes what the machine looks like to `evidence/host-samples.jsonl` every 30 seconds, the project install included: host memory and swap, load, free disk, the memory and process count of the Docker sandbox, how much of the last minute the processes of the sandbox and of a Linux host spent waiting for memory, and how late the reading itself came.

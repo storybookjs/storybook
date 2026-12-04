@@ -293,15 +293,20 @@ export class StoryStore<TRenderer extends Renderer> {
   async cleanupStory(story: PreparedStory<TRenderer>): Promise<void> {
     this.hooks[story.id].clean();
 
-    const callbacks = this.cleanupCallbacks[story.id];
+    const callbacks = this.cleanupCallbacks[story.id] ?? [];
+    delete this.cleanupCallbacks[story.id];
 
-    if (callbacks) {
-      for (const callback of [...callbacks].reverse()) {
+    const errors: unknown[] = [];
+    for (const callback of [...callbacks].reverse()) {
+      try {
         await callback();
+      } catch (error) {
+        errors.push(error);
       }
     }
-
-    delete this.cleanupCallbacks[story.id];
+    if (errors.length > 0) {
+      throw errors[0];
+    }
   }
 
   extract(

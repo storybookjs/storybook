@@ -425,6 +425,125 @@ describe('prop extraction via story JSX', () => {
     });
   });
 
+  it('jsx story keeps a type parameter beside another instantiation of the same alias', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Example.tsx': dedent`
+          import React from 'react';
+          export type Fn<X> = (x: X) => void;
+          export type Chain<U> = () => Chain<U[]>;
+          export function Example<T>(props: {
+            value: T;
+            returned: (a: Fn<string>) => Fn<T>;
+            paired: (a: Fn<string>, b: Fn<T>) => void;
+            tuple: [Fn<string>, Fn<T>];
+            nested: Fn<Fn<T>>;
+            chain: Chain<T>;
+          }) {
+            return <div>{String(props.value)}</div>;
+          }
+        `,
+        'path1/Example.stories.tsx': dedent`
+          import React from 'react';
+          import { Example, type Chain, type Fn } from './Example';
+          const identity: Fn<string> = () => {};
+          const returned = (input: Fn<string>): Fn<string> => input;
+          const paired: (left: Fn<string>, right: Fn<string>) => void = () => {};
+          const nested: Fn<Fn<string>> = () => {};
+          const chain = (): Chain<string> => chain;
+          export default { component: Example };
+          export const Hello = () => (
+            <Example
+              value="hello"
+              returned={returned}
+              paired={paired}
+              tuple={[identity, identity]}
+              nested={nested}
+              chain={chain}
+            />
+          );
+        `,
+      },
+      'path1/Example.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+        returned: { type: { name: '(a: Fn<string>) => Fn<T>' }, required: true },
+        paired: { type: { name: '(a: Fn<string>, b: Fn<T>) => void' }, required: true },
+        tuple: { type: { name: '[Fn<string>, Fn<T>]' }, required: true },
+        nested: { type: { name: 'Fn<Fn<T>>' }, required: true },
+        chain: { type: { name: 'Chain<T>' }, required: true },
+      },
+    });
+  });
+
+  it('jsx story documents Partial and Record of a type parameter from the story usage', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Example.tsx': dedent`
+          import React from 'react';
+          export function Example<T extends { id: string }>(props: {
+            value: T;
+            partial: Partial<T>;
+            record: Record<string, T>;
+          }) {
+            return <div>{props.value.id}</div>;
+          }
+        `,
+        'path1/Example.stories.tsx': dedent`
+          import React from 'react';
+          import { Example } from './Example';
+          export default { component: Example };
+          export const Hello = () => (
+            <Example value={{ id: '1', name: 'a' }} partial={{ id: '1' }} record={{ a: { id: '1', name: 'a' } }} />
+          );
+        `,
+      },
+      'path1/Example.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta?.props).toMatchObject({
+      value: { type: { name: '{ id: string; }' } },
+      partial: { type: { name: 'Partial<{ id: string; name: string; }>' } },
+      record: { type: { name: 'Record<string, { id: string; name: string; }>' } },
+    });
+  });
+
+  it('jsx story documents a branching recursive generic interface', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Example.tsx': dedent`
+          import React from 'react';
+          export interface Tree<U> {
+            (a: Tree<U[]>, b: Tree<[U]>): void;
+          }
+          export function Example<T>(props: { value: T; tree: Tree<string>; node: Tree<T> }) {
+            return <div>{String(props.value)}</div>;
+          }
+        `,
+        'path1/Example.stories.tsx': dedent`
+          import React from 'react';
+          import { Example, type Tree } from './Example';
+          const tree: Tree<string> = () => {};
+          const node: Tree<string> = () => {};
+          export default { component: Example };
+          export const Hello = () => <Example value="hello" tree={tree} node={node} />;
+        `,
+      },
+      'path1/Example.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+        tree: { type: { name: 'Tree<string>' }, required: true },
+        node: { type: { name: 'Tree<T>' }, required: true },
+      },
+    });
+  });
+
   it('jsx story keeps a constrained type parameter as an enum control', async () => {
     const entry = await extractFromStory(
       {

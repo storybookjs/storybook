@@ -102,6 +102,11 @@ export class TypeFacade {
     return this.facades.symbol(this.native.getAliasSymbol());
   }
 
+  get aliasTypeArguments(): readonly ts.Type[] | undefined {
+    const args = this.native.getAliasTypeArguments();
+    return args.length > 0 ? args.map((argument) => this.facades.type(argument)) : undefined;
+  }
+
   get objectFlags(): ts.ObjectFlags {
     return (this.native as ObjectType).objectFlags as number;
   }

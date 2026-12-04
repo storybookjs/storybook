@@ -80,6 +80,8 @@ const LARGE_SOURCE_THRESHOLD = 30;
 const MAX_UNWRAP_DEPTH = 5;
 const MAX_SERIALIZATION_DEPTH = 5;
 const MAX_TYPE_PARAMETER_WALK = 32;
+// A depth cap does not bound a type that branches at every step.
+const MAX_TYPE_PARAMETER_VISITS = 4096;
 const ARRAY_SYMBOL_NAMES = new Set(['Array', 'ReadonlyArray']);
 type WrappedExpression =
   | ts.ParenthesizedExpression
@@ -453,92 +455,90 @@ function genericFunctionNode(
   return undefined;
 }
 
+type TypeParameterWalk = {
+  seen: Set<ts.Type>;
+  visits: number;
+};
+
+// An instantiation mentions a component type parameter only through its type arguments.
+// An empty list still stands for that instantiation, so its body is not walked.
+function instantiatedTypeArguments(
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  type: ts.Type
+): readonly ts.Type[] | undefined {
+  const objectFlags = (type as ts.ObjectType).objectFlags ?? 0;
+  if ((objectFlags & typescript.ObjectFlags.Reference) !== 0) {
+    return checker.getTypeArguments(type as ts.TypeReference);
+  }
+  // Partial<T> and Record<string, T> have no call signature, so the story's type stays.
+  if (type.aliasSymbol && type.getCallSignatures().length > 0) {
+    return type.aliasTypeArguments ?? [];
+  }
+  return undefined;
+}
+
 function typeMentionsParameter(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
   type: ts.Type,
   parameters: ReadonlySet<ts.Node>,
-  seen: Set<ts.Type>,
-  seenTargets: Set<ts.Symbol>,
+  walk: TypeParameterWalk,
   depth: number
 ): boolean {
-  if (seen.has(type)) {
+  if (walk.seen.has(type)) {
     return false;
   }
   if ((type.getFlags() & typescript.TypeFlags.TypeParameter) !== 0) {
     const declarations = type.getSymbol()?.getDeclarations() ?? [];
     return declarations.some((declaration) => parameters.has(declaration));
   }
-  if (depth >= MAX_TYPE_PARAMETER_WALK) {
+  if (depth >= MAX_TYPE_PARAMETER_WALK || walk.visits >= MAX_TYPE_PARAMETER_VISITS) {
     return false;
   }
-  seen.add(type);
+  walk.seen.add(type);
+  walk.visits += 1;
+
+  const instantiated = instantiatedTypeArguments(typescript, checker, type);
+  if (instantiated !== undefined) {
+    return instantiated.some((argument) =>
+      typeMentionsParameter(typescript, checker, argument, parameters, walk, depth + 1)
+    );
+  }
 
   if (
     (type.isUnion() || type.isIntersection()) &&
     type.types.some((part) =>
-      typeMentionsParameter(typescript, checker, part, parameters, seen, seenTargets, depth + 1)
+      typeMentionsParameter(typescript, checker, part, parameters, walk, depth + 1)
     )
   ) {
     return true;
   }
 
-  // `Chain<string>` and `Chain<string[]>` are different types with one alias. Walking the alias
-  // body again cannot find a type parameter the first instantiation did not already reach.
-  const target = type.aliasSymbol ?? (type as ts.TypeReference).target?.symbol;
-  const repeatedTarget = !!target && seenTargets.has(target);
-  if (target && !repeatedTarget) {
-    seenTargets.add(target);
-  }
-
-  if (!repeatedTarget) {
-    for (const signature of type.getCallSignatures()) {
-      const parameterMentions = signature
-        .getParameters()
-        .some((parameter) =>
-          typeMentionsParameter(
-            typescript,
-            checker,
-            checker.getTypeOfSymbol(parameter),
-            parameters,
-            seen,
-            seenTargets,
-            depth + 1
-          )
-        );
-      if (
-        parameterMentions ||
+  for (const signature of type.getCallSignatures()) {
+    const parameterMentions = signature
+      .getParameters()
+      .some((parameter) =>
         typeMentionsParameter(
           typescript,
           checker,
-          signature.getReturnType(),
+          checker.getTypeOfSymbol(parameter),
           parameters,
-          seen,
-          seenTargets,
-          depth + 1
-        )
-      ) {
-        return true;
-      }
-    }
-  }
-
-  const objectFlags = (type as ts.ObjectType).objectFlags ?? 0;
-  if ((objectFlags & typescript.ObjectFlags.Reference) !== 0) {
-    const mentioned = checker
-      .getTypeArguments(type as ts.TypeReference)
-      .some((argument) =>
-        typeMentionsParameter(
-          typescript,
-          checker,
-          argument,
-          parameters,
-          seen,
-          seenTargets,
+          walk,
           depth + 1
         )
       );
-    if (mentioned) {
+    if (
+      parameterMentions ||
+      typeMentionsParameter(
+        typescript,
+        checker,
+        signature.getReturnType(),
+        parameters,
+        walk,
+        depth + 1
+      )
+    ) {
       return true;
     }
   }
@@ -546,8 +546,7 @@ function typeMentionsParameter(
   if ((type.getFlags() & typescript.TypeFlags.Index) !== 0) {
     const indexed = (type as ts.IndexType).type;
     return (
-      !!indexed &&
-      typeMentionsParameter(typescript, checker, indexed, parameters, seen, seenTargets, depth + 1)
+      !!indexed && typeMentionsParameter(typescript, checker, indexed, parameters, walk, depth + 1)
     );
   }
   return false;
@@ -634,7 +633,14 @@ function declaredGenericPropTypes(
     }
     const declaredType = checker.getTypeOfSymbolAtLocation(declaredProp, declared.at);
     if (
-      !typeMentionsParameter(typescript, checker, declaredType, parameters, new Set(), new Set(), 0)
+      !typeMentionsParameter(
+        typescript,
+        checker,
+        declaredType,
+        parameters,
+        { seen: new Set(), visits: 0 },
+        0
+      )
     ) {
       continue;
     }

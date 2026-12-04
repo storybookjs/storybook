@@ -1,7 +1,7 @@
 // JSX is tried first. An interface call signature is instantiated there, which is what adds the
-// default element's props. A generic function keeps the type parameters from its declaration, so a
-// story's inference does not replace `T`. A story with no JSX falls back to the component export.
-// The first matching JSX element still chooses the prop list.
+// default element's props. Only a generic function, arrow, function expression, or function type
+// keeps its type parameters, so a story's inference does not replace those. A story with no JSX
+// falls back to the component export. The first matching JSX element still chooses the prop list.
 import { logger } from 'storybook/internal/node-logger';
 
 import type ts from 'typescript';

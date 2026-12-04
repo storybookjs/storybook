@@ -190,4 +190,36 @@ export default definePreview({
     expect(button).not.toContain('#.storybook/preview');
     expect(button).toContain('preview.meta(');
   });
+
+  it('keeps Partial<Story["args"]> in a story visited again', async () => {
+    const source = `import preview from '#.storybook/preview';
+import type { StoryObj } from '@storybook/react';
+
+const meta = preview.meta({
+  decorators: [(Story) => <Story />],
+});
+
+type Story = StoryObj<typeof meta>;
+const args: Partial<Story['args']> = {};
+
+export const Primary = meta.story({ args });
+`;
+
+    vol.fromNestedJSON({
+      [root]: {
+        'preview.tsx':
+          "import { definePreview } from '@storybook/react-native';\n\nexport default definePreview({});\n",
+        stories: {
+          'Button.stories.tsx': source,
+        },
+      },
+    });
+
+    await scaffoldReactNativeCsf4(root);
+
+    const button = (vol.toJSON() as Record<string, string>)[`${root}/stories/Button.stories.tsx`];
+    expect(button).toContain("import preview from '../preview'");
+    expect(button).toContain('type Story = StoryObj<typeof meta>');
+    expect(button).toContain("Partial<Story['args']>");
+  });
 });

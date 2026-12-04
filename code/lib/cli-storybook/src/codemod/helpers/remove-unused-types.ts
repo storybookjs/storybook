@@ -28,6 +28,58 @@ type TypeDeclaration = E.TSTypeAliasDeclaration | E.TSInterfaceDeclaration;
 const isTypeDeclaration = (node: Node | null | undefined): node is TypeDeclaration =>
   node?.type === 'TSTypeAliasDeclaration' || node?.type === 'TSInterfaceDeclaration';
 
+const functionParams = (node: Node | null) => {
+  if (
+    node?.type === 'ArrowFunctionExpression' ||
+    node?.type === 'FunctionExpression' ||
+    node?.type === 'FunctionDeclaration'
+  ) {
+    return node.params;
+  }
+  return undefined;
+};
+
+const propertyName = (node: Node) => {
+  if (node.type !== 'Property' || node.computed) {
+    return undefined;
+  }
+  if (node.key.type === 'Identifier') {
+    return node.key.name;
+  }
+  return node.key.type === 'Literal' && typeof node.key.value === 'string'
+    ? node.key.value
+    : undefined;
+};
+
+// `(Story) =>` in a decorators list binds a value. It does not use `type Story`.
+const isDecoratorParameter = (editor: SourceEditor, node: Node) => {
+  if (node.type !== 'Identifier') {
+    return false;
+  }
+
+  const parent = editor.parentOf(node);
+  const pattern = parent?.type === 'AssignmentPattern' && parent.left === node ? parent : node;
+  const fn = pattern === node ? parent : editor.parentOf(pattern);
+  if (!functionParams(fn)?.some((param) => param === pattern)) {
+    return false;
+  }
+
+  for (let current: Node | null = fn; current; current = editor.parentOf(current)) {
+    if (propertyName(current) === 'decorators') {
+      return true;
+    }
+    if (
+      current.type === 'VariableDeclarator' &&
+      current.id.type === 'Identifier' &&
+      current.id.name === 'decorators'
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 /**
  * Remove unused Storybook-specific type aliases from the program, then the Storybook type imports
  * nothing uses anymore. Commits the editor after each removal pass.
@@ -66,7 +118,10 @@ export function removeUnusedTypes(editor: SourceEditor): void {
           referencedTypes.add(node.id.name);
         }
       } else if (node.type === 'Identifier') {
-        if (isTypeDeclaration(parent) && parent.id === node) {
+        if (
+          (isTypeDeclaration(parent) && parent.id === node) ||
+          isDecoratorParameter(editor, node)
+        ) {
           return;
         }
         if (declaredTypes.has(node.name)) {

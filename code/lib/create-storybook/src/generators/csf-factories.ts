@@ -52,7 +52,7 @@ export function supportsCsfFactories(framework: SupportedFramework): boolean {
   }
 }
 
-async function collectStoryFiles(directory: string): Promise<string[]> {
+export async function collectStoryFiles(directory: string): Promise<string[]> {
   const collected: string[] = [];
   let entries;
 

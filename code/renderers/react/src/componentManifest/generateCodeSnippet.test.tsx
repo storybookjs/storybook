@@ -1312,6 +1312,10 @@ describe('template', () => {
         export const S = { args: { ${arg('"data.x"', value)} } };
       `,
     },
+    '$ attribute': {
+      arg: '$size',
+      story: (value) => withCSF3(`export const S = { args: { ${arg('$size', value)} } };`),
+    },
     content: {
       arg: 'children',
       story: (value) =>

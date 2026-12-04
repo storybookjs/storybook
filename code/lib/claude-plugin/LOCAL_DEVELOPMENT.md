@@ -62,19 +62,7 @@ The output should include `storybook@storybook` with:
 - `"scope": "user"`
 - `"enabled": true`
 
-Check that Claude Code picks up the plugin-provided MCP server:
-
-```sh
-claude mcp list
-```
-
-The output should include:
-
-```text
-plugin:storybook:storybook: (no MCP servers)
-```
-
-The important signal for this package is that `plugin:storybook:storybook` appears and the Storybook skills are available.
+Then start Claude Code in any project and check that the Storybook skills, such as `/write-stories`, are available.
 
 To test in Claude Desktop, restart Claude Desktop after installing or updating the plugin, open a new Code session in any project, and check that the Storybook skills are available from the `+` menu.
 
@@ -106,6 +94,12 @@ The plugin directory must include these files:
 
 - `.claude-plugin/marketplace.json` (package-local testing only)
 - `.claude-plugin/plugin.json`
-- `.mcp.json`
+- `assets/**`
 - `skills/**`
 - `README.md`
+
+The Claude plugin directory shows `README.md` as the listing description. Write it for users who find the plugin there, and keep maintainer notes in this file.
+
+## Plugin releases
+
+The version in `.claude-plugin/plugin.json` follows semantic versioning independently of the Storybook package version, like the Codex plugin. Bump it for each public release that changes metadata, assets, or skills: use a patch for fixes and copy changes, a minor for new workflows, and a major for breaking changes. Never change `name`: it is the plugin's permanent identity in the directory. Change `displayName` for a different label.

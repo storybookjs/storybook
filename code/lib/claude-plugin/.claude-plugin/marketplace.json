@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "storybook",
-      "description": "Build, preview, and test UI components with Storybook.",
+      "description": "Develop UI with existing components, write stories, run tests, and preview changes with Storybook.",
       "source": "./",
       "author": {
         "name": "Storybook",
@@ -20,8 +20,8 @@
       "license": "MIT",
       "keywords": [
         "storybook",
-        "mcp",
         "components",
+        "ui",
         "stories",
         "design-systems",
         "testing",

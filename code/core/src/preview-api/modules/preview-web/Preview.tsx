@@ -201,7 +201,10 @@ export class Preview<TRenderer extends Renderer> {
   }
 
   async getStoryIndexFromServer() {
-    const result = await fetch(STORY_INDEX_PATH);
+    // The `iframe.html` of a static build starts this request while the preview bundle loads.
+    const earlyResponse = globalThis.__STORYBOOK_STORY_INDEX_RESPONSE__;
+    delete globalThis.__STORYBOOK_STORY_INDEX_RESPONSE__;
+    const result = (await earlyResponse) ?? (await fetch(STORY_INDEX_PATH));
     if (result.status === 200) {
       return result.json() as any as StoryIndex;
     }

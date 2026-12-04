@@ -91,6 +91,11 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
         ),
         '  '
       )};
+      // A definePreview re-exported from another module is only recognizable once it is loaded
+      const preview = configs[configs.length - 1]?.default;
+      if (preview?._tag === 'Preview') {
+        return preview.composed;
+      }
       return composeConfigs(configs);
     }
 

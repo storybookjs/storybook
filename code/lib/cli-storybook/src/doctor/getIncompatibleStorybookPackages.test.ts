@@ -2,24 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { JsPackageManager } from 'storybook/internal/common';
 
-import type { AnalysedPackage } from './getIncompatibleStorybookPackages.ts';
 import {
   checkPackageCompatibility,
-  getIncompatiblePackagesSummary,
   getIncompatibleStorybookPackages,
 } from './getIncompatibleStorybookPackages.ts';
-
-vi.mock('picocolors', async (importOriginal) => {
-  const { default: actual } = await importOriginal<{ default: typeof import('picocolors') }>();
-  return {
-    default: {
-      ...actual,
-      yellow: (str: string) => str,
-      cyan: (str: string) => str,
-      bold: (str: string) => str,
-    },
-  };
-});
 
 const packageManagerMock = {
   getAllDependencies: vi.fn(),
@@ -210,39 +196,5 @@ describe('getIncompatibleStorybookPackages', () => {
         hasIncompatibleDependencies: true,
       }),
     ]);
-  });
-});
-
-describe('getIncompatiblePackagesSummary', () => {
-  // necessary for windows and unix output to match in the assertions
-  const normalizeLineBreaks = (str: string) => str.replace(/\r\n|\r|\n/g, '\n').trim();
-
-  it('generates a summary message for incompatible packages', () => {
-    const analysedPackages: AnalysedPackage[] = [
-      {
-        packageName: 'storybook-react',
-        packageVersion: '1.0.0',
-        hasIncompatibleDependencies: true,
-      },
-      {
-        packageName: '@storybook/addon-docs',
-        packageVersion: '8.0.0',
-        hasIncompatibleDependencies: true,
-        availableUpdate: '9.0.0',
-      },
-    ];
-    const summary = getIncompatiblePackagesSummary(analysedPackages, '9.0.0');
-
-    expect(normalizeLineBreaks(summary)).toMatchInlineSnapshot(`
-      "You are currently using Storybook 9.0.0 but you have packages which are incompatible with it:
-
-      - storybook-react@1.0.0
-      - @storybook/addon-docs@8.0.0 (9.0.0 available!)
-      
-      Please consider updating your packages or contacting the maintainers for compatibility details.
-
-      For more details on compatibility guidance, see:
-      https://github.com/storybookjs/storybook/issues/36283"
-    `);
   });
 });

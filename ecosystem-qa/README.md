@@ -290,6 +290,13 @@ The overview is written from the entries under `## Steps`, so an edit of the ove
 A row of the overview that is missing is no loss, and `format` writes it again.
 So the message at such a row says what to do for both edits: when the entry is what you changed, delete the row and run `format` again, which writes it from the entry; when the row is what you changed, make that change in the entry.
 
+To change a plan that exists, choose the way by whether the edit moves a PR.
+An edit that moves no PR, such as a reworded step or expected outcome, an added step, or another batch, is made by hand in the entry under `## Steps`, never in the overview.
+When it changes what the overview shows of that entry, its title, batch, repos, or number of PRs, delete the entry's row of the overview.
+Then run `format`, and `check` with `--window`.
+An edit that moves a PR to another decision, removes an entry, or strikes a repo goes through the draft, as the `/qa-plan-iterate` skill describes, because such an edit sets off others, and `qa-plan.ts diff --moved` proves that only the PRs meant to move did.
+Either way, make the edit in the plan PR, because a plan that changes after its merge has another hash and starts again at batch 1 with a spend of zero, as [Sweep a plan from `qa/plans`](#sweep-a-plan-from-qaplans) describes.
+
 `check` then holds the plan against these rules and prints each problem as `<file>:<line>: <message>`:
 
 - Every slug, group, discovered id, manual check, and reason of a table is unique, every PR has at most one row in one table, and the version is on the plan's line.

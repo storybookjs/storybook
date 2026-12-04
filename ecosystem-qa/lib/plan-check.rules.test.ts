@@ -489,11 +489,166 @@ describe('checkPlanText', () => {
       '- Step: Take a screenshot',
       'another step of `sidebar-tree` names its PRs, so this one does too',
     ],
+    [
+      'a step that names another version of the line',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook@11.0.0-beta.2 doctor` and build Storybook.',
+      'storybook@11.0.0-beta.2 doctor',
+      '`storybook@11.0.0-beta.2` names 11.0.0-beta.2, but the plan tests 11.0.0-beta.3: write `storybook@11.0.0-beta.3`',
+    ],
+    [
+      'a manual check that names another version of the line',
+      'create-storybook@11.0.0-beta.3 --type react',
+      'create-storybook@11.0.0-rc.0 --type react',
+      'create-storybook@11.0.0-rc.0',
+      '`create-storybook@11.0.0-rc.0` names 11.0.0-rc.0, but the plan tests 11.0.0-beta.3',
+    ],
+    [
+      'a scoped Storybook package of another version of the line',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npm i -D @storybook/react-dom-shim@11.0.0-beta.2` and build Storybook.',
+      'react-dom-shim@11.0.0-beta.2',
+      '`@storybook/react-dom-shim@11.0.0-beta.2` names 11.0.0-beta.2, but the plan tests 11.0.0-beta.3: write `@storybook/react-dom-shim@11.0.0-beta.3`',
+    ],
+    ...['^', '~'].map((range) => [
+      `a range ${range} on another version of the line`,
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      `- Step: Run \`npm i -D storybook@${range}11.0.0-beta.2\` and build Storybook.`,
+      `storybook@${range}11.0.0-beta.2`,
+      `\`storybook@${range}11.0.0-beta.2\` names 11.0.0-beta.2, but the plan tests 11.0.0-beta.3: write \`storybook@${range}11.0.0-beta.3\``,
+    ]),
+    [
+      'an upgrade to another version of the line from the version a project starts from',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx create-storybook@11.0.0-beta.1 --type react`, then `npx storybook@11.0.0-beta.2 upgrade`.',
+      'storybook@11.0.0-beta.2 upgrade',
+      '`storybook@11.0.0-beta.2` names 11.0.0-beta.2, but the plan tests 11.0.0-beta.3',
+    ],
+    [
+      'a project made with another version of the line in a text that only names the word upgrade',
+      'create-storybook@11.0.0-beta.3 --type react',
+      'create-storybook@11.0.0-beta.1 --type react, and read the messages that init and upgrade print,',
+      'create-storybook@11.0.0-beta.1',
+      '`create-storybook@11.0.0-beta.1` names 11.0.0-beta.1, but the plan tests 11.0.0-beta.3',
+    ],
+    [
+      'a project made with another version of the line and never upgraded',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook@11.0.0-beta.1 init` and build Storybook.',
+      'storybook@11.0.0-beta.1 init',
+      '`storybook@11.0.0-beta.1` names 11.0.0-beta.1, but the plan tests 11.0.0-beta.3',
+    ],
+    [
+      'an expected outcome that names the upgrade commit of another version',
+      '- Expected: The build ends with exit 0',
+      '- Expected: The commit `qa: upgrade storybook to 11.0.0-beta.1` holds the change, the build ends with exit 0',
+      'qa: upgrade storybook to 11.0.0-beta.1',
+      '`upgrade storybook to 11.0.0-beta.1` names 11.0.0-beta.1, but the plan tests 11.0.0-beta.3: write `upgrade storybook to 11.0.0-beta.3`',
+    ],
+    ...[
+      [
+        'a file under /tmp',
+        'Run `time npx storybook index -o /tmp/qa-index.json`',
+        '/tmp/qa-index.json',
+      ],
+      [
+        'a folder under /tmp in words',
+        'Make a folder under /tmp and copy the project into it',
+        '/tmp',
+      ],
+      ['an assignment of /tmp', 'Start it with `XDG_CONFIG_HOME=/tmp/sb-xdg` set', '/tmp/sb-xdg'],
+      ['a file in the home directory', 'Copy the build to `~/qa-www/sb`', '~/qa-www/sb'],
+      ['a variable of the home directory', 'Copy the build to `$HOME/qa-www`', '$HOME/qa-www'],
+      ['a file URL', 'Open `file:///tmp/qa/index.html`', '/tmp/qa/index.html'],
+      ['a folder of the system in upper case', 'Write the log to `/TMP/qa.log`', '/TMP/qa.log'],
+      ['a file of a user', 'Read `/Users/agent/.npmrc`', '/Users/agent/.npmrc'],
+      ['a device other than a sink', 'Write the log to `/dev/tty`', '/dev/tty'],
+    ].map(([name, step, path]) => [
+      `a step that names ${name}`,
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      `- Step: ${step}.`,
+      `- Step: ${step}.`,
+      `\`${path}\` is an absolute path outside the project and the evidence directory`,
+    ]),
+    [
+      'an expected outcome that names a file of the sandbox home',
+      '- Expected: The build ends with exit 0',
+      '- Expected: `/home/agent/.config/storybook` holds `settings.json`, the build ends with exit 0',
+      '/home/agent/.config/storybook',
+      '`/home/agent/.config/storybook` is an absolute path outside the project and the evidence directory: check cannot tell a read from a write, so it refuses the path whatever the step does with it; write a path relative to the project, or a file name in the evidence directory',
+    ],
+    [
+      'a probe line that names a file outside the project',
+      '- Probe: a story file src/AnimationProbe.stories.tsx',
+      '- Probe: a story file /var/qa/AnimationProbe.stories.tsx',
+      '- Probe:',
+      '`/var/qa/AnimationProbe.stories.tsx` is an absolute path outside the project',
+    ],
   ])('refuses %s with its line', (_, from, to, lineNeedle, message) => {
     const text = edited(from, to);
     expect(problemsOf(text)).toContainEqual({
       line: lineOf(text, lineNeedle),
       message: expect.stringContaining(message),
     });
+  });
+
+  it.each([
+    [
+      'a version of another line, such as the one a project starts from',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook@10.6.0 doctor`, then `npx create-storybook@11.1.0-alpha.0`, and build Storybook.',
+    ],
+    [
+      'the version of the plan',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook@11.0.0-beta.3 doctor` and build Storybook.',
+    ],
+    [
+      'a package whose name ends in storybook',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx eslint-plugin-storybook@11.0.0-beta.1 --help` and build Storybook.',
+    ],
+    [
+      'the path of a URL, also one that starts like a folder of the system',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Fetch `http://localhost:4000/tmp/report` and `http://localhost:6006/?path=/story/x`, then open `/index.json` on the dev server.',
+    ],
+    [
+      'output thrown away into /dev/null',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      "- Step: Run `curl -s -o /dev/null -w '%{http_code}' http://localhost:9009` and build Storybook.",
+    ],
+    [
+      'the version a project starts from before its upgrade to the version of the plan',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx create-storybook@11.0.0-beta.1 --type react`, then `npx storybook@11.0.0-beta.3 upgrade`.',
+    ],
+    [
+      'the version a project is initialized with before its upgrade',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook@11.0.0-beta.1 init --yes`, then `npx storybook@11.0.0-beta.3 upgrade`.',
+    ],
+    [
+      'the line of the plan without a full version',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npm view storybook@11.0 version` and save its output.',
+    ],
+    [
+      'routes of an app that start like a folder of the system',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      "- Step: Set the pathname to `'/home'`, then to `/home/feed`, and check the router navigated to `/run/42`, `/opt/in`, `/srv`, `/media/7`, and `/mnt/x`.",
+    ],
+    [
+      'output written to the standard streams',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook index -o /dev/stdout` and `npx storybook doctor --log /dev/stderr`, and save their output.',
+    ],
+    [
+      'a path relative to the project that holds a folder named like one of the system',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Read `src/tmp/fixtures.ts` and `./var/x.json`, and save the log as `doctor.log` in the evidence directory.',
+    ],
+  ])('accepts %s', (_, from, to) => {
+    expect(problemsOf(edited(from, to))).toEqual([]);
   });
 });

@@ -92,6 +92,7 @@ Options:
   --image <name>      Docker image for --sandbox docker (default: sb-ecosystem-qa)
   --budget-minutes <n>     Minutes the agent is asked to answer within, from the start of the run (default: 90)
   --hard-stop-minutes <n>  Minute at which the runner stops the agent and asks it for its answer (default: 15 after the budget)
+  --key-stdin         Read the agent's key from standard input in place of the environment
 
 Writes <out>/result.json and exits 0 whenever it did, findings or not. <out> must be empty or new.
 Set ECOSYSTEM_QA_FAKE=1 and pass --fake to write a canned result for --engine without running an agent;
@@ -199,6 +200,7 @@ const parseRequest = async () => {
       'budget-minutes': { type: 'string' },
       'hard-stop-minutes': { type: 'string' },
       fake: { type: 'boolean', default: false },
+      'key-stdin': { type: 'boolean', default: false },
       help: { type: 'boolean', default: false },
     },
   });
@@ -207,6 +209,7 @@ const parseRequest = async () => {
     console.log(HELP);
     process.exit(0);
   }
+  const keyFromStdin = values['key-stdin'] ? readFileSync(0, 'utf8').trim() : undefined;
 
   const { repo, build, out } = values;
 
@@ -276,6 +279,7 @@ const parseRequest = async () => {
     request,
     cloneDir,
     image: values.image,
+    keyFromStdin,
     budget,
     checklist: checklistOf(tier, planned, repo),
   };
@@ -789,11 +793,12 @@ const runSandcastle = async (
   request: RunRequest,
   cloneDir: string,
   image: string,
+  keyFromStdin: string | undefined,
   startedAt: Date,
   budget: RunBudget,
   checklist: Checklist
 ): Promise<Outcome> => {
-  const credential = credentialFor(request, process.env);
+  const credential = credentialFor(request, process.env, keyFromStdin);
   if (typeof credential === 'string') {
     return fail(credential, usage);
   }
@@ -965,13 +970,13 @@ const summarize = (result: RunResultFile, resultPath: string): string => {
   ].join(' ');
 };
 
-const { request, cloneDir, image, budget, checklist } = await parseRequest();
+const { request, cloneDir, image, keyFromStdin, budget, checklist } = await parseRequest();
 const startedAt = new Date();
 mkdirSync(join(request.outDir, 'evidence'), { recursive: true });
 writeFileSync(join(request.outDir, 'evidence/checklist.md'), `${checklist.text}\n`);
 const outcome = request.fake
   ? runFake(request, checklist.checks, checklist.fakeFailure)
-  : await runSandcastle(request, cloneDir, image, startedAt, budget, checklist);
+  : await runSandcastle(request, cloneDir, image, keyFromStdin, startedAt, budget, checklist);
 const result = writeResult(request, outcome, startedAt);
 // The whole output directory becomes a public artifact, agent stream and session included, and the
 // agent holds the provider key, so nothing with a credential shape may stay in it.

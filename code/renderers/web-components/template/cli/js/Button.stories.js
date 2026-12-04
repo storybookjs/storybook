@@ -1,13 +1,23 @@
 import preview from '../../.storybook/preview';
+import { html } from 'lit';
 import { fn } from 'storybook/test';
 
-import { Button } from './Button';
+import './Button';
 
 // More on how to set up stories at: https://storybook.js.org/docs/writing-stories
 const meta = preview.meta({
   title: 'Example/Button',
+  component: 'demo-button',
   tags: ['autodocs'],
-  render: (args) => Button(args),
+  render: (args) => html`
+    <demo-button
+      .primary=${args.primary}
+      .backgroundColor=${args.backgroundColor}
+      .size=${args.size}
+      .label=${args.label}
+      .onClick=${args.onClick}
+    ></demo-button>
+  `,
   argTypes: {
     backgroundColor: { control: 'color' },
     size: {

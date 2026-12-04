@@ -156,6 +156,36 @@ describe('PreviewWeb', () => {
       expect(mockChannel.emit).toHaveBeenCalledWith(CONFIG_ERROR, expect.any(Error));
     });
 
+    describe('when iframe.html already requested the story index', () => {
+      afterEach(() => {
+        delete globalThis.__STORYBOOK_STORY_INDEX_RESPONSE__;
+      });
+
+      it('uses that response once and fetches the index when it changes', async () => {
+        const earlyStoryIndex = vi.fn(() => storyIndex);
+        globalThis.__STORYBOOK_STORY_INDEX_RESPONSE__ = Promise.resolve({
+          status: 200,
+          json: earlyStoryIndex,
+        } as unknown as Response);
+
+        const preview = await createAndRenderPreview();
+        expect(earlyStoryIndex).toHaveBeenCalledOnce();
+        expect(mockStoryIndex).not.toHaveBeenCalled();
+
+        await preview.onStoryIndexChanged();
+        expect(earlyStoryIndex).toHaveBeenCalledOnce();
+        expect(mockStoryIndex).toHaveBeenCalledOnce();
+      });
+
+      it('fetches the index when that request failed', async () => {
+        globalThis.__STORYBOOK_STORY_INDEX_RESPONSE__ = Promise.resolve(undefined);
+
+        await createAndRenderPreview();
+
+        expect(mockStoryIndex).toHaveBeenCalledOnce();
+      });
+    });
+
     it('sets globals from the URL', async () => {
       location.search = '?id=*&globals=a:c';
 

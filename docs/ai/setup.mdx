@@ -22,7 +22,7 @@ After an agent follows those instructions, you have a working Storybook with sto
 
 To set up Storybook in your project, copy/paste this prompt into your agent's chat:
 
-<CodeSnippets path="prompt-install-storybook.md" />
+<CodeSnippets path="prompt-install-storybook.md" copyEvent="CreateCommandCopy" />
 
 The agent first runs [`storybook init`](../api/cli-options.mdx#init) to add Storybook to your project. When init completes, the agent offers to continue with project-specific configuration. If you agree, the agent generates the instructions, follows them step by step, and applies each change directly to your codebase so you can review its work.
 

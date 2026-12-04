@@ -42,6 +42,18 @@ test.describe('addon-viewport', () => {
     expect(adjustedDimensions?.width).not.toBe(originalDimensions?.width);
   });
 
+  test('iframe height should match a viewport taller than the canvas', async ({ page }) => {
+    const sbPage = new SbPage(page, expect);
+
+    await sbPage.navigateToStory('example/button', 'primary');
+
+    // Large mobile is 896px tall, more than the canvas has in the 1280x720 test window
+    await sbPage.selectToolbar('[aria-label="Viewport size"]', 'text=/Large mobile/');
+
+    const iframe = await page.locator('#storybook-preview-iframe').boundingBox();
+    expect(iframe?.height).toBe(896);
+  });
+
   test('viewport should be uneditable when a viewport is set via globals', async ({ page }) => {
     const sbPage = new SbPage(page, expect);
 

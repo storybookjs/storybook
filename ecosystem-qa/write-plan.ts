@@ -27,6 +27,7 @@ import { CHECK_FILE, planFileNames, readHandedOver } from './lib/plan-artifact.t
 import { checkPlanText } from './lib/plan-check.ts';
 import { draftOfPlan } from './lib/plan-draft.ts';
 import { planRequest, type PlanRequest } from './lib/plan-request.ts';
+import { fence } from './lib/proposals.ts';
 import { proxyForSandbox, refuseKeyInSandbox } from './lib/sandbox-key.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
 import { usageFromStream } from './lib/usage.ts';
@@ -240,7 +241,7 @@ const runAgent = async ({ line, version }: PlanRequest) => {
 };
 
 const summarize = (text: string) =>
-  writeStepSummary(`### QA plan for Storybook ${request.line}\n\n\`\`\`text\n${text}\n\`\`\`\n`);
+  writeStepSummary(`### QA plan for Storybook ${request.line}\n\n${fence(text, 'text')}\n`);
 
 if (values.fake) {
   handOverFixture();

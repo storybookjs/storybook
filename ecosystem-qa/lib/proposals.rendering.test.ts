@@ -7,6 +7,7 @@ import { parsePlan } from './plan-parse.ts';
 import { byName, issueFor, OPTIONS } from './proposals.fixtures.ts';
 import {
   alreadyReported,
+  fence,
   groupFindings,
   renderCommentBody,
   renderIssueBody,
@@ -20,6 +21,18 @@ const asComment = (proposal: Proposal): CommentProposal => {
   }
   return proposal;
 };
+
+describe('fence', () => {
+  it('keeps a text that closes a shorter fence inside one block', () => {
+    const text = 'a\n```\n# Heading\n````text\nb';
+
+    const lines = fence(text, 'text').split('\n');
+
+    expect(lines[0]).toBe('`````text');
+    expect(lines.at(-1)).toBe('`````');
+    expect(lines.slice(1, -1).join('\n')).toBe(text);
+  });
+});
 
 describe('renderIssueBody', () => {
   it('uses the bug report template headings in order and ends with the metadata block', () => {

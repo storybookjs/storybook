@@ -968,10 +968,8 @@ function renderNode({
               {renderNodeLevel}
             </Collection>
           ) : (
-            // A collapsed branch keeps its rows out of react-aria's collection, which pays for
-            // every node it holds. One empty child stands in for them, because react-aria tells an
-            // expandable row by its child nodes: `hasChildItems` reaches `aria-expanded` and the
-            // arrow keys only from react-aria-components 1.23 on.
+            // A collapsed branch keeps its rows out of the collection. The empty child keeps the row
+            // expandable: `hasChildItems` does that only from react-aria-components 1.23 on.
             <TreeItem textValue="">{null}</TreeItem>
           ))}
       </TreeNode>

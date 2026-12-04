@@ -12,7 +12,7 @@ import { TooltipNote } from 'storybook/internal/components';
 import { PRELOAD_ENTRIES, SIDEBAR_OPEN_CONTEXT_MENU } from 'storybook/internal/core-events';
 
 import { Collection } from 'react-aria-components/Collection';
-import { Tree as AriaTree } from 'react-aria-components/Tree';
+import { Tree as AriaTree, TreeItem } from 'react-aria-components/Tree';
 import { Virtualizer } from 'react-aria-components/Virtualizer';
 
 import {
@@ -962,11 +962,16 @@ function renderNode({
         isFullyExpanded={isFullyExpanded}
         onExpandCollapseAll={onExpandCollapseAll}
       >
-        {item.resolvedChildren && (
-          <Collection items={item.resolvedChildren} dependencies={collectionDependencies}>
-            {renderNodeLevel}
-          </Collection>
-        )}
+        {!!item.resolvedChildren?.length &&
+          (expanded.has(item.id) ? (
+            <Collection items={item.resolvedChildren} dependencies={collectionDependencies}>
+              {renderNodeLevel}
+            </Collection>
+          ) : (
+            // A collapsed branch keeps its rows out of the collection. The empty child keeps the row
+            // expandable: `hasChildItems` does that only from react-aria-components 1.23 on.
+            <TreeItem textValue="">{null}</TreeItem>
+          ))}
       </TreeNode>
     );
   };

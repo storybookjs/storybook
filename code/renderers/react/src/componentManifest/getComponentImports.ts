@@ -121,10 +121,18 @@ export function isPackageImport(importId: string | undefined, importerPath?: str
   ) {
     return false;
   }
-  return (
-    matchPath(importId, importerPath) === importId &&
-    !matchesTsconfigPathKey(importId, importerPath)
-  );
+  if (matchesTsconfigPathKey(importId, importerPath)) {
+    if (!importerPath) {
+      return false;
+    }
+    try {
+      cachedResolveImport(importId, { basedir: dirname(importerPath) });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return matchPath(importId, importerPath) === importId;
 }
 
 /**

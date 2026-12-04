@@ -11,6 +11,7 @@ import { ComponentMetaManager } from './componentMeta/ComponentMetaManager.ts';
 import { indexJson } from './fixtures.ts';
 import { manifests } from './generator.ts';
 import { setupMemfsMocks } from './memfs-test-setup.ts';
+import { cachedResolveImport } from './utils.ts';
 
 // Opt into memfs for this file (loads from __mocks__/fs.cjs)
 vi.mock('node:fs');
@@ -1433,5 +1434,83 @@ test('preserves local helper imports when component comes from an external packa
   expect(match?.import).toBe(dedent`
     import { Button } from '@design-system/button';
     import { renderMatch as Match } from './match-helper';
+  `);
+});
+
+test('keeps bare package arg import when tsconfig paths key also resolves in node_modules', async () => {
+  vi.mocked(findTsconfigPathForPath).mockReturnValue('/app/tsconfig.json');
+  vi.mocked(loadConfig).mockReturnValue({
+    resultType: 'success',
+    configFileAbsolutePath: '/app/tsconfig.json',
+    absoluteBaseUrl: '/app',
+    paths: { 'icons-kit': ['./vendor/icons-kit/src/index.ts'] },
+  });
+  const origResolve = cachedResolveImport;
+  vi.mocked(cachedResolveImport).mockImplementation((id, opts) => {
+    if (id === 'icons-kit') {
+      return '/app/node_modules/icons-kit/index.js';
+    }
+    return origResolve(id, opts);
+  });
+
+  vol.fromJSON(
+    {
+      ['./package.json']: JSON.stringify({ name: 'some-package' }),
+      ['./tsconfig.json']: JSON.stringify({
+        compilerOptions: {
+          baseUrl: '.',
+          paths: { 'icons-kit': ['./vendor/icons-kit/src/index.ts'] },
+        },
+      }),
+      ['./node_modules/icons-kit/package.json']: JSON.stringify({
+        name: 'icons-kit',
+        main: './index.js',
+      }),
+      ['./node_modules/icons-kit/index.js']: `export const StarIcon = () => null;`,
+      ['./vendor/icons-kit/src/index.ts']: `export const StarIcon = () => null;`,
+      ['./src/stories/Card.tsx']: dedent`
+        import React from 'react';
+        export const Card = ({ icon }: { icon: unknown }) => <div>{String(icon)}</div>;
+      `,
+      ['./src/stories/Card.stories.tsx']: dedent`
+        import type { Meta, StoryObj } from '@storybook/react';
+        import { StarIcon } from 'icons-kit';
+        import { Card } from './Card';
+
+        const meta = {
+          title: 'Example/Card',
+          component: Card,
+        } satisfies Meta<typeof Card>;
+        export default meta;
+        type Story = StoryObj<typeof meta>;
+
+        export const Default: Story = {
+          args: {
+            icon: StarIcon,
+          },
+        };
+      `,
+    },
+    '/app'
+  );
+
+  const result = await runManifests([
+    {
+      type: 'story',
+      subtype: 'story',
+      id: 'example-card--default',
+      name: 'Default',
+      title: 'Example/Card',
+      importPath: './src/stories/Card.stories.tsx',
+      componentPath: './src/stories/Card.tsx',
+      tags: [Tag.DEV, Tag.TEST, Tag.MANIFEST],
+      exportName: 'Default',
+    },
+  ]);
+
+  const card = result?.components?.components?.['example-card'];
+  expect(card?.import).toBe(dedent`
+    import { Card } from 'some-package';
+    import { StarIcon } from 'icons-kit';
   `);
 });

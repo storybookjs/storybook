@@ -25,4 +25,6 @@ export interface ResolvedComponentTarget {
   componentRef: ComponentRef;
   propsType: ts.Type;
   symbol: ts.Symbol;
+  // Types from a generic function's declaration. The prop list stays on `propsType`.
+  propTypeOverrides?: ReadonlyMap<string, ts.Type>;
 }

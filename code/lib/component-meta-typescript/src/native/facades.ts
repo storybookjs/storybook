@@ -102,8 +102,18 @@ export class TypeFacade {
     return this.facades.symbol(this.native.getAliasSymbol());
   }
 
+  get aliasTypeArguments(): readonly ts.Type[] | undefined {
+    const args = this.native.getAliasTypeArguments();
+    return args.length > 0 ? args.map((argument) => this.facades.type(argument)) : undefined;
+  }
+
   get objectFlags(): ts.ObjectFlags {
     return (this.native as ObjectType).objectFlags as number;
+  }
+
+  // `keyof T` keeps T here. Other native types leave it unset, matching the compiler types.
+  get type(): ts.Type | undefined {
+    return this.native.isIndexType() ? this.facades.type(this.native.getTarget()) : undefined;
   }
 
   getSymbol(): ts.Symbol | undefined {

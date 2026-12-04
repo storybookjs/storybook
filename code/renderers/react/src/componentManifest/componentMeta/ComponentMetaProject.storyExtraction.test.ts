@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
+import { inferControls } from 'storybook/internal/preview-api';
+
 import { dedent } from 'ts-dedent';
 
-import { extractFromStory } from './componentMetaExtractor.test-helpers.ts';
+import { extractArgTypesFromComponentMeta } from '../../docgen/buildDocgen.ts';
+import { extract, extractFromStory } from './componentMetaExtractor.test-helpers.ts';
+
+function enumControl(meta: { props: Record<string, unknown> } | undefined, prop: string) {
+  const argTypes = extractArgTypesFromComponentMeta(
+    meta as Parameters<typeof extractArgTypesFromComponentMeta>[0]
+  );
+  return inferControls({
+    argTypes: argTypes ?? {},
+    parameters: { __isArgsStory: true },
+  })[prop];
+}
 
 describe('prop extraction via story JSX', () => {
   it('simple named export', async () => {
@@ -55,7 +68,7 @@ describe('prop extraction via story JSX', () => {
     });
   });
 
-  it('generic component (TypeScript resolves type parameters)', async () => {
+  it('generic component documents its type parameters', async () => {
     const entry = await extractFromStory(
       {
         'path1/GenericList.tsx': dedent`
@@ -89,13 +102,13 @@ describe('prop extraction via story JSX', () => {
       exportName: 'GenericList',
       props: {
         items: {
-          type: { name: 'string[]' },
+          type: { name: 'T[]', element: { name: 'T' } },
           required: true,
           description: 'The items to render',
           parent: { name: 'ListProps' },
         },
         renderItem: {
-          type: { name: '(item: string) => ReactNode' },
+          type: { name: '(item: T) => ReactNode' },
           required: true,
           description: 'Render function for each item',
           parent: { name: 'ListProps' },
@@ -149,6 +162,631 @@ describe('prop extraction via story JSX', () => {
         },
       },
     });
+  });
+
+  it('generic component documents its type parameters when the story spreads args', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Select.tsx': dedent`
+          import React from 'react';
+          export type SelectProps<T> = {
+            /** The selected value. */
+            value: T;
+            /** Called with the newly selected value. */
+            onChange: (value: T) => void;
+            /** Available choices. */
+            options: T[];
+            /** Optional per-option label formatter. */
+            getLabel?: (option: T) => string;
+            /** Static title */
+            title?: string;
+          };
+          export const Select = <T,>(props: SelectProps<T>) => <div>{props.title}</div>;
+        `,
+        'path1/Select.stories.tsx': dedent`
+          import React from 'react';
+          import { Select, type SelectProps } from './Select';
+          const args: SelectProps<unknown> = {
+            value: 'a',
+            options: ['a', 'b'],
+            onChange: () => {},
+          };
+          export default { component: Select };
+          export const Default = () => <Select {...args} onChange={(value) => value} />;
+        `,
+      },
+      'path1/Select.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      displayName: 'Select',
+      props: {
+        value: { type: { name: 'T' }, required: true, description: 'The selected value.' },
+        onChange: {
+          type: { name: '(value: T) => void' },
+          required: true,
+          description: 'Called with the newly selected value.',
+        },
+        options: {
+          type: { name: 'T[]', element: { name: 'T' } },
+          required: true,
+          description: 'Available choices.',
+        },
+        getLabel: {
+          type: { name: '(option: T) => string' },
+          required: false,
+          description: 'Optional per-option label formatter.',
+        },
+        title: { type: { name: 'string' }, required: false, description: 'Static title' },
+      },
+    });
+  });
+
+  it('generic forwardRef function type documents its type parameters', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/SelectForward.tsx': dedent`
+          import React from 'react';
+          interface SelectProps<T> {
+            value: T;
+            onChange: (value: T) => void;
+          }
+          export const SelectForward = React.forwardRef(function SelectForward<T>(
+            props: SelectProps<T>,
+            ref: React.Ref<HTMLSelectElement>
+          ) {
+            return <select ref={ref} />;
+          }) as <T>(
+            props: SelectProps<T> & React.RefAttributes<HTMLSelectElement>
+          ) => React.ReactElement | null;
+        `,
+        'path1/SelectForward.stories.tsx': dedent`
+          import React from 'react';
+          import { SelectForward } from './SelectForward';
+          export default { component: SelectForward };
+          export const Default = () => <SelectForward value="a" onChange={() => {}} />;
+        `,
+      },
+      'path1/SelectForward.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+        onChange: { type: { name: '(value: T) => void' }, required: true },
+      },
+    });
+  });
+
+  it('generic component folds keyof of a type parameter to its constraint', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/RowView.tsx': dedent`
+          import React from 'react';
+          interface RowProps<T extends { id: string }> {
+            item: T;
+            sortBy: keyof T;
+          }
+          export function RowView<T extends { id: string }>(props: RowProps<T>) {
+            return <div>{props.sortBy}</div>;
+          }
+        `,
+        'path1/RowView.stories.tsx': dedent`
+          import React from 'react';
+          import { RowView } from './RowView';
+          export default { component: RowView };
+          export const Default = () => <RowView item={{ id: '1', name: 'a' }} sortBy="name" />;
+        `,
+      },
+      'path1/RowView.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        item: { type: { name: '{ id: string; }' }, required: true },
+        sortBy: { type: { name: 'string | number | symbol' }, required: true },
+      },
+    });
+  });
+
+  it('pre-specialized component documents the substituted type', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/StringSelect.tsx': dedent`
+          import React from 'react';
+          interface SelectProps<T> {
+            /** The selected value. */
+            value: T;
+            /** Static title */
+            title?: string;
+          }
+          export function Select<T>(props: SelectProps<T>) {
+            return <div>{props.title}</div>;
+          }
+          export const StringSelect = Select<string>;
+        `,
+        'path1/StringSelect.stories.tsx': dedent`
+          import React from 'react';
+          import { StringSelect } from './StringSelect';
+          export default { component: StringSelect };
+          export const Default = () => <StringSelect value="a" title="Name" />;
+        `,
+      },
+      'path1/StringSelect.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      displayName: 'StringSelect',
+      props: {
+        value: { type: { name: 'string' }, required: true, description: 'The selected value.' },
+        title: { type: { name: 'string' }, required: false, description: 'Static title' },
+      },
+    });
+  });
+
+  it('generic union component documents type parameters on each variant', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Choice.tsx': dedent`
+          import React from 'react';
+          type ChoiceProps<T> =
+            | { kind: 'one'; value: T }
+            | { kind: 'many'; values: T[] };
+          export function Choice<T>(props: ChoiceProps<T>) {
+            return <div>{props.kind}</div>;
+          }
+        `,
+        'path1/Choice.stories.tsx': dedent`
+          import React from 'react';
+          import { Choice } from './Choice';
+          export default { component: Choice };
+          export const One = () => <Choice kind="one" value="a" />;
+        `,
+      },
+      'path1/Choice.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        kind: {
+          required: true,
+          type: {
+            name: 'enum',
+            value: expect.arrayContaining([{ value: '"one"' }, { value: '"many"' }]),
+          },
+        },
+        value: { type: { name: 'T' }, required: false },
+        values: { type: { name: 'T[]', element: { name: 'T' } }, required: false },
+      },
+    });
+  });
+
+  it('args-only story documents a constrained type parameter as its constraint', async () => {
+    const entry = await extract(
+      'Limited',
+      dedent`
+        import React from 'react';
+        export function Limited<T extends 'a' | 'b'>(props: { value: T }) {
+          return <div>{props.value}</div>;
+        }
+      `
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: {
+          required: true,
+          type: {
+            name: 'enum',
+            raw: '"a" | "b"',
+            value: [{ value: '"a"' }, { value: '"b"' }],
+          },
+        },
+      },
+    });
+    expect(enumControl(entry.component?.reactComponentMeta, 'value')).toMatchObject({
+      type: { name: 'enum', value: ['a', 'b'] },
+      control: { type: 'radio' },
+      options: ['a', 'b'],
+    });
+  });
+
+  it('jsx story documents a generic component with a recursive function prop', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Example.tsx': dedent`
+          import React from 'react';
+          export type Chain<U> = () => Chain<U[]>;
+          export type Loop = () => Loop;
+          export function Example<T>(props: { value: T; chain: Chain<string>; loop: Loop }) {
+            return <div>{props.value}</div>;
+          }
+        `,
+        'path1/Example.stories.tsx': dedent`
+          import React from 'react';
+          import { Example, type Chain, type Loop } from './Example';
+          function chain(): Chain<string> {
+            return chain;
+          }
+          const loop: Loop = () => loop;
+          export default { component: Example };
+          export const Hello = () => <Example value="hello" chain={chain} loop={loop} />;
+        `,
+      },
+      'path1/Example.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+        chain: { type: { name: 'Chain<string>' }, required: true },
+        loop: { type: { name: 'Loop' }, required: true },
+      },
+    });
+  });
+
+  it('jsx story keeps a type parameter beside another instantiation of the same alias', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Example.tsx': dedent`
+          import React from 'react';
+          export type Fn<X> = (x: X) => void;
+          export type Chain<U> = () => Chain<U[]>;
+          export function Example<T>(props: {
+            value: T;
+            returned: (a: Fn<string>) => Fn<T>;
+            paired: (a: Fn<string>, b: Fn<T>) => void;
+            tuple: [Fn<string>, Fn<T>];
+            nested: Fn<Fn<T>>;
+            chain: Chain<T>;
+          }) {
+            return <div>{String(props.value)}</div>;
+          }
+        `,
+        'path1/Example.stories.tsx': dedent`
+          import React from 'react';
+          import { Example, type Chain, type Fn } from './Example';
+          const identity: Fn<string> = () => {};
+          const returned = (input: Fn<string>): Fn<string> => input;
+          const paired: (left: Fn<string>, right: Fn<string>) => void = () => {};
+          const nested: Fn<Fn<string>> = () => {};
+          const chain = (): Chain<string> => chain;
+          export default { component: Example };
+          export const Hello = () => (
+            <Example
+              value="hello"
+              returned={returned}
+              paired={paired}
+              tuple={[identity, identity]}
+              nested={nested}
+              chain={chain}
+            />
+          );
+        `,
+      },
+      'path1/Example.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+        returned: { type: { name: '(a: Fn<string>) => Fn<T>' }, required: true },
+        paired: { type: { name: '(a: Fn<string>, b: Fn<T>) => void' }, required: true },
+        tuple: { type: { name: '[Fn<string>, Fn<T>]' }, required: true },
+        nested: { type: { name: 'Fn<Fn<T>>' }, required: true },
+        chain: { type: { name: 'Chain<T>' }, required: true },
+      },
+    });
+  });
+
+  it('jsx story documents Partial and Record of a type parameter from the story usage', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Example.tsx': dedent`
+          import React from 'react';
+          export function Example<T extends { id: string }>(props: {
+            value: T;
+            partial: Partial<T>;
+            record: Record<string, T>;
+          }) {
+            return <div>{props.value.id}</div>;
+          }
+        `,
+        'path1/Example.stories.tsx': dedent`
+          import React from 'react';
+          import { Example } from './Example';
+          export default { component: Example };
+          export const Hello = () => (
+            <Example value={{ id: '1', name: 'a' }} partial={{ id: '1' }} record={{ a: { id: '1', name: 'a' } }} />
+          );
+        `,
+      },
+      'path1/Example.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta?.props).toMatchObject({
+      value: { type: { name: '{ id: string; }' } },
+      partial: { type: { name: 'Partial<{ id: string; name: string; }>' } },
+      record: { type: { name: 'Record<string, { id: string; name: string; }>' } },
+    });
+  });
+
+  it('jsx story documents a branching recursive generic interface', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Example.tsx': dedent`
+          import React from 'react';
+          export interface Tree<U> {
+            (a: Tree<U[]>, b: Tree<[U]>): void;
+          }
+          export function Example<T>(props: { value: T; tree: Tree<string>; node: Tree<T> }) {
+            return <div>{String(props.value)}</div>;
+          }
+        `,
+        'path1/Example.stories.tsx': dedent`
+          import React from 'react';
+          import { Example, type Tree } from './Example';
+          const tree: Tree<string> = () => {};
+          const node: Tree<string> = () => {};
+          export default { component: Example };
+          export const Hello = () => <Example value="hello" tree={tree} node={node} />;
+        `,
+      },
+      'path1/Example.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+        tree: { type: { name: 'Tree<string>' }, required: true },
+        node: { type: { name: 'Tree<T>' }, required: true },
+      },
+    });
+  });
+
+  it('jsx story keeps a constrained type parameter as an enum control', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Limited.tsx': dedent`
+          import React from 'react';
+          export function Limited<T extends 'a' | 'b'>(props: { value: T }) {
+            return <div>{props.value}</div>;
+          }
+        `,
+        'path1/Limited.stories.tsx': dedent`
+          import React from 'react';
+          import { Limited } from './Limited';
+          export default { component: Limited };
+          export const A = () => <Limited value="a" />;
+        `,
+      },
+      'path1/Limited.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: {
+          required: true,
+          type: {
+            name: 'enum',
+            raw: '"a" | "b"',
+            value: [{ value: '"a"' }, { value: '"b"' }],
+          },
+        },
+      },
+    });
+    expect(enumControl(entry.component?.reactComponentMeta, 'value')).toMatchObject({
+      type: { name: 'enum', value: ['a', 'b'] },
+      control: { type: 'radio' },
+      options: ['a', 'b'],
+    });
+  });
+
+  it('generic union documents every variant of a shared prop', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Amount.tsx': dedent`
+          import React from 'react';
+          type AmountProps<T> = { kind: 'one'; value: T } | { kind: 'many'; value: T[] };
+          export function Amount<T>(props: AmountProps<T>) {
+            return <div>{props.kind}</div>;
+          }
+        `,
+        'path1/Amount.stories.tsx': dedent`
+          import React from 'react';
+          import { Amount } from './Amount';
+          export default { component: Amount };
+          export const One = () => <Amount kind="one" value="a" />;
+        `,
+      },
+      'path1/Amount.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T | T[]' }, required: true },
+      },
+    });
+  });
+
+  it('destructured generic component keeps type parameters, defaults, and rest props', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/List.tsx': dedent`
+          import React from 'react';
+          interface ListProps<T> {
+            value: T;
+            items?: T[];
+            id?: string;
+          }
+          export function List<T>({ value, items = [], ...rest }: ListProps<T>) {
+            return <div>{rest.id}{String(value)}{items.length}</div>;
+          }
+        `,
+        'path1/List.stories.tsx': dedent`
+          import React from 'react';
+          import { List } from './List';
+          export default { component: List };
+          export const Default = () => <List value="a" id="row" />;
+        `,
+      },
+      'path1/List.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+        items: {
+          type: { name: 'T[]', element: { name: 'T' } },
+          required: false,
+          defaultValue: { value: '[]' },
+        },
+        id: { type: { name: 'string' }, required: false },
+      },
+    });
+  });
+
+  it('memo wrapped generic component documents its type parameter', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/MemoSelect.tsx': dedent`
+          import React from 'react';
+          function Select<T>(props: { value: T }) {
+            return <div>{String(props.value)}</div>;
+          }
+          export const MemoSelect = React.memo(Select) as typeof Select;
+        `,
+        'path1/MemoSelect.stories.tsx': dedent`
+          import React from 'react';
+          import { MemoSelect } from './MemoSelect';
+          export default { component: MemoSelect };
+          export const Default = () => <MemoSelect value="a" />;
+        `,
+      },
+      'path1/MemoSelect.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+      },
+    });
+  });
+
+  it('explicit jsx type argument still documents the type parameter', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Count.tsx': dedent`
+          import React from 'react';
+          export function Count<T>(props: { value: T }) {
+            return <div>{String(props.value)}</div>;
+          }
+        `,
+        'path1/Count.stories.tsx': dedent`
+          import React from 'react';
+          import { Count } from './Count';
+          export default { component: Count };
+          export const One = () => <Count<number> value={1} />;
+        `,
+      },
+      'path1/Count.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        value: { type: { name: 'T' }, required: true },
+      },
+    });
+  });
+
+  it('polymorphic function documents its element type parameter', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/Box.tsx': dedent`
+          import React from 'react';
+          type LinkProps = {
+            /** Destination */
+            href?: string;
+          };
+          export function Box<C extends 'div' | 'a' = 'div'>(
+            props: { as?: C; label: string } & (C extends 'a' ? LinkProps : {})
+          ) {
+            return <div>{props.label}</div>;
+          }
+        `,
+        'path1/Box.stories.tsx': dedent`
+          import React from 'react';
+          import { Box } from './Box';
+          export default { component: Box };
+          export const Link = () => <Box as="a" href="/docs" label="Docs" />;
+        `,
+      },
+      'path1/Box.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        as: {
+          type: {
+            name: 'enum',
+            raw: '"a" | "div"',
+            value: [{ value: '"a"' }, { value: '"div"' }],
+          },
+          required: false,
+        },
+        label: { type: { name: 'string' }, required: true },
+        href: { type: { name: 'string' }, required: false, description: 'Destination' },
+      },
+    });
+  });
+
+  it('polymorphic interface call signature keeps the element from the story', async () => {
+    const entry = await extractFromStory(
+      {
+        'path1/PolyButton.tsx': dedent`
+          import React from 'react';
+          type Merge<A, B> = Omit<A, keyof B> & B;
+          interface PolymorphicForwardRefComponent<
+            DefaultElement extends React.ElementType,
+            OwnProps = {}
+          > extends React.ForwardRefExoticComponent<
+            Merge<React.ComponentPropsWithRef<DefaultElement>, OwnProps & { as?: DefaultElement }>
+          > {
+            <As extends React.ElementType = DefaultElement>(
+              props: Merge<React.ComponentPropsWithRef<As>, OwnProps & { as?: As }>
+            ): React.ReactElement | null;
+          }
+          interface ButtonProps {
+            /** Button variant style */
+            variant?: 'default' | 'primary';
+          }
+          export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>((props, ref) => (
+            <button ref={ref} />
+          )) as PolymorphicForwardRefComponent<'button', ButtonProps>;
+        `,
+        'path1/PolyButton.stories.tsx': dedent`
+          import React from 'react';
+          import { Button } from './PolyButton';
+          export default { component: Button };
+          export const Link = () => <Button as="a" variant="primary" />;
+        `,
+      },
+      'path1/PolyButton.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      props: {
+        as: { type: { name: 'enum', value: [{ value: '"a"' }] } },
+        variant: {
+          description: 'Button variant style',
+          type: {
+            name: 'enum',
+            value: expect.arrayContaining([{ value: '"default"' }, { value: '"primary"' }]),
+          },
+        },
+      },
+    });
+    expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('className');
   });
 
   it('forwardRef component', async () => {

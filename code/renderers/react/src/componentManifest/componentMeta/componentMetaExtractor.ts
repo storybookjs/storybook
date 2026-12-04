@@ -453,13 +453,70 @@ function genericFunctionNode(
   return undefined;
 }
 
-function mentionsTypeParameter(text: string, names: readonly string[]): boolean {
-  return names.some((name) => {
-    const pattern = new RegExp(
-      `(?<![\\w$])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`
-    );
-    return pattern.test(text);
-  });
+function typeMentionsParameter(
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  type: ts.Type,
+  parameters: ReadonlySet<ts.Node>,
+  seen: Set<ts.Type>
+): boolean {
+  if (seen.has(type)) {
+    return false;
+  }
+  seen.add(type);
+
+  if ((type.getFlags() & typescript.TypeFlags.TypeParameter) !== 0) {
+    const declarations = type.getSymbol()?.getDeclarations() ?? [];
+    if (declarations.some((declaration) => parameters.has(declaration))) {
+      return true;
+    }
+  }
+
+  if (
+    (type.isUnion() || type.isIntersection()) &&
+    type.types.some((part) => typeMentionsParameter(typescript, checker, part, parameters, seen))
+  ) {
+    return true;
+  }
+
+  for (const signature of type.getCallSignatures()) {
+    const parameterMentions = signature
+      .getParameters()
+      .some((parameter) =>
+        typeMentionsParameter(
+          typescript,
+          checker,
+          checker.getTypeOfSymbol(parameter),
+          parameters,
+          seen
+        )
+      );
+    if (
+      parameterMentions ||
+      typeMentionsParameter(typescript, checker, signature.getReturnType(), parameters, seen)
+    ) {
+      return true;
+    }
+  }
+
+  const objectFlags = (type as ts.ObjectType).objectFlags ?? 0;
+  if ((objectFlags & typescript.ObjectFlags.Reference) !== 0) {
+    const mentioned = checker
+      .getTypeArguments(type as ts.TypeReference)
+      .some((argument) => typeMentionsParameter(typescript, checker, argument, parameters, seen));
+    if (mentioned) {
+      return true;
+    }
+  }
+
+  // `keyof T` stores T on `type`. The native facade exposes the same field for index types only.
+  const indexed = (type as { type?: ts.Type }).type;
+  return (
+    !!indexed &&
+    indexed !== type &&
+    typeof indexed.getFlags === 'function' &&
+    typeMentionsParameter(typescript, checker, indexed, parameters, seen)
+  );
 }
 
 function callSignaturePropsType(
@@ -531,6 +588,7 @@ function declaredGenericPropTypes(
       (prop) => [prop.getName(), prop]
     )
   );
+  const parameters = new Set(genericFunction.declaration.typeParameters ?? []);
   const overrides = new Map<string, ts.Type>();
   for (const prop of collectApparentProperties(typescript, checker, instantiated, at).properties) {
     const name = prop.getName();
@@ -541,16 +599,7 @@ function declaredGenericPropTypes(
       continue;
     }
     const declaredType = checker.getTypeOfSymbolAtLocation(declaredProp, declared.at);
-    const declaredText = checker.typeToString(
-      declaredType,
-      undefined,
-      typescript.TypeFormatFlags.NoTruncation
-    );
-    if (!mentionsTypeParameter(declaredText, genericFunction.names)) {
-      continue;
-    }
-    const instantiatedType = checker.getTypeOfSymbolAtLocation(prop, at);
-    if (checker.typeToString(instantiatedType) === checker.typeToString(declaredType)) {
+    if (!typeMentionsParameter(typescript, checker, declaredType, parameters, new Set())) {
       continue;
     }
     overrides.set(name, declaredType);
@@ -964,42 +1013,16 @@ function compareEnumMembers(
   );
 }
 
-// A restored prop keeps the parameter's name. Its constraint still contributes enum values, so
-// `T extends 'a' | 'b'` stays a select. Every other path folds the parameter to that constraint.
-function serializeTypeParameter(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  type: ts.Type,
-  depth: number
-): PropItemType {
-  const name = checker.typeToString(type);
-  const constraint = type.getConstraint?.();
-  if (!constraint || constraint === type) {
-    return { name };
-  }
-  const serialized = serializeType(typescript, checker, constraint, true, depth + 1);
-  if (serialized.value) {
-    return { name, raw: serialized.raw ?? serialized.name, value: serialized.value };
-  }
-  const detail = serialized.raw ?? serialized.name;
-  return detail !== name ? { name, raw: detail } : { name };
-}
-
 function serializeType(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
   type: ts.Type,
   isRequired: boolean,
   depth = 0,
-  declaredTypeNode?: ts.TypeNode,
-  keepTypeParameterName = false
+  declaredTypeNode?: ts.TypeNode
 ): PropItemType {
   if (depth > MAX_SERIALIZATION_DEPTH) {
     return { name: checker.typeToString(type) };
-  }
-
-  if (keepTypeParameterName && (type.getFlags() & typescript.TypeFlags.TypeParameter) !== 0) {
-    return serializeTypeParameter(typescript, checker, type, depth);
   }
 
   if (type.isUnion()) {
@@ -1061,11 +1084,15 @@ function serializeType(
       nonUndefinedTypes.length === 1 &&
       nonUndefinedTypes.length < type.types.length
     ) {
-      const only = nonUndefinedTypes[0];
-      if (keepTypeParameterName && (only.getFlags() & typescript.TypeFlags.TypeParameter) !== 0) {
-        return serializeTypeParameter(typescript, checker, only, depth);
-      }
-      return serializeLeaf(typescript, checker, only, depth);
+      // Fold a lone type parameter (`as?: C`) to its constraint, same as a required `value: T`.
+      return serializeType(
+        typescript,
+        checker,
+        nonUndefinedTypes[0],
+        true,
+        depth + 1,
+        declaredTypeNode
+      );
     }
 
     // A nullable array keeps TypeScript's name, but its array member still supplies the element
@@ -1650,8 +1677,7 @@ function extractPropItem(
   prop: ts.Symbol,
   contextNode: ts.Node,
   defaultsMap?: Map<string, string>,
-  typeOverride?: ts.Type,
-  keepTypeParameterName = false
+  typeOverride?: ts.Type
 ): PropItem {
   const isOptional = !!(prop.flags & typescript.SymbolFlags.Optional);
   const isRequired = !isOptional;
@@ -1664,15 +1690,7 @@ function extractPropItem(
     (typescript.isPropertySignature(declaration) || typescript.isPropertyDeclaration(declaration))
       ? declaration.type
       : undefined;
-  const type = serializeType(
-    typescript,
-    checker,
-    propType,
-    isRequired,
-    0,
-    declaredTypeNode,
-    keepTypeParameterName
-  );
+  const type = serializeType(typescript, checker, propType, isRequired, 0, declaredTypeNode);
 
   const description = typescript.displayPartsToString(
     prop.getDocumentationComment(checker as ts.TypeChecker)
@@ -1880,15 +1898,13 @@ export function serializeComponentDoc(
     const unionPropType = unionProp
       ? checker.getTypeOfSymbolAtLocation(unionProp, contextNode)
       : undefined;
-    const restoredType = resolvedComponent.propTypeOverrides?.get(prop.getName());
     const item = extractPropItem(
       typescript,
       checker,
       prop,
       contextNode,
       defaultsMap,
-      restoredType ?? unionPropType,
-      restoredType !== undefined
+      resolvedComponent.propTypeOverrides?.get(prop.getName()) ?? unionPropType
     );
     if (unionForceOptional?.has(prop.getName())) {
       item.required = false;

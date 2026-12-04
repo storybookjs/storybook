@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
+import { inferControls } from 'storybook/internal/preview-api';
+
 import { dedent } from 'ts-dedent';
 
+import { extractArgTypesFromComponentMeta } from '../../docgen/buildDocgen.ts';
 import { extract, extractFromStory } from './componentMetaExtractor.test-helpers.ts';
+
+function enumControl(meta: { props: Record<string, unknown> } | undefined, prop: string) {
+  const argTypes = extractArgTypesFromComponentMeta(
+    meta as Parameters<typeof extractArgTypesFromComponentMeta>[0]
+  );
+  return inferControls({
+    argTypes: argTypes ?? {},
+    parameters: { __isArgsStory: true },
+  })[prop];
+}
 
 describe('prop extraction via story JSX', () => {
   it('simple named export', async () => {
@@ -270,7 +283,7 @@ describe('prop extraction via story JSX', () => {
 
     expect(entry.component?.reactComponentMeta).toMatchObject({
       props: {
-        item: { type: { name: 'T' }, required: true },
+        item: { type: { name: '{ id: string; }' }, required: true },
         sortBy: { type: { name: 'string | number | symbol' }, required: true },
       },
     });
@@ -365,14 +378,20 @@ describe('prop extraction via story JSX', () => {
           required: true,
           type: {
             name: 'enum',
+            raw: '"a" | "b"',
             value: [{ value: '"a"' }, { value: '"b"' }],
           },
         },
       },
     });
+    expect(enumControl(entry.component?.reactComponentMeta, 'value')).toMatchObject({
+      type: { name: 'enum', value: ['a', 'b'] },
+      control: { type: 'radio' },
+      options: ['a', 'b'],
+    });
   });
 
-  it('jsx story keeps a constrained type parameter and its constraint values', async () => {
+  it('jsx story keeps a constrained type parameter as an enum control', async () => {
     const entry = await extractFromStory(
       {
         'path1/Limited.tsx': dedent`
@@ -396,12 +415,17 @@ describe('prop extraction via story JSX', () => {
         value: {
           required: true,
           type: {
-            name: 'T',
+            name: 'enum',
             raw: '"a" | "b"',
             value: [{ value: '"a"' }, { value: '"b"' }],
           },
         },
       },
+    });
+    expect(enumControl(entry.component?.reactComponentMeta, 'value')).toMatchObject({
+      type: { name: 'enum', value: ['a', 'b'] },
+      control: { type: 'radio' },
+      options: ['a', 'b'],
     });
   });
 
@@ -551,7 +575,7 @@ describe('prop extraction via story JSX', () => {
       props: {
         as: {
           type: {
-            name: 'C',
+            name: 'enum',
             raw: '"a" | "div"',
             value: [{ value: '"a"' }, { value: '"div"' }],
           },

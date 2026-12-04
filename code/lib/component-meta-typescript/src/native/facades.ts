@@ -106,6 +106,11 @@ export class TypeFacade {
     return (this.native as ObjectType).objectFlags as number;
   }
 
+  // `keyof T` keeps T here. Other native types leave it unset, matching the compiler types.
+  get type(): ts.Type | undefined {
+    return this.native.isIndexType() ? this.facades.type(this.native.getTarget()) : undefined;
+  }
+
   getSymbol(): ts.Symbol | undefined {
     return this.facades.symbol(this.native.getSymbol());
   }

@@ -498,6 +498,56 @@ describe('toProposal with the publish date of the tested version', () => {
     expect(proposal.fingerprint).toBe(newOne!.fingerprint);
   });
 
+  it('files a new issue that names a similar issue fixed after the version when no person reviewed the link', () => {
+    const proposal = asIssue(
+      toProposal(
+        { ...single(group), existingIssue: 20 },
+        [
+          {
+            ...issueOn(undefined, { number: 20, labels: ['bug'], state: 'closed' }),
+            completedAt: '2026-11-05T10:00:00Z',
+          },
+        ],
+        { ...OPTIONS, publishedAt: PUBLISHED, unreviewedGrouping: true }
+      )
+    );
+
+    expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 20 });
+    expect(renderIssueBody(proposal, () => null)).toContain('Seen before as #20, which is closed');
+  });
+
+  it('files a new issue that names the fixed issue of one member when no person reviewed the grouping', () => {
+    const [fixedOne, newOne] = groupFindings([
+      loaded('linux', 'claude', [
+        finding(),
+        finding({ checkId: 'build.static', title: 'Build fails', errorText: 'ENOSPC' }),
+      ]),
+    ]);
+    const proposal = toProposal(
+      { lead: newOne!, members: [newOne!, fixedOne!] },
+      [
+        {
+          ...issueOn(fixedOne, { number: 9, labels: ['bug'], state: 'closed' }),
+          completedAt: '2026-11-05T10:00:00Z',
+        },
+      ],
+      { ...OPTIONS, publishedAt: PUBLISHED, unreviewedGrouping: true }
+    );
+
+    expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 9 });
+    expect(proposal.fingerprint).toBe(newOne!.fingerprint);
+  });
+
+  it('suppresses a bug whose own issue was fixed after the version also when no person reviewed the grouping', () => {
+    const proposal = toProposal(single(group), [closed(9, '2026-11-05T10:00:00Z')], {
+      ...OPTIONS,
+      publishedAt: PUBLISHED,
+      unreviewedGrouping: true,
+    });
+
+    expect(proposal).toMatchObject({ kind: 'suppressed', existingIssue: 9, reason: 'fixed-later' });
+  });
+
   it('suppresses a later fix before commenting on an open similar issue', () => {
     const proposal = toProposal(
       { ...single(group), existingIssue: 20 },

@@ -694,6 +694,7 @@ A comment by anyone else never ties a fingerprint to an issue.
 An issue closed as completed after the tested prerelease was published counts as known for that version, because the fix is not in it yet; the collector reads the publish date from the `v<version>` release of `--repo`.
 Silence needs the fingerprint in the body here too.
 A group that only resembles such an issue, or of which only some findings are in its body, becomes a comment on that closed issue: the comment says that the tested version does not have the fix yet, and it routes the group's fingerprints to the issue.
+With `--unreviewed-grouping` such a group becomes a new issue that says `Seen before as #N` instead, because no person saw that the model put a new finding next to the fixed one, and the comment would call that finding expected.
 The next sweep of that version proposes the same comment again, and the filer skips it as a repeat when it reports no new version, repo, system or engine.
 A sweep of a version published after the fix files the group as a new issue linked to the closed one, because the bug came back.
 An issue closed before that, or closed for any other reason, does not count: the bug came back, so it is filed again with a link to the closed issue.

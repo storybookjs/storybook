@@ -1,36 +1,19 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
+import { asIssue, ENTRY, finding, issueOn, loaded, metadata, single, VERSION } from './fixtures.ts';
+import { byName, issueFor, OPTIONS } from './proposals.fixtures.ts';
 import {
-  asIssue,
-  ENTRY,
-  finding,
-  issueOn,
-  loaded,
-  metadata,
-  RUN_URL,
-  single,
-  VERSION,
-} from './fixtures.ts';
-import {
+  type Cluster,
   groupFindings,
   hitsFor,
+  type IssueHit,
   openHit,
   openIssueOf,
+  type QaIssue,
   renderCommentBody,
   renderIssueBody,
   toProposal,
-  type Cluster,
-  type FindingGroup,
-  type IssueHit,
-  type QaIssue,
 } from './proposals.ts';
-
-const OPTIONS = { runUrl: RUN_URL };
-const issueFor = (group: FindingGroup | undefined) =>
-  asIssue(toProposal(single(group), [], OPTIONS));
-const byName = (name: string) => `https://assets.example/${name}`;
 
 describe('hitsFor', () => {
   const issue = (number: number, body: string, comments: string[] = []): QaIssue => ({
@@ -333,6 +316,42 @@ describe('toProposal for a cluster', () => {
     expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 20 });
   });
 
+  it('silences a cluster like an issue closed as not planned with qa:known, and names that issue', () => {
+    const proposal = toProposal(cluster(20), [similar(20, ['bug', 'qa:known'], 'closed')], OPTIONS);
+
+    expect(proposal).toMatchObject({ kind: 'suppressed', existingIssue: 20, reason: 'like-known' });
+    expect(proposal.related.map(({ fingerprint }) => fingerprint)).toEqual([build!.fingerprint]);
+  });
+
+  it('files a new issue that names an issue closed as not planned with qa:known when no person reviewed the link', () => {
+    const proposal = asIssue(
+      toProposal(cluster(20), [similar(20, ['bug', 'qa:known'], 'closed')], {
+        ...OPTIONS,
+        unreviewedGrouping: true,
+      })
+    );
+
+    expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 20 });
+    expect(renderIssueBody(proposal, () => null)).toContain('Seen before as #20, which is closed');
+  });
+
+  it('files a new issue linked to a similar qa:known issue that was closed as completed', () => {
+    const proposal = toProposal(
+      cluster(20),
+      [{ ...similar(20, ['bug', 'qa:known'], 'closed'), completedAt: '2026-11-01T10:00:00Z' }],
+      OPTIONS
+    );
+
+    expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 20 });
+  });
+
+  it('files a new issue when the grouping links nothing, whatever qa:known issues exist', () => {
+    const proposal = toProposal(cluster(), [similar(20, ['bug', 'qa:known'], 'closed')], OPTIONS);
+
+    expect(proposal.kind).toBe('issue');
+    expect(proposal).not.toHaveProperty('previousIssue');
+  });
+
   it('takes the finding from the lead and the sources from every member', () => {
     const proposal = asIssue(toProposal(cluster(), [], OPTIONS));
 
@@ -346,7 +365,7 @@ describe('toProposal for a cluster', () => {
       {
         fingerprint: build!.fingerprint,
         checkId: 'build.static',
-        title: 'Build fails `@someone` ### Injected &lt;!-- x',
+        title: '`Build fails @someone ### Injected <!-- x`',
         sources: [expect.objectContaining({ os: 'windows', engine: 'codex' })],
       },
     ]);
@@ -354,7 +373,7 @@ describe('toProposal for a cluster', () => {
 
   it('lists the other members inline with a neutralised title in the issue and the comment', () => {
     const line =
-      'Also seen as:\n\n- `build.static` on storybookjs/mealdrop (windows, codex): Build fails `@someone` ### Injected &lt;!-- x\n';
+      'Also seen as:\n\n- `build.static` on storybookjs/mealdrop (windows, codex): `Build fails @someone ### Injected <!-- x`\n';
     const comment = toProposal(
       cluster(),
       [issueOn(hmr, { number: 9, labels: ['bug'], state: 'open' })],
@@ -479,6 +498,56 @@ describe('toProposal with the publish date of the tested version', () => {
     expect(proposal.fingerprint).toBe(newOne!.fingerprint);
   });
 
+  it('files a new issue that names a similar issue fixed after the version when no person reviewed the link', () => {
+    const proposal = asIssue(
+      toProposal(
+        { ...single(group), existingIssue: 20 },
+        [
+          {
+            ...issueOn(undefined, { number: 20, labels: ['bug'], state: 'closed' }),
+            completedAt: '2026-11-05T10:00:00Z',
+          },
+        ],
+        { ...OPTIONS, publishedAt: PUBLISHED, unreviewedGrouping: true }
+      )
+    );
+
+    expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 20 });
+    expect(renderIssueBody(proposal, () => null)).toContain('Seen before as #20, which is closed');
+  });
+
+  it('files a new issue that names the fixed issue of one member when no person reviewed the grouping', () => {
+    const [fixedOne, newOne] = groupFindings([
+      loaded('linux', 'claude', [
+        finding(),
+        finding({ checkId: 'build.static', title: 'Build fails', errorText: 'ENOSPC' }),
+      ]),
+    ]);
+    const proposal = toProposal(
+      { lead: newOne!, members: [newOne!, fixedOne!] },
+      [
+        {
+          ...issueOn(fixedOne, { number: 9, labels: ['bug'], state: 'closed' }),
+          completedAt: '2026-11-05T10:00:00Z',
+        },
+      ],
+      { ...OPTIONS, publishedAt: PUBLISHED, unreviewedGrouping: true }
+    );
+
+    expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 9 });
+    expect(proposal.fingerprint).toBe(newOne!.fingerprint);
+  });
+
+  it('suppresses a bug whose own issue was fixed after the version also when no person reviewed the grouping', () => {
+    const proposal = toProposal(single(group), [closed(9, '2026-11-05T10:00:00Z')], {
+      ...OPTIONS,
+      publishedAt: PUBLISHED,
+      unreviewedGrouping: true,
+    });
+
+    expect(proposal).toMatchObject({ kind: 'suppressed', existingIssue: 9, reason: 'fixed-later' });
+  });
+
   it('suppresses a later fix before commenting on an open similar issue', () => {
     const proposal = toProposal(
       { ...single(group), existingIssue: 20 },
@@ -546,111 +615,5 @@ describe('toProposal for a fingerprint that only a comment of the harness carrie
     const issue = { ...inBody(hit), comments: joinedByComment(hit).comments };
 
     expect(toProposal(single(group), [issue], options)).toMatchObject(expected);
-  });
-});
-
-describe('renderIssueBody', () => {
-  it('uses the bug report template headings in order and ends with the metadata block', () => {
-    const template = readFileSync(
-      new URL('../../.github/ISSUE_TEMPLATE/bug_report.yml', import.meta.url),
-      'utf8'
-    );
-    const templateHeadings = [...template.matchAll(/^\s+label: (.+)$/gm)].map((match) => match[1]);
-    const [group] = groupFindings([loaded('linux', 'claude', [finding()])]);
-
-    const body = renderIssueBody(issueFor(group), byName);
-
-    expect([...body.matchAll(/^### (.+)$/gm)].map((match) => match[1])).toEqual(templateHeadings);
-    expect(body.trimEnd()).toMatch(
-      /<!-- sb-qa-metadata -->\n```yaml\nfingerprint: [0-9a-f]{16}\n[\s\S]*\nrun: https:\S+\n```$/
-    );
-  });
-
-  it('links every evidence file through the given URL builder', () => {
-    const [group] = groupFindings([loaded('linux', 'claude', [finding()])]);
-
-    const body = renderIssueBody(issueFor(group), byName);
-
-    expect(body).toContain('![Screenshot of the actual result](https://assets.example/hmr.png)');
-    expect(body).toContain('- [dev.log](https://assets.example/dev.log)');
-  });
-
-  it('renders the agent prose inside text fences and says how many steps it left out', () => {
-    const [group] = groupFindings([
-      loaded('linux', 'claude', [
-        finding({
-          actual: 'Broken, ping @someone and see storybookjs/storybook#1 ```',
-          expected: '[click](https://evil.example)',
-          reproSteps: Array.from({ length: 14 }, (_, index) => `step ${index + 1}`),
-        }),
-      ]),
-    ]);
-
-    const body = renderIssueBody(issueFor(group), byName);
-
-    expect(body).toContain(
-      '````text\nBroken, ping @someone and see storybookjs/storybook#1 ```\n````'
-    );
-    expect(body).toContain('**Expected:**\n\n```text\n[click](https://evil.example)\n```');
-    expect(body).toContain('11. step 11\n12. step 12\n... 2 more steps omitted\n```');
-  });
-
-  it('links the cycle branch head when the agent committed the upgrade', () => {
-    const [group] = groupFindings([loaded('linux', 'claude', [finding()])]);
-
-    const body = renderIssueBody(issueFor(group), byName);
-
-    expect(body).toContain(`https://github.com/storybookjs/mealdrop/tree/${'b'.repeat(40)}`);
-    expect(body).toContain(
-      `published in storybookjs/mealdrop as \`refs/qa/sb-${VERSION}/linux-claude\` so that no workflow ran it`
-    );
-    expect(body).toContain(
-      `git push https://github.com/storybookjs/mealdrop ${'b'.repeat(40)}:refs/heads/qa/sb-${VERSION}/linux-claude`
-    );
-    expect(body).toContain(`sha: ${'b'.repeat(40)}\ncycleRef: refs/qa/sb-${VERSION}/linux-claude`);
-  });
-
-  it('links the start commit and says so when the agent made no commits', () => {
-    const [group] = groupFindings([loaded('linux', 'claude', [finding()], null)]);
-
-    const body = renderIssueBody(issueFor(group), byName);
-
-    expect(body).toContain(`https://github.com/storybookjs/mealdrop/tree/${'a'.repeat(40)}`);
-    expect(body).toContain('The upgraded state was not committed.');
-    expect(body).not.toContain('holds the upgraded state');
-    expect(body).toContain(`sha: ${'a'.repeat(40)}\ncycleRef: none`);
-  });
-
-  it('names the version a source started on, and omits it when the run recorded none', () => {
-    const base = loaded('linux', 'claude', [finding()]);
-    const withBefore = {
-      ...base,
-      result: { ...base.result, storybookVersionBefore: '10.6.0' },
-    };
-
-    const [started] = groupFindings([withBefore]);
-    const [unknown] = groupFindings([base]);
-
-    expect(renderIssueBody(issueFor(started), byName)).toContain(
-      'sandbox docker, upgraded from 10.6.0'
-    );
-    expect(renderIssueBody(issueFor(unknown), byName)).not.toContain('upgraded from');
-  });
-
-  it('lists each occurrence with its own version in a comment', () => {
-    const [group] = groupFindings([
-      loaded('linux', 'claude', [finding()]),
-      loaded('windows', 'codex', [finding()]),
-    ]);
-
-    const proposal = toProposal(
-      single(group),
-      [issueOn(group, { number: 9, labels: ['bug'], state: 'open' })],
-      OPTIONS
-    );
-    const body = proposal.kind === 'comment' ? renderCommentBody(proposal) : '';
-
-    expect(body).toContain(`- ${VERSION}: linux, claude (claude-sonnet-5-5), sandbox docker`);
-    expect(body).toContain(`- ${VERSION}: windows, codex (gpt-5.4), sandbox none`);
   });
 });

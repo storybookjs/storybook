@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'pathe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { writeEvidence } from './evidence-file.ts';
+import { readEvidence, writeEvidence } from './evidence-file.ts';
 
 // A real folder: memfs does not honour O_NOFOLLOW or O_NONBLOCK, and has no FIFO.
 let dir: string;
@@ -59,4 +59,33 @@ describe('writeEvidence', () => {
       expect.stringContaining(`The runner did not write ${file}:`)
     );
   });
+});
+
+describe('readEvidence', () => {
+  it('reads a regular file, and gives nothing for a missing one', () => {
+    const file = join(dir, 'install-exit.txt');
+    writeFileSync(file, '0\n');
+
+    expect(readEvidence(file)).toBe('0\n');
+    expect(readEvidence(join(dir, 'install-seconds.txt'))).toBeUndefined();
+  });
+
+  it('gives nothing for a symlink, and does not read its target', () => {
+    const target = join(dir, 'host-file.txt');
+    writeFileSync(target, '42\n');
+    const file = join(dir, 'install-seconds.txt');
+    symlinkSync(target, file);
+
+    expect(readEvidence(file)).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'gives nothing for a FIFO without waiting for a writer',
+    () => {
+      const file = join(dir, 'sandbox-container.txt');
+      execFileSync('mkfifo', [file]);
+
+      expect(readEvidence(file)).toBeUndefined();
+    }
+  );
 });

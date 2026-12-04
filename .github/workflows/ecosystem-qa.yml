@@ -603,11 +603,18 @@ jobs:
         shell: pwsh
         run: Get-PSDrive -PSProvider FileSystem
 
+      # A sandbox that outlived a crashed or cancelled run still mounts its evidence directory, and
+      # could put a link back there while the steps below read it.
+      - name: Remove the sandbox containers that still run
+        if: ${{ always() && matrix.sandbox == 'docker' }}
+        run: docker ps --quiet | xargs --no-run-if-empty docker rm --force
+
       # The upload stores what a symlink points to, so a link the agent left in its evidence
-      # directory would publish a runner file; collect only sees the links that survive.
-      - name: Remove symlinks from the run result
+      # directory would publish a runner file, and a read of a FIFO waits for a writer that never
+      # comes. Only regular files and directories stay; collect sees what survives.
+      - name: Remove everything but regular files and directories from the run result
         if: ${{ always() }}
-        run: if [[ -d ecosystem-qa/results ]]; then find ecosystem-qa/results -type l -print -delete; fi
+        run: if [[ -d ecosystem-qa/results ]]; then find ecosystem-qa/results ! -type f ! -type d -print -delete; fi
 
       # run.ts redacts its output when it reaches its end. A run that crashed or was cancelled did
       # not, and the upload publishes whatever is there.

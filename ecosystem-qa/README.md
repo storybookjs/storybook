@@ -647,6 +647,7 @@ Whatever else may hold memory outside the sandbox, the runner also ends the comm
 It does so only when what the machine holds outside the sandbox, in memory and in swap, is more than the share the sandbox was not given, so that a sandbox that is merely full on a machine without swap is left alone.
 The agent sees that command end as one the kernel ended, and `evidence/memory-guard.log` names it.
 The sandbox can change every file in the evidence directory, so while the sandbox exists the runner writes there only to a regular file, and never through a symlink.
+What the sandbox leaves there stays after it is closed, so the runner reads a file there only when it is a regular file, never through a symlink and without waiting on a FIFO, and takes anything else as a file that is missing.
 A write it refuses goes to the job log instead, and the run goes on: the memory guard still ends the command.
 It prints a reading to the job log every twenty minutes, and on a GitHub runner it puts a warning on the page of the run the first time the machine runs short.
 None of this explains a runner that stops answering: such a job hands over no log, no artifact and no warning, because the runner sends them only when a step or the job ends.

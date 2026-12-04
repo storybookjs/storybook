@@ -389,7 +389,7 @@ describe('installSkills', () => {
   });
 
   it('removes a storybook-init skill that the install itself added', async () => {
-    vi.mocked(packageManager.runPackageCommand).mockImplementationOnce(async () => {
+    vi.mocked(packageManager.runPackageCommand).mockImplementationOnce(() => {
       vol.fromNestedJSON({
         [LOCK_PATH]: JSON.stringify({
           version: 1,
@@ -399,7 +399,7 @@ describe('installSkills', () => {
           },
         }),
       });
-      return undefined as never;
+      return Promise.resolve() as never;
     });
 
     await installSkills({

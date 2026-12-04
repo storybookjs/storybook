@@ -75,10 +75,10 @@ describe('readProjectRecord', () => {
     });
   });
 
-  it('reports a file that cannot be read as invalid', async () => {
+  it('reports a file that cannot be read as unreadable', async () => {
     mkdirSync(lockPath);
 
-    expect(await readProjectRecord(configDir)).toEqual({ status: 'invalid' });
+    expect(await readProjectRecord(configDir)).toEqual({ status: 'unreadable' });
   });
 
   it('reports a newer schema as unsupported', async () => {
@@ -243,6 +243,21 @@ describe('updateProjectRecord', () => {
 }
 `);
   });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'writes nothing over a file that cannot be read',
+    async () => {
+      const content = '{ "schema": 1, "projectVersion": "10.6.0" }';
+      writeLock(content);
+      chmodSync(lockPath, 0o000);
+
+      const written = await updateProjectRecord(configDir, { projectVersion: '11.0.1' });
+
+      chmodSync(lockPath, 0o644);
+      expect(written).toBe(false);
+      expect(readLock()).toBe(content);
+    }
+  );
 
   it('writes nothing over a newer schema', async () => {
     const content = '{ "schema": 2, "projectVersion": "12.0.0" }';

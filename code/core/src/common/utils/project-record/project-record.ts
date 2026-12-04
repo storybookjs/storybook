@@ -36,6 +36,8 @@ export type ProjectRecordReadResult =
   | { status: 'missing' }
   | { status: 'ok'; record: ProjectRecord }
   | { status: 'invalid' }
+  /** The file exists, but reading it failed, for example with `EACCES`. */
+  | { status: 'unreadable' }
   | { status: 'unsupported'; schema: number };
 
 const FILE_NAME = 'storybook.lock';
@@ -136,7 +138,7 @@ export async function readProjectRecord(configDir: string): Promise<ProjectRecor
       return { status: 'missing' };
     }
     logger.debug(`Could not read ${FILE_NAME}: ${String(error)}`);
-    return { status: 'invalid' };
+    return { status: 'unreadable' };
   }
 
   let value: unknown;
@@ -165,7 +167,7 @@ export function getKnownVersion(record: ProjectRecord): string | undefined {
 /**
  * Write `projectVersion` and `decisions` to `storybook.lock` in a config dir, for `init` and
  * `upgrade`. Keeps the other fields and decisions of a valid record, replaces an invalid file, and
- * writes nothing over a file with a newer schema. Never throws, and resolves to `true` when it wrote
+ * writes nothing over a file that it can not read or that has a newer schema. Never throws, and resolves to `true` when it wrote
  * the file.
  */
 export async function updateProjectRecord(
@@ -176,7 +178,7 @@ export async function updateProjectRecord(
   const temporary = `${target}.${randomUUID()}.tmp`;
   try {
     const current = await readProjectRecord(configDir);
-    if (current.status === 'unsupported') {
+    if (current.status === 'unreadable' || current.status === 'unsupported') {
       return false;
     }
     const base: ProjectRecord = current.status === 'ok' ? current.record : { schema: 1 };

@@ -7,7 +7,7 @@ import { addons } from 'storybook/preview-api';
 // A factory that throws is the only way to fail on import; `spy: true` mocks still load the module.
 const loadBlocks = vi.hoisted(() =>
   vi.fn(() => {
-    throw new Error('the docs blocks must load only for a docs page');
+    throw new Error('the docs blocks must not load before the first story has finished');
   })
 );
 vi.mock('@storybook/addon-docs/blocks', loadBlocks);
@@ -16,9 +16,9 @@ vi.mock('@storybook/addon-docs/blocks', loadBlocks);
 const channel = new Channel({ transport: { setHandler: () => {}, send: () => {} } });
 addons.setChannel(channel);
 
-const openPreview = async (search: string) => {
+const openPreview = async (search: string, entry: './index.ts' | './preview.ts' = './index.ts') => {
   vi.stubGlobal('location', { search });
-  await import('./index.ts');
+  await (entry === './index.ts' ? import('./index.ts') : import('./preview.ts'));
   await vi.dynamicImportSettled();
 };
 
@@ -56,8 +56,19 @@ test('loads the docs blocks when the manager preloads entries after the first st
   expect(loadBlocks).toHaveBeenCalled();
 });
 
-test('starts loading the docs blocks when the preview opens on a docs page', async () => {
-  await openPreview('?id=example-button--docs&viewMode=docs');
+test('does not load the docs blocks in the background for a project that only loads the preview entry', async () => {
+  await openPreview('?id=example-button--primary&viewMode=story', './preview.ts');
+  await emit(STORY_FINISHED);
+  await emit(PRELOAD_ENTRIES);
 
-  expect(loadBlocks).toHaveBeenCalled();
+  expect(loadBlocks).not.toHaveBeenCalled();
 });
+
+test.each(['./index.ts', './preview.ts'] as const)(
+  'starts loading the docs blocks when the preview opens on a docs page (%s)',
+  async (entry) => {
+    await openPreview('?id=example-button--docs&viewMode=docs', entry);
+
+    expect(loadBlocks).toHaveBeenCalled();
+  }
+);

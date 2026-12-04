@@ -288,13 +288,21 @@ It cannot read a line that was wrapped, a blank line inside a table, trailing sp
 It also refuses a plan when it would drop or change a line in more than its spacing, and names each such line: a field of an entry or a row of the table at the top written twice, of which the plan keeps only the last, and a row of the overview that differs from its entry or has no entry.
 The overview is written from the entries under `## Steps`, so an edit of the overview belongs in its entry.
 A row of the overview that is missing is no loss, and `format` writes it again.
+So the message at such a row says what to do for both edits: when the entry is what you changed, delete the row and run `format` again, which writes it from the entry; when the row is what you changed, make that change in the entry.
+
+To change a plan that exists, choose the way by whether the edit moves a PR.
+An edit that moves no PR, such as a reworded step or expected outcome, an added step, or another batch, is made by hand in the entry under `## Steps`, never in the overview.
+When it changes what the overview shows of that entry, its title, batch, repos, or number of PRs, delete the entry's row of the overview.
+Then run `format`, and `check` with `--window`.
+An edit that moves a PR to another decision, removes an entry, or strikes a repo goes through the draft, as the `/qa-plan-iterate` skill describes, because such an edit sets off others, and `qa-plan.ts diff --moved` proves that only the PRs meant to move did.
+Either way, make the edit in the plan PR, because a plan that changes after its merge has another hash and starts again at batch 1 with a spend of zero, as [Sweep a plan from `qa/plans`](#sweep-a-plan-from-qaplans) describes.
 
 `check` then holds the plan against these rules and prints each problem as `<file>:<line>: <message>`:
 
 - Every slug, group, discovered id, manual check, and reason of a table is unique, every PR has at most one row in one table, and the version is on the plan's line.
 - Every text field is plain text, because GitHub renders the plan as Markdown, where `</td></tr></table><details>` in one reason folds every row after it into a closed block, and `&nbsp;`, `<br>`, `<i></i>`, or a filler character such as U+3164 shows a reason as blank. A text field is one line of printable ASCII, without `<`, `>`, or an `&` that starts a named, decimal, or hexadecimal character reference such as `&nbsp;`, `&#8203;`, or `&#x200B;`. The rule holds inside code spans and link URLs too, because where GitHub ends a code span or a link depends on its parser: `` \`</details>\` `` between escaped backticks is no code span. Write such a character in words instead: a folder named with accented and Korean letters, a version 5.4 or newer. No text field holds a Markdown link or image, since GitHub shows only its text, or nothing, while the agent reads the address too. A group source may link the issue or PR it comes from in the form the plan links a PR, `[#123](https://github.com/storybookjs/storybook/issues/123)`. Every reason and every manual check holds at least three letters.
 - The Storybook directory of a discovered repo is a relative path inside the repository, without `..` or a leading `/`.
-- Every repo of an entry is a catalog id or a discovered repo, and a discovered repo never takes a catalog id.
+- Every repo of an entry is a catalog id or a discovered repo, a discovered repo never takes a catalog id, and every discovered repo is a repo of at least one entry, so an entry that no longer lists it leaves no row behind.
 - No repo of an entry is more than one major behind the plan's line, by the `tags` of its catalog entry or the major of its discovered row.
 - A PR of an entry has no row of no QA and no row without a decision, and when it is in a group, the decision of that group names the entry. It may have one row of manual QA for the part that no entry tests. A PR of a group may stay out of the entries its group names.
 - Every row of manual QA has a check and a reason why the sweep cannot test it, every row of no QA has a reason, every PR marked `qa:skip` is in a group, every group has a decision, and every decision names entries that exist. A cell that still says `skip:` is refused.

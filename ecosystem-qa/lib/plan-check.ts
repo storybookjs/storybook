@@ -166,6 +166,20 @@ const reposAreKnown: Rule = (input) => {
   ];
 };
 
+const discoveredReposAreListed: Rule = (input) => {
+  const listed = new Set(entryRepos(input).map(({ id }) => id));
+  return input.plan.discovered.flatMap((repo, index) =>
+    listed.has(repo.id)
+      ? []
+      : [
+          {
+            line: input.at.tables.discovered.rows[index]!,
+            message: `\`${repo.id}\` is a discovered repo that no entry lists: list it in the repos of an entry, or remove its row`,
+          },
+        ]
+  );
+};
+
 const reposAreCurrent: Rule = (input) => {
   const { plan, catalog } = input;
   const oldest = Number(plan.line.split('.')[0]) - 1;
@@ -487,6 +501,7 @@ const RULES: Rule[] = [
   prsHaveOnePlace,
   versionIsOnLine,
   reposAreKnown,
+  discoveredReposAreListed,
   reposAreCurrent,
   rowsAreDecided,
   batchesHaveNoGap,
@@ -535,7 +550,7 @@ const linesUnderHeadings = (text: string) => {
 const LINE_LOST =
   'format would drop or change this line: a field written twice keeps only its last value, so remove the one you do not mean';
 const OVERVIEW_LOST =
-  'format would drop or change this row of the overview, which it writes from the entries under "## Steps": change or add the entry there instead';
+  'format writes the overview from the entries under "## Steps", and this row disagrees with its entry or has none: when the entry is what you changed, delete this row and run format again; when this row is what you changed, change or add the entry instead';
 
 const droppedLines = (text: string, formatted: string): Problem[] => {
   const left = new Map<string, number>();

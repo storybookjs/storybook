@@ -269,6 +269,13 @@ describe('checkPlanText', () => {
       '`mantine` is a catalog id',
     ],
     [
+      'a discovered repo that no entry lists',
+      '- Repo `primer-react`: a deep tree, and a right-to-left story\n',
+      '',
+      '| `primer-react` |',
+      '`primer-react` is a discovered repo that no entry lists: list it in the repos of an entry, or remove its row',
+    ],
+    [
       'a discovered repo more than one major behind the line',
       '| packages/react | 10 |',
       '| packages/react | 9 |',

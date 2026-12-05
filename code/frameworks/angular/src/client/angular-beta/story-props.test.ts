@@ -34,3 +34,27 @@ it('copies renamed plain args and preserves mapped values and non-data propertie
   expect(props?.options.date).toBe(date);
   expect(props?.mapped).toBe(mapped);
 });
+
+it('keeps a selected item identical to the item in the rendered list', () => {
+  const selected = { label: 'Selected' };
+  const args = { items: [selected] };
+  const { props, copies } = isolateStoryProps({ items: args.items, selected }, args);
+
+  expect(props).toEqual({ items: [selected], selected });
+  expect(props?.selected).toBe(props?.items[0]);
+  expect(props?.selected).not.toBe(selected);
+
+  const selectionOnly = isolateStoryProps({ selected }, args, copies);
+  expect(selectionOnly.props?.selected).toBe(props?.selected);
+});
+
+it('isolates a renamed arg when another raw arg has the destination name', () => {
+  const args = { config: { size: 10 }, alternateConfig: { size: 20 } };
+  const { props } = isolateStoryProps({ config: args.alternateConfig }, args);
+  const config = props?.config;
+
+  expect(config).toEqual({ size: 20 });
+  config.size = 30;
+
+  expect(args).toEqual({ config: { size: 10 }, alternateConfig: { size: 20 } });
+});

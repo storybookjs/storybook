@@ -87,18 +87,10 @@ export function isolateStoryProps(
     return entry;
   };
 
-  const directArgs = new Set(Object.values(storyArgs));
-  const inputCopies = new Map<string, ArgCopy>();
-  for (const [name, value] of Object.entries(props)) {
-    const isStoryArg = Object.hasOwn(storyArgs, name)
-      ? storyArgs[name] === value
-      : directArgs.has(value);
-    if (isStoryArg && isArgContainer(value)) {
-      inputCopies.set(name, capture(value));
+  for (const value of Object.values(storyArgs)) {
+    if (isArgContainer(value)) {
+      capture(value);
     }
-  }
-  if (!inputCopies.size) {
-    return { props, copies };
   }
 
   // Rebuild ancestors of changed values so aliases still point to the same rendered object.
@@ -122,9 +114,13 @@ export function isolateStoryProps(
     }
   }
 
-  const isolatedProps = { ...props };
-  for (const [name, entry] of inputCopies) {
-    isolatedProps[name] = entry.value;
+  let isolatedProps: ICollection | undefined;
+  for (const [name, value] of Object.entries(props)) {
+    const entry = copies.get(value);
+    if (entry) {
+      isolatedProps ??= { ...props };
+      isolatedProps[name] = entry.value;
+    }
   }
-  return { props: isolatedProps, copies };
+  return { props: isolatedProps ?? props, copies };
 }

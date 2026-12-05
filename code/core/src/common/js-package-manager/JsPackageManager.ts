@@ -1,4 +1,3 @@
-import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 
 import { logger, prompt } from 'storybook/internal/node-logger';
@@ -16,7 +15,9 @@ import invariant from 'tiny-invariant';
 import { HandledError } from '../utils/HandledError.ts';
 import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { getPkgPrNewPackageSpecifier } from '../utils/get-pkg-pr-new-package-specifier.ts';
+import * as effects from '../utils/effects.ts';
 import { findFilesUp, getProjectRoot } from '../utils/paths.ts';
+import { resolveStorybookVersionSpecifier } from '../utils/resolve-storybook-version-specifier.ts';
 import storybookPackagesVersions from '../versions.ts';
 import { getBundledVersion } from './PackageJson.ts';
 import type { PackageJson, PackageJsonWithDepsAndDevDeps } from './PackageJson.ts';
@@ -175,7 +176,7 @@ export abstract class JsPackageManager {
       return null;
     }
 
-    return JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
+    return JSON.parse(effects.readFileSync(packageJsonPath));
   }
 
   isStorybookInMonorepo() {
@@ -193,7 +194,7 @@ export abstract class JsPackageManager {
     }
 
     for (const packageJsonPath of packageJsonPaths) {
-      const packageJsonFile = readFileSync(packageJsonPath, 'utf8');
+      const packageJsonFile = effects.readFileSync(packageJsonPath);
       const packageJson = JSON.parse(packageJsonFile) as PackageJsonWithDepsAndDevDeps;
 
       if (packageJson.workspaces) {
@@ -216,7 +217,7 @@ export abstract class JsPackageManager {
         success: 'Dependencies installed',
       });
     } catch (error) {
-      // Callers like init can continue without printing the thrown error, so surface captured output.
+      // Callers like init rethrow this as a HandledError, which is never printed, so surface captured output.
       const tail = getInstallErrorTail(error);
       if (tail) {
         logger.error(tail);
@@ -275,7 +276,7 @@ export abstract class JsPackageManager {
     }
 
     // Read from disk if not in cache
-    const jsonContent = readFileSync(absolutePath, 'utf8');
+    const jsonContent = effects.readFileSync(absolutePath);
     const packageJSON = JSON.parse(jsonContent);
     // Symbol key keeps this metadata non-enumerable so JSON.stringify omits it
     packageJSON[indentSymbol] = detectIndent(jsonContent).indent ?? 2;
@@ -316,7 +317,7 @@ export abstract class JsPackageManager {
     const indent = this.#getIndent(filePath);
     const packageJsonPath = normalize(resolve(directory, 'package.json'));
     const content = `${JSON.stringify(packageJsonToWrite, null, indent)}\n`;
-    writeFileSync(packageJsonPath, content, 'utf8');
+    effects.writeFileSync(packageJsonPath, content);
 
     // Update cache with the written content
     // Ensure dependencies and devDependencies exist (even if empty) to match PackageJsonWithDepsAndDevDeps type
@@ -576,7 +577,7 @@ export abstract class JsPackageManager {
    * declaration itself, or the range of an `npm:` alias of the same package. PNPMProxy resolves a
    * catalog reference to the catalog's range.
    */
-  protected getDeclaredRange(packageName: string, declared: string): string | null {
+  public getDeclaredRange(packageName: string, declared: string): string | null {
     const alias = `npm:${packageName}@`;
     return declared.startsWith(alias) ? declared.slice(alias.length) : declared;
   }
@@ -634,12 +635,13 @@ export abstract class JsPackageManager {
    * When a package is not in the monorepo, we don't change the package version and return the package name as is.
    * The package manager will resolve the latest version of the package upon installing it.
    *
+   * The Storybook version specifier comes from the `STORYBOOK_VERSION_SPECIFIER` env var, then the
+   * process ancestry, and otherwise the CLI version.
+   *
    * @param packages
    */
-  public getVersionedPackages(
-    packages: string[],
-    options?: { storybookVersionSpecifier?: string }
-  ): Promise<string[]> {
+  public getVersionedPackages(packages: string[]): Promise<string[]> {
+    const storybookVersionSpecifier = resolveStorybookVersionSpecifier();
     return Promise.all(
       packages.map(async (pkg) => {
         const [packageName, packageVersion] = getPackageDetails(pkg);
@@ -653,7 +655,7 @@ export abstract class JsPackageManager {
         if (packageName in storybookPackagesVersions) {
           const pkgPrNewSpecifier = getPkgPrNewPackageSpecifier(
             packageName,
-            options?.storybookVersionSpecifier
+            storybookVersionSpecifier
           );
 
           if (pkgPrNewSpecifier) {
@@ -876,6 +878,7 @@ export abstract class JsPackageManager {
     this.writePackageJson({ ...packageJson, ...resolutions }, operationDir);
   }
 
+  // Must let the lockfile change: every caller installs right after it edited package.json.
   protected abstract runInstall(options?: {
     force?: boolean;
     legacyPeerDeps?: boolean;
@@ -1006,7 +1009,7 @@ export abstract class JsPackageManager {
   // Helper to read and check a package.json for storybook dependency
   static hasStorybookDependency(packageJsonPath: string): boolean {
     try {
-      const content = readFileSync(packageJsonPath, 'utf-8');
+      const content = effects.readFileSync(packageJsonPath);
       const packageJson = JSON.parse(content) as PackageJsonWithDepsAndDevDeps;
       return !!(
         (packageJson.dependencies && packageJson.dependencies.storybook) ||
@@ -1020,7 +1023,7 @@ export abstract class JsPackageManager {
   // Helper to read and check a package.json for storybook dependency
   static hasAnyStorybookDependency(packageJsonPath: string): boolean {
     try {
-      const content = readFileSync(packageJsonPath, 'utf-8');
+      const content = effects.readFileSync(packageJsonPath);
       const packageJson = JSON.parse(content) as PackageJsonWithDepsAndDevDeps;
       const allDeps = {
         ...packageJson.dependencies,
@@ -1085,7 +1088,7 @@ export abstract class JsPackageManager {
       return join(dirname(lockfilePath), 'package.json');
     }
     const { packageJsonPath } = this.primaryPackageJson;
-    return this.findWorkspaceRootPackageJsonPath(packageJsonPath) ?? packageJsonPath;
+    return normalize(this.findWorkspaceRootPackageJsonPath(packageJsonPath) ?? packageJsonPath);
   }
 
   /** List all package.json files starting from the given directory and stopping at the project root. */

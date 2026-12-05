@@ -1,4 +1,4 @@
-import type { HoleMarks } from 'storybook/internal/docs-tools';
+import type { HoleMarks } from 'storybook/internal/docs-tools/snippets';
 
 // How a React story snippet prints one arg's value in each place it can stand. The story-docs
 // provider prints the static snippet with these from the story's code, and the preview's
@@ -19,25 +19,26 @@ export type JsxValue =
 // - `text`: the arg as content.
 // - `value`: the arg as an expression.
 // - `attrs`: the args a control set, as attributes, but those the element writes already, named in
-//   `except`.
+//   `except`, each after `separator`.
 export type ReactHolePlace =
   | { kind: 'attr'; name?: string }
   | { kind: 'text' }
   | { kind: 'value' }
-  | { kind: 'attrs'; except: string[] };
+  | { kind: 'attrs'; except: string[]; separator: string };
 
 // Wraps the text a place prints in its hole, for the template; the snippet prints the text.
 export type Mark = HoleMarks<ReactHolePlace>['mark'];
 
 const unmarked: Mark = (_, text) => text;
 
-const isAttributeName = (name: string) => /^[A-Za-z_][A-Za-z0-9_:-]*$/.test(name);
+const isAttributeName = (name: string) => /^[A-Za-z_$][A-Za-z0-9_$:-]*$/.test(name);
 
 // JSX has no escapes in an attribute string, and decodes entities and folds line breaks in it.
 const isAttributeText = (text: string) => !/["&\r\n]/.test(text);
 
-// JSX text cannot hold braces or tags, and decodes entities and folds line breaks in it.
-const isChildText = (text: string) => !/[{}<>&\r\n]/.test(text);
+// JSX text cannot hold braces or tags, decodes entities and folds line breaks in it, and drops the
+// whitespace at the ends of a line of its own.
+const isChildText = (text: string) => !/[{}<>&\r\n]|^\s|\s$/.test(text);
 
 const valueCode = (value: JsxValue) =>
   value.kind === 'boolean' ? String(value.value) : value.code;

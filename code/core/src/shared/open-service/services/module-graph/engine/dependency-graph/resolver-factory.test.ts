@@ -49,6 +49,62 @@ describe('ChangeDetectionResolverFactory', () => {
       expect(await r.resolve(a, './b')).toBe(b);
     });
 
+    it('strips query and fragment suffixes from resolved file paths', async () => {
+      const a = write('src/a.ts');
+      const css = write('src/styles.css', '.btn {}');
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(a, './styles.css?inline')).toBe(css);
+      expect(await r.resolve(a, './styles.css?raw#section')).toBe(css);
+      expect(await r.resolve(a, './styles.css#section')).toBe(css);
+      expect(await r.resolve(a, './styles.css?url=/foo/bar')).toBe(css);
+    });
+
+    it('preserves hash characters in ancestor directories when stripping suffixes', async () => {
+      const a = write('pkg#1/src/a.ts');
+      const css = write('pkg#1/src/styles.css', '.btn {}');
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(a, './styles.css')).toBe(css);
+      expect(await r.resolve(a, './styles.css?inline')).toBe(css);
+    });
+
+    it('preserves real filenames containing `#`', async () => {
+      const a = write('src/a.ts');
+      const button = write('src/Button#v2.tsx');
+      const css = write('src/x#y.css', '.btn {}');
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(a, './Button#v2')).toBe(button);
+      expect(await r.resolve(a, './Button#v2.tsx')).toBe(button);
+      expect(await r.resolve(a, './x#y.css')).toBe(css);
+    });
+
+    it('strips queries on package subpath imports and node_modules resolutions', async () => {
+      const internalCss = write('src/s.css', '.btn {}');
+      writeFileSync(
+        join(dir, 'package.json'),
+        JSON.stringify({ name: 'app', imports: { '#internal/*': './src/*' } })
+      );
+      const pkgCss = write('node_modules/query-pkg/styles.css', '.pkg {}');
+      writeFileSync(
+        join(dir, 'node_modules/query-pkg/package.json'),
+        JSON.stringify({ name: 'query-pkg', exports: { './style.css': './styles.css' } })
+      );
+      const from = write('src/a.ts');
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(from, '#internal/s.css?raw')).toBe(internalCss);
+      expect(await r.resolve(from, 'query-pkg/style.css?inline')).toBe(pkgCss);
+    });
+
+    it('strips queries contributed by alias targets', async () => {
+      const from = write('src/a.ts');
+      const css = write('src/styles.css', '.btn {}');
+      const r = new ChangeDetectionResolverFactory({
+        projectRoot: dir,
+        alias: { '@s': join(dir, 'src/styles.css?inline') },
+      });
+      expect(await r.resolve(from, '@s')).toBe(css);
+      expect(await r.resolve(from, '@s?raw')).toBe(css);
+    });
+
     it('returns null for bare specifiers without node_modules', async () => {
       const a = write('src/a.ts');
       const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
@@ -69,6 +125,57 @@ describe('ChangeDetectionResolverFactory', () => {
         conditions: ['module', 'browser', 'development', 'import'],
       });
       expect(await r.resolve(from, 'tones')).toBe(target);
+    });
+
+    function dualPackage() {
+      const esm = write('node_modules/dual/esm.mjs');
+      const cjs = write('node_modules/dual/cjs.cjs');
+      writeFileSync(
+        join(dir, 'node_modules/dual/package.json'),
+        JSON.stringify({
+          name: 'dual',
+          exports: { '.': { import: './esm.mjs', default: './cjs.cjs' } },
+        })
+      );
+      return { esm, cjs, from: write('src/a.ts') };
+    }
+
+    it('resolves a `require()` with the require conditions and an import with the ESM ones', async () => {
+      const { esm, cjs, from } = dualPackage();
+      const r = new ChangeDetectionResolverFactory({
+        projectRoot: dir,
+        conditions: ['import', 'module'],
+        requireConditions: ['require', 'module'],
+      });
+      expect(await r.resolve(from, 'dual', 'static')).toBe(esm);
+      expect(await r.resolve(from, 'dual', 'dynamic')).toBe(esm);
+      expect(await r.resolve(from, 'dual', 'require')).toBe(cjs);
+    });
+
+    it('resolves a `require()` with the ESM conditions when the builder gives no require conditions', async () => {
+      const { esm, from } = dualPackage();
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir, conditions: ['import'] });
+      expect(await r.resolve(from, 'dual', 'require')).toBe(esm);
+    });
+
+    it('resolves a `require()` of a package import with the require conditions', async () => {
+      const esm = write('src/esm.mjs');
+      const cjs = write('src/cjs.cjs');
+      writeFileSync(
+        join(dir, 'package.json'),
+        JSON.stringify({
+          name: 'app',
+          imports: { '#tone': { import: './src/esm.mjs', default: './src/cjs.cjs' } },
+        })
+      );
+      const from = write('src/a.ts');
+      const r = new ChangeDetectionResolverFactory({
+        projectRoot: dir,
+        conditions: ['import'],
+        requireConditions: ['require'],
+      });
+      expect(await r.resolve(from, '#tone')).toBe(esm);
+      expect(await r.resolve(from, '#tone', 'require')).toBe(cjs);
     });
   });
 

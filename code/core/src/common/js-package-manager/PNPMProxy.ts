@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'pathe';
 
 import { logger, prompt } from 'storybook/internal/node-logger';
@@ -16,13 +16,15 @@ import { Document, isMap, parseDocument } from 'yaml';
 
 import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { executeCommand, executeCommandSync } from '../utils/command.ts';
-import { getProjectRoot } from '../utils/paths.ts';
+import * as effects from '../utils/effects.ts';
+import { getProjectRelativePath } from '../utils/paths.ts';
 import { JsPackageManager, PackageManagerName } from './JsPackageManager.ts';
 import type { PackageJson } from './PackageJson.ts';
 import { type OverrideSource, toOverrides } from './overrides.ts';
 import { hasAllowBuildsDecision, hasPnpm10ListDecision } from './pnpm-build-approvals.ts';
-import type { InstallationMetadata, PackageMetadata } from './types.ts';
+import type { InstallationMetadata } from './types.ts';
 import {
+  findInstallationsInDependencyTree,
   getAgeInMinutes,
   getErrorLogs,
   getLatestStableVersionAdheringToMinimumAgeGate,
@@ -226,7 +228,7 @@ export class PNPMProxy extends JsPackageManager {
     };
   }
 
-  protected override getDeclaredRange(packageName: string, declared: string): string | null {
+  public override getDeclaredRange(packageName: string, declared: string): string | null {
     const catalogName = this.#getCatalogName(declared);
     if (catalogName === null) {
       return super.getDeclaredRange(packageName, declared);
@@ -360,7 +362,9 @@ export class PNPMProxy extends JsPackageManager {
         doc.setIn(['allowBuilds', pkg], true);
       }
       this.#writeWorkspaceYaml({ path, doc });
-      logger.info(`Approved build scripts for ${pending.join(', ')} in ${path}`);
+      logger.info(
+        `Approved build scripts for ${pending.join(', ')} in ${getProjectRelativePath(path)}`
+      );
     } catch (e) {
       logger.warn(
         `Could not allow build scripts of ${STORYBOOK_BUILD_SCRIPT_PACKAGES.join(', ')} in ${path}: ${String(e)}`
@@ -370,7 +374,7 @@ export class PNPMProxy extends JsPackageManager {
 
   #writeWorkspaceYaml({ path, doc }: { path: string; doc: Document }): void {
     logger.debug(`Writing pnpm workspace file ${path}`);
-    writeFileSync(path, doc.toString(), 'utf8');
+    effects.writeFileSync(path, doc.toString());
   }
 
   // pnpm reads the nearest file above the package, even past the VCS and Storybook project roots.
@@ -385,7 +389,7 @@ export class PNPMProxy extends JsPackageManager {
       return null;
     }
     try {
-      const doc = parseDocument(readFileSync(path, 'utf8'));
+      const doc = parseDocument(effects.readFileSync(path));
       if (doc.errors.length > 0) {
         throw doc.errors[0];
       }
@@ -467,7 +471,13 @@ export class PNPMProxy extends JsPackageManager {
     this.allowStorybookBuildScripts();
     return executeCommand({
       command: 'pnpm',
-      args: ['install', ...this.getInstallArgs('install'), ...(options?.force ? ['--force'] : [])],
+      args: [
+        'install',
+        // pnpm freezes the lockfile when CI is set.
+        '--no-frozen-lockfile',
+        ...this.getInstallArgs('install'),
+        ...(options?.force ? ['--force'] : []),
+      ],
       stdio: this.installUsesTerminal ? 'inherit' : prompt.getPreferredStdio(),
       cwd: this.cwd,
     });
@@ -659,48 +669,14 @@ export class PNPMProxy extends JsPackageManager {
   }
 
   protected mapDependencies(input: PnpmListOutput, pattern: string[]): InstallationMetadata {
-    const acc: Record<string, PackageMetadata[]> = {};
-    const existingVersions: Record<string, string[]> = {};
-    const duplicatedDependencies: Record<string, string[]> = {};
     const items: PnpmDependencies = input.reduce((curr, item) => {
       const { devDependencies, dependencies, peerDependencies } = item;
       const allDependencies = { ...devDependencies, ...dependencies, ...peerDependencies };
       return Object.assign(curr, allDependencies);
     }, {} as PnpmDependencies);
 
-    const recurse = ([name, packageInfo]: [string, PnpmDependency]): void => {
-      // transform pattern into regex where `*` is replaced with `.*`
-      if (!name || !pattern.some((p) => new RegExp(`^${p.replace(/\*/g, '.*')}$`).test(name))) {
-        return;
-      }
-
-      const value = {
-        version: packageInfo.version,
-        location: '',
-      };
-
-      if (!existingVersions[name]?.includes(value.version)) {
-        if (acc[name]) {
-          acc[name].push(value);
-        } else {
-          acc[name] = [value];
-        }
-        existingVersions[name] = [...(existingVersions[name] || []), value.version];
-
-        if (existingVersions[name].length > 1) {
-          duplicatedDependencies[name] = existingVersions[name];
-        }
-      }
-
-      if (packageInfo.dependencies) {
-        Object.entries(packageInfo.dependencies).forEach(recurse);
-      }
-    };
-    Object.entries(items).forEach(recurse);
-
     return {
-      dependencies: acc,
-      duplicatedDependencies,
+      ...findInstallationsInDependencyTree(items, pattern),
       infoCommand: 'pnpm list --depth=1',
       dedupeCommand: 'pnpm dedupe',
     };

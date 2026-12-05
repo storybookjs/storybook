@@ -19,6 +19,7 @@ import type { SupportedRenderer } from './renderers.ts';
 import type { Addon_StorySortParameterV7 } from './addons.ts';
 
 export type {
+  DocgenDetail,
   DocgenError,
   DocgenJsDocTags,
   DocgenMiddleware,
@@ -227,6 +228,11 @@ export interface ModuleResolveConfig {
    * `import` included and placeholders such as Vite's `development|production` replaced.
    */
   conditions?: string[];
+  /**
+   * The conditions the builder applies to a CommonJS `require()`, with `require` in place of
+   * `import`. Defaults to `conditions`.
+   */
+  requireConditions?: string[];
 }
 
 export type PackageJson = PackageJsonFromTypeFest & Record<string, any>;
@@ -386,6 +392,16 @@ export interface TypescriptOptions {
    * @default 'typescript'
    */
   docgenSpecifier?: string;
+
+  /**
+   * The tsconfig that docgen uses for every file, in place of the closest `tsconfig.json`. A path,
+   * absolute or relative to the config directory. A file that the tsconfig and its project
+   * references do not list joins its program. Use it to give docgen a smaller program than the
+   * app's, for example one that includes only the components and their stories. Only server-side
+   * docgen (`features.docgenServer`) reads it. `@storybook/vue3-vite` sets it from
+   * `framework.options.docgen.tsconfig`.
+   */
+  docgenTsconfig?: string;
 }
 
 export type Preset =
@@ -510,7 +526,9 @@ export interface ComponentsManifest {
       | 'angular-component-meta'
       | 'compodoc'
       | 'custom-elements-manifest'
-      | 'svelte2tsx';
+      | 'svelte2tsx'
+      | 'solid-component-meta'
+      | 'astro-docgen';
     durationMs: number;
   };
 }
@@ -947,8 +965,8 @@ export interface StorybookConfig {
 
   /**
    * Middleware-style provider for the experimental story-docs service. Each registrant receives the
-   * previously accumulated provider as its config argument and returns a wrapping provider that
-   * may delegate to it via the input forwarding pattern.
+   * previously accumulated provider as its config argument and returns it with its own `extract`,
+   * which may delegate to the previous one, and the `printHole` module for the templates it writes.
    */
   experimental_storyDocsProvider?: PresetValue<
     StorybookConfigRaw['experimental_storyDocsProvider']

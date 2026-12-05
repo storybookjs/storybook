@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { normalizeStoriesEntry } from 'storybook/internal/common';
 import type { Options } from 'storybook/internal/types';
 import * as v from 'valibot';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ToolsetCtx } from '../../shared/open-service/toolset-definition.ts';
 import { clearToolsetRegistry, getToolset } from '../../shared/open-service/toolset-registry.ts';
@@ -73,10 +73,6 @@ describe('services preset hook: docs toolset', () => {
         },
       },
     });
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
   });
 
   describe('with refs', () => {
@@ -160,10 +156,6 @@ describe('services preset hook: stories toolset', () => {
   beforeEach(() => {
     clearToolsetRegistry();
     vi.stubGlobal('STORYBOOK_SERVICES_LOADED', false);
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
   });
 
   it('matches story files of a working dir nested in the specifier directory', async () => {

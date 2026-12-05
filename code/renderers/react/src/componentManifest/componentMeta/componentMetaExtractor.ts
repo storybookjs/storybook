@@ -1456,10 +1456,6 @@ function getBulkSourceExclusions(
   const isDomTypes = (source: string) => /[\\/]lib\.dom\.d\.ts$/.test(source);
   const isGeneratedStyleSource = (source: string) =>
     /(?:^|[\\/])(?:generated[-_]css|styled[-_]system)(?:[\\/]|$)/i.test(source);
-  const isGeneratedStyleType = (name: string) =>
-    /(?:Style|CSS|System|Token|Generated).*(?:Props|Object|Properties|Map)|(?:Props|Object|Properties|Map).*(?:Style|CSS|System|Token|Generated)/i.test(
-      name
-    );
   const getParentSymbol = (declaration: ts.Declaration) => {
     let node: ts.Node | undefined = declaration.parent;
     while (node) {
@@ -1500,7 +1496,6 @@ function getBulkSourceExclusions(
     if (!source || !(source.includes('node_modules') || source.endsWith('.d.ts'))) {
       return [];
     }
-    const parentNames = Array.from(parentSymbols, (symbol) => symbol.getName());
     const isReactAugmentation = Array.from(parentSymbols).some((symbol) =>
       reactParentSymbols.has(symbol)
     );
@@ -1512,8 +1507,7 @@ function getBulkSourceExclusions(
         isReactSource: isReactTypes(source),
         isDomSource: isDomTypes(source),
         isReactAugmentation,
-        isGeneratedStyleType:
-          isGeneratedStyleSource(source) || parentNames.some(isGeneratedStyleType),
+        isGeneratedStyleSource: isGeneratedStyleSource(source),
       },
     ];
   });
@@ -1535,9 +1529,9 @@ function getBulkSourceExclusions(
           isReactSource,
           isDomSource,
           isReactAugmentation,
-          isGeneratedStyleType,
+          isGeneratedStyleSource,
         }) => {
-          if (!isReactSource && !isDomSource && !isReactAugmentation && !isGeneratedStyleType) {
+          if (!isReactSource && !isDomSource && !isReactAugmentation && !isGeneratedStyleSource) {
             return false;
           }
           return (

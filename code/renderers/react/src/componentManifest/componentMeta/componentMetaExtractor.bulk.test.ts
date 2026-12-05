@@ -91,6 +91,31 @@ describe('bulk source filtering', () => {
     });
   });
 
+  it('keeps large library interfaces with style-related names', async () => {
+    const libraryProps = Array.from(
+      { length: 31 },
+      (_, index) => `  prop${index}: string;`
+    ).join('\n');
+    const entry = await extractFromStory(
+      {
+        'node_modules/library/index.d.ts': `export interface TableStyleProps {\n${libraryProps}\n}`,
+        'node_modules/library/Component.tsx': dedent`
+          import type { TableStyleProps } from './index';
+          export const Component = (props: TableStyleProps) => <table />;
+        `,
+        'node_modules/library/Component.stories.tsx': dedent`
+          import { Component } from './Component';
+          export default { component: Component };
+          export const Primary = {};
+        `,
+      },
+      'node_modules/library/Component.stories.tsx'
+    );
+
+    expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(31);
+    expect(entry.component?.reactComponentMeta?.props).toHaveProperty('prop0');
+  });
+
   it('keeps library props with the same parent name as React types', async () => {
     const ownProps = Array.from(
       { length: 31 },
@@ -128,10 +153,10 @@ describe('bulk source filtering', () => {
     ).join('\n');
     const entry = await extractFromStory(
       {
-        'generated-css/types.d.ts': `export interface GeneratedTokenMap {\n${styleProps}\n}`,
+        'generated-css/types.d.ts': `export interface CustomOptions {\n${styleProps}\n}`,
         'generated-css/Component.tsx': dedent`
-          import type { GeneratedTokenMap } from './types';
-          export const Component = (props: GeneratedTokenMap) => <div />;
+          import type { CustomOptions } from './types';
+          export const Component = (props: CustomOptions) => <div />;
         `,
         'generated-css/Component.stories.tsx': dedent`
           import { Component } from './Component';

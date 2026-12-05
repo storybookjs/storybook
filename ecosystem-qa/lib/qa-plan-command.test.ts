@@ -42,6 +42,25 @@ describe('qa-plan.ts check', () => {
     );
   });
 
+  it.each([
+    ['from', 'v10.6.0\n# Release blocked'],
+    ['to', 'v11.0.0-beta.3 ```'],
+  ])('refuses a window whose %s tag holds whitespace, before it prints that tag', (key, tag) => {
+    const window = JSON.parse(
+      readFileSync(new URL('./plan.fixture.window.json', import.meta.url), 'utf8')
+    );
+    const { status, stdout, stderr } = qaPlan(
+      ['check', new URL('./plan.fixture.md', import.meta.url).pathname, '--window', '/dev/stdin'],
+      Buffer.from(JSON.stringify({ ...window, [key]: tag }))
+    );
+
+    expect(status).toBe(1);
+    expect(stderr).toContain(
+      `/dev/stdin is no window:\n✖ expected a tag of printable ASCII without spaces\n  → at ${key}`
+    );
+    expect(`${stdout}${stderr}`).not.toContain(tag);
+  });
+
   it('refuses a second file instead of checking only the first', () => {
     const { status, stderr } = qaPlan(['check', 'a.md', 'b.md']);
 

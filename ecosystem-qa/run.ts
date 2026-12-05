@@ -37,13 +37,7 @@ import { readEvidence } from './lib/evidence-file.ts';
 import { fail } from './lib/fail.ts';
 import { runFake } from './lib/fake-run.ts';
 import { outputOf, watchHost, type Report } from './lib/host-watch.ts';
-import {
-  credentialFor,
-  proxyTheKey,
-  sandboxAddresses,
-  type Credential,
-  type ProxiedKey,
-} from './lib/key-proxy.ts';
+import { credentialFor, type Credential, type ProxiedKey } from './lib/key-proxy.ts';
 import { forJobLog, liveLine } from './lib/live-log.ts';
 import { memoryGuard } from './lib/memory-guard.ts';
 import { CHECKOUT_GUIDE, guideFor } from './lib/migration-guide.ts';
@@ -62,6 +56,7 @@ import { writeStepSummary } from './lib/step-summary.ts';
 import type { Outcome, RunRequest } from './lib/types.ts';
 import { redactTree } from './lib/redact.ts';
 import { upgraded } from './lib/results.ts';
+import { proxyForSandbox, refuseKeyInSandbox } from './lib/sandbox-key.ts';
 import { unsandboxedRefusal } from './lib/sandbox-policy.ts';
 import { stopChildren } from './lib/stop-children.ts';
 import { buildUrl, buildVersion, upgradeTarget } from './lib/target.ts';
@@ -581,15 +576,7 @@ const runAgent = async ({
     return { kind: 'failed', error: refusal.message };
   };
   if (credential.proxied) {
-    const addresses = sandboxAddresses(
-      await outputOf('docker', ['inspect', sandbox.sandboxId ?? ''])
-    );
-    progress.keyProxy = await proxyTheKey(credential.value, {
-      host: addresses.gateway,
-      callerAddress: addresses.container,
-      upstreamOrigin: 'https://api.anthropic.com',
-      log: note,
-    });
+    progress.keyProxy = await proxyForSandbox(credential.value, sandbox.sandboxId ?? '', note);
   }
   const keyProxy = progress.keyProxy;
   const agent = agentFor(
@@ -598,15 +585,7 @@ const runAgent = async ({
     keyProxy?.agentEnv ?? { [credential.name]: credential.value }
   );
   if (keyProxy) {
-    const { stdout } = await within(60, 'Reading the sandbox environment', sandbox.exec('env'));
-    if (keyProxy.reaches(stdout, agent)) {
-      throw new Error(
-        'The environment of the sandbox or the variables Sandcastle exports for the agent hold the provider key, so the run stops here.'
-      );
-    }
-    note(
-      'Neither the environment of the sandbox nor the variables Sandcastle exports for the agent hold the provider key.'
-    );
+    await refuseKeyInSandbox(keyProxy, sandbox, agent, note);
   }
   const name = `${request.entry.id}-${request.os}-${request.engine}`;
   let sessionId: string | undefined;

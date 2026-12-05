@@ -5,6 +5,8 @@ export interface CustomElementsItem {
   default?: unknown;
   kind?: string;
   defaultValue?: unknown;
+  // CSS custom properties only: the expected value syntax, e.g. `<color>`.
+  syntax?: string;
 }
 
 export interface CustomElementsItemGroups {

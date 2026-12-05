@@ -1,4 +1,4 @@
-import type { StrictArgTypes, StrictInputType } from 'storybook/internal/types';
+import type { SBType, StrictArgTypes, StrictInputType } from 'storybook/internal/types';
 
 import type {
   CustomElementsItem,
@@ -9,6 +9,11 @@ import { eventActionName } from '../docgen/component-docgen/arg-types/event-acti
 type TableDefaultSummary = NonNullable<
   NonNullable<StrictInputType['table']>['defaultValue']
 >['summary'];
+
+// The legacy runtime keeps manifest type text as the sbType name; server docgen maps real SBTypes.
+type MappedTypeFields = Pick<StrictInputType, 'control'> & {
+  type: SBType | { name: string | undefined };
+};
 
 const ITEM_GROUPS: [keyof CustomElementsItemGroups, string][] = [
   ['members', 'properties'],
@@ -31,27 +36,13 @@ export function mapArgTypes(groups: CustomElementsItemGroups): StrictArgTypes {
 }
 
 function mapItem(item: CustomElementsItem, category: string): StrictInputType {
-  const text = typeText(item);
-  let typeName: string | undefined;
-  switch (category) {
-    case 'attributes':
-    case 'properties':
-      typeName = text;
-      break;
-    case 'slots':
-      typeName = 'string';
-      break;
-    default:
-      typeName = 'void';
-      break;
-  }
+  const text = typeText(item, category);
 
   return {
     name: item.name,
     required: false,
     description: item.description,
-    // The legacy runtime keeps manifest type text as the sbType name; server docgen maps real SBTypes.
-    type: { name: typeName } as StrictInputType['type'],
+    ...(inputType(category, text) as Pick<StrictInputType, 'type' | 'control'>),
     table: {
       category,
       type: { summary: text },
@@ -62,6 +53,32 @@ function mapItem(item: CustomElementsItem, category: string): StrictInputType {
       },
     },
   };
+}
+
+function inputType(category: string, text: string | undefined): MappedTypeFields {
+  switch (category) {
+    case 'attributes':
+    case 'properties':
+      return { type: { name: text } };
+    case 'slots':
+      return { type: { name: 'string' } };
+    case 'css custom properties':
+      return cssCustomPropertyControl(text);
+    default:
+      return { type: { name: 'void' } };
+  }
+}
+
+function cssCustomPropertyControl(syntax: string | undefined): MappedTypeFields {
+  const lowerSyntax = typeof syntax === 'string' ? syntax.toLowerCase() : undefined;
+
+  if (lowerSyntax === '<color>') {
+    return { type: { name: 'string' }, control: { type: 'color' } };
+  }
+  if (lowerSyntax === '<number>' || lowerSyntax === '<integer>') {
+    return { type: { name: 'number' } };
+  }
+  return { type: { name: 'string' } };
 }
 
 function mapEvent(item: CustomElementsItem): StrictInputType[] {
@@ -93,6 +110,11 @@ function mapData(items: CustomElementsItem[], category: string): StrictArgTypes 
     }, {});
 }
 
-function typeText(item: CustomElementsItem): string | undefined {
-  return typeof item.type === 'string' ? item.type : item.type?.text;
+function typeText(item: CustomElementsItem, category: string): string | undefined {
+  // Only a CSS custom property carries `syntax`, its expected value syntax; some analyzers write `type` instead.
+  const syntax = category === 'css custom properties' ? item.syntax : undefined;
+  return (
+    (typeof syntax === 'string' ? syntax : undefined) ??
+    (typeof item.type === 'string' ? item.type : item.type?.text)
+  );
 }

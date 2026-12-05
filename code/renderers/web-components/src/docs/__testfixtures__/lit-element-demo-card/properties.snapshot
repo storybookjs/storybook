@@ -13,7 +13,7 @@
       },
     },
     "type": {
-      "name": "void",
+      "name": "string",
     },
   },
   "--demo-wc-card-front-color": {
@@ -30,7 +30,7 @@
       },
     },
     "type": {
-      "name": "void",
+      "name": "string",
     },
   },
   "--demo-wc-card-header-font-size": {
@@ -47,7 +47,7 @@
       },
     },
     "type": {
-      "name": "void",
+      "name": "string",
     },
   },
   "back": {

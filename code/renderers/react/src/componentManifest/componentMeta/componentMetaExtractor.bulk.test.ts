@@ -92,10 +92,9 @@ describe('bulk source filtering', () => {
   });
 
   it('keeps large library interfaces with style-related names', async () => {
-    const libraryProps = Array.from(
-      { length: 31 },
-      (_, index) => `  prop${index}: string;`
-    ).join('\n');
+    const libraryProps = Array.from({ length: 31 }, (_, index) => `  prop${index}: string;`).join(
+      '\n'
+    );
     const entry = await extractFromStory(
       {
         'node_modules/library/index.d.ts': `export interface TableStyleProps {\n${libraryProps}\n}`,
@@ -117,10 +116,7 @@ describe('bulk source filtering', () => {
   });
 
   it('keeps library props with the same parent name as React types', async () => {
-    const ownProps = Array.from(
-      { length: 31 },
-      (_, index) => `  own${index}: string;`
-    ).join('\n');
+    const ownProps = Array.from({ length: 31 }, (_, index) => `  own${index}: string;`).join('\n');
     const entry = await extractFromStory(
       {
         'node_modules/library/index.d.ts': dedent`
@@ -147,10 +143,9 @@ describe('bulk source filtering', () => {
   });
 
   it('filters large generated style interfaces from custom output directories', async () => {
-    const styleProps = Array.from(
-      { length: 31 },
-      (_, index) => `  css${index}: string;`
-    ).join('\n');
+    const styleProps = Array.from({ length: 31 }, (_, index) => `  css${index}: string;`).join(
+      '\n'
+    );
     const entry = await extractFromStory(
       {
         'generated-css/types.d.ts': `export interface CustomOptions {\n${styleProps}\n}`,

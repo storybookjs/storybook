@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -14,15 +22,25 @@ const WORKFLOW = new URL('../../.github/workflows/ecosystem-qa-plan.yml', import
 const Step = z.object({
   name: z.string(),
   uses: z.string().optional(),
+  with: z.record(z.string(), z.unknown()).optional(),
   run: z.string().optional(),
 });
 const workflow = z
   .object({
     permissions: z.record(z.string(), z.string()),
-    jobs: z.record(z.string(), z.object({ steps: z.array(Step) })),
+    jobs: z.record(
+      z.string(),
+      z.object({
+        permissions: z.record(z.string(), z.string()),
+        environment: z.string().optional(),
+        steps: z.array(Step),
+      })
+    ),
   })
   .parse(parse(readFileSync(WORKFLOW, 'utf8')));
 const steps = Object.values(workflow.jobs).flatMap((job) => job.steps);
+const stepOf = (job: string, name: string) =>
+  workflow.jobs[job]!.steps.find((step) => step.name === name)!;
 
 describe('the workflow that writes a QA plan', () => {
   it('grants nothing at the top, runs no expression inside a script, and pins every action', () => {
@@ -31,6 +49,98 @@ describe('the workflow that writes a QA plan', () => {
     expect(
       steps.filter((step) => step.uses && !/@[0-9a-f]{40}$/.test(step.uses)).map(({ name }) => name)
     ).toEqual([]);
+  });
+
+  it('gives the write token only to a job that installs nothing and runs no code of the repository', () => {
+    expect(
+      Object.fromEntries(Object.entries(workflow.jobs).map(([id, job]) => [id, job.permissions]))
+    ).toEqual({
+      write: { contents: 'read' },
+      'open-pr': { contents: 'read' },
+      'push-pr': { contents: 'write', 'pull-requests': 'write' },
+    });
+    const pushPr = workflow.jobs['push-pr']!;
+    expect(pushPr.environment).toBeUndefined();
+    expect(pushPr.steps.map((step) => step.uses?.replace(/@.*/, '') ?? 'run')).toEqual([
+      'actions/checkout',
+      'actions/download-artifact',
+      'run',
+      'run',
+    ]);
+    expect(pushPr.steps[0]!.with).toMatchObject({ ref: 'qa/plans', 'persist-credentials': false });
+    expect(
+      pushPr.steps.filter((step) => /\b(node|yarn|npm|npx|corepack)\b/.test(step.run ?? ''))
+    ).toEqual([]);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('the step that checks the files of the PR', () => {
+  const script = stepOf('push-pr', 'Check the files').run!;
+  let temp: string;
+  let files: string;
+  beforeEach(() => {
+    temp = mkdtempSync(join(tmpdir(), 'plan-workflow-'));
+    files = join(temp, 'qa-plan-pr');
+    mkdirSync(files);
+    writeFileSync(join(files, '12.9.md'), '# QA plan\n');
+    writeFileSync(join(files, '12.9.window.json'), '{}\n');
+    writeFileSync(join(files, 'check.txt'), '1 entry.\n');
+  });
+  afterEach(() => {
+    rmSync(temp, { recursive: true, force: true });
+  });
+
+  const run = () =>
+    spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+      encoding: 'utf8',
+      env: { ...process.env, QA_LINE: '12.9', RUNNER_TEMP: temp },
+    });
+
+  it('accepts the plan, its window and the check output as regular files', () => {
+    expect(run()).toMatchObject({ status: 0, stdout: '', stderr: '' });
+  });
+
+  it.each([
+    [
+      'another file',
+      () => writeFileSync(join(files, 'draft.json'), '{}\n'),
+      'the artifact holds draft.json, which is none of 12.9.md, 12.9.window.json, check.txt.',
+    ],
+    [
+      'a name that lists two expected names',
+      () => writeFileSync(join(files, '12.9.md check.txt'), ''),
+      'the artifact holds 12.9.md check.txt, which',
+    ],
+    ['a hidden file', () => writeFileSync(join(files, '.x'), ''), 'the artifact holds .x, which'],
+    ['a missing file', () => rmSync(join(files, 'check.txt')), 'check.txt is not a regular file.'],
+    [
+      'a symlink',
+      () => {
+        rmSync(join(files, '12.9.md'));
+        symlinkSync('/etc/hosts', join(files, '12.9.md'));
+      },
+      '12.9.md is not a regular file.',
+    ],
+    [
+      'a directory',
+      () => {
+        rmSync(join(files, 'check.txt'));
+        mkdirSync(join(files, 'check.txt'));
+      },
+      'check.txt is not a regular file.',
+    ],
+    [
+      'a file over the limit',
+      () => truncateSync(join(files, '12.9.window.json'), 4 * 1024 * 1024 + 1),
+      '12.9.window.json has more than 4194304 bytes.',
+    ],
+  ])('refuses %s', (_, change, message) => {
+    change();
+
+    const ran = run();
+
+    expect(ran.status).toBe(1);
+    expect(ran.stdout).toContain(`::error::The plan files of the PR: ${message}`);
   });
 });
 

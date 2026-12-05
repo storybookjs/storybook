@@ -104,15 +104,15 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-  # No environment and no model: everything of the artifact is untrusted until it passes the checks.
+  # No environment and no model, and no token that can write: this job installs the harness twice,
+  # and an install script can change what later steps of its job run.
   open-pr:
-    name: Open the plan PR
+    name: Check the plan for its PR
     needs: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write # push the branch of the plan PR
-      pull-requests: write # open the plan PR
+      contents: read
     defaults:
       run:
         shell: bash
@@ -167,13 +167,70 @@ jobs:
           fi
           cp "$RUNNER_TEMP/qa-plan/$QA_LINE.md" "$plan"
           cp "$RUNNER_TEMP/qa-plan/$QA_LINE.window.json" "$window"
-          node ecosystem-qa/qa-plan.ts check "$plan" --window "$window" | tee "$RUNNER_TEMP/check-on-qa-plans.txt"
+          mkdir "$RUNNER_TEMP/qa-plan-pr"
+          node ecosystem-qa/qa-plan.ts check "$plan" --window "$window" | tee "$RUNNER_TEMP/qa-plan-pr/check.txt"
+          cp "$plan" "$window" "$RUNNER_TEMP/qa-plan-pr/"
+
+      - name: Upload the plan files of the PR
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qa-plan-pr
+          path: ${{ runner.temp }}/qa-plan-pr/
+          retention-days: 7
+          if-no-files-found: error
+
+  # The only job with a token that can write. It installs nothing and runs no code of the
+  # repository, so nothing an earlier job installed or the agent wrote runs next to that token.
+  push-pr:
+    name: Open the plan PR
+    needs: [write, open-pr]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch of the plan PR
+      pull-requests: write # open the plan PR
+    defaults:
+      run:
+        shell: bash
+    env:
+      QA_LINE: ${{ needs.write.outputs.line }}
+    steps:
+      - name: Checkout qa/plans
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: qa/plans
+          persist-credentials: false
+
+      - name: Download the plan files of the PR
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: qa-plan-pr
+          path: ${{ runner.temp }}/qa-plan-pr
+
+      - name: Check the files
+        run: |
+          files="$RUNNER_TEMP/qa-plan-pr"
+          refuse() {
+            echo "::error::The plan files of the PR: $1"
+            exit 1
+          }
+          while IFS= read -r -d '' entry; do
+            name="${entry#"$files"/}"
+            case "$name" in
+              "$QA_LINE.md" | "$QA_LINE.window.json" | check.txt) ;;
+              *) refuse "the artifact holds $name, which is none of $QA_LINE.md, $QA_LINE.window.json, check.txt." ;;
+            esac
+          done < <(find "$files" -mindepth 1 -print0)
+          for name in "$QA_LINE.md" "$QA_LINE.window.json" check.txt; do
+            [[ -f "$files/$name" && ! -L "$files/$name" ]] || refuse "$name is not a regular file."
+            (( $(wc -c <"$files/$name") <= 4194304 )) || refuse "$name has more than 4194304 bytes."
+          done
 
       - name: Commit the plan and open the PR
-        working-directory: qa-plans
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          files="$RUNNER_TEMP/qa-plan-pr"
           branch="qa-plan/$QA_LINE-$GITHUB_RUN_ID"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json url --jq '.[0].url // empty')"
@@ -181,8 +238,16 @@ jobs:
             echo "::notice::This run opened $existing already."
             exit 0
           fi
+          plan="ecosystem-qa/plans/$QA_LINE.md"
+          window="ecosystem-qa/plans/$QA_LINE.window.json"
+          if [[ -e "$plan" || -e "$window" ]]; then
+            echo "::error::qa/plans has a plan for $QA_LINE already, and this workflow changes no plan."
+            exit 1
+          fi
+          cp "$files/$QA_LINE.md" "$plan"
+          cp "$files/$QA_LINE.window.json" "$window"
           git switch --quiet -c "$branch"
-          git add "ecosystem-qa/plans/$QA_LINE.md" "ecosystem-qa/plans/$QA_LINE.window.json"
+          git add "$plan" "$window"
           # No hook may format the plan: check accepts only the bytes that render wrote.
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit --quiet --no-verify -m "Ecosystem QA: Plan for Storybook $QA_LINE" -m "Written by $run_url"
@@ -193,6 +258,9 @@ jobs:
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' \
             GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
             git push --quiet --force origin "HEAD:refs/heads/$branch"
+          # One backtick longer than the longest run in the check output, so no line of it ends the fence.
+          longest="$({ grep -oE '`+' "$files/check.txt" || true; } | awk '{ if (length > n) n = length } END { print n + 0 }')"
+          fence="$(printf '%*s' "$(( longest < 3 ? 3 : longest + 1 ))" '' | tr ' ' '`')"
           body="$RUNNER_TEMP/body.md"
           {
             echo "The workflow run $run_url wrote this QA plan for Storybook $QA_LINE with the qa-plan skill."
@@ -200,9 +268,9 @@ jobs:
             echo
             echo '`qa-plan.ts check` on `qa/plans` printed:'
             echo
-            echo '```text'
-            cat "$RUNNER_TEMP/check-on-qa-plans.txt"
-            echo '```'
+            echo "${fence}text"
+            cat "$files/check.txt"
+            echo "$fence"
           } >"$body"
           gh pr create --repo "$GITHUB_REPOSITORY" --base qa/plans --head "$branch" \
             --title "Ecosystem QA: Plan for Storybook $QA_LINE" --body-file "$body" \

@@ -446,12 +446,22 @@ The first step that reads the inputs refuses a line that is not a major and a mi
 To change a plan that exists, use the `qa-plan-iterate` skill.
 
 ```text
-dispatch ──> write job ──────────────────────────> artifact qa-plan ──> open-pr job ─────────────────> PR against qa/plans
-line,        environment ecosystem-qa,                <line>.md           no environment, no model,      Ecosystem QA: Plan for
-version      contents: read                           <line>.window.json  contents: write,               Storybook <line>
-             write-plan.ts: Claude Code in the        draft.json          pull-requests: write           labels build, qa:skip
-             Docker sandbox behind the key proxy,     check.txt           plan-artifact.ts, check on
-             skill steps 1 to 6, check                                    qa/plans, commit, push
+dispatch: line, version
+  │
+  ▼
+write job       environment ecosystem-qa, contents: read
+  │             write-plan.ts: Claude Code in the Docker sandbox behind the key proxy,
+  │             skill steps 1 to 6, check
+  │  artifact qa-plan: <line>.md, <line>.window.json, draft.json, check.txt
+  ▼
+open-pr job     no environment, no model, contents: read
+  │             installs the harness: plan-artifact.ts, check on qa/plans
+  │  artifact qa-plan-pr: <line>.md, <line>.window.json, check.txt
+  ▼
+push-pr job     no environment, no model, contents: write, pull-requests: write
+  │             installs nothing, runs no code of the repository: file check, commit, push
+  ▼
+PR against qa/plans: Ecosystem QA: Plan for Storybook <line>, labels build, qa:skip
 ```
 
 The `write` job checks out `next` with every branch and tag, builds the sandbox image, and runs `write-plan.ts`, which runs Claude Code with the `qa-plan` skill in the Docker sandbox.
@@ -464,15 +474,21 @@ A plan that fails `check`, or that is of another line or version, ends the job r
 Otherwise it uploads the three files and the output of `check` as the artifact `qa-plan`.
 The agent is stopped after 240 minutes.
 
-The `open-pr` job holds the only token that can write, and runs no model.
+The `open-pr` job runs no model, and its token can only read.
 `plan-artifact.ts` refuses the artifact unless it holds exactly `<line>.md`, `<line>.window.json`, `draft.json`, and `check.txt`, each a regular file of at most 4 MiB without a credential.
 The job checks out `qa/plans`, refuses a line that has a plan there, copies the plan and its window to `ecosystem-qa/plans/`, and runs `check` again with the catalog of `qa/plans`, which is the one the sweep runs with.
-It commits the two files on the branch `qa-plan/<line>-<run id>`, pushes that branch, and opens the PR with the title `Ecosystem QA: Plan for Storybook <line>` and the labels `build` and `qa:skip`.
-The job writes the commit message, the branch name, and the PR body: a link to the run and the output of `check` with its counts, and no text of the agent.
+It uploads the two plan files and the output of that `check` as the artifact `qa-plan-pr`.
+This job installs the harness twice, with install scripts on, and an install script can change what later steps of its job run, so it holds no token that can write.
+
+The `push-pr` job holds the only token that can write, and installs nothing and runs no code of the repository.
+It checks out `qa/plans` without credentials and refuses the artifact `qa-plan-pr` unless it holds exactly `<line>.md`, `<line>.window.json`, and `check.txt`, each a regular file of at most 4 MiB.
+It commits the two plan files on the branch `qa-plan/<line>-<run id>`, pushes that branch, and opens the PR with the title `Ecosystem QA: Plan for Storybook <line>` and the labels `build` and `qa:skip`.
+A re-run of a run that opened its PR already ends there.
+The job writes the commit message, the branch name, and the PR body: a link to the run and the output of `check` with its counts, in a fence longer than any run of backticks in it, and no text of the agent.
 It never pushes to `qa/plans` and never merges.
 The job token can open a PR only once a maintainer turns on "Allow GitHub Actions to create and approve pull requests" in the Actions settings of the repository.
 
-To try both jobs without an agent, hand over the fixture plan of 11.0 and check it as the `open-pr` job does:
+To try the first two jobs without an agent, hand over the fixture plan of 11.0 and check it as the `open-pr` job does:
 
 ```sh
 ECOSYSTEM_QA_FAKE=1 node ecosystem-qa/write-plan.ts --fake --line 11.0 --out /tmp/qa-plan

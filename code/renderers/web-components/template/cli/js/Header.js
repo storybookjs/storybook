@@ -20,8 +20,8 @@ export class ExampleHeader extends LitElement {
     return this;
   }
 
-  emit(type) {
-    this.dispatchEvent(new CustomEvent(type, { bubbles: true, composed: true }));
+  #emit(type) {
+    this.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
   }
 
   render() {
@@ -53,18 +53,19 @@ export class ExampleHeader extends LitElement {
                 ? html`<example-button
                     size="small"
                     label="Log out"
-                    @click=${() => this.emit('logout')}
+                    @click=${() => this.#emit('logout')}
                   ></example-button>`
                 : html`<example-button
                       size="small"
                       label="Log in"
-                      @click=${() => this.emit('login')}
+                      @click=${() => this.#emit('login')}
                     ></example-button>
                     <example-button
+                      style="margin-left: 10px"
                       primary
                       size="small"
                       label="Sign up"
-                      @click=${() => this.emit('create-account')}
+                      @click=${() => this.#emit('create-account')}
                     ></example-button>`
             }
           </div>

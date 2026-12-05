@@ -1,11 +1,8 @@
 import { LitElement, html } from 'lit';
 
+import type { User } from './Header';
 import './Header';
 import './page.css';
-
-type User = {
-  name: string;
-};
 
 export interface PageProps {
   user?: User;

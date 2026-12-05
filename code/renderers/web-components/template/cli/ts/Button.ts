@@ -1,4 +1,5 @@
 import { LitElement, html } from 'lit';
+import { ifDefined } from 'lit/directives/if-defined.js';
 import { styleMap } from 'lit/directives/style-map.js';
 
 import './button.css';
@@ -31,13 +32,12 @@ export class ExampleButton extends LitElement {
 
   declare primary: boolean;
   declare backgroundColor?: string;
-  declare size: 'small' | 'medium' | 'large';
+  declare size?: 'small' | 'medium' | 'large';
   declare label: string;
 
   constructor() {
     super();
     this.primary = false;
-    this.size = 'medium';
     this.label = '';
   }
 
@@ -75,9 +75,9 @@ declare global {
 export const Button = ({ primary, backgroundColor, size, label, onClick }: ButtonProps) => html`
   <example-button
     ?primary=${primary}
-    .backgroundColor=${backgroundColor}
-    .size=${size || 'medium'}
-    .label=${label}
+    background-color=${ifDefined(backgroundColor)}
+    size=${ifDefined(size)}
+    label=${label}
     @click=${onClick}
   ></example-button>
 `;

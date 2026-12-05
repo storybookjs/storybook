@@ -19,7 +19,8 @@ export type SkippableTask =
 export type TemplateKey =
   | keyof typeof baseTemplates
   | keyof typeof internalTemplates
-  | keyof typeof benchTemplates;
+  | keyof typeof benchTemplates
+  | keyof typeof typeScript7Templates;
 
 // Some properties e.g. experimentalTestSyntax are only available in framework specific types for StorybookConfig, therefore we loosen the type here otherwise it would always fail
 type LoosenedStorybookConfig = Omit<Partial<StorybookConfigRaw>, 'features'> & {
@@ -136,6 +137,7 @@ export type Template = {
    * page or the repro CLI command.
    */
   isInternal?: boolean;
+  docgenBaselinesFrom?: string;
 };
 
 type BaseTemplates = Template & {
@@ -442,13 +444,10 @@ export const baseTemplates = {
       renderer: 'storybook-solidjs-vite',
       builder: '@storybook/builder-vite',
     },
-    // `chromatic` is skipped: the published storybook-solidjs-vite imports
-    // `storybook/internal/babel`, which Storybook 11 removed, so its preset fails to load and
-    // the built Storybook renders no stories ("Expected your framework's preset to export a
-    // `renderToCanvas` field"). Creating and building the sandbox still pass.
-    // Fix: https://github.com/solidjs-community/storybook/pull/76
-    // Re-enable once storybook-solidjs-vite releases a version that works with Storybook 11.
-    skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration', 'chromatic'],
+    // init can install a storybook-solidjs-vite prerelease (resolveCommunityFrameworkRelease),
+    // whose releases are often younger than the age gate.
+    minAgeGateExemptions: ['storybook-solidjs-vite'],
+    skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration'],
   },
   'astro-vite/default-ts': {
     name: 'Astro Latest (Vite | TypeScript)',
@@ -461,6 +460,9 @@ export const baseTemplates = {
     },
     // TODO: remove `inDevelopment` once the nightly sandbox generation has published this template.
     inDevelopment: true,
+    // init installs @storybook-astro's `latest` or `next` dist-tag (resolveCommunityFrameworkRelease),
+    // and its releases are often younger than the age gate.
+    minAgeGateExemptions: ['@storybook-astro/*'],
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration', 'chromatic'],
   },
   'tanstack-react-router/default-ts': {
@@ -755,6 +757,10 @@ export const baseTemplates = {
     },
     modifications: {
       skipMocking: true,
+      // Remove once @rspack/core ships the fix for https://github.com/web-infra-dev/rspack/issues/16695
+      resolutions: {
+        '@rspack/core': '2.3.1',
+      },
     },
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration'],
   },
@@ -987,10 +993,72 @@ const benchTemplates = {
   },
 } satisfies Record<string, Template & { isInternal: true }>;
 
+const replaceTypeScript6 = (dependencies: string[], replacements: string[]) =>
+  dependencies.flatMap((dependency) =>
+    dependency === 'typescript@^6' ? replacements : [dependency]
+  );
+
+const reactVite = baseTemplates['react-vite/default-ts'];
+const angularVite = baseTemplates['angular-vite/default-ts'];
+
+/**
+ * TypeScript is pinned to the exact beta: a range such as `^7.1.0-beta` also matches the nightly
+ * `7.1.0-dev.*` builds.
+ */
+const typeScript7Templates = {
+  'react-vite/typescript-7-ts': {
+    ...reactVite,
+    name: 'React with TypeScript 7.1 (Vite | TypeScript)',
+    modifications: {
+      ...reactVite.modifications,
+      extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
+        'typescript@7.1.0-beta',
+      ]),
+      mainConfig: {
+        ...reactVite.modifications.mainConfig,
+        features: {
+          ...reactVite.modifications.mainConfig.features,
+          componentsManifest: true,
+          docgenServer: true,
+        },
+      },
+    },
+    skipTasks: [...reactVite.skipTasks, 'chromatic'],
+    inDevelopment: true,
+    isInternal: true,
+  },
+  'angular-vite/typescript-7-ts': {
+    ...angularVite,
+    name: 'Angular CLI with TypeScript 7.1 (Vite | TypeScript)',
+    modifications: {
+      ...angularVite.modifications,
+      // Angular's compiler needs TypeScript 6, so `typescript` stays on 6 and TypeScript 7.1 is
+      // installed beside it, as the TypeScript docs page tells Angular projects to do.
+      extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
+        'typescript@^6',
+        '@typescript/native@npm:typescript@7.1.0-beta',
+      ]),
+      mainConfig: {
+        ...angularVite.modifications.mainConfig,
+        features: {
+          ...angularVite.modifications.mainConfig.features,
+          docgenServer: true,
+        },
+        typescript: { docgenSpecifier: '@typescript/native' },
+      },
+    },
+    skipTasks: [...angularVite.skipTasks, 'chromatic'],
+    inDevelopment: true,
+    isInternal: true,
+    docgenBaselinesFrom: 'angular-vite/default-ts',
+  },
+} satisfies Record<string, Template>;
+
 export const allTemplates: Record<TemplateKey, Template> = {
   ...baseTemplates,
   ...internalTemplates,
   ...benchTemplates,
+  ...typeScript7Templates,
 };
 
 export const normal: TemplateKey[] = [
@@ -1033,6 +1101,8 @@ export const daily: TemplateKey[] = [
   // Re-enable once storybook-builder-rsbuild releases a version that works with Storybook 11.
   // 'vue3-rsbuild/default-ts',
   'angular-vite/21-ts',
+  'react-vite/typescript-7-ts',
+  'angular-vite/typescript-7-ts',
   'react-vite/default-js',
   'react-vite/prerelease-ts',
   'react-webpack/prerelease-ts',

@@ -2,12 +2,12 @@ import { resolve } from 'node:path';
 
 import {
   ProjectType,
+  hasAddonVitest,
   installSkills,
   supportsSkills,
   supportsAiSetup,
 } from 'storybook/internal/cli';
 import {
-  HandledError,
   PackageManagerName,
   cache,
   executeCommand,
@@ -18,7 +18,7 @@ import {
 } from 'storybook/internal/common';
 import { getServerPort, withTelemetry } from 'storybook/internal/core-server';
 import { logTracker, logger } from 'storybook/internal/node-logger';
-import { setTelemetryEnabled, telemetry } from 'storybook/internal/telemetry';
+import { telemetry } from 'storybook/internal/telemetry';
 import type {
   SupportedBuilder,
   SupportedFramework,
@@ -138,7 +138,7 @@ export async function doInitiate(options: CommandOptions): Promise<
     selectedFeatures.delete(Feature.AI);
   }
 
-  await executeTypeScriptDependency({
+  const typeScriptDependency = await executeTypeScriptDependency({
     options,
     packageManager,
     framework,
@@ -160,20 +160,21 @@ export async function doInitiate(options: CommandOptions): Promise<
     });
 
   // Step 6: Install all dependencies in a single operation
-  const dependencyInstallationResult = await executeDependencyInstallation({
+  await executeDependencyInstallation({
     packageManager,
     dependencyCollector,
     skipInstall: !!options.skipInstall,
     selectedFeatures,
+    upgradedDependencies: typeScriptDependency === 'upgraded',
   });
 
   // After dependencies are installed, we must not use the dependency collector anymore
   dependencyCollector = null;
 
   // Generators may need to perform tasks once dependencies are installed (e.g. running a CLI that
-  // ships with one of those dependencies). We only run this when the install actually succeeded
-  // and we didn't skip it, otherwise the dependency-provided binary likely isn't available.
-  if (postInstall && !options.skipInstall && dependencyInstallationResult.status === 'success') {
+  // ships with one of those dependencies). We skip it when the install was skipped, because the
+  // dependency-provided binary likely isn't available.
+  if (postInstall && !options.skipInstall) {
     try {
       await postInstall();
     } catch (err) {
@@ -189,7 +190,7 @@ export async function doInitiate(options: CommandOptions): Promise<
     options,
   });
 
-  if (configDir && !options.skipInstall && dependencyInstallationResult.status === 'success') {
+  if (configDir && !options.skipInstall) {
     try {
       const { previewConfigPath } = getConfigInfo(configDir);
       if (previewConfigPath) {
@@ -207,8 +208,19 @@ export async function doInitiate(options: CommandOptions): Promise<
   // to use them
   const hasAiFeature = selectedFeatures.has(Feature.AI);
   if (hasAiFeature) {
+    // The section gets its test step only when the main config lists addon-vitest. When it cannot
+    // be read, the test feature the user selected decides.
+    const mainConfig = configDir
+      ? await loadMainConfig({ configDir, skipCache: true }).catch(() => undefined)
+      : undefined;
     await telemetryService.trackSkills(
-      await installSkills({ packageManager, source: 'ai-feature' })
+      await installSkills({
+        packageManager,
+        source: 'ai-feature',
+        testSupported: mainConfig ? hasAddonVitest(mainConfig) : selectedFeatures.has(Feature.TEST),
+        // This is one Storybook of the project.
+        sawEveryStorybook: false,
+      })
     );
   }
 
@@ -249,11 +261,7 @@ export async function doInitiate(options: CommandOptions): Promise<
   }
 
   return {
-    shouldRunDev:
-      !!options.dev &&
-      !options.skipInstall &&
-      shouldRunDev !== false &&
-      dependencyInstallationResult.status === 'success',
+    shouldRunDev: !!options.dev && !options.skipInstall && shouldRunDev !== false,
     shouldOnboard: newUser,
     projectType,
     packageManager,

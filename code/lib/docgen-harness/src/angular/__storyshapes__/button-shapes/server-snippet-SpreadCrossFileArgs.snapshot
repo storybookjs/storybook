@@ -6,9 +6,9 @@ import { ShapeButtonComponent } from './shape-button.component.ts';
   imports: [ShapeButtonComponent],
   template: `
     <sb-shape-button
-        [label]="'overridden'"
-        [count]="4"
-        (clicked)="clicked($event)"
+      [label]="'overridden'"
+      [count]="4"
+      (clicked)="clicked($event)"
     />`,
 })
 export class DemoComponent {

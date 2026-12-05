@@ -1,17 +1,16 @@
-import type { JsPackageManager } from 'storybook/internal/common';
+import { type JsPackageManager, getProjectRelativePath } from 'storybook/internal/common';
 import { CLI_COLORS, type TaskLogInstance, logger, prompt } from 'storybook/internal/node-logger';
 import { ErrorCollector, sanitizeError } from 'storybook/internal/telemetry';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import type { UpgradeOptions } from '../upgrade.ts';
-import { shortenPath } from '../util.ts';
 import type { CollectProjectsSuccessResult } from '../util.ts';
 import { resolveRequestedFeatures } from './fixes/experimental-features.ts';
 import { allFixes } from './fixes/index.ts';
 import { type FixFileFailure, pluralFiles, reportFileFailures } from './helpers/failure-report.ts';
 import { applyFixes, type CheckedFix, detectApplicable, runCheck } from './pipeline.ts';
 import type { Fix, FixId } from './types.ts';
-import { FixStatus } from './types.ts';
+import { FixStatus, getWarnedFixIds } from './types.ts';
 
 export interface ProjectAutomigrationData {
   configDir: string;
@@ -41,7 +40,6 @@ export interface AutomigrationCheckResult<T = any> {
 export interface MultiProjectAutomigrationOptions {
   fixes: Fix[];
   projects: ProjectAutomigrationData[];
-  dryRun?: boolean;
   yes?: boolean;
   skipInstall?: boolean;
   taskLog: TaskLogInstance;
@@ -51,7 +49,6 @@ export interface MultiProjectAutomigrationOptions {
 
 export interface MultiProjectRunAutomigrationOptions {
   automigrations: AutomigrationCheckResult[];
-  dryRun?: boolean;
   yes?: boolean;
   skipInstall?: boolean;
 }
@@ -87,7 +84,7 @@ export async function collectAutomigrationsAcrossProjects(
 
   // Run check for each fix on each project
   for (const project of projects) {
-    const projectName = shortenPath(project.configDir);
+    const projectName = getProjectRelativePath(project.configDir);
 
     taskLog.message(`Checking automigrations for ${projectName}...`);
     logger.debug(`Processing project: ${projectName}`);
@@ -115,7 +112,7 @@ export async function collectAutomigrationsAcrossProjects(
         checks.push({ fix, result: null, failed: true });
 
         logger.debug(
-          `Failed to check fix ${fix.id} for project ${shortenPath(project.configDir)}.`
+          `Failed to check fix ${fix.id} for project ${getProjectRelativePath(project.configDir)}.`
         );
         logger.debug(`${error instanceof Error ? error.stack : String(error)}`);
         ErrorCollector.addError(error);
@@ -201,7 +198,7 @@ const formatProjectDirs = (list: AutomigrationCheckResult['reports']) => {
   const amountOfProjectsShown = 1;
   const relativeDirs = list
     .filter((p) => p.status === 'check_succeeded')
-    .map((p) => shortenPath(p.project.configDir) || '.');
+    .map((p) => getProjectRelativePath(p.project.configDir));
   if (relativeDirs.length <= amountOfProjectsShown) {
     return relativeDirs.join(', ');
   }
@@ -209,16 +206,25 @@ const formatProjectDirs = (list: AutomigrationCheckResult['reports']) => {
   return `${relativeDirs.slice(0, amountOfProjectsShown).join(', ')}${remaining > 0 ? ` and ${remaining} more...` : ''}`;
 };
 
-// A fix's prompt can say more with its check result, such as the files it changes, than the
-// one-line hint in the selection shows.
+// A box is printed for each project where a fix's check succeeded, in two cases: the prompt says
+// more with the check result, such as the files it changes, than the one-line hint in the
+// selection shows; or the fix is a notification. A notification has no run step, so its text only
+// reaches the user here, even when it does not depend on the check result.
 export const logAutomigrationDetails = (automigrations: AutomigrationCheckResult[]) => {
   for (const { fix, reports } of automigrations) {
     const hint = fix.prompt();
     for (const { result, status, project } of reports) {
-      const details = status === 'check_succeeded' ? fix.prompt(result) : hint;
-      if (details !== hint) {
-        logger.logBox(details, { title: `${fix.id} (${shortenPath(project.configDir) || '.'})` });
+      if (status !== 'check_succeeded') {
+        continue;
       }
+      const details = fix.prompt(result);
+      if (details === hint && fix.promptType !== 'notification') {
+        continue;
+      }
+      const message = fix.link ? `${details}\n\nMore info: ${fix.link}` : details;
+      logger.logBox(message, {
+        title: `${fix.id} (${getProjectRelativePath(project.configDir)})`,
+      });
     }
   }
 };
@@ -226,7 +232,7 @@ export const logAutomigrationDetails = (automigrations: AutomigrationCheckResult
 /** Prompts user to select which automigrations to run */
 export async function promptForAutomigrations(
   automigrations: AutomigrationCheckResult[],
-  options: { dryRun?: boolean; yes?: boolean; preselectedIds?: string[] }
+  options: { yes?: boolean; preselectedIds?: string[] }
 ): Promise<AutomigrationCheckResult[]> {
   if (automigrations.length === 0) {
     return [];
@@ -240,12 +246,6 @@ export async function promptForAutomigrations(
   };
 
   const preselectedIds = new Set(options.preselectedIds ?? []);
-
-  if (options.dryRun) {
-    logSelection('Detected automigrations (dry run - no changes will be made):', automigrations);
-    logAutomigrationDetails(automigrations);
-    return [];
-  }
 
   if (options.yes) {
     const selected = automigrations.filter(
@@ -296,6 +296,22 @@ export async function promptForAutomigrations(
     required: false,
   });
 
+  for (const { fix, reports } of automigrations) {
+    if (selectedIds.includes(fix.id) || !fix.skipWarning) {
+      continue;
+    }
+    // The projects of one automigration share the workspace's package manager, so the first
+    // report's is the one the warning names a command for.
+    const { packageManager } = reports[0]?.project ?? {};
+    const skipWarning =
+      typeof fix.skipWarning === 'function'
+        ? packageManager && fix.skipWarning(packageManager)
+        : fix.skipWarning;
+    if (skipWarning) {
+      logger.warn(skipWarning);
+    }
+  }
+
   return automigrations.filter((am) => selectedIds.includes(am.fix.id));
 }
 
@@ -315,6 +331,8 @@ export type AutomigrationResult = {
   addonsToPostinstall?: string[];
   /** Files that fixes could not transform; the other files of those fixes were migrated. */
   fileFailures: FixFileFailure[];
+  /** Ids of fixes whose skip warning was printed this run; `undefined` on a dry run. */
+  warnedFixIds?: FixId[];
 };
 /** Runs selected automigrations for each project */
 export async function runAutomigrationsForProjects(
@@ -364,7 +382,7 @@ export async function runAutomigrationsForProjects(
 
     const { project } = projectAutomigration[0];
 
-    const projectName = shortenPath(project.configDir);
+    const projectName = getProjectRelativePath(project.configDir);
 
     // If there isn't any applicable automigrations, we don't need to use the task log
     const taskLog =
@@ -389,6 +407,8 @@ export async function runAutomigrationsForProjects(
     // Core addons added by fixes that must be configured after the upgrade installs dependencies.
     const addonsToPostinstall: string[] = [];
     const fileFailures: FixFileFailure[] = [];
+    // Fixes the user selected but that cancelled themselves from `run`: skipped without a warning.
+    const cancelledFixIds: FixId[] = [];
 
     const isSelected = (fix: Fix) =>
       selectedAutomigrations.some(
@@ -426,6 +446,7 @@ export async function runAutomigrationsForProjects(
     );
     for (const [fixId, outcome] of outcomes) {
       if (outcome.status === 'skipped') {
+        cancelledFixIds.push(fixId);
         fixResults[fixId] = FixStatus.SKIPPED;
         taskLog.message(CLI_COLORS.warning(`▲ ${fixId}: cancelled`));
         continue;
@@ -468,6 +489,7 @@ export async function runAutomigrationsForProjects(
       automigrationErrors: fixFailures,
       addonsToPostinstall,
       fileFailures,
+      warnedFixIds: getWarnedFixIds(fixResults, { cancelledFixIds }),
     };
   }
 
@@ -508,7 +530,6 @@ export async function runAutomigrations(
   const detectedAutomigrations = await collectAutomigrationsAcrossProjects({
     fixes: allFixes,
     projects: projectAutomigrationData,
-    dryRun: options.dryRun,
     yes: options.yes,
     skipInstall: options.skipInstall,
     taskLog: detectingAutomigrationTask,
@@ -535,33 +556,29 @@ export async function runAutomigrations(
 
   // Prompt user to select which automigrations to run
   const selectedAutomigrations = await promptForAutomigrations(successfulAutomigrations, {
-    dryRun: options.dryRun,
     yes: options.yes,
     preselectedIds: requestedFixIds,
   });
   // Run selected automigrations for each project
   const automigrationResults = await runAutomigrationsForProjects(selectedAutomigrations, {
     automigrations: detectedAutomigrations,
-    dryRun: options.dryRun,
     yes: options.yes,
     skipInstall: options.skipInstall,
   });
 
-  if (!options.dryRun) {
-    const results = Object.values(automigrationResults);
-    const fileFailures = results.flatMap((result) => result.fileFailures);
-    await reportFileFailures(fileFailures, [
-      ...results.flatMap(({ automigrationStatuses }) =>
-        Object.keys(automigrationStatuses).filter(
-          (fixId) => automigrationStatuses[fixId] === FixStatus.SUCCEEDED
-        )
-      ),
-      ...fileFailures.map(({ fixId }) => fixId),
-      ...detectedAutomigrations
-        .filter(({ reports }) => reports.some(({ verified }) => verified))
-        .map(({ fix }) => fix.id),
-    ]);
-  }
+  const results = Object.values(automigrationResults);
+  const fileFailures = results.flatMap((result) => result.fileFailures);
+  await reportFileFailures(fileFailures, [
+    ...results.flatMap(({ automigrationStatuses }) =>
+      Object.keys(automigrationStatuses).filter(
+        (fixId) => automigrationStatuses[fixId] === FixStatus.SUCCEEDED
+      )
+    ),
+    ...fileFailures.map(({ fixId }) => fixId),
+    ...detectedAutomigrations
+      .filter(({ reports }) => reports.some(({ verified }) => verified))
+      .map(({ fix }) => fix.id),
+  ]);
 
   return {
     detectedAutomigrations,

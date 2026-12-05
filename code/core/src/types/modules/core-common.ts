@@ -19,6 +19,7 @@ import type { SupportedRenderer } from './renderers.ts';
 import type { Addon_StorySortParameterV7 } from './addons.ts';
 
 export type {
+  DocgenDetail,
   DocgenError,
   DocgenJsDocTags,
   DocgenMiddleware,
@@ -222,8 +223,16 @@ export interface ModuleResolveConfig {
    * terminal.
    */
   alias?: Record<string, string> | Array<{ find: string | RegExp; replacement: string }>;
-  /** Conditions for package `exports` resolution. */
+  /**
+   * Conditions for package `exports` resolution, as the builder applies them to an ESM import:
+   * `import` included and placeholders such as Vite's `development|production` replaced.
+   */
   conditions?: string[];
+  /**
+   * The conditions the builder applies to a CommonJS `require()`, with `require` in place of
+   * `import`. Defaults to `conditions`.
+   */
+  requireConditions?: string[];
 }
 
 export type PackageJson = PackageJsonFromTypeFest & Record<string, any>;
@@ -372,6 +381,27 @@ export interface TypescriptOptions {
    * @default false
    */
   skipCompiler: boolean;
+
+  /**
+   * The TypeScript package that React and Angular (`@storybook/angular-vite`) docgen load, resolved
+   * as if the main config imported it: a package name, a `file:` URL, or a path to the package's
+   * folder, absolute or relative to the config directory. Use it when the `typescript` package must stay on
+   * TypeScript 6 and TypeScript 7.1 or newer is installed under another name, such as
+   * `@typescript/native`.
+   *
+   * @default 'typescript'
+   */
+  docgenSpecifier?: string;
+
+  /**
+   * The tsconfig that docgen uses for every file, in place of the closest `tsconfig.json`. A path,
+   * absolute or relative to the config directory. A file that the tsconfig and its project
+   * references do not list joins its program. Use it to give docgen a smaller program than the
+   * app's, for example one that includes only the components and their stories. Only server-side
+   * docgen (`features.docgenServer`) reads it. `@storybook/vue3-vite` sets it from
+   * `framework.options.docgen.tsconfig`.
+   */
+  docgenTsconfig?: string;
 }
 
 export type Preset =
@@ -496,7 +526,9 @@ export interface ComponentsManifest {
       | 'angular-component-meta'
       | 'compodoc'
       | 'custom-elements-manifest'
-      | 'svelte2tsx';
+      | 'svelte2tsx'
+      | 'solid-component-meta'
+      | 'astro-docgen';
     durationMs: number;
   };
 }
@@ -622,10 +654,12 @@ export interface StorybookFeatures {
   /**
    * Enable component manifest generation for MCP and other tooling integrations.
    *
-   * `@storybook/react`, `@storybook/vue3`, and `@storybook/angular-vite` default this to `true`.
-   * Set it to `false` to opt out.
+   * `@storybook/react`, `@storybook/vue3`, `@storybook/svelte`, and `@storybook/angular-vite` default
+   * this to `true`. Frameworks built on these renderers inherit it, such as `@storybook/nextjs`,
+   * `@storybook/react-vite`, `@storybook/vue3-vite`, and `@storybook/sveltekit`. Set it to `false`
+   * to opt out.
    *
-   * @default false // `true` for React, Vue 3, and `@storybook/angular-vite`
+   * @default false // `true` for React, Vue 3, and Svelte frameworks, and `@storybook/angular-vite`
    */
   componentsManifest?: boolean;
 
@@ -662,6 +696,16 @@ export interface StorybookFeatures {
    *   `isDocgenProviderEnabled`
    */
   docgenServer?: boolean;
+
+  /**
+   * Let story snippets follow the controls. With `docgenServer` on, a snippet in the Code panel,
+   * Canvas › Show code and the MDX `<Source>` block shows the args a control changed. Set it to
+   * `false` to keep snippets static.
+   *
+   * @default true
+   * @experimental
+   */
+  experimentalLiveServerSnippets?: boolean;
 
   /**
    * Keep Vite from merging the pre-split preview runtime back into one output chunk.
@@ -921,8 +965,8 @@ export interface StorybookConfig {
 
   /**
    * Middleware-style provider for the experimental story-docs service. Each registrant receives the
-   * previously accumulated provider as its config argument and returns a wrapping provider that
-   * may delegate to it via the input forwarding pattern.
+   * previously accumulated provider as its config argument and returns it with its own `extract`,
+   * which may delegate to the previous one, and the `printHole` module for the templates it writes.
    */
   experimental_storyDocsProvider?: PresetValue<
     StorybookConfigRaw['experimental_storyDocsProvider']

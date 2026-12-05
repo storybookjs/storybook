@@ -163,9 +163,11 @@ export class SvelteComponentMetaManager extends ComponentMetaManager<
   SvelteDocgenProject,
   SvelteCommandLine
 > {
-  constructor() {
+  constructor(tsconfig?: string) {
     assertCompilerApi();
-    super(ts, createSvelteProjectFactory(createDocgenCache()));
+    super(ts, createSvelteProjectFactory(createDocgenCache()), {
+      docgenTsconfig: tsconfig,
+    });
   }
 
   generateDocgen(componentPath: string, options: DocgenOptions): Docgen {

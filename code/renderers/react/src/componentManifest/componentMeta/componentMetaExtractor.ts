@@ -586,15 +586,7 @@ export function resolvePropsFromComponentExport(
 // Parent / source info per property
 // ---------------------------------------------------------------------------
 
-/**
- * Returns the source file for a property symbol, used by getBulkSourceExclusions to decide whether
- * a prop comes from a "bulk" source (node_modules/.d.ts).
- *
- * When a prop has multiple declarations (e.g. user re-declares `aria-label` in their own interface
- * AND it exists in React's HTMLAttributes), we check ALL declarations. If ANY declaration is in
- * user code (not node_modules, not .d.ts), we return that user-code path so the prop is NOT
- * bulk-excluded.
- */
+// Prefer user declarations so explicit component props remain visible.
 function getPropSourceFile(declarations: readonly ts.Declaration[]): string | undefined {
   if (!declarations.length) {
     return undefined;
@@ -1461,8 +1453,11 @@ function getBulkSourceExclusions(
   properties: ts.Symbol[]
 ): Set<string> {
   const isReactTypes = (source: string) => /[\\/]@types[\\/]react[\\/]/.test(source);
+  const isDomTypes = (source: string) => /[\\/]lib\.dom\.d\.ts$/.test(source);
+  const isGeneratedStyleSource = (source: string) =>
+    /(?:^|[\\/])(?:generated[-_]css|styled[-_]system)(?:[\\/]|$)/i.test(source);
   const isGeneratedStyleType = (name: string) =>
-    /(?:Style|CSS|System).*(?:Props|Object|Properties)|(?:Props|Object|Properties).*(?:Style|CSS|System)/i.test(
+    /(?:Style|CSS|System|Token|Generated).*(?:Props|Object|Properties|Map)|(?:Props|Object|Properties|Map).*(?:Style|CSS|System|Token|Generated)/i.test(
       name
     );
   const getParentSymbol = (declaration: ts.Declaration) => {
@@ -1515,8 +1510,10 @@ function getBulkSourceExclusions(
         source,
         parentSymbols,
         isReactSource: isReactTypes(source),
+        isDomSource: isDomTypes(source),
         isReactAugmentation,
-        isGeneratedStyleType: parentNames.some(isGeneratedStyleType),
+        isGeneratedStyleType:
+          isGeneratedStyleSource(source) || parentNames.some(isGeneratedStyleType),
       },
     ];
   });
@@ -1532,8 +1529,15 @@ function getBulkSourceExclusions(
   return new Set(
     candidates
       .filter(
-        ({ source, parentSymbols, isReactSource, isReactAugmentation, isGeneratedStyleType }) => {
-          if (!isReactSource && !isReactAugmentation && !isGeneratedStyleType) {
+        ({
+          source,
+          parentSymbols,
+          isReactSource,
+          isDomSource,
+          isReactAugmentation,
+          isGeneratedStyleType,
+        }) => {
+          if (!isReactSource && !isDomSource && !isReactAugmentation && !isGeneratedStyleType) {
             return false;
           }
           return (

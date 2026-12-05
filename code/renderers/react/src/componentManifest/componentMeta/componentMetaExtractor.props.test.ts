@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
-import { extract } from './componentMetaExtractor.test-helpers.ts';
+import { extract, extractFromStory } from './componentMetaExtractor.test-helpers.ts';
 
 describe('prop extraction', () => {
   it('leaves out a prop marked @ignore, like builder docgen did', async () => {

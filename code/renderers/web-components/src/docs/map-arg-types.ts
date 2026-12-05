@@ -69,6 +69,8 @@ function inputType(category: string, text: string | undefined): MappedTypeFields
   }
 }
 
+// Mirrors cssCustomPropertyControl in src/docgen/component-docgen/arg-types/map-arg-types.ts. This
+// copy guards the type because typeText can pass through a non-string `type.text` from a manifest.
 function cssCustomPropertyControl(syntax: string | undefined): MappedTypeFields {
   const lowerSyntax = typeof syntax === 'string' ? syntax.toLowerCase() : undefined;
 

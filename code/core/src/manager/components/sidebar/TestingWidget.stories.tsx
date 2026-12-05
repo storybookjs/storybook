@@ -208,6 +208,117 @@ export const SettingsUpdated: Story = {
   },
 };
 
+function TransitionTestingWidget({
+  nextTestProviderStates,
+  delayMs = 100,
+  ...props
+}: React.ComponentProps<typeof TestingWidget> & {
+  nextTestProviderStates: TestProviderStateByProviderId;
+  delayMs?: number;
+}) {
+  const [states, setStates] = React.useState(props.testProviderStates);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setStates(nextTestProviderStates), delayMs);
+    return () => clearTimeout(timer);
+  }, [nextTestProviderStates, delayMs]);
+  return <TestingWidget {...props} testProviderStates={states} />;
+}
+
+const runningStates: TestProviderStateByProviderId = {
+  ...testProviderStates,
+  'component-tests': 'test-provider-state:running',
+};
+
+const succeededStates: TestProviderStateByProviderId = {
+  ...testProviderStates,
+  'component-tests': 'test-provider-state:succeeded',
+};
+
+export const CollapsedRunPassed: Story = {
+  args: {
+    testProviderStates: runningStates,
+  },
+  render: (args) => <TransitionTestingWidget {...args} nextTestProviderStates={succeededStates} />,
+  play: async () => {
+    const testingModule = document.getElementById('storybook-testing-module');
+    expect(testingModule).toBeTruthy();
+    const cardOutline = testingModule!.parentElement!;
+    await waitFor(() => expect(testingModule!.dataset.passed).toBe('true'), { timeout: 1500 });
+    await waitFor(
+      () => expect(getComputedStyle(cardOutline).boxShadow).toContain('rgb(102, 191, 60)'),
+      { timeout: 2500 }
+    );
+    await waitFor(() => expect(testingModule!.dataset.passed).toBe('false'), { timeout: 6000 });
+    await waitFor(
+      () => expect(getComputedStyle(cardOutline).boxShadow).not.toContain('rgb(102, 191, 60)'),
+      { timeout: 2500 }
+    );
+  },
+};
+
+export const CollapsedRunWithWarnings: Story = {
+  args: {
+    testProviderStates: runningStates,
+    hasStatuses: true,
+    warningCount: 2,
+  },
+  render: (args) => <TransitionTestingWidget {...args} nextTestProviderStates={succeededStates} />,
+  play: async () => {
+    const testingModule = document.getElementById('storybook-testing-module');
+    const cardOutline = testingModule!.parentElement!;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(testingModule!.dataset.passed).toBe('false');
+    expect(getComputedStyle(cardOutline).boxShadow).not.toContain('rgb(102, 191, 60)');
+  },
+};
+
+export const CollapsedRunWithErrors: Story = {
+  args: {
+    testProviderStates: runningStates,
+    hasStatuses: true,
+    errorCount: 1,
+  },
+  render: (args) => <TransitionTestingWidget {...args} nextTestProviderStates={succeededStates} />,
+  play: async () => {
+    const testingModule = document.getElementById('storybook-testing-module');
+    const cardOutline = testingModule!.parentElement!;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(testingModule!.dataset.passed).toBe('false');
+    expect(getComputedStyle(cardOutline).boxShadow).not.toContain('rgb(102, 191, 60)');
+  },
+};
+
+export const CollapsedRunCancelled: Story = {
+  args: {
+    testProviderStates: runningStates,
+  },
+  render: (args) => (
+    <TransitionTestingWidget {...args} nextTestProviderStates={testProviderStates} />
+  ),
+  play: async () => {
+    const testingModule = document.getElementById('storybook-testing-module');
+    const cardOutline = testingModule!.parentElement!;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(testingModule!.dataset.passed).toBe('false');
+    expect(getComputedStyle(cardOutline).boxShadow).not.toContain('rgb(102, 191, 60)');
+  },
+};
+
+export const CollapsedRunCleared: Story = {
+  args: {
+    testProviderStates: runningStates,
+    hasStatuses: true,
+  },
+  render: (args) => <TransitionTestingWidget {...args} nextTestProviderStates={succeededStates} />,
+  play: async ({ canvas }) => {
+    const testingModule = document.getElementById('storybook-testing-module');
+    await waitFor(() => expect(testingModule!.dataset.passed).toBe('true'), { timeout: 1500 });
+    const clearButton = await canvas.findByRole('button', { name: /Clear all statuses/i });
+    await fireEvent.click(clearButton);
+    await waitFor(() => expect(testingModule!.dataset.passed).toBe('false'));
+  },
+};
+
 export const NoTestProvider: Story = {
   args: {
     registeredTestProviders: {},

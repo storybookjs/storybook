@@ -447,6 +447,33 @@ describe('the docs of a component with react-component-meta', () => {
       "import { Button, Tabs } from '@acme/ui/components';",
     ]);
   });
+
+  it('reads the import tag of a rendered member of a namespace a barrel exports', async () => {
+    const { allComponents } = await resolve({
+      'Tabs.tsx': dedent`
+        import React from 'react';
+        /** @import import { Tabs } from '@acme/ui/components'; */
+        export const Tabs = (_props: { children?: React.ReactNode }) => <div />;
+      `,
+      'parts.tsx': dedent`
+        import React from 'react';
+        /** @import import { Button } from '@acme/ui/components'; */
+        export const Button = (_props: { children?: React.ReactNode }) => <button />;
+      `,
+      'lib.ts': `export * as UI from './parts';`,
+      'Tabs.stories.tsx': dedent`
+        import React from 'react';
+        import { UI } from './lib';
+        import { Tabs } from './Tabs';
+        export default { component: Tabs };
+        export const Default = { render: () => <Tabs><UI.Button>Save</UI.Button></Tabs> };
+      `,
+    });
+
+    const button = allComponents.find((ref) => ref.componentName === 'UI.Button');
+    expect(button?.importOverride).toBe("import { Button } from '@acme/ui/components';");
+    expect(button?.jsDoc).toBeUndefined();
+  });
 });
 
 describe('resolvePrimaryComponent', () => {

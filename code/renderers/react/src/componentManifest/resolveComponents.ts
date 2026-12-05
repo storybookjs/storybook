@@ -17,6 +17,7 @@ import {
   createStoryArgsResolver,
   extractStoryJSDocInfo,
   loadCsf,
+  parseExpression,
   parseReferenceModule,
   resolveComponentImport,
   unresolvedWarning,
@@ -253,6 +254,11 @@ async function resolveComponents(
     for (const ref of new Set([...documented, ...allComponents])) {
       if (!ref) {
         continue;
+      }
+      if (!documented.has(ref)) {
+        // A rendered component is followed to its declaration as the meta's is, so a member of a
+        // namespace that a barrel exports, such as `UI.Button`, still finds its docblock.
+        file.resolveName(ref.componentName, parseExpression(ref.componentName));
       }
       const jsDoc = file.readDocs(ref);
       if (documented.has(ref)) {

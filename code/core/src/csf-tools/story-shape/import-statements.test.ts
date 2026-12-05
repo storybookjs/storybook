@@ -510,6 +510,21 @@ describe('buildImportStatements', () => {
         ).toEqual([`import * as Icons from '@acme/icons/check';`]);
       });
 
+      it.each([
+        { shape: 'default', importOverride: `import Check from '@acme/check';` },
+        { shape: 'renamed', importOverride: `import { PublicCheck } from '@acme/icons';` },
+      ])('ignores a $shape override, which the member access cannot read', ({ importOverride }) => {
+        expect(buildImportStatements({ refs: [member('Icons.Check', importOverride)] })).toEqual([
+          `import * as Icons from './icons';`,
+        ]);
+        expect(
+          buildImportStatements({
+            refs: [member('Icons.Check', importOverride)],
+            packageName: '@acme/ui',
+          })
+        ).toEqual([`import { Check } from '@acme/ui';`]);
+      });
+
       it('still rewrites a member without an override to the package', () => {
         expect(
           buildImportStatements({

@@ -141,6 +141,7 @@ function collectSpecifier(
     if (ref.namespace) {
       // The story reads the member off the namespace, so the namespace now comes from the
       // overridden source. Binding the member's export to the namespace's name would break that.
+      // `usableOverride` already dropped overrides that do not export the member under its name.
       addSingle(bucket.namespaces, declared, ref.namespace);
       return;
     }
@@ -183,6 +184,20 @@ function collectSpecifier(
   if (ref.importName) {
     addNamed(bucket, declared, ref.localImportName, ref.importName);
   }
+}
+
+/**
+ * The parsed `importOverride` of `ref`, unless the story could not read the member through it. A
+ * member of a namespace, such as `Icons.Check`, keeps its member access, so a default or renamed
+ * override, whose module has no `Check`, is ignored and the ref imports as if it had none.
+ */
+function usableOverride(ref: ImportRef): ParsedOverride | undefined {
+  const override = ref.importOverride ? parseImportOverride(ref.importOverride) : undefined;
+  const specifier = override?.specifier;
+  if (!ref.namespace || !specifier || specifier.kind === 'namespace') {
+    return override;
+  }
+  return specifier.kind === 'named' && specifier.imported === ref.importName ? override : undefined;
 }
 
 const WRAP_COLUMN = 80;
@@ -254,7 +269,7 @@ export function buildImportStatements({
       return;
     }
 
-    const override = ref.importOverride ? parseImportOverride(ref.importOverride) : undefined;
+    const override = usableOverride(ref);
     const source = override?.source ?? (packageName && !ref.isPackage ? packageName : ref.importId);
 
     let bucket = buckets.get(source);

@@ -8,12 +8,14 @@ Storybook's API allows developers to interact programmatically with Storybook. W
 
 ## Core Addon API
 
-Our API is exposed via two distinct packages, each one with a different purpose:
+Our API is exposed via two distinct modules. Each one is tied to one of the two runtimes that addon code can execute in, and only works there:
 
-- `storybook/manager-api` used to interact with the Storybook manager UI or access the Storybook API.
-- `storybook/preview-api` used to control and configure the addon's behavior.
+- `storybook/manager-api` runs in the **manager**, the Storybook application that surrounds the preview iframe (sidebar, toolbar, addon panel). Use it to register addon UI with `addons.register()` and `addons.add()`, to read and change Storybook's state (current story, globals, layout, notifications), and for the React hooks that panel, tool and tab components use to do so.
+- `storybook/preview-api` runs in the **preview**, the iframe where stories render. Use it for decorators (`makeDecorator`) and for code that runs inside a story's render function (`useArgs`, `useGlobals`, `useStoryContext`).
 
 <CodeSnippets path="storybook-addons-api-imports.md" />
+
+The two modules are not interchangeable, even where they export the same name. The manager hooks are React hooks that read the context provided by the manager UI: inside a React component that is not under that provider (for example in the preview iframe), `useStorybookApi()` returns `undefined` and the first method call on it throws, and outside of React rendering they fail like any other React hook. The preview hooks are not React hooks: Storybook runs them itself while rendering a story, so calling them anywhere else throws `Storybook preview hooks can only be called inside decorators and story functions`. Import from the module that matches where your code runs, and see [Storybook hooks](#storybook-hooks) for the hooks that exist in both.
 
 ### addons.add()
 
@@ -33,7 +35,7 @@ The render function is called with `active`. The `active` value will be true whe
 
 ### addons.register()
 
-Serves as the entry point for all addons. It allows you to register an addon and access the Storybook [API](#storybook-api). For example:
+`register` and `add` live on the `addons` object exported by `storybook/manager-api`. It serves as the entry point for all addons: it allows you to register an addon and access the Storybook [API](#storybook-api). The `addons` object exported by `storybook/preview-api` is deprecated and only provides access to the channel. For example:
 
 <CodeSnippets path="storybook-addons-api-register.md" />
 
@@ -41,7 +43,7 @@ Now you'll get an instance to our StorybookAPI. See the [api docs](#storybook-ap
 
 ### addons.getChannel()
 
-Get an instance to the channel to communicate with the manager and the preview. You can find this in both the addon register code and your addon’s wrapper component (where used inside a story).
+Get an instance to the channel to communicate with the manager and the preview. Both modules export an `addons` object with a `getChannel()` method, so import it from the module that matches where the code runs: `storybook/manager-api` in manager code (as below) and `storybook/preview-api` inside a decorator. The preview `addons` export is deprecated, so in decorators prefer the `useChannel` hook from `storybook/preview-api`.
 
 It has a NodeJS [EventEmitter](https://nodejs.org/api/events.html) compatible API. So, you can use it to emit events and listen to events.
 
@@ -49,7 +51,7 @@ It has a NodeJS [EventEmitter](https://nodejs.org/api/events.html) compatible AP
 
 ### makeDecorator
 
-Use the `makeDecorator` API to create decorators in the style of the official addons. Like so:
+Use the `makeDecorator` API to create decorators in the style of the official addons. It is exported by `storybook/preview-api` and runs in the preview, where the decorated story renders. Like so:
 
 <CodeSnippets path="storybook-addons-api-makedecorator.md" />
 
@@ -228,7 +230,18 @@ The following options are configurable under the `toolbar` namespace:
 
 ## Storybook hooks
 
-To help streamline addon development and reduce boilerplate code, the API exposes a set of hooks to access Storybook's internals. These hooks are an extension of the `storybook/manager-api` module.
+To help streamline addon development and reduce boilerplate code, the API exposes a set of hooks to access Storybook's internals. The hooks documented below are exported by `storybook/manager-api`. They are React hooks and only work inside manager UI components, such as the panel, tool and tab components registered with `addons.add()`.
+
+`storybook/preview-api` exports a separate set of hooks for use inside story functions and decorators. Four hook names exist in both modules, but with different implementations and return values:
+
+| Hook             | `storybook/manager-api` (manager UI)                                                                                              | `storybook/preview-api` (story function or decorator)                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `useArgs()`      | Returns `[args, updateArgs, resetArgs, initialArgs]`. Reads the current story from the manager and sends updates through its API. | Returns `[args, updateArgs, resetArgs]`. Reads `args` from the story context and emits `UPDATE_STORY_ARGS` / `RESET_STORY_ARGS`. |
+| `useGlobals()`   | Returns `[globals, updateGlobals, storyGlobals, userGlobals]`.                                                                    | Returns `[globals, updateGlobals]`.                                                                                              |
+| `useChannel()`   | Subscribes with the manager API's `on`/`off` and returns `api.emit`.                                                              | Subscribes on the preview channel and returns `channel.emit`.                                                                    |
+| `useParameter()` | Reads `api.getCurrentParameter()` and updates on `STORY_PREPARED` / `DOCS_PREPARED`.                                              | Reads `parameters` from the story context.                                                                                       |
+
+Only `storybook/manager-api` exports `useStorybookState`, `useStorybookApi`, `useAddonState`, `useSharedState`, `useArgTypes`, `useGlobalTypes` and `useStoryPrepared`. Only `storybook/preview-api` exports `useStoryContext`, `makeDecorator` and Storybook's own `useState`, `useEffect`, `useMemo`, `useCallback`, `useRef` and `useReducer`; when you mix framework state with Storybook hooks inside a story function, use these instead of the framework's hooks.
 
 ### useStorybookState
 
@@ -270,9 +283,11 @@ Extremely useful hook for addons that rely on Storybook [Globals](../essentials/
 
 ### useArgs
 
-Hook that allows you to retrieve or update a story's [`args`](../writing-stories/args.mdx).
+Hook that allows you to retrieve or update a story's [`args`](../writing-stories/args.mdx) from the manager UI, for example from a panel or a toolbar. This is the `storybook/manager-api` version: it reads the current story from the manager, so it only works inside manager components.
 
 <CodeSnippets path="args-usage-with-addons.md" />
+
+The `useArgs` exported by `storybook/preview-api` is a different function, for use inside a story's render function or a decorator. It returns `[args, updateArgs, resetArgs]` without `initialArgs`, and throws when called from the manager. See [Setting args from within a story](../writing-stories/args.mdx#setting-args-from-within-a-story) for that version.
 
 **Learn more about the Storybook addon ecosystem**
 

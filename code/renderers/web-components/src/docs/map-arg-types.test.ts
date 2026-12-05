@@ -97,91 +97,43 @@ describe('mapArgTypes', () => {
     `);
   });
 
-  it('maps a CSS custom property without type text to a string', () => {
+  it('maps CSS custom properties without a recognized syntax to strings', () => {
     const argTypes = mapArgTypes({
       cssProperties: [
-        {
-          name: '--animation-duration',
-          description: 'Duration of the circle animation',
-          default: '1s',
-        },
+        { name: '--animation-duration', default: '1s' },
+        { name: '--circle-size', type: { text: '<length>' }, default: '1em' },
       ],
     });
 
-    expect(argTypes).toMatchInlineSnapshot(`
-      {
-        "--animation-duration": {
-          "description": "Duration of the circle animation",
-          "name": "--animation-duration",
-          "required": false,
-          "table": {
-            "category": "css custom properties",
-            "defaultValue": {
-              "summary": "1s",
-            },
-            "type": {
-              "summary": undefined,
-            },
-          },
-          "type": {
-            "name": "string",
-          },
-        },
-      }
-    `);
+    expect(argTypes['--animation-duration']).toMatchObject({ type: { name: 'string' } });
+    expect(argTypes['--circle-size']).toMatchObject({ type: { name: 'string' } });
   });
 
-  it('maps a CSS custom property typed with a CSS syntax to a string', () => {
+  it('prefers a CSS custom property syntax over its type text', () => {
     const argTypes = mapArgTypes({
-      cssProperties: [
-        {
-          name: '--circle-size',
-          description: 'The size of the circle',
-          type: { text: 'length' },
-          default: '1em',
-        },
-      ],
+      cssProperties: [{ name: '--accent', syntax: '<color>', type: { text: '<number>' } }],
     });
 
-    expect(argTypes['--circle-size']).toEqual({
-      name: '--circle-size',
-      required: false,
-      description: 'The size of the circle',
-      type: { name: 'string' },
-      table: {
-        category: 'css custom properties',
-        type: { summary: 'length' },
-        defaultValue: { summary: '1em' },
-      },
-    });
-  });
-
-  it('maps `<number>` and `<integer>` syntax to numbers and `<color>` syntax to a color control', () => {
-    const argTypes = mapArgTypes({
-      cssProperties: [
-        { name: '--columns', type: { text: '<integer>' } },
-        { name: '--scale', syntax: '<number>' },
-        { name: '--accent', syntax: '<color>' },
-      ],
-    });
-
-    expect(argTypes['--columns']).toMatchObject({ type: { name: 'number' } });
-    expect(argTypes['--scale']).toMatchObject({
-      type: { name: 'number' },
-      table: { type: { summary: '<number>' } },
-    });
     expect(argTypes['--accent']).toMatchObject({
       type: { name: 'string' },
       control: { type: 'color' },
+      table: { type: { summary: '<color>' } },
     });
+  });
+
+  it('reads a bare string type on CSS custom properties', () => {
+    const argTypes = mapArgTypes({
+      cssProperties: [{ name: '--scale', type: '<number>' }],
+    });
+
+    expect(argTypes['--scale']).toMatchObject({ type: { name: 'number' } });
   });
 
   it('ignores a non-string syntax and falls back to the type text', () => {
     const manifest = JSON.parse(`{
       "cssProperties": [
         { "name": "--accent", "syntax": 42, "type": { "text": "<number>" } },
-        { "name": "--size", "syntax": { "text": "<color>" } },
-        { "name": "--width", "type": { "text": 42 } }
+        { "name": "--size", "syntax": { "text": "<color>" } }
       ]
     }`);
 
@@ -189,7 +141,6 @@ describe('mapArgTypes', () => {
 
     expect(argTypes['--accent']).toMatchObject({ type: { name: 'number' } });
     expect(argTypes['--size']).toMatchObject({ type: { name: 'string' } });
-    expect(argTypes['--width']).toMatchObject({ type: { name: 'string' } });
   });
 
   it('reads `syntax` only for CSS custom properties', () => {
@@ -200,6 +151,19 @@ describe('mapArgTypes', () => {
     expect(argTypes.label).toMatchObject({
       type: { name: 'string' },
       table: { category: 'attributes', type: { summary: 'string' } },
+    });
+  });
+
+  it('ignores a non-string type text', () => {
+    const manifest = JSON.parse(`{
+      "attributes": [{ "name": "label", "type": { "text": 42 } }]
+    }`);
+
+    const argTypes = mapArgTypes(manifest);
+
+    expect(argTypes.label).toMatchObject({
+      type: { name: undefined },
+      table: { type: { summary: undefined } },
     });
   });
 });

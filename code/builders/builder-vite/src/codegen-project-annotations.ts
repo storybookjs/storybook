@@ -56,6 +56,8 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   const previewFileURL = previewAnnotationURLs[previewAnnotationURLs.length - 1];
   const previewFileVariable = variables[variables.length - 1];
   const previewFileImport = imports[imports.length - 1];
+  const previewFileIndex =
+    options.previewAnnotations.at(-1) === undefined ? -1 : variables.length - 1;
 
   if (options.isCsf4) {
     return dedent`
@@ -78,6 +80,7 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   }
 
   return dedent`
+    import { isPreview } from 'storybook/internal/csf';
     import { composeConfigs } from 'storybook/preview-api';
 
     ${imports.join('\n')}
@@ -91,6 +94,10 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
         ),
         '  '
       )};
+      const preview = configs[${previewFileIndex}]?.default;
+      if (isPreview(preview)) {
+        return preview.composed;
+      }
       return composeConfigs(configs);
     }
 

@@ -1,9 +1,9 @@
 import type { DOMAttributes, ReactElement, ReactNode } from 'react';
-import React, { cloneElement, useCallback, useState } from 'react';
+import React, { cloneElement, useCallback, useContext, useMemo, useState } from 'react';
 
 import { Pressable } from 'react-aria-components/Pressable';
 import { DialogTrigger } from 'react-aria-components/Dialog';
-import { Popover as PopoverUpstream } from 'react-aria-components/Popover';
+import { PopoverContext, Popover as PopoverUpstream } from 'react-aria-components/Popover';
 
 import { type PopperPlacement, convertToReactAriaPlacement } from '../shared/overlayHelpers.tsx';
 import { Popover } from './Popover.tsx';
@@ -64,6 +64,33 @@ export interface PopoverProviderProps {
   onVisibleChange?: (isVisible: boolean) => void;
 }
 
+function PopoverLabelScope({
+  hasAriaLabel,
+  children,
+}: {
+  hasAriaLabel: boolean;
+  children: ReactNode;
+}) {
+  const ctx = useContext(PopoverContext);
+  const value = useMemo(() => {
+    // DialogTrigger injects aria-labelledby pointing at the trigger; omit it when ariaLabel
+    // is given so WAI-ARIA name computation uses aria-label rather than the trigger text.
+    if (
+      !hasAriaLabel ||
+      !ctx ||
+      typeof ctx !== 'object' ||
+      'slots' in ctx ||
+      !('aria-labelledby' in ctx)
+    ) {
+      return ctx;
+    }
+    const { 'aria-labelledby': _ariaLabelledBy, ...next } = ctx;
+    return next;
+  }, [ctx, hasAriaLabel]);
+
+  return <PopoverContext.Provider value={value}>{children}</PopoverContext.Provider>;
+}
+
 export const PopoverProvider = ({
   ariaLabel,
   placement: placementProp = 'bottom-start',
@@ -110,22 +137,24 @@ export const PopoverProvider = ({
           )
         }
       </Pressable>
-      <PopoverUpstream
-        aria-label={ariaLabel}
-        placement={placement}
-        offset={offset}
-        style={{ outline: 'none' }}
-      >
-        <Popover
-          hasChrome={hasChrome}
-          hideLabel={closeLabel}
-          onHide={hasCloseButton ? onHide : undefined}
-          padding={padding}
-          scrollable={scrollable}
+      <PopoverLabelScope hasAriaLabel={Boolean(ariaLabel)}>
+        <PopoverUpstream
+          aria-label={ariaLabel}
+          placement={placement}
+          offset={offset}
+          style={{ outline: 'none' }}
         >
-          {typeof popover === 'function' ? popover({ onHide }) : popover}
-        </Popover>
-      </PopoverUpstream>
+          <Popover
+            hasChrome={hasChrome}
+            hideLabel={closeLabel}
+            onHide={hasCloseButton ? onHide : undefined}
+            padding={padding}
+            scrollable={scrollable}
+          >
+            {typeof popover === 'function' ? popover({ onHide }) : popover}
+          </Popover>
+        </PopoverUpstream>
+      </PopoverLabelScope>
     </DialogTrigger>
   );
 };

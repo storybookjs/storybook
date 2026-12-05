@@ -473,6 +473,56 @@ describe('the docs of a component with react-component-meta', () => {
     const button = allComponents.find((ref) => ref.componentName === 'UI.Button');
     expect(button?.importOverride).toBe("import { Button } from '@acme/ui/components';");
     expect(button?.jsDoc).toBeUndefined();
+    // The story renders `UI.Button`, so the snippet keeps reading `Button` off `UI`.
+    expect(buildImportStatements({ refs: allComponents, packageName: '@acme/ui' })).toEqual([
+      "import * as UI from '@acme/ui/components';",
+      "import { Tabs } from '@acme/ui/components';",
+    ]);
+  });
+
+  it.each([
+    {
+      shape: 'when every member names the same source',
+      closeTag: "/** @import import { Close } from '@acme/icons'; */",
+      expected: [
+        "import * as Icons from '@acme/icons';",
+        "import { Tabs } from '@acme/ui/components';",
+      ],
+    },
+    {
+      shape: 'only when every member names one',
+      closeTag: '',
+      expected: [
+        "import { Check, Close } from '@acme/ui';",
+        "import { Tabs } from '@acme/ui/components';",
+      ],
+    },
+  ])('moves a rendered namespace to the source its members name, $shape', async (testCase) => {
+    const { allComponents } = await resolve({
+      'Tabs.tsx': dedent`
+        import React from 'react';
+        /** @import import { Tabs } from '@acme/ui/components'; */
+        export const Tabs = (_props: { children?: React.ReactNode }) => <div />;
+      `,
+      'icons.tsx': [
+        "import React from 'react';",
+        "/** @import import { Check } from '@acme/icons'; */",
+        'export const Check = () => <svg />;',
+        testCase.closeTag,
+        'export const Close = () => <svg />;',
+      ].join('\n'),
+      'Tabs.stories.tsx': dedent`
+        import React from 'react';
+        import * as Icons from './icons';
+        import { Tabs } from './Tabs';
+        export default { component: Tabs };
+        export const Default = { render: () => <Tabs><Icons.Check /><Icons.Close /></Tabs> };
+      `,
+    });
+
+    expect(buildImportStatements({ refs: allComponents, packageName: '@acme/ui' })).toEqual(
+      testCase.expected
+    );
   });
 });
 

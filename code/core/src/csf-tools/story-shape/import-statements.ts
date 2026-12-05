@@ -138,13 +138,6 @@ function collectSpecifier(
       addSingle(bucket.namespaces, declared, specifier.local);
       return;
     }
-    if (ref.namespace) {
-      // The story reads the member off the namespace, so the namespace now comes from the
-      // overridden source. Binding the member's export to the namespace's name would break that.
-      // `usableOverride` already dropped overrides that do not export the member under its name.
-      addSingle(bucket.namespaces, declared, ref.namespace);
-      return;
-    }
     if (!ref.localImportName) {
       return;
     }
@@ -187,17 +180,68 @@ function collectSpecifier(
 }
 
 /**
- * The parsed `importOverride` of `ref`, unless the story could not read the member through it. A
- * member of a namespace, such as `Icons.Check`, keeps its member access, so a default or renamed
- * override, whose module has no `Check`, is ignored and the ref imports as if it had none.
+ * The binding a member access reads from and the export it reads: `Icons` and `Check` for
+ * `Icons.Check` through `import * as Icons`, `UI` and `Button` for `UI.Button` through
+ * `import { UI }`. A bare namespace or a deeper path reads no single export.
+ */
+function memberAccess(ref: ImportRef & { member?: string }) {
+  if (ref.namespace) {
+    return ref.importName && ref.importName !== '*'
+      ? { binding: ref.namespace, member: ref.importName }
+      : undefined;
+  }
+  return ref.localImportName && ref.member && !ref.member.includes('.')
+    ? { binding: ref.localImportName, member: ref.member }
+    : undefined;
+}
+
+/**
+ * The parsed `importOverride` of `ref`, in the shape the story reads it. A member access, such as
+ * `Icons.Check`, stays in the story, so an override that names the member's own export moves the
+ * binding to the overridden source as a namespace. Through a namespace import, any other default or
+ * named override has no `Check` to read, so it is dropped. A compound component's member keeps an
+ * override that names the component, as `import { Tabs }` does for `Tabs.Root`.
  */
 function usableOverride(ref: ImportRef): ParsedOverride | undefined {
   const override = ref.importOverride ? parseImportOverride(ref.importOverride) : undefined;
+  const access = memberAccess(ref);
   const specifier = override?.specifier;
-  if (!ref.namespace || !specifier || specifier.kind === 'namespace') {
+  if (!override || !access || specifier?.kind === 'namespace') {
     return override;
   }
-  return specifier.kind === 'named' && specifier.imported === ref.importName ? override : undefined;
+  if (specifier?.kind === 'named' && specifier.imported === access.member) {
+    return { source: override.source, specifier: { kind: 'namespace', local: access.binding } };
+  }
+  return ref.namespace ? undefined : override;
+}
+
+/**
+ * The usable override of each ref, by index. Every member access reads off one binding, so a
+ * binding moves to an overridden source only when all of its members move it to the same one.
+ * Otherwise those overrides are dropped and the members import by the normal rules, whatever order
+ * they come in.
+ */
+function resolveOverrides(refs: ImportRef[]): (ParsedOverride | undefined)[] {
+  const overrides = refs.map(usableOverride);
+  const bindingOf = (index: number) =>
+    (refs[index].importId ? memberAccess(refs[index]) : undefined)?.binding;
+  const movedTo = (index: number) =>
+    overrides[index]?.specifier?.kind === 'namespace' ? overrides[index]?.source : undefined;
+
+  const sources = new Map<string, Set<string | undefined>>();
+  refs.forEach((_, index) => {
+    const binding = bindingOf(index);
+    if (binding) {
+      sources.set(binding, (sources.get(binding) ?? new Set()).add(movedTo(index)));
+    }
+  });
+
+  return overrides.map((override, index) => {
+    const binding = bindingOf(index);
+    const seen = binding ? sources.get(binding) : undefined;
+    const conflicts = movedTo(index) !== undefined && seen !== undefined && seen.size > 1;
+    return conflicts ? undefined : override;
+  });
 }
 
 const WRAP_COLUMN = 80;
@@ -264,12 +308,14 @@ export function buildImportStatements({
   const buckets = new Map<string, Bucket>();
   const declared = new Set<string>();
 
-  refs.forEach((ref) => {
+  const overrides = resolveOverrides(refs);
+
+  refs.forEach((ref, index) => {
     if (!ref.importId) {
       return;
     }
 
-    const override = usableOverride(ref);
+    const override = overrides[index];
     const source = override?.source ?? (packageName && !ref.isPackage ? packageName : ref.importId);
 
     let bucket = buckets.get(source);

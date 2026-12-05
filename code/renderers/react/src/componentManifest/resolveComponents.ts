@@ -251,10 +251,7 @@ async function resolveComponents(
     const documented = new Set([component, ...subcomponents.map((sub) => sub.component)]);
     // Every component the story renders is imported in its snippets, so each needs its `@import`
     // tag, as the other engines read it. Only the documented ones keep their docs.
-    for (const ref of new Set([...documented, ...allComponents])) {
-      if (!ref) {
-        continue;
-      }
+    for (const ref of allComponents) {
       if (!documented.has(ref)) {
         // A rendered component is followed to its declaration as the meta's is, so a member of a
         // namespace that a barrel exports, such as `UI.Button`, still finds its docblock.

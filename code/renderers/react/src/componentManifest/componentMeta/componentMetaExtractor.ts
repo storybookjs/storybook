@@ -65,14 +65,7 @@ export interface ComponentDoc {
 // Constants
 // ---------------------------------------------------------------------------
 
-/**
- * Props from a single `.d.ts` or `node_modules` declaration file exceeding this count are
- * bulk-excluded from the manifest. This filters out HTML attribute interfaces (100+ props) and
- * generated CSS-in-JS types (e.g. Panda CSS styled-system) while keeping user-defined props.
- *
- * The threshold is per source file — a user's own interface with 31 props in a `.tsx` file is NOT
- * affected (only `.d.ts` and `node_modules` paths are checked).
- */
+// Bulk props from React built-ins and generated CSS-in-JS declarations are excluded above this count.
 const LARGE_SOURCE_THRESHOLD = 30;
 
 /** Max recursion depth for unwrapping React.memo/forwardRef/Object.assign chains. */
@@ -602,9 +595,8 @@ export function resolvePropsFromComponentExport(
  * user code (not node_modules, not .d.ts), we return that user-code path so the prop is NOT
  * bulk-excluded.
  */
-function getPropSourceFile(prop: ts.Symbol): string | undefined {
-  const declarations = prop.getDeclarations();
-  if (!declarations?.length) {
+function getPropSourceFile(declarations: readonly ts.Declaration[]): string | undefined {
+  if (!declarations.length) {
     return undefined;
   }
 
@@ -1465,48 +1457,93 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
 
 function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
   properties: ts.Symbol[]
 ): Set<string> {
   const isReactTypes = (source: string) => /[\\/]@types[\\/]react[\\/]/.test(source);
-  const isGeneratedStyleTypes = (source: string) => /[\\/]styled-system[\\/]/.test(source);
-  // Count external augmentations with their React declaration parent type.
-  const reactParents = new Set(
-    properties.flatMap((prop) => {
-      const source = getPropSourceFile(prop);
-      return source && isReactTypes(source) ? [getParentType(typescript, prop)?.name] : [];
-    })
-  );
-  // Preserve library declarations while filtering React attributes and generated style types.
-  const bulkCandidates = properties.flatMap((prop) => {
-    const source = getPropSourceFile(prop);
-    const parent = getParentType(typescript, prop)?.name;
-    if (
-      !source ||
-      !(source.includes('node_modules') || source.endsWith('.d.ts')) ||
-      (!isReactTypes(source) && !isGeneratedStyleTypes(source) && !reactParents.has(parent))
-    ) {
-      return [];
+  const isGeneratedStyleType = (name: string) =>
+    /(?:Style|CSS|System).*(?:Props|Object|Properties)|(?:Props|Object|Properties).*(?:Style|CSS|System)/i.test(
+      name
+    );
+  const getParentSymbol = (declaration: ts.Declaration) => {
+    let node: ts.Node | undefined = declaration.parent;
+    while (node) {
+      if (typescript.isInterfaceDeclaration(node) || typescript.isTypeAliasDeclaration(node)) {
+        return checker.getSymbolAtLocation(node.name);
+      }
+      node = node.parent;
     }
-    return [{ prop, source, parent }];
-  });
-
-  const countBy = (keys: (string | undefined)[]) => {
-    const counts = new Map<string, number>();
-    for (const key of keys) {
-      if (key) {
-        counts.set(key, (counts.get(key) ?? 0) + 1);
+  };
+  const propertyMetadata = properties.map((prop) => {
+    const declarations = prop.getDeclarations() ?? [];
+    const parentSymbols = new Set<ts.Symbol>();
+    const reactParentSymbols = new Set<ts.Symbol>();
+    for (const declaration of declarations) {
+      const symbol = getParentSymbol(declaration);
+      if (!symbol) {
+        continue;
+      }
+      parentSymbols.add(symbol);
+      if (isReactTypes(declaration.getSourceFile().fileName)) {
+        reactParentSymbols.add(symbol);
       }
     }
-    return counts;
-  };
-  const sourceCount = countBy(bulkCandidates.map(({ source }) => source));
-  const parentCount = countBy(bulkCandidates.map(({ parent }) => parent));
-  const isBulk = (counts: Map<string, number>, key: string | undefined) =>
-    !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
+    return {
+      prop,
+      source: getPropSourceFile(declarations),
+      parentSymbols,
+      reactParentSymbols,
+    };
+  });
+  const reactParentSymbols = new Set<ts.Symbol>();
+  for (const metadata of propertyMetadata) {
+    for (const symbol of metadata.reactParentSymbols) {
+      reactParentSymbols.add(symbol);
+    }
+  }
+  const candidates = propertyMetadata.flatMap(({ prop, source, parentSymbols }) => {
+    if (!source || !(source.includes('node_modules') || source.endsWith('.d.ts'))) {
+      return [];
+    }
+    const parentNames = Array.from(parentSymbols, (symbol) => symbol.getName());
+    const isReactAugmentation = Array.from(parentSymbols).some((symbol) =>
+      reactParentSymbols.has(symbol)
+    );
+    return [
+      {
+        prop,
+        source,
+        parentSymbols,
+        isReactSource: isReactTypes(source),
+        isReactAugmentation,
+        isGeneratedStyleType: parentNames.some(isGeneratedStyleType),
+      },
+    ];
+  });
 
+  const sourceCount = new Map<string, number>();
+  const parentCount = new Map<ts.Symbol, number>();
+  for (const { source, parentSymbols } of candidates) {
+    sourceCount.set(source, (sourceCount.get(source) ?? 0) + 1);
+    for (const symbol of parentSymbols) {
+      parentCount.set(symbol, (parentCount.get(symbol) ?? 0) + 1);
+    }
+  }
   return new Set(
-    bulkCandidates
-      .filter(({ source, parent }) => isBulk(sourceCount, source) || isBulk(parentCount, parent))
+    candidates
+      .filter(
+        ({ source, parentSymbols, isReactSource, isReactAugmentation, isGeneratedStyleType }) => {
+          if (!isReactSource && !isReactAugmentation && !isGeneratedStyleType) {
+            return false;
+          }
+          return (
+            sourceCount.get(source)! > LARGE_SOURCE_THRESHOLD ||
+            Array.from(parentSymbols).some(
+              (symbol) => (parentCount.get(symbol) ?? 0) > LARGE_SOURCE_THRESHOLD
+            )
+          );
+        }
+      )
       .map(({ prop }) => prop.getName())
   );
 }
@@ -1654,7 +1691,7 @@ export function serializeComponentDoc(
     allProperties = propsType.getApparentProperties();
   }
   allProperties = orderByDeclaration(allProperties);
-  const excluded = getBulkSourceExclusions(typescript, allProperties);
+  const excluded = getBulkSourceExclusions(typescript, checker, allProperties);
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.
   const implementation = followVariableReferences(typescript, checker, resolved);

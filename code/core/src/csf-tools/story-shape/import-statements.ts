@@ -138,6 +138,12 @@ function collectSpecifier(
       addSingle(bucket.namespaces, declared, specifier.local);
       return;
     }
+    if (ref.namespace) {
+      // The story reads the member off the namespace, so the namespace now comes from the
+      // overridden source. Binding the member's export to the namespace's name would break that.
+      addSingle(bucket.namespaces, declared, ref.namespace);
+      return;
+    }
     if (!ref.localImportName) {
       return;
     }

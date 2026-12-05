@@ -247,14 +247,20 @@ async function resolveComponents(
   }));
 
   if (docgenEngine === 'react-component-meta') {
-    for (const ref of new Set([component, ...subcomponents.map((sub) => sub.component)])) {
+    const documented = new Set([component, ...subcomponents.map((sub) => sub.component)]);
+    // Every component the story renders is imported in its snippets, so each needs its `@import`
+    // tag, as the other engines read it. Only the documented ones keep their docs.
+    for (const ref of new Set([...documented, ...allComponents])) {
       if (!ref) {
         continue;
       }
-      ref.jsDoc = file.readDocs(ref);
+      const jsDoc = file.readDocs(ref);
+      if (documented.has(ref)) {
+        ref.jsDoc = jsDoc;
+      }
       // A member of a compound component is imported as the component itself is.
       const importTag =
-        ref.jsDoc?.tags.import ?? (ref.member ? file.readImportDocs(ref)?.tags.import : undefined);
+        jsDoc?.tags.import ?? (ref.member ? file.readImportDocs(ref)?.tags.import : undefined);
       ref.importOverride = importTag?.[0]?.trim();
     }
   }

@@ -483,5 +483,44 @@ describe('buildImportStatements', () => {
         ]
       `);
     });
+
+    describe('on a member reached through a namespace import', () => {
+      const bindings = bindingsOf(`import * as Icons from './icons';`);
+      const member = (name: string, importOverride?: string): ImportRef => ({
+        ...resolveComponentImport(name, bindings),
+        ...(importOverride ? { importOverride } : {}),
+      });
+
+      it('keeps the namespace binding, so the story still reads the member from it', () => {
+        expect(
+          buildImportStatements({
+            refs: [member('Icons.Check', `import { Check } from '@acme/icons';`)],
+          })
+        ).toEqual([`import * as Icons from '@acme/icons';`]);
+      });
+
+      it('declares the namespace once when members name different sources', () => {
+        expect(
+          buildImportStatements({
+            refs: [
+              member('Icons.Check', `import { Check } from '@acme/icons/check';`),
+              member('Icons.X', `import { X } from '@acme/icons/x';`),
+            ],
+          })
+        ).toEqual([`import * as Icons from '@acme/icons/check';`]);
+      });
+
+      it('still rewrites a member without an override to the package', () => {
+        expect(
+          buildImportStatements({
+            refs: [
+              member('Icons.Check', `import { Check } from '@acme/icons';`),
+              member('Icons.Close'),
+            ],
+            packageName: '@acme/ui',
+          })
+        ).toEqual([`import * as Icons from '@acme/icons';`, `import { Close } from '@acme/ui';`]);
+      });
+    });
   });
 });

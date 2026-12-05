@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildImportStatements } from 'storybook/internal/csf-tools';
+
 import { dedent } from 'ts-dedent';
 
 import { cleanup, createTempDir, tsconfigJSON, writeFiles } from './componentMeta/test-helpers.ts';
@@ -409,6 +411,41 @@ describe('the docs of a component with react-component-meta', () => {
       jsDoc: { description: 'The root of the tabs.', tags: {} },
       importOverride: "import { Tabs } from '@acme/tabs';",
     });
+  });
+
+  it('reads the import tag of a component a story renders but does not document', async () => {
+    const { allComponents } = await resolve({
+      'Tabs.tsx': dedent`
+        import React from 'react';
+        /** @import import { Tabs } from '@acme/ui/components'; */
+        export const Tabs = (_props: { children?: React.ReactNode }) => <div />;
+      `,
+      'Button.tsx': dedent`
+        import React from 'react';
+        /**
+         * A button.
+         *
+         * @import import { Button } from '@acme/ui/components';
+         */
+        export const Button = (_props: { children?: React.ReactNode }) => <button />;
+      `,
+      'Tabs.stories.tsx': dedent`
+        import React from 'react';
+        import { Button } from './Button';
+        import { Tabs } from './Tabs';
+        export default { component: Tabs };
+        export const Default = { render: () => <Tabs><Button>Save</Button></Tabs> };
+      `,
+    });
+
+    const button = allComponents.find((ref) => ref.componentName === 'Button');
+    expect(button?.importOverride).toBe("import { Button } from '@acme/ui/components';");
+    // Only the documented components carry their docs into the manifest.
+    expect(button?.jsDoc).toBeUndefined();
+    // The story snippet's imports, as the manifest builds them for a package named `@acme/ui`.
+    expect(buildImportStatements({ refs: allComponents, packageName: '@acme/ui' })).toEqual([
+      "import { Button, Tabs } from '@acme/ui/components';",
+    ]);
   });
 });
 

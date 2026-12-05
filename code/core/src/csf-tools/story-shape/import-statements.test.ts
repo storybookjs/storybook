@@ -483,5 +483,101 @@ describe('buildImportStatements', () => {
         ]
       `);
     });
+
+    describe('on a member reached through a namespace import', () => {
+      const bindings = bindingsOf(`import * as Icons from './icons';`);
+      const member = (name: string, importOverride?: string): ImportRef => ({
+        ...resolveComponentImport(name, bindings),
+        ...(importOverride ? { importOverride } : {}),
+      });
+
+      it('keeps the namespace binding, so the story still reads the member from it', () => {
+        expect(
+          buildImportStatements({
+            refs: [member('Icons.Check', `import { Check } from '@acme/icons';`)],
+          })
+        ).toEqual([`import * as Icons from '@acme/icons';`]);
+      });
+
+      it('moves the namespace when every member names the same source', () => {
+        expect(
+          buildImportStatements({
+            refs: [
+              member('Icons.Check', `import { Check } from '@acme/icons';`),
+              member('Icons.X', `import { X } from '@acme/icons';`),
+            ],
+          })
+        ).toEqual([`import * as Icons from '@acme/icons';`]);
+      });
+
+      it('ignores the overrides of a namespace whose members name different sources', () => {
+        const refs = [
+          member('Icons.Check', `import { Check } from '@acme/icons/check';`),
+          member('Icons.X', `import { X } from '@acme/icons/x';`),
+        ];
+        expect(buildImportStatements({ refs })).toEqual([`import * as Icons from './icons';`]);
+        expect(buildImportStatements({ refs, packageName: '@acme/ui' })).toEqual([
+          `import { Check, X } from '@acme/ui';`,
+        ]);
+      });
+
+      it.each([
+        { shape: 'default', importOverride: `import Check from '@acme/check';` },
+        { shape: 'renamed', importOverride: `import { PublicCheck } from '@acme/icons';` },
+      ])('ignores a $shape override, which the member access cannot read', ({ importOverride }) => {
+        expect(buildImportStatements({ refs: [member('Icons.Check', importOverride)] })).toEqual([
+          `import * as Icons from './icons';`,
+        ]);
+        expect(
+          buildImportStatements({
+            refs: [member('Icons.Check', importOverride)],
+            packageName: '@acme/ui',
+          })
+        ).toEqual([`import { Check } from '@acme/ui';`]);
+      });
+
+      it('ignores the overrides of a namespace with a member that has none, in either order', () => {
+        const check = member('Icons.Check', `import { Check } from '@acme/icons';`);
+        const close = member('Icons.Close');
+        expect(buildImportStatements({ refs: [check, close] })).toEqual([
+          `import * as Icons from './icons';`,
+        ]);
+        expect(buildImportStatements({ refs: [close, check] })).toEqual([
+          `import * as Icons from './icons';`,
+        ]);
+        expect(buildImportStatements({ refs: [check, close], packageName: '@acme/ui' })).toEqual([
+          `import { Check, Close } from '@acme/ui';`,
+        ]);
+      });
+
+      it.each([
+        {
+          shape: 'a namespace export of a barrel',
+          importOverride: `import { Button } from '@acme/ui/components';`,
+          expected: [`import * as UI from '@acme/ui/components';`],
+        },
+        {
+          shape: 'the binding itself',
+          importOverride: `import { UI } from '@acme/ui';`,
+          expected: [`import { UI } from '@acme/ui';`],
+        },
+      ])('reads a member of $shape off the binding the story imports', (testCase) => {
+        const ref = {
+          ...resolveComponentImport('UI.Button', bindingsOf(`import { UI } from './lib';`)),
+          importOverride: testCase.importOverride,
+        };
+        expect(buildImportStatements({ refs: [ref], packageName: '@acme/ui' })).toEqual(
+          testCase.expected
+        );
+      });
+
+      it('leaves an override on the namespace itself as it was', () => {
+        expect(
+          buildImportStatements({
+            refs: [member('Icons', `import { Icons } from '@acme/icons';`)],
+          })
+        ).toEqual([`import { Icons } from '@acme/icons';`]);
+      });
+    });
   });
 });

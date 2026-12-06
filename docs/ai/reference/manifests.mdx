@@ -51,7 +51,7 @@ The Webpack-based `@storybook/angular` does not generate a components manifest.
 
 <If renderer="vue">
 
-On `@storybook/vue3-vite` and `@storybook-vue/nuxt`, the components manifest requires both [`componentsManifest`](../../api/main-config/main-config-features.mdx#componentsmanifest) and the default [`docgenServer`](../../api/main-config/main-config-features.mdx#docgenserver), which uses `vue-component-meta` to read your component API.
+On `@storybook/vue3-vite` and `@storybook-vue/nuxt` (11 or later), the components manifest requires both [`componentsManifest`](../../api/main-config/main-config-features.mdx#componentsmanifest) and the default [`docgenServer`](../../api/main-config/main-config-features.mdx#docgenserver), which uses `vue-component-meta` to read your component API.
 
 </If>
 
@@ -181,7 +181,7 @@ The raw JSON components manifest can be accessed at `http://localhost:6006/manif
 
 With [`docgenServer`](../../api/main-config/main-config-features.mdx#docgenserver) enabled, the dev server returns a 404 for both JSON routes.
 The manifest is assembled on demand from the docgen service rather than written to disk, so read it from a built Storybook, or use the [debugger](#debugging), which works in both modes.
-This affects every React framework, `@storybook/angular-vite`, `@storybook/vue3-vite`, `@storybook-vue/nuxt`, and `storybook-solidjs-vite` by default.
+This affects every React framework, `@storybook/angular-vite`, `@storybook/vue3-vite`, `@storybook-vue/nuxt` (11 or later), and `storybook-solidjs-vite` by default.
 
 </Callout>
 
@@ -484,7 +484,7 @@ The docs manifest is generated for every framework. The components manifest is g
 | -------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | Every React framework (`react-vite`, `react-webpack5`, `nextjs`, `nextjs-vite`, `tanstack-react`, `react-native-web-vite`) | On by default       |
 | `@storybook/angular-vite`                                                                                                  | On by default       |
-| `@storybook/vue3-vite`, `@storybook-vue/nuxt` (11 and later)                                                               | On by default       |
+| `@storybook/vue3-vite`, `@storybook-vue/nuxt` (11 or later)                                                                | On by default       |
 | `@storybook/svelte-vite`, `@storybook/sveltekit`                                                                           | On by default       |
 | `@storybook/web-components-vite`                                                                                           | On by default       |
 | `storybook-solidjs-vite`                                                                                                   | On by default       |
@@ -497,7 +497,7 @@ For Angular, Vue, Svelte, Web Components, and SolidJS, the components manifest n
 
 React generates one either way. See [Components manifest](#components-manifest).
 
-Vue setups other than `@storybook/vue3-vite` and `@storybook-vue/nuxt` 11 or later generate no components manifest.
+Vue setups other than `@storybook/vue3-vite` and `@storybook-vue/nuxt` (11 or later) generate no components manifest.
 
 To turn the components manifest on or off, set [`componentsManifest`](../../api/main-config/main-config-features.mdx#componentsmanifest) in your `.storybook/main.js|ts`:
 

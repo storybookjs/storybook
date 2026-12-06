@@ -100,6 +100,23 @@ describe('mapArgsToTypes', () => {
     );
   });
 
+  // Array types from docgen, e.g. `string[] | null` and `[string, number]` from react-docgen
+  it('keeps restored array args whose items match the element type', () => {
+    const tupleType: SBType = {
+      name: 'array',
+      value: { name: 'other', value: '[string, number]' },
+    };
+    expect(
+      mapArgsToTypes(
+        { nullableArray: ['a'], tuple: ['a', 1] },
+        {
+          nullableArray: { type: { name: 'array', raw: 'string[] | null', value: stringType } },
+          tuple: { type: tupleType },
+        }
+      )
+    ).toStrictEqual({ nullableArray: ['a'], tuple: ['a', 1] });
+  });
+
   it('omits functions', () => {
     expect(mapArgsToTypes({ a: 'something' }, { a: { type: functionType } })).toStrictEqual({});
   });
@@ -247,6 +264,18 @@ describe('combineArgs', () => {
   it('deeply merges args', () => {
     expect(combineArgs({ foo: { bar: [1, 2], baz: true } }, { foo: { bar: [3] } })).toStrictEqual({
       foo: { bar: [3, 2], baz: true },
+    });
+  });
+
+  it('keeps the initial value when a restored array arg is incompatible', () => {
+    const itemArrayType: SBType = { name: 'array', value: { name: 'other', value: 'Item' } };
+    const restored = mapArgsToTypes(
+      { items: [{ x: 1 }], tuple: ['y', { a: 2 }] },
+      { items: { type: itemArrayType }, tuple: { type: itemArrayType } }
+    );
+    expect(combineArgs({ items: null, tuple: ['x', { a: 1 }] }, restored)).toStrictEqual({
+      items: null,
+      tuple: ['x', { a: 1 }],
     });
   });
 

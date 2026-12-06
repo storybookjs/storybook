@@ -7,8 +7,6 @@ import { transformSync } from '@babel/core';
 import { mapValues } from 'es-toolkit/object';
 import requireFromString from 'require-from-string';
 
-import { mapArgsToTypes } from '../../../preview-api/modules/store/args.ts';
-import type { ArgTypes } from '../../../types/index.ts';
 import { normalizeNewlines } from '../utils.ts';
 import { convert } from './index.ts';
 
@@ -598,26 +596,6 @@ describe('storybook type system', () => {
         raw: 'Array',
         name: 'array',
         value: { name: 'other', value: 'unknown' },
-      });
-    });
-    it('keeps array args restored from the URL', () => {
-      const types = convertTs(readFixture('typescript/arrays.tsx'));
-      const tupleTypes = convertTs(readFixture('typescript/tuples.tsx'));
-      const argTypes = mapValues({ ...types, ...tupleTypes }, (type) => ({ type })) as ArgTypes;
-
-      expect(
-        mapArgsToTypes(
-          {
-            arrayOfPrimitive: ['a', 'b'],
-            nullableArray: ['a'],
-            tupleOfPrimitive: ['a', 1],
-          },
-          argTypes
-        )
-      ).toEqual({
-        arrayOfPrimitive: ['a', 'b'],
-        nullableArray: ['a'],
-        tupleOfPrimitive: ['a', 1],
       });
     });
   });

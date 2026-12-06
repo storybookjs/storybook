@@ -1,9 +1,16 @@
 import type { ProfilerOnRenderCallback } from 'react';
-import React, { Profiler, memo, useCallback, useRef, useState } from 'react';
+import React, { Profiler, memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import { Button } from 'storybook/internal/components';
+import { STORY_ARGS_UPDATED } from 'storybook/internal/core-events';
 import { SourceType } from 'storybook/internal/docs-tools';
-import type { ModuleExport, StoryContext, StoryDocsPayload } from 'storybook/internal/types';
+import type {
+  Args,
+  ModuleExport,
+  PreparedStory,
+  StoryContext,
+  StoryDocsPayload,
+} from 'storybook/internal/types';
 import { registerService } from 'storybook/preview-api';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -11,10 +18,12 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { dedent } from 'ts-dedent';
 import invariant from 'tiny-invariant';
+import { vi } from 'vitest';
 
 import * as ParametersStories from '../examples/SourceParameters.stories';
 import { Source } from './Source';
 import { SourceContext, argsHash } from './SourceContainer';
+import { DocsContext } from './DocsContext.ts';
 import type { DocsContextProps } from './DocsContext.ts';
 import { storyDocsServiceDef } from '../../../../../core/src/shared/open-service/services/story-docs/definition.ts';
 import { unregisterService } from '../../../../../core/src/shared/open-service/service-registry.ts';
@@ -364,6 +373,78 @@ export const OfTransformPropReadingArgTypes: Story = {
 export const OfTransformParameter: Story = {
   args: {
     of: ParametersStories.Transform,
+  },
+};
+
+const ArgsUpdateHarness = () => {
+  const args = useRef<Args>({ variant: 'primary' });
+  const listeners = useRef(new Set<(event: { storyId: string; args: Args }) => void>());
+  const story = useMemo(
+    () =>
+      ({
+        id: 'source-args-update',
+        parameters: {
+          docs: {
+            source: {
+              type: SourceType.CODE,
+              originalSource: '<Button />',
+              transform: (_code: string, context: StoryContext) =>
+                `<Button variant="${context.args.variant}" />`,
+            },
+          },
+        },
+      }) as unknown as PreparedStory,
+    []
+  );
+  const docsContext = useMemo(
+    () =>
+      ({
+        channel: {
+          on: (_event: string, listener: (event: { storyId: string; args: Args }) => void) =>
+            listeners.current.add(listener),
+          off: (_event: string, listener: (event: { storyId: string; args: Args }) => void) =>
+            listeners.current.delete(listener),
+        },
+        storyById: () => story,
+        getStoryContext: () => ({
+          id: story.id,
+          parameters: story.parameters,
+          args: args.current,
+          unmappedArgs: args.current,
+          initialArgs: { variant: 'primary' },
+        }),
+      }) as unknown as DocsContextProps,
+    [story]
+  );
+
+  const updateArgs = () => {
+    const updatedArgs = { variant: 'secondary' };
+    args.current = updatedArgs;
+    listeners.current.forEach((listener) => listener({ storyId: story.id, args: updatedArgs }));
+  };
+
+  return (
+    <DocsContext.Provider value={docsContext}>
+      <SourceContext.Provider value={{ sources: {} }}>
+        <button onClick={updateArgs}>Update args</button>
+        <Source />
+      </SourceContext.Provider>
+    </DocsContext.Provider>
+  );
+};
+
+export const TransformUpdatesOnArgsChange: Story = {
+  render: () => <ArgsUpdateHarness />,
+  beforeEach: () => {
+    vi.stubGlobal('FEATURES', { ...globalThis.FEATURES, docgenServer: false });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement).toHaveTextContent('<Button variant="primary" />'));
+    await userEvent.click(canvas.getByRole('button', { name: 'Update args' }));
+    await waitFor(() =>
+      expect(canvasElement).toHaveTextContent('<Button variant="secondary" />')
+    );
   },
 };
 

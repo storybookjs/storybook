@@ -10,7 +10,7 @@ import { vol } from 'memfs';
 
 import type { AngularClassMeta, AngularComponentMetaResult } from '@storybook/angular-cm';
 import type { AngularComponentMetaSource, BuildDocgenContext } from './build-docgen.ts';
-import { buildDocgenPayload } from './build-docgen.ts';
+import { buildBasicDocgen, buildDocgenPayload } from './build-docgen.ts';
 
 vi.mock('node:fs', { spy: true });
 
@@ -194,6 +194,105 @@ describe('buildDocgenPayload', () => {
     expect(payload?.description).toBe(
       'Renders with {@link IconButton} in prose.\nUse together with'
     );
+  });
+
+  describe('docsDescription', () => {
+    // The class is declared in the story file, so its docblock is the one the test writes.
+    const payloadWith = (docblock: string) => {
+      givenStoryFile(`
+        ${docblock}
+        export class ButtonComponent {}
+        export default { title: 'Button', component: ButtonComponent };
+        export const Default = {};
+      `);
+      return buildDocgenPayload({ entry }, context(managerReturning(metaFor(componentEntry()))));
+    };
+
+    it('appends fenced @example blocks as they are', () => {
+      const payload = payloadWith(`
+        /**
+         * Renders a button.
+         * @example
+         * \`\`\`html
+         * <app-button />
+         * \`\`\`
+         */
+      `);
+
+      expect(payload?.docsDescription).toBe('Renders a button.\n\n```html\n<app-button />\n```');
+    });
+
+    it('keeps an @example with a caption before its fence as it is', () => {
+      const payload = payloadWith(`
+        /**
+         * Renders a button.
+         * @example Basic usage:
+         * \`\`\`html
+         * <app-button />
+         * \`\`\`
+         */
+      `);
+
+      expect(payload?.docsDescription).toBe(
+        'Renders a button.\n\nBasic usage:\n```html\n<app-button />\n```'
+      );
+    });
+
+    it('wraps unfenced @example values in a code block, one per tag', () => {
+      const payload = payloadWith(`
+        /**
+         * Renders a button.
+         * @example <app-button />
+         * @example <app-button disabled />
+         */
+      `);
+
+      expect(payload?.docsDescription).toBe(
+        'Renders a button.\n\n```\n<app-button />\n```\n\n```\n<app-button disabled />\n```'
+      );
+    });
+
+    it('shows the examples alone when the docblock has no prose', () => {
+      const payload = payloadWith(`
+        /**
+         * @example <app-button />
+         */
+      `);
+
+      expect(payload?.docsDescription).toBe('```\n<app-button />\n```');
+    });
+
+    it('leaves description and jsDocTags without the examples added', () => {
+      const payload = payloadWith(`
+        /**
+         * Renders a button.
+         * @example <app-button />
+         */
+      `);
+
+      expect(payload?.description).toBe('Renders a button.');
+      expect(payload?.jsDocTags).toEqual({ example: ['<app-button />'] });
+    });
+
+    it('is undefined when there are no examples, so the description is used', () => {
+      expect(payloadWith('/** Renders a button. */')?.docsDescription).toBeUndefined();
+    });
+
+    it('is the same at basic detail, which the Description block can be given', () => {
+      givenStoryFile(`
+        /**
+         * Renders a button.
+         * @example <app-button />
+         */
+        export class ButtonComponent {}
+        export default { title: 'Button', component: ButtonComponent };
+        export const Default = {};
+      `);
+
+      expect(buildBasicDocgen({ entry })?.docsDescription).toBe(
+        'Renders a button.\n\n```\n<app-button />\n```'
+      );
+    });
   });
 
   describe('extraction rules on the analyzer path', () => {

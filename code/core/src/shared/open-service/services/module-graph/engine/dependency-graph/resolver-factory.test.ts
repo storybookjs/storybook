@@ -105,6 +105,27 @@ describe('ChangeDetectionResolverFactory', () => {
       expect(await r.resolve(from, '@s?raw')).toBe(css);
     });
 
+    it.each([
+      { specifier: './button.js', source: 'src/button.tsx' },
+      { specifier: './button.js', source: 'src/button.ts' },
+      { specifier: './button.jsx', source: 'src/button.tsx' },
+      { specifier: './button.mjs', source: 'src/button.mts' },
+      { specifier: './button.cjs', source: 'src/button.cts' },
+    ])('resolves $specifier to the $source source', async ({ specifier, source }) => {
+      const from = write('src/button.stories.tsx');
+      const target = write(source);
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(from, specifier)).toBe(target);
+    });
+
+    it('prefers an existing .js file over a TypeScript source with the same name', async () => {
+      const from = write('src/a.ts');
+      const js = write('src/button.js');
+      write('src/button.ts');
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(from, './button.js')).toBe(js);
+    });
+
     it('returns null for bare specifiers without node_modules', async () => {
       const a = write('src/a.ts');
       const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
@@ -241,6 +262,14 @@ describe('ChangeDetectionResolverFactory', () => {
       tsconfig({ baseUrl: '.', paths: { '@/*': ['./*'] } });
       const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
       expect(await r.resolve(from, '@/src/components/Button')).toBe(target);
+    });
+
+    it('resolves a ".js" specifier through a path alias to the TypeScript source', async () => {
+      const target = write('src/button.tsx');
+      const from = write('src/button.stories.tsx');
+      tsconfig({ baseUrl: '.', paths: { '@/*': ['./src/*'] } });
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(from, '@/button.js')).toBe(target);
     });
 
     it('resolves named wildcard pattern "components/*"', async () => {

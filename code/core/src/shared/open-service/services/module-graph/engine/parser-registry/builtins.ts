@@ -4,9 +4,13 @@ import { jsTsSourceExtensions } from '../../../../../constants/extensions.ts';
 import { mdxParse } from './mdx-parse.ts';
 import type { ImportParser } from './types.ts';
 
-/** Default parser for JavaScript/TypeScript source. Uses `oxc-parser` under the hood. */
+/**
+ * Default parser for JavaScript/TypeScript source. Uses `oxc-parser` under the hood. Also claims
+ * the TypeScript module variants `.mts` and `.cts`, which `jsTsSourceExtensions` (shared with
+ * docgen) does not list.
+ */
 export const oxcImportParser: ImportParser = {
-  extensions: [...jsTsSourceExtensions],
+  extensions: [...jsTsSourceExtensions, '.mts', '.cts'],
   async parse({ filePath, source }) {
     return parseWithOxc(filePath, source);
   },

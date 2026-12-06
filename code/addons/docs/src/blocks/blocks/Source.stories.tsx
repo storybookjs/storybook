@@ -18,7 +18,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { dedent } from 'ts-dedent';
 import invariant from 'tiny-invariant';
-import { vi } from 'vitest';
 
 import * as ParametersStories from '../examples/SourceParameters.stories';
 import { Source } from './Source';
@@ -436,7 +435,12 @@ const ArgsUpdateHarness = () => {
 export const TransformUpdatesOnArgsChange: Story = {
   render: () => <ArgsUpdateHarness />,
   beforeEach: () => {
-    vi.stubGlobal('FEATURES', { ...globalThis.FEATURES, docgenServer: false });
+    const previousFeatures = globalThis.FEATURES;
+    globalThis.FEATURES = { ...previousFeatures, docgenServer: false };
+
+    return () => {
+      globalThis.FEATURES = previousFeatures;
+    };
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

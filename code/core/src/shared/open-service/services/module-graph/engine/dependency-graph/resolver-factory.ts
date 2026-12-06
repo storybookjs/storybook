@@ -13,6 +13,17 @@ import type { ImportEdge } from '../parser-registry/types.ts';
 
 const DEFAULT_EXTENSIONS = ['.tsx', '.ts', '.d.ts', '.jsx', '.js', '.mjs', '.cjs', '.json'];
 
+/**
+ * TypeScript's ESM style imports `.ts` sources with a `.js` specifier. Like Vite, fall back to the
+ * TypeScript source when the JavaScript file does not exist.
+ */
+const EXTENSION_ALIAS: Record<string, string[]> = {
+  '.js': ['.js', '.ts', '.tsx'],
+  '.jsx': ['.jsx', '.tsx'],
+  '.mjs': ['.mjs', '.mts'],
+  '.cjs': ['.cjs', '.cts'],
+};
+
 const isFile = (filePath: string): boolean =>
   statSync(filePath, { throwIfNoEntry: false })?.isFile() ?? false;
 
@@ -134,6 +145,7 @@ export class ChangeDetectionResolverFactory {
       alias,
       conditionNames,
       extensions: DEFAULT_EXTENSIONS,
+      extensionAlias: EXTENSION_ALIAS,
     };
     const cache = new OxcResolverFactory(options);
     const resolversFor = (conditions: string[]): Resolvers => ({

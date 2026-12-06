@@ -236,6 +236,18 @@ const SourceWithStoryDocsSnippet: FC<
   return <PureSource {...sourceProps} />;
 };
 
+const SourceWithStoryArgs: FC<
+  SourceProps & {
+    docsContext: DocsContextProps;
+    sourceContext: SourceContextProps;
+    story: PreparedStory;
+  }
+> = ({ story, docsContext, sourceContext, ...props }) => {
+  useArgs(story, docsContext);
+  const sourceProps = useSourceProps(props, docsContext, sourceContext);
+  return <PureSource {...sourceProps} />;
+};
+
 /**
  * Story source doc block renders source code if provided, or the source for a story if `storyId` is
  * provided, or the source for the current story if nothing is provided.
@@ -260,6 +272,17 @@ const SourceWithStorySnippet = (props: SourceProps) => {
   if (globalThis.FEATURES?.docgenServer && story?.id) {
     return (
       <SourceWithStoryDocsSnippet
+        {...props}
+        docsContext={docsContext}
+        sourceContext={sourceContext}
+        story={story}
+      />
+    );
+  }
+
+  if (story?.id) {
+    return (
+      <SourceWithStoryArgs
         {...props}
         docsContext={docsContext}
         sourceContext={sourceContext}

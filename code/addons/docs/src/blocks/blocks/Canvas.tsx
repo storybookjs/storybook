@@ -14,6 +14,7 @@ import { useSourceProps } from './Source';
 import { SourceContext } from './SourceContainer';
 import type { StoryProps } from './Story';
 import { Story } from './Story';
+import { useArgs } from './useArgs.ts';
 import { useOf } from './useOf';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 
@@ -72,6 +73,7 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
   }
 
   const { story } = useOf(of || 'story', ['story']);
+  useArgs(story, docsContext);
   const sourceProps = useSourceProps({ ...source, ...(of && { of }) }, docsContext, sourceContext);
 
   const layout =

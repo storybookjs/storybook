@@ -329,6 +329,10 @@ describe('storybook type system', () => {
           arrayOfInlineObjects: { w: number; h: number }[];
           arrayOfPrimitive: string[];
           arrayOfComplexObject: ItemInterface[];
+          nullableArray: string[] | null;
+          optionalNullableArray?: string[] | null;
+          stringOrArray: string | string[];
+          nullableComplexArray: ItemInterface[] | null;
         }
         export const Component: FC<Props> = (props: Props) => <>JSON.stringify(props)</>;
         "
@@ -338,49 +342,79 @@ describe('storybook type system', () => {
           "arrayOfPoints": {
             "raw": "Point[]",
             "name": "array",
-            "value": [
-              {
-                "name": "other",
-                "value": "Point"
-              }
-            ]
+            "value": {
+              "name": "other",
+              "value": "Point"
+            }
           },
           "arrayOfInlineObjects": {
             "raw": "{ w: number; h: number }[]",
             "name": "array",
-            "value": [
-              {
-                "raw": "{ w: number; h: number }",
-                "name": "object",
-                "value": {
-                  "w": {
-                    "name": "number"
-                  },
-                  "h": {
-                    "name": "number"
-                  }
+            "value": {
+              "raw": "{ w: number; h: number }",
+              "name": "object",
+              "value": {
+                "w": {
+                  "name": "number"
+                },
+                "h": {
+                  "name": "number"
                 }
               }
-            ]
+            }
           },
           "arrayOfPrimitive": {
             "raw": "string[]",
             "name": "array",
-            "value": [
-              {
-                "name": "string"
-              }
-            ]
+            "value": {
+              "name": "string"
+            }
           },
           "arrayOfComplexObject": {
             "raw": "ItemInterface[]",
             "name": "array",
+            "value": {
+              "name": "other",
+              "value": "ItemInterface"
+            }
+          },
+          "nullableArray": {
+            "raw": "string[] | null",
+            "name": "array",
+            "value": {
+              "name": "string"
+            }
+          },
+          "optionalNullableArray": {
+            "raw": "string[] | null",
+            "name": "array",
+            "value": {
+              "name": "string"
+            }
+          },
+          "stringOrArray": {
+            "raw": "string | string[]",
+            "name": "union",
             "value": [
               {
-                "name": "other",
-                "value": "ItemInterface"
+                "name": "string"
+              },
+              {
+                "raw": "string[]",
+                "name": "array",
+                "value": {
+                  "name": "string"
+                }
               }
             ]
+          },
+          "nullableComplexArray": {
+            "raw": "ItemInterface[] | null",
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "ItemInterface"
+            }
           }
         }
       `);
@@ -523,6 +557,7 @@ describe('storybook type system', () => {
         interface Props {
           tupleOfPrimitive: [string, number];
           tupleWithComplexType: [string, ItemInterface];
+          nullableTuple: [string, number] | null;
         }
         export const Component: FC<Props> = (props: Props) => <>JSON.stringify(props)</>;
         "
@@ -531,16 +566,46 @@ describe('storybook type system', () => {
         {
           "tupleOfPrimitive": {
             "raw": "[string, number]",
-            "name": "other",
-            "value": "tuple"
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "[string, number]"
+            }
           },
           "tupleWithComplexType": {
             "raw": "[string, ItemInterface]",
-            "name": "other",
-            "value": "tuple"
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "[string, ItemInterface]"
+            }
+          },
+          "nullableTuple": {
+            "raw": "[string, number] | null",
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "[string, number]"
+            }
           }
         }
       `);
+    });
+    it('gives an Array without elements an unknown element type', () => {
+      expect(convert({ tsType: { name: 'Array', raw: 'Array', elements: [] } } as any)).toEqual({
+        raw: 'Array',
+        name: 'array',
+        value: { name: 'other', value: 'unknown' },
+      });
+    });
+  });
+  describe('Flow', () => {
+    it('gives arrays one element type', () => {
+      expect(
+        convert({
+          flowType: { name: 'Array', raw: 'Array<string>', elements: [{ name: 'string' }] },
+        } as any)
+      ).toEqual({ raw: 'Array<string>', name: 'array', value: { name: 'string' } });
     });
   });
   describe('PropTypes', () => {

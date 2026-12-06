@@ -611,6 +611,8 @@ export class StoryIndexGenerator {
       ...projectTags,
       // Without `metaTags`, keep the fallback this entry had before: the first story's resolved tags
       ...(csfEntry?.extra.metaTags ?? csfEntry?.tags ?? []),
+      // Inherited `!dev` targets stories; only the MDX file's own <Meta> can remove `dev`.
+      Tag.DEV,
       ...(analysis.metaTags ?? []),
       csfEntry ? Tag.ATTACHED_MDX : Tag.UNATTACHED_MDX
     );

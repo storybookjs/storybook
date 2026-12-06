@@ -15,6 +15,7 @@ import { ToolbarManager } from '../toolbar/components/ToolbarManager.tsx';
 import { TOOLBAR_ID } from '../toolbar/constants.ts';
 import { renderStorybookUI } from './index.tsx';
 import Provider from './provider.ts';
+import { watchForServerRestart } from './ws-reconnect.ts';
 
 const WS_DISCONNECTED_NOTIFICATION_ID = 'CORE/WS_DISCONNECTED';
 
@@ -53,6 +54,9 @@ class ReactProvider extends Provider {
     this.addons.loadAddons(api);
 
     this.channel.on(CHANNEL_WS_DISCONNECT, () => {
+      if (this.wsDisconnected) {
+        return;
+      }
       this.wsDisconnected = true;
 
       api.addNotification({
@@ -64,6 +68,13 @@ class ReactProvider extends Provider {
         icon: <FailedIcon color={color.negative} />,
         link: undefined,
       });
+
+      if (globalThis.CONFIG_TYPE === 'DEVELOPMENT') {
+        watchForServerRestart({
+          url: window.location.href,
+          onReconnect: () => window.location.reload(),
+        });
+      }
     });
   }
 }

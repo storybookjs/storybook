@@ -56,6 +56,11 @@ type TSArrayType = TSBaseType & {
   elements: TSType[];
 };
 
+type TSTupleType = TSBaseType & {
+  name: 'tuple';
+  elements: TSType[];
+};
+
 export type TSSigType = TSObjectSigType | TSFuncSigType;
 
 export type TSType =
@@ -65,4 +70,5 @@ export type TSType =
   | TSLiteralType
   | TSCombinationType
   | TSSigType
-  | TSArrayType;
+  | TSArrayType
+  | TSTupleType;

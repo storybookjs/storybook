@@ -45,7 +45,9 @@ export const convert = (type: TSType): SBType | void => {
     case 'boolean': {
       return { ...base, name };
     }
-    case 'Array': {
+    case 'Array':
+    case 'tuple': {
+      // A tuple is an array with a fixed length, so it gets the array control too.
       return { ...base, name: 'array', value: type.elements.map(convert) };
     }
     case 'signature':
@@ -56,6 +58,16 @@ export const convert = (type: TSType): SBType | void => {
       // are kept as a selectable `null` option. At least one literal is required so that
       // e.g. `string | null` is not misclassified as an enum.
       const nonUndefinedElements = type.elements.filter((element) => !isUndefined(element));
+
+      // A nullable array, such as `string[] | null`, is shown as the array itself.
+      const nonNullishElements = nonUndefinedElements.filter((element) => !isNull(element));
+      if (
+        nonNullishElements.length === 1 &&
+        (nonNullishElements[0].name === 'Array' || nonNullishElements[0].name === 'tuple')
+      ) {
+        return { ...convert(nonNullishElements[0]), ...base };
+      }
+
       const isLiteralEnum =
         nonUndefinedElements.some(isLiteral) &&
         nonUndefinedElements.every((element) => isLiteral(element) || isNull(element));

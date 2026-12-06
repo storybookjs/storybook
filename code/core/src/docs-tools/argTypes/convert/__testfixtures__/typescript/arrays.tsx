@@ -14,5 +14,8 @@ interface Props {
   arrayOfInlineObjects: { w: number; h: number }[];
   arrayOfPrimitive: string[];
   arrayOfComplexObject: ItemInterface[];
+  nullableArray: string[] | null;
+  optionalNullableArray?: string[] | null;
+  stringOrArray: string | string[];
 }
 export const Component: FC<Props> = (props: Props) => <>JSON.stringify(props)</>;

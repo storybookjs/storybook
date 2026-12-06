@@ -329,6 +329,9 @@ describe('storybook type system', () => {
           arrayOfInlineObjects: { w: number; h: number }[];
           arrayOfPrimitive: string[];
           arrayOfComplexObject: ItemInterface[];
+          nullableArray: string[] | null;
+          optionalNullableArray?: string[] | null;
+          stringOrArray: string | string[];
         }
         export const Component: FC<Props> = (props: Props) => <>JSON.stringify(props)</>;
         "
@@ -379,6 +382,42 @@ describe('storybook type system', () => {
               {
                 "name": "other",
                 "value": "ItemInterface"
+              }
+            ]
+          },
+          "nullableArray": {
+            "raw": "string[] | null",
+            "name": "array",
+            "value": [
+              {
+                "name": "string"
+              }
+            ]
+          },
+          "optionalNullableArray": {
+            "raw": "string[] | null",
+            "name": "array",
+            "value": [
+              {
+                "name": "string"
+              }
+            ]
+          },
+          "stringOrArray": {
+            "raw": "string | string[]",
+            "name": "union",
+            "value": [
+              {
+                "name": "string"
+              },
+              {
+                "raw": "string[]",
+                "name": "array",
+                "value": [
+                  {
+                    "name": "string"
+                  }
+                ]
               }
             ]
           }
@@ -531,13 +570,28 @@ describe('storybook type system', () => {
         {
           "tupleOfPrimitive": {
             "raw": "[string, number]",
-            "name": "other",
-            "value": "tuple"
+            "name": "array",
+            "value": [
+              {
+                "name": "string"
+              },
+              {
+                "name": "number"
+              }
+            ]
           },
           "tupleWithComplexType": {
             "raw": "[string, ItemInterface]",
-            "name": "other",
-            "value": "tuple"
+            "name": "array",
+            "value": [
+              {
+                "name": "string"
+              },
+              {
+                "name": "other",
+                "value": "ItemInterface"
+              }
+            ]
           }
         }
       `);

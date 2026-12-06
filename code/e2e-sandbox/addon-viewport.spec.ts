@@ -50,8 +50,9 @@ test.describe('addon-viewport', () => {
     // Large mobile is 896px tall, more than the canvas has in the 1280x720 test window
     await sbPage.selectToolbar('[aria-label="Viewport size"]', 'text=/Large mobile/');
 
-    const iframe = await page.locator('#storybook-preview-iframe').boundingBox();
-    expect(iframe?.height).toBe(896);
+    await expect
+      .poll(async () => (await page.locator('#storybook-preview-iframe').boundingBox())?.height)
+      .toBe(896);
   });
 
   test('viewport should be uneditable when a viewport is set via globals', async ({ page }) => {

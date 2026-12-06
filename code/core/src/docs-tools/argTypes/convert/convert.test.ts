@@ -621,6 +621,15 @@ describe('storybook type system', () => {
       });
     });
   });
+  describe('Flow', () => {
+    it('gives arrays one element type', () => {
+      expect(
+        convert({
+          flowType: { name: 'Array', raw: 'Array<string>', elements: [{ name: 'string' }] },
+        } as any)
+      ).toEqual({ raw: 'Array<string>', name: 'array', value: { name: 'string' } });
+    });
+  });
   describe('PropTypes', () => {
     it('scalars', () => {
       const input = readFixture('proptypes/scalars.js');

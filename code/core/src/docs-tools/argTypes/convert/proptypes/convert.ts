@@ -9,52 +9,70 @@ const SIGNATURE_REGEXP = /^\(.*\) => /;
 
 const OPENING_BRACKETS = '([{<';
 const CLOSING_BRACKETS = ')]}>';
+const QUOTES = `'"\``;
+const SCALAR_NAMES = ['string', 'number', 'boolean', 'symbol'];
 
-/** Splits a type name on a separator that is not inside brackets, for example `A | B<C | D>`. */
-const splitTopLevel = (name: string, separator: string): string[] => {
-  const parts: string[] = [];
+/**
+ * Returns, for each character of a type name, how deeply it is nested in brackets and string
+ * literals once that character is read. The `>` of `=>` is not a bracket.
+ */
+const getNestingDepths = (name: string): number[] => {
+  const depths: number[] = [];
   let depth = 0;
-  let start = 0;
+  let quote: string | undefined;
 
   for (let index = 0; index < name.length; index += 1) {
     const char = name[index];
 
-    if (OPENING_BRACKETS.includes(char)) {
+    if (quote) {
+      if (char === '\\') {
+        depths.push(depth);
+        index += 1;
+      } else if (char === quote) {
+        quote = undefined;
+        depth -= 1;
+      }
+    } else if (QUOTES.includes(char)) {
+      quote = char;
+      depth += 1;
+    } else if (OPENING_BRACKETS.includes(char)) {
       depth += 1;
     } else if (CLOSING_BRACKETS.includes(char) && name[index - 1] !== '=') {
       depth -= 1;
-    } else if (depth === 0 && name.startsWith(separator, index)) {
+    }
+
+    depths.push(depth);
+  }
+
+  return depths;
+};
+
+/** Splits a type name on a separator outside brackets and strings, for example `A | B<C | D>`. */
+const splitTopLevel = (name: string, separator: string): string[] => {
+  const depths = getNestingDepths(name);
+  const parts: string[] = [];
+  let start = 0;
+
+  for (let index = 0; index < name.length; index += 1) {
+    if ((depths[index - 1] ?? 0) === 0 && name.startsWith(separator, index)) {
       parts.push(name.slice(start, index).trim());
       start = index + separator.length;
+      index += separator.length - 1;
     }
   }
 
   return [...parts, name.slice(start).trim()];
 };
 
-/** Whether the bracket opened at the start of `name` is closed at its end. */
+/** Whether the bracket that opens `name` is the one that closes it. */
 const isWrappedIn = (name: string, open: string, close: string) => {
-  if (!name.startsWith(open) || !name.endsWith(close)) {
-    return false;
-  }
+  const depths = getNestingDepths(name);
 
-  let depth = 0;
-
-  for (let index = 0; index < name.length; index += 1) {
-    const char = name[index];
-
-    if (OPENING_BRACKETS.includes(char)) {
-      depth += 1;
-    } else if (CLOSING_BRACKETS.includes(char) && name[index - 1] !== '=') {
-      depth -= 1;
-
-      if (depth === 0) {
-        return index === name.length - 1;
-      }
-    }
-  }
-
-  return false;
+  return (
+    name.startsWith(open) &&
+    name.endsWith(close) &&
+    depths.every((depth, index) => (index === depths.length - 1 ? depth === 0 : depth > 0))
+  );
 };
 
 /**
@@ -81,9 +99,7 @@ const convertArrayTypeName = (name: string): SBType | undefined => {
     ? isWrappedIn(typeName.slice(genericArray[0].length - 1), '<', '>') &&
       typeName.slice(genericArray[0].length, -1)
     : typeName.endsWith('[]') &&
-      splitTopLevel(typeName, '|').length === 1 &&
-      splitTopLevel(typeName, '&').length === 1 &&
-      splitTopLevel(typeName, '=>').length === 1 &&
+      ['|', '&', '=>'].every((separator) => splitTopLevel(typeName, separator).length === 1) &&
       typeName.slice(0, -2);
 
   if (!element) {
@@ -92,8 +108,13 @@ const convertArrayTypeName = (name: string): SBType | undefined => {
 
   const unwrapped = isWrappedIn(element, '(', ')') ? element.slice(1, -1) : element;
 
-  return { name: 'array', value: convert({ name: unwrapped.trim() }) };
+  return { name: 'array', value: convertTypeName(unwrapped.trim()) };
 };
+
+/** Converts a TypeScript type name, which is not a PropTypes type, such as an array element. */
+const convertTypeName = (name: string): SBType =>
+  convertArrayTypeName(name) ??
+  (SCALAR_NAMES.includes(name) ? ({ name } as SBType) : { name: 'other', value: name });
 
 export const convert = (type: PTType): SBType | any => {
   const { name, raw, computed, value } = type;
@@ -134,7 +155,7 @@ export const convert = (type: PTType): SBType | any => {
     case 'element':
     case 'elementType':
     default: {
-      const arrayType = name && !SIGNATURE_REGEXP.test(name) && convertArrayTypeName(name);
+      const arrayType = name && convertArrayTypeName(name);
 
       if (arrayType) {
         return { ...base, ...arrayType };

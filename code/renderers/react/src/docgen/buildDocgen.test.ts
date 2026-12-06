@@ -265,7 +265,10 @@ describe('buildDocgenPayload', () => {
     {
       name: '[string, number]',
       input: { name: '[string, number]' },
-      expected: { type: { name: 'other', value: '[string, number]' }, summary: '[string, number]' },
+      expected: {
+        type: { name: 'array', value: { name: 'other', value: '[string, number]' } },
+        summary: '[string, number]',
+      },
     },
   ])('converts a $name prop to argTypes', ({ input, expected }) => {
     const argType = extractArgTypesFromComponentMeta({

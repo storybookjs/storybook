@@ -637,6 +637,9 @@ describe('storybook type system', () => {
         'string[][]',
         'Record<string, number>[]',
         'Array<string>',
+        'union[]',
+        '(() => void)[]',
+        '"|"[]',
         '[string, number]',
         'readonly [string, number]',
         'string | string[]',
@@ -699,6 +702,27 @@ describe('storybook type system', () => {
             "name": "array",
             "value": {
               "name": "string"
+            }
+          },
+          "union[]": {
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "union"
+            }
+          },
+          "(() => void)[]": {
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "() => void"
+            }
+          },
+          "\\"|\\"[]": {
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "\\"|\\""
             }
           },
           "[string, number]": {

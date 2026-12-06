@@ -559,6 +559,7 @@ describe('storybook type system', () => {
         interface Props {
           tupleOfPrimitive: [string, number];
           tupleWithComplexType: [string, ItemInterface];
+          nullableTuple: [string, number] | null;
         }
         export const Component: FC<Props> = (props: Props) => <>JSON.stringify(props)</>;
         "
@@ -580,9 +581,24 @@ describe('storybook type system', () => {
               "name": "other",
               "value": "[string, ItemInterface]"
             }
+          },
+          "nullableTuple": {
+            "raw": "[string, number] | null",
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "[string, number]"
+            }
           }
         }
       `);
+    });
+    it('gives an Array without elements an unknown element type', () => {
+      expect(convert({ tsType: { name: 'Array', raw: 'Array', elements: [] } } as any)).toEqual({
+        raw: 'Array',
+        name: 'array',
+        value: { name: 'other', value: 'unknown' },
+      });
     });
     it('keeps array args restored from the URL', () => {
       const types = convertTs(readFixture('typescript/arrays.tsx'));

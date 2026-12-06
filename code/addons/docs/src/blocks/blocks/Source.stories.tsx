@@ -2,6 +2,7 @@ import type { ProfilerOnRenderCallback } from 'react';
 import React, { Profiler, memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import { Button } from 'storybook/internal/components';
+import { Channel } from 'storybook/internal/channels';
 import { STORY_ARGS_UPDATED } from 'storybook/internal/core-events';
 import { SourceType } from 'storybook/internal/docs-tools';
 import type {
@@ -18,6 +19,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { dedent } from 'ts-dedent';
 import invariant from 'tiny-invariant';
+import { vi } from 'vitest';
 
 import * as ParametersStories from '../examples/SourceParameters.stories';
 import { Source } from './Source';
@@ -377,7 +379,7 @@ export const OfTransformParameter: Story = {
 
 const ArgsUpdateHarness = () => {
   const args = useRef<Args>({ variant: 'primary' });
-  const listeners = useRef(new Set<(event: { storyId: string; args: Args }) => void>());
+  const channel = useMemo(() => new Channel({ async: false }), []);
   const story = useMemo(
     () =>
       ({
@@ -399,10 +401,9 @@ const ArgsUpdateHarness = () => {
     () =>
       ({
         channel: {
-          on: (_event: string, listener: (event: { storyId: string; args: Args }) => void) =>
-            listeners.current.add(listener),
-          off: (_event: string, listener: (event: { storyId: string; args: Args }) => void) =>
-            listeners.current.delete(listener),
+          on: channel.on.bind(channel),
+          off: channel.off.bind(channel),
+          emit: channel.emit.bind(channel),
         },
         storyById: () => story,
         getStoryContext: () => ({
@@ -419,7 +420,7 @@ const ArgsUpdateHarness = () => {
   const updateArgs = () => {
     const updatedArgs = { variant: 'secondary' };
     args.current = updatedArgs;
-    listeners.current.forEach((listener) => listener({ storyId: story.id, args: updatedArgs }));
+    channel.emit(STORY_ARGS_UPDATED, { storyId: story.id, args: updatedArgs });
   };
 
   return (
@@ -435,12 +436,7 @@ const ArgsUpdateHarness = () => {
 export const TransformUpdatesOnArgsChange: Story = {
   render: () => <ArgsUpdateHarness />,
   beforeEach: () => {
-    const previousFeatures = globalThis.FEATURES;
-    globalThis.FEATURES = { ...previousFeatures, docgenServer: false };
-
-    return () => {
-      globalThis.FEATURES = previousFeatures;
-    };
+    vi.stubGlobal('FEATURES', { ...globalThis.FEATURES, docgenServer: false });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

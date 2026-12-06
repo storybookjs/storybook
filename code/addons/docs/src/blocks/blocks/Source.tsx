@@ -11,7 +11,7 @@ import type { DocsContextProps } from './DocsContext';
 import { DocsContext } from './DocsContext';
 import type { SourceContextProps, SourceItem } from './SourceContainer';
 import { SourceContext, UNKNOWN_ARGS_HASH, argsHash } from './SourceContainer';
-import { useArgs } from './useArgs.ts';
+import { useArgs, useArgsIfDefined } from './useArgs.ts';
 import { useServiceStoryLiveSnippet } from './use-service-story-docs.ts';
 import { useTransformCode } from './useTransformCode.tsx';
 import { withMdxComponentOverride } from './with-mdx-component-override';
@@ -58,7 +58,10 @@ const getStorySource = (
   // If the source decorator hasn't provided args, we fallback to the "unknown args"
   // version of the source (which means if you render a story >1 time with different args
   // you'll get the same source value both times).
-  const source = sourceMap?.[argsHash(args)] || sourceMap?.[UNKNOWN_ARGS_HASH];
+  const source =
+    sourceMap?.[argsHash(args)] ||
+    sourceMap?.[UNKNOWN_ARGS_HASH] ||
+    sourceContext.latestSources?.[storyId];
 
   // source rendering is async so source is unavailable at the start of the render cycle,
   // so we fail gracefully here without warning
@@ -148,6 +151,8 @@ export const useSourceProps = (
     }
   }, [docsContext, of]);
 
+  useArgsIfDefined(props.code === undefined ? story : undefined, docsContext);
+
   const storyContext = story ? docsContext.getStoryContext(story) : {};
 
   const argsForSource = props.__forceInitialArgs
@@ -236,18 +241,6 @@ const SourceWithStoryDocsSnippet: FC<
   return <PureSource {...sourceProps} />;
 };
 
-const SourceWithStoryArgs: FC<
-  SourceProps & {
-    docsContext: DocsContextProps;
-    sourceContext: SourceContextProps;
-    story: PreparedStory;
-  }
-> = ({ story, docsContext, sourceContext, ...props }) => {
-  useArgs(story, docsContext);
-  const sourceProps = useSourceProps(props, docsContext, sourceContext);
-  return <PureSource {...sourceProps} />;
-};
-
 /**
  * Story source doc block renders source code if provided, or the source for a story if `storyId` is
  * provided, or the source for the current story if nothing is provided.
@@ -272,17 +265,6 @@ const SourceWithStorySnippet = (props: SourceProps) => {
   if (globalThis.FEATURES?.docgenServer && story?.id) {
     return (
       <SourceWithStoryDocsSnippet
-        {...props}
-        docsContext={docsContext}
-        sourceContext={sourceContext}
-        story={story}
-      />
-    );
-  }
-
-  if (story?.id) {
-    return (
-      <SourceWithStoryArgs
         {...props}
         docsContext={docsContext}
         sourceContext={sourceContext}

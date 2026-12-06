@@ -1,23 +1,28 @@
 // @vitest-environment happy-dom
-import { renderHook } from '@testing-library/react';
+import React, { useContext } from 'react';
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { SourceType } from 'storybook/internal/docs-tools';
+import { Channel } from 'storybook/internal/channels';
+import { STORY_ARGS_UPDATED } from 'storybook/internal/core-events';
+import { SNIPPET_RENDERED, SourceType } from 'storybook/internal/docs-tools';
 import type { PreparedStory } from 'storybook/internal/types';
 
 import type { DocsContextProps } from './DocsContext';
 import type { SourceProps } from './Source';
 import { useSourceProps } from './Source';
 import type { SourceContextProps } from './SourceContainer';
-import { UNKNOWN_ARGS_HASH } from './SourceContainer';
+import { SourceContainer, SourceContext, UNKNOWN_ARGS_HASH } from './SourceContainer';
 
 type ReducedStoryContext = ReturnType<DocsContextProps['getStoryContext']>;
 
 const createMockDocsContext = (
   story: PreparedStory,
-  storyContext: ReducedStoryContext
+  storyContext: ReducedStoryContext,
+  channel: Channel = new Channel({ async: false })
 ): DocsContextProps =>
   ({
+    channel,
     storyById: () => story,
     getStoryContext: () => storyContext,
   }) as unknown as DocsContextProps;
@@ -321,5 +326,101 @@ describe('useSourceProps — source transform handling (issue #35889)', () => {
     );
 
     expect(result.current.code).toBe('/*prop*/ T:<Button />');
+  });
+
+  it('reruns the source transform when the story args update', () => {
+    const storyContext: ReducedStoryContext = {
+      id: 'story--primary',
+      parameters: {
+        docs: {
+          source: {
+            type: SourceType.CODE,
+            originalSource: '<Button />',
+            transform: (_code: string, context: ReducedStoryContext) =>
+              `<Button variant="${context.args.variant}" />`,
+          },
+        },
+      },
+      args: { variant: 'primary' },
+      initialArgs: { variant: 'primary' },
+      unmappedArgs: { variant: 'primary' },
+    } as unknown as ReducedStoryContext;
+    const story: PreparedStory = {
+      id: 'story--primary',
+      parameters: storyContext.parameters,
+    } as unknown as PreparedStory;
+    const channel = new Channel({ async: false });
+    const docsContext = createMockDocsContext(story, storyContext, channel);
+
+    const { result } = renderHook(() =>
+      useSourceProps({} as SourceProps, docsContext, { sources: {} })
+    );
+
+    expect(result.current.code).toBe('<Button variant="primary" />');
+
+    act(() => {
+      Object.assign(storyContext, {
+        args: { variant: 'secondary' },
+        unmappedArgs: { variant: 'secondary' },
+      });
+      channel.emit(STORY_ARGS_UPDATED, {
+        storyId: story.id,
+        args: { variant: 'secondary' },
+      });
+    });
+
+    expect(result.current.code).toBe('<Button variant="secondary" />');
+  });
+
+  it('keeps the last emitted snippet when updated args have no matching snippet', () => {
+    const storyContext: ReducedStoryContext = {
+      id: 'story--primary',
+      parameters: {
+        __isArgsStory: true,
+        docs: {
+          source: {
+            type: SourceType.DYNAMIC,
+            originalSource: '<Button />',
+          },
+        },
+      },
+      args: { a: 1 },
+      initialArgs: { a: 1 },
+      unmappedArgs: { a: 1 },
+    } as unknown as ReducedStoryContext;
+    const story: PreparedStory = {
+      id: 'story--primary',
+      parameters: storyContext.parameters,
+    } as unknown as PreparedStory;
+    const channel = new Channel({ async: false });
+    const docsContext = createMockDocsContext(story, storyContext, channel);
+    const wrapper = ({ children }: React.PropsWithChildren) => (
+      <SourceContainer channel={channel}>{children}</SourceContainer>
+    );
+
+    const { result } = renderHook(
+      () => useSourceProps({} as SourceProps, docsContext, useContext(SourceContext)),
+      { wrapper }
+    );
+
+    act(() => {
+      channel.emit(SNIPPET_RENDERED, {
+        id: story.id,
+        args: { a: 1 },
+        source: '<Button a={1} />',
+      });
+    });
+
+    expect(result.current.code).toBe('<Button a={1} />');
+
+    act(() => {
+      Object.assign(storyContext, {
+        args: { a: 2 },
+        unmappedArgs: { a: 2 },
+      });
+      channel.emit(STORY_ARGS_UPDATED, { storyId: story.id, args: { a: 2 } });
+    });
+
+    expect(result.current.code).toBe('<Button a={1} />');
   });
 });

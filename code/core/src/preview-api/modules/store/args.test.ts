@@ -84,6 +84,22 @@ describe('mapArgsToTypes', () => {
     });
   });
 
+  it('maps arrays of primitives', () => {
+    const stringArrayType: SBType = { name: 'array', value: stringType };
+    expect(mapArgsToTypes({ a: ['a', 'b'] }, { a: { type: stringArrayType } })).toStrictEqual({
+      a: ['a', 'b'],
+    });
+  });
+
+  it('omits arrays with items that do not match the element type', () => {
+    const otherArrayType: SBType = { name: 'array', value: { name: 'other', value: 'Item' } };
+    expect(mapArgsToTypes({ a: [{ x: 1 }] }, { a: { type: otherArrayType } })).toStrictEqual({});
+    // One incompatible item drops the whole array, so it is not merged by index.
+    expect(mapArgsToTypes({ a: ['y', { x: 1 }] }, { a: { type: otherArrayType } })).toStrictEqual(
+      {}
+    );
+  });
+
   it('omits functions', () => {
     expect(mapArgsToTypes({ a: 'something' }, { a: { type: functionType } })).toStrictEqual({});
   });

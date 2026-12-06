@@ -334,6 +334,7 @@ describe('storybook type system', () => {
           nullableArray: string[] | null;
           optionalNullableArray?: string[] | null;
           stringOrArray: string | string[];
+          nullableComplexArray: ItemInterface[] | null;
         }
         export const Component: FC<Props> = (props: Props) => <>JSON.stringify(props)</>;
         "
@@ -408,6 +409,14 @@ describe('storybook type system', () => {
                 }
               }
             ]
+          },
+          "nullableComplexArray": {
+            "raw": "ItemInterface[] | null",
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "ItemInterface"
+            }
           }
         }
       `);

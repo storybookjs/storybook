@@ -90,10 +90,6 @@ const convertArrayTypeName = (name: string): SBType | undefined => {
 
   const typeName = nonNullable[0].replace(/^readonly\s+/, '');
 
-  if (isWrappedIn(typeName, '[', ']')) {
-    return { name: 'array', value: { name: 'other', value: typeName } };
-  }
-
   const genericArray = /^(?:Readonly)?Array</.exec(typeName);
   const element = genericArray
     ? isWrappedIn(typeName.slice(genericArray[0].length - 1), '<', '>') &&

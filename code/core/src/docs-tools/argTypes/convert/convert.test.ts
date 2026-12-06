@@ -726,18 +726,12 @@ describe('storybook type system', () => {
             }
           },
           "[string, number]": {
-            "name": "array",
-            "value": {
-              "name": "other",
-              "value": "[string, number]"
-            }
+            "name": "other",
+            "value": "[string, number]"
           },
           "readonly [string, number]": {
-            "name": "array",
-            "value": {
-              "name": "other",
-              "value": "[string, number]"
-            }
+            "name": "other",
+            "value": "readonly [string, number]"
           },
           "string | string[]": {
             "name": "other",

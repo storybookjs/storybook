@@ -48,8 +48,11 @@ const getNestingDepths = (name: string): number[] => {
 };
 
 /** Splits a type name on a separator outside brackets and strings, for example `A | B<C | D>`. */
-const splitTopLevel = (name: string, separator: string): string[] => {
-  const depths = getNestingDepths(name);
+const splitTopLevel = (
+  name: string,
+  separator: string,
+  depths = getNestingDepths(name)
+): string[] => {
   const parts: string[] = [];
   let start = 0;
 
@@ -75,9 +78,37 @@ const isWrappedIn = (name: string, open: string, close: string) => {
   );
 };
 
+/** Returns `T` for `Array<T>` or `ReadonlyArray<T>`. */
+const genericArrayElement = (typeName: string): string | undefined => {
+  const prefix = /^(?:Readonly)?Array</.exec(typeName)?.[0];
+
+  return prefix && isWrappedIn(typeName.slice(prefix.length - 1), '<', '>')
+    ? typeName.slice(prefix.length, -1)
+    : undefined;
+};
+
 /**
- * React-docgen-typescript passes TypeScript types as their names, such as `string[]` or
- * `readonly string[] | null`. Returns the array type that such a name describes, if any.
+ * Returns `T` for `T[]`, unless `[]` binds to only part of the name, as in `A | B[]`, `() => B[]`,
+ * `keyof B[]` or `A extends B ? C : D[]`.
+ */
+const suffixArrayElement = (typeName: string): string | undefined => {
+  if (!typeName.endsWith('[]') || typeName.startsWith('keyof ')) {
+    return undefined;
+  }
+
+  const depths = getNestingDepths(typeName);
+  const isWhole = ['|', '&', '=>', '?'].every(
+    (separator) => splitTopLevel(typeName, separator, depths).length === 1
+  );
+
+  return isWhole ? typeName.slice(0, -2) : undefined;
+};
+
+/**
+ * Builder docgen (`features.docgenServer: false`) with react-docgen-typescript passes TypeScript
+ * types as their names, such as `string[]` or `readonly string[] | null`. Server docgen marks real
+ * arrays before this runs, so this parser can go once builder docgen is removed. Returns the array
+ * type that such a name describes, if any.
  */
 const convertArrayTypeName = (name: string): SBType | undefined => {
   const nonNullable = splitTopLevel(name, '|').filter(
@@ -90,13 +121,7 @@ const convertArrayTypeName = (name: string): SBType | undefined => {
 
   const typeName = nonNullable[0].replace(/^readonly\s+/, '');
 
-  const genericArray = /^(?:Readonly)?Array</.exec(typeName);
-  const element = genericArray
-    ? isWrappedIn(typeName.slice(genericArray[0].length - 1), '<', '>') &&
-      typeName.slice(genericArray[0].length, -1)
-    : typeName.endsWith('[]') &&
-      ['|', '&', '=>'].every((separator) => splitTopLevel(typeName, separator).length === 1) &&
-      typeName.slice(0, -2);
+  const element = genericArrayElement(typeName) ?? suffixArrayElement(typeName);
 
   if (!element) {
     return undefined;
@@ -108,9 +133,19 @@ const convertArrayTypeName = (name: string): SBType | undefined => {
 };
 
 /** Converts a TypeScript type name, which is not a PropTypes type, such as an array element. */
-const convertTypeName = (name: string): SBType =>
-  convertArrayTypeName(name) ??
-  (SCALAR_NAMES.includes(name) ? ({ name } as SBType) : { name: 'other', value: name });
+const convertTypeName = (name: string): SBType => {
+  const arrayType = convertArrayTypeName(name);
+
+  if (arrayType) {
+    return arrayType;
+  }
+
+  if (SIGNATURE_REGEXP.test(name)) {
+    return { name: 'function', value: name } as SBType;
+  }
+
+  return SCALAR_NAMES.includes(name) ? ({ name } as SBType) : { name: 'other', value: name };
+};
 
 export const convert = (type: PTType): SBType | any => {
   const { name, raw, computed, value } = type;

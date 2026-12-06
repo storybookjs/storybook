@@ -644,6 +644,9 @@ describe('storybook type system', () => {
         'readonly [string, number]',
         'string | string[]',
         '() => string[]',
+        'keyof Item[]',
+        'T extends U ? X[] : Y[]',
+        'A extends B ? C : D[]',
         'Items',
       ];
       expect(
@@ -714,7 +717,7 @@ describe('storybook type system', () => {
           "(() => void)[]": {
             "name": "array",
             "value": {
-              "name": "other",
+              "name": "function",
               "value": "() => void"
             }
           },
@@ -740,6 +743,18 @@ describe('storybook type system', () => {
           "() => string[]": {
             "name": "function",
             "value": "() => string[]"
+          },
+          "keyof Item[]": {
+            "name": "other",
+            "value": "keyof Item[]"
+          },
+          "T extends U ? X[] : Y[]": {
+            "name": "other",
+            "value": "T extends U ? X[] : Y[]"
+          },
+          "A extends B ? C : D[]": {
+            "name": "other",
+            "value": "A extends B ? C : D[]"
           },
           "Items": {
             "name": "other",

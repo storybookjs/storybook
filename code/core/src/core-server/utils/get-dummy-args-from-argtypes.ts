@@ -227,7 +227,8 @@ export function generateDummyValueFromSBType(
     }
 
     case 'array': {
-      // The element type is one `SBType`; the Flow converter still gives a list of them.
+      // The element type is one `SBType`; the Flow and TypeScript (react-docgen) converters still
+      // give a list of them.
       const value = sbType.value as SBType | SBType[] | undefined;
       const element = Array.isArray(value) ? value[0] : value;
 

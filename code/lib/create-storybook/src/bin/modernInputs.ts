@@ -44,7 +44,7 @@ export const supportedFrameworksPackages = {
   nextjs: '@storybook/nextjs',
   'nextjs-vite': '@storybook/nextjs-vite',
 
-  nuxt: '@storybook/vue3-vite',
+  nuxt: '@storybook-vue/nuxt',
   qwik: 'storybook-framework-qwik',
   solid: 'storybook-solidjs-vite',
   sveltekit: '@storybook/sveltekit',

@@ -7,6 +7,7 @@ import { transformSync } from '@babel/core';
 import { mapValues } from 'es-toolkit/object';
 import requireFromString from 'require-from-string';
 
+import type { DocgenInfo } from '../docgen/types.ts';
 import { normalizeNewlines } from '../utils.ts';
 import { convert } from './index.ts';
 
@@ -621,6 +622,110 @@ describe('storybook type system', () => {
                 }
               }
             }
+          }
+        }
+      `);
+    });
+    it('TypeScript array type names', () => {
+      // react-docgen-typescript passes TypeScript types as their names.
+      const names = [
+        'string[]',
+        'Item[]',
+        'readonly string[]',
+        'string[] | null',
+        '(string | number)[]',
+        'string[][]',
+        'Record<string, number>[]',
+        'Array<string>',
+        '[string, number]',
+        'readonly [string, number]',
+        'string | string[]',
+        '() => string[]',
+        'Items',
+      ];
+      expect(
+        Object.fromEntries(names.map((name) => [name, convert({ type: { name } } as DocgenInfo)]))
+      ).toMatchInlineSnapshot(`
+        {
+          "string[]": {
+            "name": "array",
+            "value": {
+              "name": "string"
+            }
+          },
+          "Item[]": {
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "Item"
+            }
+          },
+          "readonly string[]": {
+            "name": "array",
+            "value": {
+              "name": "string"
+            }
+          },
+          "string[] | null": {
+            "name": "array",
+            "value": {
+              "name": "string"
+            }
+          },
+          "(string | number)[]": {
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "string | number"
+            }
+          },
+          "string[][]": {
+            "name": "array",
+            "value": {
+              "name": "array",
+              "value": {
+                "name": "string"
+              }
+            }
+          },
+          "Record<string, number>[]": {
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "Record<string, number>"
+            }
+          },
+          "Array<string>": {
+            "name": "array",
+            "value": {
+              "name": "string"
+            }
+          },
+          "[string, number]": {
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "[string, number]"
+            }
+          },
+          "readonly [string, number]": {
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "[string, number]"
+            }
+          },
+          "string | string[]": {
+            "name": "other",
+            "value": "string | string[]"
+          },
+          "() => string[]": {
+            "name": "function",
+            "value": "() => string[]"
+          },
+          "Items": {
+            "name": "other",
+            "value": "Items"
           }
         }
       `);

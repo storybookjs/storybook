@@ -6,7 +6,8 @@ import type { ImportParser } from './types.ts';
 
 /**
  * Default parser for JavaScript/TypeScript source. Uses `oxc-parser` under the hood. Also claims
- * `.mts` and `.cts`, which the resolver reaches from `.mjs` and `.cjs` specifiers.
+ * the TypeScript module variants `.mts` and `.cts`, which `jsTsSourceExtensions` (shared with
+ * docgen) does not list.
  */
 export const oxcImportParser: ImportParser = {
   extensions: [...jsTsSourceExtensions, '.mts', '.cts'],

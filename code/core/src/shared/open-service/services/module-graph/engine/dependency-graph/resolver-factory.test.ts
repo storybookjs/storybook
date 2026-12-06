@@ -264,6 +264,14 @@ describe('ChangeDetectionResolverFactory', () => {
       expect(await r.resolve(from, '@/src/components/Button')).toBe(target);
     });
 
+    it('resolves a ".js" specifier through a path alias to the TypeScript source', async () => {
+      const target = write('src/button.tsx');
+      const from = write('src/button.stories.tsx');
+      tsconfig({ baseUrl: '.', paths: { '@/*': ['./src/*'] } });
+      const r = new ChangeDetectionResolverFactory({ projectRoot: dir });
+      expect(await r.resolve(from, '@/button.js')).toBe(target);
+    });
+
     it('resolves named wildcard pattern "components/*"', async () => {
       const target = write('src/ui/Button.tsx');
       const from = write('src/pages/Home.tsx');

@@ -45,10 +45,15 @@ export const convert = (type: TSType): SBType | void => {
     case 'boolean': {
       return { ...base, name };
     }
-    case 'Array':
+    case 'Array': {
+      // `SBArrayType` has one element type; `react-docgen` lists the one element of `X[]`.
+      const [element] = type.elements;
+      return { ...base, name: 'array', value: element ? convert(element) : undefined };
+    }
     case 'tuple': {
-      // A tuple is an array with a fixed length, so it gets the array control too.
-      return { ...base, name: 'array', value: type.elements.map(convert) };
+      // A tuple is an array with a fixed length, so it gets the array control too. Its elements
+      // differ, so the element type is `other`.
+      return { ...base, name: 'array', value: { name: 'other', value: raw ?? 'tuple' } };
     }
     case 'signature':
       return { ...base, ...convertSig(type) };

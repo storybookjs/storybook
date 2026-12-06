@@ -227,13 +227,15 @@ export function generateDummyValueFromSBType(
     }
 
     case 'array': {
-      const v = sbType.value as unknown as SBType[];
+      // The element type is one `SBType`; the Flow converter still gives a list of them.
+      const value = sbType.value as SBType | SBType[] | undefined;
+      const element = Array.isArray(value) ? value[0] : value;
 
       // If we don't know what the element is, be conservative and return empty.
-      if (v?.length < 1 || v[0]?.name === 'other') {
+      if (!element || element.name === 'other') {
         return [];
       }
-      return [generateDummyValueFromSBType(v[0], propName, options)];
+      return [generateDummyValueFromSBType(element, propName, options)];
     }
 
     case 'tuple':

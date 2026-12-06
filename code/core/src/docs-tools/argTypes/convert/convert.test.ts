@@ -7,6 +7,8 @@ import { transformSync } from '@babel/core';
 import { mapValues } from 'es-toolkit/object';
 import requireFromString from 'require-from-string';
 
+import { mapArgsToTypes } from '../../../preview-api/modules/store/args.ts';
+import type { ArgTypes } from '../../../types/index.ts';
 import { normalizeNewlines } from '../utils.ts';
 import { convert } from './index.ts';
 
@@ -341,67 +343,55 @@ describe('storybook type system', () => {
           "arrayOfPoints": {
             "raw": "Point[]",
             "name": "array",
-            "value": [
-              {
-                "name": "other",
-                "value": "Point"
-              }
-            ]
+            "value": {
+              "name": "other",
+              "value": "Point"
+            }
           },
           "arrayOfInlineObjects": {
             "raw": "{ w: number; h: number }[]",
             "name": "array",
-            "value": [
-              {
-                "raw": "{ w: number; h: number }",
-                "name": "object",
-                "value": {
-                  "w": {
-                    "name": "number"
-                  },
-                  "h": {
-                    "name": "number"
-                  }
+            "value": {
+              "raw": "{ w: number; h: number }",
+              "name": "object",
+              "value": {
+                "w": {
+                  "name": "number"
+                },
+                "h": {
+                  "name": "number"
                 }
               }
-            ]
+            }
           },
           "arrayOfPrimitive": {
             "raw": "string[]",
             "name": "array",
-            "value": [
-              {
-                "name": "string"
-              }
-            ]
+            "value": {
+              "name": "string"
+            }
           },
           "arrayOfComplexObject": {
             "raw": "ItemInterface[]",
             "name": "array",
-            "value": [
-              {
-                "name": "other",
-                "value": "ItemInterface"
-              }
-            ]
+            "value": {
+              "name": "other",
+              "value": "ItemInterface"
+            }
           },
           "nullableArray": {
             "raw": "string[] | null",
             "name": "array",
-            "value": [
-              {
-                "name": "string"
-              }
-            ]
+            "value": {
+              "name": "string"
+            }
           },
           "optionalNullableArray": {
             "raw": "string[] | null",
             "name": "array",
-            "value": [
-              {
-                "name": "string"
-              }
-            ]
+            "value": {
+              "name": "string"
+            }
           },
           "stringOrArray": {
             "raw": "string | string[]",
@@ -413,11 +403,9 @@ describe('storybook type system', () => {
               {
                 "raw": "string[]",
                 "name": "array",
-                "value": [
-                  {
-                    "name": "string"
-                  }
-                ]
+                "value": {
+                  "name": "string"
+                }
               }
             ]
           }
@@ -571,30 +559,41 @@ describe('storybook type system', () => {
           "tupleOfPrimitive": {
             "raw": "[string, number]",
             "name": "array",
-            "value": [
-              {
-                "name": "string"
-              },
-              {
-                "name": "number"
-              }
-            ]
+            "value": {
+              "name": "other",
+              "value": "[string, number]"
+            }
           },
           "tupleWithComplexType": {
             "raw": "[string, ItemInterface]",
             "name": "array",
-            "value": [
-              {
-                "name": "string"
-              },
-              {
-                "name": "other",
-                "value": "ItemInterface"
-              }
-            ]
+            "value": {
+              "name": "other",
+              "value": "[string, ItemInterface]"
+            }
           }
         }
       `);
+    });
+    it('keeps array args restored from the URL', () => {
+      const types = convertTs(readFixture('typescript/arrays.tsx'));
+      const tupleTypes = convertTs(readFixture('typescript/tuples.tsx'));
+      const argTypes = mapValues({ ...types, ...tupleTypes }, (type) => ({ type })) as ArgTypes;
+
+      expect(
+        mapArgsToTypes(
+          {
+            arrayOfPrimitive: ['a', 'b'],
+            nullableArray: ['a'],
+            tupleOfPrimitive: ['a', 1],
+          },
+          argTypes
+        )
+      ).toEqual({
+        arrayOfPrimitive: ['a', 'b'],
+        nullableArray: ['a'],
+        tupleOfPrimitive: ['a', 1],
+      });
     });
   });
   describe('PropTypes', () => {

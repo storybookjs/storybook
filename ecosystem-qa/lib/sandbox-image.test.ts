@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { playwrightProblem } from './sandbox-image.ts';
 
+const AS_LINUX = `data:text/javascript,Object.defineProperty(process, 'platform', { value: 'linux' })`;
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 describe('playwrightProblem', () => {
@@ -47,20 +48,26 @@ describe.skipIf(process.platform === 'win32')('run.ts with --sandbox docker', ()
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const runWith = (docker: string) => {
+  const runWith = (docker: string, { keyInEnvironment = false } = {}) => {
     writeFileSync(join(dir, 'docker'), `#!/bin/sh\n${docker}\n`, { mode: 0o755 });
     const run = spawnSync(
       process.execPath,
       [
+        // run.ts takes the key out of its environment on Linux only.
+        ...(keyInEnvironment ? ['--import', AS_LINUX] : []),
         fileURLToPath(new URL('../run.ts', import.meta.url)),
         ...['--repo', 'mealdrop', '--version', '11.0.0', '--engine', 'claude'],
         ...['--sandbox', 'docker', '--out', join(dir, 'out'), '--clone-dir', join(dir, 'clone')],
-        '--key-stdin',
+        ...(keyInEnvironment ? [] : ['--key-stdin']),
       ],
       {
         encoding: 'utf8',
         input: 'not-a-key',
-        env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
+        env: {
+          ...process.env,
+          PATH: `${dir}${delimiter}${process.env.PATH}`,
+          ...(keyInEnvironment ? { ANTHROPIC_API_KEY: 'made-up-key', GITHUB_ACTIONS: '' } : {}),
+        },
       }
     );
     return {
@@ -97,6 +104,16 @@ describe.skipIf(process.platform === 'win32')('run.ts with --sandbox docker', ()
         'Docker cannot read the image sb-ecosystem-qa (No such image: sb-ecosystem-qa). Build it as ecosystem-qa/README.md says.',
       wroteOutput: false,
     });
+  });
+
+  it('starts the docker CLI of the image check without the key', () => {
+    const installed = createRequire(import.meta.url)('playwright/package.json').version;
+    const seen = join(dir, 'seen');
+    runWith(`echo "\${ANTHROPIC_API_KEY:-no key}" >> "${seen}"; ${labels(installed)}`, {
+      keyInEnvironment: true,
+    });
+
+    expect(readFileSync(seen, 'utf8')).toBe('no key\n');
   });
 
   it('goes on to the clone when the image has the installed Playwright', () => {

@@ -59,7 +59,11 @@ describe('observeProject', () => {
       configGit: 'tracked',
       configSince: '2024-03-05T08:20:30Z',
     });
-    expect(JSON.parse(readLock().replace(/^\/\/.*\n/gm, ''))).toEqual({ schema: 1, firstSeen });
+    expect(JSON.parse(readLock().replace(/^\/\/.*\n/gm, ''))).toEqual({
+      schema: 1,
+      firstSeen,
+      checksum: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
     expect(logger.info).toHaveBeenCalledExactlyOnceWith(
       `Storybook created ${relative(process.cwd(), lockPath)}. Commit this file. It records the Storybook version that this project is set up for.`
     );
@@ -99,8 +103,8 @@ describe('observeProject', () => {
       "schema": 1,
       "projectVersion": "10.6.11",
       "firstSeen": { "version": "9.1.20", "at": "2026-01-01T00:00:00Z" },
-      "decisions": { "docs": { "answer": "yes", "version": "10.6.11", "by": "user" },
-                     "ai": { "answer": "unavailable", "version": "10.6.11" } }
+      "decisions": { "docs": { "answer": "yes", "version": "10.6.11" },
+                     "ai": { "answer": "unsupported", "version": "10.6.11" } }
     }`;
     vol.writeFileSync(lockPath, content);
 
@@ -109,9 +113,10 @@ describe('observeProject', () => {
     expect(observation).toEqual({
       record: 'ok',
       created: false,
+      checksumMatch: false,
       projectVersion: '10.6.11',
       firstSeen: { version: '9.1.20', at: '2026-01-01T00:00:00Z' },
-      decisions: { docs: { answer: 'yes', by: 'user' }, ai: { answer: 'unavailable' } },
+      decisions: { docs: { answer: 'yes' }, ai: { answer: 'unsupported' } },
     });
     expect(probeConfigGit).not.toHaveBeenCalled();
     expect(readLock()).toBe(content);

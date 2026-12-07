@@ -208,15 +208,17 @@ describe('createFirstSeenRecord', () => {
     const created = await createFirstSeenRecord(configDir, firstSeen);
 
     expect(created).toBe(true);
-    expect(readLock()).toBe(`${HEADER}{
+    expect(readLockWithoutChecksum()).toBe(`${HEADER}{
   "schema": 1,
   "firstSeen": {
     "version": "11.0.1",
     "at": "2026-12-10T09:41:07Z",
     "configSince": "2026-12-10T09:37:12Z"
-  }
+  },
+  "checksum": "<checksum>"
 }
 `);
+    expect(await readProjectRecord(configDir)).toMatchObject({ checksumMatch: true });
   });
 
   it.each([
@@ -242,6 +244,7 @@ describe('createFirstSeenRecord', () => {
     expect(await readProjectRecord(configDir)).toEqual({
       status: 'ok',
       record: { schema: 1, firstSeen },
+      checksumMatch: true,
     });
   });
 

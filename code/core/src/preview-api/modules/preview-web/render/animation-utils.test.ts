@@ -255,19 +255,31 @@ describe('pauseAnimations', () => {
     expect(transition.playState).toBe('running');
   });
 
-  test('disables CSS transitions until cleanup', () => {
-    const transitionsDisabled = () =>
-      [...document.querySelectorAll('style')].some((style) =>
-        style.textContent?.includes('transition: none !important')
-      );
+  test('makes CSS transitions instant until cleanup', () => {
+    const sheets = () =>
+      document.querySelectorAll('style[data-storybook-pause-transitions]').length;
 
     restore = pauseAnimations();
-    const whilePaused = transitionsDisabled();
+    const whilePaused = sheets();
     restore();
     restore = () => {};
 
-    expect(whilePaused).toBe(true);
-    expect(transitionsDisabled()).toBe(false);
+    expect(whilePaused).toBe(1);
+    expect(sheets()).toBe(0);
+  });
+
+  test('keeps the sheet of a nested pause until its own cleanup', () => {
+    const sheets = () =>
+      document.querySelectorAll('style[data-storybook-pause-transitions]').length;
+
+    const outer = pauseAnimations();
+    const inner = pauseAnimations();
+    inner();
+    const afterInner = sheets();
+    outer();
+
+    expect(afterInner).toBe(1);
+    expect(sheets()).toBe(0);
   });
 });
 

@@ -25,7 +25,7 @@ import {
   storybookEntryPlugin,
   storybookExternalGlobalsPlugin,
 } from './plugins/index.ts';
-import { viteCorePlugins as corePlugins } from './preset.ts';
+import { corePlugins } from './core-plugins.ts';
 import type { BuilderOptions } from './types.ts';
 
 export type PluginConfigType = 'build' | 'development';
@@ -80,7 +80,7 @@ function reportUnloadedUserViteConfig(configDir: string, projectRoot: string): v
 
   warnOnce(
     dedent`
-      No user Vite config was loaded: Storybook auto-discovers a Vite config file in "${projectRoot}" (the directory above your Storybook config dir "${configDir}"), and none was found there.
+      No user Vite config was loaded: Storybook auto-discovers a Vite config file in "${normalize(projectRoot)}" (the directory above your Storybook config dir "${normalize(configDir)}"), and none was found there.
       A Vite config was found at "${unloadedConfig}", but it is outside of that directory and was not loaded.
       To load it, point the "viteConfigPath" builder option at it, e.g. core: { builder: { options: { viteConfigPath: '${unloadedConfig}' } } }.
       To keep it unloaded and silence this warning, set "viteConfigPath" to null, e.g. core: { builder: { options: { viteConfigPath: null } } }.
@@ -154,7 +154,7 @@ export async function commonConfig(
   // Storybook's Vite config is assembled from self-contained plugins.
   // The config plugin handles base settings (root, cacheDir, resolve conditions, etc.),
   // while other plugins handle entry points, docgen, and runtime globals.
-  // Shared vite plugins for mocking are defined in `./preset.ts` so that they can be
+  // Shared vite plugins for mocking are defined in `./core-plugins.ts` so that they can be
   // shared between @storybook/builder-vite and @storybook/addon-vitest.
   const sbConfig: InlineConfig = {
     configFile: false,
@@ -179,12 +179,15 @@ export async function commonConfig(
 export async function pluginConfig(options: Options) {
   const plugins = [
     // Shared core plugins (resolve conditions, envPrefix, fs.allow, externals, env vars, etc.)
-    ...(await corePlugins([], options)),
+    ...(await corePlugins(options)),
     await storybookExternalGlobalsPlugin(options),
     // Entry plugin: virtual modules for stories, addon setup, and main app entry
     ...(await storybookEntryPlugin(options)),
     // Builder-specific: webpack-compatible stats for turbosnap/chromatic
-    pluginWebpackStats({ workingDir: process.cwd() }),
+    pluginWebpackStats({
+      workingDir: process.cwd(),
+      recordWatchFiles: Boolean(options.webpackStatsJson || options.statsJson),
+    }),
   ] as PluginOption[];
 
   return plugins;

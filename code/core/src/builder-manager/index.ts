@@ -202,38 +202,44 @@ const starter: StarterFunction = async function* starterGeneratorFn({
 
   yield;
 
-  const html = await renderHTML(
-    template,
-    title,
-    favicon,
-    customHead,
-    cssFiles,
-    jsFiles,
-    features,
-    refs,
-    logLevel,
-    docsOptions,
-    tagsOptions,
-    options,
-    globals
-  );
+  const renderPage = (pageRefs: typeof refs) =>
+    renderHTML(
+      template,
+      title,
+      favicon,
+      customHead,
+      cssFiles,
+      jsFiles,
+      features,
+      pageRefs,
+      logLevel,
+      docsOptions,
+      tagsOptions,
+      options,
+      globals
+    );
+
+  // Rendered without the refs first, so that a failing render stops the start.
+  await renderPage(Promise.resolve({}));
+  // Not awaited: the ref check holds the page, not the start of the dev server.
+  const html = renderPage(refs);
 
   yield;
 
-  router.use('/', ({ url }, res, next) => {
+  router.use('/', async ({ url }, res, next) => {
     if (url && isRootPath.test(url)) {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/html');
-      res.write(html);
+      res.write(await html);
       res.end();
     } else {
       next();
     }
   });
-  router.use(`/index.html`, (req, res) => {
+  router.use(`/index.html`, async (req, res) => {
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/html');
-    res.write(html);
+    res.write(await html);
     res.end();
   });
 

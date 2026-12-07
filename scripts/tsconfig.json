@@ -28,6 +28,8 @@
     "noFallthroughCasesInSwitch": true,
     "resolveJsonModule": true
   },
-  "exclude": ["dist", "**/dist", "node_modules", "**/node_modules", "sandbox/fixtures"],
+  // eval is its own Yarn project with its own tsconfig.json: its files import dependencies that the
+  // root install leaves out.
+  "exclude": ["dist", "**/dist", "node_modules", "**/node_modules", "sandbox/fixtures", "eval"],
   "include": ["./**/*", "./.eslintrc.cjs"]
 }

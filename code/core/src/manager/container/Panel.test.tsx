@@ -57,6 +57,10 @@ const prepareStory = (story: unknown) => {
 // excludes it from the accessibility tree that getByRole matches against.
 const tabTitles = () =>
   Array.from(document.querySelectorAll('[role="tab"]')).map((el) => el.textContent);
+const selectedTabTitles = () =>
+  Array.from(document.querySelectorAll('[role="tab"][aria-selected="true"]')).map(
+    (el) => el.textContent
+  );
 
 const theme: Theme = ensure(themes.light);
 const renderPanel = () =>
@@ -69,6 +73,7 @@ const renderPanel = () =>
 describe('Panel container', () => {
   beforeEach(() => {
     mocks.getCurrentStoryData.mockReturnValue(undefined);
+    mocks.getSelectedPanel.mockReturnValue(null);
     mocks.getElements.mockReturnValue({
       'storybook/internal/flagged': flaggedPanel,
       'storybook/internal/static': staticallyDisabledPanel,
@@ -105,6 +110,45 @@ describe('Panel container', () => {
     prepareStory({ type: 'story', parameters: { flag: { enabled: true } } });
 
     expect(tabTitles()).toContain('Flagged');
+  });
+
+  // The Controls panel, and third-party panels like it, read the current story through the API
+  // in their render function rather than through a hook. They see a prepared story only because
+  // the container re-renders every panel on STORY_PREPARED.
+  it('re-renders every panel when a story is prepared', () => {
+    const storyReadingPanel = {
+      title: 'Story',
+      render: () => (
+        <output>
+          {(mocks.getCurrentStoryData() as { id?: string } | undefined)?.id ?? 'none'}
+        </output>
+      ),
+    };
+    mocks.getElements.mockReturnValue({ 'storybook/internal/story': storyReadingPanel });
+    renderPanel();
+
+    expect(screen.getByRole('status').textContent).toBe('none');
+
+    prepareStory({ type: 'story', id: 'first', parameters: {} });
+    expect(screen.getByRole('status').textContent).toBe('first');
+
+    prepareStory({ type: 'story', id: 'second', parameters: {} });
+    expect(screen.getByRole('status').textContent).toBe('second');
+  });
+
+  it('selects the first visible panel when the selected panel is disabled for the story', () => {
+    mocks.getElements.mockReturnValue({
+      'storybook/internal/flagged': flaggedPanel,
+      'storybook/internal/plain': { title: 'Plain', render: () => <output>plain</output> },
+      'storybook/internal/other': { title: 'Other', render: () => <div>other</div> },
+    });
+    mocks.getSelectedPanel.mockReturnValue('storybook/internal/flagged');
+    renderPanel();
+
+    prepareStory({ type: 'story', parameters: {} });
+
+    expect(selectedTabTitles()).toEqual(['Plain']);
+    expect(screen.getByRole('status').textContent).toBe('plain');
   });
 
   it('keeps statically disabled panels hidden before and after a story is prepared', () => {

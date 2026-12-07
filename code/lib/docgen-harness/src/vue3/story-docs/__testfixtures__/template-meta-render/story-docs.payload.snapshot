@@ -12,9 +12,22 @@ import MetaRenderButton from './MetaRenderButton.vue';
 </script>
 
 <template>
-  <section class="preview"><MetaRenderButton label="Primary" variant="primary" /></section>
+  <section class="preview"><MetaRenderButton
+    label="Primary"
+    variant="primary"
+  /></section>
 </template>",
       "summary": undefined,
+      "template": "<script lang="ts" setup>
+import MetaRenderButton from './MetaRenderButton.vue';
+</script>
+
+<template>
+  <section class="preview"><MetaRenderButton⟦attr label ~"\n    "⟫
+    label="Primary"⟧⟦attr variant ~"\n    "⟫
+    variant="primary"⟧⟦props * except=["label","variant"] separator="\n    " ~"\n    "⟫⟧
+  /></section>
+</template>",
     },
     "forms-template-meta-render--secondary": {
       "description": undefined,
@@ -25,9 +38,22 @@ import MetaRenderButton from './MetaRenderButton.vue';
 </script>
 
 <template>
-  <section class="preview"><MetaRenderButton label="Secondary" variant="secondary" /></section>
+  <section class="preview"><MetaRenderButton
+    label="Secondary"
+    variant="secondary"
+  /></section>
 </template>",
       "summary": undefined,
+      "template": "<script lang="ts" setup>
+import MetaRenderButton from './MetaRenderButton.vue';
+</script>
+
+<template>
+  <section class="preview"><MetaRenderButton⟦attr label ~"\n    "⟫
+    label="Secondary"⟧⟦attr variant ~"\n    "⟫
+    variant="secondary"⟧⟦props * except=["label","variant"] separator="\n    " ~"\n    "⟫⟧
+  /></section>
+</template>",
     },
   },
 }

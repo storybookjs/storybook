@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 // eslint-disable-next-line local-rules/project-writes-through-effects -- storybook.lock is replaced through a temporary file and a rename, which effects cannot stage; callers with a dry run wrap updateProjectRecord in effects.runStep
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 
@@ -7,13 +7,17 @@ import { logger } from 'storybook/internal/node-logger';
 import { join } from 'pathe';
 import stripJsonComments from 'strip-json-comments';
 
-export type ProjectRecordAnswer = 'yes' | 'no' | 'unavailable';
+/**
+ * - `yes`: setup added the feature.
+ * - `declined`: the user said no, at a prompt or with a flag.
+ * - `not-asked`: setup neither asked nor added the feature.
+ * - `unsupported`: setup could not offer the feature for this project at this version.
+ */
+export type ProjectRecordAnswer = 'yes' | 'declined' | 'not-asked' | 'unsupported';
 
 export interface ProjectRecordDecision {
   answer: ProjectRecordAnswer;
   version: string;
-  /** Left out when `answer` is `unavailable`. */
-  by?: 'user' | 'default';
 }
 
 /** The content of `storybook.lock` in a config dir. */
@@ -34,7 +38,8 @@ export interface ProjectRecord {
 
 export type ProjectRecordReadResult =
   | { status: 'missing' }
-  | { status: 'ok'; record: ProjectRecord }
+  /** `checksumMatch` is false when the file has no checksum, or one that does not match its content. */
+  | { status: 'ok'; record: ProjectRecord; checksumMatch: boolean }
   | { status: 'invalid' }
   /** The file exists, but reading it failed, for example with `EACCES`. */
   | { status: 'unreadable' }
@@ -49,8 +54,35 @@ const HEADER = [
   '// Run `npx storybook@latest upgrade` instead. It migrates the project and updates this file.',
 ].join('\n');
 
-const ANSWERS: readonly unknown[] = ['yes', 'no', 'unavailable'] satisfies ProjectRecordAnswer[];
-const DECIDERS: readonly unknown[] = ['user', 'default'] satisfies ProjectRecordDecision['by'][];
+const ANSWERS: readonly unknown[] = [
+  'yes',
+  'declined',
+  'not-asked',
+  'unsupported',
+] satisfies ProjectRecordAnswer[];
+
+// Not a secret: the checksum only shows that a Storybook command, and not a person or an agent, wrote the content.
+const CHECKSUM_KEY = 'storybook.lock checksum v1';
+
+const canonicalize = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(canonicalize);
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, canonicalize((value as Record<string, unknown>)[key])])
+    );
+  }
+  return value;
+};
+
+/** HMAC-SHA256 of the content without `checksum`, with keys sorted, so formatting does not count. */
+const computeChecksum = (content: Record<string, unknown>) =>
+  createHmac('sha256', CHECKSUM_KEY)
+    .update(JSON.stringify(canonicalize(content)))
+    .digest('hex');
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -72,12 +104,10 @@ const sanitizeDecision = (value: unknown): ProjectRecordDecision | undefined => 
   if (!isObject(value) || !ANSWERS.includes(value.answer) || typeof value.version !== 'string') {
     return undefined;
   }
-  const { by, ...rest } = value;
   return {
-    ...rest,
+    ...value,
     answer: value.answer as ProjectRecordAnswer,
     version: value.version,
-    ...(DECIDERS.includes(by) && { by: by as ProjectRecordDecision['by'] }),
   };
 };
 
@@ -125,8 +155,11 @@ const toOrderedRecord = ({
   return Object.assign(record, unknownFields);
 };
 
-const serialize = (record: ProjectRecord) =>
-  `${HEADER}\n${JSON.stringify(toOrderedRecord(record), null, 2)}\n`;
+const serialize = (record: ProjectRecord) => {
+  const content = toOrderedRecord(record);
+  const checksum = computeChecksum(content);
+  return `${HEADER}\n${JSON.stringify({ ...content, checksum }, null, 2)}\n`;
+};
 
 /** Read `storybook.lock` in a config dir. Never throws. */
 export async function readProjectRecord(configDir: string): Promise<ProjectRecordReadResult> {
@@ -156,7 +189,12 @@ export async function readProjectRecord(configDir: string): Promise<ProjectRecor
   if (value.schema !== 1) {
     return { status: 'invalid' };
   }
-  return { status: 'ok', record: toRecord(value) };
+  const { checksum, ...fields } = value;
+  return {
+    status: 'ok',
+    record: toRecord(fields),
+    checksumMatch: checksum === computeChecksum(fields),
+  };
 }
 
 /** Get the Storybook version that a project record says the project is set up for. */

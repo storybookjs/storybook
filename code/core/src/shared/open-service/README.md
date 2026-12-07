@@ -931,7 +931,8 @@ calls through the manager, or implement the command on a directly-connected peer
 
 If no peer emits `services:command-ack` within a short window, the requester
 rejects with `OpenServiceRemoteCommandUnhandledError` — the common case in a static build when a
-query's `load` calls a server-only command. Once a peer acknowledges, the requester waits for
+query's `load` calls a server-only command. The window runs as chained short ticks, so a requester
+whose own thread was blocked past it still handles an ack that arrived meanwhile. Once a peer acknowledges, the requester waits for
 `services:command-result` or `services:command-error` as before. Unregistering the service still
 rejects outstanding calls with `OpenServiceRemoteCommandDisconnectedError`.
 

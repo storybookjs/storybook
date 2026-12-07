@@ -263,6 +263,38 @@ describe('remote command requester (no local handler)', () => {
     await expect(promise).resolves.toBe('done');
   });
 
+  it('resolves when the ack is already queued behind the expired ack timer', async () => {
+    vi.useFakeTimers();
+
+    const channel = createTestChannel();
+    installTestChannel(channel);
+
+    const service = registerService(remoteOnlyServiceDef);
+    const promise = service.commands.doThing({ value: 'hi' });
+    promise.catch(() => {});
+
+    const { callId } = emittedCalls(channel, SERVICE_COMMAND_INVOKE)[0][1] as CommandInvokePayload;
+    // A requester busy past the window: the ack arrived meanwhile but runs after the expired timer.
+    setTimeout(() => {
+      channel.emitExternal(SERVICE_COMMAND_ACK, {
+        serviceId: remoteOnlyServiceDef.id,
+        callId,
+        runtimeId: 'peer',
+      });
+    }, REMOTE_COMMAND_ACK_TIMEOUT_MS);
+
+    await vi.advanceTimersByTimeAsync(REMOTE_COMMAND_ACK_TIMEOUT_MS);
+
+    channel.emitExternal(SERVICE_COMMAND_RESULT, {
+      serviceId: remoteOnlyServiceDef.id,
+      callId,
+      result: 'done',
+      runtimeId: 'peer',
+    });
+
+    await expect(promise).resolves.toBe('done');
+  });
+
   it('rejects in-flight remote calls when the service is unregistered', async () => {
     const channel = createTestChannel();
     installTestChannel(channel);

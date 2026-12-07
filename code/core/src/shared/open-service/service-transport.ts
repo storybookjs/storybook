@@ -95,8 +95,16 @@ type RuntimeCommand = (input: unknown) => Promise<unknown>;
  * guarantee: on an async channel the emitted ack needs an event-loop turn, which the responder's
  * own handler can starve for the length of its synchronous prefix. Deferring handler execution to
  * a macrotask (see `onInvoke`) is what keeps acks inside the window regardless of the handler.
+ *
+ * The requester's own thread can starve the window the same way: an ack that arrives while it is
+ * blocked waits behind the expired timer. The window is therefore counted in
+ * {@link REMOTE_COMMAND_ACK_TICKS} chained ticks, so one long block costs a single tick and the
+ * queued ack runs before the next one fires.
  */
 export const REMOTE_COMMAND_ACK_TIMEOUT_MS = 300;
+
+/** Number of chained timers the ack window is split into. */
+export const REMOTE_COMMAND_ACK_TICKS = 6;
 
 /** A reply, or this much silence, clears the one outstanding `sync-request` per service. */
 export const SYNC_REQUEST_SILENCE_MS = 1000;
@@ -536,19 +544,33 @@ export function connectCommandTransport(context: {
     return new Promise<unknown>((resolve, reject) => {
       // Reject if no peer acknowledges in time. See REMOTE_COMMAND_ACK_TIMEOUT_MS for the
       // best-effort semantics: a slow peer may still execute the command after we reject here.
-      const noAckTimer = setTimeout(() => {
-        settle(callId, (entry) =>
-          entry.reject(
-            new OpenServiceRemoteCommandUnhandledError({
-              serviceId,
-              commandName: entry.commandName,
-              delegated,
-            })
-          )
-        );
-      }, REMOTE_COMMAND_ACK_TIMEOUT_MS);
+      const scheduleNoAckTick = (ticksLeft: number): ReturnType<typeof setTimeout> =>
+        setTimeout(() => {
+          const entry = pending.get(callId);
+          if (!entry) {
+            return;
+          }
+          if (ticksLeft > 1) {
+            entry.noAckTimer = scheduleNoAckTick(ticksLeft - 1);
+            return;
+          }
+          settle(callId, (settled) =>
+            settled.reject(
+              new OpenServiceRemoteCommandUnhandledError({
+                serviceId,
+                commandName: settled.commandName,
+                delegated,
+              })
+            )
+          );
+        }, REMOTE_COMMAND_ACK_TIMEOUT_MS / REMOTE_COMMAND_ACK_TICKS);
 
-      pending.set(callId, { commandName, resolve, reject, noAckTimer });
+      pending.set(callId, {
+        commandName,
+        resolve,
+        reject,
+        noAckTimer: scheduleNoAckTick(REMOTE_COMMAND_ACK_TICKS),
+      });
       channel.emit(SERVICE_COMMAND_INVOKE, {
         serviceId,
         commandName,

@@ -261,3 +261,15 @@ describe('theme wiring in the default prompt', () => {
     );
   });
 });
+
+describe('the "Done when" list in the default prompt', () => {
+  // The storybook-setup skill names this list and says it includes passing story tests.
+  it('includes the story test run', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+
+    expect(markdown.split('## Done when')[1].split('\n## ')[0]).toContain(
+      'vitest --project storybook'
+    );
+  });
+});

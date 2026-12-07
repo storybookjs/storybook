@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 
 import {
   getFrameworkPackageName,
+  getProjectRelativePath,
   optionalEnvToBoolean,
   syncStorybookAddons,
 } from 'storybook/internal/common';
@@ -57,13 +58,11 @@ interface StoriesLeft {
 }
 
 async function runStoriesCodemod({
-  dryRun,
   glob,
   storiesPaths,
   previewPackageJsonPath,
   ...codemodOptions
 }: {
-  dryRun: boolean | undefined;
   useSubPathImports: boolean;
   previewConfigPath: string;
   glob: string | undefined;
@@ -96,10 +95,10 @@ async function runStoriesCodemod({
 
   if (convertible.length > 0) {
     logger.step('Applying codemod on your stories, this might take some time...');
-    await runCodemod(convertible, transform, { dryRun });
+    await runCodemod(convertible, transform);
   }
   if (previewPackageJsonPath !== undefined && left.outside.length > 0) {
-    warnStoriesLeft(left, previewPackageJsonPath, dryRun);
+    warnStoriesLeft(left, previewPackageJsonPath);
   }
 }
 
@@ -167,19 +166,15 @@ function listStories(stories: string[]) {
   return listed;
 }
 
-function warnStoriesLeft(
-  { outside, linked }: StoriesLeft,
-  packageJsonPath: string,
-  dryRun = false
-) {
+function warnStoriesLeft({ outside, linked }: StoriesLeft, packageJsonPath: string) {
   const storyFiles = (count: number) => `${count} story ${count === 1 ? 'file' : 'files'}`;
   logger.warn(
     [
-      `${dryRun ? 'Would leave' : 'Left'} ${storyFiles(outside.length)} unchanged, because ${outside.length === 1 ? 'its' : 'their'} nearest package.json is not ${normalize(packageJsonPath)}:`,
+      `Left ${storyFiles(outside.length)} unchanged, because ${outside.length === 1 ? 'its' : 'their'} nearest package.json is not ${normalize(packageJsonPath)}:`,
       ...listStories(outside),
       ...(linked.length > 0
         ? [
-            `${dryRun ? 'Would also leave' : 'Also left'} ${storyFiles(linked.length)} unchanged, because ${linked.length === 1 ? 'it imports' : 'they import'} stories from those files or ${linked.length === 1 ? 'is' : 'are'} imported by them:`,
+            `Also left ${storyFiles(linked.length)} unchanged, because ${linked.length === 1 ? 'it imports' : 'they import'} stories from those files or ${linked.length === 1 ? 'is' : 'are'} imported by them:`,
             ...listStories(linked),
           ]
         : []),
@@ -193,7 +188,6 @@ export const csfFactories: CommandFix = {
   id: 'csf-factories',
   promptType: 'command',
   async run({
-    dryRun,
     mainConfig,
     mainConfigPath,
     previewConfigPath,
@@ -236,11 +230,9 @@ export const csfFactories: CommandFix = {
     const { packageJson, operationDir, packageJsonPath } = packageManager.primaryPackageJson;
     const addImportsMap = () => {
       logger.step(
-        `${dryRun ? 'Would add an imports map in' : 'Adding imports map in'} ${picocolors.cyan(normalize(packageJsonPath))}`
+        `Adding imports map in ${picocolors.cyan(getProjectRelativePath(packageJsonPath))}`
       );
-      if (!dryRun) {
-        packageManager.writePackageJson(packageJson, operationDir);
-      }
+      packageManager.writePackageJson(packageJson, operationDir);
     };
 
     if (isReactNativePreview) {
@@ -260,7 +252,6 @@ export const csfFactories: CommandFix = {
     }
 
     await runStoriesCodemod({
-      dryRun,
       useSubPathImports,
       previewConfigPath: previewConfigPath!,
       glob,
@@ -274,12 +265,12 @@ export const csfFactories: CommandFix = {
     const frameworkPackage =
       getFrameworkPackageName(mainConfig, configDir) ?? '@storybook/your-framework-here';
     await runCodemod([mainConfigPath!], (fileInfo) =>
-      configToCsfFactory(fileInfo, { configType: 'main', frameworkPackage }, { dryRun })
+      configToCsfFactory(fileInfo, { configType: 'main', frameworkPackage })
     );
 
     logger.step('Applying codemod on your preview config...');
     await runCodemod([previewConfigPath!], (fileInfo) =>
-      configToCsfFactory(fileInfo, { configType: 'preview', frameworkPackage }, { dryRun })
+      configToCsfFactory(fileInfo, { configType: 'preview', frameworkPackage })
     );
 
     await syncStorybookAddons(mainConfig, previewConfigPath!, configDir);

@@ -2,10 +2,12 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { JsPackageManager } from 'storybook/internal/common';
+import { JsPackageManager, getProjectRoot } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import { MainFileMissingError, YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
+
+import { join } from 'pathe';
 
 import * as mainConfigFile from '../automigrate/helpers/mainConfigFile.ts';
 import * as util from '../util.ts';
@@ -176,12 +178,12 @@ describe('getDoctorDiagnostics overrides check', () => {
   it('reports overrides pinning Storybook packages outside the installed version', async () => {
     hasStorybookDependency.mockReturnValue(true);
     const packageManager = {
-      packageJsonPaths: ['package.json'],
+      packageJsonPaths: [join(getProjectRoot(), 'package.json')],
       getAllDependencies: () => ({ storybook: '^11.0.0' }),
       findInstallations: async () => undefined,
       getOverrideSources: () => [
         {
-          path: 'package.json',
+          path: join(getProjectRoot(), 'package.json'),
           field: 'overrides',
           overrides: { '@storybook/addon-mcp': { storybook: '~10.5.3' } },
         },
@@ -418,16 +420,18 @@ describe('collectDeduplicatedDiagnostics', () => {
         }),
       }) as unknown as JsPackageManager;
     const shared = { storybook: ['11.0.0', '10.6.7'] };
+    const web = join(getProjectRoot(), 'apps/web');
+    const docs = join(getProjectRoot(), 'apps/docs');
 
     const projectResults = await collectDoctorResultsByProject([
       {
-        configDir: 'apps/web',
+        configDir: web,
         packageManager: installedIn({ ...shared, '@storybook/icons': ['2.0.1', '2.0.0'] }),
         storybookVersion: '11.0.0',
         mainConfig: {} as StorybookConfigRaw,
       },
       {
-        configDir: 'apps/docs',
+        configDir: docs,
         packageManager: installedIn(shared),
         storybookVersion: '11.0.0',
         mainConfig: {} as StorybookConfigRaw,
@@ -443,10 +447,7 @@ describe('collectDeduplicatedDiagnostics', () => {
     expect(message).toContain(
       '@storybook/icons\n  - installed in 2 versions: 2.0.1, 2.0.0 (this might cause unexpected behavior) (in apps/web)'
     );
-    expect(packageIssues.projects.map(({ configDir }) => configDir)).toEqual([
-      'apps/web',
-      'apps/docs',
-    ]);
+    expect(packageIssues.projects.map(({ configDir }) => configDir)).toEqual([web, docs]);
   });
 
   it('merges deprecation messages across projects with different deprecated packages', async () => {

@@ -546,6 +546,11 @@ jobs:
           bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
           pnpm --dir ecosystem-qa install --frozen-lockfile
 
+      # Without the image, the project under test gets its pinned Yarn from Corepack on the host.
+      - name: Enable Corepack's Yarn on the host
+        if: ${{ matrix.sandbox == 'none' }}
+        run: corepack enable yarn
+
       # A node_modules tree under the Sandcastle worktree exceeds Windows' 260-character path
       # limit, and git refuses to remove the worktree without this.
       - name: Allow long paths in git (Windows)

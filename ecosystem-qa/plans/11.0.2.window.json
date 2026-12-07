@@ -1,0 +1,619 @@
+{
+  "from": "v11.0.0",
+  "fromSha": "8a7443609ea8ff8e32142e454b233aebbc5af5dc",
+  "to": "v11.0.2",
+  "toSha": "0f90a8bce4096fa46e6e3c28444c06f4a3fd6a76",
+  "prs": [
+    {
+      "number": 36020,
+      "title": "Docs: Add SolidJS documentation",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "agent-scan:human",
+        "ci:docs",
+        "documentation",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "sev:S4",
+        "solid"
+      ],
+      "manualTesting": "Documentation-only change; `yarn docs:check` and the format check pass. To review the rendered pages, preview the docs with `?renderer=solid` and check:\n\n1. `/docs/ai/connect` — SolidJS row in the supported-frameworks table; skills pages show their content, not the \"not available\" text.\n2. `/docs/api/main-config/main-config-features` — Solid `features` listing, `componentsManifest`, `docgenServer`, `experimentalLiveServerSnippets`.\n3. `/docs/ai/reference/manifests` — Solid section and framework-support row.\n4. `/docs/essentials/controls` and `/docs/writing-stories/decorators` — Solid sections.\n5. `/docs/writing-stories/csf` — CSF 4 Solid tabs for `defineMain` / `definePreview`.",
+      "issues": []
+    },
+    {
+      "number": 36152,
+      "title": "Core: Reuse the running Storybook's story index in attached `tools docs`, making it 0.4 s (25%) faster in the Storybook repository",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Generate a sandbox with `yarn task sandbox --template react-vite/default-ts --start-from auto`, and start it with `yarn storybook`.\n2. In another terminal, in the sandbox, run:\n   ```sh\n   node --cpu-prof --cpu-prof-dir=/tmp/prof node_modules/storybook/dist/bin/dispatcher.js tools docs show --id example-button\n   ```\n3. Open the `.cpuprofile` in Chrome DevTools and search for `createIndex`, `buildIndex` and `parseSync`. There are no frames. On `next` they are there.\n4. Run `tools docs list --withStoryIds`, `tools docs show-story --storyId example-button--primary` and `tools docs show --id button`. The last one prints \"Closest matches\" with `example-button`.\n5. Add `src/stories/Probe.stories.tsx` with `export default { component: () => null }; export const Basic = {};` and run `tools docs list` again. A `stories-probe` row appears without a restart.",
+      "issues": []
+    },
+    {
+      "number": 37517,
+      "title": "CLI: Scaffold CSF 4 and offer agent skills for SolidJS",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "agent-scan:human",
+        "ci:focus",
+        "cli",
+        "core",
+        "feature request",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified",
+        "sev:S4",
+        "solid"
+      ],
+      "manualTesting": "1. Generate the Solid sandbox: `yarn task sandbox --template solid-vite/default-ts --start-from auto`\n2. In `../storybook-sandboxes/solid-vite-default-ts`, check that:\n   - `.storybook/main.ts` imports `defineMain` from `storybook-solidjs-vite/node` and exports `defineMain({...})`\n   - `.storybook/preview.tsx` exports `definePreview({ addons: [], ... })` from `storybook-solidjs-vite`\n   - `.yarnrc.yml` lists `storybook-solidjs-vite` under `npmPreapprovedPackages`\n3. Build and serve it: `yarn task serve --template solid-vite/default-ts --start-from auto`. Open http://localhost:8001 and check that the Example Button, Header and Page stories render, including their Docs pages.\n4. Outside CI, init installs the agent skills: check that the sandbox has `.agents/skills/` (`write-stories`, `component-docs`, …) and an `AGENTS.md` with a `storybook-skills` section.",
+      "issues": []
+    },
+    {
+      "number": 37848,
+      "title": "Builder-Vite: Pass dev server WebSocket options as server.ws on Vite 8.1+",
+      "area": "Builder-Vite",
+      "status": "needed",
+      "labels": [
+        "agent-scan:human",
+        "bug",
+        "builder-vite",
+        "ci:focus",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "1. Run a sandbox on Vite 8.1 or later, for example `yarn task --task sandbox --start-from auto --template vue3-vite/default-ts`, with `vite` at `^8.1.0`.\n2. In `.storybook/main.ts`, add `viteFinal: async (config) => (await import('vite')).mergeConfig({ server: {} }, config)`, which is what frameworks such as `@storybook-vue/nuxt` do.\n3. Run `yarn storybook`. Before this change the terminal prints `` `server.hmr.protocol/host/port/path/clientPort/timeout/server` is deprecated ``. After it, there is no warning, and editing a story still hot-reloads.",
+      "issues": []
+    },
+    {
+      "number": 37874,
+      "title": "Setup: Configure theme and backgrounds",
+      "area": "Setup",
+      "status": "needed",
+      "labels": [
+        "agent-eval:eval",
+        "bug",
+        "ci:canary",
+        "ci:focus",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified",
+        "skills and tools"
+      ],
+      "manualTesting": "* Check out the local branch\n* Ask your agent to run evals, or to create variations to probe specific things\n\nI myself ran 35 evals with Opus and Fable with a 100% success rate.\n\nOr run it on Droppy\n* Checkout `storybookjs/droppy-ds`\n* Switch to the `ai-ready-ds-guide/after-create-storybook` branch\n* Install this PR's canary\n* Run agentic setup",
+      "issues": []
+    },
+    {
+      "number": 37908,
+      "title": "CLI: Print notification automigration notices during upgrade",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "automigrations",
+        "bug",
+        "ci:focus",
+        "cli",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Create a project on Storybook 10.6.3 (e.g. `@storybook/react-vite`) and put this in `.storybook/manager.ts`: `addons.setConfig({ sidebar: { filters: { patterns: (item) => !item.tags?.includes('hidden') } } });`\n2. Run the upgrade with a build of this PR: `npx storybook upgrade --yes --force`, and once more with `--dry-run`.\n3. Expect a box titled `sidebar-filters (.storybook)` saying \"`sidebar.filters` was removed in Storybook 11 ... This is not automigrated.\" Before this change the run only listed `sidebar-filters` with no explanation.",
+      "issues": [
+        {
+          "number": 37883,
+          "title": "[SB 11 QA]: sidebar-filters automigration reports success on a manager.ts that still has sidebar.filters, with no notice",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37914,
+      "title": "Telemetry: Remove `projectSince`, saving 0.6 s per command in the Storybook repository",
+      "area": "Telemetry",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "performance issue",
+        "qa:skip",
+        "review:verified",
+        "sev:S4",
+        "telemetry"
+      ],
+      "manualTesting": "1. Run `yarn nx compile core`.\n2. Start a local sink that prints what it receives:\n   ```sh\n   node -e \"require('http').createServer((q,s)=>{let b='';q.on('data',c=>b+=c);q.on('end',()=>{console.log(b);s.end('{}')})}).listen(9931)\"\n   ```\n3. From `code/`, send an event to it:\n   ```sh\n   STORYBOOK_DISABLE_TELEMETRY=false STORYBOOK_TELEMETRY_URL=http://127.0.0.1:9931/event-log node core/dist/bin/dispatcher.js tools --no-attach bogus\n   ```\n   The command fails with \"Unknown toolset `bogus`\". That is expected: only the event matters here.\n4. The `tools-command` event that the sink prints has `context.anonymousId` and no `context.projectSince`.",
+      "issues": []
+    },
+    {
+      "number": 37919,
+      "title": "Builder-Vite: Make `storybook tools` ~25 ms (10%) faster in React-Vite projects by not loading Vite",
+      "area": "Builder-Vite",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Generate a sandbox: `yarn task sandbox --template react-vite/default-ts --start-from auto`.\n2. In the sandbox, run the command below. It prints the list of tools.\n   ```sh\n   STORYBOOK_DISABLE_TELEMETRY=1 node node_modules/storybook/dist/bin/dispatcher.js tools --no-attach --help\n   ```\n3. Run it again with `NODE_DEBUG=esm` in front. The output has no line with `node_modules/vite/`. On `next` it has such lines.\n4. Run `yarn storybook` and open a story. Run `yarn build-storybook`. Run `yarn vitest run`. All three work as before.\n\nIf a story page returns a 500 with `Missing field 'moduleType'`, the sandbox resolved Vite 8.3.8. That fails the same way on `next` and is unrelated to this PR. Pin Vite 7 with `yarn add -D vite@^7.3.8 @vitejs/plugin-react@^5`.",
+      "issues": []
+    },
+    {
+      "number": 37922,
+      "title": "CLI: Build outdated workspace member paths from the workspace root",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "ci:windows",
+        "cli",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:3-verification",
+        "sev:S4"
+      ],
+      "manualTesting": "No manual testing needed: the change only affects how paths are spelled, which users cannot observe.\nThe `tests-unit--windows` CircleCI job on this PR (label `ci:windows`) is the check.",
+      "issues": []
+    },
+    {
+      "number": 37930,
+      "title": "Next.js-Vite: Make `storybook tools` ~100 ms faster by not loading Next.js",
+      "area": "Next.js-Vite",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Generate a sandbox:\n   ```sh\n   yarn task sandbox --template nextjs-vite/default-ts --start-from auto\n   ```\n2. In the sandbox, run the command below. It prints the list of tools.\n   ```sh\n   STORYBOOK_DISABLE_TELEMETRY=1 node node_modules/storybook/dist/bin/dispatcher.js tools --no-attach --help\n   ```\n3. Count the Next.js modules that command loads. It prints `0`. On the base branch it prints a number above 200.\n   ```sh\n   STORYBOOK_DISABLE_TELEMETRY=1 NODE_DEBUG=esm node node_modules/storybook/dist/bin/dispatcher.js tools --no-attach --help 2>&1 | grep -cE 'node_modules/next/|vite-plugin-storybook-nextjs'\n   ```\n4. Check that dev, build and the Vitest addon work as before: run `yarn storybook` and open a story, then run these:\n   ```sh\n   yarn build-storybook\n   yarn vitest run\n   ```",
+      "issues": []
+    },
+    {
+      "number": 37936,
+      "title": "Core: Make every `storybook tools` call ~8 ms faster by finding `main` without glob",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Run `yarn nx compile core`.\n2. From `code/`, list the tools of the internal Storybook. It prints the list as before:\n   ```sh\n   node core/dist/bin/dispatcher.js tools --no-attach --help\n   ```\n3. Point it at a folder without a `main` file. It fails with \"No configuration files have been found in your configDir\":\n   ```sh\n   node core/dist/bin/dispatcher.js tools --no-attach --config-dir ./core --help\n   ```",
+      "issues": []
+    },
+    {
+      "number": 37937,
+      "title": "Core: Make `storybook tools` ~15–18 ms (6–7%) faster by loading preset dependencies on first use",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "ci:normal",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Generate a sandbox and go to it:\n\n```bash\nyarn task sandbox --template react-vite/default-ts --start-from auto\ncd ../storybook-sandboxes/react-vite-default-ts\n```\n\n2. Check that local tools still work. Optionally time `--help` here and in a sandbox built from `next`:\n\n```bash\ntime npx storybook tools --no-attach --help\nnpx storybook tools --no-attach docs list\nnpx storybook tools --no-attach docs show --id example-button\n```\n\n3. Start Storybook:\n\n```bash\nyarn storybook\n```\n\n4. Open http://localhost:6006/mcp and check that the page lists the toolsets. Open a component's Docs page and check that it renders.\n\n5. Build Storybook and check that it succeeds:\n\n```bash\nyarn build-storybook\n```",
+      "issues": []
+    },
+    {
+      "number": 37940,
+      "title": "Core: Make `storybook build` 1.5 s (9%) faster on Storybook's own Storybook by reading the story index once",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "ci:normal",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Generate a sandbox: `yarn task sandbox --template react-vite/default-ts --start-from auto`.\n2. In the sandbox, build Storybook. It finishes as on `next`, and `storybook-static/services/core/` holds one docgen and one story-docs file per component.\n   ```sh\n   yarn build-storybook\n   ```\n3. Start `yarn storybook` and open a component's docs page. Props and code snippets show as before.\n4. While Storybook runs, rename the title of one story file. Its docs page moves to the new id, and the old id is gone from `npx storybook tools docs list`. This checks that a changed index is read again; the unit tests cover a change during an extraction.",
+      "issues": []
+    },
+    {
+      "number": 37941,
+      "title": "Builder-Vite: Stop escaping non-glob optimizeDeps entries on Vite 6",
+      "area": "Builder-Vite",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "builder-vite",
+        "ci:focus",
+        "ci:normal",
+        "patch:done",
+        "patch:yes",
+        "prebundling",
+        "qa:needed",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "The bug only shows on **Vite 6**. I benchmarked [mealdrop](https://github.com/storybookjs/mealdrop) on Storybook 11.0.0-rc.4, Vite 6.4.6 and Vitest 4.1, with addon-a11y on, measuring the `storybook` Vitest project: 95 stories in 41 files. Each variant is a complete `@storybook/builder-vite` `dist` swapped into `node_modules`.\n\n- `before`: the published `@storybook/builder-vite@11.0.0-rc.4` dist.\n- `after`: the same dist with only `escapeGlobPath` patched to this PR's logic.\n- `after (PR build)`: this branch compiled. It is an 11.1.0-alpha build inside an rc.4 install, so treat it as a sanity check only.\n\nEach run clears the Vite cache, does one warm-up run, then one measured run. Variants run alternately, in reverse order on even rounds.\n\nEight rounds in total: 5 in fixed order, then 3 alternating. The `after (PR build)` row uses only the final build.\n\n| variant | runs | median summed (range) | median wall | runs with a flaky failure | axe-core pre-bundled |\n| --- | --- | --- | --- | --- | --- |\n| `before` (npm 11.0.0-rc.4) | 8 | 47.5 s (45.8–49.3) | 9.1 s | 3/8 | no |\n| `after` (rc.4 + this change only) | 8 | 19.2 s (17.9–20.4) | 6.7 s | 2/8 | yes |\n| `after (PR build)` | 3 | 18.7 s (18.6–21.0) | 6.8 s | 2/3 | yes |\n\n- \"Summed\" is the sum of per-test durations from Vitest's JSON reporter; \"wall\" is the run's elapsed time.\n- `axe-core pre-bundled` is read from the `sb-vitest` deps `_metadata.json`.\n- Every failed run is the unrelated `resetMousePosition` flake (`Error: empty`, #37934), at the same rate in every variant. Each one adds about 1 s to that run's sum.\n- The remaining gap to Storybook 10.2 (about 11 s summed) is that same per-test hook (#37934). With both fixed, rc.4 measured 10.8 s.\n- Not measured: Vite 7/8 (behaviour is unchanged by construction), `storybook dev`, and Windows.\n\nTo reproduce:\n\n1. Clone mealdrop and upgrade it to Storybook 11 on Vite 6. The steps are in #37935.\n2. Run `npx vitest run --project=storybook` twice.\n3. Look at `node_modules/.cache/storybook/*/*/sb-vitest/deps/_metadata.json`. It has no `axe-core` entry before this change, and has one after.\n4. To compare timings, swap `node_modules/@storybook/builder-vite/dist` for this branch's build, then compare summed durations from `--reporter=json`.",
+      "issues": [
+        {
+          "number": 37934,
+          "title": "[SB 11 QA]: addon-vitest resetMousePosition hook now runs for test.projects browser configs, doubling story test time and causing flaky failures",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        },
+        {
+          "number": 37935,
+          "title": "[SB 11 QA]: builder-vite escapes scoped paths in optimizeDeps.entries, so addon previews are never scanned and axe-core loads unbundled (7 MB per test file)",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37947,
+      "title": "React: Make `storybook tools docs list` ~580 ms (24%) faster in large projects",
+      "area": "React",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "ci:normal",
+        "core",
+        "docgen",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "performance issue",
+        "qa:needed",
+        "react",
+        "review:verified"
+      ],
+      "manualTesting": "1. Compile: `yarn nx run-many -t compile -p core react`.\n2. In `code/`, list the components. The output matches `next`.\n   ```sh\n   node core/dist/bin/dispatcher.js tools --no-attach docs list\n   ```\n3. Show one component and one story. The output matches `next`.\n   ```sh\n   node core/dist/bin/dispatcher.js tools --no-attach docs show --id manager-layout-drag\n   node core/dist/bin/dispatcher.js tools --no-attach docs show-story --storyId manager-layout-drag--position-left\n   ```",
+      "issues": []
+    },
+    {
+      "number": 37949,
+      "title": "Core: Build the story index faster by reading the tsconfig once per build, saving ~50 ms per `docs list` in the Storybook repository",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "ci:normal",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "1. Generate a sandbox: `yarn task sandbox --template react-vite/default-ts --start-from auto`.\n2. In the sandbox, write the index. Do the same on `next` (recompile `core` in between) and compare the two files: they are identical.\n   ```sh\n   yarn exec storybook index -o index.json\n   ```\n3. Give the sandbox's `tsconfig.json` a `paths` alias, and import `Button` through it in `src/stories/Button.stories.tsx`:\n   ```json\n   \"compilerOptions\": { \"paths\": { \"#ui/*\": [\"./src/stories/*\"] } }\n   ```\n   ```ts\n   import { Button } from '#ui/Button';\n   ```\n   Write the index again: the Button stories have `\"componentPath\": \"./src/stories/Button.tsx\"`.\n4. Copy `src/stories/Button.tsx` to `src/other/Button.tsx`, point the alias at `./src/other/*` and write the index again: the Button stories now have `\"componentPath\": \"./src/other/Button.tsx\"`.\n\nVite does not read tsconfig `paths`, so the Button story does not render while the alias is in place. Steps 3 and 4 check the index only. The new unit test covers the same change while `storybook dev` runs.",
+      "issues": []
+    },
+    {
+      "number": 37950,
+      "title": "Addon A11y: Always pre-bundle axe-core on Vite",
+      "area": "Addon A11y",
+      "status": "skip",
+      "labels": [
+        "addon: a11y",
+        "bug",
+        "ci:normal",
+        "patch:done",
+        "patch:yes",
+        "performance issue",
+        "prebundling",
+        "qa:skip",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "Setup: [mealdrop](https://github.com/storybookjs/mealdrop) on Storybook 11.0.0-rc.4, Vite 6.4.6 and Vitest 4.1, with addon-a11y on. In builder-vite, addon-vitest and addon-a11y, 11.0.0 differs from rc.4 only by the version bump.\n\n- Measured project: the `storybook` Vitest project, 95 stories in 41 files.\n- Dynamic entry: `optimizeDeps: { entries: ['src/**/*.stories.tsx'] }` added to that project.\n- Both variants use `@storybook/builder-vite` compiled from #37941, so the numbers show only this PR's increment.\n\nVariants, each a swapped-in `@storybook/addon-a11y` `dist`:\n\n- `before`: the published 11.0.0-rc.4 dist.\n- `after`: the same dist with only this preset change.\n- `after (PR build)`: this branch compiled.\n\nEach run clears the Vite cache, does one warm-up run, then one measured run. 4 rounds, run in alternating order. No other benchmark ran at the same time; five long-idle Vitest servers from other checkouts stayed up for every run and every variant.\n\n| variant | runs | median summed (range) | median wall | axe-core pre-bundled |\n| --- | --- | --- | --- | --- |\n| `before` (#37941 only) | 4 | 31.1 s (27.8–32.8) | 9.1 s | no |\n| `after` (rc.4 + this change) | 4 | 12.4 s (12.2–12.5) | 6.5 s | yes |\n| `after (PR build)` | 4 | 12.1 s (12.0–12.1) | 6.5 s | yes |\n\n- \"Summed\" is the sum of per-test durations from Vitest's JSON reporter. \"Wall\" is the run's elapsed time.\n- `axe-core pre-bundled` is read from the `sb-vitest` deps `_metadata.json`.\n- Every run passed 95/95.\n- Not measured: timings on Vite 7/8 (on 8.3.5 only the optimizer output was checked), `storybook dev`, Windows. Webpack builders never read `optimizeViteDeps`, which is only consumed by builder-vite's dev-server plugin.\n\nTo reproduce:\n\n1. Set up mealdrop on Storybook 11 with Vite 6, following #37935, and apply #37941.\n2. In `vitest.config.ts`, add `optimizeDeps: { entries: ['src/**/*.stories.tsx'] }` to the `storybook` project.\n3. Clear `node_modules/.cache`, then run `npx vitest run --project=storybook` twice.\n4. Look at `node_modules/.cache/storybook/*/*/sb-vitest/deps/_metadata.json`. Before this PR it has no `axe-core` key. After it, it has `@storybook/addon-a11y > axe-core`.\n5. Compare summed durations from `--reporter=json`.",
+      "issues": [
+        {
+          "number": 37935,
+          "title": "[SB 11 QA]: builder-vite escapes scoped paths in optimizeDeps.entries, so addon previews are never scanned and axe-core loads unbundled (7 MB per test file)",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37951,
+      "title": "Addon Vitest: Reset the cursor once per page instead of before every story",
+      "area": "Addon Vitest",
+      "status": "skip",
+      "labels": [
+        "addon: vitest",
+        "bug",
+        "ci:focus",
+        "ci:normal",
+        "patch:done",
+        "patch:yes",
+        "performance issue",
+        "qa:skip",
+        "review:verified",
+        "sev:S2"
+      ],
+      "manualTesting": "1. Clone mealdrop and upgrade it to this PR's canary (`npx storybook@<canary> upgrade`). See #37934 for the prerequisites.\n2. Run `npx vitest run --project=storybook --reporter=json --outputFile=out.json` twice; the first run re-optimizes deps. Sum `assertionResults[].duration`. It should be close to 10.x numbers (about 6s with `parameters.a11y.test: 'off'`), not about 11s or more.\n3. Repeat step 2 a few times with a11y on. No test should fail with `Error: empty` from `resetMousePosition`.\n4. On Linux, rerun the #34765 repro: the Sidnioulz/mealdrop `telemetry-qa-3` branch, run the Storybook tests with a11y checked, and confirm `RestaurantCard` › `Default` shows no a11y warning.\n5. Optional: add a story whose play function calls `userEvent.hover` from `vitest/browser` on a full-viewport element. Follow it with a story that asserts `element.matches(':hover')` is false. It should pass.",
+      "issues": [
+        {
+          "number": 37934,
+          "title": "[SB 11 QA]: addon-vitest resetMousePosition hook now runs for test.projects browser configs, doubling story test time and causing flaky failures",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": true,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37954,
+      "title": "Core: Make `storybook tools docs list --withStoryIds` 6.4 s (73%) faster in large projects by listing story ids from the story index",
+      "area": "Core",
+      "status": "needed",
+      "labels": [
+        "ci:focus",
+        "ci:normal",
+        "core",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "performance issue",
+        "qa:needed",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Generate a sandbox: `yarn task sandbox --template react-vite/default-ts --start-from auto`.\n2. In the sandbox, list every story id. Each component is followed by its stories, as on `next`.\n   ```sh\n   node node_modules/storybook/dist/bin/dispatcher.js tools --no-attach docs list --withStoryIds true\n   ```\n3. Add `--json` to the same command. Each story has only `id` and `name`.\n4. Show one component and one story. The snippets are still there.\n   ```sh\n   node node_modules/storybook/dist/bin/dispatcher.js tools --no-attach docs show --id example-button\n   node node_modules/storybook/dist/bin/dispatcher.js tools --no-attach docs show-story --storyId example-button--primary\n   ```\n5. Start `yarn storybook` and run step 2 with `--attach` in place of `--no-attach`. The output is the same.",
+      "issues": []
+    },
+    {
+      "number": 37956,
+      "title": "Build: Replace GitHub PATs in workflows with storybook-bot app tokens",
+      "area": "Build",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "After the org admin updates the GitHub App installation and this PR merges:\n\n1. Open **Actions** → **Generate and publish sandboxes** and run the workflow on `next`. Check that **Create a storybookjs/sandboxes token** and **Publish** pass, and that a new commit appears on `next` in `storybookjs/sandboxes`.\n2. Push a branch that `handle-release-branches.yml` acts on (or wait for the next one). Check that **Create a storybookjs/frontpage token** passes and the dispatch starts the frontpage workflow.\n3. Add a `ci:focus` label to a PR from a core team member. Check that **Create a storybookjs team membership token** passes and the CircleCI pipeline receives `ghTrustedAuthor: true`.\n4. Run a non-dry ecosystem QA filing. Check that both push token steps pass, and that the `refs/qa/*` pushes to `storybookjs/mealdrop` and the `storybook-tmp` repos pass.",
+      "issues": []
+    },
+    {
+      "number": 37964,
+      "title": "Docs: Add CSF 4 stories for SolidJS snippets",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "agent-scan:human",
+        "ci:focus",
+        "documentation",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:verified",
+        "sev:S4",
+        "solid"
+      ],
+      "manualTesting": "Documentation-only change. `bun scripts/docs/check-docs.ts` exits 0 and `oxfmt --check \"docs/_snippets/*.md\"` passes. Every new Solid TS block was also type-checked against `storybook@11.0.0` and `storybook-solidjs-vite@11.0.0-next-*` with `solid-js` 1.9, and every JS block parsed as JSX. The Solid CSF 3 decorator blocks that changed were type-checked the same way. To review the rendered pages, preview the docs with `?renderer=solid` and check:\n\n1. `/docs/writing-stories` (and the pages that embed the button, list and page snippets): each Solid code block has CSF 4 and CSF 3 tabs, in that order, for JS and TS.\n2. `/docs/essentials/viewport`: \"Configuring per component or story\" shows the Solid tabs with `options`.\n3. `/docs/writing-stories/decorators` and `/docs/essentials/toolbars-and-globals`: the Solid CSF 4 decorator and globals examples read as the React ones do.",
+      "issues": []
+    },
+    {
+      "number": 37971,
+      "title": "Docs: Stop CSF 4 preview snippet from importing a story",
+      "area": "Docs",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "documentation",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "Documentation only; `yarn docs:check` covers the snippet format. To review the rendered page:\n\n1. Open `/docs/writing-stories/build-pages-with-storybook?renderer=react` on the docs preview and go to \"Mocking global containers in Storybook\".\n2. In the CSF 4 tabs (JS and TS), check that `preview` imports `NavigationMock` from `../components/NavigationMock` and no `.stories` file, and that the CSF 3 tabs are unchanged.\n3. Check that the new paragraph above the snippet reads correctly.",
+      "issues": []
+    },
+    {
+      "number": 37973,
+      "title": "CLI: Install a community framework's next tag when its latest lags the Storybook major",
+      "area": "CLI",
+      "status": "needed",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "review:verified"
+      ],
+      "manualTesting": "A canary of this branch reports a prerelease version (`11.1.0-alpha.x`), which takes the unchanged prerelease path, so test with a stable version:\n\n1. On this branch, temporarily set `storybook` in `code/core/src/common/versions.ts` to a stable version such as `11.0.1`, then compile with `yarn task --task compile --start-from=auto`.\n2. Scaffold a Nuxt app (`npx nuxi@latest init nuxt-app`) and run the local CLI's `init` in it.\n3. Check that `package.json` has `\"@nuxtjs/storybook\": \"^11.0.0-alpha.2\"` (or a later 11.x), not `\"next\"` and not `10.x`.\n4. Run Storybook: it starts and the example stories render.\n5. If `storybook-solidjs-vite@latest` is still on 10.x, repeat steps 2 to 4 with a Solid Vite app (`npm create vite@latest solid-app -- --template solid-ts`) and expect `^11.0.0-next-…`; the example stories should be CSF 4 (`preview.meta(...)`).\n6. On `next` (base), the same steps install `10.x` for both.",
+      "issues": []
+    },
+    {
+      "number": 37975,
+      "title": "CLI: Read Yarn package versions from colourised output",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "1. Clone the Solid sandbox's before state: `npx degit storybookjs/sandboxes/solid-vite/default-ts/before-storybook#next solid-repro && cd solid-repro`\n2. Run init from a canary of this PR with GitHub Actions detection on: `GITHUB_ACTIONS=true CI=true npx create-storybook@<canary> --yes --no-dev --package-manager=yarn2 --skip-install`\n3. Check `package.json`: `@vitest/browser-playwright` and `@vitest/coverage-v8` are `5.1.2` (the installed Vitest), not `39.0.0`. With `create-storybook@11.0.1` they are `39.0.0`.",
+      "issues": []
+    },
+    {
+      "number": 37976,
+      "title": "Build: Publish manual sandbox generation from main to the sandboxes main branch",
+      "area": "Build",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "1. Once this is on `main`, dispatch \"Generate and publish sandboxes\" from `main`.\n2. Check that the Publish step pushes to the `main` branch of `storybookjs/sandboxes` and that `next` is unchanged.",
+      "issues": []
+    },
+    {
+      "number": 37980,
+      "title": "Skills: Describe the upgrade guide in the upgrade skill and drop curl",
+      "area": "Skills",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Take a project on Storybook 10 that uses pnpm or yarn and copy `code/lib/claude-plugin/skills/storybook-upgrade/SKILL.md` from this branch to `.claude/skills/storybook-upgrade/SKILL.md` in that project.\n2. In Claude Code, ask: \"Upgrade Storybook in this project to the latest version.\"\n3. Check that the agent reads the upgrade guide and runs the guide's command for the project's package manager from the repository root.\n4. Check that the installed `storybook` is 11.0 or later when the agent finishes, and that only the lockfile of the project's package manager changed.",
+      "issues": [
+        {
+          "number": 37967,
+          "title": "[Bug]: storybook-upgrade agent skill tells agents to curl the live upgrade guide and follow it",
+          "subIssues": 0,
+          "qaHeading": false,
+          "closes": false,
+          "parent": null
+        }
+      ]
+    },
+    {
+      "number": 37982,
+      "title": "Builder-Vite: Skip two per-character source maps per story file, 7% faster CI build in a large project",
+      "area": "Builder-Vite",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "1. Run a sandbox, e.g. `yarn task --task sandbox --start-from auto --template react-vite/default-ts`.\n2. In `.storybook/main.ts` set `build: { test: { disableSourcemaps: false } }` and run `yarn build-storybook --test`: the build succeeds, and the story files' `.map` files in `storybook-static/assets` map back to their sources as before.\n3. Run `yarn storybook`, change a story's `args`, and see the new args render without a full page reload.",
+      "issues": []
+    },
+    {
+      "number": 37983,
+      "title": "Next.js-Vite: Resolve browserslist targets once per build, 1 s faster CI build in a large project",
+      "area": "Next.js-Vite",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:verified"
+      ],
+      "manualTesting": "1. Run a sandbox, e.g. `yarn task --task sandbox --start-from auto --template nextjs-vite/default-ts`.\n2. Run `yarn build-storybook` on `next` and on this branch: both succeed, and `storybook-static` is the same apart from `project.json`.\n3. Run `yarn storybook` and see that the stories render.",
+      "issues": []
+    },
+    {
+      "number": 37991,
+      "title": "Logger: Stop the dev server from growing by up to 900 KB per edit",
+      "area": "Logger",
+      "status": "skip",
+      "labels": [
+        "bug",
+        "ci:focus",
+        "core",
+        "patch:done",
+        "patch:yes",
+        "performance issue",
+        "qa:skip",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. Run `yarn task sandbox --template react-vite/default-ts --start-from auto`, then start its Storybook with `storybook dev --logfile`.\n2. Check that `debug-storybook.log` is written after start-up, holds the start-up entries, and has no \"entries were dropped here\" line.\n3. Run `storybook tools --attach docs list` a few times against the running server and check that it keeps answering.",
+      "issues": []
+    },
+    {
+      "number": 37994,
+      "title": "Next.js-Vite: Skip SWC source maps in builds that write none, 6–11% faster `--test` build",
+      "area": "Next.js-Vite",
+      "status": "skip",
+      "labels": [
+        "ci:focus",
+        "maintenance",
+        "nextjs",
+        "patch:done",
+        "patch:yes",
+        "performance issue",
+        "qa:skip",
+        "review:verified",
+        "sev:S4"
+      ],
+      "manualTesting": "1. Run `yarn task --task sandbox --start-from auto --template nextjs-vite/default-ts`.\n2. In the sandbox, run `yarn build-storybook --test` on `next` and on this branch: both succeed, write no `.map` files, and produce the same `storybook-static`.\n3. Run `yarn storybook`, open a story, and check in the browser's devtools that its source map points to the original file.",
+      "issues": []
+    },
+    {
+      "number": 37995,
+      "title": "React: Refresh docgen when a file the component imports changes",
+      "area": "React",
+      "status": "needed",
+      "labels": [
+        "agent-scan:human",
+        "bug",
+        "ci:focus",
+        "docgen",
+        "patch:done",
+        "patch:yes",
+        "qa:needed",
+        "react",
+        "review:verified",
+        "sev:S3"
+      ],
+      "manualTesting": "1. `yarn task sandbox --template react-vite/default-ts --start-from auto`\n2. `cd ../storybook-sandboxes/react-vite-default-ts`\n3. Add `src/stories/tokens.ts` with `export type ButtonSize = 'small' | 'medium' | 'large';`\n4. In `src/stories/Button.tsx`, add `import type { ButtonSize } from './tokens';` and type the prop as `size?: ButtonSize;`\n5. `yarn storybook`, open **Example/Button**: the `size` control offers small, medium and large\n6. Change `tokens.ts` to `'small' | 'medium' | 'large' | 'huge'` and save\n7. Without restarting, the `size` control offers `huge`. Before this change it kept three options until Storybook restarted.",
+      "issues": []
+    }
+  ]
+}

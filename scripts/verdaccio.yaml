@@ -1,3 +1,5 @@
+storage: ../.verdaccio-cache
+
 max_body_size: 60mb
 
 auth:

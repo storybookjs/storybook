@@ -96,12 +96,7 @@ const startVerdaccio = async () => {
           resolve(servers);
         }
       });
-      const config = {
-        ...parseConfigFile(join(__dirname, 'verdaccio.yaml')),
-        storage: join(ROOT_DIRECTORY, '.verdaccio-cache'),
-      };
-
-      runServer(config).then((app: Server) => {
+      runServer(parseConfigFile(join(__dirname, 'verdaccio.yaml'))).then((app: Server) => {
         verdaccioApp = app;
 
         app.listen(6002, () => {

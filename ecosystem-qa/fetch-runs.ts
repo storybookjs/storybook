@@ -22,12 +22,12 @@ import { downloadedRuns } from './lib/results.ts';
 
 const HELP = `Usage: node ecosystem-qa/fetch-runs.ts --out <results dir> --runs <run id>[,<run id>...] --branches <branch>[,<branch>...] [--plan <file> --batch <n>]
 
-Downloads the qa-result-* artifacts of earlier runs of the Ecosystem QA workflow with gh, from the
+Downloads the qa-result-* artifacts of earlier runs of the static sweep or the plan sweep with gh, from the
 repository in GH_REPO, and writes each catalog repo, OS, engine and part they hold to
 <out>/<id>/<os>/<engine>, or <out>/<id>/<os>/<engine>/part-<n> for a part of a plan run, where
 collect.ts reads a local run. Where two runs hold the same repo, OS, engine and part, the result
 that was uploaded last wins, whatever the order of --runs.
-Takes only runs of the workflow that were started by hand on one of --branches or by a push to
+Takes only runs of the two sweeps that were started by hand on one of --branches or by a push to
 qa/plans, and downloads nothing when one of the ids is anything else. Writes nothing when one of the runs holds no result it
 can read.
 --plan and --batch take the discovered repos of the plan as well; collect.ts with the same flags
@@ -72,7 +72,7 @@ if (problems.length > 0) {
     [
       'Nothing was downloaded:',
       ...problems.map((problem) => `- ${problem}`),
-      `Only a run of this workflow that was started by hand on ${branches.split(',').join(' or ')}, or by a push to ${PLANS_BRANCH}, is collected.`,
+      `Only a run of the static sweep or the plan sweep that was started by hand on ${branches.split(',').join(' or ')}, or by a push to ${PLANS_BRANCH}, is collected.`,
       'A sweep that ran on another branch has to be collected from that branch, so file it before the branch is merged.',
     ].join('\n')
   );

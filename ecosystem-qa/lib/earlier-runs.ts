@@ -2,7 +2,12 @@ import { z } from 'zod';
 
 import { PLANS_BRANCH } from './plan-push.ts';
 
-const WORKFLOW_PATH = '.github/workflows/ecosystem-qa.yml';
+// The Actions API names a run by the workflow that a person or a push started, not by the shared
+// workflow that it calls.
+const WORKFLOW_PATHS = [
+  '.github/workflows/ecosystem-qa.yml',
+  '.github/workflows/ecosystem-qa-static.yml',
+];
 
 // What the Actions API says about where a workflow run comes from.
 export const RunOrigin = z.object({
@@ -15,15 +20,15 @@ export type RunOrigin = z.infer<typeof RunOrigin>;
 // Return why the results of a run must not be collected, or nothing when the run can be trusted.
 //
 // Any run of the repository can upload an artifact named like a result, a pull request from a fork
-// included, and the filing job pushes and files what the results say. So only a run of this workflow
+// included, and the filing job pushes and files what the results say. So only a run of the two sweeps
 // counts that needed write access to start: one started by hand on one of `branches`, or one that a
 // push to the plans branch started.
 export const untrustedBecause = (
   { path, event, head_branch }: RunOrigin,
   branches: string[]
 ): string | undefined => {
-  if (path !== WORKFLOW_PATH) {
-    return `is a run of ${path}, not of ${WORKFLOW_PATH}`;
+  if (!WORKFLOW_PATHS.includes(path)) {
+    return `is a run of ${path}, not of ${WORKFLOW_PATHS.join(' or ')}`;
   }
   if (event === 'push') {
     return head_branch === PLANS_BRANCH

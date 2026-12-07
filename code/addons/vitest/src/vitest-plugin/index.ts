@@ -146,7 +146,7 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
       order: 'pre',
       async handler(code, id) {
         if (!optionalEnvToBoolean(process.env.VITEST) || storybookComponentTestPaths.length === 0) {
-          return code;
+          return undefined;
         }
 
         const resolvedId = path.resolve(id);
@@ -159,7 +159,7 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
 
         // We only transform paths included in STORYBOOK_COMPONENT_PATHS
         if (!matches) {
-          return code;
+          return undefined;
         }
 
         const result = await componentTransform({
@@ -173,7 +173,7 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
             }),
         });
 
-        return result.code;
+        return result;
       },
     },
   };

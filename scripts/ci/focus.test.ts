@@ -336,6 +336,7 @@ describe('selectPathTriggeredJobs', () => {
       'scripts/check/check-package.ts',
       'scripts/utils/gh.ts',
       'scripts/utils/esmain.ts',
+      '.github/workflows/ecosystem-qa.yml',
       'code/core/src/core-server/utils/ghost-stories/get-candidates.ts',
       'code/core/src/shared/utils/ai-prompts.ts',
     ]) {

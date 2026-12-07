@@ -330,12 +330,69 @@ describe('installSkills', () => {
     });
 
     expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
-      args: ['skills@latest', 'remove', 'stories', 'ui-workflow', '--yes'],
+      args: ['skills@latest', 'remove', 'stories', 'ui-workflow', 'storybook-init', '--yes'],
       cwd: PROJECT_ROOT,
     });
     expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'install', {
       testSupported: true,
       sawEveryStorybook: true,
+    });
+  });
+
+  it('removes the storybook-init skill on a refresh, and only updates the section', async () => {
+    vol.fromNestedJSON({
+      [LOCK_PATH]: JSON.stringify({
+        version: 1,
+        skills: {
+          'storybook-init': { source: 'storybookjs/skills' },
+          'storybook-setup': { source: 'storybookjs/skills' },
+          'storybook-upgrade': { source: 'storybookjs/skills' },
+        },
+      }),
+    });
+
+    await installSkills({
+      packageManager,
+      source: 'refresh',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
+      args: ['skills@latest', 'remove', 'storybook-init', '--yes'],
+    });
+    expect(logger.log).toHaveBeenCalledWith(
+      'Removed the Storybook skills that a project no longer gets: storybook-init.'
+    );
+    expect(addStorybookAgentInstructions).toHaveBeenCalledWith(PROJECT_ROOT, 'update', {
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+  });
+
+  it('removes a storybook-init skill that the install itself added', async () => {
+    vi.mocked(packageManager.runPackageCommand).mockImplementationOnce(() => {
+      vol.fromNestedJSON({
+        [LOCK_PATH]: JSON.stringify({
+          version: 1,
+          skills: {
+            'storybook-init': { source: 'storybookjs/skills' },
+            'storybook-setup': { source: 'storybookjs/skills' },
+          },
+        }),
+      });
+      return Promise.resolve() as never;
+    });
+
+    await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: true,
+      sawEveryStorybook: true,
+    });
+
+    expect(vi.mocked(packageManager.runPackageCommand).mock.calls[1][0]).toMatchObject({
+      args: ['skills@latest', 'remove', 'storybook-init', '--yes'],
     });
   });
 
@@ -473,7 +530,7 @@ describe('installSkills', () => {
     expect(result).toEqual({ result: 'failed', source: 'automigration', exitCode: 1 });
     expect(addStorybookAgentInstructions).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
-      'Could not install the Storybook skills, continuing without them. Install them later with: npx skills@latest add storybookjs/skills#v10.6.0'
+      'Could not install the Storybook skills, continuing without them. Install them later with: npx skills@latest add storybookjs/skills#v10.6.0 --yes --agent claude-code universal --copy'
     );
   });
 });

@@ -17367,8 +17367,8 @@ __metadata:
   linkType: hard
 
 "chromatic@npm:^18.12.1, chromatic@npm:^18.13.0":
-  version: 18.13.0
-  resolution: "chromatic@npm:18.13.0"
+  version: 18.15.6
+  resolution: "chromatic@npm:18.15.6"
   dependencies:
     semver: "npm:^7.3.5"
   peerDependencies:
@@ -17391,7 +17391,7 @@ __metadata:
     chroma: dist/bin.cjs
     chromatic: dist/bin.cjs
     chromatic-cli: dist/bin.cjs
-  checksum: 10c0/141f481d6d0ac2cdaf32a92de44a197d4c21230a2e7a7f36f489f0a176407e68a638faf2a5dc94e26926dab933e7c760c947e7cc37bbf7a4ceed1cba9ea759cd
+  checksum: 10c0/8c609b94878787961b8c3e6638a6b068d974055f6c5708439c03292b784adc888fc2cb829b0b4e023940bd2068fc33d5f6d93df00a9b190c30176f5727dd4fc3
   languageName: node
   linkType: hard
 
@@ -21217,7 +21217,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-wrap-ansi@npm:^0.2.0":
+"fast-wrap-ansi@npm:^0.2.0, fast-wrap-ansi@npm:^0.2.2":
   version: 0.2.2
   resolution: "fast-wrap-ansi@npm:0.2.2"
   dependencies:
@@ -33617,6 +33617,7 @@ __metadata:
     execa: "npm:^9.6.1"
     exsolve: "npm:^1.0.7"
     extend-to-be-announced: "npm:^2.0.0"
+    fast-wrap-ansi: "npm:^0.2.2"
     fetch-retry: "npm:^6.0.0"
     flush-promises: "npm:^1.0.2"
     fuse.js: "npm:^3.6.1"
@@ -33689,7 +33690,6 @@ __metadata:
     unique-string: "npm:^3.0.0"
     use-resize-observer: "npm:^9.1.0"
     valibot: "npm:^1.4.0"
-    wrap-ansi: "npm:^9.0.2"
     ws: "npm:^8.21.1"
     wsl-utils: "npm:^0.1.0"
     yaml: "npm:^2.8.2"
@@ -37305,7 +37305,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"wrap-ansi@npm:^9.0.0, wrap-ansi@npm:^9.0.2":
+"wrap-ansi@npm:^9.0.0":
   version: 9.0.2
   resolution: "wrap-ansi@npm:9.0.2"
   dependencies:

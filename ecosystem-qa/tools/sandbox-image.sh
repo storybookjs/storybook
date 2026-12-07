@@ -66,7 +66,10 @@ case "${1:-}" in
     if [[ -z "$digest" ]]; then
       build "$name"
       # The digest this push printed: the tag may already point elsewhere by the time it is read.
-      pushed="$(docker push "$name" | tee /dev/stderr | sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p')"
+      # Not tee /dev/stderr: Linux cannot open that path again when stderr is a socket.
+      output="$(docker push "$name")"
+      printf '%s\n' "$output" >&2
+      pushed="$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' <<<"$output")"
       if [[ -z "$pushed" ]]; then
         echo "::error::docker push $name printed no digest." >&2
         exit 1

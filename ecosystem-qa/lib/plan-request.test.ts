@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { planRequest } from './plan-request.ts';
+import { headerOfName, planRequest } from './plan-request.ts';
 
 describe('planRequest', () => {
   it('takes a line alone, so the agent writes the plan at the newest prerelease', () => {
@@ -95,5 +95,19 @@ describe('planRequest', () => {
     expect(planRequest({ line: '11.1', version: '011.1.0' })).toMatch(
       /is on the line 011\.1, not on the line 11\.1/
     );
+  });
+});
+
+describe('headerOfName', () => {
+  it.each([
+    ['11.1.md', { line: '11.1' }],
+    ['11.0-since-beta.5.md', { line: '11.0' }],
+    ['11.0.2.md', { line: '11.0', version: '11.0.2' }],
+    ['11.0.0-rc.4.md', { line: '11.0', version: '11.0.0-rc.4' }],
+    ['plan.fixture.md', undefined],
+    ['11.md', undefined],
+    ['11.0.2.window.json', undefined],
+  ])('reads %j', (file, header) => {
+    expect(headerOfName(file)).toEqual(header);
   });
 });

@@ -77,7 +77,7 @@ A patch plan tests a patch of a line, such as 11.0.2, after it is on npm, since 
 Its version is that patch, and its window runs from the release before it on the line, `v11.0.1` for 11.0.2, or from the older release of the line that you are given, to `v11.0.2`.
 Pass exactly those two tags to `window.ts` in step 1, which lists the PRs that the patch cherry-picked.
 Take the entries, rows, and groups from the PRs of that window only, never from the plan of the line.
-Name the plan after the version, `11.0.2.md` with its window `11.0.2.window.json`, in every step where this skill writes `<line>`; its header still names the line, 11.0.
+Name the plan after the version, `11.0.2.md` with its window `11.0.2.window.json`, in every step where this skill writes `<line>`; its header still names the line, 11.0, and `check` refuses a plan whose name and header disagree.
 The plan PR is titled `Ecosystem QA: Plan for Storybook 11.0.2`.
 
 ## Step 1: Collect the window

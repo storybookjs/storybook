@@ -8,6 +8,7 @@ import {
   TABLES,
 } from './plan-layout.ts';
 import { parsePlan, PlanSyntaxError } from './plan-parse.ts';
+import { headerOfName } from './plan-request.ts';
 import { readStep } from './plan-runs.ts';
 import type { Decision, GroupRow, ManualRow, NoQaRow, Plan, PlanEntry } from './plan-schema.ts';
 import type { CatalogEntry } from './schema.ts';
@@ -15,7 +16,8 @@ import type { QaStatus, Window, WindowPr } from './window.ts';
 
 type Problem = { line: number; message: string };
 
-export type CheckContext = { catalog: CatalogEntry[]; window?: Window };
+// `file` is the name of the plan file, which the line and the version of its header have to match.
+export type CheckContext = { catalog: CatalogEntry[]; window?: Window; file?: string };
 
 type RuleInput = CheckContext & { plan: Plan; at: PlanLayout; lines: string[] };
 type Rule = (input: RuleInput) => Problem[];
@@ -135,6 +137,31 @@ const versionIsOnLine: Rule = ({ plan, at }) => {
   return `${major}.${minor}` === plan.line
     ? []
     : [{ line: at.meta.version, message: `version ${plan.version} is not on line ${plan.line}` }];
+};
+
+const nameMatchesHeader: Rule = ({ plan, at, file }) => {
+  const named = file === undefined ? undefined : headerOfName(file);
+  if (!named) {
+    return [];
+  }
+  return [
+    ...(named.line === plan.line
+      ? []
+      : [
+          {
+            line: at.meta.line,
+            message: `the name ${file} is of the line ${named.line}, not of the line ${plan.line} of the plan`,
+          },
+        ]),
+    ...(named.version === undefined || named.version === plan.version
+      ? []
+      : [
+          {
+            line: at.meta.version,
+            message: `the name ${file} is of the version ${named.version}, not of the version ${plan.version} of the plan`,
+          },
+        ]),
+  ];
 };
 
 const entryRepos = ({ plan, at }: RuleInput) =>
@@ -500,6 +527,7 @@ const RULES: Rule[] = [
   namesAreUnique,
   prsHaveOnePlace,
   versionIsOnLine,
+  nameMatchesHeader,
   reposAreKnown,
   discoveredReposAreListed,
   reposAreCurrent,

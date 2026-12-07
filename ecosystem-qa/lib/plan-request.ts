@@ -1,4 +1,4 @@
-import { versionLine } from './cycle.ts';
+import { SEMVER, versionLine } from './cycle.ts';
 
 const NUMBER = '(?:0|[1-9]\\d{0,3})';
 const LINE = new RegExp(`^${NUMBER}\\.${NUMBER}$`);
@@ -65,4 +65,18 @@ export const planRequest = ({ line, version = '', from = '' }: Inputs): PlanRequ
     version,
     window: { from: `v${start}`, to: `v${version}` },
   };
+};
+
+const LINE_NAME = /^(\d+\.\d+)(?:-since-[0-9A-Za-z.-]+)?\.md$/;
+
+// Read what the name of a plan file says its header holds: a name such as 11.0.2.md is of that
+// version and its line, and 11.1.md or 11.1-since-beta.2.md of that line. Any other name says
+// nothing.
+export const headerOfName = (file: string): { line: string; version?: string } | undefined => {
+  const stem = file.replace(/\.md$/, '');
+  if (stem !== file && SEMVER.test(stem)) {
+    return { line: versionLine(stem), version: stem };
+  }
+  const line = LINE_NAME.exec(file)?.[1];
+  return line === undefined ? undefined : { line };
 };

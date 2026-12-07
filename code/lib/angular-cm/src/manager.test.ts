@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -246,12 +246,13 @@ describe('AngularComponentMetaManager', () => {
     expect(names).not.toContain('disabled');
   });
 
-  it('picks up a created file through the root-set reparse', async () => {
+  it("picks up a created file through the root-set reparse with 'full'", async () => {
+    const full = new AngularComponentMetaManager(await loadTestTypeScript(), 'full');
     const componentPath = await makeScratchCopy('sb-acm-created-');
     // Build the project first so the created file is genuinely new to its program.
-    manager.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' });
+    full.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' });
 
-    const project = manager.getProjectForFile(componentPath);
+    const project = full.getProjectForFile(componentPath);
     const extraPath = normalize(join(dirname(componentPath), 'extra.component.ts'));
     expect(project.getSourceFilePaths()).not.toContain(extraPath);
 
@@ -267,11 +268,12 @@ describe('AngularComponentMetaManager', () => {
         '',
       ].join('\n')
     );
-    manager.onFilesChanged([{ filePath: extraPath, type: 'created' }]);
+    full.onFilesChanged([{ filePath: extraPath, type: 'created' }]);
 
     expect(project.getSourceFilePaths()).toContain(extraPath);
-    const result = manager.extractComponentMeta(extraPath, { exportName: 'ExtraComponent' });
+    const result = full.extractComponentMeta(extraPath, { exportName: 'ExtraComponent' });
     expect(inputsOf(result).map((input) => input.name)).toContain('extra');
+    full.dispose();
   });
 
   it('picks up an edit made before the file was first extracted, without a change event', async () => {
@@ -357,5 +359,55 @@ describe('AngularComponentMetaManager', () => {
     const names = inputsOf(after).map((input) => input.name);
     expect(names).toContain('muted');
     expect(names).not.toContain('disabled');
+  });
+});
+
+describe("AngularComponentMetaManager with typescript.docgenTsconfig: 'full'", () => {
+  it('extracts the same inputs as the program rooted on the stories', async () => {
+    const full = new AngularComponentMetaManager(await loadTestTypeScript(), 'full');
+    const auto = new AngularComponentMetaManager(await loadTestTypeScript());
+    try {
+      const unrelated = normalize(join(fixturesDir, 'default-export.component.ts'));
+
+      expect(
+        inputsOf(full.extractComponentMeta(togglePath, { exportName: 'ToggleComponent' }))
+      ).toEqual(inputsOf(auto.extractComponentMeta(togglePath, { exportName: 'ToggleComponent' })));
+      expect(full.getProjectForFile(togglePath).hasSourceFile(unrelated)).toBe(true);
+      expect(auto.getProjectForFile(togglePath).hasSourceFile(unrelated)).toBe(false);
+    } finally {
+      full.dispose();
+      auto.dispose();
+    }
+  });
+});
+
+describe('AngularComponentMetaManager and the preview file', () => {
+  it('sees a global type that only the preview file reaches', async () => {
+    const dir = dirname(await makeScratchCopy('sb-acm-preview-'));
+    const hostPath = normalize(join(dir, 'host.component.ts'));
+    await writeFile(
+      hostPath,
+      "import { Component, Input } from '@angular/core';\n@Component({ selector: 'sb-host', template: '' })\nexport class HostComponent {\n  @Input() tone = defaultTone();\n}\n"
+    );
+    await writeFile(
+      join(dir, 'host.stories.ts'),
+      "import { HostComponent } from './host.component';\nexport default { component: HostComponent };\n"
+    );
+    await writeFile(
+      join(dir, 'theme.ts'),
+      'export {};\ndeclare global { function defaultTone(): Date; }\n'
+    );
+    await mkdir(join(dir, '.storybook'));
+    const preview = join(dir, '.storybook', 'preview.ts');
+    await writeFile(preview, "import '../theme';\nexport default {};\n");
+    const auto = new AngularComponentMetaManager(await loadTestTypeScript(), undefined, preview);
+    try {
+      const tone = inputsOf(
+        auto.extractComponentMeta(hostPath, { exportName: 'HostComponent' })
+      ).find((input) => input.name === 'tone');
+      expect(tone?.type).toBe('Date');
+    } finally {
+      auto.dispose();
+    }
   });
 });

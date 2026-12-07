@@ -6,6 +6,7 @@ import {
   type ComponentMetaProjectBase,
   type ComponentMetaProjectFactory,
   type FileChange,
+  type ProgramRoots,
   filterSourceFilePaths,
 } from 'storybook/internal/component-meta';
 
@@ -22,12 +23,10 @@ import {
   extractDocgen,
   inferredCommandLine,
   parseSvelteConfig,
+  shimFileName,
   virtualFileName,
 } from '../svelte2tsx/generate-docgen.ts';
 
-// The root set is the config's `.svelte` files plus the svelte2tsx shim, not only the requested ones:
-// types a component reads from another component, such as the events it forwards, resolve only when
-// that component is part of the program.
 export class SvelteDocgenProject implements ComponentMetaProjectBase {
   private program: ts.Program | undefined;
   private stale = true;
@@ -44,11 +43,18 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   constructor(
     commandLine: SvelteCommandLine,
     cache: DocgenCache,
-    getCommandLineFn?: () => SvelteCommandLine
+    getCommandLineFn?: () => SvelteCommandLine,
+    // Configured projects only; the inferred project is built from the shim and requested files.
+    private readonly rootsOf?: ProgramRoots
   ) {
     this.commandLine = commandLine;
     this.cache = cache;
     this.getCommandLineFn = getCommandLineFn;
+  }
+
+  private rootNames(): string[] {
+    const { fileNames } = this.commandLine;
+    return [...(this.rootsOf?.(fileNames) ?? []).map(virtualFileName), shimFileName(true)];
   }
 
   // Re-read after a file is created or deleted, because the component-meta manager matches files
@@ -56,9 +62,8 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   getCommandLine(): SvelteCommandLine {
     if (this.rootsStale && this.getCommandLineFn) {
       this.commandLine = this.getCommandLineFn();
-      this.extraRoots = this.extraRoots.filter(
-        (root) => !this.commandLine.rootNames.includes(root)
-      );
+      const rootNames = this.rootNames();
+      this.extraRoots = this.extraRoots.filter((root) => !rootNames.includes(root));
     }
     this.rootsStale = false;
     return this.commandLine;
@@ -69,8 +74,13 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   }
 
   ensureFiles(fileNames: string[]): void {
+    const rootNames = this.rootNames();
     for (const fileName of fileNames.map((name) => virtualFileName(slash(name)))) {
-      if (!this.commandLine.rootNames.includes(fileName) && !this.extraRoots.includes(fileName)) {
+      if (
+        !rootNames.includes(fileName) &&
+        !this.extraRoots.includes(fileName) &&
+        !(!this.stale && this.program?.getSourceFile(fileName))
+      ) {
         this.extraRoots.push(fileName);
         this.stale = true;
       }
@@ -126,7 +136,7 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     const commandLine = this.getCommandLine();
     if (!this.program || this.stale) {
       this.program = createDocgenProgram(
-        [...commandLine.rootNames, ...this.extraRoots],
+        [...this.rootNames(), ...this.extraRoots],
         commandLine.options,
         this.cache,
         this.resolutionsStale ? undefined : this.program
@@ -151,8 +161,8 @@ function createSvelteProjectFactory(
 ): ComponentMetaProjectFactory<SvelteDocgenProject, SvelteCommandLine> {
   return {
     parseCommandLine: (tsconfig) => parseSvelteConfig(tsconfig),
-    createConfiguredProject: (commandLine, _tsconfig, getCommandLine) =>
-      new SvelteDocgenProject(commandLine, cache, getCommandLine),
+    createConfiguredProject: (commandLine, _tsconfig, getCommandLine, rootsOf) =>
+      new SvelteDocgenProject(commandLine, cache, getCommandLine, rootsOf),
     createInferredProject: () => new SvelteDocgenProject(inferredCommandLine(), cache),
     recycle: () => Object.assign(cache, createDocgenCache()),
     dispose: () => Object.assign(cache, createDocgenCache()),
@@ -163,10 +173,11 @@ export class SvelteComponentMetaManager extends ComponentMetaManager<
   SvelteDocgenProject,
   SvelteCommandLine
 > {
-  constructor(tsconfig?: string) {
+  constructor(tsconfig?: string, previewFile?: string) {
     assertCompilerApi();
     super(ts, createSvelteProjectFactory(createDocgenCache()), {
       docgenTsconfig: tsconfig,
+      previewFile,
     });
   }
 

@@ -1,3 +1,4 @@
+import { once } from 'storybook/internal/node-logger';
 import type { DocgenError } from 'storybook/internal/types';
 
 import { mkdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
@@ -543,5 +544,119 @@ describe('SourceManager', () => {
       },
       { timeout: 5000, interval: 100 }
     );
+  });
+});
+
+describe('SourceManager program rooted on the stories', () => {
+  const options = {
+    allowJs: true,
+    module: 'ESNext',
+    moduleResolution: 'Bundler',
+    skipLibCheck: true,
+    target: 'ES2022',
+  };
+  const config = (compilerOptions: object, rest: object = { include: ['**/*.ts'] }) =>
+    JSON.stringify({ compilerOptions: { ...options, ...compilerOptions }, ...rest });
+  const valueType = async (
+    files: Record<string, string>,
+    expression: string,
+    imports = '',
+    tsconfigOption?: string
+  ) => {
+    for (const [path, contents] of Object.entries({
+      'tsconfig.json': config({}),
+      'lib/value.ts': `export const getValue = (): string => 'value';`,
+      ...files,
+    })) {
+      file(path, contents);
+    }
+    file(
+      'typed-card.ts',
+      `${imports}\nexport class TypedCard extends HTMLElement { value = ${expression}; }\ncustomElements.define('typed-card', TypedCard);`
+    );
+    const storyPath = story('typed-card', "import './typed-card.ts';");
+    const manager = new SourceManager(typescript, generator, undefined, tsconfigOption);
+    managers.push(manager);
+    const found = await manager.find('typed-card', { storyFilePath: storyPath });
+    const member = hasDeclaration(found)
+      ? found.declaration.members?.find(({ name }) => name === 'value')
+      : undefined;
+    return member && 'type' in member ? member.type?.text : undefined;
+  };
+  const fromAlias = "import { getValue } from '#value';";
+
+  it.each([
+    ['`paths`', { 'tsconfig.json': config({ paths: { '#value': ['./lib/value.ts'] } }) }],
+    [
+      '`extends` from another folder',
+      {
+        'config/base.json': config({ paths: { '#value': ['../lib/value.ts'] } }, {}),
+        'tsconfig.json': JSON.stringify({ extends: './config/base.json', include: ['**/*.ts'] }),
+      },
+    ],
+    [
+      'project references',
+      {
+        'tsconfig.json': JSON.stringify({
+          files: [],
+          references: [{ path: './tsconfig.app.json' }],
+        }),
+        'tsconfig.app.json': config({ paths: { '#value': ['./lib/value.ts'] } }),
+      },
+    ],
+  ])('keeps %s', async (_setting, files) => {
+    await expect(valueType(files, 'getValue()', fromAlias)).resolves.toBe('string');
+  });
+
+  it('keeps `baseUrl`', async () => {
+    await expect(
+      valueType(
+        { 'tsconfig.json': config({ baseUrl: '.' }) },
+        'getValue()',
+        "import { getValue } from 'lib/value';"
+      )
+    ).resolves.toBe('string');
+  });
+
+  it('keeps `types`', async () => {
+    await expect(
+      valueType(
+        {
+          'tsconfig.json': config(
+            { typeRoots: ['./typings'], types: ['card-globals'] },
+            { include: ['*.ts'] }
+          ),
+          'typings/card-globals/index.d.ts': 'declare function globalValue(): string;',
+        },
+        'globalValue()'
+      )
+    ).resolves.toBe('string');
+  });
+
+  it.each([
+    [undefined, 'string'],
+    ['path', undefined],
+  ])(
+    'with docgenTsconfig %s, sees a global type from a .d.ts file nothing imports as %s',
+    async (value, expected) => {
+      await expect(
+        valueType(
+          { 'globals.d.ts': 'declare function globalValue(): string;' },
+          'globalValue()',
+          '',
+          value === 'path' ? join(temp.name, 'tsconfig.json') : value
+        )
+      ).resolves.toBe(expected);
+    }
+  );
+
+  it("treats 'full' as the default: a `declare global` in a .ts file nothing imports is not seen", async () => {
+    vi.spyOn(once, 'warn').mockImplementation(() => undefined);
+    const files = {
+      'augment.ts': 'export {};\ndeclare global { function augmentedValue(): string }',
+    };
+
+    await expect(valueType(files, 'augmentedValue()', '', 'full')).resolves.toBeUndefined();
+    expect(once.warn).toHaveBeenCalledWith(expect.stringContaining("'full'"));
   });
 });

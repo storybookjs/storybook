@@ -29,6 +29,7 @@ export interface AngularDocgenOptions {
   propsTable: PropsTableMode;
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
   tsconfig?: string;
+  previewFile?: string;
 }
 
 export interface SnippetEnum {

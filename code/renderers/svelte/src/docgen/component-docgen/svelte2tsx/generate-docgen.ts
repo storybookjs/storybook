@@ -201,6 +201,10 @@ function initializerToDefaultValue(
   return { text: UNPRINTABLE_DEFAULT };
 }
 
+// Without `jsx`, TypeScript resolves an import of `./Button.svelte` to `Button.svelte.tsx` but does
+// not add it to the program (TS6142), so a component joined only as a root.
+const defaultOptions = (): ts.CompilerOptions => ({ jsx: ts.JsxEmit.Preserve });
+
 const FORCED_OPTIONS: ts.CompilerOptions = {
   sourceMap: false,
   noEmit: true,
@@ -212,9 +216,10 @@ const FORCED_OPTIONS: ts.CompilerOptions = {
 };
 
 /**
- * A parsed config, as a docgen program is built from it. `rootNames` are the config's `.svelte` files
- * as svelte2tsx `.svelte.tsx` files, then the svelte2tsx shim; `fileNames` and `projectReferences` are
- * what core's component-meta manager matches components against.
+ * A parsed config. `rootNames`, what builder docgen's program is built from, are the config's
+ * `.svelte` files as svelte2tsx `.svelte.tsx` files, then the svelte2tsx shim; `fileNames` and
+ * `projectReferences` are what core's component-meta manager matches components against and picks
+ * the server program's roots from.
  */
 export interface SvelteCommandLine {
   fileNames: string[];
@@ -230,7 +235,7 @@ export function virtualFileName(fileName: string): string {
   return fileName.endsWith('.svelte') ? `${fileName}.tsx` : fileName;
 }
 
-function shimFileName(server: boolean): string {
+export function shimFileName(server: boolean): string {
   const shimFilename = import.meta.resolve('svelte2tsx/svelte-shims-v4.d.ts');
   return server ? fileURLToPath(shimFilename) : shimFilename;
 }
@@ -271,6 +276,7 @@ export function parseSvelteConfig(configPath: string, server = true): SvelteComm
       shimFileName(server),
     ],
     options: {
+      ...defaultOptions(),
       ...config.options,
       ...FORCED_OPTIONS,
     },
@@ -279,7 +285,11 @@ export function parseSvelteConfig(configPath: string, server = true): SvelteComm
 
 /** Build the config for a component no tsconfig or jsconfig covers. */
 export function inferredCommandLine(server = true): SvelteCommandLine {
-  return { fileNames: [], rootNames: [shimFileName(server)], options: FORCED_OPTIONS };
+  return {
+    fileNames: [],
+    rootNames: [shimFileName(server)],
+    options: { ...defaultOptions(), ...FORCED_OPTIONS },
+  };
 }
 
 function loadConfig(basepath: string, server: boolean): SvelteCommandLine {

@@ -9,5 +9,6 @@ export type {
   ComponentMetaProjectBase,
   ComponentMetaProjectFactory,
   FileChange,
+  ProgramRoots,
   ProjectCommandLine,
 } from './types.ts';

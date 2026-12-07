@@ -34,6 +34,9 @@ export interface ComponentMetaFileSystem {
   };
 }
 
+// Picks the files a program is built from out of the files its tsconfig includes.
+export type ProgramRoots = (fileNames: readonly string[]) => string[];
+
 export interface ProjectFileSystem {
   sys: {
     fileExists(path: string): boolean;
@@ -77,7 +80,16 @@ export interface ComponentMetaProjectFactory<
   CL extends ProjectCommandLine = ProjectCommandLine,
 > {
   parseCommandLine(tsconfig: string): CL;
-  createConfiguredProject(commandLine: CL, tsconfig: string, getCommandLine: () => CL): P;
+  /**
+   * The program is built from the files `rootsOf` picks from `commandLine` and from the files docgen
+   * asks for; the rest joins through imports.
+   */
+  createConfiguredProject(
+    commandLine: CL,
+    tsconfig: string,
+    getCommandLine: () => CL,
+    rootsOf: ProgramRoots
+  ): P;
   /** Project for files no discovered tsconfig covers; owns its own default compiler options. */
   createInferredProject(): P;
   /**

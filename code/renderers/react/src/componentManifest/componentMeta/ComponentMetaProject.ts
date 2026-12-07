@@ -6,6 +6,7 @@
 import {
   type FileChange,
   type FileSnapshotCache,
+  type ProgramRoots,
   ProgramBackedProject,
   ProjectFileTracker,
 } from 'storybook/internal/component-meta';
@@ -55,7 +56,8 @@ export class ComponentMetaProject
      * SourceFiles. The snapshot cache above dedupes the file *reads*, not the ASTs: without a shared
      * registry each LanguageService re-parses lib.d.ts, React's types and node_modules from scratch.
      */
-    private documentRegistry?: ts.DocumentRegistry
+    private documentRegistry?: ts.DocumentRegistry,
+    rootsOf?: ProgramRoots
   ) {
     super();
     this.docgenTypeScript = createCompilerDocgenTypeScript(typescript);
@@ -64,7 +66,8 @@ export class ComponentMetaProject
       commandLine,
       fsFileSnapshots,
       (text) => typescript.ScriptSnapshot.fromString(text),
-      getCommandLineFn
+      getCommandLineFn,
+      rootsOf
     );
 
     // Adapted from the language construction in @volar/kit's createChecker.
@@ -145,6 +148,11 @@ export class ComponentMetaProject
     return this.service.getProgram()?.getSourceFile(fileName);
   }
 
+  // A file the stories already import joins the program without becoming a root.
+  override ensureFiles(fileNames: string[]): void {
+    this.files.ensureFiles(fileNames.filter((fileName) => !this.hasSourceFile(fileName)));
+  }
+
   override onFilesChanged(changes: FileChange[]): void {
     // Membership probe against the pre-event program; captured once so the batch cannot rebuild
     // the program mid-loop.
@@ -176,7 +184,7 @@ export class ComponentMetaProject
     const allFiles = entries.flatMap((entry) =>
       entry.component?.path ? [entry.storyPath, entry.component.path] : [entry.storyPath]
     );
-    this.files.ensureFiles(allFiles);
+    this.ensureFiles(allFiles);
     this.files.ensureFresh(allFiles);
 
     let program = this.service.getProgram();

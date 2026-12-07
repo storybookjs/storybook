@@ -4,6 +4,7 @@ import {
   type FileSnapshotCache,
   ProjectFileTracker,
   filterSourceFilePaths,
+  isStoryRootFile,
 } from './ProjectFileTracker.ts';
 
 describe('filterSourceFilePaths', () => {
@@ -75,5 +76,31 @@ describe('ProjectFileTracker path keys', () => {
     // The edit counter is what moves here: the mtime is pinned, so a version derived from mtime
     // alone would be unchanged and the DocumentRegistry would keep serving the old AST.
     expect(tracker.getScriptVersion('C:\\repo\\Tag.tsx')).not.toBe(before);
+  });
+});
+
+describe('isStoryRootFile', () => {
+  it('takes story files by their suffix and declaration files outside node_modules', () => {
+    expect(
+      [
+        '/repo/src/Button.stories.tsx',
+        '/repo/src/Button.stories.mts',
+        '/repo/src/Button.story.cjs',
+        '/repo/src/Button.stories.svelte',
+        '/repo/src/stories.ts',
+        '/repo/src/env.d.ts',
+        '/repo/src/Button.tsx',
+        '/repo/src/history.ts',
+        '/repo/src/History.svelte',
+        '/repo/node_modules/pkg/index.d.ts',
+      ].filter(isStoryRootFile)
+    ).toEqual([
+      '/repo/src/Button.stories.tsx',
+      '/repo/src/Button.stories.mts',
+      '/repo/src/Button.story.cjs',
+      '/repo/src/Button.stories.svelte',
+      '/repo/src/stories.ts',
+      '/repo/src/env.d.ts',
+    ]);
   });
 });

@@ -27,7 +27,9 @@ export class GeneratorProject implements ComponentMetaProjectBase {
     private readonly generator: GeneratorAdapter,
     private commandLine: ts.ParsedCommandLine,
     public readonly configFileName: string | undefined,
-    private readonly getCommandLineFn?: () => ts.ParsedCommandLine
+    private readonly getCommandLineFn?: () => ts.ParsedCommandLine,
+    // The tsconfig files the generator's program roots on next to the import closure of a tag.
+    private readonly rootsFromTsconfig: (fileName: string) => boolean = () => false
   ) {}
 
   /** Moves on every file event or new root, so callers can tell whether a cached miss is still valid. */
@@ -93,7 +95,8 @@ export class GeneratorProject implements ComponentMetaProjectBase {
     }
     // Without a tsconfig the generator scans this directory, and the program follows imports from there.
     const tsConfigPath = this.configFileName ?? join(commonDirectory(roots), 'tsconfig.json');
-    return this.generator.generate(tsConfigPath, closure);
+    const tsconfigRoots = this.rootFileNames().filter(this.rootsFromTsconfig);
+    return this.generator.generate(tsConfigPath, [...new Set([...closure, ...tsconfigRoots])]);
   }
 
   private importClosure(roots: string[]): string[] {

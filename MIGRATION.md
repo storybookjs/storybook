@@ -1,5 +1,7 @@
 <h1>Migration</h1>
 
+- [From version 11.0.x to 11.1.0](#from-version-110x-to-1110)
+  - [Server-side docgen builds its TypeScript program from the stories](#server-side-docgen-builds-its-typescript-program-from-the-stories)
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
   - [ESLint plugin: `meta-inline-properties` replaced by `static-csf-properties`](#eslint-plugin-meta-inline-properties-replaced-by-static-csf-properties)
@@ -650,6 +652,21 @@
   - [Webpack upgrade](#webpack-upgrade)
   - [Packages renaming](#packages-renaming)
   - [Deprecated embedded addons](#deprecated-embedded-addons)
+
+## From version 11.0.x to 11.1.0
+
+### Server-side docgen builds its TypeScript program from the stories
+
+Server-side docgen (`features.docgenServer`) still uses the closest `tsconfig.json` of each file, with all its compiler options, but now builds the TypeScript program from the tsconfig's story files, its `.d.ts` files outside `node_modules`, and your preview file. Your components and the files they use come in through the imports of the stories and the preview file. This is the new default value of [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig), `'auto'`, for React, Angular, Vue and Svelte. Svelte used to build it from every `.svelte` file of the tsconfig; it now follows the same rule, and with `'full'` or a tsconfig path from every file the tsconfig includes. Web Components build it from the files each story reaches and the `.d.ts` files, without the preview file. In a monorepo whose root tsconfig includes the whole repository, docgen uses much less memory and time.
+
+A `declare module` or `declare global` in a `.ts` file that neither a story nor the preview file imports is no longer seen, so a prop that it adds is missing from Controls and the docs, or its type falls back. Import the file in your preview file; when it must not run in Storybook, such as an app's entry file, a type-only import is enough (`import type {} from '../src/main';`). You can also move the declaration to a `.d.ts` file that the tsconfig includes, or build the program from every file of the tsconfig, as React, Angular and Vue did before (for Web Components, import the file from a story or move the declaration to a `.d.ts` file):
+
+```ts
+// .storybook/main.ts
+typescript: {
+  docgenTsconfig: 'full',
+},
+```
 
 ## From version 10.x to 11.0.0
 

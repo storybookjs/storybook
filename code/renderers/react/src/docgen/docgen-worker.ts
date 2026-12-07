@@ -28,6 +28,7 @@ import { buildBasicDocgen, buildDocgenPayloads } from './buildDocgen.ts';
 export interface ReactDocgenOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
   tsconfig?: string;
+  previewFile?: string;
 }
 
 /**
@@ -39,6 +40,7 @@ export interface ReactDocgenOptions {
 export const createDocgenProvider = ({
   typeScriptSpecifier,
   tsconfig,
+  previewFile,
 }: ReactDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
@@ -46,7 +48,7 @@ export const createDocgenProvider = ({
         return new ComponentMetaManager(
           await loadDocgenTypeScript(typeScriptSpecifier),
           undefined,
-          { keepParsedFilesOnRecycle: true, tsconfig }
+          { keepParsedFilesOnRecycle: true, tsconfig, previewFile }
         );
       } catch (err) {
         logger.warn(`React docgen is unavailable. ${err instanceof Error ? err.message : err}`);

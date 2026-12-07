@@ -21,13 +21,15 @@ const workerLogger: ParsingLogger = {
 const createManager = async ({
   typeScriptSpecifier,
   tsconfig,
+  previewFile,
 }: AngularDocgenOptions): Promise<AngularComponentMetaManager | undefined> => {
   try {
     // Imported at first use so the analyzer sees the TypeScript version the project builds with,
     // which this package deliberately does not ship.
     const manager = new AngularComponentMetaManager(
       await loadDocgenTypeScript(typeScriptSpecifier),
-      tsconfig
+      tsconfig,
+      previewFile
     );
     manager.startWatching();
     return manager;

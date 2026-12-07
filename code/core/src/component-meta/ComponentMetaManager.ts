@@ -21,12 +21,14 @@ import { dedent } from 'ts-dedent';
 import * as v8 from 'v8';
 
 import { slash } from '../shared/utils/paths.ts';
+import { isStoryRootFile } from './ProjectFileTracker.ts';
 import type {
   ComponentMetaFileSystem,
   ComponentMetaProjectBase,
   ComponentMetaProjectFactory,
   FileChange,
   ProjectCommandLine,
+  ProgramRoots,
 } from './types.ts';
 
 // Adapted from:
@@ -63,6 +65,7 @@ export class ComponentMetaManager<
   private readonly heapRecycleThresholdBytes: number;
 
   private readonly docgenTsconfig: string | undefined;
+  private readonly rootsOf: ProgramRoots;
 
   /**
    * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s) are
@@ -70,8 +73,9 @@ export class ComponentMetaManager<
    * regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
    * without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
    *
-   * `docgenTsconfig` is the absolute path of `typescript.docgenTsconfig`. It replaces the closest
-   * root tsconfig for every file.
+   * `docgenTsconfig` is `typescript.docgenTsconfig`, a path made absolute. A path replaces the
+   * closest root tsconfig for every file. Each program is built from `previewFile` and, with `'auto'`
+   * (the default), its tsconfig's story and `.d.ts` files, or else every file its tsconfig includes.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple
@@ -82,12 +86,22 @@ export class ComponentMetaManager<
     {
       recycleHeapPressureRatio = RECYCLE_HEAP_PRESSURE_RATIO,
       docgenTsconfig,
-    }: { recycleHeapPressureRatio?: number; docgenTsconfig?: string } = {}
+      previewFile,
+    }: { recycleHeapPressureRatio?: number; docgenTsconfig?: string; previewFile?: string } = {}
   ) {
     this.heapRecycleThresholdBytes = Math.floor(
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
-    this.docgenTsconfig = docgenTsconfig && slash(docgenTsconfig);
+    const preview = previewFile ? [slash(previewFile)] : [];
+    const fromStories = !docgenTsconfig || docgenTsconfig === 'auto';
+    this.rootsOf = (fileNames) => [
+      ...(fromStories ? fileNames.filter(isStoryRootFile) : fileNames),
+      ...preview,
+    ];
+    this.docgenTsconfig =
+      docgenTsconfig === 'auto' || docgenTsconfig === 'full'
+        ? undefined
+        : docgenTsconfig && slash(docgenTsconfig);
   }
 
   // ---------------------------------------------------------------------------
@@ -384,7 +398,12 @@ export class ComponentMetaManager<
     if (!project) {
       try {
         const getCommandLine = () => this.factory.parseCommandLine(tsconfig);
-        project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
+        project = this.factory.createConfiguredProject(
+          getCommandLine(),
+          tsconfig,
+          getCommandLine,
+          this.rootsOf
+        );
         this.configProjects.set(tsconfig, project);
 
         // Auto-watch the project's directories if watching is active.

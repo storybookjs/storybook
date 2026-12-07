@@ -155,7 +155,7 @@ describe('SvelteComponentMetaManager', () => {
     expect(propNames(componentMetaManager, join(root, 'src/Icon.svelte'))).toEqual(['name']);
   });
 
-  it('watches a type file outside the tsconfig directory once the component is documented', async () => {
+  it('watches a type file outside the tsconfig directory that a story reaches', async () => {
     const root = project({
       'packages/shared/package.json': '{ "name": "shared" }',
       'packages/shared/types.ts': 'export interface Props { label: string }\n',
@@ -164,6 +164,7 @@ describe('SvelteComponentMetaManager', () => {
         include: ['src'],
       }),
       'packages/app/src/Button.svelte': `<script lang="ts">\n  import type { Props } from '#shared';\n  let { ...rest }: Props = $props();\n</script>\n`,
+      'packages/app/src/Button.stories.ts': `import Button from './Button.svelte';\nexport default { component: Button };\n`,
     });
     const componentMetaManager = new SvelteComponentMetaManager();
     componentMetaManager.startWatching();
@@ -240,5 +241,141 @@ describe('library props in the server docgen', () => {
     const docgen = new SvelteComponentMetaManager().generateDocgen(path, { server: true });
 
     expect(docgen.typeParams).toBe('T extends string');
+  });
+});
+
+describe('SvelteComponentMetaManager program rooted on the stories', () => {
+  const fromModule = (specifier: string) =>
+    `<script lang="ts">\n  import type { Props } from '${specifier}';\n  let { ...rest }: Props = $props();\n</script>\n`;
+  const tsconfig = (compilerOptions: object, rest: object = { include: ['src'] }) =>
+    JSON.stringify({ compilerOptions: { strict: true, ...compilerOptions }, ...rest });
+  const labelType = (
+    files: Record<string, string>,
+    docgenTsconfig?: string,
+    path = 'Button',
+    previewFile?: string
+  ) => {
+    const root = project({
+      'tsconfig.json': TSCONFIG,
+      'types/props.ts': 'export interface Props { label: string }\n',
+      [`src/${path}.stories.ts`]: `import C from './${path}.svelte';\nexport default { component: C };\n`,
+      ...files,
+    });
+    const manager = new SvelteComponentMetaManager(
+      docgenTsconfig === 'path' ? join(root, 'tsconfig.json') : docgenTsconfig,
+      previewFile && join(root, previewFile)
+    );
+    const docgen = manager.generateDocgen(join(root, `src/${path}.svelte`), { server: true });
+    return docgen.props.find((prop) => prop.name === 'label')?.type?.type ?? 'missing';
+  };
+
+  it.each([
+    [undefined, 'missing'],
+    ['full', 'string'],
+    ['path', 'string'],
+  ])(
+    'with docgenTsconfig %s, sees a `declare global` in a .ts file nothing imports: %s',
+    (value, expected) => {
+      expect(
+        labelType(
+          {
+            'src/augment.ts': 'export {};\ndeclare global { interface Props { label: string } }\n',
+            'src/Button.svelte': component('Props'),
+          },
+          value
+        )
+      ).toBe(expected);
+    }
+  );
+
+  it.each([
+    [
+      '`paths`',
+      {
+        'tsconfig.json': tsconfig({ paths: { '#types': ['./types/props.ts'] } }),
+        'src/Button.svelte': fromModule('#types'),
+      },
+    ],
+    [
+      'a global type from a .d.ts file nothing imports',
+      {
+        'src/app.d.ts': 'interface AppProps { label: string }\n',
+        'src/Button.svelte': component('AppProps'),
+      },
+    ],
+  ])('keeps %s', (_setting, files) => {
+    expect(labelType(files)).toBe('string');
+  });
+
+  it('sees a global type that the preview file reaches through a theme module', () => {
+    expect(
+      labelType(
+        {
+          'src/Button.svelte': component('Props'),
+          'src/theme/globals.ts':
+            'export {};\ndeclare global { interface Props { label: string } }\n',
+          'src/theme/index.ts': "import './globals';\nexport const theme = {};\n",
+          '.storybook/preview.ts':
+            "import { theme } from '../src/theme';\nexport default { theme };\n",
+        },
+        undefined,
+        'Button',
+        '.storybook/preview.ts'
+      )
+    ).toBe('string');
+  });
+
+  it('sees an edit to a type file made while no import reached it', () => {
+    const withImport = fromModule('./types');
+    const root = project({
+      'tsconfig.json': TSCONFIG,
+      'src/types.ts': 'export interface Props { label: string }\n',
+      'src/Button.svelte': withImport,
+      'src/Button.stories.ts': `import Button from './Button.svelte';\nexport default { component: Button };\n`,
+    });
+    const manager = new SvelteComponentMetaManager();
+    const button = join(root, 'src/Button.svelte');
+    const types = join(root, 'src/types.ts');
+    expect(propNames(manager, button)).toEqual(['label']);
+
+    write(button, component('{ label: string }'));
+    manager.onFilesChanged([{ filePath: button, type: 'changed' }]);
+    expect(propNames(manager, button)).toEqual(['label']);
+    write(types, 'export interface Props { label: string; size: string }\n');
+    manager.onFilesChanged([{ filePath: types, type: 'changed' }]);
+    write(button, withImport);
+    manager.onFilesChanged([{ filePath: button, type: 'changed' }]);
+
+    expect(propNames(manager, button)).toEqual(['label', 'size']);
+  });
+
+  it('documents a component once the only story that imported it stops importing it', () => {
+    const root = project({
+      'tsconfig.json': TSCONFIG,
+      'src/Button.svelte': component('{ label: string }'),
+      'src/Card.svelte': component('{ title: string }'),
+      'src/Button.stories.ts': `import Button from './Button.svelte';\nexport default { component: Button };\n`,
+    });
+    const manager = new SvelteComponentMetaManager();
+    const story = join(root, 'src/Button.stories.ts');
+    expect(propNames(manager, join(root, 'src/Card.svelte'))).toEqual(['title']);
+
+    write(story, `export default { title: 'Button' };\n`);
+    manager.onFilesChanged([{ filePath: story, type: 'changed' }]);
+
+    expect(propNames(manager, join(root, 'src/Button.svelte'))).toEqual(['label']);
+  });
+
+  it('reads the props of another component it imports', () => {
+    expect(
+      labelType(
+        {
+          'src/Inner.svelte': component('{ label: string }'),
+          'src/Wrapper.svelte': `<script lang="ts">\n  import type { ComponentProps } from 'svelte';\n  import Inner from './Inner.svelte';\n  let { ...rest }: ComponentProps<typeof Inner> = $props();\n</script>\n`,
+        },
+        undefined,
+        'Wrapper'
+      )
+    ).toBe('string');
   });
 });

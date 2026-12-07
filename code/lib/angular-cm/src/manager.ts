@@ -44,14 +44,15 @@ function createCompilerApiBackend(
   >['factory'] = {
     parseCommandLine: (tsconfig) =>
       parseTsconfigCommandLine<ts.ParsedCommandLine>(typescript, tsconfig),
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootsOf) =>
       new AngularComponentMetaProject(
         typescript,
         commandLine,
         tsconfig,
         fsFileSnapshots,
         getCommandLine,
-        documentRegistry
+        documentRegistry,
+        rootsOf
       ),
     createInferredProject: () =>
       new AngularComponentMetaProject(
@@ -91,7 +92,7 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
   ManagedProject,
   ProjectCommandLine
 > {
-  constructor(typescript: LoadedDocgenTypeScript, tsconfig?: string) {
+  constructor(typescript: LoadedDocgenTypeScript, tsconfig?: string, previewFile?: string) {
     const { fileSystem, factory } = createComponentMetaBackend(typescript, {
       compiler: createCompilerApiBackend,
       native: (modules) =>
@@ -102,7 +103,7 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
           moduleResolution: modules.sync.ModuleResolutionKind.Bundler,
         }),
     });
-    super(fileSystem, factory, { docgenTsconfig: tsconfig });
+    super(fileSystem, factory, { docgenTsconfig: tsconfig, previewFile });
   }
 
   /**

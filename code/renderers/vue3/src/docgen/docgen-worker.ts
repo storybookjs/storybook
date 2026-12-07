@@ -17,6 +17,7 @@ import { VueComponentMetaManager } from './component-docgen/component-meta/vue-p
 
 export interface VueDocgenOptions {
   tsconfig?: string;
+  previewFile?: string;
 }
 
 /**
@@ -26,13 +27,17 @@ export interface VueDocgenOptions {
  * manager is created lazily on the first eligible request and memoized; when it cannot be created
  * the middleware passes through to the rest of the chain.
  */
-export const createDocgenProvider = ({ tsconfig }: VueDocgenOptions = {}): DocgenMiddleware =>
+export const createDocgenProvider = ({
+  tsconfig,
+  previewFile,
+}: VueDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
       try {
         const manager = new VueComponentMetaManager(
           await loadTypeScriptCompilerApi(() => import('typescript')),
-          tsconfig
+          tsconfig,
+          previewFile
         );
         manager.startWatching();
         return manager;

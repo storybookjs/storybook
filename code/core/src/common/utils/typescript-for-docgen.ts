@@ -22,6 +22,7 @@ import {
   isPackageInstalledInRange,
 } from './builder-docgen-packages.ts';
 import { loadMainConfig } from './load-main-config.ts';
+import { loadPreviewOrConfigFile } from './load-preview-or-config-file.ts';
 import { isTypeScript71Stable } from './typescript-7-1-stable.ts';
 
 /** Renderers whose docgen needs `typescript`, which they declare as a peer dependency. */
@@ -79,6 +80,8 @@ export interface TypeScriptSpecifierForDocgen {
 export interface DocgenTypeScriptOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
   tsconfig?: string;
+  // The project's preview file, a root of every docgen program.
+  previewFile?: string;
 }
 
 export async function getDocgenTypeScriptOptions({
@@ -88,7 +91,11 @@ export async function getDocgenTypeScriptOptions({
   const { docgenSpecifier, docgenTsconfig } = (await presets.apply('typescript', {})) ?? {};
   return {
     typeScriptSpecifier: docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined,
-    tsconfig: docgenTsconfig ? resolve(configDir, docgenTsconfig) : undefined,
+    tsconfig:
+      docgenTsconfig === 'auto' || docgenTsconfig === 'full' || !docgenTsconfig
+        ? docgenTsconfig
+        : resolve(configDir, docgenTsconfig),
+    previewFile: loadPreviewOrConfigFile({ configDir }),
   };
 }
 

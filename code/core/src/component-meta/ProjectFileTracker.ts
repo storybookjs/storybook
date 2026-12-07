@@ -1,11 +1,23 @@
 import { isInNodeModules, slash } from '../shared/utils/paths.ts';
-import type { FileChange, ProjectFileSystem } from './types.ts';
+import type { FileChange, ProgramRoots, ProjectFileSystem } from './types.ts';
 
 export type FileSnapshotCache<Snapshot> = Map<string, [number | undefined, Snapshot | undefined]>;
 
 /** Normalize program file paths and drop node_modules, for the manager's directory watching. */
 export function filterSourceFilePaths(fileNames: readonly string[]): string[] {
   return fileNames.map(slash).filter((fileName) => !isInNodeModules(fileName));
+}
+
+/**
+ * With `typescript.docgenTsconfig: 'auto'`, the default, a program is built from its tsconfig's story
+ * files and its declaration files outside node_modules. Other files join through imports, or when
+ * docgen asks for them.
+ */
+export function isStoryRootFile(fileName: string): boolean {
+  return (
+    /[./](stories|story)\.([cm]?[jt]sx?|svelte)$/.test(fileName) ||
+    (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName))
+  );
 }
 
 export class ProjectFileTracker<Snapshot> {
@@ -18,8 +30,11 @@ export class ProjectFileTracker<Snapshot> {
     private readonly commandLine: { fileNames: string[] },
     private readonly snapshots: FileSnapshotCache<Snapshot>,
     private readonly createSnapshot: (text: string) => Snapshot,
-    private readonly getCommandLineFn?: () => { fileNames: string[] }
+    private readonly getCommandLineFn?: () => { fileNames: string[] },
+    private readonly rootsOf: ProgramRoots = (fileNames) => [...fileNames]
   ) {}
+
+  private readonly ensured = new Set<string>();
 
   getProjectVersion(): string {
     this.checkRootFilesUpdate();
@@ -28,7 +43,11 @@ export class ProjectFileTracker<Snapshot> {
 
   getScriptFileNames(): string[] {
     this.checkRootFilesUpdate();
-    return this.commandLine.fileNames;
+    return this.roots();
+  }
+
+  private roots(): string[] {
+    return [...new Set([...this.rootsOf(this.commandLine.fileNames), ...this.ensured])];
   }
 
   getScriptVersion(fileName: string): string {
@@ -65,15 +84,15 @@ export class ProjectFileTracker<Snapshot> {
    * projectVersion once for the whole batch to avoid repeated program rebuilds.
    */
   ensureFiles(fileNames: string[]): void {
-    let added = false;
-    for (const fileName of fileNames) {
-      const normalized = slash(fileName);
-      if (!this.commandLine.fileNames.includes(normalized)) {
-        this.commandLine.fileNames.push(normalized);
-        added = true;
+    const roots = new Set(this.roots());
+    const missing = fileNames.map(slash).filter((fileName) => !roots.has(fileName));
+    for (const fileName of missing) {
+      this.ensured.add(fileName);
+      if (!this.commandLine.fileNames.includes(fileName)) {
+        this.commandLine.fileNames.push(fileName);
       }
     }
-    if (added) {
+    if (missing.length > 0) {
       this.projectVersion++;
     }
   }
@@ -136,6 +155,12 @@ export class ProjectFileTracker<Snapshot> {
     }
     const newFileNames = this.getCommandLineFn().fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
+      // A created file becomes a root: an import that failed to resolve before it existed is only
+      // retried when the roots change.
+      const old = new Set(this.commandLine.fileNames);
+      const current = new Set(newFileNames);
+      newFileNames.filter((fileName) => !old.has(fileName)).forEach((f) => this.ensured.add(f));
+      [...this.ensured].filter((f) => !current.has(f)).forEach((f) => this.ensured.delete(f));
       this.commandLine.fileNames = newFileNames;
       this.projectVersion++;
     }

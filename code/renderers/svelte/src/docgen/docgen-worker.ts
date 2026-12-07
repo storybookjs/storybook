@@ -6,13 +6,17 @@ import { SVELTE_DOCGEN_STORY_FILE_TEST_REGEXP } from './story-file.ts';
 
 export interface SvelteDocgenOptions {
   tsconfig?: string;
+  previewFile?: string;
 }
 
 /**
  * Owns one {@link SvelteComponentMetaManager} for the worker's lifetime: one svelte2tsx program per
  * tsconfig, kept across components and kept fresh by its file watching.
  */
-export const createDocgenProvider = ({ tsconfig }: SvelteDocgenOptions = {}): DocgenMiddleware =>
+export const createDocgenProvider = ({
+  tsconfig,
+  previewFile,
+}: SvelteDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     storyFileTest: SVELTE_DOCGEN_STORY_FILE_TEST_REGEXP,
     createManager: async () => {
@@ -22,7 +26,7 @@ export const createDocgenProvider = ({ tsconfig }: SvelteDocgenOptions = {}): Do
           import('./component-docgen/component-meta/svelte-project-manager.ts'),
           import('./component-docgen/build-docgen.ts'),
         ]);
-        const componentMetaManager = new SvelteComponentMetaManager(tsconfig);
+        const componentMetaManager = new SvelteComponentMetaManager(tsconfig, previewFile);
         componentMetaManager.startWatching();
         return { componentMetaManager, buildDocgenPayload };
       } catch (error) {

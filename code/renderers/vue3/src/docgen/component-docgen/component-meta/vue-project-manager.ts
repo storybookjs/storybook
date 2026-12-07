@@ -24,6 +24,7 @@ import {
   type ComponentMetaProjectBase,
   type ComponentMetaProjectFactory,
   type FileChange,
+  type ProgramRoots,
 } from 'storybook/internal/component-meta';
 
 import { createParsedCommandLine, getAllExtensions } from '@vue/language-core';
@@ -56,12 +57,16 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
    */
   private readonly mtimes = new Map<string, number>();
   private readonly pendingCreatedFiles = new Set<string>();
+  // Files that changed while the program did not hold them. The checker keeps the text it read
+  // before, so they are re-read once the program holds them again.
+  private readonly changedOutsideProgram = new Set<string>();
 
   constructor(
     public readonly checker: ComponentMetaChecker,
     private commandLine: ts.ParsedCommandLine,
     public readonly configFileName: string | undefined,
-    private getCommandLineFn?: () => ts.ParsedCommandLine
+    private getCommandLineFn?: () => ts.ParsedCommandLine,
+    private readonly rootsOf: ProgramRoots = (fileNames) => [...fileNames]
   ) {}
 
   getCommandLine(): ts.ParsedCommandLine {
@@ -83,7 +88,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     }
 
     this.commandLine = commandLine;
-    const rootFiles = new Set(commandLine.fileNames);
+    const rootFiles = new Set(this.rootsOf(commandLine.fileNames));
     for (const fileName of pendingCreatedFiles) {
       if (!rootFiles.has(fileName)) {
         continue;
@@ -143,11 +148,23 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         this.mtimes.set(normalized, statMtime(normalized) ?? mtime);
       }
     }
+    for (const fileName of this.changedOutsideProgram) {
+      if (this.hasSourceFile(fileName)) {
+        this.changedOutsideProgram.delete(fileName);
+        const text = tryReadFile(fileName);
+        if (text !== undefined) {
+          this.checker.updateFile(fileName, text);
+        }
+      }
+    }
   }
 
   onFilesChanged(changes: FileChange[]): void {
     for (const { filePath, type } of changes) {
       const fileName = slash(filePath);
+      if (type !== 'changed') {
+        this.changedOutsideProgram.add(fileName);
+      }
 
       if (type === 'deleted') {
         this.pendingCreatedFiles.delete(fileName);
@@ -162,6 +179,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         // Only refresh files this program actually holds — bumping the checker's projectVersion
         // for unrelated files would rebuild the program for nothing.
         if (!this.hasSourceFile(fileName)) {
+          this.changedOutsideProgram.add(fileName);
           continue;
         }
         const text = tryReadFile(fileName);
@@ -237,12 +255,23 @@ function createVueProjectFactory(
         fileNames: fileNames.map(slash),
       };
     },
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootsOf) =>
       new VueComponentMetaProject(
-        createChecker(tsconfig, CHECKER_OPTIONS),
+        // The tsconfig's options, with only these files.
+        createCheckerByJson(
+          dirname(tsconfig),
+          {
+            extends: tsconfig,
+            files: rootsOf(commandLine.fileNames),
+            include: [],
+            references: commandLine.projectReferences?.map(({ path }) => ({ path })),
+          },
+          CHECKER_OPTIONS
+        ),
         commandLine,
         tsconfig,
-        getCommandLine
+        getCommandLine,
+        rootsOf
       ),
     createInferredProject: () =>
       new VueComponentMetaProject(
@@ -263,10 +292,14 @@ export class VueComponentMetaManager extends ComponentMetaManager<
 > {
   constructor(
     public readonly typeScriptModule: typeof ts,
-    tsconfig?: string
+    tsconfig?: string,
+    previewFile?: string
   ) {
     const typescript = typeScriptModule;
-    super(typescript, createVueProjectFactory(typescript), { docgenTsconfig: tsconfig });
+    super(typescript, createVueProjectFactory(typescript), {
+      docgenTsconfig: tsconfig,
+      previewFile,
+    });
   }
 
   /**

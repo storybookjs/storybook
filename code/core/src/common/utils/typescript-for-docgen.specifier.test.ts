@@ -55,6 +55,15 @@ describe('getDocgenTypeScriptOptions', () => {
       })
     ).resolves.toMatchObject({ tsconfig: resolve(configDir, '../tsconfig.docgen.json') });
   });
+
+  it.each(['auto', 'full'])(
+    "passes '%s' through instead of resolving it as a path",
+    async (value) => {
+      await expect(
+        getDocgenTypeScriptOptions({ configDir, presets: presetsWith({ docgenTsconfig: value }) })
+      ).resolves.toMatchObject({ tsconfig: value });
+    }
+  );
 });
 
 describe('readTypeScriptPackageForDocgen', () => {

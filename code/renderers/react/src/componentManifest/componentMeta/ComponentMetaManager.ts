@@ -72,14 +72,15 @@ function createCompilerApiBackend(
   const factory: ComponentMetaBackend<ComponentMetaProject, ts.ParsedCommandLine>['factory'] = {
     parseCommandLine: (tsconfig) =>
       parseTsconfigCommandLine<ts.ParsedCommandLine>(typescript, tsconfig),
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootsOf) =>
       new ComponentMetaProject(
         typescript,
         commandLine,
         tsconfig,
         fsFileSnapshots,
         getCommandLine,
-        documentRegistry
+        documentRegistry,
+        rootsOf
       ),
     createInferredProject: () =>
       new ComponentMetaProject(
@@ -132,7 +133,8 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     {
       keepParsedFilesOnRecycle = false,
       tsconfig,
-    }: { keepParsedFilesOnRecycle?: boolean; tsconfig?: string } = {}
+      previewFile,
+    }: { keepParsedFilesOnRecycle?: boolean; tsconfig?: string; previewFile?: string } = {}
   ) {
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/kit/lib/createChecker.ts#L83
@@ -148,7 +150,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
           jsx: modules.sync.JsxEmit.ReactJSX,
         }),
     });
-    super(fileSystem, factory, { recycleHeapPressureRatio, docgenTsconfig: tsconfig });
+    super(fileSystem, factory, { recycleHeapPressureRatio, docgenTsconfig: tsconfig, previewFile });
     this.fsFileSnapshots = fsFileSnapshots;
     this.keepParsedFilesOnRecycle = keepParsedFilesOnRecycle;
   }

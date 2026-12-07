@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { z } from 'zod';
 
 import { loadEntries } from './catalog.ts';
 import { cycleRepo } from './cycle.ts';
@@ -8,14 +10,26 @@ import { canPushTo, pushReposByOwner, pushTokenEnv } from './push-targets.ts';
 
 describe('pushTokenEnv', () => {
   it('names only variables that the file job sets for the filer', () => {
-    const workflow = readFileSync(
-      new URL('../../.github/workflows/ecosystem-qa.yml', import.meta.url),
-      'utf8'
-    );
-    const fileJob = workflow.slice(workflow.indexOf('\n  file:\n'));
-    const set = [...fileJob.matchAll(/^ {10}(ECOSYSTEM_QA_PUSH_TOKEN\w*): /gm)].map(
-      ([, name]) => name
-    );
+    const workflow = z
+      .object({
+        jobs: z.object({
+          file: z.object({
+            steps: z.array(
+              z.object({
+                id: z.string().optional(),
+                env: z.record(z.string(), z.string()).optional(),
+              })
+            ),
+          }),
+        }),
+      })
+      .parse(
+        parse(
+          readFileSync(new URL('../../.github/workflows/ecosystem-qa.yml', import.meta.url), 'utf8')
+        )
+      );
+    const filer = workflow.jobs.file.steps.find((step) => step.id === 'file');
+    const set = Object.keys(filer?.env ?? {});
     const needed = loadEntries().map((entry) => pushTokenEnv(cycleRepo(entry)));
     expect(set).toEqual(expect.arrayContaining(needed));
   });

@@ -569,7 +569,8 @@ export const MAX_GROUPS_CHARACTERS = 32_768;
 
 const fileCommand = (collect: Collect, groups: string | undefined): string =>
   shellLine([
-    ...['gh', 'workflow', 'run', 'ecosystem-qa.yml', '--ref', collect.ref],
+    ...['gh', 'workflow', 'run', collect.plan ? 'ecosystem-qa.yml' : 'ecosystem-qa-static.yml'],
+    ...['--ref', collect.ref],
     ...(collect.plan
       ? [
           ...['-f', `plan=${collect.plan.file}`, '-f', `batch=${collect.batch}`],

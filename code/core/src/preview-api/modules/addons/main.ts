@@ -37,7 +37,7 @@ export class AddonStore {
     // it. Otherwise a single early read would poison the whole runtime, and the real channel
     // installed later (at the runtime entry point) would never take over. Listeners added to the
     // fallback are not moved to a channel installed later.
-    return (this.fallbackChannel ??= mockChannel());
+    return (this.fallbackChannel ??= mockChannel() as unknown as Channel);
   };
 
   ready = (): Promise<Channel> => this.promise;

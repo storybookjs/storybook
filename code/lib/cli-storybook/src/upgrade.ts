@@ -271,9 +271,14 @@ function logUpgradeResults(
   );
 }
 
-const readKnownVersion = async (configDir: string) => {
+/** The known version and whether the file's checksum matched, read before `upgrade` changes anything. */
+const readRecordState = async (
+  configDir: string
+): Promise<{ knownVersion?: string; checksumMatch?: boolean }> => {
   const result = await readProjectRecord(configDir);
-  return result.status === 'ok' ? getKnownVersion(result.record) : undefined;
+  return result.status === 'ok'
+    ? { knownVersion: getKnownVersion(result.record), checksumMatch: result.checksumMatch }
+    : {};
 };
 
 const recordProjectVersion = (configDir: string, projectVersion: string) =>
@@ -363,9 +368,9 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
   const automigrationResults: Record<string, AutomigrationResult> = {};
   let doctorResults: Record<string, ProjectDoctorResults> = {};
 
-  const knownVersions = new Map<string, string | undefined>();
+  const recordStates = new Map<string, Awaited<ReturnType<typeof readRecordState>>>();
   for (const { configDir } of storybookProjects) {
-    knownVersions.set(configDir, await readKnownVersion(configDir));
+    recordStates.set(configDir, await readRecordState(configDir));
   }
   const updatedConfigDirs = new Set<string>();
 
@@ -431,7 +436,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     // A project with no known version records the version it starts from before package.json
     // changes, so an upgrade that stops in any way leaves the gap visible to the next run.
     for (const project of storybookProjects) {
-      if (knownVersions.get(project.configDir) === undefined) {
+      if (recordStates.get(project.configDir)?.knownVersion === undefined) {
         await recordProjectVersion(project.configDir, project.beforeVersion);
       }
     }
@@ -615,7 +620,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
 
     // TELEMETRY
     for (const project of storybookProjects) {
-      const knownVersion = knownVersions.get(project.configDir);
+      const { knownVersion, checksumMatch } = recordStates.get(project.configDir) ?? {};
 
       const resultData = automigrationResults[project.configDir] || {
         automigrationStatuses: {},
@@ -646,6 +651,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
           doctorErrorCount,
           skills,
           knownVersion,
+          checksumMatch,
         },
         { configDir: project.configDir }
       );

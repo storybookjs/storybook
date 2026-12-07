@@ -5,26 +5,23 @@ export function getInitDecisions({
   version,
   selectedFeatures,
   userDecidedFeatures,
-  unavailableFeatures,
+  unsupportedFeatures,
 }: {
   version: string;
   selectedFeatures: Set<Feature>;
   userDecidedFeatures: Set<Feature>;
-  unavailableFeatures: Set<Feature>;
+  unsupportedFeatures: Set<Feature>;
 }): Record<string, ProjectRecordDecision> {
+  const answerFor = (feature: Feature): ProjectRecordDecision['answer'] => {
+    if (selectedFeatures.has(feature)) {
+      return 'yes';
+    }
+    if (unsupportedFeatures.has(feature)) {
+      return 'unsupported';
+    }
+    return userDecidedFeatures.has(feature) ? 'declined' : 'not-asked';
+  };
   return Object.fromEntries(
-    Object.values(Feature).map((feature): [string, ProjectRecordDecision] => {
-      if (!selectedFeatures.has(feature) && unavailableFeatures.has(feature)) {
-        return [feature, { answer: 'unavailable', version }];
-      }
-      return [
-        feature,
-        {
-          answer: selectedFeatures.has(feature) ? 'yes' : 'no',
-          version,
-          by: userDecidedFeatures.has(feature) ? 'user' : 'default',
-        },
-      ];
-    })
+    Object.values(Feature).map((feature) => [feature, { answer: answerFor(feature), version }])
   );
 }

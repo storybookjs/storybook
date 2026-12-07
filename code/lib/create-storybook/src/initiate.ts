@@ -261,7 +261,7 @@ export async function doInitiate(options: CommandOptions): Promise<
       version: versions.storybook,
       selectedFeatures,
       userDecidedFeatures,
-      unavailableFeatures: new Set([
+      unsupportedFeatures: new Set([
         ...(isTestFeatureAvailable ? [] : [Feature.TEST]),
         ...(FeatureCompatibilityService.supportsOnboarding(projectType)
           ? []

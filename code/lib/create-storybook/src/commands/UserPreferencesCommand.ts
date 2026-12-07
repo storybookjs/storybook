@@ -66,7 +66,7 @@ export class UserPreferencesCommand {
     const skipPrompt = !isInteractive || !!this.commandOptions.yes;
 
     // Get new user preference
-    const { newUser, prompted: promptedNewUser } = await this.promptNewUser(skipPrompt);
+    const { newUser, decided: decidedOnboarding } = await this.promptNewUser(skipPrompt);
 
     const commandOptionsFeatures = this.handleCommandOptionsFeatureFlag();
 
@@ -79,7 +79,7 @@ export class UserPreferencesCommand {
     }
 
     const userDecidedFeatures = new Set<Feature>();
-    if (promptedNewUser) {
+    if (decidedOnboarding) {
       userDecidedFeatures.add(Feature.ONBOARDING);
     }
 
@@ -133,10 +133,13 @@ export class UserPreferencesCommand {
     return null;
   }
 
-  /** Prompt user about onboarding */
+  /**
+   * Prompt user about onboarding. `decided` is true when the user answered now, or chose "don't ask
+   * again" before.
+   */
   private async promptNewUser(
     skipPrompt: boolean
-  ): Promise<{ newUser: boolean; prompted: boolean }> {
+  ): Promise<{ newUser: boolean; decided: boolean }> {
     const settings = await globalSettings();
     const { skipOnboarding } = settings.value.init || {};
     let isNewUser = skipOnboarding !== undefined ? !skipOnboarding : true;
@@ -177,7 +180,7 @@ export class UserPreferencesCommand {
       logger.warn(`Failed to save user settings: ${err}`);
     }
 
-    return { newUser: isNewUser, prompted };
+    return { newUser: isNewUser, decided: prompted || skipOnboarding === true };
   }
 
   /** Prompt user for install type */

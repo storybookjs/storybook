@@ -10,6 +10,7 @@ import {
   type JsPackageManager,
   JsPackageManagerFactory,
   readProjectRecord,
+  updateProjectRecord,
 } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { telemetry } from 'storybook/internal/telemetry';
@@ -119,7 +120,7 @@ it('records the new version, keeps the rest of the record, and reports the known
   writeRecord({
     schema: 1,
     firstSeen: { version: '10.3.0', at: '2026-12-01T10:00:00Z' },
-    decisions: { docs: { answer: 'yes', version: '10.3.0', by: 'user' } },
+    decisions: { docs: { answer: 'yes', version: '10.3.0' } },
   });
   automigrationsEndWith({ 'some-fix': FixStatus.SKIPPED, 'other-fix': FixStatus.SUCCEEDED });
 
@@ -129,20 +130,28 @@ it('records the new version, keeps the rest of the record, and reports the known
     schema: 1,
     projectVersion: '11.0.0',
     firstSeen: { version: '10.3.0', at: '2026-12-01T10:00:00Z' },
-    decisions: { docs: { answer: 'yes', version: '10.3.0', by: 'user' } },
+    decisions: { docs: { answer: 'yes', version: '10.3.0' } },
   });
   expect(upgradeEvent()).toEqual([
     'upgrade',
-    expect.objectContaining({ knownVersion: '10.3.0' }),
+    expect.objectContaining({ knownVersion: '10.3.0', checksumMatch: false }),
     { configDir },
   ]);
+});
+
+it('reports a matching checksum for a record that a Storybook command wrote', async () => {
+  await updateProjectRecord(configDir, { projectVersion: '10.3.0' });
+
+  await runUpgrade();
+
+  expect(upgradeEvent()?.[1]).toMatchObject({ knownVersion: '10.3.0', checksumMatch: true });
 });
 
 it('records the new version in a project with no record', async () => {
   await runUpgrade();
 
   expect(await readRecord()).toEqual({ schema: 1, projectVersion: '11.0.0' });
-  expect(upgradeEvent()?.[1]).toMatchObject({ knownVersion: undefined });
+  expect(upgradeEvent()?.[1]).toMatchObject({ knownVersion: undefined, checksumMatch: undefined });
 });
 
 it('keeps a known version when an automigration fails', async () => {
@@ -203,6 +212,7 @@ it('records each project by its own package.json update', async () => {
   expect(await readProjectRecord(otherConfigDir)).toEqual({
     status: 'ok',
     record: { schema: 1, projectVersion: '10.3.0' },
+    checksumMatch: true,
   });
 });
 

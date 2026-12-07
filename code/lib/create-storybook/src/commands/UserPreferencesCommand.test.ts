@@ -265,7 +265,7 @@ describe('UserPreferencesCommand', () => {
       expect(result.userDecidedFeatures).toEqual(new Set([Feature.AI]));
     });
 
-    it('leaves out onboarding when a stored setting skips the new user prompt', async () => {
+    it('holds onboarding when the user chose "don\'t ask again" before', async () => {
       interactive();
       vi.mocked(globalSettings).mockResolvedValue({
         value: { init: { skipOnboarding: true } },
@@ -276,7 +276,7 @@ describe('UserPreferencesCommand', () => {
       const result = await command.execute(defaultExecuteOptions);
 
       expect(result.userDecidedFeatures).toEqual(
-        new Set([Feature.DOCS, Feature.A11Y, Feature.TEST])
+        new Set([Feature.ONBOARDING, Feature.DOCS, Feature.A11Y, Feature.TEST])
       );
     });
 

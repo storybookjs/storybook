@@ -222,11 +222,11 @@ describe('init: the project record', () => {
     expect(updateProjectRecord).toHaveBeenCalledWith('.storybook', {
       projectVersion: version,
       decisions: {
-        docs: { answer: 'yes', version, by: 'default' },
-        a11y: { answer: 'yes', version, by: 'default' },
-        test: { answer: 'unavailable', version },
-        onboarding: { answer: 'yes', version, by: 'user' },
-        ai: { answer: 'no', version, by: 'user' },
+        docs: { answer: 'yes', version },
+        a11y: { answer: 'yes', version },
+        test: { answer: 'unsupported', version },
+        onboarding: { answer: 'yes', version },
+        ai: { answer: 'declined', version },
       },
     });
   });

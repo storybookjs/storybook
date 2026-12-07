@@ -12,6 +12,7 @@ import {
   parseModule,
   walk,
 } from 'storybook/internal/csf-tools';
+import { logger } from 'storybook/internal/node-logger';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import { relative } from 'pathe';
@@ -56,6 +57,11 @@ export interface AddonSvelteCsfToCoreResult {
 
 const isAddonSvelteCsf = (addon: NonNullable<StorybookConfigRaw['addons']>[number]) =>
   normalizeAddonName(addon) === ADDON_SVELTE_CSF;
+
+// Whether the transform would rewrite an import of the addon in this file. The `includes` check
+// matches the transform's `code` filter.
+const importsAddon = (code: string, path: string, framework: string) =>
+  code.includes(ADDON_SVELTE_CSF) && rewriteImports(code, path, framework) !== null;
 
 const needsLegacyWarning = (result: AddonSvelteCsfToCoreResult) =>
   result.legacyStoryFiles.length > 0 || Object.keys(result.legacySyntax).length > 0;
@@ -303,6 +309,7 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
     storybookVersion,
     configDir,
     storiesPaths,
+    otherProjects,
     files,
   }) {
     const framework = getFrameworkPackageName(mainConfig);
@@ -328,7 +335,7 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
     const legacySyntax: Record<string, string[]> = {};
     for (const { id, kind } of projectFiles) {
       const code = await files.read(id);
-      if (rewriteImports(code, id, framework) === null) {
+      if (!importsAddon(code, id, framework)) {
         continue;
       }
       const path = resolve(id);
@@ -344,9 +351,19 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
       }
     }
 
+    // This project's files, and those of the other Svelte CSF projects in the run, which migrate
+    // their own files in their own pass.
     const visited = new Set(projectFiles.map(({ id }) => resolve(id)));
+    for (const other of otherProjects ?? []) {
+      const otherFramework = getFrameworkPackageName(other.mainConfig);
+      if (otherFramework && SVELTE_CSF_FRAMEWORKS.includes(otherFramework)) {
+        for (const { id } of await collectFiles(other, new Set(REWRITTEN_KINDS))) {
+          visited.add(resolve(id));
+        }
+      }
+    }
     const otherImportFiles: string[] = [];
-    for (const path of (await globWorkspaceFiles(SOURCE_FILES))
+    for (const path of (await globWorkspaceFiles(SOURCE_FILES, { gitignore: true }))
       .map((file) => resolve(file))
       .sort()) {
       if (visited.has(path)) {
@@ -355,10 +372,12 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
       let code: string;
       try {
         code = await files.read(path);
-      } catch {
+      } catch (error) {
+        // A file listed by the glob can be gone or unreadable by now. Skip it, but leave a trace.
+        logger.debug(`Could not read ${path}: ${error}`);
         continue;
       }
-      if (code.includes(ADDON_SVELTE_CSF) && rewriteImports(code, path, framework) !== null) {
+      if (importsAddon(code, path, framework)) {
         otherImportFiles.push(path);
       }
     }
@@ -384,20 +403,20 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
         ...result.importFiles,
       ]),
     ];
-    const otherImportFiles = result.otherImportFiles ?? [];
     const changes =
       changedFiles.length > 0
-        ? `\n\nFiles that change, besides package.json:\n${fileList(changedFiles)}` +
-          (otherImportFiles.length > 0
-            ? ''
-            : '\n\nChange other files that import the addon by hand.')
+        ? `\n\nFiles that change, besides package.json:\n${fileList(changedFiles)}`
         : '';
-    const others =
-      otherImportFiles.length > 0
-        ? `\n\nThese files import the addon but are outside your \`stories\` globs and the Storybook config directory, so change them by hand:\n${fileList(otherImportFiles)}`
-        : '';
+    // Either the files the scan found, or, when it found none, the general reminder that used to
+    // follow the list of changed files.
+    let byHand = '';
+    if (result.otherImportFiles.length > 0) {
+      byHand = `\n\nThese files import the addon but are outside your \`stories\` globs and the Storybook config directory, so change them by hand:\n${fileList(result.otherImportFiles)}`;
+    } else if (changedFiles.length > 0) {
+      byHand = '\n\nChange other files that import the addon by hand.';
+    }
     const legacy = needsLegacyWarning(result) ? `\n\n${legacyWarning(result)}` : '';
-    return summary + changes + others + legacy;
+    return summary + changes + byHand + legacy;
   },
 
   transform: ({ result }) => {

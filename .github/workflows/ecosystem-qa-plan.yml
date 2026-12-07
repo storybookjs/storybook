@@ -8,7 +8,11 @@ on:
         type: string
         required: true
       version:
-        description: 'A prerelease of the line other than the newest one, such as 11.1.0-beta.2 (empty: the newest)'
+        description: 'A prerelease of the line other than the newest one, such as 11.1.0-beta.2 (empty: the newest), or a patch of the line on npm, such as 11.0.2, for a plan named after it'
+        type: string
+        default: ''
+      from:
+        description: 'For a patch only: an older release of the line that its window starts at, such as 11.0.0 (empty: the release before the patch)'
         type: string
         default: ''
 
@@ -29,7 +33,10 @@ jobs:
     # The agent key lives in this environment.
     environment: ecosystem-qa
     outputs:
+      name: ${{ steps.inputs.outputs.name }}
       line: ${{ steps.inputs.outputs.line }}
+      version: ${{ steps.inputs.outputs.version }}
+      from: ${{ steps.inputs.outputs.from }}
     defaults:
       run:
         shell: bash
@@ -58,16 +65,17 @@ jobs:
         env:
           QA_LINE: ${{ inputs.line }}
           QA_VERSION: ${{ inputs.version }}
+          QA_FROM: ${{ inputs.from }}
           QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if [[ "$GITHUB_REF" != "refs/heads/$QA_DEFAULT_BRANCH" ]]; then
             echo "::error::Start this workflow on $QA_DEFAULT_BRANCH, whose harness the plan sweep runs."
             exit 1
           fi
-          inputs="$(node ecosystem-qa/write-plan.ts --check-inputs --line="$QA_LINE" --version="$QA_VERSION")"
-          line="$(sed -n 's/^line=//p' <<<"$inputs")"
-          if git cat-file -e "origin/qa/plans:ecosystem-qa/plans/$line.md" 2>/dev/null; then
-            echo "::error::qa/plans has a plan for $line already. Change it with the qa-plan-iterate skill; this workflow writes only new plans."
+          inputs="$(node ecosystem-qa/write-plan.ts --check-inputs --line="$QA_LINE" --version="$QA_VERSION" --from="$QA_FROM")"
+          name="$(sed -n 's/^name=//p' <<<"$inputs")"
+          if git cat-file -e "origin/qa/plans:ecosystem-qa/plans/$name.md" 2>/dev/null; then
+            echo "::error::qa/plans has the plan $name.md already. Change it with the qa-plan-iterate skill; this workflow writes only new plans."
             exit 1
           fi
           echo "$inputs" | tee -a "$GITHUB_OUTPUT"
@@ -86,11 +94,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QA_LINE: ${{ steps.inputs.outputs.line }}
           QA_VERSION: ${{ steps.inputs.outputs.version }}
+          QA_FROM: ${{ steps.inputs.outputs.from }}
         run: |
           key="$QA_PROXIED_KEY"
           unset QA_PROXIED_KEY
           exec node ecosystem-qa/write-plan.ts --key-stdin --line="$QA_LINE" --version="$QA_VERSION" \
-            --out "$RUNNER_TEMP/qa-plan" < <(printf '%s' "$key")
+            --from="$QA_FROM" --out "$RUNNER_TEMP/qa-plan" < <(printf '%s' "$key")
 
       - name: Remove the sandbox containers that still run
         if: ${{ always() }}
@@ -117,7 +126,10 @@ jobs:
       run:
         shell: bash
     env:
+      QA_NAME: ${{ needs.write.outputs.name }}
       QA_LINE: ${{ needs.write.outputs.line }}
+      QA_VERSION: ${{ needs.write.outputs.version }}
+      QA_FROM: ${{ needs.write.outputs.from }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -142,7 +154,9 @@ jobs:
           path: ${{ runner.temp }}/qa-plan
 
       - name: Check the artifact
-        run: node ecosystem-qa/plan-artifact.ts --line="$QA_LINE" "$RUNNER_TEMP/qa-plan"
+        run: >-
+          node ecosystem-qa/plan-artifact.ts --line="$QA_LINE" --version="$QA_VERSION" --from="$QA_FROM"
+          "$RUNNER_TEMP/qa-plan"
 
       - name: Checkout qa/plans
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -159,14 +173,14 @@ jobs:
       - name: Check the plan on qa/plans
         working-directory: qa-plans
         run: |
-          plan="ecosystem-qa/plans/$QA_LINE.md"
-          window="ecosystem-qa/plans/$QA_LINE.window.json"
+          plan="ecosystem-qa/plans/$QA_NAME.md"
+          window="ecosystem-qa/plans/$QA_NAME.window.json"
           if [[ -e "$plan" || -e "$window" ]]; then
-            echo "::error::qa/plans has a plan for $QA_LINE already, and this workflow changes no plan."
+            echo "::error::qa/plans has the plan $QA_NAME.md already, and this workflow changes no plan."
             exit 1
           fi
-          cp "$RUNNER_TEMP/qa-plan/$QA_LINE.md" "$plan"
-          cp "$RUNNER_TEMP/qa-plan/$QA_LINE.window.json" "$window"
+          cp "$RUNNER_TEMP/qa-plan/$QA_NAME.md" "$plan"
+          cp "$RUNNER_TEMP/qa-plan/$QA_NAME.window.json" "$window"
           mkdir "$RUNNER_TEMP/qa-plan-pr"
           node ecosystem-qa/qa-plan.ts check "$plan" --window "$window" | tee "$RUNNER_TEMP/qa-plan-pr/check.txt"
           cp "$plan" "$window" "$RUNNER_TEMP/qa-plan-pr/"
@@ -193,7 +207,7 @@ jobs:
       run:
         shell: bash
     env:
-      QA_LINE: ${{ needs.write.outputs.line }}
+      QA_NAME: ${{ needs.write.outputs.name }}
     steps:
       - name: Checkout qa/plans
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -217,11 +231,11 @@ jobs:
           while IFS= read -r -d '' entry; do
             name="${entry#"$files"/}"
             case "$name" in
-              "$QA_LINE.md" | "$QA_LINE.window.json" | check.txt) ;;
-              *) refuse "the artifact holds $name, which is none of $QA_LINE.md, $QA_LINE.window.json, check.txt." ;;
+              "$QA_NAME.md" | "$QA_NAME.window.json" | check.txt) ;;
+              *) refuse "the artifact holds $name, which is none of $QA_NAME.md, $QA_NAME.window.json, check.txt." ;;
             esac
           done < <(find "$files" -mindepth 1 -print0)
-          for name in "$QA_LINE.md" "$QA_LINE.window.json" check.txt; do
+          for name in "$QA_NAME.md" "$QA_NAME.window.json" check.txt; do
             [[ -f "$files/$name" && ! -L "$files/$name" ]] || refuse "$name is not a regular file."
             (( $(wc -c <"$files/$name") <= 4194304 )) || refuse "$name has more than 4194304 bytes."
           done
@@ -231,26 +245,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files="$RUNNER_TEMP/qa-plan-pr"
-          branch="qa-plan/$QA_LINE-$GITHUB_RUN_ID"
+          branch="qa-plan/$QA_NAME-$GITHUB_RUN_ID"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json url --jq '.[0].url // empty')"
           if [[ -n "$existing" ]]; then
             echo "::notice::This run opened $existing already."
             exit 0
           fi
-          plan="ecosystem-qa/plans/$QA_LINE.md"
-          window="ecosystem-qa/plans/$QA_LINE.window.json"
+          plan="ecosystem-qa/plans/$QA_NAME.md"
+          window="ecosystem-qa/plans/$QA_NAME.window.json"
           if [[ -e "$plan" || -e "$window" ]]; then
-            echo "::error::qa/plans has a plan for $QA_LINE already, and this workflow changes no plan."
+            echo "::error::qa/plans has the plan $QA_NAME.md already, and this workflow changes no plan."
             exit 1
           fi
-          cp "$files/$QA_LINE.md" "$plan"
-          cp "$files/$QA_LINE.window.json" "$window"
+          cp "$files/$QA_NAME.md" "$plan"
+          cp "$files/$QA_NAME.window.json" "$window"
           git switch --quiet -c "$branch"
           git add "$plan" "$window"
           # No hook may format the plan: check accepts only the bytes that render wrote.
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --quiet --no-verify -m "Ecosystem QA: Plan for Storybook $QA_LINE" -m "Written by $run_url"
+            commit --quiet --no-verify -m "Ecosystem QA: Plan for Storybook $QA_NAME" -m "Written by $run_url"
           # The token travels in git's config environment, never in argv, which an error repeats.
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           echo "::add-mask::$auth"
@@ -263,7 +277,7 @@ jobs:
           fence="$(printf '%*s' "$(( longest < 3 ? 3 : longest + 1 ))" '' | tr ' ' '`')"
           body="$RUNNER_TEMP/body.md"
           {
-            echo "The workflow run $run_url wrote this QA plan for Storybook $QA_LINE with the qa-plan skill."
+            echo "The workflow run $run_url wrote this QA plan for Storybook $QA_NAME with the qa-plan skill."
             echo 'Review it like any plan: merging it starts the sweep.'
             echo
             echo '`qa-plan.ts check` on `qa/plans` printed:'
@@ -273,5 +287,5 @@ jobs:
             echo "$fence"
           } >"$body"
           gh pr create --repo "$GITHUB_REPOSITORY" --base qa/plans --head "$branch" \
-            --title "Ecosystem QA: Plan for Storybook $QA_LINE" --body-file "$body" \
+            --title "Ecosystem QA: Plan for Storybook $QA_NAME" --body-file "$body" \
             --label build --label qa:skip

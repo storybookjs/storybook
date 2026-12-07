@@ -1,28 +1,68 @@
 import { versionLine } from './cycle.ts';
 
-const LINE = /^(?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3})$/;
+const NUMBER = '(?:0|[1-9]\\d{0,3})';
+const LINE = new RegExp(`^${NUMBER}\\.${NUMBER}$`);
+const RELEASE = new RegExp(`^(${NUMBER}\\.${NUMBER})\\.(${NUMBER})$`);
 
-export interface PlanRequest {
-  line: string;
-  // Without it, the agent takes the newest prerelease of the line.
-  version?: string;
-}
+// What a run of the plan workflow writes. `name` is the stem of the plan files: the line for a plan
+// of a line, the version for a patch.
+export type PlanRequest =
+  | {
+      kind: 'line';
+      name: string;
+      line: string;
+      // Without it, the agent takes the newest prerelease of the line.
+      version?: string;
+    }
+  | {
+      kind: 'patch';
+      name: string;
+      line: string;
+      version: string;
+      window: { from: string; to: string };
+    };
 
-// Read the inputs of a plan run, or say why they are refused.
-export const planRequest = (line: string, version: string): PlanRequest | string => {
+type Inputs = { line: string; version?: string | undefined; from?: string | undefined };
+
+// Read the inputs of a plan run, or say why they are refused. A published patch of the line, such
+// as 11.0.2, asks for a plan of that patch; every other version for a plan of the line.
+export const planRequest = ({ line, version = '', from = '' }: Inputs): PlanRequest | string => {
   if (!LINE.test(line)) {
     return `line ${JSON.stringify(line)} is not a release line such as 11.1.`;
   }
-  if (version === '') {
-    return { line };
+  if (version !== '') {
+    let lineOfVersion: string;
+    try {
+      lineOfVersion = versionLine(version);
+    } catch {
+      return `version ${JSON.stringify(version)} is not a Storybook version such as 11.1.0-beta.2.`;
+    }
+    if (lineOfVersion !== line) {
+      return `version ${JSON.stringify(version)} is on the line ${lineOfVersion}, not on the line ${line}.`;
+    }
   }
-  let lineOfVersion: string;
-  try {
-    lineOfVersion = versionLine(version);
-  } catch {
-    return `version ${JSON.stringify(version)} is not a Storybook version such as 11.1.0-beta.2.`;
+  const patch = Number(RELEASE.exec(version)?.[2] ?? 0);
+  if (patch === 0) {
+    return from === ''
+      ? { kind: 'line', name: line, line, ...(version ? { version } : {}) }
+      : 'from is the start of the window of a patch, and needs a version such as 11.0.2.';
   }
-  return lineOfVersion === line
-    ? { line, version }
-    : `version ${JSON.stringify(version)} is on the line ${lineOfVersion}, not on the line ${line}.`;
+  const start = from === '' ? `${line}.${patch - 1}` : from;
+  const [, lineOfStart, patchOfStart] = RELEASE.exec(start) ?? [];
+  if (lineOfStart === undefined) {
+    return `from ${JSON.stringify(from)} is not a release such as 11.0.0.`;
+  }
+  if (lineOfStart !== line) {
+    return `from ${JSON.stringify(from)} is on the line ${lineOfStart}, not on the line ${line}.`;
+  }
+  if (Number(patchOfStart) >= patch) {
+    return `from ${JSON.stringify(from)} is not older than the version ${version}.`;
+  }
+  return {
+    kind: 'patch',
+    name: version,
+    line,
+    version,
+    window: { from: `v${start}`, to: `v${version}` },
+  };
 };

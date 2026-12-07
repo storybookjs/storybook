@@ -26,21 +26,29 @@ import { forJobLog, liveLine } from './lib/live-log.ts';
 import { CHECK_FILE, planFileNames, readHandedOver } from './lib/plan-artifact.ts';
 import { checkPlanText } from './lib/plan-check.ts';
 import { draftOfPlan } from './lib/plan-draft.ts';
+import { renderPlan } from './lib/plan-layout.ts';
 import { planRequest, type PlanRequest } from './lib/plan-request.ts';
+import type { Plan } from './lib/plan-schema.ts';
 import { fence } from './lib/proposals.ts';
 import { proxyForSandbox, refuseKeyInSandbox } from './lib/sandbox-key.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
 import { usageFromStream } from './lib/usage.ts';
+import { Window } from './lib/window.ts';
 import { within } from './lib/wrap-up.ts';
 
-const HELP = `Usage: node ecosystem-qa/write-plan.ts --line <line> [--version <version>] --out <dir> --key-stdin
-       node ecosystem-qa/write-plan.ts --check-inputs --line <line> [--version <version>]
+const HELP = `Usage: node ecosystem-qa/write-plan.ts --line <line> [--version <version>] [--from <version>] --out <dir> --key-stdin
+       node ecosystem-qa/write-plan.ts --check-inputs --line <line> [--version <version>] [--from <version>]
 
 Runs Claude Code in the Docker sandbox behind the key proxy, with the /qa-plan skill up to its step 6
-for the release line, and writes the plan <line>.md, its window <line>.window.json, draft.json, and
-the output of \`qa-plan.ts check\` as check.txt to <out>. Without --version the agent takes the newest
-prerelease of the line. Exits 1, and writes nothing to <out>, when the agent wrote no plan that
-passes check, or one of another line or version.
+for the release line, and writes the plan <name>.md, its window <name>.window.json, draft.json, and
+the output of \`qa-plan.ts check\` as check.txt to <out>. The name is the line, such as 11.1.md,
+except for a patch.
+
+Without --version the agent takes the newest prerelease of the line. A --version that is a patch of
+the line, such as 11.0.2, asks for the plan of that patch, named 11.0.2.md, whose window runs from
+--from, a release of the line older than the patch, or else from the release before the patch, to the
+patch. Exits 1, and writes nothing to <out>, when the agent wrote no plan that passes check, or one of
+another line, version or window.
 
 The sandbox gets this checkout read-only, an empty output folder, and GH_TOKEN, which must be a token
 that can only read. The provider key comes on standard input and never into the environment.
@@ -49,9 +57,11 @@ Options:
   --model <id>         Model id (default: claude-opus-5-5)
   --image <name>       Docker image (default: sb-ecosystem-qa)
   --minutes <n>        Minutes after which the agent is stopped (default: 240)
-  --check-inputs       Check --line and --version, print them as line= and version= lines, run nothing
+  --check-inputs       Check the inputs, print the plan's name and the inputs as name=, line=,
+                       version= and from= lines, run nothing
 
-Set ECOSYSTEM_QA_FAKE=1 and pass --fake to hand over the fixture plan of 11.0 in place of an agent.`;
+Set ECOSYSTEM_QA_FAKE=1 and pass --fake to hand over the fixture plan of 11.0 in place of an agent,
+with the version and the window of the request.`;
 
 const QA_DIR = fileURLToPath(new URL('.', import.meta.url));
 const REPO_DIR = resolve(QA_DIR, '..');
@@ -64,6 +74,7 @@ const { values } = parseArgs({
   options: {
     line: { type: 'string' },
     version: { type: 'string', default: '' },
+    from: { type: 'string', default: '' },
     out: { type: 'string' },
     model: { type: 'string', default: 'claude-opus-5-5' },
     image: { type: 'string', default: 'sb-ecosystem-qa' },
@@ -79,12 +90,18 @@ if (values.help) {
   process.exit(0);
 }
 
-const request = planRequest(values.line ?? '', values.version);
+const request = planRequest({
+  line: values.line ?? '',
+  version: values.version,
+  from: values.from,
+});
 if (typeof request === 'string') {
   fail(request);
 }
 if (values['check-inputs']) {
-  console.log(`line=${request.line}\nversion=${request.version ?? ''}`);
+  console.log(
+    `name=${request.name}\nline=${request.line}\nversion=${request.version ?? ''}\nfrom=${values.from}`
+  );
   process.exit(0);
 }
 if (!values.out) {
@@ -107,24 +124,45 @@ if (!Number.isInteger(minutes) || minutes < 1 || minutes > 330) {
 const workDir = mkdtempSync(join(realpathSync(tmpdir()), 'qa-plan-'));
 const inbox = join(workDir, 'out');
 mkdirSync(inbox);
-const names = planFileNames(request.line);
+const names = planFileNames(request.name);
 
 const handOverFixture = () => {
-  const plan = readFileSync(join(QA_DIR, 'lib/plan.fixture.md'), 'utf8');
-  const parsed = checkPlanText(plan, { catalog: [] }).plan;
-  if (!parsed) {
+  const fixture = checkPlanText(readFileSync(join(QA_DIR, 'lib/plan.fixture.md'), 'utf8'), {
+    catalog: [],
+  }).plan;
+  if (!fixture) {
     fail('The fixture plan does not parse.');
   }
-  writeFileSync(join(inbox, names.plan), plan);
-  writeFileSync(
-    join(inbox, names.window),
-    readFileSync(join(QA_DIR, 'lib/plan.fixture.window.json'))
+  const window = Window.parse(
+    JSON.parse(readFileSync(join(QA_DIR, 'lib/plan.fixture.window.json'), 'utf8'))
   );
-  writeFileSync(join(inbox, names.draft), `${JSON.stringify(draftOfPlan(parsed), null, 2)}\n`);
-  console.log('write-plan --fake: no agent ran; the fixture plan of 11.0 was handed over.');
+  const { from, to } = request.kind === 'patch' ? request.window : window;
+  const plan = {
+    ...fixture,
+    version: request.version ?? fixture.version,
+    start: { ...fixture.start, tag: from },
+    end: { ...fixture.end, tag: to },
+  };
+  writeFileSync(join(inbox, names.plan), renderPlan(plan));
+  writeFileSync(join(inbox, names.window), `${JSON.stringify({ ...window, from, to }, null, 2)}\n`);
+  writeFileSync(join(inbox, names.draft), `${JSON.stringify(draftOfPlan(plan), null, 2)}\n`);
+  console.log(
+    `write-plan --fake: no agent ran; the fixture plan of 11.0 was handed over as ${names.plan}, at ${plan.version} from ${from} to ${to}.`
+  );
 };
 
-const runAgent = async ({ line, version }: PlanRequest) => {
+const versionRule = (planned: PlanRequest) => {
+  if (planned.kind === 'patch') {
+    const { version, window } = planned;
+    return `The plan is for the patch release ${version}, which is on npm. Follow the section "A patch release" of the skill: the window runs from the tag ${window.from} to the tag ${window.to}.`;
+  }
+  return planned.version
+    ? `The plan is for the version ${planned.version}, and its window ends at the tag v${planned.version}.`
+    : 'The version is the newest prerelease of the line, as step 1 says.';
+};
+
+const runAgent = async (planned: PlanRequest) => {
+  const { line, name } = planned;
   const key = values['key-stdin'] ? readFileSync(0, 'utf8').trim() : undefined;
   const credential = credentialFor(
     { engine: 'claude', os: process.platform === 'linux' ? 'linux' : 'macos', sandbox: 'docker' },
@@ -195,13 +233,12 @@ const runAgent = async ({ line, version }: PlanRequest) => {
     await refuseKeyInSandbox(keyProxy, sandbox, agent, note);
     await sandbox.run({
       agent,
-      name: `qa-plan-${line}`,
+      name: `qa-plan-${name}`,
       promptFile: PROMPT_FILE,
       promptArgs: {
         LINE: line,
-        VERSION_RULE: version
-          ? `The plan is for the version ${version}, and its window ends at the tag v${version}.`
-          : 'The version is the newest prerelease of the line, as step 1 says.',
+        NAME: name,
+        VERSION_RULE: versionRule(planned),
         REPO_DIR: SANDBOX_REPO,
         OUT_DIR: SANDBOX_OUT,
       },
@@ -241,7 +278,9 @@ const runAgent = async ({ line, version }: PlanRequest) => {
 };
 
 const summarize = (text: string) =>
-  writeStepSummary(`### QA plan for Storybook ${request.line}\n\n${fence(text, 'text')}\n`);
+  writeStepSummary(
+    `### QA plan ${names.plan} for Storybook ${request.line}\n\n${fence(text, 'text')}\n`
+  );
 
 if (values.fake) {
   handOverFixture();
@@ -273,12 +312,23 @@ const check = spawnSync(
   { encoding: 'utf8' }
 );
 const plan = checkPlanText(readFileSync(join(checked, names.plan), 'utf8'), { catalog: [] }).plan;
-const mismatch =
-  plan && plan.line !== request.line
-    ? `The plan is for the line ${plan.line}, not for ${request.line}.`
-    : plan && request.version && plan.version !== request.version
-      ? `The plan is for the version ${plan.version}, not for ${request.version}.`
-      : undefined;
+const mismatchOf = (written: Plan): string | undefined => {
+  if (written.line !== request.line) {
+    return `The plan is for the line ${written.line}, not for ${request.line}.`;
+  }
+  if (request.version && written.version !== request.version) {
+    return `The plan is for the version ${written.version}, not for ${request.version}.`;
+  }
+  const { start, end } = written;
+  if (
+    request.kind === 'patch' &&
+    (start.tag !== request.window.from || end.tag !== request.window.to)
+  ) {
+    return `The plan has the window from ${start.tag} to ${end.tag}, not from ${request.window.from} to ${request.window.to}.`;
+  }
+  return undefined;
+};
+const mismatch = plan ? mismatchOf(plan) : undefined;
 const checkOutput = forJobLog(`${check.stdout}${check.stderr}`.trim());
 summarize([checkOutput, ...(mismatch ? [mismatch] : [])].join('\n'));
 if (check.status !== 0 || mismatch) {
@@ -291,6 +341,4 @@ for (const name of Object.values(names)) {
 }
 writeFileSync(join(outDir, CHECK_FILE), `${checkOutput}\n`);
 console.log(checkOutput);
-console.log(
-  `Wrote the plan of ${request.line}, its window, the draft and ${CHECK_FILE} to ${outDir}.`
-);
+console.log(`Wrote the plan ${names.plan}, its window, the draft and ${CHECK_FILE} to ${outDir}.`);

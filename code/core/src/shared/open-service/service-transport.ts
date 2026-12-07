@@ -105,9 +105,9 @@ const REMOTE_COMMAND_ACK_TICKS = 6;
  * The requester's own thread can starve the window the same way: an ack that arrives while it is
  * blocked waits behind the expired timer. The window is therefore counted in chained ticks of
  * {@link REMOTE_COMMAND_ACK_TICK_MS}, so a long block usually costs one tick and the queued ack runs
- * before the next one. A last tick that fires late gets one more tick, so a block over the end of
- * the window is covered too. This is best-effort: it relies on the ack being handled within a tick
- * of the block ending.
+ * before the next one. A last tick that fires more than a tick late gets one more tick, so a long
+ * block over the end of the window is covered too. This is best-effort: it relies on the ack being
+ * handled within a tick of the block ending.
  */
 export const REMOTE_COMMAND_ACK_TIMEOUT_MS = REMOTE_COMMAND_ACK_TICK_MS * REMOTE_COMMAND_ACK_TICKS;
 
@@ -118,7 +118,7 @@ type PendingRemoteCommand = {
   commandName: string;
   resolve: (value: unknown) => void;
   reject: (error: unknown) => void;
-  noAckTimer: ReturnType<typeof setTimeout>;
+  cancelNoAckWindow: () => void;
 };
 
 /** The shared bits both helpers need: which service, who we are, and our sync state. */
@@ -427,7 +427,7 @@ export function connectCommandTransport(context: {
       return;
     }
     pending.delete(callId);
-    clearTimeout(entry.noAckTimer);
+    entry.cancelNoAckWindow();
     apply(entry);
   };
 
@@ -516,7 +516,7 @@ export function connectCommandTransport(context: {
       return;
     }
 
-    clearTimeout(entry.noAckTimer);
+    entry.cancelNoAckWindow();
   };
 
   // Only for a delegated requester is one peer's report authoritative (the attached Storybook is
@@ -549,42 +549,21 @@ export function connectCommandTransport(context: {
     return new Promise<unknown>((resolve, reject) => {
       // Reject if no peer acknowledges in time. See REMOTE_COMMAND_ACK_TIMEOUT_MS for the
       // best-effort semantics: a slow peer may still execute the command after we reject here.
-      let graceTickUsed = false;
-      const scheduleNoAckTick = (ticksLeft: number): ReturnType<typeof setTimeout> => {
-        const dueAt = Date.now() + REMOTE_COMMAND_ACK_TICK_MS;
-        return setTimeout(() => {
-          const entry = pending.get(callId);
-          if (!entry) {
-            return;
-          }
-          if (ticksLeft > 1) {
-            entry.noAckTimer = scheduleNoAckTick(ticksLeft - 1);
-            return;
-          }
-          // A late last tick means this thread was blocked and an ack may be queued behind it.
-          // Only once, so a runtime whose timers always run late (hidden tab) still rejects.
-          if (!graceTickUsed && Date.now() - dueAt > REMOTE_COMMAND_ACK_TICK_MS) {
-            graceTickUsed = true;
-            entry.noAckTimer = scheduleNoAckTick(1);
-            return;
-          }
-          settle(callId, (settled) =>
-            settled.reject(
-              new OpenServiceRemoteCommandUnhandledError({
-                serviceId,
-                commandName: settled.commandName,
-                delegated,
-              })
-            )
-          );
-        }, REMOTE_COMMAND_ACK_TICK_MS);
-      };
-
       pending.set(callId, {
         commandName,
         resolve,
         reject,
-        noAckTimer: scheduleNoAckTick(REMOTE_COMMAND_ACK_TICKS),
+        cancelNoAckWindow: startNoAckWindow(() =>
+          settle(callId, (entry) =>
+            entry.reject(
+              new OpenServiceRemoteCommandUnhandledError({
+                serviceId,
+                commandName: entry.commandName,
+                delegated,
+              })
+            )
+          )
+        ),
       });
       channel.emit(SERVICE_COMMAND_INVOKE, {
         serviceId,
@@ -614,7 +593,7 @@ export function connectCommandTransport(context: {
 
       // Fail any still-pending remote calls so awaiters don't hang forever past teardown.
       for (const [, entry] of pending) {
-        clearTimeout(entry.noAckTimer);
+        entry.cancelNoAckWindow();
         entry.reject(new OpenServiceRemoteCommandDisconnectedError({ serviceId }));
       }
       pending.clear();
@@ -746,4 +725,29 @@ export function connectServiceToChannel(
       commandTransport.disconnect();
     },
   };
+}
+
+/** Runs the no-ack window in chained ticks and returns a function that cancels it. */
+function startNoAckWindow(onExpire: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>;
+  let graceTickUsed = false;
+  const armTick = (ticksLeft: number): void => {
+    const dueAt = Date.now() + REMOTE_COMMAND_ACK_TICK_MS;
+    timer = setTimeout(() => {
+      if (ticksLeft > 1) {
+        armTick(ticksLeft - 1);
+        return;
+      }
+      // A late last tick means this thread was blocked and an ack may be queued behind it.
+      // Only once, so a runtime whose timers always run late (hidden tab) still rejects.
+      if (!graceTickUsed && Date.now() - dueAt > REMOTE_COMMAND_ACK_TICK_MS) {
+        graceTickUsed = true;
+        armTick(1);
+        return;
+      }
+      onExpire();
+    }, REMOTE_COMMAND_ACK_TICK_MS);
+  };
+  armTick(REMOTE_COMMAND_ACK_TICKS);
+  return () => clearTimeout(timer);
 }

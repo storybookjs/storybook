@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { delimiter, join } from 'pathe';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { playwrightProblem } from './sandbox-image.ts';
+import { inspectedImageProblem, playwrightProblem } from './sandbox-image.ts';
 
 const AS_LINUX = `data:text/javascript,Object.defineProperty(process, 'platform', { value: 'linux' })`;
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -36,6 +36,63 @@ describe('playwrightProblem', () => {
       'The image sb-ecosystem-qa has no org.js.storybook.ecosystem-qa.playwright label, and ecosystem-qa has Playwright 1.58.2. Build the image again as ecosystem-qa/README.md says.'
     );
   });
+});
+
+describe('inspectedImageProblem', () => {
+  const inspected = (status: number | null, stdout: string, stderr = '') => ({
+    status,
+    stdout,
+    stderr,
+  });
+
+  it('reads the Playwright label of the image', () => {
+    const labels = '{"org.js.storybook.ecosystem-qa.playwright":"1.57.0"}\n';
+    expect(inspectedImageProblem('sb-ecosystem-qa', inspected(0, labels), '1.58.2')).toBe(
+      playwrightProblem('sb-ecosystem-qa', '1.57.0', '1.58.2')
+    );
+    expect(inspectedImageProblem('sb-ecosystem-qa', inspected(0, 'null\n'), '1.58.2')).toBe(
+      playwrightProblem('sb-ecosystem-qa', undefined, '1.58.2')
+    );
+  });
+
+  it("names Docker's reason when Docker cannot read the image", () => {
+    expect(
+      inspectedImageProblem(
+        'sb-ecosystem-qa',
+        inspected(1, '', 'Error response from daemon: No such image: sb-ecosystem-qa\n'),
+        '1.58.2'
+      )
+    ).toBe(
+      'Docker cannot read the image sb-ecosystem-qa (Error response from daemon: No such image: sb-ecosystem-qa). Build it as ecosystem-qa/README.md says.'
+    );
+  });
+
+  it('names the exit status when Docker fails without a message', () => {
+    expect(inspectedImageProblem('sb-ecosystem-qa', inspected(125, ''), '1.58.2')).toBe(
+      'Docker cannot read the image sb-ecosystem-qa (exit status 125). Build it as ecosystem-qa/README.md says.'
+    );
+  });
+
+  it('names the error when Docker does not start', () => {
+    expect(
+      inspectedImageProblem(
+        'sb-ecosystem-qa',
+        { ...inspected(null, ''), error: new Error('spawnSync docker ENOENT') },
+        '1.58.2'
+      )
+    ).toBe(
+      'Docker cannot read the image sb-ecosystem-qa (spawnSync docker ENOENT). Build it as ecosystem-qa/README.md says.'
+    );
+  });
+
+  it.each(['not json\nat all\n', '["a list"]\n'])(
+    'says in one line that Docker printed %j instead of the labels',
+    (stdout) => {
+      expect(inspectedImageProblem('sb-ecosystem-qa', inspected(0, stdout), '1.58.2')).toBe(
+        `Docker printed ${JSON.stringify(stdout.trim())} instead of the labels of the image sb-ecosystem-qa. Build it as ecosystem-qa/README.md says.`
+      );
+    }
+  );
 });
 
 // run.ts finds `docker` on PATH, so a shell script there stands in for the daemon.
@@ -70,40 +127,28 @@ describe.skipIf(process.platform === 'win32')('run.ts with --sandbox docker', ()
         },
       }
     );
-    return {
-      status: run.status,
-      message: run.stderr.split('\n')[0],
-      wroteOutput: existsSync(join(dir, 'out')),
-    };
+    return { status: run.status, wroteOutput: existsSync(join(dir, 'out')) };
   };
   const labels = (version: string) =>
     `echo '{"org.js.storybook.ecosystem-qa.playwright":"${version}"}'`;
 
-  it('ends before the clone when the image has another Playwright', () => {
-    expect(runWith(labels('1.57.0'))).toEqual({
-      status: 1,
-      message: expect.stringMatching(
-        /^The image sb-ecosystem-qa has Playwright 1\.57\.0, and ecosystem-qa has Playwright /
-      ),
-      wroteOutput: false,
-    });
+  it('ends before it writes its output when the image has another Playwright', () => {
+    expect(runWith(labels('1.57.0'))).toEqual({ status: 1, wroteOutput: false });
   });
 
-  it('ends before the clone when the image has no labels', () => {
-    expect(runWith('echo null')).toEqual({
-      status: 1,
-      message: expect.stringContaining('has no org.js.storybook.ecosystem-qa.playwright label'),
-      wroteOutput: false,
-    });
+  it('ends before it writes its output when the image has no labels', () => {
+    expect(runWith('echo null')).toEqual({ status: 1, wroteOutput: false });
   });
 
-  it("ends with Docker's reason when Docker cannot read the image", () => {
+  it('ends before it writes its output when Docker cannot read the image', () => {
     expect(runWith('echo "No such image: sb-ecosystem-qa" >&2; exit 1')).toEqual({
       status: 1,
-      message:
-        'Docker cannot read the image sb-ecosystem-qa (No such image: sb-ecosystem-qa). Build it as ecosystem-qa/README.md says.',
       wroteOutput: false,
     });
+  });
+
+  it('ends before it writes its output when Docker prints no labels', () => {
+    expect(runWith('echo not json')).toEqual({ status: 1, wroteOutput: false });
   });
 
   it('starts the docker CLI of the image check without the key', () => {
@@ -116,11 +161,9 @@ describe.skipIf(process.platform === 'win32')('run.ts with --sandbox docker', ()
     expect(readFileSync(seen, 'utf8')).toBe('no key\n');
   });
 
-  it('goes on to the clone when the image has the installed Playwright', () => {
+  it('writes its output when the image has the installed Playwright', () => {
     const installed = createRequire(import.meta.url)('playwright/package.json').version;
-    expect(runWith(labels(installed)).message).toBe(
-      `${join(dir, 'clone')} already exists. Delete it or pass another --clone-dir.`
-    );
+    expect(runWith(labels(installed))).toEqual({ status: 1, wroteOutput: true });
   });
 });
 

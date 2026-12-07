@@ -439,7 +439,7 @@ jobs:
             echo "chain=$QA_CHAIN"
             echo "skip=$skip"
             echo "default_branch=$QA_DEFAULT_BRANCH"
-            echo "docker_runner=$(jq -r '[.include[] | select(.sandbox == "docker") | .runner][0] // ""' <<<"$matrix")"
+            echo "docker_runner=$(sed -n 's/^matrix=//p' <<<"$outputs" | jq -r '[.include[] | select(.sandbox == "docker") | .runner][0] // ""')"
             # A run stops its agent 15 minutes after the budget and then asks it for its answer. A
             # job that is cancelled before that writes no result at all.
             echo "job_minutes=$(( ${QA_BUDGET_MINUTES:-90} + 90 ))"
@@ -497,7 +497,8 @@ jobs:
   image:
     name: Build the sandbox image
     needs: plan
-    if: ${{ needs.plan.outputs.docker_runner != '' }}
+    # A plan batch collected again with from_runs keeps its matrix but runs no runner job.
+    if: ${{ needs.plan.outputs.from_runs == '' && needs.plan.outputs.skip != 'true' && needs.plan.outputs.docker_runner != '' }}
     runs-on: ${{ needs.plan.outputs.docker_runner }}
     timeout-minutes: 30
     permissions:

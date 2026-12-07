@@ -20,6 +20,8 @@ export interface Observation {
   record: 'missing' | 'ok' | 'invalid' | 'unreadable' | 'unsupported';
   /** True when this run created the file. */
   created: boolean;
+  /** Only when `record` is `ok`. False when the file has no checksum, or one that does not match its content. */
+  checksumMatch?: boolean;
   projectVersion?: string;
   firstSeen?: ProjectRecord['firstSeen'];
   decisions?: Record<string, Omit<ProjectRecordDecision, 'version'>>;
@@ -50,14 +52,12 @@ const observe = async (configDir: string): Promise<Observation> => {
     return {
       record: read.status,
       created: false,
+      ...(read.status === 'ok' && { checksumMatch: read.checksumMatch }),
       ...(record?.projectVersion && { projectVersion: record.projectVersion }),
       ...(record?.firstSeen && { firstSeen: pickFirstSeen(record.firstSeen) }),
       ...(record?.decisions && {
         decisions: Object.fromEntries(
-          Object.entries(record.decisions).map(([id, { answer, by }]) => [
-            id,
-            { answer, ...(by && { by }) },
-          ])
+          Object.entries(record.decisions).map(([id, { answer }]) => [id, { answer }])
         ),
       }),
       ...environment,

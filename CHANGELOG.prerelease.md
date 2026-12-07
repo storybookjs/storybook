@@ -1,3 +1,192 @@
+## 11.1.0-alpha.0
+
+
+## 11.0.0-rc.4
+
+- Addon-Vitest: Keep accessibility run results small enough to reach the browser - [#37858](https://github.com/storybookjs/storybook/pull/37858), thanks @valentinpalkovic!
+- CLI: Block the upgrade on TypeScript below 5.9 - [#37889](https://github.com/storybookjs/storybook/pull/37889), thanks @valentinpalkovic!
+- CLI: Block upgrades on unsupported framework peer dependencies - [#37863](https://github.com/storybookjs/storybook/pull/37863), thanks @huang-julien!
+- CLI: Check Storybook core package peer dependencies - [#37857](https://github.com/storybookjs/storybook/pull/37857), thanks @huang-julien!
+- CLI: Leave React Native stories outside the config package unchanged - [#37886](https://github.com/storybookjs/storybook/pull/37886), thanks @valentinpalkovic!
+- CLI: Remove globalTypes defaults that initialGlobals already covers - [#37888](https://github.com/storybookjs/storybook/pull/37888), thanks @valentinpalkovic!
+- CLI: Report every dependency below its minimum version in the upgrade blocker - [#37900](https://github.com/storybookjs/storybook/pull/37900), thanks @ndelangen!
+- CLI: Report which blockers stopped an upgrade in telemetry - [#37903](https://github.com/storybookjs/storybook/pull/37903), thanks @ndelangen!
+- CLI: Report workspaces that still declare an older Storybook in doctor - [#37882](https://github.com/storybookjs/storybook/pull/37882), thanks @valentinpalkovic!
+- Docgen: Read the docs of a component from source, so listing docs needs no type check - [#37797](https://github.com/storybookjs/storybook/pull/37797), thanks @kasperpeulen!
+- Docs: Break long code snippet tags over several lines in every renderer - [#37856](https://github.com/storybookjs/storybook/pull/37856), thanks @valentinpalkovic!
+- Vue3: Fix typecheck failure - [#37916](https://github.com/storybookjs/storybook/pull/37916), thanks @huang-julien!
+- Vue3: Resolve tsconfig path aliases in the vue-docgen-api fallback - [#37831](https://github.com/storybookjs/storybook/pull/37831), thanks @AndrewBogdanovTSS!
+
+## 11.0.0-rc.3
+
+- Angular: Keep the builder options out of the client bundles - [#37850](https://github.com/storybookjs/storybook/pull/37850), thanks @valentinpalkovic!
+- CLI: Accept the removed --no-open flag with a deprecation warning - [#37822](https://github.com/storybookjs/storybook/pull/37822), thanks @obvious-autobuild!
+- CLI: Detect Svelte CSF before the first story for any stories glob - [#37679](https://github.com/storybookjs/storybook/pull/37679), thanks @ndelangen!
+- CLI: Fail init when dependency installation fails - [#37723](https://github.com/storybookjs/storybook/pull/37723), thanks @sanketpatel32!
+- CLI: Keep peer dependencies when upgrading with npm - [#37816](https://github.com/storybookjs/storybook/pull/37816), thanks @valentinpalkovic!
+- CLI: Let story-sort-to-main move an inline comparator function - [#37853](https://github.com/storybookjs/storybook/pull/37853), thanks @valentinpalkovic!
+- CLI: Migrate global type defaults to initialGlobals - [#37541](https://github.com/storybookjs/storybook/pull/37541), thanks @aleksaToljic!
+- CLI: Prompt for framework when project type cannot be detected - [#35373](https://github.com/storybookjs/storybook/pull/35373), thanks @MahinAnowar!
+- CSF-Tools: Stop treating the const in `as const` as an identifier - [#37802](https://github.com/storybookjs/storybook/pull/37802), thanks @jackeddisciple!
+- Component testing: Keep a failed play's error after the story re-renders - [#37769](https://github.com/storybookjs/storybook/pull/37769), thanks @ph03iA!
+- Core: Map args and leave out conditional args when a composed story is called - [#37813](https://github.com/storybookjs/storybook/pull/37813), thanks @spokodev!
+- Core: Read npm 12's wrapped peer dependencies in the React Native init check - [#37840](https://github.com/storybookjs/storybook/pull/37840), thanks @valentinpalkovic!
+- Core: Take docs entry tags from the meta of the CSF file - [#37778](https://github.com/storybookjs/storybook/pull/37778), thanks @Sidnioulz!
+- Docgen: Keep absolute build-machine paths out of docgen output - [#37725](https://github.com/storybookjs/storybook/pull/37725), thanks @sanketpatel32!
+- Init: Import storybook.requires first in the React Native entrypoint - [#37836](https://github.com/storybookjs/storybook/pull/37836), thanks @dannyhw!
+- Init: Install React Native packages and template from one version per Storybook major - [#37847](https://github.com/storybookjs/storybook/pull/37847), thanks @ndelangen!
+- MCP: Recover composed refs from transient failures and give manifests time to stream - [#37326](https://github.com/storybookjs/storybook/pull/37326), thanks @ndelangen!
+- React Native: Stop installing built-in on-device addons, drop them from configs on upgrade and bump the UI packages - [#37838](https://github.com/storybookjs/storybook/pull/37838), thanks @dannyhw!
+
+## 11.0.0-rc.2
+
+- CLI: Fail init on a closed stdin and skip the Playwright question without a terminal - [#37814](https://github.com/storybookjs/storybook/pull/37814), thanks @jackeddisciple!
+- CLI: Keep unreferenced Vitest setup files during upgrade - [#37807](https://github.com/storybookjs/storybook/pull/37807), thanks @deeflect!
+- CLI: Merge doctor deprecation messages across projects - [#37824](https://github.com/storybookjs/storybook/pull/37824), thanks @obvious-autobuild!
+- CLI: Offer agent skills for Astro - [#37519](https://github.com/storybookjs/storybook/pull/37519), thanks @lukemcd!
+- CSF-tools: Let story-sort-to-main edit previews with unrelated named exports - [#37608](https://github.com/storybookjs/storybook/pull/37608), thanks @lazerg!
+- Controls: Improve Object control JSON editor accessibility - [#37605](https://github.com/storybookjs/storybook/pull/37605), thanks @Sidnioulz!
+- Core: Upgrade Clack to 1.9.0 and keep the CLI prompt layout - [#36911](https://github.com/storybookjs/storybook/pull/36911), thanks @valentinpalkovic!
+- Docgen: Keep parsed files when heap pressure recycles a TypeScript program - [#37793](https://github.com/storybookjs/storybook/pull/37793), thanks @kasperpeulen!
+- Docs: Fill live story snippets on the server and in the manager - [#37205](https://github.com/storybookjs/storybook/pull/37205), thanks @JReinhold!
+- Preview: Respect prefers-reduced-motion when scrolling to an anchor - [#36155](https://github.com/storybookjs/storybook/pull/36155), thanks @TheSeydiCharyyev!
+- React: Remove unused React import from CLI templates - [#37799](https://github.com/storybookjs/storybook/pull/37799), thanks @jackeddisciple!
+- Sveltekit: Normalize framework path before check - [#37821](https://github.com/storybookjs/storybook/pull/37821), thanks @huang-julien!
+- Telemetry: Send events from a detached process so no command waits for the endpoint - [#36156](https://github.com/storybookjs/storybook/pull/36156), thanks @kasperpeulen!
+- Test: Replace the focus accessor with a writable wrapper - [#37066](https://github.com/storybookjs/storybook/pull/37066), thanks @valentinpalkovic!
+- Vitest: Autoinstall @types/node for Vitest addon - [#37810](https://github.com/storybookjs/storybook/pull/37810), thanks @huang-julien!
+- Web-components: Preserve HTML in "Show code" for string stories - [#35237](https://github.com/storybookjs/storybook/pull/35237), thanks @yatishgoel!
+
+## 11.0.0-rc.1
+
+- Addon Vitest: Run selected story files as Vitest runs test files - [#37777](https://github.com/storybookjs/storybook/pull/37777), thanks @kasperpeulen!
+- Angular: Bind inputs and outputs exposed through host directives - [#37650](https://github.com/storybookjs/storybook/pull/37650), thanks @valentinpalkovic!
+- Angular: Document inputs and outputs exposed through hostDirectives - [#36655](https://github.com/storybookjs/storybook/pull/36655), thanks @pennydesigns!
+- Builder-Vite: Explain story files that fail to parse - [#37515](https://github.com/storybookjs/storybook/pull/37515), thanks @shubham-cpp!
+- CLI: Enable nextjs-vite automigration by default and warn on opt-out - [#37789](https://github.com/storybookjs/storybook/pull/37789), thanks @obvious-autobuild!
+- CLI: Fix csf-factories automigration for React Native - [#37654](https://github.com/storybookjs/storybook/pull/37654), thanks @valentinpalkovic!
+- CLI: Handle a sandbox that blocks ports or localhost - [#37433](https://github.com/storybookjs/storybook/pull/37433), thanks @kasperpeulen!
+- CLI: Make upgrade and init work under a package age gate - [#37792](https://github.com/storybookjs/storybook/pull/37792), thanks @kasperpeulen!
+- CLI: Name the Storybooks an upgrade skips, and why - [#37440](https://github.com/storybookjs/storybook/pull/37440), thanks @kasperpeulen!
+- CLI: Read process ancestry from one snapshot, fixing version detection on Windows 11 25H2 and test timeouts - [#37420](https://github.com/storybookjs/storybook/pull/37420), thanks @ndelangen!
+- CLI: Stop argtypes-default-value from skipping a preview with mixed exports - [#37713](https://github.com/storybookjs/storybook/pull/37713), thanks @valentinpalkovic!
+- CLI: Stop upgrades that skip a major when package.json declares a range - [#37439](https://github.com/storybookjs/storybook/pull/37439), thanks @kasperpeulen!
+- CSF: Name a story the same in the index, the preview and Vitest - [#37434](https://github.com/storybookjs/storybook/pull/37434), thanks @kasperpeulen!
+- Core: Deprecate @storybook/global and stop using it internally - [#37729](https://github.com/storybookjs/storybook/pull/37729), thanks @kasperpeulen!
+- Core: Fix logger.logBox from being cut out by clack.taskLog relative cursor - [#34729](https://github.com/storybookjs/storybook/pull/34729), thanks @huang-julien!
+- Core: Keep stories without the manifest tag out of the manifests - [#37738](https://github.com/storybookjs/storybook/pull/37738), thanks @JReinhold!
+- Docs: Fallback to the original source when a source transform throws - [#37748](https://github.com/storybookjs/storybook/pull/37748), thanks @huang-julien!
+- Manager: Keep a component titled Constructor from crashing the sidebar - [#37739](https://github.com/storybookjs/storybook/pull/37739), thanks @Sidnioulz!
+- React: Import a component once when a story arg also renders it - [#37674](https://github.com/storybookjs/storybook/pull/37674), thanks @valentinpalkovic!
+- Security: Only open HTTP(s) a11y rule help links - [#37126](https://github.com/storybookjs/storybook/pull/37126), thanks @Sidnioulz!
+- Sidebar: Fix ContextMenu focus handling after pointer dismissal - [#37795](https://github.com/storybookjs/storybook/pull/37795), thanks @Sidnioulz!
+- Svelte: Parse JSDoc tags in the HTML comment above a story - [#37746](https://github.com/storybookjs/storybook/pull/37746), thanks @JReinhold!
+- Svelte: Use the component's @import tag in story snippets - [#37539](https://github.com/storybookjs/storybook/pull/37539), thanks @jackeddisciple!
+
+## 11.0.0-rc.0
+
+- Addon-MCP: Remove toolsets option and X-MCP-Toolsets header - [#37676](https://github.com/storybookjs/storybook/pull/37676), thanks @kasperpeulen!
+- Agent skills: Test command in AGENTS.md, review only when asked - [#37421](https://github.com/storybookjs/storybook/pull/37421), thanks @kasperpeulen!
+- CLI: Install the skills when an agent upgrades with CI=true - [#37404](https://github.com/storybookjs/storybook/pull/37404), thanks @kasperpeulen!
+- CLI: Let installs update the lockfile when CI is set - [#37428](https://github.com/storybookjs/storybook/pull/37428), thanks @kasperpeulen!
+- Core: Derive the framework tables from one registry - [#37655](https://github.com/storybookjs/storybook/pull/37655), thanks @shilman!
+- React: Use the array control for array props in server docgen - [#37103](https://github.com/storybookjs/storybook/pull/37103), thanks @amin0075!
+
+## 11.0.0-beta.5
+
+- Addon Vitest: Report a mismatching storybook version at startup - [#37626](https://github.com/storybookjs/storybook/pull/37626), thanks @huang-julien!
+- Angular-Vite: Resolve styles against bridged workspace root in addon-vitest - [#37637](https://github.com/storybookjs/storybook/pull/37637), thanks @Hricha-Sharma!
+- CLI: List failed automigrations in the upgrade summary - [#37635](https://github.com/storybookjs/storybook/pull/37635), thanks @omerfarukgurbuz!
+- CLI: Refactor dep tree search to be breadth-first - [#37618](https://github.com/storybookjs/storybook/pull/37618), thanks @Sidnioulz!
+- CLI: Scaffold React TypeScript stories as .stories.tsx - [#37640](https://github.com/storybookjs/storybook/pull/37640), thanks @NishitaUpreti!
+- CLI: Show the fix's link with automigration details - [#37643](https://github.com/storybookjs/storybook/pull/37643), thanks @DanShinde!
+- CLI: Teach Svelte CSF in the write-stories skill - [#37651](https://github.com/storybookjs/storybook/pull/37651), thanks @ndelangen!
+- Core: Don't crash when network interfaces cannot be read - [#37182](https://github.com/storybookjs/storybook/pull/37182), thanks @lazerg!
+- Core: Guard requestIdleCallback for Safari story preload - [#37641](https://github.com/storybookjs/storybook/pull/37641), thanks @rome-xi!
+- Core: Keep component icons for components with subcomponents - [#37234](https://github.com/storybookjs/storybook/pull/37234), thanks @Erfouni!
+- Core: Make hover/neighbor preloading follow navigation logic - [#37660](https://github.com/storybookjs/storybook/pull/37660), thanks @Sidnioulz!
+- Core: Register manifest routes before the preview builder starts - [#37667](https://github.com/storybookjs/storybook/pull/37667), thanks @JReinhold!
+- Core: Remove argTypes from the render and decorator context - [#37614](https://github.com/storybookjs/storybook/pull/37614), thanks @valentinpalkovic!
+- Docgen: Batch React extractions and remove the extraction time limit - [#37392](https://github.com/storybookjs/storybook/pull/37392), thanks @Sidnioulz!
+- Test: Wait for storyRendered before clicking in the Actions badge e2e - [#37525](https://github.com/storybookjs/storybook/pull/37525), thanks @obvious-autobuild!
+- UI: Fix Search Result Highlighting - [#37620](https://github.com/storybookjs/storybook/pull/37620), thanks @Sidnioulz!
+- Windows: Fix backslash path issues - [#37652](https://github.com/storybookjs/storybook/pull/37652), thanks @huang-julien!
+
+## 11.0.0-beta.4
+
+- Addon A11y: Update vision simulators to be more rigorous - [#37454](https://github.com/storybookjs/storybook/pull/37454), thanks @Sidnioulz!
+- Addons: Keep transient panel state out of the manager store - [#37391](https://github.com/storybookjs/storybook/pull/37391), thanks @Sidnioulz!
+- Angular, Sandboxes: Port 10.6.8 CI fixes to next and deflake the Actions badge test - [#37611](https://github.com/storybookjs/storybook/pull/37611), thanks @ndelangen!
+- Angular: Remove destroyed applications from the renderer map - [#37426](https://github.com/storybookjs/storybook/pull/37426), thanks @arturovt!
+- Builder-Vite: Import the preview runtime into pre-bundled deps that read its globals - [#37453](https://github.com/storybookjs/storybook/pull/37453), thanks @Sidnioulz!
+- Builder-Vite: Read Vite+ bundled version via package.json - [#37496](https://github.com/storybookjs/storybook/pull/37496), thanks @Sidnioulz!
+- Builder-Vite: Resolve change detection with the conditions Vite matches - [#37491](https://github.com/storybookjs/storybook/pull/37491), thanks @Sidnioulz!
+- Builder-Webpack5: Resolve change detection with the conditions webpack matches - [#37500](https://github.com/storybookjs/storybook/pull/37500), thanks @Sidnioulz!
+- CLI: Block upgrades while the test-runner is installed - [#37570](https://github.com/storybookjs/storybook/pull/37570), thanks @Sidnioulz!
+- CLI: Check addon version ranges that start with a canary part - [#37499](https://github.com/storybookjs/storybook/pull/37499), thanks @ndelangen!
+- CLI: Find pnpm-workspace.yaml above STORYBOOK_PROJECT_ROOT - [#37490](https://github.com/storybookjs/storybook/pull/37490), thanks @Sidnioulz!
+- CLI: Fix upgrades with --config-dir . - [#37394](https://github.com/storybookjs/storybook/pull/37394), thanks @aleksaToljic!
+- CLI: Make the skills-removal hint optional and quote the command - [#37512](https://github.com/storybookjs/storybook/pull/37512), thanks @obvious-autobuild!
+- CLI: Report only argTypes defaultValues the automigration can see - [#37604](https://github.com/storybookjs/storybook/pull/37604), thanks @ndelangen!
+- CLI: Report the real configuration error when doctor cannot read a project - [#37443](https://github.com/storybookjs/storybook/pull/37443), thanks @aleksaToljic!
+- CLI: Run story tests by file or by what changed with `storybook tools test run` - [#37411](https://github.com/storybookjs/storybook/pull/37411), thanks @kasperpeulen!
+- CLI: Stop upgrade when overrides pin Storybook packages to another version - [#37461](https://github.com/storybookjs/storybook/pull/37461), thanks @huang-julien!
+- CLI: Update compatibility guidance URL in summary message - [#37511](https://github.com/storybookjs/storybook/pull/37511), thanks @yannbf!
+- CSF-Tools: Read destructured local constants in story args - [#37313](https://github.com/storybookjs/storybook/pull/37313), thanks @JReinhold!
+- Core-Server: Surface the missing export in the NoMatchingExportError card - [#37602](https://github.com/storybookjs/storybook/pull/37602), thanks @obvious-autobuild!
+- Core: Remove test-runner support - [#37518](https://github.com/storybookjs/storybook/pull/37518), thanks @Sidnioulz!
+- Core: Set experimentalLiveServerSnippets as opt-out - [#37597](https://github.com/storybookjs/storybook/pull/37597), thanks @huang-julien!
+- Docgen: Resolve components and subcomponents the same way in every framework - [#37314](https://github.com/storybookjs/storybook/pull/37314), thanks @JReinhold!
+- Docs: Clear the inline story error once it renders again - [#37445](https://github.com/storybookjs/storybook/pull/37445), thanks @shivastuu!
+- MCP: Bump @tmcp/transport-http to 0.9.1 - [#37415](https://github.com/storybookjs/storybook/pull/37415), thanks @lampmaster!
+- Manager: Cut the re-renders left on a story click - [#37393](https://github.com/storybookjs/storybook/pull/37393), thanks @Sidnioulz!
+- Manager: Fix crash from stale toolbar landmark on first load - [#37619](https://github.com/storybookjs/storybook/pull/37619), thanks @huang-julien!
+- Next.js: Fix TypeScript 6 peer conflict - [#37442](https://github.com/storybookjs/storybook/pull/37442), thanks @Kakadus!
+- Preview API: Keep color args intact when restoring them from the URL - [#37395](https://github.com/storybookjs/storybook/pull/37395), thanks @adityajai119!
+- Preview API: Keep the written form of numeric strings from URL args - [#37429](https://github.com/storybookjs/storybook/pull/37429), thanks @spokodev!
+- React: Read referenced project sources in component docgen - [#37624](https://github.com/storybookjs/storybook/pull/37624), thanks @valentinpalkovic!
+- Sandboxes: Pin source-map-js and csstype in the Vue 3 prerelease sandbox - [#37630](https://github.com/storybookjs/storybook/pull/37630), thanks @ndelangen!
+- Sidebar: Put the scrollbar back at the sidebar's edge - [#37510](https://github.com/storybookjs/storybook/pull/37510), thanks @Sidnioulz!
+- Svelte: Keep state passed to Svelte CSF Story args reactive - [#37319](https://github.com/storybookjs/storybook/pull/37319), thanks @JReinhold!
+- Svelte: Show errors from stories without a component and from args updates - [#37507](https://github.com/storybookjs/storybook/pull/37507), thanks @Sidnioulz!
+- Tools: List MDX pages by their title in docs list - [#37530](https://github.com/storybookjs/storybook/pull/37530), thanks @Sidnioulz!
+- Vue3: Keep exceptions thrown during mount visible - [#37503](https://github.com/storybookjs/storybook/pull/37503), thanks @Sidnioulz!
+
+## 11.0.0-beta.3
+
+- Angular: Reject partial loglevel matches - [#37044](https://github.com/storybookjs/storybook/pull/37044), thanks @subhwastaken!
+- Build: List the correct templates that failed to generate outside CI - [#37342](https://github.com/storybookjs/storybook/pull/37342), thanks @HarshRajSinghania!
+- Builder-Vite: Write files registered with addWatchFile to preview-stats.json - [#37032](https://github.com/storybookjs/storybook/pull/37032), thanks @BenjaminMercier19!
+- CLI: Default sandbox command to initializing Storybook - [#37348](https://github.com/storybookjs/storybook/pull/37348), thanks @Sun-Wukhan!
+- CLI: Use current commit hash in sandbox publish commit title - [#37374](https://github.com/storybookjs/storybook/pull/37374), thanks @Sun-Wukhan!
+- Core: Replace the story index's version counters with replaceable file slots - [#37335](https://github.com/storybookjs/storybook/pull/37335), thanks @valentinpalkovic!
+- Core: Stop composed refs from blocking dev-server startup - [#37010](https://github.com/storybookjs/storybook/pull/37010), thanks @EastonShin!
+- Docs: Honor language in emitted source snippets - [#35298](https://github.com/storybookjs/storybook/pull/35298), thanks @mrginglymus!
+- Manager: Cut re-renders and store writes on story change - [#37390](https://github.com/storybookjs/storybook/pull/37390), thanks @Sidnioulz!
+- Manager: Improve performance of story preloading - [#37389](https://github.com/storybookjs/storybook/pull/37389), thanks @Sidnioulz!
+- Nextjs-Vite: Fix Windows paths in static image imports - [#37387](https://github.com/storybookjs/storybook/pull/37387), thanks @ndelangen!
+- Skills: Remove the ui-workflow skill of an 11.0 prerelease on upgrade - [#37346](https://github.com/storybookjs/storybook/pull/37346), thanks @kasperpeulen!
+- Test: Fix the context userEvent in insecure contexts - [#37334](https://github.com/storybookjs/storybook/pull/37334), thanks @JReinhold!
+- Theming: Preserve legacy Emotion imports in browser runtimes - [#37385](https://github.com/storybookjs/storybook/pull/37385), thanks @ndelangen!
+
+## 11.0.0-beta.2
+
+- Angular: Destroy root components before the application on story switch - [#37288](https://github.com/storybookjs/storybook/pull/37288), thanks @arturovt!
+- CLI: Remove jscodeshift and Babel, install 13 packages instead of 128 - [#37261](https://github.com/storybookjs/storybook/pull/37261), thanks @kasperpeulen!
+- Core: Fix stories failing to load on Windows with the webpack builder - [#37344](https://github.com/storybookjs/storybook/pull/37344), thanks @valentinpalkovic!
+- Core: Prevent duplicate Run All test runs across manager tabs - [#37160](https://github.com/storybookjs/storybook/pull/37160), thanks @benjavicente!
+- Docgen: Run React and Angular docgen on the TypeScript 7.1 native API - [#37004](https://github.com/storybookjs/storybook/pull/37004), thanks @JReinhold!
+- Docs: Add snippet templates so story snippets can follow the controls - [#37165](https://github.com/storybookjs/storybook/pull/37165), thanks @kasperpeulen!
+- MCP: Publish the composition schema a hosted Storybook actually serves - [#37290](https://github.com/storybookjs/storybook/pull/37290), thanks @Sidnioulz!
+- Manager: Make store reads include writes React has not committed yet - [#37294](https://github.com/storybookjs/storybook/pull/37294), thanks @ndelangen!
+- React: Accept only 0.7 of the docgen Vite plugin until TypeScript 7.1 is stable - [#37292](https://github.com/storybookjs/storybook/pull/37292), thanks @kasperpeulen!
+- React: Separate the items of a compact array or object default with one space - [#37320](https://github.com/storybookjs/storybook/pull/37320), thanks @JReinhold!
+- Skills: Fix what agents get wrong in the evals - [#36820](https://github.com/storybookjs/storybook/pull/36820), thanks @kasperpeulen!
+- Skills: Split ui-workflow into four skills, with AGENTS.md as the workflow - [#37296](https://github.com/storybookjs/storybook/pull/37296), thanks @kasperpeulen!
+- Svelte: Remove the leftovers from the Svelte CSF addon - [#37316](https://github.com/storybookjs/storybook/pull/37316), thanks @JReinhold!
+- SvelteKit: Automigrate sveltekit_experimental to beforeEach - [#37223](https://github.com/storybookjs/storybook/pull/37223), thanks @JReinhold!
+- SvelteKit: Mock $app modules with Storybook's mock API, remove sveltekit_experimental - [#37214](https://github.com/storybookjs/storybook/pull/37214), thanks @JReinhold!
+
 ## 11.0.0-beta.1
 
 - Addon Vitest: Run story files Vitest hasn't seen yet - [#37187](https://github.com/storybookjs/storybook/pull/37187), thanks @thelastbackspace!

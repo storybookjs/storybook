@@ -9,6 +9,9 @@ import { esMain } from '../utils/esmain.ts';
 
 const STORYBOOK_DIR = join(import.meta.dirname, '..', '..');
 const SKILLS_PATH = 'code/lib/claude-plugin/skills';
+// `storybook-init` adds Storybook to a project that has none. `storybook init` and `storybook upgrade`
+// install every skill of the skills repository into a project, which then has Storybook.
+const PLUGIN_ONLY_SKILLS = ['storybook-init'];
 
 async function run(command: string, args: string[], cwd: string) {
   const { exitCode, stdout, stderr } = await x(command, args, { nodeOptions: { cwd } });
@@ -21,8 +24,8 @@ async function run(command: string, args: string[], cwd: string) {
 const git = (args: string[], cwd: string) => run('git', args, cwd);
 
 /**
- * Copies code/lib/claude-plugin/skills, as committed at `ref`, into the skills repository and tags
- * it v<version>. Prereleases go to `next`, releases to `main`.
+ * Copies code/lib/claude-plugin/skills, as committed at `ref` and without the plugin-only skills,
+ * into the skills repository and tags it v<version>. Prereleases go to `next`, releases to `main`.
  */
 export async function syncSkills({
   version,
@@ -64,6 +67,9 @@ export async function syncSkills({
       STORYBOOK_DIR
     );
     await run('tar', ['-xf', archive, '-C', cloneDir], cloneDir);
+    for (const skill of PLUGIN_ONLY_SKILLS) {
+      await rm(join(skillsDir, skill), { recursive: true, force: true });
+    }
 
     const entries = await readdir(skillsDir, { withFileTypes: true });
     const hasSkills = entries.some(

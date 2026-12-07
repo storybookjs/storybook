@@ -9,6 +9,20 @@ import { convertCommonJsNamespaceDeclaration } from '../../scripts/build/utils/g
 import { retargetEmotionTypeQueries } from './scripts/retarget-emotion-type-queries.ts';
 
 const config: BuildEntries = {
+  extraOutputs: {
+    // SB12: Remove this override, restore './theming' to the create entry's exportEntries, and rebuild.
+    // Remove the legacy-browser contract tests and manager alias, and update the migration guidance.
+    // Addons must import Emotion helpers from 'storybook/theming/emotion'.
+    './theming': {
+      types: './dist/theming/create.d.ts',
+      browser: {
+        code: './src/theming/emotion.ts',
+        default: './dist/theming/emotion.js',
+      },
+      code: './src/theming/create.ts',
+      default: './dist/theming/create.js',
+    },
+  },
   // storybook/test inlines the types of the test libraries it bundles, so they need not be installed.
   transformDependencyDeclaration({ id, code }) {
     const posixId = normalize(id);
@@ -85,6 +99,11 @@ const config: BuildEntries = {
       {
         entryPoint: './src/core-server/presets/common-override-preset.ts',
         exportEntries: ['./internal/core-server/presets/common-override-preset'],
+        dts: false,
+      },
+      {
+        exportEntries: ['./internal/telemetry/sender'],
+        entryPoint: './src/telemetry/sender.ts',
         dts: false,
       },
       {
@@ -204,7 +223,7 @@ const config: BuildEntries = {
         dts: false,
       },
       {
-        exportEntries: ['./theming', './theming/create'],
+        exportEntries: ['./theming/create'],
         entryPoint: './src/theming/create.ts',
       },
       {
@@ -226,6 +245,10 @@ const config: BuildEntries = {
       {
         exportEntries: ['./internal/docs-tools'],
         entryPoint: './src/docs-tools/index.ts',
+      },
+      {
+        exportEntries: ['./internal/docs-tools/snippets'],
+        entryPoint: './src/docs-tools/snippets.ts',
       },
       {
         exportEntries: ['./internal/core-events'],

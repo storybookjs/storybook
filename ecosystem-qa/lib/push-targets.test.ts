@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { loadCatalog } from './catalog.ts';
+import { loadEntries } from './catalog.ts';
 import { cycleRepo } from './cycle.ts';
-import { canPushTo, pushTokenEnv } from './push-targets.ts';
+import { canPushTo, pushReposByOwner, pushTokenEnv } from './push-targets.ts';
 
 describe('pushTokenEnv', () => {
   it('names only variables that the file job sets for the filer', () => {
@@ -13,18 +13,36 @@ describe('pushTokenEnv', () => {
       'utf8'
     );
     const fileJob = workflow.slice(workflow.indexOf('\n  file:\n'));
-    const set = [...fileJob.matchAll(/^ {10}(ECOSYSTEM_QA_APP_TOKEN_\w+): /gm)].map(
+    const set = [...fileJob.matchAll(/^ {10}(ECOSYSTEM_QA_PUSH_TOKEN\w*): /gm)].map(
       ([, name]) => name
     );
-    const needed = loadCatalog().map((entry) => pushTokenEnv(cycleRepo(entry)));
+    const needed = loadEntries().map((entry) => pushTokenEnv(cycleRepo(entry)));
     expect(set).toEqual(expect.arrayContaining(needed));
   });
 
-  it.each(['twentyhq/twenty', 'toString/x'])(
-    'throws for %s, whose owner has no App token',
-    (repo) => {
-      expect(() => pushTokenEnv(repo)).toThrow(/No push token is configured/);
-      expect(canPushTo(repo)).toBe(false);
-    }
-  );
+  it('names the secret of the repo owner', () => {
+    expect(pushTokenEnv('storybookjs/mealdrop')).toBe('ECOSYSTEM_QA_PUSH_TOKEN');
+    expect(pushTokenEnv('storybook-tmp/twenty')).toBe('ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP');
+  });
+
+  it.each(['twentyhq/twenty', 'toString/x'])('throws for %s, whose owner has no secret', (repo) => {
+    expect(() => pushTokenEnv(repo)).toThrow(/No push token is configured/);
+    expect(canPushTo(repo)).toBe(false);
+  });
+});
+
+describe('pushReposByOwner', () => {
+  it('lists the repo names of each org, pushTo before repo', () => {
+    expect(
+      pushReposByOwner([
+        { repo: 'twentyhq/twenty', pushTo: 'storybook-tmp/twenty' },
+        { repo: 'storybookjs/mealdrop' },
+        { repo: 'storybookjs/mealdrop' },
+        { repo: 'chakra-ui/chakra-ui' },
+      ])
+    ).toEqual([
+      { owner: 'storybookjs', names: ['mealdrop'] },
+      { owner: 'storybook-tmp', names: ['twenty'] },
+    ]);
+  });
 });

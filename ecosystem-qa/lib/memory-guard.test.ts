@@ -1,17 +1,16 @@
-import { appendFileSync } from 'node:fs';
-
-import { fs as memfs, vol } from 'memfs';
+import { vol } from 'memfs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { writeEvidence } from './evidence-file.ts';
 import type { HostSample } from './host-watch.ts';
 import { heaviestCommand, memoryGuard, parseProcesses } from './memory-guard.ts';
 
-vi.mock('node:fs', { spy: true });
+vi.mock('./evidence-file.ts');
 
 beforeEach(() => {
   vol.reset();
   vol.mkdirSync('/evidence', { recursive: true });
-  vi.mocked(appendFileSync).mockImplementation(memfs.appendFileSync as typeof appendFileSync);
+  vi.mocked(writeEvidence).mockImplementation((file, text) => vol.appendFileSync(file, text));
 });
 
 // Modelled on the process table of a gutenberg run whose package build filled the sandbox. The
@@ -162,6 +161,22 @@ describe('memoryGuard', () => {
     expect(logAtKill).toEqual([true]);
   });
 
+  it('still ends the command when its log cannot be written, and says so', async () => {
+    vi.mocked(writeEvidence).mockImplementation((file, _text, _how, refused) =>
+      refused(`The runner did not write ${file}: ELOOP`)
+    );
+    const { guard, kills, report } = guardWith();
+
+    await guard(reading(85), 'sandbox');
+    await guard(reading(32, { minute: 20 }), 'sandbox');
+
+    expect(kills()).toHaveLength(1);
+    expect(report).toHaveBeenCalledWith({
+      level: 'warning',
+      line: 'The runner did not write /evidence/memory-guard.log: ELOOP',
+    });
+  });
+
   it('starts counting again after a reading without a stall, and after it ended a command', async () => {
     const { guard, kills } = guardWith();
 
@@ -245,6 +260,30 @@ describe('memoryGuard', () => {
         /^Minute 19: the machine had 700 MB of memory and 800 MB of swap left\. The runner ends the command that holds the most, 4935 MB in 9 process\(es\): /
       ),
     });
+  });
+
+  it('ends the heaviest command when the sandbox is nearly full and the rest of the machine sits in swap', async () => {
+    const { guard, kills } = guardWith();
+
+    await guard(
+      {
+        ...reading(5),
+        memTotalMb: 15_983,
+        memAvailableMb: 300,
+        swapTotalMb: 3072,
+        swapFreeMb: 100,
+        container: {
+          memUsedMb: 13_400,
+          memLimitMb: 13_585,
+          cpuPercent: 900,
+          pids: 263,
+          stalledNowPercent: 5,
+        },
+      },
+      'sandbox'
+    );
+
+    expect(kills()).toHaveLength(1);
   });
 
   it('leaves a machine without swap alone when the sandbox is merely full', async () => {

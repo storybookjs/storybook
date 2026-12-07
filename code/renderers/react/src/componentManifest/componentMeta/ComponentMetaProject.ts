@@ -23,6 +23,7 @@ import type { StoryRef } from '../getComponentImports.ts';
 import {
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
+  importClosure,
 } from '@storybook/component-meta-typescript';
 import { extractEntries } from './extract-entries.ts';
 
@@ -109,8 +110,21 @@ export class ComponentMetaProject
       (s) => s, // asScriptId - identity for React (no URI mapping needed)
       projectHost
     );
-
-    this.service = typescript.createLanguageService(languageServiceHost, this.documentRegistry);
+    const getHostScriptVersion = languageServiceHost.getScriptVersion;
+    this.service = typescript.createLanguageService(
+      Object.assign(languageServiceHost, {
+        // Like tsserver, read a referenced project's sources instead of its .d.ts output, so its
+        // components stay in the program. The flag is internal on LanguageServiceHost's typings.
+        useSourceOfProjectReferenceRedirect: () => true,
+        // The registry hands a file parsed by one project to another project that asks for the same
+        // version. The host counts versions from 0 for each project, so the mtime tells them apart.
+        getScriptVersion: (fileName: string) => {
+          const hostVersion = getHostScriptVersion(fileName);
+          return `${hostVersion}:${this.files.getScriptVersion(fileName)}`;
+        },
+      }),
+      this.documentRegistry
+    );
   }
 
   getCommandLine(): ts.ParsedCommandLine {
@@ -141,7 +155,7 @@ export class ComponentMetaProject
     );
 
     // Targeted warmup: re-extract in the background so the next request is instant. Only the types
-    // the stories actually need get resolved, and TypeScript caches those on the AST nodes, so the
+    // the stories actually need get resolved, and the type checker caches those, so the
     // real extraction that follows hits cached results.
     if (versionMoved && this.entries.length > 0) {
       clearTimeout(this.warmupTimer);
@@ -165,9 +179,18 @@ export class ComponentMetaProject
     this.files.ensureFiles(allFiles);
     this.files.ensureFresh(allFiles);
 
-    const program = this.service.getProgram();
+    let program = this.service.getProgram();
     if (!program) {
       return;
+    }
+    // Prop types can live in any file reachable through imports, not just the component file.
+    const entryFiles = allFiles.flatMap((fileName) => this.getSourceFile(fileName) ?? []);
+    const closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
+    if (this.files.ensureFresh(closure)) {
+      program = this.service.getProgram();
+      if (!program) {
+        return;
+      }
     }
     extractEntries(
       {

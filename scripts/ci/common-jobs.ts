@@ -68,9 +68,6 @@ export const build_linux = defineJob('Build (linux)', () => ({
         `${WORKING_DIR}/node_modules`,
         `${WORKING_DIR}/code/node_modules`,
         `${WORKING_DIR}/scripts/node_modules`,
-        // agent-eval nests all its dependencies (installConfig.hoistingLimits),
-        // so downstream checks need its node_modules packed explicitly.
-        `${WORKING_DIR}/agent-eval/node_modules`,
       ],
       packageDirs.map((p) => `${WORKING_DIR}/code/${p.replace('src', 'node_modules')}`)
     ),
@@ -423,7 +420,7 @@ export const testsUnit_linux = defineJob(
         run: {
           name: 'Run tests',
           command: [
-            'TEST_FILES=$(circleci tests glob "code/**/*.{test,spec,test-d}.{ts,tsx,js,jsx,cjs}" "scripts/**/*.{test,spec}.{ts,tsx,js,jsx,cjs}" "agent-eval/**/*.{test,spec}.{ts,tsx,js,jsx,cjs}" | sed "/e2e-sandbox\\//d" | sed "/e2e-internal\\//d" | sed "/node_modules\\//d")',
+            'TEST_FILES=$(circleci tests glob "code/**/*.{test,spec,test-d}.{ts,tsx,js,jsx,cjs}" "scripts/**/*.{test,spec}.{ts,tsx,js,jsx,cjs}" | sed "/e2e-sandbox\\//d" | sed "/e2e-internal\\//d" | sed "/node_modules\\//d")',
             `echo "$TEST_FILES" | circleci tests run --command="xargs yarn test ${UNIT_TEST_REPORTERS}"`,
           ].join('\n'),
         },
@@ -446,6 +443,69 @@ const writeChangedFiles = (changedFiles: readonly string[]) => ({
     command: `printf '%s\\n' "$CHANGED_FILES" > ${CHANGED_FILES_PATH}`,
   },
 });
+
+/**
+ * The agent tooling lives in Yarn projects of their own, so the root install leaves their
+ * dependencies out. `scripts/eval` lists no tests: they mock its two dependencies and run with the
+ * root suite.
+ */
+export const AGENT_TOOLING: readonly { dir: string; test?: string }[] = [
+  { dir: 'ecosystem-qa', test: 'yarn test' },
+  { dir: 'agent-eval', test: 'yarn test:run' },
+  { dir: 'scripts/eval' },
+];
+
+/**
+ * The one job that installs the agent tooling, for the type checks and unit tests that need its
+ * dependencies. They also read files outside their own directory, which resolve their imports from
+ * the root install.
+ */
+export const agentTooling = defineJob(
+  'Agent tooling',
+  () => ({
+    executor: {
+      name: 'sb_node_22_classic',
+      class: 'medium+',
+    },
+    steps: [
+      ...workflow.restoreLinux(),
+      ...AGENT_TOOLING.flatMap(({ dir, test }) => [
+        {
+          run: {
+            name: `Install ${dir}`,
+            working_directory: dir,
+            command: ['yarn install --immutable', 'yarn dedupe --check'].join('\n'),
+          },
+        },
+        {
+          run: {
+            name: `TypeCheck ${dir}`,
+            working_directory: dir,
+            command: 'yarn typecheck',
+          },
+        },
+        ...(test
+          ? [
+              {
+                run: {
+                  name: `Test ${dir}`,
+                  working_directory: dir,
+                  // Docker executors report the host's CPU count, so Vitest would start far more
+                  // workers than the 3 vCPUs of this resource class.
+                  command: `${test} --maxWorkers=3 ${UNIT_TEST_REPORTERS}`,
+                },
+              },
+              testResults.persist(`${dir}/test-results`),
+            ]
+          : []),
+      ]),
+
+      git.check(),
+      ...workflow.cancelOnFailure(),
+    ],
+  }),
+  [commonJobsNoOpJob]
+);
 
 /**
  * Typecheck only the projects Nx considers affected by `changedFiles`. The restored workspace
@@ -478,6 +538,7 @@ export const defineAffectedCheck = (changedFiles: readonly string[]) =>
 
 const LINT_CONFIG = /(^|\/)\.oxlintrc\.json$/;
 const FORMAT_CONFIG = /(^|\/)\.oxfmtrc\.json$/;
+const DOCS_CHECK_INPUTS = /^(docs|scripts\/docs)\//;
 
 /**
  * Run `command` with the changed files under `dir` as arguments, relative to `dir`, because oxlint
@@ -512,7 +573,7 @@ const runOnChangedFiles = (
 /**
  * Format-check and lint only the changed files. Both tools work per file, and the lint rules that
  * read other files are warnings, which `--quiet` drops. A config or global input change checks
- * everything.
+ * everything. A docs or docs checker change also runs `yarn docs:check`.
  */
 export const defineAffectedLintAndFormat = (changedFiles: readonly string[]) => {
   const checkAll = (config: RegExp) =>
@@ -548,6 +609,9 @@ export const defineAffectedLintAndFormat = (changedFiles: readonly string[]) => 
                 'yarn lint:js:cmd --quiet'
               )
             )),
+        ...(checkAll(DOCS_CHECK_INPUTS)
+          ? [{ run: { name: 'Docs check', command: 'yarn docs:check' } }]
+          : []),
         ...workflow.cancelOnFailure(),
       ],
     }),
@@ -570,9 +634,7 @@ export const defineAffectedUnitTests = (changedFiles: readonly string[]) =>
         {
           run: {
             name: 'Run affected tests',
-            // ecosystem-qa nests its dependencies and the workspace does not carry them, so here its
-            // tests would load the root's zod 3. Its own workflow runs them with the right install.
-            command: `NODE_OPTIONS=--max_old_space_size=4096 yarn vitest related --run --project '!storybook-ui' --project '!ecosystem-qa' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
+            command: `NODE_OPTIONS=--max_old_space_size=4096 yarn vitest related --run --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
           },
         },
         testResults.persist(`test-results`),
@@ -626,18 +688,35 @@ export const testUnit_windows = defineJob(
       {
         run: {
           name: 'Install dependencies',
-          // The unit tests load no native addon; building them only compiles agent-eval's node-gyp deps.
+          // The unit tests load no native addon.
           command: 'yarn install --mode=skip-build',
         },
       },
       {
         run: {
           command:
-            "yarn test --project '!agent-eval' --reporter=junit --reporter=default --outputFile=./test-results/junit.xml",
+            'yarn test --reporter=junit --reporter=default --outputFile=./test-results/junit.xml',
           name: 'Run unit tests',
         },
       },
       testResults.persist(`test-results`),
+      // ecosystem-qa also runs on Windows hosts. It is a Yarn project of its own, so the install
+      // above leaves its dependencies out.
+      {
+        run: {
+          name: 'Install ecosystem-qa',
+          working_directory: 'ecosystem-qa',
+          command: 'yarn install --mode=skip-build',
+        },
+      },
+      {
+        run: {
+          name: 'Run ecosystem-qa unit tests',
+          working_directory: 'ecosystem-qa',
+          command: `yarn test ${UNIT_TEST_REPORTERS}`,
+        },
+      },
+      testResults.persist(`ecosystem-qa/test-results`),
     ],
   }),
   [build_windows]
@@ -735,6 +814,27 @@ export const docgenPerfGate = defineJob(
         join(LINUX_ROOT_DIR, WORKING_DIR, DOCGEN_HARNESS_DIR, DOCGEN_PERF_RESULTS_DIR),
         'docgen-perf-results'
       ),
+    ],
+  }),
+  [commonJobsNoOpJob]
+);
+
+export const docgenNativeTypeScriptFixtures = defineJob(
+  'Docgen native TypeScript fixtures',
+  () => ({
+    executor: {
+      name: 'sb_node_22_classic',
+      class: 'medium+',
+    },
+    steps: [
+      ...workflow.restoreLinux(),
+      {
+        run: {
+          name: 'Harness fixtures on TypeScript 7.1',
+          command: `yarn vitest run --config ${DOCGEN_HARNESS_DIR}/vitest.config.native-typescript.ts ${UNIT_TEST_REPORTERS}`,
+        },
+      },
+      testResults.persist(`test-results`),
     ],
   }),
   [commonJobsNoOpJob]

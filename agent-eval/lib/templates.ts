@@ -82,7 +82,9 @@ const CHECKOUT_REGISTRY_INFO_SANDBOX_PATH = path.posix.join(
 // The CLIs `create storybook` and `storybook upgrade` run, the React + Vite framework, and the
 // addons `create storybook` installs. `storybook upgrade` bumps every Storybook package a project
 // has, so the registry also serves the MCP addon, which agents add when they upgrade through a
-// published 10.x on the way to 11. The registry also serves the monorepo packages these depend on.
+// published 10.x on the way to 11, and the Themes addon, which the setup skill adds (with
+// `storybook add`, at the checkout's version) when the app switches themes. The registry also
+// serves the monorepo packages these depend on.
 const CHECKOUT_REGISTRY_PACKAGES = [
   'create-storybook',
   '@storybook/cli',
@@ -92,6 +94,7 @@ const CHECKOUT_REGISTRY_PACKAGES = [
   '@storybook/addon-docs',
   '@storybook/addon-mcp',
   '@storybook/addon-onboarding',
+  '@storybook/addon-themes',
   '@storybook/addon-vitest',
   'eslint-plugin-storybook',
 ];
@@ -938,19 +941,14 @@ export async function writeMcpAgentInstructions(sandbox: Sandbox): Promise<void>
     path.join(
       AGENT_EVAL_ROOT,
       '..',
-      'code/core/src/cli/skills/content/build-server-instructions.ts'
+      'code/core/src/cli/skills/content/build-workflow-instructions.ts'
     )
   )) as {
-    buildServerInstructions: (options: {
-      devEnabled: boolean;
-      testSupported: boolean;
-      docsEnabled: boolean;
-    }) => string;
+    buildServerInstructions: (options: { testSupported: boolean; docsEnabled: boolean }) => string;
   };
-  // The MCP fixtures are all react-vite with addon-vitest, docs and MCP, so every toolset is on.
   await writeStorybookAgentInstructions(
     sandbox,
-    `${buildServerInstructions({ devEnabled: true, testSupported: true, docsEnabled: true })}\n`
+    `${buildServerInstructions({ testSupported: true, docsEnabled: true })}\n`
   );
 }
 
@@ -995,6 +993,26 @@ export async function writeCodexLunaTestRules(sandbox: Sandbox, model: string): 
   await sandbox.writeFiles({
     [CODEX_CONFIG_PATH]: `model_instructions_file = ${JSON.stringify(result.stdout.trim())}\n\n${rest}`,
   });
+  await trustCodexProject(sandbox);
+}
+
+// Codex reads a project's `.codex/config.toml` only when the user trusts the project, so without
+// this it starts without the MCP server and the instructions that the config names. The harness
+// copies a Vercel sandbox to `/workspace` before the agent runs, so that path is trusted too.
+async function trustCodexProject(sandbox: Sandbox): Promise<void> {
+  const result = await sandbox.runCommand('bash', [
+    '-c',
+    [
+      'mkdir -p ~/.codex',
+      'for project in "$(pwd -P)" /workspace; do',
+      '  grep -qsF "[projects.\\"$project\\"]" ~/.codex/config.toml && continue',
+      '  printf \'[projects."%s"]\\ntrust_level = "trusted"\\n\\n\' "$project" >> ~/.codex/config.toml',
+      'done',
+    ].join('\n'),
+  ]);
+  if (result.exitCode !== 0) {
+    throw new Error(`Failed to trust the project in Codex: ${result.stderr || result.stdout}`);
+  }
 }
 
 async function appendCodexConfig(sandbox: Sandbox, section: string): Promise<void> {
@@ -1013,6 +1031,7 @@ async function appendCodexConfig(sandbox: Sandbox, section: string): Promise<voi
   await sandbox.writeFiles({
     [CODEX_CONFIG_PATH]: config,
   });
+  await trustCodexProject(sandbox);
 }
 
 // The section that `create storybook` and `storybook upgrade` add next to the skills, which makes

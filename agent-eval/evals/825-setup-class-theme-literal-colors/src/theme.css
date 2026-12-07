@@ -1,0 +1,91 @@
+/* Colors are set per theme, directly. The app toggles the `dark` class on <html>; without it, the
+   light theme applies. */
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+/* The app paints its own page background; <body> stays unstyled. */
+.app {
+  background: #ffffff;
+  color: #111827;
+  min-height: 100vh;
+}
+
+html.dark .app {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.card {
+  background: #f3f4f6;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+html.dark .card {
+  background: #1e293b;
+}
+
+.button {
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 16px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.button-primary {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+html.dark .button-primary {
+  background: #60a5fa;
+  color: #0f172a;
+}
+
+.button-secondary {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+html.dark .button-secondary {
+  background: #334155;
+  color: #f8fafc;
+}
+
+.tag {
+  border-radius: 4px;
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  text-transform: uppercase;
+}
+
+.tag-neutral {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+html.dark .tag-neutral {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+.tag-positive {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.tag-notice {
+  background: #fef9c3;
+  color: #854d0e;
+}

@@ -32,7 +32,8 @@ export class SourceManager implements TagResolver {
   constructor(
     private readonly typescript: typeof ts,
     private readonly generator: GeneratorAdapter,
-    private readonly previewFilePath?: string
+    private readonly previewFilePath?: string,
+    private readonly tsconfig?: string
   ) {}
 
   async find(tag: string, lookup: TagLookup): Promise<CemTag | DocgenError> {
@@ -86,7 +87,7 @@ export class SourceManager implements TagResolver {
 
   private getManager(): GeneratorManager {
     if (!this.manager) {
-      this.manager = new GeneratorManager(this.typescript, this.generator);
+      this.manager = new GeneratorManager(this.typescript, this.generator, this.tsconfig);
       this.manager.startWatching();
     }
     return this.manager;

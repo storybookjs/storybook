@@ -20,7 +20,6 @@
     "**/__testfixtures__",
     "**/__mockdata__",
     "**/__corpus__/inputs",
-    "renderers/svelte/src/svelte-csf/__tests__/__compiled__",
     "core/assets",
     "core/report",
     "lib/cli-storybook/test/default/cli.test.cjs",
@@ -104,6 +103,28 @@
       "files": ["renderers/react/src/componentManifest/**", "lib/angular-cm/src/**"],
       "rules": {
         "local-rules/docgen-node-fields-through-contract": "error"
+      }
+    },
+    {
+      "files": [
+        "lib/cli-storybook/src/**",
+        "core/src/cli/**",
+        "core/src/common/**",
+        "core/src/csf-tools/**"
+      ],
+      "rules": {
+        "local-rules/project-writes-through-effects": "error"
+      }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "core/src/csf-tools/__corpus__/**",
+        "core/src/common/utils/effects.ts"
+      ],
+      "rules": {
+        "local-rules/project-writes-through-effects": "off"
       }
     },
     {

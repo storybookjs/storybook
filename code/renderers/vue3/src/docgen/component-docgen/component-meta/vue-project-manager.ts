@@ -261,9 +261,12 @@ export class VueComponentMetaManager extends ComponentMetaManager<
   VueComponentMetaProject,
   ts.ParsedCommandLine
 > {
-  constructor(public readonly typeScriptModule: typeof ts) {
+  constructor(
+    public readonly typeScriptModule: typeof ts,
+    tsconfig?: string
+  ) {
     const typescript = typeScriptModule;
-    super(typescript, createVueProjectFactory(typescript));
+    super(typescript, createVueProjectFactory(typescript), { docgenTsconfig: tsconfig });
   }
 
   /**

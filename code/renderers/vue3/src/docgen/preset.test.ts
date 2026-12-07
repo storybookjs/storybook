@@ -22,6 +22,20 @@ describe('experimental_docgenProvider', () => {
     expect(descriptors[0]).toBe(existing[0]);
     expect(descriptors[1].moduleSpecifier).toMatch(/docgen-worker\.js$/);
   });
+
+  it('gives the worker the docgen tsconfig, resolved from the config directory', async () => {
+    const options = {
+      configDir: '/project/.storybook',
+      presets: {
+        apply: async (key: string) =>
+          key === 'typescript' ? { docgenTsconfig: '../tsconfig.docgen.json' } : {},
+      },
+    } as unknown as Options;
+
+    const [descriptor] = await experimental_docgenProvider([], options);
+
+    expect(descriptor.options).toEqual({ tsconfig: '/project/tsconfig.docgen.json' });
+  });
 });
 
 describe('experimental_manifests', () => {

@@ -49,6 +49,7 @@ export class ComponentMetaManager<
   private inferredProject: P | undefined;
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
+  private referencedTsConfigs = new Map<string, string[]>();
 
   // Our own file watching layer
   private watching = false;
@@ -61,11 +62,16 @@ export class ComponentMetaManager<
   // Heap-pressure recycle: bytes of `heapUsed` past which the TS program(s) are disposed and rebuilt.
   private readonly heapRecycleThresholdBytes: number;
 
+  private readonly docgenTsconfig: string | undefined;
+
   /**
-   * @param recycleHeapPressureRatio Fraction of the V8 heap limit at which the shared program(s) are
-   *   recycled (see {@link RECYCLE_HEAP_PRESSURE_RATIO}). Exposed for tuning and for the memory
-   *   regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
-   *   without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
+   * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s) are
+   * recycled (see {@link RECYCLE_HEAP_PRESSURE_RATIO}). Exposed for tuning and for the memory
+   * regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
+   * without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
+   *
+   * `docgenTsconfig` is the absolute path of `typescript.docgenTsconfig`. It replaces the closest
+   * root tsconfig for every file.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple
@@ -73,11 +79,15 @@ export class ComponentMetaManager<
     // pass their own `typescript` module, which satisfies the shape via `ts.sys`.
     private typescript: ComponentMetaFileSystem,
     private factory: ComponentMetaProjectFactory<P, CL>,
-    recycleHeapPressureRatio: number = RECYCLE_HEAP_PRESSURE_RATIO
+    {
+      recycleHeapPressureRatio = RECYCLE_HEAP_PRESSURE_RATIO,
+      docgenTsconfig,
+    }: { recycleHeapPressureRatio?: number; docgenTsconfig?: string } = {}
   ) {
     this.heapRecycleThresholdBytes = Math.floor(
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
+    this.docgenTsconfig = docgenTsconfig && slash(docgenTsconfig);
   }
 
   // ---------------------------------------------------------------------------
@@ -99,16 +109,46 @@ export class ComponentMetaManager<
   }
 
   /**
+   * Group the files of a batch by the project that extracts them: the project of each group's
+   * `projectFile`.
+   *
+   * A file goes to the project that extracts it, which is not always the project it belongs to: a
+   * component can live under another tsconfig than the story that imports it.
+   */
+  groupFilesByProject(groups: { projectFile: string; files: string[] }[]): Map<P, string[]> {
+    const groupsByProjectFile = Map.groupBy(groups, (g) => g.projectFile);
+    this.discoverTsConfigsAbove(groupsByProjectFile.keys());
+    const filesByProject = new Map<P, Set<string>>();
+    for (const [projectFile, projectFileGroups] of groupsByProjectFile) {
+      const project = this.getProjectForFile(projectFile);
+      const files = filesByProject.get(project) ?? new Set<string>();
+      filesByProject.set(project, files);
+      for (const group of projectFileGroups) {
+        group.files.forEach((file) => files.add(file));
+      }
+    }
+    return new Map(Array.from(filesByProject, ([project, files]) => [project, [...files]]));
+  }
+
+  private discoverTsConfigsAbove(files: Iterable<string>): void {
+    for (const file of files) {
+      this.findMatchTSConfig(file);
+    }
+  }
+
+  /**
    * Reclaim the shared program(s)' resident type-resolution cache when heap usage approaches the V8
    * limit, preventing the next extraction's spike from OOMing the dev server. Callers with a
    * batch-extraction surface invoke this after each batch.
+   *
+   * A factory that shares parsed files keeps those of `batchProjects`, the projects the batch used.
    */
-  protected recycleProjectsIfHeapPressured(): void {
+  protected recycleProjectsIfHeapPressured(batchProjects: Iterable<P> = []): boolean {
     if (this.configProjects.size === 0 && !this.inferredProject) {
-      return;
+      return false;
     }
     if (process.memoryUsage().heapUsed < this.heapRecycleThresholdBytes) {
-      return;
+      return false;
     }
 
     // We crossed the heap-pressure threshold. Recycling reclaims the type cache and usually prevents
@@ -122,13 +162,30 @@ export class ComponentMetaManager<
         NODE_OPTIONS="--max-old-space-size=${heapLimitMb * 2}"
     `);
 
-    for (const project of this.configProjects.values()) {
-      project.dispose();
-    }
-    this.inferredProject?.dispose();
+    const recycledProjects = [...this.configProjects];
+    const projectsToRebuild = new Set(this.factory.sharesParsedFiles ? batchProjects : []);
     this.configProjects.clear();
+    this.referencedTsConfigs.clear();
+    this.inferredProject?.dispose();
     this.inferredProject = undefined;
+    for (const [, project] of recycledProjects) {
+      if (!projectsToRebuild.has(project)) {
+        project.dispose();
+      }
+    }
+    for (const [tsconfig, project] of recycledProjects) {
+      if (projectsToRebuild.has(project)) {
+        try {
+          // Listing the source files builds the program, which takes over the parsed files.
+          this.getOrCreateConfiguredProject(tsconfig)?.getSourceFilePaths();
+        } catch (err) {
+          logger.debug(`[component-meta] Failed to rebuild the project of ${tsconfig}: ${err}`);
+        }
+        project.dispose();
+      }
+    }
     this.factory.recycle?.();
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -160,7 +217,7 @@ export class ComponentMetaManager<
       dir = parent;
     }
 
-    if (this.rootTsConfigs.size === 0) {
+    if (this.rootTsConfigs.size === 0 && !this.docgenTsconfig) {
       return null;
     }
 
@@ -183,50 +240,54 @@ export class ComponentMetaManager<
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L139-L147
-    const findIndirectReferenceTsconfig = () => {
+    const findIndirectReferenceTsconfig = (roots?: string[]) => {
       return findTSConfig((tsconfig) => {
         const project = this.configProjects.get(tsconfig);
         return !!project?.hasSourceFile(fileName);
-      });
+      }, roots);
     };
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L149-L158
-    const findDirectIncludeTsconfig = () => {
+    const findDirectIncludeTsconfig = (roots?: string[]) => {
       return findTSConfig((tsconfig) => {
         const commandLine = getCommandLine(tsconfig);
         const fileNames = new Set(commandLine?.fileNames ?? []);
         return fileNames.has(fileName);
-      });
+      }, roots);
     };
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L160-L188
-    const findTSConfig = (match: (tsconfig: string) => boolean): string | null => {
+    const findTSConfig = (
+      match: (tsconfig: string) => boolean,
+      roots = [...this.rootTsConfigs].sort((a, b) => sortTSConfigs(fileName, a, b))
+    ): string | null => {
       const checked = new Set<string>();
 
-      for (const rootTsConfig of [...this.rootTsConfigs].sort((a, b) =>
-        sortTSConfigs(fileName, a, b)
-      )) {
+      for (const rootTsConfig of roots) {
         const project = this.configProjects.get(rootTsConfig);
         if (project) {
-          let chains = getReferencesChains(project.getCommandLine(), rootTsConfig, []);
+          let referenced = this.referencedTsConfigs.get(rootTsConfig);
+          if (!referenced) {
+            // This is to be consistent with tsserver behavior
+            const chains = getReferencesChains(
+              project.getCommandLine(),
+              rootTsConfig,
+              []
+            ).reverse();
+            referenced = [...new Set(chains.flatMap((chain) => chain.toReversed()))];
+            this.referencedTsConfigs.set(rootTsConfig, referenced);
+          }
 
-          // This is to be consistent with tsserver behavior
-          chains = chains.reverse();
+          for (const tsconfig of referenced) {
+            if (checked.has(tsconfig)) {
+              continue;
+            }
+            checked.add(tsconfig);
 
-          for (const chain of chains) {
-            for (let i = chain.length - 1; i >= 0; i--) {
-              const tsconfig = chain[i];
-
-              if (checked.has(tsconfig)) {
-                continue;
-              }
-              checked.add(tsconfig);
-
-              if (match(tsconfig)) {
-                return tsconfig;
-              }
+            if (match(tsconfig)) {
+              return tsconfig;
             }
           }
         }
@@ -287,6 +348,25 @@ export class ComponentMetaManager<
       const project = this.getOrCreateConfiguredProject(tsConfig);
       return project?.getCommandLine();
     };
+
+    if (this.docgenTsconfig) {
+      // The chosen tsconfig serves every file, so a wrong path never falls back to the big program.
+      if (
+        !this.typescript.sys.fileExists(this.docgenTsconfig) ||
+        !getCommandLine(this.docgenTsconfig)
+      ) {
+        const message = `Docgen cannot read the \`typescript.docgenTsconfig\` file ${this.docgenTsconfig}, so it reads no component types. Fix the path or remove the option.`;
+        once.error(message);
+        throw new Error(message);
+      }
+      const roots = [this.docgenTsconfig];
+      // A file that neither the tsconfig nor its project references list joins its own program.
+      return (
+        findDirectIncludeTsconfig(roots) ??
+        findIndirectReferenceTsconfig(roots) ??
+        this.docgenTsconfig
+      );
+    }
 
     prepareClosestRootCommandLine();
 
@@ -360,7 +440,9 @@ export class ComponentMetaManager<
   onConfigChanged(configPath: string, type: 'created' | 'changed' | 'deleted') {
     configPath = slash(configPath);
     if (type === 'created') {
-      this.rootTsConfigs.add(configPath);
+      if (configPath !== this.docgenTsconfig) {
+        this.rootTsConfigs.add(configPath);
+      }
     } else if ((type === 'changed' || type === 'deleted') && this.configProjects.has(configPath)) {
       if (type === 'deleted') {
         this.rootTsConfigs.delete(configPath);
@@ -372,6 +454,7 @@ export class ComponentMetaManager<
     // Clear searchedDirs so findMatchTSConfig re-scans directories.
     // Without this, new tsconfigs in previously-scanned dirs would be invisible.
     this.searchedDirs.clear();
+    this.referencedTsConfigs.clear();
   }
 
   // ---------------------------------------------------------------------------
@@ -564,6 +647,14 @@ export class ComponentMetaManager<
     }
 
     const basename = path.basename(filePath);
+    if (slash(filePath) === this.docgenTsconfig) {
+      // An editor that saves by rename reports an existing file as created.
+      this.onConfigChanged(
+        filePath,
+        type === 'created' && this.configProjects.has(this.docgenTsconfig) ? 'changed' : type
+      );
+      return;
+    }
     if (rootTsConfigNames.includes(basename)) {
       this.onConfigChanged(filePath, type);
       return;
@@ -583,6 +674,7 @@ export class ComponentMetaManager<
     this.factory.dispose?.();
     this.searchedDirs.clear();
     this.rootTsConfigs.clear();
+    this.referencedTsConfigs.clear();
   }
 }
 

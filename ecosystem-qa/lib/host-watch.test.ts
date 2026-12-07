@@ -209,34 +209,37 @@ describe('reporter', () => {
 
 describe('watchHost', () => {
   // A real folder: memfs does not honour O_NOFOLLOW.
-  it('writes no sample through a symlink, says so, and still hands the reading on', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'host-watch-'));
-    try {
-      const target = join(dir, 'host-file.sh');
-      writeFileSync(target, 'echo original\n');
-      const file = join(dir, 'host-samples.jsonl');
-      symlinkSync(target, file);
-      const report = vi.fn();
-      const onSample = vi.fn(async () => {});
+  it.skipIf(process.platform === 'win32')(
+    'writes no sample through a symlink, says so, and still hands the reading on',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'host-watch-'));
+      try {
+        const target = join(dir, 'host-file.sh');
+        writeFileSync(target, 'echo original\n');
+        const file = join(dir, 'host-samples.jsonl');
+        symlinkSync(target, file);
+        const report = vi.fn();
+        const onSample = vi.fn(async () => {});
 
-      const watch = watchHost({
-        file,
-        startedAt: new Date(),
-        diskDir: dir,
-        container: () => undefined,
-        report,
-        onSample,
-      });
-      await vi.waitFor(() => expect(onSample).toHaveBeenCalled());
-      watch.stop();
+        const watch = watchHost({
+          file,
+          startedAt: new Date(),
+          diskDir: dir,
+          container: () => undefined,
+          report,
+          onSample,
+        });
+        await vi.waitFor(() => expect(onSample).toHaveBeenCalled());
+        watch.stop();
 
-      expect(readFileSync(target, 'utf8')).toBe('echo original\n');
-      expect(report).toHaveBeenCalledWith({
-        level: 'log',
-        line: expect.stringContaining(`The runner did not write ${file}:`),
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+        expect(readFileSync(target, 'utf8')).toBe('echo original\n');
+        expect(report).toHaveBeenCalledWith({
+          level: 'log',
+          line: expect.stringContaining(`The runner did not write ${file}:`),
+        });
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     }
-  });
+  );
 });

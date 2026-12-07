@@ -49,7 +49,11 @@ import { type IndexStatsSummary, addStats } from './summarizeStats.ts';
 
 // Extended type to keep track of the csf meta id so we know the component id when resolving docs
 type StoryIndexEntryWithExtra = StoryIndexEntry & {
-  extra: { metaId?: string; stats: IndexInputStats };
+  extra: {
+    metaId?: string;
+    metaTags?: Tag[];
+    stats: IndexInputStats;
+  };
 };
 type StoriesFile = {
   type: 'stories';
@@ -74,6 +78,8 @@ type ExtractedFile = {
   extracted: Extracted;
 };
 type MatchingFiles = Record<Path, false>;
+// What a stories file needs from the project's tsconfig, or why it could not be read
+type TsconfigPathsResult = { matchPath?: TsconfigPaths.MatchPath } | { error: unknown };
 type IndexAndStats = { storyIndex: StoryIndex; stats: IndexStatsSummary };
 
 export type StoryIndexGeneratorOptions = {
@@ -206,7 +212,7 @@ export class StoryIndexGenerator {
     if (files.length === 0 && !ignoreWarnings) {
       once.warn(
         `No story files found for the specified pattern: ${picocolors.blue(
-          join(specifier.directory, specifier.files)
+          slash(join(specifier.directory, specifier.files))
         )}`
       );
     }
@@ -214,7 +220,7 @@ export class StoryIndexGenerator {
     files.sort().forEach((absolutePath: Path) => {
       const ext = extname(absolutePath);
       if (ext === '.storyshot') {
-        const relativePath = relative(workingDir, absolutePath);
+        const relativePath = slash(relative(workingDir, absolutePath));
         logger.info(`Skipping ${ext} file ${relativePath}`);
         return;
       }
@@ -265,10 +271,13 @@ export class StoryIndexGenerator {
   }
 
   private async extractAll(projectTags: Tag[]): Promise<ExtractedFile[]> {
+    // Read once per pass, and only by a pass that extracts a stories file
+    let tsconfigPaths: TsconfigPathsResult | undefined;
+    const getTsconfigPaths = () => (tsconfigPaths ??= this.readTsconfigPaths());
     return Promise.all(
       [...this.specifierToSlots].flatMap(([specifier, slots]) =>
         [...slots].map(async ([absolutePath, slot]) => {
-          slot.extracted ??= this.extract(specifier, absolutePath, projectTags);
+          slot.extracted ??= this.extract(specifier, absolutePath, projectTags, getTsconfigPaths);
           return { specifier, absolutePath, extracted: await slot.extracted };
         })
       )
@@ -278,12 +287,13 @@ export class StoryIndexGenerator {
   private async extract(
     specifier: NormalizedStoriesSpecifier,
     absolutePath: Path,
-    projectTags: Tag[]
+    projectTags: Tag[],
+    getTsconfigPaths: () => TsconfigPathsResult
   ): Promise<Extracted> {
     try {
       return this.isDocsMdx(absolutePath)
         ? await this.extractDocs(absolutePath)
-        : await this.extractStories(specifier, absolutePath, projectTags);
+        : await this.extractStories(specifier, absolutePath, projectTags, getTsconfigPaths());
     } catch (err) {
       const isGone = await access(absolutePath).then(
         () => false,
@@ -338,10 +348,35 @@ export class StoryIndexGenerator {
     return slash(normalizeStoryPath(relativePath));
   }
 
+  // Not kept on the instance, so a changed tsconfig applies to the files the next build indexes
+  private readTsconfigPaths(): TsconfigPathsResult {
+    try {
+      const tsconfigPath = find.up('tsconfig.json', {
+        cwd: this.options.workingDir,
+        last: getProjectRoot(),
+      });
+      const tsconfig = TsconfigPaths.loadConfig(tsconfigPath);
+      if (tsconfig.resultType !== 'success') {
+        return {};
+      }
+      return {
+        matchPath: TsconfigPaths.createMatchPath(
+          getTsconfigPathsBaseDir(tsconfig.configFileAbsolutePath),
+          tsconfig.paths,
+          ['browser', 'module', 'main']
+        ),
+      };
+    } catch (error) {
+      // Thrown by each stories file, so a malformed tsconfig fails to index each of them
+      return { error };
+    }
+  }
+
   async extractStories(
     specifier: NormalizedStoriesSpecifier,
     absolutePath: Path,
-    projectTags: Tag[] = []
+    projectTags: Tag[] = [],
+    tsconfigPaths: TsconfigPathsResult = this.readTsconfigPaths()
   ): Promise<StoriesFile> {
     const relativePath = relative(this.options.workingDir, absolutePath);
     const importPath = slash(normalizeStoryPath(relativePath));
@@ -361,19 +396,20 @@ export class StoryIndexGenerator {
     const indexInputs = (await indexer.createIndex(absolutePath, {
       makeTitle: defaultMakeTitle,
     })) as StoryIndexInput[]; // we don't actually support DocsIndexInputs at runtime, although types say we do
-    const tsconfigPath = find.up('tsconfig.json', {
-      cwd: this.options.workingDir,
-      last: getProjectRoot(),
-    });
-    const tsconfig = TsconfigPaths.loadConfig(tsconfigPath);
-    let matchPath: TsconfigPaths.MatchPath | undefined;
-    if (tsconfig.resultType === 'success') {
-      matchPath = TsconfigPaths.createMatchPath(
-        getTsconfigPathsBaseDir(tsconfig.configFileAbsolutePath),
-        tsconfig.paths,
-        ['browser', 'module', 'main']
-      );
+    if ('error' in tsconfigPaths) {
+      throw tsconfigPaths.error;
     }
+    const { matchPath } = tsconfigPaths;
+    // The stories of a file usually share one component
+    const componentPaths = new Map<Path, Path>();
+    const toComponentPath = (rawComponentPath: Path) => {
+      let componentPath = componentPaths.get(rawComponentPath);
+      if (componentPath === undefined) {
+        componentPath = this.resolveComponentPath(rawComponentPath, absolutePath, matchPath);
+        componentPaths.set(rawComponentPath, componentPath);
+      }
+      return componentPath;
+    };
 
     const toImportPath = (path: string | undefined) => {
       if (!path) {
@@ -385,12 +421,10 @@ export class StoryIndexGenerator {
       return slash(normalizeStoryPath(relative(this.options.workingDir, path)));
     };
 
-    const storyEntries: ((StoryIndexEntryWithExtra | DocsIndexEntry) & { tags: Tag[] })[] =
-      indexInputs.map((input) => {
+    const storyEntries: (StoryIndexEntryWithExtra & { tags: Tag[] })[] = indexInputs.map(
+      (input) => {
         const name = input.name ?? storyNameFromExport(input.exportName);
-        const componentPath =
-          input.rawComponentPath &&
-          this.resolveComponentPath(input.rawComponentPath, absolutePath, matchPath);
+        const componentPath = input.rawComponentPath && toComponentPath(input.rawComponentPath);
         const title = input.title ?? defaultMakeTitle();
 
         const id = input.__id ?? toId(input.metaId ?? title, storyNameFromExport(input.exportName));
@@ -403,6 +437,7 @@ export class StoryIndexGenerator {
           id,
           extra: {
             metaId: input.metaId,
+            ...(input.metaTags && { metaTags: input.metaTags }),
             stats: input.__stats ?? {},
           },
           name,
@@ -421,7 +456,8 @@ export class StoryIndexGenerator {
         }
 
         return entry;
-      });
+      }
+    );
 
     // We need a docs entry attached to the CSF file if either:
     //  a) autodocs is globally enabled
@@ -432,10 +468,15 @@ export class StoryIndexGenerator {
     if (createDocEntry && this.options.build?.test?.disableAutoDocs !== true) {
       const docsName = this.options.docs?.defaultName ?? 'Docs';
       const name = docsName;
-      const { metaId } = indexInputs[0];
+      const { metaId, metaTags } = indexInputs[0];
       const entry = storyEntries[0];
       const id = toId(metaId ?? entry.title, name);
-      const tags = combineTags(...projectTags, ...(indexInputs[0].tags ?? []));
+      // Without `metaTags`, keep the fallback this entry had before: the first story's input tags
+      const tags = combineTags(
+        ...projectTags,
+        ...(metaTags ?? indexInputs[0].tags ?? []),
+        Tag.AUTODOCS
+      );
 
       const docsEntry: DocsIndexEntry & { tags: Tag[] } = {
         id,
@@ -568,7 +609,8 @@ export class StoryIndexGenerator {
 
     const tags = combineTags(
       ...projectTags,
-      ...(csfEntry?.tags ?? []),
+      // Without `metaTags`, keep the fallback this entry had before: the first story's resolved tags
+      ...(csfEntry?.extra.metaTags ?? csfEntry?.tags ?? []),
       ...(analysis.metaTags ?? []),
       csfEntry ? Tag.ATTACHED_MDX : Tag.UNATTACHED_MDX
     );

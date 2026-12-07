@@ -5,8 +5,8 @@
  * existing-resolutions.test.ts checks that this set stays in sync with pnpm-workspace.yaml.
  */
 export const EXISTING_RESOLUTIONS = new Set([
+  '@angular/build>vite',
   '@angular/build>vitest',
-  '@ai-sdk/anthropic',
   '@babel/runtime',
   '@babel/traverse',
   '@babel/types',
@@ -18,10 +18,6 @@ export const EXISTING_RESOLUTIONS = new Set([
   '@types/node',
   '@types/react',
   '@typescript-eslint/types',
-  '@vercel/agent-eval-playground>react',
-  '@vercel/agent-eval-playground>react-dom',
-  'agent-eval>react',
-  'agent-eval>react-dom',
   'aria-query@5.3.0',
   'caniuse-lite',
   'dom-accessibility-api@^0.5.14',
@@ -30,7 +26,6 @@ export const EXISTING_RESOLUTIONS = new Set([
   'playwright',
   'playwright-core',
   'polka@1.0.0-next.28>@polka/url',
-  'radix-ui@^1.4.3',
   'react',
   'react-aria',
   'react-joyride>type-fest',

@@ -46,6 +46,24 @@ Add `-c production` only when you need sandbox-related NX tasks or are explicitl
 
 Changes to `MIGRATION.md` are automatically updated by lint-staged. Use the commands above to update or check the table of contents manually.
 
+## Agent tooling projects
+
+`agent-eval`, `ecosystem-qa` and `scripts/eval` are pnpm projects of their own, each with its own `pnpm-workspace.yaml` and `pnpm-lock.yaml`.
+The root `pnpm install` does not install their dependencies, and nothing in `code/` or in the rest of `scripts/` needs them.
+Install one only when you work in its directory:
+
+| Directory      | Install                           | Type check                              | Tests                                  |
+| -------------- | --------------------------------- | --------------------------------------- | -------------------------------------- |
+| `agent-eval`   | `pnpm --dir agent-eval install`   | `pnpm --dir agent-eval run typecheck`   | `pnpm --dir agent-eval run test:run`   |
+| `ecosystem-qa` | `pnpm --dir ecosystem-qa install` | `pnpm --dir ecosystem-qa run typecheck` | `pnpm --dir ecosystem-qa run test`     |
+| `scripts/eval` | `pnpm --dir scripts/eval install` | `pnpm --dir scripts/eval run typecheck` | `pnpm test scripts/eval` from the root |
+
+- The root `pnpm test` skips `agent-eval` and `ecosystem-qa`, and the root type checks (`pnpm exec nx run-many -t check`, `pnpm task check`, `pnpm check` in `scripts`) skip all three. The `Agent tooling` job on CircleCI installs all three and runs the commands above.
+- The `scripts/eval` tests mock its two SDKs, so they run in the root suite without its install. Only its type check and a real harness run need the install.
+- `agent-eval` also needs the root install: its tests use `vite` and source files from the root.
+- A missing package in one of these directories, or pnpm's `node_modules missing, did you mean to install?` warning, means its install has not run.
+- After you change a dependency in one of them, run `pnpm install` in that directory, which updates its own `pnpm-lock.yaml`.
+
 ## Normal code changes
 
 1. Install if needed: `pnpm install`
@@ -67,6 +85,7 @@ Changes to `MIGRATION.md` are automatically updated by lint-staged. Use the comm
 
 Always run `pnpm fmt:write` from the repository root once you are done editing.
 Hand-written formatting is frequently wrong for oxfmt, so do not skip this step.
+It formats the whole repository, including `.md` and `.mdx` files in `docs/`, such as Markdown tables. Run it after docs-only edits too.
 The pre-commit hook detects AI agents (via `std-env`) and switches from check-only to write mode, so formatting is also auto-fixed when agents commit.
 
 ## Bumping pnpm or Yarn

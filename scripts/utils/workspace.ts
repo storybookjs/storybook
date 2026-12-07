@@ -25,15 +25,8 @@ export async function getCodeWorkspaces(includePrivate = true) {
       const location = relative(ROOT_DIRECTORY, it.path);
       return {
         name: it.name,
-        // strip code from the location for backwards compatibility; workspaces
-        // outside code/ (e.g. agent-eval) resolve via a parent-relative path so
-        // callers can keep joining locations onto the code directory
-        location:
-          location === 'code'
-            ? '.'
-            : location.startsWith('code/')
-              ? location.replace('code/', '')
-              : `../${location}`,
+        // strip code from the location for backwards compatibility
+        location: location === 'code' ? '.' : location.replace('code/', ''),
       };
     }) as Workspace[];
 }

@@ -3,6 +3,7 @@
 // is in its closure) must not reference — its guard allows no `storybook/*` imports.
 import type { StrictArgTypes } from '../../../../csf/story.ts';
 import type { IndexEntry } from '../../../../types/modules/indexer.ts';
+import type { ExtractionDetail } from '../extraction-detail.ts';
 
 /**
  * Caller-facing input to a docgen provider middleware.
@@ -14,7 +15,19 @@ import type { IndexEntry } from '../../../../types/modules/indexer.ts';
  */
 export interface DocgenProviderInput {
   entry: IndexEntry;
+  /**
+   * The detail the caller needs; `full` when left out. A provider may ignore it and return a full
+   * payload. A middleware that builds a new input for the provider below it copies this field.
+   */
+  detail?: DocgenDetail;
 }
+
+/**
+ * How much of a component's docgen a caller needs. `basic` is what a parser reads from source: the
+ * name, description, summary and JSDoc tags of the component. `full` adds what needs a type
+ * checker: the props, and the docgen of the subcomponents.
+ */
+export type DocgenDetail = ExtractionDetail;
 
 /** Free-form error attached to a payload or subcomponent. */
 export interface DocgenError {
@@ -33,6 +46,8 @@ export type DocgenJsDocTags = Record<string, string[]>;
  */
 export interface DocgenPayload {
   id: string;
+  /** Set by `core/docgen` on a payload it stores at `basic` detail, never by a provider. */
+  detail?: DocgenDetail;
   name: string;
   /** CSF story file import path from the index entry (same as component manifest `path`). */
   path: string;
@@ -57,6 +72,7 @@ export interface DocgenPayload {
 /** Component-level summary + docgen for one subcomponent. */
 export interface DocgenSubcomponent {
   name: string;
+  /** The file that declares the subcomponent, or the story file when it does not resolve. */
   path: string;
   description?: string;
   summary?: string;

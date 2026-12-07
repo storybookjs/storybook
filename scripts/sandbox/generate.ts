@@ -108,9 +108,10 @@ const addStorybook = async ({
     }
 
     // This install is the only step that runs package code, so it keeps the
-    // 7-day gate inherited from before-storybook. The locally published
-    // Storybook packages are seconds old and can never satisfy it, so they are
-    // allowlisted by name rather than the gate being switched off.
+    // age gate inherited from before-storybook (`SANDBOX_MINIMUM_RELEASE_AGE`).
+    // The locally published Storybook packages are seconds old and can never
+    // satisfy it, so they are allowlisted by name rather than the gate being
+    // switched off.
     await preapproveLocallyPublishedPackages(tmpDir);
 
     // `sbInit` forces `CI=true`, which makes pnpm install frozen, but adding

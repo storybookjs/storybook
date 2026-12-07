@@ -1,5 +1,3 @@
-import { readFile, writeFile } from 'node:fs/promises';
-
 import {
   isExportStory,
   isValidPreviewPath,
@@ -19,6 +17,7 @@ import type {
 import { dedent } from 'ts-dedent';
 
 import { Tag } from '../shared/constants/tags.ts';
+import * as effects from '../common/utils/effects.ts';
 import type { PrintResultType } from './PrintResultType.ts';
 import {
   type CsfMutationDiagnostic,
@@ -57,7 +56,7 @@ import {
   insertStatementAfter,
 } from './estree/editor.ts';
 import { type ImportBindings, removeImport, setImport } from './estree/imports.ts';
-import { generateUid, isDeclared } from './estree/scope.ts';
+import { constantInit, generateUid, isDeclared } from './estree/scope.ts';
 import { findVarInitialization } from './findVarInitialization.ts';
 
 type CsfMutationState = {
@@ -468,7 +467,9 @@ export class CsfFile {
 
   /**
    * Discover editors for the meta and stories; a story's CSF2 annotation assignments are its fields.
-   * Unsupported targets are skipped and reported in `mutationDiagnostics`.
+   * A story whose value it cannot read, such as `export const A = makeStory()`, gets an editor that
+   * reads nothing, removes a field its value does not show as a no-op, and refuses any other edit.
+   * Other unsupported targets are skipped and reported in `mutationDiagnostics`.
    *
    * @example
    * ```ts
@@ -493,7 +494,8 @@ export class CsfFile {
 
   /**
    * Find the editor of the story exported as `exportName`, as `objects()` would give it, or the
-   * diagnostic that says why it has none, which is added to `mutationDiagnostics` as well. Returns
+   * diagnostic that says why it has none, which is added to `mutationDiagnostics` as well. Unlike
+   * `objects()`, it refuses a story whose value it cannot read. Returns
    * `undefined` when the file has no story of that name. A story that shares its object with
    * another story, such as `Secondary` in `export { Primary as Secondary }` or `export const
    * Secondary = Primary`, has none: it is refused as `aliased-story`, naming `Primary`, whose
@@ -1026,10 +1028,13 @@ export class CsfFile {
           }
           this._storyAnnotations[exportName] = annotations;
           this._storyStatements[exportName] = decl as Node;
+          // A story of another file has its name there, and the preview takes an empty name as none
+          const ownName =
+            !node.source && isStringLiteral(annotations.name) && annotations.name.value;
           this._stories[exportName] = {
             exportName,
             id: 'FIXME',
-            name: exportName,
+            name: ownName || storyNameFromExport(exportName),
             localName,
             parameters: {},
             factory: storyIsFactory,
@@ -1142,10 +1147,7 @@ export class CsfFile {
             const [argument] = node.arguments;
             const argumentBinding =
               argument?.type === 'Identifier' ? this.editor.scopes.bindingOf(argument) : undefined;
-            const argumentNode =
-              argumentBinding?.constant && argumentBinding.node.type === 'VariableDeclarator'
-                ? argumentBinding.node.init
-                : argument;
+            const argumentNode = argumentBinding ? constantInit(argumentBinding) : argument;
             const unwrappedArgument = argumentNode && unwrapExpression(argumentNode as Node);
             if (unwrappedArgument?.type === 'ObjectExpression') {
               this._parseMeta(unwrappedArgument, this.program);
@@ -1364,15 +1366,18 @@ export class CsfFile {
 
     const index: IndexInput[] = [];
 
+    // don't remove any duplicates or negations -- tags will be combined in the index
+    const metaTags = this._meta?.tags ?? [];
+
     Object.entries(this._stories).map(([exportName, story]) => {
-      // don't remove any duplicates or negations -- tags will be combined in the index
-      const tags = [...(this._meta?.tags ?? []), ...(story.tags ?? [])];
+      const tags = [...metaTags, ...(story.tags ?? [])];
       const storyInput = {
         rawComponentPath: this._rawComponentPath,
         exportName,
         title: this.meta?.title,
         metaId: this.meta?.id,
         tags,
+        metaTags: [...metaTags],
         __id: story.id,
         __stats: story.__stats,
       };
@@ -1478,7 +1483,7 @@ export const printCsf = (csf: CsfFile): PrintResultType => {
 };
 
 export const readCsf = async (fileName: string, options: CsfOptions) => {
-  const code = (await readFile(fileName, 'utf-8')).toString();
+  const code = await effects.readFile(fileName);
   return loadCsf(code, { ...options, fileName });
 };
 
@@ -1488,7 +1493,7 @@ export const writeCsf = async (csf: CsfFile, fileName?: string) => {
   if (!fname) {
     throw new Error('Please specify a fileName for writeCsf');
   }
-  await writeFile(fname, printCsf(csf).code);
+  await effects.writeFile(fname, printCsf(csf).code);
 };
 
 export { isFunction };

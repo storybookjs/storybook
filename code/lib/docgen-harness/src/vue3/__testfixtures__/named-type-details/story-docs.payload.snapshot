@@ -34,7 +34,21 @@ const user = { name: 'Ada', age: 36 };
 </script>
 
 <template>
-  <NamedTypeDetails :big="big" :builtin="builtin" :cyclic="cyclic" :dict="dict" :inlined="inlined" :localDate="localDate" :namespaced="namespaced" :partialed="partialed" :picked="picked" :prefs="prefs" scalarAlias="abc-123" shapes="circle" :user="user" />
+  <NamedTypeDetails
+    :big="big"
+    :builtin="builtin"
+    :cyclic="cyclic"
+    :dict="dict"
+    :inlined="inlined"
+    :localDate="localDate"
+    :namespaced="namespaced"
+    :partialed="partialed"
+    :picked="picked"
+    :prefs="prefs"
+    scalarAlias="abc-123"
+    shapes="circle"
+    :user="user"
+  />
 </template>",
       "summary": undefined,
       "template": "<script lang="ts" setup>
@@ -64,7 +78,21 @@ const user = ⟦value user in="script"⟫{ name: 'Ada', age: 36 }⟧;
 </script>
 
 <template>
-  <NamedTypeDetails :big="big" :builtin="builtin" :cyclic="cyclic" :dict="dict" :inlined="inlined" :localDate="localDate" :namespaced="namespaced" :partialed="partialed" :picked="picked" :prefs="prefs"⟦attr scalarAlias ~" "⟫ scalarAlias="abc-123"⟧⟦attr shapes ~" "⟫ shapes="circle"⟧ :user="user"⟦props * except=["user","scalarAlias","shapes","cyclic","big","builtin","inlined","namespaced","dict","prefs","localDate","picked","partialed"] ~" "⟫⟧ />
+  <NamedTypeDetails
+    :big="big"
+    :builtin="builtin"
+    :cyclic="cyclic"
+    :dict="dict"
+    :inlined="inlined"
+    :localDate="localDate"
+    :namespaced="namespaced"
+    :partialed="partialed"
+    :picked="picked"
+    :prefs="prefs"⟦attr scalarAlias ~"\n    "⟫
+    scalarAlias="abc-123"⟧⟦attr shapes ~"\n    "⟫
+    shapes="circle"⟧
+    :user="user"⟦props * except=["user","scalarAlias","shapes","cyclic","big","builtin","inlined","namespaced","dict","prefs","localDate","picked","partialed"] separator="\n    " ~"\n    "⟫⟧
+  />
 </template>",
       "warning": "Incomplete snippet: `color: Color.Red`, `level: Level.High` could not be resolved statically.",
     },

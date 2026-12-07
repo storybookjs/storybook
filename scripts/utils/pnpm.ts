@@ -5,13 +5,13 @@ import { execaCommand } from 'execa';
 import { join, relative } from 'pathe';
 import yml from 'yaml';
 
+import { STORYBOOK_PACKAGE_PATTERNS } from '../../code/core/src/common/js-package-manager/util.ts';
 // TODO -- should we generate this file a second time outside of CLI?
 import storybookVersions from '../../code/core/src/common/versions.ts';
 import { allTemplates } from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
 import type { AllTemplatesKey } from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
 import { CODE_DIRECTORY, ROOT_DIRECTORY, SCRIPTS_DIRECTORY } from './constants.ts';
 import { exec } from './exec.ts';
-import { LOCALLY_PUBLISHED_PACKAGE_PATTERNS } from './preapprove-local-packages.ts';
 import { getCodeWorkspaces } from './workspace.ts';
 
 export type SandboxPmOptions = {
@@ -22,8 +22,8 @@ export type SandboxPmOptions = {
 
 const logger = console;
 
-// 7 days in minutes, the age gate the published sandboxes are generated with.
-export const SANDBOX_MINIMUM_RELEASE_AGE = 10080;
+// 3 days in minutes, the age gate the published sandboxes are generated with.
+export const SANDBOX_MINIMUM_RELEASE_AGE = 4320;
 
 const LOCAL_REGISTRY_URL = 'http://localhost:6001/';
 
@@ -112,7 +112,7 @@ export const installPnpm = async ({
       new Set([
         ...(config.minimumReleaseAgeExclude ?? []),
         ...(yarnConfig.npmPreapprovedPackages ?? []),
-        ...LOCALLY_PUBLISHED_PACKAGE_PATTERNS,
+        ...STORYBOOK_PACKAGE_PATTERNS,
         ...(allTemplates[key].minAgeGateExemptions ?? []),
       ])
     ),
@@ -222,6 +222,16 @@ export const addWorkaroundResolutions = async ({
     };
   }
 
+  // Vue 3.5.46 and 3.6.0-rc.16 need these at versions still inside the age gate.
+  // Remove once source-map-js 1.2.3 (2026-11-18) is older than the gate.
+  if (key === 'vue3-vite/prerelease-ts') {
+    additionalResolutions = {
+      ...additionalResolutions,
+      'source-map-js': '1.2.2',
+      csstype: '3.2.3',
+    };
+  }
+
   packageJson.resolutions = {
     ...packageJson.resolutions,
     '@testing-library/dom': '^9.3.4',
@@ -256,7 +266,7 @@ export async function dropCachedLocalRegistryMetadata({
   cwd,
   debug,
 }: Pick<SandboxPmOptions, 'cwd' | 'debug'>) {
-  const patterns = LOCALLY_PUBLISHED_PACKAGE_PATTERNS.map((pattern) => `'${pattern}'`).join(' ');
+  const patterns = STORYBOOK_PACKAGE_PATTERNS.map((pattern) => `'${pattern}'`).join(' ');
   await exec(
     [
       `pnpm cache delete --registry=${LOCAL_REGISTRY_URL} ${patterns}`,

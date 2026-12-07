@@ -10,21 +10,18 @@ import { runCommand } from '../generate.ts';
 
 export { BEFORE_SANDBOX_NPM_MIN_VERSION };
 
-export {
-  LOCALLY_PUBLISHED_PACKAGE_PATTERNS,
-  preapproveLocallyPublishedPackages,
-} from '../../utils/preapprove-local-packages.ts';
+export { preapproveLocallyPublishedPackages } from '../../utils/preapprove-local-packages.ts';
 
 export const PUBLISHED_SANDBOX_PACKAGE_MANAGER: string = monorepoPackageManager;
 
 // The user agent the pinned pnpm sends.
 export const PUBLISHED_SANDBOX_USER_AGENT = `${PUBLISHED_SANDBOX_PACKAGE_MANAGER.split('+')[0].replace('@', '/')} npm/? node/${process.version} ${process.platform} ${process.arch}`;
 
-export const BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS = 7;
+export const BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS = SANDBOX_MINIMUM_RELEASE_AGE / 1440;
 
 export const AFTER_SANDBOX_MINIMUM_RELEASE_AGE = 1440;
 
-const AGE_GATE = `${SANDBOX_MINIMUM_RELEASE_AGE / 1440}-day age gate`;
+const AGE_GATE = `${BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS}-day age gate`;
 
 export async function ensureNpmSupportsMinReleaseAge() {
   const { stdout } = await runCommand('npm --version', { cwd: process.cwd() });

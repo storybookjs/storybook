@@ -144,6 +144,18 @@ jobs:
         with:
           install-code-deps: true
 
+      # agent-eval is its own project, which the root install leaves out.
+      - name: Install agent-eval dependencies
+        working-directory: agent-eval
+        env:
+          PM: ${{ steps.install.outputs.package-manager }}
+        run: |
+          if [[ "$PM" == pnpm ]]; then
+            pnpm install --frozen-lockfile
+          else
+            yarn install --immutable
+          fi
+
       # Sandbox setup compiles these again, but inside each eval's timeout, so warm the nx cache here.
       - name: Compile the Storybook packages the sandboxes install
         if: ${{ steps.conditions.outputs.storybook_latest != '1' }}

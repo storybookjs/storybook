@@ -68,7 +68,7 @@ const pnpmPublishedSandbox = () => {
       ignoredBuiltDependencies: ['sharp'],
       packages: ['.'],
       nodeLinker: 'hoisted',
-      minimumReleaseAge: 10080,
+      minimumReleaseAge: 4320,
       minimumReleaseAgeExclude: ['next', '@next/*'],
     })
   );
@@ -99,12 +99,12 @@ describe('installPnpm', () => {
     expect(readWorkspaceConfig()).toMatchObject({ packages: ['.'], nodeLinker: 'hoisted' });
   });
 
-  it('keeps the 7-day age gate in force', async () => {
+  it('keeps the 3-day age gate in force', async () => {
     publishedSandbox();
 
     await install();
 
-    expect(readWorkspaceConfig().minimumReleaseAge).toBe(10080);
+    expect(readWorkspaceConfig().minimumReleaseAge).toBe(4320);
   });
 
   it('exempts the locally published Storybook packages from the gate, and only those', async () => {
@@ -167,7 +167,7 @@ describe('installPnpm', () => {
 
     expect(readWorkspaceConfig()).toMatchObject({
       ignoredBuiltDependencies: ['sharp'],
-      minimumReleaseAge: 10080,
+      minimumReleaseAge: 4320,
     });
     expect(readWorkspaceConfig().minimumReleaseAgeExclude).toEqual(
       expect.arrayContaining(['next', '@next/*', 'storybook'])

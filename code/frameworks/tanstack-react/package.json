@@ -1,6 +1,6 @@
 {
   "name": "@storybook/tanstack-react",
-  "version": "11.0.0-beta.2",
+  "version": "11.1.0-alpha.0",
   "description": "Storybook for TanStack (React, Vite): Router and Start ready Storybook framework",
   "keywords": [
     "storybook",
@@ -89,7 +89,7 @@
     "pathe": "^2.0.3",
     "react-dom": "^18.2.0",
     "typescript": "^6.0.3",
-    "vite": "^7.0.4"
+    "vite": "^7.3.8"
   },
   "peerDependencies": {
     "@joshwooding/vite-plugin-react-docgen-typescript": "^0.7.0",

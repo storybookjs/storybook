@@ -439,13 +439,10 @@ export const baseTemplates = {
       renderer: 'storybook-solidjs-vite',
       builder: '@storybook/builder-vite',
     },
-    // `chromatic` is skipped: the published storybook-solidjs-vite imports
-    // `storybook/internal/babel`, which Storybook 11 removed, so its preset fails to load and
-    // the built Storybook renders no stories ("Expected your framework's preset to export a
-    // `renderToCanvas` field"). Creating and building the sandbox still pass.
-    // Fix: https://github.com/solidjs-community/storybook/pull/76
-    // Re-enable once storybook-solidjs-vite releases a version that works with Storybook 11.
-    skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration', 'chromatic'],
+    // init can install a storybook-solidjs-vite prerelease (resolveCommunityFrameworkRelease),
+    // whose releases are often younger than the age gate.
+    minAgeGateExemptions: ['storybook-solidjs-vite'],
+    skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration'],
   },
   'astro-vite/default-ts': {
     name: 'Astro Latest (Vite | TypeScript)',
@@ -456,6 +453,9 @@ export const baseTemplates = {
       renderer: '@storybook-astro/renderer',
       builder: '@storybook/builder-vite',
     },
+    // init installs @storybook-astro's `latest` or `next` dist-tag (resolveCommunityFrameworkRelease),
+    // and its releases are often younger than the age gate.
+    minAgeGateExemptions: ['@storybook-astro/*'],
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration', 'chromatic'],
   },
   'tanstack-react-router/default-ts': {
@@ -501,7 +501,6 @@ export const baseTemplates = {
   'vue3-vite/default-ts': {
     name: 'Vue v3 (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template vue-ts',
-    minAgeGateExemptions: ['vue-component-meta', '@vue/language-core'],
     expected: {
       framework: '@storybook/vue3-vite',
       renderer: '@storybook/vue3',
@@ -522,8 +521,15 @@ export const baseTemplates = {
   'vue3-vite/prerelease-ts': {
     name: 'Vue v3 Prerelease (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template vue-ts',
-    // `vue` pins its `@vue/*` packages to the same release.
-    minAgeGateExemptions: ['vue', '@vue/*', 'vue-component-meta'],
+    // Vue RC pins its runtime packages to the same release. Keep docgen behind the age gate.
+    minAgeGateExemptions: [
+      'vue',
+      '@vue/compiler-*',
+      '@vue/runtime-*',
+      '@vue/reactivity',
+      '@vue/server-renderer',
+      '@vue/shared',
+    ],
     expected: {
       framework: '@storybook/vue3-vite',
       renderer: '@storybook/vue3',
@@ -749,6 +755,10 @@ export const baseTemplates = {
     },
     modifications: {
       skipMocking: true,
+      // Remove once @rspack/core ships the fix for https://github.com/web-infra-dev/rspack/issues/16695
+      resolutions: {
+        '@rspack/core': '2.3.1',
+      },
     },
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration'],
   },
@@ -1081,10 +1091,7 @@ export const daily: TemplateKey[] = [
   'preact-vite/default-ts',
   'html-vite/default-ts',
   'solid-vite/default-ts',
-  // Disabled in CI: during a Storybook prerelease `init` installs @storybook-astro's `next`
-  // dist-tag, and 1.16.0-next.0 stays inside the sandboxes' 7-day age gate until 2026-11-12.
-  // Re-enable once the @storybook-astro `next` release in use is older than the gate.
-  // 'astro-vite/default-ts',
+  'astro-vite/default-ts',
   // Disabled in CI: the published storybook-builder-rsbuild imports `babelParser` from
   // `storybook/internal/mocking-utils`, which Storybook 11 removed, so the sandbox cannot be
   // created. Fix: https://github.com/rstackjs/storybook-rsbuild/pull/603

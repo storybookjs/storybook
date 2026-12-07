@@ -25,3 +25,15 @@ resolve@1.22.12 (`patchedDependencies`): Yarn's Plug'n'Play compatibility patch,
 ## package.json
 
 vitest@5.0.5, @vitest/*@5.0.5 (devDependencies of `package.json`, `code/package.json`, `scripts/package.json`, `agent-eval/package.json`, `code/addons/vitest/package.json`; dependencies bundled by `code/core/package.json`): `@vitest/mocker` 5.1.0 autospies the prototypes of built-in constructors that a mocked module exports, replacing e.g. `String.prototype` methods with spies globally. Pinned so the repository has one version of each `@vitest/*` package and stays off 5.1.x until that is fixed.
+
+## agent-eval/pnpm-workspace.yaml
+
+`agent-eval` is its own pnpm project, so the root overrides do not reach it.
+
+@ai-sdk/anthropic@^2.0.0, radix-ui@1.6.0 (for `^1.4.3`), @vercel/agent-eval@1.2.0 (`patchedDependencies`): Moved here from the root `pnpm-workspace.yaml`, where only `agent-eval` used them.
+
+@babel/runtime@^7.28.4, @babel/types@^7.28.4, @types/node@^22.19.1, caniuse-lite@1.0.30001810, esbuild@^0.28.0, typescript@^6.0.3: Copies of the root overrides. They keep `agent-eval` on the versions it resolved to as a root workspace. Without them it gets, for example, a second `typescript` 5.9 and two copies of `esbuild` 0.27. `scripts/ci/agent-tooling.test.ts` fails when a copy differs from the root.
+
+## ecosystem-qa/pnpm-workspace.yaml
+
+@babel/runtime@^7.28.4, esbuild@^0.28.0: Copies of the root overrides, for the same reason as in `agent-eval/pnpm-workspace.yaml`.

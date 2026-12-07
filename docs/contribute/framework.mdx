@@ -150,9 +150,9 @@ Some community frameworks, such as those for Astro, Nuxt, Qwik and SolidJS, are 
 
 ### Versioning convention
 
-Community framework packages are versioned and released independently of Storybook. Because of that, `init` needs a heuristic to determine which version of a community framework package to install. By convention, `storybook init` picks an npm dist-tag based on the Storybook version running the command:
+Community framework packages are versioned and released independently of Storybook. Because of that, `init` needs a heuristic to determine which version of a community framework package to install. By convention, `storybook init` picks a release based on the Storybook version running the command:
 
-- A stable Storybook release installs the `latest` dist-tag
+- A stable Storybook release installs the `latest` dist-tag. If `latest` is on an older major than Storybook, `init` instead installs the highest release of your package on the Storybook major, as a caret range such as `^11.0.0-next.3`. This only applies when your package's major matches Storybook's major.
 - A Storybook prerelease installs the `next` dist-tag when it exists and is more recent than `latest`; otherwise, it falls back to `latest`
 
 This convention lets you ship support for an upcoming Storybook major before it's stable, without affecting users on the current stable release. To support a Storybook prerelease:
@@ -160,7 +160,7 @@ This convention lets you ship support for an upcoming Storybook major before it'
 1. Publish prerelease versions of your framework under the `next` dist-tag
 2. Declare a `storybook` peer dependency range that includes the prerelease, such as `"storybook": "^11.0.0-0"`, so that package managers can install it alongside the Storybook prerelease
 3. Declare any other peer dependencies required by your framework, ensuring they are compatible with the prerelease version of Storybook
-4. When the Storybook release becomes stable, publish your stable version under `latest`
+4. When the Storybook release becomes stable, publish your stable version under `latest`. Until you do, a stable `init` installs your highest release on the new major, if its major matches Storybook's.
 
 A `next` tag left behind from an earlier release cycle is ignored, because it points to an older version than `latest`. You don't need to do anything like unpublishing prerelease packages.
 

@@ -65,6 +65,10 @@ jobs:
         with:
           install-code-deps: true
 
+      # agent-eval is its own pnpm project, which the root install leaves out.
+      - name: Install agent-eval dependencies
+        run: pnpm --dir agent-eval install --frozen-lockfile
+
       # Sandbox setup compiles these again, but inside each eval's timeout, so warm the nx cache here.
       - name: Compile the Storybook packages the sandboxes install
         env:

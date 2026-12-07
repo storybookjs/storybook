@@ -21,12 +21,9 @@ function getCgroupCpuLimit(): number | undefined {
   return quota > 0 && period > 0 ? Math.max(1, Math.floor(quota / period)) : undefined;
 }
 
-// One CPU stays free for the main process, as in Vitest's default. Windows has no cgroup; its
-// large resource class has 8 vCPUs.
+// One CPU stays free for the main process, as in Vitest's default. Without a cgroup CPU quota
+// (for example on Windows), assume the 8 vCPUs of the large resource class.
 const getCiThreadCount = () => {
-  if (process.platform === 'win32') {
-    return 8;
-  }
   const cpus = getCgroupCpuLimit();
   return cpus ? Math.max(1, cpus - 1) : 7;
 };
@@ -35,7 +32,6 @@ const threadCount = process.env.CI ? getCiThreadCount() : undefined;
 const shouldRunStorybookTests = !(process.env.CI && process.platform === 'win32');
 
 const projects = [
-  'agent-eval/vitest.config.ts',
   'code/addons/*/vitest.config.ts',
   'code/frameworks/*/vitest.config.ts',
   'code/lib/*/vitest.config.ts',

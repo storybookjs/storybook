@@ -1,6 +1,6 @@
 {
   "name": "@storybook/vue3",
-  "version": "11.0.0-beta.2",
+  "version": "11.1.0-alpha.0",
   "description": "Storybook Vue 3 renderer: Develop, document, and test UI components in isolation",
   "keywords": [
     "storybook",
@@ -38,6 +38,7 @@
       "default": "./dist/docgen/index.js"
     },
     "./internal/docgen-worker": "./dist/docgen/docgen-worker.js",
+    "./internal/register-print-hole": "./dist/docs/register-print-hole.js",
     "./package.json": "./package.json",
     "./preset": {
       "types": "./dist/preset.d.ts",
@@ -55,7 +56,6 @@
     "!src/**/*"
   ],
   "dependencies": {
-    "@storybook/global": "^5.0.0",
     "@types/pug": "2.0.10",
     "@vue/compiler-dom": "^3.2.47",
     "@vue/language-core": "^3.2.7",
@@ -69,8 +69,9 @@
     "@vitejs/plugin-vue": "^4.6.2",
     "expect-type": "^0.15.0",
     "memfs": "^4.11.1",
+    "pathe": "^2.0.3",
     "typescript": "^6.0.3",
-    "vite": "^7.0.4",
+    "vite": "^7.3.8",
     "vue": "^3.2.47",
     "vue-tsc": "latest"
   },

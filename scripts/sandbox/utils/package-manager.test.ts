@@ -5,11 +5,11 @@ import { vol } from 'memfs';
 import { resolve } from 'pathe';
 import yml from 'yaml';
 
+import { STORYBOOK_PACKAGE_PATTERNS } from '../../../code/core/src/common/js-package-manager/util.ts';
 import { packageManager as monorepoPackageManager } from '../../../package.json';
 import { runCommand } from '../generate.ts';
 import {
   BEFORE_SANDBOX_NPM_MIN_VERSION,
-  LOCALLY_PUBLISHED_PACKAGE_PATTERNS,
   PUBLISHED_SANDBOX_PACKAGE_MANAGER,
   PUBLISHED_SANDBOX_USER_AGENT,
   ensureNpmSupportsMinReleaseAge,
@@ -127,7 +127,7 @@ describe('preapproveLocallyPublishedPackages', () => {
     const excluded: string[] = readWorkspace().minimumReleaseAgeExclude;
     // A prerelease template must not lose its own entries.
     expect(excluded).toEqual(expect.arrayContaining(['next', '@next/*', 'eslint-config-next']));
-    expect(excluded).toEqual(expect.arrayContaining([...LOCALLY_PUBLISHED_PACKAGE_PATTERNS]));
+    expect(excluded).toEqual(expect.arrayContaining([...STORYBOOK_PACKAGE_PATTERNS]));
     expect(excluded.length).toBe(new Set(excluded).size);
   });
 
@@ -136,29 +136,13 @@ describe('preapproveLocallyPublishedPackages', () => {
 
     await preapproveLocallyPublishedPackages(SANDBOX);
 
-    expect(readWorkspace().minimumReleaseAgeExclude).toEqual([
-      ...LOCALLY_PUBLISHED_PACKAGE_PATTERNS,
-    ]);
+    expect(readWorkspace().minimumReleaseAgeExclude).toEqual([...STORYBOOK_PACKAGE_PATTERNS]);
   });
 
   it('still writes a usable config when no pnpm-workspace.yaml exists', async () => {
     await preapproveLocallyPublishedPackages(SANDBOX);
 
-    expect(readWorkspace().minimumReleaseAgeExclude).toEqual([
-      ...LOCALLY_PUBLISHED_PACKAGE_PATTERNS,
-    ]);
-  });
-
-  it('covers the packages the local registry serves', async () => {
-    // run-registry publishes these; they are seconds old at install time.
-    expect(LOCALLY_PUBLISHED_PACKAGE_PATTERNS).toEqual(
-      expect.arrayContaining([
-        'storybook',
-        '@storybook/*',
-        'create-storybook',
-        'vite-plugin-storybook-nextjs',
-      ])
-    );
+    expect(readWorkspace().minimumReleaseAgeExclude).toEqual([...STORYBOOK_PACKAGE_PATTERNS]);
   });
 });
 
@@ -304,13 +288,13 @@ describe('refreshBeforeStorybookLockfile', () => {
     expect(readManifest().dependencies.next).toBe('^15.0.0');
   });
 
-  it('makes the sandbox its own hoisted workspace under the 7-day gate', async () => {
+  it('makes the sandbox its own hoisted workspace under the 3-day gate', async () => {
     await refreshBeforeStorybookLockfile({ cwd: SANDBOX });
 
     expect(readWorkspace()).toEqual({
       packages: ['.'],
       nodeLinker: 'hoisted',
-      minimumReleaseAge: 10080,
+      minimumReleaseAge: 4320,
     });
   });
 
@@ -331,7 +315,7 @@ describe('refreshBeforeStorybookLockfile', () => {
       ignoredBuiltDependencies: ['sharp', 'unrs-resolver'],
       allowBuilds: { esbuild: true },
       nodeLinker: 'hoisted',
-      minimumReleaseAge: 10080,
+      minimumReleaseAge: 4320,
     });
   });
 
@@ -452,7 +436,7 @@ describe('refreshBeforeStorybookLockfile', () => {
     failResolutions(...Array.from({ length: 5 }, () => failed(gated('@angular/build', '22.1.3'))));
 
     await expect(refreshBeforeStorybookLockfile({ cwd: SANDBOX })).rejects.toThrow(
-      /@angular\/build@\^22\.0\.0 still has no release older than the 7-day age gate/
+      /@angular\/build@\^22\.0\.0 still has no release older than the 3-day age gate/
     );
     expect(commands()).toEqual([RESOLVE, RESOLVE]);
   });
@@ -549,7 +533,7 @@ describe('refreshBeforeStorybookLockfile', () => {
     failResolutions(...names.map((name) => failed(gated(name, '1.2.3'))));
 
     await expect(refreshBeforeStorybookLockfile({ cwd: SANDBOX })).rejects.toThrow(
-      /Still hitting the 7-day age gate after 25 rounds/
+      /Still hitting the 3-day age gate after 25 rounds/
     );
     expect(commands()).toHaveLength(26);
   });
@@ -579,7 +563,7 @@ describe('writeScaffoldNpmrc', () => {
     await writeScaffoldNpmrc(SANDBOX, ['@react-native-community/*', 'multitars']);
 
     expect(vol.readFileSync(`${SANDBOX}/.npmrc`, 'utf-8')).toBe(
-      'min-release-age=7\nmin-release-age-exclude[]=@react-native-community/*\nmin-release-age-exclude[]=multitars\n'
+      'min-release-age=3\nmin-release-age-exclude[]=@react-native-community/*\nmin-release-age-exclude[]=multitars\n'
     );
   });
 

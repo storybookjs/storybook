@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -249,6 +249,33 @@ describe('main.ts under plain Node, as the CircleCI setup job runs it', () => {
 
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('Invalid pull request number "1:main"');
+  });
+
+  it('installs each agent tooling project in the one job that checks it', () => {
+    const result = generate('--workflow=normal', '--base-ref=HEAD');
+
+    expect(result.status, result.stderr).toBe(0);
+    const steps = (
+      readConfig().jobs['agent-tooling'].steps as { run?: { name: string } }[]
+    ).flatMap(({ run }) => (run ? [run.name] : []));
+
+    expect(steps).toEqual(
+      expect.arrayContaining([
+        'Install agent-eval',
+        'TypeCheck agent-eval',
+        'Test agent-eval',
+        'Install ecosystem-qa',
+        'TypeCheck ecosystem-qa',
+        'Test ecosystem-qa',
+        'Install scripts/eval',
+        'TypeCheck scripts/eval',
+      ])
+    );
+    for (const dir of ['agent-eval', 'ecosystem-qa', 'scripts/eval']) {
+      for (const file of ['pnpm-workspace.yaml', 'pnpm-lock.yaml']) {
+        expect(existsSync(join(repoRoot, dir, file)), `${dir}/${file}`).toBe(true);
+      }
+    }
   });
 
   it.each([{ args: [] }, { args: ['--workflow=unknown'] }])('rejects $args', ({ args }) => {

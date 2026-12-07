@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchManifests as getManifests,
   parseManifestRef,
@@ -131,10 +131,6 @@ function createManifestProviderMock(responses: {
 describe('getManifest', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn());
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
   });
 
   describe('error cases', () => {
@@ -328,6 +324,31 @@ Invalid key: Expected "components" but received undefined]`);
       expect(global.fetch).toHaveBeenCalledTimes(2);
       expect(global.fetch).toHaveBeenCalledWith('https://example.com/manifests/components.json');
       expect(global.fetch).toHaveBeenCalledWith('https://example.com/manifests/docs.json');
+    });
+
+    it('should keep the title of a shallow docs row', async () => {
+      const docsManifest = {
+        v: 1,
+        docs: {
+          'guides-spacing--docs': {
+            id: 'guides-spacing--docs',
+            name: 'Docs',
+            title: 'Guides/Spacing',
+            mdx: { $ref: '../services/addon-docs/mdx/guides-spacing--docs.json#/components/x' },
+          },
+        },
+      };
+      vi.stubGlobal(
+        'fetch',
+        createFetchMock({
+          components: { v: 1, components: { button: { id: 'button', name: 'Button' } } },
+          docs: docsManifest,
+        })
+      );
+
+      const result = await getManifests(createMockRequest('https://example.com/mcp'));
+
+      expect(result.docsManifest).toEqual(docsManifest);
     });
 
     it.each([
@@ -690,8 +711,32 @@ describe('sourceUrlManifestProvider', () => {
     );
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  it('loads a large manifest that takes several seconds to arrive', async () => {
+    vi.useFakeTimers();
+    // Node's `AbortSignal.timeout` ignores fake timers, so swap in one that follows them.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), ms);
+      return controller.signal;
+    });
+    vi.mocked(fetch).mockImplementation(
+      (_url, init) =>
+        new Promise((resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+          setTimeout(
+            () => resolve(new Response('{}', { headers: { 'content-type': 'application/json' } })),
+            8_000
+          );
+        })
+    );
+
+    try {
+      const result = sourceUrlManifestProvider(undefined, './manifests/components.json', source);
+      await vi.advanceTimersByTimeAsync(8_000);
+      await expect(result).resolves.toBe('{}');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('fetches under the source url, keeping its sub-path', async () => {

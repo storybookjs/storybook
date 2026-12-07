@@ -1,20 +1,31 @@
-import { JsPackageManager } from 'storybook/internal/common';
+import { JsPackageManager, getProjectRelativePath } from 'storybook/internal/common';
 import { CLI_COLORS, logTracker, logger } from 'storybook/internal/node-logger';
+import { YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import picocolors from 'picocolors';
 import { dedent } from 'ts-dedent';
 
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
-import { shortenPath } from '../util.ts';
-import { getDuplicatedDepsWarnings } from './getDuplicatedDepsWarnings.ts';
+import { hasYarnPnpLoader } from '../util.ts';
+import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
+import { formatPackageIssues, getPackageIssues, mergePackageIssues } from './getPackageIssues.ts';
 import {
-  getIncompatiblePackagesSummary,
-  getIncompatibleStorybookPackages,
-} from './getIncompatibleStorybookPackages.ts';
-import { getMismatchingVersionsWarnings } from './getMismatchingVersionsWarning.ts';
+  getOutdatedWorkspacePackages,
+  getOutdatedWorkspacePackagesSummary,
+} from './getOutdatedWorkspacePackages.ts';
+import {
+  getUnmetPeerDependencies,
+  getUnmetPeerDependenciesSummary,
+} from './getUnmetPeerDependencies.ts';
+import {
+  STORYBOOK_OVERRIDES_TITLE,
+  getStorybookOverrides,
+  getStorybookOverridesSummary,
+} from './getStorybookOverrides.ts';
 import { DiagnosticType as DiagType, DiagnosticStatus } from './types.ts';
 import type {
+  DiagnosticMessage,
   DiagnosticResult,
   DiagnosticType,
   DoctorCheckResult,
@@ -23,11 +34,21 @@ import type {
   ProjectDoctorResults,
 } from './types.ts';
 
+// Their message is built from each project's own dependencies
+const MERGED_MESSAGE_TYPES = new Set<DiagnosticType>([
+  DiagType.DEPRECATED_PACKAGES,
+  DiagType.OUTDATED_WORKSPACE_PACKAGES,
+  DiagType.UNMET_PEER_DEPENDENCIES,
+]);
+
 /** Collects deduplicated diagnostic results across multiple projects */
 export function collectDeduplicatedDiagnostics(
   projectResults: Record<string, ProjectDoctorResults>
 ): DiagnosticResult[] {
   const diagnosticMap = new Map<DiagnosticType, DiagnosticResult>();
+  // Messages seen per diagnostic type, so a later project repeating an earlier project's
+  // message is not joined onto the already-merged text (A, B, A must not yield A, B, A).
+  const seenMessages = new Map<DiagnosticType, Set<string>>();
 
   Object.entries(projectResults).forEach(([configDir, result]) => {
     Object.entries(result.diagnostics).forEach(([type, status]) => {
@@ -38,8 +59,18 @@ export function collectDeduplicatedDiagnostics(
         if (message) {
           const existing = diagnosticMap.get(diagnosticType);
           if (existing) {
-            // Add project to existing diagnostic
+            // Add project to existing diagnostic. Messages can differ between projects (each
+            // project's deprecation message is built from its own dependencies, and its outdated
+            // workspaces from its own workspace root), so keep the later project's text instead
+            // of dropping it.
             existing.projects.push({ configDir });
+            if (MERGED_MESSAGE_TYPES.has(diagnosticType)) {
+              const seen = seenMessages.get(diagnosticType);
+              if (seen && !seen.has(message)) {
+                seen.add(message);
+                existing.message = [existing.message, message].join('\n\n');
+              }
+            }
           } else {
             // Create new diagnostic entry
             diagnosticMap.set(diagnosticType, {
@@ -48,11 +79,21 @@ export function collectDeduplicatedDiagnostics(
               message,
               projects: [{ configDir }],
             });
+            seenMessages.set(diagnosticType, new Set([message]));
           }
         }
       }
     });
   });
+
+  const packageIssues = diagnosticMap.get(DiagType.PACKAGE_ISSUES);
+  const reports = Object.entries(projectResults).flatMap(
+    ([configDir, { packageIssues: report }]) =>
+      report ? [{ project: getProjectRelativePath(configDir), report }] : []
+  );
+  if (packageIssues && reports.length > 1) {
+    packageIssues.message = formatPackageIssues(mergePackageIssues(reports));
+  }
 
   return Array.from(diagnosticMap.values());
 }
@@ -81,7 +122,7 @@ export function displayDoctorResults(
   // For single project, display per-project results
   if (projectCount === 1) {
     const [configDir, result] = Object.entries(projectResults)[0];
-    const projectName = shortenPath(configDir) || '.';
+    const projectName = getProjectRelativePath(configDir);
 
     if (result.status === 'healthy') {
       logger.log(`✅ ${projectName}: No issues found`);
@@ -138,11 +179,11 @@ export function displayDoctorResults(
 
       if (diagnostic.projects.length > 1) {
         const projectNames = diagnostic.projects
-          .map((p) => shortenPath(p.configDir) || '.')
+          .map((p) => getProjectRelativePath(p.configDir))
           .join(', ');
         messageWithProjects += `\n\nAffected projects: ${projectNames}`;
       } else {
-        const projectName = shortenPath(diagnostic.projects[0].configDir) || '.';
+        const projectName = getProjectRelativePath(diagnostic.projects[0].configDir);
         messageWithProjects += `\n\nAffected project: ${projectName}`;
       }
 
@@ -176,6 +217,8 @@ export async function runMultiProjectDoctor(
     packageManager: project.packageManager,
     storybookVersion: project.storybookVersion,
     mainConfig: project.mainConfig,
+    configurationError: project.configurationError,
+    warnedFixIds: project.warnedFixIds,
   }));
 
   // Always return the project-based results structure
@@ -186,41 +229,34 @@ export async function runMultiProjectDoctor(
 export const doctor = async ({
   configDir: userSpecifiedConfigDir,
   packageManager: packageManagerName,
+  warnedFixIds,
 }: DoctorOptions) => {
   logger.step('Checking the health of your Storybook..');
 
-  const diagnosticResults: DiagnosticResult[] = [];
-
   let packageManager!: JsPackageManager;
-  let configDir!: string;
+  let configDir = userSpecifiedConfigDir ?? '.storybook';
   let versionInstalled: string | undefined;
   let mainConfig!: StorybookConfigRaw;
+  let configurationError: DiagnosticMessage | undefined;
 
   try {
     ({ packageManager, configDir, versionInstalled, mainConfig } = await getStorybookData({
       configDir: userSpecifiedConfigDir,
       packageManagerName,
     }));
-  } catch (err: any) {
-    const title = 'Configuration Error';
-    let message: string;
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error);
 
-    if (err.message.includes('No configuration files have been found')) {
-      message = dedent`
+    configurationError = {
+      title: 'Configuration Error',
+      message: reason.includes('No configuration files have been found')
+        ? dedent`
           Could not find or evaluate your Storybook main.js config directory at ${picocolors.blue(
-            configDir || '.storybook'
+            configDir
           )} so the doctor command cannot proceed. You might be running this command in a monorepo or a non-standard project structure. If that is the case, please rerun this command by specifying the path to your Storybook config directory via the --config-dir option.
-        `;
-    } else {
-      message = `❌ ${err.message}`;
-    }
-
-    diagnosticResults.push({
-      type: DiagType.CONFIGURATION_ERROR,
-      title,
-      message,
-      projects: [{ configDir }],
-    });
+        `
+        : `❌ ${reason}`,
+    };
   }
 
   const doctorResults = await collectDoctorResultsByProject([
@@ -229,6 +265,8 @@ export const doctor = async ({
       packageManager,
       storybookVersion: versionInstalled,
       mainConfig,
+      configurationError,
+      warnedFixIds,
     },
   ]);
 
@@ -245,19 +283,28 @@ export async function getDoctorDiagnostics({
   packageManager,
   storybookVersion,
   mainConfig,
-}: {
-  configDir: string;
-  packageManager: JsPackageManager;
-  storybookVersion?: string;
-  mainConfig: StorybookConfigRaw;
-}): Promise<DoctorCheckResult[]> {
+  configurationError,
+  warnedFixIds,
+}: ProjectDoctorData): Promise<DoctorCheckResult[]> {
   const results: DoctorCheckResult[] = [];
+
+  if (configurationError) {
+    results.push({
+      type: DiagType.CONFIGURATION_ERROR,
+      title: configurationError.title,
+      message: configurationError.message,
+      project: { configDir },
+    });
+    return results;
+  }
 
   if (!storybookVersion) {
     results.push({
       type: DiagType.CONFIGURATION_ERROR,
       title: 'Version Detection Failed',
-      message: dedent`
+      message: hasYarnPnpLoader(configDir)
+        ? new YarnPnpNotSupportedError().message
+        : dedent`
         ❌ Unable to determine Storybook version so the command will not proceed.
         🤔 Are you running storybook doctor from your project directory? Please specify your Storybook config directory with the --config-dir flag.
       `,
@@ -293,56 +340,83 @@ export async function getDoctorDiagnostics({
     });
   }
 
-  // Check for incompatible packages
-  const incompatibleStorybookPackagesList = await getIncompatibleStorybookPackages({
-    currentStorybookVersion: storybookVersion,
-    packageManager,
-  });
-  const incompatiblePackagesMessage = getIncompatiblePackagesSummary(
-    incompatibleStorybookPackagesList,
-    storybookVersion
+  // Deprecations come from the one table in ./deprecatedPackages.ts, applied to the version and the
+  // project's dependencies. A fix whose skip warning was printed this run already told the user,
+  // so its packages stay silent here and the deprecation shows exactly once per run. A fix that
+  // cancelled itself from `run` printed no warning and is not in the list, so it still gets the
+  // doctor's deprecation.
+  const appliedDeprecations = getAppliedDeprecations({
+    storybookVersion,
+    installedDependencies: packageManager.getAllDependencies(),
+  }).filter(
+    ({ entry }) => !(entry.automigrateFixId && warnedFixIds?.includes(entry.automigrateFixId))
   );
 
-  if (incompatiblePackagesMessage) {
+  if (appliedDeprecations.length > 0) {
     results.push({
-      type: DiagType.INCOMPATIBLE_PACKAGES,
-      title: 'Incompatible packages found',
-      message: incompatiblePackagesMessage,
+      type: DiagType.DEPRECATED_PACKAGES,
+      title: 'Deprecated packages',
+      message: getDeprecatedPackagesMessage(appliedDeprecations),
       project: { configDir },
     });
   }
 
-  const installationMetadata = await packageManager.findInstallations([
-    '@storybook/*',
-    'storybook',
-  ]);
+  const packageIssues = await getPackageIssues({ packageManager, storybookVersion });
 
-  // If we found incompatible packages, we let the users fix that first
-  // If they run doctor again and there are still issues, we show the other warnings
-  if (!incompatiblePackagesMessage) {
-    const mismatchingVersionMessage = getMismatchingVersionsWarnings(installationMetadata);
+  if (packageIssues) {
+    results.push({
+      type: DiagType.PACKAGE_ISSUES,
+      title: 'Package issues',
+      message: formatPackageIssues(packageIssues),
+      project: { configDir },
+      packageIssues,
+    });
+  }
 
-    if (mismatchingVersionMessage) {
-      results.push({
-        type: DiagType.MISMATCHING_VERSIONS,
-        title: 'Diagnostics',
-        message: mismatchingVersionMessage,
-        project: { configDir },
-      });
-    } else {
-      const list = installationMetadata
-        ? getDuplicatedDepsWarnings(installationMetadata)
-        : getDuplicatedDepsWarnings();
+  const unmetPeerDependenciesMessage = getUnmetPeerDependenciesSummary(
+    await getUnmetPeerDependencies(packageManager)
+  );
 
-      if (Array.isArray(list) && list.length > 0) {
-        results.push({
-          type: DiagType.DUPLICATED_DEPENDENCIES,
-          title: 'Duplicated dependencies found',
-          message: list.join('\n'),
-          project: { configDir },
-        });
-      }
-    }
+  if (unmetPeerDependenciesMessage) {
+    results.push({
+      type: DiagType.UNMET_PEER_DEPENDENCIES,
+      title: 'Unmet peer dependencies',
+      message: unmetPeerDependenciesMessage,
+      project: { configDir },
+    });
+  }
+
+  const overrides = getStorybookOverrides({ packageManager, targetVersion: storybookVersion });
+
+  if (overrides.length > 0) {
+    results.push({
+      type: DiagType.STORYBOOK_OVERRIDES,
+      title: STORYBOOK_OVERRIDES_TITLE,
+      message: getStorybookOverridesSummary(
+        overrides,
+        storybookVersion,
+        'reinstall your dependencies'
+      ),
+      project: { configDir },
+    });
+  }
+
+  const outdatedWorkspacePackages = getOutdatedWorkspacePackages({
+    packageJsonPaths: packageManager.packageJsonPaths,
+    storybookVersion,
+  });
+
+  if (outdatedWorkspacePackages.length > 0) {
+    results.push({
+      type: DiagType.OUTDATED_WORKSPACE_PACKAGES,
+      title: 'Workspaces declare an older Storybook',
+      message: getOutdatedWorkspacePackagesSummary(
+        outdatedWorkspacePackages,
+        storybookVersion,
+        packageManager
+      ),
+      project: { configDir },
+    });
   }
 
   return results;
@@ -392,6 +466,7 @@ export async function collectDoctorResultsByProject(
         status,
         diagnostics,
         messages,
+        packageIssues: checkResults.find(({ packageIssues }) => packageIssues)?.packageIssues,
       };
     } catch (error) {
       logger.error(`Failed to run doctor checks for project ${configDir}:\n${error}`);

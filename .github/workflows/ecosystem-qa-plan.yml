@@ -15,11 +15,15 @@ on:
         description: 'For a patch only: an older release of the line that its window starts at, such as 11.0.0 (empty: the release before the patch)'
         type: string
         default: ''
+  # THROWAWAY TEST ONLY, never merge: a push of a tag qa-plan-try/<line>, qa-plan-try/<patch>, or
+  # qa-plan-try/<patch>-from-<release> starts a run before the workflow is on the default branch.
+  push:
+    tags: ['qa-plan-try/*']
 
 permissions: {}
 
 concurrency:
-  group: ecosystem-qa-plan-${{ inputs.line }}
+  group: ecosystem-qa-plan-${{ inputs.line || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -68,7 +72,19 @@ jobs:
           QA_FROM: ${{ inputs.from }}
           QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if [[ "$GITHUB_REF" != "refs/heads/$QA_DEFAULT_BRANCH" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/qa-plan-try/* ]]; then
+            try="${GITHUB_REF_NAME#qa-plan-try/}"
+            if [[ "$try" == *-from-* ]]; then
+              QA_FROM="${try#*-from-}"
+              try="${try%%-from-*}"
+            fi
+            if [[ "$try" =~ ^[0-9]+\.[0-9]+$ ]]; then
+              QA_LINE="$try"
+            else
+              QA_VERSION="$try"
+              QA_LINE="$(cut -d. -f1-2 <<<"$try")"
+            fi
+          elif [[ "$GITHUB_REF" != "refs/heads/$QA_DEFAULT_BRANCH" ]]; then
             echo "::error::Start this workflow on $QA_DEFAULT_BRANCH, whose harness the plan sweep runs."
             exit 1
           fi

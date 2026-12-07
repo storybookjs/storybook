@@ -107,7 +107,7 @@ async function run() {
     process.exit(1);
   }
 
-  // Workspaces without build-config (e.g. agent-eval) appear in yarn workspaces but
+  // Workspaces without build-config appear in yarn workspaces but
   // cannot be built by this script. Filter --all silently; reject explicit picks.
   const nonBuildable = selection.filter((item) => !hasBuildConfig(item));
   if (nonBuildable.length && !opts.all) {

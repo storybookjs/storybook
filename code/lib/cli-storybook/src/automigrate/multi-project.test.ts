@@ -166,7 +166,7 @@ describe('multi-project automigrations', () => {
         },
       ];
 
-      await promptForAutomigrations(automigrations, { dryRun: false, yes: false });
+      await promptForAutomigrations(automigrations, { yes: false });
 
       expect(multiselectMock).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -198,7 +198,6 @@ describe('multi-project automigrations', () => {
       ];
 
       const result = await promptForAutomigrations(automigrations, {
-        dryRun: false,
         yes: false,
       });
 
@@ -215,7 +214,6 @@ describe('multi-project automigrations', () => {
         .mockReturnValue('yarn dlx storybook automigrate nextjs-to-nextjs-vite');
 
       await promptForAutomigrations([asAutomigration(nextjsToNextjsVite, project)], {
-        dryRun: false,
         yes: false,
       });
 
@@ -236,7 +234,6 @@ describe('multi-project automigrations', () => {
       const project = createMockProject('/project1/.storybook');
 
       await promptForAutomigrations([asAutomigration(nextjsToNextjsVite, project)], {
-        dryRun: false,
         yes: false,
       });
 
@@ -249,7 +246,6 @@ describe('multi-project automigrations', () => {
       const project = createMockProject('/project1/.storybook');
 
       const result = await promptForAutomigrations([asAutomigration(nextjsToNextjsVite, project)], {
-        dryRun: false,
         yes: true,
       });
 
@@ -287,7 +283,7 @@ describe('multi-project automigrations', () => {
         },
       ];
 
-      const result = await promptForAutomigrations(automigrations, { dryRun: false, yes: true });
+      const result = await promptForAutomigrations(automigrations, { yes: true });
 
       expect(result).toEqual(automigrations);
       expect(logSpy).toHaveBeenCalledWith('Running all detected automigrations:');
@@ -312,7 +308,7 @@ describe('multi-project automigrations', () => {
         asAutomigration(optInFix, project1),
       ];
 
-      const result = await promptForAutomigrations(automigrations, { dryRun: false, yes: true });
+      const result = await promptForAutomigrations(automigrations, { yes: true });
 
       expect(result.map(({ fix }) => fix.id)).toEqual(['default-fix']);
       expect(logSpy).toHaveBeenCalledWith('Running these detected automigrations:');
@@ -335,7 +331,7 @@ describe('multi-project automigrations', () => {
 
       const automigrations = [asAutomigration(autoOptInFix, project1)];
 
-      const result = await promptForAutomigrations(automigrations, { dryRun: false, yes: true });
+      const result = await promptForAutomigrations(automigrations, { yes: true });
 
       expect(result.map(({ fix }) => fix.id)).toEqual(['auto-opt-in-fix']);
     });
@@ -367,7 +363,6 @@ describe('multi-project automigrations', () => {
       ];
 
       const result = await promptForAutomigrations(automigrations, {
-        dryRun: false,
         yes: true,
         preselectedIds: ['requested-fix'],
       });
@@ -405,7 +400,6 @@ describe('multi-project automigrations', () => {
       vi.mocked(prompt.multiselect).mockResolvedValue(['default-fix', 'requested-fix']);
 
       const result = await promptForAutomigrations(automigrations, {
-        dryRun: false,
         yes: false,
         preselectedIds: ['requested-fix'],
       });
@@ -418,34 +412,6 @@ describe('multi-project automigrations', () => {
       ]);
       expect(initialValues).toEqual(['default-fix', 'requested-fix']);
       expect(result.map(({ fix }) => fix.id)).toEqual(['default-fix', 'requested-fix']);
-    });
-
-    it('should return empty array when dryRun is true', async () => {
-      const { logger } = await import('storybook/internal/node-logger');
-      const logSpy = vi.spyOn(logger, 'log');
-
-      const fix1 = createMockFix('fix1', { needsFix: true });
-      const project1 = createMockProject('/project1/.storybook');
-
-      const automigrations = [
-        {
-          fix: fix1,
-          reports: [
-            {
-              result: { needsFix: true },
-              status: 'check_succeeded' as const,
-              project: project1,
-            },
-          ],
-        },
-      ];
-
-      const result = await promptForAutomigrations(automigrations, { dryRun: true, yes: false });
-
-      expect(result).toEqual([]);
-      expect(logSpy).toHaveBeenCalledWith(
-        'Detected automigrations (dry run - no changes will be made):'
-      );
     });
   });
 
@@ -509,6 +475,39 @@ describe('multi-project automigrations', () => {
       );
     });
 
+    it('shows the notice of a notification fix whose prompt does not depend on the check result', async () => {
+      const { logger } = await import('storybook/internal/node-logger');
+      const fix = createMockFix(
+        'notice-fix',
+        {},
+        { promptType: 'notification', prompt: vi.fn(() => 'Removed in Storybook 11') }
+      );
+
+      logAutomigrationDetails([
+        {
+          fix,
+          reports: [
+            {
+              result: {},
+              status: 'check_succeeded' as const,
+              project: createMockProject('/repo/app-a/.storybook'),
+            },
+            {
+              result: null,
+              status: 'not_applicable' as const,
+              project: createMockProject('/repo/app-b/.storybook'),
+            },
+          ],
+        },
+      ]);
+
+      expect(logger.logBox).toHaveBeenCalledTimes(1);
+      expect(logger.logBox).toHaveBeenCalledWith(
+        'Removed in Storybook 11',
+        expect.objectContaining({ title: expect.stringContaining('app-a') })
+      );
+    });
+
     it('shows nothing for a fix whose prompt does not depend on the check result', async () => {
       const { logger } = await import('storybook/internal/node-logger');
 
@@ -517,29 +516,6 @@ describe('multi-project automigrations', () => {
       ]);
 
       expect(logger.logBox).not.toHaveBeenCalled();
-    });
-
-    it('shows the details in a dry run', async () => {
-      const { logger } = await import('storybook/internal/node-logger');
-      const fix = detailedFix();
-
-      await promptForAutomigrations(
-        [
-          {
-            fix,
-            reports: [
-              {
-                result: { files: ['a.ts'] },
-                status: 'check_succeeded' as const,
-                project: createMockProject('/repo/.storybook'),
-              },
-            ],
-          },
-        ],
-        { dryRun: true }
-      );
-
-      expect(logger.logBox).toHaveBeenCalledWith('Migrate\n\nFiles:\na.ts', expect.anything());
     });
   });
 

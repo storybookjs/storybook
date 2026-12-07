@@ -471,7 +471,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
     if (docgenWorker) {
       registerDocgenService({
         getIndex,
-        docgenProvider: (input) => docgenWorker.extract(input.entry),
+        docgenProvider: (input) => docgenWorker.extract(input.entry, input.detail),
       });
       devServerSubscriptions.push(() =>
         subscribeDocgenToModuleGraphChanges({
@@ -514,7 +514,6 @@ export const services = async (_value: void, options: Options): Promise<void> =>
   // Registration-based selection between the docgen services and the inline manifests, shared
   // with addon-mcp's composed local source so both read this Storybook the same way.
   const localDocsAccess = createLocalDocsAccess({
-    storyIndex,
     getManifests: () => loadManifests(options.presets),
   });
 

@@ -21,6 +21,7 @@ const SourcePreview = ({
   parameterLanguage,
   code,
   type = SourceType.DYNAMIC,
+  channel,
   transform,
   serviceSnippet,
   parameterCode,
@@ -30,6 +31,7 @@ const SourcePreview = ({
   parameterLanguage?: SupportedLanguage;
   code?: string;
   type?: SourceType;
+  channel?: Channel;
   transform?: SourceProps['transform'];
   serviceSnippet?: string;
   parameterCode?: string;
@@ -42,6 +44,7 @@ const SourcePreview = ({
     },
   };
   const docsContext = {
+    channel,
     storyById: () => ({ id: storyId, parameters }),
     getStoryContext: () => ({
       parameters,
@@ -62,7 +65,9 @@ const SourcePreview = ({
 const SourceLanguage = ({
   children,
   ...props
-}: React.ComponentProps<typeof SourcePreview> & { children?: React.ReactNode }) => {
+}: Omit<React.ComponentProps<typeof SourcePreview>, 'channel'> & {
+  children?: React.ReactNode;
+}) => {
   const [channel] = useState(() => new Channel({}));
   const emit = (source: string, language?: SupportedLanguage) =>
     channel.emit(SNIPPET_RENDERED, { id: storyId, args: storyArgs, source, language });
@@ -74,7 +79,7 @@ const SourceLanguage = ({
       <button onClick={() => channel.emit(SNIPPET_RENDERED, storyId, 'legacy snippet', false)}>
         Emit legacy snippet
       </button>
-      {children ?? <SourcePreview {...props} />}
+      {children ?? <SourcePreview {...props} channel={channel} />}
     </SourceContainer>
   );
 };

@@ -51,21 +51,20 @@ const getStorySource = (
   storyId: StoryId,
   args: Args,
   sourceContext: SourceContextProps
-): SourceItem => {
+): { source: SourceItem; hasCurrentSource: boolean } => {
   const { sources } = sourceContext;
 
   const sourceMap = sources?.[storyId];
+  const argsSource = sourceMap?.[argsHash(args)];
+  const unknownArgsSource = sourceMap?.[UNKNOWN_ARGS_HASH];
   // If the source decorator hasn't provided args, we fallback to the "unknown args"
   // version of the source (which means if you render a story >1 time with different args
   // you'll get the same source value both times).
-  const source =
-    sourceMap?.[argsHash(args)] ||
-    sourceMap?.[UNKNOWN_ARGS_HASH] ||
-    sourceContext.latestSources?.[storyId];
+  const source = argsSource || unknownArgsSource || sourceContext.latestSources?.[storyId];
 
   // source rendering is async so source is unavailable at the start of the render cycle,
   // so we fail gracefully here without warning
-  return source || { code: '' };
+  return { source: source || { code: '' }, hasCurrentSource: !!(argsSource || unknownArgsSource) };
 };
 
 const useCode = ({
@@ -74,12 +73,14 @@ const useCode = ({
   storyContext,
   typeFromProps,
   transformFromProps,
+  hasCurrentSource,
 }: {
   snippet: SourceItem | null;
   serviceSnippet: string;
   storyContext: ReturnType<DocsContextProps['getStoryContext']>;
   typeFromProps: SourceType;
   transformFromProps?: SourceProps['transform'];
+  hasCurrentSource: boolean;
 }): SourceItem => {
   const parameters = storyContext.parameters ?? {};
   const { __isArgsStory: isArgsStory } = parameters;
@@ -92,7 +93,10 @@ const useCode = ({
     // if user has explicitly set this as dynamic, use snippet
     type === SourceType.DYNAMIC ||
     // if this is an args story and there's a snippet
-    (type === SourceType.AUTO && staticSnippet && isArgsStory);
+    (type === SourceType.AUTO &&
+      staticSnippet &&
+      isArgsStory &&
+      (serviceSnippet || hasCurrentSource || !sourceParameters.transform));
 
   const sourceKind: 'service' | 'emitted' | 'original' = useSnippet
     ? serviceSnippet
@@ -159,7 +163,8 @@ export const useSourceProps = (
     ? storyContext.initialArgs
     : storyContext.unmappedArgs;
 
-  const source = story ? getStorySource(story.id, argsForSource, sourceContext) : null;
+  const sourceLookup = story ? getStorySource(story.id, argsForSource, sourceContext) : null;
+  const source = sourceLookup?.source;
 
   const { code: transformedCode, language: snippetLanguage } = useCode({
     snippet: source,
@@ -167,6 +172,7 @@ export const useSourceProps = (
     storyContext: { ...storyContext, args: argsForSource },
     typeFromProps: props.type as SourceType,
     transformFromProps: props.transform,
+    hasCurrentSource: sourceLookup?.hasCurrentSource ?? false,
   });
 
   if ('of' in props && of === undefined) {

@@ -4,7 +4,7 @@ import React, { Profiler, memo, useCallback, useMemo, useRef, useState } from 'r
 import { Button } from 'storybook/internal/components';
 import { Channel } from 'storybook/internal/channels';
 import { STORY_ARGS_UPDATED } from 'storybook/internal/core-events';
-import { SourceType } from 'storybook/internal/docs-tools';
+import { SNIPPET_RENDERED, SourceType } from 'storybook/internal/docs-tools';
 import type {
   Args,
   ModuleExport,
@@ -19,7 +19,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { dedent } from 'ts-dedent';
 import invariant from 'tiny-invariant';
-import { vi } from 'vitest';
 
 import * as ParametersStories from '../examples/SourceParameters.stories';
 import { Source } from './Source';
@@ -436,7 +435,11 @@ const ArgsUpdateHarness = () => {
 export const TransformUpdatesOnArgsChange: Story = {
   render: () => <ArgsUpdateHarness />,
   beforeEach: () => {
-    vi.stubGlobal('FEATURES', { ...globalThis.FEATURES, docgenServer: false });
+    const previousFeatures = globalThis.FEATURES;
+    globalThis.FEATURES = { ...previousFeatures, docgenServer: false };
+    return () => {
+      globalThis.FEATURES = previousFeatures;
+    };
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -445,6 +448,77 @@ export const TransformUpdatesOnArgsChange: Story = {
     await waitFor(() =>
       expect(canvasElement).toHaveTextContent('<Button variant="secondary" />')
     );
+  },
+};
+
+const LatestSnippetHarness = () => {
+  const args = useRef<Args>({ variant: 'primary' });
+  const channel = useMemo(() => new Channel({ async: false }), []);
+  const story = useMemo(
+    () =>
+      ({
+        id: 'source-latest-snippet',
+        parameters: {
+          docs: { source: { type: SourceType.DYNAMIC, originalSource: '<Button />' } },
+        },
+      }) as unknown as PreparedStory,
+    []
+  );
+  const docsContext = useMemo(
+    () =>
+      ({
+        channel,
+        storyById: () => story,
+        getStoryContext: () => ({
+          id: story.id,
+          parameters: story.parameters,
+          args: args.current,
+          unmappedArgs: args.current,
+          initialArgs: { variant: 'primary' },
+        }),
+      }) as unknown as DocsContextProps,
+    [channel, story]
+  );
+
+  const emitSnippet = () =>
+    channel.emit(SNIPPET_RENDERED, {
+      id: story.id,
+      args: args.current,
+      source: '<Button variant="primary" />',
+    });
+  const updateArgs = () => {
+    args.current = { variant: 'secondary' };
+    channel.emit(STORY_ARGS_UPDATED, { storyId: story.id, args: args.current });
+  };
+
+  return (
+    <DocsContext.Provider value={docsContext}>
+      <SourceContext.Provider value={{ sources: {} }}>
+        <SourceContainer channel={channel}>
+          <button onClick={emitSnippet}>Emit snippet</button>
+          <button onClick={updateArgs}>Update args</button>
+          <Source />
+        </SourceContainer>
+      </SourceContext.Provider>
+    </DocsContext.Provider>
+  );
+};
+
+export const LatestSnippetAfterArgsUpdate: Story = {
+  render: () => <LatestSnippetHarness />,
+  beforeEach: () => {
+    const previousFeatures = globalThis.FEATURES;
+    globalThis.FEATURES = { ...previousFeatures, docgenServer: false };
+    return () => {
+      globalThis.FEATURES = previousFeatures;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit snippet' }));
+    await waitFor(() => expect(canvasElement).toHaveTextContent('<Button variant="primary" />'));
+    await userEvent.click(canvas.getByRole('button', { name: 'Update args' }));
+    await waitFor(() => expect(canvasElement).toHaveTextContent('<Button variant="primary" />'));
   },
 };
 

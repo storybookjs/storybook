@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
-import React, { useContext } from 'react';
+import React from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { Channel } from 'storybook/internal/channels';
 import { STORY_ARGS_UPDATED } from 'storybook/internal/core-events';
-import { SNIPPET_RENDERED, SourceType } from 'storybook/internal/docs-tools';
+import { SourceType } from 'storybook/internal/docs-tools';
 import type { PreparedStory } from 'storybook/internal/types';
 
 import type { DocsContextProps } from './DocsContext';
 import type { SourceProps } from './Source';
 import { useSourceProps } from './Source';
 import type { SourceContextProps } from './SourceContainer';
-import { SourceContainer, SourceContext, UNKNOWN_ARGS_HASH } from './SourceContainer';
+import { UNKNOWN_ARGS_HASH } from './SourceContainer';
 
 type ReducedStoryContext = ReturnType<DocsContextProps['getStoryContext']>;
 
@@ -372,15 +372,17 @@ describe('useSourceProps — source transform handling (issue #35889)', () => {
     expect(result.current.code).toBe('<Button variant="secondary" />');
   });
 
-  it('keeps the last emitted snippet when updated args have no matching snippet', () => {
+  it('transforms original source with updated args when the latest snippet has no args match', () => {
     const storyContext: ReducedStoryContext = {
       id: 'story--primary',
       parameters: {
         __isArgsStory: true,
         docs: {
           source: {
-            type: SourceType.DYNAMIC,
+            type: SourceType.AUTO,
             originalSource: '<Button />',
+            transform: (_code: string, context: ReducedStoryContext) =>
+              `<Button a={${context.args.a}} />`,
           },
         },
       },
@@ -394,22 +396,12 @@ describe('useSourceProps — source transform handling (issue #35889)', () => {
     } as unknown as PreparedStory;
     const channel = new Channel({ async: false });
     const docsContext = createMockDocsContext(story, storyContext, channel);
-    const wrapper = ({ children }: React.PropsWithChildren) => (
-      <SourceContainer channel={channel}>{children}</SourceContainer>
+    const { result } = renderHook(() =>
+      useSourceProps({} as SourceProps, docsContext, {
+        sources: {},
+        latestSources: { [story.id]: { code: '<Button a={1} />' } },
+      })
     );
-
-    const { result } = renderHook(
-      () => useSourceProps({} as SourceProps, docsContext, useContext(SourceContext)),
-      { wrapper }
-    );
-
-    act(() => {
-      channel.emit(SNIPPET_RENDERED, {
-        id: story.id,
-        args: { a: 1 },
-        source: '<Button a={1} />',
-      });
-    });
 
     expect(result.current.code).toBe('<Button a={1} />');
 
@@ -421,6 +413,18 @@ describe('useSourceProps — source transform handling (issue #35889)', () => {
       channel.emit(STORY_ARGS_UPDATED, { storyId: story.id, args: { a: 2 } });
     });
 
-    expect(result.current.code).toBe('<Button a={1} />');
+    expect(result.current.code).toBe('<Button a={2} />');
+  });
+
+  it('renders explicit source code without a docs context', () => {
+    const { result } = renderHook(() =>
+      useSourceProps(
+        { code: '<Button />' } as SourceProps,
+        null as unknown as DocsContextProps,
+        { sources: {} }
+      )
+    );
+
+    expect(result.current.code).toBe('<Button />');
   });
 });

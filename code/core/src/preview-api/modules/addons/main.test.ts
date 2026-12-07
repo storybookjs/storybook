@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { Channel } from 'storybook/internal/channels';
-
 import {
+  Channel,
   clearChannel,
   getChannel as readInstalledChannel,
-} from '../../../channels/channel-slot.ts';
+} from 'storybook/internal/channels';
+
 import { AddonStore } from './main.ts';
 
 describe('AddonStore channel', () => {

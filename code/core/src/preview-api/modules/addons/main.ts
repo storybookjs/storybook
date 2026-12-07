@@ -35,8 +35,9 @@ export class AddonStore {
     // No channel has been installed in this runtime yet. Return a fallback mock so callers do not
     // crash, but do NOT install it, mirror it to the shared channel slot, or resolve `ready()` with
     // it. Otherwise a single early read would poison the whole runtime, and the real channel
-    // installed later (at the runtime entry point) would never take over.
-    return (this.fallbackChannel ??= mockChannel() as unknown as Channel);
+    // installed later (at the runtime entry point) would never take over. Listeners added to the
+    // fallback are not moved to a channel installed later.
+    return (this.fallbackChannel ??= mockChannel());
   };
 
   ready = (): Promise<Channel> => this.promise;

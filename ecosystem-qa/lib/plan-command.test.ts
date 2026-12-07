@@ -42,10 +42,40 @@ describe('plan.ts --outputs', () => {
     );
   });
 
+  it('names the runner of its Docker jobs for the image job', () => {
+    const { status, stdout } = planOutputs(renderPlan(FIXTURE), '1');
+
+    expect(status).toBe(0);
+    expect(stdout.trim().split('\n')).toContain('docker_runner=ubuntu-latest');
+  });
+
   it('still refuses a batch that a plan with batches does not have', () => {
     const { file, status, stderr } = planOutputs(renderPlan(FIXTURE), '4');
 
     expect(status).toBe(1);
     expect(stderr).toContain(`${file} has no batch 4, only 1 to 3.`);
+  });
+});
+
+describe('plan.ts --repos --outputs', () => {
+  const sweep = (os: string, ...outputs: string[]) =>
+    spawnSync(
+      process.execPath,
+      [COMMAND, '--repos', 'mealdrop', '--os', os, '--engines', 'claude', ...outputs],
+      { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } }
+    );
+
+  it('prints the matrix and the runner of its Docker jobs, on which the image job builds the image', () => {
+    const { status, stdout } = sweep('linux,windows', '--outputs');
+
+    expect(status).toBe(0);
+    expect(stdout.trim().split('\n')).toEqual([
+      `matrix=${sweep('linux,windows').stdout.trim()}`,
+      'docker_runner=ubuntu-latest',
+    ]);
+  });
+
+  it('names no runner when no job of the matrix runs in Docker', () => {
+    expect(sweep('windows', '--outputs').stdout.trim().split('\n')[1]).toBe('docker_runner=');
   });
 });

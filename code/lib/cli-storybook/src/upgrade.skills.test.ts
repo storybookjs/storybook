@@ -11,6 +11,7 @@ import { telemetry } from 'storybook/internal/telemetry';
 
 import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
 import { blocker as webpack5Blocker } from './autoblock/block-webpack5-frameworks.ts';
+import type { AutoblockerResult, Blocker } from './autoblock/types.ts';
 import { runAutomigrations } from './automigrate/multi-project.ts';
 import { FixStatus } from './automigrate/types.ts';
 import { displayDoctorResults, runMultiProjectDoctor } from './doctor/index.ts';
@@ -360,20 +361,23 @@ describe('upgrade: telemetry', () => {
       installedVersion,
       minimumVersion: '99.0.0',
     });
+    // Widened, because `Blocker<T>` is invariant in `T`.
+    const fired = (blocker: Blocker<any, any>, result: unknown) =>
+      ({ blocker, result }) as AutoblockerResult<unknown>;
     useProjects(
       project('/repo/a/.storybook', {
         autoblockerCheckResults: [
-          {
-            result: [outdated('typescript', '5.8.2'), outdated('vite', '5.4.0-beta.0')],
-            blocker: dependenciesBlocker,
-          },
+          fired(dependenciesBlocker, [
+            outdated('typescript', '5.8.2'),
+            outdated('vite', '5.4.0-beta.0'),
+          ]),
         ],
       }),
       project('/repo/b/.storybook', {
         autoblockerCheckResults: [
-          { result: [outdated('vite', '5.4.1')], blocker: dependenciesBlocker },
+          fired(dependenciesBlocker, [outdated('vite', '5.4.1')]),
           // Shares the id, but reports a single package that this field leaves out.
-          { result: outdated('@storybook/vue3-webpack5', '8.6.0'), blocker: webpack5Blocker },
+          fired(webpack5Blocker, outdated('@storybook/vue3-webpack5', '8.6.0')),
         ],
       })
     );

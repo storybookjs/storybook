@@ -34,11 +34,7 @@ import semver, { clean, lt } from 'semver';
 import { dedent } from 'ts-dedent';
 
 import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
-import {
-  type OutdatedPackage,
-  getFiredBlockers,
-  processAutoblockerResults,
-} from './autoblock/utils.ts';
+import { getFiredBlockers, processAutoblockerResults } from './autoblock/utils.ts';
 import {
   type AutomigrationCheckResult,
   type AutomigrationResult,
@@ -382,7 +378,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       const outdatedDependencies = new Set(
         fired
           .filter(({ blocker }) => blocker === dependenciesBlocker)
-          .flatMap(({ result }) => result as OutdatedPackage[])
+          .flatMap(({ result }) => result as Parameters<typeof dependenciesBlocker.log>[0])
           .map(
             ({ packageName, installedVersion }) =>
               `${packageName}@${semver.major(installedVersion)}.${semver.minor(installedVersion)}`

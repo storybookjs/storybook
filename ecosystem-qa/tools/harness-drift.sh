@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The paths of `on.pull_request.paths` in the workflow, as globs; a unit test keeps the two lists equal.
+# The paths of `on.pull_request.paths` in ecosystem-qa.yml, as globs; a unit test keeps the two lists equal.
 harness=(
-  'ecosystem-qa/**' '.github/workflows/ecosystem-qa.yml'
+  'ecosystem-qa/**'
+  '.github/workflows/ecosystem-qa.yml' '.github/workflows/ecosystem-qa-static.yml' '.github/workflows/ecosystem-qa-sweep.yml'
   'agent-eval/lib/usage.ts' 'agent-eval/lib/utils/type.ts' 'scripts/utils/gh.ts'
   '.nvmrc' '.yarnrc.yml' '.yarn/releases/**'
 )

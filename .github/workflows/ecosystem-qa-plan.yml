@@ -11,11 +11,15 @@ on:
         description: 'A prerelease of the line other than the newest one, such as 11.1.0-beta.2 (empty: the newest)'
         type: string
         default: ''
+  # THROWAWAY TEST ONLY, never merge: a push of a tag qa-plan-try/<line> starts a run before the
+  # workflow is on the default branch, where workflow_dispatch would find it.
+  push:
+    tags: ['qa-plan-try/*']
 
 permissions: {}
 
 concurrency:
-  group: ecosystem-qa-plan-${{ inputs.line }}
+  group: ecosystem-qa-plan-${{ inputs.line || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -60,7 +64,9 @@ jobs:
           QA_VERSION: ${{ inputs.version }}
           QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if [[ "$GITHUB_REF" != "refs/heads/$QA_DEFAULT_BRANCH" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/qa-plan-try/* ]]; then
+            QA_LINE="${GITHUB_REF_NAME#qa-plan-try/}"
+          elif [[ "$GITHUB_REF" != "refs/heads/$QA_DEFAULT_BRANCH" ]]; then
             echo "::error::Start this workflow on $QA_DEFAULT_BRANCH, whose harness the plan sweep runs."
             exit 1
           fi

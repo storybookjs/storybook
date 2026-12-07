@@ -37,6 +37,9 @@ afterEach(() => {
 });
 
 const readLock = () => readFileSync(lockPath, 'utf8');
+// The checksum is a 64-character hex string. Tests check that it matches through readProjectRecord.
+const readLockWithoutChecksum = () =>
+  readLock().replace(/"checksum": "[0-9a-f]{64}"/, '"checksum": "<checksum>"');
 const writeLock = (content: string) => writeFileSync(lockPath, content);
 
 describe('readProjectRecord', () => {
@@ -50,6 +53,7 @@ describe('readProjectRecord', () => {
     expect(await readProjectRecord(configDir)).toEqual({
       status: 'ok',
       record: { schema: 1, projectVersion: '11.0.1' },
+      checksumMatch: false,
     });
   });
 
@@ -72,6 +76,7 @@ describe('readProjectRecord', () => {
     expect(await readProjectRecord(configDir)).toEqual({
       status: 'ok',
       record: { schema: 1, projectVersion: '11.0.1' },
+      checksumMatch: false,
     });
   });
 
@@ -87,6 +92,31 @@ describe('readProjectRecord', () => {
     expect(await readProjectRecord(configDir)).toEqual({ status: 'unsupported', schema: 2 });
   });
 
+  it('reports a matching checksum for a file that updateProjectRecord wrote, also after formatting changes', async () => {
+    await updateProjectRecord(configDir, { projectVersion: '11.0.1' });
+    writeLock(`// a comment\n${readLock().replace(/\n {2}/g, '\n\t')}`);
+
+    expect(await readProjectRecord(configDir)).toMatchObject({ status: 'ok', checksumMatch: true });
+  });
+
+  it('reports a checksum that does not match after a change by hand', async () => {
+    await updateProjectRecord(configDir, { projectVersion: '10.6.0' });
+    writeLock(readLock().replace('"10.6.0"', '"11.0.1"'));
+
+    expect(await readProjectRecord(configDir)).toEqual({
+      status: 'ok',
+      record: { schema: 1, projectVersion: '11.0.1' },
+      checksumMatch: false,
+    });
+  });
+
+  it('reports a checksum that does not match when the checksum was removed', async () => {
+    await updateProjectRecord(configDir, { projectVersion: '11.0.1' });
+    writeLock(readLock().replace(/,\s*"checksum": "[0-9a-f]{64}"/, ''));
+
+    expect(await readProjectRecord(configDir)).toMatchObject({ checksumMatch: false });
+  });
+
   it('drops known fields with the wrong type and keeps unknown fields', async () => {
     writeLock(
       JSON.stringify({
@@ -94,7 +124,7 @@ describe('readProjectRecord', () => {
         projectVersion: 11,
         firstSeen: { version: '10.6.0', at: 42, configSince: '2026-12-01T10:00:00Z' },
         decisions: {
-          docs: { answer: 'yes', version: '11.0.1', by: 'someone' },
+          docs: { answer: 'yes', version: '11.0.1', note: 'kept' },
           test: { answer: 'maybe', version: '11.0.1' },
           ai: 'yes',
         },
@@ -106,9 +136,10 @@ describe('readProjectRecord', () => {
       status: 'ok',
       record: {
         schema: 1,
-        decisions: { docs: { answer: 'yes', version: '11.0.1' } },
+        decisions: { docs: { answer: 'yes', version: '11.0.1', note: 'kept' } },
         skipped: ['some-fix'],
       },
+      checksumMatch: false,
     });
   });
 });
@@ -140,26 +171,26 @@ describe('updateProjectRecord', () => {
     const written = await updateProjectRecord(configDir, {
       projectVersion: '11.0.1',
       decisions: {
-        docs: { answer: 'yes', version: '11.0.1', by: 'user' },
-        ai: { answer: 'unavailable', version: '11.0.1' },
+        docs: { answer: 'yes', version: '11.0.1' },
+        ai: { answer: 'unsupported', version: '11.0.1' },
       },
     });
 
     expect(written).toBe(true);
-    expect(readLock()).toBe(`${HEADER}{
+    expect(readLockWithoutChecksum()).toBe(`${HEADER}{
   "schema": 1,
   "projectVersion": "11.0.1",
   "decisions": {
     "docs": {
       "answer": "yes",
-      "version": "11.0.1",
-      "by": "user"
+      "version": "11.0.1"
     },
     "ai": {
-      "answer": "unavailable",
+      "answer": "unsupported",
       "version": "11.0.1"
     }
-  }
+  },
+  "checksum": "<checksum>"
 }
 `);
     expect(readdirSync(configDir)).toEqual(['storybook.lock']);
@@ -170,8 +201,8 @@ describe('updateProjectRecord', () => {
       JSON.stringify({
         skipped: ['some-fix'],
         decisions: {
-          docs: { answer: 'no', version: '10.6.0', by: 'default' },
-          test: { answer: 'yes', version: '10.6.0', by: 'user' },
+          docs: { answer: 'declined', version: '10.6.0' },
+          test: { answer: 'yes', version: '10.6.0' },
         },
         firstSeen: { version: '10.6.0', at: '2026-12-01T10:00:00Z' },
         projectVersion: '10.6.0',
@@ -182,11 +213,11 @@ describe('updateProjectRecord', () => {
 
     const written = await updateProjectRecord(configDir, {
       projectVersion: '11.0.1',
-      decisions: { docs: { answer: 'yes', version: '11.0.1', by: 'user' } },
+      decisions: { docs: { answer: 'yes', version: '11.0.1' } },
     });
 
     expect(written).toBe(true);
-    expect(readLock()).toBe(`${HEADER}{
+    expect(readLockWithoutChecksum()).toBe(`${HEADER}{
   "schema": 1,
   "projectVersion": "11.0.1",
   "firstSeen": {
@@ -196,19 +227,18 @@ describe('updateProjectRecord', () => {
   "decisions": {
     "docs": {
       "answer": "yes",
-      "version": "11.0.1",
-      "by": "user"
+      "version": "11.0.1"
     },
     "test": {
       "answer": "yes",
-      "version": "10.6.0",
-      "by": "user"
+      "version": "10.6.0"
     }
   },
   "skipped": [
     "some-fix"
   ],
-  "later": true
+  "later": true,
+  "checksum": "<checksum>"
 }
 `);
   });
@@ -216,7 +246,7 @@ describe('updateProjectRecord', () => {
   it('keeps the decisions when the patch has only projectVersion', async () => {
     await updateProjectRecord(configDir, {
       projectVersion: '10.6.0',
-      decisions: { docs: { answer: 'yes', version: '10.6.0', by: 'user' } },
+      decisions: { docs: { answer: 'yes', version: '10.6.0' } },
     });
 
     await updateProjectRecord(configDir, { projectVersion: '11.0.1' });
@@ -226,8 +256,9 @@ describe('updateProjectRecord', () => {
       record: {
         schema: 1,
         projectVersion: '11.0.1',
-        decisions: { docs: { answer: 'yes', version: '10.6.0', by: 'user' } },
+        decisions: { docs: { answer: 'yes', version: '10.6.0' } },
       },
+      checksumMatch: true,
     });
   });
 
@@ -237,9 +268,10 @@ describe('updateProjectRecord', () => {
     const written = await updateProjectRecord(configDir, { projectVersion: '11.0.1' });
 
     expect(written).toBe(true);
-    expect(readLock()).toBe(`${HEADER}{
+    expect(readLockWithoutChecksum()).toBe(`${HEADER}{
   "schema": 1,
-  "projectVersion": "11.0.1"
+  "projectVersion": "11.0.1",
+  "checksum": "<checksum>"
 }
 `);
   });

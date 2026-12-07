@@ -82,7 +82,9 @@ const CHECKOUT_REGISTRY_INFO_SANDBOX_PATH = path.posix.join(
 // The CLIs `create storybook` and `storybook upgrade` run, the React + Vite framework, and the
 // addons `create storybook` installs. `storybook upgrade` bumps every Storybook package a project
 // has, so the registry also serves the MCP addon, which agents add when they upgrade through a
-// published 10.x on the way to 11. The registry also serves the monorepo packages these depend on.
+// published 10.x on the way to 11, and the Themes addon, which the setup skill adds (with
+// `storybook add`, at the checkout's version) when the app switches themes. The registry also
+// serves the monorepo packages these depend on.
 const CHECKOUT_REGISTRY_PACKAGES = [
   'create-storybook',
   '@storybook/cli',
@@ -92,6 +94,7 @@ const CHECKOUT_REGISTRY_PACKAGES = [
   '@storybook/addon-docs',
   '@storybook/addon-mcp',
   '@storybook/addon-onboarding',
+  '@storybook/addon-themes',
   '@storybook/addon-vitest',
   'eslint-plugin-storybook',
 ];

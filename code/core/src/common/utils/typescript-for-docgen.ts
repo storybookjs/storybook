@@ -76,12 +76,20 @@ export interface TypeScriptSpecifierForDocgen {
   configDir: string;
 }
 
-export async function getTypeScriptSpecifierForDocgen({
+export interface DocgenTypeScriptOptions {
+  typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
+  tsconfig?: string;
+}
+
+export async function getDocgenTypeScriptOptions({
   configDir,
   presets,
-}: Pick<Options, 'configDir' | 'presets'>): Promise<TypeScriptSpecifierForDocgen | undefined> {
-  const { docgenSpecifier } = (await presets.apply('typescript', {})) ?? {};
-  return docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined;
+}: Pick<Options, 'configDir' | 'presets'>): Promise<DocgenTypeScriptOptions> {
+  const { docgenSpecifier, docgenTsconfig } = (await presets.apply('typescript', {})) ?? {};
+  return {
+    typeScriptSpecifier: docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined,
+    tsconfig: docgenTsconfig ? resolve(configDir, docgenTsconfig) : undefined,
+  };
 }
 
 const resolvePackageDirLikeMainConfig = ({
@@ -177,7 +185,7 @@ async function getDocgenTypeScriptError(
   apis: readonly TypeScriptDocgenApi[] | undefined
 ) {
   const typeScriptSpecifier = apis?.includes('native')
-    ? await getTypeScriptSpecifierForDocgen(options)
+    ? (await getDocgenTypeScriptOptions(options)).typeScriptSpecifier
     : undefined;
   return {
     error: getTypeScriptForDocgenError(resolve, { apis, typeScriptSpecifier }),

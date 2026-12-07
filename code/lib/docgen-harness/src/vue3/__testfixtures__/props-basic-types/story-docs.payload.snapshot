@@ -20,7 +20,7 @@ import PropsBasicTypes from './PropsBasicTypes.vue';
 </script>
 
 <template>
-  <PropsBasicTypes⟦attr count ~" "⟫ :count="2"⟧⟦attr enabled ~" "⟫ enabled⟧⟦attr label ~" "⟫ label="Hello"⟧⟦props * except=["label","count","enabled"] ~" "⟫⟧ />
+  <PropsBasicTypes⟦attr count ~" "⟫ :count="2"⟧⟦attr enabled ~" "⟫ enabled⟧⟦attr label ~" "⟫ label="Hello"⟧⟦props * except=["label","count","enabled"] separator=" " ~" "⟫⟧ />
 </template>",
     },
     "forms-props-basic-types--unrepresentable-args": {
@@ -42,7 +42,14 @@ const token = Symbol('fixture');
 </script>
 
 <template>
-  <PropsBasicTypes :big="big" :config="config" :formatter="formatter" label="Formatted" :tags="tags" :token="token" />
+  <PropsBasicTypes
+    :big="big"
+    :config="config"
+    :formatter="formatter"
+    label="Formatted"
+    :tags="tags"
+    :token="token"
+  />
 </template>",
       "summary": undefined,
       "template": "<script lang="ts" setup>
@@ -60,7 +67,14 @@ const token = ⟦value token in="script"⟫Symbol('fixture')⟧;
 </script>
 
 <template>
-  <PropsBasicTypes :big="big" :config="config" :formatter="formatter"⟦attr label ~" "⟫ label="Formatted"⟧ :tags="tags" :token="token"⟦props * except=["label","tags","config","formatter","token","big"] ~" "⟫⟧ />
+  <PropsBasicTypes
+    :big="big"
+    :config="config"
+    :formatter="formatter"⟦attr label ~"\n    "⟫
+    label="Formatted"⟧
+    :tags="tags"
+    :token="token"⟦props * except=["label","tags","config","formatter","token","big"] separator="\n    " ~"\n    "⟫⟧
+  />
 </template>",
     },
   },

@@ -129,7 +129,10 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
   constructor(
     typescript: LoadedDocgenTypeScript,
     recycleHeapPressureRatio?: number,
-    { keepParsedFilesOnRecycle = false }: { keepParsedFilesOnRecycle?: boolean } = {}
+    {
+      keepParsedFilesOnRecycle = false,
+      tsconfig,
+    }: { keepParsedFilesOnRecycle?: boolean; tsconfig?: string } = {}
   ) {
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/kit/lib/createChecker.ts#L83
@@ -145,7 +148,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
           jsx: modules.sync.JsxEmit.ReactJSX,
         }),
     });
-    super(fileSystem, factory, recycleHeapPressureRatio);
+    super(fileSystem, factory, { recycleHeapPressureRatio, docgenTsconfig: tsconfig });
     this.fsFileSnapshots = fsFileSnapshots;
     this.keepParsedFilesOnRecycle = keepParsedFilesOnRecycle;
   }

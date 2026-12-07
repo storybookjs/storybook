@@ -232,6 +232,13 @@ describe('createHoleMarks', () => {
     expect(marks.toTemplate(marked)).toEqual(['f(', { kind: 'value', arg: 'a', text: '1' }, ')']);
   });
 
+  it('gives the code a marked print prints, also for a piece of it', () => {
+    const marks = createHoleMarks<Place>([], (mark) => `/*${mark}*/`);
+    const marked = `f(${marks.mark({ kind: 'value', arg: 'a' }, '1')}, 2)`;
+    expect(marks.unmark(marked)).toBe('f(1, 2)');
+    expect(marks.unmark(marked.slice(0, marked.indexOf('1') + 1))).toBe('f(1');
+  });
+
   it('marks the same hole alike, and leaves an empty space out', () => {
     const marks = createHoleMarks<Place>([]);
     const ref = { kind: 'value' as const, arg: 'a' };

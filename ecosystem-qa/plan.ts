@@ -1,3 +1,5 @@
+import './lib/installed.ts';
+
 import { parseArgs } from 'node:util';
 
 import { loadCatalog } from './lib/catalog.ts';

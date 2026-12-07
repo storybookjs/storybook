@@ -1,13 +1,8 @@
 import { slash } from 'storybook/internal/common';
 
-import { NativeProject } from '@storybook/component-meta-typescript';
+import { NativeProject, importClosure } from '@storybook/component-meta-typescript';
 
-import {
-  type ComponentNames,
-  debugExtraction,
-  extractComponent,
-  importClosure,
-} from './extract-component.ts';
+import { type ComponentNames, debugExtraction, extractComponent } from './extract-component.ts';
 import type { AngularComponentMetaResult } from './types.ts';
 
 export class NativeAngularComponentMetaProject extends NativeProject {
@@ -25,7 +20,7 @@ export class NativeAngularComponentMetaProject extends NativeProject {
       return undefined;
     }
     // Sweeping every file the program has instead costs one stat per project file per component.
-    if (this.ensureFresh(importClosure(this.typescript, this.getChecker(), sourceFile))) {
+    if (this.ensureFresh(importClosure(this.typescript, this.getChecker(), [sourceFile]))) {
       sourceFile = this.getSourceFile(fileName);
       if (!sourceFile) {
         this.debug(`${fileName} left the program while being refreshed`);

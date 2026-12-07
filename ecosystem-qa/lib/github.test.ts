@@ -9,12 +9,13 @@ import {
   harnessComments,
   IssueItem,
   listDiscussionComments,
+  listRunArtifacts,
   publishedAtFrom,
   qaIssuesFrom,
   updateDiscussionComment,
 } from './github.ts';
 
-vi.mock('../../scripts/utils/gh.ts', () => ({ gh: vi.fn(), ghJson: vi.fn() }));
+vi.mock('../../scripts/utils/gh.ts', { spy: true });
 
 const item = (extra: object = {}) => ({
   number: 5,
@@ -156,7 +157,11 @@ describe('the discussion calls', () => {
       .map((arg) => arg.slice(name.length + 1));
 
   beforeEach(() => {
-    vi.mocked(ghJson).mockReset();
+    vi.mocked(ghJson)
+      .mockReset()
+      .mockImplementation(() => {
+        throw new Error('A test of a discussion call answers ghJson itself.');
+      });
   });
 
   it('creates a discussion in the category with a body that is sent as raw text', () => {
@@ -203,5 +208,30 @@ describe('the discussion calls', () => {
     expect(listDiscussionComments('D_1').map(({ id }) => id)).toEqual(['DC_1', 'DC_2']);
     expect(sent()).toContain('--paginate');
     expect(field('query')[0]).toContain('$endCursor:String');
+  });
+});
+
+describe('listRunArtifacts', () => {
+  it('reads every page of the artifacts of a run, also one that GitHub gives no expiry date', () => {
+    const artifact = (name: string, expires_at: string | null) => ({
+      name,
+      expired: false,
+      expires_at,
+    });
+    vi.mocked(ghJson).mockReturnValue([
+      { artifacts: [artifact('qa-result-mealdrop-linux-claude', '2026-12-03T11:58:28Z')] },
+      { artifacts: [artifact('qa-proposals', null)] },
+    ]);
+
+    expect(listRunArtifacts('o/r', '7')).toEqual([
+      artifact('qa-result-mealdrop-linux-claude', '2026-12-03T11:58:28Z'),
+      artifact('qa-proposals', null),
+    ]);
+    expect(vi.mocked(ghJson).mock.lastCall?.[0]).toEqual([
+      'api',
+      '--paginate',
+      '--slurp',
+      'repos/o/r/actions/runs/7/artifacts?per_page=100',
+    ]);
   });
 });

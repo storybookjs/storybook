@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { planBatches, planRuns, type Plan } from './qa-plan.ts';
+import { planBatches, planRuns } from './plan-runs.ts';
+import type { Plan } from './plan-schema.ts';
 import { Engine, RepoClass, type CatalogEntry } from './schema.ts';
 
 const RunnerOs = z.enum(['linux', 'windows']);
@@ -13,13 +14,13 @@ const RUNNER: Record<RunnerOs, { runner: string; sandbox: 'docker' | 'none' }> =
 };
 
 // Comma-separated lists, as the workflow inputs give them.
-export interface SweepRequest {
+interface SweepRequest {
   repos: string;
   oses: string;
   engines: string;
 }
 
-export interface SweepJob {
+interface SweepJob {
   repo: string;
   os: RunnerOs;
   engine: Engine;
@@ -118,7 +119,7 @@ export const sweepMatrix = (
     : { problems: [`Nothing to run for ${names.join(', ')} on ${oses} with ${engines}`] };
 };
 
-export interface PlanJob extends SweepJob {
+interface PlanJob extends SweepJob {
   part: number;
 }
 

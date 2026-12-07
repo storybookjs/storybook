@@ -68,7 +68,12 @@ on:
       - '.github/workflows/ecosystem-qa.yml'
       # The harness imports these, so a change there must run the smoke job too.
       - 'agent-eval/lib/usage.ts'
+      - 'agent-eval/lib/utils/type.ts'
       - 'scripts/utils/gh.ts'
+      # Every job installs the harness with these.
+      - '.nvmrc'
+      - '.yarnrc.yml'
+      - '.yarn/releases/**'
 
 permissions: {}
 
@@ -87,8 +92,7 @@ jobs:
   smoke:
     name: Smoke-test the harness
     if: ${{ github.event_name == 'pull_request' }}
-    # Not ubuntu-latest: the pinned Playwright has no Chromium build for Ubuntu 26.04.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       issues: read # list the internal-qa issues
@@ -110,16 +114,16 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Typecheck
-        run: yarn workspace ecosystem-qa typecheck
+        run: yarn --cwd ecosystem-qa run typecheck
 
       - name: Test
-        run: yarn workspace ecosystem-qa test
+        run: yarn --cwd ecosystem-qa run test
 
       - name: Check the QA plans
         run: |
@@ -138,9 +142,6 @@ jobs:
 
       - name: Plan a whole sweep from the catalog
         run: node ecosystem-qa/plan.ts --repos owned,tier1,tier2 --os linux,windows --engines claude,codex
-
-      - name: Install Chromium for the evidence tools
-        run: cd ecosystem-qa && npx playwright install --with-deps chromium
 
       - name: Run a fake Claude run
         env:
@@ -186,6 +187,17 @@ jobs:
           node ecosystem-qa/file.ts --proposals ecosystem-qa/plan-results/proposals.json
           --repo "$GITHUB_REPOSITORY" --dry
 
+      # The checkout is the merge of this pull request into its base, which is what the push of its
+      # merge runs, and the plan job refuses that push when its harness differs from the default branch.
+      - name: Check that the harness of the merged pull request is the one of the default branch
+        if: ${{ !cancelled() && github.base_ref == 'qa/plans' }}
+        env:
+          QA_BASE: ${{ github.base_ref }}
+          QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: >-
+          ecosystem-qa/tools/harness-drift.sh "$QA_DEFAULT_BRANCH" "on $QA_BASE with this pull request merged"
+          "Merge $QA_DEFAULT_BRANCH into $QA_BASE, then update the branch of this pull request."
+
   # Runs like the agent job, on ubuntu-latest and without the hardening step of the smoke job, so
   # that its call over Docker's default bridge holds for the agent's sandbox.
   key-proxy:
@@ -208,10 +220,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Call a stand-in provider through the key proxy from a container
         run: |
@@ -283,7 +295,7 @@ jobs:
       default_branch: ${{ steps.matrix.outputs.default_branch }}
     steps:
       - name: Checkout
-        if: ${{ inputs.from_runs == '' || inputs.plan != '' }}
+        if: ${{ inputs.from_runs == '' || inputs.plan != '' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.sha }}
@@ -295,11 +307,11 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         if: ${{ inputs.from_runs == '' || inputs.plan != '' }}
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Build the repo x os x engine matrix
         id: matrix
@@ -375,9 +387,18 @@ jobs:
             echo "::error::dry '$QA_DRY' and chain '$QA_CHAIN' are each true or false"
             exit 1
           fi
-          if [[ -n "$QA_FROM_RUNS" && ! "$QA_FROM_RUNS" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
+          if [[ -n "$QA_FROM_RUNS" && ! "$QA_FROM_RUNS" =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]]; then
             echo "::error::from_runs '$QA_FROM_RUNS' is not a comma-separated list of run ids"
             exit 1
+          fi
+          # The concurrency group names from_runs as given, and the batch comment names the runs sorted,
+          # so one spelling per set of runs keeps two collects of one comment in one group.
+          if [[ -n "$QA_PLAN" && -n "$QA_FROM_RUNS" ]]; then
+            ascending="$(tr , '\n' <<<"$QA_FROM_RUNS" | sort -nu | paste -sd , -)"
+            if [[ "$ascending" != "$QA_FROM_RUNS" ]]; then
+              echo "::error::from_runs '$QA_FROM_RUNS' of a plan must name each run id once, in ascending order: $ascending"
+              exit 1
+            fi
           fi
           # A job of a hosted runner ends after six hours whatever it is given.
           if [[ -n "$QA_BUDGET_MINUTES" ]] && { [[ ! "$QA_BUDGET_MINUTES" =~ ^[1-9][0-9]{0,2}$ ]] || (( QA_BUDGET_MINUTES > 270 )); }; then
@@ -396,7 +417,7 @@ jobs:
           elif [[ -n "$plan" ]]; then
             tier=gate
             outputs="$(node ecosystem-qa/plan.ts --plan "$plan" --batch "$QA_BATCH" --engines "$QA_ENGINES" --outputs ${QA_PLAN_HASH:+--hash "$QA_PLAN_HASH"} ${QA_VERSION:+--version "$QA_VERSION"})"
-            if [[ "$outputs" == *$'\n'ended=* ]]; then
+            if [[ "$outputs" == *$'\n'ended=* || "$outputs" == *$'\n'batches=0 ]]; then
               skip=true
             fi
           elif [[ -n "$QA_FROM_RUNS" ]]; then
@@ -422,11 +443,22 @@ jobs:
             echo "job_minutes=$(( ${QA_BUDGET_MINUTES:-90} + 90 ))"
           } | tee -a "$GITHUB_OUTPUT"
 
+      # Every job checks out the commit of the run, so a run on another branch runs the harness of
+      # that branch. A push without a plan is left out because it runs nothing.
+      - name: Refuse a plan sweep or a dispatch on another branch whose harness differs from the default branch
+        if: ${{ steps.matrix.outputs.plan != '' || (github.event_name == 'workflow_dispatch' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)) }}
+        env:
+          QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: >-
+          ecosystem-qa/tools/harness-drift.sh "$QA_DEFAULT_BRANCH" "on $GITHUB_REF_NAME"
+          "Merge $QA_DEFAULT_BRANCH into $GITHUB_REF_NAME, then dispatch the run again, since a re-run checks out the same commit."
+
   manual-discussion:
     name: Create the manual QA discussion of the plan
     needs: plan
-    # Only the push that merges a plan, so a chained or dispatched batch never creates one.
-    if: ${{ github.event_name == 'push' && needs.plan.outputs.skip != 'true' && needs.plan.outputs.plan != '' }}
+    # Only the push that merges a plan, so a chained or dispatched batch never creates one. A plan
+    # whose every PR is manual QA or no QA skips the sweep and still gets its discussion.
+    if: ${{ github.event_name == 'push' && needs.plan.outputs.plan != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Two pushes of the same plan at once would each find no discussion and each create one.
@@ -447,10 +479,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Create the discussion unless the plan has one
         env:
@@ -467,8 +499,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.job_minutes) }}
     permissions: {}
-    # The agent keys live in this environment. The push token lives in ecosystem-qa-file, which only
-    # the file job enters, so no job that runs the agent can read it.
+    # The agent keys live in this environment. The app key for the push tokens lives in
+    # ecosystem-qa-file, which only the file job enters, so no job that runs the agent can read it.
     environment: ecosystem-qa
     strategy:
       fail-fast: false
@@ -505,10 +537,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       # A node_modules tree under the Sandcastle worktree exceeds Windows' 260-character path
       # limit, and git refuses to remove the worktree without this.
@@ -532,26 +564,36 @@ jobs:
           --build-arg CLAUDE_CODE_VERSION="$CLAUDE_CODE_VERSION" --build-arg CODEX_VERSION="$CODEX_VERSION"
           -t sb-ecosystem-qa ecosystem-qa
 
-      - name: Install Chromium for the evidence tools on the host
-        if: ${{ matrix.sandbox == 'none' }}
-        run: cd ecosystem-qa && npx playwright install --with-deps chromium
-
       - name: Install the agent CLIs on the host
         if: ${{ matrix.sandbox == 'none' }}
         # Exact versions, pinned in `env` above. A lockfile entry would add both CLIs to every install of
         # the monorepo, because ecosystem-qa is one of its workspaces.
         run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" # zizmor: ignore[adhoc-packages]
 
+      # On Linux the environment a process started with stays readable in /proc/<pid>/environ for as
+      # long as it runs, so the run that the key proxy covers gets its key on standard input, and the
+      # shell, which started with the key, replaces itself with node. The others hand the key to
+      # their agent anyway.
       - name: Run the QA agent
         env:
-          ANTHROPIC_API_KEY: ${{ matrix.engine == 'claude' && secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY || '' }}
+          QA_PROXIED_KEY: ${{ matrix.engine == 'claude' && matrix.os == 'linux' && matrix.sandbox == 'docker' && secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.engine == 'claude' && !(matrix.os == 'linux' && matrix.sandbox == 'docker') && secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY || '' }}
           CODEX_API_KEY: ${{ matrix.engine == 'codex' && secrets.ECOSYSTEM_QA_OPENAI_API_KEY || '' }}
-        run: >-
-          node ecosystem-qa/run.ts --repo "$QA_REPO" --version "$QA_VERSION" --engine "$QA_ENGINE"
-          --sandbox "$QA_SANDBOX" --out "$QA_RUN_DIR"
-          --clone-dir "$RUNNER_TEMP/qa-work/$QA_REPO" --tier "$QA_TIER"
-          ${QA_BUDGET_MINUTES:+--budget-minutes "$QA_BUDGET_MINUTES"}
-          ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --part "$QA_PART"}
+        run: |
+          args=(
+            --repo "$QA_REPO" --version "$QA_VERSION" --engine "$QA_ENGINE"
+            --sandbox "$QA_SANDBOX" --out "$QA_RUN_DIR"
+            --clone-dir "$RUNNER_TEMP/qa-work/$QA_REPO" --tier "$QA_TIER"
+            ${QA_BUDGET_MINUTES:+--budget-minutes "$QA_BUDGET_MINUTES"}
+            ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --part "$QA_PART"}
+          )
+          if [[ -n "$QA_PROXIED_KEY" ]]; then
+            key="$QA_PROXIED_KEY"
+            unset QA_PROXIED_KEY
+            exec node ecosystem-qa/run.ts --key-stdin "${args[@]}" < <(printf '%s' "$key")
+          else
+            node ecosystem-qa/run.ts "${args[@]}"
+          fi
 
       - name: Report free disk after the run (Linux)
         if: ${{ always() && matrix.os == 'linux' }}
@@ -562,11 +604,18 @@ jobs:
         shell: pwsh
         run: Get-PSDrive -PSProvider FileSystem
 
+      # A sandbox that outlived a crashed or cancelled run still mounts its evidence directory, and
+      # could put a link back there while the steps below read it.
+      - name: Remove the sandbox containers that still run
+        if: ${{ always() && matrix.sandbox == 'docker' }}
+        run: docker ps --quiet | xargs --no-run-if-empty docker rm --force
+
       # The upload stores what a symlink points to, so a link the agent left in its evidence
-      # directory would publish a runner file; collect only sees the links that survive.
-      - name: Remove symlinks from the run result
+      # directory would publish a runner file, and a read of a FIFO waits for a writer that never
+      # comes. Only regular files and directories stay; collect sees what survives.
+      - name: Remove everything but regular files and directories from the run result
         if: ${{ always() }}
-        run: if [[ -d ecosystem-qa/results ]]; then find ecosystem-qa/results -type l -print -delete; fi
+        run: if [[ -d ecosystem-qa/results ]]; then find ecosystem-qa/results ! -type f ! -type d -print -delete; fi
 
       # run.ts redacts its output when it reaches its end. A run that crashed or was cancelled did
       # not, and the upload publishes whatever is there.
@@ -594,8 +643,12 @@ jobs:
   collect:
     name: Collect and dedupe findings
     needs: [plan, runner]
-    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' }}
+    # Runner jobs that failed still leave results to collect, so only a cancel stops this job.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
+    # The install, the downloads, and up to three grouping answers of 16000 tokens each, at about
+    # five minutes per answer.
+    timeout-minutes: 30
     permissions:
       actions: read # download the artifacts of earlier runs
       issues: read # list the internal-qa issues
@@ -620,10 +673,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Download the run results
         if: ${{ needs.plan.outputs.from_runs == '' }}
@@ -681,10 +734,11 @@ jobs:
       - name: Collect proposals
         env:
           GH_TOKEN: ${{ github.token }}
+          QA_UNREVIEWED: ${{ needs.plan.outputs.groups == '' && needs.plan.outputs.dry == 'false' && 'true' || '' }}
         run: >-
           node ecosystem-qa/collect.ts --results "$QA_RESULTS" --version "$QA_VERSION"
           --out ecosystem-qa/proposals.json --repo "$GITHUB_REPOSITORY" --groups ecosystem-qa/groups.json
-          ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
+          ${QA_UNREVIEWED:+--unreviewed-grouping} ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
 
       - name: Upload the proposals
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -716,10 +770,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Download the run results and proposals
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -732,14 +786,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QA_VERSION: ${{ needs.plan.outputs.version }}
           QA_FROM_RUNS: ${{ needs.plan.outputs.from_runs }}
-          QA_GROUPS: ${{ needs.plan.outputs.groups }}
           QA_PLAN: ${{ needs.plan.outputs.plan }}
           QA_BATCH: ${{ needs.plan.outputs.batch }}
           QA_PLANNED: ${{ needs.plan.outputs.matrix }}
         run: >-
           node ecosystem-qa/file.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
           --repo "$GITHUB_REPOSITORY" --dry --version "$QA_VERSION" --from-runs "$QA_FROM_RUNS"
-          --run-id "$GITHUB_RUN_ID" ${QA_GROUPS:+--groups "$QA_GROUPS"}
+          --run-id "$GITHUB_RUN_ID" --groups ecosystem-qa/results/qa-proposals/groups.json
           ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --planned "$QA_PLANNED"}
 
   file:
@@ -773,10 +826,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Download the run results and proposals
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -784,12 +837,44 @@ jobs:
           pattern: qa-*
           path: ecosystem-qa/results
 
+      - name: List the catalog repos to push to, per org
+        id: catalog-repos
+        run: node ecosystem-qa/push-repos.ts >> "$GITHUB_OUTPUT"
+
+      - name: Create a storybookjs catalog push token
+        id: storybookjs-push-token
+        # Without repositories, the token would cover every repo of the installation
+        if: steps.catalog-repos.outputs.storybookjs != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybookjs
+          repositories: ${{ steps.catalog-repos.outputs.storybookjs }}
+          permission-contents: write
+          # The pushed upgrade commits can change .github/workflows
+          permission-workflows: write
+
+      - name: Create a storybook-tmp catalog push token
+        id: storybook-tmp-push-token
+        # Without repositories, the token would cover every repo of the installation
+        if: steps.catalog-repos.outputs.storybook-tmp != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybook-tmp
+          repositories: ${{ steps.catalog-repos.outputs.storybook-tmp }}
+          permission-contents: write
+          # The pushed upgrade commits can change .github/workflows
+          permission-workflows: write
+
       - name: File issues and push evidence
         id: file
         env:
           GH_TOKEN: ${{ github.token }}
-          ECOSYSTEM_QA_PUSH_TOKEN: ${{ secrets.ECOSYSTEM_QA_PUSH_TOKEN }}
-          ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP: ${{ secrets.ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP }}
+          ECOSYSTEM_QA_PUSH_TOKEN: ${{ steps.storybookjs-push-token.outputs.token }}
+          ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP: ${{ steps.storybook-tmp-push-token.outputs.token }}
         run: >-
           node ecosystem-qa/file.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
           --repo "$GITHUB_REPOSITORY" --filed "$RUNNER_TEMP/filed.json"
@@ -821,7 +906,7 @@ jobs:
     # empty report would replace the comment of those runs.
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plan != ''
-      && (needs.plan.outputs.ended != '' || needs.plan.outputs.from_runs == ''
+      && needs.plan.outputs.batches != '0' && (needs.plan.outputs.ended != '' || needs.plan.outputs.from_runs == ''
       || needs.collect.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -844,10 +929,10 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Install the ecosystem-qa workspace
+      - name: Install ecosystem-qa
         run: |
           corepack enable
-          yarn workspaces focus ecosystem-qa
+          yarn --cwd ecosystem-qa install --immutable
 
       - name: Say in the tracking discussion that the chain of the plan ended
         if: ${{ needs.plan.outputs.ended != '' }}
@@ -885,6 +970,7 @@ jobs:
         run: |
           args=(
             --results "$QA_RESULTS" --proposals ecosystem-qa/results/qa-proposals/proposals.json
+            --groups ecosystem-qa/results/qa-proposals/groups.json
             --plan "$QA_PLAN" --batch "$QA_BATCH" --version "$QA_VERSION" --planned "$QA_PLANNED"
             --runs "${QA_FROM_RUNS:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY"
           )

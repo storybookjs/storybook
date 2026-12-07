@@ -1,12 +1,16 @@
+import './lib/installed.ts';
+
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import { basename } from 'pathe';
 
 import { loadEntries } from './lib/catalog.ts';
+import { fail } from './lib/fail.ts';
 import { createDiscussion, discussionPlace, listDiscussions } from './lib/github.ts';
 import { manualDiscussionOf, manualDiscussionsOf } from './lib/manual-qa.ts';
-import { checkPlanText, planHash } from './lib/qa-plan.ts';
+import { checkPlanText } from './lib/plan-check.ts';
+import { planHash } from './lib/plan-runs.ts';
 import { PlanRecord } from './lib/schema.ts';
 import { TRACKING_CATEGORY } from './lib/tracking.ts';
 import { Window } from './lib/window.ts';
@@ -39,12 +43,6 @@ if (values.help) {
 
 const annotate = (level: 'error' | 'notice', message: string) =>
   process.env.GITHUB_ACTIONS ? `::${level}::${message}` : message;
-
-// A declaration, because TypeScript narrows after a call only to a declared function.
-function fail(message: string): never {
-  console.error(annotate('error', message));
-  process.exit(1);
-}
 
 const { plan: path, window: windowPath, repo, commit } = values;
 if (!path || !windowPath || !repo || !commit) {

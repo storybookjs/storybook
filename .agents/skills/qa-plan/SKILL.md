@@ -244,8 +244,13 @@ node ecosystem-qa/qa-plan.ts check /tmp/qa-plan-11.0/11.0.md --window /tmp/qa-pl
 `render` fails when the draft decides or groups a PR that the window does not hold in that role, when a decision names other entries than the ones whose `prs` list the PR, and when it gives no QA to a PR that an entry lists.
 `check` prints each problem as `<file>:<line>: <message>`, one for the row of PRs still undecided and one for the row of PRs marked `qa:skip` without a group, so render and check early with a partial draft to see what is left.
 Fix the draft, never the rendered file, and render again until `check` exits 0.
-Run no formatter on the plan file: `check` refuses every byte that differs from what `render` writes.
-It then prints the plan's hash, how many of the entries with more than one PR name the PRs behind each step, its batches with their runs, and what the sweep costs. Keep that output for the PR body.
+Run no Markdown formatter on the plan file: `check` refuses every byte that differs from what `render` writes.
+When a person edited the plan by hand, or applied a review suggestion to it, `node ecosystem-qa/qa-plan.ts format <file>` writes it in that form again, and `check` names that command at a line that differs only in its form.
+`format` cannot read a wrapped line, a blank line inside a table, or trailing spaces after the text of a field, and then exits 1 with the line.
+It also exits 1, and writes nothing, at each line it would drop or change in more than its spacing: a field written twice, or a row of the overview that differs from its entry or has none, so make such a change in the entry under `## Steps`.
+When the entry is what you changed, delete that row of the overview and run `format` again, which writes the row from the entry.
+When `check` exits 0, it prints the plan's hash, how many of the entries with more than one PR name the PRs behind each step, its batches with their runs, and what the sweep costs.
+Keep that output for the PR body.
 Read the rendered plan once as the reviewer will, and merge entries that one test could cover.
 
 ## Step 7: Open the plan PR
@@ -263,6 +268,8 @@ node ecosystem-qa/qa-plan.ts check ecosystem-qa/plans/11.0.md --window ecosystem
 
 Run `check` again on this branch, because its catalog is the one the sweep uses.
 The smoke job checks the plan against the window file next to it, so a row that someone deletes or moves by hand fails the plan PR, and so does a plan without its window file.
+It also fails the plan PR when `qa/plans` is behind `next` in `ecosystem-qa/` or the workflow, because the push of the merge would be refused and start no sweep.
+Then tell the operator that `next` has to be merged into `qa/plans`, never push to `qa/plans` yourself, and once it is merged, merge `origin/qa/plans` into your branch as below and push it.
 Commit the two files alone, with a message that names no PR or issue number.
 Other PRs merge into `qa/plans` while you work, so fetch it again before you push. When it moved, run `git merge origin/qa/plans` on your branch and `check` again, because the catalog may have changed. Never rebase or force-push a branch that has a PR.
 Open the PR against `qa/plans` with the title `Ecosystem QA: Plan for Storybook <line>` and the labels `build` and `qa:skip`, following `.agents/skills/pr/SKILL.md` for the template.

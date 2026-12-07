@@ -35,7 +35,7 @@ describe('printHole', () => {
   it('prints the args a control added in name order, but those its place prints already', () => {
     expect(
       printHole(
-        { kind: 'props', except: ['label', 'default'], spread: true },
+        { kind: 'props', except: ['label', 'default'], separator: ' ', spread: true },
         { size: 2, label: 'Go', active: true }
       )
     ).toBe('active :size="2"');
@@ -48,13 +48,15 @@ describe('printHole', () => {
       indent: '    ',
     };
     expect(printHole({ ...slots, spread: true }, { label: 'Go' })).toBe('');
-    expect(printHole({ ...slots, tag: 'Card', spread: true }, { label: 'Go' })).toBe(' />');
+    expect(printHole({ ...slots, tag: 'Card', closing: '/>', spread: true }, { label: 'Go' })).toBe(
+      '/>'
+    );
     expect(printHole({ ...slots, spread: true }, { header: 'Hi', default: 'Body' })).toBe(
       '\n    Body\n    <template #header>\n      Hi\n    </template>'
     );
-    expect(printHole({ ...slots, tag: 'Card', spread: true }, { header: ' padded ' })).toBe(
-      ">\n    <template #header>\n      {{ ' padded ' }}\n    </template>\n  </Card>"
-    );
+    expect(
+      printHole({ ...slots, tag: 'Card', closing: ' />', spread: true }, { header: ' padded ' })
+    ).toBe(">\n    <template #header>\n      {{ ' padded ' }}\n    </template>\n  </Card>");
   });
 
   it('prints text escaped, and code as an interpolation', () => {

@@ -4,14 +4,10 @@ import { basename } from 'pathe';
 
 import { loadEntries } from './catalog.ts';
 import { versionLine } from './cycle.ts';
-import {
-  checkPlanText,
-  planBatches,
-  planHash,
-  planRuns,
-  type Plan,
-  type PlanEntry,
-} from './qa-plan.ts';
+import { fail } from './fail.ts';
+import { checkPlanText } from './plan-check.ts';
+import { planBatches, planHash, planRuns } from './plan-runs.ts';
+import type { Plan, PlanEntry } from './plan-schema.ts';
 import { PlanRecord, Tier } from './schema.ts';
 
 export interface PlanScope {
@@ -32,15 +28,28 @@ export interface PlannedRun {
 // The one line a script prints before it exits 1.
 type Refusal = string;
 
-export const refuse = (message: Refusal): never => {
-  console.error(message);
-  process.exit(1);
-};
-
 const wholeNumber = (flag: string, value: string): number | Refusal =>
   /^[1-9]\d*$/.test(value)
     ? Number(value)
     : `${flag} must be a whole number from 1, found "${value}".`;
+
+export const checkedPlanOf = (
+  path: string,
+  bytes: Uint8Array
+): Pick<PlanScope, 'file' | 'hash' | 'plan'> | Refusal => {
+  const file = basename(path);
+  if (!PlanRecord.shape.file.safeParse(file).success) {
+    return `${path} cannot name a run record: use letters, digits, dots and hyphens, ending in .md.`;
+  }
+  const { plan, problems } = checkPlanText(Buffer.from(bytes).toString('utf8'), {
+    catalog: loadEntries(),
+  });
+  if (!plan || problems.length > 0) {
+    const [first] = problems;
+    return `${path} is not a plan that can run, line ${first!.line}: ${first!.message}`;
+  }
+  return { file, hash: planHash(bytes), plan };
+};
 
 // Check a plan file and pick one batch of it, as --plan, --batch and --tier name them.
 export const planScopeOf = (
@@ -59,22 +68,15 @@ export const planScopeOf = (
   if (!parsedTier.success) {
     return `--tier ${JSON.stringify(tier)}: ${parsedTier.error.issues[0]!.message}.`;
   }
-  const file = basename(path);
-  if (!PlanRecord.shape.file.safeParse(file).success) {
-    return `${path} cannot name a run record: use letters, digits, dots and hyphens, ending in .md.`;
+  const checked = checkedPlanOf(path, bytes);
+  if (typeof checked === 'string') {
+    return checked;
   }
-  const { plan, problems } = checkPlanText(Buffer.from(bytes).toString('utf8'), {
-    catalog: loadEntries(),
-  });
-  if (!plan || problems.length > 0) {
-    const [first] = problems;
-    return `${path} is not a plan that can run, line ${first!.line}: ${first!.message}`;
-  }
-  const batches = planBatches(plan);
+  const batches = planBatches(checked.plan);
   if (!batches.includes(number)) {
     return `${path} has no batch ${number}, only 1 to ${batches.length}.`;
   }
-  return { file, hash: planHash(bytes), plan, batch: number, tier: parsedTier.data };
+  return { ...checked, batch: number, tier: parsedTier.data };
 };
 
 // Read the scope of a script's --plan, --batch and --tier, refusing anything that does not name
@@ -86,17 +88,17 @@ export const readPlanScope = (values: {
 }): PlanScope | undefined => {
   const { plan: path, batch } = values;
   if (!path) {
-    return batch ? refuse('--batch needs --plan.') : undefined;
+    return batch ? fail('--batch needs --plan.') : undefined;
   }
   const stats = statSync(path, { throwIfNoEntry: false });
   if (!stats) {
-    return refuse(`${path} does not exist.`);
+    return fail(`${path} does not exist.`);
   }
   if (!stats.isFile()) {
-    return refuse(`${path} is not a file.`);
+    return fail(`${path} is not a file.`);
   }
   const scope = planScopeOf(path, readFileSync(path), values);
-  return typeof scope === 'string' ? refuse(scope) : scope;
+  return typeof scope === 'string' ? fail(scope) : scope;
 };
 
 // Pick the part of the scope's batch that one run of `repo` on `version` does.

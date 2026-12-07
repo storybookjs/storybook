@@ -32,7 +32,8 @@ export default defineGeneratorModule({
     });
 
     return {
-      extraPackages: ['@nuxtjs/storybook'],
+      // CSF factories configs import the framework, which pnpm/PnP cannot resolve transitively.
+      extraPackages: ['@nuxtjs/storybook', '@storybook-vue/nuxt'],
       installFrameworkPackages: false,
       componentsDestinationPath: './components',
       extraMain: {

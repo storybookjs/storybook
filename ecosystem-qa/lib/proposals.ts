@@ -7,7 +7,9 @@ import { loadEntries } from './catalog.ts';
 import { cycleRef, versionLine } from './cycle.ts';
 import { fingerprint } from './fingerprint.ts';
 import type { PlanScope } from './plan-scope.ts';
-import { isProbeCheck, planCheckId, prCell, probeCopyDir, readStep, type Plan } from './qa-plan.ts';
+import { prCell } from './plan-cells.ts';
+import { isProbeCheck, probeCopyDir, readStep } from './plan-runs.ts';
+import { planCheckId, type Plan } from './plan-schema.ts';
 import { loadResults, type LoadedResult } from './results.ts';
 import { redactSecrets } from './redact.ts';
 import { capTitle, sanitizeFinding, sanitizeTitle } from './sanitize.ts';
@@ -62,7 +64,7 @@ export const writtenOn = ({ body, comments }: Pick<QaIssue, 'body' | 'comments'>
 ];
 
 // Where an issue carries a fingerprint: in its body, or only in a comment of the harness.
-export interface Hit<Via extends 'body' | 'comment' = 'body' | 'comment'> {
+interface Hit<Via extends 'body' | 'comment' = 'body' | 'comment'> {
   issue: QaIssue;
   via: Via;
 }
@@ -89,7 +91,7 @@ export const hitsFor = (issues: QaIssue[], fingerprints: string[]): Hit[] =>
 
 // The harness trusts a comment of the workflow account to route a finding, never to silence one:
 // a comment follows from a similarity match or a merge, which only a person may turn into silence.
-export const bodyHits = (hits: Hit[]): Hit<'body'>[] =>
+const bodyHits = (hits: Hit[]): Hit<'body'>[] =>
   hits.filter((hit): hit is Hit<'body'> => hit.via === 'body');
 
 // A closed hit is the "came back" case the issue proposal exists for, so only an open one counts as
@@ -404,15 +406,22 @@ const reproLines = (raw: Finding, capped: Finding): string[] => {
   ];
 };
 
-const probeLines = ({ planEntries }: IssueProposal | CommentProposal): string[] =>
-  (planEntries ?? []).flatMap(({ slug, probe }) =>
-    probe === undefined
-      ? []
-      : [
-          `This finding comes from a probe, not from the project as it is: after the upgrade the run added ${probe} to the project for the plan entry \`${slug}\`. The copy of what it added is in \`${probeCopyDir(slug)}/\` of the evidence in the artifact of the run.`,
-          '',
-        ]
-  );
+const probeLines = (
+  { planEntries, finding }: IssueProposal | CommentProposal,
+  of: 'lead' | 'related'
+): string[] =>
+  (planEntries ?? []).flatMap(({ slug, probe }) => {
+    if (probe === undefined || (planCheckId(slug) === finding.checkId) !== (of === 'lead')) {
+      return [];
+    }
+    const copy = `The copy of what it added is in \`${probeCopyDir(slug)}/\` of the evidence in the artifact of the run.`;
+    return [
+      of === 'lead'
+        ? `This finding comes from a probe, not from the project as it is: after the upgrade the run added ${probe} to the project for the plan entry \`${slug}\`. ${copy}`
+        : `The related finding of the plan entry \`${slug}\` comes from a probe: after the upgrade the run added ${probe} to the project. ${copy}`,
+      '',
+    ];
+  });
 
 // Render the bug-template issue body, linking each evidence file through `evidenceUrl`.
 //
@@ -434,7 +443,7 @@ export const renderIssueBody = (
     image(finding.evidence.png, 'Screenshot of the actual result'),
     image(finding.evidence.gif, 'Recording of the actual result'),
   ].filter(Boolean);
-  const probes = probeLines(proposal);
+  const probes = probeLines(proposal, 'lead');
   const logs = finding.evidence.logs.map((log) => {
     const url = evidenceUrl(log);
     return url ? `- [${log}](${url})` : `- ${keptOut(log)}`;
@@ -491,6 +500,7 @@ export const renderIssueBody = (
       '</details>',
       '',
     ]),
+    ...probeLines(proposal, 'related'),
     ...relatedLines(proposal.related),
     metadataBlock(proposal),
     '',
@@ -499,7 +509,7 @@ export const renderIssueBody = (
 
 export const renderCommentBody = (proposal: CommentProposal): string =>
   [
-    ...probeLines(proposal),
+    ...probeLines(proposal, 'lead'),
     ...(proposal.reason === 'fixed-later'
       ? [
           `This issue was fixed after ${unique(proposal.sources.map((source) => source.version))} was published, so that version does not have the fix yet and the report below is expected. It is recorded here so that later runs recognise these findings. No new issue was filed.`,
@@ -512,6 +522,7 @@ export const renderCommentBody = (proposal: CommentProposal): string =>
     '',
     fence(sanitizeFinding(proposal.finding).actual, 'text'),
     '',
+    ...probeLines(proposal, 'related'),
     ...relatedLines(proposal.related),
     metadataBlock(proposal),
     '',
@@ -562,7 +573,7 @@ const sourcesOf = (groups: FindingGroup[]): Source[] => {
 interface Silenced {
   kind: 'suppressed';
   issue: number;
-  reason: 'known' | 'fixed-later';
+  reason: 'known' | 'fixed-later' | 'like-known';
 }
 
 type Decision =
@@ -576,10 +587,13 @@ const fixedAfter = (issue: QaIssue, publishedAt: string | undefined): boolean =>
   Date.parse(issue.completedAt) > Date.parse(publishedAt);
 
 // A fix that landed after the tested prerelease was published is not in it, so seeing the bug
-// there is expected.
+// there is expected. A fixed issue keeps the qa:known it got while it was open, so the label counts
+// only on an issue that is not closed as completed.
 const silencedBy = (hits: Hit<'body'>[], publishedAt: string | undefined): Silenced | undefined => {
   const exact = hits.map((hit) => hit.issue);
-  const known = exact.find((issue) => issue.labels.includes('qa:known'));
+  const known = exact.find(
+    (issue) => issue.completedAt === undefined && issue.labels.includes('qa:known')
+  );
   if (known) {
     return { kind: 'suppressed', issue: known.number, reason: 'known' };
   }
@@ -587,17 +601,25 @@ const silencedBy = (hits: Hit<'body'>[], publishedAt: string | undefined): Silen
   return fixed && { kind: 'suppressed', issue: fixed.number, reason: 'fixed-later' };
 };
 
-// A group is silenced only when every member is, each by an issue whose body carries its own
-// fingerprint: a grouping can merge findings, it can never hide one. An issue that is merely
-// similar gets a comment while it is open. So does an issue whose fix landed after the tested
-// version, when the group only resembles it or only some members are in its body: the comment says
-// that the report is expected and routes later sweeps of the group to the issue. Any other closed
-// issue gets no comment: nobody watches it, so the bug that came back is filed again with a link to
-// that issue.
+// An issue closed as completed is a fix, so it never counts here even with the label.
+const closedAsKnown = (issue: QaIssue): boolean =>
+  issue.state === 'closed' && issue.completedAt === undefined && issue.labels.includes('qa:known');
+
+// A group is silenced by fingerprint only when every member is, each by an issue whose body carries
+// its own fingerprint. An issue that is merely similar gets a comment while it is open. So does an
+// issue whose fix landed after the tested version, when the group only resembles it or only some
+// members are in its body: the comment says that the report is expected and routes later sweeps of
+// the group to the issue. A group that the grouping file links to an issue closed as not planned
+// with qa:known is silenced as like it: the link is the one field a reviewer removes to file it
+// instead. A grouping that no person reviewed before the filing never silences and never routes
+// a group to a closed issue, because the comment there would call a new finding expected. Any other
+// closed issue gets no comment: nobody watches it, so the bug that came back is filed again with a
+// link to that issue.
 const decide = (
   memberHits: Hit[][],
   similar: QaIssue | undefined,
-  publishedAt: string | undefined
+  publishedAt: string | undefined,
+  unreviewedGrouping: boolean
 ): Decision => {
   const silenced = memberHits.map((hits) => silencedBy(bodyHits(hits), publishedAt));
   const [first] = silenced;
@@ -615,18 +637,23 @@ const decide = (
   const fixed = [...exact, ...(similar ? [similar] : [])].find((issue) =>
     fixedAfter(issue, publishedAt)
   );
-  if (fixed) {
+  if (fixed && !unreviewedGrouping) {
     return { kind: 'comment', issue: fixed.number, reason: 'fixed-later' };
+  }
+  if (similar && closedAsKnown(similar) && !unreviewedGrouping) {
+    return { kind: 'suppressed', issue: similar.number, reason: 'like-known' };
   }
   const previous = exact[0] ?? similar;
   return { kind: 'issue', ...(previous ? { previousIssue: previous.number } : {}) };
 };
 
-export interface ProposalOptions {
+interface ProposalOptions {
   runUrl: string;
   // When the tested version was published; an issue closed as completed after it counts as known.
   publishedAt?: string | undefined;
   plan?: Plan | undefined;
+  // The model grouped the findings in the run that files them, so no person saw its links.
+  unreviewedGrouping?: boolean;
 }
 
 const planEntriesOf = (members: FindingGroup[], plan: Plan | undefined) =>
@@ -651,7 +678,7 @@ const planEntriesOf = (members: FindingGroup[], plan: Plan | undefined) =>
 export const toProposal = (
   { lead, members, existingIssue, skip }: Cluster,
   issues: QaIssue[],
-  { runUrl, publishedAt, plan }: ProposalOptions
+  { runUrl, publishedAt, plan, unreviewedGrouping = false }: ProposalOptions
 ): Proposal => {
   const { primary } = lead;
   const { version } = primary.result.request;
@@ -683,7 +710,8 @@ export const toProposal = (
   const decision = decide(
     members.map((member) => hitsFor(issues, [member.fingerprint])),
     issues.find((issue) => issue.number === existingIssue),
-    publishedAt
+    publishedAt,
+    unreviewedGrouping
   );
   if (decision.kind === 'suppressed') {
     return {

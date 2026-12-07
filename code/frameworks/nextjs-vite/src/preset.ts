@@ -8,7 +8,6 @@ import type { StorybookConfigVite } from '@storybook/builder-vite';
 import { viteFinal as reactViteFinal } from '@storybook/react-vite/preset';
 
 import semver from 'semver';
-import vitePluginStorybookNextjs from 'vite-plugin-storybook-nextjs';
 
 import { normalizePostCssConfig } from './find-postcss-config.ts';
 import type { FrameworkOptions } from './types.ts';
@@ -60,6 +59,9 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, option
 
   const nextDir = nextConfigPath ? dirname(nextConfigPath) : undefined;
 
+  // Imported here, not at the top: every command that loads the config imports this preset, and
+  // the plugin loads `next`.
+  const { default: vitePluginStorybookNextjs } = await import('vite-plugin-storybook-nextjs');
   const vitePluginOptions = {
     image,
     dir: nextDir,

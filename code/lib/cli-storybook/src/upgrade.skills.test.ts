@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { hasStorybookSkills, installSkills } from 'storybook/internal/cli';
+import {
+  hasStorybookSkills,
+  installSkills,
+  refreshAgentInstructions,
+} from 'storybook/internal/cli';
 import { type JsPackageManager, isCI } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { telemetry } from 'storybook/internal/telemetry';
@@ -23,12 +27,12 @@ vi.mock(import('storybook/internal/common'), async (importOriginal) => {
   return {
     ...actual,
     isCI: vi.fn(),
-    getProcessAncestry: () => [],
     JsPackageManagerFactory: Object.assign(actual.JsPackageManagerFactory, {
       getPackageManager: () => ({
         type: 'npm',
         installDependencies: async () => {},
         isStorybookInMonorepo: () => false,
+        getPackageCommand: (args: string[]) => `npx ${args.join(' ')}`,
       }),
     }),
   };
@@ -52,13 +56,13 @@ const project = (
       precheckStorybookPackageInstall: async () => {},
       installDependencies: async () => {},
       isStorybookInMonorepo: () => false,
+      getPackageCommand: (args: string[]) => `npx ${args.join(' ')}`,
     } as Partial<JsPackageManager> as JsPackageManager,
     ...overrides,
   }) as unknown as CollectProjectsSuccessResult;
 
 const baseOptions: UpgradeOptions = {
   skipCheck: true,
-  dryRun: false,
   yes: false,
   force: false,
   disableTelemetry: false,
@@ -81,7 +85,7 @@ beforeEach(() => {
   vi.mocked(runMultiProjectDoctor).mockResolvedValue({});
   vi.mocked(displayDoctorResults).mockReturnValue(false);
   vi.mocked(isCI).mockReturnValue(false);
-  for (const method of ['info', 'step', 'log', 'warn', 'debug'] as const) {
+  for (const method of ['info', 'step', 'log', 'warn', 'error', 'debug'] as const) {
     vi.mocked(logger[method]).mockImplementation(() => {});
   }
   vi.mocked(prompt.taskLog).mockReturnValue({
@@ -91,6 +95,7 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof prompt.taskLog>);
   vi.mocked(hasStorybookSkills).mockResolvedValue(true);
   vi.mocked(installSkills).mockResolvedValue({ result: 'installed', source: 'refresh' });
+  vi.mocked(refreshAgentInstructions).mockResolvedValue();
 });
 
 describe('upgrade: refreshing the skills', () => {
@@ -248,6 +253,7 @@ describe('upgrade: refreshing the skills', () => {
 
     expect(installSkills).not.toHaveBeenCalled();
     expect(skillsInUpgradeEvents()).toEqual([undefined, undefined]);
+    expect(refreshAgentInstructions).toHaveBeenCalledTimes(1);
   });
 
   it('does not refresh skills that the skills automigration installed in the same upgrade', async () => {
@@ -261,36 +267,85 @@ describe('upgrade: refreshing the skills', () => {
 
     expect(installSkills).not.toHaveBeenCalled();
   });
+});
 
-  it('does not refresh on a dry run', async () => {
-    await upgrade({ ...baseOptions, dryRun: true });
+describe('upgrade: a monorepo', () => {
+  it('installs and dedupes the dependencies', async () => {
+    const installDependencies = vi.fn(async () => {});
+    const dedupeDependencies = vi.fn(async () => {});
+    const monorepo = project('/repo/a/.storybook');
+    Object.assign(monorepo.packageManager, {
+      type: 'pnpm',
+      installDependencies,
+      dedupeDependencies,
+      isStorybookInMonorepo: () => true,
+    });
+    useProjects(monorepo);
 
-    expect(installSkills).not.toHaveBeenCalled();
+    await upgrade({ ...baseOptions, yes: true });
+
+    expect(installDependencies).toHaveBeenCalledTimes(1);
+    expect(dedupeDependencies).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('upgrade: --dry-run', () => {
-  it.each([
-    { dryRun: true, calls: 0 },
-    { dryRun: false, calls: 1 },
-  ])(
-    'installs and dedupes $calls time(s) in a monorepo when dryRun is $dryRun',
-    async ({ dryRun, calls }) => {
-      const installDependencies = vi.fn(async () => {});
-      const dedupeDependencies = vi.fn(async () => {});
-      const monorepo = project('/repo/a/.storybook');
-      Object.assign(monorepo.packageManager, {
-        type: 'pnpm',
-        installDependencies,
-        dedupeDependencies,
-        isStorybookInMonorepo: () => true,
-      });
-      useProjects(monorepo);
+describe('upgrade: telemetry', () => {
+  it('does not report blockers that passed as pre-check failures', async () => {
+    const blocker = {
+      id: 'passingBlocker',
+      check: async () => false as const,
+      log: () => ({ title: '', message: '' }),
+    };
+    useProjects(
+      project('/repo/a/.storybook', { autoblockerCheckResults: [{ result: false, blocker }] })
+    );
 
-      await upgrade({ ...baseOptions, dryRun, yes: true });
+    await upgrade({ ...baseOptions, yes: true });
 
-      expect(installDependencies).toHaveBeenCalledTimes(calls);
-      expect(dedupeDependencies).toHaveBeenCalledTimes(calls);
-    }
-  );
+    const [, payload] = vi.mocked(telemetry).mock.calls.find(([type]) => type === 'upgrade')!;
+    expect(payload).not.toHaveProperty('automigrationPreCheckFailure');
+  });
+
+  it('reports the ids of the blockers that stopped the upgrade, once each', async () => {
+    const blocker = (id: string) => ({
+      id,
+      check: async () => false as const,
+      log: () => ({ title: id, message: id }),
+    });
+    useProjects(
+      project('/repo/a/.storybook', {
+        autoblockerCheckResults: [
+          { result: true, blocker: blocker('dependenciesVersions') },
+          { result: false, blocker: blocker('passingBlocker') },
+        ],
+      }),
+      project('/repo/b/.storybook', {
+        autoblockerCheckResults: [
+          { result: { packageName: 'webpack' }, blocker: blocker('dependenciesVersions') },
+          { result: true, blocker: blocker('storybookOverrides') },
+        ],
+      })
+    );
+
+    await expect(upgrade({ ...baseOptions, yes: true })).rejects.toThrow('Blockers detected');
+
+    expect(telemetry).toHaveBeenCalledWith(
+      'exit',
+      {
+        eventType: 'upgrade',
+        reason: 'blockers',
+        blockers: ['dependenciesVersions', 'storybookOverrides'],
+      },
+      { stripMetadata: true }
+    );
+    expect(telemetry).not.toHaveBeenCalledWith('upgrade', expect.anything());
+  });
+
+  it('sends no exit event when no blocker fired', async () => {
+    useProjects(project('/repo/a/.storybook', { autoblockerCheckResults: null }));
+
+    await upgrade({ ...baseOptions, yes: true });
+
+    expect(telemetry).not.toHaveBeenCalledWith('exit', expect.anything(), expect.anything());
+  });
 });

@@ -11,6 +11,7 @@ Storybook is a TypeScript monorepo: code lives in `code/`, build tooling in `scr
 - Log through `storybook/internal/node-logger` or `storybook/internal/client-logger`, not `console.*`.
 - Use explicit extensions on relative TS imports (`./foo.ts`), except framework component files such as `.vue` and `.svelte`.
 - Prefer `pathe` over `node:path`. It normalizes separators to `/`, so path code should not rewrite slashes itself.
+- In CLI code, change project files and run commands that change the project through `effects` from `storybook/internal/common`, never by branching on `--dry-run`. See [Code authoring](.agents/guidelines/code-authoring.md).
 - Do not commit incidental changes to generated files such as `code/core/src/manager/globals/exports.ts`.
 
 ## Never Run
@@ -30,6 +31,7 @@ Both start long-running dev servers.
 | write or run tests                                                    | [Testing](.agents/guidelines/testing.md)                                                                                  |
 | open or update a PR                                                   | [Pull requests](.agents/guidelines/pull-requests.md)                                                                      |
 | touch `code/core` internals, presets, open services, or the tools CLI | [Architecture](.agents/guidelines/architecture.md)                                                                        |
+| work in `agent-eval/`, `ecosystem-qa/`, or `scripts/eval/`            | [Agent tooling projects](.agents/guidelines/development.md#agent-tooling-projects)                                        |
 | do sandbox, E2E, or CI-parity work                                    | [NX and `yarn task`](.agents/guidelines/nx-and-yarn-task.md) and [Sandboxes](.agents/guidelines/sandboxes.md)             |
 | call a Chromatic tool or debug a Chromatic build                      | [Chromatic projects](.agents/guidelines/chromatic-projects.md)                                                            |
 | add or change an automigration                                        | [`code/lib/cli-storybook/src/automigrate/README.md`](code/lib/cli-storybook/src/automigrate/README.md)                    |

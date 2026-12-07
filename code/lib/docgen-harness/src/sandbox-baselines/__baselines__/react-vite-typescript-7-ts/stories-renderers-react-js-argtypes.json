@@ -308,7 +308,7 @@
       "import": "import { component as JsDefaultValuesComponent } from './docgen-components/9626-js-default-values/input.jsx';",
       "jsDocTags": {},
       "name": "JsDefaultValues",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9626-js-default-values/input.jsx"
+      "path": "./src/stories/renderers/react/docgen-components/9626-js-default-values/input.jsx"
     },
     "JsFunctionComponentInlineDefaults": {
       "argTypes": {
@@ -596,7 +596,7 @@
       "import": "import { component as JsFunctionComponentInlineDefaultsComponent } from './docgen-components/js-function-component-inline-defaults/input.jsx';",
       "jsDocTags": {},
       "name": "JsFunctionComponentInlineDefaults",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/js-function-component-inline-defaults/input.jsx"
+      "path": "./src/stories/renderers/react/docgen-components/js-function-component-inline-defaults/input.jsx"
     },
     "JsFunctionComponentInlineDefaultsNoPropTypes": {
       "argTypes": {
@@ -788,7 +788,7 @@
       "import": "import { component as JsFunctionComponentInlineDefaultsNoPropTypesComponent } from './docgen-components/js-function-component-inline-defaults-no-propTypes/input.jsx';",
       "jsDocTags": {},
       "name": "JsFunctionComponentInlineDefaultsNoPropTypes",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/js-function-component-inline-defaults-no-propTypes/input.jsx"
+      "path": "./src/stories/renderers/react/docgen-components/js-function-component-inline-defaults-no-propTypes/input.jsx"
     },
     "JsReactMemo": {
       "argTypes": {
@@ -823,7 +823,7 @@
       "import": "import { component as JsReactMemoComponent } from './docgen-components/9586-js-react-memo/input.jsx';",
       "jsDocTags": {},
       "name": "JsReactMemo",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9586-js-react-memo/input.jsx"
+      "path": "./src/stories/renderers/react/docgen-components/9586-js-react-memo/input.jsx"
     }
   }
 }

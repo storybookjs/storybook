@@ -1,8 +1,11 @@
+import './lib/installed.ts';
+
 import { parseArgs } from 'node:util';
 
 import { join } from 'pathe';
 import { z } from 'zod';
 
+import { fail } from './lib/fail.ts';
 import { ghParse, ghText } from './lib/github.ts';
 import {
   packageManagerOf,
@@ -77,9 +80,15 @@ const raw = (path: string) => [
 const packageJson = (dir: string): PackageJson =>
   ghParse(PackageJson, raw(join(dir, 'package.json')));
 const root = rootPaths.includes('package.json') ? packageJson('.') : {};
-const catalogs = rootPaths.includes('pnpm-workspace.yaml')
+const workspace = rootPaths.includes('pnpm-workspace.yaml')
   ? pnpmCatalogs(ghText(raw('pnpm-workspace.yaml')))
-  : {};
+  : { catalogs: {} };
+if ('problem' in workspace) {
+  fail(
+    `pnpm-workspace.yaml of ${repo} at ${commit} cannot be read as a pnpm workspace file: ${workspace.problem}`
+  );
+}
+const { catalogs } = workspace;
 
 const factsOf = ({ dir, main }: { dir: string; main: string }) => {
   const own = dir === '.' ? root : packageJson(dir);

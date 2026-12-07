@@ -1,5 +1,7 @@
+import './lib/installed.ts';
+
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 
@@ -15,14 +17,16 @@ import {
   planFiling,
   renderDry,
   renderFilingReport,
+  renderLikeKnown,
   skipsReport,
   type FilingOutcome,
   type FilingStep,
   type KnownIssue,
 } from './lib/filing.ts';
 import { cycleRef } from './lib/cycle.ts';
+import { fail } from './lib/fail.ts';
 import { listQaIssues, listRunArtifacts, ghText, pages } from './lib/github.ts';
-import { readPlanScope, refuse } from './lib/plan-scope.ts';
+import { readPlanScope } from './lib/plan-scope.ts';
 import { copyRedacted } from './lib/redact.ts';
 import { hitsFor, openHit, QA_LABEL, writtenOn, type QaIssue } from './lib/proposals.ts';
 import { pushTokenEnv } from './lib/push-targets.ts';
@@ -36,14 +40,15 @@ import {
   type Collect,
 } from './lib/tracking.ts';
 
-const HELP = `Usage: node ecosystem-qa/file.ts --proposals <proposals.json> --repo <owner/name> [--filed <filed.json>] [--dry [--version <version>] [--from-runs <run id>[,...]] [--run-id <run id>] [--groups <groups.json document>] [--plan <file> --batch <n> --planned <matrix>]]
+const HELP = `Usage: node ecosystem-qa/file.ts --proposals <proposals.json> --repo <owner/name> [--filed <filed.json>] [--dry [--version <version>] [--from-runs <run id>[,...]] [--run-id <run id>] [--groups <groups.json>] [--plan <file> --batch <n> --planned <matrix>]]
 
 --dry writes each proposal to $GITHUB_STEP_SUMMARY (stdout when unset) and changes nothing. It
 reads the internal-qa issues with gh, so it shows what filing now would do, skips included.
 It also prints the dispatch that files these proposals from the same results on the branch
 $GITHUB_REF_NAME, and the day their result artifacts expire: the runs are --from-runs, else
 --run-id, and without either the results are local and no dispatch can file them. The dispatch
-repeats --version and --groups, or for a batch of a QA plan the plan, batch, hash and engines of
+repeats --version and the grouping of --groups, the groups.json that the collect used, unless it is
+too large to pass, and for a batch of a QA plan also the plan, batch, hash and engines of
 --planned, the same dispatch that the comment of the batch prints.
 Without --dry it checks that the milestones and labels exist, then for each proposal pushes the
 cycle branch to the catalog repo with the push token of that repo's org, pushes evidence to the
@@ -286,23 +291,24 @@ const checkPrerequisites = () => {
 const dryCollect = (): Collect => {
   const scope = readPlanScope(values);
   if (scope && !values.planned) {
-    refuse(`--plan needs --planned.\n\n${HELP}`);
+    fail(`--plan needs --planned.\n\n${HELP}`, { annotate: false });
   }
   const collect = collectOf({
     ref: process.env.GITHUB_REF_NAME ?? '',
     version: values.version ?? '',
     fromRuns: values['from-runs'],
     runId: values['run-id'],
-    groups: values.groups,
+    groups:
+      values.groups && existsSync(values.groups) ? readFileSync(values.groups, 'utf8') : undefined,
     plan: scope && {
       scope,
       planned: PlannedMatrix.parse(JSON.parse(values.planned!)).include,
     },
   });
   if (collect.runs.length > 0 && (!collect.ref || !collect.version)) {
-    refuse(
-      'A dispatch that files workflow runs needs --version and the branch in GITHUB_REF_NAME.'
-    );
+    fail('A dispatch that files workflow runs needs --version and the branch in GITHUB_REF_NAME.', {
+      annotate: false,
+    });
   }
   return collect;
 };
@@ -328,6 +334,7 @@ if (values.dry) {
       '',
       dryFiling(collect, expiresOn),
       '',
+      renderLikeKnown(proposals),
       ...proposals.map((proposal, index) => renderDry(proposal, repo, known[index])),
     ].join('\n')
   );

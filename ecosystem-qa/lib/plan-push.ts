@@ -4,23 +4,24 @@ const PLAN_FILE = /^ecosystem-qa\/plans\/[\w.-]+\.md$/;
 // git quotes a path that holds a quote, a tab, a newline or a byte it is told to escape.
 const IN_PLANS = /^"?ecosystem-qa\/plans\//;
 
-export type PushPlan =
+type PushPlan =
   | { kind: 'run'; file: string }
   | { kind: 'skip'; reason: string }
   | { kind: 'error'; reason: string };
 
-type Change = { status: string; score: number; path: string };
+type Change = { status: string; score: number; from: string; path: string };
 
 // A line of `git diff --name-status` is the status, an optional similarity score, and one path, or
 // the old and the new path of a rename or a copy.
 const changeOf = (line: string): Change => {
   const [code = '', ...paths] = line.split('\t');
   const score = Number(code.slice(1) || '0');
-  return { status: code.charAt(0), score, path: paths.at(-1) ?? '' };
+  return { status: code.charAt(0), score, from: paths[0] ?? '', path: paths.at(-1) ?? '' };
 };
 
-const addsOrChanges = ({ status, score }: Change) =>
-  'AMT'.includes(status) || ('RC'.includes(status) && score < 100);
+// An unchanged rename or copy of a plan has run already, and one of any other file never ran.
+const addsOrChanges = ({ status, score, from }: Change) =>
+  'AMT'.includes(status) || ('RC'.includes(status) && (score < 100 || !PLAN_FILE.test(from)));
 
 export const planOfPush = (nameStatus: string): PushPlan => {
   const changes = nameStatus

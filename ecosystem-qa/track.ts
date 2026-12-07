@@ -1,3 +1,5 @@
+import './lib/installed.ts';
+
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -7,6 +9,7 @@ import { z } from 'zod';
 
 import { loadEntries } from './lib/catalog.ts';
 import { versionLine } from './lib/cycle.ts';
+import { fail } from './lib/fail.ts';
 import {
   addDiscussionComment,
   createDiscussion,
@@ -23,7 +26,7 @@ import { manualDiscussionsOf } from './lib/manual-qa.ts';
 import { PLANS_BRANCH } from './lib/plan-push.ts';
 import { readPlanScope } from './lib/plan-scope.ts';
 import { openIssueOf, QA_LABEL } from './lib/proposals.ts';
-import { planBatches } from './lib/qa-plan.ts';
+import { planBatches } from './lib/plan-runs.ts';
 import { loadResults } from './lib/results.ts';
 import { FiledIssues, PlanRecord, Proposal } from './lib/schema.ts';
 import {
@@ -36,13 +39,14 @@ import {
   PlannedMatrix,
   renderTrackingThread,
   resultsExpireOn,
+  shellLine,
   startNext,
   TRACKING_CATEGORY,
   trackBatch,
   trackingThreadsOf,
 } from './lib/tracking.ts';
 
-const HELP = `Usage: node ecosystem-qa/track.ts --results <dir> --plan <file> --batch <n> --version <storybook version> --planned <matrix> --repo <owner/name> [--proposals <proposals.json>] [--runs <run id>[,...]] --filing <dry|pending|filed|failed> [--filed <filed.json>] [--cap-usd <dollars>] [--budget-minutes <n>] [--no-chain] [--print]
+const HELP = `Usage: node ecosystem-qa/track.ts --results <dir> --plan <file> --batch <n> --version <storybook version> --planned <matrix> --repo <owner/name> [--proposals <proposals.json>] [--runs <run id>[,...]] --filing <dry|pending|filed|failed> [--filed <filed.json>] [--groups <groups.json>] [--cap-usd <dollars>] [--budget-minutes <n>] [--no-chain] [--print]
        node ecosystem-qa/track.ts --ended <hash|gone> --plan <file> --batch <n> --hash <hash> --runs <run id> --repo <owner/name> [--print]
 
 Writes the numbers of one batch of a QA plan into the tracking discussion of the plan, in the
@@ -55,10 +59,14 @@ of their result artifacts expires.
 Then it starts the next batch with gh workflow run, with the same plan hash, unless the plan has no
 next batch, --no-chain is given, the batch was reported before, it left no result, the spend of the
 plan may be short of what it spent, the discussion holds a report of a later batch, or the plan has
-spent --cap-usd (default ${DEFAULT_CAP_USD}). It never writes over a comment that someone else edited.
+spent --cap-usd (default ${DEFAULT_CAP_USD}). It never writes over a comment that someone else edited,
+and a dry or pending report leaves a comment of the same runs that reports a filing as it is,
+unless a run of the report has new numbers, which it then writes over that comment.
 It writes the comment after the dispatch, and if the dispatch fails, the comment says so in place of
 the next batch. A comment that starts no batch prints the dispatch that starts it by hand.
 --filing says what the comment says of the filing: dry prints the dispatch that files the batch,
+with the grouping of --groups, the groups.json the collect used, so that the filing skips and
+silences what the dry run did,
 pending says that the file job of this run files it next, filed names the issue of each finding,
 and failed says that the filing did not finish. A filed or failed comment names the issues of
 --filed, which file.ts --filed wrote, and without that file the open internal-qa issues.
@@ -80,6 +88,7 @@ const { values } = parseArgs({
     repo: { type: 'string' },
     'cap-usd': { type: 'string' },
     'budget-minutes': { type: 'string' },
+    groups: { type: 'string' },
     filing: { type: 'string' },
     filed: { type: 'string' },
     hash: { type: 'string' },
@@ -93,11 +102,6 @@ if (values.help) {
   console.log(HELP);
   process.exit(0);
 }
-
-const fail = (message: string): never => {
-  console.error(process.env.GITHUB_ACTIONS ? `::error::${message}` : message);
-  process.exit(1);
-};
 
 const warn = (message: string) =>
   console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message);
@@ -117,8 +121,8 @@ const endChain = (ended: string): never => {
   if (!/^\d+$/.test(runs) || !repo) {
     fail(`--ended needs the one run id of --runs and --repo.\n\n${HELP}`);
   }
-  const place = discussionPlace(repo!, TRACKING_CATEGORY);
-  const [thread] = trackingThreadsOf(listDiscussions(repo!, place.categoryId), hash);
+  const place = discussionPlace(repo, TRACKING_CATEGORY);
+  const [thread] = trackingThreadsOf(listDiscussions(repo, place.categoryId), hash);
   if (!thread) {
     console.log(`No discussion tracks the plan with the hash ${hash}, so nothing is said there.`);
     process.exit(0);
@@ -154,7 +158,7 @@ const filing = z.enum(['dry', 'pending', 'filed', 'failed']).safeParse(values.fi
 if (!filing) {
   fail(`--filing is dry, pending, filed or failed, found "${values.filing}".`);
 }
-versionLine(version!);
+versionLine(version);
 const scope = readPlanScope(values)!;
 const runs = values.runs === '' ? [] : values.runs.split(',');
 if (runs.some((id) => !/^\d+$/.test(id))) {
@@ -165,10 +169,10 @@ if (!Number.isFinite(capUsd) || capUsd < 0) {
   fail(`--cap-usd must be a number of dollars, found "${values['cap-usd']}".`);
 }
 
-const jobs = PlannedMatrix.parse(JSON.parse(planned!)).include;
+const jobs = PlannedMatrix.parse(JSON.parse(planned)).include;
 
-const loaded = loadResults(results!, {
-  version: version!,
+const loaded = loadResults(results, {
+  version: version,
   catalog: loadEntries(scope.plan),
   plan: scope,
   warn,
@@ -188,7 +192,7 @@ const issuesOfFindings = () =>
   values.filed && existsSync(values.filed)
     ? new Map(Object.entries(FiledIssues.parse(JSON.parse(readFileSync(values.filed, 'utf8')))))
     : openIssueOf(
-        listQaIssues(repo!, QA_LABEL),
+        listQaIssues(repo, QA_LABEL),
         proposals!.map(({ fingerprint }) => fingerprint)
       );
 const filed =
@@ -201,21 +205,23 @@ const report = batchReport({
   ref: process.env.GITHUB_REF_NAME ?? PLANS_BRANCH,
   batch: scope.batch,
   batches: planBatches(scope.plan).length,
-  version: version!,
+  version: version,
   runs,
   attempt: attemptOf(runs, process.env),
   budgetMinutes: values['budget-minutes'],
-  filing: filing!,
+  groups:
+    values.groups && existsSync(values.groups) ? readFileSync(values.groups, 'utf8') : undefined,
+  filing: filing,
   planned: jobs,
   results: loaded.map(({ result }) => result),
   findings: proposals ? findingsOf(proposals, filed) : null,
 });
 
-const expiresOn = resultsExpireOn(runs.flatMap((id) => listRunArtifacts(repo!, id)));
+const expiresOn = resultsExpireOn(runs.flatMap((id) => listRunArtifacts(repo, id)));
 
 const placeOf = (): DiscussionPlace | undefined => {
   try {
-    return discussionPlace(repo!, TRACKING_CATEGORY);
+    return discussionPlace(repo, TRACKING_CATEGORY);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (values.print) {
@@ -227,7 +233,7 @@ const placeOf = (): DiscussionPlace | undefined => {
 };
 
 const place = placeOf();
-const discussions = place ? listDiscussions(repo!, place.categoryId) : [];
+const discussions = place ? listDiscussions(repo, place.categoryId) : [];
 const threads = trackingThreadsOf(discussions, scope.hash);
 const [thread] = threads;
 const comments: DiscussionComment[] = thread ? listDiscussionComments(thread.id) : [];
@@ -239,17 +245,24 @@ const tracked = trackBatch({
   chain: values.chain,
   expiresOn,
 });
+if ('keep' in tracked) {
+  console.log(process.env.GITHUB_ACTIONS ? `::notice::${tracked.keep}` : tracked.keep);
+  process.exit(0);
+}
 const settled = 'refuse' in tracked ? fail(tracked.refuse) : tracked;
-const { existing, next, body } = settled;
+const { existing, next, body, notice } = settled;
+if (notice) {
+  console.log(process.env.GITHUB_ACTIONS ? `::notice::${notice}` : notice);
+}
 const newThread = renderTrackingThread({
   file: scope.file,
   hash: scope.hash,
   line: scope.plan.line,
-  version: version!,
+  version: version,
   manualDiscussion: manualDiscussionsOf(discussions, scope.hash)[0]?.number,
 });
 
-const dispatch = (batch: number) => [...batchDispatch(report, batch), '--repo', repo!];
+const dispatch = (batch: number) => [...batchDispatch(report, batch), '--repo', repo];
 
 if (values.print) {
   console.log(
@@ -260,7 +273,7 @@ if (values.print) {
   console.log(existing ? `Edit of comment ${existing.url}:\n` : 'New comment:\n');
   console.log(body);
   console.log(
-    'start' in next ? `Dispatch: gh ${dispatch(next.start).join(' ')}` : 'Dispatch: none.'
+    'start' in next ? `Dispatch: ${shellLine(['gh', ...dispatch(next.start)])}` : 'Dispatch: none.'
   );
   process.exit(0);
 }

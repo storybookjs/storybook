@@ -2,11 +2,11 @@ import {
   componentPathFromStory,
   getComponentIdFromEntry,
   getStoryImportPathFromEntry,
+  readDeclarationDocs,
   type TypeScriptSpecifierForDocgen,
 } from 'storybook/internal/common';
 import type { MetaComponentResolution, ResolvedMetaComponent } from 'storybook/internal/common';
 import type {
-  DocgenJsDocTags,
   DocgenPayload,
   DocgenProviderInput,
   DocgenSubcomponent,
@@ -28,6 +28,7 @@ import { type ResolvedStorySubcomponent, resolveStoryComponents } from './resolv
 export interface AngularDocgenOptions {
   propsTable: PropsTableMode;
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
+  tsconfig?: string;
 }
 
 export interface SnippetEnum {
@@ -75,19 +76,6 @@ const outputsOf = (entry: AngularClassMeta) =>
 
 const describedBy = (text: string | undefined): string | undefined => text?.trim() || undefined;
 
-const analyzerJsDocTags = (entry: AngularClassMeta): DocgenJsDocTags => {
-  const tags: DocgenJsDocTags = {};
-  for (const tag of entry.jsdoctags ?? []) {
-    const name = tag.tagName?.escapedText;
-    if (!name) {
-      continue;
-    }
-    const value = tag.comment === undefined ? '' : String(tag.comment).trim();
-    (tags[name] ??= []).push(value);
-  }
-  return tags;
-};
-
 export const metaToSnippetMeta = (
   meta: AngularComponentMetaResult
 ): AngularComponentSnippetMeta => {
@@ -117,10 +105,16 @@ export const metaToSnippetMeta = (
 
 type DocgenError = NonNullable<DocgenPayload['error']>;
 
-// The docs of one resolved class, or why there are none.
+// A payload names files by `importPath`, never by `filePath`, which is a path on the build machine.
+interface StoryFile {
+  importPath: string;
+  filePath: string;
+}
+
+// What the analyzer reports of one resolved class, or why it reports nothing.
 type ClassDocgen =
   | { error: DocgenError }
-  | (Pick<DocgenPayload, 'name' | 'description' | 'summary' | 'jsDocTags' | 'apiDescription'> &
+  | (Pick<DocgenPayload, 'apiDescription'> &
       Required<Pick<DocgenPayload, 'argTypes'>> & {
         angularComponentMeta: AngularComponentSnippetMeta;
       });
@@ -134,7 +128,7 @@ const notFound = (message: string): { error: DocgenError } => ({
 const unresolvedError = (
   resolution: Exclude<MetaComponentResolution, { component: unknown }>,
   reference: string,
-  storyFilePath: string
+  storyImportPath: string
 ): { error: DocgenError } => {
   switch (resolution.reason) {
     case 'unreadable-component-expression':
@@ -142,14 +136,14 @@ const unresolvedError = (
         `The story file sets \`${reference}: ${resolution.expression}\`, which does not resolve to a class.\n` +
           `Storybook follows an imported name, a namespace-import property access, or a chain of ` +
           `property accesses and spreads through modules it can resolve. ` +
-          `Assign the component to a name in ${storyFilePath}.`
+          `Assign the component to a name in ${storyImportPath}.`
       );
     case 'no-component-import':
       // The reference may reach this binding through another module (e.g. a spread config object),
       // so the type-only or namespace import is not necessarily written in the story file itself -
       // naming it here would send the reader to the wrong file.
       return notFound(
-        `Resolving \`meta.${reference}\` from ${storyFilePath} reached a binding that is a type-only ` +
+        `Resolving \`meta.${reference}\` from ${storyImportPath} reached a binding that is a type-only ` +
           `or namespace import, which carries no class to document.\n` +
           `Import the component as a value in whichever module declares that binding.`
       );
@@ -160,7 +154,7 @@ const unresolvedError = (
           `Check the name against the module's exports, and any barrel that re-exports it.`
       );
     case 'no-meta-component':
-      return notFound(`The story file ${storyFilePath} sets no \`meta.${reference}\`.`);
+      return notFound(`The story file ${storyImportPath} sets no \`meta.${reference}\`.`);
     default: {
       const unhandled: never = resolution;
       throw new Error(`Unhandled resolution ${JSON.stringify(unhandled)}`);
@@ -168,14 +162,34 @@ const unresolvedError = (
   }
 };
 
-// The docs of one resolved class, for the meta's component or one of its subcomponents.
+// `default` is an export name, not a class name, so the local binding is the best name so far.
+const displayNameOf = (component: ResolvedMetaComponent) =>
+  component.exportName === 'default' ? component.localName : component.exportName;
+
+// What the source says of one resolved class: its name, and the docs in the docblock above it. The
+// description is the docblock up to its first tag, or else its `@description`.
+const readClassDocs = (component: ResolvedMetaComponent) => {
+  const docs = readDeclarationDocs(component);
+  return {
+    // The declaration has the class name even when the story file imported it as a default export.
+    name: docs?.name ?? displayNameOf(component),
+    description: describedBy(docs?.description) ?? describedBy(docs?.tags.description?.[0]),
+    summary: docs?.tags.summary?.[0],
+    jsDocTags: docs?.tags ?? {},
+  };
+};
+
+// The props of one resolved class, for the meta's component or one of its subcomponents.
 const extractClassDocgen = (
   component: ResolvedMetaComponent,
   displayName: string,
   reference: string,
-  storyFilePath: string,
+  story: StoryFile,
   { manager, options, logger }: BuildDocgenContext
 ): ClassDocgen => {
+  const pathLikeStory = (file: string) =>
+    componentPathFromStory(story.importPath, story.filePath, file);
+
   // A component declared in the story file resolves to the story file itself, so no path at all can
   // only mean the import specifier did not resolve.
   if (!component.path) {
@@ -183,8 +197,8 @@ const extractClassDocgen = (
       // The import can be written in another module the reference reaches, such as a barrel, so the
       // message names the module that writes it.
       `Storybook could not resolve the import "${component.importId}" of "${displayName}" in ` +
-        `${component.importer ?? storyFilePath}, reached while resolving \`meta.${reference}\` from ` +
-        `${storyFilePath}.\n` +
+        `${component.importer ? pathLikeStory(component.importer) : story.importPath}, reached ` +
+        `while resolving \`meta.${reference}\` from ${story.importPath}.\n` +
         `Check the import specifier there, and any tsconfig path aliases it relies on.`
     );
   }
@@ -201,14 +215,16 @@ const extractClassDocgen = (
       error: {
         name: 'AngularComponentMetaExtractionFailed',
         message:
-          `The analyzer threw while extracting "${component.exportName}" from ${component.path}: ` +
+          `The analyzer threw while extracting "${component.exportName}" from ` +
+          `${pathLikeStory(component.path)}: ` +
           `${err instanceof Error ? err.message : String(err)}`,
       },
     };
   }
   if (!meta) {
     return notFound(
-      `No metadata was extracted for the "${component.exportName}" export of ${component.path}.\n` +
+      `No metadata was extracted for the "${component.exportName}" export of ` +
+        `${pathLikeStory(component.path)}.\n` +
         `Check that the file exports the component class and is covered by a tsconfig.json in or above its directory.`
     );
   }
@@ -234,68 +250,76 @@ const extractClassDocgen = (
           context: meta.context,
         });
 
-  const jsDocTags: DocgenJsDocTags = meta.jsDocInfo?.jsDocTags ?? analyzerJsDocTags(meta.entry);
-  const description =
-    describedBy(meta.jsDocInfo?.description) ??
-    describedBy(meta.entry.rawdescription) ??
-    describedBy(meta.entry.description);
-
   return {
-    // The analyzer knows the class name even when the story file imported it as a default export.
-    name: meta.entry.name,
-    description,
-    summary: jsDocTags.summary?.[0],
-    jsDocTags,
     argTypes,
     apiDescription: buildApiDescription(apiArgTypes, meta.entry.name),
     angularComponentMeta: metaToSnippetMeta(meta),
   };
 };
 
-// `default` is an export name, not a class name, so the local binding is the best name so far.
-const displayNameOf = (component: ResolvedMetaComponent) =>
-  component.exportName === 'default' ? component.localName : component.exportName;
+// What a payload is named when the meta's `component` resolved to no class.
+const nameOfUnresolved = (
+  resolution: Exclude<MetaComponentResolution, { component: unknown }>,
+  title: string
+) =>
+  resolution.reason === 'unreadable-component-expression'
+    ? resolution.expression
+    : (title.split('/').at(-1) ?? title);
 
 // One declared subcomponent's entry. A failure stays in the entry's `error`, so one broken
 // subcomponent cannot fail the payload that documents the main component.
 const buildSubcomponentDocgen = (
   { name, resolution }: ResolvedStorySubcomponent,
-  storyFilePath: string,
-  storyImportPath: string,
+  story: StoryFile,
   context: BuildDocgenContext
 ): DocgenSubcomponent => {
   const reference = `subcomponents.${name}`;
   if ('reason' in resolution) {
-    const { error } = unresolvedError(resolution, reference, storyFilePath);
-    return { name, path: storyImportPath, jsDocTags: {}, error };
+    const { error } = unresolvedError(resolution, reference, story.importPath);
+    return { name, path: story.importPath, jsDocTags: {}, error };
   }
 
+  const docs = readClassDocs(resolution.component);
   const docgen = extractClassDocgen(
     resolution.component,
     displayNameOf(resolution.component),
     reference,
-    storyFilePath,
+    story,
     context
   );
   if ('error' in docgen) {
-    return { name, path: storyImportPath, jsDocTags: {}, error: docgen.error };
+    return { ...docs, name, path: story.importPath, error: docgen.error };
   }
-  const { angularComponentMeta: _, ...entry } = docgen;
+  const { angularComponentMeta: _, ...props } = docgen;
   // Like Vue and Svelte, a documented subcomponent points at the file that declares it.
   const { path } = resolution.component;
   return {
-    ...entry,
-    path: path ? componentPathFromStory(storyImportPath, storyFilePath, path) : storyImportPath,
+    ...docs,
+    ...props,
+    path: path ? componentPathFromStory(story.importPath, story.filePath, path) : story.importPath,
     renderer: 'angular',
   };
 };
 
-// `undefined` means "no Angular component here", so callers fall through to the next provider,
-// while a payload carrying `error` means "mine, but extraction failed".
-export const buildDocgenPayload = (
+type DescribedStoryComponent = {
+  // The fields of the payload that the source gives.
+  docs: Pick<
+    AngularDocgenPayload,
+    'id' | 'name' | 'path' | 'jsDocTags' | 'description' | 'summary'
+  >;
+  story: StoryFile;
+} & (
+  | { error: DocgenError }
+  | { component: ResolvedMetaComponent; subcomponents: ResolvedStorySubcomponent[] }
+);
+
+// The part of docgen that needs no analyzer: what the source says of the component a story file
+// documents, and which class the props are to be extracted from, or why there is none. `undefined`
+// means "no Angular component here", so callers fall through to the next provider.
+export const describeStoryComponent = (
   input: DocgenProviderInput,
-  context: BuildDocgenContext
-): AngularDocgenPayload | undefined => {
+  context: Pick<BuildDocgenContext, 'resolvePath'> & Partial<Pick<BuildDocgenContext, 'logger'>>
+): DescribedStoryComponent | undefined => {
   const storyImportPath = getStoryImportPathFromEntry(input.entry);
   if (!storyImportPath) {
     return undefined;
@@ -310,53 +334,88 @@ export const buildDocgenPayload = (
     input.entry.title
   );
   const id = getComponentIdFromEntry(input.entry);
+  const story: StoryFile = { importPath: storyImportPath, filePath: storyFilePath };
 
   if ('reason' in resolved) {
     // A story file with no `component` at all documents no Angular component, so the next provider
     // gets its turn. A `component` that is there but unreadable is this provider's failure to
     // report: staying quiet would be indistinguishable from a story that documents nothing.
     if (resolved.reason === 'no-meta-component') {
-      context.logger.debug(
+      context.logger?.debug(
         `No Angular component resolved from ${storyFilePath}: ${resolved.reason}.`
       );
       return undefined;
     }
 
-    const { error } = unresolvedError(resolved, 'component', storyFilePath);
     return {
-      id,
-      name:
-        resolved.reason === 'unreadable-component-expression'
-          ? resolved.expression
-          : (input.entry.title.split('/').at(-1) ?? input.entry.title),
-      path: storyImportPath,
-      jsDocTags: {},
-      error,
+      docs: {
+        id,
+        name: nameOfUnresolved(resolved, input.entry.title),
+        path: storyImportPath,
+        jsDocTags: {},
+      },
+      story,
+      ...unresolvedError(resolved, 'component', storyImportPath),
     };
   }
 
-  const base = { id, name: displayNameOf(resolved.component), path: storyImportPath };
+  return {
+    docs: { id, path: storyImportPath, ...readClassDocs(resolved.component) },
+    story,
+    component: resolved.component,
+    subcomponents,
+  };
+};
+
+export const buildBasicDocgen = (
+  input: DocgenProviderInput,
+  context: Pick<BuildDocgenContext, 'resolvePath'> &
+    Partial<Pick<BuildDocgenContext, 'logger'>> = {}
+): AngularDocgenPayload | undefined => {
+  const described = describeStoryComponent(input, context);
+  if (!described) {
+    return undefined;
+  }
+  return 'error' in described ? { ...described.docs, error: described.error } : described.docs;
+};
+
+// What `describeStoryComponent` reads from source, and the props the analyzer finds through the
+// type checker. A payload carrying `error` means "mine, but extraction failed".
+export const buildDocgenPayload = (
+  input: DocgenProviderInput,
+  context: BuildDocgenContext
+): AngularDocgenPayload | undefined => {
+  const described = describeStoryComponent(input, context);
+  if (!described) {
+    return undefined;
+  }
+  const { docs, story } = described;
+  if ('error' in described) {
+    return { ...docs, error: described.error };
+  }
+
+  const { component, subcomponents } = described;
   const docgen = extractClassDocgen(
-    resolved.component,
-    base.name,
+    component,
+    displayNameOf(component),
     'component',
-    storyFilePath,
+    story,
     context
   );
   if ('error' in docgen) {
-    return { ...base, jsDocTags: {}, error: docgen.error };
+    return { ...docs, error: docgen.error };
   }
 
   // The key is left out when nothing is declared, so payloads without subcomponents stay the same.
   const subcomponentEntries = Object.fromEntries(
     subcomponents.map((subcomponent) => [
       subcomponent.name,
-      buildSubcomponentDocgen(subcomponent, storyFilePath, storyImportPath, context),
+      buildSubcomponentDocgen(subcomponent, story, context),
     ])
   );
 
   return {
-    ...base,
+    ...docs,
     ...docgen,
     renderer: 'angular',
     ...(subcomponents.length > 0 ? { subcomponents: subcomponentEntries } : {}),

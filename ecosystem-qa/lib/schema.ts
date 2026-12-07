@@ -36,12 +36,17 @@ export const FRAMEWORKS = [
   'storybook-vue3-rsbuild',
   'storybook-web-components-rsbuild',
 ] as const;
-export const Framework = z.enum(FRAMEWORKS);
-export type Framework = z.infer<typeof Framework>;
-export const Builder = z.enum(['vite', 'webpack5', 'rsbuild', 'metro']);
-export type Builder = z.infer<typeof Builder>;
+const Framework = z.enum(FRAMEWORKS);
+type Framework = z.infer<typeof Framework>;
+const Builder = z.enum(['vite', 'webpack5', 'rsbuild', 'metro']);
+type Builder = z.infer<typeof Builder>;
 export const Feature = z.enum(['vitest', 'docs', 'a11y', 'test-runner', 'msw']);
 export type Feature = z.infer<typeof Feature>;
+
+const VITE_WITHOUT_SUFFIX = new Set<Framework>([
+  '@storybook/sveltekit',
+  '@storybook/tanstack-react',
+]);
 
 export const builderOf = (framework: Framework): Builder => {
   if (framework.endsWith('-rsbuild')) {
@@ -50,10 +55,10 @@ export const builderOf = (framework: Framework): Builder => {
   if (framework === '@storybook/react-native') {
     return 'metro';
   }
-  return framework.endsWith('-vite') || framework === '@storybook/sveltekit' ? 'vite' : 'webpack5';
+  return framework.endsWith('-vite') || VITE_WITHOUT_SUFFIX.has(framework) ? 'vite' : 'webpack5';
 };
 
-export const Tags = z
+const Tags = z
   .strictObject({
     framework: Framework,
     builder: Builder,
@@ -419,7 +424,9 @@ export const Proposal = z.discriminatedUnion('kind', [
     kind: z.literal('suppressed'),
     ...ProposalBase,
     existingIssue: z.number().int(),
-    reason: z.enum(['known', 'fixed-later']),
+    // `known` is an exact fingerprint in the issue body; `like-known` is a link of the grouping file
+    // to an issue closed as not planned with qa:known.
+    reason: z.enum(['known', 'fixed-later', 'like-known']),
   }),
   z.strictObject({ kind: z.literal('skipped'), ...ProposalBase, reason: z.string().min(1) }),
 ]);

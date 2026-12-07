@@ -14,6 +14,10 @@ describe('planOfPush', () => {
       diff('R087\tecosystem-qa/plans/draft.md\tecosystem-qa/plans/11.0.md'),
     ],
     [
+      'a plan renamed unchanged from a name that is not the name of a plan',
+      diff('R100\tecosystem-qa/plans/11 0.md\tecosystem-qa/plans/11.0.md'),
+    ],
+    [
       'an added plan next to a deleted one',
       diff('D\tecosystem-qa/plans/10.6.md', 'A\tecosystem-qa/plans/11.0.md'),
     ],

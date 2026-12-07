@@ -47,6 +47,50 @@ describe('storybookDirsOf', () => {
   });
 });
 
+describe('pnpmCatalogs', () => {
+  it.each([
+    ['an empty file', '', { catalogs: {} }],
+    [
+      'a catalog with every entry commented out',
+      'catalog:\n  # storybook: ^10.0.0\n',
+      { catalogs: { default: {} } },
+    ],
+    ['a named catalog without entries', 'catalogs:\n  old:\n', { catalogs: { old: {} } }],
+    ['catalogs without a catalog', 'catalogs:\n', { catalogs: {} }],
+    [
+      'an entry without a value',
+      'catalog:\n  storybook:\n  vite: ^7\n',
+      { catalogs: { default: { vite: '^7' } } },
+    ],
+    [
+      'a bare number',
+      'catalog:\n  storybook: 10.0\n  vite: 7\n',
+      { catalogs: { default: { storybook: '10.0', vite: '7' } } },
+    ],
+    [
+      'a top-level list',
+      '- storybook\n',
+      { problem: 'the top level: Invalid input: expected object, received array' },
+    ],
+    [
+      'a YAML syntax error',
+      'catalog:\n  storybook: [\n',
+      {
+        problem: expect.stringMatching(
+          /^Flow sequence in block collection .* at line 3, column 1$/
+        ),
+      },
+    ],
+    [
+      'a version that is a mapping',
+      'catalog:\n  storybook:\n    version: 10\n',
+      { problem: 'catalog.storybook: Invalid input: expected string, received object' },
+    ],
+  ])('reads %s', (_, yaml, expected) => {
+    expect(pnpmCatalogs(yaml)).toEqual(expected);
+  });
+});
+
 describe('storybookFacts', () => {
   it('reads the directory over the root and resolves a pnpm catalog', () => {
     const own = {
@@ -57,18 +101,23 @@ describe('storybookFacts', () => {
       },
     };
     const root = { devDependencies: { storybook: '^9.0.0', 'msw-storybook-addon': '^2.0.0' } };
-    const catalogs = pnpmCatalogs(
+    const read = pnpmCatalogs(
       [
         'packages:',
         '  - ui/*',
         'catalog:',
         "  '@storybook/svelte-vite': ^10.4.4",
+        '# kept in step with the docs',
         '  storybook: ^10.4.4 # pinned for the docs',
         'catalogs:',
         '  old:',
         '    storybook: ^8.0.0',
       ].join('\n')
     );
+    if ('problem' in read) {
+      throw new Error(read.problem);
+    }
+    const { catalogs } = read;
 
     expect(storybookFacts(own, root, { catalogs })).toEqual({
       storybook: '^10.4.4',
@@ -104,7 +153,13 @@ describe('storybookFacts', () => {
     expect(storybookFacts(own, {}, { main }).frameworks).toEqual(['@storybook/angular']);
   });
 
-  it('gives no major for a range it cannot read', () => {
-    expect(storybookFacts({ dependencies: { storybook: 'workspace:*' } }, {}).major).toBeNull();
+  it.each([
+    ['^10.6.3', 10],
+    ['^9', 9],
+    ['9', 9],
+    ['>=8 <10', 8],
+    ['workspace:*', null],
+  ])('reads the major of %j as %j', (range, major) => {
+    expect(storybookFacts({ dependencies: { storybook: range } }, {}).major).toBe(major);
   });
 });

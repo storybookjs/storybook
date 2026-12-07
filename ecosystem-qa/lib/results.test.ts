@@ -26,7 +26,8 @@ import {
 } from './fixtures.ts';
 import type { PlanScope } from './plan-scope.ts';
 import { groupFindings, toProposal } from './proposals.ts';
-import { parsePlan, planHash } from './qa-plan.ts';
+import { parsePlan } from './plan-parse.ts';
+import { planHash } from './plan-runs.ts';
 import { downloadedRuns, loadResults, upgraded } from './results.ts';
 import { Finding, type CatalogEntry, type PlanRecord, type RunResultFile } from './schema.ts';
 

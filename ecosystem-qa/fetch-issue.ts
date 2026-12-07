@@ -1,8 +1,11 @@
+import './lib/installed.ts';
+
 import { parseArgs } from 'node:util';
 
 import { resolve } from 'pathe';
 
 import { loadEntries } from './lib/catalog.ts';
+import { fail } from './lib/fail.ts';
 import { fetchIssue } from './lib/issue-brief.ts';
 
 const HELP = `Usage: node ecosystem-qa/fetch-issue.ts --issue <number> --out <empty dir> [--repo <owner/name>]
@@ -37,7 +40,18 @@ if (!/^[1-9]\d*$/.test(issue)) {
   process.exit(1);
 }
 
-const brief = fetchIssue({ repo, issue: Number(issue), out: resolve(out), catalog: loadEntries() });
+const briefOrFail = () => {
+  try {
+    return fetchIssue({ repo, issue: Number(issue), out: resolve(out), catalog: loadEntries() });
+  } catch (error) {
+    // The error of a gh call holds the command and then what gh printed, on lines of their own.
+    const lines = (error instanceof Error ? error.message : String(error)).split('\n');
+    return fail(
+      `#${issue} stopped, and ${out} is as it was before: ${lines.filter(Boolean).join(' ')}`
+    );
+  }
+};
+const brief = briefOrFail();
 if (brief.kind === 'refused') {
   console.error(brief.reason);
   process.exit(1);

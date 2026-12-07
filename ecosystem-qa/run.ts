@@ -1,3 +1,5 @@
+import './lib/installed.ts';
+
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -29,7 +31,10 @@ import { answerAfterRepairs, answerOfFinishedAgent } from './lib/answer.ts';
 import { checklistOf, type Checklist } from './lib/checklist.ts';
 import { loadEntries } from './lib/catalog.ts';
 import { shipsSandcastleFiles } from './lib/clone-guard.ts';
+import { RefusedCopy, regularFilesOut } from './lib/copy-out.ts';
 import { cycleBranchName, cycleRepo, versionLine } from './lib/cycle.ts';
+import { readEvidence } from './lib/evidence-file.ts';
+import { fail } from './lib/fail.ts';
 import { runFake } from './lib/fake-run.ts';
 import { outputOf, watchHost, type Report } from './lib/host-watch.ts';
 import {
@@ -42,7 +47,7 @@ import {
 import { forJobLog, liveLine } from './lib/live-log.ts';
 import { memoryGuard } from './lib/memory-guard.ts';
 import { CHECKOUT_GUIDE, guideFor } from './lib/migration-guide.ts';
-import { plannedRun, readPlanScope, refuse, type PlannedRun } from './lib/plan-scope.ts';
+import { plannedRun, readPlanScope, type PlannedRun } from './lib/plan-scope.ts';
 import { budgetRecord, msUntilHardStop, parseBudget, type RunBudget } from './lib/run-budget.ts';
 import {
   Effort,
@@ -88,6 +93,7 @@ Options:
   --image <name>      Docker image for --sandbox docker (default: sb-ecosystem-qa)
   --budget-minutes <n>     Minutes the agent is asked to answer within, from the start of the run (default: 90)
   --hard-stop-minutes <n>  Minute at which the runner stops the agent and asks it for its answer (default: 15 after the budget)
+  --key-stdin         Read the agent's key from standard input in place of the environment
 
 Writes <out>/result.json and exits 0 whenever it did, findings or not. <out> must be empty or new.
 Set ECOSYSTEM_QA_FAKE=1 and pass --fake to write a canned result for --engine without running an agent;
@@ -141,16 +147,14 @@ const DOCKER_HOME = '/home/agent';
 // Where Sandcastle's Docker sandbox mounts the worktree.
 const DOCKER_WORKSPACE = `${DOCKER_HOME}/workspace`;
 
-const fail = (message: string): never => {
-  console.error(`${message}\n\n${HELP}`);
-  process.exit(1);
-};
+const usage = { help: HELP, annotate: false };
+const plain = { annotate: false };
 
 const parsedFlag = <T>(schema: z.ZodType<T>, flag: string, value: unknown): T => {
   const parsed = schema.safeParse(value);
   return parsed.success
     ? parsed.data
-    : refuse(`--${flag} ${JSON.stringify(value)}: ${parsed.error.issues[0]!.message}.`);
+    : fail(`--${flag} ${JSON.stringify(value)}: ${parsed.error.issues[0]!.message}.`, plain);
 };
 
 const planOfRun = (
@@ -159,19 +163,19 @@ const planOfRun = (
   version: string
 ): (PlannedRun & { tier: Tier }) | undefined => {
   if (!values.plan && (values.batch || values.part)) {
-    return refuse('--batch and --part need --plan.');
+    return fail('--batch and --part need --plan.', plain);
   }
   const scope = readPlanScope(values);
   if (!scope) {
     return undefined;
   }
   const planned = plannedRun(scope, { repo, version, build: values.build, part: values.part });
-  return typeof planned === 'string' ? refuse(planned) : { ...planned, tier: scope.tier };
+  return typeof planned === 'string' ? fail(planned, plain) : { ...planned, tier: scope.tier };
 };
 
 const versionOfBuild = async (commit: string): Promise<string> => {
   const found = await buildVersion(commit);
-  return 'version' in found ? found.version : refuse(found.refusal);
+  return 'version' in found ? found.version : fail(found.refusal, plain);
 };
 
 const git = (cwd: string, ...args: string[]) =>
@@ -197,6 +201,7 @@ const parseRequest = async () => {
       'budget-minutes': { type: 'string' },
       'hard-stop-minutes': { type: 'string' },
       fake: { type: 'boolean', default: false },
+      'key-stdin': { type: 'boolean', default: false },
       help: { type: 'boolean', default: false },
     },
   });
@@ -205,31 +210,32 @@ const parseRequest = async () => {
     console.log(HELP);
     process.exit(0);
   }
+  const keyFromStdin = values['key-stdin'] ? readFileSync(0, 'utf8').trim() : undefined;
 
   const { repo, build, out } = values;
 
   if (!repo || !(values.version || build) || !out || !values.engine || !values.sandbox) {
-    return fail('Missing one of --repo, --version or --build, --engine, --sandbox, --out.');
+    return fail('Missing one of --repo, --version or --build, --engine, --sandbox, --out.', usage);
   }
   if (values.version && build) {
-    return fail('Pass --version or --build, not both: a build carries its own version.');
+    return fail('Pass --version or --build, not both: a build carries its own version.', usage);
   }
   const version = build ? await versionOfBuild(build) : values.version!;
 
   try {
     versionLine(version);
   } catch (error) {
-    return fail((error as Error).message);
+    return fail((error as Error).message, usage);
   }
 
-  const os = HOST_OS[process.platform] ?? fail(`Unsupported platform ${process.platform}.`);
+  const os = HOST_OS[process.platform] ?? fail(`Unsupported platform ${process.platform}.`, usage);
   const budget = parseBudget(values['budget-minutes'], values['hard-stop-minutes']);
   if (typeof budget === 'string') {
-    return fail(budget);
+    return fail(budget, usage);
   }
 
   if (values.fake && process.env.ECOSYSTEM_QA_FAKE !== '1') {
-    return fail('--fake needs ECOSYSTEM_QA_FAKE=1.');
+    return fail('--fake needs ECOSYSTEM_QA_FAKE=1.', usage);
   }
 
   const planned = planOfRun(values, repo, version);
@@ -238,18 +244,18 @@ const parseRequest = async () => {
   const entries = loadEntries(planned?.plan);
   const entry =
     entries.find((candidate) => candidate.id === repo) ??
-    refuse(`No catalog entry "${repo}". Known: ${entries.map(({ id }) => id).join(', ')}`);
+    fail(`No catalog entry "${repo}". Known: ${entries.map(({ id }) => id).join(', ')}`, plain);
   const sandbox = parsedFlag(SandboxKind, 'sandbox', values.sandbox);
   // A fake run starts no agent and runs nothing of the repo.
   const refusal = sandbox === 'none' && !values.fake ? unsandboxedRefusal(entry, os) : undefined;
   if (refusal) {
-    return fail(refusal);
+    return fail(refusal, usage);
   }
   const outDir = resolve(out);
   // A run owns its output directory: the log, the agent stream and the evidence of an earlier run
   // would otherwise be read as this run's.
   if (existsSync(outDir) && readdirSync(outDir).length > 0) {
-    return fail(`${outDir} is not empty. Delete it or pass another --out.`);
+    return fail(`${outDir} is not empty. Delete it or pass another --out.`, usage);
   }
   const request: RunRequest = {
     entry,
@@ -274,6 +280,7 @@ const parseRequest = async () => {
     request,
     cloneDir,
     image: values.image,
+    keyFromStdin,
     budget,
     checklist: checklistOf(tier, planned, repo),
   };
@@ -281,7 +288,7 @@ const parseRequest = async () => {
 
 const clone = (entry: CatalogEntry, cloneDir: string): string => {
   if (existsSync(cloneDir)) {
-    return fail(`${cloneDir} already exists. Delete it or pass another --clone-dir.`);
+    return fail(`${cloneDir} already exists. Delete it or pass another --clone-dir.`, usage);
   }
   // The larger catalog repos have several GB of history and a run only needs the start commit.
   git(process.cwd(), 'init', '--quiet', cloneDir);
@@ -290,7 +297,8 @@ const clone = (entry: CatalogEntry, cloneDir: string): string => {
   git(cloneDir, 'checkout', '--quiet', '-B', 'qa/start', 'FETCH_HEAD');
   if (shipsSandcastleFiles(cloneDir)) {
     return fail(
-      `${cycleRepo(entry)} ships a .sandcastle directory. Sandcastle would give the agent the variables of its .env file, so this repo cannot run.`
+      `${cycleRepo(entry)} ships a .sandcastle directory. Sandcastle would give the agent the variables of its .env file, so this repo cannot run.`,
+      usage
     );
   }
   git(cloneDir, 'config', 'user.name', 'Storybook Ecosystem QA');
@@ -314,7 +322,8 @@ const planSandbox = (
   cloneDir: string,
   evidenceDir: string,
   image: string,
-  migrationFile: string
+  migrationFile: string,
+  refused: (refusal: RefusedCopy) => void
 ): SandboxPlan => {
   const toolsDir = join(QA_DIR, 'tools');
   const identity = (path: string, readonly: boolean) => ({
@@ -367,15 +376,18 @@ const planSandbox = (
       const sandboxMigration = `${DOCKER_HOME}/qa-input/MIGRATION.md`;
       const sandboxEvidence = `${DOCKER_HOME}/qa-evidence`;
       return {
-        provider: docker({
-          imageName: image,
-          env: UPGRADE_ENV,
-          mounts: [
-            ...toolMounts,
-            { hostPath: migrationFile, sandboxPath: sandboxMigration, readonly: true },
-            { hostPath: evidenceDir, sandboxPath: sandboxEvidence },
-          ],
-        }),
+        provider: regularFilesOut(
+          docker({
+            imageName: image,
+            env: UPGRADE_ENV,
+            mounts: [
+              ...toolMounts,
+              { hostPath: migrationFile, sandboxPath: sandboxMigration, readonly: true },
+              { hostPath: evidenceDir, sandboxPath: sandboxEvidence },
+            ],
+          }),
+          refused
+        ),
         toolsDir,
         migrationFile: sandboxMigration,
         evidenceDir: sandboxEvidence,
@@ -443,7 +455,7 @@ const isIdleTimeout = (error: unknown): boolean =>
   error instanceof Error && error.name.endsWith('AgentIdleTimeoutError');
 
 const readNumber = (file: string): number | undefined => {
-  const value = existsSync(file) ? Number(readFileSync(file, 'utf8')) : Number.NaN;
+  const value = Number(readEvidence(file));
   return Number.isFinite(value) ? value : undefined;
 };
 
@@ -489,6 +501,7 @@ interface Progress {
   sandbox?: Sandbox;
   keyProxy?: ProxiedKey;
   agentStarted: boolean;
+  refusal?: RefusedCopy;
 }
 
 // Create the sandbox with the project installed in it, and hand it to the readings and the close at
@@ -557,6 +570,15 @@ const runAgent = async ({
   const note = (line: string) => {
     console.log(line);
     appendFileSync(logFile, `${line}\n`);
+  };
+  // What a sandbox hands over after it handed over a link cannot be trusted either, so the run ends.
+  const refusedIn = (problem: unknown): Ending | undefined => {
+    const refusal = problem instanceof RefusedCopy ? problem : progress.refusal;
+    if (!refusal) {
+      return undefined;
+    }
+    note(refusal.message);
+    return { kind: 'failed', error: refusal.message };
   };
   if (credential.proxied) {
     const addresses = sandboxAddresses(
@@ -660,10 +682,12 @@ const runAgent = async ({
             error: `${why.record} Asked for what it had, it gave no answer that could be used: ${reading.problem}`,
           };
     } catch (problem) {
-      return {
-        kind: 'stopped',
-        error: `${why.record} It could not be asked for what it had: ${problem instanceof Error ? problem.message : String(problem)}`,
-      };
+      return (
+        refusedIn(problem) ?? {
+          kind: 'stopped',
+          error: `${why.record} It could not be asked for what it had: ${problem instanceof Error ? problem.message : String(problem)}`,
+        }
+      );
     }
   };
 
@@ -708,6 +732,10 @@ const runAgent = async ({
         ? { kind: 'answered', output: reading.answer }
         : { kind: 'invalid', problem: reading.problem };
     } catch (error) {
+      const refused = refusedIn(error);
+      if (refused) {
+        return refused;
+      }
       // The sandbox can fail after an agent that had already answered, for example while it
       // collects the commits.
       const answer = existsSync(logFile)
@@ -766,13 +794,14 @@ const runSandcastle = async (
   request: RunRequest,
   cloneDir: string,
   image: string,
+  keyFromStdin: string | undefined,
   startedAt: Date,
   budget: RunBudget,
   checklist: Checklist
 ): Promise<Outcome> => {
-  const credential = credentialFor(request, process.env);
+  const credential = credentialFor(request, process.env, keyFromStdin);
   if (typeof credential === 'string') {
-    return fail(credential);
+    return fail(credential, usage);
   }
   const evidenceDir = join(request.outDir, 'evidence');
   writeFileSync(join(evidenceDir, 'budget.json'), budgetRecord(startedAt, budget));
@@ -791,9 +820,7 @@ const runSandcastle = async (
     diskDir: request.outDir,
     // Sandcastle hands the sandbox over only after the project install, and the install is part of
     // what the watch is for.
-    container: () =>
-      progress.sandbox?.sandboxId ??
-      (existsSync(sandboxNameFile) ? readFileSync(sandboxNameFile, 'utf8').trim() : undefined),
+    container: () => progress.sandbox?.sandboxId ?? readEvidence(sandboxNameFile)?.trim(),
     report,
     onSample: memoryGuard({
       agent: request.engine,
@@ -812,7 +839,9 @@ const runSandcastle = async (
       saveTo: join(scratchDir(), 'guides', target.guideRef, 'MIGRATION.md'),
     });
     migrationGuide = guide.ref;
-    const plan = planSandbox(request, cloneDir, evidenceDir, image, guide.file);
+    const plan = planSandbox(request, cloneDir, evidenceDir, image, guide.file, (refusal) => {
+      progress.refusal = refusal;
+    });
     const sandbox = await openSandbox(cloneDir, cycleBranch, plan, evidenceDir, progress);
     ran = await runAgent({
       request,
@@ -940,13 +969,13 @@ const summarize = (result: RunResultFile, resultPath: string): string => {
   ].join(' ');
 };
 
-const { request, cloneDir, image, budget, checklist } = await parseRequest();
+const { request, cloneDir, image, keyFromStdin, budget, checklist } = await parseRequest();
 const startedAt = new Date();
 mkdirSync(join(request.outDir, 'evidence'), { recursive: true });
 writeFileSync(join(request.outDir, 'evidence/checklist.md'), `${checklist.text}\n`);
 const outcome = request.fake
   ? runFake(request, checklist.checks, checklist.fakeFailure)
-  : await runSandcastle(request, cloneDir, image, startedAt, budget, checklist);
+  : await runSandcastle(request, cloneDir, image, keyFromStdin, startedAt, budget, checklist);
 const result = writeResult(request, outcome, startedAt);
 // The whole output directory becomes a public artifact, agent stream and session included, and the
 // agent holds the provider key, so nothing with a credential shape may stay in it.

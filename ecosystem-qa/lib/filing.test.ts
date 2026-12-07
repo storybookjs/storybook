@@ -7,6 +7,7 @@ import {
   planFiling,
   renderDry,
   renderFilingReport,
+  renderLikeKnown,
   type FilingStep,
 } from './filing.ts';
 import {
@@ -522,6 +523,67 @@ describe('filedIssues', () => {
     expect(
       createdIssue('https://github.com/storybookjs/storybook/issues/37581#issuecomment-1')
     ).toBeUndefined();
+  });
+});
+
+describe('a group like an issue closed as not planned with qa:known', () => {
+  const [hmr, build] = groupFindings([
+    loaded('linux', 'claude', [
+      finding(),
+      finding({ checkId: 'build.static', title: 'Build fails', errorText: 'ENOSPC' }),
+    ]),
+  ]);
+  const proposal = toProposal(
+    { lead: hmr!, members: [hmr!, build!], existingIssue: 20 },
+    [issueOn(undefined, { number: 20, labels: ['qa:known'], state: 'closed' })],
+    { runUrl: RUN_URL }
+  );
+  const REASON =
+    'like #20, which is closed as not planned and labelled qa:known; to file it, remove existingIssue from its group in groups.json';
+
+  it('writes nothing and reports the group as skipped with the reason', () => {
+    expect(planFiling(proposal, { repo: REPO, evidenceLinks: 'assets' })).toEqual([
+      { kind: 'skip', reason: REASON },
+    ]);
+  });
+
+  it('shows the reason, the repo and the members in the dry run', () => {
+    const summary = renderDry(proposal, REPO);
+
+    expect(summary).toContain(`1. Skip: ${REASON}.`);
+    expect(summary).toContain('Sources: storybookjs/mealdrop on linux/claude');
+    expect(summary).toContain(
+      '- `build.static` on storybookjs/mealdrop (linux, claude): `Build fails`'
+    );
+  });
+
+  it('is listed with its repos, the matched issue and its members above the proposals', () => {
+    expect(renderLikeKnown([proposal, proposalFor()])).toEqual(
+      [
+        '### Silenced as like a closed qa:known issue',
+        '',
+        'The grouping matched each of these groups to an issue closed as not planned with qa:known, so nothing is filed for them. Check that each is that issue; to file one, remove `existingIssue` from its group in groups.json.',
+        '',
+        '| Group | Repos | Issue | Members |',
+        '| --- | --- | --- | --- |',
+        `| [SB 11 QA]: New story export never reaches the sidebar \`${hmr!.fingerprint}\` | storybookjs/mealdrop | #20 | \`build.static\`: \`Build fails\` |`,
+        '',
+      ].join('\n')
+    );
+  });
+
+  it('says that a group of one has no other members', () => {
+    const alone = toProposal(
+      { lead: hmr!, members: [hmr!], existingIssue: 20 },
+      [issueOn(undefined, { number: 20, labels: ['qa:known'], state: 'closed' })],
+      { runUrl: RUN_URL }
+    );
+
+    expect(renderLikeKnown([alone])).toContain('| storybookjs/mealdrop | #20 | none |');
+  });
+
+  it('adds no list when no group is silenced that way', () => {
+    expect(renderLikeKnown([proposalFor()])).toBe('');
   });
 });
 

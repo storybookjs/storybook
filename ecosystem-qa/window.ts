@@ -1,3 +1,5 @@
+import './lib/installed.ts';
+
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -7,6 +9,7 @@ import { z } from 'zod';
 
 import { ghParse } from './lib/github.ts';
 import {
+  cherryPickSources,
   IssueNode,
   issueNumbersOf,
   PullNode,
@@ -21,13 +24,13 @@ import {
 
 const HELP = `Usage: node ecosystem-qa/window.ts --from <tag> --to <tag> --out <file>
 
-Writes every PR whose merge commit is between two tags, whatever branch it was merged into, and every
-PR merged into the branch of such a PR before that PR merged, to --out as JSON, sorted by number,
-and leaves out the release PRs. For each PR: its QA status, its area,
-its manual testing section, and the issues it closes
-or names in its body, each with its parent issue, its number of sub-issues, and whether it has a
-heading for QA or testing. Prints the count of each status. Reads GitHub, and fetches a tag that
-the local repository lacks.`;
+Writes every PR whose merge commit is between two tags, whatever branch it was merged into, every PR
+whose merge commit a commit between the tags names in a "(cherry picked from commit <hash>)" line
+and the first tag does not hold, and every PR merged into the branch of such a PR before that PR
+merged, to --out as JSON, sorted by number, and leaves out the release PRs. For each PR: its QA
+status, its area, its manual testing section, and the issues it closes or names in its body, each
+with its parent issue, its number of sub-issues, and whether it has a heading for QA or testing.
+Prints the count of each status. Reads GitHub, and fetches a tag that the local repository lacks.`;
 
 const { values } = parseArgs({
   options: {
@@ -62,7 +65,25 @@ const commitOf = (tag: string): string => {
 
 const fromSha = commitOf(from);
 const toSha = commitOf(to);
-const commits = new Set(git('rev-list', `${fromSha}..${toSha}`).split('\n'));
+
+// Git fetches a commit with its ancestors, so a source the clone lacks is no ancestor of `from`.
+const shippedIn = (tag: string, sha: string): boolean => {
+  if (spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`]).status !== 0) {
+    return false;
+  }
+  const { status } = spawnSync('git', ['merge-base', '--is-ancestor', sha, tag]);
+  if (status !== 0 && status !== 1) {
+    throw new Error(`git merge-base --is-ancestor ${sha} ${tag} exited ${status}.`);
+  }
+  return status === 0;
+};
+
+const commits = new Set([
+  ...git('rev-list', `${fromSha}..${toSha}`).split('\n'),
+  ...cherryPickSources(git('log', '--format=%B', `${fromSha}..${toSha}`)).filter(
+    (sha) => !shippedIn(fromSha, sha)
+  ),
+]);
 const cutoff = windowCutoff(git('log', '-1', '--format=%cI', fromSha));
 
 const PullsPage = z.object({

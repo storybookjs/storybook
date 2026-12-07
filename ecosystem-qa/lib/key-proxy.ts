@@ -17,7 +17,7 @@ const AGENT_RUN_CALLS = new Set(['POST /v1/messages', 'POST /v1/messages/count_t
 
 export const PLACEHOLDER_KEY = 'key-proxy-adds-the-real-key';
 
-export interface KeyProxyOptions {
+interface KeyProxyOptions {
   host: string;
   callerAddress: string;
   upstreamOrigin: string;
@@ -25,7 +25,7 @@ export interface KeyProxyOptions {
   log: (line: string) => void;
 }
 
-export interface KeyProxy {
+interface KeyProxy {
   server: Server;
   baseUrl: string;
 }
@@ -79,8 +79,12 @@ export const startKeyProxy = async (options: KeyProxyOptions): Promise<KeyProxy>
   });
   await new Promise<void>((listening, failed) => {
     server.once('error', failed);
-    server.listen(0, options.host, listening);
+    server.listen(0, options.host, () => {
+      server.off('error', failed);
+      listening();
+    });
   });
+  server.on('error', (error) => options.log(`Key proxy: ${error.message}`));
   const { port } = server.address() as AddressInfo;
   return { server, baseUrl: `http://${options.host}:${port}` };
 };
@@ -106,16 +110,23 @@ export interface Credential {
 
 export const credentialFor = (
   request: Pick<RunRequest, 'engine' | 'os' | 'sandbox'>,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  fromStdin?: string
 ): Credential | string => {
   const names = CREDENTIAL_ENV[request.engine];
-  const name = names.find((candidate) => env[candidate]);
+  const name = fromStdin === undefined ? names.find((candidate) => env[candidate]) : names[0]!;
   if (!name) {
     return `None of ${names.join(', ')} is set.`;
   }
-  const value = env[name]!;
+  if (fromStdin === '') {
+    return '--key-stdin read no key from standard input.';
+  }
+  const value = fromStdin ?? env[name]!;
   const proxied =
     request.os === 'linux' && request.sandbox === 'docker' && name === 'ANTHROPIC_API_KEY';
+  if (proxied && env[name] && env.GITHUB_ACTIONS) {
+    return `${name} is in the environment of run.ts, where Linux keeps it readable in /proc/self/environ while the run lasts. In GitHub Actions, pass the key with --key-stdin and leave it out of the environment.`;
+  }
   if (proxied) {
     // Every process started on the host inherits the environment: the docker CLI that creates the
     // sandbox and runs the project install in it, the memory guard, and git in the clone.

@@ -1,11 +1,11 @@
 import type { ExecFileSyncOptions } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 import { basename, join, relative } from 'pathe';
 import { z } from 'zod';
 
 import { gh } from '../../scripts/utils/gh.ts';
-import { cycleRepo, readBundleHeader, versionLine } from './cycle.ts';
+import { cycleRepo, readBundleHeader } from './cycle.ts';
 import { ASSETS_BRANCH } from './filing.ts';
 import { fingerprint } from './fingerprint.ts';
 import {
@@ -14,8 +14,10 @@ import {
   harnessComments,
   IssueComment,
   IssueItem,
+  listRunArtifacts,
   pages,
   qaIssuesFrom,
+  type RunArtifact,
 } from './github.ts';
 import {
   carriedBy,
@@ -25,13 +27,27 @@ import {
   writtenOn,
   type QaIssue,
 } from './proposals.ts';
-import { discoveredEntries, parsePlan, probeCopyDir } from './qa-plan.ts';
+import { parsePlan, PlanSyntaxError } from './plan-parse.ts';
+import { discoveredEntries, probeCopyDir } from './plan-runs.ts';
 import { RunResultFile, type CatalogEntry } from './schema.ts';
 
 type RunRequest = RunResultFile['request'];
 
 const QUIET: ExecFileSyncOptions = { stdio: ['ignore', 'pipe', 'inherit'] };
 const RAW = ['-H', 'Accept: application/vnd.github.raw'];
+
+// gh prints the HTTP status only on stderr, so it is captured to tell a missing file from any other
+// failure, which stops the brief rather than read as absent.
+const readIfThere = (args: string[]): string | undefined => {
+  try {
+    return gh(args, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+  } catch (error) {
+    if (String(error).includes('(HTTP 404)')) {
+      return undefined;
+    }
+    throw error;
+  }
+};
 
 const EARLIER_RESULTS = 'qa-earlier-results';
 const REPRO_LINES = 5;
@@ -50,15 +66,6 @@ interface Sighting {
   on: string;
 }
 
-const Artifact = z.object({
-  name: z.string(),
-  expired: z.boolean(),
-  expires_at: z.string().nullable(),
-});
-type Artifact = z.infer<typeof Artifact>;
-
-const ArtifactPages = z.array(z.object({ artifacts: z.array(Artifact) }));
-
 const day = (at: string | null) => (at ? at.slice(0, 10) : 'an unknown day');
 
 const RUN_ID = /\/actions\/runs\/(\d+)/;
@@ -73,21 +80,47 @@ const sightingsOf = (issue: QaIssue): Sighting[] =>
     });
   });
 
+type Block = { line: string } | { fenced: string[] };
+
+// Every field the agent wrote sits in a fence whose marker is longer than any backtick run inside
+// it, so only a line outside every fence is the harness's own.
+const blocksOf = (body: string): Block[] => {
+  const blocks: Block[] = [];
+  let open: { marker: string; fenced: string[] } | undefined;
+  for (const line of body.split('\n')) {
+    if (open) {
+      if (line === open.marker) {
+        blocks.push({ fenced: open.fenced });
+        open = undefined;
+      } else {
+        open.fenced.push(line);
+      }
+    } else {
+      const marker = /^`{3,}/.exec(line)?.[0];
+      if (marker) {
+        open = { marker, fenced: [] };
+      } else {
+        blocks.push({ line });
+      }
+    }
+  }
+  return open ? [...blocks, { fenced: open.fenced }] : blocks;
+};
+
 // The harness renders the steps as the first fence after this heading.
 const reproSteps = (body: string): string[] => {
-  const lines = body.split('\n');
-  const heading = lines.indexOf('### Reproduction steps');
-  const open = lines.findIndex((line, index) => index > heading && line.startsWith('```'));
-  if (heading === -1 || open === -1) {
-    return [];
-  }
-  const marker = /^`+/.exec(lines[open]!)![0];
-  const close = lines.findIndex((line, index) => index > open && line === marker);
-  return lines.slice(open + 1, close === -1 ? undefined : close);
+  const blocks = blocksOf(body);
+  const heading = blocks.findIndex(
+    (block) => 'line' in block && block.line === '### Reproduction steps'
+  );
+  const steps = heading === -1 ? undefined : blocks.slice(heading + 1).find((b) => 'fenced' in b);
+  return steps && 'fenced' in steps ? steps.fenced : [];
 };
 
 const planEntryLines = (body: string): string[] =>
-  body.split('\n').filter((line) => line.startsWith('Plan entry `'));
+  blocksOf(body).flatMap((block) =>
+    'line' in block && block.line.startsWith('Plan entry `') ? [block.line] : []
+  );
 
 const planSlugs = (body: string): string[] =>
   planEntryLines(body).flatMap((line) => /^Plan entry `([^`]+)`/.exec(line)?.[1] ?? []);
@@ -99,7 +132,11 @@ const probeParagraph = (body: string): string | undefined => {
 
 // A collect with `from_runs` holds every result it filed in one artifact; a sweep's own run holds
 // one artifact for each repo, system, engine and part. Both keep the same layout inside.
-const holdersOf = (artifacts: Artifact[], id: string, { os, engine }: Sighting): Artifact[] => {
+const holdersOf = (
+  artifacts: RunArtifact[],
+  id: string,
+  { os, engine }: Sighting
+): RunArtifact[] => {
   const own = `qa-result-${id}-${os}-${engine}`;
   return artifacts.filter(
     ({ name }) => name === EARLIER_RESULTS || name === own || name.startsWith(`${own}-part-`)
@@ -116,14 +153,14 @@ const resultDirsIn = (base: string, id: string, { os, engine }: Sighting): strin
   return [cell, ...parts].filter((dir) => existsSync(join(dir, 'result.json')));
 };
 
-const readResult = (dir: string): RunResultFile | undefined => {
+const readResult = (dir: string): { result: RunResultFile } | { unreadable: string } => {
   try {
     const parsed = RunResultFile.safeParse(
       JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
     );
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
+    return parsed.success ? { result: parsed.data } : { unreadable: z.prettifyError(parsed.error) };
+  } catch (error) {
+    return { unreadable: String(error) };
   }
 };
 
@@ -227,10 +264,11 @@ interface Shown {
   dir: string;
   checks: string[];
   result: RunResultFile | undefined;
+  unreadable: string | undefined;
 }
 
 const placeLines = (
-  { dir, checks, result }: Shown,
+  { dir, checks, result, unreadable }: Shown,
   entry: CatalogEntry,
   slugs: string[],
   run: string,
@@ -243,6 +281,7 @@ const placeLines = (
   const plan = scope ? context.planAt(run, scope.file) : undefined;
   return [
     ...line('result', 'result.json'),
+    ...(unreadable ? [`                which is unreadable: ${unreadable}`] : []),
     ...line('session', 'session.jsonl'),
     ...line('agent stream', 'agent-stream.jsonl'),
     ...line('run log', 'run.log'),
@@ -265,15 +304,14 @@ const AssetListing = z.array(z.object({ name: z.string(), type: z.string(), path
 
 const downloadAssets = (repo: string, versions: string[], lead: string, out: string): string => {
   for (const version of versions) {
-    let listing: z.infer<typeof AssetListing>;
-    try {
-      listing = ghParse(AssetListing, [
-        'api',
-        `repos/${repo}/contents/assets/${version}/${lead}?ref=${ASSETS_BRANCH}`,
-      ]);
-    } catch {
+    const found = readIfThere([
+      'api',
+      `repos/${repo}/contents/assets/${version}/${lead}?ref=${ASSETS_BRANCH}`,
+    ]);
+    if (found === undefined) {
       continue;
     }
+    const listing = AssetListing.parse(JSON.parse(found));
     const dir = join(out, ASSETS_BRANCH);
     mkdirSync(dir, { recursive: true });
     const names = listing
@@ -290,27 +328,26 @@ const downloadAssets = (repo: string, versions: string[], lead: string, out: str
   return `- ${ASSETS_BRANCH} holds no evidence of ${lead}.`;
 };
 
-export interface BriefOptions {
+interface BriefOptions {
   repo: string;
   issue: number;
   out: string;
   catalog: CatalogEntry[];
 }
 
-export type Brief = { kind: 'refused'; reason: string } | { kind: 'brief'; lines: string[] };
+type Brief = { kind: 'refused'; reason: string } | { kind: 'brief'; lines: string[] };
 
-const loadIssue = (repo: string, number: number): QaIssue | undefined =>
-  qaIssuesFrom([ghParse(IssueItem, ['api', `repos/${repo}/issues/${number}`])], (issue) =>
-    harnessComments(pages(IssueComment, `repos/${repo}/issues/${issue}/comments?per_page=100`))
+// GitHub keeps the `\r\n` of a body that a person edited in the web UI.
+const lf = (text: string) => text.replaceAll('\r\n', '\n');
+
+const loadIssue = (repo: string, number: number): QaIssue | undefined => {
+  const item = ghParse(IssueItem, ['api', `repos/${repo}/issues/${number}`]);
+  return qaIssuesFrom([{ ...item, body: item.body && lf(item.body) }], (issue) =>
+    harnessComments(pages(IssueComment, `repos/${repo}/issues/${issue}/comments?per_page=100`)).map(
+      lf
+    )
   )[0];
-
-const artifactsOf = (repo: string, run: string): Artifact[] =>
-  ghParse(ArtifactPages, [
-    'api',
-    '--paginate',
-    '--slurp',
-    `repos/${repo}/actions/runs/${run}/artifacts?per_page=100`,
-  ]).flatMap((page) => page.artifacts);
+};
 
 // A plan file as the run checked it out, saved below `out` under the name the run recorded, which is
 // the name `run.ts --plan` records again.
@@ -320,19 +357,32 @@ interface SavedPlan {
   text: string;
 }
 
-const planOfRun = (repo: string, run: string, file: string, out: string): SavedPlan | undefined => {
-  const { head_sha } = ghParse(z.object({ head_sha: z.string() }), [
+const headOf = (repo: string, run: string): string =>
+  ghParse(z.object({ head_sha: z.string() }), ['api', `repos/${repo}/actions/runs/${run}`])
+    .head_sha;
+
+const planNamesAt = (repo: string, head: string): string[] => {
+  const listing = readIfThere(['api', `repos/${repo}/contents/ecosystem-qa/plans?ref=${head}`]);
+  return listing === undefined
+    ? []
+    : AssetListing.parse(JSON.parse(listing))
+        .filter(({ type, name }) => type === 'file' && name.endsWith('.md'))
+        .map(({ name }) => name);
+};
+
+const planOfRun = (
+  repo: string,
+  run: string,
+  head: string,
+  file: string,
+  out: string
+): SavedPlan | undefined => {
+  const text = readIfThere([
     'api',
-    `repos/${repo}/actions/runs/${run}`,
+    ...RAW,
+    `repos/${repo}/contents/ecosystem-qa/plans/${file}?ref=${head}`,
   ]);
-  let text: string;
-  try {
-    text = ghText([
-      'api',
-      ...RAW,
-      `repos/${repo}/contents/ecosystem-qa/plans/${file}?ref=${head_sha}`,
-    ]);
-  } catch {
+  if (text === undefined) {
     return undefined;
   }
   const dir = join(out, 'plans', run);
@@ -346,19 +396,35 @@ interface Context {
   out: string;
   catalog: CatalogEntry[];
   fingerprints: string[];
-  artifacts: (run: string) => Artifact[];
+  artifacts: (run: string) => RunArtifact[];
+  planNames: (run: string) => string[];
   planAt: (run: string, file: string) => SavedPlan | undefined;
 }
 
-// A discovered repo is in no catalog. Its id is in the plan of its version line at the commit that
-// the run checked out.
-const discoveredIn = (run: string, version: string, context: Context): CatalogEntry[] => {
-  const plan = context.planAt(run, `${versionLine(version)}.md`);
-  try {
-    return plan ? discoveredEntries(parsePlan(plan.text)) : [];
-  } catch {
-    return [];
+interface Discovered {
+  entries: CatalogEntry[];
+  unparsed: string[];
+}
+
+// A discovered repo is in no catalog. Its id is in the plan that the run checked out, and nothing
+// before its result names that plan, so every plan at the commit of the run is read.
+const discoveredIn = (run: string, context: Context): Discovered => {
+  const found: Discovered = { entries: [], unparsed: [] };
+  for (const file of context.planNames(run)) {
+    const plan = context.planAt(run, file);
+    if (!plan) {
+      continue;
+    }
+    try {
+      found.entries.push(...discoveredEntries(parsePlan(plan.text)));
+    } catch (error) {
+      if (!(error instanceof PlanSyntaxError)) {
+        throw error;
+      }
+      found.unparsed.push(`${plan.shown} does not parse, line ${error.line}: ${error.message}`);
+    }
   }
+  return found;
 };
 
 interface Report {
@@ -366,11 +432,23 @@ interface Report {
   places: string[];
 }
 
-const entryOf = (sighting: Sighting, context: Context): CatalogEntry | undefined => {
+const entryOf = (
+  sighting: Sighting,
+  context: Context
+): { entry: CatalogEntry | undefined; unparsed: string[] } => {
   const isIt = (entry: CatalogEntry) => cycleRepo(entry) === sighting.repo;
-  return (
-    context.catalog.find(isIt) ?? discoveredIn(sighting.run, sighting.version, context).find(isIt)
+  const listed = context.catalog.find(isIt);
+  if (listed) {
+    return { entry: listed, unparsed: [] };
+  }
+  const { entries, unparsed } = discoveredIn(sighting.run, context);
+  // Two plans at the commit of the run can list the same repo under different ids, and only the id
+  // that the run checked out names its artifacts.
+  const matching = entries.filter(isIt);
+  const held = matching.find(
+    ({ id }) => holdersOf(context.artifacts(sighting.run), id, sighting).length > 0
   );
+  return { entry: held ?? matching[0], unparsed };
 };
 
 const reportSighting = (sighting: Sighting, slugs: string[], context: Context): Report => {
@@ -379,10 +457,12 @@ const reportSighting = (sighting: Sighting, slugs: string[], context: Context): 
   if (sighting.run === 'unknown') {
     return say('its metadata names no run.');
   }
-  const entry = entryOf(sighting, context);
+  const { entry, unparsed } = entryOf(sighting, context);
   if (!entry) {
     return say(
-      `${sighting.repo} is neither a catalog repo nor a discovered repo of the plan that the run checked out, so no result can be told to be its own.`
+      unparsed.length === 0
+        ? `${sighting.repo} is neither a catalog repo nor a discovered repo of the plan that the run checked out, so no result can be told to be its own.`
+        : `${sighting.repo} is neither a catalog repo nor a discovered repo of a plan that the run checked out and that parses, so no result can be told to be its own. ${unparsed.join('. ')}.`
     );
   }
   const holders = holdersOf(context.artifacts(sighting.run), entry.id, sighting);
@@ -415,8 +495,10 @@ const reportSighting = (sighting: Sighting, slugs: string[], context: Context): 
     return resultDirsIn(dir, entry.id, sighting);
   });
   const read = dirs.map((dir) => {
-    const result = readResult(dir);
-    return { dir, result, checks: matchingChecks(result, context.fingerprints) };
+    const outcome = readResult(dir);
+    const result = 'result' in outcome ? outcome.result : undefined;
+    const unreadable = 'unreadable' in outcome ? outcome.unreadable : undefined;
+    return { dir, result, unreadable, checks: matchingChecks(result, context.fingerprints) };
   });
   const matched = read.filter(({ checks }) => checks.length > 0);
   const downloaded = live.map(
@@ -452,13 +534,7 @@ const upgradedState = (fields: ReadonlyMap<string, string>): string[] => {
       ];
 };
 
-// Gather what a filed QA issue points at into `out`, and return the brief to print.
-//
-// It reads GitHub and writes only below `out`.
-export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions): Brief => {
-  if (existsSync(out) && readdirSync(out).length > 0) {
-    return { kind: 'refused', reason: `${out} holds files already; give an empty directory.` };
-  }
+const briefOf = ({ repo, issue: number, out, catalog }: BriefOptions): Brief => {
   const issue = loadIssue(repo, number);
   if (!issue) {
     return { kind: 'refused', reason: `#${number} is a pull request, not a QA finding.` };
@@ -474,7 +550,10 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
       reason: `#${number} has no metadata block of the workflow, so it names no run.`,
     };
   }
-  const listed = new Map<string, Artifact[]>();
+  const listed = new Map<string, RunArtifact[]>();
+  const heads = new Map<string, string>();
+  const head = (run: string) => heads.get(run) ?? heads.set(run, headOf(repo, run)).get(run)!;
+  const names = new Map<string, string[]>();
   const plans = new Map<string, SavedPlan | undefined>();
   const context: Context = {
     repo,
@@ -487,11 +566,12 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
           .filter((value) => value !== undefined)
       ),
     ],
-    artifacts: (run) => listed.get(run) ?? listed.set(run, artifactsOf(repo, run)).get(run)!,
+    artifacts: (run) => listed.get(run) ?? listed.set(run, listRunArtifacts(repo, run)).get(run)!,
+    planNames: (run) => names.get(run) ?? names.set(run, planNamesAt(repo, head(run))).get(run)!,
     planAt: (run, file) => {
       const key = `${run}/${file}`;
       if (!plans.has(key)) {
-        plans.set(key, planOfRun(repo, run, file, out));
+        plans.set(key, planOfRun(repo, run, head(run), file, out));
       }
       return plans.get(key);
     },
@@ -523,4 +603,25 @@ export const fetchIssue = ({ repo, issue: number, out, catalog }: BriefOptions):
       UNTRUSTED,
     ],
   };
+};
+
+// Gather what a filed QA issue points at into `out`, and return the brief to print.
+//
+// It reads GitHub and writes only below `out`. When it throws, `out` is as it was before the call,
+// so the same call can run again.
+export const fetchIssue = (options: BriefOptions): Brief => {
+  const { out } = options;
+  const existed = existsSync(out);
+  if (existed && readdirSync(out).length > 0) {
+    return { kind: 'refused', reason: `${out} holds files already; give an empty directory.` };
+  }
+  try {
+    return briefOf(options);
+  } catch (error) {
+    const written = existed ? readdirSync(out).map((name) => join(out, name)) : [out];
+    for (const path of written) {
+      rmSync(path, { recursive: true, force: true });
+    }
+    throw error;
+  }
 };

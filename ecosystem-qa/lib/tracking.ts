@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { byHarness, type Actor } from './github.ts';
-import { USD_PER_RUN } from './qa-plan.ts';
+import { byHarness, type Actor, type RunArtifact } from './github.ts';
+import { USD_PER_RUN } from './plan-runs.ts';
 import { CheckResult, type Proposal, type RunResultFile } from './schema.ts';
 
 export const TRACKING_CATEGORY = 'QA sweeps';
@@ -21,6 +21,7 @@ const STARTED = /^Batch (\d+) is started\.$/;
 const RUN_LEDGER = /^<!-- sb-qa-run (\S+) usd=(\d+(?:\.\d+)?) -->$/;
 const TOTAL_LINE = /^<!-- sb-qa-total usd=(\d+(?:\.\d+)?) runs=(\d+) -->$/;
 const RESUME_LINE = /^To start batch (\d+) by hand /;
+const FILED_LINE = /^<!-- sb-qa-filing (filed|failed) -->$/;
 // The first form is the line that the workflow wrote before the cost of a batch had a line of its
 // own, which a discussion may still hold.
 const SHORT_SPEND = /^(?:Spent on this plan:|The plan cost) at least /m;
@@ -30,7 +31,7 @@ export const qaPrefix = (line: string): string => `[SB ${line.split('.')[0]} QA]
 export const trackingTitle = (line: string, file: string): string =>
   `${qaPrefix(line)} Dynamic sweep ${file}`;
 
-export type TrackedPlan = {
+type TrackedPlan = {
   file: string;
   hash: string;
   line: string;
@@ -60,7 +61,7 @@ export const renderTrackingThread = ({
   ].join('\n'),
 });
 
-export type ChainEnd = {
+type ChainEnd = {
   file: string;
   hash: string;
   batch: number;
@@ -106,7 +107,7 @@ export type ReportedResult = {
   checks: { state: CheckState }[];
 };
 
-export type ReportedFinding = { kind: Proposal['kind']; title: string; issue?: number };
+type ReportedFinding = { kind: Proposal['kind']; title: string; issue?: number };
 
 type Proposed =
   | { kind: 'issue'; title: string; fingerprint: string }
@@ -137,7 +138,7 @@ export const attemptOf = (
 ): number => (runs.length === 1 && runs[0] === GITHUB_RUN_ID ? Number(GITHUB_RUN_ATTEMPT) : 1);
 
 // `failed` is a file job whose filing did not finish.
-export type Filing = 'dry' | 'pending' | 'filed' | 'failed';
+type Filing = 'dry' | 'pending' | 'filed' | 'failed';
 
 export const PlannedMatrix = z.object({
   include: z.array(
@@ -162,13 +163,15 @@ export type BatchInput = {
   // jobs" raises while the run id stays.
   attempt: number;
   budgetMinutes?: string;
+  // The groups.json document that the collect used, passed in or made by the model.
+  groups: string | undefined;
   filing: Filing;
   planned: PlannedJob[];
   results: ReportedResult[];
   findings: ReportedFinding[] | null;
 };
 
-export type RunLine = {
+type RunLine = {
   key: string;
   job: PlannedJob;
   outcome: RunResultFile['status'] | 'no result';
@@ -209,10 +212,11 @@ const resultLine = (result: ReportedResult): RunLine => {
 export const batchReport = ({ planned, results, runs, ...input }: BatchInput): BatchReport => {
   const sorted = runs.toSorted((a, b) => Number(a) - Number(b));
   const finished = new Set(results.map((result) => jobKey(jobOf(result))));
+  // Not keyed by the attempt: a re-run of only the file or track job raises the attempt of every job.
   const lost = planned
     .filter((job) => !finished.has(jobKey(job)))
     .map((job): RunLine => ({
-      key: `${jobKey(job)}/lost-${sorted.join('+')}${input.attempt > 1 ? `-attempt-${input.attempt}` : ''}`,
+      key: `${jobKey(job)}/lost-${sorted.join('+')}`,
       job,
       outcome: 'no result',
       usd: USD_PER_RUN,
@@ -231,7 +235,7 @@ export const batchReport = ({ planned, results, runs, ...input }: BatchInput): B
   };
 };
 
-export const batchMarker = ({ plan, batch, version, runs }: BatchReport): string =>
+const batchMarker = ({ plan, batch, version, runs }: BatchReport): string =>
   `<!-- sb-qa-batch ${plan.hash} batch=${batch} version=${version} runs=${runs.join(',')} -->`;
 
 export const batchCommentOf = <Comment extends Written>(
@@ -242,13 +246,13 @@ export const batchCommentOf = <Comment extends Written>(
     (comment) => byHarness(comment.author) && firstLine(comment.body) === batchMarker(report)
   );
 
-export type Total = { usd: number; runs: number };
+type Total = { usd: number; runs: number };
 
 // `held` is what the counted comments sum to, and `written` the spend of the most runs that any of
 // them was written with, which `held` reaches unless a comment that counted toward it is gone. `batches` are
 // the batches with a counted comment, `started` the batches that a counted comment started, and
 // `unreadable` names each comment of the workflow whose dollars cannot be counted, and why.
-export type Spend = Total & {
+type Spend = Total & {
   held: Total;
   written: Total;
   batches: number[];
@@ -265,6 +269,11 @@ const ledgerOf = (body: string): LedgerEntry[] =>
     const match = RUN_LEDGER.exec(line);
     return match ? [{ key: match[1]!, usd: Number(match[2]) }] : [];
   });
+
+const saysNothingNew = (existing: Written, report: BatchReport): boolean => {
+  const ledger = new Map(ledgerOf(existing.body).map(({ key, usd }) => [key, usd]));
+  return report.lines.every(({ key, usd }) => ledger.get(key) === Number(usd.toFixed(6)));
+};
 
 export const carriedRuns = (existing: Written | undefined, report: BatchReport): LedgerEntry[] => {
   const reported = new Set(report.lines.map(({ key }) => key));
@@ -345,7 +354,7 @@ const costScope = (comments: Written[], report: BatchReport): Written[] => {
 };
 
 // `reports` counts the comments of the batch that `batch` sums, this report's own included.
-export type Cost = { batch: Total & { reports: number }; plan: Total };
+type Cost = { batch: Total & { reports: number }; plan: Total };
 
 export const costOf = (comments: Written[], report: BatchReport): Cost => {
   const scope = costScope(comments, report);
@@ -370,9 +379,9 @@ const missingBatches = ({ batch }: BatchReport, { batches }: Spend): number[] =>
   );
 
 // `resume` is the batch that a person can start by hand once the reason of the stop is gone.
-export type NextStep = { start: number } | { stop: string; resume?: number };
+type NextStep = { start: number } | { stop: string; resume?: number };
 
-export type StepInput = {
+type StepInput = {
   report: BatchReport;
   spend: Spend;
   capUsd: number;
@@ -473,15 +482,18 @@ const findingLine = (filing: Filing, { kind, title, issue }: ReportedFinding) =>
   return `- ${where}: ${inline(title)}`;
 };
 
-type ListedArtifact = { name: string; expires_at: string };
+type ListedArtifact = Pick<RunArtifact, 'name' | 'expires_at'>;
 
 export const resultsExpireOn = (artifacts: ListedArtifact[]): string | undefined =>
   artifacts
-    .filter(({ name }) => name.startsWith('qa-result-'))
-    .map(({ expires_at }) => new Date(expires_at).toISOString().slice(0, 10))
+    .flatMap(({ name, expires_at }) =>
+      name.startsWith('qa-result-') && expires_at !== null
+        ? [new Date(expires_at).toISOString().slice(0, 10)]
+        : []
+    )
     .toSorted()[0];
 
-export type CommentContext = {
+type CommentContext = {
   spend: Spend;
   cost: Cost;
   // The cost of the plan may be short of what it spent, so the comment says "at least".
@@ -495,9 +507,14 @@ export type CommentContext = {
 
 // The inputs that make a dispatch with `from_runs` collect the results of `runs` again as they were
 // collected. Without a plan nothing else of a sweep plays a part once no agent runs.
-export type Collect = { ref: string; version: string; runs: string[] } & (
+export type Collect = {
+  ref: string;
+  version: string;
+  runs: string[];
+  groups: string | undefined;
+} & (
   | { plan: { file: string; hash: string }; batch: number; engines: string }
-  | { plan?: undefined; groups: string | undefined }
+  | { plan?: undefined }
 );
 
 export type CollectInput = {
@@ -528,6 +545,7 @@ export const collectOf = ({
         ref,
         version,
         runs,
+        groups,
         plan: { file: plan.scope.file, hash: plan.scope.hash },
         batch: plan.scope.batch,
         engines: enginesOf(plan.planned),
@@ -537,27 +555,34 @@ export const collectOf = ({
 
 const shellQuoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-const fileCommand = (collect: Collect): string =>
-  [
-    'gh workflow run ecosystem-qa.yml',
-    `--ref ${collect.ref}`,
+// A leading `=` is left out because zsh expands `=name` to the path of a command.
+const PLAINLY_SAFE = /^[\w./:,+-][\w./:,+=-]*$/;
+
+// Join arguments into one line for a person to paste into a shell, quoting every argument that a
+// shell could split or expand, such as a branch name, which may hold `;`, `$` or a backtick.
+export const shellLine = (args: string[]): string =>
+  args.map((arg) => (PLAINLY_SAFE.test(arg) ? arg : shellQuoted(arg))).join(' ');
+
+// GitHub takes at most 65535 characters of dispatch inputs, and 65536 of a comment body, which
+// prints the dispatch. The grouping gets half, so the other inputs and the rest of the comment fit.
+export const MAX_GROUPS_CHARACTERS = 32_768;
+
+const fileCommand = (collect: Collect, groups: string | undefined): string =>
+  shellLine([
+    ...['gh', 'workflow', 'run', 'ecosystem-qa.yml', '--ref', collect.ref],
     ...(collect.plan
       ? [
-          `-f plan=${collect.plan.file}`,
-          `-f batch=${collect.batch}`,
-          `-f plan_hash=${collect.plan.hash}`,
-          `-f version=${collect.version}`,
-          `-f engines=${collect.engines}`,
+          ...['-f', `plan=${collect.plan.file}`, '-f', `batch=${collect.batch}`],
+          ...['-f', `plan_hash=${collect.plan.hash}`, '-f', `version=${collect.version}`],
+          ...['-f', `engines=${collect.engines}`],
         ]
-      : [
-          `-f version=${collect.version}`,
-          ...(collect.groups ? [`-f groups=${shellQuoted(collect.groups)}`] : []),
-        ]),
-    `-f from_runs=${collect.runs.join(',')}`,
-    '-f dry=false',
-  ].join(' ');
+      : ['-f', `version=${collect.version}`]),
+    ...(groups ? ['-f', `groups=${groups}`] : []),
+    ...['-f', `from_runs=${collect.runs.join(',')}`, '-f', 'dry=false'],
+  ]);
 
-// A reason in a pasted groups.json may hold a backtick, which would end a one-backtick span.
+// A reason in a pasted groups.json or a branch name may hold a backtick, which would end a
+// one-backtick span.
 const codeSpan = (text: string) => {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(longest + 1);
@@ -568,8 +593,10 @@ export const dryFiling = (collect: Collect, expiresOn: string | undefined): stri
   if (collect.runs.length === 0) {
     return 'Dry run of local results, so nothing was filed, and no workflow run holds them to file.';
   }
+  const groups = collect.groups ? JSON.stringify(JSON.parse(collect.groups)) : undefined;
+  const tooLarge = groups !== undefined && groups.length > MAX_GROUPS_CHARACTERS;
   return expiresOn
-    ? `Dry run, so nothing was filed. To file this ${collect.plan ? 'batch' : 'sweep'}, run ${codeSpan(fileCommand(collect))} before its artifacts expire on ${expiresOn}.`
+    ? `Dry run, so nothing was filed. To file this ${collect.plan ? 'batch' : 'sweep'}, run ${codeSpan(fileCommand(collect, tooLarge ? undefined : groups))} before its artifacts expire on ${expiresOn}.${tooLarge ? ` The grouping of this run has ${groups.length} characters, more than the ${MAX_GROUPS_CHARACTERS} a dispatch can pass, so the filing groups the findings again and silences nothing as like-known.` : ''}`
     : `Dry run, so nothing was filed, and workflow run ${collect.runs.join(', ')} holds no result artifact to file.`;
 };
 
@@ -628,6 +655,7 @@ export const renderBatchComment = (
       ({ key, usd }) => `<!-- sb-qa-run ${key} usd=${usd.toFixed(6)} -->`
     ),
     `<!-- sb-qa-total usd=${(spend.usd + gone.usd).toFixed(6)} runs=${spend.runs + gone.runs} -->`,
+    `<!-- sb-qa-filing ${report.filing} -->`,
     `### Batch ${report.batch} of ${report.batches} on Storybook ${report.version}`,
     '',
     `${runCount(report.planned)} planned, ${report.lines.length - lost} finished, ${lost} without a result, ${report.runs.length > 0 ? `from workflow run ${report.runs.join(', ')}` : 'from local results'}.`,
@@ -665,7 +693,7 @@ export const renderBatchComment = (
     ...('resume' in next && next.resume !== undefined
       ? [
           '',
-          `To start batch ${next.resume} by hand once the reason is gone, run \`gh ${batchDispatch(report, next.resume).join(' ')}\`.`,
+          `To start batch ${next.resume} by hand once the reason is gone, run ${codeSpan(shellLine(['gh', ...batchDispatch(report, next.resume)]))}.`,
         ]
       : []),
     '',
@@ -674,7 +702,7 @@ export const renderBatchComment = (
   ].join('\n');
 };
 
-export type TrackInput<Comment extends Written> = {
+type TrackInput<Comment extends Written> = {
   report: BatchReport;
   // Every comment of the tracking discussion of the plan, none when it has no discussion yet.
   comments: Comment[];
@@ -685,11 +713,14 @@ export type TrackInput<Comment extends Written> = {
   expiresOn: string | undefined;
 };
 
-export type Tracked<Comment extends Written> =
+type Tracked<Comment extends Written> =
   | { refuse: string }
+  | { keep: string }
   | {
       existing: Comment | undefined;
       next: NextStep;
+      // Why a comment that reports a filing is written over, none when it is not.
+      notice: string | undefined;
       body: string;
       stopped: (stop: string) => string;
     };
@@ -706,6 +737,15 @@ export const trackBatch = <Comment extends Written>({
   if (existing && editedByOther(existing)) {
     return {
       refuse: `Batch ${report.batch} is not reported again, because someone other than the workflow edited ${existing.url}, and writing over it would hide that edit. Every later batch of this plan stops at that comment.`,
+    };
+  }
+  const overFiling =
+    existing &&
+    (report.filing === 'dry' || report.filing === 'pending') &&
+    lineOf(existing.body, FILED_LINE) !== undefined;
+  if (overFiling && saysNothingNew(existing, report)) {
+    return {
+      keep: `Batch ${report.batch} is not reported again, because ${existing.url} reports its filing, and this ${report.filing} report would drop the issues it names. That comment stays as it is.`,
     };
   }
   const step = {
@@ -730,6 +770,9 @@ export const trackBatch = <Comment extends Written>({
   return {
     existing,
     next,
+    notice: overFiling
+      ? `Batch ${report.batch} is reported again over ${existing.url}, which reports its filing, because a run of this ${report.filing} report has new numbers that the spend must count. The issues that comment named stay in its edit history.`
+      : undefined,
     body: renderBatchComment(report, { ...context, next }),
     stopped: (stop) =>
       renderBatchComment(report, { ...context, next: { stop, resume: report.batch + 1 } }),
@@ -739,7 +782,7 @@ export const trackBatch = <Comment extends Written>({
 // The body to write once the next batch was dispatched, or once its dispatch failed, so that no
 // comment says that a batch is started before it is.
 export const startNext = <Comment extends Written>(
-  tracked: Exclude<Tracked<Comment>, { refuse: string }>,
+  tracked: Extract<Tracked<Comment>, { body: string }>,
   dispatch: (batch: number) => void
 ): { body: string; failure?: string } => {
   if (!('start' in tracked.next)) {

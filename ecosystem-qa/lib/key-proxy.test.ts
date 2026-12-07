@@ -46,7 +46,7 @@ const proxyTo = async (origin: string, caller = '127.0.0.1') => {
     log: (line) => log.push(line),
   });
   closers.push(() => proxy.server.close());
-  return { url: proxy.baseUrl, log };
+  return { url: proxy.baseUrl, log, server: proxy.server };
 };
 
 const send = (url: string, method = 'POST', requestTarget?: string) => {
@@ -207,6 +207,20 @@ describe('startKeyProxy', () => {
     res.resume();
     await expect(once(res, 'end')).rejects.toThrow('aborted');
   });
+
+  it('logs every server error after it listens, and keeps serving', async () => {
+    const provider = await standIn((req, res) => {
+      req.resume();
+      res.end();
+    });
+    const { url, log, server } = await proxyTo(provider.origin);
+
+    server.emit('error', new Error('accept EMFILE'));
+    server.emit('error', new Error('accept ENFILE'));
+
+    expect(log).toEqual(['Key proxy: accept EMFILE', 'Key proxy: accept ENFILE']);
+    expect((await answerOf(`${url}/v1/messages`)).status).toBe(200);
+  });
 });
 
 describe('startKeyProxy against a hostile caller', () => {
@@ -268,6 +282,37 @@ describe('credentialFor', () => {
 
       expect(credentialFor(request, env)).toEqual({ name, value: REAL_KEY, proxied: false });
       expect(env).toEqual({ [name]: REAL_KEY });
+    }
+  );
+
+  it('takes the key from standard input, for the variable the agent reads', () => {
+    expect(credentialFor(proxyPath, { GITHUB_ACTIONS: 'true' }, REAL_KEY)).toEqual({
+      name: 'ANTHROPIC_API_KEY',
+      value: REAL_KEY,
+      proxied: true,
+    });
+    expect(credentialFor({ ...proxyPath, engine: 'codex' }, {}, REAL_KEY)).toEqual({
+      name: 'CODEX_API_KEY',
+      value: REAL_KEY,
+      proxied: false,
+    });
+  });
+
+  it('refuses standard input that holds no key', () => {
+    expect(credentialFor(proxyPath, {}, '')).toBe('--key-stdin read no key from standard input.');
+  });
+
+  it.each([
+    ['from the environment', undefined],
+    ['from standard input', REAL_KEY],
+  ])(
+    'refuses a key in the environment on the proxy path in GitHub Actions, taken %s',
+    (_, fromStdin) => {
+      const env = { ANTHROPIC_API_KEY: REAL_KEY, GITHUB_ACTIONS: 'true' };
+
+      expect(credentialFor(proxyPath, env, fromStdin)).toBe(
+        'ANTHROPIC_API_KEY is in the environment of run.ts, where Linux keeps it readable in /proc/self/environ while the run lasts. In GitHub Actions, pass the key with --key-stdin and leave it out of the environment.'
+      );
     }
   );
 

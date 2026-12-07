@@ -20,16 +20,42 @@ const withoutComments = (text: string): string => text.replace(/<!--[^]*?(?:-->|
 
 export const MANUAL_TESTING_CAP = 3000;
 
+const HEADING = /^#{1,6}[ \t]/;
+const OPENING_FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+const CODE_SPAN = /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g;
+
+// The lines of the text with each line of a fenced code block blanked, so that a `#` line in a
+// shell block is no heading and `#333` in CSS no issue. As in CommonMark, a block closes only at a
+// fence of its own character that is at least as long, and an unclosed block runs to the end.
+const linesOutsideCode = (text: string): string[] => {
+  let fence: string | undefined;
+  return text.split(/\r?\n/).map((line) => {
+    if (fence === undefined) {
+      fence = OPENING_FENCE.exec(line)?.[1];
+      return fence === undefined ? line : '';
+    }
+    const closing = CLOSING_FENCE.exec(line)?.[1];
+    if (closing && closing[0] === fence[0] && closing.length >= fence.length) {
+      fence = undefined;
+    }
+    return '';
+  });
+};
+
+const untilNextHeading = (text: string): string => {
+  const end = linesOutsideCode(text).findIndex((line) => HEADING.test(line));
+  return end === -1 ? text : text.split('\n').slice(0, end).join('\n');
+};
+
 export const manualTesting = (body: string): string | null => {
   const text = body.replace(/\r\n/g, '\n');
   const heading = /####\s*Manual testing/i.exec(text);
   if (!heading) {
     return null;
   }
-  const rest = text.slice(heading.index + heading[0].length);
-  const next = /\n#+[^#]/.exec(rest);
   const section = withoutComments(
-    (next ? rest.slice(0, next.index) : rest).replace(
+    untilNextHeading(text.slice(heading.index + heading[0].length)).replace(
       />\s*\[!CAUTION\][^]*?This section is mandatory[^]*?Thanks!/i,
       ''
     )
@@ -42,14 +68,14 @@ export const manualTesting = (body: string): string | null => {
     : section;
 };
 
-export const hasQaHeading = (body: string): boolean =>
-  /^#{1,6}[ \t]+[^\n]*\b(?:QA|testing)\b/im.test(body);
+const hasQaHeading = (body: string): boolean =>
+  linesOutsideCode(body).some((line) => HEADING.test(line) && /\b(?:QA|testing)\b/i.test(line));
 
-export const mentionedIssues = (body: string): number[] => {
-  const text = withoutComments(body);
+const mentionedIssues = (body: string): number[] => {
+  const text = linesOutsideCode(withoutComments(body)).join('\n').replace(CODE_SPAN, '');
   const numbers = [
-    ...text.matchAll(/(?:^|[^\w/&])#(\d+)\b/g),
-    ...text.matchAll(/github\.com\/storybookjs\/storybook\/issues\/(\d+)\b/g),
+    ...text.matchAll(/(?:^|[^\w/&])#([1-9]\d*)\b/g),
+    ...text.matchAll(/github\.com\/storybookjs\/storybook\/issues\/([1-9]\d*)\b/g),
   ].map((match) => Number(match[1]));
   return [...new Set(numbers)].sort((a, b) => a - b);
 };
@@ -61,11 +87,11 @@ const IssueFacts = z.strictObject({
   qaHeading: z.boolean(),
 });
 
-export const LinkedIssue = IssueFacts.extend({
+const LinkedIssue = IssueFacts.extend({
   closes: z.boolean(),
   parent: IssueFacts.nullable(),
 });
-export type LinkedIssue = z.infer<typeof LinkedIssue>;
+type LinkedIssue = z.infer<typeof LinkedIssue>;
 
 export const WindowPr = z.strictObject({
   number: z.number(),
@@ -125,7 +151,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // GitHub lists merged PRs by date, not by commit, so the pages stop at a date, and a PR merged
 // before it is dropped even when an update listed it early, which keeps the output stable. A
 // release tag sits on a version bump branched off next, so the date reaches back past the start.
-export const MERGED_BEFORE_START_DAYS = 30;
+const MERGED_BEFORE_START_DAYS = 30;
 
 export const windowCutoff = (startDate: string): string =>
   new Date(Date.parse(startDate) - MERGED_BEFORE_START_DAYS * DAY_MS).toISOString();
@@ -137,6 +163,16 @@ const TRUNKS = new Set(['next', 'main', 'master']);
 
 const mergedSince = (pr: PullNode, cutoff: string) =>
   !RELEASE_BASES.has(pr.baseRefName) && Date.parse(pr.mergedAt) >= Date.parse(cutoff);
+
+// A patch release copies PRs merged into next onto its branch with `git cherry-pick -x`, which ends
+// the message of each copy with this line, so the merge commit of such a PR is not in the range.
+export const cherryPickSources = (messages: string): string[] => [
+  ...new Set(
+    [...messages.matchAll(/^\(cherry picked from commit ([0-9a-f]{40})\)$/gm)].map(
+      (match) => match[1]!
+    )
+  ),
+];
 
 // A PR merged into the branch of another PR reaches the range through that PR's merge. Its own
 // merge commit is in the range too, unless the branch was rebased or squashed before it merged, so
@@ -184,24 +220,49 @@ export type PullsPage = {
   nodes: PullNode[];
 };
 
-// Every update comes after the merge, so past the cutoff no PR of the window is left. A PR updated
-// while the pages are read moves up the list and shows twice, so the last copy of a number wins.
+const readDownTo = (
+  readPage: (cursor: string | null) => PullsPage,
+  since: string,
+  pulls: Map<number, PullNode>
+) => {
+  let newest: string | undefined;
+  let changed = false;
+  for (let cursor: string | null = null; ;) {
+    const page = readPage(cursor);
+    newest ??= page.nodes[0]?.updatedAt;
+    for (const pr of page.nodes) {
+      changed ||= pulls.get(pr.number)?.updatedAt !== pr.updatedAt;
+      pulls.set(pr.number, pr);
+    }
+    const oldest = page.nodes.at(-1)?.updatedAt;
+    if (!page.pageInfo.hasNextPage || !oldest || Date.parse(oldest) < Date.parse(since)) {
+      return { newest, changed };
+    }
+    cursor = page.pageInfo.endCursor;
+  }
+};
+
+// A list read whole costs two walks and one in which a PR moved costs three, so a list that still
+// changes after this many walks changes faster than it can be read.
+export const MAX_WALKS = 5;
+
+// Every update comes after the merge, so past the cutoff no PR of the window is left. An update
+// moves a PR to the head of the list, past the pages already read, so the walk reads the head again
+// down to the newest update it saw before, until a walk finds no PR that changed.
 export const readMergedPulls = (
   readPage: (cursor: string | null) => PullsPage,
   cutoff: string
 ): PullNode[] => {
   const pulls = new Map<number, PullNode>();
-  for (let cursor: string | null = null; ;) {
-    const page = readPage(cursor);
-    for (const pr of page.nodes) {
-      pulls.set(pr.number, pr);
-    }
-    const oldest = page.nodes.at(-1)?.updatedAt;
-    if (!page.pageInfo.hasNextPage || !oldest || Date.parse(oldest) < Date.parse(cutoff)) {
+  let since = cutoff;
+  for (let walk = 0; walk < MAX_WALKS; walk += 1) {
+    const { newest, changed } = readDownTo(readPage, since, pulls);
+    if (!changed || !newest) {
       return [...pulls.values()];
     }
-    cursor = page.pageInfo.endCursor;
+    since = newest;
   }
+  throw new Error('The list of merged PRs kept changing while it was read; run window.ts again.');
 };
 
 const closedIssues = (pr: PullNode): number[] =>

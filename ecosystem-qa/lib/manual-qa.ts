@@ -1,6 +1,9 @@
 import { byHarness, type Discussion } from './github.ts';
 import { inlineTitle } from './proposals.ts';
-import { layoutPlan, manualChecksOf, type Plan, prCell } from './qa-plan.ts';
+import { prCell } from './plan-cells.ts';
+import { manualChecksOf } from './plan-check.ts';
+import { layoutPlan } from './plan-layout.ts';
+import type { Plan } from './plan-schema.ts';
 import { firstLine, qaPrefix, trackingTitle } from './tracking.ts';
 import type { Window } from './window.ts';
 
@@ -44,7 +47,7 @@ export const renderManualChecklist = (plan: Plan, window: Window): string => {
 };
 
 // GitHub publishes no limit for a discussion body, so this is the one it enforces on an issue body.
-export const DISCUSSION_BODY_LIMIT = 65_536;
+const DISCUSSION_BODY_LIMIT = 65_536;
 
 const MANUAL_MARKER = /^<!-- sb-qa-manual ([0-9a-f]{12}) \S+ -->$/;
 
@@ -65,7 +68,7 @@ export const manualDiscussionsOf = <Thread extends Discussion>(
     )
     .toSorted((a, b) => a.number - b.number);
 
-export type ManualPlan = {
+type ManualPlan = {
   plan: Plan;
   window: Window;
   file: string;
@@ -75,7 +78,7 @@ export type ManualPlan = {
   commit: string;
 };
 
-export type ManualDiscussion =
+type ManualDiscussion =
   | { create: { title: string; body: string } }
   | { skip: string }
   | { refuse: string };
@@ -97,7 +100,9 @@ export const manualDiscussionOf = ({
     '---',
     '',
     `These checks come from the QA plan [\`${file}\`](https://github.com/${repo}/blob/${commit}/ecosystem-qa/plans/${file}).`,
-    `The sweep tests the rest of that plan and reports in the discussion \`${trackingTitle(plan.line, file)}\`.`,
+    plan.entries.length === 0
+      ? 'Every PR of that plan is manual QA or no QA, so no sweep runs for it.'
+      : `The sweep tests the rest of that plan and reports in the discussion \`${trackingTitle(plan.line, file)}\`.`,
     '',
   ].join('\n');
   if (body.length > DISCUSSION_BODY_LIMIT) {

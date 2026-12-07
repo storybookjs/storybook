@@ -1,4 +1,5 @@
 import picocolors from 'picocolors';
+import { RERUN_OUTSIDE_SANDBOX } from './common/utils/blocked-network.ts';
 import { isTypeScript71Stable } from './common/utils/typescript-7-1-stable.ts';
 import type { TypeScriptDocgenApi } from './common/utils/typescript-for-docgen.ts';
 import { dedent } from 'ts-dedent';
@@ -308,7 +309,7 @@ export class OpenServiceRemoteCommandConfigDriftError extends StorybookError {
       name: 'OpenServiceRemoteCommandConfigDriftError',
       category: Category.CORE_COMMON,
       code: 30,
-      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other). Restart the attached Storybook with a configuration matching this process.`,
+      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other) or different Storybook versions. Restart the attached Storybook so that it matches this process.`,
     });
   }
 }
@@ -1107,17 +1108,18 @@ export class NoFreePortError extends StorybookError {
       message: dedent`
         Unable to find a free port for Storybook's dev server${data.requestedPort ? ` (requested port: ${data.requestedPort})` : ''}.
         Your environment appears to block Storybook from listening on network ports.
-        If you are running Storybook in a sandboxed or restricted shell, allow binding to localhost ports and try again.`,
+        ${RERUN_OUTSIDE_SANDBOX}`,
     });
   }
 }
 
 export class StorybookDevServerDisconnectedError extends StorybookError {
-  constructor(public data: { code?: number; reason?: string } = {}) {
+  constructor(public data: { code?: number; reason?: string; cause?: unknown } = {}) {
     super({
       name: 'StorybookDevServerDisconnectedError',
       category: Category.CORE_SERVER,
       code: 19,
+      cause: data.cause,
       message: dedent`
         Storybook dev server disconnected${data.code ? ` (close code ${data.code}${data.reason ? `: ${data.reason}` : ''})` : ''}.
         Any request that was still in flight has been abandoned.
@@ -1292,6 +1294,22 @@ export class UpgradeStorybookConfigDirNotFoundError extends StorybookError {
       code: 6,
       message:
         'No .storybook directory was found. Pass --config-dir <path> to upgrade a Storybook whose configuration lives elsewhere.',
+    });
+  }
+}
+
+export class YarnPnpNotSupportedError extends StorybookError {
+  constructor() {
+    super({
+      name: 'YarnPnpNotSupportedError',
+      category: Category.CLI,
+      code: 8,
+      documentation:
+        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#yarn-pnp-support-removed',
+      message: dedent`
+        Storybook 11 removed support for Yarn Plug'n'Play.
+
+        For Yarn 2 and later, set \`nodeLinker: node-modules\` in \`.yarnrc.yml\`, run \`yarn install\`, then run the command again.`,
     });
   }
 }

@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 import { checksFor, renderChecklist } from '../checks.ts';
 import type { PlannedRun } from './plan-scope.ts';
-import { planCheckId, renderPlanChecks } from './qa-plan.ts';
+import { renderPlanChecks } from './plan-runs.ts';
+import { planCheckId } from './plan-schema.ts';
 import { agentOutput, type Tier } from './schema.ts';
 
 const PLAN_PROMPT_FILE = fileURLToPath(new URL('../prompts/plan-checks.md', import.meta.url));

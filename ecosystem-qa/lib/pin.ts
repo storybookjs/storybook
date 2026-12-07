@@ -1,4 +1,5 @@
 import { dirname } from 'pathe';
+import { parse, YAMLParseError } from 'yaml';
 import { z } from 'zod';
 
 import { FRAMEWORKS, type CatalogEntry, type Feature } from './schema.ts';
@@ -49,33 +50,42 @@ export const PackageJson = z.object({
 });
 export type PackageJson = z.infer<typeof PackageJson>;
 
-// pnpm names the top-level `catalog:` `default`, and each catalog entry maps one package name to
-// one specifier.
-export const pnpmCatalogs = (yaml: string): Record<string, Record<string, string>> => {
-  const catalogs: Record<string, Record<string, string>> = {};
-  let section: 'catalog' | 'catalogs' | undefined;
-  let current: Record<string, string> | undefined;
-  for (const line of yaml.split('\n')) {
-    if (/^\S/.test(line)) {
-      section = /^catalog:\s*$/.test(line)
-        ? 'catalog'
-        : /^catalogs:\s*$/.test(line)
-          ? 'catalogs'
-          : undefined;
-      current = section === 'catalog' ? (catalogs.default = {}) : undefined;
-      continue;
+// The failsafe schema reads every scalar as the text of the file, so `10.0` stays `10.0`, and a key
+// without a value as ''.
+const orEmpty = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? {} : value), schema);
+const PnpmCatalog = orEmpty(z.record(z.string(), z.string())).transform((entries) =>
+  Object.fromEntries(Object.entries(entries).filter(([, version]) => version !== ''))
+);
+const PnpmWorkspace = z.object({
+  catalog: PnpmCatalog.optional(),
+  catalogs: orEmpty(z.record(z.string(), PnpmCatalog)).optional(),
+});
+
+// pnpm names the top-level `catalog:` `default`.
+export const pnpmCatalogs = (
+  yaml: string
+): { catalogs: Record<string, Record<string, string>> } | { problem: string } => {
+  let data: unknown;
+  try {
+    data = parse(yaml, { schema: 'failsafe' }) ?? {};
+  } catch (error) {
+    if (!(error instanceof YAMLParseError)) {
+      throw error;
     }
-    const named = section === 'catalogs' ? /^ {2}(['"]?)([^'":\s]+)\1:\s*$/.exec(line) : null;
-    if (named) {
-      current = catalogs[named[2]!] = {};
-      continue;
-    }
-    const entry = /^\s+(['"]?)([^'":\s]+)\1:\s*(['"]?)([^'"\s#]+)\3/.exec(line);
-    if (current && entry) {
-      current[entry[2]!] = entry[4]!;
-    }
+    // The message goes on with an excerpt of the file after a line that ends with a colon.
+    return { problem: error.message.split('\n')[0]!.replace(/:$/, '') };
   }
-  return catalogs;
+  const parsed = PnpmWorkspace.safeParse(data);
+  if (!parsed.success) {
+    return {
+      problem: parsed.error.issues
+        .map(({ path, message }) => `${path.join('.') || 'the top level'}: ${message}`)
+        .join('; '),
+    };
+  }
+  const { catalog, catalogs } = parsed.data;
+  return { catalogs: { ...catalogs, ...(catalog && { default: catalog }) } };
 };
 
 const resolve = (range: string, name: string, catalogs: Record<string, Record<string, string>>) => {
@@ -102,7 +112,7 @@ export const storybookFacts = (
   const source = deps.storybook === undefined ? frameworks[0] : 'storybook';
   const declared = source && deps[source];
   const range = source && declared ? resolve(declared, source, catalogs) : null;
-  const major = /^[\^~>=v]*(\d+)\./.exec(range ?? '')?.[1];
+  const major = /^[\^~>=v]*(\d+)\b/.exec(range ?? '')?.[1];
   return {
     storybook: range,
     major: major === undefined ? null : Number(major),

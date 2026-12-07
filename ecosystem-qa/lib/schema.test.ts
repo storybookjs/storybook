@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { CHECK_IDS } from '../checks.ts';
 import { loaded } from './fixtures.ts';
-import { AgentOutput, agentOutput, CheckResult, RunResultFile } from './schema.ts';
+import { AgentOutput, agentOutput, builderOf, CheckResult, RunResultFile } from './schema.ts';
 
 const answer = (storybookVersionBefore: unknown) => ({
   storybookVersionBefore,
@@ -140,6 +140,20 @@ describe('agentOutput', () => {
     it('leaves a static fail without a finding and a static check without a note alone', () => {
       expect(problems(failing('core.dev-server'))).toEqual([]);
     });
+  });
+});
+
+describe('builderOf', () => {
+  it.each([
+    ['@storybook/react-vite', 'vite'],
+    ['@storybook/sveltekit', 'vite'],
+    ['@storybook/tanstack-react', 'vite'],
+    ['@storybook/nextjs', 'webpack5'],
+    ['@storybook/angular', 'webpack5'],
+    ['storybook-react-rsbuild', 'rsbuild'],
+    ['@storybook/react-native', 'metro'],
+  ] as const)('gives %s the builder %s', (framework, builder) => {
+    expect(builderOf(framework)).toBe(builder);
   });
 });
 

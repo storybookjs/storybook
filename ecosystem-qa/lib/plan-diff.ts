@@ -1,13 +1,6 @@
-import {
-  type Decision,
-  type DiscoveredRepo,
-  layoutPlan,
-  manualChecksOf,
-  type Place,
-  type Plan,
-  type PlanEntry,
-  placesOf,
-} from './qa-plan.ts';
+import { manualChecksOf, type Place, placesOf } from './plan-check.ts';
+import { layoutPlan } from './plan-layout.ts';
+import type { Decision, DiscoveredRepo, Plan, PlanEntry } from './plan-schema.ts';
 import type { Window } from './window.ts';
 
 const code = (value: string) => `\`${value}\``;
@@ -57,10 +50,29 @@ const placesByPr = (plan: Plan, window: Window): Map<number, string> => {
 const entryText = (entry: PlanEntry) =>
   `${code(entry.slug)}${entry.probe ? ', a probe,' : ''} in batch ${entry.batch} on ${codes(entry.repos.map((repo) => repo.id))}`;
 
-const changedFields = (before: PlanEntry, after: PlanEntry) =>
-  (Object.keys({ ...before, ...after }) as (keyof PlanEntry)[]).filter(
+const repoText = (repo: DiscoveredRepo) => `${code(repo.id)} ${repo.repo}`;
+
+const changedFields = <Row extends object>(before: Row, after: Row) =>
+  (Object.keys({ ...before, ...after }) as (keyof Row & string)[]).filter(
     (key) => JSON.stringify(before[key]) !== JSON.stringify(after[key])
   );
+
+const changedRows = <Row extends object>(
+  before: Row[],
+  after: Row[],
+  key: (row: Row) => string,
+  text: (row: Row) => string
+) =>
+  after.flatMap((row) => {
+    const old = before.find((it) => key(it) === key(row));
+    const fields = old ? changedFields(old, row) : [];
+    if (!old || fields.length === 0) {
+      return [];
+    }
+    const now = text(row);
+    const then = text(old);
+    return [`${then}${now === then ? '' : ` -> ${now}`}, in its ${fields.join(', ')}`];
+  });
 
 const missingFrom = <Item>(items: Item[], others: Item[], key: (item: Item) => string) => {
   const keys = new Set(others.map(key));
@@ -82,7 +94,7 @@ const noQaReasons = (plan: Plan) => [
   ),
 ];
 
-export type PlanDiff = { lines: string[]; unnamed: number[]; unmoved: number[] };
+type PlanDiff = { lines: string[]; unnamed: number[]; unmoved: number[] };
 
 export const diffPlans = (before: Plan, after: Plan, window: Window, named: number[]): PlanDiff => {
   const was = placesByPr(before, window);
@@ -91,11 +103,6 @@ export const diffPlans = (before: Plan, after: Plan, window: Window, named: numb
   const unnamed = moved.filter((pr) => !named.includes(pr));
   const slug = (entry: PlanEntry) => entry.slug;
   const id = (repo: DiscoveredRepo) => repo.id;
-  const changed = after.entries.flatMap((entry) => {
-    const old = before.entries.find((it) => it.slug === entry.slug);
-    const fields = old ? changedFields(old, entry) : [];
-    return old && fields.length ? [{ old, entry, fields }] : [];
-  });
   const checksBefore = manualChecks(before);
   const checksAfter = manualChecks(after);
   const reasonsBefore = noQaReasons(before);
@@ -114,16 +121,17 @@ export const diffPlans = (before: Plan, after: Plan, window: Window, named: numb
       ...missingFrom(after.entries, before.entries, slug).map(
         (entry) => `Entry added: ${entryText(entry)}`
       ),
-      ...changed.map(({ old, entry, fields }) => {
-        const now = entryText(entry);
-        const then = entryText(old);
-        return `Entry changed: ${then}${now === then ? '' : ` -> ${now}`}, in its ${fields.join(', ')}`;
-      }),
+      ...changedRows(before.entries, after.entries, slug, entryText).map(
+        (change) => `Entry changed: ${change}`
+      ),
       ...missingFrom(before.discovered, after.discovered, id).map(
-        (repo) => `Discovered repo removed: ${code(repo.id)} ${repo.repo}`
+        (repo) => `Discovered repo removed: ${repoText(repo)}`
       ),
       ...missingFrom(after.discovered, before.discovered, id).map(
-        (repo) => `Discovered repo added: ${code(repo.id)} ${repo.repo}`
+        (repo) => `Discovered repo added: ${repoText(repo)}`
+      ),
+      ...changedRows(before.discovered, after.discovered, id, repoText).map(
+        (change) => `Discovered repo changed: ${change}`
       ),
       ...missingFrom(checksBefore, checksAfter, String).map(
         (check) => `Manual check removed: ${check}`

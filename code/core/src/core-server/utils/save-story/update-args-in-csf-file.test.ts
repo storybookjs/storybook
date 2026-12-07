@@ -635,6 +635,20 @@ describe('success', () => {
       expect(identifiers.has('pwned')).toBe(false);
     }
   );
+  test.each(["'", '"'])('saves an arg key containing the same quote as the file (%s)', (quote) => {
+    const csf = loadCsf(
+      `export default { title: ${quote}Example${quote} };
+       export const Example = { args: { count: 1 } };`,
+      { makeTitle }
+    ).parse();
+    const key = `first${quote}: 2, ${quote}second`;
+
+    updateArgsInCsfFile(csf, 'Example', { [key]: 3 });
+
+    const saved = loadCsf(printCsf(csf).code, { makeTitle }).parse();
+    const [story] = saved.objects({ meta: false });
+    expect(story.getValue(['args'])).toEqual({ count: 1, [key]: 3 });
+  });
   test('Kebab-case args (CSF4)', async () => {
     const newArgs = { 'aria-label': 'button' };
 

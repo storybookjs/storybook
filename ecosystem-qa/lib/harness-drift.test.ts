@@ -9,7 +9,7 @@ import { z } from 'zod';
 const SCRIPT = fileURLToPath(new URL('../tools/harness-drift.sh', import.meta.url));
 const WORKFLOW = new URL('../../.github/workflows/ecosystem-qa.yml', import.meta.url);
 
-describe('harness-drift.sh', () => {
+describe.skipIf(process.platform === 'win32')('harness-drift.sh', () => {
   it('compares the paths that start the workflow for a pull request', () => {
     const workflow = z
       .object({ on: z.object({ pull_request: z.object({ paths: z.array(z.string()) }) }) })

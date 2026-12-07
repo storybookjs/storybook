@@ -16,6 +16,18 @@ build() {
   docker build "${build_args[@]}" -t "$1" - <"$dockerfile"
 }
 
+# Prints nothing when the registry has no such tag. Buildx exits 1 for every error, so only its
+# message tells a missing tag from a registry that did not answer.
+digest_of() {
+  local error
+  error="$(mktemp)"
+  if ! docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}' 2>"$error" &&
+    [[ "$(<"$error")" != *": not found" ]]; then
+    echo "::error::The registry cannot say whether $1 exists: $(<"$error")" >&2
+    return 1
+  fi
+}
+
 case "${1:-}" in
   build)
     build "${2:?$usage}"
@@ -23,11 +35,12 @@ case "${1:-}" in
   publish)
     name="$repository:$tag"
     printf '%s' "${GH_TOKEN:?}" | docker login ghcr.io --username "${GITHUB_ACTOR:?}" --password-stdin
-    if ! docker buildx imagetools inspect "$name" >/dev/null 2>&1; then
+    digest="$(digest_of "$name")"
+    if [[ -z "$digest" ]]; then
       build "$name"
       docker push "$name"
+      digest="$(digest_of "$name")"
     fi
-    digest="$(docker buildx imagetools inspect "$name" --format '{{.Manifest.Digest}}')"
     echo "$name@$digest"
     echo "image=$repository@$digest" >>"${GITHUB_OUTPUT:?}"
     ;;

@@ -111,6 +111,22 @@ describe.skipIf(process.platform === 'win32')('sandbox-image.sh', () => {
     expect(new Set([base, ...changed]).size).toBe(6);
   });
 
+  it('ends red without a build or an image when the registry cannot say whether the tag exists', () => {
+    setRegistry({
+      inspectError:
+        'failed to do request: Head "https://ghcr.io/v2/storybookjs/ecosystem-qa-sandbox/manifests/x": dial tcp: lookup ghcr.io: no such host',
+    });
+    const { status, stderr, outputs } = run(['publish']);
+
+    expect({ status, outputs, builds: registry().builds, pushed: pushedNames() }).toEqual({
+      status: 1,
+      outputs: [],
+      builds: [],
+      pushed: [],
+    });
+    expect(stderr).toContain('lookup ghcr.io: no such host');
+  });
+
   it('hands on the digest of the tag it pushed', () => {
     const { status, outputs } = run(['publish']);
 

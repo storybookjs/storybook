@@ -533,6 +533,18 @@ describe('angularOptionsPlugin global styles', () => {
     expect(code).toContain("import 'zone.js';");
   });
 
+  it('maps the preview source past the injected imports', async () => {
+    const { code, map } = (await runTransform(['src/styles.css'])) as { code: string; map: string };
+    const { sources, mappings } = JSON.parse(map);
+
+    expect(code.split('\n')).toEqual([
+      `import '${resolve(WORKSPACE_ROOT, 'src/styles.css')}';`,
+      '// preview',
+    ]);
+    expect(sources).toEqual([previewPath]);
+    expect(mappings.split(';')).toEqual(['', expect.stringMatching(/^AAAA/)]);
+  });
+
   // A package specifier is a legitimate Angular `styles` entry: the builder hands it to a resolver
   // anchored at the workspace root that falls through to node_modules, where dso-toolkit only is.
   it('emits a package specifier bare, so Vite resolves it through node_modules', async () => {

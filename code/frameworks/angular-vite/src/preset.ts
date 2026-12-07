@@ -24,6 +24,7 @@ import { resolvePropsTable, warnAboutPropsTable } from './props-table.ts';
 import { ensureCompodocDocumentation } from './compodoc/ensure-documentation.ts';
 import type { StandaloneOptions } from './builders/utils/standalone-options.ts';
 import type { FrameworkOptions } from './types.ts';
+import MagicString from 'magic-string';
 import type { UserConfig, Plugin } from 'vite';
 
 export { experimental_docgenProvider, experimental_manifests } from './docgen/preset.ts';
@@ -513,11 +514,12 @@ export function angularOptionsPlugin(
           imports.push('zone.js');
         }
 
+        const src = new MagicString(code);
+        src.prepend(imports.map((extraImport) => `import '${extraImport}';\n`).join(''));
+
         return {
-          code: `
-            ${imports.map((extraImport) => `import '${extraImport}';`).join('\n')}
-            ${code}
-          `,
+          code: src.toString(),
+          map: src.generateMap({ hires: true, source: id }).toString(),
         };
       }
 

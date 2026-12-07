@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createStorybookMcpHandler } from './index.ts';
+import { createDocsToolset, createStorybookMcpHandler } from './index.ts';
 import type { StorybookContext } from './types.ts';
 import smallManifestFixture from '../fixtures/small-manifest.fixture.json' with { type: 'json' };
 import smallDocsManifestFixture from '../fixtures/small-docs-manifest.fixture.json' with { type: 'json' };
@@ -120,6 +120,30 @@ describe('createStorybookMcpHandler', () => {
         }),
       ])
     );
+  });
+
+  it('publishes equivalent documentation metadata and results over HTTP', async () => {
+    const context = { manifestProvider: createManifestProviderMockWithDocs() };
+    const { tools } = await createDocsToolset(context);
+    await setupClient(await createStorybookMcpHandler(context));
+    const registered = (await client.listTools()).tools;
+    const args: Record<string, Record<string, unknown>> = {
+      'docs-list': { withStoryIds: true },
+      'docs-show': { id: 'getting-started' },
+      'docs-show-story': { storyId: 'button--primary' },
+    };
+
+    for (const { handler, ...metadata } of tools) {
+      expect(registered.find(({ name }) => name === metadata.name)).toMatchObject(metadata);
+      const result = await client.callTool({ name: metadata.name, arguments: args[metadata.name] });
+      expect(result).toEqual(await handler(args[metadata.name]));
+    }
+
+    const invalid = await client.callTool({ name: 'docs-show', arguments: { id: 123 } });
+    expect(invalid.isError).toBe(true);
+    expect(invalid.content).toEqual([
+      { type: 'text', text: expect.stringContaining('Invalid arguments for tool docs-show') },
+    ]);
   });
 
   it('should include server instructions in initialize response', async () => {

@@ -290,6 +290,50 @@ type RequiresOwnMcpNotice = {
 
 Indicates that a composed Storybook source cannot be read through the local MCP proxy and should be accessed through its own MCP endpoint instead.
 
+#### `createDocsToolset`
+
+Use `createDocsToolset(context?)` to register `docs-list`, `docs-show`, and `docs-show-story` on your own MCP server. Each tool exposes MCP metadata with plain JSON Schema and a callable handler. The current docs tools return Markdown text and declare no output schema.
+
+This example builds a registry for an MCP server backed by a published Storybook. Return the metadata from your server's `tools/list` implementation and dispatch `tools/call` to the registered handler.
+
+```ts
+import { createDocsToolset, type DocsTool } from '@storybook/mcp';
+
+const origin = 'https://storybook.example.com';
+const { tools } = await createDocsToolset({
+  manifestProvider: async (_request, path, source) => {
+    const baseUrl = `${(source?.url ?? origin).replace(/\/$/, '')}/`;
+    const response = await fetch(new URL(path, baseUrl));
+    if (!response.ok) {
+      throw new Error(`Manifest request failed with status ${response.status}`);
+    }
+    return response.text();
+  },
+});
+
+const handlers = new Map<string, DocsTool['handler']>();
+const metadata = tools.map(({ handler, ...tool }) => {
+  handlers.set(tool.name, handler);
+  return tool;
+});
+
+export function listTools() {
+  return { tools: metadata };
+}
+
+export async function callTool(name: string, args: unknown) {
+  const handler = handlers.get(name);
+  if (!handler) {
+    throw new Error(`Unknown MCP tool: ${name}`);
+  }
+  return handler(args);
+}
+```
+
+The factory binds a [`StorybookContext`](#handler-options-and-request-context) to the tools. Set `manifestProvider` to load manifests yourself, or pass a Fetch `Request` so the default provider can use its origin. Set `sources` to enable composition. When at least one source has a URL, the lookup tools publish an optional `storybookId`. Create a toolset for each request when the context varies by request.
+
+Pass raw tool arguments to the handler. It applies the same validation rules and defaults as the built-in server and returns an MCP result with `isError: true` for invalid arguments. The existing `createStorybookMcpHandler` and `add*DocumentationTool` APIs remain available for HTTP and `tmcp` integrations.
+
 #### Tool registration exports
 
 Use these when you want to build your own [`tmcp`](https://github.com/paoloricciuti/tmcp/) server instead of using `createStorybookMcpHandler`, while still reusing Storybook's docs tools.

@@ -2,9 +2,13 @@
 set -euo pipefail
 
 usage='Usage: sandbox-image.sh publish
+       sandbox-image.sh verify <image>@<digest>
        sandbox-image.sh build <image name>'
 
 repository=ghcr.io/storybookjs/ecosystem-qa-sandbox
+workflow=.github/workflows/ecosystem-qa.yml
+# The image job runs on these refs only.
+protected_refs=(refs/heads/next refs/heads/qa/plans)
 dockerfile="$(dirname "$0")/../Dockerfile"
 build_args=(
   --build-arg "AGENT_UID=$(id -u)" --build-arg "AGENT_GID=$(id -g)"
@@ -28,21 +32,49 @@ digest_of() {
   fi
 }
 
+# Whoever can write the package can push under a tag, so only an attestation says which run built
+# a digest. --source-ref takes one ref, so each protected ref is checked on its own.
+verify() {
+  local ref failures=''
+  for ref in "${protected_refs[@]}"; do
+    if failures+="$(gh attestation verify "oci://$1" --repo "${GITHUB_REPOSITORY:?}" \
+      --cert-identity "https://github.com/$GITHUB_REPOSITORY/$workflow@$ref" --source-ref "$ref" 2>&1)"$'\n'; then
+      return 0
+    fi
+  done
+  echo "::warning::No attestation says that $workflow of $GITHUB_REPOSITORY built $1 on ${protected_refs[0]} or ${protected_refs[1]}." >&2
+  printf '%s' "$failures" >&2
+  return 1
+}
+
 case "${1:-}" in
   build)
     build "${2:?$usage}"
+    ;;
+  verify)
+    verify "${2:?$usage}"
     ;;
   publish)
     name="$repository:$tag"
     printf '%s' "${GH_TOKEN:?}" | docker login ghcr.io --username "${GITHUB_ACTOR:?}" --password-stdin
     digest="$(digest_of "$name")"
+    if [[ -n "$digest" ]] && ! verify "$repository@$digest"; then
+      echo "::warning::$name points to $digest, which no protected run built, so this run builds it again." >&2
+      digest=''
+    fi
+    pushed=''
     if [[ -z "$digest" ]]; then
       build "$name"
-      docker push "$name"
-      digest="$(digest_of "$name")"
+      # The digest this push printed: the tag may already point elsewhere by the time it is read.
+      pushed="$(docker push "$name" | tee /dev/stderr | sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p')"
+      if [[ -z "$pushed" ]]; then
+        echo "::error::docker push $name printed no digest." >&2
+        exit 1
+      fi
+      digest="$pushed"
     fi
     echo "$name@$digest"
-    echo "image=$repository@$digest" >>"${GITHUB_OUTPUT:?}"
+    printf 'image=%s\npushed=%s\n' "$repository@$digest" "$pushed" >>"${GITHUB_OUTPUT:?}"
     ;;
   *)
     echo "$usage" >&2

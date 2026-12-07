@@ -497,12 +497,15 @@ jobs:
   image:
     name: Build the sandbox image
     needs: plan
-    # A plan batch collected again with from_runs keeps its matrix but runs no runner job.
-    if: ${{ needs.plan.outputs.from_runs == '' && needs.plan.outputs.skip != 'true' && needs.plan.outputs.docker_runner != '' }}
+    # A plan batch collected again with from_runs keeps its matrix but runs no runner job. The refs
+    # are the protected refs of tools/sandbox-image.sh; on any other ref the runners build the image.
+    if: ${{ (github.ref == 'refs/heads/next' || github.ref == 'refs/heads/qa/plans') && needs.plan.outputs.from_runs == '' && needs.plan.outputs.skip != 'true' && needs.plan.outputs.docker_runner != '' }}
     runs-on: ${{ needs.plan.outputs.docker_runner }}
     timeout-minutes: 30
     permissions:
       packages: write # push ghcr.io/storybookjs/ecosystem-qa-sandbox
+      id-token: write # sign the provenance of the image
+      attestations: write # store the provenance of the image
     outputs:
       image: ${{ steps.image.outputs.image }}
     steps:
@@ -512,11 +515,20 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Build and push the image unless its tag exists
+      - name: Build and push the image unless a protected run built its tag
         id: image
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash ecosystem-qa/tools/sandbox-image.sh publish
+
+      - name: Attest the provenance of the pushed image
+        if: ${{ steps.image.outputs.pushed != '' }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/storybookjs/ecosystem-qa-sandbox
+          subject-digest: ${{ steps.image.outputs.pushed }}
+          push-to-registry: true
+          create-storage-record: false
 
   runner:
     name: QA ${{ matrix.repo }} on ${{ matrix.os }} with ${{ matrix.engine }}
@@ -525,7 +537,8 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.from_runs == '' && needs.plan.outputs.skip != 'true' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.job_minutes) }}
-    permissions: {}
+    permissions:
+      attestations: read # verify the provenance of the pulled image
     # The agent keys live in this environment. The app key for the push tokens lives in
     # ecosystem-qa-file, which only the file job enters, so no job that runs the agent can read it.
     environment: ecosystem-qa
@@ -591,9 +604,11 @@ jobs:
         if: ${{ matrix.sandbox == 'docker' && needs.image.outputs.image != '' }}
         continue-on-error: true
         env:
+          GH_TOKEN: ${{ github.token }}
           QA_IMAGE: ${{ needs.image.outputs.image }}
         # Sandcastle refuses an image of another uid only after the clone, when no build can follow.
         run: |
+          bash ecosystem-qa/tools/sandbox-image.sh verify "$QA_IMAGE"
           docker pull "$QA_IMAGE"
           user="$(docker image inspect --format '{{.Config.User}}' "$QA_IMAGE")"
           if [ "$user" != "$(id -u):$(id -g)" ]; then

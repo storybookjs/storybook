@@ -5,16 +5,37 @@ import { fileURLToPath } from 'node:url';
 
 import { delimiter, join } from 'pathe';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { z } from 'zod';
 
 const SCRIPT = fileURLToPath(new URL('../tools/sandbox-image.sh', import.meta.url));
 const DOCKERFILE = fileURLToPath(new URL('../Dockerfile', import.meta.url));
+const WORKFLOW = new URL('../../.github/workflows/ecosystem-qa.yml', import.meta.url);
 const STAND_IN = fileURLToPath(new URL('./registry.stand-in.mjs', import.meta.url));
 const REPOSITORY = 'ghcr.io/storybookjs/ecosystem-qa-sandbox';
+const THIS_WORKFLOW = {
+  repository: 'storybookjs/storybook',
+  workflow: '.github/workflows/ecosystem-qa.yml',
+};
+
+const imageJobRefs = () => {
+  const workflow = z
+    .object({ jobs: z.object({ image: z.object({ if: z.string() }) }) })
+    .parse(parse(readFileSync(WORKFLOW, 'utf8')));
+  return [...workflow.jobs.image.if.matchAll(/github\.ref == '([^']+)'/g)].map(([, ref]) => ref!);
+};
+
+interface Attestation {
+  repository: string;
+  workflow: string;
+  ref: string;
+}
 
 interface Registry {
   calls: string[][];
   builds: { args: string[]; dockerfile: string }[];
   tags: Record<string, string>;
+  attested: Record<string, Attestation>;
   inspectError?: string;
 }
 
@@ -31,19 +52,19 @@ describe.skipIf(process.platform === 'win32')('sandbox-image.sh', () => {
     mkdirSync(join(dir, 'bin'));
     copyFileSync(SCRIPT, join(dir, 'tools/sandbox-image.sh'));
     copyFileSync(DOCKERFILE, join(dir, 'Dockerfile'));
-    writeFileSync(
-      join(dir, 'bin/docker'),
-      `#!/bin/sh\nexec "${process.execPath}" "${STAND_IN}" "$@"\n`,
-      {
-        mode: 0o755,
-      }
-    );
+    for (const tool of ['docker', 'gh']) {
+      writeFileSync(
+        join(dir, 'bin', tool),
+        `#!/bin/sh\nexec "${process.execPath}" "${STAND_IN}" ${tool} "$@"\n`,
+        { mode: 0o755 }
+      );
+    }
     writeFileSync(
       join(dir, 'bin/id'),
       '#!/bin/sh\ncase "$1" in -u) echo "$STAND_IN_UID" ;; -g) echo "$STAND_IN_GID" ;; esac\n',
       { mode: 0o755 }
     );
-    writeFileSync(state(), JSON.stringify({ calls: [], builds: [], tags: {} }));
+    writeFileSync(state(), JSON.stringify({ calls: [], builds: [], tags: {}, attested: {} }));
     writeFileSync(join(dir, 'output'), '');
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -55,6 +76,7 @@ describe.skipIf(process.platform === 'win32')('sandbox-image.sh', () => {
         PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH}`,
         REGISTRY_STAND_IN_STATE: state(),
         GITHUB_OUTPUT: join(dir, 'output'),
+        GITHUB_REPOSITORY: 'storybookjs/storybook',
         GH_TOKEN: 'made-up-token',
         GITHUB_ACTOR: 'made-up-actor',
         CLAUDE_CODE_VERSION: '2.1.312',
@@ -72,8 +94,16 @@ describe.skipIf(process.platform === 'win32')('sandbox-image.sh', () => {
   };
   const pushedNames = () =>
     registry()
-      .calls.filter(([command]) => command === 'push')
-      .map(([, name]) => name);
+      .calls.filter(([tool, command]) => tool === 'docker' && command === 'push')
+      .map(([, , name]) => name);
+  const tagName = () => {
+    expect(run(['publish']).status).toBe(0);
+    const [name] = pushedNames();
+    setRegistry({ calls: [], builds: [] });
+    writeFileSync(join(dir, 'output'), '');
+    return name!;
+  };
+  const planted = `sha256:${'1'.repeat(64)}`;
 
   it('builds from the Dockerfile with the agent user and the agent CLI versions', () => {
     expect(run(['build', 'sb-ecosystem-qa']).status).toBe(0);
@@ -127,11 +157,72 @@ describe.skipIf(process.platform === 'win32')('sandbox-image.sh', () => {
     expect(stderr).toContain('lookup ghcr.io: no such host');
   });
 
-  it('hands on the digest of the tag it pushed', () => {
+  it('hands on the digest it pushed, and names it for the attestation', () => {
     const { status, outputs } = run(['publish']);
 
     expect(status).toBe(0);
-    const [name] = pushedNames();
-    expect(outputs).toEqual([`image=${REPOSITORY}@${registry().tags[name!]}`]);
+    const digest = registry().tags[pushedNames()[0]!];
+    expect(outputs).toEqual([`image=${REPOSITORY}@${digest}`, `pushed=${digest}`]);
+  });
+
+  it('hands on a tag that a protected run attested, without a build', () => {
+    const name = tagName();
+    const digest = registry().tags[name]!;
+    setRegistry({ attested: { [digest]: { ...THIS_WORKFLOW, ref: 'refs/heads/next' } } });
+
+    expect(run(['publish'])).toMatchObject({
+      status: 0,
+      outputs: [`image=${REPOSITORY}@${digest}`, 'pushed='],
+    });
+    expect(registry().builds).toEqual([]);
+  });
+
+  it('builds and pushes again over a tag without an attestation of a protected run, and hands on only its own digest', () => {
+    const name = tagName();
+    setRegistry({
+      tags: { [name]: planted },
+      attested: { [planted]: { ...THIS_WORKFLOW, ref: 'refs/heads/feature' } },
+    });
+
+    const { status, outputs } = run(['publish']);
+
+    expect(status).toBe(0);
+    const rebuilt = registry().tags[name]!;
+    expect(rebuilt).not.toBe(planted);
+    expect(outputs).toEqual([`image=${REPOSITORY}@${rebuilt}`, `pushed=${rebuilt}`]);
+    expect(registry().builds).toHaveLength(1);
+  });
+
+  it('verifies an image that this workflow attested on each ref the image job runs on', () => {
+    expect(imageJobRefs()).toEqual(['refs/heads/next', 'refs/heads/qa/plans']);
+    for (const ref of imageJobRefs()) {
+      setRegistry({ attested: { [planted]: { ...THIS_WORKFLOW, ref } } });
+      expect(run(['verify', `${REPOSITORY}@${planted}`]).status).toBe(0);
+    }
+  });
+
+  it.each([
+    ['another branch', { ...THIS_WORKFLOW, ref: 'refs/heads/feature' }],
+    [
+      'another workflow',
+      { ...THIS_WORKFLOW, workflow: '.github/workflows/other.yml', ref: 'refs/heads/next' },
+    ],
+    [
+      'another repository',
+      { ...THIS_WORKFLOW, repository: 'someone/storybook', ref: 'refs/heads/next' },
+    ],
+  ])('refuses an image that %s attested', (_, attestation) => {
+    setRegistry({ attested: { [planted]: attestation } });
+
+    const { status, stderr } = run(['verify', `${REPOSITORY}@${planted}`]);
+
+    expect(status).toBe(1);
+    expect(stderr).toContain(
+      `No attestation says that .github/workflows/ecosystem-qa.yml of storybookjs/storybook built ${REPOSITORY}@${planted} on refs/heads/next or refs/heads/qa/plans.`
+    );
+  });
+
+  it('refuses an image without an attestation', () => {
+    expect(run(['verify', `${REPOSITORY}@${planted}`]).status).toBe(1);
   });
 });

@@ -403,7 +403,8 @@ Start the `Ecosystem QA` workflow by hand and pick the repos, version, engines a
 `plan.ts` turns the inputs into one job for each repo, operating system and engine, and a repo runs on Windows only when the catalog marks it `windows`.
 Linux runs the agent in `docker()`; Windows runs it with `noSandbox()`, and the API key is the only secret in that job.
 Screenshots on Windows come from the runner's Google Chrome, not from the Chromium that Playwright pins, so a Windows screenshot can differ from a Linux one in how the browser renders.
-The agent keys live in the `ecosystem-qa` environment, and the app key that makes the push tokens in `ecosystem-qa-file`, which only the filing job enters.
+The agent keys live in the `ecosystem-qa` environment.
+The app key that makes the push tokens is the organization secret `STORYBOOK_BOT_APP_PRIVATE_KEY`, which other workflows of the repository read too; in this workflow only the filing job reads it, and only that job enters `ecosystem-qa-file`.
 
 A Claude Code run in the Docker sandbox on Linux with `ANTHROPIC_API_KEY` keeps the key out of the sandbox.
 `run.ts` starts a proxy on the gateway of Docker's default bridge, gives the agent that address as `ANTHROPIC_BASE_URL` and a placeholder as its key, and puts the real key on each request it forwards to the Anthropic API.
@@ -514,10 +515,11 @@ Then start batch 1 as the push would have, with Claude, as a dry run, at the ver
 gh workflow run ecosystem-qa.yml --ref qa/plans -f plan=11.0.md -f batch=1 -f chain=true
 ```
 
-A maintainer sets up three things once, before the first plan is merged:
+A maintainer sets up four things once, before the first plan is merged:
 
 - The discussion category `QA sweeps`, under the edit button of Categories on the Discussions tab. Without it the `track` job fails with a message that names it, and no batch starts the next one.
 - The branch `qa/plans` in the deployment branches of the environments `ecosystem-qa` and `ecosystem-qa-file`, so that its runs get the agent keys and its filings the push tokens.
+- The ruleset "Ecosystem QA" with the target `refs/heads/qa/plans`. A push to `qa/plans` starts a sweep with the harness and the workflow of that branch, which reach both environments, so the ruleset keeps the branch from being deleted or force-pushed, and lets a change reach it only through a pull request.
 - The repository variable `ECOSYSTEM_QA_CYCLE_CAP_USD`, the spend cap of one plan in dollars, when the cap should not be 250.
 
 The plan job is the only job that reads the inputs and the event, and every other job reads its outputs.

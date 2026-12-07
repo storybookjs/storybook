@@ -6,6 +6,7 @@ import type { InlineConfig } from 'vite';
 
 import { createViteLogger } from './logger.ts';
 import type { WebpackStatsPlugin } from './plugins/index.ts';
+import { addJsxInJsStoryHint } from './plugins/jsx-in-js-story-plugin.ts';
 import { hasVitePlugins } from './utils/has-vite-plugins.ts';
 import { bundlerOptionsKey } from './utils/vite-features.ts';
 import { withoutVitePlugins } from './utils/without-vite-plugins.ts';
@@ -97,7 +98,12 @@ export async function build(options: Options) {
 
   finalConfig.customLogger ??= await createViteLogger();
 
-  await viteBuild(finalConfig);
+  try {
+    await viteBuild(finalConfig);
+  } catch (error) {
+    await addJsxInJsStoryHint(error);
+    throw error;
+  }
 
   const statsPlugin = findPlugin(
     finalConfig,

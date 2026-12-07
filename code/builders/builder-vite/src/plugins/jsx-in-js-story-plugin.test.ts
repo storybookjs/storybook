@@ -7,7 +7,11 @@ import * as vite from 'vite';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { JSX_IN_JS_STORY_HINT, jsxInJsStoryPlugin } from './jsx-in-js-story-plugin.ts';
+import {
+  addJsxInJsStoryHint,
+  JSX_IN_JS_STORY_HINT,
+  jsxInJsStoryPlugin,
+} from './jsx-in-js-story-plugin.ts';
 
 const jsxStory =
   'export default { title: "Button" };\nexport const Primary = { render: () => <button>Hi</button> };\n';
@@ -15,18 +19,22 @@ const syntaxErrorStory =
   'export default { title: "Button" };\nexport const Primary = { args: { a: 1 ; } };\n';
 const validStory = 'export default { title: "Button" };\nexport const Primary = {};\n';
 
-// Vite 8 bundles with Rolldown and reports the failure as a list of errors, Vite 7 and older with Rollup.
+// Vite 8 bundles with Rolldown and reports a failure as a list of errors, Vite 7 and older with Rollup.
 const isVite8 = 'rolldownVersion' in vite;
 
+type TransformWithOxc = (
+  code: string,
+  id: string,
+  options: { lang: 'jsx' }
+) => Promise<{ code: string }>;
+
 /** Compiles JSX in a file with the transform of the installed Vite: oxc in Vite 8, esbuild before. */
-function compileJsx(code: string, id: string) {
-  const transforms = vite as unknown as Record<
-    string,
-    (code: string, id: string, options: object) => Promise<unknown>
-  >;
-  return isVite8
-    ? transforms.transformWithOxc(code, id, { lang: 'jsx' })
-    : transforms.transformWithEsbuild(code, id, { loader: 'jsx' });
+async function compileJsx(code: string, id: string) {
+  const { transformWithOxc } = vite as unknown as { transformWithOxc?: TransformWithOxc };
+  const result = transformWithOxc
+    ? await transformWithOxc(code, id, { lang: 'jsx' })
+    : await vite.transformWithEsbuild(code, id, { loader: 'jsx' });
+  return { code: result.code };
 }
 
 let root: string;
@@ -51,13 +59,13 @@ async function project(storyFile: string, code: string) {
 }
 
 /** Runs the real `build()` of Vite on a project, without writing the result. */
-function bundle(dir: string, { plugins = [], ...config }: InlineConfig = {}, withPlugin = true) {
+function bundle(dir: string, { plugins = [], ...config }: InlineConfig = {}) {
   return build({
     root: dir,
     configFile: false,
     logLevel: 'silent',
     ...config,
-    plugins: withPlugin ? [jsxInJsStoryPlugin(), ...plugins] : plugins,
+    plugins: [jsxInJsStoryPlugin(), ...plugins],
     build: {
       write: false,
       lib: { entry: join(dir, 'entry.js'), formats: ['es'] },
@@ -76,32 +84,31 @@ const failure = async (promise: Promise<unknown>) => {
   throw new Error('Expected the build to fail');
 };
 
-describe('jsxInJsStoryPlugin', () => {
+/** The error that `storybook build` throws for a failed build, with the hint added when it applies. */
+const buildFailure = async (promise: Promise<unknown>) => {
+  const error = await failure(promise);
+  const original = error.message;
+  await addJsxInJsStoryHint(error);
+  return { error, original };
+};
+
+describe('addJsxInJsStoryHint', () => {
   it('adds the hint to the failure of a .js story file with JSX and keeps the original error', async () => {
     const dir = await project('Button.stories.js', jsxStory);
-    const original = await failure(bundle(dir, {}, false));
-    const error = await failure(bundle(dir));
+    const { error, original } = await buildFailure(bundle(dir));
 
-    expect(original.message).not.toContain(JSX_IN_JS_STORY_HINT);
-    expect(error.message).toContain(JSX_IN_JS_STORY_HINT);
-    if (isVite8) {
-      // Rolldown builds the message from its own errors, so the hint is an added error after the original.
-      expect(error.message).toContain('Unexpected JSX expression');
-      expect(error.message).toContain('Build failed with 2 errors');
-    } else {
-      // Only the hint is added, so the message, location and code frame stay as the bundler wrote them.
-      expect(error.message.replace(`\n${JSX_IN_JS_STORY_HINT}`, '')).toBe(original.message);
-      expect(error).toMatchObject({ code: 'PARSE_ERROR', loc: { line: 2 } });
-    }
+    expect(original).not.toContain(JSX_IN_JS_STORY_HINT);
+    // Only the hint is added, so the message, location and code frame stay as the bundler wrote them.
+    expect(error.message).toBe(`${original}\n${JSX_IN_JS_STORY_HINT}`);
+    expect(error.message).toMatch(/Button\.stories\.js/);
+    expect(error.message).toMatch(/JSX|Unexpected token/);
   });
 
   it('keeps the message of a real syntax error without the hint', async () => {
     const dir = await project('Button.stories.js', syntaxErrorStory);
-    const original = await failure(bundle(dir, {}, false));
-    const error = await failure(bundle(dir));
+    const { error, original } = await buildFailure(bundle(dir));
 
-    expect(error.message).toBe(original.message);
-    expect(error.message).not.toContain(JSX_IN_JS_STORY_HINT);
+    expect(error.message).toBe(original);
   });
 
   it('does not touch failures that are not syntax errors', async () => {
@@ -114,11 +121,47 @@ describe('jsxInJsStoryPlugin', () => {
       },
     };
     const dir = await project('Button.stories.js', jsxStory);
-    const error = await failure(bundle(dir, { plugins: [unrelated] }));
+    const { error } = await buildFailure(bundle(dir, { plugins: [unrelated] }));
 
     expect(error.message).not.toContain(JSX_IN_JS_STORY_HINT);
   });
 
+  it('does not add the hint when a transform breaks a valid story file', async () => {
+    const breaking: Plugin = {
+      name: 'test:break',
+      enforce: 'pre',
+      transform: (_code, id) =>
+        id.endsWith('.stories.js') ? { code: 'export const X = ;' } : undefined,
+    };
+    const dir = await project('Button.stories.js', validStory);
+    const { error } = await buildFailure(bundle(dir, { plugins: [breaking] }));
+
+    expect(error.message).not.toContain(JSX_IN_JS_STORY_HINT);
+  });
+
+  it('adds the hint when the transform option compiles .js files but does not enable JSX', async () => {
+    const dir = await project('Button.stories.js', jsxStory);
+    const { error, original } = await buildFailure(
+      bundle(
+        dir,
+        isVite8
+          ? ({ oxc: { include: /\.js$/, exclude: [] } } as InlineConfig)
+          : { esbuild: { include: /\.js$/, exclude: [] } }
+      )
+    );
+
+    // The file reaches the transform of Vite, so its own message stays next to the hint.
+    expect(original).toMatch(/JSX/);
+    // Rolldown 1.0.0-rc.9 (Vite 8.0.0) reports the error of its built-in transform without a file,
+    // so there is nothing to attach the hint to. Later versions and Rollup name the file.
+    const { errors = [] } = error as Error & { errors?: { id?: string }[] };
+    if (!isVite8 || errors.some((item) => item.id)) {
+      expect(error.message).toBe(`${original}\n${JSX_IN_JS_STORY_HINT}`);
+    }
+  });
+});
+
+describe('jsxInJsStoryPlugin', () => {
   it('builds valid .js story files', async () => {
     await expect(bundle(await project('Button.stories.js', validStory))).resolves.toBeDefined();
   });
@@ -131,7 +174,7 @@ describe('jsxInJsStoryPlugin', () => {
     const jsxPlugin: Plugin = {
       name: 'test:jsx-in-js',
       enforce: 'pre',
-      transform: (code, id) => (id.endsWith('.js') ? compileJsx(code, id) : undefined) as never,
+      transform: (code, id) => (id.endsWith('.js') ? compileJsx(code, id) : undefined),
     };
 
     const dir = await project('Button.stories.js', jsxStory);
@@ -145,19 +188,5 @@ describe('jsxInJsStoryPlugin', () => {
     await expect(
       bundle(dir, { esbuild: { loader: 'jsx', include: /\.js$/, exclude: [] } })
     ).resolves.toBeDefined();
-  });
-
-  it('adds the hint when the transform option includes .js files but does not enable JSX', async () => {
-    const dir = await project('Button.stories.js', jsxStory);
-    const error = await failure(
-      bundle(
-        dir,
-        isVite8
-          ? ({ oxc: { include: /\.js$/ } } as InlineConfig)
-          : { esbuild: { include: /\.js$/ } }
-      )
-    );
-
-    expect(error.message).toContain(JSX_IN_JS_STORY_HINT);
   });
 });

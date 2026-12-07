@@ -514,6 +514,10 @@ export function angularOptionsPlugin(
           imports.push('zone.js');
         }
 
+        if (imports.length === 0) {
+          return;
+        }
+
         const src = new MagicString(code);
         src.prepend(imports.map((extraImport) => `import '${extraImport}';\n`).join(''));
 

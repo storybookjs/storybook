@@ -8,7 +8,7 @@ import {
 } from 'storybook/internal/server-errors';
 
 import { existsSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { SourceMap, createRequire } from 'node:module';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -449,6 +449,7 @@ describe('angularOptionsPlugin global styles', () => {
     (plugin.config as (userConfig: unknown) => unknown)({ root: WORKSPACE_ROOT });
     return (plugin.transform as any).call({}, '// preview', previewPath) as Promise<{
       code: string;
+      map: string;
     }>;
   };
 
@@ -533,16 +534,25 @@ describe('angularOptionsPlugin global styles', () => {
     expect(code).toContain("import 'zone.js';");
   });
 
-  it('maps the preview source past the injected imports', async () => {
-    const { code, map } = (await runTransform(['src/styles.css'])) as { code: string; map: string };
-    const { sources, mappings } = JSON.parse(map);
+  it.each([
+    { styles: ['src/styles.css'], previewLine: 2 },
+    { styles: ['src/styles.css', 'src/theme.scss'], previewLine: 3 },
+  ])(
+    'maps the preview source past $styles.length injected imports',
+    async ({ styles, previewLine }) => {
+      const { code, map } = await runTransform(styles);
 
-    expect(code.split('\n')).toEqual([
-      `import '${resolve(WORKSPACE_ROOT, 'src/styles.css')}';`,
-      '// preview',
-    ]);
-    expect(sources).toEqual([previewPath]);
-    expect(mappings.split(';')).toEqual(['', expect.stringMatching(/^AAAA/)]);
+      expect(code.split('\n')[previewLine - 1]).toBe('// preview');
+      expect(new SourceMap(JSON.parse(map)).findOrigin(previewLine, 1)).toEqual({
+        fileName: previewPath,
+        lineNumber: 1,
+        columnNumber: 1,
+      });
+    }
+  );
+
+  it('leaves the preview untouched when there is nothing to inject', async () => {
+    await expect(runTransform([])).resolves.toBeUndefined();
   });
 
   // A package specifier is a legitimate Angular `styles` entry: the builder hands it to a resolver

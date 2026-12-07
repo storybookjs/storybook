@@ -60,7 +60,14 @@ export function pauseAnimations(atEnd = true): CleanupCallback {
   addEventListener('transitionrun', pauseAllAnimations);
   pauseAllAnimations();
 
+  // A transition started after this point would only reach `transitionrun` after the next style
+  // read, which can be a test's own (e.g. axe), so it would be read mid-flight.
+  const disableTransitions = document.createElement('style');
+  disableTransitions.textContent = '*, *::before, *::after { transition: none !important; }';
+  document.head.appendChild(disableTransitions);
+
   return () => {
+    disableTransitions.remove();
     removeEventListener('animationstart', pauseAllAnimations);
     removeEventListener('transitionrun', pauseAllAnimations);
 

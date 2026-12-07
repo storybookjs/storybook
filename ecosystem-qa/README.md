@@ -678,7 +678,8 @@ A wrong merge is split by editing `groups.json` and collecting again, without re
 To leave a finding out because it is not a bug to file, give its group a `skip` with the reason in `groups.json`: nothing is filed for it, and the dry run and the Step Summary show the reason.
 Only a person can skip a group, the model's answer has no such field.
 A group with a fingerprint on an open issue becomes a comment there.
-A group is suppressed by fingerprint only when every one of its fingerprints is in the body of a `qa:known` issue, or in the body of an issue that was fixed after the tested prerelease was published.
+A group is suppressed by fingerprint only when every one of its fingerprints is in the body of a `qa:known` issue that is open or was closed as not planned, or in the body of an issue that was fixed after the tested prerelease was published.
+An issue closed as completed keeps the `qa:known` it got while it was open, so the label alone does not silence a bug that comes back after its fix shipped: that bug is filed again with a link to the issue.
 When only some of them are, the whole group is reported, so the other findings appear on the open issue or in a new one.
 A group that matches an issue only by similarity (`existingIssue`) becomes a comment on it while it is open, even when that issue is `qa:known`.
 A group whose `existingIssue` is closed as not planned and labelled `qa:known` is suppressed as `like-known`: it repeats a defect that was decided not to be fixed, so no new issue is proposed and the filing run writes nothing for it.

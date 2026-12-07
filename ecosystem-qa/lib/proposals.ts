@@ -587,10 +587,13 @@ const fixedAfter = (issue: QaIssue, publishedAt: string | undefined): boolean =>
   Date.parse(issue.completedAt) > Date.parse(publishedAt);
 
 // A fix that landed after the tested prerelease was published is not in it, so seeing the bug
-// there is expected.
+// there is expected. A fixed issue keeps the qa:known it got while it was open, so the label counts
+// only on an issue that is not closed as completed.
 const silencedBy = (hits: Hit<'body'>[], publishedAt: string | undefined): Silenced | undefined => {
   const exact = hits.map((hit) => hit.issue);
-  const known = exact.find((issue) => issue.labels.includes('qa:known'));
+  const known = exact.find(
+    (issue) => issue.completedAt === undefined && issue.labels.includes('qa:known')
+  );
   if (known) {
     return { kind: 'suppressed', issue: known.number, reason: 'known' };
   }

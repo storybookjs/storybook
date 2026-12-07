@@ -1,0 +1,27 @@
+{
+  "from": "v11.0.0",
+  "fromSha": "8a7443609ea8ff8e32142e454b233aebbc5af5dc",
+  "to": "v11.1.0-alpha.0",
+  "toSha": "da65b49ddb01debc03fc2f4bf0434636788ea43e",
+  "prs": [
+    {
+      "number": 37922,
+      "title": "CLI: Build outdated workspace member paths from the workspace root",
+      "area": "CLI",
+      "status": "skip",
+      "labels": [
+        "build",
+        "ci:focus",
+        "ci:windows",
+        "cli",
+        "patch:done",
+        "patch:yes",
+        "qa:skip",
+        "review:3-verification",
+        "sev:S4"
+      ],
+      "manualTesting": "No manual testing needed: the change only affects how paths are spelled, which users cannot observe.\nThe `tests-unit--windows` CircleCI job on this PR (label `ci:windows`) is the check.",
+      "issues": []
+    }
+  ]
+}

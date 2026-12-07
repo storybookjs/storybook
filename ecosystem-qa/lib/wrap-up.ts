@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { claudeSandboxSessionPath, transferClaudeSession } from '@ai-hero/sandcastle';
 import { dirname, join } from 'pathe';
 
+import { refuseUnlessRegular } from './copy-out.ts';
+
 // What an agent that was stopped has to print its answer, repairs included.
 export const WRAP_UP_MINUTES = 10;
 
@@ -89,6 +91,7 @@ export const saveStoppedClaudeSession = (session: StoppedSession): void => {
       stdio: 'pipe',
       timeout: 60_000,
     });
+    refuseUnlessRegular(copy, inSandbox);
     mkdirSync(dirname(session.hostFile), { recursive: true });
     writeFileSync(
       session.hostFile,

@@ -1,5 +1,7 @@
 import type { Options } from 'storybook/internal/types';
 
+import { SourceMap } from 'node:module';
+
 import { expect, it, vi } from 'vitest';
 
 import MagicString from 'magic-string';
@@ -140,12 +142,16 @@ it.each([
 
 it('maps rewritten code back to the original source', async () => {
   const code = "import { fn } from 'storybook/test';\nexport const value = fn;";
-  const result = await transform('dev', code, '/src/Button.stories.js');
+  const result = (await transform('dev', code, '/src/Button.stories.js')) as {
+    code: string;
+    map: string;
+  };
+  const lines = result.code.split('\n');
+  const line = lines.findIndex((text) => text.includes('export const value'));
 
-  expect(typeof result === 'object' && JSON.parse(result?.map as string)).toMatchObject({
-    sources: ['/src/Button.stories.js'],
-    mappings: expect.stringMatching(/\S/),
-  });
+  expect(
+    new SourceMap(JSON.parse(result.map)).findOrigin(line + 1, lines[line].indexOf('value') + 1)
+  ).toEqual({ fileName: '/src/Button.stories.js', lineNumber: 2, columnNumber: 14 });
 });
 
 it('leaves code it cannot parse to the plugins that report syntax errors', async () => {

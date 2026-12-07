@@ -131,7 +131,7 @@ export async function storybookExternalGlobalsPlugin(options: Options): Promise<
 
         return {
           code: src.toString(),
-          map: src.generateMap({ hires: true, source: id }).toString(),
+          map: src.generateMap({ hires: 'boundary', source: id }).toString(),
         };
       },
     },

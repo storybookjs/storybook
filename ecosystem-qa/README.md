@@ -304,6 +304,7 @@ Either way, make the edit in the plan PR, because a plan that changes after its 
 `check` then holds the plan against these rules and prints each problem as `<file>:<line>: <message>`:
 
 - Every slug, group, discovered id, manual check, and reason of a table is unique, every PR has at most one row in one table, and the version is on the plan's line.
+- The name of the plan file agrees with its header: a plan named after a version, such as `11.0.2.md`, has that version and its line, and a plan named after a line, such as `11.1.md` or `11.1-since-beta.2.md`, has that line. A plan of any other name, such as the fixture plan, is not held to its name.
 - Every `storybook@<version>`, `create-storybook@<version>`, `@storybook/<name>@<version>`, and `upgrade storybook to <version>` in a text field of the plan names the plan's version whenever the version it names is a full version on the plan's line, also behind a range such as `storybook@^<version>`, so a bump of the version cell that misses a mention fails at that mention.
   A version of another line, such as the 10.x a project starts from, stays, and so does a line without a full version, such as `storybook@11.0`.
   A version a project is made with, by `create-storybook@<version>` or `storybook@<version> init`, stays when the same text, or a later step of the same entry, runs `storybook upgrade` or names `upgrade storybook to`.

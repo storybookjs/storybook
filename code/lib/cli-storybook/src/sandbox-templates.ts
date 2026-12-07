@@ -528,11 +528,15 @@ export const baseTemplates = {
   'vue3-vite/prerelease-ts': {
     name: 'Vue v3 Prerelease (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template vue-ts',
-    // `vue` pins its `@vue/*` packages to the same release, and the vue
-    // language-tools family (`@vue/language-core`, `vue-tsc`, `vue-component-meta`)
-    // pins its `@volar/*` dependencies to the exact release published alongside
-    // it, which can still be inside the age gate when the family ships.
-    minAgeGateExemptions: ['vue', '@vue/*', 'vue-component-meta', '@volar/*'],
+    // Vue RC pins its runtime packages to the same release. Keep docgen behind the age gate.
+    minAgeGateExemptions: [
+      'vue',
+      '@vue/compiler-*',
+      '@vue/runtime-*',
+      '@vue/reactivity',
+      '@vue/server-renderer',
+      '@vue/shared',
+    ],
     expected: {
       framework: '@storybook/vue3-vite',
       renderer: '@storybook/vue3',

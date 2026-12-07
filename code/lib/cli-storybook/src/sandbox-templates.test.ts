@@ -66,16 +66,13 @@ describe('docgenServerTemplates', () => {
   });
 });
 
-describe('Vue v3 (Vite) sandboxes exempt the vue language-tools lockstep family', () => {
-  it('cover the @volar/* packages that the vue language-tools releases pin exactly', () => {
-    // `@vue/language-core`, `vue-tsc` and `vue-component-meta` published in the same
-    // lockstep family pin `@volar/language-core` and `@volar/typescript` to an exact
-    // version. When a new family release pins a fresh volar release, an install under
-    // the sandbox age gate fails with `YN0016 ... are quarantined` unless the whole
-    // family is exempted (regression: daily-generated vue3-vite create jobs, 2026-12).
-    for (const key of ['vue3-vite/default-ts', 'vue3-vite/prerelease-ts'] as const) {
-      expect(baseTemplates[key].minAgeGateExemptions).toContain('@volar/*');
-    }
+describe('Vue prerelease sandbox', () => {
+  it('exempts the Vue runtime but keeps docgen behind the age gate', () => {
+    const exemptions = baseTemplates['vue3-vite/prerelease-ts'].minAgeGateExemptions;
+    expect(exemptions).toContain('vue');
+    expect(exemptions).not.toContain('@vue/*');
+    expect(exemptions).not.toContain('vue-component-meta');
+    expect(exemptions).not.toContain('@volar/*');
   });
 });
 

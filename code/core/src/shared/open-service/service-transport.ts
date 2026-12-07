@@ -105,7 +105,8 @@ const REMOTE_COMMAND_ACK_TICKS = 6;
  * The requester's own thread can starve the window the same way: an ack that arrives while it is
  * blocked waits behind the expired timer. The window is therefore counted in chained ticks of
  * {@link REMOTE_COMMAND_ACK_TICK_MS}, so a long block usually costs one tick and the queued ack runs
- * before the next one. This is best-effort too: it relies on the ack being handled within a tick
+ * before the next one. A last tick that fires late gets one more tick, so a block over the end of
+ * the window is covered too. This is best-effort: it relies on the ack being handled within a tick
  * of the block ending.
  */
 export const REMOTE_COMMAND_ACK_TIMEOUT_MS = REMOTE_COMMAND_ACK_TICK_MS * REMOTE_COMMAND_ACK_TICKS;
@@ -548,14 +549,23 @@ export function connectCommandTransport(context: {
     return new Promise<unknown>((resolve, reject) => {
       // Reject if no peer acknowledges in time. See REMOTE_COMMAND_ACK_TIMEOUT_MS for the
       // best-effort semantics: a slow peer may still execute the command after we reject here.
-      const scheduleNoAckTick = (ticksLeft: number): ReturnType<typeof setTimeout> =>
-        setTimeout(() => {
+      let graceTickUsed = false;
+      const scheduleNoAckTick = (ticksLeft: number): ReturnType<typeof setTimeout> => {
+        const dueAt = Date.now() + REMOTE_COMMAND_ACK_TICK_MS;
+        return setTimeout(() => {
           const entry = pending.get(callId);
           if (!entry) {
             return;
           }
           if (ticksLeft > 1) {
             entry.noAckTimer = scheduleNoAckTick(ticksLeft - 1);
+            return;
+          }
+          // A late last tick means this thread was blocked and an ack may be queued behind it.
+          // Only once, so a runtime whose timers always run late (hidden tab) still rejects.
+          if (!graceTickUsed && Date.now() - dueAt > REMOTE_COMMAND_ACK_TICK_MS) {
+            graceTickUsed = true;
+            entry.noAckTimer = scheduleNoAckTick(1);
             return;
           }
           settle(callId, (settled) =>
@@ -568,6 +578,7 @@ export function connectCommandTransport(context: {
             )
           );
         }, REMOTE_COMMAND_ACK_TICK_MS);
+      };
 
       pending.set(callId, {
         commandName,

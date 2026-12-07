@@ -263,8 +263,12 @@ describe('remote command requester (no local handler)', () => {
     await expect(promise).resolves.toBe('done');
   });
 
-  it('resolves when the ack is already queued behind the expired ack timer', async () => {
+  it.each([
+    { name: 'from the start of the window', blockAtMs: 0 },
+    { name: 'over the end of the window', blockAtMs: REMOTE_COMMAND_ACK_TIMEOUT_MS - 10 },
+  ])('resolves when the requester is blocked $name', async ({ blockAtMs }) => {
     vi.useFakeTimers();
+    const blockMs = 400;
 
     const channel = createTestChannel();
     installTestChannel(channel);
@@ -274,16 +278,21 @@ describe('remote command requester (no local handler)', () => {
     promise.catch(() => {});
 
     const { callId } = emittedCalls(channel, SERVICE_COMMAND_INVOKE)[0][1] as CommandInvokePayload;
-    // A requester busy past the window: the ack arrived meanwhile but runs after the expired timer.
+    await vi.advanceTimersByTimeAsync(blockAtMs);
+
+    // Fake timers cannot block the thread: jump the wall clock (pending timers keep their relative
+    // order), and queue the ack that arrived during the block right behind the window's deadline.
+    vi.setSystemTime(Date.now() + blockMs);
+    const ackDelayMs = REMOTE_COMMAND_ACK_TIMEOUT_MS - blockAtMs;
     setTimeout(() => {
       channel.emitExternal(SERVICE_COMMAND_ACK, {
         serviceId: remoteOnlyServiceDef.id,
         callId,
         runtimeId: 'peer',
       });
-    }, REMOTE_COMMAND_ACK_TIMEOUT_MS);
+    }, ackDelayMs);
 
-    await vi.advanceTimersByTimeAsync(REMOTE_COMMAND_ACK_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(ackDelayMs);
 
     channel.emitExternal(SERVICE_COMMAND_RESULT, {
       serviceId: remoteOnlyServiceDef.id,

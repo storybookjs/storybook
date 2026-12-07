@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parse } from 'oxc-parser';
 
@@ -7,26 +7,26 @@ import { oxcParse } from './parse.ts';
 vi.mock('oxc-parser', { spy: true });
 
 // oxc's `program` is a lazy getter that deserializes the whole AST.
+const programRead = vi.fn();
+
 async function programReads(filePath: string, source: string) {
-  const actual = await vi.importActual<typeof import('oxc-parser')>('oxc-parser');
-  const reads = vi.fn();
-  vi.mocked(parse).mockImplementationOnce(async (...args) => {
-    const result = await actual.parse(...args);
-    const program = result.program;
-    return Object.defineProperty({ ...result, module: result.module }, 'program', {
-      get: () => {
-        reads();
-        return program;
-      },
-    }) as typeof result;
-  });
   const parsed = await oxcParse(filePath, source);
-  return { reads: reads.mock.calls.length, parsed };
+  return { reads: programRead.mock.calls.length, parsed };
 }
 
 describe('oxcParse', () => {
-  afterEach(() => {
-    vi.mocked(parse).mockReset();
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import('oxc-parser')>('oxc-parser');
+    vi.mocked(parse).mockImplementation(async (...args) => {
+      const result = await actual.parse(...args);
+      const program = result.program;
+      return Object.defineProperty({ ...result, module: result.module }, 'program', {
+        get: () => {
+          programRead();
+          return program;
+        },
+      }) as typeof result;
+    });
   });
 
   it('does not read the AST of a file without `require(`', async () => {

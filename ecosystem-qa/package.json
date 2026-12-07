@@ -16,6 +16,7 @@
     "pathe": "^2.0.3",
     "playwright": "1.58.2",
     "pngjs": "^7.0.0",
+    "yaml": "^2.8.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {

@@ -508,10 +508,6 @@ export const baseTemplates = {
   'vue3-vite/default-ts': {
     name: 'Vue v3 (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template vue-ts',
-    // `vue-component-meta` pins its `@volar/*` dependencies to the exact release
-    // published in the same vue language-tools lockstep family, which can still
-    // be inside the age gate when the family ships.
-    minAgeGateExemptions: ['vue-component-meta', '@vue/language-core', '@volar/*'],
     expected: {
       framework: '@storybook/vue3-vite',
       renderer: '@storybook/vue3',

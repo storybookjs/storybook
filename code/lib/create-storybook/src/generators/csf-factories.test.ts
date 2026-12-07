@@ -37,11 +37,11 @@ describe('supportsCsfFactories', () => {
     [SupportedFramework.WEB_COMPONENTS_RSBUILD, true],
     [SupportedFramework.ASTRO, true],
     [SupportedFramework.SOLID, true],
+    [SupportedFramework.NUXT, true],
     [SupportedFramework.PREACT_VITE, false],
     [SupportedFramework.HTML_VITE, false],
     [SupportedFramework.EMBER, false],
     [SupportedFramework.SERVER_WEBPACK5, false],
-    [SupportedFramework.NUXT, false],
     [SupportedFramework.QWIK, false],
     [SupportedFramework.HTML_RSBUILD, false],
   ] as const)('%s => %s', (framework, expected) => {

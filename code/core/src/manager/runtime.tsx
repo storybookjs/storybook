@@ -18,6 +18,8 @@ import Provider from './provider.ts';
 import { watchForServerRestart } from './ws-reconnect.ts';
 
 const WS_DISCONNECTED_NOTIFICATION_ID = 'CORE/WS_DISCONNECTED';
+const WS_RELOADING_STORAGE_KEY = 'storybook:ws-reloading';
+const WS_RELOAD_STABLE_MS = 5000;
 
 // Register the toolbar in the manager
 addons.register(TOOLBAR_ID, () =>
@@ -53,10 +55,25 @@ class ReactProvider extends Provider {
   handleAPI(api: API) {
     this.addons.loadAddons(api);
 
-    this.channel.on(CHANNEL_WS_DISCONNECT, () => {
-      if (this.wsDisconnected) {
-        return;
+    let reloadedAfterDisconnect = false;
+    try {
+      reloadedAfterDisconnect = sessionStorage.getItem(WS_RELOADING_STORAGE_KEY) === '1';
+      if (reloadedAfterDisconnect) {
+        const stableTimer = setTimeout(() => {
+          reloadedAfterDisconnect = false;
+          try {
+            sessionStorage.removeItem(WS_RELOADING_STORAGE_KEY);
+          } catch {
+            // Ignore storage errors in restricted contexts.
+          }
+        }, WS_RELOAD_STABLE_MS);
+        this.channel.once(CHANNEL_WS_DISCONNECT, () => clearTimeout(stableTimer));
       }
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
+
+    this.channel.once(CHANNEL_WS_DISCONNECT, () => {
       this.wsDisconnected = true;
 
       api.addNotification({
@@ -69,10 +86,19 @@ class ReactProvider extends Provider {
         link: undefined,
       });
 
-      if (globalThis.CONFIG_TYPE === 'DEVELOPMENT') {
+      // If we already reloaded for a disconnect and the socket failed again before stabilizing,
+      // stop auto-reloading so persistent WebSocket rejections do not cause a reload loop.
+      if (globalThis.CONFIG_TYPE === 'DEVELOPMENT' && !reloadedAfterDisconnect) {
         watchForServerRestart({
           url: window.location.href,
-          onReconnect: () => window.location.reload(),
+          onReconnect: () => {
+            try {
+              sessionStorage.setItem(WS_RELOADING_STORAGE_KEY, '1');
+            } catch {
+              // Ignore storage errors in restricted contexts.
+            }
+            window.location.reload();
+          },
         });
       }
     });

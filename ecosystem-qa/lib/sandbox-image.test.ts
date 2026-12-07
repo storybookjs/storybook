@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +41,7 @@ describe('playwrightProblem', () => {
 describe.skipIf(process.platform === 'win32')('run.ts with --sandbox docker', () => {
   let dir: string;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'ecosystem-qa-image-'));
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'ecosystem-qa-image-')));
     // A run that gets past the image check stops here instead of cloning from GitHub.
     mkdirSync(join(dir, 'clone'));
   });
@@ -47,8 +55,13 @@ describe.skipIf(process.platform === 'win32')('run.ts with --sandbox docker', ()
         fileURLToPath(new URL('../run.ts', import.meta.url)),
         ...['--repo', 'mealdrop', '--version', '11.0.0', '--engine', 'claude'],
         ...['--sandbox', 'docker', '--out', join(dir, 'out'), '--clone-dir', join(dir, 'clone')],
+        '--key-stdin',
       ],
-      { encoding: 'utf8', env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` } }
+      {
+        encoding: 'utf8',
+        input: 'not-a-key',
+        env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
+      }
     );
     return {
       status: run.status,

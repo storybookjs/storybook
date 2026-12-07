@@ -255,7 +255,7 @@ const parseRequest = async () => {
   const imageProblem =
     sandbox === 'docker' && !values.fake ? sandboxImageProblem(values.image) : undefined;
   if (imageProblem) {
-    return fail(imageProblem);
+    return fail(imageProblem, plain);
   }
   const outDir = resolve(out);
   // A run owns its output directory: the log, the agent stream and the evidence of an earlier run

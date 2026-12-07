@@ -77,6 +77,12 @@ import type { ServiceId } from './types.ts';
 /** A runtime command as seen by the transport layer: `(input) => Promise<result>`. */
 type RuntimeCommand = (input: unknown) => Promise<unknown>;
 
+/** Length of one tick of the remote command ack window. */
+const REMOTE_COMMAND_ACK_TICK_MS = 50;
+
+/** Number of chained ticks the remote command ack window is split into. */
+const REMOTE_COMMAND_ACK_TICKS = 6;
+
 /**
  * Window for a requester to receive a `services:command-ack` before rejecting as unhandled.
  *
@@ -97,14 +103,12 @@ type RuntimeCommand = (input: unknown) => Promise<unknown>;
  * a macrotask (see `onInvoke`) is what keeps acks inside the window regardless of the handler.
  *
  * The requester's own thread can starve the window the same way: an ack that arrives while it is
- * blocked waits behind the expired timer. The window is therefore counted in
- * {@link REMOTE_COMMAND_ACK_TICKS} chained ticks, so one long block costs a single tick and the
- * queued ack runs before the next one fires.
+ * blocked waits behind the expired timer. The window is therefore counted in chained ticks of
+ * {@link REMOTE_COMMAND_ACK_TICK_MS}, so a long block usually costs one tick and the queued ack runs
+ * before the next one. This is best-effort too: it relies on the ack being handled within a tick
+ * of the block ending.
  */
-export const REMOTE_COMMAND_ACK_TIMEOUT_MS = 300;
-
-/** Number of chained timers the ack window is split into. */
-export const REMOTE_COMMAND_ACK_TICKS = 6;
+export const REMOTE_COMMAND_ACK_TIMEOUT_MS = REMOTE_COMMAND_ACK_TICK_MS * REMOTE_COMMAND_ACK_TICKS;
 
 /** A reply, or this much silence, clears the one outstanding `sync-request` per service. */
 export const SYNC_REQUEST_SILENCE_MS = 1000;
@@ -563,7 +567,7 @@ export function connectCommandTransport(context: {
               })
             )
           );
-        }, REMOTE_COMMAND_ACK_TIMEOUT_MS / REMOTE_COMMAND_ACK_TICKS);
+        }, REMOTE_COMMAND_ACK_TICK_MS);
 
       pending.set(callId, {
         commandName,

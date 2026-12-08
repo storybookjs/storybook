@@ -15,6 +15,7 @@ import {
   normalizeStories,
   optionalEnvToBoolean,
   removeAddon as removeAddonBase,
+  storiesMatcher,
 } from 'storybook/internal/common';
 import { StoryIndexGenerator } from 'storybook/internal/core-server';
 import { loadCsf } from 'storybook/internal/csf-tools';
@@ -437,12 +438,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
         getStoriesMatcher: async () => {
           const { specifiers, options: indexOptions } =
             await options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
-          const workingDir = realpathSync.native(indexOptions.workingDir);
-          return (file) => {
-            const relativePath = pathe.relative(workingDir, file);
-            const importPath = relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
-            return specifiers.some(({ importPathMatcher }) => importPathMatcher.test(importPath));
-          };
+          return storiesMatcher(specifiers, realpathSync.native(indexOptions.workingDir));
         },
       },
     })

@@ -5,6 +5,7 @@ import {
   getBuilderOptions,
   isPreservingSymlinks,
   normalizeStories,
+  storiesMatcher,
   stringifyProcessEnvs,
 } from 'storybook/internal/common';
 import { globalsNameReferenceMap } from 'storybook/internal/preview/globals';
@@ -84,6 +85,7 @@ export default async (
     configDir: options.configDir,
     workingDir,
   });
+  const isStoryFile = storiesMatcher(stories, workingDir);
 
   const builderOptions = await getBuilderOptions<BuilderOptions>(options);
 
@@ -202,6 +204,19 @@ export default async (
             {
               loader: fileURLToPath(
                 import.meta.resolve('@storybook/builder-webpack5/loaders/export-order-loader')
+              ),
+            },
+          ],
+        },
+        {
+          test: (file: string) => /\.[cm]?[jt]sx?$/.test(file) && isStoryFile(file),
+          // A story file imported as something else, such as its raw text, is not a module to add to.
+          resourceQuery: { not: [/./] },
+          enforce: 'post',
+          use: [
+            {
+              loader: fileURLToPath(
+                import.meta.resolve('@storybook/builder-webpack5/loaders/module-scope-loader')
               ),
             },
           ],

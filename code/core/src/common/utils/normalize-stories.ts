@@ -112,3 +112,13 @@ export const normalizeStories = (entries: StoriesEntry[], options: NormalizeOpti
 
   return entries.map((entry) => normalizeStoriesEntry(entry, options));
 };
+
+/**
+ * Returns whether a file, by its absolute path, is one the `stories` specifiers take in, as the
+ * story index does.
+ */
+export const storiesMatcher =
+  (specifiers: NormalizedStoriesSpecifier[], workingDir: string) => (file: string) => {
+    const importPath = slash(normalizeStoryPath(relative(workingDir, file)));
+    return specifiers.some(({ importPathMatcher }) => importPathMatcher.test(importPath));
+  };

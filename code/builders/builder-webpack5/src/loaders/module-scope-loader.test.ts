@@ -1,0 +1,44 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { fs, vol } from 'memfs';
+
+import loader from './module-scope-loader.ts';
+
+const resourcePath = '/project/src/Button.stories.tsx';
+const map = { version: 3 };
+
+const run = (code: string) =>
+  new Promise<string>((done, fail) => {
+    const context = {
+      async: () => (error: Error | null, result: string, outgoingMap: unknown) =>
+        error || outgoingMap !== map
+          ? fail(error ?? new Error('The map was not passed on'))
+          : done(result),
+      fs,
+      resourcePath,
+    } as unknown as ThisParameterType<typeof loader>;
+    loader.call(context, code, map as never, undefined);
+  });
+
+describe('module scope loader', () => {
+  beforeEach(() => {
+    vol.reset();
+    vol.fromNestedJSON({
+      [resourcePath]: `import { Button, type ButtonProps } from './Button';\nexport const Primary: ButtonProps = { component: Button };`,
+    });
+  });
+
+  it('adds the names its author wrote to a story file that is an ES module', async () => {
+    const code = `import { jsx as _jsx } from 'react/jsx-runtime';\nimport { Button } from './Button';\nexport const Primary = { component: Button };`;
+
+    expect(await run(code)).toBe(
+      `${code}\nexport const __moduleScope = () => ({ Button, Primary });`
+    );
+  });
+
+  it('leaves a story file that reached it as CommonJS as it is', async () => {
+    const code = `var _Button = require('./Button');\nexports.Primary = { component: _Button.Button };`;
+
+    expect(await run(code)).toBe(code);
+  });
+});

@@ -94,6 +94,11 @@ export type CSFFile<TRenderer extends Renderer = Renderer> = {
   stories: Record<StoryId, NormalizedStoryAnnotations<TRenderer>>;
   projectAnnotations?: NormalizedProjectAnnotations<TRenderer>;
   moduleExports: ModuleExports;
+  /**
+   * Returns the values the story file has at its top, what it imports and what it declares, by the
+   * names its author wrote. Absent when the file's builder could not hand them out.
+   */
+  moduleScope?: () => Record<string, unknown>;
 };
 
 export type PreparedStory<TRenderer extends Renderer = Renderer> =

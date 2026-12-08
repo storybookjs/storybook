@@ -25,6 +25,8 @@ export function isExportStory(
   return (
     // Babel's CommonJS interop adds __esModule; it is not a CSF story export.
     key !== '__esModule' &&
+    // The builders add __moduleScope to a story file, to hand out the names it has at its top.
+    key !== '__moduleScope' &&
     (!includeStories || matches(key, includeStories)) &&
     (!excludeStories || !matches(key, excludeStories))
   );

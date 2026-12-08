@@ -73,6 +73,28 @@ it('ignores __namedExportsOrder', () => {
   ]);
 });
 
+it('hands out __moduleScope as the module scope of the file, not as a story', () => {
+  const __moduleScope = () => ({ Button: 'button' });
+  const { stories, moduleScope } = processCSFFile(
+    { default: { title: 'Component' }, x: () => 0, __moduleScope },
+    './path/to/component.js',
+    'Component'
+  );
+
+  expect(Object.keys(stories)).toEqual(['component--x']);
+  expect(moduleScope?.()).toEqual({ Button: 'button' });
+});
+
+it('has no module scope for a file that hands none out', () => {
+  const { moduleScope } = processCSFFile(
+    { default: { title: 'Component' }, x: () => 0 },
+    './path/to/component.js',
+    'Component'
+  );
+
+  expect(moduleScope).toBeUndefined();
+});
+
 it('filters exports using includeStories array', () => {
   const { stories } = processCSFFile(
     {

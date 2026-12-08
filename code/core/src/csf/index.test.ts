@@ -69,6 +69,11 @@ describe('isExportStory', () => {
     expect(isExportStory('__esModule', {})).toBeFalsy();
   });
 
+  it('should exclude __moduleScope', () => {
+    expect(isExportStory('__moduleScope', {})).toBeFalsy();
+    expect(isExportStory('__moduleScope', { includeStories: /.*/ })).toBeFalsy();
+  });
+
   it('should include all stories when there are no filters', () => {
     expect(isExportStory('a', {})).toBeTruthy();
   });

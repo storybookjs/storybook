@@ -216,6 +216,54 @@ test.describe('Web Components docgen server', () => {
     ).toBeVisible();
   });
 
+  test.describe("typing in a story's code", () => {
+    const typeCode = async (page: Page, typed: string) => {
+      const editor = new SbPage(page, expect)
+        .panelContent()
+        .getByTestId('story-code')
+        .locator('.cm-content');
+      await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout: 30_000 });
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type(typed);
+    };
+
+    test('typed html draws the story with its scripts, until it is reset', async ({ page }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory(COUNTER_TITLE, 'attributes');
+      await sbPage.viewAddonPanel('Controls');
+      const value = sbPage.previewRoot().locator('demo-wc-counter [part="value"]');
+      await expect(value).toHaveText('3 clicks');
+
+      await typeCode(
+        page,
+        `<demo-wc-counter count="7"></demo-wc-counter><script>document.currentScript.previousElementSibling.unit = { singular: 'goal', plural: 'goals' };</script>`
+      );
+      await expect(value).toHaveText('7 goals');
+
+      await page.getByRole('button', { name: 'Reset controls' }).click();
+      await expect(value).toHaveText('3 clicks');
+    });
+
+    test('typed lit code draws the story, and code that throws keeps it as it was', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory('stories/renderers/web-components/demo-wc-card', 'front');
+      await sbPage.viewAddonPanel('Controls');
+      const card = sbPage.previewRoot().locator('demo-wc-card');
+
+      await typeCode(page, 'html`<demo-wc-card header="Typed in lit"></demo-wc-card>`');
+      await expect(card).toHaveAttribute('header', 'Typed in lit');
+
+      await typeCode(page, '() => missing');
+      await expect(sbPage.panelContent().getByTestId('story-code')).toContainText(
+        'missing is not defined'
+      );
+      await expect(card).toHaveAttribute('header', 'Typed in lit');
+    });
+  });
+
   for (const { row, expected } of DOCS_ROWS) {
     test(`docs ArgTypes row ${row} shows "${expected}"`, async ({ page }) => {
       const sbPage = new SbPage(page, expect);

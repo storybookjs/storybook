@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parse, stringify } from 'telejson';
 
+import { serializationCases } from '../serialization-test-fixtures.ts';
 import { HEARTBEAT_INTERVAL, WebsocketTransport } from './index.ts';
 
 const socketRef = { current: undefined as unknown as MockWebSocket };
@@ -108,5 +109,22 @@ describe('WebsocketTransport heartbeat', () => {
 
     expect(() => socket.receive({ type: 'ping' })).not.toThrow();
     expect(sentEvents(socket)).toContainEqual({ type: 'pong' });
+  });
+});
+
+describe('WebsocketTransport serialization', () => {
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', MockWebSocket);
+  });
+
+  it.each(serializationCases)('$name', ({ event }) => {
+    const sender = createConnectedTransport();
+    const receiver = createConnectedTransport();
+
+    sender.transport.send(event);
+    expect(sender.socket.sent).toHaveLength(1);
+    receiver.socket.onmessage?.({ data: sender.socket.sent[0] });
+
+    expect(receiver.handler).toHaveBeenCalledExactlyOnceWith(event);
   });
 });

@@ -249,14 +249,11 @@ const runsFullUnitSuite = (changedFiles: readonly string[]) =>
 const WINDOWS_TEST_PATHS = ['code/', 'scripts/', 'ecosystem-qa/'];
 
 const selectWindowsJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] =>
-  touches(changedFiles, WINDOWS_TEST_PATHS)
-    ? [
-        build_windows,
-        runsFullUnitSuite(changedFiles)
-          ? testUnit_windows
-          : defineAffectedUnitTests_windows(changedFiles),
-      ]
-    : [];
+  !touches(changedFiles, WINDOWS_TEST_PATHS)
+    ? []
+    : runsFullUnitSuite(changedFiles)
+      ? [build_windows, testUnit_windows]
+      : [defineAffectedUnitTests_windows(changedFiles)];
 
 export function getChangedFiles(baseRef: string): string[] {
   return execFileSync('git', ['diff', '--name-only', `${baseRef}...HEAD`, '--'], {

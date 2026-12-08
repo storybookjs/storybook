@@ -1,6 +1,5 @@
-import { execFile } from 'node:child_process';
-
 import { basename } from 'pathe';
+import { x } from 'tinyexec';
 
 import { type RecordDate, formatRecordDate } from './project-record.ts';
 
@@ -18,26 +17,23 @@ const TIMEOUT_MS = 3000;
 
 class GitFailed extends Error {}
 
-// node:child_process, not execa: the lint rule depend/ban-dependencies bans execa in new code.
 // GIT_OPTIONAL_LOCKS=0 as in GitDiffProvider, so no probe command takes `.git/index.lock` from a
 // `git commit` that runs at the same time.
-const git = (args: string[], cwd: string, signal: AbortSignal) =>
-  new Promise<string>((resolve, reject) => {
-    execFile(
-      'git',
-      args,
-      { cwd, signal, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } },
-      (error, stdout) => {
-        if (signal.aborted) {
-          reject(signal.reason);
-        } else if (error) {
-          reject(new GitFailed(error.message));
-        } else {
-          resolve(stdout);
-        }
-      }
-    );
-  });
+const git = async (args: string[], cwd: string, signal: AbortSignal) => {
+  try {
+    const { stdout } = await x('git', args, {
+      signal,
+      throwOnError: true,
+      nodeOptions: { cwd, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } },
+    });
+    return stdout;
+  } catch (error) {
+    if (signal.aborted) {
+      throw signal.reason;
+    }
+    throw new GitFailed(String(error));
+  }
+};
 
 /**
  * Find when git first saw a config dir, from the first commit that added a file in it. Reports a

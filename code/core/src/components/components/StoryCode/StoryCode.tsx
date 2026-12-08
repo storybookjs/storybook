@@ -247,17 +247,19 @@ export const StoryCode = ({
     return () => observer.disconnect();
   }, []);
 
-  // In a layout effect, so the form for the width of the place is the one first painted. Keys
-  // that are still to be given on keep the form they were typed in.
+  // Which form the width of the place asks for. Code typed in keeps the form it was typed in: the
+  // place is measured only while the editor holds the code it is given.
+  const measure = useRef(() => {});
   useLayoutEffect(() => {
-    const measure = () => {
-      if ((view.current?.state.doc.toString() ?? held.current) === held.current) {
+    measure.current = () => {
+      if ((view.current?.state.doc.toString() ?? shown) === shown) {
         setNarrowPlace(place.current!.clientWidth < NARROW_PX);
       }
     };
-    const observer = new ResizeObserver(measure);
+  });
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => measure.current());
     observer.observe(place.current!);
-    measure();
     return () => observer.disconnect();
   }, []);
 
@@ -328,6 +330,9 @@ export const StoryCode = ({
       editor?.replace(view.current, shown);
     }
   }, [editor, shown]);
+
+  // In a layout effect, so the form for the width of the place is the one first painted.
+  useLayoutEffect(() => measure.current(), [shown]);
 
   useEffect(() => {
     if (!copied) {

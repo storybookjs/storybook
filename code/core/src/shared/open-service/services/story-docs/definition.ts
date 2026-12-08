@@ -43,7 +43,7 @@ const liveSnippetOutputSchema = v.object({
     v.pipe(
       v.string(),
       v.description(
-        "The part of `snippet` that draws the story: its JSX, template or markup, without the imports and the declaration around it, as the project's Prettier writes it 80 columns wide where it could."
+        "The code that draws the story: its JSX, template or markup, without the imports and the declaration around it, as the project's Prettier writes it 80 columns wide where it could."
       )
     )
   ),

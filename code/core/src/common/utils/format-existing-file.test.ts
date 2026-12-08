@@ -133,7 +133,9 @@ describe('formatCode', () => {
       '.prettierrc': '{ "insertPragma": true }',
     });
 
-    await expect(formatCode(file, jsx, 40)).resolves.not.toMatch(/\r|@format/);
+    await expect(formatCode(file, '<Button label="Go" size="large" />', 20)).resolves.toBe(
+      '<Button\n  label="Go"\n  size="large"\n/>'
+    );
   });
 
   it('writes nothing without a Prettier or for code Prettier cannot read', async () => {

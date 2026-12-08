@@ -15,7 +15,11 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { type ComponentEntry, type IndexHash, ManagerContext } from 'storybook/manager-api';
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 
-import { PRELOAD_ENTRIES, SIDEBAR_OPEN_CONTEXT_MENU } from 'storybook/internal/core-events';
+import {
+  PRELOAD_ENTRIES,
+  SIDEBAR_OPEN_CONTEXT_MENU,
+  STORIES_COLLAPSE_ALL,
+} from 'storybook/internal/core-events';
 
 import { transformStoryIndexToStoriesHash } from '../../../manager-api/lib/stories.ts';
 import { defaultShortcuts } from '../../settings/defaultShortcuts.tsx';
@@ -26,7 +30,7 @@ import { mockDataset } from './mockdata.ts';
 import { DEFAULT_REF_ID } from './Sidebar.tsx';
 import { SidebarScrollArea } from './SidebarScrollArea.tsx';
 import { Tree } from './Tree.tsx';
-import { TREE_ROW_HEIGHT } from './treeGeometry.ts';
+import { TREE_INDENT_STEP, TREE_ROW_HEIGHT } from './treeGeometry.ts';
 
 const managerContext: any = {
   state: {
@@ -1577,6 +1581,97 @@ export const SpaceTogglesBranch: Story = {
       ).not.toBe('emails')
     );
     expect(branch).toHaveAttribute('aria-expanded', 'false');
+  },
+};
+
+/**
+ * ArrowRight expands the focused branch and ArrowLeft collapses it. The rows of a branch join the
+ * tree when it expands: they are indented under it and report their place in it to assistive
+ * technology.
+ */
+export const ArrowKeysToggleBranch: Story = {
+  args: { refId: DEFAULT_REF_ID },
+  render: (args) => {
+    const [selectedId, setSelectedId] = useState(storyId);
+    return (
+      <Tree {...args} data={index} selectedStoryId={selectedId} onSelectStoryId={setSelectedId} />
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const row = (id: string) => canvasElement.querySelector<HTMLElement>(`[data-item-id="${id}"]`);
+
+    // emails is an expanded root; its first child is a leaf, its second a collapsed branch.
+    await canvas.findByText('Introduction');
+    expect(row('emails-buildnotification')).toHaveAttribute('aria-expanded', 'false');
+    expect(row('emails-buildnotification--without-email')).toBeNull();
+
+    await userEvent.click(row('emails-introduction')!);
+    await userEvent.keyboard('{ArrowDown}{ArrowRight}');
+    await waitFor(() =>
+      expect(row('emails-buildnotification')).toHaveAttribute('aria-expanded', 'true')
+    );
+    const story = await waitFor(() => {
+      const element = row('emails-buildnotification--without-email');
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    expect(story).toHaveAttribute('aria-level', '3');
+    expect(story).toHaveAttribute('aria-posinset', '2');
+    expect(story).toHaveAttribute('aria-setsize', '3');
+    expect(getComputedStyle(story).paddingInlineStart).toBe(`${2 * TREE_INDENT_STEP}px`);
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await waitFor(() =>
+      expect(row('emails-buildnotification')).toHaveAttribute('aria-expanded', 'false')
+    );
+    expect(row('emails-buildnotification--without-email')).toBeNull();
+  },
+};
+
+// The virtualizer does not guarantee that the DOM order of the rows is their visual order.
+const rowIdsFromTop = (canvasElement: HTMLElement) =>
+  Array.from(canvasElement.querySelectorAll<HTMLElement>('[data-item-id]'))
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+    .map((element) => element.getAttribute('data-item-id'));
+
+/**
+ * The collapse-all shortcut can hide the row that holds focus. The tree then stays a tab stop, and
+ * the keyboard picks up again at its first row.
+ */
+export const CollapseAllKeepsTreeInTabOrder: Story = {
+  args: { refId: DEFAULT_REF_ID },
+  render: (args) => {
+    const [selectedId, setSelectedId] = useState(storyId);
+    return (
+      <Tree {...args} data={index} selectedStoryId={selectedId} onSelectStoryId={setSelectedId} />
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const row = (id: string) => canvasElement.querySelector<HTMLElement>(`[data-item-id="${id}"]`);
+    const focusedId = () =>
+      canvasElement
+        .querySelector('[data-item-id][data-focused="true"]')
+        ?.getAttribute('data-item-id') ?? null;
+
+    await canvas.findByText('Introduction');
+    await userEvent.click(row('emails-buildnotification')!);
+    await waitFor(() => expect(row('emails-buildnotification--without-email')).not.toBeNull());
+    await userEvent.click(row('emails-buildnotification--without-email')!);
+    await waitFor(() => expect(focusedId()).toBe('emails-buildnotification--without-email'));
+
+    const collapseAll = managerContext.api.on.mock.calls
+      .filter(([event]: [string]) => event === STORIES_COLLAPSE_ALL)
+      .at(-1)?.[1];
+    collapseAll();
+    await waitFor(() => expect(row('emails-buildnotification--without-email')).toBeNull());
+
+    const tree = canvas.getByRole('treegrid');
+    await waitFor(() => expect(tree).toHaveAttribute('tabindex', '0'));
+    tree.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    await waitFor(() => expect(focusedId()).toBe(rowIdsFromTop(canvasElement)[0]));
   },
 };
 

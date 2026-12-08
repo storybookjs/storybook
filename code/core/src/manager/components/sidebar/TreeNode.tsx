@@ -206,6 +206,8 @@ export interface TreeNodeProps {
   labelContext: SidebarLabelContext;
   /** Whether this node is currently expanded. */
   isExpanded: boolean;
+  /** Whether this node has child rows. They are in the collection only while it is expanded. */
+  hasChildItems?: boolean;
   /** Whether this row starts a new top-level section and carries the inter-section gap. */
   startsSection?: boolean;
   /** Callback to select a story by its ID. */
@@ -435,6 +437,7 @@ export const TreeNode = React.memo<TreeNodeProps>(function TreeNode({
   refId,
   labelContext,
   isExpanded,
+  hasChildItems = false,
   startsSection = false,
   api,
   onSelectStoryId,
@@ -543,6 +546,7 @@ export const TreeNode = React.memo<TreeNodeProps>(function TreeNode({
       $startsSection={startsSection}
       $isRoot={item.type === 'root'}
       textValue={item.name}
+      hasChildItems={hasChildItems}
       aria-label={ariaLabel}
       // The collection key must be the raw entry id: selection, expansion, and the delegated
       // DOM handlers all resolve keys against the index hash. Each ref renders its own tree

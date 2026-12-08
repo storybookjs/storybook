@@ -25,7 +25,9 @@ export const renderFromCode: RenderFromCode<WebComponentsRenderer> = (code, { sc
     try {
       const story = typeof value === 'function' ? value(args, context) : value;
       if (!(isTemplateResult(story) || typeof story === 'string' || story instanceof Node)) {
-        throw new TypeError('The code returns no lit template, html or node to draw.');
+        throw new TypeError(
+          `The code returns ${typeof story}, not a lit template, a string or a node to draw.`
+        );
       }
       return story;
     } catch (error) {

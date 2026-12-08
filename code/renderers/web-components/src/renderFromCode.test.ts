@@ -79,6 +79,12 @@ describe('renderFromCode', () => {
       expect(draw(compile("() => '<b>bold</b>'"))).toBe('<b>bold</b>');
     });
 
+    it('draws a node a render function returns', () => {
+      expect(
+        draw(compile("() => Object.assign(document.createElement('p'), { textContent: 'a' })"))
+      ).toBe('<p>a</p>');
+    });
+
     it('throws a SyntaxError for code that does not parse', () => {
       expect(() => compile('html`<p>${</p>`')).toThrow(SyntaxError);
     });

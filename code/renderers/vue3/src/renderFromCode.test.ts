@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ArgsStoryFn, RenderContext, StoryContext } from 'storybook/internal/types';
 
-import { defineComponent, h, nextTick, ref } from 'vue';
+import { defineComponent, h, nextTick, reactive, ref } from 'vue';
 
 import { render as defaultRender, renderToCanvas } from './render.ts';
 import { renderFromCode } from './renderFromCode.ts';
@@ -30,12 +30,12 @@ const scope = { Button, Field, Broken, GREETING: 'Hello', meta: { component: But
 type Render = ArgsStoryFn<VueRenderer>;
 
 const ownTemplate: Render = () => ({
-  components: { Button },
+  components: { OnlyOfTheStory: Button },
   setup() {
     const count = ref(0);
     return { count, add: () => count.value++ };
   },
-  template: '<Button :label="count" @press="add" />',
+  template: '<OnlyOfTheStory :label="count" @press="add" />',
 });
 
 const onError = vi.fn();
@@ -98,25 +98,39 @@ describe('renderFromCode', () => {
 
   it('names the args of the story, and writes one a `v-model` binds', async () => {
     const args = { label: 'An arg', modelValue: 'before' };
-    await draw(compile('<Button :label="label" /><Field v-model="modelValue" />'), args);
+    await draw(compile('<Button :label="modelValue" /><Field v-model="modelValue" />'), args);
     const input = canvas.querySelector('input')!;
 
-    expect(canvas.querySelector('button')!.textContent).toBe('An arg');
-    expect(input.value).toBe('before');
+    expect(canvas.querySelector('button')!.textContent).toBe('before');
 
     input.value = 'after';
     input.dispatchEvent(new Event('input'));
     await nextTick();
 
-    expect(input.value).toBe('after');
+    expect(args.modelValue).toBe('after');
+    expect(canvas.querySelector('button')!.textContent).toBe('after');
   });
 
   it('keeps what the story has besides its template: its setup and its components', async () => {
-    await draw(compile('<p>{{ count }}</p><Button label="Add" @press="add" />', ownTemplate));
+    await draw(
+      compile('<p>{{ count }}</p><OnlyOfTheStory label="Add" @press="add" />', ownTemplate)
+    );
     canvas.querySelector('button')!.click();
     await nextTick();
 
     expect(canvas.innerHTML).toBe('<p>1</p><button>Add</button>');
+  });
+
+  it('follows the state of a setup that returns a reactive object', async () => {
+    const reactiveSetup: Render = () => ({
+      setup: () => reactive({ count: 0 }),
+      template: '<p>{{ count }}</p>',
+    });
+    await draw(compile('<Button :label="count" @press="count++" />', reactiveSetup));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(canvas.innerHTML).toBe('<button>1</button>');
   });
 
   it('draws in place of a story that is a vnode', async () => {
@@ -147,7 +161,7 @@ describe('renderFromCode', () => {
     expect(() => compile('<Button :label="1 +" />')).toThrow(SyntaxError);
   });
 
-  it('throws an EvalError where the page forbids eval', () => {
+  it('throws an EvalError where the page forbids eval, also for code that does not compile', () => {
     vi.stubGlobal(
       'Function',
       class {
@@ -157,18 +171,22 @@ describe('renderFromCode', () => {
       }
     );
 
-    expect(() => compile('<Button :label="GREETING" />')).toThrow(EvalError);
+    expect(() => compile('<Button label="a"')).toThrow(EvalError);
   });
 
   it('reports code that throws when it is drawn, in place of showing an exception', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
     const html = await draw(compile('<Broken />'));
 
     expect(html).toBe('<!---->');
     expect(onError).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
+    expect(logged).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
     expect(showException).not.toHaveBeenCalled();
   });
 
   it('reports what an event handler of typed code throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     await draw(compile('<Button label="Throw" @press="GREETING.missing()" />'));
 
     canvas.querySelector('button')!.click();

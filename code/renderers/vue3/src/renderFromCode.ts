@@ -1,3 +1,4 @@
+import { logger } from 'storybook/internal/client-logger';
 import type { RenderFromCode } from 'storybook/internal/types';
 
 import {
@@ -12,8 +13,6 @@ import {
 
 import type { VueRenderer } from './types.ts';
 
-// Draws the component the render of the story's file returns, with the typed template in place of
-// its own.
 export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, render, onError }) => {
   // Vue's compiler reports an eval the page refuses as an expression that does not parse.
   new Function('');
@@ -40,6 +39,7 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
     return {
       setup() {
         onErrorCaptured((error) => {
+          logger.error(error);
           onError(error);
           return false;
         });

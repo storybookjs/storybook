@@ -8,14 +8,15 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 import { join } from 'pathe';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-const COMMAND = new URL('../manual-discussion.ts', import.meta.url).pathname;
-const STAND_IN = new URL('./gh.stand-in.mjs', import.meta.url).pathname;
+const COMMAND = fileURLToPath(new URL('../manual-discussion.ts', import.meta.url));
+const STAND_IN = fileURLToPath(new URL('./gh.stand-in.mjs', import.meta.url));
 const FIXTURE = readFileSync(new URL('./plan.fixture.md', import.meta.url), 'utf8');
-const WINDOW = new URL('./plan.fixture.window.json', import.meta.url).pathname;
+const WINDOW = fileURLToPath(new URL('./plan.fixture.window.json', import.meta.url));
 const COMMIT = '772120e5d39e696fc7bb196c482814fea193892b';
 
 type Discussion = { number: number; title: string; body: string; categoryId: string };
@@ -57,7 +58,8 @@ beforeEach(() => {
 const creates = (state: State) =>
   state.calls.filter((call) => call.some((arg) => arg.includes('createDiscussion(')));
 
-describe('manual-discussion.ts', () => {
+// The `gh` stand-in is found through a POSIX PATH and run by its shebang.
+describe.skipIf(process.platform === 'win32')('manual-discussion.ts', () => {
   it('creates the discussion of a plan once in QA sweeps, and again for a changed plan', () => {
     const first = manualDiscussion(FIXTURE);
 

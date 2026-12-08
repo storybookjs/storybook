@@ -1,10 +1,24 @@
-import { closeSync, constants, fstatSync, openSync, readFileSync, writeSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  writeSync,
+} from 'node:fs';
 
 // The evidence directory is mounted into the sandbox, so a file in it can be a symlink to a file of
 // the host, or a FIFO that would hold the open or the read until the other end opens it. The open
-// follows neither.
-const OPEN_FLAGS =
-  constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+// follows neither. Windows has no O_NOFOLLOW, so a symlink is also refused before the open.
+const NO_FOLLOW = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+const OPEN_FLAGS = constants.O_WRONLY | constants.O_CREAT | NO_FOLLOW;
+
+const refuseSymlink = (file: string) => {
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error('it is a symlink');
+  }
+};
 
 // Write a file that the sandbox can reach. Never throws: a refused write is reported, and the run
 // goes on without it.
@@ -16,6 +30,7 @@ export const writeEvidence = (
 ): void => {
   let fd: number | undefined;
   try {
+    refuseSymlink(file);
     fd = openSync(file, OPEN_FLAGS | (how === 'append' ? constants.O_APPEND : constants.O_TRUNC));
     if (!fstatSync(fd).isFile()) {
       throw new Error('it is not a regular file');
@@ -36,7 +51,8 @@ export const writeEvidence = (
 export const readEvidence = (file: string): string | undefined => {
   let fd: number | undefined;
   try {
-    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    refuseSymlink(file);
+    fd = openSync(file, constants.O_RDONLY | NO_FOLLOW);
     return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : undefined;
   } catch {
     return undefined;

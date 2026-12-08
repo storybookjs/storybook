@@ -14,7 +14,9 @@ describe('harness-drift.sh', () => {
     const workflow = z
       .object({ on: z.object({ pull_request: z.object({ paths: z.array(z.string()) }) }) })
       .parse(parse(readFileSync(WORKFLOW, 'utf8')));
-    const compared = execFileSync(SCRIPT, ['--paths'], { encoding: 'utf8' }).trim().split('\n');
+    const compared = execFileSync('bash', [SCRIPT, '--paths'], { encoding: 'utf8' })
+      .trim()
+      .split('\n');
 
     expect(compared.toSorted()).toEqual(workflow.on.pull_request.paths.toSorted());
   });

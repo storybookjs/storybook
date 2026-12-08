@@ -1,17 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Args, RenderContext, StoryContext } from 'storybook/internal/types';
+import type { Args, ArgsStoryFn, RenderContext, StoryContext } from 'storybook/internal/types';
 
 import Button from './__test__/Button.svelte';
 import Layout from './__test__/Layout.svelte';
 import { renderToCanvas } from './render.ts';
-import { renderMarkup } from './renderMarkup.ts';
+import { renderFromCode } from './renderFromCode.ts';
 import type { SvelteRenderer } from './types.ts';
 
 const storyContext = { id: 'story' } as StoryContext<SvelteRenderer>;
 
+const onError = vi.fn();
+const renderMarkup = (code: string, scope: Record<string, unknown>) =>
+  renderFromCode(code, { scope, onError }) as ArgsStoryFn<SvelteRenderer>;
+
+beforeEach(() => {
+  onError.mockClear();
+});
+
 async function draw(
-  render: ReturnType<typeof renderMarkup>,
+  render: ArgsStoryFn<SvelteRenderer>,
   args: Args = {},
   canvasElement = document.createElement('div')
 ) {
@@ -27,7 +35,7 @@ async function draw(
   return canvasElement;
 }
 
-describe('renderMarkup', () => {
+describe('renderFromCode', () => {
   it('draws a component the story file names', async () => {
     const canvas = await draw(renderMarkup('<Button label="Typed" />', { Button }));
 
@@ -121,22 +129,30 @@ describe('renderMarkup', () => {
 
   it('throws with the position in the markup when it does not compile', () => {
     expect(() => renderMarkup('<Button label="Typed" />\n<p>{#if}</p>', { Button })).toThrow(
-      expect.objectContaining({
-        code: 'expected_whitespace',
-        start: { line: 2, column: 7, character: 32 },
-      })
+      new SyntaxError('Expected whitespace (2:7)')
     );
   });
 
   it('throws for markup that brings a script of its own', () => {
     expect(() => renderMarkup('<script>let count = $state(0);</script>{count}', {})).toThrow(
-      expect.objectContaining({ code: 'script_duplicate' })
+      SyntaxError
     );
   });
 
-  it('rejects the draw when the markup uses a name the story file does not have', async () => {
-    await expect(draw(renderMarkup('<Unknown />', { Button }))).rejects.toThrow(
-      'Unknown is not defined'
-    );
+  it('hands what drawing throws to onError, and draws nothing of it', async () => {
+    const canvas = await draw(renderMarkup('<p>Before</p><Unknown />', { Button }));
+
+    expect(onError.mock.lastCall?.[0]).toEqual(new ReferenceError('Unknown is not defined'));
+    expect(canvas.querySelector('p')).toBeNull();
+  });
+
+  it('hands what drawing throws to onError when the args change', async () => {
+    const render = renderMarkup("<p>{args.items.join(', ')}</p>", {});
+    const canvas = await draw(render, { items: ['First'] });
+    expect(onError).not.toHaveBeenCalled();
+
+    await draw(render, {}, canvas);
+
+    expect(onError.mock.lastCall?.[0]).toBeInstanceOf(TypeError);
   });
 });

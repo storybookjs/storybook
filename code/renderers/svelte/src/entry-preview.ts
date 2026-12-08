@@ -1,5 +1,5 @@
 import { enhanceArgTypes } from 'storybook/internal/docs-tools';
-import type { ArgTypesEnhancer } from 'storybook/internal/types';
+import type { ArgTypesEnhancer, RenderFromCode } from 'storybook/internal/types';
 
 import { extractArgTypes } from './extractArgTypes.ts';
 import { extractComponentDescription } from './extractComponentDescription.ts';
@@ -20,6 +20,8 @@ export { mount } from './mount.ts';
 
 export const argTypesEnhancers: ArgTypesEnhancer<SvelteRenderer>[] = [enhanceArgTypes];
 
-// Loaded when a story is first drawn from typed markup: it brings Svelte's compiler.
-export const renderMarkup = async (markup: string, names: Record<string, unknown>) =>
-  (await import('./renderMarkup.ts')).renderMarkup(markup, names);
+export const renderFromCode: RenderFromCode<SvelteRenderer> = async (code, options) => {
+  // Throws where a Content Security Policy forbids eval, before the compiler is downloaded.
+  new Function('');
+  return (await import('./renderFromCode.ts')).renderFromCode(code, options);
+};

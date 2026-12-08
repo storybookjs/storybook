@@ -50,5 +50,8 @@ export const renderFromCode: RenderFromCode<SvelteRenderer> = (code, { scope, on
     throw error instanceof EvalError ? new Error(String(error)) : error;
   }
 
-  return (args) => ({ Component: TypedMarkup, props: { Markup, args, onError } });
+  return (args) => ({
+    Component: TypedMarkup as SvelteRenderer['component'],
+    props: { Markup, args, onError },
+  });
 };

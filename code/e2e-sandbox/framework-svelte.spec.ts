@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 import process from 'process';
 
 import { SbPage } from './util.ts';
@@ -21,6 +21,49 @@ test.describe('Svelte', () => {
     const root = sbPage.previewRoot();
     const sourceCode = root.getByTestId('story-code').first();
     await expect(sourceCode).toHaveText('<Button />', { useInnerText: true });
+  });
+
+  test.describe('Typing in the markup of a story', () => {
+    const typeCode = async (page: Page, code: Locator, typed: string) => {
+      const editor = code.locator('.cm-content');
+      await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout: 30000 });
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type(typed);
+    };
+
+    test('draws a story of a .stories.svelte file, and says what does not compile', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory(
+        'stories/renderers/svelte/svelte-csf/templating',
+        'static-template'
+      );
+      const code = sbPage.panelContent().getByTestId('story-code');
+      const typed = sbPage.previewRoot().getByTestId('typed');
+
+      await typeCode(
+        page,
+        code,
+        '{#each [1, 2] as n}<h2 data-testid="typed">Typed {n}</h2>{/each}'
+      );
+      await expect(typed).toHaveText(['Typed 1', 'Typed 2']);
+
+      await page.keyboard.type('{#if}');
+      await expect(code.getByRole('status')).toContainText('SyntaxError');
+      await expect(typed).toHaveText(['Typed 1', 'Typed 2']);
+    });
+
+    test('draws a story of a CSF file on its docs page', async ({ page }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory('stories/renderers/svelte/decorators', 'docs');
+      const root = sbPage.previewRoot();
+
+      await typeCode(page, root.getByTestId('story-code').first(), '<Button text="Typed" />');
+
+      await expect(root.getByRole('button', { name: 'Typed: 0' }).first()).toBeVisible();
+    });
   });
 
   test('State passed to Svelte CSF args updates the story until the controls change or reset', async ({

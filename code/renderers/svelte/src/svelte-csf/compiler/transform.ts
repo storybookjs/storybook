@@ -10,7 +10,7 @@ import MagicString from 'magic-string';
 import { preprocess as preprocessSvelte, type PreprocessorGroup } from 'svelte/compiler';
 
 import { transformStoriesCode } from './post-transform/index.ts';
-import { getSvelteAST } from '../parser/ast.ts';
+import { getSvelteAST, span } from '../parser/ast.ts';
 import { extractCompiledASTNodes } from '../parser/extract/compiled/nodes.ts';
 import { extractSvelteASTNodes } from '../parser/extract/svelte/nodes.ts';
 import { SVELTE_CSF_RUNTIME_STORIES_IMPORT_SOURCE } from '../constants.ts';
@@ -60,9 +60,13 @@ export async function transformSvelteCsf(params: TransformSvelteCsfParams) {
 
   // A compiled component has the imports of both scripts at its top. What the instance script
   // declares stands inside the component, where no export reaches it.
-  const scripts = [svelteAST.module, svelteAST.instance].flatMap((script) =>
-    script ? [rawCode.slice(script.content.start, script.content.end)] : []
-  );
+  const scripts = [svelteAST.module, svelteAST.instance].flatMap((script) => {
+    if (!script) {
+      return [];
+    }
+    const { start, end } = span(script.content);
+    return [rawCode.slice(start, end)];
+  });
   const moduleScope = moduleScopeExport(
     magicCompiledCode.toString(),
     scripts.join('\n'),

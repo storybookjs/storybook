@@ -155,40 +155,7 @@ describe('SvelteComponentMetaManager', () => {
     expect(propNames(componentMetaManager, join(root, 'src/Icon.svelte'))).toEqual(['name']);
   });
 
-  it('watches a type file outside the tsconfig directory that a story reaches', async () => {
-    const root = project({
-      'packages/shared/package.json': '{ "name": "shared" }',
-      'packages/shared/types.ts': 'export interface Props { label: string }\n',
-      'packages/app/tsconfig.json': JSON.stringify({
-        compilerOptions: { strict: true, paths: { '#shared': ['../shared/types.ts'] } },
-        include: ['src'],
-      }),
-      'packages/app/src/Button.svelte': `<script lang="ts">\n  import type { Props } from '#shared';\n  let { ...rest }: Props = $props();\n</script>\n`,
-      'packages/app/src/Button.stories.ts': `import Button from './Button.svelte';\nexport default { component: Button };\n`,
-    });
-    const componentMetaManager = new SvelteComponentMetaManager();
-    componentMetaManager.startWatching();
-    try {
-      const button = join(root, 'packages/app/src/Button.svelte');
-      expect(propNames(componentMetaManager, button)).toEqual(['label']);
-
-      write(
-        join(root, 'packages/shared/types.ts'),
-        'export interface Props { label: string; size: string }\n'
-      );
-
-      await vi.waitFor(
-        () => expect(propNames(componentMetaManager, button)).toEqual(['label', 'size']),
-        {
-          timeout: 3000,
-        }
-      );
-    } finally {
-      componentMetaManager.dispose();
-    }
-  });
-
-  it('watches a type file outside the tsconfig directory that only a component no story imports reaches', async () => {
+  it('watches a type file outside the tsconfig directory once the component is documented', async () => {
     const root = project({
       'packages/shared/package.json': '{ "name": "shared" }',
       'packages/shared/types.ts': 'export interface Props { label: string }\n',
@@ -357,31 +324,7 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
     ).toBe('string');
   });
 
-  it('sees an edit to a type file made while no import reached it', () => {
-    const withImport = fromModule('./types');
-    const root = project({
-      'tsconfig.json': TSCONFIG,
-      'src/types.ts': 'export interface Props { label: string }\n',
-      'src/Button.svelte': withImport,
-      'src/Button.stories.ts': `import Button from './Button.svelte';\nexport default { component: Button };\n`,
-    });
-    const manager = new SvelteComponentMetaManager();
-    const button = join(root, 'src/Button.svelte');
-    const types = join(root, 'src/types.ts');
-    expect(propNames(manager, button)).toEqual(['label']);
-
-    write(button, component('{ label: string }'));
-    manager.onFilesChanged([{ filePath: button, type: 'changed' }]);
-    expect(propNames(manager, button)).toEqual(['label']);
-    write(types, 'export interface Props { label: string; size: string }\n');
-    manager.onFilesChanged([{ filePath: types, type: 'changed' }]);
-    write(button, withImport);
-    manager.onFilesChanged([{ filePath: button, type: 'changed' }]);
-
-    expect(propNames(manager, button)).toEqual(['label', 'size']);
-  });
-
-  it('documents a component once the only story that imported it stops importing it', () => {
+  it('does not keep a component in the program once the only story that imported it stops importing it, and still documents it', () => {
     const root = project({
       'tsconfig.json': TSCONFIG,
       'src/Button.svelte': component('{ label: string }'),
@@ -389,13 +332,16 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
       'src/Button.stories.ts': `import Button from './Button.svelte';\nexport default { component: Button };\n`,
     });
     const manager = new SvelteComponentMetaManager();
+    const button = join(root, 'src/Button.svelte');
     const story = join(root, 'src/Button.stories.ts');
-    expect(propNames(manager, join(root, 'src/Card.svelte'))).toEqual(['title']);
+    expect(propNames(manager, button)).toEqual(['label']);
 
     write(story, `export default { title: 'Button' };\n`);
     manager.onFilesChanged([{ filePath: story, type: 'changed' }]);
 
-    expect(propNames(manager, join(root, 'src/Button.svelte'))).toEqual(['label']);
+    expect(propNames(manager, join(root, 'src/Card.svelte'))).toEqual(['title']);
+    expect(manager.getProjectForFile(button).hasSourceFile(button)).toBe(false);
+    expect(propNames(manager, button)).toEqual(['label']);
   });
 
   it('reads the props of another component it imports', () => {

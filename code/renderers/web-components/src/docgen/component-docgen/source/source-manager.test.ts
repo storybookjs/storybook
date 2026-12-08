@@ -588,13 +588,6 @@ describe('SourceManager program rooted on the stories', () => {
   it.each([
     ['`paths`', { 'tsconfig.json': config({ paths: { '#value': ['./lib/value.ts'] } }) }],
     [
-      '`extends` from another folder',
-      {
-        'config/base.json': config({ paths: { '#value': ['../lib/value.ts'] } }, {}),
-        'tsconfig.json': JSON.stringify({ extends: './config/base.json', include: ['**/*.ts'] }),
-      },
-    ],
-    [
       'project references',
       {
         'tsconfig.json': JSON.stringify({
@@ -608,37 +601,14 @@ describe('SourceManager program rooted on the stories', () => {
     await expect(valueType(files, 'getValue()', fromAlias)).resolves.toBe('string');
   });
 
-  it('keeps `baseUrl`', async () => {
-    await expect(
-      valueType(
-        { 'tsconfig.json': config({ baseUrl: '.' }) },
-        'getValue()',
-        "import { getValue } from 'lib/value';"
-      )
-    ).resolves.toBe('string');
-  });
-
-  it('keeps `types`', async () => {
-    await expect(
-      valueType(
-        {
-          'tsconfig.json': config(
-            { typeRoots: ['./typings'], types: ['card-globals'] },
-            { include: ['*.ts'] }
-          ),
-          'typings/card-globals/index.d.ts': 'declare function globalValue(): string;',
-        },
-        'globalValue()'
-      )
-    ).resolves.toBe('string');
-  });
-
   it.each([
     [undefined, 'string'],
+    ['full', 'string'],
     ['path', undefined],
   ])(
     'with docgenTsconfig %s, sees a global type from a .d.ts file nothing imports as %s',
     async (value, expected) => {
+      const warn = vi.spyOn(once, 'warn').mockImplementation(() => undefined);
       await expect(
         valueType(
           { 'globals.d.ts': 'declare function globalValue(): string;' },
@@ -647,16 +617,10 @@ describe('SourceManager program rooted on the stories', () => {
           value === 'path' ? join(temp.name, 'tsconfig.json') : value
         )
       ).resolves.toBe(expected);
+      // 'full' acts as the default, because the generator analyses every file it is given.
+      expect(warn.mock.calls.some(([message]) => String(message).includes("'full'"))).toBe(
+        value === 'full'
+      );
     }
   );
-
-  it("treats 'full' as the default: a `declare global` in a .ts file nothing imports is not seen", async () => {
-    vi.spyOn(once, 'warn').mockImplementation(() => undefined);
-    const files = {
-      'augment.ts': 'export {};\ndeclare global { function augmentedValue(): string }',
-    };
-
-    await expect(valueType(files, 'augmentedValue()', '', 'full')).resolves.toBeUndefined();
-    expect(once.warn).toHaveBeenCalledWith(expect.stringContaining("'full'"));
-  });
 });

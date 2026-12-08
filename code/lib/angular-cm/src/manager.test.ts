@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { DOCGEN_TS_API, loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
+import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 
 import { AngularComponentMetaManager } from './manager.ts';
 import type { AngularComponentMetaResult } from './types.ts';
@@ -289,46 +289,42 @@ describe('AngularComponentMetaManager', () => {
     );
   });
 
-  // TypeScript 6's LanguageService keeps a failed module resolution until the importer changes.
-  it.skipIf(DOCGEN_TS_API !== 'native')(
-    'resolves an import whose file is created later, through its change event',
-    async () => {
-      const componentPath = await makeScratchCopy('sb-acm-late-import-');
-      const dir = dirname(componentPath);
-      await writeFile(
-        join(dir, 'tsconfig.json'),
-        JSON.stringify({
-          compilerOptions: { experimentalDecorators: true, moduleResolution: 'bundler', types: [] },
-          files: ['host.component.ts'],
-        })
-      );
-      const hostPath = normalize(join(dir, 'host.component.ts'));
-      await writeFile(
-        hostPath,
-        [
-          "import { Component, Input } from '@angular/core';",
-          "import { LATER } from './later';",
-          '',
-          "@Component({ selector: 'sb-host', template: '' })",
-          'export class HostComponent {',
-          '  @Input() value = LATER;',
-          '}',
-          '',
-        ].join('\n')
-      );
-      const typeOfValue = () =>
-        inputsOf(manager.extractComponentMeta(hostPath, { exportName: 'HostComponent' })).find(
-          (input) => input.name === 'value'
-        )?.type;
-      expect(typeOfValue()).toBe('any');
+  it('resolves an import whose file is created later, through its change event', async () => {
+    const componentPath = await makeScratchCopy('sb-acm-late-import-');
+    const dir = dirname(componentPath);
+    await writeFile(
+      join(dir, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: { experimentalDecorators: true, moduleResolution: 'bundler', types: [] },
+        files: ['host.component.ts'],
+      })
+    );
+    const hostPath = normalize(join(dir, 'host.component.ts'));
+    await writeFile(
+      hostPath,
+      [
+        "import { Component, Input } from '@angular/core';",
+        "import { LATER } from './later';",
+        '',
+        "@Component({ selector: 'sb-host', template: '' })",
+        'export class HostComponent {',
+        '  @Input() value = LATER;',
+        '}',
+        '',
+      ].join('\n')
+    );
+    const typeOfValue = () =>
+      inputsOf(manager.extractComponentMeta(hostPath, { exportName: 'HostComponent' })).find(
+        (input) => input.name === 'value'
+      )?.type;
+    expect(typeOfValue()).toBe('any');
 
-      const laterPath = normalize(join(dir, 'later.ts'));
-      await writeFile(laterPath, "export const LATER: string = 'later';\n");
-      manager.onFilesChanged([{ filePath: laterPath, type: 'created' }]);
+    const laterPath = normalize(join(dir, 'later.ts'));
+    await writeFile(laterPath, "export const LATER: string = 'later';\n");
+    manager.onFilesChanged([{ filePath: laterPath, type: 'created' }]);
 
-      expect(typeOfValue()).toBe('string');
-    }
-  );
+    expect(typeOfValue()).toBe('string');
+  });
 
   it('picks up an on-disk change through ensureFresh without a change event', async () => {
     const componentPath = await makeScratchCopy('sb-acm-fresh-');
@@ -362,23 +358,24 @@ describe('AngularComponentMetaManager', () => {
   });
 });
 
-describe("AngularComponentMetaManager with typescript.docgenTsconfig: 'full'", () => {
-  it('extracts the same inputs as the program rooted on the stories', async () => {
-    const full = new AngularComponentMetaManager(await loadTestTypeScript(), 'full');
-    const auto = new AngularComponentMetaManager(await loadTestTypeScript());
-    try {
-      const unrelated = normalize(join(fixturesDir, 'default-export.component.ts'));
+describe('AngularComponentMetaManager program', () => {
+  it.each([
+    [undefined, false],
+    ['full', true],
+  ])(
+    'with docgenTsconfig %s, holds a component no story imports: %s',
+    async (docgenTsconfig, expected) => {
+      const target = new AngularComponentMetaManager(await loadTestTypeScript(), docgenTsconfig);
+      try {
+        target.extractComponentMeta(togglePath, { exportName: 'ToggleComponent' });
+        const unrelated = normalize(join(fixturesDir, 'default-export.component.ts'));
 
-      expect(
-        inputsOf(full.extractComponentMeta(togglePath, { exportName: 'ToggleComponent' }))
-      ).toEqual(inputsOf(auto.extractComponentMeta(togglePath, { exportName: 'ToggleComponent' })));
-      expect(full.getProjectForFile(togglePath).hasSourceFile(unrelated)).toBe(true);
-      expect(auto.getProjectForFile(togglePath).hasSourceFile(unrelated)).toBe(false);
-    } finally {
-      full.dispose();
-      auto.dispose();
+        expect(target.getProjectForFile(togglePath).hasSourceFile(unrelated)).toBe(expected);
+      } finally {
+        target.dispose();
+      }
     }
-  });
+  );
 });
 
 describe('AngularComponentMetaManager and the preview file', () => {

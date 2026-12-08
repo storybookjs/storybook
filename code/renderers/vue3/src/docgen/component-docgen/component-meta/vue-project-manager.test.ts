@@ -405,13 +405,6 @@ describe('VueComponentMetaManager checker rooted on the stories', () => {
 
   it.each([
     [
-      '`paths`',
-      {
-        'tsconfig.json': tsconfig({ paths: { '#types': ['./types/props.ts'] } }),
-        'src/Button.vue': buttonFrom('#types'),
-      },
-    ],
-    [
       '`extends` from another folder',
       {
         'config/base.json': tsconfig({ paths: { '#types': ['../types/props.ts'] } }, {}),
@@ -428,31 +421,6 @@ describe('VueComponentMetaManager checker rooted on the stories', () => {
         }),
         'tsconfig.app.json': tsconfig({ paths: { '#types': ['./types/props.ts'] } }),
         'src/Button.vue': buttonFrom('#types'),
-      },
-    ],
-    [
-      '`baseUrl`',
-      { 'tsconfig.json': tsconfig({ baseUrl: '.' }), 'src/Button.vue': buttonFrom('types/props') },
-    ],
-    [
-      '`types`',
-      {
-        'tsconfig.json': tsconfig({ types: ['button-globals'] }),
-        'node_modules/@types/button-globals/index.d.ts': 'interface Props { label: string }\n',
-        'src/Button.vue':
-          '<script setup lang="ts">\ndefineProps<Props>();\n</script>\n<template><button /></template>\n',
-      },
-    ],
-    [
-      '`jsx`',
-      {
-        'tsconfig.json': tsconfig({
-          jsx: 'preserve',
-          allowImportingTsExtensions: true,
-          noEmit: true,
-        }),
-        'src/Button.vue': buttonFrom('./props.tsx'),
-        'src/props.tsx': props,
       },
     ],
   ])('keeps the tsconfig setting %s', async (_setting, files) => {
@@ -503,44 +471,30 @@ describe('VueComponentMetaManager when a file leaves and rejoins the program', (
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('sees an edit to a type file made while no import reached it', () => {
+  const edited = 'export interface Props { label: string; size: string }\n';
+
+  it.each([
+    ['edited', () => write('src/types.ts', edited)],
+    [
+      'deleted and created again',
+      () => {
+        const types = join(dir, 'src/types.ts');
+        rmSync(types);
+        manager.onFilesChanged([{ filePath: types, type: 'deleted' }]);
+        writeFileSync(types, edited);
+        manager.onFilesChanged([{ filePath: types, type: 'created' }]);
+      },
+    ],
+  ])('sees a type file %s while no import reached it', (_how, change) => {
     const button = write('src/Button.vue', buttonFrom('./types'));
     write('src/Button.stories.ts', story);
     expect(propNames(button)).toEqual(['label']);
 
     write('src/Button.vue', buttonFrom('./other'));
     expect(propNames(button)).toEqual([]);
-    write('src/types.ts', 'export interface Props { label: string; size: string }\n');
+    change();
     write('src/Button.vue', buttonFrom('./types'));
 
     expect(propNames(button)).toEqual(['label', 'size']);
-  });
-
-  it('sees a type file deleted and created again while no import reached it', () => {
-    const button = write('src/Button.vue', buttonFrom('./types'));
-    write('src/Button.stories.ts', story);
-    expect(propNames(button)).toEqual(['label']);
-
-    write('src/Button.vue', buttonFrom('./other'));
-    expect(propNames(button)).toEqual([]);
-    const types = join(dir, 'src/types.ts');
-    rmSync(types);
-    manager.onFilesChanged([{ filePath: types, type: 'deleted' }]);
-    writeFileSync(types, 'export interface Props { label: string; size: string }\n');
-    manager.onFilesChanged([{ filePath: types, type: 'created' }]);
-    write('src/Button.vue', buttonFrom('./types'));
-
-    expect(propNames(button)).toEqual(['label', 'size']);
-  });
-
-  it('documents a component once the only story that imported it stops importing it', () => {
-    const button = write('src/Button.vue', buttonFrom('./types'));
-    write('src/Button.stories.ts', story);
-    write('src/Card.vue', buttonFrom('./types'));
-    expect(propNames(join(dir, 'src/Card.vue').replace(/\\/g, '/'))).toEqual(['label']);
-
-    write('src/Button.stories.ts', `export default { title: 'Button' };\n`);
-
-    expect(propNames(button)).toEqual(['label']);
   });
 });

@@ -108,6 +108,9 @@ the fields to change and provide migration-specific error guidance.
   Today that is the React, Vue 3, Web Components and Svelte renderer presets and `@storybook/angular-vite`.
 - Ship a provider by exporting `experimental_docgenProvider` from a preset; do not add framework defaults or allowlists.
   A provider must not read `features.docgenServer`: only consumers gate on it.
+- `core/story-components` answers which components the story files of a component id can name in their code, each with its props, for an editor of a story's code.
+  It extracts only for a component id that is asked for, through the docgen providers whose descriptor sets `storyComponents`, and is registered on the server only when one does.
+  Today those are the React and Web Components renderers.
 - The `docgen-server` automigration only renames `experimentalDocgenServer`; legacy React and Vue extractor settings are not preserved.
   Angular `compodoc: false` controls only the legacy Compodoc run and is not a server opt-out.
 

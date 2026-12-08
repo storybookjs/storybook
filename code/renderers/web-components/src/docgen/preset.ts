@@ -30,6 +30,7 @@ export const experimental_docgenProvider = async (
       previewFilePath: loadPreviewOrConfigFile({ configDir: options.configDir }),
       tsconfig: (await getDocgenTypeScriptOptions(options)).tsconfig,
     },
+    storyComponents: true,
   };
 
   return [...existing, descriptor];

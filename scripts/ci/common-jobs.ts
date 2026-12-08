@@ -115,7 +115,10 @@ export const fmt = defineJob('Format check', () => ({
   ],
 }));
 
-/** Compiles on Windows and saves the Windows node_modules cache; no job uses its output. */
+/**
+ * Checks that the monorepo installs and compiles on Windows (daily and `ci:windows` only), and saves
+ * the Windows node_modules cache.
+ */
 export const build_windows = defineJob('Build (windows)', () => ({
   executor: {
     name: 'win/default',

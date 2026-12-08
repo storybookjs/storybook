@@ -18,17 +18,25 @@ const TIMEOUT_MS = 3000;
 
 class GitFailed extends Error {}
 
+// execFile, not execa as in GitDiffProvider: on abort, execFile destroys the output streams and
+// returns at once, while execa waits until every process that holds them ends. GIT_OPTIONAL_LOCKS=0
+// as in GitDiffProvider, so no probe command takes `.git/index.lock` from a `git commit`.
 const git = (args: string[], cwd: string, signal: AbortSignal) =>
   new Promise<string>((resolve, reject) => {
-    execFile('git', args, { cwd, signal, windowsHide: true }, (error, stdout) => {
-      if (signal.aborted) {
-        reject(signal.reason);
-      } else if (error) {
-        reject(new GitFailed(error.message));
-      } else {
-        resolve(stdout);
+    execFile(
+      'git',
+      args,
+      { cwd, signal, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } },
+      (error, stdout) => {
+        if (signal.aborted) {
+          reject(signal.reason);
+        } else if (error) {
+          reject(new GitFailed(error.message));
+        } else {
+          resolve(stdout);
+        }
       }
-    });
+    );
   });
 
 /**

@@ -115,6 +115,7 @@ export const fmt = defineJob('Format check', () => ({
   ],
 }));
 
+/** Compiles on Windows and saves the Windows node_modules cache; no job uses its output. */
 export const build_windows = defineJob('Build (windows)', () => ({
   executor: {
     name: 'win/default',
@@ -127,18 +128,6 @@ export const build_windows = defineJob('Build (windows)', () => ({
     ...installWithCache('windows'),
     compileStep(),
     git.check(),
-    verdaccio.start(),
-    workspace.persist(
-      [
-        ...packageDirs.flatMap((p) => [
-          `code/${p.replace('src', 'dist')}`,
-          `code/${p.replace('src', 'node_modules')}`,
-        ]),
-        `.verdaccio-cache`,
-        `code/bench`,
-      ],
-      `${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`
-    ),
   ],
 }));
 
@@ -675,7 +664,8 @@ export const testsStories_linux = defineJob(
   [commonJobsNoOpJob]
 );
 
-// The Linux build's `dist`, with a Windows install. Only build--windows saves the cache.
+// The Linux build's `dist`, with a Windows install that skips builds: the unit tests load no native
+// addon. Only build--windows saves the cache.
 const restoreWindowsForUnitTests = () => [
   git.checkout({ forceHttps: true }),
   node.installOnWindows(),

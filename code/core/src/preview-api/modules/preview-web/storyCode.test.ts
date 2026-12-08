@@ -136,8 +136,19 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({ storyId, code: '<Button />' });
     expect(renderFromCode).toHaveBeenCalledWith('<Button />', {
       scope: { Button },
+      render: expect.any(Function),
       onError: expect.any(Function),
     });
+  });
+
+  it("hands every edit the render of the story's file, not the render of the edit before", async () => {
+    const preview = await createPreview();
+
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await preview.updateStoryCode({ storyId, code: '<Button primary />' });
+
+    const renders = renderFromCode.mock.calls.map(([, { render: file }]) => file);
+    expect(renders).toEqual([render, render]);
   });
 
   it('says only which story has other code, never the code', async () => {

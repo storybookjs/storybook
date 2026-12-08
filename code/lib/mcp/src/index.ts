@@ -11,7 +11,6 @@ import type { StorybookContext } from './types.ts';
 import { DOCS_TOOLSET_INSTRUCTIONS as serverInstructions } from 'storybook/internal/toolsets-docs';
 
 export { serverInstructions as STORYBOOK_MCP_INSTRUCTIONS };
-export { createDocsToolset, type DocsTool } from './tools/docs-toolset.ts';
 
 // The docs tools themselves come from Storybook's shared `docs` toolset; this package supplies the
 // hosted runtime (manifest provider, composed sources) behind it.

@@ -14,7 +14,7 @@ import { COMPONENT_MANIFEST_PATH, ManifestGetError } from 'storybook/internal/to
 
 import type { ComponentManifestMap, StorybookContext } from '../types.ts';
 import smallManifestFixtureRaw from '../../fixtures/small-manifest.fixture.json' with { type: 'json' };
-import { createDocsToolset } from '../index.ts';
+import { createDocsToolset } from '../tools.ts';
 import { addListAllDocumentationTool, LIST_TOOL_NAME } from './register.ts';
 
 const smallManifestFixture = smallManifestFixtureRaw as unknown as ComponentManifestMap;
@@ -122,7 +122,7 @@ describe('hosted outcome unwrap', () => {
 
   it('publishes the output schema and structured content for direct calls', async () => {
     listMethod.output = v.object({ manifests: v.looseObject({}) });
-    const { tools } = await createDocsToolset({ manifestProvider: createManifestProvider() });
+    const { tools } = await createDocsToolset();
     const tool = tools.find(({ name }) => name === LIST_TOOL_NAME)!;
 
     expect(tool.outputSchema).toMatchObject({
@@ -130,7 +130,7 @@ describe('hosted outcome unwrap', () => {
       required: ['manifests'],
       properties: { manifests: { type: 'object' } },
     });
-    const result = await tool.handler({});
+    const result = await tool.handler({}, { manifestProvider: createManifestProvider() });
     expect(Object.keys(result.structuredContent ?? {})).toEqual(['manifests']);
   });
 

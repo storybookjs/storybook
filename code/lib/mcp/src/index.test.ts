@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createDocsToolset, createStorybookMcpHandler } from './index.ts';
+import { createStorybookMcpHandler } from './index.ts';
+import { createDocsToolset } from './tools.ts';
 import type { StorybookContext } from './types.ts';
 import smallManifestFixture from '../fixtures/small-manifest.fixture.json' with { type: 'json' };
 import smallDocsManifestFixture from '../fixtures/small-docs-manifest.fixture.json' with { type: 'json' };
@@ -124,7 +125,7 @@ describe('createStorybookMcpHandler', () => {
 
   it('publishes equivalent documentation metadata and results over HTTP', async () => {
     const context = { manifestProvider: createManifestProviderMockWithDocs() };
-    const { tools } = await createDocsToolset(context);
+    const { tools } = await createDocsToolset();
     await setupClient(await createStorybookMcpHandler(context));
     const registered = (await client.listTools()).tools;
     const args: Record<string, Record<string, unknown>> = {
@@ -136,14 +137,29 @@ describe('createStorybookMcpHandler', () => {
     for (const { handler, ...metadata } of tools) {
       expect(registered.find(({ name }) => name === metadata.name)).toMatchObject(metadata);
       const result = await client.callTool({ name: metadata.name, arguments: args[metadata.name] });
-      expect(result).toEqual(await handler(args[metadata.name]));
+      expect(result).toEqual(await handler(args[metadata.name], context));
     }
 
-    const invalid = await client.callTool({ name: 'docs-show', arguments: { id: 123 } });
-    expect(invalid.isError).toBe(true);
-    expect(invalid.content).toEqual([
-      { type: 'text', text: expect.stringContaining('Invalid arguments for tool docs-show') },
-    ]);
+    const show = tools.find(({ name }) => name === 'docs-show')!;
+    const missing = { id: 'missing' };
+    expect(await client.callTool({ name: show.name, arguments: missing })).toEqual(
+      await show.handler(missing, context)
+    );
+
+    const invalidArgs = { id: 123 };
+    const invalid = await client.callTool({ name: show.name, arguments: invalidArgs });
+    const portableInvalid = await show.handler(invalidArgs, context);
+    for (const result of [invalid, portableInvalid]) {
+      expect(result.isError).toBe(true);
+      expect(result.content).toEqual([
+        { type: 'text', text: expect.stringContaining('Invalid arguments for tool docs-show') },
+      ]);
+    }
+    expect(invalid.content).not.toEqual(portableInvalid.content);
+
+    const list = tools.find(({ name }) => name === 'docs-list')!;
+    expect(await client.callTool({ name: list.name })).toMatchObject({ isError: true });
+    expect((await list.handler(undefined, context)).isError).toBeUndefined();
   });
 
   it('should include server instructions in initialize response', async () => {

@@ -5,8 +5,9 @@ import {
   documentationHandlers,
   isComposition,
   toolMetadata,
+  type DocsMethod,
   type DocsToolMetadata,
-} from './docs-toolset.ts';
+} from './docs-runtime.ts';
 
 export {
   getDocumentationToolMetadata,
@@ -16,7 +17,7 @@ export {
   GET_TOOL_NAME,
   LIST_TOOL_NAME,
   type DocsToolMetadata,
-} from './docs-toolset.ts';
+} from './docs-runtime.ts';
 
 type Server = McpServer<any, StorybookContext>;
 type ToolEnabled = Parameters<Server['tool']>[0]['enabled'];
@@ -25,7 +26,7 @@ type ToolEnabled = Parameters<Server['tool']>[0]['enabled'];
 // context, so the getters publish the shape that request's sources call for.
 function requestMetadata(
   server: Server,
-  method: Parameters<typeof toolMetadata>[0],
+  method: DocsMethod,
   options: { multiSource?: boolean } | undefined
 ): DocsToolMetadata {
   const single = toolMetadata(method, false);

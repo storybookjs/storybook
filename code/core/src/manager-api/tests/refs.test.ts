@@ -183,6 +183,16 @@ describe('Refs API', () => {
               },
             },
           ],
+          [
+            "https://example.com/metadata.json",
+            {
+              "cache": "no-cache",
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
         ]
       `);
     });
@@ -222,6 +232,16 @@ describe('Refs API', () => {
               },
             },
           ],
+          [
+            "https://example.com/metadata.json?version=2.1.3-rc.2",
+            {
+              "cache": "no-cache",
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
         ]
       `);
     });
@@ -238,6 +258,12 @@ describe('Refs API', () => {
           },
         },
         storiesPrivate: {
+          ok: false,
+          response: async () => {
+            throw new Error('Failed to fetch');
+          },
+        },
+        metadata: {
           ok: false,
           response: async () => {
             throw new Error('Failed to fetch');
@@ -265,6 +291,16 @@ describe('Refs API', () => {
           [
             "https://example.com/stories.json",
             {
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
+          [
+            "https://example.com/metadata.json",
+            {
+              "cache": "no-cache",
               "credentials": "include",
               "headers": {
                 "Accept": "application/json",
@@ -313,6 +349,9 @@ describe('Refs API', () => {
         storiesPrivate: {
           err: new Error('TypeError: Failed to fetch'),
         },
+        metadata: {
+          err: new Error('TypeError: Failed to fetch'),
+        },
       });
 
       await api.checkRef({
@@ -335,6 +374,16 @@ describe('Refs API', () => {
           [
             "https://example.com/stories.json",
             {
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
+          [
+            "https://example.com/metadata.json",
+            {
+              "cache": "no-cache",
               "credentials": "include",
               "headers": {
                 "Accept": "application/json",
@@ -602,11 +651,11 @@ describe('Refs API', () => {
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
-              "versions": {},
             },
           },
         }
       `);
+      expect(store.setState.mock.calls[1][0].refs.fake.versions).toEqual({});
     });
 
     describe('when the index is served from another URL after a redirect', () => {
@@ -996,14 +1045,14 @@ describe('Refs API', () => {
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
-              "versions": {
-                "1.0.0": "https://example.com/v1",
-                "2.0.0": "https://example.com",
-              },
             },
           },
         }
       `);
+      expect(store.setState.mock.calls[1][0].refs.fake.versions).toEqual({
+        '1.0.0': 'https://example.com/v1',
+        '2.0.0': 'https://example.com',
+      });
     });
 
     it('checks refs (serverside-success)', async () => {
@@ -1081,11 +1130,11 @@ describe('Refs API', () => {
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
-              "versions": {},
             },
           },
         }
       `);
+      expect(store.setState.mock.calls[1][0].refs.fake.versions).toEqual({});
     });
 
     it('checks refs (serverside-fail)', async () => {
@@ -1163,11 +1212,11 @@ describe('Refs API', () => {
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
-              "versions": {},
             },
           },
         }
       `);
+      expect(store.setState.mock.calls[1][0].refs.fake.versions).toEqual({});
     });
 
     describe('v3 compatibility', () => {

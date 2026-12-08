@@ -148,16 +148,18 @@ export function registerStoryDocsService(options: RegisterStoryDocsServiceOption
   return registerExtractionService(storyDocsServiceDef, {
     getIndex: options.getIndex,
     provider: withStoriesFromEveryFile(options.storyDocsProvider, Boolean(options.liveSnippets)),
-    buildErrorPayload: ({ id, entry, error }) => ({
-      id,
-      name: entry.title,
-      path: getStoryImportPathFromEntry(entry) ?? entry.importPath,
-      stories: {},
-      error,
-    }),
     queryName: 'storyDocs',
     extractCommand: 'extractStoryDocs',
-    extractAllCommand: 'extractAllStoryDocs',
+    extractAll: {
+      command: 'extractAllStoryDocs',
+      buildErrorPayload: ({ id, entry, error }) => ({
+        id,
+        name: entry.title,
+        path: getStoryImportPathFromEntry(entry) ?? entry.importPath,
+        stories: {},
+        error,
+      }),
+    },
     toQueryInput: (id) => ({ id, scope: 'all' as const }),
     writeComponent,
     storySignature: (entry) => `${entry.id} manifest=${isManifestEntry(entry)}`,

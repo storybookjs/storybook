@@ -20,6 +20,11 @@ export interface DocgenProviderInput {
    * payload. A middleware that builds a new input for the provider below it copies this field.
    */
   detail?: DocgenDetail;
+  /**
+   * Asks for {@link DocgenPayload.storyComponents} of the entry's story file, the only field the
+   * caller reads. Only a provider whose descriptor sets `storyComponents` receives such an input.
+   */
+  storyComponents?: boolean;
 }
 
 /**
@@ -65,8 +70,20 @@ export interface DocgenPayload {
   /** Renderer id (e.g. `angular`), so a consumer knows which template syntax the component takes. */
   renderer?: string;
   subcomponents?: Record<string, DocgenSubcomponent>;
+  /**
+   * The components the story file can name in its code, by that name. Only on the answer to an input
+   * that asks for it.
+   */
+  storyComponents?: Record<string, StoryComponent>;
   error?: DocgenError;
   [key: string]: unknown;
+}
+
+/** The docgen of one component a story file can name in its code. */
+export interface StoryComponent {
+  description?: string;
+  /** The props of the component: for each its type, description, default and listed values. */
+  argTypes: StrictArgTypes;
 }
 
 /** Component-level summary + docgen for one subcomponent. */
@@ -133,6 +150,12 @@ export interface DocgenProviderDescriptor<TOptions = unknown> {
    * Functions, closures and class instances are not permitted: they throw at `postMessage` time.
    */
   options?: TOptions;
+  /**
+   * Whether the module's provider answers an input that asks for `storyComponents`. Such an input
+   * runs through a second chain, of the providers that set this, so the worker calls the module's
+   * middleware once for each chain. `core/story-components` is registered when a provider sets it.
+   */
+  storyComponents?: boolean;
 }
 
 /**

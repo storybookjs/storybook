@@ -25,16 +25,18 @@ const register = (
       makeStoryEntry('card--primary', 'Card'),
     ]),
     provider,
-    buildErrorPayload: ({ id, entry, error }) => ({
-      id,
-      name: entry.title,
-      path: entry.importPath,
-      stories: {},
-      error,
-    }),
     queryName: 'storyDocs',
     extractCommand: 'extractStoryDocs',
-    extractAllCommand: 'extractAllStoryDocs',
+    extractAll: {
+      command: 'extractAllStoryDocs',
+      buildErrorPayload: ({ id, entry, error }) => ({
+        id,
+        name: entry.title,
+        path: entry.importPath,
+        stories: {},
+        error,
+      }),
+    },
     toQueryInput: (id) => ({ id, scope: 'all' as const }),
     ...options,
   });

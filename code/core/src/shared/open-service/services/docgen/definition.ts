@@ -18,7 +18,7 @@ const allDocgenInputSchema = v.optional(v.object({ detail: v.optional(docgenDeta
 // Typed as `StrictArgTypes` (a static Storybook construct) but validated loosely: spelling out the
 // full recursive valibot shape is deferred, so this only checks "is a plain object" at runtime
 // while keeping the payload's `argTypes` typed for consumers.
-const argTypesSchema = v.custom<StrictArgTypes>(
+export const argTypesSchema = v.custom<StrictArgTypes>(
   (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 );
 

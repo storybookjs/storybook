@@ -9,9 +9,8 @@
  */
 import type { LogLevel } from 'storybook/internal/node-logger';
 
-import type { IndexEntry } from '../../../../../types/modules/indexer.ts';
 import type { ErrorLike } from '../../module-graph/types.ts';
-import type { DocgenDetail, DocgenPayload, DocgenProviderDescriptor } from '../types.ts';
+import type { DocgenPayload, DocgenProviderDescriptor, DocgenProviderInput } from '../types.ts';
 
 /** Sent once, right after spawn, to compose the provider chain inside the worker. */
 export interface DocgenWorkerInitRequest {
@@ -24,8 +23,7 @@ export interface DocgenWorkerInitRequest {
 export interface DocgenWorkerExtractRequest {
   type: 'extract';
   id: number;
-  entry: IndexEntry;
-  detail?: DocgenDetail;
+  input: DocgenProviderInput;
 }
 
 export type DocgenWorkerRequest = DocgenWorkerInitRequest | DocgenWorkerExtractRequest;

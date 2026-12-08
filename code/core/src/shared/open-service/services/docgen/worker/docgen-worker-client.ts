@@ -6,10 +6,14 @@ import { Worker } from 'node:worker_threads';
 
 import { logger } from 'storybook/internal/node-logger';
 
-import type { IndexEntry } from '../../../../../types/modules/indexer.ts';
 import { importMetaResolve } from '../../../../utils/module.ts';
 import type { ErrorLike } from '../../module-graph/types.ts';
-import type { DocgenDetail, DocgenPayload, DocgenProviderDescriptor } from '../types.ts';
+import type {
+  DocgenPayload,
+  DocgenProvider,
+  DocgenProviderDescriptor,
+  DocgenProviderInput,
+} from '../types.ts';
 import type { DocgenWorkerRequest, DocgenWorkerResponse } from './protocol.ts';
 
 // Resolved via the export map, not a hard-coded dist path, so strict layouts like pnpm's work.
@@ -34,7 +38,7 @@ interface Pending {
 }
 
 export interface DocgenWorkerClient {
-  extract(entry: IndexEntry, detail?: DocgenDetail): Promise<DocgenPayload | undefined>;
+  extract: DocgenProvider;
 }
 
 function errorLikeToError(errorLike: ErrorLike): Error {
@@ -108,7 +112,7 @@ class DocgenWorker implements DocgenWorkerClient {
     return this.death !== undefined && this.served;
   }
 
-  async extract(entry: IndexEntry, detail?: DocgenDetail): Promise<DocgenPayload | undefined> {
+  async extract(input: DocgenProviderInput): Promise<DocgenPayload | undefined> {
     if (this.death) {
       // Carries the death forward: the crash itself is one event, but every later extract fails on
       // it, so a bare "no longer running" is the only thing anyone downstream ever sees.
@@ -121,7 +125,7 @@ class DocgenWorker implements DocgenWorkerClient {
       const id = this.nextId++;
       this.pending.set(id, { resolve, reject });
       this.keepProcessAliveWhileBusy();
-      this.post({ type: 'extract', id, entry, detail });
+      this.post({ type: 'extract', id, input });
     });
   }
 
@@ -201,13 +205,13 @@ export function createDocgenWorkerClient(
   let worker: DocgenWorker | undefined;
 
   return {
-    async extract(entry, detail) {
+    async extract(input) {
       if (worker?.replaceable) {
         logger.debug('docgen worker died after serving requests; spawning a replacement');
         worker = undefined;
       }
       worker ??= new DocgenWorker(scriptPath, descriptors);
-      return worker.extract(entry, detail);
+      return worker.extract(input);
     },
   };
 }

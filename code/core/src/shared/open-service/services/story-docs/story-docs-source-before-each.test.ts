@@ -203,6 +203,7 @@ describe('selectLiveSnippetForStory', () => {
       snippet: 'import { Button } from \'./Button\';\n\n<Button label="Go" />',
       markup: '<Button label="Go" />',
       warning,
+      live: true,
     });
   });
 
@@ -294,6 +295,7 @@ describe('selectLiveSnippetForStory', () => {
         snippet: serviceSnippet,
         markup: serviceMarkup,
         warning,
+        live: true,
       }
     );
   });

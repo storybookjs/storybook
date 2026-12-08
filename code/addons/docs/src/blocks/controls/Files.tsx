@@ -48,7 +48,7 @@ export const FilesControl: FC<FilesControlProps> = ({
   required,
 }) => {
   const inputElement = useRef<HTMLInputElement>(null);
-  const readonly = argType?.control?.readOnly;
+  const readonly = argType?.control?.readOnly || !!argType?.table?.readonly;
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     if (!e.target.files) {

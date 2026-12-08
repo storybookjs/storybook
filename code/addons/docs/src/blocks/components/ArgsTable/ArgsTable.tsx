@@ -191,6 +191,10 @@ const StyledButton = styled(Button)({
   margin: '-4px -12px -4px 0',
 });
 
+const CodeEditedNote = styled.td(({ theme }) => ({
+  color: theme.textMutedColor,
+}));
+
 export enum ArgsTableError {
   NO_COMPONENT = 'No component found.',
   ARGS_UNSUPPORTED = 'Args unsupported. See Args documentation for your framework.',
@@ -212,6 +216,11 @@ export interface ArgsTableOptionProps {
   children?: React.ReactNode;
   updateArgs?: (args: Args) => void;
   resetArgs?: (argNames?: string[]) => void;
+  /**
+   * The story is drawn by code typed for it, which takes no args: the controls are read-only and
+   * the table says so.
+   */
+  codeEdited?: boolean;
   compact?: boolean;
   inAddonPanel?: boolean;
   inTabPanel?: boolean;
@@ -338,6 +347,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
   const {
     updateArgs,
     resetArgs,
+    codeEdited,
     compact,
     inAddonPanel,
     inTabPanel,
@@ -388,11 +398,19 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
   if (isLoading) {
     return <Skeleton />;
   }
+  const shown = pickBy(
+    rows || {},
+    (row) => !row?.table?.disable && safeIncludeConditionalArg(row, args || {}, globals || {})
+  );
   const groups: Sections = groupRows(
-    pickBy(
-      rows || {},
-      (row) => !row?.table?.disable && safeIncludeConditionalArg(row, args || {}, globals || {})
-    ),
+    codeEdited
+      ? Object.fromEntries(
+          Object.entries(shown).map(([key, row]) => [
+            key,
+            { ...row, table: { ...row?.table, readonly: true } },
+          ])
+        )
+      : shown,
     sort
   );
 
@@ -471,6 +489,13 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
             </tr>
           </thead>
           <tbody className="docblock-argstable-body">
+            {codeEdited && updateArgs && Object.values(shown).some((row) => row?.control) && (
+              <tr>
+                <CodeEditedNote colSpan={colSpan}>
+                  The edited code sets the props now. Reset to use the controls again.
+                </CodeEditedNote>
+              </tr>
+            )}
             {groups.ungrouped.map((row) => (
               <ArgRow
                 key={row.key}

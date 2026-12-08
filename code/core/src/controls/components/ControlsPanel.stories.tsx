@@ -1,11 +1,16 @@
 import React from 'react';
 
-import { STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
+import {
+  STORY_CODE_UPDATED,
+  STORY_FINISHED,
+  STORY_PREPARED,
+  type StoryCodeState,
+} from 'storybook/internal/core-events';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { ManagerContext } from 'storybook/manager-api';
-import { expect, fn, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { SNIPPET_RENDERED } from '../../docs-tools/shared.ts';
 import { buildQueryState } from '../../shared/open-service/query-state.ts';
@@ -719,5 +724,184 @@ export const RefStoryCode: Story = {
   },
   beforeEach: () => {
     storyDocsService.queries.liveSnippet.subscribe.mockClear();
+  },
+};
+
+// A `core/story-docs` service whose markup of the described story is live: it follows the args.
+const liveMarkup = { ...liveSnippet, live: true };
+const liveStoryDocsService: any = {
+  queries: {
+    ...storyDocsService.queries,
+    liveSnippet: {
+      get: fn(() => liveMarkup),
+      subscribe: fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
+        callback(
+          buildQueryState(liveMarkup, { status: 'success', error: undefined, loadStatus: 'idle' })
+        );
+        return fn();
+      }),
+    },
+  },
+};
+const storyId = describedStoryData.id;
+
+// The preview that the manager frames, as far as the code of a story goes. The panel reads and
+// tells it through the frame, so the stories give it a frame of its own.
+let saidByPreview: StoryCodeState | undefined;
+const framedPreview = {
+  storyCode: fn(async () => saidByPreview).mockName('preview::storyCode'),
+  updateStoryCode: fn(async () => {}).mockName('preview::updateStoryCode'),
+  resetStoryCode: fn(async () => {}).mockName('preview::resetStoryCode'),
+};
+const previewSays = (said: Omit<StoryCodeState, 'storyId'>) => () => {
+  saidByPreview = { storyId, ...said };
+  describedChannel.emit.mockClear();
+  Object.values(framedPreview).forEach((method) => method.mockClear());
+};
+const withFramedPreview: Story['decorators'] = [
+  (storyFn) => (
+    <ManagerContext.Provider value={describedManagerContext}>
+      <iframe
+        id="storybook-preview-iframe"
+        title="preview"
+        hidden
+        ref={(frame) => {
+          if (frame?.contentWindow) {
+            Object.assign(frame.contentWindow, { __STORYBOOK_PREVIEW__: framedPreview });
+          }
+        }}
+      />
+      {storyFn()}
+    </ManagerContext.Provider>
+  ),
+];
+const editorOf = (canvasElement: HTMLElement, contentEditable = 'true') =>
+  waitFor(() => {
+    const content = canvasElement.querySelector<HTMLElement>(
+      `.cm-content[contenteditable=${contentEditable}]`
+    );
+    if (!content) {
+      throw new Error('The editor is not there, or not as it should be');
+    }
+    return content;
+  });
+
+/**
+ * Code that is how the story is drawn is an editor once the story's preview says it can be edited.
+ * What is typed is given to that preview through its frame, never over the channel.
+ */
+export const TypedCodeGoesToThePreview: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvasElement }) => {
+    await userEvent.type(await editorOf(canvasElement), '/* typed */ ');
+
+    await waitFor(() =>
+      expect(framedPreview.updateStoryCode).toHaveBeenCalledWith({
+        storyId,
+        code: '/* typed */ <Button variant="primary" />',
+      })
+    );
+    await expect(describedChannel.emit).not.toHaveBeenCalled();
+  },
+};
+
+/**
+ * Once typed code draws the story its args change nothing: the controls are read-only and say so,
+ * and their Reset puts back the code with the args.
+ */
+export const EditedCode: Story = {
+  args: { storyDocsService: liveStoryDocsService, docgenService },
+  decorators: withFramedPreview,
+  beforeEach: () => {
+    previewSays({ code: '<Button variant="primary">Typed</Button>' })();
+    describedManagerContext.api.resetStoryArgs.mockClear();
+  },
+  play: async ({ canvas }) => {
+    const code = await canvas.findByTestId('story-code');
+    // In dev the controls of the component come once the story has finished.
+    describedChannel.emit(STORY_FINISHED, { storyId });
+
+    await waitFor(() => expect(code).toHaveTextContent('<Button variant="primary">Typed</Button>'));
+    await expect(
+      canvas.getByText('The edited code sets the props now. Reset to use the controls again.')
+    ).toBeVisible();
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Reset code' })).toBeVisible();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Reset controls' }));
+    await expect(describedManagerContext.api.resetStoryArgs).toHaveBeenCalled();
+    await expect(framedPreview.resetStoryCode).toHaveBeenCalledWith({ storyId });
+  },
+};
+
+/** Why typed code does not draw the story stands under the code. */
+export const TypedCodeWithAnError: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({
+    code: '<Button variant= />',
+    error: { message: 'SyntaxError: Unexpected token (1:17)' },
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('status')).toHaveTextContent(
+      'SyntaxError: Unexpected token (1:17)'
+    );
+  },
+};
+
+/**
+ * An event only says when to read the preview again. What it says is the code is not believed: a
+ * frame that went to another origin can post one, and the next key would send that code on.
+ */
+export const CodeAnEventSaysIsNotBelieved: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    describedChannel.emit(STORY_CODE_UPDATED, { storyId, code: '<Planted />' });
+    await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    await expect(editor).toHaveTextContent('<Button variant="primary" />');
+  },
+};
+
+/** Where the preview says the story cannot be edited, its code is only shown. */
+export const CodeThePreviewDoesNotEdit: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({ readOnly: 'origin' }),
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    await editorOf(canvasElement, 'false');
+  },
+};
+
+/** Code that is not live, as it is without live snippets, is only shown. */
+export const CodeThatIsNotLive: Story = {
+  args: { storyDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    await editorOf(canvasElement, 'false');
+  },
+};
+
+/** Without a preview in the frame, as when a link took the frame elsewhere, nothing is edited. */
+export const CodeWithoutAPreviewToEditIn: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withDescribedStory,
+  play: async ({ canvasElement }) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    await editorOf(canvasElement, 'false');
   },
 };

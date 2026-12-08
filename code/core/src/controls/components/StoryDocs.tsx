@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 import { logger } from 'storybook/internal/client-logger';
-import { StoryCode } from 'storybook/internal/components';
+import { StoryCode, type useStoryCode } from 'storybook/internal/components';
 import type { API_StoryEntry, API_TestEntry, StoryId } from 'storybook/internal/types';
 
 import Markdown from 'markdown-to-jsx';
@@ -19,6 +19,11 @@ import {
 } from '../../docs-tools/storyDocsCodePanel.ts';
 
 type Story = API_StoryEntry | API_TestEntry;
+
+interface StoryDocsProps {
+  story: Story;
+  storyCode: ReturnType<typeof useStoryCode>;
+}
 
 export interface DocsParameter {
   disable?: boolean;
@@ -43,6 +48,8 @@ interface EmittedSnippet {
 interface ServiceDocs {
   markup?: string;
   warning?: string;
+  // The markup follows the story's args: it is how the story is drawn.
+  live?: boolean;
   description?: string;
   loading?: boolean;
 }
@@ -100,7 +107,11 @@ function useEmittedSnippet(storyId: StoryId): EmittedSnippet {
   return emitted;
 }
 
-function StoryDocsView({ story, service }: { story: Story; service?: ServiceDocs }) {
+function StoryDocsView({
+  story,
+  service,
+  storyCode: { said, edited, update, reset },
+}: StoryDocsProps & { service?: ServiceDocs }) {
   const parameter = useParameter<DocsParameter>(PARAM_KEY, {}) ?? {};
   const emitted = useEmittedSnippet(story.id);
   const fromService = service?.markup !== undefined && !emitted.previewOnly;
@@ -125,6 +136,9 @@ function StoryDocsView({ story, service }: { story: Story; service?: ServiceDocs
       ? shown.warning
       : sourceInsteadWarning(service?.warning);
   const description = parameter.description?.story ?? service?.description;
+  const drawn = reads ? code : dedent(code);
+  // Code that is how the story is drawn can be typed in, where the story's preview says so.
+  const editable = !authored && fromService && Boolean(service?.live) && said && !said.readOnly;
 
   return (
     <>
@@ -139,7 +153,11 @@ function StoryDocsView({ story, service }: { story: Story; service?: ServiceDocs
       {/* Code that is still to come keeps its place, so the controls do not move when it comes. */}
       {(code || awaited) && showsCode(parameter) && (
         <Code
-          code={reads ? code : dedent(code)}
+          code={said?.code ?? drawn}
+          // Code typed back to how the story is drawn is no edit.
+          onChange={editable ? (typed) => (typed === drawn ? reset() : update(typed)) : undefined}
+          onReset={edited ? reset : undefined}
+          error={said?.error?.message}
           // The story's source as written is JavaScript, whatever its markup is written in.
           language={
             code && code === written ? 'jsx' : (parameter.source?.language ?? emitted.language)
@@ -152,7 +170,11 @@ function StoryDocsView({ story, service }: { story: Story; service?: ServiceDocs
   );
 }
 
-function ServiceStoryDocs({ story, service }: { story: Story; service: StoryDocsService }) {
+function ServiceStoryDocs({
+  story,
+  service,
+  storyCode,
+}: StoryDocsProps & { service: StoryDocsService }) {
   const componentId = story.id.split('--')[0];
   const { storyDocs } = service.queries;
 
@@ -192,6 +214,7 @@ function ServiceStoryDocs({ story, service }: { story: Story; service: StoryDocs
             }
           : undefined
       }
+      storyCode={storyCode}
     />
   );
 }
@@ -199,11 +222,15 @@ function ServiceStoryDocs({ story, service }: { story: Story; service: StoryDocs
 // What a story's file says of it, and how it is drawn: its description and its code, which stand
 // above its controls. `service` is the story-docs service where the server reads the stories;
 // without it, the code is what the story's renderer emits while it renders. A story of a composed
-// Storybook has its story docs in that Storybook, whose preview emits its markup. Give it a key by
-// story.
-export const StoryDocs = ({ story, service }: { story: Story; service?: StoryDocsService }) =>
+// Storybook has its story docs in that Storybook, whose preview emits its markup. `storyCode` is the
+// code typed for the story, which takes the place of its code. Give it a key by story.
+export const StoryDocs = ({
+  story,
+  service,
+  storyCode,
+}: StoryDocsProps & { service?: StoryDocsService }) =>
   service && !story.refId ? (
-    <ServiceStoryDocs story={story} service={service} />
+    <ServiceStoryDocs story={story} service={service} storyCode={storyCode} />
   ) : (
-    <StoryDocsView story={story} />
+    <StoryDocsView story={story} storyCode={storyCode} />
   );

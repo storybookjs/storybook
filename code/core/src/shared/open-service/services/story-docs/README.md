@@ -117,6 +117,19 @@ snippet leaves out too, so it is shown with either.
 A story's `template` is stored next to its `snippet`, in the same story docs, so the preview has
 it as soon as the story docs load. With the flag on, agents and the components manifest read it too.
 
+### Live code can be edited
+
+The `liveSnippet` query says `live: true` when what it returns is the story's template with the
+args filled in, so that it follows them: it is how the story is drawn. A story without a template,
+as every story is while live snippets are off, has a static snippet only, and no `live`.
+
+That is what the Storybook UI reads to make a story's code an editor. Where the code it shows is
+the service's markup and that markup is live, the code can be typed in, unless the story's preview
+names a reason against it (`useStoryCode` of `storybook/internal/components`). Everywhere else the
+same code is only shown: without the docgen server, without live snippets, for a renderer without
+a provider and for a story of a composed Storybook. A renderer makes its code an editor by bringing
+a `template` here and a `renderFromCode` annotation to the preview.
+
 ### Where the snippet is filled
 
 The `liveSnippet` query fills one story's template with the args that changed, and returns

@@ -2,6 +2,7 @@
 import React, { useCallback, useContext } from 'react';
 import type { FC } from 'react';
 
+import { pagePreview, useStoryCode } from 'storybook/internal/components';
 import { FORCE_REMOUNT } from 'storybook/internal/core-events';
 import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
 import type { ModuleExport, ModuleExports } from 'storybook/internal/types';
@@ -82,6 +83,13 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
     service.warning,
     service.loading
   );
+  // Code that is how the story is drawn can be typed in, where the preview says so.
+  const { said, edited, update, reset } = useStoryCode(
+    story.id,
+    pagePreview,
+    docsContext.channel,
+    service.live && sourceProps.code === service.markup
+  );
 
   const layout =
     props.layout ?? story.parameters.layout ?? story.parameters.docs?.canvas?.layout ?? 'padded';
@@ -100,6 +108,16 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
   return (
     <PurePreview
       withSource={sourceState === 'none' ? undefined : sourceProps}
+      codeEditing={{
+        code: said?.code,
+        // Code typed back to how the story is drawn is no edit.
+        onChange:
+          said && !said.readOnly
+            ? (typed) => (typed === service.markup ? reset() : update(typed))
+            : undefined,
+        onReset: edited ? reset : undefined,
+        error: said?.error?.message,
+      }}
       withToolbar={withToolbar}
       additionalActions={additionalActions}
       className={className}

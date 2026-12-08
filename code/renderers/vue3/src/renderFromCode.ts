@@ -12,9 +12,8 @@ import {
 
 import type { VueRenderer } from './types.ts';
 
-// Draws a story from a typed template, as the component its file's render returns with that
-// template in place of its own. The template can name what that component's `setup` returns, the
-// story's args and the values of the story's file.
+// Draws the component the render of the story's file returns, with the typed template in place of
+// its own.
 export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, render, onError }) => {
   // Vue's compiler reports an eval the page refuses as an expression that does not parse.
   new Function('');
@@ -27,7 +26,6 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
 
   return (args, context) => {
     const story = render(args, context);
-    // A story that is a function or a vnode has nothing but what it draws.
     const own: ComponentOptions = typeof story === 'function' || isVNode(story) ? {} : story;
     const Typed: ComponentOptions = {
       ...own,

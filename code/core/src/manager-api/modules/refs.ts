@@ -376,11 +376,8 @@ export const init: ModuleFn<SubAPI, SubState> = (
   const initialState: SubState['refs'] = refs;
 
   if (runCheck) {
-    new Promise(async (resolve) => {
-      for (const ref of Object.values(refs)) {
-        await api.checkRef({ ...ref!, stories: {} } as API_SetRefData);
-      }
-      resolve(undefined);
+    Object.values(refs).forEach((ref) => {
+      api.checkRef({ ...ref!, stories: {} } as API_SetRefData);
     });
   }
 

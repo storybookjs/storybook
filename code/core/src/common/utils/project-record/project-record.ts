@@ -1,12 +1,13 @@
-import { createHmac, randomUUID } from 'node:crypto';
-// eslint-disable-next-line local-rules/project-writes-through-effects -- storybook.lock is replaced through a temporary file and a rename, which effects cannot stage; callers with a dry run wrap updateProjectRecord in effects.runStep
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { createHmac } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 
 import { logger } from 'storybook/internal/node-logger';
 
 import { join } from 'pathe';
 import stripJsonComments from 'strip-json-comments';
 import * as v from 'valibot';
+
+import * as effects from '../effects.ts';
 
 /** An exact version, such as `10.2.0` or `10.3.0-alpha.1`. */
 export type SemVer = `${number}.${number}.${number}` | `${number}.${number}.${number}-${string}`;
@@ -28,9 +29,12 @@ export interface ProjectRecordDecision {
   version: SemVer;
 }
 
+/** The version of the `storybook.lock` format that this Storybook reads and writes. */
+export const SCHEMA_VERSION = 1;
+
 /** The content of `storybook.lock` in a config dir. */
 export interface ProjectRecord {
-  schema: 1;
+  schema: typeof SCHEMA_VERSION;
   /** Exact Storybook version of the last `init` or `upgrade`. */
   projectVersion?: SemVer;
   /** Written one time by a runtime entry point, when no file existed. Never updated. */
@@ -121,7 +125,7 @@ const DecisionsSchema = v.pipe(
 
 // Keeps unknown fields. The output has the known fields first, in this order, so the file is easy to read.
 const ProjectRecordSchema = v.looseObject({
-  schema: v.literal(1),
+  schema: v.literal(SCHEMA_VERSION),
   projectVersion: field(SemVerSchema),
   firstSeen: field(
     v.looseObject({
@@ -158,19 +162,20 @@ export async function readProjectRecord(configDir: string): Promise<ProjectRecor
   } catch {
     return { status: 'invalid' };
   }
-  if (!isObject(value) || typeof value.schema !== 'number') {
+  if (!isObject(value)) {
     return { status: 'invalid' };
   }
-  if (value.schema > 1) {
+  if (typeof value.schema === 'number' && value.schema > SCHEMA_VERSION) {
     return { status: 'unsupported', schema: value.schema };
   }
-  if (value.schema !== 1) {
+  const { checksum, ...fields } = value;
+  const parsed = v.safeParse(ProjectRecordSchema, fields);
+  if (!parsed.success) {
     return { status: 'invalid' };
   }
-  const { checksum, ...fields } = value;
   return {
     status: 'ok',
-    record: v.parse(ProjectRecordSchema, fields),
+    record: parsed.output,
     checksumMatch: checksum === computeChecksum(fields),
   };
 }
@@ -191,26 +196,22 @@ export async function updateProjectRecord(
   configDir: string,
   patch: Pick<ProjectRecord, 'projectVersion' | 'decisions'>
 ): Promise<boolean> {
-  const target = join(configDir, FILE_NAME);
-  const temporary = `${target}.${randomUUID()}.tmp`;
   try {
     const current = await readProjectRecord(configDir);
     if (current.status === 'unreadable' || current.status === 'unsupported') {
       return false;
     }
-    const base: ProjectRecord = current.status === 'ok' ? current.record : { schema: 1 };
+    const base: ProjectRecord =
+      current.status === 'ok' ? current.record : { schema: SCHEMA_VERSION };
     const record: ProjectRecord = {
       ...base,
       ...(patch.projectVersion !== undefined && { projectVersion: patch.projectVersion }),
       ...(patch.decisions && { decisions: { ...base.decisions, ...patch.decisions } }),
     };
-    // A rename replaces the file in one step, so an interrupted write never leaves half a file.
-    await writeFile(temporary, serialize(record), 'utf8');
-    await rename(temporary, target);
+    await effects.writeFile(join(configDir, FILE_NAME), serialize(record));
     return true;
   } catch (error) {
     logger.debug(`Could not write ${FILE_NAME}: ${String(error)}`);
-    await rm(temporary, { force: true }).catch(() => {});
     return false;
   }
 }

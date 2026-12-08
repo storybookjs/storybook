@@ -62,6 +62,14 @@ function isReactAttribute(prop: ComponentDoc['props'][string]) {
   );
 }
 
+function isBooleanEnum(value: PropItemType['value']): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((member) => ['true', 'false', 'null'].includes(member?.value))
+  );
+}
+
 // The shared conversion reads `string[]` as `other`; it needs `array` with the element as `value`.
 function toDocgenType({ element, ...type }: PropItemType): DocgenPropType {
   return element ? { name: 'array', raw: type.name, value: toDocgenType(element) } : type;
@@ -95,6 +103,10 @@ export function extractArgTypesFromComponentMeta(
     const table = argTypes?.[name]?.table;
     if (prop.type.element && table) {
       table.type = { summary: prop.type.name };
+    }
+    // Enum summaries join the values, which would spell a nullable boolean `true | false | null`.
+    if (prop.type.raw && isBooleanEnum(prop.type.value) && table) {
+      table.type = { ...table.type, summary: prop.type.raw };
     }
   }
   return argTypes;

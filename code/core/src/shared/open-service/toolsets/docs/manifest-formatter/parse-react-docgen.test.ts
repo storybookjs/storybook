@@ -516,6 +516,29 @@ describe.each([
     expect(result.props.variant!.type).toBe(raw);
   });
 
+  test('keeps the declared type of a nullable boolean', () => {
+    const result = parseComponentDocLike({
+      displayName: 'Button',
+      filePath: 'src/Button.tsx',
+      description: '',
+      methods: [],
+      props: {
+        active: {
+          name: 'active',
+          description: '',
+          type: {
+            name: 'enum',
+            raw: 'boolean | null',
+            value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+          },
+          defaultValue: null,
+          required: false,
+        },
+      },
+    });
+    expect(result.props.active!.type).toBe('boolean | null');
+  });
+
   test('keeps flat type.name for non-enum props', () => {
     const result = parseComponentDocLike({
       displayName: 'Button',

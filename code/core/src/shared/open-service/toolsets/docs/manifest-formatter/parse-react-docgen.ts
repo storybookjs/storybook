@@ -72,7 +72,9 @@ const docgenTypeString = (propType?: {
   value?: { value: string }[];
 }): string | undefined => {
   const members = (propType?.value ?? []).map((member) => member.value);
-  if (members.length > 0) {
+  // Joined boolean members would spell `boolean | null` as `true | false | null`.
+  const booleanMembers = members.every((member) => ['true', 'false', 'null'].includes(member));
+  if (members.length > 0 && !(booleanMembers && propType?.raw)) {
     return members.join(' | ');
   }
   return propType?.raw ?? propType?.name;

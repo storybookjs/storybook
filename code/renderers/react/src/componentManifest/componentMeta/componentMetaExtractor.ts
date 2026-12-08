@@ -784,6 +784,18 @@ function serializeType(
     if (booleanLiterals.length === 2 && booleanLiterals.length === nonUndefinedTypes.length) {
       return { name: 'boolean' };
     }
+    // A switch cannot reach `null`, so a nullable boolean offers all three values.
+    if (
+      booleanLiterals.length === 2 &&
+      nonUndefinedTypes.length === 3 &&
+      nonUndefinedTypes.some((t) => t.getFlags() & typescript.TypeFlags.Null)
+    ) {
+      return {
+        name: 'enum',
+        raw: 'boolean | null',
+        value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+      };
+    }
 
     // TypeScript orders union members by when its checker first met each type, which depends on
     // what was extracted before.
@@ -800,15 +812,21 @@ function serializeType(
           compareEnumMembers(typescript, a, b) ||
           compareNumericOrByCodeUnit(a.value, b.value)
       );
+    const hasNull = nonUndefinedTypes.some((t) => t.getFlags() & typescript.TypeFlags.Null);
 
-    if (literalMembers.length > 0 && literalMembers.length === nonUndefinedTypes.length) {
+    // `null` is offered last, as it is usually declared, whatever order the checker met it in.
+    if (
+      literalMembers.length > 0 &&
+      literalMembers.length + (hasNull ? 1 : 0) === nonUndefinedTypes.length
+    ) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
+      const nullParts = hasNull ? ['null'] : [];
       return {
         name: 'enum',
-        raw: rawParts.join(' | '),
-        value: literalMembers.map((m) => ({
-          value: JSON.stringify(m.value),
-        })),
+        raw: [...rawParts, ...nullParts].join(' | '),
+        value: [...literalMembers.map((m) => JSON.stringify(m.value)), ...nullParts].map(
+          (value) => ({ value })
+        ),
       };
     }
 
@@ -874,7 +892,15 @@ function serializeElement(
   depth: number
 ): PropItemType {
   const [element] = checker.getTypeArguments(arrayType);
-  return serializeType(typescript, checker, element, true, depth + 1);
+  const serialized = serializeType(typescript, checker, element, true, depth + 1);
+  if (serialized.name !== 'enum' || !serialized.value) {
+    return serialized;
+  }
+  // A multi-select cannot hold `null`, so an element offers only its literals.
+  const value = serialized.value.filter((member) => member.value !== 'null');
+  return value.every((member) => member.value === 'true' || member.value === 'false')
+    ? { name: 'boolean' }
+    : { ...serialized, value };
 }
 
 // ---------------------------------------------------------------------------

@@ -235,15 +235,13 @@ describe('PostMessageTransport origin validation', () => {
     });
 
     it('drops a channel message from a story it draws in a frame of its own without warning', () => {
-      const frame = document.createElement('iframe');
-      document.body.appendChild(frame);
+      const child = { parent: globalThis.self } as unknown as Window;
       createTransport('preview', { configType: 'PRODUCTION' });
 
-      receiveChannelMessage(OWN_ORIGIN, { source: frame.contentWindow });
+      receiveChannelMessage(OWN_ORIGIN, { source: child });
 
       expect(handler).not.toHaveBeenCalled();
       expect(logger.warn).not.toHaveBeenCalled();
-      frame.remove();
     });
 
     it('accepts a channel message from any window when insecureIframeMessaging is enabled', () => {
@@ -326,6 +324,21 @@ describe('PostMessageTransport origin validation', () => {
         'design-system',
         'design-system',
       ]);
+    });
+
+    it('names no composed Storybook for its own preview, whatever its message says', () => {
+      const contentWindow = registerStorybookIframe();
+      createTransport('manager');
+
+      receiveFrom(contentWindow, OWN_ORIGIN, {
+        key: KEY,
+        refId: 'design-system',
+        event: { type: 'someEvent', args: [], refId: 'design-system' },
+      });
+
+      expect(handler).toHaveBeenCalledWith(
+        expect.not.objectContaining({ refId: expect.anything() })
+      );
     });
 
     it('drops and warns on a channel message from a registered iframe on an unexpected origin', () => {
@@ -492,25 +505,29 @@ describe('PostMessageTransport origin validation', () => {
       expect(postMessage).toHaveBeenCalledWith(expect.any(String), 'https://ref.example.com');
     });
 
-    it('sends to a preview iframe with "*" in a built Storybook', () => {
-      const iframe = document.createElement('iframe');
-      iframe.setAttribute('data-is-storybook', 'true');
-      iframe.setAttribute('data-is-loaded', 'true');
-      iframe.id = 'storybook-preview-iframe';
-      iframe.setAttribute('src', 'https://ref.example.com/iframe.html');
-      const postMessage = vi.fn();
-      Object.defineProperty(iframe, 'contentWindow', { value: { postMessage } });
-      vi.spyOn(document, 'querySelectorAll').mockReturnValue([iframe] as unknown as ReturnType<
-        typeof document.querySelectorAll
-      >);
+    it('sends to its own preview iframe with its origin, and to a ref with "*", in a built Storybook', () => {
+      const frame = (id: string) => {
+        const iframe = document.createElement('iframe');
+        iframe.setAttribute('data-is-storybook', 'true');
+        iframe.setAttribute('data-is-loaded', 'true');
+        iframe.id = id;
+        iframe.setAttribute('src', 'https://ref.example.com/iframe.html');
+        const postMessage = vi.fn();
+        Object.defineProperty(iframe, 'contentWindow', { value: { postMessage } });
+        return { iframe, postMessage };
+      };
+      const own = frame('storybook-preview-iframe');
+      const ref = frame('storybook-ref-design-system');
+      vi.spyOn(document, 'querySelectorAll').mockReturnValue([
+        own.iframe,
+        ref.iframe,
+      ] as unknown as ReturnType<typeof document.querySelectorAll>);
 
       const transport = createTransport('manager', { configType: 'PRODUCTION' });
-      transport.send(
-        { type: 'someEvent', args: [], from: 'manager' },
-        { target: 'storybook-preview-iframe' }
-      );
+      transport.send({ type: 'someEvent', args: [], from: 'manager' });
 
-      expect(postMessage).toHaveBeenCalledWith(expect.any(String), '*');
+      expect(own.postMessage).toHaveBeenCalledWith(expect.any(String), 'https://ref.example.com');
+      expect(ref.postMessage).toHaveBeenCalledWith(expect.any(String), '*');
     });
 
     it('sends to a preview iframe with "*" when insecureIframeMessaging is enabled', () => {

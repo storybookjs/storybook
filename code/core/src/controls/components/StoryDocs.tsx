@@ -88,21 +88,22 @@ const NOT_EMITTED: EmittedSnippet = {};
 // The snippet the preview last emitted for the story, or `NOT_EMITTED`: what its renderer made of
 // it while it rendered, or, marked `previewOnly`, the service's markup with what only the preview
 // has, a `transform` or args the channel cannot carry.
-function useEmittedSnippet(storyId: StoryId): EmittedSnippet {
+// Only the Storybook that has the story speaks for it: a composed one names it by its `refId`.
+function useEmittedSnippet(storyId: StoryId, refId: string | undefined): EmittedSnippet {
   const [emitted, setEmitted] = useState<EmittedSnippet>(() => {
     const last: EmittedSnippet | undefined = addons.getChannel().last(SNIPPET_RENDERED)?.[0];
     return last?.id === storyId ? last : NOT_EMITTED;
   });
   useChannel(
     {
-      [SNIPPET_RENDERED]: (event: EmittedSnippet) => {
+      [SNIPPET_RENDERED]: function (this: { refId?: string } | undefined, event: EmittedSnippet) {
         // A slow emit of the story that was open before can arrive after this one opened.
-        if (event.id === undefined || event.id === storyId) {
+        if (this?.refId === refId && (event.id === undefined || event.id === storyId)) {
           setEmitted(event);
         }
       },
     },
-    [storyId]
+    [storyId, refId]
   );
   return emitted;
 }
@@ -113,7 +114,7 @@ function StoryDocsView({
   storyCode: { said, edited, update, reset },
 }: StoryDocsProps & { service?: ServiceDocs }) {
   const parameter = useParameter<DocsParameter>(PARAM_KEY, {}) ?? {};
-  const emitted = useEmittedSnippet(story.id);
+  const emitted = useEmittedSnippet(story.id, story.refId);
   const fromService = service?.markup !== undefined && !emitted.previewOnly;
   const shown = fromService ? { source: service.markup, warning: service.warning } : emitted;
   const authored = parameter.source?.code;

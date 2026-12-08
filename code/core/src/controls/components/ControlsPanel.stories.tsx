@@ -103,8 +103,12 @@ function createApiChannel() {
       listeners.get(type)?.delete(cb);
     }).mockName('api::off'),
     emit: fn((type: string, ...args: any[]) => {
-      listeners.get(type)?.forEach((cb) => cb(...args));
+      listeners.get(type)?.forEach((cb) => cb.apply({ type, args }, args));
     }).mockName('api::emit'),
+    /** As the manager hears an event from the frame of the composed Storybook `refId`. */
+    emitFrom: (refId: string, type: string, ...args: any[]) => {
+      listeners.get(type)?.forEach((cb) => cb.apply({ type, args, refId }, args));
+    },
   };
 }
 
@@ -583,6 +587,10 @@ export const CodeEmittedByTheRenderer: Story = {
     await waitFor(() => expect(code).toHaveTextContent('Emitted'));
 
     describedChannel.emit(SNIPPET_RENDERED, { id: 'another--story', source: '<Other />' });
+    await expect(code).toHaveTextContent('Emitted');
+
+    // A composed Storybook speaks only for its own stories.
+    describedChannel.emitFrom('composed', SNIPPET_RENDERED, { source: '<Planted />' });
     await expect(code).toHaveTextContent('Emitted');
   },
 };

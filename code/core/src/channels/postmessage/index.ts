@@ -194,7 +194,10 @@ export class PostMessageTransport implements ChannelTransport {
         return;
       }
       try {
-        contentWindow.postMessage(data, this.pinsTargetOrigin ? targetOrigin : '*');
+        contentWindow.postMessage(
+          data,
+          this.config.page === 'manager' || this.pinsTargetOrigin ? targetOrigin : '*'
+        );
       } catch (e) {
         logger.error('sending over postmessage fail');
       }
@@ -263,17 +266,24 @@ export class PostMessageTransport implements ChannelTransport {
     return [];
   }
 
+  // The origin a preview iframe must be on to get and send channel messages, or '*'. A link in a
+  // story can take the frame to any page. A built Storybook holds a composed Storybook's frame to no
+  // origin, as its URL may redirect to another one.
   private getIframeTargetOrigin(element: HTMLIFrameElement): string {
-    const src = element.getAttribute('src');
-    if (src) {
-      try {
-        const { origin } = new URL(src, document.location.toString());
-        if (origin !== 'null') {
-          return origin;
-        }
-      } catch {
-        // fall through
+    if (
+      this.insecureIframeMessaging ||
+      (globalThis.CONFIG_TYPE !== 'DEVELOPMENT' && element.id.startsWith(REF_FRAME_PREFIX))
+    ) {
+      return '*';
+    }
+    try {
+      // As the browser resolved it, also against a `<base>`.
+      const { origin } = new URL(element.src);
+      if (origin !== 'null') {
+        return origin;
       }
+    } catch {
+      // fall through
     }
     return location?.origin && location.origin !== 'null' ? location.origin : '*';
   }
@@ -333,7 +343,7 @@ export class PostMessageTransport implements ChannelTransport {
     if (globalThis.parent === globalThis.self || rawEvent.source !== globalThis.parent) {
       // A story a docs page draws in a frame of its own (`inline: false`) posts to the docs page,
       // which takes nothing from it.
-      if (findSenderFrame(rawEvent)) {
+      if ((rawEvent.source as Window | null)?.parent === globalThis.self) {
         return false;
       }
       this.warnOnceAboutRejectedSender(
@@ -361,15 +371,10 @@ export class PostMessageTransport implements ChannelTransport {
 
   // A channel message reaches the manager only from a preview iframe it rendered itself: the local
   // preview or a composed ref. `event.source` is set by the browser and cannot be forged, but it
-  // survives navigation, so the message must also come from the origin the iframe was given: a link
-  // in a story can take the preview's frame to any page. A built Storybook does not hold a composed
-  // ref to that, as a ref's URL may redirect to another origin.
+  // survives navigation, so the message must also come from the origin the iframe was given.
   private isAllowedToContactManager(rawEvent: MessageEvent): boolean {
     const senderFrame = findSenderFrame(rawEvent);
     if (senderFrame?.hasAttribute('data-is-storybook')) {
-      if (!this.pinsTargetOrigin && senderFrame.id.startsWith(REF_FRAME_PREFIX)) {
-        return true;
-      }
       const expectedOrigin = this.getIframeTargetOrigin(senderFrame);
       if (expectedOrigin === '*' || expectedOrigin === rawEvent.origin) {
         return true;
@@ -426,19 +431,21 @@ export class PostMessageTransport implements ChannelTransport {
           ? `<span style="color: #FF4785">${event.type}</span>`
           : `<span style="color: #FFAE00">${event.type}</span>`;
 
-        // The manager knows a composed Storybook by the frame it posts from, not by what it says.
-        const senderFrameId = this.config.page === 'manager' ? findSenderFrame(rawEvent)?.id : '';
-        const senderRefId = senderFrameId?.startsWith(REF_FRAME_PREFIX)
-          ? senderFrameId.slice(REF_FRAME_PREFIX.length)
-          : refId;
-        if (senderRefId) {
-          event.refId = senderRefId;
+        if (this.config.page === 'manager') {
+          // The manager knows a composed Storybook by the frame it posts from, not by what it says.
+          const frameId = findSenderFrame(rawEvent)?.id ?? '';
+          delete event.refId;
+          if (frameId.startsWith(REF_FRAME_PREFIX)) {
+            event.refId = frameId.slice(REF_FRAME_PREFIX.length);
+          }
+        } else if (refId) {
+          event.refId = refId;
         }
 
         event.source =
           this.config.page === 'preview'
             ? rawEvent.origin
-            : getEventSourceUrl(rawEvent, senderRefId);
+            : getEventSourceUrl(rawEvent, event.refId);
 
         if (!event.source) {
           pretty.error(

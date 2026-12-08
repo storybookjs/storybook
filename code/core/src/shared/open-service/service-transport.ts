@@ -83,6 +83,9 @@ const REMOTE_COMMAND_ACK_TICK_MS = 50;
 /** Number of chained ticks the remote command ack window is split into. */
 const REMOTE_COMMAND_ACK_TICKS = 6;
 
+/** Lateness of the last tick that counts as a blocked thread rather than ordinary timer jitter. */
+const REMOTE_COMMAND_ACK_LATE_MS = 10;
+
 /**
  * Window for a requester to receive a `services:command-ack` before rejecting as unhandled.
  *
@@ -105,9 +108,9 @@ const REMOTE_COMMAND_ACK_TICKS = 6;
  * The requester's own thread can starve the window the same way: an ack that arrives while it is
  * blocked waits behind the expired timer. The window is therefore counted in chained ticks of
  * {@link REMOTE_COMMAND_ACK_TICK_MS}, so a long block usually costs one tick and the queued ack runs
- * before the next one. A last tick that fires more than a tick late gets one more tick, so a long
- * block over the end of the window is covered too. This is best-effort: it relies on the ack being
- * handled within a tick of the block ending.
+ * before the next one. A last tick that fires more than {@link REMOTE_COMMAND_ACK_LATE_MS} late gets
+ * one more tick, so a block over the end of the window is covered too. This is best-effort: it relies
+ * on the ack being handled within a tick of the block ending.
  */
 export const REMOTE_COMMAND_ACK_TIMEOUT_MS = REMOTE_COMMAND_ACK_TICK_MS * REMOTE_COMMAND_ACK_TICKS;
 
@@ -740,7 +743,7 @@ function startNoAckWindow(onExpire: () => void): () => void {
       }
       // A late last tick means this thread was blocked and an ack may be queued behind it.
       // Only once, so a runtime whose timers always run late (hidden tab) still rejects.
-      if (!graceTickUsed && Date.now() - dueAt > REMOTE_COMMAND_ACK_TICK_MS) {
+      if (!graceTickUsed && Date.now() - dueAt > REMOTE_COMMAND_ACK_LATE_MS) {
         graceTickUsed = true;
         armTick(1);
         return;

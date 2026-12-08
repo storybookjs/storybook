@@ -264,11 +264,22 @@ describe('remote command requester (no local handler)', () => {
   });
 
   it.each([
-    { name: 'from the start of the window', blockAtMs: 0 },
-    { name: 'over the end of the window', blockAtMs: REMOTE_COMMAND_ACK_TIMEOUT_MS - 10 },
-  ])('resolves when the requester is blocked $name', async ({ blockAtMs }) => {
+    { name: 'from the start of the window', blocks: [[0, 400]], ackSentAtMs: 100 },
+    { name: 'over the end of the window', blocks: [[260, 700]], ackSentAtMs: 270 },
+    { name: 'until just after the end of the window', blocks: [[260, 340]], ackSentAtMs: 270 },
+    {
+      name: 'several times in a row',
+      blocks: [
+        [0, 200],
+        [280, 400],
+        [420, 520],
+      ],
+      ackSentAtMs: 430,
+    },
+  ])('resolves when the requester is blocked $name', async ({ blocks, ackSentAtMs }) => {
     vi.useFakeTimers();
-    const blockMs = 400;
+    // `jump` blocks the thread: timers due meanwhile fire once, late, when the block ends.
+    const { clock } = setTimeout as unknown as { clock: { jump: (ms: number) => void } };
 
     const channel = createTestChannel();
     installTestChannel(channel);
@@ -278,21 +289,24 @@ describe('remote command requester (no local handler)', () => {
     promise.catch(() => {});
 
     const { callId } = emittedCalls(channel, SERVICE_COMMAND_INVOKE)[0][1] as CommandInvokePayload;
-    await vi.advanceTimersByTimeAsync(blockAtMs);
+    const startedAt = Date.now();
 
-    // Fake timers cannot block the thread: jump the wall clock (pending timers keep their relative
-    // order), and queue the ack that arrived during the block right behind the window's deadline.
-    vi.setSystemTime(Date.now() + blockMs);
-    const ackDelayMs = REMOTE_COMMAND_ACK_TIMEOUT_MS - blockAtMs;
-    setTimeout(() => {
-      channel.emitExternal(SERVICE_COMMAND_ACK, {
-        serviceId: remoteOnlyServiceDef.id,
-        callId,
-        runtimeId: 'peer',
-      });
-    }, ackDelayMs);
-
-    await vi.advanceTimersByTimeAsync(ackDelayMs);
+    for (const [blockStartMs, blockEndMs] of blocks) {
+      await vi.advanceTimersByTimeAsync(blockStartMs - (Date.now() - startedAt));
+      clock.jump(blockEndMs - blockStartMs);
+      if (ackSentAtMs >= blockStartMs && ackSentAtMs < blockEndMs) {
+        // The ack sent during the block is forwarded (manager -> preview) by a task that only starts
+        // once the block is over, after the window's overdue tick has run.
+        setTimeout(() => {
+          channel.emitExternal(SERVICE_COMMAND_ACK, {
+            serviceId: remoteOnlyServiceDef.id,
+            callId,
+            runtimeId: 'peer',
+          });
+        }, 0);
+      }
+    }
+    await vi.advanceTimersByTimeAsync(0);
 
     channel.emitExternal(SERVICE_COMMAND_RESULT, {
       serviceId: remoteOnlyServiceDef.id,

@@ -290,10 +290,11 @@ function synthesizedSnippet(
   const contentIndent = `${SNIPPET_INDENT}${SNIPPET_INDENT}`;
   // Printed for the lines of the parentheses: on the story's line only what spans no line fits.
   const print = valuePrinter(contentIndent);
+  const attributes = injectedAttributes(merged, new Set(), print, mark);
   const tag: OpeningTag = {
     open: `<${componentName}`,
     attributes: [
-      ...injectedAttributes(merged, new Set(), print, mark),
+      ...attributes,
       (separator) =>
         addedAttributes(
           injectedNames(merged, new Set()),
@@ -310,6 +311,16 @@ function synthesizedSnippet(
   const inline = `${printOpeningTag(tag, { broken: false }).text}${merged.children ? `${content}${closing}` : ''}`;
   if (fitsOnLine(measure(`${declaration}${inline};`))) {
     return `${declaration}${inline};`;
+  }
+  // Inside the parentheses, content that is no element stays on the line of a tag with at most one
+  // attribute while it fits there.
+  if (
+    merged.children &&
+    !isJsx(merged.children) &&
+    attributes.length <= 1 &&
+    fitsOnLine(measure(`${SNIPPET_INDENT}${inline}`))
+  ) {
+    return `${declaration}(\n${SNIPPET_INDENT}${inline}\n);`;
   }
   const opening = printOpeningTag(tag, { indent: SNIPPET_INDENT, measure }).text;
   const line = `\n${contentIndent}`;
@@ -414,13 +425,11 @@ function readsArgs(source: string): boolean {
   return reads;
 }
 
-type ValuePrinter = (node: Node) => string;
+type ValuePrinter = ((node: Node) => string) & { indent: string };
 
 // Prints an arg value for a snippet line indented by `indent`.
-const valuePrinter =
-  (indent: string): ValuePrinter =>
-  (node) =>
-    reindent(detachedTextOf(node), '', indent);
+const valuePrinter = (indent: string): ValuePrinter =>
+  Object.assign((node: Node) => reindent(detachedTextOf(node), '', indent), { indent });
 
 // An arg's node as the shared printers read it, its code printed by `print`.
 const toJsxValue = (node: Node, print: ValuePrinter): JsxValue => {
@@ -433,8 +442,19 @@ const toJsxValue = (node: Node, print: ValuePrinter): JsxValue => {
   return { kind: isJsx(node) ? 'jsx' : 'code', code: print(node) };
 };
 
+// An arg's node as the value of an attribute. JSX over several lines stands on lines of its own
+// between the braces, one level deeper, as Prettier prints it.
+const toAttributeValue = (node: Node, print: ValuePrinter): JsxValue => {
+  const value = toJsxValue(node, print);
+  if (value.kind !== 'jsx' || !value.code.includes('\n')) {
+    return value;
+  }
+  const inner = `${print.indent}${SNIPPET_INDENT}`;
+  return { kind: 'code', code: `\n${inner}${valuePrinter(inner)(node)}\n${print.indent}` };
+};
+
 const toAttr = (key: string, value: Node, print: ValuePrinter) =>
-  printAttribute(key, toJsxValue(value, print));
+  printAttribute(key, toAttributeValue(value, print));
 
 // The args an element gets as attributes: every one it does not set by name, but `children`.
 const injectedArgs = (merged: Args, existing: ReadonlySet<string>) =>
@@ -451,7 +471,7 @@ const injectedAttributes = (
   mark: Mark
 ) =>
   printAttributes(
-    injectedArgs(merged, existing).map(([k, v]) => [k, toJsxValue(v, print)]),
+    injectedArgs(merged, existing).map(([k, v]) => [k, toAttributeValue(v, print)]),
     mark
   );
 

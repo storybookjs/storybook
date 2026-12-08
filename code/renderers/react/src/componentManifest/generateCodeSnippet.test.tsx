@@ -1701,6 +1701,63 @@ describe('an element too long for one line', () => {
     `);
   });
 
+  it('keeps content that is no element on the line of a tag with at most one attribute', () => {
+    const code = withCSF3(
+      `export const WithAFairlyLongStoryNameThatFillsItsLine = { args: { label: 'Go' } };`
+    );
+    expect(snippetOf(code, 'WithAFairlyLongStoryNameThatFillsItsLine')).toMatchInlineSnapshot(`
+      "const WithAFairlyLongStoryNameThatFillsItsLine = () => (
+        <Button label="Go">Click me</Button>
+      );"
+    `);
+  });
+
+  it('breaks a tag whose only attribute is an expression too long for its line', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: { items: ['first item', 'second item', 'third item', 'fourth item', 'fifth'] },
+      };
+    `);
+    expect(snippetOf(code)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button
+          items={['first item', 'second item', 'third item', 'fourth item', 'fifth']}
+        >
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
+  it('prints JSX over several lines as an attribute on lines of its own', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: {
+          footer: (
+            <a href="/docs">
+              <Icon /> See the docs
+            </a>
+          ),
+          icon: <Icon />,
+        },
+      };
+    `);
+    expect(snippetOf(code)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button
+          footer={
+            <a href="/docs">
+              <Icon /> See the docs
+            </a>
+          }
+          icon={<Icon />}
+        >
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
   it('keeps the attributes on the opening tag while it fits, and moves the content below', () => {
     const code = withCSF3(
       `export const WithAFairlyLongStoryName = { args: { size: 'large', label: 'Go' } };`
@@ -1931,6 +1988,32 @@ describe('the markup of a story', () => {
         `export const Noted = { render: () => { return <div>{/* note */}<Button /></div>; } };`
       )
     ).toBe('<div>{/* note */}<Button /></div>');
+  });
+
+  // The CSF factories shorthand: the story is its function.
+  const factoryMarkupOf = (story: string) => {
+    const csf = load(withCSF4(story));
+    const { snippet } = getCodeSnippet(csf, Object.keys(csf._storyExports)[0], 'Button');
+    const range = markupRangeOf(snippet);
+    return range && readMarkup(snippet.slice(range.start, range.end), snippet, range);
+  };
+
+  it.each([
+    ['an arrow', `export const Fn = meta.story(() => <Button variant="ghost" />);`],
+    [
+      'an arrow with a block',
+      `export const Fn = meta.story(() => {\n  return (\n    <Button variant="ghost" />\n  );\n});`,
+    ],
+    [
+      'a function',
+      `export const Fn = meta.story(function () { return <Button variant="ghost" />; });`,
+    ],
+    [
+      'a named function',
+      `export const Fn = meta.story(function Fn() { return <Button variant="ghost" />; });`,
+    ],
+  ])('is the JSX of a story that is %s which only returns it', (_, story) => {
+    expect(factoryMarkupOf(story)).toBe('<Button variant="ghost" />');
   });
 
   it('is the function of an arrow that says more than its JSX in a comment', () => {

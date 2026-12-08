@@ -79,7 +79,8 @@ const useCode = ({
   typeFromProps: SourceType;
   transformFromProps?: SourceProps['transform'];
   // `kind` says where the code is from: the story's parameters, the story-docs service, an emit of
-  // the preview, or the story's source as written. `awaited` says the service is still to answer.
+  // the preview, or the story's source as written. `awaited` says the code is still to come: from
+  // the service, or from an async `transform`.
 }): SourceItem & { kind: 'authored' | 'service' | 'emitted' | 'original'; awaited?: boolean } => {
   const parameters = storyContext.parameters ?? {};
   const sourceParameters = (parameters.docs?.source || {}) as SourceParameters;
@@ -89,12 +90,12 @@ const useCode = ({
   const staticSnippet = serviceSnippet || snippet?.code;
   // The service says how the story is drawn a moment after the page stands. The story's source as
   // written does not stand in for it meanwhile: the code would change under the reader.
-  const awaited = type !== SourceType.CODE && !staticSnippet && serviceLoading;
+  const awaitsService = type !== SourceType.CODE && !staticSnippet && serviceLoading;
   const useSnippet =
     // if user has explicitly set this as dynamic, use snippet
     type === SourceType.DYNAMIC ||
     // if something says how the story is drawn
-    (type === SourceType.AUTO && (staticSnippet || awaited));
+    (type === SourceType.AUTO && (staticSnippet || awaitsService));
 
   const sourceKind: 'service' | 'emitted' | 'original' = useSnippet
     ? serviceSnippet
@@ -114,7 +115,7 @@ const useCode = ({
   const activeTransformer =
     transformFromProps ?? (sourceKind === 'emitted' ? undefined : sourceParameters.transform);
 
-  const transformedSource = useTransformCode(
+  const transformed = useTransformCode(
     { code, language: sourceKind === 'emitted' ? snippet?.language : undefined },
     activeTransformer,
     storyContext
@@ -124,7 +125,8 @@ const useCode = ({
     return { code: sourceParameters.code, kind: 'authored' };
   }
 
-  return { ...transformedSource, kind: sourceKind, awaited };
+  const { pending, ...transformedSource } = transformed;
+  return { ...transformedSource, kind: sourceKind, awaited: awaitsService || pending };
 };
 
 // state is used by the Canvas block, which also calls useSourceProps
@@ -205,14 +207,13 @@ export const useSourceProps = (
   // at, which the format takes off.
   format = kind === 'service' ? false : (source?.format ?? true);
 
-  let warning: string | undefined;
-  if (transformedCode === serviceSnippet) {
-    warning = serviceWarning;
-  } else if (transformedCode === source?.code) {
-    warning = source.warning;
-  } else if (kind === 'original') {
-    warning = sourceInsteadWarning(serviceWarning);
-  }
+  // The warning of the code that is shown, also once a `transform` rewrote it.
+  const warning = {
+    authored: undefined,
+    service: serviceWarning,
+    emitted: source?.warning,
+    original: sourceInsteadWarning(serviceWarning),
+  }[kind];
 
   return {
     code: transformedCode,

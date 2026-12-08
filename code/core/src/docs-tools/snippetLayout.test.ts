@@ -39,10 +39,16 @@ describe('printOpeningTag', () => {
     expect(printOpeningTag(tag(['style={{\n  color: "red"\n}}'])).broken).toBe(true);
   });
 
-  it('keeps a lone attribute on the tag line, as Prettier does, unless it spans lines', () => {
+  it('keeps a lone attribute with a quoted value on the tag line, as Prettier does', () => {
     const long = `label="${'a'.repeat(90)}"`;
     expect(printOpeningTag(tag([long])).text).toBe(`<Button ${long} />`);
     expect(printOpeningTag(tag(['style={{\n  color: "red"\n}}'])).broken).toBe(true);
+  });
+
+  it('breaks a tag whose lone attribute is an expression too long for the line', () => {
+    const long = `items={[${'"a", '.repeat(20)}]}`;
+    expect(printOpeningTag(tag([long])).text).toBe(`<Button\n  ${long}\n/>`);
+    expect(printOpeningTag(tag(['items={["a"]}'])).broken).toBe(false);
   });
 
   it('keeps a tag with no attributes on one line', () => {

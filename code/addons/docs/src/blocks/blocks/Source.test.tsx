@@ -376,6 +376,17 @@ describe('useSourceProps, where the server reads how a story is drawn', () => {
     expect(result.current.isLoading).toBeUndefined();
   });
 
+  it('keeps the warning of markup a transform rewrote', () => {
+    const transform = (code: string) => `${code} // transformed`;
+    const { result } = renderHook(() =>
+      useSourceProps({}, storyOf({ transform }), noEmit, '<Button />', 'Incomplete.', false)
+    );
+    expect(result.current).toMatchObject({
+      code: '<Button /> // transformed',
+      warning: 'Incomplete.',
+    });
+  });
+
   it('shows what the renderer of the story emitted where the service has no markup', () => {
     const { result } = renderHook(() =>
       useSourceProps({}, storyOf(), emits('<button>Go</button>'), '', undefined, false)

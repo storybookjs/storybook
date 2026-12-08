@@ -24,7 +24,7 @@ export const isDeclaredInAngularCore = (symbol: ts.Symbol): boolean =>
   ) ?? false;
 
 // Angular matches decorators by imported symbol, including aliases re-exported through barrels.
-const importedName = (
+export const importedName = (
   ctx: AnalyzerContext,
   target: ts.Identifier | ts.PropertyAccessExpression
 ): string => {

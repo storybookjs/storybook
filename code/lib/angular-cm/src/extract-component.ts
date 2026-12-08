@@ -5,6 +5,7 @@ import type { DocgenTypeChecker, DocgenTypeScript } from '@storybook/component-m
 
 import { analyzeSourceFile, analyzerContext } from './analyzer/analyze-file.ts';
 import type { AnalyzerContext } from './analyzer/context.ts';
+import { templateScope } from './analyzer/template-scope.ts';
 import type { AngularClassMeta, AngularComponentMetaResult, AngularFileMeta } from './types.ts';
 
 export interface ComponentNames {
@@ -48,6 +49,30 @@ export function extractComponent(
       `${sourceFile.fileName}; it declares ${declaredNames(fileMeta).join(', ') || 'no classes'}`
   );
   return undefined;
+}
+
+// The record of every component and directive that `templateScope` finds for `sourceFile`. Each
+// file that declares one is analyzed once.
+export function extractTemplateScope(
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  sourceFile: ts.SourceFile
+): AngularComponentMetaResult[] {
+  const analyzed = new Map<ts.SourceFile, { json: AngularFileMeta; context: AnalyzerContext }>();
+  const analysisOf = (file: ts.SourceFile) => {
+    let analysis = analyzed.get(file);
+    if (!analysis) {
+      const context = analyzerContext(typescript, file, checker);
+      analysis = { context, json: analyzeSourceFile(typescript, file, checker, context) };
+      analyzed.set(file, analysis);
+    }
+    return analysis;
+  };
+  return templateScope(analyzerContext(typescript, sourceFile, checker)).flatMap((declaration) => {
+    const analysis = analysisOf(declaration.getSourceFile());
+    const entry = findRecord(analysis.json, declaration.name?.text);
+    return entry ? [{ entry, ...analysis }] : [];
+  });
 }
 
 const pickEntry = (

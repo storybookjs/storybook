@@ -68,6 +68,11 @@ describe('renderFromCode', () => {
     expect(await draw(render)).toBe('<button>Typed</button>');
   });
 
+  it('leaves `??` and `?.` to the browser', async () => {
+    const render = await compile(`<Button label={Button?.missing ?? 'Fallback'} />`);
+    expect(await draw(render)).toBe('<button>Fallback</button>');
+  });
+
   it('takes a typed function as the render of the story, with its args', async () => {
     const render = await compile('(args) => <Button label={`${args.label}, typed`} />');
 

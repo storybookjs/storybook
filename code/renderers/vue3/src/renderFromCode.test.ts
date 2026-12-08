@@ -1,0 +1,179 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ArgsStoryFn, RenderContext, StoryContext } from 'storybook/internal/types';
+
+import { defineComponent, h, nextTick, ref } from 'vue';
+
+import { render as defaultRender, renderToCanvas } from './render.ts';
+import { renderFromCode } from './renderFromCode.ts';
+import type { VueRenderer } from './types.ts';
+
+const Button = defineComponent({
+  props: ['label'],
+  emits: ['press'],
+  template: `<button @click="$emit('press')">{{ label }}</button>`,
+});
+const Field = defineComponent({
+  props: ['modelValue'],
+  emits: ['update:modelValue'],
+  template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" />`,
+});
+const Broken = defineComponent({
+  render() {
+    throw new Error('Broken cannot be drawn');
+  },
+});
+// A story file has a `meta` at its top, which is also the name of an HTML element.
+const scope = { Button, Field, Broken, GREETING: 'Hello', meta: { component: Button } };
+
+type Render = ArgsStoryFn<VueRenderer>;
+
+const ownTemplate: Render = () => ({
+  components: { Button },
+  setup() {
+    const count = ref(0);
+    return { count, add: () => count.value++ };
+  },
+  template: '<Button :label="count" @press="add" />',
+});
+
+const onError = vi.fn();
+const showException = vi.fn();
+const compile = (code: string, render: Render = defaultRender) =>
+  renderFromCode(code, { scope, render, onError }) as Render;
+
+let canvas: HTMLElement;
+let teardown: () => void;
+
+const draw = async (render: Render, args: Record<string, unknown> = {}) => {
+  const storyContext = {
+    id: 'button--default',
+    component: Button,
+    args,
+    globals: {},
+    originalStoryFn: render,
+  } as unknown as StoryContext<VueRenderer>;
+  teardown = await renderToCanvas(
+    {
+      id: storyContext.id,
+      storyContext,
+      storyFn: () => render(storyContext.args, storyContext),
+      forceRemount: false,
+      showMain: () => {},
+      showException,
+    } as unknown as RenderContext<VueRenderer>,
+    canvas
+  );
+  await nextTick();
+  return canvas.innerHTML;
+};
+
+beforeEach(() => {
+  onError.mockClear();
+  showException.mockClear();
+  canvas = document.createElement('div');
+  teardown = () => {};
+});
+
+afterEach(() => teardown());
+
+describe('renderFromCode', () => {
+  it('draws a typed template with the names the file of the story hands out', async () => {
+    const warn = vi.spyOn(console, 'warn');
+
+    const html = await draw(compile('<Button :label="GREETING + \'!\'" />'));
+
+    expect(html).toBe('<button>Hello!</button>');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('draws in place of a story that its component and args draw', async () => {
+    expect(await draw(defaultRender, { label: 'From args' })).toBe('<button>From args</button>');
+
+    expect(await draw(compile('<Button label="Typed" />'), { label: 'From args' })).toBe(
+      '<button>Typed</button>'
+    );
+  });
+
+  it('names the args of the story, and writes one a `v-model` binds', async () => {
+    const args = { label: 'An arg', modelValue: 'before' };
+    await draw(compile('<Button :label="label" /><Field v-model="modelValue" />'), args);
+    const input = canvas.querySelector('input')!;
+
+    expect(canvas.querySelector('button')!.textContent).toBe('An arg');
+    expect(input.value).toBe('before');
+
+    input.value = 'after';
+    input.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    expect(input.value).toBe('after');
+  });
+
+  it('keeps what the story has besides its template: its setup and its components', async () => {
+    await draw(compile('<p>{{ count }}</p><Button label="Add" @press="add" />', ownTemplate));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(canvas.innerHTML).toBe('<p>1</p><button>Add</button>');
+  });
+
+  it('draws in place of a story that is a vnode', async () => {
+    const vnode = (() => h(Button, { label: 'A vnode' })) as unknown as Render;
+
+    expect(await draw(compile('<Button label="Typed" />', vnode))).toBe('<button>Typed</button>');
+  });
+
+  it('draws the next edit in place of the one before', async () => {
+    await draw(compile('<Button label="one" />'));
+
+    expect(await draw(compile('<Button label="two" />'))).toBe('<button>two</button>');
+  });
+
+  it('takes a template that starts with `#` as text', async () => {
+    expect(await draw(compile('#first'))).toBe('#first');
+  });
+
+  it.each([
+    ['<Button label="a"', 'Unexpected EOF in tag. (1:18)'],
+    ['<div>\n  <Button label="a" /\n</div>', "Illegal '/' in tags. (2:21)"],
+    ['<div>\n  <Button label="a" />', 'Element is missing end tag. (1:1)'],
+  ])('says where %j does not compile', (code, message) => {
+    expect(() => compile(code)).toThrow(expect.objectContaining({ name: 'SyntaxError', message }));
+  });
+
+  it('throws for an expression that is no JavaScript', () => {
+    expect(() => compile('<Button :label="1 +" />')).toThrow(SyntaxError);
+  });
+
+  it('throws an EvalError where the page forbids eval', () => {
+    vi.stubGlobal(
+      'Function',
+      class {
+        constructor() {
+          throw new EvalError('Refused to evaluate a string as JavaScript');
+        }
+      }
+    );
+
+    expect(() => compile('<Button :label="GREETING" />')).toThrow(EvalError);
+  });
+
+  it('reports code that throws when it is drawn, in place of showing an exception', async () => {
+    const html = await draw(compile('<Broken />'));
+
+    expect(html).toBe('<!---->');
+    expect(onError).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
+    expect(showException).not.toHaveBeenCalled();
+  });
+
+  it('reports what an event handler of typed code throws', async () => {
+    await draw(compile('<Button label="Throw" @press="GREETING.missing()" />'));
+
+    canvas.querySelector('button')!.click();
+
+    expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
+    expect(showException).not.toHaveBeenCalled();
+  });
+});

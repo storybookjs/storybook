@@ -142,6 +142,30 @@ describe('readProjectRecord', () => {
       checksumMatch: false,
     });
   });
+
+  it('drops versions and dates that do not have the right shape', async () => {
+    writeLock(
+      JSON.stringify({
+        schema: 1,
+        projectVersion: '^11.0.1',
+        firstSeen: { version: '10.6.0', at: '2026-12-01T10:00:00Z', configSince: 'last week' },
+        decisions: {
+          docs: { answer: 'yes', version: '11.0.1-alpha.2' },
+          test: { answer: 'yes', version: 'latest' },
+        },
+      })
+    );
+
+    expect(await readProjectRecord(configDir)).toEqual({
+      status: 'ok',
+      record: {
+        schema: 1,
+        firstSeen: { version: '10.6.0', at: '2026-12-01T10:00:00Z' },
+        decisions: { docs: { answer: 'yes', version: '11.0.1-alpha.2' } },
+      },
+      checksumMatch: false,
+    });
+  });
 });
 
 describe('getKnownVersion', () => {

@@ -216,20 +216,13 @@ it('records each project by its own package.json update', async () => {
   });
 });
 
-it('keeps a known version when the automigrations are skipped', async () => {
+it('records the new version when the automigrations are skipped', async () => {
   writeRecord({ schema: 1, projectVersion: '10.3.0' });
-  const before = readFileSync(join(configDir, 'storybook.lock'), 'utf8');
 
   await runUpgrade({ skipAutomigrations: true });
 
   expect(runAutomigrations).not.toHaveBeenCalled();
-  expect(readFileSync(join(configDir, 'storybook.lock'), 'utf8')).toBe(before);
-});
-
-it('records the version it started from when the automigrations are skipped in a project with no record', async () => {
-  await runUpgrade({ skipAutomigrations: true });
-
-  expect(await readRecord()).toEqual({ schema: 1, projectVersion: '10.3.0' });
+  expect(await readRecord()).toEqual({ schema: 1, projectVersion: '11.0.0' });
 });
 
 it('records the version it started from before it changes package.json, so a cancelled prompt keeps it', async () => {

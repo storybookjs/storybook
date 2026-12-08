@@ -367,3 +367,25 @@ export const WithError: Story = {
     await expect(await canvas.findByRole('alert')).toHaveTextContent('This does not compile.');
   },
 };
+
+/** Code of more than one line that its editor cannot read says on which line it does not compile. */
+export const SaysTheLineThatDoesNotCompile: Story = {
+  args: { code: '<div>\n  <Button label= />\n</div>' },
+  render: function Render(args) {
+    const [error, setError] = React.useState<string>();
+    return (
+      <StoryCode {...args} onChange={() => setError('This does not compile.')} error={error} />
+    );
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const line = editor.querySelectorAll('.cm-line')[2]!;
+    await userEvent.click(line);
+    getSelection()!.collapse(line, line.childNodes.length);
+    await userEvent.keyboard(' ');
+
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This does not compile: see line 2.'
+    );
+  },
+};

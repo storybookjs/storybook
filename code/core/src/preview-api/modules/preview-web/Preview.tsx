@@ -559,12 +559,7 @@ export class Preview<TRenderer extends Renderer> {
       });
     } catch (error) {
       if (error instanceof SyntaxError) {
-        // Which line, where the code has more than one.
-        const { line } = error as SyntaxError & { line?: number };
-        return onError(
-          error,
-          `This does not compile${code.includes('\n') && line ? `: see line ${line}` : ''}.`
-        );
+        return onError(error, 'This does not compile.');
       }
       if (!(error instanceof EvalError)) {
         return onError(error);

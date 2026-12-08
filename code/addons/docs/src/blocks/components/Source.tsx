@@ -111,12 +111,14 @@ const Source: FunctionComponent<SourceProps> = ({
   if (error) {
     return <EmptyBlock>{error}</EmptyBlock>;
   }
+  // The class of its language, as Prism's had it, for styles that pick a language.
+  const lang = language ?? 'jsx';
   return (
     <Code
-      className="docblock-source sb-unstyled"
+      className={`docblock-source sb-unstyled language-${lang}`}
       code={format === false ? code : dedent(code)}
       narrow={narrow}
-      language={language ?? 'jsx'}
+      language={lang}
       dark={dark}
       copyable={copyable}
       tools={warning?.trim() && <SnippetWarning warning={warning} />}

@@ -299,19 +299,6 @@ describe('code typed for a story', () => {
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
   });
 
-  it('says on which line code of more than one line does not compile', async () => {
-    const preview = await createPreview();
-    renderFromCode.mockRejectedValueOnce(
-      Object.assign(new SyntaxError('Unexpected token'), { line: 2 })
-    );
-
-    await preview.updateStoryCode({ storyId, code: '<div>\n  <Button' });
-
-    expect(await preview.storyCode({ storyId })).toMatchObject({
-      error: { message: 'This does not compile: see line 2.' },
-    });
-  });
-
   it('reports code that throws when it is drawn, once, and draws the story as it was before', async () => {
     const preview = await createPreview();
     await preview.updateStoryCode({ storyId, code: '<Button />' });

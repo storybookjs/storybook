@@ -29,6 +29,7 @@ interface Editor {
   ) => EditorView;
   replace: (view: EditorView, doc: string) => void;
   setEditable: (view: EditorView, editable: boolean) => void;
+  mistakeLine: (view: EditorView) => number | undefined;
 }
 
 // What has loaded of each grammar: what tells the kinds of its code apart, and its editor.
@@ -66,7 +67,7 @@ const loadHighlight = once(async (grammar) => {
 });
 
 const loadEditor = once(async (grammar) => {
-  const [{ languageOf, mount, replace, setEditable }, parser] = await Promise.all([
+  const [{ languageOf, mount, replace, setEditable, mistakeLine }, parser] = await Promise.all([
     import('./code-mirror.ts'),
     loadParser(grammar),
   ]);
@@ -75,6 +76,7 @@ const loadEditor = once(async (grammar) => {
     mount: (parent, doc, label, onChange) => mount(parent, { doc, language, label, onChange }),
     replace,
     setEditable,
+    mistakeLine,
   });
 });
 
@@ -181,7 +183,10 @@ export interface StoryCodeProps {
   onChange?: (code: string) => void;
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
-  /** Why the code as it was typed does not draw the story. Stands under the code. */
+  /**
+   * Why the code as it was typed does not draw the story. Stands under the code, which, where its
+   * editor cannot read it, says on which line.
+   */
   error?: string;
   className?: string;
 }
@@ -337,6 +342,14 @@ export const StoryCode = ({
     [editor, highlight, shown]
   );
 
+  // Code its editor cannot read does not compile, and for code of more than one line its error
+  // says on which line.
+  const mistake = error && view.current && editor?.mistakeLine(view.current);
+  const said =
+    mistake && view.current!.state.doc.lines > 1
+      ? `This does not compile: see line ${mistake}.`
+      : error;
+
   // The narrow form is copied as the code is written where there is room for it.
   const copy = () => {
     const text = view.current?.state.doc.toString() ?? shown;
@@ -400,7 +413,7 @@ export const StoryCode = ({
           )}
         </Tools>
       )}
-      {error && <CodeError role="alert">{error}</CodeError>}
+      {said && <CodeError role="alert">{said}</CodeError>}
     </Wrapper>
   );
 };

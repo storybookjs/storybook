@@ -1,4 +1,10 @@
-import { LRLanguage, type Language, syntaxHighlighting } from '@codemirror/language';
+import {
+  LRLanguage,
+  type Language,
+  ensureSyntaxTree,
+  syntaxHighlighting,
+  syntaxTree,
+} from '@codemirror/language';
 import { Compartment, EditorState, type Extension, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
@@ -68,6 +74,21 @@ export function mount(
       ],
     }),
   });
+}
+
+// The line of the first place the editor's parser cannot read, or nothing when it reads all of it.
+export function mistakeLine(view: EditorView): number | undefined {
+  const { state } = view;
+  let at: number | undefined;
+  (ensureSyntaxTree(state, state.doc.length, 100) ?? syntaxTree(state)).iterate({
+    enter: (node) => {
+      if (at === undefined && node.type.isError) {
+        at = node.from;
+      }
+      return at === undefined;
+    },
+  });
+  return at === undefined ? undefined : state.doc.lineAt(at).number;
 }
 
 // Puts `doc` in the editor. Only what differs is changed, so the rest of the code stays as drawn.

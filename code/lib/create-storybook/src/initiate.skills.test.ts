@@ -137,9 +137,9 @@ describe('init: the skills step', () => {
 
   it('installs nothing on a framework without the AI features, even when AI is selected', async () => {
     vi.mocked(executeFrameworkDetection).mockResolvedValue({
-      framework: SupportedFramework.NUXT,
+      framework: SupportedFramework.HTML_VITE,
       builder: SupportedBuilder.VITE,
-      renderer: SupportedRenderer.VUE3,
+      renderer: SupportedRenderer.HTML,
     });
 
     await initiateWith(Feature.AI);

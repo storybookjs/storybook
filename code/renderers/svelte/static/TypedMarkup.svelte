@@ -2,6 +2,9 @@
   const { Markup, args, onError } = $props();
 </script>
 
-<svelte:boundary onerror={onError}>
-  <Markup {args} />
-</svelte:boundary>
+<!-- A boundary that caught an error draws nothing again, so each edit has its own. -->
+{#key Markup}
+  <svelte:boundary onerror={onError}>
+    <Markup {args} />
+  </svelte:boundary>
+{/key}

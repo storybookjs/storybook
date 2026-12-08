@@ -146,6 +146,16 @@ describe('renderFromCode', () => {
     expect(canvas.querySelector('p')).toBeNull();
   });
 
+  it('draws the edit before again after an edit that threw', async () => {
+    const before = renderMarkup('<p>Before</p>', {});
+    const canvas = await draw(before);
+    await draw(renderMarkup('<Unknown />', {}), {}, canvas);
+
+    await draw(before, {}, canvas);
+
+    expect(canvas.querySelector('p')?.textContent).toBe('Before');
+  });
+
   it('hands what drawing throws to onError when the args change', async () => {
     const render = renderMarkup("<p>{args.items.join(', ')}</p>", {});
     const canvas = await draw(render, { items: ['First'] });

@@ -21,30 +21,34 @@ beforeEach(() => {
 });
 
 describe('warnOnIncompatibleAddons', () => {
-  it('warns about incompatible addons in the same words as storybook doctor', async () => {
-    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
-      {
-        packageName: 'storybook-addon-tag-badges',
-        packageVersion: '3.1.0',
-        packageStorybookVersion: '^10.0.0',
-        homepage: 'https://github.com/example/tag-badges',
-        hasIncompatibleDependencies: true,
-      },
-      { packageName: 'compatible-addon', hasIncompatibleDependencies: false },
-    ]);
+  describe('with an incompatible addon', () => {
+    beforeEach(() => {
+      vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
+        {
+          packageName: 'storybook-addon-tag-badges',
+          packageVersion: '3.1.0',
+          packageStorybookVersion: '^10.0.0',
+          homepage: 'https://github.com/example/tag-badges',
+          hasIncompatibleDependencies: true,
+        },
+        { packageName: 'compatible-addon', hasIncompatibleDependencies: false },
+      ]);
+    });
 
-    await warnOnIncompatibleAddons('11.0.0', packageManager);
+    it('warns in the same words as storybook doctor', async () => {
+      await warnOnIncompatibleAddons('11.0.0', packageManager);
 
-    expect(stripVTControlCharacters(vi.mocked(logger.warn).mock.calls[0][0] as string))
-      .toMatchInlineSnapshot(`
-        "These packages need attention:
+      expect(stripVTControlCharacters(vi.mocked(logger.warn).mock.calls[0][0] as string))
+        .toMatchInlineSnapshot(`
+          "These packages need attention:
 
-        storybook-addon-tag-badges
-          - 3.1.0 requires Storybook ^10.0.0, which excludes 11.0.0
-          Homepage: https://github.com/example/tag-badges
+          storybook-addon-tag-badges
+            - 3.1.0 requires Storybook ^10.0.0, which excludes 11.0.0
+            Homepage: https://github.com/example/tag-badges
 
-        - Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283"
-      `);
+          - Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283"
+        `);
+    });
   });
 
   it('stays silent when every addon is compatible', async () => {

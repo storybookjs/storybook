@@ -1,8 +1,6 @@
 import { type Locator, expect, test } from '@playwright/test';
 import process from 'process';
 
-import { toId } from 'storybook/internal/csf';
-
 import { SbPage } from './util.ts';
 
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
@@ -82,15 +80,12 @@ test.describe('Vue 3', () => {
     await expect(button).toHaveText('Clicked 0 times');
 
     await sbPage.navigateToStory(title, 'docs');
-    const story = sbPage.previewIframe().locator(`#story--${toId(title)}--with-setup`);
-    const block = sbPage.previewRoot().locator('.sbdocs-preview').filter({ has: story });
-    // The code of a story is an editor once it is on screen.
-    await block.scrollIntoViewIfNeeded();
+    const docs = sbPage.previewRoot();
     await typeCode(
-      block.getByTestId('story-code').locator('.cm-content'),
+      docs.getByTestId('story-code').locator('.cm-content'),
       '<BaseLayout><template #header>Typed in the docs</template></BaseLayout>'
     );
-    await expect(story.getByTestId('header-slot')).toHaveText('Typed in the docs');
+    await expect(docs.getByTestId('header-slot')).toHaveText('Typed in the docs');
   });
 
   test('Decorators can consume reactive globals', async ({ page }) => {

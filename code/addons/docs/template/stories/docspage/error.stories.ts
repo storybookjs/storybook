@@ -23,3 +23,12 @@ export const ErrorStory = {
     },
   ],
 };
+
+/** A story that fails before it renders, so the preview says nothing of how it is drawn. */
+export const LoaderError = {
+  loaders: [
+    async () => {
+      throw new Error('Loader did something wrong');
+    },
+  ],
+};

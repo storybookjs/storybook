@@ -78,6 +78,29 @@ describe('createBrowserStaticLoader', () => {
     expect(snapshot).toEqual({ entries: { alpha: 'from-file' } });
   });
 
+  it('shares one request between loads of a snapshot that start together', async () => {
+    globalThis.CONFIG_TYPE = 'PRODUCTION';
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ entries: { alpha: 'from-file' } }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const loader = createBrowserStaticLoader()!;
+    const path = 'internal-fixture/static-fetch/alpha.json';
+
+    const together = await Promise.all([
+      loader(path, staticLoaderContext),
+      loader(path, staticLoaderContext),
+      loader('internal-fixture/static-fetch/beta.json', staticLoaderContext),
+    ]);
+    expect(together[0]).toEqual({ entries: { alpha: 'from-file' } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // A load that starts after the answer asks again: the file may be another by then.
+    await loader(path, staticLoaderContext);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   // A Storybook deployed below the origin root - a GitHub Pages project site, a docs site mounted
   // under a path - must still reach its own snapshots, and the manager and the preview iframe must
   // agree on where those are. An origin-absolute request would leave the deployment entirely.

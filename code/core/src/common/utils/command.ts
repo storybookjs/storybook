@@ -13,6 +13,7 @@ import {
 } from 'execa';
 
 import { categorizeExecaError } from './categorize-execa-error.ts';
+import * as effects from './effects.ts';
 
 const COMMON_ENV_VARS = {
   COREPACK_ENABLE_STRICT: '0',
@@ -53,6 +54,37 @@ function attachCategorizedExecaFailureHandler(
     }).catch(typeof onRejected === 'function' ? onRejected : undefined)) as ResultPromise['catch'];
 }
 
+// Package manager subcommands that change the project, its dependencies or its config.
+const PROJECT_SUBCOMMANDS = new Set([
+  'add',
+  'dedupe',
+  'init',
+  'install',
+  'link',
+  'remove',
+  'uninstall',
+  'unlink',
+  'up',
+  'update',
+  'upgrade',
+]);
+const CONFIG_WRITES = new Set(['delete', 'set', 'unset']);
+
+const SHELL_SAFE = /^[\w@%+=:,./-]+$/;
+
+// The command as a shell line, so a dry run lists one the user can copy.
+const toCommandLine = (command: string, args: string[]) =>
+  [command, ...args]
+    .map((part) => (SHELL_SAFE.test(part) ? part : `'${part.replaceAll("'", `'\\''`)}'`))
+    .join(' ');
+
+const changesProject = ([subcommand, next]: string[]) =>
+  PROJECT_SUBCOMMANDS.has(subcommand) || (subcommand === 'config' && CONFIG_WRITES.has(next));
+
+// In a dry run, a command that changes the project is listed instead of run.
+const skipInDryRun = (command: string, args: string[]) =>
+  changesProject(args) && effects.skipCommand(toCommandLine(command, args));
+
 function getExecaOptions({
   stdio,
   cwd,
@@ -74,8 +106,15 @@ function getExecaOptions({
   };
 }
 
+/**
+ * Run a command. In a dry run, a command that changes the project, such as a package manager's
+ * `install`, `add` or `config set`, is listed instead of run, and resolves with no output.
+ */
 export function executeCommand(options: ExecuteCommandOptions): ResultPromise {
   const { command, args = [], ignoreError = false } = options;
+  if (skipInDryRun(command, args)) {
+    return Promise.resolve({ stdout: '', stderr: '' }) as unknown as ResultPromise;
+  }
   logger.debug(`Executing command: ${command} ${args.join(' ')}`);
 
   const commandVariations = resolveCommand(command);
@@ -92,8 +131,12 @@ export function executeCommand(options: ExecuteCommandOptions): ResultPromise {
   return execaProcess;
 }
 
+/** {@link executeCommand}, synchronously. In a dry run, it returns no output for a listed command. */
 export function executeCommandSync(options: ExecuteCommandOptions): string {
   const { command, args = [], ignoreError = false } = options;
+  if (skipInDryRun(command, args)) {
+    return '';
+  }
   try {
     const commandVariations = resolveCommand(command);
     return tryCommandVariationsSync(

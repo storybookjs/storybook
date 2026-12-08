@@ -1286,7 +1286,7 @@ You can also run it with `storybook automigrate docgen-server`.
 Server-side docgen replaces React's `typescript.reactDocgen` and Vue's `framework.options.docgen`.
 For React it reads props from TypeScript types, and defaults from inline destructuring and `defaultProps`, with destructuring taking precedence.
 It does not read `propTypes`, so a component that declares its props only through `propTypes` shows no props.
-RDT options such as `propFilter` and a Vue docgen `tsconfig` have no server equivalent.
+RDT options such as `propFilter` have no server equivalent. A Vue docgen `tsconfig` keeps working: server docgen reads it as [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig).
 Set `features.docgenServer: false` to keep builder extraction.
 For Angular-Vite, `framework.options.compodoc: false` does not disable the docgen server; use the feature flag to opt out.
 
@@ -1815,7 +1815,6 @@ Storybook no longer bundles Babel or recast to read and write story and config f
 
 These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` fields such as `_ast`, so they stop loading on Storybook 11 until they publish a release for it. No release with the fix is known yet; upgrade each once it ships:
 
-- `storybook-solidjs-vite`
 - `msw-storybook-addon`, for its migration CLI
 - `storybook-addon-test-codegen`
 - `@storybook/experimental-devtools`
@@ -1823,6 +1822,8 @@ These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` field
 - `storybook-detox-test-runner`
 - `@parcel/transformer-storybook`, used by `storybook-builder-parcel`
 - `storybook-builder-rsbuild`, which passes the removed `babelParser` to Storybook's mocking utilities
+
+`storybook-solidjs-vite` supports Storybook 11 from its 11.x releases. Until 11.x is published to `latest`, install `storybook-solidjs-vite@next`.
 
 #### Changes for tooling that imports Storybook's internal entry points
 

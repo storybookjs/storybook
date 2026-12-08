@@ -136,6 +136,38 @@ describe('getPackageIssues', () => {
     ).toBeUndefined();
   });
 
+  it('names the installed storybook in a mismatch found by an upgrade dry run', async () => {
+    const report = await issuesFor(
+      { storybook: ['10.6.7'], '@storybook/react': ['10.5.0'] },
+      '11.0.0'
+    );
+
+    expect(print(report)).toMatchInlineSnapshot(`
+      "These packages need attention:
+
+      @storybook/react
+        - 10.5.0 is installed, but storybook is 10.6.7
+
+      - Set each Storybook package to the version of storybook in your package.json, or run npx storybook@10.6.7 upgrade."
+    `);
+  });
+
+  it('advises finding the older copy, not deduplicating, for two majors of any package', async () => {
+    const report = await issuesFor({
+      storybook: ['11.0.0'],
+      '@storybook/builder-vite': ['11.0.0', '10.6.7'],
+    });
+
+    expect(print(report)).toMatchInlineSnapshot(`
+      "These packages need attention:
+
+      @storybook/builder-vite
+        - installed in 2 versions: 11.0.0, 10.6.7 (this might cause unexpected behavior)
+
+      - Two major versions of a package can't be deduplicated. Find what requires the older one with npm ls <package-name> and update it."
+    `);
+  });
+
   it('names the stale framework of a partial upgrade next to the duplicated storybook', async () => {
     const report = await issuesFor({
       storybook: ['11.0.0', '10.6.7'],
@@ -156,25 +188,28 @@ describe('getPackageIssues', () => {
     `);
   });
 
-  it('lists an incompatible addon with every other reason, and the advice for each kind once', async () => {
-    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
-      {
-        packageName: 'storybook-addon-tag-badges',
-        packageVersion: '3.1.0',
-        packageStorybookVersion: '^10.0.0',
-        homepage: 'https://github.com/example/tag-badges',
-        hasIncompatibleDependencies: true,
-      },
-      { packageName: 'compatible-addon', hasIncompatibleDependencies: false },
-    ]);
-
-    const report = await issuesFor({
-      storybook: ['11.0.0'],
-      '@storybook/addon-a11y': ['11.0.1'],
-      '@storybook/icons': ['2.0.1', '2.0.0'],
+  describe('with an incompatible addon', () => {
+    beforeEach(() => {
+      vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
+        {
+          packageName: 'storybook-addon-tag-badges',
+          packageVersion: '3.1.0',
+          packageStorybookVersion: '^10.0.0',
+          homepage: 'https://github.com/example/tag-badges',
+          hasIncompatibleDependencies: true,
+        },
+        { packageName: 'compatible-addon', hasIncompatibleDependencies: false },
+      ]);
     });
 
-    expect(print(report)).toMatchInlineSnapshot(`
+    it('lists it with every other reason, and the advice for each kind once', async () => {
+      const report = await issuesFor({
+        storybook: ['11.0.0'],
+        '@storybook/addon-a11y': ['11.0.1'],
+        '@storybook/icons': ['2.0.1', '2.0.0'],
+      });
+
+      expect(print(report)).toMatchInlineSnapshot(`
       "These packages need attention:
 
       storybook-addon-tag-badges
@@ -191,25 +226,19 @@ describe('getPackageIssues', () => {
       - Deduplicate the packages installed in several versions by running npm dedupe, or by regenerating your lockfile. npm ls <package-name> shows why a package is installed.
       - Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283"
     `);
-  });
+    });
 
-  it('reports incompatible packages when the package manager cannot list the installed versions', async () => {
-    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
-      {
-        packageName: 'storybook-addon-tag-badges',
-        packageStorybookVersion: '^10.0.0',
-        hasIncompatibleDependencies: true,
-      },
-    ]);
+    it('reports it when the package manager cannot list the installed versions', async () => {
+      expect(print(await issuesFor(undefined))).toMatchInlineSnapshot(`
+        "These packages need attention:
 
-    expect(print(await issuesFor(undefined))).toMatchInlineSnapshot(`
-      "These packages need attention:
+        storybook-addon-tag-badges
+          - 3.1.0 requires Storybook ^10.0.0, which excludes 11.0.0
+          Homepage: https://github.com/example/tag-badges
 
-      storybook-addon-tag-badges
-        - requires Storybook ^10.0.0, which excludes 11.0.0
-
-      - Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283"
-    `);
+        - Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283"
+      `);
+    });
   });
 });
 
@@ -238,5 +267,33 @@ describe('mergePackageIssues', () => {
       - Two major versions of a package can't be deduplicated. Find what requires the older one with npm ls <package-name> and update it.
       - Deduplicate the packages installed in several versions by running npm dedupe, or by regenerating your lockfile. npm ls <package-name> shows why a package is installed."
     `);
+  });
+
+  it('merges the same duplicates found in a different order', async () => {
+    const web = await issuesFor({ storybook: ['11.0.0', '10.6.7'] });
+    const docs = await issuesFor({ storybook: ['10.6.7', '11.0.0'] });
+
+    const merged = mergePackageIssues([
+      { project: 'apps/web', report: web! },
+      { project: 'apps/docs', report: docs! },
+    ]);
+
+    expect(merged.issues).toEqual([
+      {
+        name: 'storybook',
+        reasons: [{ kind: 'duplicated', versions: ['11.0.0', '10.6.7'], critical: true }],
+      },
+    ]);
+  });
+
+  it('takes the package manager commands from a project that could list its packages', async () => {
+    const docs = await issuesFor({ storybook: ['11.0.0', '10.6.7'] });
+
+    const merged = mergePackageIssues([
+      { project: 'apps/web', report: { issues: [], dedupeCommand: '', infoCommand: '' } },
+      { project: 'apps/docs', report: docs! },
+    ]);
+
+    expect(merged).toMatchObject({ dedupeCommand: 'npm dedupe', infoCommand: 'npm ls' });
   });
 });

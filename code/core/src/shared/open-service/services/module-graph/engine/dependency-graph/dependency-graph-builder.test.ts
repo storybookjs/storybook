@@ -35,8 +35,8 @@ function makeFakeRegistry(world: FakeWorld): ParserRegistry {
     parse: vi.fn(async ({ filePath }) => world.edges.get(filePath) ?? []),
   };
   return new ParserRegistry({
-    defaultParsers: [testParser],
-    pluginParsers: [],
+    defaultParsers: [],
+    pluginParsers: [testParser],
   });
 }
 

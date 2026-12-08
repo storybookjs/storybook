@@ -35,6 +35,7 @@ import picocolors from 'picocolors';
 import semver, { clean, lt } from 'semver';
 import { dedent } from 'ts-dedent';
 
+import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
 import { getFiredBlockers, processAutoblockerResults } from './autoblock/utils.ts';
 import {
   type AutomigrationCheckResult,
@@ -374,12 +375,27 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
-      const blockers = new Set(
-        getFiredBlockers(storybookProjects).map(({ blocker }) => blocker.id)
+      const fired = getFiredBlockers(storybookProjects);
+      const blockers = new Set(fired.map(({ blocker }) => blocker.id));
+      const outdatedDependencies = new Set(
+        fired
+          .filter(({ blocker }) => blocker === dependenciesBlocker)
+          .flatMap(({ result }) => result as Parameters<typeof dependenciesBlocker.log>[0])
+          .map(
+            ({ packageName, installedVersion }) =>
+              `${packageName}@${semver.major(installedVersion)}.${semver.minor(installedVersion)}`
+          )
       );
       await telemetry(
         'exit',
-        { eventType: 'upgrade', reason: 'blockers', blockers: [...blockers] },
+        {
+          eventType: 'upgrade',
+          reason: 'blockers',
+          blockers: [...blockers],
+          ...(outdatedDependencies.size > 0 && {
+            outdatedDependencies: [...outdatedDependencies],
+          }),
+        },
         { stripMetadata: true }
       );
       throw new HandledError('Blockers detected');

@@ -25,6 +25,13 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - typescript
   - '@typescript/typescript-*'
+  # react-aria-components 1.23.0 and the packages published with it on 2 December 2026. The age
+  # gate lets them through by itself from 9 December 2026 on, and these entries then do nothing.
+  - react-aria-components@1.23.0
+  - react-aria@3.54.0
+  - react-stately@3.52.0
+  - '@internationalized/number@3.6.10'
+  - '@react-types/shared@3.37.1'
 
 # Only packages whose install script builds or fetches a native binary the repo uses.
 onlyBuiltDependencies:
@@ -65,9 +72,9 @@ overrides:
   react: ^18.2.0
   # Keeps addon-docs on React 18 like the rest of the repo, although its dependencies allow 19.
   '@storybook/addon-docs>react-dom': ^18.2.0
-  react-aria: 3.52.1
+  react-aria: 3.54.0
   react-joyride>type-fest: ~2.19
-  react-stately: 3.50.0
+  react-stately: 3.52.0
   rxjs: ^7.8.2
   typescript: ^6.0.3
   # Without this, packages that don't declare happy-dom get a second vitest built against

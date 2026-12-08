@@ -26,9 +26,9 @@ overrides:
   polka@1.0.0-next.28>@polka/url: 1.0.0-next.29
   react: ^18.2.0
   '@storybook/addon-docs>react-dom': ^18.2.0
-  react-aria: 3.52.1
+  react-aria: 3.54.0
   react-joyride>type-fest: ~2.19
-  react-stately: 3.50.0
+  react-stately: 3.52.0
   rxjs: ^7.8.2
   typescript: ^6.0.3
   vitest>happy-dom: ^17.6.3
@@ -439,7 +439,7 @@ importers:
         version: 3.1.1
       '@react-aria/live-announcer':
         specifier: ^3.5.1
-        version: 3.5.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 3.5.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@rollup/pluginutils':
         specifier: ^5.0.2
         version: 5.4.0(rollup@4.53.2)
@@ -474,8 +474,8 @@ importers:
         specifier: ^4.2.2
         version: 4.3.1
       react-aria:
-        specifier: 3.52.1
-        version: 3.52.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: 3.54.0
+        version: 3.54.0(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-colorful:
         specifier: ^5.1.2
         version: 5.6.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -631,7 +631,7 @@ importers:
     devDependencies:
       '@react-aria/live-announcer':
         specifier: ^3.5.1
-        version: 3.5.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 3.5.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@storybook/addon-a11y':
         specifier: workspace:*
         version: link:../a11y
@@ -665,6 +665,9 @@ importers:
       istanbul-reports:
         specifier: ^3.2.0
         version: 3.2.0
+      memfs:
+        specifier: ^4.11.1
+        version: 4.72.1
       micromatch:
         specifier: ^4.0.8
         version: 4.0.8
@@ -913,19 +916,19 @@ importers:
         version: 1.3.0(@types/react@18.3.27)(react@18.3.1)
       '@react-aria/live-announcer':
         specifier: ^3.5.1
-        version: 3.5.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 3.5.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@react-aria/overlays':
         specifier: ^3.32.1
-        version: 3.32.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 3.32.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@react-stately/overlays':
         specifier: ^3.7.1
-        version: 3.7.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 3.7.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@react-stately/tabs':
         specifier: ^3.9.1
-        version: 3.9.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 3.9.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@react-types/shared':
         specifier: ^3.34.0
-        version: 3.36.1(react@18.3.1)
+        version: 3.37.1(@types/react@18.3.27)(react@18.3.1)
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
@@ -1197,11 +1200,11 @@ importers:
         specifier: ^18.2.0
         version: 18.3.1
       react-aria:
-        specifier: 3.52.1
-        version: 3.52.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: 3.54.0
+        version: 3.54.0(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-aria-components:
-        specifier: ^1.21.1
-        version: 1.21.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: ^1.23.0
+        version: 1.23.0(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-docgen-typescript:
         specifier: ^2.2.2
         version: 2.4.0(typescript@6.0.3)
@@ -1221,8 +1224,8 @@ importers:
         specifier: 6.15.0
         version: 6.15.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-stately:
-        specifier: 3.50.0
-        version: 3.50.0(react@18.3.1)
+        specifier: 3.52.0
+        version: 3.52.0(@types/react@18.3.27)(react@18.3.1)
       react-syntax-highlighter:
         specifier: ^15.4.5
         version: 15.6.6(react@18.3.1)
@@ -5248,8 +5251,8 @@ packages:
   '@internationalized/date@3.12.4':
     resolution: {integrity: sha512-M1dEn4c1U1HsSlaVR8upZtSqvXrTkHDfv18H01uCSJyjVLDxnBR38v/fMxecmlwXKR4i9HeZcmgQAPE6A+aGJQ==}
 
-  '@internationalized/number@3.6.8':
-    resolution: {integrity: sha512-8UmMFia46DUt+k97zKd9fKWXcWHR+k8ae3eYzILETuT2KbIvLyOfac7zesw+sJdRAAZ7Q9pM1Mk22aXp2LD0Ig==}
+  '@internationalized/number@3.6.10':
+    resolution: {integrity: sha512-3O/Lxb+GVotSWoHnDdAAMk1EZGvONa7hAKr+YCCMsSjpfbCg0Z7Yx1QrQueTCfJR+unaIBQ+yJqrN53WNPwyfA==}
 
   '@internationalized/string@3.2.10':
     resolution: {integrity: sha512-PDx6//vHSpRnHfxqMqto11zQvhsaU74O3mKv2F/0eicGZcl9NLjQmGlbHz/LsJh5tLKp4A4L7ZVTzN1/MmMTvA==}
@@ -7389,10 +7392,14 @@ packages:
       react: ^18.2.0
       react-dom: ^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1
 
-  '@react-types/shared@3.36.1':
-    resolution: {integrity: sha512-AzsuD9OfxTOZMMvTRhlN3oHBwOmFN7tDh27LzqmHt4+uOgPhJT7ZM7/kVs/8/o0WxayMUIk3hBmCFRHv1FUoag==}
+  '@react-types/shared@3.37.1':
+    resolution: {integrity: sha512-DLNmpRSXx9+D9c76yvwSiGKvQhFSpC+jKpDW1Eb6MSB9iyNKYVYMFPhjV4vRV6s84hHxjx/CMhSVeg0Z8ql7NA==}
     peerDependencies:
+      '@types/react': ^18.0.0
       react: ^18.2.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@remix-run/router@1.8.0':
     resolution: {integrity: sha512-mrfKqIHnSZRyIzBcanNJmVQELTnX+qagEDlcKO90RgRBVOZGSGvZKeDihTRfWcqoDn5N/NkUcwWTccnpN18Tfg==}
@@ -14707,17 +14714,25 @@ packages:
     resolution: {integrity: sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA==}
     engines: {node: '>= 0.10'}
 
-  react-aria-components@1.21.1:
-    resolution: {integrity: sha512-J88WflYY0z+EhLX0ce+GjFlQ3ag3ubIgfUTjpKSrBQBu92Xtl4Ub9o118HItUddtbk1Ido0jzyPy94/klZy1hg==}
+  react-aria-components@1.23.0:
+    resolution: {integrity: sha512-l/GI0pZalvQd2c6CwiTHU0JeTg+3LWAOUmj76cU+AsuX0su1ACts9N8JDhMNoK9Jigo5ShK2pradxNwoTnTWVg==}
     peerDependencies:
+      '@types/react': ^18.0.0
       react: ^18.2.0
       react-dom: ^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
-  react-aria@3.52.1:
-    resolution: {integrity: sha512-fdZZruC9/x/joCg0mhKGs5aHpwrXLCSZ4GOJmhhYyiE0ffyEsk9MLFt9LCOCF9tn8ErTD+UDQP4oDUSlZkmpCg==}
+  react-aria@3.54.0:
+    resolution: {integrity: sha512-i87UGNJbmto2Zz2ZNxWqnU1ajuR33K4FixxaYGl/BbkluBlllj0xRhz4S6F0+N5846NTbONquF0OytIaBeGQJA==}
     peerDependencies:
+      '@types/react': ^18.0.0
       react: ^18.2.0
       react-dom: ^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   react-colorful@5.6.1:
     resolution: {integrity: sha512-1exovf0uGTGyq5mXQT0zgQ80uvj2PCwvF8zY1RN9/vbJVSjSo3fsB/4L3ObbF7u70NduSiK4xu4Y6q1MHoUGEw==}
@@ -14839,10 +14854,14 @@ packages:
     peerDependencies:
       react: ^18.2.0
 
-  react-stately@3.50.0:
-    resolution: {integrity: sha512-TnckvpDQGU0672wEaLZqdzvhuSeXWjgW6vijMWxiKOxc8CosQUfPGISdcZyfHqjX3XMjEtRxj4w9HumvX4h4mw==}
+  react-stately@3.52.0:
+    resolution: {integrity: sha512-Qubi31XB+08TlfpHY3H9U7SSGTOcCixvXcm2FsMhJzZdYgJDkVoEAOGPrVqgp+PX3Ohk2h3WWaTySX7HyhjW5Q==}
     peerDependencies:
+      '@types/react': ^18.0.0
       react: ^18.2.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   react-syntax-highlighter@15.6.6:
     resolution: {integrity: sha512-DgXrc+AZF47+HvAPEmn7Ua/1p10jNoVZVI/LoPiYdtY+OM+/nG5yefLHKJwdKqY1adMuHFbeyBaG9j64ML7vTw==}
@@ -19469,7 +19488,7 @@ snapshots:
     dependencies:
       '@swc/helpers': 0.5.17
 
-  '@internationalized/number@3.6.8':
+  '@internationalized/number@3.6.10':
     dependencies:
       '@swc/helpers': 0.5.17
 
@@ -21093,19 +21112,23 @@ snapshots:
     optionalDependencies:
       '@types/react': 18.3.27
 
-  '@react-aria/live-announcer@3.5.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@react-aria/live-announcer@3.5.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@swc/helpers': 0.5.17
       react: 18.3.1
-      react-aria: 3.52.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react-aria: 3.54.0(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-dom: 18.3.1(react@18.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
 
-  '@react-aria/overlays@3.32.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@react-aria/overlays@3.32.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@swc/helpers': 0.5.17
       react: 18.3.1
-      react-aria: 3.52.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react-aria: 3.54.0(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-dom: 18.3.1(react@18.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
 
   '@react-native/asset-utils@0.88.1': {}
 
@@ -21175,23 +21198,29 @@ snapshots:
     optionalDependencies:
       '@types/react': 18.3.27
 
-  '@react-stately/overlays@3.7.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@react-stately/overlays@3.7.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@swc/helpers': 0.5.17
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
-      react-stately: 3.50.0(react@18.3.1)
+      react-stately: 3.52.0(@types/react@18.3.27)(react@18.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
 
-  '@react-stately/tabs@3.9.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@react-stately/tabs@3.9.1(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@swc/helpers': 0.5.17
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
-      react-stately: 3.50.0(react@18.3.1)
+      react-stately: 3.52.0(@types/react@18.3.27)(react@18.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
 
-  '@react-types/shared@3.36.1(react@18.3.1)':
+  '@react-types/shared@3.37.1(@types/react@18.3.27)(react@18.3.1)':
     dependencies:
       react: 18.3.1
+    optionalDependencies:
+      '@types/react': 18.3.27
 
   '@remix-run/router@1.8.0': {}
 
@@ -29932,31 +29961,36 @@ snapshots:
       iconv-lite: 0.7.3
       unpipe: 1.0.0
 
-  react-aria-components@1.21.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  react-aria-components@1.23.0(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       '@internationalized/date': 3.12.4
       '@internationalized/string': 3.2.10
-      '@react-types/shared': 3.36.1(react@18.3.1)
+      '@react-types/shared': 3.37.1(@types/react@18.3.27)(react@18.3.1)
       '@swc/helpers': 0.5.17
       client-only: 0.0.1
       react: 18.3.1
-      react-aria: 3.52.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react-aria: 3.54.0(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-dom: 18.3.1(react@18.3.1)
-      react-stately: 3.50.0(react@18.3.1)
+      react-stately: 3.52.0(@types/react@18.3.27)(react@18.3.1)
+      use-sync-external-store: 1.6.0(react@18.3.1)
+    optionalDependencies:
+      '@types/react': 18.3.27
 
-  react-aria@3.52.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  react-aria@3.54.0(@types/react@18.3.27)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       '@internationalized/date': 3.12.4
-      '@internationalized/number': 3.6.8
+      '@internationalized/number': 3.6.10
       '@internationalized/string': 3.2.10
-      '@react-types/shared': 3.36.1(react@18.3.1)
+      '@react-types/shared': 3.37.1(@types/react@18.3.27)(react@18.3.1)
       '@swc/helpers': 0.5.17
       aria-hidden: 1.2.6
       clsx: 2.1.1
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
-      react-stately: 3.50.0(react@18.3.1)
+      react-stately: 3.52.0(@types/react@18.3.27)(react@18.3.1)
       use-sync-external-store: 1.6.0(react@18.3.1)
+    optionalDependencies:
+      '@types/react': 18.3.27
 
   react-colorful@5.6.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
@@ -30147,15 +30181,17 @@ snapshots:
       '@remix-run/router': 1.8.0
       react: 18.3.1
 
-  react-stately@3.50.0(react@18.3.1):
+  react-stately@3.52.0(@types/react@18.3.27)(react@18.3.1):
     dependencies:
       '@internationalized/date': 3.12.4
-      '@internationalized/number': 3.6.8
+      '@internationalized/number': 3.6.10
       '@internationalized/string': 3.2.10
-      '@react-types/shared': 3.36.1(react@18.3.1)
+      '@react-types/shared': 3.37.1(@types/react@18.3.27)(react@18.3.1)
       '@swc/helpers': 0.5.17
       react: 18.3.1
       use-sync-external-store: 1.6.0(react@18.3.1)
+    optionalDependencies:
+      '@types/react': 18.3.27
 
   react-syntax-highlighter@15.6.6(react@18.3.1):
     dependencies:

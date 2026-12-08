@@ -376,7 +376,8 @@ export async function generateBundle({
     return {
       entryPoint,
       outDir,
-      chunkDir: outDir === 'manager' ? '_manager-chunks' : '_chunks',
+      // Jekyll (GitHub Pages) ignores `_`-prefixed dirs, so an underscore 404s the manager.
+      chunkDir: outDir === 'manager' ? 'sb-manager-chunks' : '_chunks',
       useGlobals,
     };
   };

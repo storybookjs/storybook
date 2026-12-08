@@ -49,11 +49,14 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
   // The manager of another Storybook loads this preview with the id it gave it.
   const composed = new URLSearchParams(globalThis.location?.search).has('refId');
   if (!argsLost && !composed && !context.parameters?.docs?.source?.transform) {
-    // The manager reads the args again: an emit without markup takes back the one that stood in,
-    // after any that is still on its way.
-    if (overridden.delete(storyId)) {
-      void Promise.resolve(emits.get(storyId))
-        .then(() => emitTransformCode(undefined, context))
+    // The manager reads the args again: an emit without markup takes back the one that stood in.
+    // One that is still on its way says only when it is done whether it stood in.
+    const pending = emits.get(storyId);
+    if (pending || overridden.has(storyId)) {
+      void Promise.resolve(pending)
+        .then(() =>
+          overridden.delete(storyId) ? emitTransformCode(undefined, context) : undefined
+        )
         .catch(notEmitted(storyId));
     }
     return;
@@ -71,7 +74,6 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
   }
 
   let cancelled = false;
-  overridden.add(storyId);
   let load = loads.get(context.parameters);
   if (!load) {
     load = service.queries.storyDocs.loaded({ id: storyId.split('--')[0]!, scope: 'all' });
@@ -91,6 +93,7 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
       if (cancelled || markup === undefined) {
         return;
       }
+      overridden.add(storyId);
       // A provider prints its markup as it reads by itself, so nothing formats it.
       return emitTransformCode(markup, context, warning, argsLost, false);
     })

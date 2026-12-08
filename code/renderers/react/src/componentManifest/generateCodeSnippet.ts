@@ -7,6 +7,7 @@ import {
   type RenderResolution,
   type StoryArgsResolver,
   textOf,
+  analyzeScopes,
   collectImportBindings,
   createStoryArgsResolver,
   detachedTextOf,
@@ -16,10 +17,10 @@ import {
   metaObject,
   normalizeStoryDeclaration,
   parseModule,
+  patternIdentifiers,
   reindent,
   resolveRenderFunction,
   storyShapeError,
-  walk,
 } from 'storybook/internal/csf-tools';
 import {
   type OpeningTag,
@@ -358,7 +359,7 @@ function functionSnippet(
   if (fn.type === 'ArrowFunctionExpression' && isJsx(fn.body)) {
     if (rewriteJsx(code, fn.body, merged, edits, mark, layout)) {
       const body = printRange(code, fn.body, edits);
-      const kept = readsParams(params, `${asyncPrefix}() => (${body});`) ? params : '';
+      const kept = readsParams(fn, `${asyncPrefix}() => (${body});`) ? params : '';
       return `const ${storyName} = ${asyncPrefix}(${kept}) => ${body};`;
     }
   } else if (fn.body?.type === 'BlockStatement') {
@@ -371,7 +372,7 @@ function functionSnippet(
     if (changed) {
       const body = printRange(code, fn.body, edits);
       const head = `${asyncPrefix}function${fn.generator ? '*' : ''}`;
-      const kept = readsParams(params, `${head} f() ${body}`) ? params : '';
+      const kept = readsParams(fn, `(${head} () ${body});`) ? params : '';
       return fn.type === 'FunctionDeclaration'
         ? `${asyncPrefix}function${fn.generator ? '*' : ''} ${storyName}(${kept}) ${body}`
         : `const ${storyName} = ${asyncPrefix}(${kept}) => ${body};`;
@@ -404,32 +405,12 @@ function printRange(code: string, range: { start: number; end: number }, edits: 
   return reindent(text, lineIndent(code, range.start), '');
 }
 
-// The identifiers code reads or binds, but those that only name a property.
-function identifiersOf(source: string): Set<string> {
-  // A key or a member name names a property, not a variable.
-  const named = new Set<Node>();
-  const identifiers = new Set<string>();
-
-  walk(parseModule(source).program, (current) => {
-    if (current.type === 'MemberExpression' && !current.computed) {
-      named.add(current.property);
-    }
-    if (current.type === 'Property' && !current.computed && !current.shorthand) {
-      named.add(current.key);
-    }
-    if (current.type === 'Identifier' && !named.has(current)) {
-      identifiers.add(current.name);
-    }
-  });
-
-  return identifiers;
-}
-
-// Whether a function's body still reads a name its parameters bind, so the snippet has to keep
-// declaring them: `args`, a name taken out of it, or the story's context.
-const readsParams = (params: string, body: string) => {
-  const bound = identifiersOf(`(${params}) => 0;`);
-  return [...identifiersOf(body)].some((name) => bound.has(name));
+// Whether a function's body, as the snippet prints it without its parameters, reads a name they
+// bind, so the snippet has to keep declaring them: `args`, a name taken out of it, or the story's
+// context, also as the name of a tag.
+const readsParams = (fn: FunctionNode, printed: string) => {
+  const { unbound } = analyzeScopes(parseModule(printed).program);
+  return fn.params.flatMap(patternIdentifiers).some(({ name }) => unbound.has(name));
 };
 
 type ValuePrinter = ((node: Node) => string) & { indent: string };

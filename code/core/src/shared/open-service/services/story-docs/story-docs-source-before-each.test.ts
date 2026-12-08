@@ -514,6 +514,28 @@ describe('storyDocsSourceBeforeEach', () => {
     expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(undefined, reset);
   });
 
+  it('takes nothing back for a story it emitted nothing for', async () => {
+    mockStoryDocsService(() =>
+      Promise.resolve({ ...payload, stories: { [storyId]: { id: storyId, name: 'Primary' } } })
+    );
+    const onClick = () => {};
+    const parameters = {};
+    const withOnClick = (value: () => void) =>
+      ({
+        id: storyId,
+        unmappedArgs: { onClick: value },
+        initialArgs: { onClick },
+        parameters,
+      }) as unknown as StoryContext;
+
+    storyDocsSourceBeforeEach(withOnClick(() => {}));
+    storyDocsSourceBeforeEach(withOnClick(onClick));
+    await settled();
+    await render(withOnClick(onClick));
+
+    expect(mockedEmitTransformCode).not.toHaveBeenCalled();
+  });
+
   it('emits the markup of every story in a preview another Storybook composes', async () => {
     vi.stubGlobal('location', { search: '?id=button--primary&refId=design-system' });
     const context = withLabel('Go', {});

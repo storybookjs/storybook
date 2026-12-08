@@ -1976,6 +1976,26 @@ describe('the markup of a story', () => {
       '({ label: text, ...args }) => <Button {...args}>{text}</Button>',
       '({ label: text, ...args }) => <Button',
     ],
+    [
+      'a name taken out of the args as the name of a tag',
+      '({ icon: Icon, ...args }) => <Button {...args}><Icon /></Button>',
+      '({ icon: Icon, ...args }) => <Button',
+    ],
+    [
+      'a name taken out of the context as the name of a tag',
+      '(args, { component: Comp }) => <div><Button {...args} /><Comp /></div>',
+      '(args, { component: Comp }) => <div>',
+    ],
+    [
+      'a parameter of any name, in a block',
+      '(args, f) => {\n  return <Button {...args}>{f.name}</Button>;\n}',
+      '(args, f) => {',
+    ],
+    [
+      'the context as the object of a tag',
+      '(args, context) => <context.Provider><Button {...args} /></context.Provider>',
+      '(args, context) => <context.Provider>',
+    ],
   ])('keeps the parameters of a function that still reads %s', (_, render, start) => {
     const markup = markupOf(`export const Reads = { args: { size: 'large' }, render: ${render} };`);
     expect(markup).toContain('size="large"');
@@ -2006,6 +2026,21 @@ describe('the markup of a story', () => {
         `export const Drops = { args: { size: 'large' }, render: (args, context) => <Button {...args} /> };`
       )
     ).toBe('<Button size="large">Click me</Button>');
+  });
+
+  it.each([
+    [
+      'a name only a default of a parameter reads too',
+      '({ size = SIZES.md, ...args }) => <Button {...args} kind={SIZES.lg} />',
+    ],
+    [
+      'a name of its own that is also the name of a parameter',
+      '(args, context) => <Button {...args} format={(context) => context.id} />',
+    ],
+  ])('drops the parameters of a function that reads %s', (_, render) => {
+    const markup = markupOf(`export const Drops = { args: { size: 'large' }, render: ${render} };`);
+    expect(markup).toContain('size="large"');
+    expect(markup).toMatch(/^(<|\(\) =>)/);
   });
 
   it('is the function of a story that still reads its args', () => {

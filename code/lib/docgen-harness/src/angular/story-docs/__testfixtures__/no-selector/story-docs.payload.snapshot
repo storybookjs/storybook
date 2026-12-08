@@ -5,6 +5,7 @@
   "stories": {
     "storydocs-no-selector--primary": {
       "id": "storydocs-no-selector--primary",
+      "markup": "<ng-container *ngComponentOutlet="NoSelectorComponent" />",
       "name": "Primary",
       "snippet": "import { NgComponentOutlet } from '@angular/common';
 import { Component } from '@angular/core';

@@ -31,6 +31,10 @@ of a function with a block that only returns that JSX. Of a function that takes 
 statements before its JSX it names the function, and a `function` declaration like that has no
 range: it reads as it stands.
 
+Angular (Vite) names the `template` of the host component it prints. That template stands in a
+template literal, so its range says `templateLiteral`: the markup is then the text the literal
+holds, without the `\` before a backtick, a `\` or a `${`.
+
 The `liveSnippet` query returns the markup next to the snippet, filled with the args like it: it
 fills the part of the `template` that prints the range (`sliceTemplate`). The service drops a range
 that is no part of the snippet or that cuts through a hole of the template, and moves it past the

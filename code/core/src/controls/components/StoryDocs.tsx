@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 import { logger } from 'storybook/internal/client-logger';
-import { StoryCode } from 'storybook/internal/components';
+import { StoryCode, type useStoryCode } from 'storybook/internal/components';
 import type { API_StoryEntry, API_TestEntry, StoryId } from 'storybook/internal/types';
 
 import Markdown from 'markdown-to-jsx';
@@ -15,10 +15,15 @@ import { PARAM_KEY, SNIPPET_RENDERED, SourceType } from '../../docs-tools/shared
 import { argChanges } from '../../docs-tools/snippetTemplate.ts';
 import {
   shouldSkipStoryDocsEmit,
-  shouldWaitForServiceSnippet,
+  sourceInsteadWarning,
 } from '../../docs-tools/storyDocsCodePanel.ts';
 
 type Story = API_StoryEntry | API_TestEntry;
+
+interface StoryDocsProps {
+  story: Story;
+  storyCode: ReturnType<typeof useStoryCode>;
+}
 
 export interface DocsParameter {
   disable?: boolean;
@@ -39,10 +44,14 @@ interface EmittedSnippet {
 }
 
 // What the story-docs service says of a story: how it is drawn, and what its file says of it.
+// `loading` says it is still to answer.
 interface ServiceDocs {
   markup?: string;
   warning?: string;
+  // The markup follows the story's args: it is how the story is drawn.
+  live?: boolean;
   description?: string;
+  loading?: boolean;
 }
 
 const showsCode = (docs: DocsParameter | undefined) => docs?.codePanel !== false && !docs?.disable;
@@ -77,42 +86,43 @@ const Code = styled(StoryCode)(({ theme }) => ({
 const NOT_EMITTED: EmittedSnippet = {};
 
 // The snippet the preview last emitted for the story, or `NOT_EMITTED`: what its renderer made of
-// it while it rendered, or the service's with what only the preview has, a `transform` or args the
-// channel cannot carry. An emit without `source` says nothing tells how the story is drawn.
-function useEmittedSnippet(storyId: StoryId): EmittedSnippet {
+// it while it rendered, or, marked `previewOnly`, the service's markup with what only the preview
+// has, a `transform` or args the channel cannot carry.
+// Only the Storybook that has the story speaks for it: a composed one names it by its `refId`.
+function useEmittedSnippet(storyId: StoryId, refId: string | undefined): EmittedSnippet {
   const [emitted, setEmitted] = useState<EmittedSnippet>(() => {
     const last: EmittedSnippet | undefined = addons.getChannel().last(SNIPPET_RENDERED)?.[0];
     return last?.id === storyId ? last : NOT_EMITTED;
   });
   useChannel(
     {
-      [SNIPPET_RENDERED]: (event: EmittedSnippet) => {
+      [SNIPPET_RENDERED]: function (this: { refId?: string } | undefined, event: EmittedSnippet) {
         // A slow emit of the story that was open before can arrive after this one opened.
-        if (event.id === undefined || event.id === storyId) {
+        if (this?.refId === refId && (event.id === undefined || event.id === storyId)) {
           setEmitted(event);
         }
       },
     },
-    [storyId]
+    [storyId, refId]
   );
   return emitted;
 }
 
-function StoryDocsView({ story, service }: { story: Story; service?: ServiceDocs }) {
+function StoryDocsView({
+  story,
+  service,
+  storyCode: { said, edited, update, reset },
+}: StoryDocsProps & { service?: ServiceDocs }) {
   const parameter = useParameter<DocsParameter>(PARAM_KEY, {}) ?? {};
-  const emitted = useEmittedSnippet(story.id);
+  const emitted = useEmittedSnippet(story.id, story.refId);
   const fromService = service?.markup !== undefined && !emitted.previewOnly;
   const shown = fromService ? { source: service.markup, warning: service.warning } : emitted;
   const authored = parameter.source?.code;
-  // The service or the preview says how the story is drawn a moment after the page stands, and the
-  // story's source as written does not stand in for it meanwhile. Without a service, nothing but
-  // the renderer makes the code, and it may make none. A story that asks for the snippet shows no
-  // source in its place.
-  const awaited =
-    service &&
-    !shown.source &&
-    emitted === NOT_EMITTED &&
-    shouldWaitForServiceSnippet(story.parameters, story.prepared);
+  // The service says how the story is drawn a moment after the page stands, and the story's source
+  // as written does not stand in for it meanwhile. That is all the code waits for: an emit of the
+  // preview replaces the code when it comes. A story that asks for the snippet shows no source in
+  // its place.
+  const awaited = Boolean(service?.loading) && !shown.source;
   const written =
     awaited || parameter.source?.type === SourceType.DYNAMIC
       ? undefined
@@ -121,8 +131,15 @@ function StoryDocsView({ story, service }: { story: Story; service?: ServiceDocs
   // A provider prints its markup as it reads by itself. Other code keeps the indent it was written
   // at.
   const reads = !authored && Boolean(shown.source) && (fromService || emitted.format === false);
-  const warning = authored ? undefined : shown.warning;
+  const warning = authored
+    ? undefined
+    : shown.source
+      ? shown.warning
+      : sourceInsteadWarning(service?.warning);
   const description = parameter.description?.story ?? service?.description;
+  const drawn = reads ? code : dedent(code);
+  // Code that is how the story is drawn can be typed in, where the story's preview says so.
+  const editable = !authored && fromService && Boolean(service?.live) && said && !said.readOnly;
 
   return (
     <>
@@ -137,7 +154,11 @@ function StoryDocsView({ story, service }: { story: Story; service?: ServiceDocs
       {/* Code that is still to come keeps its place, so the controls do not move when it comes. */}
       {(code || awaited) && showsCode(parameter) && (
         <Code
-          code={reads ? code : dedent(code)}
+          code={said?.code ?? drawn}
+          // Code typed back to how the story is drawn is no edit.
+          onChange={editable ? (typed) => (typed === drawn ? reset() : update(typed)) : undefined}
+          onReset={edited ? reset : undefined}
+          error={said?.error?.message}
           // The story's source as written is JavaScript, whatever its markup is written in.
           language={
             code && code === written ? 'jsx' : (parameter.source?.language ?? emitted.language)
@@ -150,47 +171,67 @@ function StoryDocsView({ story, service }: { story: Story; service?: ServiceDocs
   );
 }
 
-function ServiceStoryDocs({ story, service }: { story: Story; service: StoryDocsService }) {
+function ServiceStoryDocs({
+  story,
+  service,
+  storyCode,
+}: StoryDocsProps & { service: StoryDocsService }) {
   const componentId = story.id.split('--')[0];
+  const { storyDocs } = service.queries;
 
   // Loads only missing story docs: in dev the server's story docs sync to the manager, and a load
   // would extract them again. Static story docs do not sync, so there the manager fetches its own.
+  // The load settles whether the story renders or not, so the code does not wait for the preview.
+  const [loading, setLoading] = useState(() => !storyDocs.get({ id: componentId, scope: 'all' }));
   useEffect(() => {
-    if (service.queries.storyDocs.get({ id: componentId, scope: 'all' })) {
+    if (!loading) {
       return;
     }
-    service.queries.storyDocs.loaded({ id: componentId, scope: 'all' }).catch((error: unknown) => {
-      logger.debug(`Story docs of ${componentId} unavailable: ${String(error)}`);
-    });
-  }, [service, componentId]);
+    storyDocs
+      .loaded({ id: componentId, scope: 'all' })
+      .catch((error: unknown) => {
+        logger.debug(`Story docs of ${componentId} unavailable: ${String(error)}`);
+      })
+      .then(() => setLoading(false));
+  }, [storyDocs, componentId, loading]);
 
   const { data } = useServiceQuery(service.queries.liveSnippet, {
     storyId: story.id,
     ...argChanges({ unmappedArgs: story.args, initialArgs: story.initialArgs }),
   });
-  // Only the preview can run a `parameters.docs.source.transform`, so such a story shows the
-  // snippet the preview emits.
-  const followsService =
-    !shouldSkipStoryDocsEmit(story.parameters) && !story.parameters?.__hasSourceTransform;
-  const description = service.queries.storyDocs.get({ id: componentId, scope: 'all' })?.stories[
-    story.id
-  ]?.description;
+  const description = storyDocs.get({ id: componentId, scope: 'all' })?.stories[story.id]
+    ?.description;
 
   return (
     <StoryDocsView
       story={story}
-      service={{ ...(followsService && data), ...(description && { description }) }}
+      // The parameters of a story say whether it shows code, and whose: until the story is
+      // prepared they are not known, so nothing of the service shows.
+      service={
+        story.prepared
+          ? {
+              ...(!shouldSkipStoryDocsEmit(story.parameters) && { ...data, loading }),
+              ...(description && { description }),
+            }
+          : undefined
+      }
+      storyCode={storyCode}
     />
   );
 }
 
 // What a story's file says of it, and how it is drawn: its description and its code, which stand
 // above its controls. `service` is the story-docs service where the server reads the stories;
-// without it, and for a story of a composed Storybook, whose story docs are in that Storybook, the
-// code is what the story's renderer emits while it renders. Give it a key by story.
-export const StoryDocs = ({ story, service }: { story: Story; service?: StoryDocsService }) =>
+// without it, the code is what the story's renderer emits while it renders. A story of a composed
+// Storybook has its story docs in that Storybook, whose preview emits its markup. `storyCode` is the
+// code typed for the story, which takes the place of its code. Give it a key by story.
+export const StoryDocs = ({
+  story,
+  service,
+  storyCode,
+}: StoryDocsProps & { service?: StoryDocsService }) =>
   service && !story.refId ? (
-    <ServiceStoryDocs story={story} service={service} />
+    <ServiceStoryDocs story={story} service={service} storyCode={storyCode} />
   ) : (
-    <StoryDocsView story={story} />
+    <StoryDocsView story={story} storyCode={storyCode} />
   );

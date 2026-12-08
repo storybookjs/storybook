@@ -6,7 +6,7 @@
  * - `mount`: the story's play function mounts the story itself.
  * - `source-transform`: `docs.source.transform` rewrites the code that is shown.
  * - `iframe`: the docs page draws the story in an iframe of its own.
- * - `origin`: the manager is on another origin than the preview.
+ * - `origin`: the page that frames the preview is on another origin.
  * - `csp`: the page's Content Security Policy forbids running typed code.
  */
 export type StoryCodeReadOnly =
@@ -18,20 +18,22 @@ export type StoryCodeReadOnly =
   | 'origin'
   | 'csp';
 
-export interface UpdateStoryCodePayload {
-  storyId: string;
-  /** What is typed for the story, as its renderer reads it: for React, JSX or a render function. */
-  code: string;
-}
-
-/** The payload of `REQUEST_STORY_CODE` and of `RESET_STORY_CODE`. */
+/**
+ * Names a story, for the preview's story-code methods and as the payload of `STORY_CODE_UPDATED`.
+ * That event says only to read the story's code again: typed code stays in the preview, which says
+ * it where it is asked directly (`preview.storyCode()`).
+ */
 export interface StoryCodePayload {
   storyId: string;
 }
 
-export interface StoryCodeUpdatedPayload {
+/** What a preview says of the code of one of its stories. */
+export interface StoryCodeState {
   storyId: string;
-  /** The code last typed for the story. Absent when the story is drawn as its file has it. */
+  /**
+   * The code last typed for the story, as its renderer reads it: for React, JSX or a render
+   * function. Absent when the story is drawn as its file has it.
+   */
   code?: string;
   /** Why `code` does not draw the story, which is then drawn as it last was. */
   error?: { message: string };

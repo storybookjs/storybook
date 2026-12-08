@@ -1,11 +1,17 @@
 import { useCallback, useMemo } from 'react';
 
-import type { PreparedStory, StoryDoc, StoryDocsPayload } from 'storybook/internal/types';
+import type {
+  DocsContextProps,
+  PreparedStory,
+  StoryDoc,
+  StoryDocsPayload,
+} from 'storybook/internal/types';
 
 import { argChanges } from 'storybook/internal/docs-tools/snippets';
 import { type QueryState, type StoryArgs, selectStoryDoc } from 'storybook/open-service';
 import { getService } from 'storybook/preview-api';
 
+import { useArgs } from './useArgs.ts';
 import { useQuerySubscription } from './use-query-subscription.ts';
 
 /**
@@ -52,10 +58,10 @@ export function useServiceStoryDoc(storyId: string): QueryState<StoryDoc | undef
 // One story's display snippet and its markup, with its `args` filled into its template by the
 // story's renderer, or its static snippet and warning while it has the args it is written with or
 // no template.
-export function useServiceStoryLiveSnippet(
+function useServiceStoryLiveSnippet(
   story: PreparedStory,
   args: StoryArgs
-): QueryState<{ snippet?: string; markup?: string; warning?: string }> {
+): QueryState<{ snippet?: string; markup?: string; warning?: string; live?: boolean }> {
   // The selector is stable, so an args change fills the template again without a new subscription,
   // which would load the story docs again.
   const state = useServiceStory(story.id, selectStoryPayload);
@@ -69,6 +75,45 @@ export function useServiceStoryLiveSnippet(
     [state.data, story.id, args]
   );
   return useMemo(() => ({ ...state, data }), [state, data]);
+}
+
+const NO_SERVICE = { markup: '', warning: undefined, loading: false, live: false };
+
+/**
+ * How the story-docs service says a story is drawn with its current args, as `useSourceProps` takes
+ * it. The service answers whether the story renders or not, so its code waits for nothing but this
+ * answer: `loading` ends when the story docs are loaded, or could not be. `live` says the markup
+ * follows the story's args: it is how the story is drawn.
+ *
+ * Without the docgen server nothing is asked. Which of the two a Storybook has is fixed when it is
+ * built, so every render takes the same branch.
+ */
+export function useServiceStorySource(
+  story: PreparedStory,
+  docsContext: DocsContextProps,
+  forceInitialArgs = false
+): { markup: string; warning: string | undefined; loading: boolean; live: boolean } {
+  if (!globalThis.FEATURES?.docgenServer) {
+    return NO_SERVICE;
+  }
+  // The story context holds the args before and after mapping; the snippet fills those before, as
+  // the static snippet reads them. `argsUpdate` only signals when to read it again.
+  const [argsUpdate] = useArgs(story, docsContext);
+  const args = useMemo(
+    () => {
+      const { unmappedArgs, initialArgs } = docsContext.getStoryContext(story);
+      return { unmappedArgs: forceInitialArgs ? initialArgs : unmappedArgs, initialArgs };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `argsUpdate` is the trigger
+    [argsUpdate, story, docsContext, forceInitialArgs]
+  );
+  const { data, isPending } = useServiceStoryLiveSnippet(story, args);
+  return {
+    markup: data?.markup ?? '',
+    warning: data?.warning,
+    loading: isPending,
+    live: Boolean(data?.live),
+  };
 }
 
 // The payload with only this story. A subscription re-runs only for the state its selector reads,

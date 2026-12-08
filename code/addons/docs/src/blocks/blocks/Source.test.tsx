@@ -344,22 +344,29 @@ describe('useSourceProps, where the server reads how a story is drawn', () => {
   });
   const noEmit: SourceContextProps = { sources: {} };
 
-  it('keeps the place of the code of a story that renders next to it, until its emit', () => {
+  const serviceSays = (markup = '', warning?: string, loading = false) => ({
+    markup,
+    warning,
+    loading,
+  });
+
+  it('waits for the service to answer, and for nothing the story does', () => {
     const docsContext = storyOf();
     const { result, rerender } = renderHook(
-      ({ sourceContext }) => useSourceProps({}, docsContext, sourceContext),
-      { initialProps: { sourceContext: noEmit } }
+      ({ markup, warning, loading }) =>
+        useSourceProps({}, docsContext, noEmit, markup, warning, loading),
+      { initialProps: serviceSays('', undefined, true) }
     );
     expect(result.current).toMatchObject({ code: '', isLoading: true });
 
-    rerender({ sourceContext: emits('<Button />') });
-    expect(result.current).toMatchObject({ code: '<Button />' });
+    rerender(serviceSays('<Button />'));
+    expect(result.current).toMatchObject({ code: '<Button />', format: false });
     expect(result.current.isLoading).toBeUndefined();
   });
 
-  it("shows the story's source as written, with the warning, after an emit without markup", () => {
+  it("shows the story's source as written, with the warning, once the service has no markup", () => {
     const { result } = renderHook(() =>
-      useSourceProps({}, storyOf(), emits('', 'No snippet. Showing the story source instead.'))
+      useSourceProps({}, storyOf(), noEmit, '', 'No snippet.', false)
     );
     expect(result.current).toMatchObject({
       code: written,
@@ -369,9 +376,42 @@ describe('useSourceProps, where the server reads how a story is drawn', () => {
     expect(result.current.isLoading).toBeUndefined();
   });
 
-  it('shows no code after an emit without markup for a story that asks for its snippet', () => {
+  it('does not transform while the service is still to answer', () => {
+    const transform = vi.fn((code: string) => `${code} // transformed`);
+    const docsContext = storyOf({ transform });
+    const { result, rerender } = renderHook(
+      ({ markup, warning, loading }) =>
+        useSourceProps({}, docsContext, noEmit, markup, warning, loading),
+      { initialProps: serviceSays('', undefined, true) }
+    );
+    expect(result.current).toMatchObject({ code: '', isLoading: true });
+    expect(transform).not.toHaveBeenCalled();
+
+    rerender(serviceSays('<Button />'));
+    expect(result.current.code).toBe('<Button /> // transformed');
+  });
+
+  it('keeps the warning of markup a transform rewrote', () => {
+    const transform = (code: string) => `${code} // transformed`;
     const { result } = renderHook(() =>
-      useSourceProps({}, storyOf({ type: SourceType.DYNAMIC }), emits(''))
+      useSourceProps({}, storyOf({ transform }), noEmit, '<Button />', 'Incomplete.', false)
+    );
+    expect(result.current).toMatchObject({
+      code: '<Button /> // transformed',
+      warning: 'Incomplete.',
+    });
+  });
+
+  it('shows what the renderer of the story emitted where the service has no markup', () => {
+    const { result } = renderHook(() =>
+      useSourceProps({}, storyOf(), emits('<button>Go</button>'), '', undefined, false)
+    );
+    expect(result.current.code).toBe('<button>Go</button>');
+  });
+
+  it('shows no code for a story that asks for its snippet, once the service has no markup', () => {
+    const { result } = renderHook(() =>
+      useSourceProps({}, storyOf({ type: SourceType.DYNAMIC }), noEmit, '', undefined, false)
     );
     expect(result.current.code).toBe('');
     expect(result.current.isLoading).toBeUndefined();
@@ -379,25 +419,9 @@ describe('useSourceProps, where the server reads how a story is drawn', () => {
 
   it('does not wait for the code of a story whose source as written is asked for', () => {
     const { result } = renderHook(() =>
-      useSourceProps({ type: SourceType.CODE }, storyOf(), noEmit)
+      useSourceProps({ type: SourceType.CODE }, storyOf(), noEmit, '', undefined, true)
     );
     expect(result.current.code).toBe(written);
     expect(result.current.isLoading).toBeUndefined();
-  });
-
-  it('waits for the service a block asks, not for an emit', () => {
-    const docsContext = storyOf();
-    const { result, rerender } = renderHook(
-      ({ markup, loading }) => useSourceProps({}, docsContext, noEmit, markup, undefined, loading),
-      { initialProps: { markup: '', loading: true } }
-    );
-    expect(result.current).toMatchObject({ code: '', isLoading: true });
-
-    rerender({ markup: '', loading: false });
-    expect(result.current.code).toBe(written);
-    expect(result.current.isLoading).toBeUndefined();
-
-    rerender({ markup: '<Button />', loading: false });
-    expect(result.current).toMatchObject({ code: '<Button />', format: false });
   });
 });

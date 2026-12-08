@@ -245,6 +245,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         canvas: {} as Canvas,
         userEvent: {} as UserEventObject,
         renderToCanvas: async () => {
+          // Another render than the one that drew the story last, made of code typed for it or the
+          // file's again, calls other hooks. Forgotten only now: while this render loaded, the
+          // drawing on screen could still call the render before, with its hooks.
+          if (this.drawnBy && this.drawnBy !== drawnBy) {
+            (context.hooks as HooksContext<TRenderer>).forget(story.undecoratedStoryFn);
+          }
           const teardown = await this.renderToScreen(renderContext, canvasElement);
           this.teardownRender = teardown || (() => {});
           mounted = true;
@@ -272,11 +278,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       context.context = context;
       const hookContext = hideArgTypes(context);
       const drawnBy = context.originalStoryFn;
-      // Another render than the one that drew the story last, made of code typed for it or the
-      // file's again, calls other hooks.
-      if (this.drawnBy && this.drawnBy !== drawnBy) {
-        (context.hooks as HooksContext<TRenderer>).forget(story.undecoratedStoryFn);
-      }
       const drawnByFile = (render: typeof drawnBy | undefined) => render === story.originalStoryFn;
 
       const renderContext: RenderContext<TRenderer> = {

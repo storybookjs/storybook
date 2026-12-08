@@ -39,6 +39,7 @@ export type {
 export { SyntaxHighlighter } from './components/syntaxhighlighter/lazy-syntaxhighlighter.tsx';
 export { createCopyToClipboardFunction } from './components/syntaxhighlighter/clipboard.ts';
 export { StoryCode, type StoryCodeProps } from './components/StoryCode/StoryCode.tsx';
+export { framedPreview, pagePreview, useStoryCode } from './components/StoryCode/useStoryCode.ts';
 
 // UI
 export { ActionBar } from './components/ActionBar/ActionBar.tsx';

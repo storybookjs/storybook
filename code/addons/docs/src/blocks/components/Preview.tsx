@@ -1,4 +1,4 @@
-import type { FC, PropsWithChildren, ReactElement, ReactNode } from 'react';
+import type { ComponentProps, FC, PropsWithChildren, ReactElement, ReactNode } from 'react';
 import React, { Children, useContext, useMemo, useState } from 'react';
 
 import type { ActionItem } from 'storybook/internal/components';
@@ -23,6 +23,13 @@ export type PreviewProps = PropsWithChildren<{
   isColumn?: boolean;
   columns?: number;
   withSource?: SourceProps;
+  /**
+   * Lets a reader type in the code of `withSource`; see `StoryCode`. `code` is the code typed for
+   * the story, shown in place of the code of `withSource`, and absent while nothing is typed.
+   */
+  codeEditing?: Partial<
+    Pick<ComponentProps<typeof StoryCode>, 'code' | 'onChange' | 'onReset' | 'error'>
+  >;
   withToolbar?: boolean;
   className?: string;
   additionalActions?: ActionItem[];
@@ -131,6 +138,7 @@ export const Preview: FC<PreviewProps> = ({
   columns,
   children,
   withSource,
+  codeEditing: { code: typedCode, ...codeEditing } = {},
   withToolbar = false,
   additionalActions,
   className,
@@ -184,15 +192,21 @@ export const Preview: FC<PreviewProps> = ({
             </Zoom.Element>
           </ChildrenContainer>
         </ZoomContext.Provider>
-        {withSource && !withSource.error && (withSource.code || withSource.isLoading) && (
-          <Code
-            code={
-              withSource.format === false ? (withSource.code ?? '') : dedent(withSource.code ?? '')
-            }
-            language={withSource.language}
-            tools={withSource.warning?.trim() && <SnippetWarning warning={withSource.warning} />}
-          />
-        )}
+        {withSource &&
+          !withSource.error &&
+          (withSource.code || withSource.isLoading || typedCode !== undefined) && (
+            <Code
+              code={
+                typedCode ??
+                (withSource.format === false
+                  ? (withSource.code ?? '')
+                  : dedent(withSource.code ?? ''))
+              }
+              language={withSource.language}
+              tools={withSource.warning?.trim() && <SnippetWarning warning={withSource.warning} />}
+              {...codeEditing}
+            />
+          )}
       </PreviewContainer>
       {additionalActionItems.length > 0 && (
         <ActionBar

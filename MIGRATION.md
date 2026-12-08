@@ -666,6 +666,9 @@ A story's code no longer has a panel of its own. It stands in the Controls panel
 - For React, the code is only how the story is drawn: its JSX, without the imports and the `const Primary = () =>` around it. A `Source` block of a story (`<Source of={Primary} />`) shows that code too.
 - `parameters.docs.source.transform` receives the code as it is shown. For a React story that is an expression, which a transform that formats with Prettier writes as a statement: take the `;` it adds off again, as in the [example](https://storybook.js.org/docs/api/doc-blocks/doc-block-source#transform).
 - The code follows the theme, so `parameters.docs.source.dark` only applies to a `Source` block.
+- With `features.docgenServer`, the code stands in the Controls panel of a project without `@storybook/addon-docs` too. The panel keeps the title "Controls", also for a story that has code and no controls.
+- Gone with the old UI: the "Show code", "Copy code" and "No code available" buttons of the bar under a story, with their `.docblock-code-toggle`, `.docblock-code-toggle--expanded` and `.docblock-code-toggle--disabled` classes. The code now has a copy button in its corner.
+- `storybook/internal/docs-tools` no longer exports `PANEL_ID` and `shouldWaitForServiceSnippet`.
 
 ## From version 10.x to 11.0.0
 

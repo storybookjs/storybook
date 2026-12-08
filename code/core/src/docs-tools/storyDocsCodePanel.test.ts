@@ -1,5 +1,5 @@
 import { SourceType } from './shared.ts';
-import { shouldSkipStoryDocsEmit, shouldWaitForServiceSnippet } from './storyDocsCodePanel.ts';
+import { shouldSkipStoryDocsEmit } from './storyDocsCodePanel.ts';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +9,7 @@ describe('storyDocsCodePanel', () => {
   });
 
   describe('shouldSkipStoryDocsEmit', () => {
-    it('emits for a story, whether it takes args or not', () => {
+    it('leaves a story to the service, whether it takes args or not', () => {
       expect(shouldSkipStoryDocsEmit({})).toBe(false);
     });
 
@@ -27,27 +27,6 @@ describe('storyDocsCodePanel', () => {
           docs: { source: { type: SourceType.DYNAMIC } },
         })
       ).toBe(true);
-    });
-  });
-
-  describe('shouldWaitForServiceSnippet', () => {
-    it('is false when docgenServer is disabled', () => {
-      vi.stubGlobal('FEATURES', { docgenServer: false });
-      expect(shouldWaitForServiceSnippet(undefined, false)).toBe(false);
-    });
-
-    it('waits while the story is not prepared yet (emit decision unknown)', () => {
-      expect(shouldWaitForServiceSnippet(undefined, false)).toBe(true);
-    });
-
-    it('waits for prepared stories that will receive a snippet', () => {
-      expect(shouldWaitForServiceSnippet({}, true)).toBe(true);
-    });
-
-    it('does not wait for prepared stories that skip the service snippet', () => {
-      expect(
-        shouldWaitForServiceSnippet({ docs: { source: { type: SourceType.CODE } } }, true)
-      ).toBe(false);
     });
   });
 });

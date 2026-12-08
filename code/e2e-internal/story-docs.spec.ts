@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import process from 'process';
 
 import { PREVIEW_STORY_TIMEOUT, dropPreviewSnippets, waitForPreviewReady } from './helpers.ts';
@@ -19,6 +19,7 @@ const codePanelStoryPath = join(
 // The id of the Default export of the `codePanel` template stories.
 const storyPath = '/story/addons-docs-codepanel--default';
 const withoutTransformStoryPath = '/story/addons-docs-codepanel--without-transform';
+const transformStoryPath = '/story/addons-docs-examples-stories-for-the-source-block--transform';
 const docsPath = '/docs/addons-docs-codepanel--docs';
 const liveSourceDocsPath = '/docs/addons-docs-codepanel--live-source';
 const defaultStoryBlockId = 'story--addons-docs-codepanel--default';
@@ -237,8 +238,8 @@ test.describe('story-docs open service', () => {
       await expect(source).not.toContainText(E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
     });
 
-    // The internal Storybook has a `transform` for every story, which only the preview can run, so
-    // the manager fills the snippet of a story without one.
+    // Only the preview can run a `transform`, so the manager fills the snippet of a story without
+    // one itself.
     test('the code of a story page follows the controls without the snippet the preview sends', async ({
       page,
     }) => {
@@ -253,7 +254,7 @@ test.describe('story-docs open service', () => {
 
     // The manager cannot run a `transform`, so the story page shows the preview's snippet.
     test('the code of a story page is the snippet a story transforms', async ({ page }) => {
-      await gotoStory(page, '/story/addons-docs-examples-stories-for-the-source-block--transform');
+      await gotoStory(page, transformStoryPath);
       await page.locator('#storybook-panel-root textarea[name=something]').fill(LIVE_LABEL);
 
       await expectStoryCodeToContainLabel(page, LIVE_LABEL);
@@ -262,29 +263,43 @@ test.describe('story-docs open service', () => {
       );
     });
 
-    // Without the preview's snippet, the place of the code of a story with a `transform` stays
-    // empty: it never shows a snippet the manager filled, which would be the one before the
-    // `transform`.
-    test('the story page does not fill the code of a story with a transform itself', async ({
+    // The snippet of the preview takes the place of the service's markup when it comes. Without
+    // it, the code of a story with a `transform` is the markup before the `transform`.
+    test('the code of a story with a transform does not wait for the snippet the preview sends', async ({
       page,
     }) => {
       await dropPreviewSnippets(page);
-      await gotoStory(page, withoutTransformStoryPath);
-      await expectStoryCodeToContainLabel(page, 'Without transform');
+      await gotoStory(page, transformStoryPath);
 
-      await page.locator(`[data-item-id="${componentId}--default"]`).click();
-      await waitForPreviewReady(page);
-      // The manager has the story's parameters once it shows the story's controls.
-      await expect(page.locator('#storybook-panel-root textarea[name=label]')).toHaveValue(
-        E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE
-      );
+      await expect(storyCode(page)).toContainText('something="else"', {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+      await expect(storyCode(page)).not.toContainText('this comment has been added');
+    });
 
-      await expect(storyCode(page)).toHaveText('');
+    // A loader that throws ends the render before any hook of the preview runs.
+    test('the code of a story that fails to render is on its docs page and its story page', async ({
+      page,
+    }) => {
+      const markup = /^<[\w.]+ label="Click Me!" \/>$/;
+
+      await gotoStory(page, '/docs/addons-docs-docspage-error--docs');
+      const loaderError = previewFrame(page)
+        .locator('.sbdocs-preview')
+        .filter({
+          has: previewFrame(page).locator('#story--addons-docs-docspage-error--loader-error'),
+        });
+      await expect(loaderError.getByTestId('story-code')).toHaveText(markup, {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+
+      await gotoStory(page, '/story/addons-docs-docspage-error--loader-error');
+      await expect(storyCode(page)).toHaveText(markup, { timeout: PREVIEW_STORY_TIMEOUT });
     });
 
     test.describe('args no snippet can show', () => {
       const storyPath = '/story/addons-docs-examples-live-snippet-args--primary';
-      const staticSnippet = 'tags={new Set(["apple", "pear"])}';
+      const staticSnippet = "tags={new Set(['apple', 'pear'])}";
       const warningFor = (arg: string) =>
         `The snippet cannot show the current value of the \`${arg}\` arg.`;
 
@@ -406,6 +421,114 @@ test.describe('story-docs open service', () => {
 
       await expect(previewFrame(page).getByTestId('story-code')).toHaveCount(0);
       expect(editorRequests).toStrictEqual([]);
+    });
+  });
+
+  // Runs against the dev server and the static build: the preview compiles what is typed itself.
+  test.describe("typing in a story's code", () => {
+    const withoutTransformBlockId = 'story--addons-docs-codepanel--without-transform';
+    const TYPED = '<button>Typed here</button>';
+
+    const typeCode = async (page: Page, code: Locator, typed: string) => {
+      const editor = code.locator('.cm-content');
+      await expect(editor).toHaveAttribute('contenteditable', 'true', {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type(typed);
+    };
+    // Within the tab: loading the page again would drop what was typed.
+    const openInSidebar = (page: Page, id: string) =>
+      page.locator(`[data-item-id="${id}"]`).click();
+    const docsBlock = (page: Page) =>
+      previewFrame(page)
+        .locator('.sbdocs-preview')
+        .filter({ has: previewFrame(page).locator(`#${withoutTransformBlockId}`) });
+
+    test('typed code draws the story on its story page and its docs page, until it is reset', async ({
+      page,
+    }) => {
+      await gotoStory(page, withoutTransformStoryPath);
+      await typeCode(page, storyCode(page), TYPED);
+
+      await expectPreviewButtonLabel(page, 'Typed here');
+      const label = page.locator('#storybook-panel-root textarea[name=label]');
+      await expect(label).toBeDisabled();
+      await expect(page.getByText('The edited code sets the props now.')).toBeVisible();
+
+      await openInSidebar(page, 'addons-docs-codepanel--docs');
+      await expect(docsBlock(page).getByTestId('story-code')).toHaveText(TYPED, {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+      await expect(docsBlock(page).getByRole('button', { name: 'Typed here' })).toBeVisible();
+
+      await typeCode(
+        page,
+        docsBlock(page).getByTestId('story-code'),
+        '<button>Typed again</button>'
+      );
+      await expect(docsBlock(page).getByRole('button', { name: 'Typed again' })).toBeVisible();
+
+      await openInSidebar(page, 'addons-docs-codepanel--without-transform');
+      await expectPreviewButtonLabel(page, 'Typed again');
+      await expect(storyCode(page)).toHaveText('<button>Typed again</button>');
+
+      await page.getByRole('button', { name: 'Reset controls' }).click();
+      await expectPreviewButtonLabel(page, 'Without transform');
+      await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="Without transform" \/>$/);
+      await expect(label).toBeEnabled();
+    });
+
+    test('code that does not compile is said under the code, and the story stays as it was', async ({
+      page,
+    }) => {
+      await gotoStory(page, withoutTransformStoryPath);
+      await typeCode(page, storyCode(page), '<button>Half typed');
+
+      await expect(storyCode(page).getByRole('status')).toContainText('SyntaxError');
+      await expectPreviewButtonLabel(page, 'Without transform');
+    });
+
+    test('what was typed is gone after a reload, and is never read from the address', async ({
+      page,
+    }) => {
+      await gotoStory(page, withoutTransformStoryPath);
+      await typeCode(page, storyCode(page), TYPED);
+      await expectPreviewButtonLabel(page, 'Typed here');
+      expect(page.url()).not.toContain('Typed');
+
+      await page.reload();
+      await waitForPreviewReady(page);
+      await expectPreviewButtonLabel(page, 'Without transform');
+      await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="Without transform" \/>$/, {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+    });
+
+    // Its code is the service's and live, so the page asks the preview, which says why not.
+    test('the code of a story the preview cannot edit is only shown', async ({ page }) => {
+      const mountStoryId = 'addons-docs-examples-docspage-with-a-mount-primary-story--with-mount';
+      await gotoStory(page, `/story/${mountStoryId}`);
+      await expect(storyCode(page).locator('.cm-content')).toBeVisible({
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+      await expect
+        .poll(() =>
+          page.evaluate(async (storyId) => {
+            const frame = document.getElementById('storybook-preview-iframe') as HTMLIFrameElement;
+            const preview = (frame.contentWindow as any).__STORYBOOK_PREVIEW__;
+            return (await preview?.storyCode({ storyId }))?.readOnly;
+          }, mountStoryId)
+        )
+        .toBe('mount');
+      // Long enough for the panel to have heard the same answer.
+      await page.waitForTimeout(500);
+
+      await expect(storyCode(page).locator('.cm-content')).toHaveAttribute(
+        'contenteditable',
+        'false'
+      );
     });
   });
 

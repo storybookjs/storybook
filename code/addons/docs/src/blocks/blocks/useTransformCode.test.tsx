@@ -79,8 +79,27 @@ describe('useTransformCode', () => {
 
     const { result } = renderHook(() => useTransformCode(source, () => rejected, storyContext));
 
-    expect(result.current.code).toBe('Transforming...');
+    expect(result.current).toEqual({ code: '', pending: true });
     await waitFor(() => expect(result.current).toEqual(source));
     expect(logger.error).toHaveBeenCalledWith(error);
+  });
+
+  it('keeps the last answer while an async transform runs again', async () => {
+    const transform = async (code: string) => `T:${code}`;
+    const { result, rerender } = renderHook(
+      ({ code, transformed }) =>
+        useTransformCode({ code }, transformed ? transform : undefined, storyContext),
+      { initialProps: { code: '', transformed: false } }
+    );
+    expect(result.current).toEqual({ code: '', language: undefined });
+
+    // Empty code that was not transformed is no answer to keep.
+    rerender({ code: '<Button />', transformed: true });
+    expect(result.current.pending).toBe(true);
+    await waitFor(() => expect(result.current.code).toBe('T:<Button />'));
+
+    rerender({ code: '<Button primary />', transformed: true });
+    expect(result.current).toEqual({ code: 'T:<Button />', language: undefined });
+    await waitFor(() => expect(result.current.code).toBe('T:<Button primary />'));
   });
 });

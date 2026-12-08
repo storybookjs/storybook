@@ -40,8 +40,8 @@ export interface TagPosition {
 /**
  * Print an opening tag on one line while that line fits, else with each attribute on a line of its
  * own one level deeper, and the bracket that ends the tag on a line of its own. A lone attribute
- * that spans no lines stays on the tag's line, however long, and an attribute that prints nothing
- * in the static snippet does not count.
+ * with a quoted value that spans no lines stays on the tag's line, however long, and an attribute
+ * that prints nothing in the static snippet does not count.
  *
  * This follows Prettier's layout of a tag, but does not call Prettier: a template's holes must stand
  * where the static snippet prints them, and the preview prints a changed arg with no formatter.
@@ -59,7 +59,7 @@ export function printOpeningTag(
   const shown = tag.attributes.flatMap((attribute) =>
     typeof attribute === 'string' && measure(attribute) !== '' ? [measure(attribute)] : []
   );
-  const lone = shown.length === 1 && !shown[0].includes('\n');
+  const lone = shown.length === 1 && /^[^\s="]+="[^"\n]*"$/.test(shown[0]);
   if (shown.length === 0 || lone || !broken) {
     return { text: printAttributes(tag, ' '), broken: false };
   }

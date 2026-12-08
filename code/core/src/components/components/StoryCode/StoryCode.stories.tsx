@@ -188,3 +188,152 @@ export const FollowsItsCode: Story = {
     await expect(canvasElement.querySelector('.cm-content')).toBe(editor);
   },
 };
+
+/**
+ * With an `onChange` the code is an editor to type in. `onChange` hears the code once the keys are
+ * still, not at every key.
+ */
+export const Editable: Story = {
+  args: { code: '<Button />', onChange: fn() },
+  play: async ({ args, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await expect(editor).toHaveAttribute('contenteditable', 'true');
+
+    await userEvent.type(editor, '/* typed */ ');
+
+    await waitFor(() => expect(args.onChange).toHaveBeenCalledWith('/* typed */ <Button />'));
+    await expect(args.onChange).toHaveBeenCalledTimes(1);
+  },
+};
+
+/**
+ * As a docs page and a story page hold it: what is typed takes the place of the code, and the
+ * button that resets it stands in the code's corner for as long as the code is typed.
+ */
+export const TypedAndReset: Story = {
+  args: { code: '<Button />' },
+  render: function Render(args) {
+    const [typed, setTyped] = React.useState<string>();
+    return (
+      <StoryCode
+        {...args}
+        code={typed ?? args.code}
+        onChange={setTyped}
+        onReset={typed === undefined ? undefined : () => setTyped(undefined)}
+      />
+    );
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await expect(canvas.queryByRole('button', { name: 'Reset code' })).not.toBeInTheDocument();
+
+    await userEvent.type(editor, '/* typed */ ');
+    await userEvent.click(await canvas.findByRole('button', { name: 'Reset code' }));
+
+    await waitFor(() => expect(editor).toHaveTextContent(/^<Button \/>$/));
+    await expect(canvas.queryByRole('button', { name: 'Reset code' })).not.toBeInTheDocument();
+    await expect(canvasElement.querySelector('.cm-content')).toBe(editor);
+  },
+};
+
+/** Code that is typed in can be emptied: the editor and its tools stay. */
+export const Emptied: Story = {
+  ...TypedAndReset,
+  play: async ({ canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+
+    await userEvent.click(editor);
+    getSelection()!.selectAllChildren(editor);
+    // The editor hears of a selection a moment after it is made.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await userEvent.keyboard('{Backspace}');
+    await waitFor(() => expect(editor).toHaveTextContent(/^$/));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Reset code' }));
+
+    await waitFor(() => expect(editor).toHaveTextContent(/^<Button \/>$/));
+    await expect(canvasElement.querySelector('.cm-content')).toBe(editor);
+  },
+};
+
+/**
+ * Code that changes elsewhere, as by a reset of the story's controls, wins over keys that were
+ * still to be given on, and code that can no longer be typed in is the code it is given.
+ */
+export const FollowsCodeFromElsewhereWhileTyping: Story = {
+  args: { code: '<Button />', onChange: fn() },
+  render: function Render(args) {
+    const [code, setCode] = React.useState(args.code);
+    const [locked, setLocked] = React.useState(false);
+    return (
+      <>
+        <Button ariaLabel={false} onClick={() => setCode('<Button primary />')}>
+          Change the code
+        </Button>
+        <Button ariaLabel={false} onClick={() => setLocked(true)}>
+          Lock the code
+        </Button>
+        <StoryCode {...args} code={code} onChange={locked ? undefined : args.onChange} />
+      </>
+    );
+  },
+  play: async ({ args, canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+
+    await userEvent.type(editor, '/* typed */ ');
+    await userEvent.click(canvas.getByRole('button', { name: 'Change the code' }));
+    await waitFor(() => expect(editor).toHaveTextContent(/^<Button primary \/>$/));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(args.onChange).not.toHaveBeenCalled();
+
+    await userEvent.type(editor, '/* typed */ ');
+    await userEvent.click(canvas.getByRole('button', { name: 'Lock the code' }));
+    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'false'));
+    await expect(editor).toHaveTextContent(/^<Button primary \/>$/);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(args.onChange).not.toHaveBeenCalled();
+    await expect(canvasElement.querySelector('.cm-content')).toBe(editor);
+  },
+};
+
+/**
+ * Code is typed or pasted into the editor, never dropped: a drag can start in a page that frames
+ * Storybook, and what is typed here is run.
+ */
+export const RefusesDroppedText: Story = {
+  args: { code: '<Button />', onChange: fn() },
+  play: async ({ args, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const { x, y } = editor.getBoundingClientRect();
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/plain', '<Dropped />');
+
+    const drop = new DragEvent('drop', {
+      dataTransfer,
+      bubbles: true,
+      cancelable: true,
+      clientX: x + 20,
+      clientY: y + 20,
+    });
+    editor.dispatchEvent(drop);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    await expect(drop.defaultPrevented).toBe(true);
+    await expect(editor).toHaveTextContent(/^<Button \/>$/);
+    await expect(args.onChange).not.toHaveBeenCalled();
+  },
+};
+
+/** Why the code as it was typed does not draw the story stands under it. */
+export const WithError: Story = {
+  args: {
+    code: '<Button label= />',
+    onChange: fn(),
+    onReset: fn(),
+    error: 'SyntaxError: Unexpected token (1:15)',
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('status')).toHaveTextContent(
+      'SyntaxError: Unexpected token (1:15)'
+    );
+  },
+};

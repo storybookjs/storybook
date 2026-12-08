@@ -534,11 +534,14 @@ export class Preview<TRenderer extends Renderer> {
 
     let render: ArgsStoryFn<TRenderer> | undefined;
     const onError = (error: unknown) => {
+      const lastTyped = this.storyCodes.get(storyId);
       if (render && store.getRenderFromCode(story) === render) {
-        const lastTyped = this.storyCodes.get(storyId);
         store.setRenderFromCode(story, lastTyped?.renderBefore);
         delete lastTyped?.renderBefore;
         this.rerenderStory(storyId);
+      } else if (render && lastTyped?.renderBefore === render) {
+        // Code typed while this was drawn would go back to it.
+        lastTyped.renderBefore = typed.renderBefore;
       }
       if (isLastTyped() && !typed.error) {
         typed.error = { message: String(error) };

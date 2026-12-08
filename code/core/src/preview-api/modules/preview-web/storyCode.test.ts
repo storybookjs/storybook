@@ -323,6 +323,29 @@ describe('code typed for a story', () => {
     expect(storyCodeEvents()).toHaveLength(3);
   });
 
+  it('draws the story as it was before two edits that throw a moment after they are drawn', async () => {
+    const preview = await createPreview();
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    const throwsLater: RenderFromCode<Renderer> =
+      async (code, { onError }) =>
+      () => {
+        setTimeout(() => onError(new TypeError(`${code} threw`)), 20);
+        return 'nothing';
+      };
+    renderFromCode.mockImplementationOnce(throwsLater).mockImplementationOnce(throwsLater);
+
+    const first = preview.updateStoryCode({ storyId, code: '<Button size={1} />' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await preview.updateStoryCode({ storyId, code: '<Button size={2} />' });
+    await first;
+
+    await vi.waitFor(() =>
+      expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))')
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
+  });
+
   it('draws the story as its file has it when the first code typed for it throws', async () => {
     const preview = await createPreview();
     renderFromCode.mockImplementationOnce(async (code, { onError }) => () => {

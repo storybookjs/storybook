@@ -58,7 +58,9 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
    */
   private readonly mtimes = new Map<string, number>();
   private readonly pendingCreatedFiles = new Set<string>();
-  // The files of every program the checker built: the only files whose text it caches.
+  // Every file a program of this checker held. The checker caches their text, and caches one that
+  // went missing as missing, so this set outlives a cache clear: a later event on such a file must
+  // clear the cache again.
   private readonly readFiles = new Set<string>();
   private lastProgram: ts.Program | undefined;
   // `vue-component-meta` caches the text of every file it read, and `deleteFile` evicts nothing. A file event that makes that cache wrong marks it; the next request clears it,
@@ -208,7 +210,6 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     if (this.cacheStale) {
       this.cacheStale = false;
       this.checker.clearCache();
-      this.readFiles.clear();
       this.lastProgram = undefined;
     }
   }

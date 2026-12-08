@@ -465,6 +465,23 @@ describe('VueComponentMetaManager program rooted on the stories', () => {
     expect(propNames(button)).toEqual(['label', 'size']);
   });
 
+  it('sees a type file deleted, then created again after a docs request', () => {
+    const types = join(dir, 'src/types.ts');
+    const button = write('src/Button.vue', buttonFrom('./types'));
+    start();
+    expect(propNames(button)).toEqual(['label']);
+
+    rmSync(types);
+    manager!.onFilesChanged([{ filePath: types, type: 'deleted' }]);
+    propNames(button);
+    writeFileSync(types, edited);
+    manager!.onFilesChanged([{ filePath: types, type: 'created' }]);
+    expect(propNames(button)).toEqual(['label', 'size']);
+
+    write('src/types.ts', 'export interface Props { label: string; size: string; tone: string }\n');
+    expect(propNames(button)).toEqual(['label', 'size', 'tone']);
+  });
+
   it('clears the checker cache once for a burst of file events', () => {
     write('src/a.ts', 'export {};\n');
     write('src/b.ts', 'export {};\n');

@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import React, { Fragment, useRef } from 'react';
 
+import { REF_FRAME_ID_PREFIX } from 'storybook/internal/channels';
 import { Button } from 'storybook/internal/components';
 
 import type { Combo } from 'storybook/manager-api';
@@ -12,7 +13,7 @@ import type { FramesRendererProps } from './utils/types.tsx';
 
 const getActive = (refId: FramesRendererProps['refId'], refs: FramesRendererProps['refs']) => {
   if (refId && refs[refId]) {
-    return `storybook-ref-${refId}`;
+    return `${REF_FRAME_ID_PREFIX}${refId}`;
   }
 
   return 'storybook-preview-iframe';
@@ -80,7 +81,7 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
   }
 
   refsToLoad.forEach((ref) => {
-    const id = `storybook-ref-${ref.id}`;
+    const id = `${REF_FRAME_ID_PREFIX}${ref.id}`;
     if (!frames[id]?.startsWith(`${ref.url.replace(/\/?$/, '/')}iframe.html`)) {
       frames[id] = api.getStoryHrefs(storyId, {
         queryParams: { ...queryParams, ...(version && { version }) },

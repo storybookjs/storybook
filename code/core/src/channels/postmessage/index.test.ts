@@ -225,6 +225,24 @@ describe('PostMessageTransport origin validation', () => {
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('does not frame'));
     });
 
+    // A manager whose address has `?refId=` says so in each message; the preview's services would
+    // then take it for a composed Storybook and ignore it.
+    it('names no composed Storybook from what its manager says', () => {
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      messageListener(
+        new MessageEvent('message', {
+          data: { key: KEY, refId: 'design-system', event: { type: 'someEvent', args: [] } },
+          origin: OWN_ORIGIN,
+          source: framer,
+        })
+      );
+
+      expect(handler).toHaveBeenCalledWith(
+        expect.not.objectContaining({ refId: expect.anything() })
+      );
+    });
+
     it('accepts no channel message while nothing frames it', () => {
       vi.stubGlobal('parent', globalThis.self);
       createTransport('preview', { configType: 'PRODUCTION' });
@@ -234,14 +252,24 @@ describe('PostMessageTransport origin validation', () => {
       expect(handler).not.toHaveBeenCalled();
     });
 
-    it('drops a channel message from a story it draws in a frame of its own without warning', () => {
+    // A docs page hears a story it draws in a frame of its own (`inline: false`), as the story's
+    // `useArgs` updates its args there.
+    it('accepts a channel message from a frame of its own on its own origin', () => {
       const child = { parent: globalThis.self } as unknown as Window;
       createTransport('preview', { configType: 'PRODUCTION' });
 
-      receiveChannelMessage(OWN_ORIGIN, { source: child });
+      receiveChannelMessage(OWN_ORIGIN, { type: 'updateStoryArgs', source: child });
+
+      expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'updateStoryArgs' }));
+    });
+
+    it('drops a channel message from a frame of its own that went to another origin', () => {
+      const child = { parent: globalThis.self } as unknown as Window;
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      receiveChannelMessage(EVIL_ORIGIN, { type: 'services:entry', source: child });
 
       expect(handler).not.toHaveBeenCalled();
-      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it('accepts a channel message from any window when insecureIframeMessaging is enabled', () => {

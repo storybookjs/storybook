@@ -434,6 +434,7 @@ export default {
     'Channel',
     'HEARTBEAT_INTERVAL',
     'PostMessageTransport',
+    'REF_FRAME_ID_PREFIX',
     'SERVER_CHANNEL_PATH',
     'WebsocketTransport',
     'clearChannel',

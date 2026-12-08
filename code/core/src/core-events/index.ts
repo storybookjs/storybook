@@ -49,7 +49,8 @@ enum events {
   STORY_ARGS_UPDATED = 'storyArgsUpdated',
   // Reset either a single arg of a story all args of a story
   RESET_STORY_ARGS = 'resetStoryArgs',
-  // The code typed for a story, or whether its code can be edited, just changed
+  // Read a story's code from its preview again: what is typed for it, or whether it can be edited,
+  // may have changed
   STORY_CODE_UPDATED = 'storyCodeUpdated',
   // Emitted after a filter is set
   SET_FILTER = 'setFilter',

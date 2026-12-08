@@ -3,6 +3,7 @@ import { type MockInstance, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Channel, type ChannelEvent } from 'storybook/internal/channels';
 import {
+  SET_CURRENT_STORY,
   STORY_CODE_UPDATED,
   STORY_FINISHED,
   STORY_THREW_EXCEPTION,
@@ -80,8 +81,8 @@ const renderFromCode = vi.fn<RenderFromCode<Renderer>>(async (code) => typedRend
 let channel: Channel;
 let emit: MockInstance<Channel['emit']>;
 
-const receive = (type: string, payload: unknown, source: string | undefined = OWN_ORIGIN) =>
-  channel.receive({ type, args: [payload], from: 'manager', source } as ChannelEvent);
+const receive = (type: string, payload: unknown) =>
+  channel.receive({ type, args: [payload], from: 'manager', source: OWN_ORIGIN } as ChannelEvent);
 
 const storyCodeEvents = () =>
   emit.mock.calls.filter(([type]) => type === STORY_CODE_UPDATED).map(([, payload]) => payload);
@@ -148,6 +149,7 @@ describe('code typed for a story', () => {
     expect(storyCodeEvents()).toEqual([{ storyId }, { storyId }]);
   });
 
+  // `updateStoryCode` names the event that once carried typed code.
   it('takes no code from the channel', async () => {
     await createPreview();
 
@@ -461,6 +463,24 @@ describe('typed code on a docs page', () => {
 
   it('says a story the page draws in an iframe of its own cannot be edited', async () => {
     const preview = await docsPreview({ docs: { story: { inline: false } } });
+
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'iframe' });
+  });
+
+  it('shows no code typed on its story page for a story the docs page draws in an iframe', async () => {
+    const preview = await createPreview({
+      exports: storyExports({
+        Primary: { args: { label: 'Hello' }, parameters: { docs: { story: { inline: false } } } },
+      }),
+      annotations: {
+        parameters: { docs: { renderer: () => ({ render: async () => {}, unmount: () => {} }) } },
+      },
+    });
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, code: '<Button />' });
+
+    receive(SET_CURRENT_STORY, { storyId: 'button--docs', viewMode: 'docs' });
+    await vi.waitFor(() => expect(preview.currentRender?.type).toBe('docs'));
 
     expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'iframe' });
   });

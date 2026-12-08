@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   STORY_CODE_UPDATED,
@@ -45,12 +45,9 @@ export function useStoryCode(
   asked: boolean
 ) {
   const [said, setSaid] = useState<StoryCodeState>();
-  const read = useCallback(
-    () =>
-      // A preview whose config failed has no stories to say anything of.
-      Promise.resolve(preview()?.storyCode({ storyId })).catch(() => undefined),
-    [preview, storyId]
-  );
+  // Counts the reads, and what this tab told the preview since: an answer to a read started before
+  // the last of them may say the code typed before the last key, and is not news.
+  const asking = useRef(0);
   useEffect(() => {
     if (!asked) {
       return undefined;
@@ -58,9 +55,14 @@ export function useStoryCode(
     let left = false;
     // `STORY_PREPARED` names the story by `id`: a preview that loaded again holds no code.
     const readAgain = (changed: { storyId?: StoryId; id?: StoryId } = { storyId }) => {
-      if ((changed.storyId ?? changed.id) === storyId) {
-        read().then((code) => !left && setSaid(code));
+      if ((changed.storyId ?? changed.id) !== storyId) {
+        return;
       }
+      const read = ++asking.current;
+      // A preview whose config failed has no stories to say anything of.
+      Promise.resolve(preview()?.storyCode({ storyId }))
+        .catch(() => undefined)
+        .then((code) => !left && read === asking.current && setSaid(code));
     };
     channel.on(STORY_CODE_UPDATED, readAgain);
     channel.on(STORY_PREPARED, readAgain);
@@ -70,10 +72,11 @@ export function useStoryCode(
       channel.off(STORY_CODE_UPDATED, readAgain);
       channel.off(STORY_PREPARED, readAgain);
     };
-  }, [storyId, read, channel, asked]);
+  }, [storyId, preview, channel, asked]);
 
   // Without a preview to tell, nothing is edited: what it said before no longer holds.
   const tell = (told: (preview: NonNullable<Preview>) => Promise<void>) => {
+    asking.current++;
     const there = preview();
     if (there) {
       told(there).catch(() => {});

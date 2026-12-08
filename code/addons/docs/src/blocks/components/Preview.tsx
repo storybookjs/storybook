@@ -24,8 +24,8 @@ export type PreviewProps = PropsWithChildren<{
   columns?: number;
   withSource?: SourceProps;
   /**
-   * Makes the code of `withSource` something to type in; see `StoryCode`. Its `code` is what was
-   * typed, which stands in the place of the code of `withSource`.
+   * Lets a reader type in the code of `withSource`; see `StoryCode`. `code` is the code typed for
+   * the story, shown in place of the code of `withSource`, and absent while nothing is typed.
    */
   codeEditing?: Partial<
     Pick<ComponentProps<typeof StoryCode>, 'code' | 'onChange' | 'onReset' | 'error'>

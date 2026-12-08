@@ -479,7 +479,8 @@ export class Preview<TRenderer extends Renderer> {
 
   /**
    * The code last typed for a story, why it does not draw the story, and why the story's code
-   * cannot be edited. Nothing for a story this preview does not have.
+   * cannot be edited. Nothing for a story this preview does not have. A story whose code cannot be
+   * edited here is drawn as its file has it, also when code was typed for it elsewhere in this tab.
    */
   async storyCode({ storyId }: StoryCodePayload): Promise<StoryCodeState | undefined> {
     const loaded = await this.loadStoryForCode(storyId);
@@ -487,7 +488,8 @@ export class Preview<TRenderer extends Renderer> {
     return (
       loaded && {
         storyId,
-        ...(typed?.story === loaded.story && { code: typed.code, error: typed.error }),
+        ...(!loaded.readOnly &&
+          typed?.story === loaded.story && { code: typed.code, error: typed.error }),
         readOnly: loaded.readOnly,
       }
     );

@@ -65,9 +65,12 @@ function getControlsFilterProps(story: PreparedStory, props: ControlsProps): Con
   };
 }
 
+// `codeTyped`: whether code can be typed for the story, which only the story docs of the docgen
+// server print.
 function useControlsInteractiveState(
   story: PreparedStory,
-  context: DocsContextProps
+  context: DocsContextProps,
+  codeTyped: boolean
 ): ControlsInteractiveState {
   // Disambiguate multiple <Controls /> blocks rendered for the same story on a single page.
   // React Aria's useId gives a stable id per component instance, with a polyfill for
@@ -75,13 +78,7 @@ function useControlsInteractiveState(
   const controlsId = useId();
   const [args, updateArgs, resetArgs] = useArgs(story, context);
   const [globals] = useGlobals(story, context);
-  // Code is typed only where the docgen server prints it.
-  const storyCode = useStoryCode(
-    story.id,
-    pagePreview,
-    context.channel,
-    Boolean(globalThis.FEATURES?.docgenServer)
-  );
+  const storyCode = useStoryCode(story.id, pagePreview, context.channel, codeTyped);
 
   return {
     controlsId,
@@ -164,7 +161,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
 const LegacyControls: FC<ControlsStoryProps> = ({ story, context, ...props }) => {
   const { parameters, argTypes, component, subcomponents } = story;
   const filterProps = getControlsFilterProps(story, props);
-  const interactiveState = useControlsInteractiveState(story, context);
+  const interactiveState = useControlsInteractiveState(story, context, false);
 
   if (!argTypes) {
     return null;
@@ -186,7 +183,7 @@ const LegacyControls: FC<ControlsStoryProps> = ({ story, context, ...props }) =>
 const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...props }) => {
   const { parameters, argTypes } = story;
   const filterProps = getControlsFilterProps(story, props);
-  const interactiveState = useControlsInteractiveState(story, context);
+  const interactiveState = useControlsInteractiveState(story, context, true);
   const { rows: serviceRows, isInitialLoading } = useDocgenServiceRows({
     componentId: story.id.split('--')[0],
     storyId: story.id,

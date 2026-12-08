@@ -19,9 +19,9 @@ export type StoryCodeReadOnly =
   | 'csp';
 
 /**
- * The payload of `STORY_CODE_UPDATED`: the story of which the typed code, or whether its code can
- * be edited, changed. What it changed to is not in the event: typed code stays in the preview,
- * which says it where it is asked directly (`preview.storyCode()`).
+ * Names a story, for the preview's story-code methods and as the payload of `STORY_CODE_UPDATED`.
+ * That event says only to read the story's code again: typed code stays in the preview, which says
+ * it where it is asked directly (`preview.storyCode()`).
  */
 export interface StoryCodePayload {
   storyId: string;

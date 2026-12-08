@@ -548,10 +548,9 @@ describe('SourceManager', () => {
 });
 
 describe('SourceManager program rooted on the stories', () => {
-  it.each([undefined, 'full', 'path'])(
+  it.each([undefined, 'path'])(
     'with docgenTsconfig %s, sees a global type from a .d.ts file nothing imports',
     async (value) => {
-      const warn = vi.spyOn(once, 'warn').mockImplementation(() => undefined);
       file(
         'tsconfig.json',
         JSON.stringify({
@@ -564,10 +563,12 @@ describe('SourceManager program rooted on the stories', () => {
         'typed-card.ts',
         "export class TypedCard extends HTMLElement { value = globalValue(); }\ncustomElements.define('typed-card', TypedCard);"
       );
-      const manager = new SourceManager(typescript, generator, undefined, {
-        tsconfig: value === 'path' ? join(temp.name, 'tsconfig.json') : undefined,
-        programRoots: value === 'full' ? 'full' : undefined,
-      });
+      const manager = new SourceManager(
+        typescript,
+        generator,
+        undefined,
+        value && join(temp.name, 'tsconfig.json')
+      );
       managers.push(manager);
       const found = await manager.find('typed-card', {
         storyFilePath: story('typed-card', "import './typed-card.ts';"),
@@ -577,10 +578,6 @@ describe('SourceManager program rooted on the stories', () => {
         : undefined;
 
       expect(member && 'type' in member ? member.type?.text : undefined).toBe('string');
-      // 'full' acts as the default, because the generator analyses every file it is given.
-      expect(warn.mock.calls.some(([message]) => String(message).includes("'full'"))).toBe(
-        value === 'full'
-      );
     }
   );
 });

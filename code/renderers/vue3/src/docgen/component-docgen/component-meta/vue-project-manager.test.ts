@@ -465,6 +465,27 @@ describe('VueComponentMetaManager program rooted on the stories', () => {
     expect(propNames(button)).toEqual(['label', 'size']);
   });
 
+  it('clears the checker cache once for a burst of file events', () => {
+    write('src/a.ts', 'export {};\n');
+    write('src/b.ts', 'export {};\n');
+    write(
+      'src/types.ts',
+      "import './a';\nimport './b';\nexport interface Props { label: string }\n"
+    );
+    const button = write('src/Button.vue', buttonFrom('./types'));
+    start();
+    expect(propNames(button)).toEqual(['label']);
+    const clearCache = vi.spyOn(manager!.getCheckerForFile(button), 'clearCache');
+
+    for (const name of ['src/a.ts', 'src/b.ts']) {
+      rmSync(join(dir, name));
+      manager!.onFilesChanged([{ filePath: join(dir, name), type: 'deleted' }]);
+    }
+    expect(clearCache).not.toHaveBeenCalled();
+    expect(propNames(button)).toEqual(['label']);
+    expect(clearCache).toHaveBeenCalledOnce();
+  });
+
   it('sees edits to type files that rejoin the program through each other', () => {
     start();
     write('src/extra.ts', 'export interface Props { size: string }\n');

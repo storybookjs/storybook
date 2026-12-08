@@ -80,9 +80,9 @@ export class ComponentMetaManager<
    * without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
    *
    * `tsconfig` is the absolute path of an explicit `typescript.docgenTsconfig`. It replaces the
-   * closest root tsconfig for every file. Each program is built from `previewFile` and, with
-   * `programRoots: 'auto'` (the default, when `tsconfig` is unset), its tsconfig's story and
-   * `.d.ts` files, or else every file its tsconfig includes.
+   * closest root tsconfig for every file. Each program is built from `previewFile` and, by default,
+   * its tsconfig's story and `.d.ts` files; with a `tsconfig` or `programRoots: 'full'`, from every
+   * file its tsconfig includes.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple

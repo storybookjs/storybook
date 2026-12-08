@@ -334,10 +334,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
         dispose: vi.fn(),
       })
     );
-    return (
-      tsconfig?: string,
-      programOptions?: { programRoots?: 'auto' | 'full'; previewFile?: string }
-    ) =>
+    return (tsconfig?: string, programOptions?: { programRoots?: 'full'; previewFile?: string }) =>
       new ComponentMetaManager(
         {
           sys: {
@@ -441,7 +438,6 @@ describe('ComponentMetaManager docgen tsconfig', () => {
 
   it.each([
     [undefined, undefined, appTsconfig, ['/project/src/Button.stories.tsx', preview]],
-    [undefined, 'auto' as const, appTsconfig, ['/project/src/Button.stories.tsx', preview]],
     [
       undefined,
       'full' as const,

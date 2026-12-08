@@ -144,7 +144,7 @@ describe('createDocgenProvider', () => {
       typescript,
       generator,
       '/workspace/.storybook/preview.ts',
-      { tsconfig: '/workspace/tsconfig.docgen.json', programRoots: undefined }
+      '/workspace/tsconfig.docgen.json'
     );
     expect(sourceFind).toHaveBeenCalledWith('x-card', {
       storyFilePath: '/workspace/input.stories.ts',

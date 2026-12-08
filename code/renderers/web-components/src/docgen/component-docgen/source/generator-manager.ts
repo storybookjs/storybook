@@ -1,8 +1,6 @@
-import { once } from 'storybook/internal/node-logger';
 import {
   ComponentMetaManager,
   type ComponentMetaProjectFactory,
-  type DocgenProgramOptions,
   parseTsconfigCommandLine,
 } from 'storybook/internal/component-meta';
 
@@ -12,19 +10,10 @@ import type { GeneratorAdapter } from './generator.ts';
 import { GeneratorProject } from './generator-project.ts';
 
 export class GeneratorManager extends ComponentMetaManager<GeneratorProject, ts.ParsedCommandLine> {
-  constructor(
-    typescript: typeof ts,
-    generator: GeneratorAdapter,
-    options?: Pick<DocgenProgramOptions, 'tsconfig' | 'programRoots'>
-  ) {
-    if (options?.programRoots === 'full') {
-      once.warn(
-        "Web Components docgen treats `typescript.docgenTsconfig: 'full'` as 'auto': its generator analyses every file it is given, for every tag."
-      );
-    }
-    super(typescript, createGeneratorProjectFactory(typescript, generator), {
-      tsconfig: options?.tsconfig,
-    });
+  // Not core's root rule: the generator analyses every file it is given, so it gets the import
+  // closure of a story plus the tsconfig's `.d.ts` files, with or without `'full'`.
+  constructor(typescript: typeof ts, generator: GeneratorAdapter, tsconfig?: string) {
+    super(typescript, createGeneratorProjectFactory(typescript, generator), { tsconfig });
   }
 }
 

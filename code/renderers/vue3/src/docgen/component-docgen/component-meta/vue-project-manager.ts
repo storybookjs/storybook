@@ -61,6 +61,9 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   // The files of every program the checker built: the only files whose text it caches.
   private readonly readFiles = new Set<string>();
   private lastProgram: ts.Program | undefined;
+  // `vue-component-meta` caches the text of every file it read, and `deleteFile` evicts nothing. A file event that makes that cache wrong marks it; the next request clears it,
+  // so a burst of events (a checkout) costs one cold rebuild.
+  private cacheStale = false;
 
   constructor(
     public readonly checker: ComponentMetaChecker,
@@ -107,6 +110,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
 
   /** Push files the program does not know yet into the checker (inferred-project inclusion). */
   ensureFiles(fileNames: string[]): void {
+    this.clearStaleCache();
     for (const fileName of fileNames) {
       const normalized = slash(fileName);
       if (this.hasSourceFile(normalized)) {
@@ -125,6 +129,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
    * the debounced fs.watch event (same role as the React project's `ensureFresh`).
    */
   ensureFresh(fileNames: string[]): void {
+    this.clearStaleCache();
     for (const fileName of fileNames) {
       const normalized = slash(fileName);
       const mtime = statMtime(normalized);
@@ -153,7 +158,6 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 
   onFilesChanged(changes: FileChange[]): void {
-    let cacheStale = false;
     for (const { filePath, type } of changes) {
       const fileName = slash(filePath);
 
@@ -162,7 +166,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         if (this.hasSourceFile(fileName)) {
           this.checker.deleteFile(fileName);
         }
-        cacheStale ||= this.readFiles.has(fileName);
+        this.cacheStale ||= this.readFiles.has(fileName);
         this.mtimes.delete(fileName);
         continue;
       }
@@ -171,7 +175,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         // Only refresh files this program actually holds — bumping the checker's projectVersion
         // for unrelated files would rebuild the program for nothing.
         if (!this.hasSourceFile(fileName)) {
-          cacheStale ||= this.readFiles.has(fileName);
+          this.cacheStale ||= this.readFiles.has(fileName);
           continue;
         }
         const text = tryReadFile(fileName);
@@ -182,16 +186,10 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         continue;
       }
 
-      cacheStale ||= this.readFiles.has(fileName);
+      this.cacheStale ||= this.readFiles.has(fileName);
       if (this.getCommandLineFn) {
         this.pendingCreatedFiles.add(fileName);
       }
-    }
-    // `vue-component-meta` caches snapshots privately and `deleteFile` never evicts them.
-    if (cacheStale) {
-      this.checker.clearCache();
-      this.readFiles.clear();
-      this.lastProgram = undefined;
     }
   }
 
@@ -204,6 +202,15 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       .getSourceFiles()
       .map((sourceFile) => slash(sourceFile.fileName))
       .filter((fileName) => !fileName.includes('node_modules'));
+  }
+
+  private clearStaleCache(): void {
+    if (this.cacheStale) {
+      this.cacheStale = false;
+      this.checker.clearCache();
+      this.readFiles.clear();
+      this.lastProgram = undefined;
+    }
   }
 
   // Every program the checker builds, also one built for a file event, records the files it read.

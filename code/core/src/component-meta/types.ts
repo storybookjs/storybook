@@ -43,15 +43,15 @@ export interface StoryFilePatterns {
   patterns: string[];
 }
 
-/** Serializable program-root options shared from presets through docgen workers to managers. */
+/** What a docgen program is built from, as `getDocgenTypeScriptOptions` reads it from the main config. */
 export interface DocgenProgramOptions {
-  /** Absolute path of an explicit `typescript.docgenTsconfig`; replaces the closest tsconfig. */
+  /** A `typescript.docgenTsconfig` path, made absolute. It replaces the closest tsconfig. */
   tsconfig?: string;
-  /** `'auto'` (default, stories + `.d.ts`) or `'full'` (every file the closest tsconfig includes). */
-  programRoots?: 'auto' | 'full';
-  /** The project's preview file, included as a root of every docgen program. */
+  /** `typescript.docgenTsconfig: 'full'`: every file the closest tsconfig includes. */
+  programRoots?: 'full';
+  /** The project's preview file, a root of every docgen program. */
   previewFile?: string;
-  /** Normalized `stories` entries, for `'auto'` mode. */
+  /** The `stories` entries, which decide the story files of the default program. */
   storyFiles?: StoryFilePatterns;
 }
 

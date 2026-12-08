@@ -29,7 +29,7 @@ export const renderFromCode: RenderFromCode<WebComponentsRenderer> = (code, { sc
           `The code returns ${typeof story}, not a lit template, a string or a node to draw.`
         );
       }
-      return story;
+      return story as WebComponentsRenderer['storyResult'];
     } catch (error) {
       onError(error);
       // What the canvas holds, put back as it is, until the preview draws the render before.

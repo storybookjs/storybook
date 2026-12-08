@@ -1,7 +1,5 @@
 import { readFile } from 'node:fs/promises';
 
-import type { Plugin } from 'vite';
-
 export const JSX_IN_JS_STORY_HINT =
   'If you are using JSX, make sure to name the file with the .jsx or .tsx extension.';
 
@@ -68,39 +66,4 @@ export async function addJsxInJsStoryHint(error: unknown) {
       return;
     }
   }
-}
-
-/**
- * Explains why a `.js` story file with JSX fails in dev.
- *
- * Vite does not compile JSX in `.js` files by default. The plugin never parses or rejects a file
- * up front, so everything that builds today keeps building, including `.js` files that the project
- * compiles with its own plugin or with the `oxc`/`esbuild` options. For `storybook build` the hint
- * is added where the build error is thrown, see `addJsxInJsStoryHint`.
- */
-export function jsxInJsStoryPlugin() {
-  return {
-    name: 'storybook:jsx-in-js-story-plugin',
-    configureServer(server) {
-      // Added after Vite's own middlewares, so it sees the errors of the module requests that fail.
-      return () => {
-        server.middlewares.use(
-          async (
-            error: BundlerError,
-            _request: unknown,
-            _response: unknown,
-            next: (e?: unknown) => void
-          ) => {
-            try {
-              if (await isJsxFailure(error)) {
-                error.message += `\n${JSX_IN_JS_STORY_HINT}`;
-              }
-            } finally {
-              next(error);
-            }
-          }
-        );
-      };
-    },
-  } satisfies Plugin;
 }

@@ -7,11 +7,7 @@ import * as vite from 'vite';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  addJsxInJsStoryHint,
-  JSX_IN_JS_STORY_HINT,
-  jsxInJsStoryPlugin,
-} from './jsx-in-js-story-plugin.ts';
+import { addJsxInJsStoryHint, JSX_IN_JS_STORY_HINT } from './jsx-in-js-story-plugin.ts';
 
 const jsxStory =
   'export default { title: "Button" };\nexport const Primary = { render: () => <button>Hi</button> };\n';
@@ -65,7 +61,7 @@ function bundle(dir: string, { plugins = [], ...config }: InlineConfig = {}) {
     configFile: false,
     logLevel: 'silent',
     ...config,
-    plugins: [jsxInJsStoryPlugin(), ...plugins],
+    plugins,
     build: {
       write: false,
       lib: { entry: join(dir, 'entry.js'), formats: ['es'] },
@@ -161,7 +157,7 @@ describe('addJsxInJsStoryHint', () => {
   });
 });
 
-describe('jsxInJsStoryPlugin', () => {
+describe('story files that build', () => {
   it('builds valid .js story files', async () => {
     await expect(bundle(await project('Button.stories.js', validStory))).resolves.toBeDefined();
   });
@@ -186,7 +182,7 @@ describe('jsxInJsStoryPlugin', () => {
     const dir = await project('Button.stories.js', jsxStory);
 
     await expect(
-      bundle(dir, { esbuild: { loader: 'jsx', include: /\.js$/, exclude: [] } })
+      bundle(dir, { esbuild: { loader: 'jsx', include: /\.js$/, exclude: [] } } as InlineConfig)
     ).resolves.toBeDefined();
   });
 });

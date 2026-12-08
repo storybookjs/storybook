@@ -9,3 +9,5 @@ const snippetRuntime = getSourceSnippetRuntime();
 
 export const decorators: DecoratorFunction<SvelteRenderer>[] =
   snippetRuntime === 'preview' ? [sourceDecorator] : [];
+
+export const parameters = { docs: { source: { language: 'html' } } };

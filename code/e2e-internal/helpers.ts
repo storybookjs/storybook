@@ -11,8 +11,8 @@ export async function waitForPreviewReady(page: Page): Promise<void> {
 }
 
 /**
- * Drops the snippets the preview sends the manager, from the next page load on, so the Code panel
- * shows only what the manager fills itself.
+ * Drops the snippets the preview sends the manager, from the next page load on, so a story page
+ * shows only the code the manager fills itself.
  */
 export async function dropPreviewSnippets(page: Page): Promise<void> {
   await page.addInitScript(() => {

@@ -49,12 +49,13 @@ export function useServiceStoryDoc(storyId: string): QueryState<StoryDoc | undef
   return useServiceStory(storyId, selectStoryDoc);
 }
 
-// One story's display snippet with its `args` filled into its template by the story's renderer, or
-// its static snippet and warning while it has the args it is written with or no template.
+// One story's display snippet and its markup, with its `args` filled into its template by the
+// story's renderer, or its static snippet and warning while it has the args it is written with or
+// no template.
 export function useServiceStoryLiveSnippet(
   story: PreparedStory,
   args: StoryArgs
-): QueryState<{ snippet?: string; warning?: string }> {
+): QueryState<{ snippet?: string; markup?: string; warning?: string }> {
   // The selector is stable, so an args change fills the template again without a new subscription,
   // which would load the story docs again.
   const state = useServiceStory(story.id, selectStoryPayload);

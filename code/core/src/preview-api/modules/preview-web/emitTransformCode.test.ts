@@ -43,6 +43,13 @@ describe('emitTransformCode', () => {
     ]);
   });
 
+  it('says of code that reads as it is that nothing formats it', async () => {
+    const context = { id: 'button--primary', unmappedArgs: {}, parameters: {} } as Context;
+    await emitTransformCode('<Button />', context, undefined, false, false);
+
+    expect(emit).toHaveBeenCalledWith(SNIPPET_RENDERED, expect.objectContaining({ format: false }));
+  });
+
   it('does not mark a snippet the manager can fill as well', async () => {
     const context = { id: 'button--primary', unmappedArgs: {}, parameters: {} } as Context;
 

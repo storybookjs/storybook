@@ -11,8 +11,6 @@ import { AngularComponentMetaManager } from '@storybook/angular-cm';
 import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 import { buildStoryComponentsPayload } from './story-components.ts';
 
-// Nothing here is mocked: the story files, the components and the fixture tsconfig come off the
-// real filesystem.
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__testfixtures__');
 
 const scratchDirs: string[] = [];
@@ -166,7 +164,7 @@ describe.each(['compiler', 'native'] as const)('with the %s API of TypeScript', 
 
   // The native API replaces its program when a file is newer than the program, as a story file is
   // right after it is saved.
-  it('answers the component of the meta of a story file that was just saved', async () => {
+  it('answers the component of the meta and what the module metadata imports for a story file that was just saved', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'sb-story-components-'));
     scratchDirs.push(scratch);
     await cp(FIXTURES, scratch, { recursive: true });

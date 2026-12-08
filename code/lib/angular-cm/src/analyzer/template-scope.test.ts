@@ -39,8 +39,7 @@ const UI = `
   export const TABS = [TabsComponent, TabComponent] as const;
 `;
 
-// The selectors the templates of `story` can name. Storybook's package does not resolve here, as
-// in a project whose types the analyzer cannot reach.
+// Storybook's package does not resolve here, as in a project whose types the analyzer cannot reach.
 const selectorsNamedIn = (story: string, files: Record<string, string> = {}) => {
   const { typescript, checker, sourceFile } = compileInline({
     'story.ts': `import { moduleMetadata } from '@storybook/angular-vite';\n${story}`,
@@ -173,13 +172,40 @@ describe('the template scope of a story file', () => {
     ).toEqual(['sb-tab']);
   });
 
-  it('reads module metadata of a call that names the function through an alias', () => {
+  it('reads module metadata that a story function returns under its own name', () => {
     expect(
       selectorsNamedIn(`
-        import { moduleMetadata as withModule } from '@storybook/angular-vite';
         import { TabComponent } from './ui.ts';
 
-        export default { decorators: [withModule({ imports: [TabComponent] })] };
+        export const Legacy = () => {
+          const moduleMetadata = { imports: [TabComponent] };
+          return { template: '<sb-tab />', moduleMetadata };
+        };
+      `)
+    ).toEqual(['sb-tab']);
+  });
+
+  it('reads the module metadata that another spreads into its own', () => {
+    expect(
+      selectorsNamedIn(`
+        import { TabComponent, TooltipDirective } from './ui.ts';
+
+        const shared = { imports: [TabComponent] };
+
+        export default {
+          decorators: [moduleMetadata({ ...shared, declarations: [TooltipDirective] })],
+        };
+      `)
+    ).toEqual(['sb-tab', '[sbTooltip]']);
+  });
+
+  it('reads module metadata of a call through a namespace', () => {
+    expect(
+      selectorsNamedIn(`
+        import * as storybook from '@storybook/angular-vite';
+        import { TabComponent } from './ui.ts';
+
+        export default { decorators: [storybook.moduleMetadata({ imports: [TabComponent] })] };
       `)
     ).toEqual(['sb-tab']);
   });

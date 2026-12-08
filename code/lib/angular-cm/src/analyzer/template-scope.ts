@@ -4,7 +4,6 @@ import { type AnalyzerContext, resolvedSymbol } from './context.ts';
 import {
   decoratorObjectArg,
   getDecorators,
-  importedName,
   objectProperty,
   resolveReference,
   unwrap,
@@ -21,7 +20,7 @@ import {
 export function templateScope(ctx: AnalyzerContext): ts.ClassDeclaration[] {
   const { ts } = ctx;
   const classes = new Set<ts.ClassDeclaration>();
-  const visited = new Set<ts.Declaration>();
+  const visited = new Set<ts.Node>();
 
   const visitExpression = (expression: ts.Expression): void => {
     const target = unwrap(ctx, expression);
@@ -74,17 +73,27 @@ export function templateScope(ctx: AnalyzerContext): ts.ClassDeclaration[] {
     }
   };
 
-  // Matched by the name the function is exported under, as the analyzer matches a decorator.
-  const isModuleMetadataCall = (node: ts.Node): node is ts.CallExpression =>
-    ts.isCallExpression(node) &&
-    (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression)) &&
-    importedName(ctx, node.expression) === 'moduleMetadata';
+  // The decorator is matched by how it is written, like the snippet of a story matches it: asking
+  // the type checker about every call of a story file costs more than a foreign `moduleMetadata`,
+  // which does not arise.
+  const isModuleMetadataCall = (node: ts.Node): node is ts.CallExpression => {
+    if (!ts.isCallExpression(node)) {
+      return false;
+    }
+    const callee = node.expression;
+    return ts.isIdentifier(callee)
+      ? callee.text === 'moduleMetadata'
+      : ts.isPropertyAccessExpression(callee) && callee.name.text === 'moduleMetadata';
+  };
 
   // What a `moduleMetadata(...)` decorator is called with, or what a story function returns as its
   // `moduleMetadata`.
   const metadataOf = (node: ts.Node): ts.Expression | undefined => {
     if (isModuleMetadataCall(node)) {
       return node.arguments[0];
+    }
+    if (ts.isShorthandPropertyAssignment(node)) {
+      return node.name.text === 'moduleMetadata' ? node.name : undefined;
     }
     return ts.isPropertyAssignment(node) &&
       (ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name)) &&
@@ -93,16 +102,29 @@ export function templateScope(ctx: AnalyzerContext): ts.ClassDeclaration[] {
       : undefined;
   };
 
+  const visitMetadata = (written: ts.Expression): void => {
+    const metadata = resolveReference(ctx, written);
+    if (!metadata || !ts.isObjectLiteralExpression(metadata) || visited.has(metadata)) {
+      return;
+    }
+    visited.add(metadata);
+    for (const property of metadata.properties) {
+      if (ts.isSpreadAssignment(property)) {
+        visitMetadata(property.expression);
+      }
+    }
+    for (const key of ['imports', 'declarations']) {
+      const listed = objectProperty(ctx, metadata, key);
+      if (listed) {
+        visitExpression(listed);
+      }
+    }
+  };
+
   const visitNode = (node: ts.Node): void => {
     const written = metadataOf(node);
-    const metadata = written && resolveReference(ctx, written);
-    if (metadata && ts.isObjectLiteralExpression(metadata)) {
-      for (const key of ['imports', 'declarations']) {
-        const listed = objectProperty(ctx, metadata, key);
-        if (listed) {
-          visitExpression(listed);
-        }
-      }
+    if (written) {
+      visitMetadata(written);
     }
     ts.forEachChild(node, visitNode);
   };

@@ -95,7 +95,8 @@ export const buildStoryComponentsPayload = (
     const { path } = metaComponent.component;
     add(() => (path ? [manager.extractComponentMeta(path, metaComponent.component)] : []));
   }
-  // A file that never writes the name calls no `moduleMetadata`, and stays out of the program.
+  // The analyzer finds module metadata by that name, so a file that never writes it has none and
+  // is not given to the type checker.
   if (csf._code.includes('moduleMetadata')) {
     add(() => manager.extractTemplateScope(storyFilePath));
   }

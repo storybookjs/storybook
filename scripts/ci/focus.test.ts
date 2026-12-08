@@ -158,7 +158,6 @@ describe('getFocusJobs', () => {
       'build--linux',
       'typescript-validation--affected',
       'tests--linux--affected',
-      'build--windows',
       'tests--windows--affected',
       'lint-and-format--affected',
       'local-storybook---chromatic',
@@ -186,8 +185,8 @@ describe('getFocusJobs', () => {
   it('runs the full Windows suite for a global input alone', () => {
     const ids = jobIds(['yarn.lock']);
 
-    expect(ids).toContain('build--windows');
     expect(ids).toContain('tests-unit--windows');
+    expect(ids).not.toContain('build--windows');
   });
 
   it('runs no Windows job for a diff without unit tests', () => {

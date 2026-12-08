@@ -12,7 +12,6 @@ import { isGlobalInput, isTestFixture } from './global-inputs.ts';
 import {
   agentTooling,
   build_linux,
-  build_windows,
   defineAffectedCheck,
   defineAffectedLintAndFormat,
   defineAffectedUnitTests,
@@ -251,7 +250,6 @@ const WINDOWS_TEST_PATHS = ['code/', 'scripts/', 'ecosystem-qa/'];
 const selectWindowsJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] =>
   touches(changedFiles, WINDOWS_TEST_PATHS)
     ? [
-        build_windows,
         runsFullUnitSuite(changedFiles)
           ? testUnit_windows
           : defineAffectedUnitTests_windows(changedFiles),

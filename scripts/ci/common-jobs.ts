@@ -675,9 +675,19 @@ export const testsStories_linux = defineJob(
   [commonJobsNoOpJob]
 );
 
-// The unit tests load no native addon.
-const restoreWindowsForUnitTests = () =>
-  workflow.restoreWindows(`${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`, { skipBuild: true });
+// The Linux build's `dist`, with a Windows install. Only build--windows saves the cache.
+const restoreWindowsForUnitTests = () => [
+  git.checkout({ forceHttps: true }),
+  node.installOnWindows(),
+  workspace.attach(WINDOWS_ROOT_DIR),
+  cache.attach([NODE_MODULES_CACHE_KEY('windows')]),
+  {
+    run: {
+      name: 'Install dependencies',
+      command: 'yarn install --mode=skip-build',
+    },
+  },
+];
 
 // ecosystem-qa also runs on Windows hosts. It is a Yarn project of its own, so the root install
 // leaves its dependencies out.
@@ -717,7 +727,7 @@ export const testUnit_windows = defineJob(
       ...ecosystemQaSteps(),
     ],
   }),
-  [build_windows]
+  [commonJobsNoOpJob]
 );
 
 /** Run the unit tests whose imports reach `changedFiles` on Windows. */
@@ -741,7 +751,7 @@ export const defineAffectedUnitTests_windows = (changedFiles: readonly string[])
           : []),
       ],
     }),
-    [build_windows]
+    [commonJobsNoOpJob]
   );
 
 export const defineCircleciCompletion = (requires: JobOrNoOpJob[]) =>

@@ -182,7 +182,9 @@ export class SvelteComponentMetaManager extends ComponentMetaManager<
   }
 
   generateDocgen(componentPath: string, options: DocgenOptions): Docgen {
-    const docgen = this.getProjectForFile(componentPath).docgen(componentPath, options);
+    const project = this.getProjectForFile(componentPath);
+    const docgen = project.docgen(componentPath, options);
+    this.watchSourceDirsOf(project);
     this.recycleProjectsIfHeapPressured();
     return docgen;
   }

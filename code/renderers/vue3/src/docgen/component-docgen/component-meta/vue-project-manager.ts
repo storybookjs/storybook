@@ -60,6 +60,9 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   // Files that changed while the program did not hold them. The checker keeps the text it read
   // before, so they are re-read once the program holds them again.
   private readonly changedOutsideProgram = new Set<string>();
+  // The files of every program the checker built: the only files whose text it keeps.
+  private readonly readFiles = new Set<string>();
+  private lastProgram: ts.Program | undefined;
 
   constructor(
     public readonly checker: ComponentMetaChecker,
@@ -157,12 +160,13 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         }
       }
     }
+    this.rememberReadFiles();
   }
 
   onFilesChanged(changes: FileChange[]): void {
     for (const { filePath, type } of changes) {
       const fileName = slash(filePath);
-      if (type !== 'changed') {
+      if (type !== 'changed' && this.readFiles.has(fileName)) {
         this.changedOutsideProgram.add(fileName);
       }
 
@@ -179,7 +183,9 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         // Only refresh files this program actually holds — bumping the checker's projectVersion
         // for unrelated files would rebuild the program for nothing.
         if (!this.hasSourceFile(fileName)) {
-          this.changedOutsideProgram.add(fileName);
+          if (this.readFiles.has(fileName)) {
+            this.changedOutsideProgram.add(fileName);
+          }
           continue;
         }
         const text = tryReadFile(fileName);
@@ -207,10 +213,23 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       .filter((fileName) => !fileName.includes('node_modules'));
   }
 
+  private rememberReadFiles(): void {
+    const program = this.checker.getProgram();
+    if (program && program !== this.lastProgram) {
+      this.lastProgram = program;
+      for (const sourceFile of program.getSourceFiles()) {
+        this.readFiles.add(slash(sourceFile.fileName));
+      }
+    }
+  }
+
   dispose(): void {
     this.checker.clearCache();
     this.mtimes.clear();
     this.pendingCreatedFiles.clear();
+    this.changedOutsideProgram.clear();
+    this.readFiles.clear();
+    this.lastProgram = undefined;
   }
 }
 
@@ -311,6 +330,7 @@ export class VueComponentMetaManager extends ComponentMetaManager<
     const project = this.getProjectForFile(componentPath);
     project.ensureFiles([componentPath]);
     project.ensureFresh([componentPath]);
+    this.watchSourceDirsOf(project);
     return project.checker;
   }
 

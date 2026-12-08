@@ -171,6 +171,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
       } catch (err) {
         logger.debug(`[reactComponentMeta] Batch extraction failed: ${err}`);
       }
+      this.watchSourceDirsOf(project);
     }
 
     if (

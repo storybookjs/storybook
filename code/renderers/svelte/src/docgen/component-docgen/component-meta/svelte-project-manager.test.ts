@@ -188,6 +188,38 @@ describe('SvelteComponentMetaManager', () => {
     }
   });
 
+  it('watches a type file outside the tsconfig directory that only a component no story imports reaches', async () => {
+    const root = project({
+      'packages/shared/package.json': '{ "name": "shared" }',
+      'packages/shared/types.ts': 'export interface Props { label: string }\n',
+      'packages/app/tsconfig.json': JSON.stringify({
+        compilerOptions: { strict: true, paths: { '#shared': ['../shared/types.ts'] } },
+        include: ['src'],
+      }),
+      'packages/app/src/Button.svelte': `<script lang="ts">\n  import type { Props } from '#shared';\n  let { ...rest }: Props = $props();\n</script>\n`,
+    });
+    const componentMetaManager = new SvelteComponentMetaManager();
+    componentMetaManager.startWatching();
+    try {
+      const button = join(root, 'packages/app/src/Button.svelte');
+      expect(propNames(componentMetaManager, button)).toEqual(['label']);
+
+      write(
+        join(root, 'packages/shared/types.ts'),
+        'export interface Props { label: string; size: string }\n'
+      );
+
+      await vi.waitFor(
+        () => expect(propNames(componentMetaManager, button)).toEqual(['label', 'size']),
+        {
+          timeout: 3000,
+        }
+      );
+    } finally {
+      componentMetaManager.dispose();
+    }
+  });
+
   it('documents a component its tsconfig does not include', () => {
     const root = project({
       'tsconfig.json': TSCONFIG,

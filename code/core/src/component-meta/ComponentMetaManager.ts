@@ -157,6 +157,17 @@ export class ComponentMetaManager<
    *
    * A factory that shares parsed files keeps those of `batchProjects`, the projects the batch used.
    */
+  /**
+   * Watch the folders that `project`'s program reaches after an extraction. Docgen adds files to a
+   * program when it asks for them, so the program can reach folders it did not reach when the
+   * project was created.
+   */
+  protected watchSourceDirsOf(project: P): void {
+    if (this.watching) {
+      this.watchProgramSourceDirs(project);
+    }
+  }
+
   protected recycleProjectsIfHeapPressured(batchProjects: Iterable<P> = []): boolean {
     if (this.configProjects.size === 0 && !this.inferredProject) {
       return false;

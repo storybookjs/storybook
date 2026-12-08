@@ -1954,6 +1954,60 @@ describe('the markup of a story', () => {
     `);
   });
 
+  // What a story shows is run again once it is edited, so no name it reads may go unbound.
+  it.each([
+    [
+      'a name taken out of the args',
+      '({ pressed, ...args }) => {\n  const [on] = useState(pressed);\n  return <Button {...args} pressed={on} />;\n}',
+      '({ pressed, ...args }) => {',
+    ],
+    [
+      'the context',
+      '(args, context) => <Button {...args}>{context.name}</Button>',
+      '(args, context) => <Button',
+    ],
+    [
+      'a name taken out of the context',
+      '(args, { loaded }) => <Button {...args} label={loaded.label} />',
+      '(args, { loaded }) => <Button',
+    ],
+    [
+      'a name taken out of the args under another name',
+      '({ label: text, ...args }) => <Button {...args}>{text}</Button>',
+      '({ label: text, ...args }) => <Button',
+    ],
+  ])('keeps the parameters of a function that still reads %s', (_, render, start) => {
+    const markup = markupOf(`export const Reads = { args: { size: 'large' }, render: ${render} };`);
+    expect(markup).toContain('size="large"');
+    expect(markup?.startsWith(start)).toBe(true);
+  });
+
+  it('keeps the parameters of a method that still reads a name taken out of them', () => {
+    const markup = markupOf(dedent`
+      export const Reads = {
+        args: { size: 'large' },
+        render({ storyExport, ...args }, { loaded }) {
+          const resolved = loaded.docsContext.resolveOf(storyExport);
+          return <Button {...args} story={resolved.story} />;
+        },
+      };
+    `);
+    expect(markup).toMatchInlineSnapshot(`
+      "({ storyExport, ...args }, { loaded }) => {
+        const resolved = loaded.docsContext.resolveOf(storyExport);
+        return <Button size="large" story={resolved.story}>Click me</Button>;
+      }"
+    `);
+  });
+
+  it('drops the parameters of a function that reads none of the names they bind any more', () => {
+    expect(
+      markupOf(
+        `export const Drops = { args: { size: 'large' }, render: (args, context) => <Button {...args} /> };`
+      )
+    ).toBe('<Button size="large">Click me</Button>');
+  });
+
   it('is the function of a story that still reads its args', () => {
     expect(
       markupOf(`export const Reads = { render: (args) => <Button {...args.nested} /> };`)

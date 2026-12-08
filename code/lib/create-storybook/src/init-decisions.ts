@@ -1,4 +1,4 @@
-import type { ProjectRecordDecision } from 'storybook/internal/common';
+import type { ProjectRecordDecision, SemVer } from 'storybook/internal/common';
 import { Feature } from 'storybook/internal/types';
 
 export function getInitDecisions({
@@ -7,7 +7,7 @@ export function getInitDecisions({
   userDecidedFeatures,
   unsupportedFeatures,
 }: {
-  version: string;
+  version: SemVer;
   selectedFeatures: Set<Feature>;
   userDecidedFeatures: Set<Feature>;
   unsupportedFeatures: Set<Feature>;

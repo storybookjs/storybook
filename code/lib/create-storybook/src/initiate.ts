@@ -16,6 +16,7 @@ import {
   loadMainConfig,
   syncStorybookAddons,
   type JsPackageManager,
+  type SemVer,
   updateProjectRecord,
   versions,
 } from 'storybook/internal/common';
@@ -257,8 +258,9 @@ export async function doInitiate(options: CommandOptions): Promise<
   });
 
   if (configDir) {
+    const version = versions.storybook as SemVer;
     const decisions = getInitDecisions({
-      version: versions.storybook,
+      version,
       selectedFeatures,
       userDecidedFeatures,
       unsupportedFeatures: new Set([
@@ -270,7 +272,7 @@ export async function doInitiate(options: CommandOptions): Promise<
       ]),
     });
     await effects.runStep(`record the Storybook setup in ${configDir}/storybook.lock`, () =>
-      updateProjectRecord(configDir, { projectVersion: versions.storybook, decisions })
+      updateProjectRecord(configDir, { projectVersion: version, decisions })
     );
   }
 

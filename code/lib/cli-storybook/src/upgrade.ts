@@ -9,6 +9,7 @@ import {
   HandledError,
   type JsPackageManager,
   JsPackageManagerFactory,
+  type SemVer,
   effects,
   getKnownVersion,
   getProjectRelativePath,
@@ -284,7 +285,7 @@ const readRecordState = async (
 const recordProjectVersion = (configDir: string, projectVersion: string) =>
   effects.runStep(
     `record ${projectVersion} as the project version in ${getProjectRelativePath(configDir)}/storybook.lock`,
-    () => updateProjectRecord(configDir, { projectVersion })
+    () => updateProjectRecord(configDir, { projectVersion: projectVersion as SemVer })
   );
 
 interface MultiUpgradeTelemetryOptions {
@@ -609,11 +610,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     const failedConfigDirs = new Set(failedProjects.map(({ configDir }) => configDir));
 
     for (const project of storybookProjects) {
-      if (
-        !options.skipAutomigrations &&
-        updatedConfigDirs.has(project.configDir) &&
-        !failedConfigDirs.has(project.configDir)
-      ) {
+      if (updatedConfigDirs.has(project.configDir) && !failedConfigDirs.has(project.configDir)) {
         await recordProjectVersion(project.configDir, project.currentCLIVersion);
       }
     }

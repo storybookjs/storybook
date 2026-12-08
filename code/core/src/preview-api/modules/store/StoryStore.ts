@@ -4,6 +4,7 @@ import {
   MissingStoryFromCsfFileError,
 } from 'storybook/internal/preview-errors';
 import type {
+  ArgsStoryFn,
   ComponentTitle,
   CSFFile,
   IndexEntry,
@@ -85,6 +86,10 @@ export class StoryStore<TRenderer extends Renderer> {
   cleanupCallbacks: Record<StoryId, CleanupCallback[] | undefined>;
 
   cachedCSFFiles?: Record<Path, CSFFile<TRenderer>>;
+
+  // The render made of the code typed for a story, which draws it in place of the one its file
+  // has. Keyed by the prepared story, so a story prepared again is drawn as its file has it.
+  private rendersFromCode = new WeakMap<PreparedStory<TRenderer>, ArgsStoryFn<TRenderer>>();
 
   processCSFFileWithCache: typeof processCSFFile;
 
@@ -265,6 +270,19 @@ export class StoryStore<TRenderer extends Renderer> {
     return { entryExports, csfFiles };
   }
 
+  getRenderFromCode(story: PreparedStory<TRenderer>) {
+    return this.rendersFromCode.get(story);
+  }
+
+  // Draws `story` by `render` from its next render on, or as its file has it without one.
+  setRenderFromCode(story: PreparedStory<TRenderer>, render: ArgsStoryFn<TRenderer> | undefined) {
+    if (render) {
+      this.rendersFromCode.set(story, render);
+    } else {
+      this.rendersFromCode.delete(story);
+    }
+  }
+
   // A prepared story does not include args, globals or hooks. These are stored in the story store
   // and updated separately to the (immutable) story.
   getStoryContext(story: PreparedStory<TRenderer>, { forceInitialArgs = false } = {}) {
@@ -273,6 +291,7 @@ export class StoryStore<TRenderer extends Renderer> {
     const reporting = new ReporterAPI();
     return prepareContext({
       ...story,
+      originalStoryFn: this.rendersFromCode.get(story) ?? story.originalStoryFn,
       args: forceInitialArgs ? story.initialArgs : this.args.get(story.id),
       initialGlobals,
       globalTypes: this.projectAnnotations.globalTypes,

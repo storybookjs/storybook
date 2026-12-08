@@ -15,6 +15,7 @@ import { getService, registerService } from '../server.ts';
 import type {
   CommandCtx,
   InferSchemaInput,
+  InferSchemaOutput,
   Commands,
   Queries,
   ServiceDefinition,
@@ -102,18 +103,23 @@ export type RegisterExtractionServiceOptions<
   };
   toQueryInput: (id: string) => InferSchemaInput<TQueries[TQueryName]['input']>;
   /** The detail of a stored payload, for a service that extracts at more than one. */
-  detailOf?: (payload: TPayload) => ExtractionDetail;
+  detailOf?: (payload: TState['components'][string]) => ExtractionDetail;
   /**
    * Whether the extract-all command leaves a stored payload as it is when it is asked for `detail`.
    * By default it extracts every component again.
    */
-  reuseStored?: (stored: TPayload, detail: ExtractionDetail) => boolean;
+  reuseStored?: (stored: TState['components'][string], detail: ExtractionDetail) => boolean;
   writeComponent?: (
     state: TState,
     key: string,
     extracted: { payload: TPayload; input: ExtractionInput } | undefined
   ) => void;
   storySignature?: (entry: IndexEntry) => string;
+  /** The static files of one component id, for a service whose component ids share state. */
+  staticFiles?: (
+    state: TState,
+    input: InferSchemaOutput<TQueries[TQueryName]['input']>
+  ) => Record<string, unknown>;
   // Handlers for the service's commands other than the two extraction ones.
   commands?: ServiceRegistrationOptions<TState, TQueries, TCommands>['commands'];
 };
@@ -305,9 +311,11 @@ export function registerExtractionService<
   TQueries extends Queries<TState>,
   TCommands extends Commands<TState>,
   TQueryName extends keyof TQueries & string,
+  // What the provider extracts, for a service that stores it in another shape.
+  TPayload = TState['components'][string],
 >(
   definition: ServiceDefinition<TState, TQueries, TCommands>,
-  options: RegisterExtractionServiceOptions<TState, TQueries, TCommands, TQueryName>
+  options: RegisterExtractionServiceOptions<TState, TQueries, TCommands, TQueryName, TPayload>
 ) {
   const {
     getIndex,
@@ -383,7 +391,7 @@ export function registerExtractionService<
   const writePayload = (
     state: TState,
     id: string,
-    extracted: { payload: TState['components'][string]; input: ExtractionInput } | undefined
+    extracted: { payload: TPayload; input: ExtractionInput } | undefined
   ): void => {
     writeComponent(state, toComponentStateKey(id), extracted);
   };
@@ -478,6 +486,7 @@ export function registerExtractionService<
           const inputs = await resolveInputs();
           return Array.from(inputs.keys(), toQueryInput);
         },
+        ...(options.staticFiles && { staticFiles: options.staticFiles }),
       },
     },
     commands: {

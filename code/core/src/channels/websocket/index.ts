@@ -63,6 +63,8 @@ export class WebsocketTransport implements ChannelTransport {
         return;
       }
 
+      // `source` is the origin a postMessage came from, which a listener may trust.
+      delete event.source;
       this.handler(event);
     };
     this.socket.onerror = (e: Event) => {

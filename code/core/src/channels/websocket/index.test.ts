@@ -99,6 +99,14 @@ describe('WebsocketTransport heartbeat', () => {
     expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'test' }));
   });
 
+  it('hands on no `source`, which is the origin of a postMessage', () => {
+    const { handler, socket } = createConnectedTransport();
+
+    socket.receive({ type: 'test', args: [], from: 'server', source: 'http://localhost:6006' });
+
+    expect(handler).toHaveBeenCalledWith({ type: 'test', args: [], from: 'server' });
+  });
+
   it('replies with pong even when the channel handler throws', () => {
     const { transport, socket } = createConnectedTransport();
 

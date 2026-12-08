@@ -1,0 +1,170 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import React, { act, useState } from 'react';
+
+import { Channel } from 'storybook/internal/channels';
+import {
+  HooksContext,
+  addons,
+  useState as useStorybookState,
+} from 'storybook/internal/preview-api';
+import type { ArgsStoryFn } from 'storybook/internal/types';
+
+import { type Root, createRoot } from 'react-dom/client';
+
+import { renderFromCode } from './renderFromCode.tsx';
+import type { ReactRenderer, StoryContext } from './types.ts';
+
+const Button = ({ label }: { label: string }) => <button>{label}</button>;
+const Counter = () => {
+  const [count, setCount] = useState(0);
+  return <button onClick={() => setCount(count + 1)}>{count}</button>;
+};
+const Broken = (): never => {
+  throw new Error('Broken cannot be drawn');
+};
+const scope = { Button, Counter, Broken, useState, useStorybookState };
+
+const onError = vi.fn();
+const compile = async (code: string) => renderFromCode(code, { scope, onError });
+
+let canvas: HTMLElement;
+let root: Root;
+let hooks: HooksContext<ReactRenderer>;
+
+// One component for every draw, as the story function of a story is.
+const Story = ({ render, args }: { render: ArgsStoryFn<ReactRenderer>; args: { label: string } }) =>
+  render(args, { args, hooks } as unknown as StoryContext);
+
+const draw = async (render: ArgsStoryFn<ReactRenderer>, args = { label: 'Hello' }) => {
+  await act(async () => root.render(<Story render={render} args={args} />));
+  return canvas.innerHTML;
+};
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // React logs every error that a boundary catches.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  onError.mockClear();
+  addons.setChannel(new Channel({}));
+  hooks = new HooksContext();
+  canvas = document.createElement('div');
+  root = createRoot(canvas);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+});
+
+describe('renderFromCode', () => {
+  it('draws typed JSX with the names the file of the story hands out', async () => {
+    expect(await draw(await compile('<Button label="Typed" />'))).toBe('<button>Typed</button>');
+  });
+
+  it('strips TypeScript, and takes code that ends in a comment', async () => {
+    const render = await compile('<Button label={"Typed" as string} /> // the label');
+
+    expect(await draw(render)).toBe('<button>Typed</button>');
+  });
+
+  it('takes a typed function as the render of the story, with its args', async () => {
+    const render = await compile('(args) => <Button label={`${args.label}, typed`} />');
+
+    expect(await draw(render)).toBe('<button>Hello, typed</button>');
+    expect(await draw(render, { label: 'Bye' })).toBe('<button>Bye, typed</button>');
+  });
+
+  it('lets a typed function call the hooks of React and of Storybook', async () => {
+    const render = await compile(`() => {
+      const [fromReact] = useState('React');
+      const [fromStorybook] = useStorybookState('Storybook');
+      return <Button label={fromReact + ' and ' + fromStorybook} />;
+    }`);
+
+    expect(await draw(render)).toBe('<button>React and Storybook</button>');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['<Button label=', 'Unexpected token (1:15)'],
+    ['<div>\n  <Button label="a" /\n</div>', 'Unexpected token (3:7)'],
+    ['<div>\n  <Button label="a" />', 'Unexpected token (2:23)'],
+  ])('says where %j does not compile', async (code, message) => {
+    await expect(compile(code)).rejects.toThrow(
+      expect.objectContaining({ name: 'SyntaxError', message })
+    );
+  });
+
+  it('throws for code that names what the file does not hand out', async () => {
+    await expect(compile('<Missing />')).rejects.toThrow('Missing is not defined');
+  });
+
+  it('throws no EvalError for what typed code throws itself', async () => {
+    await expect(compile('(() => { throw new EvalError("mine") })()')).rejects.toThrow(
+      expect.objectContaining({ name: 'Error', message: 'EvalError: mine' })
+    );
+  });
+
+  it('keeps the state of what stays the same between two edits', async () => {
+    await draw(await compile('<div><Counter /><Button label="one" /></div>'));
+    await act(async () => canvas.querySelector('button')!.click());
+
+    const html = await draw(await compile('<div><Counter /><Button label="two" /></div>'));
+
+    expect(html).toBe('<div><button>1</button><button>two</button></div>');
+  });
+
+  it('mounts a typed function afresh, so that it can call other hooks than the one before', async () => {
+    await draw(await compile('() => <Button label="no hooks" />'));
+
+    const html = await draw(
+      await compile('() => { const [label] = useState("a hook"); return <Button label={label} /> }')
+    );
+
+    expect(html).toBe('<button>a hook</button>');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('reports code that throws when it is drawn, and shows what the edit before it drew', async () => {
+    await draw(await compile('<Button label="drawn" />'));
+
+    const html = await draw(await compile('<Broken />'));
+
+    expect(html).toBe('<button>drawn</button>');
+    expect(onError).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
+  });
+
+  it('reports what React throws for the typed JSX itself', async () => {
+    await draw(await compile('<Button label="drawn" />'));
+
+    const html = await draw(await compile('<Button.Missing />'));
+
+    expect(html).toBe('<button>drawn</button>');
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a typed function that throws for the args of a later draw', async () => {
+    await draw(await compile('<Button label="drawn" />'));
+    const render = await compile(
+      '(args) => { if (args.label === "bad") throw new Error("bad args"); return <Button {...args} /> }'
+    );
+    await draw(render);
+
+    const html = await draw(render, { label: 'bad' });
+
+    expect(html).toBe('<button>drawn</button>');
+    expect(onError).toHaveBeenCalledWith(new Error('bad args'));
+  });
+
+  it('shows nothing when the first code it draws throws', async () => {
+    expect(await draw(await compile('<Broken />'))).toBe('');
+    expect(onError).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
+  });
+
+  it('draws again once code that throws is replaced', async () => {
+    await draw(await compile('<Broken />'));
+
+    expect(await draw(await compile('<Button label="mended" />'))).toBe('<button>mended</button>');
+  });
+});

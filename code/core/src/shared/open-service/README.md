@@ -463,7 +463,7 @@ and `yarn storybook:ui:build` runs do not register the debug service.
 
 When any runtime registers a service definition:
 
-1. [service-registry.ts](./service-registry.ts) merges any registration-time `staticInputs` overrides for queries and handler overrides for commands.
+1. [service-registry.ts](./service-registry.ts) merges any registration-time `staticInputs` and `staticFiles` overrides for queries and handler overrides for commands.
 2. It passes the shared registry API into [service-runtime.ts](./service-runtime.ts).
 3. [service-runtime.ts](./service-runtime.ts) creates a signal-backed state container from a by-value copy of `initialState`, so a reference the definition shares between two keys becomes two objects.
 4. It builds a per-invocation `self` for each command whose `setState` records and authors entries tagged with that command's name.
@@ -612,7 +612,7 @@ For each static input it:
 2. validates the static input using the query's `input` schema
 3. runs the runtime's `runLoadOnce(queryName, validatedInput)` helper, which drives the load body (and any loads it triggers via wrapped self queries) to completion
 4. resolves the normalized logical output path as `<serviceId>/<staticPath(input)>`
-5. stores the resulting runtime state in the final `StaticStore`
+5. stores the resulting runtime state in the final `StaticStore`, split over several paths when the query is registered with `staticFiles`
 
 `staticPath` is declared on the definition layer as `(input) => string`, relative to the service's
 own output folder. The static build always prepends the service id so two services cannot write to
@@ -629,6 +629,12 @@ dev server uses, so a load sees the same set of services that any other handler 
 would see.
 
 If multiple tasks resolve to the same path, their states are deep-merged.
+
+A query whose inputs share part of the state is registered with `staticFiles`, next to `staticInputs`: `(state, input) => Record<path, state>`.
+The build then writes each part of the loaded state to the path `staticFiles` gives it, instead of the whole state to `staticPath(input)`, so the shared part is written once however many inputs load it.
+One of the paths must be `staticPath(input)`, which the browser fetches for the query; the build fails without it. A part of the state that `staticFiles` leaves out is not written.
+The shared part goes to the `staticPath` of a second query, which declares no `load` of its own and reads that part from state.
+`core/story-components` does this: one file per component id names its components, and one file per component holds its props.
 
 `writeOpenServiceStaticFiles(outputDir)` then writes those logical paths underneath `<outputDir>/services`, converting slash-separated logical keys into native filesystem paths for the current operating system.
 
@@ -651,7 +657,7 @@ flowchart TD
   E --> F[validate each input]
   F --> G[run load for that input]
   G --> H[resolve logical output path from staticPath]
-  H --> I[capture runtime state snapshot]
+  H --> I[capture runtime state snapshot,\nsplit by staticFiles when declared]
   I --> J[merge snapshots by path into StaticStore]
   J --> K[writeOpenServiceStaticFiles outputDir]
 ```

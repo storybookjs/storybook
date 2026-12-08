@@ -27,6 +27,7 @@ import type {
 
 import type { UserEventObject } from 'storybook/test';
 
+import type { HooksContext } from '../../addons/index.ts';
 import { type StoryStore, hideArgTypes } from '../../store/index.ts';
 import type { Render, RenderType } from './Render.ts';
 import { PREPARE_ABORTED } from './Render.ts';
@@ -71,6 +72,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   private canvasElement?: TRenderer['canvasElement'];
 
   private notYetRendered = true;
+
+  private drawnBy?: PreparedStory<TRenderer>['originalStoryFn'];
 
   private rerenderEnqueued = false;
 
@@ -268,6 +271,13 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
       context.context = context;
       const hookContext = hideArgTypes(context);
+      const drawnBy = context.originalStoryFn;
+      // Another render than the one that drew the story last, made of code typed for it or the
+      // file's again, calls other hooks.
+      if (this.drawnBy && this.drawnBy !== drawnBy) {
+        (context.hooks as HooksContext<TRenderer>).forget(story.undecoratedStoryFn);
+      }
+      const drawnByFile = (render: typeof drawnBy | undefined) => render === story.originalStoryFn;
 
       const renderContext: RenderContext<TRenderer> = {
         componentId,
@@ -284,7 +294,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           this.phase = 'errored';
           return this.callbacks.showException(error);
         },
-        forceRemount: forceRemount || this.notYetRendered,
+        // A render made of typed code shares no component state with the render of the file.
+        forceRemount:
+          forceRemount || this.notYetRendered || drawnByFile(drawnBy) !== drawnByFile(this.drawnBy),
         storyContext: context,
         storyFn: () => unboundStoryFn(context),
         unboundStoryFn,
@@ -309,6 +321,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       }
 
       this.notYetRendered = false;
+      this.drawnBy = drawnBy;
 
       if (abortSignal.aborted) {
         return;

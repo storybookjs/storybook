@@ -19,3 +19,7 @@ export { decorateStory as applyDecorators } from './decorators.ts';
 export { mount } from './mount.ts';
 
 export const argTypesEnhancers: ArgTypesEnhancer<SvelteRenderer>[] = [enhanceArgTypes];
+
+// Loaded when a story is first drawn from typed markup: it brings Svelte's compiler.
+export const renderMarkup = async (markup: string, names: Record<string, unknown>) =>
+  (await import('./renderMarkup.ts')).renderMarkup(markup, names);

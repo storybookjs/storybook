@@ -498,6 +498,12 @@ export class Preview<TRenderer extends Renderer> {
     );
   }
 
+  /** The names a story's file hands out, which is all of the file that typed code can name. */
+  async storyCodeNames({ storyId }: StoryCodePayload): Promise<string[]> {
+    const loaded = await this.loadStoryForCode(storyId);
+    return Object.keys(loaded?.csfFile.moduleScope?.() ?? {});
+  }
+
   // Only that it changed: typed code is not for whoever hears the channel.
   private emitStoryCodeUpdated(storyId: StoryId) {
     this.channel.emit(STORY_CODE_UPDATED, { storyId } satisfies StoryCodePayload);

@@ -468,6 +468,13 @@ describe('code typed for a story', () => {
     );
   });
 
+  it('says the names the file of a story hands out, and none for a story it does not have', async () => {
+    const preview = await createPreview();
+
+    expect(await preview.storyCodeNames({ storyId })).toEqual(['Button']);
+    expect(await preview.storyCodeNames({ storyId: 'button--of-another-storybook' })).toEqual([]);
+  });
+
   it('says and does nothing for a story it does not have', async () => {
     const preview = await createPreview();
 

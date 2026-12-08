@@ -14,7 +14,7 @@ import {
 import type { VueRenderer } from './types.ts';
 
 export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, render, onError }) => {
-  // Throws where a page forbids eval, which Vue's dev compiler says as an expression it cannot parse.
+  // Throws where a page forbids eval: Vue's dev compiler would say an expression does not parse.
   new Function('');
   // Vue reads a template that starts with `#` as the selector of an element.
   const draw = compile(code.replace(/^#/, '&#35;'), {
@@ -31,7 +31,7 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
     const own: ComponentOptions = typeof story === 'function' || isVNode(story) ? {} : story;
     const Typed: ComponentOptions = {
       ...own,
-      // Inherited, not registered: Vue warns for a registered `meta`, as for any name of an HTML tag.
+      // Inherited, not registered: Vue warns for a registered name of an HTML tag, such as `meta`.
       components: { __proto__: scope, ...own.components },
       setup(props, setupContext) {
         const state = own.setup?.(props, setupContext);

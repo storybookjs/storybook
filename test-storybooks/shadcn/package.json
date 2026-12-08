@@ -13,6 +13,7 @@
   },
   "scripts": {
     "build-storybook": "storybook build",
+    "round-trip": "node scripts/round-trip-stories.ts",
     "smoke": "node scripts/smoke-stories.ts",
     "storybook": "storybook dev --port 6010",
     "typecheck": "tsc --noEmit"

@@ -1,9 +1,8 @@
 /**
  * Renders every story of the built Storybook once and reports the ones that fail.
  *
- * Usage: yarn smoke   (after `yarn build-storybook`)
+ * Usage: yarn smoke   (after `yarn build-storybook`, or with STORYBOOK_URL of a running one)
  */
-import fs from "node:fs"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
 import path from "node:path"
@@ -11,19 +10,22 @@ import path from "node:path"
 import { chromium } from "playwright"
 import sirv from "sirv"
 
-const staticDir = path.resolve(
-  import.meta.dirname,
-  "../storybook-static"
-)
-const index = JSON.parse(
-  fs.readFileSync(path.join(staticDir, "index.json"), "utf8")
-) as { entries: Record<string, { id: string; type: string }> }
+// A running Storybook at STORYBOOK_URL, or else the static build, served here.
+const server = process.env.STORYBOOK_URL
+  ? undefined
+  : http
+      .createServer(sirv(path.join(import.meta.dirname, "../storybook-static")))
+      .listen(0)
+const url =
+  process.env.STORYBOOK_URL ??
+  `http://localhost:${(server!.address() as AddressInfo).port}`
+const index = (await (await fetch(`${url}/index.json`)).json()) as {
+  entries: Record<string, { id: string; type: string }>
+}
 const storyIds = Object.values(index.entries)
   .filter((entry) => entry.type === "story")
   .map((entry) => entry.id)
 
-const server = http.createServer(sirv(staticDir)).listen(0)
-const { port } = server.address() as AddressInfo
 const browser = await chromium.launch()
 
 const failures: { id: string; error: string }[] = []
@@ -36,7 +38,7 @@ await Promise.all(
     for (let id = queue.shift(); id; id = queue.shift()) {
       pageError = undefined
       await page.goto(
-        `http://localhost:${port}/iframe.html?id=${id}&viewMode=story`
+        `${url}/iframe.html?id=${id}&viewMode=story`
       )
       const outcome = await page
         .waitForFunction(
@@ -77,7 +79,7 @@ await Promise.all(
 )
 
 await browser.close()
-server.close()
+server?.close()
 
 console.log(`${storyIds.length - failures.length}/${storyIds.length} stories render`)
 for (const { id, error } of failures) {

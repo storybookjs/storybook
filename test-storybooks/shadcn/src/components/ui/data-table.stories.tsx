@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -49,61 +45,28 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Data Table" })
 
-const features = tableFeatures({
-  columnFilteringFeature,
-  columnVisibilityFeature,
-  rowPaginationFeature,
-  rowSelectionFeature,
-  rowSortingFeature,
-  filteredRowModel: createFilteredRowModel(),
-  paginatedRowModel: createPaginatedRowModel(),
-  sortedRowModel: createSortedRowModel(),
-  filterFns: { includesString: filterFn_includesString },
-  sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
-})
-
-const columnHelper = createColumnHelper<typeof features, Payment>()
-
-type Payment = {
-  id: string
-  amount: number
-  status: "pending" | "processing" | "success" | "failed"
-  email: string
-}
-
 export const Demo = meta.story(() => {
-  const data: Payment[] = [
+  const features = tableFeatures({
+    columnFilteringFeature,
+    columnVisibilityFeature,
+    rowPaginationFeature,
+    rowSelectionFeature,
+    rowSortingFeature,
+    filteredRowModel: createFilteredRowModel(),
+    paginatedRowModel: createPaginatedRowModel(),
+    sortedRowModel: createSortedRowModel(),
+    filterFns: { includesString: filterFn_includesString },
+    sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
+  })
+  const columnHelper = createColumnHelper<
+    typeof features,
     {
-      id: "m5gr84i9",
-      amount: 316,
-      status: "success",
-      email: "ken99@example.com",
-    },
-    {
-      id: "3u1reuv4",
-      amount: 242,
-      status: "success",
-      email: "Abe45@example.com",
-    },
-    {
-      id: "derv1ws0",
-      amount: 837,
-      status: "processing",
-      email: "Monserrat44@example.com",
-    },
-    {
-      id: "5kma53ae",
-      amount: 874,
-      status: "success",
-      email: "Silas22@example.com",
-    },
-    {
-      id: "bhqecj4p",
-      amount: 721,
-      status: "failed",
-      email: "carmella@example.com",
-    },
-  ]
+      id: string
+      amount: number
+      status: "pending" | "processing" | "success" | "failed"
+      email: string
+    }
+  >()
 
   const columns = columnHelper.columns([
     columnHelper.display({
@@ -210,7 +173,38 @@ export const Demo = meta.story(() => {
 
   const table = useTable({
     features,
-    data,
+    data: [
+      {
+        id: "m5gr84i9",
+        amount: 316,
+        status: "success",
+        email: "ken99@example.com",
+      },
+      {
+        id: "3u1reuv4",
+        amount: 242,
+        status: "success",
+        email: "Abe45@example.com",
+      },
+      {
+        id: "derv1ws0",
+        amount: 837,
+        status: "processing",
+        email: "Monserrat44@example.com",
+      },
+      {
+        id: "5kma53ae",
+        amount: 874,
+        status: "success",
+        email: "Silas22@example.com",
+      },
+      {
+        id: "bhqecj4p",
+        amount: 721,
+        status: "failed",
+        email: "carmella@example.com",
+      },
+    ],
     columns,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
@@ -336,147 +330,133 @@ export const Demo = meta.story(() => {
   )
 })
 
-const featuresForDataTableRtl = tableFeatures({
-  columnFilteringFeature,
-  columnVisibilityFeature,
-  rowPaginationFeature,
-  rowSelectionFeature,
-  rowSortingFeature,
-  filteredRowModel: createFilteredRowModel(),
-  paginatedRowModel: createPaginatedRowModel(),
-  sortedRowModel: createSortedRowModel(),
-  filterFns: { includesString: filterFn_includesString },
-  sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
-})
-
-type DataTableRtlPayment = {
-  id: string
-  amount: number
-  status: "pending" | "processing" | "success" | "failed"
-  email: string
-}
-
 export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        filterEmails: "Filter emails...",
-        columns: "Columns",
-        status: "Status",
-        email: "Email",
-        amount: "Amount",
-        actions: "Actions",
-        copyPaymentId: "Copy payment ID",
-        viewCustomer: "View customer",
-        viewPaymentDetails: "View payment details",
-        selectAll: "Select all",
-        selectRow: "Select row",
-        openMenu: "Open menu",
-        noResults: "No results.",
-        rowsSelected: "of",
-        rowsSelectedSuffix: "row(s) selected.",
-        previous: "Previous",
-        next: "Next",
-        success: "Success",
-        processing: "Processing",
-        failed: "Failed",
-        pending: "Pending",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        filterEmails: "تصفية البريد الإلكتروني...",
-        columns: "الأعمدة",
-        status: "الحالة",
-        email: "البريد الإلكتروني",
-        amount: "المبلغ",
-        actions: "الإجراءات",
-        copyPaymentId: "نسخ معرف الدفع",
-        viewCustomer: "عرض العميل",
-        viewPaymentDetails: "عرض تفاصيل الدفع",
-        selectAll: "تحديد الكل",
-        selectRow: "تحديد الصف",
-        openMenu: "فتح القائمة",
-        noResults: "لا توجد نتائج.",
-        rowsSelected: "من",
-        rowsSelectedSuffix: "صف(وف) محدد.",
-        previous: "السابق",
-        next: "التالي",
-        success: "ناجح",
-        processing: "قيد المعالجة",
-        failed: "فشل",
-        pending: "قيد الانتظار",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        filterEmails: "סנן אימיילים...",
-        columns: "עמודות",
-        status: "סטטוס",
-        email: "אימייל",
-        amount: "סכום",
-        actions: "פעולות",
-        copyPaymentId: "העתק מזהה תשלום",
-        viewCustomer: "צפה בלקוח",
-        viewPaymentDetails: "צפה בפרטי תשלום",
-        selectAll: "בחר הכל",
-        selectRow: "בחר שורה",
-        openMenu: "פתח תפריט",
-        noResults: "אין תוצאות.",
-        rowsSelected: "מתוך",
-        rowsSelectedSuffix: "שורות נבחרו.",
-        previous: "הקודם",
-        next: "הבא",
-        success: "הצליח",
-        processing: "מעבד",
-        failed: "נכשל",
-        pending: "ממתין",
-      },
-    },
-  }
-
+  const features = tableFeatures({
+    columnFilteringFeature,
+    columnVisibilityFeature,
+    rowPaginationFeature,
+    rowSelectionFeature,
+    rowSortingFeature,
+    filteredRowModel: createFilteredRowModel(),
+    paginatedRowModel: createPaginatedRowModel(),
+    sortedRowModel: createSortedRowModel(),
+    filterFns: { includesString: filterFn_includesString },
+    sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
+  })
   const columnHelper = createColumnHelper<
-    typeof featuresForDataTableRtl,
-    DataTableRtlPayment
+    typeof features,
+    {
+      id: string
+      amount: number
+      status: "pending" | "processing" | "success" | "failed"
+      email: string
+    }
   >()
 
-  const data: DataTableRtlPayment[] = [
-    {
-      id: "m5gr84i9",
-      amount: 316,
-      status: "success",
-      email: "ken99@example.com",
-    },
-    {
-      id: "3u1reuv4",
-      amount: 242,
-      status: "success",
-      email: "Abe45@example.com",
-    },
-    {
-      id: "derv1ws0",
-      amount: 837,
-      status: "processing",
-      email: "Monserrat44@example.com",
-    },
-    {
-      id: "5kma53ae",
-      amount: 874,
-      status: "success",
-      email: "Silas22@example.com",
-    },
-    {
-      id: "bhqecj4p",
-      amount: 721,
-      status: "failed",
-      email: "carmella@example.com",
-    },
-  ]
+  const columns = columnHelper.columns([
+    columnHelper.display({
+      id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          checked={table.getIsAllPageRowsSelected()}
+          indeterminate={
+            table.getIsSomePageRowsSelected() &&
+            !table.getIsAllPageRowsSelected()
+          }
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="تحديد الكل"
+        />
+      ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label="تحديد الصف"
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+    }),
+    columnHelper.accessor("status", {
+      header: "الحالة",
+      cell: ({ row }) => {
+        const status = {
+          success: "ناجح",
+          processing: "قيد المعالجة",
+          failed: "فشل",
+          pending: "قيد الانتظار",
+        }[row.original.status]
+        return <div className="capitalize">{status}</div>
+      },
+    }),
+    columnHelper.accessor("email", {
+      header: ({ column }) => {
+        return (
+          <Button
+            variant="ghost"
+            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+          >
+            البريد الإلكتروني
+            <ArrowUpDown />
+          </Button>
+        )
+      },
+      cell: ({ row }) => (
+        <div className="lowercase">{row.getValue("email")}</div>
+      ),
+    }),
+    columnHelper.accessor("amount", {
+      header: () => <div className="text-start">المبلغ</div>,
+      cell: ({ row }) => {
+        const amount = parseFloat(row.getValue("amount"))
+        const formatted = new Intl.NumberFormat("ar-SA", {
+          style: "currency",
+          currency: "USD",
+        }).format(amount)
 
-  const { t, dir, language } = useTranslation(translations, "ar")
+        return <div className="text-start font-medium">{formatted}</div>
+      },
+    }),
+    columnHelper.display({
+      id: "actions",
+      enableHiding: false,
+      cell: ({ row }) => {
+        const payment = row.original
+
+        return (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="ghost" size="icon-xs" />}
+            >
+              <span className="sr-only">فتح القائمة</span>
+              <MoreHorizontal />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              dir="rtl"
+              lang="ar"
+              className="w-40"
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>الإجراءات</DropdownMenuLabel>
+                <DropdownMenuItem
+                  onClick={() => navigator.clipboard.writeText(payment.id)}
+                >
+                  نسخ معرف الدفع
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem>عرض العميل</DropdownMenuItem>
+                <DropdownMenuItem>عرض تفاصيل الدفع</DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )
+      },
+    }),
+  ])
+
   const [sorting, setSorting] = React.useState<SortingState>([])
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
     []
@@ -485,124 +465,40 @@ export const Rtl = meta.story(() => {
     React.useState<ColumnVisibilityState>({})
   const [rowSelection, setRowSelection] = React.useState({})
 
-  const columns = React.useMemo(
-    () =>
-      columnHelper.columns([
-        columnHelper.display({
-          id: "select",
-          header: ({ table }) => (
-            <Checkbox
-              checked={table.getIsAllPageRowsSelected()}
-              indeterminate={
-                table.getIsSomePageRowsSelected() &&
-                !table.getIsAllPageRowsSelected()
-              }
-              onCheckedChange={(value) =>
-                table.toggleAllPageRowsSelected(!!value)
-              }
-              aria-label={t.selectAll}
-            />
-          ),
-          cell: ({ row }) => (
-            <Checkbox
-              checked={row.getIsSelected()}
-              onCheckedChange={(value) => row.toggleSelected(!!value)}
-              aria-label={t.selectRow}
-            />
-          ),
-          enableSorting: false,
-          enableHiding: false,
-        }),
-        columnHelper.accessor("status", {
-          header: t.status,
-          cell: ({ row }) => {
-            const status = row.getValue("status") as string
-            const statusMap: Record<string, string> = {
-              success: t.success,
-              processing: t.processing,
-              failed: t.failed,
-              pending: t.pending,
-            }
-            return <div className="capitalize">{statusMap[status]}</div>
-          },
-        }),
-        columnHelper.accessor("email", {
-          header: ({ column }) => {
-            return (
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  column.toggleSorting(column.getIsSorted() === "asc")
-                }
-              >
-                {t.email}
-                <ArrowUpDown />
-              </Button>
-            )
-          },
-          cell: ({ row }) => (
-            <div className="lowercase">{row.getValue("email")}</div>
-          ),
-        }),
-        columnHelper.accessor("amount", {
-          header: () => <div className="text-start">{t.amount}</div>,
-          cell: ({ row }) => {
-            const amount = parseFloat(row.getValue("amount"))
-            const formatted = new Intl.NumberFormat(
-              dir === "rtl" ? "ar-SA" : "en-US",
-              {
-                style: "currency",
-                currency: "USD",
-              }
-            ).format(amount)
-
-            return <div className="text-start font-medium">{formatted}</div>
-          },
-        }),
-        columnHelper.display({
-          id: "actions",
-          enableHiding: false,
-          cell: ({ row }) => {
-            const payment = row.original
-
-            return (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<Button variant="ghost" size="icon-xs" />}
-                >
-                  <span className="sr-only">{t.openMenu}</span>
-                  <MoreHorizontal />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align={dir === "rtl" ? "start" : "end"}
-                  data-lang={dir === "rtl" ? language : undefined}
-                  className="w-40"
-                >
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>{t.actions}</DropdownMenuLabel>
-                    <DropdownMenuItem
-                      onClick={() => navigator.clipboard.writeText(payment.id)}
-                    >
-                      {t.copyPaymentId}
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem>{t.viewCustomer}</DropdownMenuItem>
-                    <DropdownMenuItem>{t.viewPaymentDetails}</DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )
-          },
-        }),
-      ]),
-    [t, dir, language]
-  )
-
   const table = useTable({
-    features: featuresForDataTableRtl,
-    data,
+    features,
+    data: [
+      {
+        id: "m5gr84i9",
+        amount: 316,
+        status: "success",
+        email: "ken99@example.com",
+      },
+      {
+        id: "3u1reuv4",
+        amount: 242,
+        status: "success",
+        email: "Abe45@example.com",
+      },
+      {
+        id: "derv1ws0",
+        amount: 837,
+        status: "processing",
+        email: "Monserrat44@example.com",
+      },
+      {
+        id: "5kma53ae",
+        amount: 874,
+        status: "success",
+        email: "Silas22@example.com",
+      },
+      {
+        id: "bhqecj4p",
+        amount: 721,
+        status: "failed",
+        email: "carmella@example.com",
+      },
+    ],
     columns,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
@@ -617,10 +513,10 @@ export const Rtl = meta.story(() => {
   })
 
   return (
-    <div className="w-full">
+    <div className="w-full" dir="rtl" lang="ar">
       <div className="flex items-center gap-2 py-4">
         <Input
-          placeholder={t.filterEmails}
+          placeholder="تصفية البريد الإلكتروني..."
           value={(table.getColumn("email")?.getFilterValue() as string) ?? ""}
           onChange={(event) =>
             table.getColumn("email")?.setFilterValue(event.target.value)
@@ -631,12 +527,9 @@ export const Rtl = meta.story(() => {
           <DropdownMenuTrigger
             render={<Button variant="outline" className="ms-auto" />}
           >
-            {t.columns} <ChevronDown />
+            الأعمدة <ChevronDown />
           </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align={dir === "rtl" ? "start" : "end"}
-            data-lang={dir === "rtl" ? language : undefined}
-          >
+          <DropdownMenuContent align="start" dir="rtl" lang="ar">
             <DropdownMenuGroup>
               {table
                 .getAllColumns()
@@ -696,7 +589,7 @@ export const Rtl = meta.story(() => {
                   colSpan={columns.length}
                   className="h-24 text-center"
                 >
-                  {t.noResults}
+                  لا توجد نتائج.
                 </TableCell>
               </TableRow>
             )}
@@ -705,8 +598,8 @@ export const Rtl = meta.story(() => {
       </div>
       <div className="flex items-center justify-end gap-2 py-4">
         <div className="flex-1 text-sm text-muted-foreground">
-          {table.getFilteredSelectedRowModel().rows.length} {t.rowsSelected}{" "}
-          {table.getFilteredRowModel().rows.length} {t.rowsSelectedSuffix}
+          {table.getFilteredSelectedRowModel().rows.length} من{" "}
+          {table.getFilteredRowModel().rows.length} صف(وف) محدد.
         </div>
         <div className="flex gap-2">
           <Button
@@ -715,7 +608,7 @@ export const Rtl = meta.story(() => {
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
-            {t.previous}
+            السابق
           </Button>
           <Button
             variant="outline"
@@ -723,7 +616,7 @@ export const Rtl = meta.story(() => {
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
-            {t.next}
+            التالي
           </Button>
         </div>
       </div>

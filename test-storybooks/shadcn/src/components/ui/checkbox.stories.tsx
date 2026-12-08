@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -63,6 +59,7 @@ export const Demo = meta.story(() => (
   </FieldGroup>
 ))
 
+/** `aria-invalid` marks the checkbox invalid; `data-invalid` on the `Field` styles its label. */
 export const Invalid = meta.story(() => (
   <FieldGroup className="mx-auto w-56">
     <Field orientation="horizontal" data-invalid>
@@ -109,6 +106,7 @@ export const Description = meta.story(() => (
   </FieldGroup>
 ))
 
+/** `disabled` disables the checkbox; `data-disabled` on the `Field` styles its label. */
 export const Disabled = meta.story(() => (
   <FieldGroup className="mx-auto w-56">
     <Field orientation="horizontal" data-disabled>
@@ -124,6 +122,7 @@ export const Disabled = meta.story(() => (
   </FieldGroup>
 ))
 
+/** A `FieldSet` with a `FieldLegend` groups the checkboxes under one question. */
 export const Group = meta.story(() => (
   <FieldSet>
     <FieldLegend variant="label">Show these items on the desktop:</FieldLegend>
@@ -185,57 +184,13 @@ export const Group = meta.story(() => (
   </FieldSet>
 ))
 
+/** The selected rows are held in state, and the checkbox in the header selects them all. */
 export const CheckboxTable = meta.story(() => {
-  const tableData = [
-    {
-      id: "1",
-      name: "Sarah Chen",
-      email: "sarah.chen@example.com",
-      role: "Admin",
-    },
-    {
-      id: "2",
-      name: "Marcus Rodriguez",
-      email: "marcus.rodriguez@example.com",
-      role: "User",
-    },
-    {
-      id: "3",
-      name: "Priya Patel",
-      email: "priya.patel@example.com",
-      role: "User",
-    },
-    {
-      id: "4",
-      name: "David Kim",
-      email: "david.kim@example.com",
-      role: "Editor",
-    },
-  ]
-
-  const [selectedRows, setSelectedRows] = React.useState<Set<string>>(
-    new Set(["1"])
-  )
-
-  const selectAll = selectedRows.size === tableData.length
-
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedRows(new Set(tableData.map((row) => row.id)))
-    } else {
-      setSelectedRows(new Set())
-    }
-  }
-
-  const handleSelectRow = (id: string, checked: boolean) => {
-    const newSelected = new Set(selectedRows)
-    if (checked) {
-      newSelected.add(id)
-    } else {
-      newSelected.delete(id)
-    }
-    setSelectedRows(newSelected)
-  }
+  const [selected, setSelected] = React.useState(["1"])
+  const select = (id: string, checked: boolean) =>
+    setSelected((rows) =>
+      checked ? [...rows, id] : rows.filter((row) => row !== id)
+    )
 
   return (
     <Table>
@@ -245,8 +200,10 @@ export const CheckboxTable = meta.story(() => {
             <Checkbox
               id="select-all-checkbox"
               name="select-all-checkbox"
-              checked={selectAll}
-              onCheckedChange={handleSelectAll}
+              checked={selected.length === 4}
+              onCheckedChange={(checked) =>
+                setSelected(checked ? ["1", "2", "3", "4"] : [])
+              }
             />
           </TableHead>
           <TableHead>Name</TableHead>
@@ -255,105 +212,98 @@ export const CheckboxTable = meta.story(() => {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {tableData.map((row) => (
-          <TableRow
-            key={row.id}
-            data-state={selectedRows.has(row.id) ? "selected" : undefined}
-          >
-            <TableCell>
-              <Checkbox
-                id={`row-${row.id}-checkbox`}
-                name={`row-${row.id}-checkbox`}
-                checked={selectedRows.has(row.id)}
-                onCheckedChange={(checked) =>
-                  handleSelectRow(row.id, checked === true)
-                }
-              />
-            </TableCell>
-            <TableCell className="font-medium">{row.name}</TableCell>
-            <TableCell>{row.email}</TableCell>
-            <TableCell>{row.role}</TableCell>
-          </TableRow>
-        ))}
+        <TableRow data-state={selected.includes("1") ? "selected" : undefined}>
+          <TableCell>
+            <Checkbox
+              id="row-1-checkbox"
+              name="row-1-checkbox"
+              checked={selected.includes("1")}
+              onCheckedChange={(checked) => select("1", checked)}
+            />
+          </TableCell>
+          <TableCell className="font-medium">Sarah Chen</TableCell>
+          <TableCell>sarah.chen@example.com</TableCell>
+          <TableCell>Admin</TableCell>
+        </TableRow>
+        <TableRow data-state={selected.includes("2") ? "selected" : undefined}>
+          <TableCell>
+            <Checkbox
+              id="row-2-checkbox"
+              name="row-2-checkbox"
+              checked={selected.includes("2")}
+              onCheckedChange={(checked) => select("2", checked)}
+            />
+          </TableCell>
+          <TableCell className="font-medium">Marcus Rodriguez</TableCell>
+          <TableCell>marcus.rodriguez@example.com</TableCell>
+          <TableCell>User</TableCell>
+        </TableRow>
+        <TableRow data-state={selected.includes("3") ? "selected" : undefined}>
+          <TableCell>
+            <Checkbox
+              id="row-3-checkbox"
+              name="row-3-checkbox"
+              checked={selected.includes("3")}
+              onCheckedChange={(checked) => select("3", checked)}
+            />
+          </TableCell>
+          <TableCell className="font-medium">Priya Patel</TableCell>
+          <TableCell>priya.patel@example.com</TableCell>
+          <TableCell>User</TableCell>
+        </TableRow>
+        <TableRow data-state={selected.includes("4") ? "selected" : undefined}>
+          <TableCell>
+            <Checkbox
+              id="row-4-checkbox"
+              name="row-4-checkbox"
+              checked={selected.includes("4")}
+              onCheckedChange={(checked) => select("4", checked)}
+            />
+          </TableCell>
+          <TableCell className="font-medium">David Kim</TableCell>
+          <TableCell>david.kim@example.com</TableCell>
+          <TableCell>Editor</TableCell>
+        </TableRow>
       </TableBody>
     </Table>
   )
 })
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        acceptTerms: "Accept terms and conditions",
-        acceptTermsDescription:
-          "By clicking this checkbox, you agree to the terms.",
-        enableNotifications: "Enable notifications",
-        enableNotificationsDescription:
-          "You can enable or disable notifications at any time.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        acceptTerms: "قبول الشروط والأحكام",
-        acceptTermsDescription: "بالنقر على هذا المربع، فإنك توافق على الشروط.",
-        enableNotifications: "تفعيل الإشعارات",
-        enableNotificationsDescription:
-          "يمكنك تفعيل أو إلغاء تفعيل الإشعارات في أي وقت.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        acceptTerms: "קבל תנאים והגבלות",
-        acceptTermsDescription:
-          "על ידי לחיצה על תיבת הסימון הזו, אתה מסכים לתנאים.",
-        enableNotifications: "הפעל התראות",
-        enableNotificationsDescription:
-          "אתה יכול להפעיל או להשבית התראות בכל עת.",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <FieldGroup className="max-w-sm" dir={dir}>
+export const Rtl = meta.story(() => (
+  <FieldGroup className="max-w-sm" dir="rtl" lang="ar">
+    <Field orientation="horizontal">
+      <Checkbox id="terms-checkbox-rtl" name="terms-checkbox" />
+      <Label htmlFor="terms-checkbox-rtl">قبول الشروط والأحكام</Label>
+    </Field>
+    <Field orientation="horizontal">
+      <Checkbox
+        id="terms-checkbox-2-rtl"
+        name="terms-checkbox-2"
+        defaultChecked
+      />
+      <FieldContent>
+        <FieldLabel htmlFor="terms-checkbox-2-rtl">
+          قبول الشروط والأحكام
+        </FieldLabel>
+        <FieldDescription>
+          بالنقر على هذا المربع، فإنك توافق على الشروط.
+        </FieldDescription>
+      </FieldContent>
+    </Field>
+    <Field orientation="horizontal" data-disabled>
+      <Checkbox id="toggle-checkbox-rtl" name="toggle-checkbox" disabled />
+      <FieldLabel htmlFor="toggle-checkbox-rtl">تفعيل الإشعارات</FieldLabel>
+    </Field>
+    <FieldLabel>
       <Field orientation="horizontal">
-        <Checkbox id="terms-checkbox-rtl" name="terms-checkbox" />
-        <Label htmlFor="terms-checkbox-rtl">{t.acceptTerms}</Label>
-      </Field>
-      <Field orientation="horizontal">
-        <Checkbox
-          id="terms-checkbox-2-rtl"
-          name="terms-checkbox-2"
-          defaultChecked
-        />
+        <Checkbox id="toggle-checkbox-2-rtl" name="toggle-checkbox-2" />
         <FieldContent>
-          <FieldLabel htmlFor="terms-checkbox-2-rtl">
-            {t.acceptTerms}
-          </FieldLabel>
-          <FieldDescription>{t.acceptTermsDescription}</FieldDescription>
+          <FieldTitle>تفعيل الإشعارات</FieldTitle>
+          <FieldDescription>
+            يمكنك تفعيل أو إلغاء تفعيل الإشعارات في أي وقت.
+          </FieldDescription>
         </FieldContent>
       </Field>
-      <Field orientation="horizontal" data-disabled>
-        <Checkbox id="toggle-checkbox-rtl" name="toggle-checkbox" disabled />
-        <FieldLabel htmlFor="toggle-checkbox-rtl">
-          {t.enableNotifications}
-        </FieldLabel>
-      </Field>
-      <FieldLabel>
-        <Field orientation="horizontal">
-          <Checkbox id="toggle-checkbox-2" name="toggle-checkbox-2" />
-          <FieldContent>
-            <FieldTitle>{t.enableNotifications}</FieldTitle>
-            <FieldDescription>
-              {t.enableNotificationsDescription}
-            </FieldDescription>
-          </FieldContent>
-        </Field>
-      </FieldLabel>
-    </FieldGroup>
-  )
-})
+    </FieldLabel>
+  </FieldGroup>
+))

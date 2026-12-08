@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import * as React from "react"
@@ -19,6 +15,7 @@ export const Demo = meta.story(() => (
   />
 ))
 
+/** Two values are a range, with a thumb at each end. */
 export const SliderRange = meta.story(() => (
   <Slider
     defaultValue={[25, 50]}
@@ -28,6 +25,7 @@ export const SliderRange = meta.story(() => (
   />
 ))
 
+/** Each value in the array is a thumb of its own. */
 export const Multiple = meta.story(() => (
   <Slider
     defaultValue={[10, 20, 70]}
@@ -56,6 +54,7 @@ export const Vertical = meta.story(() => (
   </div>
 ))
 
+/** The value is the caller's: it is held in state, and the slider says when it changes. */
 export const Controlled = meta.story(() => {
   const [value, setValue] = React.useState([0.3, 0.7])
 
@@ -89,31 +88,12 @@ export const Disabled = meta.story(() => (
   />
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {},
-    },
-    ar: {
-      dir: "rtl",
-      values: {},
-    },
-    he: {
-      dir: "rtl",
-      values: {},
-    },
-  }
-
-  const { dir } = useTranslation(translations, "ar")
-
-  return (
-    <Slider
-      defaultValue={[75]}
-      max={100}
-      step={1}
-      className="mx-auto w-full max-w-xs"
-      dir={dir}
-    />
-  )
-})
+export const Rtl = meta.story(() => (
+  <Slider
+    defaultValue={[75]}
+    max={100}
+    step={1}
+    className="mx-auto w-full max-w-xs"
+    dir="rtl"
+  />
+))

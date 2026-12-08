@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -34,158 +30,161 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Field", component: Field })
 
-export const Demo = meta.story(() => {
-  const months = [
-    { label: "MM", value: null },
-    { label: "01", value: "01" },
-    { label: "02", value: "02" },
-    { label: "03", value: "03" },
-    { label: "04", value: "04" },
-    { label: "05", value: "05" },
-    { label: "06", value: "06" },
-    { label: "07", value: "07" },
-    { label: "08", value: "08" },
-    { label: "09", value: "09" },
-    { label: "10", value: "10" },
-    { label: "11", value: "11" },
-    { label: "12", value: "12" },
-  ]
-
-  const years = [
-    { label: "YYYY", value: null },
-    { label: "2024", value: "2024" },
-    { label: "2025", value: "2025" },
-    { label: "2026", value: "2026" },
-    { label: "2027", value: "2027" },
-    { label: "2028", value: "2028" },
-    { label: "2029", value: "2029" },
-  ]
-
-  return (
-    <div className="w-full max-w-md">
-      <form>
-        <FieldGroup>
-          <FieldSet>
-            <FieldLegend>Payment Method</FieldLegend>
-            <FieldDescription>
-              All transactions are secure and encrypted
-            </FieldDescription>
-            <FieldGroup>
+export const Demo = meta.story(() => (
+  <div className="w-full max-w-md">
+    <form>
+      <FieldGroup>
+        <FieldSet>
+          <FieldLegend>Payment Method</FieldLegend>
+          <FieldDescription>
+            All transactions are secure and encrypted
+          </FieldDescription>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="checkout-7j9-card-name-43j">
+                Name on Card
+              </FieldLabel>
+              <Input
+                id="checkout-7j9-card-name-43j"
+                placeholder="Evil Rabbit"
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="checkout-7j9-card-number-uw1">
+                Card Number
+              </FieldLabel>
+              <Input
+                id="checkout-7j9-card-number-uw1"
+                placeholder="1234 5678 9012 3456"
+                required
+              />
+              <FieldDescription>
+                Enter your 16-digit card number
+              </FieldDescription>
+            </Field>
+            <div className="grid grid-cols-3 gap-4">
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-card-name-43j">
-                  Name on Card
-                </FieldLabel>
-                <Input
-                  id="checkout-7j9-card-name-43j"
-                  placeholder="Evil Rabbit"
-                  required
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="checkout-7j9-card-number-uw1">
-                  Card Number
-                </FieldLabel>
-                <Input
-                  id="checkout-7j9-card-number-uw1"
-                  placeholder="1234 5678 9012 3456"
-                  required
-                />
-                <FieldDescription>
-                  Enter your 16-digit card number
-                </FieldDescription>
-              </Field>
-              <div className="grid grid-cols-3 gap-4">
-                <Field>
-                  <FieldLabel htmlFor="checkout-exp-month-ts6">
-                    Month
-                  </FieldLabel>
-                  <Select items={months}>
-                    <SelectTrigger id="checkout-exp-month-ts6">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {months.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="checkout-7j9-exp-year-f59">
-                    Year
-                  </FieldLabel>
-                  <Select items={years}>
-                    <SelectTrigger id="checkout-7j9-exp-year-f59">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {years.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="checkout-7j9-cvv">CVV</FieldLabel>
-                  <Input id="checkout-7j9-cvv" placeholder="123" required />
-                </Field>
-              </div>
-            </FieldGroup>
-          </FieldSet>
-          <FieldSeparator />
-          <FieldSet>
-            <FieldLegend>Billing Address</FieldLegend>
-            <FieldDescription>
-              The billing address associated with your payment method
-            </FieldDescription>
-            <FieldGroup>
-              <Field orientation="horizontal">
-                <Checkbox
-                  id="checkout-7j9-same-as-shipping-wgm"
-                  defaultChecked
-                />
-                <FieldLabel
-                  htmlFor="checkout-7j9-same-as-shipping-wgm"
-                  className="font-normal"
+                <FieldLabel htmlFor="checkout-exp-month-ts6">Month</FieldLabel>
+                <Select
+                  items={[
+                    { label: "MM", value: null },
+                    { label: "01", value: "01" },
+                    { label: "02", value: "02" },
+                    { label: "03", value: "03" },
+                    { label: "04", value: "04" },
+                    { label: "05", value: "05" },
+                    { label: "06", value: "06" },
+                    { label: "07", value: "07" },
+                    { label: "08", value: "08" },
+                    { label: "09", value: "09" },
+                    { label: "10", value: "10" },
+                    { label: "11", value: "11" },
+                    { label: "12", value: "12" },
+                  ]}
                 >
-                  Same as shipping address
-                </FieldLabel>
+                  <SelectTrigger id="checkout-exp-month-ts6">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={null}>MM</SelectItem>
+                      <SelectItem value="01">01</SelectItem>
+                      <SelectItem value="02">02</SelectItem>
+                      <SelectItem value="03">03</SelectItem>
+                      <SelectItem value="04">04</SelectItem>
+                      <SelectItem value="05">05</SelectItem>
+                      <SelectItem value="06">06</SelectItem>
+                      <SelectItem value="07">07</SelectItem>
+                      <SelectItem value="08">08</SelectItem>
+                      <SelectItem value="09">09</SelectItem>
+                      <SelectItem value="10">10</SelectItem>
+                      <SelectItem value="11">11</SelectItem>
+                      <SelectItem value="12">12</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
               </Field>
-            </FieldGroup>
-          </FieldSet>
-          <FieldSet>
-            <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-optional-comments">
-                  Comments
+                <FieldLabel htmlFor="checkout-7j9-exp-year-f59">
+                  Year
                 </FieldLabel>
-                <Textarea
-                  id="checkout-7j9-optional-comments"
-                  placeholder="Add any additional comments"
-                  className="resize-none"
-                />
+                <Select
+                  items={[
+                    { label: "YYYY", value: null },
+                    { label: "2024", value: "2024" },
+                    { label: "2025", value: "2025" },
+                    { label: "2026", value: "2026" },
+                    { label: "2027", value: "2027" },
+                    { label: "2028", value: "2028" },
+                    { label: "2029", value: "2029" },
+                  ]}
+                >
+                  <SelectTrigger id="checkout-7j9-exp-year-f59">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={null}>YYYY</SelectItem>
+                      <SelectItem value="2024">2024</SelectItem>
+                      <SelectItem value="2025">2025</SelectItem>
+                      <SelectItem value="2026">2026</SelectItem>
+                      <SelectItem value="2027">2027</SelectItem>
+                      <SelectItem value="2028">2028</SelectItem>
+                      <SelectItem value="2029">2029</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
               </Field>
-            </FieldGroup>
-          </FieldSet>
-          <Field orientation="horizontal">
-            <Button type="submit">Submit</Button>
-            <Button variant="outline" type="button">
-              Cancel
-            </Button>
-          </Field>
-        </FieldGroup>
-      </form>
-    </div>
-  )
-})
+              <Field>
+                <FieldLabel htmlFor="checkout-7j9-cvv">CVV</FieldLabel>
+                <Input id="checkout-7j9-cvv" placeholder="123" required />
+              </Field>
+            </div>
+          </FieldGroup>
+        </FieldSet>
+        <FieldSeparator />
+        <FieldSet>
+          <FieldLegend>Billing Address</FieldLegend>
+          <FieldDescription>
+            The billing address associated with your payment method
+          </FieldDescription>
+          <FieldGroup>
+            <Field orientation="horizontal">
+              <Checkbox id="checkout-7j9-same-as-shipping-wgm" defaultChecked />
+              <FieldLabel
+                htmlFor="checkout-7j9-same-as-shipping-wgm"
+                className="font-normal"
+              >
+                Same as shipping address
+              </FieldLabel>
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+        <FieldSet>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="checkout-7j9-optional-comments">
+                Comments
+              </FieldLabel>
+              <Textarea
+                id="checkout-7j9-optional-comments"
+                placeholder="Add any additional comments"
+                className="resize-none"
+              />
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+        <Field orientation="horizontal">
+          <Button type="submit">Submit</Button>
+          <Button variant="outline" type="button">
+            Cancel
+          </Button>
+        </Field>
+      </FieldGroup>
+    </form>
+  </div>
+))
 
 export const FieldInput = meta.story(() => (
   <FieldSet className="w-full max-w-xs">
@@ -224,43 +223,44 @@ export const FieldTextarea = meta.story(() => (
   </FieldSet>
 ))
 
-export const FieldSelect = meta.story(() => {
-  const items = [
-    { label: "Choose department", value: null },
-    { label: "Engineering", value: "engineering" },
-    { label: "Design", value: "design" },
-    { label: "Marketing", value: "marketing" },
-    { label: "Sales", value: "sales" },
-    { label: "Customer Support", value: "support" },
-    { label: "Human Resources", value: "hr" },
-    { label: "Finance", value: "finance" },
-    { label: "Operations", value: "operations" },
-  ]
+export const FieldSelect = meta.story(() => (
+  <Field className="w-full max-w-xs">
+    <FieldLabel>Department</FieldLabel>
+    <Select
+      items={[
+        { label: "Choose department", value: null },
+        { label: "Engineering", value: "engineering" },
+        { label: "Design", value: "design" },
+        { label: "Marketing", value: "marketing" },
+        { label: "Sales", value: "sales" },
+        { label: "Customer Support", value: "support" },
+        { label: "Human Resources", value: "hr" },
+        { label: "Finance", value: "finance" },
+        { label: "Operations", value: "operations" },
+      ]}
+    >
+      <SelectTrigger>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          <SelectItem value={null}>Choose department</SelectItem>
+          <SelectItem value="engineering">Engineering</SelectItem>
+          <SelectItem value="design">Design</SelectItem>
+          <SelectItem value="marketing">Marketing</SelectItem>
+          <SelectItem value="sales">Sales</SelectItem>
+          <SelectItem value="support">Customer Support</SelectItem>
+          <SelectItem value="hr">Human Resources</SelectItem>
+          <SelectItem value="finance">Finance</SelectItem>
+          <SelectItem value="operations">Operations</SelectItem>
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+    <FieldDescription>Select your department or area of work.</FieldDescription>
+  </Field>
+))
 
-  return (
-    <Field className="w-full max-w-xs">
-      <FieldLabel>Department</FieldLabel>
-      <Select items={items}>
-        <SelectTrigger>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-      <FieldDescription>
-        Select your department or area of work.
-      </FieldDescription>
-    </Field>
-  )
-})
-
+/** The range is held in state, and the description shows it as the thumbs move. */
 export const FieldSlider = meta.story(() => {
   const [value, setValue] = React.useState([200, 800])
 
@@ -319,11 +319,10 @@ export const FieldCheckbox = meta.story(() => (
       </FieldDescription>
       <FieldGroup className="gap-3">
         <Field orientation="horizontal">
-          <Checkbox id="finder-pref-9k2-hard-disks-ljj" />
+          <Checkbox id="finder-pref-9k2-hard-disks-ljj" defaultChecked />
           <FieldLabel
             htmlFor="finder-pref-9k2-hard-disks-ljj"
             className="font-normal"
-            defaultChecked
           >
             Hard disks
           </FieldLabel>
@@ -409,6 +408,7 @@ export const FieldSwitch = meta.story(() => (
   </Field>
 ))
 
+/** A `FieldLabel` around a `Field` makes the whole card one thing to click. */
 export const ChoiceCard = meta.story(() => (
   <FieldGroup className="w-full max-w-xs">
     <FieldSet>
@@ -444,6 +444,7 @@ export const ChoiceCard = meta.story(() => (
   </FieldGroup>
 ))
 
+/** A `FieldGroup` stacks the fields, and a `FieldSeparator` divides them. */
 export const Group = meta.story(() => (
   <FieldGroup className="w-full max-w-xs">
     <FieldSet>
@@ -486,267 +487,166 @@ export const Group = meta.story(() => (
   </FieldGroup>
 ))
 
-export const Rtl = meta.story(() => {
-  const months = [
-    { label: "MM", value: null },
-    { label: "01", value: "01" },
-    { label: "02", value: "02" },
-    { label: "03", value: "03" },
-    { label: "04", value: "04" },
-    { label: "05", value: "05" },
-    { label: "06", value: "06" },
-    { label: "07", value: "07" },
-    { label: "08", value: "08" },
-    { label: "09", value: "09" },
-    { label: "10", value: "10" },
-    { label: "11", value: "11" },
-    { label: "12", value: "12" },
-  ]
-
-  const years = [
-    { label: "YYYY", value: null },
-    { label: "2024", value: "2024" },
-    { label: "2025", value: "2025" },
-    { label: "2026", value: "2026" },
-    { label: "2027", value: "2027" },
-    { label: "2028", value: "2028" },
-    { label: "2029", value: "2029" },
-  ]
-
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        paymentMethod: "Payment Method",
-        secureTransactions: "All transactions are secure and encrypted",
-        nameOnCard: "Name on Card",
-        cardNumber: "Card Number",
-        cardNumberDescription: "Enter your 16-digit card number",
-        month: "Month",
-        year: "Year",
-        cvv: "CVV",
-        monthPlaceholder: "MM",
-        month01: "01",
-        month02: "02",
-        month03: "03",
-        month04: "04",
-        month05: "05",
-        month06: "06",
-        month07: "07",
-        month08: "08",
-        month09: "09",
-        month10: "10",
-        month11: "11",
-        month12: "12",
-        billingAddress: "Billing Address",
-        billingAddressDescription:
-          "The billing address associated with your payment method",
-        sameAsShipping: "Same as shipping address",
-        comments: "Comments",
-        commentsPlaceholder: "Add any additional comments",
-        submit: "Submit",
-        cancel: "Cancel",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        paymentMethod: "طريقة الدفع",
-        secureTransactions: "جميع المعاملات آمنة ومشفرة",
-        nameOnCard: "الاسم على البطاقة",
-        cardNumber: "رقم البطاقة",
-        cardNumberDescription: "أدخل رقم البطاقة المكون من 16 رقمًا",
-        month: "الشهر",
-        year: "السنة",
-        cvv: "CVV",
-        monthPlaceholder: "ش.ش",
-        month01: "٠١",
-        month02: "٠٢",
-        month03: "٠٣",
-        month04: "٠٤",
-        month05: "٠٥",
-        month06: "٠٦",
-        month07: "٠٧",
-        month08: "٠٨",
-        month09: "٠٩",
-        month10: "١٠",
-        month11: "١١",
-        month12: "١٢",
-        billingAddress: "عنوان الفوترة",
-        billingAddressDescription:
-          "عنوان الفوترة المرتبط بطريقة الدفع الخاصة بك",
-        sameAsShipping: "نفس عنوان الشحن",
-        comments: "تعليقات",
-        commentsPlaceholder: "أضف أي تعليقات إضافية",
-        submit: "إرسال",
-        cancel: "إلغاء",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        paymentMethod: "אמצעי תשלום",
-        secureTransactions: "כל העסקאות מאובטחות ומוצפנות",
-        nameOnCard: "שם על הכרטיס",
-        cardNumber: "מספר כרטיס",
-        cardNumberDescription: "הזן את מספר הכרטיס בן 16 הספרות שלך",
-        month: "חודש",
-        year: "שנה",
-        cvv: "CVV",
-        monthPlaceholder: "MM",
-        month01: "01",
-        month02: "02",
-        month03: "03",
-        month04: "04",
-        month05: "05",
-        month06: "06",
-        month07: "07",
-        month08: "08",
-        month09: "09",
-        month10: "10",
-        month11: "11",
-        month12: "12",
-        billingAddress: "כתובת חיוב",
-        billingAddressDescription: "כתובת החיוב המשויכת לאמצעי התשלום שלך",
-        sameAsShipping: "זהה לכתובת המשלוח",
-        comments: "הערות",
-        commentsPlaceholder: "הוסף הערות נוספות",
-        submit: "שלח",
-        cancel: "בטל",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  const getMonthLabel = (value: string | null): string => {
-    if (value === null) return t.monthPlaceholder
-    const monthKey = `month${value}` as keyof typeof t
-    return t[monthKey] || value
-  }
-
-  return (
-    <div className="w-full max-w-md py-6" dir={dir}>
-      <form>
-        <FieldGroup>
-          <FieldSet>
-            <FieldLegend>{t.paymentMethod}</FieldLegend>
-            <FieldDescription>{t.secureTransactions}</FieldDescription>
-            <FieldGroup>
+export const Rtl = meta.story(() => (
+  <div className="w-full max-w-md py-6" dir="rtl" lang="ar">
+    <form>
+      <FieldGroup>
+        <FieldSet>
+          <FieldLegend>طريقة الدفع</FieldLegend>
+          <FieldDescription>جميع المعاملات آمنة ومشفرة</FieldDescription>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="checkout-7j9-card-name-43j-rtl">
+                الاسم على البطاقة
+              </FieldLabel>
+              <Input
+                id="checkout-7j9-card-name-43j-rtl"
+                placeholder="Evil Rabbit"
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="checkout-7j9-card-number-uw1-rtl">
+                رقم البطاقة
+              </FieldLabel>
+              <Input
+                id="checkout-7j9-card-number-uw1-rtl"
+                placeholder="1234 5678 9012 3456"
+                required
+              />
+              <FieldDescription>
+                أدخل رقم البطاقة المكون من 16 رقمًا
+              </FieldDescription>
+            </Field>
+            <div className="grid grid-cols-3 gap-4">
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-card-name-43j-rtl">
-                  {t.nameOnCard}
+                <FieldLabel htmlFor="checkout-exp-month-ts6-rtl">
+                  الشهر
                 </FieldLabel>
-                <Input
-                  id="checkout-7j9-card-name-43j-rtl"
-                  placeholder="Evil Rabbit"
-                  required
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="checkout-7j9-card-number-uw1-rtl">
-                  {t.cardNumber}
-                </FieldLabel>
-                <Input
-                  id="checkout-7j9-card-number-uw1-rtl"
-                  placeholder="1234 5678 9012 3456"
-                  required
-                />
-                <FieldDescription>{t.cardNumberDescription}</FieldDescription>
-              </Field>
-              <div className="grid grid-cols-3 gap-4">
-                <Field>
-                  <FieldLabel htmlFor="checkout-exp-month-ts6-rtl">
-                    {t.month}
-                  </FieldLabel>
-                  <Select items={months}>
-                    <SelectTrigger id="checkout-exp-month-ts6-rtl">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent dir={dir}>
-                      <SelectGroup>
-                        {months.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {getMonthLabel(item.value)}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="checkout-7j9-exp-year-f59-rtl">
-                    {t.year}
-                  </FieldLabel>
-                  <Select items={years}>
-                    <SelectTrigger id="checkout-7j9-exp-year-f59-rtl">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent dir={dir}>
-                      <SelectGroup>
-                        {years.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="checkout-7j9-cvv-rtl">
-                    {t.cvv}
-                  </FieldLabel>
-                  <Input id="checkout-7j9-cvv-rtl" placeholder="123" required />
-                </Field>
-              </div>
-            </FieldGroup>
-          </FieldSet>
-          <FieldSeparator />
-          <FieldSet>
-            <FieldLegend>{t.billingAddress}</FieldLegend>
-            <FieldDescription>{t.billingAddressDescription}</FieldDescription>
-            <FieldGroup>
-              <Field orientation="horizontal">
-                <Checkbox
-                  id="checkout-7j9-same-as-shipping-wgm-rtl"
-                  defaultChecked
-                />
-                <FieldLabel
-                  htmlFor="checkout-7j9-same-as-shipping-wgm-rtl"
-                  className="font-normal"
+                <Select
+                  items={[
+                    { label: "ش.ش", value: null },
+                    { label: "٠١", value: "01" },
+                    { label: "٠٢", value: "02" },
+                    { label: "٠٣", value: "03" },
+                    { label: "٠٤", value: "04" },
+                    { label: "٠٥", value: "05" },
+                    { label: "٠٦", value: "06" },
+                    { label: "٠٧", value: "07" },
+                    { label: "٠٨", value: "08" },
+                    { label: "٠٩", value: "09" },
+                    { label: "١٠", value: "10" },
+                    { label: "١١", value: "11" },
+                    { label: "١٢", value: "12" },
+                  ]}
                 >
-                  {t.sameAsShipping}
-                </FieldLabel>
+                  <SelectTrigger id="checkout-exp-month-ts6-rtl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    <SelectGroup>
+                      <SelectItem value={null}>ش.ش</SelectItem>
+                      <SelectItem value="01">٠١</SelectItem>
+                      <SelectItem value="02">٠٢</SelectItem>
+                      <SelectItem value="03">٠٣</SelectItem>
+                      <SelectItem value="04">٠٤</SelectItem>
+                      <SelectItem value="05">٠٥</SelectItem>
+                      <SelectItem value="06">٠٦</SelectItem>
+                      <SelectItem value="07">٠٧</SelectItem>
+                      <SelectItem value="08">٠٨</SelectItem>
+                      <SelectItem value="09">٠٩</SelectItem>
+                      <SelectItem value="10">١٠</SelectItem>
+                      <SelectItem value="11">١١</SelectItem>
+                      <SelectItem value="12">١٢</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
               </Field>
-            </FieldGroup>
-          </FieldSet>
-          <FieldSet>
-            <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-optional-comments-rtl">
-                  {t.comments}
+                <FieldLabel htmlFor="checkout-7j9-exp-year-f59-rtl">
+                  السنة
                 </FieldLabel>
-                <Textarea
-                  id="checkout-7j9-optional-comments-rtl"
-                  placeholder={t.commentsPlaceholder}
-                  className="resize-none"
-                />
+                <Select
+                  items={[
+                    { label: "YYYY", value: null },
+                    { label: "2024", value: "2024" },
+                    { label: "2025", value: "2025" },
+                    { label: "2026", value: "2026" },
+                    { label: "2027", value: "2027" },
+                    { label: "2028", value: "2028" },
+                    { label: "2029", value: "2029" },
+                  ]}
+                >
+                  <SelectTrigger id="checkout-7j9-exp-year-f59-rtl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    <SelectGroup>
+                      <SelectItem value={null}>YYYY</SelectItem>
+                      <SelectItem value="2024">2024</SelectItem>
+                      <SelectItem value="2025">2025</SelectItem>
+                      <SelectItem value="2026">2026</SelectItem>
+                      <SelectItem value="2027">2027</SelectItem>
+                      <SelectItem value="2028">2028</SelectItem>
+                      <SelectItem value="2029">2029</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
               </Field>
-            </FieldGroup>
-          </FieldSet>
-          <Field orientation="horizontal">
-            <Button type="submit">{t.submit}</Button>
-            <Button variant="outline" type="button">
-              {t.cancel}
-            </Button>
-          </Field>
-        </FieldGroup>
-      </form>
-    </div>
-  )
-})
+              <Field>
+                <FieldLabel htmlFor="checkout-7j9-cvv-rtl">CVV</FieldLabel>
+                <Input id="checkout-7j9-cvv-rtl" placeholder="123" required />
+              </Field>
+            </div>
+          </FieldGroup>
+        </FieldSet>
+        <FieldSeparator />
+        <FieldSet>
+          <FieldLegend>عنوان الفوترة</FieldLegend>
+          <FieldDescription>
+            عنوان الفوترة المرتبط بطريقة الدفع الخاصة بك
+          </FieldDescription>
+          <FieldGroup>
+            <Field orientation="horizontal">
+              <Checkbox
+                id="checkout-7j9-same-as-shipping-wgm-rtl"
+                defaultChecked
+              />
+              <FieldLabel
+                htmlFor="checkout-7j9-same-as-shipping-wgm-rtl"
+                className="font-normal"
+              >
+                نفس عنوان الشحن
+              </FieldLabel>
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+        <FieldSet>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="checkout-7j9-optional-comments-rtl">
+                تعليقات
+              </FieldLabel>
+              <Textarea
+                id="checkout-7j9-optional-comments-rtl"
+                placeholder="أضف أي تعليقات إضافية"
+                className="resize-none"
+              />
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+        <Field orientation="horizontal">
+          <Button type="submit">إرسال</Button>
+          <Button variant="outline" type="button">
+            إلغاء
+          </Button>
+        </Field>
+      </FieldGroup>
+    </form>
+  </div>
+))
 
+/** `orientation="responsive"` puts the label beside the control once its container is wide enough. */
 export const Responsive = meta.story(() => (
   <div className="w-full max-w-lg">
     <form>

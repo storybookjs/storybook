@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -26,160 +22,112 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Table", component: Table })
 
-export const Demo = meta.story(() => {
-  const invoices = [
-    {
-      invoice: "INV001",
-      paymentStatus: "Paid",
-      totalAmount: "$250.00",
-      paymentMethod: "Credit Card",
-    },
-    {
-      invoice: "INV002",
-      paymentStatus: "Pending",
-      totalAmount: "$150.00",
-      paymentMethod: "PayPal",
-    },
-    {
-      invoice: "INV003",
-      paymentStatus: "Unpaid",
-      totalAmount: "$350.00",
-      paymentMethod: "Bank Transfer",
-    },
-    {
-      invoice: "INV004",
-      paymentStatus: "Paid",
-      totalAmount: "$450.00",
-      paymentMethod: "Credit Card",
-    },
-    {
-      invoice: "INV005",
-      paymentStatus: "Paid",
-      totalAmount: "$550.00",
-      paymentMethod: "PayPal",
-    },
-    {
-      invoice: "INV006",
-      paymentStatus: "Pending",
-      totalAmount: "$200.00",
-      paymentMethod: "Bank Transfer",
-    },
-    {
-      invoice: "INV007",
-      paymentStatus: "Unpaid",
-      totalAmount: "$300.00",
-      paymentMethod: "Credit Card",
-    },
-  ]
+export const Demo = meta.story(() => (
+  <Table>
+    <TableCaption>A list of your recent invoices.</TableCaption>
+    <TableHeader>
+      <TableRow>
+        <TableHead className="w-[100px]">Invoice</TableHead>
+        <TableHead>Status</TableHead>
+        <TableHead>Method</TableHead>
+        <TableHead className="text-right">Amount</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      <TableRow>
+        <TableCell className="font-medium">INV001</TableCell>
+        <TableCell>Paid</TableCell>
+        <TableCell>Credit Card</TableCell>
+        <TableCell className="text-right">$250.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV002</TableCell>
+        <TableCell>Pending</TableCell>
+        <TableCell>PayPal</TableCell>
+        <TableCell className="text-right">$150.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV003</TableCell>
+        <TableCell>Unpaid</TableCell>
+        <TableCell>Bank Transfer</TableCell>
+        <TableCell className="text-right">$350.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV004</TableCell>
+        <TableCell>Paid</TableCell>
+        <TableCell>Credit Card</TableCell>
+        <TableCell className="text-right">$450.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV005</TableCell>
+        <TableCell>Paid</TableCell>
+        <TableCell>PayPal</TableCell>
+        <TableCell className="text-right">$550.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV006</TableCell>
+        <TableCell>Pending</TableCell>
+        <TableCell>Bank Transfer</TableCell>
+        <TableCell className="text-right">$200.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV007</TableCell>
+        <TableCell>Unpaid</TableCell>
+        <TableCell>Credit Card</TableCell>
+        <TableCell className="text-right">$300.00</TableCell>
+      </TableRow>
+    </TableBody>
+    <TableFooter>
+      <TableRow>
+        <TableCell colSpan={3}>Total</TableCell>
+        <TableCell className="text-right">$2,500.00</TableCell>
+      </TableRow>
+    </TableFooter>
+  </Table>
+))
 
-  return (
-    <Table>
-      <TableCaption>A list of your recent invoices.</TableCaption>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-[100px]">Invoice</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Method</TableHead>
-          <TableHead className="text-right">Amount</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {invoices.map((invoice) => (
-          <TableRow key={invoice.invoice}>
-            <TableCell className="font-medium">{invoice.invoice}</TableCell>
-            <TableCell>{invoice.paymentStatus}</TableCell>
-            <TableCell>{invoice.paymentMethod}</TableCell>
-            <TableCell className="text-right">{invoice.totalAmount}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-      <TableFooter>
-        <TableRow>
-          <TableCell colSpan={3}>Total</TableCell>
-          <TableCell className="text-right">$2,500.00</TableCell>
-        </TableRow>
-      </TableFooter>
-    </Table>
-  )
-})
+/** A `TableFooter` sums the table up under its rows. */
+export const Footer = meta.story(() => (
+  <Table>
+    <TableCaption>A list of your recent invoices.</TableCaption>
+    <TableHeader>
+      <TableRow>
+        <TableHead className="w-[100px]">Invoice</TableHead>
+        <TableHead>Status</TableHead>
+        <TableHead>Method</TableHead>
+        <TableHead className="text-right">Amount</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      <TableRow>
+        <TableCell className="font-medium">INV001</TableCell>
+        <TableCell>Paid</TableCell>
+        <TableCell>Credit Card</TableCell>
+        <TableCell className="text-right">$250.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV002</TableCell>
+        <TableCell>Pending</TableCell>
+        <TableCell>PayPal</TableCell>
+        <TableCell className="text-right">$150.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV003</TableCell>
+        <TableCell>Unpaid</TableCell>
+        <TableCell>Bank Transfer</TableCell>
+        <TableCell className="text-right">$350.00</TableCell>
+      </TableRow>
+    </TableBody>
+    <TableFooter>
+      <TableRow>
+        <TableCell colSpan={3}>Total</TableCell>
+        <TableCell className="text-right">$2,500.00</TableCell>
+      </TableRow>
+    </TableFooter>
+  </Table>
+))
 
-export const Footer = meta.story(() => {
-  const invoices = [
-    {
-      invoice: "INV001",
-      paymentStatus: "Paid",
-      totalAmount: "$250.00",
-      paymentMethod: "Credit Card",
-    },
-    {
-      invoice: "INV002",
-      paymentStatus: "Pending",
-      totalAmount: "$150.00",
-      paymentMethod: "PayPal",
-    },
-    {
-      invoice: "INV003",
-      paymentStatus: "Unpaid",
-      totalAmount: "$350.00",
-      paymentMethod: "Bank Transfer",
-    },
-    {
-      invoice: "INV004",
-      paymentStatus: "Paid",
-      totalAmount: "$450.00",
-      paymentMethod: "Credit Card",
-    },
-    {
-      invoice: "INV005",
-      paymentStatus: "Paid",
-      totalAmount: "$550.00",
-      paymentMethod: "PayPal",
-    },
-    {
-      invoice: "INV006",
-      paymentStatus: "Pending",
-      totalAmount: "$200.00",
-      paymentMethod: "Bank Transfer",
-    },
-    {
-      invoice: "INV007",
-      paymentStatus: "Unpaid",
-      totalAmount: "$300.00",
-      paymentMethod: "Credit Card",
-    },
-  ]
-
-  return (
-    <Table>
-      <TableCaption>A list of your recent invoices.</TableCaption>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-[100px]">Invoice</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Method</TableHead>
-          <TableHead className="text-right">Amount</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {invoices.slice(0, 3).map((invoice) => (
-          <TableRow key={invoice.invoice}>
-            <TableCell className="font-medium">{invoice.invoice}</TableCell>
-            <TableCell>{invoice.paymentStatus}</TableCell>
-            <TableCell>{invoice.paymentMethod}</TableCell>
-            <TableCell className="text-right">{invoice.totalAmount}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-      <TableFooter>
-        <TableRow>
-          <TableCell colSpan={3}>Total</TableCell>
-          <TableCell className="text-right">$2,500.00</TableCell>
-        </TableRow>
-      </TableFooter>
-    </Table>
-  )
-})
-
+/** Each row has its actions in a `DropdownMenu`. */
 export const Actions = meta.story(() => (
   <Table>
     <TableHeader>
@@ -254,135 +202,66 @@ export const Actions = meta.story(() => (
   </Table>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        caption: "A list of your recent invoices.",
-        invoice: "Invoice",
-        status: "Status",
-        method: "Method",
-        amount: "Amount",
-        paid: "Paid",
-        pending: "Pending",
-        unpaid: "Unpaid",
-        creditCard: "Credit Card",
-        paypal: "PayPal",
-        bankTransfer: "Bank Transfer",
-        total: "Total",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        caption: "قائمة بفواتيرك الأخيرة.",
-        invoice: "الفاتورة",
-        status: "الحالة",
-        method: "الطريقة",
-        amount: "المبلغ",
-        paid: "مدفوع",
-        pending: "قيد الانتظار",
-        unpaid: "غير مدفوع",
-        creditCard: "بطاقة ائتمانية",
-        paypal: "PayPal",
-        bankTransfer: "تحويل بنكي",
-        total: "المجموع",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        caption: "רשימת החשבוניות האחרונות שלך.",
-        invoice: "חשבונית",
-        status: "סטטוס",
-        method: "שיטה",
-        amount: "סכום",
-        paid: "שולם",
-        pending: "ממתין",
-        unpaid: "לא שולם",
-        creditCard: "כרטיס אשראי",
-        paypal: "PayPal",
-        bankTransfer: "העברה בנקאית",
-        total: 'סה"כ',
-      },
-    },
-  }
-
-  const invoices = [
-    {
-      invoice: "INV001",
-      paymentStatus: "paid" as const,
-      totalAmount: "$250.00",
-      paymentMethod: "creditCard" as const,
-    },
-    {
-      invoice: "INV002",
-      paymentStatus: "pending" as const,
-      totalAmount: "$150.00",
-      paymentMethod: "paypal" as const,
-    },
-    {
-      invoice: "INV003",
-      paymentStatus: "unpaid" as const,
-      totalAmount: "$350.00",
-      paymentMethod: "bankTransfer" as const,
-    },
-    {
-      invoice: "INV004",
-      paymentStatus: "paid" as const,
-      totalAmount: "$450.00",
-      paymentMethod: "creditCard" as const,
-    },
-    {
-      invoice: "INV005",
-      paymentStatus: "paid" as const,
-      totalAmount: "$550.00",
-      paymentMethod: "paypal" as const,
-    },
-    {
-      invoice: "INV006",
-      paymentStatus: "pending" as const,
-      totalAmount: "$200.00",
-      paymentMethod: "bankTransfer" as const,
-    },
-    {
-      invoice: "INV007",
-      paymentStatus: "unpaid" as const,
-      totalAmount: "$300.00",
-      paymentMethod: "creditCard" as const,
-    },
-  ]
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <Table dir={dir}>
-      <TableCaption>{t.caption}</TableCaption>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-[100px]">{t.invoice}</TableHead>
-          <TableHead>{t.status}</TableHead>
-          <TableHead>{t.method}</TableHead>
-          <TableHead className="text-right">{t.amount}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {invoices.map((invoice) => (
-          <TableRow key={invoice.invoice}>
-            <TableCell className="font-medium">{invoice.invoice}</TableCell>
-            <TableCell>{t[invoice.paymentStatus]}</TableCell>
-            <TableCell>{t[invoice.paymentMethod]}</TableCell>
-            <TableCell className="text-right">{invoice.totalAmount}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-      <TableFooter>
-        <TableRow>
-          <TableCell colSpan={3}>{t.total}</TableCell>
-          <TableCell className="text-right">$2,500.00</TableCell>
-        </TableRow>
-      </TableFooter>
-    </Table>
-  )
-})
+export const Rtl = meta.story(() => (
+  <Table dir="rtl" lang="ar">
+    <TableCaption>قائمة بفواتيرك الأخيرة.</TableCaption>
+    <TableHeader>
+      <TableRow>
+        <TableHead className="w-[100px]">الفاتورة</TableHead>
+        <TableHead>الحالة</TableHead>
+        <TableHead>الطريقة</TableHead>
+        <TableHead className="text-right">المبلغ</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      <TableRow>
+        <TableCell className="font-medium">INV001</TableCell>
+        <TableCell>مدفوع</TableCell>
+        <TableCell>بطاقة ائتمانية</TableCell>
+        <TableCell className="text-right">$250.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV002</TableCell>
+        <TableCell>قيد الانتظار</TableCell>
+        <TableCell>PayPal</TableCell>
+        <TableCell className="text-right">$150.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV003</TableCell>
+        <TableCell>غير مدفوع</TableCell>
+        <TableCell>تحويل بنكي</TableCell>
+        <TableCell className="text-right">$350.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV004</TableCell>
+        <TableCell>مدفوع</TableCell>
+        <TableCell>بطاقة ائتمانية</TableCell>
+        <TableCell className="text-right">$450.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV005</TableCell>
+        <TableCell>مدفوع</TableCell>
+        <TableCell>PayPal</TableCell>
+        <TableCell className="text-right">$550.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV006</TableCell>
+        <TableCell>قيد الانتظار</TableCell>
+        <TableCell>تحويل بنكي</TableCell>
+        <TableCell className="text-right">$200.00</TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className="font-medium">INV007</TableCell>
+        <TableCell>غير مدفوع</TableCell>
+        <TableCell>بطاقة ائتمانية</TableCell>
+        <TableCell className="text-right">$300.00</TableCell>
+      </TableRow>
+    </TableBody>
+    <TableFooter>
+      <TableRow>
+        <TableCell colSpan={3}>المجموع</TableCell>
+        <TableCell className="text-right">$2,500.00</TableCell>
+      </TableRow>
+    </TableFooter>
+  </Table>
+))

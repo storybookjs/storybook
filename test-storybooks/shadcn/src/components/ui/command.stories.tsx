@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -93,6 +89,7 @@ export const Demo = meta.story(() => (
   </Command>
 ))
 
+/** In a dialog, whose `open` state is the caller's. */
 export const Basic = meta.story(() => {
   const [open, setOpen] = React.useState(false)
 
@@ -348,92 +345,43 @@ export const Scrollable = meta.story(() => {
   )
 })
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        placeholder: "Type a command or search...",
-        empty: "No results found.",
-        suggestions: "Suggestions",
-        calendar: "Calendar",
-        searchEmoji: "Search Emoji",
-        calculator: "Calculator",
-        settings: "Settings",
-        profile: "Profile",
-        billing: "Billing",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        placeholder: "اكتب أمرًا أو ابحث...",
-        empty: "لم يتم العثور على نتائج.",
-        suggestions: "اقتراحات",
-        calendar: "التقويم",
-        searchEmoji: "البحث عن الرموز التعبيرية",
-        calculator: "الآلة الحاسبة",
-        settings: "الإعدادات",
-        profile: "الملف الشخصي",
-        billing: "الفوترة",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        placeholder: "הקלד פקודה או חפש...",
-        empty: "לא נמצאו תוצאות.",
-        suggestions: "הצעות",
-        calendar: "לוח שנה",
-        searchEmoji: "חפש אמוג'י",
-        calculator: "מחשבון",
-        settings: "הגדרות",
-        profile: "פרופיל",
-        billing: "חיוב",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <Command className="max-w-sm rounded-lg border" dir={dir}>
-      <CommandInput placeholder={t.placeholder} dir={dir} />
-      <CommandList>
-        <CommandEmpty>{t.empty}</CommandEmpty>
-        <CommandGroup heading={t.suggestions}>
-          <CommandItem>
-            <Calendar />
-            <span>{t.calendar}</span>
-          </CommandItem>
-          <CommandItem>
-            <Smile />
-            <span>{t.searchEmoji}</span>
-          </CommandItem>
-          <CommandItem disabled>
-            <Calculator />
-            <span>{t.calculator}</span>
-          </CommandItem>
-        </CommandGroup>
-        <CommandSeparator />
-        <CommandGroup heading={t.settings}>
-          <CommandItem>
-            <User />
-            <span>{t.profile}</span>
-            <CommandShortcut>⌘P</CommandShortcut>
-          </CommandItem>
-          <CommandItem>
-            <CreditCard />
-            <span>{t.billing}</span>
-            <CommandShortcut>⌘B</CommandShortcut>
-          </CommandItem>
-          <CommandItem>
-            <Settings />
-            <span>{t.settings}</span>
-            <CommandShortcut>⌘S</CommandShortcut>
-          </CommandItem>
-        </CommandGroup>
-      </CommandList>
-    </Command>
-  )
-})
+export const Rtl = meta.story(() => (
+  <Command dir="rtl" lang="ar" className="max-w-sm rounded-lg border">
+    <CommandInput placeholder="اكتب أمرًا أو ابحث..." />
+    <CommandList>
+      <CommandEmpty>لم يتم العثور على نتائج.</CommandEmpty>
+      <CommandGroup heading="اقتراحات">
+        <CommandItem>
+          <Calendar />
+          <span>التقويم</span>
+        </CommandItem>
+        <CommandItem>
+          <Smile />
+          <span>البحث عن الرموز التعبيرية</span>
+        </CommandItem>
+        <CommandItem disabled>
+          <Calculator />
+          <span>الآلة الحاسبة</span>
+        </CommandItem>
+      </CommandGroup>
+      <CommandSeparator />
+      <CommandGroup heading="الإعدادات">
+        <CommandItem>
+          <User />
+          <span>الملف الشخصي</span>
+          <CommandShortcut>⌘P</CommandShortcut>
+        </CommandItem>
+        <CommandItem>
+          <CreditCard />
+          <span>الفوترة</span>
+          <CommandShortcut>⌘B</CommandShortcut>
+        </CommandItem>
+        <CommandItem>
+          <Settings />
+          <span>الإعدادات</span>
+          <CommandShortcut>⌘S</CommandShortcut>
+        </CommandItem>
+      </CommandGroup>
+    </CommandList>
+  </Command>
+))

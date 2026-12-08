@@ -1,8 +1,4 @@
 import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
-import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
@@ -15,6 +11,7 @@ const meta = preview.meta({
   component: ResizableHandle,
 })
 
+/** Drag a handle to share the room between the panels; groups nest. */
 export const Demo = meta.story(() => (
   <ResizablePanelGroup
     orientation="horizontal"
@@ -63,6 +60,7 @@ export const Vertical = meta.story(() => (
   </ResizablePanelGroup>
 ))
 
+/** `withHandle` shows a grip on the handle. */
 export const Handle = meta.story(() => (
   <ResizablePanelGroup
     orientation="horizontal"
@@ -82,63 +80,33 @@ export const Handle = meta.story(() => (
   </ResizablePanelGroup>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        one: "One",
-        two: "Two",
-        three: "Three",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        one: "واحد",
-        two: "اثنان",
-        three: "ثلاثة",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        one: "אחד",
-        two: "שניים",
-        three: "שלושה",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <ResizablePanelGroup
-      orientation="horizontal"
-      className="max-w-sm rounded-lg border"
-      dir={dir}
-    >
-      <ResizablePanel defaultSize="50%">
-        <div className="flex h-[200px] items-center justify-center p-6">
-          <span className="font-semibold">{t.one}</span>
-        </div>
-      </ResizablePanel>
-      <ResizableHandle withHandle />
-      <ResizablePanel defaultSize="50%">
-        <ResizablePanelGroup orientation="vertical" dir={dir}>
-          <ResizablePanel defaultSize="25%">
-            <div className="flex h-full items-center justify-center p-6">
-              <span className="font-semibold">{t.two}</span>
-            </div>
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel defaultSize="75%">
-            <div className="flex h-full items-center justify-center p-6">
-              <span className="font-semibold">{t.three}</span>
-            </div>
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      </ResizablePanel>
-    </ResizablePanelGroup>
-  )
-})
+export const Rtl = meta.story(() => (
+  <ResizablePanelGroup
+    dir="rtl"
+    lang="ar"
+    orientation="horizontal"
+    className="max-w-sm rounded-lg border"
+  >
+    <ResizablePanel defaultSize="50%">
+      <div className="flex h-[200px] items-center justify-center p-6">
+        <span className="font-semibold">واحد</span>
+      </div>
+    </ResizablePanel>
+    <ResizableHandle withHandle />
+    <ResizablePanel defaultSize="50%">
+      <ResizablePanelGroup dir="rtl" orientation="vertical">
+        <ResizablePanel defaultSize="25%">
+          <div className="flex h-full items-center justify-center p-6">
+            <span className="font-semibold">اثنان</span>
+          </div>
+        </ResizablePanel>
+        <ResizableHandle withHandle />
+        <ResizablePanel defaultSize="75%">
+          <div className="flex h-full items-center justify-center p-6">
+            <span className="font-semibold">ثلاثة</span>
+          </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </ResizablePanel>
+  </ResizablePanelGroup>
+))

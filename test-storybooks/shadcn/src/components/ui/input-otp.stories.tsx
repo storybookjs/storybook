@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -42,6 +38,7 @@ export const Demo = meta.story(() => (
   </InputOTP>
 ))
 
+/** `pattern` says which characters a slot takes. */
 export const Pattern = meta.story(() => (
   <Field className="w-fit">
     <FieldLabel htmlFor="digits-only">Digits Only</FieldLabel>
@@ -58,6 +55,7 @@ export const Pattern = meta.story(() => (
   </Field>
 ))
 
+/** An `InputOTPSeparator` between groups of slots. */
 export const Separator = meta.story(() => (
   <InputOTP maxLength={6}>
     <InputOTPGroup>
@@ -93,16 +91,13 @@ export const Disabled = meta.story(() => (
   </InputOTP>
 ))
 
+/** The value is the caller's: it is held in state, and the input says when it changes. */
 export const Controlled = meta.story(() => {
   const [value, setValue] = React.useState("")
 
   return (
     <div className="space-y-2">
-      <InputOTP
-        maxLength={6}
-        value={value}
-        onChange={(value) => setValue(value)}
-      >
+      <InputOTP maxLength={6} value={value} onChange={setValue}>
         <InputOTPGroup>
           <InputOTPSlot index={0} />
           <InputOTPSlot index={1} />
@@ -123,29 +118,27 @@ export const Controlled = meta.story(() => {
   )
 })
 
-export const Invalid = meta.story(() => {
-  const [value, setValue] = React.useState("000000")
+/** `aria-invalid` on the slots shows the code is wrong. */
+export const Invalid = meta.story(() => (
+  <InputOTP maxLength={6} defaultValue="000000">
+    <InputOTPGroup>
+      <InputOTPSlot index={0} aria-invalid />
+      <InputOTPSlot index={1} aria-invalid />
+    </InputOTPGroup>
+    <InputOTPSeparator />
+    <InputOTPGroup>
+      <InputOTPSlot index={2} aria-invalid />
+      <InputOTPSlot index={3} aria-invalid />
+    </InputOTPGroup>
+    <InputOTPSeparator />
+    <InputOTPGroup>
+      <InputOTPSlot index={4} aria-invalid />
+      <InputOTPSlot index={5} aria-invalid />
+    </InputOTPGroup>
+  </InputOTP>
+))
 
-  return (
-    <InputOTP maxLength={6} value={value} onChange={setValue}>
-      <InputOTPGroup>
-        <InputOTPSlot index={0} aria-invalid />
-        <InputOTPSlot index={1} aria-invalid />
-      </InputOTPGroup>
-      <InputOTPSeparator />
-      <InputOTPGroup>
-        <InputOTPSlot index={2} aria-invalid />
-        <InputOTPSlot index={3} aria-invalid />
-      </InputOTPGroup>
-      <InputOTPSeparator />
-      <InputOTPGroup>
-        <InputOTPSlot index={4} aria-invalid />
-        <InputOTPSlot index={5} aria-invalid />
-      </InputOTPGroup>
-    </InputOTP>
-  )
-})
-
+/** A PIN code: four slots, and `pattern` takes digits only. */
 export const FourDigits = meta.story(() => (
   <InputOTP maxLength={4} pattern={REGEXP_ONLY_DIGITS}>
     <InputOTPGroup>
@@ -157,6 +150,7 @@ export const FourDigits = meta.story(() => (
   </InputOTP>
 ))
 
+/** `REGEXP_ONLY_DIGITS_AND_CHARS` takes letters as well as digits. */
 export const Alphanumeric = meta.story(() => (
   <InputOTP maxLength={6} pattern={REGEXP_ONLY_DIGITS_AND_CHARS}>
     <InputOTPGroup>
@@ -228,48 +222,18 @@ export const Form = meta.story(() => (
   </Card>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        verificationCode: "Verification code",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        verificationCode: "رمز التحقق",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        verificationCode: "קוד אימות",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <Field className="mx-auto max-w-xs">
-      <FieldLabel htmlFor="input-otp-rtl">{t.verificationCode}</FieldLabel>
-      <InputOTP
-        maxLength={6}
-        defaultValue="123456"
-        dir={dir}
-        id="input-otp-rtl"
-      >
-        <InputOTPGroup>
-          <InputOTPSlot index={0} />
-          <InputOTPSlot index={1} />
-          <InputOTPSlot index={2} />
-          <InputOTPSlot index={3} />
-          <InputOTPSlot index={4} />
-          <InputOTPSlot index={5} />
-        </InputOTPGroup>
-      </InputOTP>
-    </Field>
-  )
-})
+export const Rtl = meta.story(() => (
+  <Field className="mx-auto max-w-xs" dir="rtl" lang="ar">
+    <FieldLabel htmlFor="input-otp-rtl">رمز التحقق</FieldLabel>
+    <InputOTP maxLength={6} defaultValue="123456" id="input-otp-rtl">
+      <InputOTPGroup>
+        <InputOTPSlot index={0} />
+        <InputOTPSlot index={1} />
+        <InputOTPSlot index={2} />
+        <InputOTPSlot index={3} />
+        <InputOTPSlot index={4} />
+        <InputOTPSlot index={5} />
+      </InputOTPGroup>
+    </InputOTP>
+  </Field>
+))

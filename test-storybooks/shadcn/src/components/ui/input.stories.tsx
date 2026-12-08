@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
@@ -44,6 +40,7 @@ export const Demo = meta.story(() => (
 
 export const Basic = meta.story(() => <Input placeholder="Enter text" />)
 
+/** `Field`, `FieldLabel` and `FieldDescription` give the input a label and a description. */
 export const InputField = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="input-field-username">Username</FieldLabel>
@@ -58,6 +55,7 @@ export const InputField = meta.story(() => (
   </Field>
 ))
 
+/** A `FieldGroup` stacks several fields into a form. */
 export const Fieldgroup = meta.story(() => (
   <FieldGroup>
     <Field>
@@ -84,6 +82,7 @@ export const Fieldgroup = meta.story(() => (
   </FieldGroup>
 ))
 
+/** `disabled` disables the input; `data-disabled` on the `Field` styles its label. */
 export const Disabled = meta.story(() => (
   <Field data-disabled>
     <FieldLabel htmlFor="input-demo-disabled">Email</FieldLabel>
@@ -92,6 +91,7 @@ export const Disabled = meta.story(() => (
   </Field>
 ))
 
+/** `aria-invalid` marks the input invalid; `data-invalid` on the `Field` styles the rest. */
 export const Invalid = meta.story(() => (
   <Field data-invalid>
     <FieldLabel htmlFor="input-invalid">Invalid Input</FieldLabel>
@@ -108,6 +108,7 @@ export const InputFile = meta.story(() => (
   </Field>
 ))
 
+/** A horizontal `Field` puts the input and its button on one line. */
 export const Inline = meta.story(() => (
   <Field orientation="horizontal">
     <Input type="search" placeholder="Search..." />
@@ -154,6 +155,7 @@ export const InputBadge = meta.story(() => (
   </Field>
 ))
 
+/** Icons, text or buttons inside the input come from an `InputGroup`. */
 export const InputInputGroup = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="input-group-url">Website URL</FieldLabel>
@@ -169,6 +171,7 @@ export const InputInputGroup = meta.story(() => (
   </Field>
 ))
 
+/** A `ButtonGroup` joins the input to a button. */
 export const InputButtonGroup = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="input-button-group">Search</FieldLabel>
@@ -179,109 +182,66 @@ export const InputButtonGroup = meta.story(() => (
   </Field>
 ))
 
-export const Form = meta.story(() => {
-  const countries = [
-    { label: "United States", value: "us" },
-    { label: "United Kingdom", value: "uk" },
-    { label: "Canada", value: "ca" },
-  ]
-  return (
-    <form className="w-full max-w-sm">
-      <FieldGroup>
+export const Form = meta.story(() => (
+  <form className="w-full max-w-sm">
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="form-name">Name</FieldLabel>
+        <Input id="form-name" type="text" placeholder="Evil Rabbit" required />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="form-email">Email</FieldLabel>
+        <Input id="form-email" type="email" placeholder="john@example.com" />
+        <FieldDescription>
+          We&apos;ll never share your email with anyone.
+        </FieldDescription>
+      </Field>
+      <div className="grid grid-cols-2 gap-4">
         <Field>
-          <FieldLabel htmlFor="form-name">Name</FieldLabel>
-          <Input
-            id="form-name"
-            type="text"
-            placeholder="Evil Rabbit"
-            required
-          />
+          <FieldLabel htmlFor="form-phone">Phone</FieldLabel>
+          <Input id="form-phone" type="tel" placeholder="+1 (555) 123-4567" />
         </Field>
         <Field>
-          <FieldLabel htmlFor="form-email">Email</FieldLabel>
-          <Input id="form-email" type="email" placeholder="john@example.com" />
-          <FieldDescription>
-            We&apos;ll never share your email with anyone.
-          </FieldDescription>
+          <FieldLabel htmlFor="form-country">Country</FieldLabel>
+          <Select
+            items={[
+              { label: "United States", value: "us" },
+              { label: "United Kingdom", value: "uk" },
+              { label: "Canada", value: "ca" },
+            ]}
+            defaultValue="us"
+          >
+            <SelectTrigger id="form-country">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="us">United States</SelectItem>
+                <SelectItem value="uk">United Kingdom</SelectItem>
+                <SelectItem value="ca">Canada</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field>
-            <FieldLabel htmlFor="form-phone">Phone</FieldLabel>
-            <Input id="form-phone" type="tel" placeholder="+1 (555) 123-4567" />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="form-country">Country</FieldLabel>
-            <Select items={countries} defaultValue="us">
-              <SelectTrigger id="form-country">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {countries.map((country) => (
-                    <SelectItem key={country.value} value={country.value}>
-                      {country.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-        <Field>
-          <FieldLabel htmlFor="form-address">Address</FieldLabel>
-          <Input id="form-address" type="text" placeholder="123 Main St" />
-        </Field>
-        <Field orientation="horizontal">
-          <Button type="button" variant="outline">
-            Cancel
-          </Button>
-          <Button type="submit">Submit</Button>
-        </Field>
-      </FieldGroup>
-    </form>
-  )
-})
+      </div>
+      <Field>
+        <FieldLabel htmlFor="form-address">Address</FieldLabel>
+        <Input id="form-address" type="text" placeholder="123 Main St" />
+      </Field>
+      <Field orientation="horizontal">
+        <Button type="button" variant="outline">
+          Cancel
+        </Button>
+        <Button type="submit">Submit</Button>
+      </Field>
+    </FieldGroup>
+  </form>
+))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        apiKey: "API Key",
-        placeholder: "sk-...",
-        description: "Your API key is encrypted and stored securely.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        apiKey: "مفتاح API",
-        placeholder: "sk-...",
-        description: "مفتاح API الخاص بك مشفر ومخزن بأمان.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        apiKey: "מפתח API",
-        placeholder: "sk-...",
-        description: "מפתח ה-API שלך מוצפן ונשמר בצורה מאובטחת.",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <Field dir={dir}>
-      <FieldLabel htmlFor="input-rtl-api-key">{t.apiKey}</FieldLabel>
-      <Input
-        id="input-rtl-api-key"
-        type="password"
-        placeholder={t.placeholder}
-        dir={dir}
-      />
-      <FieldDescription>{t.description}</FieldDescription>
-    </Field>
-  )
-})
+export const Rtl = meta.story(() => (
+  <Field dir="rtl" lang="ar">
+    <FieldLabel htmlFor="input-rtl-api-key">مفتاح API</FieldLabel>
+    <Input id="input-rtl-api-key" type="password" placeholder="sk-..." />
+    <FieldDescription>مفتاح API الخاص بك مشفر ومخزن بأمان.</FieldDescription>
+  </Field>
+))

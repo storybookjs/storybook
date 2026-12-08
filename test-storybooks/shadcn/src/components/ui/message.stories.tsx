@@ -37,6 +37,7 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Message", component: Message })
 
+/** A message lays out one row of a conversation around its bubble: the avatar, the side, a header and a footer. */
 export const Demo = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-6 py-12">
     <Message align="end">
@@ -110,6 +111,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
+/** The avatar sits at the bottom of the message. align="end" puts the message and its avatar at the end. */
 export const MessageAvatarDemo = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-6 py-12">
     <Message>
@@ -164,6 +166,7 @@ export const MessageAvatarDemo = meta.story(() => (
   </div>
 ))
 
+/** Consecutive messages from one sender. An empty avatar on the earlier ones keeps them in line with the last. */
 export const Group = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-6 py-12">
     <MessageGroup>
@@ -194,6 +197,7 @@ export const Group = meta.story(() => (
   </div>
 ))
 
+/** A header for the sender's name, a footer for a status such as delivered or read. */
 export const HeaderFooter = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Message>
@@ -221,6 +225,7 @@ export const HeaderFooter = meta.story(() => (
   </div>
 ))
 
+/** Actions on a message go in its footer. Icon-only buttons need an aria-label. */
 export const Actions = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Message>
@@ -269,6 +274,7 @@ export const Actions = meta.story(() => (
   </div>
 ))
 
+/** Attachments stand in the message next to its bubble. */
 export const MessageAttachment = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Message align="end">

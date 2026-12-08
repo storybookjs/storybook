@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -21,9 +17,7 @@ import {
 } from "@/components/ui/input-group"
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Spinner } from "@/components/ui/spinner"
-import { cn } from "cn"
 import { ArrowUpIcon, LoaderIcon } from "lucide-react"
-import * as React from "react"
 
 import preview from "#.storybook/preview"
 
@@ -45,26 +39,18 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-function SpinnerCustomSpinner({
-  className,
-  ...props
-}: React.ComponentProps<"svg">) {
-  return (
+/** Any icon can spin: this one is lucide's `LoaderIcon`, with the role and label of a spinner. */
+export const Custom = meta.story(() => (
+  <div className="flex items-center gap-4">
     <LoaderIcon
       role="status"
       aria-label="Loading"
-      className={cn("size-4 animate-spin", className)}
-      {...props}
+      className="size-4 animate-spin"
     />
-  )
-}
-
-export const Custom = meta.story(() => (
-  <div className="flex items-center gap-4">
-    <SpinnerCustomSpinner />
   </div>
 ))
 
+/** The `size-*` classes set its size. */
 export const Size = meta.story(() => (
   <div className="flex items-center gap-6">
     <Spinner className="size-3" />
@@ -74,6 +60,7 @@ export const Size = meta.story(() => (
   </div>
 ))
 
+/** Before the label with `data-icon="inline-start"`, after it with `data-icon="inline-end"`. */
 export const SpinnerButton = meta.story(() => (
   <div className="flex flex-col items-center gap-4">
     <Button disabled size="sm">
@@ -91,6 +78,7 @@ export const SpinnerButton = meta.story(() => (
   </div>
 ))
 
+/** In a badge, placed with `data-icon` as in a button. */
 export const SpinnerBadge = meta.story(() => (
   <div className="flex items-center gap-4 [--radius:1.2rem]">
     <Badge>
@@ -148,49 +136,22 @@ export const SpinnerEmpty = meta.story(() => (
   </Empty>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        title: "Processing payment...",
-        amount: "$100.00",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        title: "جاري معالجة الدفع...",
-        amount: "١٠٠.٠٠ دولار",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        title: "מעבד תשלום...",
-        amount: "$100.00",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <div
-      className="flex w-full max-w-xs flex-col gap-4 [--radius:1rem]"
-      dir={dir}
-    >
-      <Item variant="muted" dir={dir}>
-        <ItemMedia>
-          <Spinner />
-        </ItemMedia>
-        <ItemContent>
-          <ItemTitle className="line-clamp-1">{t.title}</ItemTitle>
-        </ItemContent>
-        <ItemContent className="flex-none justify-end">
-          <span className="text-sm tabular-nums">{t.amount}</span>
-        </ItemContent>
-      </Item>
-    </div>
-  )
-})
+export const Rtl = meta.story(() => (
+  <div
+    className="flex w-full max-w-xs flex-col gap-4 [--radius:1rem]"
+    dir="rtl"
+    lang="ar"
+  >
+    <Item variant="muted">
+      <ItemMedia>
+        <Spinner />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle className="line-clamp-1">جاري معالجة الدفع...</ItemTitle>
+      </ItemContent>
+      <ItemContent className="flex-none justify-end">
+        <span className="text-sm tabular-nums">١٠٠.٠٠ دولار</span>
+      </ItemContent>
+    </Item>
+  </div>
+))

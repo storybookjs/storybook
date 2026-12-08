@@ -1,8 +1,4 @@
 import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
-import {
   Field,
   FieldContent,
   FieldDescription,
@@ -36,6 +32,7 @@ export const Description = meta.story(() => (
   </Field>
 ))
 
+/** A `FieldLabel` around the whole `Field` makes the card one thing to click. */
 export const ChoiceCard = meta.story(() => (
   <FieldGroup className="w-full max-w-sm">
     <FieldLabel htmlFor="switch-share">
@@ -64,6 +61,7 @@ export const ChoiceCard = meta.story(() => (
   </FieldGroup>
 ))
 
+/** `disabled` disables the switch; `data-disabled` on the `Field` styles its label. */
 export const Disabled = meta.story(() => (
   <Field orientation="horizontal" data-disabled className="w-fit">
     <Switch id="switch-disabled-unchecked" disabled />
@@ -71,6 +69,7 @@ export const Disabled = meta.story(() => (
   </Field>
 ))
 
+/** `aria-invalid` marks the switch invalid; `data-invalid` on the `Field` styles the rest. */
 export const Invalid = meta.story(() => (
   <Field orientation="horizontal" className="max-w-sm" data-invalid>
     <FieldContent>
@@ -98,44 +97,16 @@ export const Sizes = meta.story(() => (
   </FieldGroup>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        label: "Share across devices",
-        description:
-          "Focus is shared across devices, and turns off when you leave the app.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        label: "المشاركة عبر الأجهزة",
-        description:
-          "يتم مشاركة التركيز عبر الأجهزة، ويتم إيقاف تشغيله عند مغادرة التطبيق.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        label: "שיתוף בין מכשירים",
-        description: "המיקוד משותף בין מכשירים, וכבה כשאתה עוזב את האפליקציה.",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <Field orientation="horizontal" className="max-w-sm" dir={dir}>
-      <FieldContent>
-        <FieldLabel htmlFor="switch-focus-mode-rtl" dir={dir}>
-          {t.label}
-        </FieldLabel>
-        <FieldDescription dir={dir}>{t.description}</FieldDescription>
-      </FieldContent>
-      <Switch id="switch-focus-mode-rtl" dir={dir} />
-    </Field>
-  )
-})
+export const Rtl = meta.story(() => (
+  <Field orientation="horizontal" className="max-w-sm" dir="rtl" lang="ar">
+    <FieldContent>
+      <FieldLabel htmlFor="switch-focus-mode-rtl">
+        المشاركة عبر الأجهزة
+      </FieldLabel>
+      <FieldDescription>
+        يتم مشاركة التركيز عبر الأجهزة، ويتم إيقاف تشغيله عند مغادرة التطبيق.
+      </FieldDescription>
+    </FieldContent>
+    <Switch id="switch-focus-mode-rtl" />
+  </Field>
+))

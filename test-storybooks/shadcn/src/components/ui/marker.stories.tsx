@@ -13,6 +13,7 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Marker", component: Marker })
 
+/** Status updates, system notes and labeled separators, inline in a conversation. */
 export const Demo = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Marker>
@@ -39,6 +40,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
+/** An inline marker, one with a border under its row, and a label between two divider lines. */
 export const Variants = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Marker>
@@ -53,6 +55,7 @@ export const Variants = meta.story(() => (
   </div>
 ))
 
+/** A marker of work in progress has role="status" and a spinner, so its updates are announced. */
 export const Status = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Marker role="status">
@@ -70,6 +73,7 @@ export const Status = meta.story(() => (
   </div>
 ))
 
+/** The shimmer utility class animates the text of a marker that streams. */
 export const Shimmer = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Marker role="status">
@@ -81,6 +85,7 @@ export const Shimmer = meta.story(() => (
   </div>
 ))
 
+/** A labeled divider, for a date or a section break. It needs no role: its text is read as it is. */
 export const Separator = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Marker variant="separator">
@@ -95,6 +100,7 @@ export const Separator = meta.story(() => (
   </div>
 ))
 
+/** Rows that keep the default alignment, with a border before the next one. */
 export const Border = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-3 py-12">
     <Marker variant="border">
@@ -118,6 +124,7 @@ export const Border = meta.story(() => (
   </div>
 ))
 
+/** The icon is decorative and hidden from assistive tech. flex-col stacks it above the content. */
 export const Icon = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-12 py-12">
     <Marker>
@@ -141,6 +148,7 @@ export const Icon = meta.story(() => (
   </div>
 ))
 
+/** The render prop makes a marker a real link or button. */
 export const LinkButton = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Marker render={<a href="#links-and-buttons" />}>

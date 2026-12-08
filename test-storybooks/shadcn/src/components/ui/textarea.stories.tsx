@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
@@ -14,6 +10,7 @@ export const Demo = meta.story(() => (
   <Textarea placeholder="Type your message here." />
 ))
 
+/** In a `Field`, with a `FieldLabel` and a `FieldDescription`. */
 export const TextareaField = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="textarea-message">Message</FieldLabel>
@@ -22,6 +19,7 @@ export const TextareaField = meta.story(() => (
   </Field>
 ))
 
+/** `disabled` disables the textarea; `data-disabled` on the `Field` styles its label. */
 export const Disabled = meta.story(() => (
   <Field data-disabled>
     <FieldLabel htmlFor="textarea-disabled">Message</FieldLabel>
@@ -33,6 +31,7 @@ export const Disabled = meta.story(() => (
   </Field>
 ))
 
+/** `aria-invalid` marks the textarea invalid; `data-invalid` on the `Field` styles the rest. */
 export const Invalid = meta.story(() => (
   <Field data-invalid>
     <FieldLabel htmlFor="textarea-invalid">Message</FieldLabel>
@@ -52,43 +51,14 @@ export const TextareaButton = meta.story(() => (
   </div>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        label: "Feedback",
-        placeholder: "Your feedback helps us improve...",
-        description: "Share your thoughts about our service.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        label: "التعليقات",
-        placeholder: "تعليقاتك تساعدنا على التحسين...",
-        description: "شاركنا أفكارك حول خدمتنا.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        label: "משוב",
-        placeholder: "המשוב שלך עוזר לנו להשתפר...",
-        description: "שתף את מחשבותיך על השירות שלנו.",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <Field className="w-full max-w-xs" dir={dir}>
-      <FieldLabel htmlFor="feedback" dir={dir}>
-        {t.label}
-      </FieldLabel>
-      <Textarea id="feedback" placeholder={t.placeholder} dir={dir} rows={4} />
-      <FieldDescription dir={dir}>{t.description}</FieldDescription>
-    </Field>
-  )
-})
+export const Rtl = meta.story(() => (
+  <Field className="w-full max-w-xs" dir="rtl" lang="ar">
+    <FieldLabel htmlFor="feedback">التعليقات</FieldLabel>
+    <Textarea
+      id="feedback"
+      placeholder="تعليقاتك تساعدنا على التحسين..."
+      rows={4}
+    />
+    <FieldDescription>شاركنا أفكارك حول خدمتنا.</FieldDescription>
+  </Field>
+))

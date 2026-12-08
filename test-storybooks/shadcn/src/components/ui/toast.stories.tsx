@@ -5,27 +5,28 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Toast", component: Toast })
 
-export const Demo = meta.story(() => {
-  function showToast() {
-    const id = toast.add({
-      title: "Event created",
-      description: "Sunday, December 3 at 9:00 AM",
-      actionProps: {
-        children: "Undo",
-        onClick() {
-          toast.close(id)
+/** A toast is called, not placed: the button adds one, and its action closes it. */
+export const Demo = meta.story(() => (
+  <Button
+    variant="outline"
+    onClick={() => {
+      const id = toast.add({
+        title: "Event created",
+        description: "Sunday, December 3 at 9:00 AM",
+        actionProps: {
+          children: "Undo",
+          onClick() {
+            toast.close(id)
+          },
         },
-      },
-    })
-  }
+      })
+    }}
+  >
+    Show Toast
+  </Button>
+))
 
-  return (
-    <Button variant="outline" onClick={showToast}>
-      Show Toast
-    </Button>
-  )
-})
-
+/** The `type` gives the toast its status icon. */
 export const Types = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Button
@@ -82,23 +83,23 @@ export const Types = meta.story(() => (
   </div>
 ))
 
-export const ToastPromise = meta.story(() => {
-  function showToast() {
-    toast.promise(
-      new Promise<{ name: string }>((resolve) => {
-        window.setTimeout(() => resolve({ name: "Event" }), 2000)
-      }),
-      {
-        loading: "Creating event…",
-        success: (data) => `${data.name} created.`,
-        error: "Could not create event.",
-      }
-    )
-  }
-
-  return (
-    <Button variant="outline" onClick={showToast}>
-      Create Event
-    </Button>
-  )
-})
+/** One toast follows a task through loading, success and error. */
+export const ToastPromise = meta.story(() => (
+  <Button
+    variant="outline"
+    onClick={() =>
+      toast.promise(
+        new Promise<{ name: string }>((resolve) => {
+          window.setTimeout(() => resolve({ name: "Event" }), 2000)
+        }),
+        {
+          loading: "Creating event…",
+          success: (data) => `${data.name} created.`,
+          error: "Could not create event.",
+        }
+      )
+    }
+  >
+    Create Event
+  </Button>
+))

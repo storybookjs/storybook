@@ -1,7 +1,4 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
+import { DirectionProvider } from "@/components/ui/direction"
 import {
   Field,
   FieldContent,
@@ -27,45 +24,37 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Select", component: Select })
 
-export const Demo = meta.story(() => {
-  const items = [
-    { label: "Select a fruit", value: null },
-    { label: "Apple", value: "apple" },
-    { label: "Banana", value: "banana" },
-    { label: "Blueberry", value: "blueberry" },
-    { label: "Grapes", value: "grapes" },
-    { label: "Pineapple", value: "pineapple" },
-  ]
+/** `items` names each value for `SelectValue`, also before the list opens. */
+export const Demo = meta.story(() => (
+  <Select
+    items={[
+      { label: "Select a fruit", value: null },
+      { label: "Apple", value: "apple" },
+      { label: "Banana", value: "banana" },
+      { label: "Blueberry", value: "blueberry" },
+      { label: "Grapes", value: "grapes" },
+      { label: "Pineapple", value: "pineapple" },
+    ]}
+  >
+    <SelectTrigger className="w-full max-w-48">
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      <SelectGroup>
+        <SelectLabel>Fruits</SelectLabel>
+        <SelectItem value={null}>Select a fruit</SelectItem>
+        <SelectItem value="apple">Apple</SelectItem>
+        <SelectItem value="banana">Banana</SelectItem>
+        <SelectItem value="blueberry">Blueberry</SelectItem>
+        <SelectItem value="grapes">Grapes</SelectItem>
+        <SelectItem value="pineapple">Pineapple</SelectItem>
+      </SelectGroup>
+    </SelectContent>
+  </Select>
+))
 
-  return (
-    <Select items={items}>
-      <SelectTrigger className="w-full max-w-48">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          <SelectLabel>Fruits</SelectLabel>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  )
-})
-
+/** By default the list opens with the chosen item over the trigger. */
 export const AlignItem = meta.story(() => {
-  const items = [
-    { label: "Select a fruit", value: null },
-    { label: "Apple", value: "apple" },
-    { label: "Banana", value: "banana" },
-    { label: "Blueberry", value: "blueberry" },
-    { label: "Grapes", value: "grapes" },
-    { label: "Pineapple", value: "pineapple" },
-  ]
-
   const [alignItemWithTrigger, setAlignItemWithTrigger] = React.useState(true)
 
   return (
@@ -84,17 +73,28 @@ export const AlignItem = meta.story(() => {
         />
       </Field>
       <Field>
-        <Select items={items} defaultValue="banana">
+        <Select
+          items={[
+            { label: "Select a fruit", value: null },
+            { label: "Apple", value: "apple" },
+            { label: "Banana", value: "banana" },
+            { label: "Blueberry", value: "blueberry" },
+            { label: "Grapes", value: "grapes" },
+            { label: "Pineapple", value: "pineapple" },
+          ]}
+          defaultValue="banana"
+        >
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={alignItemWithTrigger}>
             <SelectGroup>
-              {items.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
+              <SelectItem value={null}>Select a fruit</SelectItem>
+              <SelectItem value="apple">Apple</SelectItem>
+              <SelectItem value="banana">Banana</SelectItem>
+              <SelectItem value="blueberry">Blueberry</SelectItem>
+              <SelectItem value="grapes">Grapes</SelectItem>
+              <SelectItem value="pineapple">Pineapple</SelectItem>
             </SelectGroup>
           </SelectContent>
         </Select>
@@ -103,317 +103,218 @@ export const AlignItem = meta.story(() => {
   )
 })
 
-export const Groups = meta.story(() => {
-  const fruits = [
-    { label: "Apple", value: "apple" },
-    { label: "Banana", value: "banana" },
-    { label: "Blueberry", value: "blueberry" },
-  ]
-  const vegetables = [
-    { label: "Carrot", value: "carrot" },
-    { label: "Broccoli", value: "broccoli" },
-    { label: "Spinach", value: "spinach" },
-  ]
-  const allItems = [
-    { label: "Select a fruit", value: null },
-    ...fruits,
-    ...vegetables,
-  ]
-  return (
-    <Select items={allItems}>
-      <SelectTrigger className="w-full max-w-48">
+export const Groups = meta.story(() => (
+  <Select
+    items={[
+      { label: "Select a fruit", value: null },
+      { label: "Apple", value: "apple" },
+      { label: "Banana", value: "banana" },
+      { label: "Blueberry", value: "blueberry" },
+      { label: "Carrot", value: "carrot" },
+      { label: "Broccoli", value: "broccoli" },
+      { label: "Spinach", value: "spinach" },
+    ]}
+  >
+    <SelectTrigger className="w-full max-w-48">
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      <SelectGroup>
+        <SelectLabel>Fruits</SelectLabel>
+        <SelectItem value="apple">Apple</SelectItem>
+        <SelectItem value="banana">Banana</SelectItem>
+        <SelectItem value="blueberry">Blueberry</SelectItem>
+      </SelectGroup>
+      <SelectSeparator />
+      <SelectGroup>
+        <SelectLabel>Vegetables</SelectLabel>
+        <SelectItem value="carrot">Carrot</SelectItem>
+        <SelectItem value="broccoli">Broccoli</SelectItem>
+        <SelectItem value="spinach">Spinach</SelectItem>
+      </SelectGroup>
+    </SelectContent>
+  </Select>
+))
+
+export const Scrollable = meta.story(() => (
+  <Select
+    items={[
+      { label: "Select a timezone", value: null },
+      { label: "Eastern Standard Time", value: "est" },
+      { label: "Central Standard Time", value: "cst" },
+      { label: "Mountain Standard Time", value: "mst" },
+      { label: "Pacific Standard Time", value: "pst" },
+      { label: "Alaska Standard Time", value: "akst" },
+      { label: "Hawaii Standard Time", value: "hst" },
+      { label: "Greenwich Mean Time", value: "gmt" },
+      { label: "Central European Time", value: "cet" },
+      { label: "Eastern European Time", value: "eet" },
+      { label: "Western European Summer Time", value: "west" },
+      { label: "Central Africa Time", value: "cat" },
+      { label: "East Africa Time", value: "eat" },
+      { label: "Moscow Time", value: "msk" },
+      { label: "India Standard Time", value: "ist" },
+      { label: "China Standard Time", value: "cst_china" },
+      { label: "Japan Standard Time", value: "jst" },
+      { label: "Korea Standard Time", value: "kst" },
+      { label: "Indonesia Central Standard Time", value: "ist_indonesia" },
+      { label: "Australian Western Standard Time", value: "awst" },
+      { label: "Australian Central Standard Time", value: "acst" },
+      { label: "Australian Eastern Standard Time", value: "aest" },
+      { label: "New Zealand Standard Time", value: "nzst" },
+      { label: "Fiji Time", value: "fjt" },
+      { label: "Argentina Time", value: "art" },
+      { label: "Bolivia Time", value: "bot" },
+      { label: "Brasilia Time", value: "brt" },
+      { label: "Chile Standard Time", value: "clt" },
+    ]}
+  >
+    <SelectTrigger className="w-full max-w-64">
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      <SelectGroup>
+        <SelectLabel>North America</SelectLabel>
+        <SelectItem value="est">Eastern Standard Time</SelectItem>
+        <SelectItem value="cst">Central Standard Time</SelectItem>
+        <SelectItem value="mst">Mountain Standard Time</SelectItem>
+        <SelectItem value="pst">Pacific Standard Time</SelectItem>
+        <SelectItem value="akst">Alaska Standard Time</SelectItem>
+        <SelectItem value="hst">Hawaii Standard Time</SelectItem>
+      </SelectGroup>
+      <SelectGroup>
+        <SelectLabel>Europe & Africa</SelectLabel>
+        <SelectItem value="gmt">Greenwich Mean Time</SelectItem>
+        <SelectItem value="cet">Central European Time</SelectItem>
+        <SelectItem value="eet">Eastern European Time</SelectItem>
+        <SelectItem value="west">Western European Summer Time</SelectItem>
+        <SelectItem value="cat">Central Africa Time</SelectItem>
+        <SelectItem value="eat">East Africa Time</SelectItem>
+      </SelectGroup>
+      <SelectGroup>
+        <SelectLabel>Asia</SelectLabel>
+        <SelectItem value="msk">Moscow Time</SelectItem>
+        <SelectItem value="ist">India Standard Time</SelectItem>
+        <SelectItem value="cst_china">China Standard Time</SelectItem>
+        <SelectItem value="jst">Japan Standard Time</SelectItem>
+        <SelectItem value="kst">Korea Standard Time</SelectItem>
+        <SelectItem value="ist_indonesia">
+          Indonesia Central Standard Time
+        </SelectItem>
+      </SelectGroup>
+      <SelectGroup>
+        <SelectLabel>Australia & Pacific</SelectLabel>
+        <SelectItem value="awst">Australian Western Standard Time</SelectItem>
+        <SelectItem value="acst">Australian Central Standard Time</SelectItem>
+        <SelectItem value="aest">Australian Eastern Standard Time</SelectItem>
+        <SelectItem value="nzst">New Zealand Standard Time</SelectItem>
+        <SelectItem value="fjt">Fiji Time</SelectItem>
+      </SelectGroup>
+      <SelectGroup>
+        <SelectLabel>South America</SelectLabel>
+        <SelectItem value="art">Argentina Time</SelectItem>
+        <SelectItem value="bot">Bolivia Time</SelectItem>
+        <SelectItem value="brt">Brasilia Time</SelectItem>
+        <SelectItem value="clt">Chile Standard Time</SelectItem>
+      </SelectGroup>
+    </SelectContent>
+  </Select>
+))
+
+export const Disabled = meta.story(() => (
+  <Select
+    items={[
+      { label: "Select a fruit", value: null },
+      { label: "Apple", value: "apple" },
+      { label: "Banana", value: "banana" },
+      { label: "Blueberry", value: "blueberry" },
+      { label: "Grapes", value: "grapes" },
+      { label: "Pineapple", value: "pineapple" },
+    ]}
+    disabled
+  >
+    <SelectTrigger className="w-full max-w-48">
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      <SelectGroup>
+        <SelectItem value={null}>Select a fruit</SelectItem>
+        <SelectItem value="apple">Apple</SelectItem>
+        <SelectItem value="banana">Banana</SelectItem>
+        <SelectItem value="blueberry">Blueberry</SelectItem>
+        <SelectItem value="grapes" disabled>
+          Grapes
+        </SelectItem>
+        <SelectItem value="pineapple">Pineapple</SelectItem>
+      </SelectGroup>
+    </SelectContent>
+  </Select>
+))
+
+export const Invalid = meta.story(() => (
+  <Field data-invalid className="w-full max-w-48">
+    <FieldLabel>Fruit</FieldLabel>
+    <Select
+      items={[
+        { label: "Select a fruit", value: null },
+        { label: "Apple", value: "apple" },
+        { label: "Banana", value: "banana" },
+        { label: "Blueberry", value: "blueberry" },
+      ]}
+    >
+      <SelectTrigger aria-invalid>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
-          <SelectLabel>Fruits</SelectLabel>
-          {fruits.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-        <SelectSeparator />
-        <SelectGroup>
-          <SelectLabel>Vegetables</SelectLabel>
-          {vegetables.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
+          <SelectItem value={null}>Select a fruit</SelectItem>
+          <SelectItem value="apple">Apple</SelectItem>
+          <SelectItem value="banana">Banana</SelectItem>
+          <SelectItem value="blueberry">Blueberry</SelectItem>
         </SelectGroup>
       </SelectContent>
     </Select>
-  )
-})
+    <FieldError>Please select a fruit.</FieldError>
+  </Field>
+))
 
-const northAmerica = [
-  { label: "Eastern Standard Time", value: "est" },
-  { label: "Central Standard Time", value: "cst" },
-  { label: "Mountain Standard Time", value: "mst" },
-  { label: "Pacific Standard Time", value: "pst" },
-  { label: "Alaska Standard Time", value: "akst" },
-  { label: "Hawaii Standard Time", value: "hst" },
-]
-
-const europeAfrica = [
-  { label: "Greenwich Mean Time", value: "gmt" },
-  { label: "Central European Time", value: "cet" },
-  { label: "Eastern European Time", value: "eet" },
-  { label: "Western European Summer Time", value: "west" },
-  { label: "Central Africa Time", value: "cat" },
-  { label: "East Africa Time", value: "eat" },
-]
-
-const asia = [
-  { label: "Moscow Time", value: "msk" },
-  { label: "India Standard Time", value: "ist" },
-  { label: "China Standard Time", value: "cst_china" },
-  { label: "Japan Standard Time", value: "jst" },
-  { label: "Korea Standard Time", value: "kst" },
-  { label: "Indonesia Central Standard Time", value: "ist_indonesia" },
-]
-
-const australiaPacific = [
-  { label: "Australian Western Standard Time", value: "awst" },
-  { label: "Australian Central Standard Time", value: "acst" },
-  { label: "Australian Eastern Standard Time", value: "aest" },
-  { label: "New Zealand Standard Time", value: "nzst" },
-  { label: "Fiji Time", value: "fjt" },
-]
-
-const southAmerica = [
-  { label: "Argentina Time", value: "art" },
-  { label: "Bolivia Time", value: "bot" },
-  { label: "Brasilia Time", value: "brt" },
-  { label: "Chile Standard Time", value: "clt" },
-]
-
-export const Scrollable = meta.story(() => {
-  const items = [
-    { label: "Select a timezone", value: null },
-    ...northAmerica,
-    ...europeAfrica,
-    ...asia,
-    ...australiaPacific,
-    ...southAmerica,
-  ]
-
-  return (
-    <Select items={items}>
-      <SelectTrigger className="w-full max-w-64">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          <SelectLabel>North America</SelectLabel>
-          {northAmerica.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-        <SelectGroup>
-          <SelectLabel>Europe & Africa</SelectLabel>
-          {europeAfrica.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-        <SelectGroup>
-          <SelectLabel>Asia</SelectLabel>
-          {asia.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-        <SelectGroup>
-          <SelectLabel>Australia & Pacific</SelectLabel>
-          {australiaPacific.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-        <SelectGroup>
-          <SelectLabel>South America</SelectLabel>
-          {southAmerica.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  )
-})
-
-export const Disabled = meta.story(() => {
-  const items = [
-    { label: "Select a fruit", value: null },
-    { label: "Apple", value: "apple" },
-    { label: "Banana", value: "banana" },
-    { label: "Blueberry", value: "blueberry" },
-    { label: "Grapes", value: "grapes", disabled: true },
-    { label: "Pineapple", value: "pineapple" },
-  ]
-  return (
-    <Select items={items} disabled>
-      <SelectTrigger className="w-full max-w-48">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {items.map((item) => (
-            <SelectItem
-              key={item.value}
-              value={item.value}
-              disabled={item.disabled}
-            >
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  )
-})
-
-export const Invalid = meta.story(() => {
-  const items = [
-    { label: "Select a fruit", value: null },
-    { label: "Apple", value: "apple" },
-    { label: "Banana", value: "banana" },
-    { label: "Blueberry", value: "blueberry" },
-  ]
-
-  return (
-    <Field data-invalid className="w-full max-w-48">
-      <FieldLabel>Fruit</FieldLabel>
-      <Select items={items}>
-        <SelectTrigger aria-invalid>
+export const Rtl = meta.story(() => (
+  <DirectionProvider direction="rtl">
+    <div dir="rtl" lang="ar">
+      <Select
+        items={[
+          { label: "اختر فاكهة", value: null },
+          { label: "تفاح", value: "apple" },
+          { label: "موز", value: "banana" },
+          { label: "توت أزرق", value: "blueberry" },
+          { label: "عنب", value: "grapes" },
+          { label: "أناناس", value: "pineapple" },
+          { label: "جزر", value: "carrot" },
+          { label: "بروكلي", value: "broccoli" },
+          { label: "سبانخ", value: "spinach" },
+        ]}
+      >
+        <SelectTrigger className="w-32">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent dir="rtl">
           <SelectGroup>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
+            <SelectLabel>الفواكه</SelectLabel>
+            <SelectItem value="apple">تفاح</SelectItem>
+            <SelectItem value="banana">موز</SelectItem>
+            <SelectItem value="blueberry">توت أزرق</SelectItem>
+            <SelectItem value="grapes">عنب</SelectItem>
+            <SelectItem value="pineapple">أناناس</SelectItem>
+          </SelectGroup>
+          <SelectSeparator />
+          <SelectGroup>
+            <SelectLabel>الخضروات</SelectLabel>
+            <SelectItem value="carrot">جزر</SelectItem>
+            <SelectItem value="broccoli">بروكلي</SelectItem>
+            <SelectItem value="spinach">سبانخ</SelectItem>
           </SelectGroup>
         </SelectContent>
       </Select>
-      <FieldError>Please select a fruit.</FieldError>
-    </Field>
-  )
-})
-
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        selectFruit: "Select a fruit",
-        fruits: "Fruits",
-        apple: "Apple",
-        banana: "Banana",
-        blueberry: "Blueberry",
-        grapes: "Grapes",
-        pineapple: "Pineapple",
-        vegetables: "Vegetables",
-        carrot: "Carrot",
-        broccoli: "Broccoli",
-        spinach: "Spinach",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        selectFruit: "اختر فاكهة",
-        fruits: "الفواكه",
-        apple: "تفاح",
-        banana: "موز",
-        blueberry: "توت أزرق",
-        grapes: "عنب",
-        pineapple: "أناناس",
-        vegetables: "الخضروات",
-        carrot: "جزر",
-        broccoli: "بروكلي",
-        spinach: "سبانخ",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        selectFruit: "בחר פרי",
-        fruits: "פירות",
-        apple: "תפוח",
-        banana: "בננה",
-        blueberry: "אוכמניה",
-        grapes: "ענבים",
-        pineapple: "אננס",
-        vegetables: "ירקות",
-        carrot: "גזר",
-        broccoli: "ברוקולי",
-        spinach: "תרד",
-      },
-    },
-  }
-
-  const { dir, t, language } = useTranslation(translations, "ar")
-  const [selectedFruit, setSelectedFruit] = React.useState<string | null>(null)
-
-  const fruits = [
-    { label: t.apple, value: "apple" },
-    { label: t.banana, value: "banana" },
-    { label: t.blueberry, value: "blueberry" },
-    { label: t.grapes, value: "grapes" },
-    { label: t.pineapple, value: "pineapple" },
-  ]
-
-  const vegetables = [
-    { label: t.carrot, value: "carrot" },
-    { label: t.broccoli, value: "broccoli" },
-    { label: t.spinach, value: "spinach" },
-  ]
-
-  const allItems = [
-    { label: t.selectFruit, value: null },
-    ...fruits,
-    ...vegetables,
-  ]
-
-  return (
-    <Select
-      items={allItems}
-      value={selectedFruit}
-      onValueChange={setSelectedFruit}
-    >
-      <SelectTrigger className="w-32" dir={dir}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent dir={dir} data-lang={dir === "rtl" ? language : undefined}>
-        <SelectGroup>
-          <SelectLabel>{t.fruits}</SelectLabel>
-          {fruits.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-        <SelectSeparator />
-        <SelectGroup>
-          <SelectLabel>{t.vegetables}</SelectLabel>
-          {vegetables.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  )
-})
+    </div>
+  </DirectionProvider>
+))

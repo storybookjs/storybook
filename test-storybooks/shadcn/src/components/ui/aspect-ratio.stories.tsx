@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { AspectRatio } from "@/components/ui/aspect-ratio"
 import Image from "next/image"
 
@@ -12,6 +8,7 @@ const meta = preview.meta({
   component: AspectRatio,
 })
 
+/** The box keeps its ratio at any width; the image fills it. */
 export const Demo = meta.story(() => (
   <AspectRatio ratio={16 / 9} className="w-full max-w-sm rounded-lg bg-muted">
     <Image
@@ -51,43 +48,18 @@ export const Portrait = meta.story(() => (
   </AspectRatio>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        caption: "Beautiful landscape",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        caption: "منظر طبيعي جميل",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        caption: "נוף יפה",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <figure className="w-full max-w-sm" dir={dir}>
-      <AspectRatio ratio={16 / 9} className="rounded-lg bg-muted">
-        <Image
-          src="https://avatar.vercel.sh/shadcn1"
-          alt="Photo"
-          fill
-          className="rounded-lg object-cover grayscale dark:brightness-20"
-        />
-      </AspectRatio>
-      <figcaption className="mt-2 text-center text-sm text-muted-foreground">
-        {t.caption}
-      </figcaption>
-    </figure>
-  )
-})
+export const Rtl = meta.story(() => (
+  <figure dir="rtl" lang="ar" className="w-full max-w-sm">
+    <AspectRatio ratio={16 / 9} className="rounded-lg bg-muted">
+      <Image
+        src="https://avatar.vercel.sh/shadcn1"
+        alt="Photo"
+        fill
+        className="rounded-lg object-cover grayscale dark:brightness-20"
+      />
+    </AspectRatio>
+    <figcaption className="mt-2 text-center text-sm text-muted-foreground">
+      منظر طبيعي جميل
+    </figcaption>
+  </figure>
+))

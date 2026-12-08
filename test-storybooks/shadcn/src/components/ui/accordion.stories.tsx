@@ -1,8 +1,4 @@
 import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
-import {
   Accordion,
   AccordionContent,
   AccordionItem,
@@ -49,74 +45,65 @@ export const Demo = meta.story(() => (
   </Accordion>
 ))
 
-export const Basic = meta.story(() => {
-  const items = [
-    {
-      value: "item-1",
-      trigger: "How do I reset my password?",
-      content:
-        "Click on 'Forgot Password' on the login page, enter your email address, and we'll send you a link to reset your password. The link will expire in 24 hours.",
-    },
-    {
-      value: "item-2",
-      trigger: "Can I change my subscription plan?",
-      content:
-        "Yes, you can upgrade or downgrade your plan at any time from your account settings. Changes will be reflected in your next billing cycle.",
-    },
-    {
-      value: "item-3",
-      trigger: "What payment methods do you accept?",
-      content:
-        "We accept all major credit cards, PayPal, and bank transfers. All payments are processed securely through our payment partners.",
-    },
-  ]
+/** One item is open at a time; here the first, to begin with. */
+export const Basic = meta.story(() => (
+  <Accordion defaultValue={["item-1"]} className="max-w-lg">
+    <AccordionItem value="item-1">
+      <AccordionTrigger>How do I reset my password?</AccordionTrigger>
+      <AccordionContent>
+        Click on &apos;Forgot Password&apos; on the login page, enter your email
+        address, and we&apos;ll send you a link to reset your password. The link
+        will expire in 24 hours.
+      </AccordionContent>
+    </AccordionItem>
+    <AccordionItem value="item-2">
+      <AccordionTrigger>Can I change my subscription plan?</AccordionTrigger>
+      <AccordionContent>
+        Yes, you can upgrade or downgrade your plan at any time from your
+        account settings. Changes will be reflected in your next billing cycle.
+      </AccordionContent>
+    </AccordionItem>
+    <AccordionItem value="item-3">
+      <AccordionTrigger>What payment methods do you accept?</AccordionTrigger>
+      <AccordionContent>
+        We accept all major credit cards, PayPal, and bank transfers. All
+        payments are processed securely through our payment partners.
+      </AccordionContent>
+    </AccordionItem>
+  </Accordion>
+))
 
-  return (
-    <Accordion defaultValue={["item-1"]} className="max-w-lg">
-      {items.map((item) => (
-        <AccordionItem key={item.value} value={item.value}>
-          <AccordionTrigger>{item.trigger}</AccordionTrigger>
-          <AccordionContent>{item.content}</AccordionContent>
-        </AccordionItem>
-      ))}
-    </Accordion>
-  )
-})
+/** With `multiple`, more than one item can be open. */
+export const Multiple = meta.story(() => (
+  <Accordion multiple className="max-w-lg" defaultValue={["notifications"]}>
+    <AccordionItem value="notifications">
+      <AccordionTrigger>Notification Settings</AccordionTrigger>
+      <AccordionContent>
+        Manage how you receive notifications. You can enable email alerts for
+        updates or push notifications for mobile devices.
+      </AccordionContent>
+    </AccordionItem>
+    <AccordionItem value="privacy">
+      <AccordionTrigger>Privacy & Security</AccordionTrigger>
+      <AccordionContent>
+        Control your privacy settings and security preferences. Enable
+        two-factor authentication, manage connected devices, review active
+        sessions, and configure data sharing preferences. You can also download
+        your data or delete your account.
+      </AccordionContent>
+    </AccordionItem>
+    <AccordionItem value="billing">
+      <AccordionTrigger>Billing & Subscription</AccordionTrigger>
+      <AccordionContent>
+        View your current plan, payment history, and upcoming invoices. Update
+        your payment method, change your subscription tier, or cancel your
+        subscription.
+      </AccordionContent>
+    </AccordionItem>
+  </Accordion>
+))
 
-export const Multiple = meta.story(() => {
-  const items = [
-    {
-      value: "notifications",
-      trigger: "Notification Settings",
-      content:
-        "Manage how you receive notifications. You can enable email alerts for updates or push notifications for mobile devices.",
-    },
-    {
-      value: "privacy",
-      trigger: "Privacy & Security",
-      content:
-        "Control your privacy settings and security preferences. Enable two-factor authentication, manage connected devices, review active sessions, and configure data sharing preferences. You can also download your data or delete your account.",
-    },
-    {
-      value: "billing",
-      trigger: "Billing & Subscription",
-      content:
-        "View your current plan, payment history, and upcoming invoices. Update your payment method, change your subscription tier, or cancel your subscription.",
-    },
-  ]
-
-  return (
-    <Accordion multiple className="max-w-lg" defaultValue={["notifications"]}>
-      {items.map((item) => (
-        <AccordionItem key={item.value} value={item.value}>
-          <AccordionTrigger>{item.trigger}</AccordionTrigger>
-          <AccordionContent>{item.content}</AccordionContent>
-        </AccordionItem>
-      ))}
-    </Accordion>
-  )
-})
-
+/** `disabled` on an item: it cannot be opened. */
 export const Disabled = meta.story(() => (
   <Accordion className="w-full">
     <AccordionItem value="item-1">
@@ -144,165 +131,108 @@ export const Disabled = meta.story(() => (
   </Accordion>
 ))
 
-export const Borders = meta.story(() => {
-  const items = [
-    {
-      value: "billing",
-      trigger: "How does billing work?",
-      content:
-        "We offer monthly and annual subscription plans. Billing is charged at the beginning of each cycle, and you can cancel anytime. All plans include automatic backups, 24/7 support, and unlimited team members.",
-    },
-    {
-      value: "security",
-      trigger: "Is my data secure?",
-      content:
-        "Yes. We use end-to-end encryption, SOC 2 Type II compliance, and regular third-party security audits. All data is encrypted at rest and in transit using industry-standard protocols.",
-    },
-    {
-      value: "integration",
-      trigger: "What integrations do you support?",
-      content:
-        "We integrate with 500+ popular tools including Slack, Zapier, Salesforce, HubSpot, and more. You can also build custom integrations using our REST API and webhooks.",
-    },
-  ]
-
-  return (
-    <Accordion
-      className="max-w-lg rounded-lg border"
-      defaultValue={["billing"]}
+/** `border` on the accordion and `border-b last:border-b-0` on its items. */
+export const Borders = meta.story(() => (
+  <Accordion className="max-w-lg rounded-lg border" defaultValue={["billing"]}>
+    <AccordionItem value="billing" className="border-b px-4 last:border-b-0">
+      <AccordionTrigger>How does billing work?</AccordionTrigger>
+      <AccordionContent>
+        We offer monthly and annual subscription plans. Billing is charged at
+        the beginning of each cycle, and you can cancel anytime. All plans
+        include automatic backups, 24/7 support, and unlimited team members.
+      </AccordionContent>
+    </AccordionItem>
+    <AccordionItem value="security" className="border-b px-4 last:border-b-0">
+      <AccordionTrigger>Is my data secure?</AccordionTrigger>
+      <AccordionContent>
+        Yes. We use end-to-end encryption, SOC 2 Type II compliance, and regular
+        third-party security audits. All data is encrypted at rest and in
+        transit using industry-standard protocols.
+      </AccordionContent>
+    </AccordionItem>
+    <AccordionItem
+      value="integration"
+      className="border-b px-4 last:border-b-0"
     >
-      {items.map((item) => (
-        <AccordionItem
-          key={item.value}
-          value={item.value}
-          className="border-b px-4 last:border-b-0"
-        >
-          <AccordionTrigger>{item.trigger}</AccordionTrigger>
-          <AccordionContent>{item.content}</AccordionContent>
+      <AccordionTrigger>What integrations do you support?</AccordionTrigger>
+      <AccordionContent>
+        We integrate with 500+ popular tools including Slack, Zapier,
+        Salesforce, HubSpot, and more. You can also build custom integrations
+        using our REST API and webhooks.
+      </AccordionContent>
+    </AccordionItem>
+  </Accordion>
+))
+
+/** An accordion in a card. */
+export const AccordionCard = meta.story(() => (
+  <Card className="w-full max-w-sm">
+    <CardHeader>
+      <CardTitle>Subscription & Billing</CardTitle>
+      <CardDescription>
+        Common questions about your account, plans, payments and cancellations.
+      </CardDescription>
+    </CardHeader>
+    <CardContent>
+      <Accordion defaultValue={["plans"]}>
+        <AccordionItem value="plans">
+          <AccordionTrigger>
+            What subscription plans do you offer?
+          </AccordionTrigger>
+          <AccordionContent>
+            We offer three subscription tiers: Starter ($9/month), Professional
+            ($29/month), and Enterprise ($99/month). Each plan includes
+            increasing storage limits, API access, priority support, and team
+            collaboration features.
+          </AccordionContent>
         </AccordionItem>
-      ))}
-    </Accordion>
-  )
-})
-
-export const AccordionCard = meta.story(() => {
-  const items = [
-    {
-      value: "plans",
-      trigger: "What subscription plans do you offer?",
-      content:
-        "We offer three subscription tiers: Starter ($9/month), Professional ($29/month), and Enterprise ($99/month). Each plan includes increasing storage limits, API access, priority support, and team collaboration features.",
-    },
-    {
-      value: "billing",
-      trigger: "How does billing work?",
-      content:
-        "Billing occurs automatically at the start of each billing cycle. We accept all major credit cards, PayPal, and ACH transfers for enterprise customers. You'll receive an invoice via email after each payment.",
-    },
-    {
-      value: "cancel",
-      trigger: "How do I cancel my subscription?",
-      content:
-        "You can cancel your subscription anytime from your account settings. There are no cancellation fees or penalties. Your access will continue until the end of your current billing period.",
-    },
-  ]
-
-  return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>Subscription & Billing</CardTitle>
-        <CardDescription>
-          Common questions about your account, plans, payments and
-          cancellations.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Accordion defaultValue={["plans"]}>
-          {items.map((item) => (
-            <AccordionItem key={item.value} value={item.value}>
-              <AccordionTrigger>{item.trigger}</AccordionTrigger>
-              <AccordionContent>{item.content}</AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
-      </CardContent>
-    </Card>
-  )
-})
-
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        question1: "How do I reset my password?",
-        answer1:
-          "Click on 'Forgot Password' on the login page, enter your email address, and we'll send you a link to reset your password.",
-        question2: "Can I change my subscription plan?",
-        answer2:
-          "Yes, you can upgrade or downgrade your plan at any time from your account settings. Changes will be reflected in your next billing cycle.",
-        question3: "What payment methods do you accept?",
-        answer3:
-          "We accept all major credit cards, PayPal, and bank transfers. All payments are processed securely through our payment partners.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        question1: "كيف يمكنني إعادة تعيين كلمة المرور؟",
-        answer1:
-          "انقر على 'نسيت كلمة المرور' في صفحة تسجيل الدخول، أدخل عنوان بريدك الإلكتروني، وسنرسل لك رابطًا لإعادة تعيين كلمة المرور. سينتهي صلاحية الرابط خلال 24 ساعة.",
-        question2: "هل يمكنني تغيير خطة الاشتراك الخاصة بي؟",
-        answer2:
-          "نعم، يمكنك ترقية أو تخفيض خطتك في أي وقت من إعدادات حسابك. ستظهر التغييرات في دورة الفوترة التالية.",
-        question3: "ما هي طرق الدفع التي تقبلونها؟",
-        answer3:
-          "نقبل جميع بطاقات الائتمان الرئيسية و PayPal والتحويلات المصرفية. تتم معالجة جميع المدفوعات بأمان من خلال شركاء الدفع لدينا.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        question1: "איך אני מאפס את הסיסמה שלי?",
-        answer1:
-          "לחץ על 'שכחתי סיסמה' בעמוד ההתחברות, הזן את כתובת האימייל שלך, ונשלח לך קישור לאיפוס הסיסמה. הקישור יפוג תוך 24 שעות.",
-        question2: "האם אני יכול לשנות את תוכנית המנוי שלי?",
-        answer2:
-          "כן, אתה יכול לשדרג או להוריד את התוכנית שלך בכל עת מההגדרות של החשבון שלך. השינויים יבואו לידי ביטוי במחזור החיוב הבא.",
-        question3: "אילו אמצעי תשלום אתם מקבלים?",
-        answer3: "אנו מקבלים כרטיסי אשראי, PayPal והעברות בנקאיות.",
-      },
-    },
-  }
-
-  const items = [
-    {
-      value: "item-1",
-      questionKey: "question1" as const,
-      answerKey: "answer1" as const,
-    },
-    {
-      value: "item-2",
-      questionKey: "question2" as const,
-      answerKey: "answer2" as const,
-    },
-    {
-      value: "item-3",
-      questionKey: "question3" as const,
-      answerKey: "answer3" as const,
-    },
-  ] as const
-
-  const { t } = useTranslation(translations, "ar")
-
-  return (
-    <Accordion defaultValue={["item-1"]} className="max-w-md">
-      {items.map((item) => (
-        <AccordionItem key={item.value} value={item.value}>
-          <AccordionTrigger>{t[item.questionKey]}</AccordionTrigger>
-          <AccordionContent>{t[item.answerKey]}</AccordionContent>
+        <AccordionItem value="billing">
+          <AccordionTrigger>How does billing work?</AccordionTrigger>
+          <AccordionContent>
+            Billing occurs automatically at the start of each billing cycle. We
+            accept all major credit cards, PayPal, and ACH transfers for
+            enterprise customers. You&apos;ll receive an invoice via email after
+            each payment.
+          </AccordionContent>
         </AccordionItem>
-      ))}
-    </Accordion>
-  )
-})
+        <AccordionItem value="cancel">
+          <AccordionTrigger>How do I cancel my subscription?</AccordionTrigger>
+          <AccordionContent>
+            You can cancel your subscription anytime from your account settings.
+            There are no cancellation fees or penalties. Your access will
+            continue until the end of your current billing period.
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+    </CardContent>
+  </Card>
+))
+
+export const Rtl = meta.story(() => (
+  <Accordion dir="rtl" lang="ar" defaultValue={["item-1"]} className="max-w-md">
+    <AccordionItem value="item-1">
+      <AccordionTrigger>كيف يمكنني إعادة تعيين كلمة المرور؟</AccordionTrigger>
+      <AccordionContent>
+        انقر على &apos;نسيت كلمة المرور&apos; في صفحة تسجيل الدخول، أدخل عنوان
+        بريدك الإلكتروني، وسنرسل لك رابطًا لإعادة تعيين كلمة المرور. سينتهي
+        صلاحية الرابط خلال 24 ساعة.
+      </AccordionContent>
+    </AccordionItem>
+    <AccordionItem value="item-2">
+      <AccordionTrigger>
+        هل يمكنني تغيير خطة الاشتراك الخاصة بي؟
+      </AccordionTrigger>
+      <AccordionContent>
+        نعم، يمكنك ترقية أو تخفيض خطتك في أي وقت من إعدادات حسابك. ستظهر
+        التغييرات في دورة الفوترة التالية.
+      </AccordionContent>
+    </AccordionItem>
+    <AccordionItem value="item-3">
+      <AccordionTrigger>ما هي طرق الدفع التي تقبلونها؟</AccordionTrigger>
+      <AccordionContent>
+        نقبل جميع بطاقات الائتمان الرئيسية و PayPal والتحويلات المصرفية. تتم
+        معالجة جميع المدفوعات بأمان من خلال شركاء الدفع لدينا.
+      </AccordionContent>
+    </AccordionItem>
+  </Accordion>
+))

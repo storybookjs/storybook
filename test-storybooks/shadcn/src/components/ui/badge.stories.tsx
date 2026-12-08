@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Badge } from "@/components/ui/badge"
 import { Spinner } from "@/components/ui/spinner"
 import { ArrowUpRightIcon, BadgeCheck, BookmarkIcon } from "lucide-react"
@@ -29,6 +25,7 @@ export const Variants = meta.story(() => (
   </div>
 ))
 
+/** `data-icon="inline-start"` or `"inline-end"` puts the icon before or after the text. */
 export const Icon = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Badge variant="secondary">
@@ -42,6 +39,7 @@ export const Icon = meta.story(() => (
   </div>
 ))
 
+/** A spinner takes the place of an icon, with the same `data-icon`. */
 export const BadgeSpinner = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Badge variant="destructive">
@@ -55,12 +53,14 @@ export const BadgeSpinner = meta.story(() => (
   </div>
 ))
 
+/** `render` makes the badge a link. */
 export const Link = meta.story(() => (
   <Badge render={<a href="#link" />}>
     Open Link <ArrowUpRightIcon data-icon="inline-end" />
   </Badge>
 ))
 
+/** Colors of your own are classes on the badge. */
 export const Colors = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Badge className="bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
@@ -81,59 +81,23 @@ export const Colors = meta.story(() => (
   </div>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        badge: "Badge",
-        secondary: "Secondary",
-        destructive: "Destructive",
-        outline: "Outline",
-        verified: "Verified",
-        bookmark: "Bookmark",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        badge: "شارة",
-        secondary: "ثانوي",
-        destructive: "مدمر",
-        outline: "مخطط",
-        verified: "متحقق",
-        bookmark: "إشارة مرجعية",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        badge: "תג",
-        secondary: "משני",
-        destructive: "הרסני",
-        outline: "קווי מתאר",
-        verified: "מאומת",
-        bookmark: "סימנייה",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <div className="flex w-full flex-wrap justify-center gap-2" dir={dir}>
-      <Badge>{t.badge}</Badge>
-      <Badge variant="secondary">{t.secondary}</Badge>
-      <Badge variant="destructive">{t.destructive}</Badge>
-      <Badge variant="outline">{t.outline}</Badge>
-      <Badge variant="secondary">
-        <BadgeCheck data-icon="inline-start" />
-        {t.verified}
-      </Badge>
-      <Badge variant="outline">
-        {t.bookmark}
-        <BookmarkIcon data-icon="inline-end" />
-      </Badge>
-    </div>
-  )
-})
+export const Rtl = meta.story(() => (
+  <div
+    dir="rtl"
+    lang="ar"
+    className="flex w-full flex-wrap justify-center gap-2"
+  >
+    <Badge>شارة</Badge>
+    <Badge variant="secondary">ثانوي</Badge>
+    <Badge variant="destructive">مدمر</Badge>
+    <Badge variant="outline">مخطط</Badge>
+    <Badge variant="secondary">
+      <BadgeCheck data-icon="inline-start" />
+      متحقق
+    </Badge>
+    <Badge variant="outline">
+      إشارة مرجعية
+      <BookmarkIcon data-icon="inline-end" />
+    </Badge>
+  </div>
+))

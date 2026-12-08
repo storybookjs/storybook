@@ -1,7 +1,4 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
+import { DirectionProvider } from "@/components/ui/direction"
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -17,7 +14,6 @@ import {
   CircleDashedIcon,
 } from "lucide-react"
 import Link from "next/link"
-import * as React from "react"
 
 import preview from "#.storybook/preview"
 
@@ -26,79 +22,46 @@ const meta = preview.meta({
   component: NavigationMenu,
 })
 
-function ListItem({
-  title,
-  children,
-  href,
-  ...props
-}: React.ComponentPropsWithoutRef<"li"> & { href: string }) {
-  return (
-    <li {...props}>
-      <NavigationMenuLink render={<Link href={href} />}>
-        <div className="flex flex-col gap-1 text-sm">
-          <div className="leading-none font-medium">{title}</div>
-          <div className="line-clamp-2 text-muted-foreground">{children}</div>
-        </div>
-      </NavigationMenuLink>
-    </li>
-  )
-}
-
-export const Demo = meta.story(() => {
-  const components: { title: string; href: string; description: string }[] = [
-    {
-      title: "Alert Dialog",
-      href: "/docs/primitives/alert-dialog",
-      description:
-        "A modal dialog that interrupts the user with important content and expects a response.",
-    },
-    {
-      title: "Hover Card",
-      href: "/docs/primitives/hover-card",
-      description:
-        "For sighted users to preview content available behind a link.",
-    },
-    {
-      title: "Progress",
-      href: "/docs/primitives/progress",
-      description:
-        "Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.",
-    },
-    {
-      title: "Scroll-area",
-      href: "/docs/primitives/scroll-area",
-      description: "Visually or semantically separates content.",
-    },
-    {
-      title: "Tabs",
-      href: "/docs/primitives/tabs",
-      description:
-        "A set of layered sections of content—known as tab panels—that are displayed one at a time.",
-    },
-    {
-      title: "Tooltip",
-      href: "/docs/primitives/tooltip",
-      description:
-        "A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.",
-    },
-  ]
-
-  return (
+export const Demo = meta.story({
+  render: () => (
     <NavigationMenu>
       <NavigationMenuList>
         <NavigationMenuItem>
           <NavigationMenuTrigger>Getting started</NavigationMenuTrigger>
           <NavigationMenuContent>
             <ul className="w-96">
-              <ListItem href="/docs" title="Introduction">
-                Re-usable components built with Tailwind CSS.
-              </ListItem>
-              <ListItem href="/docs/installation" title="Installation">
-                How to install dependencies and structure your app.
-              </ListItem>
-              <ListItem href="/docs/primitives/typography" title="Typography">
-                Styles for headings, paragraphs, lists...etc
-              </ListItem>
+              <li>
+                <NavigationMenuLink render={<Link href="/docs" />}>
+                  <div className="flex flex-col gap-1 text-sm">
+                    <div className="leading-none font-medium">Introduction</div>
+                    <div className="line-clamp-2 text-muted-foreground">
+                      Re-usable components built with Tailwind CSS.
+                    </div>
+                  </div>
+                </NavigationMenuLink>
+              </li>
+              <li>
+                <NavigationMenuLink render={<Link href="/docs/installation" />}>
+                  <div className="flex flex-col gap-1 text-sm">
+                    <div className="leading-none font-medium">Installation</div>
+                    <div className="line-clamp-2 text-muted-foreground">
+                      How to install dependencies and structure your app.
+                    </div>
+                  </div>
+                </NavigationMenuLink>
+              </li>
+              <li>
+                <NavigationMenuLink
+                  render={<Link href="/docs/primitives/typography" />}
+                >
+                  <div className="flex flex-col gap-1 text-sm">
+                    <div className="leading-none font-medium">Typography</div>
+                    <div className="line-clamp-2 text-muted-foreground">
+                      Styles for headings, paragraphs, lists...etc
+                    </div>
+                  </div>
+                </NavigationMenuLink>
+              </li>
             </ul>
           </NavigationMenuContent>
         </NavigationMenuItem>
@@ -106,15 +69,84 @@ export const Demo = meta.story(() => {
           <NavigationMenuTrigger>Components</NavigationMenuTrigger>
           <NavigationMenuContent>
             <ul className="grid w-[400px] gap-2 md:w-[500px] md:grid-cols-2 lg:w-[600px]">
-              {components.map((component) => (
-                <ListItem
-                  key={component.title}
-                  title={component.title}
-                  href={component.href}
+              <li>
+                <NavigationMenuLink
+                  render={<Link href="/docs/primitives/alert-dialog" />}
                 >
-                  {component.description}
-                </ListItem>
-              ))}
+                  <div className="flex flex-col gap-1 text-sm">
+                    <div className="leading-none font-medium">Alert Dialog</div>
+                    <div className="line-clamp-2 text-muted-foreground">
+                      A modal dialog that interrupts the user with important
+                      content and expects a response.
+                    </div>
+                  </div>
+                </NavigationMenuLink>
+              </li>
+              <li>
+                <NavigationMenuLink
+                  render={<Link href="/docs/primitives/hover-card" />}
+                >
+                  <div className="flex flex-col gap-1 text-sm">
+                    <div className="leading-none font-medium">Hover Card</div>
+                    <div className="line-clamp-2 text-muted-foreground">
+                      For sighted users to preview content available behind a
+                      link.
+                    </div>
+                  </div>
+                </NavigationMenuLink>
+              </li>
+              <li>
+                <NavigationMenuLink
+                  render={<Link href="/docs/primitives/progress" />}
+                >
+                  <div className="flex flex-col gap-1 text-sm">
+                    <div className="leading-none font-medium">Progress</div>
+                    <div className="line-clamp-2 text-muted-foreground">
+                      Displays an indicator showing the completion progress of a
+                      task, typically displayed as a progress bar.
+                    </div>
+                  </div>
+                </NavigationMenuLink>
+              </li>
+              <li>
+                <NavigationMenuLink
+                  render={<Link href="/docs/primitives/scroll-area" />}
+                >
+                  <div className="flex flex-col gap-1 text-sm">
+                    <div className="leading-none font-medium">Scroll-area</div>
+                    <div className="line-clamp-2 text-muted-foreground">
+                      Visually or semantically separates content.
+                    </div>
+                  </div>
+                </NavigationMenuLink>
+              </li>
+              <li>
+                <NavigationMenuLink
+                  render={<Link href="/docs/primitives/tabs" />}
+                >
+                  <div className="flex flex-col gap-1 text-sm">
+                    <div className="leading-none font-medium">Tabs</div>
+                    <div className="line-clamp-2 text-muted-foreground">
+                      A set of layered sections of content—known as tab
+                      panels—that are displayed one at a time.
+                    </div>
+                  </div>
+                </NavigationMenuLink>
+              </li>
+              <li>
+                <NavigationMenuLink
+                  render={<Link href="/docs/primitives/tooltip" />}
+                >
+                  <div className="flex flex-col gap-1 text-sm">
+                    <div className="leading-none font-medium">Tooltip</div>
+                    <div className="line-clamp-2 text-muted-foreground">
+                      A popup that displays information related to an element
+                      when the element receives keyboard focus or the mouse
+                      hovers over it.
+                    </div>
+                  </div>
+                </NavigationMenuLink>
+              </li>
             </ul>
           </NavigationMenuContent>
         </NavigationMenuItem>
@@ -161,263 +193,205 @@ export const Demo = meta.story(() => {
         </NavigationMenuItem>
       </NavigationMenuList>
     </NavigationMenu>
-  )
+  ),
+  play: async ({ canvas, userEvent }) =>
+    userEvent.click(canvas.getByRole("button", { name: "Getting started" })),
 })
 
-function NavigationMenuRtlListItem({
-  title,
-  children,
-  href,
-  ...props
-}: React.ComponentPropsWithoutRef<"li"> & { href: string }) {
-  return (
-    <li {...props}>
-      <NavigationMenuLink render={<Link href={href} />}>
-        <div className="flex flex-col gap-1 text-sm">
-          <div className="leading-none font-medium">{title}</div>
-          <div className="line-clamp-2 text-muted-foreground">{children}</div>
-        </div>
-      </NavigationMenuLink>
-    </li>
-  )
-}
-
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        gettingStarted: "Getting started",
-        introduction: "Introduction",
-        introductionDesc: "Re-usable components built with Tailwind CSS.",
-        installation: "Installation",
-        installationDesc: "How to install dependencies and structure your app.",
-        typography: "Typography",
-        typographyDesc: "Styles for headings, paragraphs, lists...etc",
-        components: "Components",
-        alertDialog: "Alert Dialog",
-        alertDialogDesc:
-          "A modal dialog that interrupts the user with important content and expects a response.",
-        hoverCard: "Hover Card",
-        hoverCardDesc:
-          "For sighted users to preview content available behind a link.",
-        progress: "Progress",
-        progressDesc:
-          "Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.",
-        scrollArea: "Scroll-area",
-        scrollAreaDesc: "Visually or semantically separates content.",
-        tabs: "Tabs",
-        tabsDesc:
-          "A set of layered sections of content—known as tab panels—that are displayed one at a time.",
-        tooltip: "Tooltip",
-        tooltipDesc:
-          "A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.",
-        withIcon: "With Icon",
-        backlog: "Backlog",
-        toDo: "To Do",
-        done: "Done",
-        docs: "Docs",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        gettingStarted: "البدء",
-        introduction: "مقدمة",
-        introductionDesc:
-          "مكونات قابلة لإعادة الاستخدام مبنية باستخدام Tailwind CSS.",
-        installation: "التثبيت",
-        installationDesc: "كيفية تثبيت التبعيات وتنظيم تطبيقك.",
-        typography: "الطباعة",
-        typographyDesc: "أنماط للعناوين والفقرات والقوائم...إلخ",
-        components: "المكونات",
-        alertDialog: "حوار التنبيه",
-        alertDialogDesc: "حوار نافذة يقطع المستخدم بمحتوى مهم ويتوقع استجابة.",
-        hoverCard: "بطاقة التحويم",
-        hoverCardDesc: "للمستخدمين المبصرين لمعاينة المحتوى المتاح خلف الرابط.",
-        progress: "التقدم",
-        progressDesc:
-          "يعرض مؤشرًا يوضح تقدم إتمام المهمة، عادةً يتم عرضه كشريط تقدم.",
-        scrollArea: "منطقة التمرير",
-        scrollAreaDesc: "يفصل المحتوى بصريًا أو دلاليًا.",
-        tabs: "التبويبات",
-        tabsDesc:
-          "مجموعة من أقسام المحتوى المتعددة الطبقات—المعروفة بألواح التبويب—التي يتم عرضها واحدة في كل مرة.",
-        tooltip: "تلميح",
-        tooltipDesc:
-          "نافذة منبثقة تعرض معلومات متعلقة بعنصر عندما يتلقى العنصر التركيز على لوحة المفاتيح أو عند تحويم الماوس فوقه.",
-        withIcon: "مع أيقونة",
-        backlog: "قائمة الانتظار",
-        toDo: "المهام",
-        done: "منجز",
-        docs: "الوثائق",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        gettingStarted: "התחלה",
-        introduction: "הקדמה",
-        introductionDesc: "רכיבים לשימוש חוזר שנבנו עם Tailwind CSS.",
-        installation: "התקנה",
-        installationDesc: "כיצד להתקין תלויות ולבנות את האפליקציה שלך.",
-        typography: "טיפוגרפיה",
-        typographyDesc: "סגנונות לכותרות, פסקאות, רשימות...וכו'",
-        components: "רכיבים",
-        alertDialog: "דיאלוג התראה",
-        alertDialogDesc:
-          "דיאלוג מודאלי שמפריע למשתמש עם תוכן חשוב ומצפה לתגובה.",
-        hoverCard: "כרטיס ריחוף",
-        hoverCardDesc:
-          "למשתמשים רואים כדי להציג תצוגה מקדימה של תוכן זמין מאחורי קישור.",
-        progress: "התקדמות",
-        progressDesc:
-          "מציג אינדיקטור המציג את התקדמות ההשלמה של משימה, בדרך כלל מוצג כסרגל התקדמות.",
-        scrollArea: "אזור גלילה",
-        scrollAreaDesc: "מפריד תוכן חזותית או סמנטית.",
-        tabs: "כרטיסיות",
-        tabsDesc:
-          "קבוצה של חלקי תוכן מרובדים—המכונים לוחות כרטיסיות—המוצגים אחד בכל פעם.",
-        tooltip: "טולטיפ",
-        tooltipDesc:
-          "חלון קופץ המציג מידע הקשור לאלמנט כאשר האלמנט מקבל מיקוד מקלדת או כאשר העכבר מרחף מעליו.",
-        withIcon: "עם אייקון",
-        backlog: "רשימת המתנה",
-        toDo: "לעשות",
-        done: "הושלם",
-        docs: "תיעוד",
-      },
-    },
-  }
-
-  const components = [
-    {
-      titleKey: "alertDialog" as const,
-      descriptionKey: "alertDialogDesc" as const,
-      href: "/docs/primitives/alert-dialog",
-    },
-    {
-      titleKey: "hoverCard" as const,
-      descriptionKey: "hoverCardDesc" as const,
-      href: "/docs/primitives/hover-card",
-    },
-    {
-      titleKey: "progress" as const,
-      descriptionKey: "progressDesc" as const,
-      href: "/docs/primitives/progress",
-    },
-    {
-      titleKey: "scrollArea" as const,
-      descriptionKey: "scrollAreaDesc" as const,
-      href: "/docs/primitives/scroll-area",
-    },
-    {
-      titleKey: "tabs" as const,
-      descriptionKey: "tabsDesc" as const,
-      href: "/docs/primitives/tabs",
-    },
-    {
-      titleKey: "tooltip" as const,
-      descriptionKey: "tooltipDesc" as const,
-      href: "/docs/primitives/tooltip",
-    },
-  ] as const
-
-  const { dir, t, language } = useTranslation(translations, "ar")
-
-  return (
-    <NavigationMenu dir={dir} align={dir === "rtl" ? "end" : "start"}>
-      <NavigationMenuList>
-        <NavigationMenuItem>
-          <NavigationMenuTrigger>{t.gettingStarted}</NavigationMenuTrigger>
-          <NavigationMenuContent
-            dir={dir}
-            data-lang={dir === "rtl" ? language : undefined}
-          >
-            <ul className="w-96">
-              <NavigationMenuRtlListItem href="/docs" title={t.introduction}>
-                {t.introductionDesc}
-              </NavigationMenuRtlListItem>
-              <NavigationMenuRtlListItem
-                href="/docs/installation"
-                title={t.installation}
+export const Rtl = meta.story({
+  render: () => (
+    <DirectionProvider direction="rtl">
+      <div dir="rtl" lang="ar">
+        <NavigationMenu align="end">
+          <NavigationMenuList>
+            <NavigationMenuItem>
+              <NavigationMenuTrigger>البدء</NavigationMenuTrigger>
+              <NavigationMenuContent dir="rtl">
+                <ul className="w-96">
+                  <li>
+                    <NavigationMenuLink render={<Link href="/docs" />}>
+                      <div className="flex flex-col gap-1 text-sm">
+                        <div className="leading-none font-medium">مقدمة</div>
+                        <div className="line-clamp-2 text-muted-foreground">
+                          مكونات قابلة لإعادة الاستخدام مبنية باستخدام Tailwind
+                          CSS.
+                        </div>
+                      </div>
+                    </NavigationMenuLink>
+                  </li>
+                  <li>
+                    <NavigationMenuLink
+                      render={<Link href="/docs/installation" />}
+                    >
+                      <div className="flex flex-col gap-1 text-sm">
+                        <div className="leading-none font-medium">التثبيت</div>
+                        <div className="line-clamp-2 text-muted-foreground">
+                          كيفية تثبيت التبعيات وتنظيم تطبيقك.
+                        </div>
+                      </div>
+                    </NavigationMenuLink>
+                  </li>
+                  <li>
+                    <NavigationMenuLink
+                      render={<Link href="/docs/primitives/typography" />}
+                    >
+                      <div className="flex flex-col gap-1 text-sm">
+                        <div className="leading-none font-medium">الطباعة</div>
+                        <div className="line-clamp-2 text-muted-foreground">
+                          أنماط للعناوين والفقرات والقوائم...إلخ
+                        </div>
+                      </div>
+                    </NavigationMenuLink>
+                  </li>
+                </ul>
+              </NavigationMenuContent>
+            </NavigationMenuItem>
+            <NavigationMenuItem className="hidden md:flex">
+              <NavigationMenuTrigger>المكونات</NavigationMenuTrigger>
+              <NavigationMenuContent dir="rtl">
+                <ul className="grid w-[400px] gap-2 md:w-[500px] md:grid-cols-2 lg:w-[600px]">
+                  <li>
+                    <NavigationMenuLink
+                      render={<Link href="/docs/primitives/alert-dialog" />}
+                    >
+                      <div className="flex flex-col gap-1 text-sm">
+                        <div className="leading-none font-medium">
+                          حوار التنبيه
+                        </div>
+                        <div className="line-clamp-2 text-muted-foreground">
+                          حوار نافذة يقطع المستخدم بمحتوى مهم ويتوقع استجابة.
+                        </div>
+                      </div>
+                    </NavigationMenuLink>
+                  </li>
+                  <li>
+                    <NavigationMenuLink
+                      render={<Link href="/docs/primitives/hover-card" />}
+                    >
+                      <div className="flex flex-col gap-1 text-sm">
+                        <div className="leading-none font-medium">
+                          بطاقة التحويم
+                        </div>
+                        <div className="line-clamp-2 text-muted-foreground">
+                          للمستخدمين المبصرين لمعاينة المحتوى المتاح خلف الرابط.
+                        </div>
+                      </div>
+                    </NavigationMenuLink>
+                  </li>
+                  <li>
+                    <NavigationMenuLink
+                      render={<Link href="/docs/primitives/progress" />}
+                    >
+                      <div className="flex flex-col gap-1 text-sm">
+                        <div className="leading-none font-medium">التقدم</div>
+                        <div className="line-clamp-2 text-muted-foreground">
+                          يعرض مؤشرًا يوضح تقدم إتمام المهمة، عادةً يتم عرضه كشريط
+                          تقدم.
+                        </div>
+                      </div>
+                    </NavigationMenuLink>
+                  </li>
+                  <li>
+                    <NavigationMenuLink
+                      render={<Link href="/docs/primitives/scroll-area" />}
+                    >
+                      <div className="flex flex-col gap-1 text-sm">
+                        <div className="leading-none font-medium">
+                          منطقة التمرير
+                        </div>
+                        <div className="line-clamp-2 text-muted-foreground">
+                          يفصل المحتوى بصريًا أو دلاليًا.
+                        </div>
+                      </div>
+                    </NavigationMenuLink>
+                  </li>
+                  <li>
+                    <NavigationMenuLink
+                      render={<Link href="/docs/primitives/tabs" />}
+                    >
+                      <div className="flex flex-col gap-1 text-sm">
+                        <div className="leading-none font-medium">
+                          التبويبات
+                        </div>
+                        <div className="line-clamp-2 text-muted-foreground">
+                          مجموعة من أقسام المحتوى المتعددة الطبقات—المعروفة
+                          بألواح التبويب—التي يتم عرضها واحدة في كل مرة.
+                        </div>
+                      </div>
+                    </NavigationMenuLink>
+                  </li>
+                  <li>
+                    <NavigationMenuLink
+                      render={<Link href="/docs/primitives/tooltip" />}
+                    >
+                      <div className="flex flex-col gap-1 text-sm">
+                        <div className="leading-none font-medium">تلميح</div>
+                        <div className="line-clamp-2 text-muted-foreground">
+                          نافذة منبثقة تعرض معلومات متعلقة بعنصر عندما يتلقى
+                          العنصر التركيز على لوحة المفاتيح أو عند تحويم الماوس
+                          فوقه.
+                        </div>
+                      </div>
+                    </NavigationMenuLink>
+                  </li>
+                </ul>
+              </NavigationMenuContent>
+            </NavigationMenuItem>
+            <NavigationMenuItem>
+              <NavigationMenuTrigger>مع أيقونة</NavigationMenuTrigger>
+              <NavigationMenuContent dir="rtl">
+                <ul className="grid w-[200px]">
+                  <li>
+                    <NavigationMenuLink
+                      render={
+                        <Link
+                          href="#"
+                          className="flex-row items-center gap-2"
+                        />
+                      }
+                    >
+                      <CircleAlertIcon />
+                      قائمة الانتظار
+                    </NavigationMenuLink>
+                    <NavigationMenuLink
+                      render={
+                        <Link
+                          href="#"
+                          className="flex-row items-center gap-2"
+                        />
+                      }
+                    >
+                      <CircleDashedIcon />
+                      المهام
+                    </NavigationMenuLink>
+                    <NavigationMenuLink
+                      render={
+                        <Link
+                          href="#"
+                          className="flex-row items-center gap-2"
+                        />
+                      }
+                    >
+                      <CircleCheckIcon />
+                      منجز
+                    </NavigationMenuLink>
+                  </li>
+                </ul>
+              </NavigationMenuContent>
+            </NavigationMenuItem>
+            <NavigationMenuItem>
+              <NavigationMenuLink
+                render={<Link href="/docs" />}
+                className={navigationMenuTriggerStyle()}
               >
-                {t.installationDesc}
-              </NavigationMenuRtlListItem>
-              <NavigationMenuRtlListItem
-                href="/docs/primitives/typography"
-                title={t.typography}
-              >
-                {t.typographyDesc}
-              </NavigationMenuRtlListItem>
-            </ul>
-          </NavigationMenuContent>
-        </NavigationMenuItem>
-        <NavigationMenuItem className="hidden md:flex">
-          <NavigationMenuTrigger>{t.components}</NavigationMenuTrigger>
-          <NavigationMenuContent
-            dir={dir}
-            data-lang={dir === "rtl" ? language : undefined}
-          >
-            <ul className="grid w-[400px] gap-2 md:w-[500px] md:grid-cols-2 lg:w-[600px]">
-              {components.map((component) => (
-                <NavigationMenuRtlListItem
-                  key={component.titleKey}
-                  title={t[component.titleKey]}
-                  href={component.href}
-                >
-                  {t[component.descriptionKey]}
-                </NavigationMenuRtlListItem>
-              ))}
-            </ul>
-          </NavigationMenuContent>
-        </NavigationMenuItem>
-        <NavigationMenuItem>
-          <NavigationMenuTrigger>{t.withIcon}</NavigationMenuTrigger>
-          <NavigationMenuContent
-            dir={dir}
-            data-lang={dir === "rtl" ? language : undefined}
-          >
-            <ul className="grid w-[200px]">
-              <li>
-                <NavigationMenuLink
-                  render={
-                    <Link href="#" className="flex-row items-center gap-2" />
-                  }
-                >
-                  <CircleAlertIcon />
-                  {t.backlog}
-                </NavigationMenuLink>
-                <NavigationMenuLink
-                  render={
-                    <Link href="#" className="flex-row items-center gap-2" />
-                  }
-                >
-                  <CircleDashedIcon />
-                  {t.toDo}
-                </NavigationMenuLink>
-                <NavigationMenuLink
-                  render={
-                    <Link href="#" className="flex-row items-center gap-2" />
-                  }
-                >
-                  <CircleCheckIcon />
-                  {t.done}
-                </NavigationMenuLink>
-              </li>
-            </ul>
-          </NavigationMenuContent>
-        </NavigationMenuItem>
-        <NavigationMenuItem>
-          <NavigationMenuLink
-            render={<Link href="/docs" />}
-            className={navigationMenuTriggerStyle()}
-            data-lang={dir === "rtl" ? language : undefined}
-          >
-            {t.docs}
-          </NavigationMenuLink>
-        </NavigationMenuItem>
-      </NavigationMenuList>
-    </NavigationMenu>
-  )
+                الوثائق
+              </NavigationMenuLink>
+            </NavigationMenuItem>
+          </NavigationMenuList>
+        </NavigationMenu>
+      </div>
+    </DirectionProvider>
+  ),
+  play: async ({ canvas, userEvent }) =>
+    userEvent.click(canvas.getByRole("button", { name: "البدء" })),
 })

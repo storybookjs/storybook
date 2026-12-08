@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group"
 import {
@@ -72,7 +68,7 @@ import {
   UserRoundXIcon,
   VolumeOffIcon,
 } from "lucide-react"
-import * as React from "react"
+import { useState } from "react"
 
 import preview from "#.storybook/preview"
 
@@ -81,92 +77,86 @@ const meta = preview.meta({
   component: ButtonGroup,
 })
 
-export const Demo = meta.story(() => {
-  const [label, setLabel] = React.useState("personal")
-
-  return (
-    <ButtonGroup>
-      <ButtonGroup className="hidden sm:flex">
-        <Button variant="outline" size="icon" aria-label="Go Back">
-          <ArrowLeftIcon />
-        </Button>
-      </ButtonGroup>
-      <ButtonGroup>
-        <Button variant="outline">Archive</Button>
-        <Button variant="outline">Report</Button>
-      </ButtonGroup>
-      <ButtonGroup>
-        <Button variant="outline">Snooze</Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="outline" size="icon" aria-label="More Options" />
-            }
-          >
-            <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <MailCheckIcon />
-                Mark as Read
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <ArchiveIcon />
-                Archive
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <ClockIcon />
-                Snooze
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <CalendarPlusIcon />
-                Add to Calendar
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <ListFilterIcon />
-                Add to List
-              </DropdownMenuItem>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <TagIcon />
-                  Label As...
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  <DropdownMenuRadioGroup
-                    value={label}
-                    onValueChange={setLabel}
-                  >
-                    <DropdownMenuRadioItem value="personal">
-                      Personal
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="work">
-                      Work
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="other">
-                      Other
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem variant="destructive">
-                <Trash2Icon />
-                Trash
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ButtonGroup>
+export const Demo = meta.story(() => (
+  <ButtonGroup>
+    <ButtonGroup className="hidden sm:flex">
+      <Button variant="outline" size="icon" aria-label="Go Back">
+        <ArrowLeftIcon />
+      </Button>
     </ButtonGroup>
-  )
-})
+    <ButtonGroup>
+      <Button variant="outline">Archive</Button>
+      <Button variant="outline">Report</Button>
+    </ButtonGroup>
+    <ButtonGroup>
+      <Button variant="outline">Snooze</Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button variant="outline" size="icon" aria-label="More Options" />
+          }
+        >
+          <MoreHorizontalIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-40">
+          <DropdownMenuGroup>
+            <DropdownMenuItem>
+              <MailCheckIcon />
+              Mark as Read
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <ArchiveIcon />
+              Archive
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem>
+              <ClockIcon />
+              Snooze
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <CalendarPlusIcon />
+              Add to Calendar
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <ListFilterIcon />
+              Add to List
+            </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <TagIcon />
+                Label As...
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup defaultValue="personal">
+                  <DropdownMenuRadioItem value="personal">
+                    Personal
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="work">
+                    Work
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="other">
+                    Other
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem variant="destructive">
+              <Trash2Icon />
+              Trash
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </ButtonGroup>
+  </ButtonGroup>
+))
 
+/** The `orientation` prop lays the group out vertically. */
 export const Orientation = meta.story(() => (
   <ButtonGroup
     orientation="vertical"
@@ -182,6 +172,7 @@ export const Orientation = meta.story(() => (
   </ButtonGroup>
 ))
 
+/** Each button has its own `size`. */
 export const Size = meta.story(() => (
   <div className="flex flex-col items-start gap-8">
     <ButtonGroup>
@@ -223,6 +214,7 @@ export const Size = meta.story(() => (
   </div>
 ))
 
+/** Button groups in a button group have room between them. */
 export const Nested = meta.story(() => (
   <ButtonGroup>
     <ButtonGroup>
@@ -244,6 +236,7 @@ export const Nested = meta.story(() => (
   </ButtonGroup>
 ))
 
+/** Outline buttons have a border of their own; other variants need a `ButtonGroupSeparator`. */
 export const Separator = meta.story(() => (
   <ButtonGroup>
     <Button variant="secondary" size="sm">
@@ -256,6 +249,7 @@ export const Separator = meta.story(() => (
   </ButtonGroup>
 ))
 
+/** Two buttons and a separator make a split button. */
 export const Split = meta.story(() => (
   <ButtonGroup>
     <Button variant="secondary">Button</Button>
@@ -275,8 +269,9 @@ export const ButtonGroupInput = meta.story(() => (
   </ButtonGroup>
 ))
 
+/** An `InputGroup` in the group, for richer inputs. */
 export const ButtonGroupInputGroup = meta.story(() => {
-  const [voiceEnabled, setVoiceEnabled] = React.useState(false)
+  const [voiceEnabled, setVoiceEnabled] = useState(false)
 
   return (
     <ButtonGroup className="[--radius:9999rem]">
@@ -317,6 +312,7 @@ export const ButtonGroupInputGroup = meta.story(() => {
   )
 })
 
+/** A split button whose second half opens a `DropdownMenu`. */
 export const Dropdown = meta.story(() => (
   <ButtonGroup>
     <Button variant="outline">Follow</Button>
@@ -366,31 +362,32 @@ export const Dropdown = meta.story(() => (
 ))
 
 export const ButtonGroupSelect = meta.story(() => {
-  const CURRENCIES = [
-    { label: "US Dollar", value: "$" },
-    { label: "Euro", value: "€" },
-    { label: "British Pound", value: "£" },
-  ]
-
-  const [currency, setCurrency] = React.useState("$")
+  const [currency, setCurrency] = useState("$")
 
   return (
     <ButtonGroup>
       <ButtonGroup>
         <Select
-          items={CURRENCIES}
+          items={[
+            { label: "US Dollar", value: "$" },
+            { label: "Euro", value: "€" },
+            { label: "British Pound", value: "£" },
+          ]}
           value={currency}
           onValueChange={(value) => setCurrency(value as string)}
         >
           <SelectTrigger className="font-mono">{currency}</SelectTrigger>
           <SelectContent alignItemWithTrigger={false} align="start">
             <SelectGroup>
-              {CURRENCIES.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.value}{" "}
-                  <span className="text-muted-foreground">{item.label}</span>
-                </SelectItem>
-              ))}
+              <SelectItem value="$">
+                $ <span className="text-muted-foreground">US Dollar</span>
+              </SelectItem>
+              <SelectItem value="€">
+                € <span className="text-muted-foreground">Euro</span>
+              </SelectItem>
+              <SelectItem value="£">
+                £ <span className="text-muted-foreground">British Pound</span>
+              </SelectItem>
             </SelectGroup>
           </SelectContent>
         </Select>
@@ -405,6 +402,7 @@ export const ButtonGroupSelect = meta.story(() => {
   )
 })
 
+/** A split button whose second half opens a `Popover`. */
 export const ButtonGroupPopover = meta.story(() => (
   <ButtonGroup>
     <Button variant="outline">
@@ -443,154 +441,83 @@ export const ButtonGroupPopover = meta.story(() => (
   </ButtonGroup>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        archive: "Archive",
-        report: "Report",
-        snooze: "Snooze",
-        markAsRead: "Mark as Read",
-        addToCalendar: "Add to Calendar",
-        addToList: "Add to List",
-        labelAs: "Label As...",
-        personal: "Personal",
-        work: "Work",
-        other: "Other",
-        trash: "Trash",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        archive: "أرشفة",
-        report: "تقرير",
-        snooze: "تأجيل",
-        markAsRead: "وضع علامة كمقروء",
-        addToCalendar: "إضافة إلى التقويم",
-        addToList: "إضافة إلى القائمة",
-        labelAs: "تصنيف كـ...",
-        personal: "شخصي",
-        work: "عمل",
-        other: "آخر",
-        trash: "سلة المهملات",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        archive: "ארכיון",
-        report: "דוח",
-        snooze: "דחה",
-        markAsRead: "סמן כנקרא",
-        addToCalendar: "הוסף ליומן",
-        addToList: "הוסף לרשימה",
-        labelAs: "תייג כ...",
-        personal: "אישי",
-        work: "עבודה",
-        other: "אחר",
-        trash: "פח",
-      },
-    },
-  }
-
-  const { dir, t, language } = useTranslation(translations, "ar")
-  const [label, setLabel] = React.useState("personal")
-
-  return (
-    <div dir={dir}>
-      <ButtonGroup>
-        <ButtonGroup className="hidden sm:flex">
-          <Button variant="outline" size="icon" aria-label="Go Back">
-            <ArrowLeftIcon className="rtl:rotate-180" />
-          </Button>
-        </ButtonGroup>
-        <ButtonGroup>
-          <Button variant="outline">{t.archive}</Button>
-          <Button variant="outline">{t.report}</Button>
-        </ButtonGroup>
-        <ButtonGroup>
-          <Button variant="outline">{t.snooze}</Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="More Options"
-                />
-              }
-            >
-              <MoreHorizontalIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align={dir === "rtl" ? "start" : "end"}
-              data-lang={dir === "rtl" ? language : undefined}
-              dir={dir}
-              className="w-40"
-            >
-              <DropdownMenuGroup>
-                <DropdownMenuItem>
-                  <MailCheckIcon />
-                  {t.markAsRead}
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <ArchiveIcon />
-                  {t.archive}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem>
-                  <ClockIcon />
-                  {t.snooze}
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <CalendarPlusIcon />
-                  {t.addToCalendar}
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <ListFilterIcon />
-                  {t.addToList}
-                </DropdownMenuItem>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <TagIcon />
-                    {t.labelAs}
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent
-                    dir={dir}
-                    data-lang={dir === "rtl" ? language : undefined}
-                  >
-                    <DropdownMenuRadioGroup
-                      value={label}
-                      onValueChange={setLabel}
-                    >
-                      <DropdownMenuRadioItem value="personal">
-                        {t.personal}
-                      </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="work">
-                        {t.work}
-                      </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="other">
-                        {t.other}
-                      </DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem variant="destructive">
-                  <Trash2Icon />
-                  {t.trash}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </ButtonGroup>
+export const Rtl = meta.story(() => (
+  <div dir="rtl" lang="ar">
+    <ButtonGroup>
+      <ButtonGroup className="hidden sm:flex">
+        <Button variant="outline" size="icon" aria-label="Go Back">
+          <ArrowLeftIcon className="rtl:rotate-180" />
+        </Button>
       </ButtonGroup>
-    </div>
-  )
-})
+      <ButtonGroup>
+        <Button variant="outline">أرشفة</Button>
+        <Button variant="outline">تقرير</Button>
+      </ButtonGroup>
+      <ButtonGroup>
+        <Button variant="outline">تأجيل</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="outline" size="icon" aria-label="More Options" />
+            }
+          >
+            <MoreHorizontalIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" dir="rtl" className="w-40">
+            <DropdownMenuGroup>
+              <DropdownMenuItem>
+                <MailCheckIcon />
+                وضع علامة كمقروء
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <ArchiveIcon />
+                أرشفة
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem>
+                <ClockIcon />
+                تأجيل
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <CalendarPlusIcon />
+                إضافة إلى التقويم
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <ListFilterIcon />
+                إضافة إلى القائمة
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <TagIcon />
+                  تصنيف كـ...
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent dir="rtl">
+                  <DropdownMenuRadioGroup defaultValue="personal">
+                    <DropdownMenuRadioItem value="personal">
+                      شخصي
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="work">
+                      عمل
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="other">
+                      آخر
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem variant="destructive">
+                <Trash2Icon />
+                سلة المهملات
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ButtonGroup>
+    </ButtonGroup>
+  </div>
+))

@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import {
@@ -50,15 +46,6 @@ const meta = preview.meta({
   component: CodeBlock,
 })
 
-function download(value: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([value], { type: "text/plain" }))
-  const link = document.createElement("a")
-  link.href = url
-  link.download = filename
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
 export const Demo = meta.story(() => {
   const code = `import { streamText } from "ai"
 
@@ -100,7 +87,16 @@ export async function POST(request: Request) {
               variant="ghost"
               size="icon-xs"
               aria-label="Download"
-              onClick={() => download(code, "route.ts")}
+              onClick={() => {
+                const url = URL.createObjectURL(
+                  new Blob([code], { type: "text/plain" })
+                )
+                const link = document.createElement("a")
+                link.href = url
+                link.download = "route.ts"
+                link.click()
+                URL.revokeObjectURL(url)
+              }}
             >
               <DownloadIcon />
             </Button>
@@ -122,8 +118,12 @@ export async function POST(request: Request) {
   )
 })
 
-export const Basic = meta.story(() => {
-  const output = `$ pnpm build
+/** A string child renders as one text node, so it stays cheap while output streams. */
+export const Basic = meta.story(() => (
+  <div className="w-full max-w-md">
+    <CodeBlock>
+      <CodeBlockContent>
+        {`$ pnpm build
 > next build
 
  ✓ Compiled successfully in 4.2s
@@ -132,52 +132,36 @@ export const Basic = meta.story(() => {
 Route (app)                Size  First Load JS
 ┌ ○ /                    1.9 kB         112 kB
 ├ ○ /_not-found           993 B         103 kB
-└ ƒ /api/chat             141 B         102 kB`
+└ ƒ /api/chat             141 B         102 kB`}
+      </CodeBlockContent>
+    </CodeBlock>
+  </div>
+))
 
-  return (
-    <div className="w-full max-w-md">
-      <CodeBlock>
-        <CodeBlockContent>{output}</CodeBlockContent>
-      </CodeBlock>
-    </div>
-  )
-})
-
-const command = "pnpm add ai @ai-sdk/react zod"
-
-export const Header = meta.story(() => {
-  const output = `$ ${command}
+/** `CodeBlockCopyButton` copies its `value`, here the command without its output. */
+export const Header = meta.story(() => (
+  <div className="w-full max-w-md">
+    <CodeBlock>
+      <CodeBlockHeader>
+        <CodeBlockTitle>
+          <TerminalIcon />
+          Terminal
+        </CodeBlockTitle>
+        <CodeBlockActions>
+          <CodeBlockCopyButton value="pnpm add ai @ai-sdk/react zod" />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent>
+        {`$ pnpm add ai @ai-sdk/react zod
 Packages: +14
 Progress: resolved 412, reused 398, downloaded 14, added 14, done
-Done in 2.8s using pnpm v10.18.0`
+Done in 2.8s using pnpm v10.18.0`}
+      </CodeBlockContent>
+    </CodeBlock>
+  </div>
+))
 
-  return (
-    <div className="w-full max-w-md">
-      <CodeBlock>
-        <CodeBlockHeader>
-          <CodeBlockTitle>
-            <TerminalIcon />
-            Terminal
-          </CodeBlockTitle>
-          <CodeBlockActions>
-            <CodeBlockCopyButton value={command} />
-          </CodeBlockActions>
-        </CodeBlockHeader>
-        <CodeBlockContent>{output}</CodeBlockContent>
-      </CodeBlock>
-    </div>
-  )
-})
-
-function downloadForCodeBlockActionsDemo(value: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([value], { type: "text/plain" }))
-  const link = document.createElement("a")
-  link.href = url
-  link.download = filename
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
+/** The wrap toggle keeps its state in the story and passes it to `wrap`. */
 export const Actions = meta.story(() => {
   const output = `$ pnpm lint
 apps/web/components/message-list.tsx
@@ -211,9 +195,16 @@ apps/web/components/message-list.tsx
               variant="ghost"
               size="icon-xs"
               aria-label="Download"
-              onClick={() =>
-                downloadForCodeBlockActionsDemo(output, "lint.log")
-              }
+              onClick={() => {
+                const url = URL.createObjectURL(
+                  new Blob([output], { type: "text/plain" })
+                )
+                const link = document.createElement("a")
+                link.href = url
+                link.download = "lint.log"
+                link.click()
+                URL.revokeObjectURL(url)
+              }}
             >
               <DownloadIcon />
             </Button>
@@ -226,6 +217,7 @@ apps/web/components/message-list.tsx
   )
 })
 
+/** Without a header the actions float at the top end, and show on hover or focus. */
 export const FloatingActions = meta.story(() => {
   const output = `$ pnpm add ai @ai-sdk/react zod
 Progress: resolved 412, reused 398, downloaded 14, added 14, done
@@ -247,27 +239,28 @@ Done in 2.8s using pnpm v10.18.0`
   )
 })
 
-export const LineNumbers = meta.story(() => {
-  const code = `{
+/** A string child is split into lines, and the numbers are left out of a selection. */
+export const LineNumbers = meta.story(() => (
+  <div className="w-full max-w-md">
+    <CodeBlock>
+      <CodeBlockContent lineNumbers>
+        {`{
   "name": "chat",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build"
   }
-}`
+}`}
+      </CodeBlockContent>
+    </CodeBlock>
+  </div>
+))
 
-  return (
-    <div className="w-full max-w-md">
-      <CodeBlock>
-        <CodeBlockContent lineNumbers>{code}</CodeBlockContent>
-      </CodeBlock>
-    </div>
-  )
-})
-
+/** Lines are numbered from `startLine`, for a snippet from the middle of a file. */
 export const StartLine = meta.story(() => {
-  const code = `  if (!session) {
+  const lines = useHighlightedCode(
+    `  if (!session) {
     redirect("/login")
   }
 
@@ -277,9 +270,9 @@ export const StartLine = meta.story(() => {
   })
 
   return <ProjectList projects={projects} />
-}`
-
-  const lines = useHighlightedCode(code, "tsx")
+}`,
+    "tsx"
+  )
 
   return (
     <div className="w-full max-w-md">
@@ -297,99 +290,131 @@ export const StartLine = meta.story(() => {
   )
 })
 
-export const Wrap = meta.story(() => {
-  const output = `Error: The model "anthropic/claude-sonnet-4.5" returned an error: Request too large. The prompt is 212,431 tokens and the context window is 200,000 tokens. Remove some messages or summarize the conversation and try again.`
+/** Long lines scroll, unless the content has `wrap`. */
+export const Wrap = meta.story(() => (
+  <div className="flex w-full max-w-md flex-col gap-4">
+    <CodeBlock>
+      <CodeBlockContent>
+        Error: The model "anthropic/claude-sonnet-4.5" returned an error:
+        Request too large. The prompt is 212,431 tokens and the context window
+        is 200,000 tokens. Remove some messages or summarize the conversation
+        and try again.
+      </CodeBlockContent>
+    </CodeBlock>
+    <CodeBlock>
+      <CodeBlockContent wrap>
+        Error: The model "anthropic/claude-sonnet-4.5" returned an error:
+        Request too large. The prompt is 212,431 tokens and the context window
+        is 200,000 tokens. Remove some messages or summarize the conversation
+        and try again.
+      </CodeBlockContent>
+    </CodeBlock>
+  </div>
+))
 
-  return (
-    <div className="flex w-full max-w-md flex-col gap-4">
-      <CodeBlock>
-        <CodeBlockContent>{output}</CodeBlockContent>
-      </CodeBlock>
-      <CodeBlock>
-        <CodeBlockContent wrap>{output}</CodeBlockContent>
-      </CodeBlock>
-    </div>
-  )
-})
+export const HighlightedLines = meta.story(() => (
+  <div className="w-full max-w-md">
+    <CodeBlock>
+      <CodeBlockContent lineNumbers>
+        <CodeBlockLine>{"export default {"}</CodeBlockLine>
+        <CodeBlockLine>{"  experimental: {"}</CodeBlockLine>
+        <CodeBlockLine variant="highlighted">
+          {"    reactCompiler: true,"}
+        </CodeBlockLine>
+        <CodeBlockLine variant="highlighted">
+          {"    viewTransition: true,"}
+        </CodeBlockLine>
+        <CodeBlockLine>{"  },"}</CodeBlockLine>
+        <CodeBlockLine>{"  images: {"}</CodeBlockLine>
+        <CodeBlockLine>
+          {
+            '    remotePatterns: [{ hostname: "avatars.githubusercontent.com" }],'
+          }
+        </CodeBlockLine>
+        <CodeBlockLine>{"  },"}</CodeBlockLine>
+        <CodeBlockLine>{"}"}</CodeBlockLine>
+      </CodeBlockContent>
+    </CodeBlock>
+  </div>
+))
 
-export const HighlightedLines = meta.story(() => {
-  const code = `export default {
-  experimental: {
-    reactCompiler: true,
-    viewTransition: true,
-  },
-  images: {
-    remotePatterns: [{ hostname: "avatars.githubusercontent.com" }],
-  },
-}`
-
-  const highlighted = [2, 3]
-
-  return (
-    <div className="w-full max-w-md">
-      <CodeBlock>
-        <CodeBlockContent lineNumbers>
-          {code.split("\n").map((line, index) => (
-            <CodeBlockLine
-              key={index}
-              variant={highlighted.includes(index) ? "highlighted" : "default"}
-            >
-              {line}
-            </CodeBlockLine>
-          ))}
-        </CodeBlockContent>
-      </CodeBlock>
-    </div>
-  )
-})
-
-function getVariant(line: string) {
-  if (line.startsWith("+")) {
-    return "added"
-  }
-
-  if (line.startsWith("-")) {
-    return "removed"
-  }
-
-  return "default"
-}
-
-export const Diff = meta.story(() => {
-  const patch = ` export function Greeting({ name }: { name: string }) {
+/** An `added` or `removed` line gets a + or − marker, which a selection leaves out. */
+export const Diff = meta.story(() => (
+  <div className="w-full max-w-md">
+    <CodeBlock>
+      <CodeBlockHeader>
+        <CodeBlockTitle>components/greeting.tsx</CodeBlockTitle>
+        <CodeBlockActions>
+          <CodeBlockCopyButton
+            value={` export function Greeting({ name }: { name: string }) {
 -  return <p>Hello, {name}</p>
 +  return <p className="text-sm text-muted-foreground">
 +    Hello, {name}!
 +  </p>
- }`
+ }`}
+          />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent>
+        <CodeBlockLine>
+          {"export function Greeting({ name }: { name: string }) {"}
+        </CodeBlockLine>
+        <CodeBlockLine variant="removed">
+          {"  return <p>Hello, {name}</p>"}
+        </CodeBlockLine>
+        <CodeBlockLine variant="added">
+          {'  return <p className="text-sm text-muted-foreground">'}
+        </CodeBlockLine>
+        <CodeBlockLine variant="added">{"    Hello, {name}!"}</CodeBlockLine>
+        <CodeBlockLine variant="added">{"  </p>"}</CodeBlockLine>
+        <CodeBlockLine>{"}"}</CodeBlockLine>
+      </CodeBlockContent>
+    </CodeBlock>
+  </div>
+))
 
-  return (
-    <div className="w-full max-w-md">
-      <CodeBlock>
-        <CodeBlockHeader>
-          <CodeBlockTitle>components/greeting.tsx</CodeBlockTitle>
-          <CodeBlockActions>
-            <CodeBlockCopyButton value={patch} />
-          </CodeBlockActions>
-        </CodeBlockHeader>
-        <CodeBlockContent>
-          {patch.split("\n").map((line, index) => (
-            <CodeBlockLine key={index} variant={getVariant(line)}>
-              {line.slice(1)}
-            </CodeBlockLine>
-          ))}
-        </CodeBlockContent>
-      </CodeBlock>
-    </div>
-  )
-})
-
+/** A `max-h-*` class caps the height, and the content scrolls inside the block. */
 export const Height = meta.story(() => {
-  const logs = Array.from(
-    { length: 40 },
-    (_, index) =>
-      `[${String(index + 1).padStart(2, "0")}] GET /api/chat 200 in ${12 + ((index * 7) % 40)}ms`
-  ).join("\n")
+  const logs = `[01] GET /api/chat 200 in 12ms
+[02] GET /api/chat 200 in 19ms
+[03] GET /api/chat 200 in 26ms
+[04] GET /api/chat 200 in 33ms
+[05] GET /api/chat 200 in 40ms
+[06] GET /api/chat 200 in 47ms
+[07] GET /api/chat 200 in 14ms
+[08] GET /api/chat 200 in 21ms
+[09] GET /api/chat 200 in 28ms
+[10] GET /api/chat 200 in 35ms
+[11] GET /api/chat 200 in 42ms
+[12] GET /api/chat 200 in 49ms
+[13] GET /api/chat 200 in 16ms
+[14] GET /api/chat 200 in 23ms
+[15] GET /api/chat 200 in 30ms
+[16] GET /api/chat 200 in 37ms
+[17] GET /api/chat 200 in 44ms
+[18] GET /api/chat 200 in 51ms
+[19] GET /api/chat 200 in 18ms
+[20] GET /api/chat 200 in 25ms
+[21] GET /api/chat 200 in 32ms
+[22] GET /api/chat 200 in 39ms
+[23] GET /api/chat 200 in 46ms
+[24] GET /api/chat 200 in 13ms
+[25] GET /api/chat 200 in 20ms
+[26] GET /api/chat 200 in 27ms
+[27] GET /api/chat 200 in 34ms
+[28] GET /api/chat 200 in 41ms
+[29] GET /api/chat 200 in 48ms
+[30] GET /api/chat 200 in 15ms
+[31] GET /api/chat 200 in 22ms
+[32] GET /api/chat 200 in 29ms
+[33] GET /api/chat 200 in 36ms
+[34] GET /api/chat 200 in 43ms
+[35] GET /api/chat 200 in 50ms
+[36] GET /api/chat 200 in 17ms
+[37] GET /api/chat 200 in 24ms
+[38] GET /api/chat 200 in 31ms
+[39] GET /api/chat 200 in 38ms
+[40] GET /api/chat 200 in 45ms`
 
   return (
     <div className="w-full max-w-md">
@@ -408,6 +433,7 @@ export const Height = meta.story(() => {
   )
 })
 
+/** Capped while collapsed, with a button in the footer to show the rest. */
 export const ShowMore = meta.story(() => {
   const code = `"use client"
 
@@ -485,6 +511,7 @@ export function Chat() {
   )
 })
 
+/** Expanded, the cap is raised instead of removed, so a long block still scrolls. */
 export const ShowMoreScroll = meta.story(() => {
   const code = `"use client"
 
@@ -564,6 +591,7 @@ export function Chat() {
   )
 })
 
+/** `sm` is for tool output: tighter padding and `text-xs` text. */
 export const Size = meta.story(() => {
   const output = `$ pnpm add ai @ai-sdk/react zod
 Progress: resolved 412, reused 398, downloaded 14, added 14, done
@@ -599,6 +627,7 @@ Done in 2.8s using pnpm v10.18.0`
   )
 })
 
+/** For errors and failed output. */
 export const Destructive = meta.story(() => {
   const error = `TypeError: Cannot read properties of undefined (reading 'map')
     at MessageList (components/message-list.tsx:18:22)
@@ -619,88 +648,60 @@ export const Destructive = meta.story(() => {
   )
 })
 
-export const CodeBlockTrace = meta.story(() => {
-  const output = `$ node --version
-v24.18.0`
-
-  const error = `$ pnpm dev
+/** In a trace, a small block that wraps and scrolls inside the row. */
+export const CodeBlockTrace = meta.story(() => (
+  <div className="w-full max-w-md">
+    <Trace>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <TerminalIcon />
+            </TraceIcon>
+            <TraceTitle>Ran node --version</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap className="max-h-64">
+              {"$ node --version\nv24.18.0"}
+            </CodeBlockContent>
+          </CodeBlock>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status="error">
+            <TraceIcon>
+              <TerminalIcon />
+            </TraceIcon>
+            <TraceTitle>Failed to run pnpm dev</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CodeBlock size="sm" variant="destructive">
+            <CodeBlockContent wrap className="max-h-64">
+              {`$ pnpm dev
 Error: listen EADDRINUSE: address already in use :::3000
-    at Server.setupListenHandle [as _listen2] (node:net:1908:16)`
-
-  return (
-    <div className="w-full max-w-md">
-      <Trace>
-        <TraceCollapsible defaultOpen>
-          <TraceCollapsibleTrigger>
-            <TraceLine>
-              <TraceIcon>
-                <TerminalIcon />
-              </TraceIcon>
-              <TraceTitle>Ran node --version</TraceTitle>
-            </TraceLine>
-          </TraceCollapsibleTrigger>
-          <TraceCollapsibleContent>
-            <CodeBlock size="sm">
-              <CodeBlockContent wrap className="max-h-64">
-                {output}
-              </CodeBlockContent>
-            </CodeBlock>
-          </TraceCollapsibleContent>
-        </TraceCollapsible>
-        <TraceCollapsible defaultOpen>
-          <TraceCollapsibleTrigger>
-            <TraceLine status="error">
-              <TraceIcon>
-                <TerminalIcon />
-              </TraceIcon>
-              <TraceTitle>Failed to run pnpm dev</TraceTitle>
-            </TraceLine>
-          </TraceCollapsibleTrigger>
-          <TraceCollapsibleContent>
-            <CodeBlock size="sm" variant="destructive">
-              <CodeBlockContent wrap className="max-h-64">
-                {error}
-              </CodeBlockContent>
-            </CodeBlock>
-          </TraceCollapsibleContent>
-        </TraceCollapsible>
-      </Trace>
-    </div>
-  )
-})
-
-function FileCode({ code, language }: { code: string; language: string }) {
-  const lines = useHighlightedCode(code, language)
-
-  return (
-    <CodeBlockContent lineNumbers>
-      {lines.map((line, index) => (
-        <CodeBlockLine key={index}>{line}</CodeBlockLine>
-      ))}
-    </CodeBlockContent>
-  )
-}
+    at Server.setupListenHandle [as _listen2] (node:net:1908:16)`}
+            </CodeBlockContent>
+          </CodeBlock>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  </div>
+))
 
 export const CodeBlockTabs = meta.story(() => {
-  const files = [
-    {
-      id: "route",
-      title: "app/api/chat/route.ts",
-      language: "ts",
-      code: `import { streamText } from "ai"
+  const route = `import { streamText } from "ai"
 
 export async function POST(request: Request) {
   const { messages } = await request.json()
   const result = streamText({ model: "anthropic/claude-sonnet-4.5", messages })
 
   return result.toUIMessageStreamResponse()
-}`,
-    },
-    {
-      id: "chat",
-      title: "components/chat.tsx",
-      language: "tsx",
-      code: `"use client"
+}`
+  const chat = `"use client"
 
 import { useChat } from "@ai-sdk/react"
 
@@ -708,38 +709,63 @@ export function Chat() {
   const { messages } = useChat()
 
   return <MessageList messages={messages} />
-}`,
-    },
-    {
-      id: "env",
-      title: ".env.local",
-      language: "bash",
-      code: "AI_GATEWAY_API_KEY=your-api-key",
-    },
-  ]
+}`
+  const routeLines = useHighlightedCode(route, "ts")
+  const chatLines = useHighlightedCode(chat, "tsx")
+  const envLines = useHighlightedCode("AI_GATEWAY_API_KEY=your-api-key", "bash")
 
   return (
     <Tabs defaultValue="route" className="w-full max-w-md">
       <TabsList>
-        {files.map((file) => (
-          <TabsTrigger key={file.id} value={file.id}>
-            {file.title.split("/").at(-1)}
-          </TabsTrigger>
-        ))}
+        <TabsTrigger value="route">route.ts</TabsTrigger>
+        <TabsTrigger value="chat">chat.tsx</TabsTrigger>
+        <TabsTrigger value="env">.env.local</TabsTrigger>
       </TabsList>
-      {files.map((file) => (
-        <TabsContent key={file.id} value={file.id}>
-          <CodeBlock>
-            <CodeBlockHeader>
-              <CodeBlockTitle>{file.title}</CodeBlockTitle>
-              <CodeBlockActions>
-                <CodeBlockCopyButton value={file.code} />
-              </CodeBlockActions>
-            </CodeBlockHeader>
-            <FileCode code={file.code} language={file.language} />
-          </CodeBlock>
-        </TabsContent>
-      ))}
+      <TabsContent value="route">
+        <CodeBlock>
+          <CodeBlockHeader>
+            <CodeBlockTitle>app/api/chat/route.ts</CodeBlockTitle>
+            <CodeBlockActions>
+              <CodeBlockCopyButton value={route} />
+            </CodeBlockActions>
+          </CodeBlockHeader>
+          <CodeBlockContent lineNumbers>
+            {routeLines.map((line, index) => (
+              <CodeBlockLine key={index}>{line}</CodeBlockLine>
+            ))}
+          </CodeBlockContent>
+        </CodeBlock>
+      </TabsContent>
+      <TabsContent value="chat">
+        <CodeBlock>
+          <CodeBlockHeader>
+            <CodeBlockTitle>components/chat.tsx</CodeBlockTitle>
+            <CodeBlockActions>
+              <CodeBlockCopyButton value={chat} />
+            </CodeBlockActions>
+          </CodeBlockHeader>
+          <CodeBlockContent lineNumbers>
+            {chatLines.map((line, index) => (
+              <CodeBlockLine key={index}>{line}</CodeBlockLine>
+            ))}
+          </CodeBlockContent>
+        </CodeBlock>
+      </TabsContent>
+      <TabsContent value="env">
+        <CodeBlock>
+          <CodeBlockHeader>
+            <CodeBlockTitle>.env.local</CodeBlockTitle>
+            <CodeBlockActions>
+              <CodeBlockCopyButton value="AI_GATEWAY_API_KEY=your-api-key" />
+            </CodeBlockActions>
+          </CodeBlockHeader>
+          <CodeBlockContent lineNumbers>
+            {envLines.map((line, index) => (
+              <CodeBlockLine key={index}>{line}</CodeBlockLine>
+            ))}
+          </CodeBlockContent>
+        </CodeBlock>
+      </TabsContent>
     </Tabs>
   )
 })
@@ -792,6 +818,7 @@ export async function POST(request: Request) {
   )
 })
 
+/** Inside a `typeset` container it keeps its own styles, with a paragraph's space above. */
 export const Typeset = meta.story(() => {
   const code = `import { streamText } from "ai"
 
@@ -835,45 +862,24 @@ export async function POST(request: Request) {
   )
 })
 
+/** Code always reads left to right; the header follows the page. */
 export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        description: "Install the packages, then start the dev server.",
-        title: "Terminal",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        description: "ثبّت الحزم، ثم شغّل خادم التطوير.",
-        title: "الطرفية",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        description: "התקן את החבילות, ואז הפעל את שרת הפיתוח.",
-        title: "מסוף",
-      },
-    },
-  }
-
   const code = `pnpm add ai @ai-sdk/react zod
 pnpm dev`
-
-  const { dir, t } = useTranslation(translations, "ar")
   const lines = useHighlightedCode(code, "bash")
 
   return (
-    <div className="flex w-full max-w-md flex-col gap-3 text-sm" dir={dir}>
-      <p>{t.description}</p>
+    <div
+      className="flex w-full max-w-md flex-col gap-3 text-sm"
+      dir="rtl"
+      lang="ar"
+    >
+      <p>ثبّت الحزم، ثم شغّل خادم التطوير.</p>
       <CodeBlock>
         <CodeBlockHeader>
           <CodeBlockTitle>
             <TerminalIcon />
-            {t.title}
+            الطرفية
           </CodeBlockTitle>
           <CodeBlockActions>
             <CodeBlockCopyButton value={code} />
@@ -889,15 +895,17 @@ pnpm dev`
   )
 })
 
+/** `useHighlightedCode` returns one node per line, each for a `CodeBlockLine`. */
 export const Highlighting = meta.story(() => {
-  const code = `{
+  const lines = useHighlightedCode(
+    `{
   "location": "San Francisco",
   "temperature": 18,
   "unit": "celsius",
   "conditions": ["fog", "wind"]
-}`
-
-  const lines = useHighlightedCode(code, "json")
+}`,
+    "json"
+  )
 
   return (
     <div className="w-full max-w-md">
@@ -915,67 +923,75 @@ export const Highlighting = meta.story(() => {
   )
 })
 
-function Sample({ code, language }: { code: string; language: string }) {
-  const lines = useHighlightedCode(code, language)
-
-  return (
-    <CodeBlockContent>
-      {lines.map((line, index) => (
-        <CodeBlockLine key={index}>{line}</CodeBlockLine>
-      ))}
-    </CodeBlockContent>
-  )
-}
-
+/** Each language loads on first use, and one that is not in the list renders as plain text. */
 export const Languages = meta.story(() => {
-  const samples = [
-    {
-      language: "css",
-      title: "app/globals.css",
-      code: `@import "tailwindcss";
+  const css = useHighlightedCode(
+    `@import "tailwindcss";
 
 :root {
   --radius: 0.625rem;
 }`,
-    },
-    {
-      language: "python",
-      title: "main.py",
-      code: `def greet(name: str) -> str:
+    "css"
+  )
+  const python = useHighlightedCode(
+    `def greet(name: str) -> str:
     return f"Hello, {name}!"`,
-    },
-    {
-      language: "text",
-      title: "notes.txt",
-      code: "A language that is not in the list renders as plain text.",
-    },
-  ]
+    "python"
+  )
+  const text = useHighlightedCode(
+    "A language that is not in the list renders as plain text.",
+    "text"
+  )
 
   return (
     <div className="flex w-full max-w-md flex-col gap-4">
-      {samples.map((sample) => (
-        <CodeBlock key={sample.language}>
-          <CodeBlockHeader>
-            <CodeBlockTitle>{sample.title}</CodeBlockTitle>
-          </CodeBlockHeader>
-          <Sample code={sample.code} language={sample.language} />
-        </CodeBlock>
-      ))}
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>app/globals.css</CodeBlockTitle>
+        </CodeBlockHeader>
+        <CodeBlockContent>
+          {css.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>main.py</CodeBlockTitle>
+        </CodeBlockHeader>
+        <CodeBlockContent>
+          {python.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>notes.txt</CodeBlockTitle>
+        </CodeBlockHeader>
+        <CodeBlockContent>
+          {text.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
     </div>
   )
 })
 
+/** With `"ansi"` as the language, the terminal's colors show instead of escape codes. */
 export const Ansi = meta.story(() => {
-  const output = `$ pnpm test
+  const lines = useHighlightedCode(
+    `$ pnpm test
 \x1b[32m✓\x1b[39m src/format.test.ts \x1b[2m(4 tests)\x1b[22m
 \x1b[32m✓\x1b[39m src/parse.test.ts \x1b[2m(7 tests)\x1b[22m
 \x1b[31m✗\x1b[39m src/stream.test.ts \x1b[2m(3 tests | 1 failed)\x1b[22m
 
 \x1b[31mAssertionError: expected 'hello' to be 'hello world'\x1b[39m
 
-Tests  \x1b[31m1 failed\x1b[39m | \x1b[32m13 passed\x1b[39m (14)`
-
-  const lines = useHighlightedCode(output, "ansi")
+Tests  \x1b[31m1 failed\x1b[39m | \x1b[32m13 passed\x1b[39m (14)`,
+    "ansi"
+  )
 
   return (
     <div className="w-full max-w-md">
@@ -986,7 +1002,16 @@ Tests  \x1b[31m1 failed\x1b[39m | \x1b[32m13 passed\x1b[39m (14)`
             Terminal
           </CodeBlockTitle>
           <CodeBlockActions>
-            <CodeBlockCopyButton value={output.replace(/\x1b\[[\d;]*m/g, "")} />
+            <CodeBlockCopyButton
+              value={`$ pnpm test
+✓ src/format.test.ts (4 tests)
+✓ src/parse.test.ts (7 tests)
+✗ src/stream.test.ts (3 tests | 1 failed)
+
+AssertionError: expected 'hello' to be 'hello world'
+
+Tests  1 failed | 13 passed (14)`}
+            />
           </CodeBlockActions>
         </CodeBlockHeader>
         <CodeBlockContent wrap>
@@ -999,19 +1024,9 @@ Tests  \x1b[31m1 failed\x1b[39m | \x1b[32m13 passed\x1b[39m (14)`
   )
 })
 
-const blocks: {
-  title?: string
-  language: string
-  code: string
-  lineNumbers?: boolean
-  highlight?: number[]
-  diff?: boolean
-}[] = [
-  {
-    title: "hooks/use-debounce.ts",
-    language: "ts",
-    lineNumbers: true,
-    code: `export function useDebounce<T>(value: T, delay = 300) {
+/** As code streams in, the hook highlights only the new lines, and the copy button waits for the end. */
+export const Streaming = meta.story(() => {
+  const code = `export function useDebounce<T>(value: T, delay = 300) {
   const [debounced, setDebounced] = React.useState(value)
 
   React.useEffect(() => {
@@ -1020,113 +1035,11 @@ const blocks: {
   }, [value, delay])
 
   return debounced
-}`,
-  },
-  {
-    language: "bash",
-    code: "pnpm dlx shadcn@latest add code-block",
-  },
-  {
-    title: "components/search.tsx",
-    language: "tsx",
-    lineNumbers: true,
-    diff: true,
-    code: ` export function Search() {
-   const [query, setQuery] = React.useState("")
--  const results = useSearch(query)
-+  const debounced = useDebounce(query, 300)
-+  const results = useSearch(debounced)
-
-   return <SearchResults results={results} />
- }`,
-  },
-  {
-    title: "app/api/chat/route.ts",
-    language: "ts",
-    lineNumbers: true,
-    highlight: [5, 6, 7, 8],
-    code: `import { streamText } from "ai"
-
-export async function POST(request: Request) {
-  const { messages } = await request.json()
-
-  const result = streamText({
-    model: "anthropic/claude-sonnet-4.5",
-    messages,
-  })
-
-  return result.toUIMessageStreamResponse()
-}`,
-  },
-  {
-    title: ".env.local",
-    language: "bash",
-    code: "AI_GATEWAY_API_KEY=your-api-key",
-  },
-]
-
-function StreamingBlock({
-  block,
-  code,
-}: {
-  block: (typeof blocks)[number]
-  code: string
-}) {
-  const rows = code.split("\n")
-  // A diff row starts with +, - or a space. The marker is not part of the code.
-  const source = block.diff ? rows.map((row) => row.slice(1)).join("\n") : code
-  const lines = useHighlightedCode(source, block.language)
-
-  return (
-    <CodeBlock>
-      {block.title && (
-        <CodeBlockHeader>
-          <CodeBlockTitle>{block.title}</CodeBlockTitle>
-          <CodeBlockActions>
-            <CodeBlockCopyButton
-              value={source}
-              disabled={code.length < block.code.length}
-            />
-          </CodeBlockActions>
-        </CodeBlockHeader>
-      )}
-      <CodeBlockContent lineNumbers={block.lineNumbers}>
-        {lines.map((line, index) => (
-          <CodeBlockLine
-            key={index}
-            variant={
-              block.diff
-                ? rows[index]?.startsWith("+")
-                  ? "added"
-                  : rows[index]?.startsWith("-")
-                    ? "removed"
-                    : "default"
-                : block.highlight?.includes(index)
-                  ? "highlighted"
-                  : "default"
-            }
-          >
-            {line}
-          </CodeBlockLine>
-        ))}
-      </CodeBlockContent>
-    </CodeBlock>
-  )
-}
-
-export const Streaming = meta.story(() => {
-  const offsets = blocks.map((_, index) =>
-    blocks
-      .slice(0, index)
-      .reduce((total, block) => total + block.code.length, 0)
-  )
-
-  const total = blocks.reduce((sum, block) => sum + block.code.length, 0)
-
-  const [length, setLength] = React.useState(total)
+}`
+  const [length, setLength] = React.useState(code.length)
 
   React.useEffect(() => {
-    if (length >= total) {
+    if (length >= code.length) {
       return
     }
 
@@ -1134,23 +1047,28 @@ export const Streaming = meta.story(() => {
     return () => clearTimeout(timeout)
   }, [length])
 
+  const lines = useHighlightedCode(code.slice(0, length), "ts")
+
   return (
     <div className="flex w-full max-w-md flex-col gap-4">
-      {blocks.map(
-        (block, index) =>
-          length > offsets[index] && (
-            <StreamingBlock
-              key={block.code}
-              block={block}
-              code={block.code.slice(0, length - offsets[index])}
-            />
-          )
-      )}
+      <CodeBlock>
+        <CodeBlockHeader>
+          <CodeBlockTitle>hooks/use-debounce.ts</CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={code} disabled={length < code.length} />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+        <CodeBlockContent lineNumbers>
+          {lines.map((line, index) => (
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
       <Button
         variant="outline"
         size="sm"
         className="self-start"
-        disabled={length < total}
+        disabled={length < code.length}
         onClick={() => setLength(0)}
       >
         <RotateCcwIcon />
@@ -1159,31 +1077,6 @@ export const Streaming = meta.story(() => {
     </div>
   )
 })
-
-const response = `Wrap the value in a \`useDebounce\` hook. It returns the latest value once it stops changing for \`delay\` milliseconds.
-
-\`\`\`tsx
-export function useDebounce<T>(value: T, delay = 300) {
-  const [debounced, setDebounced] = React.useState(value)
-
-  React.useEffect(() => {
-    const timeout = setTimeout(() => setDebounced(value), delay)
-    return () => clearTimeout(timeout)
-  }, [value, delay])
-
-  return debounced
-}
-\`\`\`
-
-Pass the debounced value to your fetch instead of the raw input.`
-
-const chat = createChat()
-  .user("How do I debounce a search input in React?")
-  .assistant(({ writer }) => {
-    writer.text(response)
-  })
-
-const [question] = chat.get(1)
 
 function MarkdownCodeBlock({
   code,
@@ -1239,16 +1132,31 @@ function MarkdownCode({
   )
 }
 
+/** Streamdown routes fenced code to a code block, whose copy button waits for the closing fence. */
 export const Markdown = meta.story(() => {
-  const transcript = chat.get()
+  const chat = createChat()
+    .user("How do I debounce a search input in React?")
+    .assistant(({ writer }) => {
+      writer.text(`Wrap the value in a \`useDebounce\` hook. It returns the latest value once it stops changing for \`delay\` milliseconds.
 
-  const transport = chat.transport({ delayMs: 30 })
+\`\`\`tsx
+export function useDebounce<T>(value: T, delay = 300) {
+  const [debounced, setDebounced] = React.useState(value)
 
-  const components = { code: MarkdownCode }
+  React.useEffect(() => {
+    const timeout = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(timeout)
+  }, [value, delay])
 
+  return debounced
+}
+\`\`\`
+
+Pass the debounced value to your fetch instead of the raw input.`)
+    })
   const { messages, sendMessage, setMessages, status } = useChat({
-    messages: transcript,
-    transport,
+    messages: chat.get(),
+    transport: chat.transport({ delayMs: 30 }),
   })
   const busy = status === "submitted" || status === "streaming"
 
@@ -1268,7 +1176,7 @@ export const Markdown = meta.story(() => {
             <MessageContent>
               <Streamdown
                 controls={false}
-                components={components}
+                components={{ code: MarkdownCode }}
                 isAnimating={busy && message === messages.at(-1)}
               >
                 {getMessageText(message)}
@@ -1284,7 +1192,7 @@ export const Markdown = meta.story(() => {
           className="mt-auto self-start"
           onClick={() => {
             setMessages([])
-            sendMessage(question)
+            sendMessage(chat.get(1)[0])
           }}
         >
           Replay

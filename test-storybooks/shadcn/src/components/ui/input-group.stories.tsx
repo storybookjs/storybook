@@ -1,8 +1,4 @@
 import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -75,6 +71,7 @@ export const Demo = meta.story(() => (
   </InputGroup>
 ))
 
+/** `align="inline-start"` puts the addon before the input; it is the default. */
 export const InlineStart = meta.story(() => (
   <Field className="max-w-sm">
     <FieldLabel htmlFor="inline-start-input">Input</FieldLabel>
@@ -88,6 +85,7 @@ export const InlineStart = meta.story(() => (
   </Field>
 ))
 
+/** `align="inline-end"` puts the addon after the input. */
 export const InlineEnd = meta.story(() => (
   <Field className="max-w-sm">
     <FieldLabel htmlFor="inline-end-input">Input</FieldLabel>
@@ -105,6 +103,7 @@ export const InlineEnd = meta.story(() => (
   </Field>
 ))
 
+/** `align="block-start"` puts the addon above the input. */
 export const BlockStart = meta.story(() => (
   <FieldGroup className="max-w-sm">
     <Field>
@@ -139,6 +138,7 @@ export const BlockStart = meta.story(() => (
   </FieldGroup>
 ))
 
+/** `align="block-end"` puts the addon below the input. */
 export const BlockEnd = meta.story(() => (
   <FieldGroup className="max-w-sm">
     <Field>
@@ -240,6 +240,7 @@ export const InputGroupTextDemo = meta.story(() => (
   </div>
 ))
 
+/** Whether the star is a favorite is held in state, and the copy button shows a check once copied. */
 export const Button = meta.story(() => {
   const { copyToClipboard, isCopied } = useCopyToClipboard()
   const [isFavorite, setIsFavorite] = React.useState(false)
@@ -430,6 +431,7 @@ export const Textarea = meta.story(() => (
   </div>
 ))
 
+/** A custom input takes part in the group's focus state with `data-slot="input-group-control"`. */
 export const Custom = meta.story(() => (
   <div className="grid w-full max-w-sm gap-6">
     <InputGroup>
@@ -447,97 +449,42 @@ export const Custom = meta.story(() => (
   </div>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        placeholder: "Search...",
-        results: "12 results",
-        searching: "Searching...",
-        saving: "Saving...",
-        savingChanges: "Saving changes...",
-        textareaLabel: "Textarea",
-        textareaPlaceholder: "Write a comment...",
-        characterCount: "0/280",
-        post: "Post",
-        textareaDescription: "Footer positioned below the textarea.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        placeholder: "بحث...",
-        results: "١٢ نتيجة",
-        searching: "جاري البحث...",
-        saving: "جاري الحفظ...",
-        savingChanges: "جاري حفظ التغييرات...",
-        textareaLabel: "منطقة النص",
-        textareaPlaceholder: "اكتب تعليقًا...",
-        characterCount: "٠/٢٨٠",
-        post: "نشر",
-        textareaDescription: "تذييل موضع أسفل منطقة النص.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        placeholder: "חפש...",
-        results: "12 תוצאות",
-        searching: "מחפש...",
-        saving: "שומר...",
-        savingChanges: "שומר שינויים...",
-        textareaLabel: "אזור טקסט",
-        textareaPlaceholder: "כתוב תגובה...",
-        characterCount: "0/280",
-        post: "פרסם",
-        textareaDescription: "כותרת תחתונה ממוקמת מתחת לאזור הטקסט.",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <div className="grid w-full max-w-sm gap-6">
-      <InputGroup className="max-w-xs">
-        <InputGroupInput placeholder={t.placeholder} />
-        <InputGroupAddon>
-          <Search />
-        </InputGroupAddon>
-        <InputGroupAddon align="inline-end">{t.results}</InputGroupAddon>
-      </InputGroup>
-      <InputGroup>
-        <InputGroupInput placeholder={t.searching} />
-        <InputGroupAddon align="inline-end">
-          <Spinner />
-        </InputGroupAddon>
-      </InputGroup>
-      <InputGroup>
-        <InputGroupInput placeholder={t.savingChanges} />
-        <InputGroupAddon align="inline-end">
-          <InputGroupText>{t.saving}</InputGroupText>
-          <Spinner />
-        </InputGroupAddon>
-      </InputGroup>
-      <FieldGroup className="max-w-sm">
-        <Field>
-          <FieldLabel htmlFor="rtl-textarea">{t.textareaLabel}</FieldLabel>
-          <InputGroup>
-            <InputGroupTextarea
-              id="rtl-textarea"
-              placeholder={t.textareaPlaceholder}
-            />
-            <InputGroupAddon align="block-end">
-              <InputGroupText>{t.characterCount}</InputGroupText>
-              <InputGroupButton variant="default" size="sm" className="ms-auto">
-                {t.post}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
-          <FieldDescription>{t.textareaDescription}</FieldDescription>
-        </Field>
-      </FieldGroup>
-    </div>
-  )
-})
+export const Rtl = meta.story(() => (
+  <div className="grid w-full max-w-sm gap-6" dir="rtl" lang="ar">
+    <InputGroup className="max-w-xs">
+      <InputGroupInput placeholder="بحث..." />
+      <InputGroupAddon>
+        <Search />
+      </InputGroupAddon>
+      <InputGroupAddon align="inline-end">١٢ نتيجة</InputGroupAddon>
+    </InputGroup>
+    <InputGroup>
+      <InputGroupInput placeholder="جاري البحث..." />
+      <InputGroupAddon align="inline-end">
+        <Spinner />
+      </InputGroupAddon>
+    </InputGroup>
+    <InputGroup>
+      <InputGroupInput placeholder="جاري حفظ التغييرات..." />
+      <InputGroupAddon align="inline-end">
+        <InputGroupText>جاري الحفظ...</InputGroupText>
+        <Spinner />
+      </InputGroupAddon>
+    </InputGroup>
+    <FieldGroup className="max-w-sm">
+      <Field>
+        <FieldLabel htmlFor="rtl-textarea">منطقة النص</FieldLabel>
+        <InputGroup>
+          <InputGroupTextarea id="rtl-textarea" placeholder="اكتب تعليقًا..." />
+          <InputGroupAddon align="block-end">
+            <InputGroupText>٠/٢٨٠</InputGroupText>
+            <InputGroupButton variant="default" size="sm" className="ms-auto">
+              نشر
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+        <FieldDescription>تذييل موضع أسفل منطقة النص.</FieldDescription>
+      </Field>
+    </FieldGroup>
+  </div>
+))

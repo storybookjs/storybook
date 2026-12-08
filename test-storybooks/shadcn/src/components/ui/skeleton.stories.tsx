@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 
@@ -65,41 +61,40 @@ export const Form = meta.story(() => (
 
 export const Table = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-2">
-    {Array.from({ length: 5 }).map((_, index) => (
-      <div className="flex gap-4" key={index}>
-        <Skeleton className="h-4 flex-1" />
-        <Skeleton className="h-4 w-24" />
-        <Skeleton className="h-4 w-20" />
-      </div>
-    ))}
+    <div className="flex gap-4">
+      <Skeleton className="h-4 flex-1" />
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-4 w-20" />
+    </div>
+    <div className="flex gap-4">
+      <Skeleton className="h-4 flex-1" />
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-4 w-20" />
+    </div>
+    <div className="flex gap-4">
+      <Skeleton className="h-4 flex-1" />
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-4 w-20" />
+    </div>
+    <div className="flex gap-4">
+      <Skeleton className="h-4 flex-1" />
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-4 w-20" />
+    </div>
+    <div className="flex gap-4">
+      <Skeleton className="h-4 flex-1" />
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-4 w-20" />
+    </div>
   </div>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {},
-    },
-    ar: {
-      dir: "rtl",
-      values: {},
-    },
-    he: {
-      dir: "rtl",
-      values: {},
-    },
-  }
-
-  const { dir } = useTranslation(translations, "ar")
-
-  return (
-    <div className="flex items-center gap-4" dir={dir}>
-      <Skeleton className="h-12 w-12 rounded-full" />
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-[250px]" />
-        <Skeleton className="h-4 w-[200px]" />
-      </div>
+export const Rtl = meta.story(() => (
+  <div className="flex items-center gap-4" dir="rtl" lang="ar">
+    <Skeleton className="h-12 w-12 rounded-full" />
+    <div className="space-y-2">
+      <Skeleton className="h-4 w-[250px]" />
+      <Skeleton className="h-4 w-[200px]" />
     </div>
-  )
-})
+  </div>
+))

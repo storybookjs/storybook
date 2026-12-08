@@ -1,8 +1,4 @@
 import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
-import {
   Progress,
   ProgressLabel,
   ProgressValue,
@@ -14,6 +10,7 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Progress", component: Progress })
 
+/** The bar moves when its value does: here from 13 to 66 after half a second. */
 export const Demo = meta.story(() => {
   const [progress, setProgress] = React.useState(13)
 
@@ -25,6 +22,7 @@ export const Demo = meta.story(() => {
   return <Progress value={progress} className="w-[60%]" />
 })
 
+/** A label and the value, shown above the bar. */
 export const Label = meta.story(() => (
   <Progress value={56} className="w-full max-w-sm">
     <ProgressLabel>Upload progress</ProgressLabel>
@@ -32,6 +30,7 @@ export const Label = meta.story(() => (
   </Progress>
 ))
 
+/** The value is the caller's: a slider sets it. */
 export const Controlled = meta.story(() => {
   const [value, setValue] = React.useState(50)
 
@@ -49,56 +48,16 @@ export const Controlled = meta.story(() => {
   )
 })
 
-function toArabicNumerals(num: number): string {
-  const arabicNumerals = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
-  return num
-    .toString()
-    .split("")
-    .map((digit) => arabicNumerals[parseInt(digit, 10)])
-    .join("")
-}
-
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        label: "Upload progress",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        label: "تقدم الرفع",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        label: "התקדמות העלאה",
-      },
-    },
-  }
-
-  const { dir, t, language } = useTranslation(translations, "ar")
-
-  const formatNumber = (num: number): string => {
-    if (language === "ar") {
-      return toArabicNumerals(num)
-    }
-    return num.toString()
-  }
-
-  return (
-    <Progress value={56} className="w-full max-w-sm" dir={dir}>
-      <ProgressLabel>{t.label}</ProgressLabel>
-      <ProgressValue>
-        {(value) => (
-          <span className="ms-auto">
-            {formatNumber(parseFloat(value ?? "0"))}%
-          </span>
-        )}
-      </ProgressValue>
-    </Progress>
-  )
-})
+/** The `locale` writes the value in Arabic numerals. */
+export const Rtl = meta.story(() => (
+  <Progress
+    value={56}
+    locale="ar-EG"
+    className="w-full max-w-sm"
+    dir="rtl"
+    lang="ar"
+  >
+    <ProgressLabel>تقدم الرفع</ProgressLabel>
+    <ProgressValue />
+  </Progress>
+))

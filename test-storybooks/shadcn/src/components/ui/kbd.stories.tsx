@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import {
@@ -37,6 +33,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
+/** `KbdGroup` keeps keys together, here in running text. */
 export const Group = meta.story(() => (
   <div className="flex flex-col items-center gap-4">
     <p className="text-sm text-muted-foreground">
@@ -50,6 +47,7 @@ export const Group = meta.story(() => (
   </div>
 ))
 
+/** A key in a button, at its end as an icon would be. */
 export const KbdButton = meta.story(() => (
   <Button variant="outline">
     Accept{" "}
@@ -59,33 +57,40 @@ export const KbdButton = meta.story(() => (
   </Button>
 ))
 
-export const KbdTooltip = meta.story(() => (
-  <div className="flex flex-wrap gap-4">
-    <ButtonGroup>
-      <Tooltip>
-        <TooltipTrigger render={<Button variant="outline" />}>
-          Save
-        </TooltipTrigger>
-        <TooltipContent>
-          Save Changes <Kbd>S</Kbd>
-        </TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger render={<Button variant="outline" />}>
-          Print
-        </TooltipTrigger>
-        <TooltipContent>
-          Print Document{" "}
-          <KbdGroup>
-            <Kbd>Ctrl</Kbd>
-            <Kbd>P</Kbd>
-          </KbdGroup>
-        </TooltipContent>
-      </Tooltip>
-    </ButtonGroup>
-  </div>
-))
+/** The keys of each button's shortcut in its tooltip. */
+export const KbdTooltip = meta.story({
+  render: () => (
+    <div className="flex flex-wrap gap-4">
+      <ButtonGroup>
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="outline" />}>
+            Save
+          </TooltipTrigger>
+          <TooltipContent>
+            Save Changes <Kbd>S</Kbd>
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="outline" />}>
+            Print
+          </TooltipTrigger>
+          <TooltipContent>
+            Print Document{" "}
+            <KbdGroup>
+              <Kbd>Ctrl</Kbd>
+              <Kbd>P</Kbd>
+            </KbdGroup>
+          </TooltipContent>
+        </Tooltip>
+      </ButtonGroup>
+    </div>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(canvas.getByRole("button", { name: "Print" }))
+  },
+})
 
+/** Keys in an input group's addon. */
 export const KbdInputGroup = meta.story(() => (
   <div className="flex w-full max-w-xs flex-col gap-6">
     <InputGroup>
@@ -101,37 +106,18 @@ export const KbdInputGroup = meta.story(() => (
   </div>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {},
-    },
-    ar: {
-      dir: "rtl",
-      values: {},
-    },
-    he: {
-      dir: "rtl",
-      values: {},
-    },
-  }
-
-  const { dir } = useTranslation(translations, "ar")
-
-  return (
-    <div className="flex flex-col items-center gap-4" dir={dir}>
-      <KbdGroup>
-        <Kbd>⌘</Kbd>
-        <Kbd>⇧</Kbd>
-        <Kbd>⌥</Kbd>
-        <Kbd>⌃</Kbd>
-      </KbdGroup>
-      <KbdGroup>
-        <Kbd>Ctrl</Kbd>
-        <span>+</span>
-        <Kbd>B</Kbd>
-      </KbdGroup>
-    </div>
-  )
-})
+export const Rtl = meta.story(() => (
+  <div dir="rtl" lang="ar" className="flex flex-col items-center gap-4">
+    <KbdGroup>
+      <Kbd>⌘</Kbd>
+      <Kbd>⇧</Kbd>
+      <Kbd>⌥</Kbd>
+      <Kbd>⌃</Kbd>
+    </KbdGroup>
+    <KbdGroup>
+      <Kbd>Ctrl</Kbd>
+      <span>+</span>
+      <Kbd>B</Kbd>
+    </KbdGroup>
+  </div>
+))

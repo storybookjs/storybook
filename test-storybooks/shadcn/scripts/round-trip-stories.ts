@@ -88,6 +88,10 @@ await Promise.all(
           results.push({ id, outcome: "read-only", detail: state.readOnly ?? "not live" })
           continue
         }
+        // A story that measures its images measures them again once they are in.
+        await frame.waitForFunction(() =>
+          [...document.images].every((image) => image.complete)
+        )
         await page.waitForTimeout(300)
         const before = await drawn(frame)
         const said = await page.evaluate(

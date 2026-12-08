@@ -35,7 +35,6 @@ import {
 } from "@/components/ui/trace"
 import { createChat, getMessageText } from "@/lib/ai"
 import { useChat } from "@ai-sdk/react"
-import { type DynamicToolUIPart, type UIDataTypes, type UIMessage } from "ai"
 import {
   ArrowUpRightIcon,
   BrainIcon,
@@ -60,294 +59,154 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Trace", component: Trace })
 
-type ChatMessage = UIMessage<
-  unknown,
-  UIDataTypes,
-  {
-    runCommand: {
-      input: { command: string }
-      output: { stdout: string }
-    }
-  }
->
-
-type Part = ChatMessage["parts"][number]
-
-const chat = createChat<ChatMessage>()
-  .user("Why does pnpm install fail in CI?")
-  .assistant(({ writer }) => {
-    writer.reasoning(
-      "CI installs with a frozen lockfile, so the install stops when package.json and pnpm-lock.yaml disagree. I should check what the last commit changed, then reproduce the install.",
-      { delayMs: 40 }
-    )
-    writer
-      .tool("runCommand", { input: { command: "pnpm --version" } })
-      .sleep(700)
-      .output({ stdout: "10.18.0" })
-    writer
-      .tool("runCommand", {
-        input: {
-          command: "git diff --stat HEAD~1 -- package.json pnpm-lock.yaml",
-        },
-      })
-      .sleep(900)
-      .output({
-        stdout:
-          " package.json | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
-      })
-    writer
-      .tool("runCommand", {
-        input: { command: "pnpm install --frozen-lockfile" },
-      })
-      .sleep(1200)
-      .error(
-        'ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" because pnpm-lock.yaml is not up to date with package.json'
-      )
-    writer.sourceUrl({
-      url: "https://pnpm.io/cli/install#--frozen-lockfile",
-      title: "pnpm install | pnpm.io",
-    })
-    writer.sourceUrl({
-      url: "https://pnpm.io/continuous-integration",
-      title: "Continuous Integration | pnpm.io",
-    })
-    writer.sleep(1000)
-    writer.text(
-      "The last commit bumped a version in package.json without updating pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally and commit the lockfile."
-    )
-  })
-
-const [question] = chat.get(1)
-
-function ThinkingRow({ text, running }: { text: string; running: boolean }) {
-  const [open, setOpen] = React.useState<boolean>()
-
-  const line = (
-    <TraceLine status={running ? "running" : undefined}>
-      <TraceIcon>
-        {running ? (
-          <LoaderCircleIcon className="animate-spin" />
-        ) : (
-          <CircleCheckIcon />
-        )}
-      </TraceIcon>
-      <TraceTitle>{running ? "Thinking" : "Thought for 5s"}</TraceTitle>
-    </TraceLine>
-  )
-
-  if (text.length === 0) {
-    return line
-  }
-
-  return (
-    <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
-      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="whitespace-pre-wrap">
-        {text}
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  )
-}
-
-function ToolRow({
-  part,
-  streaming,
-  defaultOpen,
-}: {
-  part: Extract<Part, { type: "tool-runCommand" }>
-  streaming: boolean
-  defaultOpen?: boolean
-}) {
-  const command = part.input?.command
-
-  if (part.state === "output-available" || part.state === "output-error") {
-    const failed = part.state === "output-error"
-
-    return (
-      <TraceCollapsible defaultOpen={defaultOpen}>
-        <TraceCollapsibleTrigger>
-          <TraceLine status={failed ? "error" : undefined}>
-            <TraceIcon>
-              {failed ? <CircleAlertIcon /> : <CircleCheckIcon />}
-            </TraceIcon>
-            <TraceTitle>
-              {failed ? "Failed to run" : "Ran"} {command}
-            </TraceTitle>
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent>
-          {failed ? (
-            <CodeBlock size="sm" variant="destructive">
-              <CodeBlockContent wrap className="max-h-64">
-                {part.errorText}
-              </CodeBlockContent>
-            </CodeBlock>
-          ) : (
-            <CodeBlock size="sm">
-              <CodeBlockContent wrap className="max-h-64">
-                {part.output.stdout}
-              </CodeBlockContent>
-            </CodeBlock>
-          )}
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
-    )
-  }
-
-  return (
-    <TraceLine status={streaming ? "running" : "error"}>
-      <TraceIcon>
-        {streaming ? (
-          <LoaderCircleIcon className="animate-spin" />
-        ) : (
-          <CircleAlertIcon />
-        )}
-      </TraceIcon>
-      <TraceTitle>
-        {streaming ? "Running" : "Failed to run"} {command}
-      </TraceTitle>
-    </TraceLine>
-  )
-}
-
-function SourcesRow({
-  sources,
-  running,
-}: {
-  sources: Extract<Part, { type: "source-url" }>[]
-  running: boolean
-}) {
-  return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger>
-        <TraceLine status={running ? "running" : undefined}>
-          <TraceIcon>
-            {running ? (
-              <LoaderCircleIcon className="animate-spin" />
-            ) : (
-              <GlobeIcon />
-            )}
-          </TraceIcon>
-          <TraceTitle>
-            {running ? "Using" : "Used"} {sources.length} sources
-          </TraceTitle>
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
+/** A turn of an agent: what it thought, the commands it ran, the sources it used, and then its answer. */
+export const Demo = meta.story(() => (
+  <div className="flex w-full max-w-sm flex-col gap-4 py-6 text-sm">
+    <Message align="end">
+      <MessageContent>
+        <Bubble align="end" variant="muted">
+          <BubbleContent>Why does pnpm install fail in CI?</BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+    <Message>
+      <MessageContent className="gap-4">
         <Trace>
-          {sources.map((source) => (
-            <a
-              key={source.url}
-              href={source.url}
-              target="_blank"
-              rel="noreferrer"
-            >
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <CircleCheckIcon />
+                </TraceIcon>
+                <TraceTitle>Thought for 5s</TraceTitle>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent className="whitespace-pre-wrap">
+              CI installs with a frozen lockfile, so the install stops when
+              package.json and pnpm-lock.yaml disagree. I should check what the
+              last commit changed, then reproduce the install.
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <CircleCheckIcon />
+                </TraceIcon>
+                <TraceTitle>Ran pnpm --version</TraceTitle>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent>
+              <CodeBlock size="sm">
+                <CodeBlockContent wrap className="max-h-64">
+                  10.18.0
+                </CodeBlockContent>
+              </CodeBlock>
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+          <TraceCollapsible defaultOpen>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <CircleCheckIcon />
+                </TraceIcon>
+                <TraceTitle>
+                  Ran git diff --stat HEAD~1 -- package.json pnpm-lock.yaml
+                </TraceTitle>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent>
+              <CodeBlock size="sm">
+                <CodeBlockContent wrap className="max-h-64">
+                  {` package.json | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)`}
+                </CodeBlockContent>
+              </CodeBlock>
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>
+              <TraceLine status="error">
+                <TraceIcon>
+                  <CircleAlertIcon />
+                </TraceIcon>
+                <TraceTitle>
+                  Failed to run pnpm install --frozen-lockfile
+                </TraceTitle>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent>
+              <CodeBlock size="sm" variant="destructive">
+                <CodeBlockContent wrap className="max-h-64">
+                  ERR_PNPM_OUTDATED_LOCKFILE Cannot install with
+                  "frozen-lockfile" because pnpm-lock.yaml is not up to date
+                  with package.json
+                </CodeBlockContent>
+              </CodeBlock>
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>
               <TraceLine>
                 <TraceIcon>
                   <GlobeIcon />
                 </TraceIcon>
-                <TraceTitle>
-                  {source.title ?? new URL(source.url).hostname}
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </TraceTitle>
-                <TraceIcon>
-                  <ArrowUpRightIcon />
-                </TraceIcon>
+                <TraceTitle>Used 2 sources</TraceTitle>
               </TraceLine>
-            </a>
-          ))}
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent>
+              <Trace>
+                <a
+                  href="https://pnpm.io/cli/install#--frozen-lockfile"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <TraceLine>
+                    <TraceIcon>
+                      <GlobeIcon />
+                    </TraceIcon>
+                    <TraceTitle>
+                      pnpm install | pnpm.io
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </TraceTitle>
+                    <TraceIcon>
+                      <ArrowUpRightIcon />
+                    </TraceIcon>
+                  </TraceLine>
+                </a>
+                <a
+                  href="https://pnpm.io/continuous-integration"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <TraceLine>
+                    <TraceIcon>
+                      <GlobeIcon />
+                    </TraceIcon>
+                    <TraceTitle>
+                      Continuous Integration | pnpm.io
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </TraceTitle>
+                    <TraceIcon>
+                      <ArrowUpRightIcon />
+                    </TraceIcon>
+                  </TraceLine>
+                </a>
+              </Trace>
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
         </Trace>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  )
-}
+        <p>
+          The last commit bumped a version in package.json without updating
+          pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally
+          and commit the lockfile.
+        </p>
+      </MessageContent>
+    </Message>
+  </div>
+))
 
-export const Demo = meta.story(() => {
-  const transcript = chat.get()
-
-  const transport = chat.transport({ delayMs: 20 })
-
-  const { messages, sendMessage, setMessages, status } = useChat({
-    messages: transcript,
-    transport,
-  })
-  const busy = status === "submitted" || status === "streaming"
-
-  return (
-    <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
-      {messages.map((message) => {
-        if (message.role === "user") {
-          return (
-            <Message key={message.id} align="end">
-              <MessageContent>
-                <Bubble align="end" variant="muted">
-                  <BubbleContent>{getMessageText(message)}</BubbleContent>
-                </Bubble>
-              </MessageContent>
-            </Message>
-          )
-        }
-
-        const streaming = busy && message === messages.at(-1)
-        const rows = message.parts.filter(
-          (part) => part.type === "reasoning" || part.type === "tool-runCommand"
-        )
-        const sources = message.parts.filter(
-          (part) => part.type === "source-url"
-        )
-        const text = getMessageText(message)
-
-        return (
-          <Message key={message.id}>
-            <MessageContent className="gap-4">
-              {rows.length + sources.length > 0 && (
-                <Trace>
-                  {rows.map((part, index) =>
-                    part.type === "reasoning" ? (
-                      <ThinkingRow
-                        key={index}
-                        text={part.text}
-                        running={streaming && part.state === "streaming"}
-                      />
-                    ) : part.type === "tool-runCommand" ? (
-                      <ToolRow
-                        key={part.toolCallId}
-                        part={part}
-                        streaming={streaming}
-                        defaultOpen={index === 2}
-                      />
-                    ) : null
-                  )}
-                  {sources.length > 0 && (
-                    <SourcesRow
-                      sources={sources}
-                      running={streaming && text.length === 0}
-                    />
-                  )}
-                </Trace>
-              )}
-              {text && <p>{text}</p>}
-            </MessageContent>
-          </Message>
-        )
-      })}
-      {!busy && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="mt-auto self-start"
-          onClick={() => {
-            setMessages([])
-            sendMessage(question)
-          }}
-        >
-          Replay
-        </Button>
-      )}
-    </div>
-  )
-})
-
+/** A line on its own, for a step with no detail to show. */
 export const Static = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceLine>
@@ -359,6 +218,7 @@ export const Static = meta.story(() => (
   </Trace>
 ))
 
+/** A step that is running, has failed, or has not started yet. */
 export const Status = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceLine>
@@ -388,6 +248,7 @@ export const Status = meta.story(() => (
   </Trace>
 ))
 
+/** Secondary text after the title, such as a diff stat, a duration or a count. It does not truncate. */
 export const Description = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceLine>
@@ -416,6 +277,7 @@ export const Description = meta.story(() => (
   </Trace>
 ))
 
+/** The line is the trigger, and the detail shows when it expands. */
 export const Collapsible = meta.story(() => (
   <div className="w-full max-w-sm">
     <TraceCollapsible>
@@ -438,6 +300,7 @@ export const Collapsible = meta.story(() => (
   </div>
 ))
 
+/** Rows start closed: `defaultOpen` starts one open, and `open` with `onOpenChange` controls one. */
 export const Open = meta.story(() => {
   const [open, setOpen] = React.useState(false)
 
@@ -484,6 +347,7 @@ export const Open = meta.story(() => {
   )
 })
 
+/** A line wrapped in an anchor. A new tab gets an arrow-up-right icon and an sr-only note. */
 export const Link = meta.story(() => (
   <Trace className="max-w-sm">
     <a href="#link">
@@ -518,72 +382,90 @@ export const Link = meta.story(() => (
   </Trace>
 ))
 
-export const TraceDialog = meta.story(() => {
-  const results = [
-    {
-      title: "Caching build outputs",
-      url: "https://nextjs.org/docs/app/guides/caching",
-    },
-    {
-      title: "Image optimization reference",
-      url: "https://nextjs.org/docs/app/api-reference/components/image",
-    },
-    {
-      title: "Deploy hooks and cache keys",
-      url: "https://vercel.com/docs/deploy-hooks",
-    },
-  ]
+/** The line is the dialog's trigger, and the dialog owns its open state, Escape and focus return. */
+export const TraceDialog = meta.story(() => (
+  <Trace className="max-w-sm">
+    <Dialog>
+      <DialogTrigger>
+        <TraceLine>
+          <TraceIcon>
+            <GlobeIcon />
+          </TraceIcon>
+          <TraceTitle>Searched the web for cache keys</TraceTitle>
+          <TraceIcon>
+            <ChevronRightIcon />
+          </TraceIcon>
+        </TraceLine>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Searched the web for cache keys</DialogTitle>
+          <DialogDescription>
+            Three results were used in the response.
+          </DialogDescription>
+        </DialogHeader>
+        <Trace>
+          <a
+            href="https://nextjs.org/docs/app/guides/caching"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <TraceLine>
+              <TraceIcon>
+                <GlobeIcon />
+              </TraceIcon>
+              <TraceTitle>
+                Caching build outputs
+                <span className="sr-only"> (opens in a new tab)</span>
+              </TraceTitle>
+              <TraceIcon>
+                <ArrowUpRightIcon />
+              </TraceIcon>
+            </TraceLine>
+          </a>
+          <a
+            href="https://nextjs.org/docs/app/api-reference/components/image"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <TraceLine>
+              <TraceIcon>
+                <GlobeIcon />
+              </TraceIcon>
+              <TraceTitle>
+                Image optimization reference
+                <span className="sr-only"> (opens in a new tab)</span>
+              </TraceTitle>
+              <TraceIcon>
+                <ArrowUpRightIcon />
+              </TraceIcon>
+            </TraceLine>
+          </a>
+          <a
+            href="https://vercel.com/docs/deploy-hooks"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <TraceLine>
+              <TraceIcon>
+                <GlobeIcon />
+              </TraceIcon>
+              <TraceTitle>
+                Deploy hooks and cache keys
+                <span className="sr-only"> (opens in a new tab)</span>
+              </TraceTitle>
+              <TraceIcon>
+                <ArrowUpRightIcon />
+              </TraceIcon>
+            </TraceLine>
+          </a>
+        </Trace>
+      </DialogContent>
+    </Dialog>
+  </Trace>
+))
 
-  return (
-    <Trace className="max-w-sm">
-      <Dialog>
-        <DialogTrigger>
-          <TraceLine>
-            <TraceIcon>
-              <GlobeIcon />
-            </TraceIcon>
-            <TraceTitle>Searched the web for cache keys</TraceTitle>
-            <TraceIcon>
-              <ChevronRightIcon />
-            </TraceIcon>
-          </TraceLine>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Searched the web for cache keys</DialogTitle>
-            <DialogDescription>
-              Three results were used in the response.
-            </DialogDescription>
-          </DialogHeader>
-          <Trace>
-            {results.map((result) => (
-              <a
-                key={result.url}
-                href={result.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <TraceLine>
-                  <TraceIcon>
-                    <GlobeIcon />
-                  </TraceIcon>
-                  <TraceTitle>
-                    {result.title}
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </TraceTitle>
-                  <TraceIcon>
-                    <ArrowUpRightIcon />
-                  </TraceIcon>
-                </TraceLine>
-              </a>
-            ))}
-          </Trace>
-        </DialogContent>
-      </Dialog>
-    </Trace>
-  )
-})
-
+/** The same shape as the dialog. */
 export const TraceSheet = meta.story(() => (
   <Trace className="max-w-sm">
     <Sheet>
@@ -616,6 +498,7 @@ export const TraceSheet = meta.story(() => (
   </Trace>
 ))
 
+/** Rows next to each other sit in one `Trace`. */
 export const Group = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceLine>
@@ -639,63 +522,81 @@ export const Group = meta.story(() => (
   </Trace>
 ))
 
-export const Sources = meta.story(() => {
-  const sources = [
-    {
-      title: "Install Astro | docs.astro.build",
-      href: "https://docs.astro.build/en/install-and-setup/",
-    },
-    {
-      title: "create-astro | npmjs.com",
-      href: "https://www.npmjs.com/package/create-astro",
-    },
-    {
-      title: "Settings: minimumReleaseAge | pnpm.io",
-      href: "https://pnpm.io/settings#minimumreleaseage",
-    },
-  ]
+/** A collapsible row whose detail is a `Trace` of link rows. */
+export const Sources = meta.story(() => (
+  <div className="w-full max-w-sm">
+    <TraceCollapsible defaultOpen>
+      <TraceCollapsibleTrigger>
+        <TraceLine>
+          <TraceIcon>
+            <GlobeIcon />
+          </TraceIcon>
+          <TraceTitle>Used 3 sources</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <Trace>
+          <a
+            href="https://docs.astro.build/en/install-and-setup/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <TraceLine>
+              <TraceIcon>
+                <GlobeIcon />
+              </TraceIcon>
+              <TraceTitle>
+                Install Astro | docs.astro.build
+                <span className="sr-only"> (opens in a new tab)</span>
+              </TraceTitle>
+              <TraceIcon>
+                <ArrowUpRightIcon />
+              </TraceIcon>
+            </TraceLine>
+          </a>
+          <a
+            href="https://www.npmjs.com/package/create-astro"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <TraceLine>
+              <TraceIcon>
+                <GlobeIcon />
+              </TraceIcon>
+              <TraceTitle>
+                create-astro | npmjs.com
+                <span className="sr-only"> (opens in a new tab)</span>
+              </TraceTitle>
+              <TraceIcon>
+                <ArrowUpRightIcon />
+              </TraceIcon>
+            </TraceLine>
+          </a>
+          <a
+            href="https://pnpm.io/settings#minimumreleaseage"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <TraceLine>
+              <TraceIcon>
+                <GlobeIcon />
+              </TraceIcon>
+              <TraceTitle>
+                Settings: minimumReleaseAge | pnpm.io
+                <span className="sr-only"> (opens in a new tab)</span>
+              </TraceTitle>
+              <TraceIcon>
+                <ArrowUpRightIcon />
+              </TraceIcon>
+            </TraceLine>
+          </a>
+        </Trace>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  </div>
+))
 
-  return (
-    <div className="w-full max-w-sm">
-      <TraceCollapsible defaultOpen>
-        <TraceCollapsibleTrigger>
-          <TraceLine>
-            <TraceIcon>
-              <GlobeIcon />
-            </TraceIcon>
-            <TraceTitle>Used {sources.length} sources</TraceTitle>
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent>
-          <Trace>
-            {sources.map((source) => (
-              <a
-                key={source.href}
-                href={source.href}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <TraceLine>
-                  <TraceIcon>
-                    <GlobeIcon />
-                  </TraceIcon>
-                  <TraceTitle>
-                    {source.title}
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </TraceTitle>
-                  <TraceIcon>
-                    <ArrowUpRightIcon />
-                  </TraceIcon>
-                </TraceLine>
-              </a>
-            ))}
-          </Trace>
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
-    </div>
-  )
-})
-
+/** A chain of thought: a collapsible row with the steps inside, its status and title set from theirs. */
 export const Steps = meta.story(() => (
   <div className="w-full max-w-sm">
     <TraceCollapsible defaultOpen>
@@ -754,120 +655,123 @@ export const Steps = meta.story(() => (
   </div>
 ))
 
-function DiffLines({ diff }: { diff: string }) {
-  return diff.split("\n").map((line, index) => {
-    if (line.startsWith("@@")) {
-      return (
-        <CodeBlockLine key={index} className="text-muted-foreground">
-          {line}
-        </CodeBlockLine>
-      )
-    }
+/** A line per changed file, saying what changed, with the line counts. Each file opens its diff in a sheet. */
+export const Commit = meta.story(() => (
+  <Trace className="max-w-sm">
+    <TraceCollapsible defaultOpen>
+      <TraceCollapsibleTrigger>
+        <TraceLine>
+          <TraceIcon>
+            <GitCommitHorizontalIcon />
+          </TraceIcon>
+          <TraceTitle>Committed a1b2c3: Fix the login redirect</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <Trace>
+          <Sheet>
+            <SheetTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <FilePenIcon />
+                </TraceIcon>
+                <TraceTitle>Edited app/login/page.tsx</TraceTitle>
+                <TraceDescription className="font-mono">+2 −2</TraceDescription>
+                <TraceIcon>
+                  <ChevronRightIcon />
+                </TraceIcon>
+              </TraceLine>
+            </SheetTrigger>
+            <SheetContent>
+              <SheetHeader>
+                <SheetTitle className="font-mono">
+                  app/login/page.tsx
+                </SheetTitle>
+                <SheetDescription>2 additions, 2 deletions</SheetDescription>
+              </SheetHeader>
+              <CodeBlock className="mx-6 mb-6 w-auto">
+                <CodeBlockContent>
+                  <CodeBlockLine className="text-muted-foreground">
+                    {
+                      "@@ -14,7 +14,7 @@ export default async function LoginPage({"
+                    }
+                  </CodeBlockLine>
+                  <CodeBlockLine>{"  searchParams,"}</CodeBlockLine>
+                  <CodeBlockLine>{"}) {"}</CodeBlockLine>
+                  <CodeBlockLine>
+                    {"  const { next } = await searchParams"}
+                  </CodeBlockLine>
+                  <CodeBlockLine variant="removed">
+                    {"  const redirectTo ="}
+                  </CodeBlockLine>
+                  <CodeBlockLine variant="removed">
+                    {'    next && next.startsWith("/") ? next : "/"'}
+                  </CodeBlockLine>
+                  <CodeBlockLine variant="added">
+                    {"  const redirectTo = safeRedirect(next)"}
+                  </CodeBlockLine>
+                  <CodeBlockLine variant="added" />
+                  <CodeBlockLine>
+                    {"  return <LoginForm redirectTo={redirectTo} />"}
+                  </CodeBlockLine>
+                  <CodeBlockLine>{"}"}</CodeBlockLine>
+                </CodeBlockContent>
+              </CodeBlock>
+            </SheetContent>
+          </Sheet>
+          <Sheet>
+            <SheetTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <FilePlusIcon />
+                </TraceIcon>
+                <TraceTitle>Added lib/auth/redirect.ts</TraceTitle>
+                <TraceDescription className="font-mono">+7 −0</TraceDescription>
+                <TraceIcon>
+                  <ChevronRightIcon />
+                </TraceIcon>
+              </TraceLine>
+            </SheetTrigger>
+            <SheetContent>
+              <SheetHeader>
+                <SheetTitle className="font-mono">
+                  lib/auth/redirect.ts
+                </SheetTitle>
+                <SheetDescription>7 additions, 0 deletions</SheetDescription>
+              </SheetHeader>
+              <CodeBlock className="mx-6 mb-6 w-auto">
+                <CodeBlockContent>
+                  <CodeBlockLine className="text-muted-foreground">
+                    @@ -0,0 +1,7 @@
+                  </CodeBlockLine>
+                  <CodeBlockLine variant="added">
+                    {"export function safeRedirect(next: string | undefined) {"}
+                  </CodeBlockLine>
+                  <CodeBlockLine variant="added">
+                    {
+                      '  if (!next || !next.startsWith("/") || next.startsWith("//")) {'
+                    }
+                  </CodeBlockLine>
+                  <CodeBlockLine variant="added">
+                    {'    return "/"'}
+                  </CodeBlockLine>
+                  <CodeBlockLine variant="added">{"  }"}</CodeBlockLine>
+                  <CodeBlockLine variant="added" />
+                  <CodeBlockLine variant="added">
+                    {"  return next"}
+                  </CodeBlockLine>
+                  <CodeBlockLine variant="added">{"}"}</CodeBlockLine>
+                </CodeBlockContent>
+              </CodeBlock>
+            </SheetContent>
+          </Sheet>
+        </Trace>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  </Trace>
+))
 
-    return (
-      <CodeBlockLine
-        key={index}
-        variant={
-          line.startsWith("+")
-            ? "added"
-            : line.startsWith("-")
-              ? "removed"
-              : "default"
-        }
-      >
-        {line.slice(1)}
-      </CodeBlockLine>
-    )
-  })
-}
-
-export const Commit = meta.story(() => {
-  const files = [
-    {
-      path: "app/login/page.tsx",
-      added: false,
-      additions: 2,
-      deletions: 2,
-      diff: `@@ -14,7 +14,7 @@ export default async function LoginPage({
-   searchParams,
- }) {
-   const { next } = await searchParams
--  const redirectTo =
--    next && next.startsWith("/") ? next : "/"
-+  const redirectTo = safeRedirect(next)
-+
-   return <LoginForm redirectTo={redirectTo} />
- }`,
-    },
-    {
-      path: "lib/auth/redirect.ts",
-      added: true,
-      additions: 7,
-      deletions: 0,
-      diff: `@@ -0,0 +1,7 @@
-+export function safeRedirect(next: string | undefined) {
-+  if (!next || !next.startsWith("/") || next.startsWith("//")) {
-+    return "/"
-+  }
-+
-+  return next
-+}`,
-    },
-  ]
-
-  return (
-    <Trace className="max-w-sm">
-      <TraceCollapsible defaultOpen>
-        <TraceCollapsibleTrigger>
-          <TraceLine>
-            <TraceIcon>
-              <GitCommitHorizontalIcon />
-            </TraceIcon>
-            <TraceTitle>Committed a1b2c3: Fix the login redirect</TraceTitle>
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent>
-          <Trace>
-            {files.map((file) => (
-              <Sheet key={file.path}>
-                <SheetTrigger>
-                  <TraceLine>
-                    <TraceIcon>
-                      {file.added ? <FilePlusIcon /> : <FilePenIcon />}
-                    </TraceIcon>
-                    <TraceTitle>
-                      {file.added ? "Added" : "Edited"} {file.path}
-                    </TraceTitle>
-                    <TraceDescription className="font-mono">
-                      +{file.additions} −{file.deletions}
-                    </TraceDescription>
-                    <TraceIcon>
-                      <ChevronRightIcon />
-                    </TraceIcon>
-                  </TraceLine>
-                </SheetTrigger>
-                <SheetContent>
-                  <SheetHeader>
-                    <SheetTitle className="font-mono">{file.path}</SheetTitle>
-                    <SheetDescription>
-                      {file.additions} additions, {file.deletions} deletions
-                    </SheetDescription>
-                  </SheetHeader>
-                  <CodeBlock className="mx-6 mb-6 w-auto">
-                    <CodeBlockContent>
-                      <DiffLines diff={file.diff} />
-                    </CodeBlockContent>
-                  </CodeBlock>
-                </SheetContent>
-              </Sheet>
-            ))}
-          </Trace>
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
-    </Trace>
-  )
-})
-
+/** Three levels: the turn, a summary, and the rows. Text between steps sits between two `Trace` lists. */
 export const Turn = meta.story(() => (
   <div className="w-full max-w-sm">
     <TraceCollapsible defaultOpen>
@@ -950,134 +854,100 @@ export const Turn = meta.story(() => (
   </div>
 ))
 
-const chatForTraceThinking = createChat()
-  .user("Why is the checkout deploy so slow?")
-  .assistant(({ writer }) => {
-    writer.reasoning(
-      "The build log shows install and compile finish in under a minute. Image optimization takes almost four, and it reruns on every deploy because the cache key includes the commit hash.",
-      { delayMs: 60 }
-    )
-    writer.sleep(400)
-    writer.text(
-      "Image optimization is the bottleneck. Key its cache on the lockfile and the image directory instead of the commit hash."
-    )
-  })
-
-function ThinkingTrace({ text, running }: { text: string; running: boolean }) {
-  const [open, setOpen] = React.useState<boolean>()
-
-  const line = (
-    <TraceLine status={running ? "running" : undefined}>
-      <TraceIcon>
-        <BrainIcon />
-      </TraceIcon>
-      <TraceTitle>{running ? "Thinking" : "Thought"}</TraceTitle>
-    </TraceLine>
-  )
-
-  if (text.length === 0) {
-    return line
-  }
-
-  return (
-    <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
-      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="whitespace-pre-wrap">
-        {text}
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  )
-}
-
-function groupParts(parts: UIMessage["parts"]) {
-  const runs: { trace: boolean; parts: UIMessage["parts"] }[] = []
-
-  for (const part of parts) {
-    const trace = part.type === "reasoning"
-
-    if (!trace && part.type !== "text") {
-      continue
-    }
-
-    const last = runs.at(-1)
-
-    if (last?.trace === trace) {
-      last.parts.push(part)
-    } else {
-      runs.push({ trace, parts: [part] })
-    }
-  }
-
-  return runs
-}
-
+/** A reasoning part from the AI SDK: a line until its first text, open while it streams, and the reader's click wins. */
 export const Thinking = meta.story(() => {
-  const initialMessages = chatForTraceThinking.get(0)
-
-  const transport = chatForTraceThinking.transport({ delayMs: 20 })
-
+  const chat = createChat()
+    .user("Why is the checkout deploy so slow?")
+    .assistant(({ writer }) => {
+      writer.reasoning(
+        "The build log shows install and compile finish in under a minute. Image optimization takes almost four, and it reruns on every deploy because the cache key includes the commit hash.",
+        { delayMs: 60 }
+      )
+      writer.sleep(400)
+      writer.text(
+        "Image optimization is the bottleneck. Key its cache on the lockfile and the image directory instead of the commit hash."
+      )
+    })
   const { messages, sendMessage, setMessages, status } = useChat({
-    messages: initialMessages,
-    transport,
+    messages: chat.get(0),
+    transport: chat.transport({ delayMs: 20 }),
   })
-  const nextMessage = chatForTraceThinking.next(messages)
+  const [open, setOpen] = React.useState<boolean>()
+  const nextMessage = chat.next(messages)
   const busy = status === "submitted" || status === "streaming"
 
   return (
     <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
-      {messages.map((message) => {
-        if (message.role === "user") {
-          return (
-            <Message key={message.id} align="end">
-              <MessageContent>
-                <Bubble align="end" variant="muted">
-                  <BubbleContent>{getMessageText(message)}</BubbleContent>
-                </Bubble>
-              </MessageContent>
-            </Message>
-          )
-        }
-
-        const live = status === "streaming" && message === messages.at(-1)
-
-        return (
+      {messages.map((message) =>
+        message.role === "user" ? (
+          <Message key={message.id} align="end">
+            <MessageContent>
+              <Bubble align="end" variant="muted">
+                <BubbleContent>{getMessageText(message)}</BubbleContent>
+              </Bubble>
+            </MessageContent>
+          </Message>
+        ) : (
           <Message key={message.id}>
             <MessageContent className="gap-4">
-              {groupParts(message.parts).map((run, runIndex) =>
-                run.trace ? (
-                  <Trace key={runIndex}>
-                    {run.parts.map((part, index) =>
-                      part.type === "reasoning" ? (
-                        <ThinkingTrace
-                          key={index}
-                          text={part.text}
-                          running={live && part.state === "streaming"}
-                        />
-                      ) : null
+              {message.parts.map((part, index) =>
+                part.type === "reasoning" ? (
+                  <Trace key={index}>
+                    {part.text ? (
+                      <TraceCollapsible
+                        open={open ?? part.state === "streaming"}
+                        onOpenChange={setOpen}
+                      >
+                        <TraceCollapsibleTrigger>
+                          <TraceLine
+                            status={
+                              part.state === "streaming" ? "running" : undefined
+                            }
+                          >
+                            <TraceIcon>
+                              <BrainIcon />
+                            </TraceIcon>
+                            <TraceTitle>
+                              {part.state === "streaming"
+                                ? "Thinking"
+                                : "Thought"}
+                            </TraceTitle>
+                          </TraceLine>
+                        </TraceCollapsibleTrigger>
+                        <TraceCollapsibleContent className="whitespace-pre-wrap">
+                          {part.text}
+                        </TraceCollapsibleContent>
+                      </TraceCollapsible>
+                    ) : (
+                      <TraceLine status="running">
+                        <TraceIcon>
+                          <BrainIcon />
+                        </TraceIcon>
+                        <TraceTitle>Thinking</TraceTitle>
+                      </TraceLine>
                     )}
                   </Trace>
-                ) : (
-                  run.parts.map((part, index) =>
-                    part.type === "text" ? (
-                      <p key={`${runIndex}-${index}`}>{part.text}</p>
-                    ) : null
-                  )
-                )
+                ) : part.type === "text" ? (
+                  <p key={index}>{part.text}</p>
+                ) : null
               )}
             </MessageContent>
           </Message>
         )
-      })}
+      )}
       {!busy && (
         <Button
           variant="outline"
           size="sm"
           className="mt-auto self-start"
-          onClick={() =>
-            nextMessage
-              ? sendMessage(nextMessage)
-              : setMessages(initialMessages)
-          }
+          onClick={() => {
+            if (nextMessage) {
+              sendMessage(nextMessage)
+            } else {
+              setOpen(undefined)
+              setMessages(chat.get(0))
+            }
+          }}
         >
           {nextMessage ? "Send message" : "Reset"}
         </Button>
@@ -1086,176 +956,119 @@ export const Thinking = meta.story(() => {
   )
 })
 
-const chatForTraceToolCalls = createChat()
-  .user("Which package managers are installed?")
-  .assistant(({ writer }) => {
-    writer
-      .tool("runCommand", {
-        dynamic: true,
-        input: { command: "node --version" },
-      })
-      .sleep(900)
-      .output({ stdout: "v24.18.0" })
-    writer
-      .tool("runCommand", {
-        dynamic: true,
-        input: { command: "npm --version" },
-      })
-      .sleep(900)
-      .output({ stdout: "11.6.2" })
-    writer
-      .tool("runCommand", {
-        dynamic: true,
-        input: { command: "pnpm --version" },
-      })
-      .sleep(900)
-      .error("command not found: pnpm")
-    writer.text("Node 24 and npm 11 are installed. pnpm is not.")
-  })
-
-function ToolTrace({ part, live }: { part: DynamicToolUIPart; live: boolean }) {
-  const command = (part.input as { command?: string } | undefined)?.command
-
-  if (part.state === "output-available" || part.state === "output-error") {
-    const failed = part.state === "output-error"
-
-    return (
-      <TraceCollapsible>
-        <TraceCollapsibleTrigger>
-          <TraceLine status={failed ? "error" : undefined}>
-            <TraceIcon>
-              <TerminalIcon />
-            </TraceIcon>
-            <TraceTitle>
-              {failed ? "Failed to run" : "Ran"} {command}
-            </TraceTitle>
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent>
-          <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
-              {failed
-                ? part.errorText
-                : (part.output as { stdout: string }).stdout}
-            </CodeBlockContent>
-          </CodeBlock>
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
-    )
-  }
-
-  if (part.state === "output-denied") {
-    return (
-      <TraceLine>
-        <TraceIcon>
-          <TerminalIcon />
-        </TraceIcon>
-        <TraceTitle>Denied {command}</TraceTitle>
-      </TraceLine>
-    )
-  }
-
-  return (
-    <TraceLine status={live ? "running" : "error"}>
-      <TraceIcon>
-        <TerminalIcon />
-      </TraceIcon>
-      <TraceTitle>
-        {live ? "Running" : "Failed to run"} {command}
-      </TraceTitle>
-    </TraceLine>
-  )
-}
-
-function groupPartsForTraceToolCalls(parts: UIMessage["parts"]) {
-  const runs: { trace: boolean; parts: UIMessage["parts"] }[] = []
-
-  for (const part of parts) {
-    const trace = part.type === "dynamic-tool"
-
-    if (!trace && part.type !== "text") {
-      continue
-    }
-
-    const last = runs.at(-1)
-
-    if (last?.trace === trace) {
-      last.parts.push(part)
-    } else {
-      runs.push({ trace, parts: [part] })
-    }
-  }
-
-  return runs
-}
-
+/** Tool parts from the AI SDK: a line while the tool runs, and a row with its output when it is done. */
 export const ToolCalls = meta.story(() => {
-  const initialMessages = chatForTraceToolCalls.get(0)
-
-  const transport = chatForTraceToolCalls.transport({ delayMs: 20 })
-
+  const chat = createChat()
+    .user("Which package managers are installed?")
+    .assistant(({ writer }) => {
+      writer
+        .tool("runCommand", {
+          dynamic: true,
+          input: { command: "node --version" },
+        })
+        .sleep(900)
+        .output({ stdout: "v24.18.0" })
+      writer
+        .tool("runCommand", {
+          dynamic: true,
+          input: { command: "npm --version" },
+        })
+        .sleep(900)
+        .output({ stdout: "11.6.2" })
+      writer
+        .tool("runCommand", {
+          dynamic: true,
+          input: { command: "pnpm --version" },
+        })
+        .sleep(900)
+        .error("command not found: pnpm")
+      writer.text("Node 24 and npm 11 are installed. pnpm is not.")
+    })
   const { messages, sendMessage, setMessages, status } = useChat({
-    messages: initialMessages,
-    transport,
+    messages: chat.get(0),
+    transport: chat.transport({ delayMs: 20 }),
   })
-  const nextMessage = chatForTraceToolCalls.next(messages)
+  const nextMessage = chat.next(messages)
   const busy = status === "submitted" || status === "streaming"
 
   return (
     <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
-      {messages.map((message) => {
-        if (message.role === "user") {
-          return (
-            <Message key={message.id} align="end">
-              <MessageContent>
-                <Bubble align="end" variant="muted">
-                  <BubbleContent>{getMessageText(message)}</BubbleContent>
-                </Bubble>
-              </MessageContent>
-            </Message>
-          )
-        }
-
-        const live = status === "streaming" && message === messages.at(-1)
-
-        return (
+      {messages.map((message) =>
+        message.role === "user" ? (
+          <Message key={message.id} align="end">
+            <MessageContent>
+              <Bubble align="end" variant="muted">
+                <BubbleContent>{getMessageText(message)}</BubbleContent>
+              </Bubble>
+            </MessageContent>
+          </Message>
+        ) : (
           <Message key={message.id}>
             <MessageContent className="gap-4">
-              {groupPartsForTraceToolCalls(message.parts).map(
-                (run, runIndex) =>
-                  run.trace ? (
-                    <Trace key={runIndex}>
-                      {run.parts.map((part) =>
-                        part.type === "dynamic-tool" ? (
-                          <ToolTrace
-                            key={part.toolCallId}
-                            part={part}
-                            live={live}
-                          />
-                        ) : null
-                      )}
-                    </Trace>
-                  ) : (
-                    run.parts.map((part, index) =>
-                      part.type === "text" ? (
-                        <p key={`${runIndex}-${index}`}>{part.text}</p>
-                      ) : null
-                    )
-                  )
-              )}
+              <Trace>
+                {message.parts.map(
+                  (part) =>
+                    part.type === "dynamic-tool" &&
+                    (part.state === "output-available" ||
+                    part.state === "output-error" ? (
+                      <TraceCollapsible key={part.toolCallId}>
+                        <TraceCollapsibleTrigger>
+                          <TraceLine
+                            status={
+                              part.state === "output-error"
+                                ? "error"
+                                : undefined
+                            }
+                          >
+                            <TraceIcon>
+                              <TerminalIcon />
+                            </TraceIcon>
+                            <TraceTitle>
+                              {part.state === "output-error"
+                                ? "Failed to run"
+                                : "Ran"}{" "}
+                              {(part.input as { command: string }).command}
+                            </TraceTitle>
+                          </TraceLine>
+                        </TraceCollapsibleTrigger>
+                        <TraceCollapsibleContent>
+                          <CodeBlock size="sm">
+                            <CodeBlockContent wrap className="max-h-64">
+                              {part.state === "output-error"
+                                ? part.errorText
+                                : (part.output as { stdout: string }).stdout}
+                            </CodeBlockContent>
+                          </CodeBlock>
+                        </TraceCollapsibleContent>
+                      </TraceCollapsible>
+                    ) : (
+                      <TraceLine key={part.toolCallId} status="running">
+                        <TraceIcon>
+                          <TerminalIcon />
+                        </TraceIcon>
+                        <TraceTitle>
+                          Running{" "}
+                          {
+                            (part.input as { command?: string } | undefined)
+                              ?.command
+                          }
+                        </TraceTitle>
+                      </TraceLine>
+                    ))
+                )}
+              </Trace>
+              {getMessageText(message) && <p>{getMessageText(message)}</p>}
             </MessageContent>
           </Message>
         )
-      })}
+      )}
       {!busy && (
         <Button
           variant="outline"
           size="sm"
           className="mt-auto self-start"
           onClick={() =>
-            nextMessage
-              ? sendMessage(nextMessage)
-              : setMessages(initialMessages)
+            nextMessage ? sendMessage(nextMessage) : setMessages(chat.get(0))
           }
         >
           {nextMessage ? "Send message" : "Reset"}

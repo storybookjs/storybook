@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Calendar, CalendarDayButton } from "@/components/ui/calendar"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
@@ -20,13 +16,13 @@ import {
   Clock2Icon,
 } from "lucide-react"
 import { Vazirmatn } from "next/font/google"
-import * as React from "react"
+import { type ComponentProps, useEffect, useRef, useState } from "react"
 import {
   type DateRange,
   type DayButton,
   getDefaultClassNames,
 } from "react-day-picker"
-import { arSA, he } from "react-day-picker/locale"
+import { arSA } from "react-day-picker/locale"
 import { DayPicker } from "react-day-picker/persian"
 
 import preview from "#.storybook/preview"
@@ -34,7 +30,7 @@ import preview from "#.storybook/preview"
 const meta = preview.meta({ title: "Components/Calendar", component: Calendar })
 
 export const Demo = meta.story(() => {
-  const [date, setDate] = React.useState<Date | undefined>(new Date())
+  const [date, setDate] = useState<Date | undefined>(new Date())
 
   return (
     <Calendar
@@ -56,8 +52,8 @@ function CalendarHijriCalendar({
   formatters,
   components,
   ...props
-}: React.ComponentProps<typeof DayPicker> & {
-  buttonVariant?: React.ComponentProps<typeof Button>["variant"]
+}: ComponentProps<typeof DayPicker> & {
+  buttonVariant?: ComponentProps<typeof Button>["variant"]
 }) {
   const defaultClassNames = getDefaultClassNames()
 
@@ -210,11 +206,11 @@ function CalendarHijriCalendarDayButton({
   day,
   modifiers,
   ...props
-}: React.ComponentProps<typeof DayButton>) {
+}: ComponentProps<typeof DayButton>) {
   const defaultClassNames = getDefaultClassNames()
 
-  const ref = React.useRef<HTMLButtonElement>(null)
-  React.useEffect(() => {
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
     if (modifiers.focused) ref.current?.focus()
   }, [modifiers.focused])
 
@@ -242,12 +238,11 @@ function CalendarHijriCalendarDayButton({
   )
 }
 
+/** The Persian (Hijri, Jalali) calendar: the calendar built on the `DayPicker` of `react-day-picker/persian`. */
 export const Hijri = meta.story(() => {
   const vazirmatn = Vazirmatn({ subsets: ["arabic"] })
 
-  const [date, setDate] = React.useState<Date | undefined>(
-    new Date(2025, 5, 12)
-  )
+  const [date, setDate] = useState<Date | undefined>(new Date(2025, 5, 12))
 
   return (
     <div className={vazirmatn.className}>
@@ -262,12 +257,14 @@ export const Hijri = meta.story(() => {
   )
 })
 
+/** `className="rounded-lg border"` styles the calendar. */
 export const Basic = meta.story(() => (
   <Calendar mode="single" className="rounded-lg border" />
 ))
 
+/** `mode="range"` selects a range of dates. */
 export const CalendarRange = meta.story(() => {
-  const [dateRange, setDateRange] = React.useState<DateRange | undefined>({
+  const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 0, 12),
     to: addDays(new Date(new Date().getFullYear(), 0, 12), 30),
   })
@@ -284,6 +281,7 @@ export const CalendarRange = meta.story(() => {
   )
 })
 
+/** `captionLayout="dropdown"` shows month and year dropdowns. */
 export const Caption = meta.story(() => (
   <Calendar
     mode="single"
@@ -292,13 +290,12 @@ export const Caption = meta.story(() => (
   />
 ))
 
+/** Buttons pick a date, and move the calendar to its month. */
 export const Presets = meta.story(() => {
-  const [date, setDate] = React.useState<Date | undefined>(
+  const [date, setDate] = useState<Date | undefined>(
     new Date(new Date().getFullYear(), 1, 12)
   )
-  const [currentMonth, setCurrentMonth] = React.useState<Date>(
-    new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-  )
+  const [month, setMonth] = useState(new Date())
 
   return (
     <Card className="mx-auto w-fit max-w-[300px]" size="sm">
@@ -307,43 +304,76 @@ export const Presets = meta.story(() => {
           mode="single"
           selected={date}
           onSelect={setDate}
-          month={currentMonth}
-          onMonthChange={setCurrentMonth}
+          month={month}
+          onMonthChange={setMonth}
           fixedWeeks
           className="p-0 [--cell-size:--spacing(9.5)]"
         />
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2 border-t">
-        {[
-          { label: "Today", value: 0 },
-          { label: "Tomorrow", value: 1 },
-          { label: "In 3 days", value: 3 },
-          { label: "In a week", value: 7 },
-          { label: "In 2 weeks", value: 14 },
-        ].map((preset) => (
-          <Button
-            key={preset.value}
-            variant="outline"
-            size="sm"
-            className="flex-1"
-            onClick={() => {
-              const newDate = addDays(new Date(), preset.value)
-              setDate(newDate)
-              setCurrentMonth(
-                new Date(newDate.getFullYear(), newDate.getMonth(), 1)
-              )
-            }}
-          >
-            {preset.label}
-          </Button>
-        ))}
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1"
+          onClick={() => {
+            setDate(addDays(new Date(), 0))
+            setMonth(addDays(new Date(), 0))
+          }}
+        >
+          Today
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1"
+          onClick={() => {
+            setDate(addDays(new Date(), 1))
+            setMonth(addDays(new Date(), 1))
+          }}
+        >
+          Tomorrow
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1"
+          onClick={() => {
+            setDate(addDays(new Date(), 3))
+            setMonth(addDays(new Date(), 3))
+          }}
+        >
+          In 3 days
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1"
+          onClick={() => {
+            setDate(addDays(new Date(), 7))
+            setMonth(addDays(new Date(), 7))
+          }}
+        >
+          In a week
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1"
+          onClick={() => {
+            setDate(addDays(new Date(), 14))
+            setMonth(addDays(new Date(), 14))
+          }}
+        >
+          In 2 weeks
+        </Button>
       </CardFooter>
     </Card>
   )
 })
 
+/** A date and a start and end time. */
 export const Time = meta.story(() => {
-  const [date, setDate] = React.useState<Date | undefined>(
+  const [date, setDate] = useState<Date | undefined>(
     new Date(new Date().getFullYear(), new Date().getMonth(), 12)
   )
 
@@ -395,13 +425,10 @@ export const Time = meta.story(() => {
   )
 })
 
+/** Booked dates are disabled, and struck through by a modifier. */
 export const BookedDates = meta.story(() => {
-  const [date, setDate] = React.useState<Date | undefined>(
+  const [date, setDate] = useState<Date | undefined>(
     new Date(new Date().getFullYear(), 0, 6)
-  )
-  const bookedDates = Array.from(
-    { length: 15 },
-    (_, i) => new Date(new Date().getFullYear(), 0, 12 + i)
   )
 
   return (
@@ -412,9 +439,15 @@ export const BookedDates = meta.story(() => {
           defaultMonth={date}
           selected={date}
           onSelect={setDate}
-          disabled={bookedDates}
+          disabled={{
+            from: new Date(new Date().getFullYear(), 0, 12),
+            to: new Date(new Date().getFullYear(), 0, 26),
+          }}
           modifiers={{
-            booked: bookedDates,
+            booked: {
+              from: new Date(new Date().getFullYear(), 0, 12),
+              to: new Date(new Date().getFullYear(), 0, 26),
+            },
           }}
           modifiersClassNames={{
             booked: "[&>button]:line-through opacity-100",
@@ -425,8 +458,9 @@ export const BookedDates = meta.story(() => {
   )
 })
 
+/** Each day shows a price: `components.DayButton` draws the days. */
 export const CustomDays = meta.story(() => {
-  const [range, setRange] = React.useState<DateRange | undefined>({
+  const [range, setRange] = useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 11, 8),
     to: addDays(new Date(new Date().getFullYear(), 11, 8), 10),
   })
@@ -443,24 +477,22 @@ export const CustomDays = meta.story(() => {
           captionLayout="dropdown"
           className="[--cell-size:--spacing(10)] md:[--cell-size:--spacing(12)]"
           formatters={{
-            formatMonthDropdown: (date) => {
-              return date.toLocaleString("default", { month: "long" })
-            },
+            formatMonthDropdown: (date) =>
+              date.toLocaleString("default", { month: "long" }),
           }}
           components={{
-            DayButton: ({ children, modifiers, day, ...props }) => {
-              const isWeekend =
-                day.date.getDay() === 0 || day.date.getDay() === 6
-
-              return (
-                <CalendarDayButton day={day} modifiers={modifiers} {...props}>
-                  {children}
-                  {!modifiers.outside && (
-                    <span>{isWeekend ? "$120" : "$100"}</span>
-                  )}
-                </CalendarDayButton>
-              )
-            },
+            DayButton: ({ children, modifiers, day, ...props }) => (
+              <CalendarDayButton day={day} modifiers={modifiers} {...props}>
+                {children}
+                {!modifiers.outside && (
+                  <span>
+                    {day.date.getDay() === 0 || day.date.getDay() === 6
+                      ? "$120"
+                      : "$100"}
+                  </span>
+                )}
+              </CalendarDayButton>
+            ),
           }}
         />
       </CardContent>
@@ -468,8 +500,9 @@ export const CustomDays = meta.story(() => {
   )
 })
 
+/** `showWeekNumber` shows the week numbers. */
 export const WeekNumbers = meta.story(() => {
-  const [date, setDate] = React.useState<Date | undefined>(
+  const [date, setDate] = useState<Date | undefined>(
     new Date(new Date().getFullYear(), 0, 12)
   )
 
@@ -489,28 +522,7 @@ export const WeekNumbers = meta.story(() => {
 })
 
 export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {},
-    },
-    ar: {
-      dir: "rtl",
-      values: {},
-    },
-    he: {
-      dir: "rtl",
-      values: {},
-    },
-  }
-
-  const locales = {
-    ar: arSA,
-    he: he,
-  } as const
-
-  const { dir, language } = useTranslation(translations, "ar")
-  const [date, setDate] = React.useState<Date | undefined>(new Date())
+  const [date, setDate] = useState<Date | undefined>(new Date())
 
   return (
     <Calendar
@@ -519,10 +531,8 @@ export const Rtl = meta.story(() => {
       onSelect={setDate}
       className="rounded-lg border [--cell-size:--spacing(9)]"
       captionLayout="dropdown"
-      dir={dir}
-      locale={
-        dir === "rtl" ? locales[language as keyof typeof locales] : undefined
-      }
+      dir="rtl"
+      locale={arSA}
     />
   )
 })

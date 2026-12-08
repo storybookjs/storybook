@@ -26,7 +26,6 @@ import {
   FileSearchIcon,
   FileTextIcon,
   FileWarningIcon,
-  type LucideIcon,
   RefreshCwIcon,
   TableIcon,
   XIcon,
@@ -39,131 +38,167 @@ const meta = preview.meta({
   component: Attachment,
 })
 
-export const Demo = meta.story(() => {
-  const images = [
-    {
-      name: "workspace.png",
-      meta: "PNG · 820 KB",
-      src: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80",
-      alt: "Workspace",
-    },
-    {
-      name: "desk-reference.jpg",
-      meta: "JPG · 1.1 MB",
-      src: "https://images.unsplash.com/photo-1497215728101-856f4ea42174?w=900&auto=format&fit=crop&q=80",
-      alt: "Desk",
-    },
-    {
-      name: "office-reference.jpg",
-      meta: "JPG · 940 KB",
-      src: "https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=900&auto=format&fit=crop&q=80",
-      alt: "Office",
-    },
-  ]
-
-  return (
-    <div className="mx-auto flex w-full max-w-sm flex-col gap-3 py-12">
-      <AttachmentGroup>
-        {images.map((image) => (
-          <Attachment key={image.name} orientation="vertical">
-            <AttachmentMedia variant="image">
-              <img src={image.src} alt={image.alt} />
-            </AttachmentMedia>
-            <AttachmentContent>
-              <AttachmentTitle>{image.name}</AttachmentTitle>
-              <AttachmentDescription>{image.meta}</AttachmentDescription>
-            </AttachmentContent>
-          </Attachment>
-        ))}
-      </AttachmentGroup>
-      <Attachment state="uploading" className="w-full">
-        <AttachmentMedia>
-          <Spinner />
+export const Demo = meta.story(() => (
+  <div className="mx-auto flex w-full max-w-sm flex-col gap-3 py-12">
+    <AttachmentGroup>
+      <Attachment orientation="vertical">
+        <AttachmentMedia variant="image">
+          <img
+            src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80"
+            alt="Workspace"
+          />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>sales-dashboard.pdf</AttachmentTitle>
-          <AttachmentDescription>Uploading · 64%</AttachmentDescription>
+          <AttachmentTitle>workspace.png</AttachmentTitle>
+          <AttachmentDescription>PNG · 820 KB</AttachmentDescription>
+        </AttachmentContent>
+      </Attachment>
+      <Attachment orientation="vertical">
+        <AttachmentMedia variant="image">
+          <img
+            src="https://images.unsplash.com/photo-1497215728101-856f4ea42174?w=900&auto=format&fit=crop&q=80"
+            alt="Desk"
+          />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>desk-reference.jpg</AttachmentTitle>
+          <AttachmentDescription>JPG · 1.1 MB</AttachmentDescription>
+        </AttachmentContent>
+      </Attachment>
+      <Attachment orientation="vertical">
+        <AttachmentMedia variant="image">
+          <img
+            src="https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=900&auto=format&fit=crop&q=80"
+            alt="Office"
+          />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>office-reference.jpg</AttachmentTitle>
+          <AttachmentDescription>JPG · 940 KB</AttachmentDescription>
+        </AttachmentContent>
+      </Attachment>
+    </AttachmentGroup>
+    <Attachment state="uploading" className="w-full">
+      <AttachmentMedia>
+        <Spinner />
+      </AttachmentMedia>
+      <AttachmentContent>
+        <AttachmentTitle>sales-dashboard.pdf</AttachmentTitle>
+        <AttachmentDescription>Uploading · 64%</AttachmentDescription>
+      </AttachmentContent>
+      <AttachmentActions>
+        <AttachmentAction aria-label="Cancel upload">
+          <XIcon />
+        </AttachmentAction>
+      </AttachmentActions>
+    </Attachment>
+    <Attachment className="w-full">
+      <AttachmentMedia>
+        <FileCodeIcon />
+      </AttachmentMedia>
+      <AttachmentContent>
+        <AttachmentTitle>message-renderer.tsx</AttachmentTitle>
+        <AttachmentDescription>TypeScript · 12 KB</AttachmentDescription>
+      </AttachmentContent>
+      <AttachmentActions>
+        <AttachmentAction aria-label="Remove message-renderer.tsx">
+          <XIcon />
+        </AttachmentAction>
+      </AttachmentActions>
+    </Attachment>
+  </div>
+))
+
+/** An image goes in `AttachmentMedia variant="image"`, and a vertical attachment stacks it above the name. */
+export const AttachmentImage = meta.story(() => (
+  <div className="mx-auto w-full max-w-sm py-12">
+    <AttachmentGroup className="w-full">
+      <Attachment orientation="vertical">
+        <AttachmentMedia variant="image">
+          <img
+            src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80"
+            alt="Workspace"
+          />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>workspace.png</AttachmentTitle>
+          <AttachmentDescription>PNG · 820 KB</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
-          <AttachmentAction aria-label="Cancel upload">
+          <AttachmentAction aria-label="Remove workspace.png">
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>
-      </Attachment>
-      <Attachment className="w-full">
-        <AttachmentMedia>
-          <FileCodeIcon />
-        </AttachmentMedia>
-        <AttachmentContent>
-          <AttachmentTitle>message-renderer.tsx</AttachmentTitle>
-          <AttachmentDescription>TypeScript · 12 KB</AttachmentDescription>
-        </AttachmentContent>
-        <AttachmentActions>
-          <AttachmentAction aria-label="Remove message-renderer.tsx">
-            <XIcon />
-          </AttachmentAction>
-        </AttachmentActions>
-      </Attachment>
-    </div>
-  )
-})
-
-export const AttachmentImage = meta.story(() => {
-  const images = [
-    {
-      name: "workspace.png",
-      meta: "PNG · 820 KB",
-      src: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80",
-      alt: "Workspace",
-    },
-    {
-      name: "desk-reference.jpg",
-      meta: "JPG · 1.1 MB",
-      src: "https://images.unsplash.com/photo-1497215728101-856f4ea42174?w=900&auto=format&fit=crop&q=80",
-      alt: "Desk",
-    },
-    {
-      name: "office-reference.jpg",
-      meta: "JPG · 940 KB",
-      src: "https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=900&auto=format&fit=crop&q=80",
-      alt: "Office",
-    },
-  ]
-
-  return (
-    <div className="mx-auto w-full max-w-sm py-12">
-      <AttachmentGroup className="w-full">
-        {images.map((image) => (
-          <Attachment key={image.name} orientation="vertical">
-            <AttachmentMedia variant="image">
-              <img src={image.src} alt={image.alt} />
-            </AttachmentMedia>
-            <AttachmentContent>
-              <AttachmentTitle>{image.name}</AttachmentTitle>
-              <AttachmentDescription>{image.meta}</AttachmentDescription>
-            </AttachmentContent>
-            <AttachmentActions>
-              <AttachmentAction aria-label={`Remove ${image.name}`}>
-                <XIcon />
-              </AttachmentAction>
-            </AttachmentActions>
-            <AttachmentTrigger
-              render={
-                <a
-                  href={image.src}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Open ${image.name}`}
-                />
-              }
+        <AttachmentTrigger
+          render={
+            <a
+              href="https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Open workspace.png"
             />
-          </Attachment>
-        ))}
-      </AttachmentGroup>
-    </div>
-  )
-})
+          }
+        />
+      </Attachment>
+      <Attachment orientation="vertical">
+        <AttachmentMedia variant="image">
+          <img
+            src="https://images.unsplash.com/photo-1497215728101-856f4ea42174?w=900&auto=format&fit=crop&q=80"
+            alt="Desk"
+          />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>desk-reference.jpg</AttachmentTitle>
+          <AttachmentDescription>JPG · 1.1 MB</AttachmentDescription>
+        </AttachmentContent>
+        <AttachmentActions>
+          <AttachmentAction aria-label="Remove desk-reference.jpg">
+            <XIcon />
+          </AttachmentAction>
+        </AttachmentActions>
+        <AttachmentTrigger
+          render={
+            <a
+              href="https://images.unsplash.com/photo-1497215728101-856f4ea42174?w=900&auto=format&fit=crop&q=80"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Open desk-reference.jpg"
+            />
+          }
+        />
+      </Attachment>
+      <Attachment orientation="vertical">
+        <AttachmentMedia variant="image">
+          <img
+            src="https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=900&auto=format&fit=crop&q=80"
+            alt="Office"
+          />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>office-reference.jpg</AttachmentTitle>
+          <AttachmentDescription>JPG · 940 KB</AttachmentDescription>
+        </AttachmentContent>
+        <AttachmentActions>
+          <AttachmentAction aria-label="Remove office-reference.jpg">
+            <XIcon />
+          </AttachmentAction>
+        </AttachmentActions>
+        <AttachmentTrigger
+          render={
+            <a
+              href="https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=900&auto=format&fit=crop&q=80"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Open office-reference.jpg"
+            />
+          }
+        />
+      </Attachment>
+    </AttachmentGroup>
+  </div>
+))
 
+/** `uploading` and `processing` shimmer the title, and `error` turns destructive. */
 export const States = meta.story(() => (
   <div className="mx-auto flex w-full max-w-sm flex-col gap-2 py-12">
     <Attachment state="idle" className="w-full">
@@ -273,59 +308,74 @@ export const Sizes = meta.story(() => (
   </div>
 ))
 
-type Item = {
-  name: string
-  meta: string
-  icon?: LucideIcon
-  src?: string
-}
+/** A group lays attachments out in a row that scrolls, snaps and fades at its edge. */
+export const Group = meta.story(() => (
+  <div className="mx-auto w-full max-w-sm py-12">
+    <AttachmentGroup className="w-full">
+      <Attachment className="w-64">
+        <AttachmentMedia>
+          <FileTextIcon />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>briefing-notes.pdf</AttachmentTitle>
+          <AttachmentDescription>PDF · 1.4 MB</AttachmentDescription>
+        </AttachmentContent>
+        <AttachmentActions>
+          <AttachmentAction aria-label="Remove briefing-notes.pdf">
+            <XIcon />
+          </AttachmentAction>
+        </AttachmentActions>
+      </Attachment>
+      <Attachment className="w-64">
+        <AttachmentMedia variant="image">
+          <img
+            src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80"
+            alt="workspace.png"
+          />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>workspace.png</AttachmentTitle>
+          <AttachmentDescription>PNG · 820 KB</AttachmentDescription>
+        </AttachmentContent>
+        <AttachmentActions>
+          <AttachmentAction aria-label="Remove workspace.png">
+            <XIcon />
+          </AttachmentAction>
+        </AttachmentActions>
+      </Attachment>
+      <Attachment className="w-64">
+        <AttachmentMedia>
+          <TableIcon />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>customers.csv</AttachmentTitle>
+          <AttachmentDescription>CSV · 18 KB</AttachmentDescription>
+        </AttachmentContent>
+        <AttachmentActions>
+          <AttachmentAction aria-label="Remove customers.csv">
+            <XIcon />
+          </AttachmentAction>
+        </AttachmentActions>
+      </Attachment>
+      <Attachment className="w-64">
+        <AttachmentMedia>
+          <FileCodeIcon />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>renderer.tsx</AttachmentTitle>
+          <AttachmentDescription>TSX · 12 KB</AttachmentDescription>
+        </AttachmentContent>
+        <AttachmentActions>
+          <AttachmentAction aria-label="Remove renderer.tsx">
+            <XIcon />
+          </AttachmentAction>
+        </AttachmentActions>
+      </Attachment>
+    </AttachmentGroup>
+  </div>
+))
 
-export const Group = meta.story(() => {
-  const items: Item[] = [
-    { name: "briefing-notes.pdf", meta: "PDF · 1.4 MB", icon: FileTextIcon },
-    {
-      name: "workspace.png",
-      meta: "PNG · 820 KB",
-      src: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80",
-    },
-    { name: "customers.csv", meta: "CSV · 18 KB", icon: TableIcon },
-    { name: "renderer.tsx", meta: "TSX · 12 KB", icon: FileCodeIcon },
-  ]
-
-  return (
-    <div className="mx-auto w-full max-w-sm py-12">
-      <AttachmentGroup className="w-full">
-        {items.map((item) => {
-          const Icon = item.icon
-
-          return (
-            <Attachment key={item.name} className="w-64">
-              {item.src ? (
-                <AttachmentMedia variant="image">
-                  <img src={item.src} alt={item.name} />
-                </AttachmentMedia>
-              ) : Icon ? (
-                <AttachmentMedia>
-                  <Icon />
-                </AttachmentMedia>
-              ) : null}
-              <AttachmentContent>
-                <AttachmentTitle>{item.name}</AttachmentTitle>
-                <AttachmentDescription>{item.meta}</AttachmentDescription>
-              </AttachmentContent>
-              <AttachmentActions>
-                <AttachmentAction aria-label={`Remove ${item.name}`}>
-                  <XIcon />
-                </AttachmentAction>
-              </AttachmentActions>
-            </Attachment>
-          )
-        })}
-      </AttachmentGroup>
-    </div>
-  )
-})
-
+/** The trigger fills the card and opens the dialog; the actions above it stay clickable. */
 export const Trigger = meta.story(() => (
   <div className="mx-auto w-full max-w-sm py-12">
     <Dialog>

@@ -30,66 +30,21 @@ import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { cn } from "cn"
-import * as React from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 
 import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Drawer", component: Drawer })
 
+/**
+ * Open and the chosen time are the caller's: confirming closes the drawer and says the time. It
+ * comes from the bottom on a phone, with a swipe handle, and from the right elsewhere.
+ */
 export const Demo = meta.story(() => {
-  const deliveryTimes = [
-    {
-      value: "asap",
-      id: "delivery-asap",
-      label: "Standard delivery",
-      description: "25–35 min · Driver assigned now",
-      badge: "Fastest",
-    },
-    {
-      value: "5-00",
-      id: "delivery-5-00",
-      label: "5:00 PM – 5:15 PM",
-      description: "Prep starts at 4:45 PM",
-    },
-    {
-      value: "5-30",
-      id: "delivery-5-30",
-      label: "5:30 PM – 5:45 PM",
-      description: "Good if you're heading home",
-    },
-    {
-      value: "6-00",
-      id: "delivery-6-00",
-      label: "6:00 PM – 6:15 PM",
-      description: "Most popular · High demand",
-    },
-    {
-      value: "6-30",
-      id: "delivery-6-30",
-      label: "6:30 PM – 6:45 PM",
-      description: "Last slot before kitchen closes",
-    },
-  ]
-
-  const [open, setOpen] = React.useState(false)
-  const [deliveryTime, setDeliveryTime] = React.useState("asap")
+  const [open, setOpen] = useState(false)
+  const [deliveryTime, setDeliveryTime] = useState("Standard delivery")
   const isMobile = useIsMobile()
-
-  function handleConfirm() {
-    const selected = deliveryTimes.find((time) => time.value === deliveryTime)
-
-    if (!selected) {
-      return
-    }
-
-    setOpen(false)
-    toast("Delivery time confirmed", {
-      description: selected.label,
-    })
-  }
-
   return (
     <Drawer
       open={open}
@@ -113,26 +68,80 @@ export const Demo = meta.story(() => {
             onValueChange={setDeliveryTime}
             className="gap-2"
           >
-            {deliveryTimes.map((time) => (
-              <FieldLabel key={time.value} htmlFor={time.id}>
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldTitle className="flex items-center gap-2">
-                      {time.label}
-                      {time.badge ? (
-                        <Badge variant="secondary">{time.badge}</Badge>
-                      ) : null}
-                    </FieldTitle>
-                    <FieldDescription>{time.description}</FieldDescription>
-                  </FieldContent>
-                  <RadioGroupItem value={time.value} id={time.id} />
-                </Field>
-              </FieldLabel>
-            ))}
+            <FieldLabel htmlFor="delivery-asap">
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle className="flex items-center gap-2">
+                    Standard delivery
+                    <Badge variant="secondary">Fastest</Badge>
+                  </FieldTitle>
+                  <FieldDescription>
+                    25–35 min · Driver assigned now
+                  </FieldDescription>
+                </FieldContent>
+                <RadioGroupItem value="Standard delivery" id="delivery-asap" />
+              </Field>
+            </FieldLabel>
+            <FieldLabel htmlFor="delivery-5-00">
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle className="flex items-center gap-2">
+                    5:00 PM – 5:15 PM
+                  </FieldTitle>
+                  <FieldDescription>Prep starts at 4:45 PM</FieldDescription>
+                </FieldContent>
+                <RadioGroupItem value="5:00 PM – 5:15 PM" id="delivery-5-00" />
+              </Field>
+            </FieldLabel>
+            <FieldLabel htmlFor="delivery-5-30">
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle className="flex items-center gap-2">
+                    5:30 PM – 5:45 PM
+                  </FieldTitle>
+                  <FieldDescription>
+                    Good if you&apos;re heading home
+                  </FieldDescription>
+                </FieldContent>
+                <RadioGroupItem value="5:30 PM – 5:45 PM" id="delivery-5-30" />
+              </Field>
+            </FieldLabel>
+            <FieldLabel htmlFor="delivery-6-00">
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle className="flex items-center gap-2">
+                    6:00 PM – 6:15 PM
+                  </FieldTitle>
+                  <FieldDescription>
+                    Most popular · High demand
+                  </FieldDescription>
+                </FieldContent>
+                <RadioGroupItem value="6:00 PM – 6:15 PM" id="delivery-6-00" />
+              </Field>
+            </FieldLabel>
+            <FieldLabel htmlFor="delivery-6-30">
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle className="flex items-center gap-2">
+                    6:30 PM – 6:45 PM
+                  </FieldTitle>
+                  <FieldDescription>
+                    Last slot before kitchen closes
+                  </FieldDescription>
+                </FieldContent>
+                <RadioGroupItem value="6:30 PM – 6:45 PM" id="delivery-6-30" />
+              </Field>
+            </FieldLabel>
           </RadioGroup>
         </div>
         <DrawerFooter>
-          <Button onClick={handleConfirm} className="h-[34px]">
+          <Button
+            onClick={() => {
+              setOpen(false)
+              toast("Delivery time confirmed", { description: deliveryTime })
+            }}
+            className="h-[34px]"
+          >
             Confirm Delivery Time
           </Button>
           <DrawerClose render={<Button variant="outline" />}>
@@ -144,6 +153,7 @@ export const Demo = meta.story(() => {
   )
 })
 
+/** `swipeDirection` is the side the drawer comes from: `up`, `right`, `down` or `left`. */
 export const Sides = meta.story(() => (
   <Drawer swipeDirection="left">
     <DrawerTrigger render={<Button variant="secondary" />}>
@@ -164,6 +174,7 @@ export const Sides = meta.story(() => (
   </Drawer>
 ))
 
+/** `showSwipeHandle` shows a handle to swipe the drawer away with. */
 export const SwipeHandle = meta.story(() => (
   <Drawer showSwipeHandle>
     <DrawerTrigger render={<Button variant="secondary" />}>
@@ -184,13 +195,14 @@ export const SwipeHandle = meta.story(() => (
   </Drawer>
 ))
 
+/** A drawer opens another from inside it; the ones below stay, stacked behind. */
 export const Nested = meta.story(() => {
   const isMobile = useIsMobile()
-
-  const swipeDirection = isMobile ? "down" : "right"
-
   return (
-    <Drawer showSwipeHandle={isMobile} swipeDirection={swipeDirection}>
+    <Drawer
+      showSwipeHandle={isMobile}
+      swipeDirection={isMobile ? "down" : "right"}
+    >
       <DrawerTrigger render={<Button variant="secondary" />}>
         Open Drawer
       </DrawerTrigger>
@@ -205,7 +217,10 @@ export const Nested = meta.story(() => {
           <div className="bg-muted group-data-[swipe-axis=x]/drawer-popup:size-full group-data-[swipe-axis=y]/drawer-popup:aspect-video group-data-[swipe-axis=y]/drawer-popup:w-full" />
         </div>
         <DrawerFooter>
-          <Drawer showSwipeHandle={isMobile} swipeDirection={swipeDirection}>
+          <Drawer
+            showSwipeHandle={isMobile}
+            swipeDirection={isMobile ? "down" : "right"}
+          >
             <DrawerTrigger render={<Button variant="outline" />}>
               Open Nested Drawer
             </DrawerTrigger>
@@ -222,7 +237,7 @@ export const Nested = meta.story(() => {
               <DrawerFooter>
                 <Drawer
                   showSwipeHandle={isMobile}
-                  swipeDirection={swipeDirection}
+                  swipeDirection={isMobile ? "down" : "right"}
                 >
                   <DrawerTrigger render={<Button variant="outline" />}>
                     Open Third Drawer
@@ -240,7 +255,7 @@ export const Nested = meta.story(() => {
                     <DrawerFooter>
                       <Drawer
                         showSwipeHandle={isMobile}
-                        swipeDirection={swipeDirection}
+                        swipeDirection={isMobile ? "down" : "right"}
                       >
                         <DrawerTrigger render={<Button variant="outline" />}>
                           Open Fourth Drawer
@@ -281,6 +296,10 @@ export const Nested = meta.story(() => {
   )
 })
 
+/**
+ * `modal={false}` leaves the rest of the page usable, and `disablePointerDismissal` keeps the
+ * drawer open on a press outside it.
+ */
 export const NonModal = meta.story(() => (
   <Drawer modal={false} disablePointerDismissal swipeDirection="right">
     <DrawerTrigger render={<Button variant="outline" />}>
@@ -300,51 +319,33 @@ export const NonModal = meta.story(() => (
   </Drawer>
 ))
 
-export const SnapPoints = meta.story(() => {
-  const SNAP_POINTS = ["31rem", 1]
-
-  return (
-    <Drawer snapPoints={SNAP_POINTS} showSwipeHandle>
-      <DrawerTrigger render={<Button variant="outline" />}>
-        Open Snap Drawer
-      </DrawerTrigger>
-      <DrawerContent>
-        <DrawerHeader>
-          <DrawerTitle>Snap points</DrawerTitle>
-          <DrawerDescription>
-            Drag the drawer to snap between a compact peek and a near
-            full-height view.
-          </DrawerDescription>
-        </DrawerHeader>
-        <div className="flex-1 p-4">
-          <div className="rounded-2xl bg-muted group-data-[swipe-axis=x]/drawer-popup:size-full group-data-[swipe-axis=y]/drawer-popup:h-80 group-data-[swipe-axis=y]/drawer-popup:w-full" />
-        </div>
-        <DrawerFooter>
-          <DrawerClose render={<Button />}>Close</DrawerClose>
-        </DrawerFooter>
-      </DrawerContent>
-    </Drawer>
-  )
-})
-
-function ProfileForm({ className }: React.ComponentProps<"form">) {
-  return (
-    <form className={cn("grid items-start gap-6", className)}>
-      <div className="grid gap-3">
-        <Label htmlFor="email">Email</Label>
-        <Input type="email" id="email" defaultValue="shadcn@example.com" />
+/** `snapPoints` are the heights the drawer snaps to: a length, or a fraction of the screen. */
+export const SnapPoints = meta.story(() => (
+  <Drawer snapPoints={["31rem", 1]} showSwipeHandle>
+    <DrawerTrigger render={<Button variant="outline" />}>
+      Open Snap Drawer
+    </DrawerTrigger>
+    <DrawerContent>
+      <DrawerHeader>
+        <DrawerTitle>Snap points</DrawerTitle>
+        <DrawerDescription>
+          Drag the drawer to snap between a compact peek and a near full-height
+          view.
+        </DrawerDescription>
+      </DrawerHeader>
+      <div className="flex-1 p-4">
+        <div className="rounded-2xl bg-muted group-data-[swipe-axis=x]/drawer-popup:size-full group-data-[swipe-axis=y]/drawer-popup:h-80 group-data-[swipe-axis=y]/drawer-popup:w-full" />
       </div>
-      <div className="grid gap-3">
-        <Label htmlFor="username">Username</Label>
-        <Input id="username" defaultValue="@shadcn" />
-      </div>
-      <Button type="submit">Save changes</Button>
-    </form>
-  )
-}
+      <DrawerFooter>
+        <DrawerClose render={<Button />}>Close</DrawerClose>
+      </DrawerFooter>
+    </DrawerContent>
+  </Drawer>
+))
 
+/** A dialog on a large screen, and a drawer on a small one, with the same form. */
 export const DrawerDialog = meta.story(() => {
-  const [open, setOpen] = React.useState(false)
+  const [open, setOpen] = useState(false)
   const isDesktop = useMediaQuery("(min-width: 768px)")
 
   if (isDesktop) {
@@ -361,7 +362,21 @@ export const DrawerDialog = meta.story(() => {
               done.
             </DialogDescription>
           </DialogHeader>
-          <ProfileForm />
+          <form className="grid items-start gap-6">
+            <div className="grid gap-3">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                type="email"
+                id="email"
+                defaultValue="shadcn@example.com"
+              />
+            </div>
+            <div className="grid gap-3">
+              <Label htmlFor="username">Username</Label>
+              <Input id="username" defaultValue="@shadcn" />
+            </div>
+            <Button type="submit">Save changes</Button>
+          </form>
         </DialogContent>
       </Dialog>
     )
@@ -379,7 +394,17 @@ export const DrawerDialog = meta.story(() => {
             Make changes to your profile here. Click save when you&apos;re done.
           </DrawerDescription>
         </DrawerHeader>
-        <ProfileForm className="p-4" />
+        <form className="grid items-start gap-6 p-4">
+          <div className="grid gap-3">
+            <Label htmlFor="email">Email</Label>
+            <Input type="email" id="email" defaultValue="shadcn@example.com" />
+          </div>
+          <div className="grid gap-3">
+            <Label htmlFor="username">Username</Label>
+            <Input id="username" defaultValue="@shadcn" />
+          </div>
+          <Button type="submit">Save changes</Button>
+        </form>
       </DrawerContent>
     </Drawer>
   )

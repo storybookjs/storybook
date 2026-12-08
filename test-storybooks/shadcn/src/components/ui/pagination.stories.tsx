@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Field, FieldLabel } from "@/components/ui/field"
 import {
   Pagination,
@@ -55,6 +51,7 @@ export const Demo = meta.story(() => (
   </Pagination>
 ))
 
+/** Only the page numbers. */
 export const Simple = meta.story(() => (
   <Pagination>
     <PaginationContent>
@@ -79,6 +76,7 @@ export const Simple = meta.story(() => (
   </Pagination>
 ))
 
+/** Only Previous and Next, as a data table has them beside its rows per page. */
 export const IconsOnly = meta.story(() => (
   <div className="flex items-center justify-between gap-4">
     <Field orientation="horizontal" className="w-fit">
@@ -110,73 +108,30 @@ export const IconsOnly = meta.story(() => (
   </div>
 ))
 
-function toArabicNumerals(num: number): string {
-  const arabicNumerals = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
-  return num
-    .toString()
-    .split("")
-    .map((digit) => arabicNumerals[parseInt(digit, 10)])
-    .join("")
-}
-
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        previous: "Previous",
-        next: "Next",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        previous: "السابق",
-        next: "التالي",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        previous: "הקודם",
-        next: "הבא",
-      },
-    },
-  }
-
-  const { dir, t, language } = useTranslation(translations, "ar")
-
-  const formatNumber = (num: number): string => {
-    if (language === "ar") {
-      return toArabicNumerals(num)
-    }
-    return num.toString()
-  }
-
-  return (
-    <Pagination dir={dir}>
-      <PaginationContent>
-        <PaginationItem>
-          <PaginationPrevious href="#" text={t.previous} />
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationLink href="#">{formatNumber(1)}</PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationLink href="#" isActive>
-            {formatNumber(2)}
-          </PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationLink href="#">{formatNumber(3)}</PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationEllipsis />
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationNext href="#" text={t.next} />
-        </PaginationItem>
-      </PaginationContent>
-    </Pagination>
-  )
-})
+/** `text` on Previous and Next says them in the page's language. */
+export const Rtl = meta.story(() => (
+  <Pagination dir="rtl" lang="ar">
+    <PaginationContent>
+      <PaginationItem>
+        <PaginationPrevious href="#" text="السابق" />
+      </PaginationItem>
+      <PaginationItem>
+        <PaginationLink href="#">١</PaginationLink>
+      </PaginationItem>
+      <PaginationItem>
+        <PaginationLink href="#" isActive>
+          ٢
+        </PaginationLink>
+      </PaginationItem>
+      <PaginationItem>
+        <PaginationLink href="#">٣</PaginationLink>
+      </PaginationItem>
+      <PaginationItem>
+        <PaginationEllipsis />
+      </PaginationItem>
+      <PaginationItem>
+        <PaginationNext href="#" text="التالي" />
+      </PaginationItem>
+    </PaginationContent>
+  </Pagination>
+))

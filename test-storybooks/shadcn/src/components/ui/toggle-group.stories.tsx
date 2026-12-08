@@ -1,18 +1,7 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import {
-  Bold,
-  BoldIcon,
-  Italic,
-  ItalicIcon,
-  Underline,
-  UnderlineIcon,
-} from "lucide-react"
-import * as React from "react"
+import { BoldIcon, ItalicIcon, UnderlineIcon } from "lucide-react"
+import { useState } from "react"
 
 import preview from "#.storybook/preview"
 
@@ -21,124 +10,127 @@ const meta = preview.meta({
   component: ToggleGroup,
 })
 
+/** With `multiple`, any number of the group is pressed at a time. */
 export const Demo = meta.story(() => (
-  <ToggleGroup variant="outline" multiple>
-    <ToggleGroupItem value="bold" aria-label="Toggle bold">
-      <Bold />
+  <ToggleGroup aria-label="Text style" variant="outline" multiple>
+    <ToggleGroupItem value="bold" aria-label="Bold">
+      <BoldIcon />
     </ToggleGroupItem>
-    <ToggleGroupItem value="italic" aria-label="Toggle italic">
-      <Italic />
+    <ToggleGroupItem value="italic" aria-label="Italic">
+      <ItalicIcon />
     </ToggleGroupItem>
-    <ToggleGroupItem value="strikethrough" aria-label="Toggle strikethrough">
-      <Underline />
+    <ToggleGroupItem value="underline" aria-label="Underline">
+      <UnderlineIcon />
     </ToggleGroupItem>
   </ToggleGroup>
 ))
 
+/** One of the group is pressed at a time. */
 export const Outline = meta.story(() => (
-  <ToggleGroup variant="outline" defaultValue={["all"]}>
-    <ToggleGroupItem value="all" aria-label="Toggle all">
-      All
-    </ToggleGroupItem>
-    <ToggleGroupItem value="missed" aria-label="Toggle missed">
-      Missed
-    </ToggleGroupItem>
+  <ToggleGroup aria-label="Calls" variant="outline" defaultValue={["all"]}>
+    <ToggleGroupItem value="all">All</ToggleGroupItem>
+    <ToggleGroupItem value="missed">Missed</ToggleGroupItem>
   </ToggleGroup>
 ))
 
 export const Sizes = meta.story(() => (
   <div className="flex flex-col gap-4">
-    <ToggleGroup size="sm" defaultValue={["top"]} variant="outline">
-      <ToggleGroupItem value="top" aria-label="Toggle top">
-        Top
-      </ToggleGroupItem>
-      <ToggleGroupItem value="bottom" aria-label="Toggle bottom">
-        Bottom
-      </ToggleGroupItem>
-      <ToggleGroupItem value="left" aria-label="Toggle left">
-        Left
-      </ToggleGroupItem>
-      <ToggleGroupItem value="right" aria-label="Toggle right">
-        Right
-      </ToggleGroupItem>
+    <ToggleGroup
+      aria-label="Side"
+      defaultValue={["top"]}
+      variant="outline"
+      size="sm"
+    >
+      <ToggleGroupItem value="top">Top</ToggleGroupItem>
+      <ToggleGroupItem value="bottom">Bottom</ToggleGroupItem>
+      <ToggleGroupItem value="left">Left</ToggleGroupItem>
+      <ToggleGroupItem value="right">Right</ToggleGroupItem>
     </ToggleGroup>
-    <ToggleGroup defaultValue={["top"]} variant="outline">
-      <ToggleGroupItem value="top" aria-label="Toggle top">
-        Top
-      </ToggleGroupItem>
-      <ToggleGroupItem value="bottom" aria-label="Toggle bottom">
-        Bottom
-      </ToggleGroupItem>
-      <ToggleGroupItem value="left" aria-label="Toggle left">
-        Left
-      </ToggleGroupItem>
-      <ToggleGroupItem value="right" aria-label="Toggle right">
-        Right
-      </ToggleGroupItem>
+    <ToggleGroup aria-label="Side" defaultValue={["top"]} variant="outline">
+      <ToggleGroupItem value="top">Top</ToggleGroupItem>
+      <ToggleGroupItem value="bottom">Bottom</ToggleGroupItem>
+      <ToggleGroupItem value="left">Left</ToggleGroupItem>
+      <ToggleGroupItem value="right">Right</ToggleGroupItem>
     </ToggleGroup>
   </div>
 ))
 
+/** `spacing` is the room between the items, in steps of the spacing scale. */
 export const Spacing = meta.story(() => (
-  <ToggleGroup size="sm" defaultValue={["top"]} variant="outline" spacing={2}>
-    <ToggleGroupItem value="top" aria-label="Toggle top">
-      Top
-    </ToggleGroupItem>
-    <ToggleGroupItem value="bottom" aria-label="Toggle bottom">
-      Bottom
-    </ToggleGroupItem>
-    <ToggleGroupItem value="left" aria-label="Toggle left">
-      Left
-    </ToggleGroupItem>
-    <ToggleGroupItem value="right" aria-label="Toggle right">
-      Right
-    </ToggleGroupItem>
+  <ToggleGroup
+    aria-label="Side"
+    defaultValue={["top"]}
+    variant="outline"
+    size="sm"
+    spacing={2}
+  >
+    <ToggleGroupItem value="top">Top</ToggleGroupItem>
+    <ToggleGroupItem value="bottom">Bottom</ToggleGroupItem>
+    <ToggleGroupItem value="left">Left</ToggleGroupItem>
+    <ToggleGroupItem value="right">Right</ToggleGroupItem>
+  </ToggleGroup>
+))
+
+/** Without room between them the items are one control. */
+export const Joined = meta.story(() => (
+  <ToggleGroup
+    aria-label="Side"
+    defaultValue={["top"]}
+    variant="outline"
+    spacing={0}
+  >
+    <ToggleGroupItem value="top">Top</ToggleGroupItem>
+    <ToggleGroupItem value="bottom">Bottom</ToggleGroupItem>
+    <ToggleGroupItem value="left">Left</ToggleGroupItem>
+    <ToggleGroupItem value="right">Right</ToggleGroupItem>
   </ToggleGroup>
 ))
 
 export const Vertical = meta.story(() => (
   <ToggleGroup
+    aria-label="Text style"
+    defaultValue={["bold", "italic"]}
     multiple
     orientation="vertical"
     spacing={1}
-    defaultValue={["bold", "italic"]}
   >
-    <ToggleGroupItem value="bold" aria-label="Toggle bold">
+    <ToggleGroupItem value="bold" aria-label="Bold">
       <BoldIcon />
     </ToggleGroupItem>
-    <ToggleGroupItem value="italic" aria-label="Toggle italic">
+    <ToggleGroupItem value="italic" aria-label="Italic">
       <ItalicIcon />
     </ToggleGroupItem>
-    <ToggleGroupItem value="underline" aria-label="Toggle underline">
+    <ToggleGroupItem value="underline" aria-label="Underline">
       <UnderlineIcon />
     </ToggleGroupItem>
   </ToggleGroup>
 ))
 
 export const Disabled = meta.story(() => (
-  <ToggleGroup disabled>
-    <ToggleGroupItem value="bold" aria-label="Toggle bold">
-      <Bold />
+  <ToggleGroup aria-label="Text style" disabled>
+    <ToggleGroupItem value="bold" aria-label="Bold">
+      <BoldIcon />
     </ToggleGroupItem>
-    <ToggleGroupItem value="italic" aria-label="Toggle italic">
-      <Italic />
+    <ToggleGroupItem value="italic" aria-label="Italic">
+      <ItalicIcon />
     </ToggleGroupItem>
-    <ToggleGroupItem value="strikethrough" aria-label="Toggle strikethrough">
-      <Underline />
+    <ToggleGroupItem value="underline" aria-label="Underline">
+      <UnderlineIcon />
     </ToggleGroupItem>
   </ToggleGroup>
 ))
 
+/** The value is the caller's: it is held in state, and the group says when it changes. */
 export const FontWeightSelector = meta.story(() => {
-  const [fontWeight, setFontWeight] = React.useState("normal")
+  const [fontWeight, setFontWeight] = useState(["normal"])
   return (
-    <Field>
+    <Field className="max-w-xs">
       <FieldLabel>Font Weight</FieldLabel>
       <ToggleGroup
-        value={[fontWeight]}
-        onValueChange={(value) => setFontWeight(value[0])}
+        aria-label="Font weight"
+        value={fontWeight}
+        onValueChange={setFontWeight}
         variant="outline"
-        spacing={2}
         size="lg"
       >
         <ToggleGroupItem
@@ -177,7 +169,7 @@ export const FontWeightSelector = meta.story(() => {
       <FieldDescription>
         Use{" "}
         <code className="rounded-md bg-muted px-1 py-0.5 font-mono">
-          font-{fontWeight}
+          font-{fontWeight[0] ?? "normal"}
         </code>{" "}
         to set the font weight.
       </FieldDescription>
@@ -185,47 +177,10 @@ export const FontWeightSelector = meta.story(() => {
   )
 })
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        list: "List",
-        grid: "Grid",
-        cards: "Cards",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        list: "قائمة",
-        grid: "شبكة",
-        cards: "بطاقات",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        list: "רשימה",
-        grid: "רשת",
-        cards: "כרטיסים",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <ToggleGroup variant="outline" defaultValue={["list"]} dir={dir}>
-      <ToggleGroupItem value="list" aria-label={t.list}>
-        {t.list}
-      </ToggleGroupItem>
-      <ToggleGroupItem value="grid" aria-label={t.grid}>
-        {t.grid}
-      </ToggleGroupItem>
-      <ToggleGroupItem value="cards" aria-label={t.cards}>
-        {t.cards}
-      </ToggleGroupItem>
-    </ToggleGroup>
-  )
-})
+export const Rtl = meta.story(() => (
+  <ToggleGroup dir="rtl" lang="ar" variant="outline" defaultValue={["list"]}>
+    <ToggleGroupItem value="list">قائمة</ToggleGroupItem>
+    <ToggleGroupItem value="grid">شبكة</ToggleGroupItem>
+    <ToggleGroupItem value="cards">بطاقات</ToggleGroupItem>
+  </ToggleGroup>
+))

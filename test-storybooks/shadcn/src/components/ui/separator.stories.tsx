@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Separator } from "@/components/ui/separator"
 
 import preview from "#.storybook/preview"
@@ -37,6 +33,7 @@ export const Vertical = meta.story(() => (
   </div>
 ))
 
+/** Vertical separators between menu items with descriptions. */
 export const Menu = meta.story(() => (
   <div className="flex items-center gap-2 text-sm md:gap-4">
     <div className="flex flex-col gap-1">
@@ -56,6 +53,7 @@ export const Menu = meta.story(() => (
   </div>
 ))
 
+/** Horizontal separators between the rows of a list. */
 export const List = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-2 text-sm">
     <dl className="flex items-center justify-between">
@@ -75,47 +73,15 @@ export const List = meta.story(() => (
   </div>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        title: "shadcn/ui",
-        subtitle: "The Foundation for your Design System",
-        description:
-          "A set of beautifully designed components that you can customize, extend, and build on.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        title: "shadcn/ui",
-        subtitle: "الأساس لنظام التصميم الخاص بك",
-        description:
-          "مجموعة من المكونات المصممة بشكل جميل يمكنك تخصيصها وتوسيعها والبناء عليها.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        title: "shadcn/ui",
-        subtitle: "הבסיס למערכת העיצוב שלך",
-        description:
-          "סט של רכיבים מעוצבים בצורה יפה שאתה יכול להתאים אישית, להרחיב ולבנות עליהם.",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <div className="flex max-w-sm flex-col gap-4 text-sm" dir={dir}>
-      <div className="flex flex-col gap-1.5">
-        <div className="leading-none font-medium">{t.title}</div>
-        <div className="text-muted-foreground">{t.subtitle}</div>
-      </div>
-      <Separator />
-      <div>{t.description}</div>
+export const Rtl = meta.story(() => (
+  <div dir="rtl" lang="ar" className="flex max-w-sm flex-col gap-4 text-sm">
+    <div className="flex flex-col gap-1.5">
+      <div className="leading-none font-medium">shadcn/ui</div>
+      <div className="text-muted-foreground">الأساس لنظام التصميم الخاص بك</div>
     </div>
-  )
-})
+    <Separator />
+    <div>
+      مجموعة من المكونات المصممة بشكل جميل يمكنك تخصيصها وتوسيعها والبناء عليها.
+    </div>
+  </div>
+))

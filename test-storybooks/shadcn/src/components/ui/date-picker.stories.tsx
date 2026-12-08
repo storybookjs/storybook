@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -19,28 +15,26 @@ import {
 } from "@/components/ui/popover"
 import { parseDate } from "chrono-node"
 import { addDays, format } from "date-fns"
-import { arSA, he } from "date-fns/locale"
+import { arSA } from "date-fns/locale"
 import { CalendarIcon, ChevronDownIcon } from "lucide-react"
-import * as React from "react"
+import { useState } from "react"
 import { type DateRange } from "react-day-picker"
-import {
-  arSA as arSADayPicker,
-  he as heDayPicker,
-} from "react-day-picker/locale"
+import { arSA as arSADayPicker } from "react-day-picker/locale"
 
 import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Date Picker" })
 
+/** A `Popover` with a `Calendar` in it, under a button that shows the date. */
 export const Demo = meta.story(() => {
-  const [date, setDate] = React.useState<Date>()
+  const [date, setDate] = useState<Date>()
 
   return (
     <Popover>
       <PopoverTrigger
         render={
           <Button
-            variant={"outline"}
+            variant="outline"
             data-empty={!date}
             className="w-[212px] justify-between text-left font-normal data-[empty=true]:text-muted-foreground"
           />
@@ -62,7 +56,7 @@ export const Demo = meta.story(() => {
 })
 
 export const Basic = meta.story(() => {
-  const [date, setDate] = React.useState<Date>()
+  const [date, setDate] = useState<Date>()
 
   return (
     <Field className="mx-auto w-44">
@@ -92,8 +86,9 @@ export const Basic = meta.story(() => {
   )
 })
 
+/** Picks a range of dates. */
 export const DatePickerRange = meta.story(() => {
-  const [date, setDate] = React.useState<DateRange | undefined>({
+  const [date, setDate] = useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 0, 20),
     to: addDays(new Date(new Date().getFullYear(), 0, 20), 20),
   })
@@ -139,9 +134,10 @@ export const DatePickerRange = meta.story(() => {
   )
 })
 
+/** A date of birth: the dropdowns pick the month and year, and picking a day closes the popover. */
 export const Dob = meta.story(() => {
-  const [open, setOpen] = React.useState(false)
-  const [date, setDate] = React.useState<Date | undefined>(undefined)
+  const [open, setOpen] = useState(false)
+  const [date, setDate] = useState<Date | undefined>(undefined)
 
   return (
     <Field className="mx-auto w-44">
@@ -175,32 +171,12 @@ export const Dob = meta.story(() => {
   )
 })
 
-function formatDate(date: Date | undefined) {
-  if (!date) {
-    return ""
-  }
-
-  return date.toLocaleDateString("en-US", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  })
-}
-
-function isValidDate(date: Date | undefined) {
-  if (!date) {
-    return false
-  }
-  return !isNaN(date.getTime())
-}
-
+/** The date is typed in the input, or picked in the calendar. */
 export const DatePickerInput = meta.story(() => {
-  const [open, setOpen] = React.useState(false)
-  const [date, setDate] = React.useState<Date | undefined>(
-    new Date("2025-06-01")
-  )
-  const [month, setMonth] = React.useState<Date | undefined>(date)
-  const [value, setValue] = React.useState(formatDate(date))
+  const [open, setOpen] = useState(false)
+  const [date, setDate] = useState<Date | undefined>(new Date(2025, 5, 1))
+  const [month, setMonth] = useState<Date | undefined>(date)
+  const [value, setValue] = useState("June 01, 2025")
 
   return (
     <Field className="mx-auto w-48">
@@ -213,7 +189,7 @@ export const DatePickerInput = meta.story(() => {
           onChange={(e) => {
             const date = new Date(e.target.value)
             setValue(e.target.value)
-            if (isValidDate(date)) {
+            if (!isNaN(date.getTime())) {
               setDate(date)
               setMonth(date)
             }
@@ -253,7 +229,13 @@ export const DatePickerInput = meta.story(() => {
                 onMonthChange={setMonth}
                 onSelect={(date) => {
                   setDate(date)
-                  setValue(formatDate(date))
+                  setValue(
+                    date?.toLocaleDateString("en-US", {
+                      day: "2-digit",
+                      month: "long",
+                      year: "numeric",
+                    }) ?? ""
+                  )
                   setOpen(false)
                 }}
               />
@@ -265,9 +247,10 @@ export const DatePickerInput = meta.story(() => {
   )
 })
 
+/** A date, and a time in an input next to it. */
 export const Time = meta.story(() => {
-  const [open, setOpen] = React.useState(false)
-  const [date, setDate] = React.useState<Date | undefined>(undefined)
+  const [open, setOpen] = useState(false)
+  const [date, setDate] = useState<Date | undefined>(undefined)
 
   return (
     <FieldGroup className="mx-auto max-w-xs flex-row">
@@ -314,22 +297,11 @@ export const Time = meta.story(() => {
   )
 })
 
-function formatDateForDatePickerNaturalLanguage(date: Date | undefined) {
-  if (!date) {
-    return ""
-  }
-
-  return date.toLocaleDateString("en-US", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  })
-}
-
+/** `chrono-node` reads the date from words like "In 2 days". */
 export const NaturalLanguage = meta.story(() => {
-  const [open, setOpen] = React.useState(false)
-  const [value, setValue] = React.useState("In 2 days")
-  const [date, setDate] = React.useState<Date | undefined>(
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState("In 2 days")
+  const [date, setDate] = useState<Date | undefined>(
     parseDate(value) || undefined
   )
 
@@ -382,7 +354,13 @@ export const NaturalLanguage = meta.story(() => {
                 defaultMonth={date}
                 onSelect={(date) => {
                   setDate(date)
-                  setValue(formatDateForDatePickerNaturalLanguage(date))
+                  setValue(
+                    date?.toLocaleDateString("en-US", {
+                      day: "2-digit",
+                      month: "long",
+                      year: "numeric",
+                    }) ?? ""
+                  )
                   setOpen(false)
                 }}
               />
@@ -393,7 +371,11 @@ export const NaturalLanguage = meta.story(() => {
       <div className="px-1 text-sm text-muted-foreground">
         Your post will be published on{" "}
         <span className="font-medium">
-          {formatDateForDatePickerNaturalLanguage(date)}
+          {date?.toLocaleDateString("en-US", {
+            day: "2-digit",
+            month: "long",
+            year: "numeric",
+          })}
         </span>
         .
       </div>
@@ -402,76 +384,36 @@ export const NaturalLanguage = meta.story(() => {
 })
 
 export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        placeholder: "Pick a date",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        placeholder: "اختر تاريخًا",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        placeholder: "בחר תאריך",
-      },
-    },
-  }
-
-  const dayPickerLocales = {
-    ar: arSADayPicker,
-    he: heDayPicker,
-  } as const
-
-  const dateFnsLocales = {
-    ar: arSA,
-    he: he,
-  } as const
-
-  const { dir, t, language } = useTranslation(translations, "ar")
-  const [date, setDate] = React.useState<Date>()
-
-  const dateFnsLocale =
-    dir === "rtl"
-      ? dateFnsLocales[language as keyof typeof dateFnsLocales]
-      : undefined
-  const dayPickerLocale =
-    dir === "rtl"
-      ? dayPickerLocales[language as keyof typeof dayPickerLocales]
-      : undefined
+  const [date, setDate] = useState<Date>()
 
   return (
     <Popover>
       <PopoverTrigger
         render={
           <Button
-            variant={"outline"}
+            variant="outline"
             data-empty={!date}
             className="w-[212px] justify-between text-left font-normal data-[empty=true]:text-muted-foreground"
-            dir={dir}
+            dir="rtl"
+            lang="ar"
           />
         }
       >
         {date ? (
-          format(date, "PPP", { locale: dateFnsLocale })
+          format(date, "PPP", { locale: arSA })
         ) : (
-          <span>{t.placeholder}</span>
+          <span>اختر تاريخًا</span>
         )}
         <ChevronDownIcon data-icon="inline-end" />
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start" dir={dir}>
+      <PopoverContent className="w-auto p-0" align="start" dir="rtl" lang="ar">
         <Calendar
           mode="single"
           selected={date}
           onSelect={setDate}
           defaultMonth={date}
-          dir={dir}
-          locale={dayPickerLocale}
+          dir="rtl"
+          locale={arSADayPicker}
         />
       </PopoverContent>
     </Popover>

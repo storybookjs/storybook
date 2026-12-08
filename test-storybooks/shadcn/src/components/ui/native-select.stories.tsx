@@ -1,8 +1,4 @@
 import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
-import {
   NativeSelect,
   NativeSelectOptGroup,
   NativeSelectOption,
@@ -72,51 +68,14 @@ export const Invalid = meta.story(() => (
   </NativeSelect>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        placeholder: "Select status",
-        todo: "Todo",
-        inProgress: "In Progress",
-        done: "Done",
-        cancelled: "Cancelled",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        placeholder: "اختر الحالة",
-        todo: "مهام",
-        inProgress: "قيد التنفيذ",
-        done: "منجز",
-        cancelled: "ملغي",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        placeholder: "בחר סטטוס",
-        todo: "לעשות",
-        inProgress: "בתהליך",
-        done: "הושלם",
-        cancelled: "בוטל",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <NativeSelect dir={dir}>
-      <NativeSelectOption value="">{t.placeholder}</NativeSelectOption>
-      <NativeSelectOption value="todo">{t.todo}</NativeSelectOption>
-      <NativeSelectOption value="in-progress">
-        {t.inProgress}
-      </NativeSelectOption>
-      <NativeSelectOption value="done">{t.done}</NativeSelectOption>
-      <NativeSelectOption value="cancelled">{t.cancelled}</NativeSelectOption>
+export const Rtl = meta.story(() => (
+  <div dir="rtl" lang="ar">
+    <NativeSelect>
+      <NativeSelectOption value="">اختر الحالة</NativeSelectOption>
+      <NativeSelectOption value="todo">مهام</NativeSelectOption>
+      <NativeSelectOption value="in-progress">قيد التنفيذ</NativeSelectOption>
+      <NativeSelectOption value="done">منجز</NativeSelectOption>
+      <NativeSelectOption value="cancelled">ملغي</NativeSelectOption>
     </NativeSelect>
-  )
-})
+  </div>
+))

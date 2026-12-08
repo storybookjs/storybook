@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -66,6 +62,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
+/** The `variant` prop sets the visual style. */
 export const Variant = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-6">
     <Item>
@@ -102,6 +99,7 @@ export const Variant = meta.story(() => (
   </div>
 ))
 
+/** The `size` prop: `default`, `sm` or `xs`. */
 export const Size = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-6">
     <Item variant="outline">
@@ -134,6 +132,7 @@ export const Size = meta.story(() => (
   </div>
 ))
 
+/** `ItemMedia` with `variant="icon"` shows an icon. */
 export const Icon = meta.story(() => (
   <div className="flex w-full max-w-lg flex-col gap-6">
     <Item variant="outline">
@@ -155,6 +154,7 @@ export const Icon = meta.story(() => (
   </div>
 ))
 
+/** `ItemMedia` holds an avatar too. */
 export const ItemAvatar = meta.story(() => (
   <div className="flex w-full max-w-lg flex-col gap-6">
     <Item variant="outline">
@@ -217,158 +217,197 @@ export const ItemAvatar = meta.story(() => (
   </div>
 ))
 
-export const ItemImage = meta.story(() => {
-  const music = [
-    {
-      title: "Midnight City Lights",
-      artist: "Neon Dreams",
-      album: "Electric Nights",
-      duration: "3:45",
-    },
-    {
-      title: "Coffee Shop Conversations",
-      artist: "The Morning Brew",
-      album: "Urban Stories",
-      duration: "4:05",
-    },
-    {
-      title: "Digital Rain",
-      artist: "Cyber Symphony",
-      album: "Binary Beats",
-      duration: "3:30",
-    },
-  ]
-
-  return (
-    <div className="flex w-full max-w-md flex-col gap-6">
-      <ItemGroup className="gap-4">
-        {music.map((song) => (
-          <Item
-            key={song.title}
-            variant="outline"
-            render={<a href="#" />}
-            role="listitem"
-          >
-            <ItemMedia variant="image">
-              <Image
-                src={`https://avatar.vercel.sh/${song.title}`}
-                alt={song.title}
-                width={32}
-                height={32}
-                className="object-cover grayscale"
-              />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle className="line-clamp-1">
-                {song.title} -{" "}
-                <span className="text-muted-foreground">{song.album}</span>
-              </ItemTitle>
-              <ItemDescription>{song.artist}</ItemDescription>
-            </ItemContent>
-            <ItemContent className="flex-none text-center">
-              <ItemDescription>{song.duration}</ItemDescription>
-            </ItemContent>
-          </Item>
-        ))}
-      </ItemGroup>
-    </div>
-  )
-})
-
-export const Group = meta.story(() => {
-  const people = [
-    {
-      username: "shadcn",
-      avatar: "https://github.com/shadcn.png",
-      email: "shadcn@vercel.com",
-    },
-    {
-      username: "maxleiter",
-      avatar: "https://github.com/maxleiter.png",
-      email: "maxleiter@vercel.com",
-    },
-    {
-      username: "evilrabbit",
-      avatar: "https://github.com/evilrabbit.png",
-      email: "evilrabbit@vercel.com",
-    },
-  ]
-
-  return (
-    <ItemGroup className="max-w-sm">
-      {people.map((person, index) => (
-        <Item key={person.username} variant="outline">
-          <ItemMedia>
-            <Avatar>
-              <AvatarImage src={person.avatar} className="grayscale" />
-              <AvatarFallback>{person.username.charAt(0)}</AvatarFallback>
-            </Avatar>
-          </ItemMedia>
-          <ItemContent className="gap-1">
-            <ItemTitle>{person.username}</ItemTitle>
-            <ItemDescription>{person.email}</ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <Button variant="ghost" size="icon" className="rounded-full">
-              <PlusIcon />
-            </Button>
-          </ItemActions>
-        </Item>
-      ))}
+/** `ItemMedia` with `variant="image"` shows an image. */
+export const ItemImage = meta.story(() => (
+  <div className="flex w-full max-w-md flex-col gap-6">
+    <ItemGroup className="gap-4">
+      <Item variant="outline" render={<a href="#" />} role="listitem">
+        <ItemMedia variant="image">
+          <Image
+            src="https://avatar.vercel.sh/Midnight City Lights"
+            alt="Midnight City Lights"
+            width={32}
+            height={32}
+            className="object-cover grayscale"
+          />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle className="line-clamp-1">
+            Midnight City Lights -{" "}
+            <span className="text-muted-foreground">Electric Nights</span>
+          </ItemTitle>
+          <ItemDescription>Neon Dreams</ItemDescription>
+        </ItemContent>
+        <ItemContent className="flex-none text-center">
+          <ItemDescription>3:45</ItemDescription>
+        </ItemContent>
+      </Item>
+      <Item variant="outline" render={<a href="#" />} role="listitem">
+        <ItemMedia variant="image">
+          <Image
+            src="https://avatar.vercel.sh/Coffee Shop Conversations"
+            alt="Coffee Shop Conversations"
+            width={32}
+            height={32}
+            className="object-cover grayscale"
+          />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle className="line-clamp-1">
+            Coffee Shop Conversations -{" "}
+            <span className="text-muted-foreground">Urban Stories</span>
+          </ItemTitle>
+          <ItemDescription>The Morning Brew</ItemDescription>
+        </ItemContent>
+        <ItemContent className="flex-none text-center">
+          <ItemDescription>4:05</ItemDescription>
+        </ItemContent>
+      </Item>
+      <Item variant="outline" render={<a href="#" />} role="listitem">
+        <ItemMedia variant="image">
+          <Image
+            src="https://avatar.vercel.sh/Digital Rain"
+            alt="Digital Rain"
+            width={32}
+            height={32}
+            className="object-cover grayscale"
+          />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle className="line-clamp-1">
+            Digital Rain -{" "}
+            <span className="text-muted-foreground">Binary Beats</span>
+          </ItemTitle>
+          <ItemDescription>Cyber Symphony</ItemDescription>
+        </ItemContent>
+        <ItemContent className="flex-none text-center">
+          <ItemDescription>3:30</ItemDescription>
+        </ItemContent>
+      </Item>
     </ItemGroup>
-  )
-})
+  </div>
+))
 
-export const Header = meta.story(() => {
-  const models = [
-    {
-      name: "v0-1.5-sm",
-      description: "Everyday tasks and UI generation.",
-      image:
-        "https://images.unsplash.com/photo-1650804068570-7fb2e3dbf888?q=80&w=640&auto=format&fit=crop",
-      credit: "Valeria Reverdo on Unsplash",
-    },
-    {
-      name: "v0-1.5-lg",
-      description: "Advanced thinking or reasoning.",
-      image:
-        "https://images.unsplash.com/photo-1610280777472-54133d004c8c?q=80&w=640&auto=format&fit=crop",
-      credit: "Michael Oeser on Unsplash",
-    },
-    {
-      name: "v0-2.0-mini",
-      description: "Open Source model for everyone.",
-      image:
-        "https://images.unsplash.com/photo-1602146057681-08560aee8cde?q=80&w=640&auto=format&fit=crop",
-      credit: "Cherry Laithang on Unsplash",
-    },
-  ]
+/** `ItemGroup` groups related items. */
+export const Group = meta.story(() => (
+  <ItemGroup className="max-w-sm">
+    <Item variant="outline">
+      <ItemMedia>
+        <Avatar>
+          <AvatarImage
+            src="https://github.com/shadcn.png"
+            className="grayscale"
+          />
+          <AvatarFallback>s</AvatarFallback>
+        </Avatar>
+      </ItemMedia>
+      <ItemContent className="gap-1">
+        <ItemTitle>shadcn</ItemTitle>
+        <ItemDescription>shadcn@vercel.com</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button variant="ghost" size="icon" className="rounded-full">
+          <PlusIcon />
+        </Button>
+      </ItemActions>
+    </Item>
+    <Item variant="outline">
+      <ItemMedia>
+        <Avatar>
+          <AvatarImage
+            src="https://github.com/maxleiter.png"
+            className="grayscale"
+          />
+          <AvatarFallback>m</AvatarFallback>
+        </Avatar>
+      </ItemMedia>
+      <ItemContent className="gap-1">
+        <ItemTitle>maxleiter</ItemTitle>
+        <ItemDescription>maxleiter@vercel.com</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button variant="ghost" size="icon" className="rounded-full">
+          <PlusIcon />
+        </Button>
+      </ItemActions>
+    </Item>
+    <Item variant="outline">
+      <ItemMedia>
+        <Avatar>
+          <AvatarImage
+            src="https://github.com/evilrabbit.png"
+            className="grayscale"
+          />
+          <AvatarFallback>e</AvatarFallback>
+        </Avatar>
+      </ItemMedia>
+      <ItemContent className="gap-1">
+        <ItemTitle>evilrabbit</ItemTitle>
+        <ItemDescription>evilrabbit@vercel.com</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button variant="ghost" size="icon" className="rounded-full">
+          <PlusIcon />
+        </Button>
+      </ItemActions>
+    </Item>
+  </ItemGroup>
+))
 
-  return (
-    <div className="flex w-full max-w-xl flex-col gap-6">
-      <ItemGroup className="grid grid-cols-3 gap-4">
-        {models.map((model) => (
-          <Item key={model.name} variant="outline">
-            <ItemHeader>
-              <Image
-                src={model.image}
-                alt={model.name}
-                width={128}
-                height={128}
-                className="aspect-square w-full rounded-sm object-cover"
-              />
-            </ItemHeader>
-            <ItemContent>
-              <ItemTitle>{model.name}</ItemTitle>
-              <ItemDescription>{model.description}</ItemDescription>
-            </ItemContent>
-          </Item>
-        ))}
-      </ItemGroup>
-    </div>
-  )
-})
+/** `ItemHeader` goes above the item's content. */
+export const Header = meta.story(() => (
+  <div className="flex w-full max-w-xl flex-col gap-6">
+    <ItemGroup className="grid grid-cols-3 gap-4">
+      <Item variant="outline">
+        <ItemHeader>
+          <Image
+            src="https://images.unsplash.com/photo-1650804068570-7fb2e3dbf888?q=80&w=640&auto=format&fit=crop"
+            alt="v0-1.5-sm"
+            width={128}
+            height={128}
+            className="aspect-square w-full rounded-sm object-cover"
+          />
+        </ItemHeader>
+        <ItemContent>
+          <ItemTitle>v0-1.5-sm</ItemTitle>
+          <ItemDescription>Everyday tasks and UI generation.</ItemDescription>
+        </ItemContent>
+      </Item>
+      <Item variant="outline">
+        <ItemHeader>
+          <Image
+            src="https://images.unsplash.com/photo-1610280777472-54133d004c8c?q=80&w=640&auto=format&fit=crop"
+            alt="v0-1.5-lg"
+            width={128}
+            height={128}
+            className="aspect-square w-full rounded-sm object-cover"
+          />
+        </ItemHeader>
+        <ItemContent>
+          <ItemTitle>v0-1.5-lg</ItemTitle>
+          <ItemDescription>Advanced thinking or reasoning.</ItemDescription>
+        </ItemContent>
+      </Item>
+      <Item variant="outline">
+        <ItemHeader>
+          <Image
+            src="https://images.unsplash.com/photo-1602146057681-08560aee8cde?q=80&w=640&auto=format&fit=crop"
+            alt="v0-2.0-mini"
+            width={128}
+            height={128}
+            className="aspect-square w-full rounded-sm object-cover"
+          />
+        </ItemHeader>
+        <ItemContent>
+          <ItemTitle>v0-2.0-mini</ItemTitle>
+          <ItemDescription>Open Source model for everyone.</ItemDescription>
+        </ItemContent>
+      </Item>
+    </ItemGroup>
+  </div>
+))
 
+/** The `render` prop makes the item a link; the link gets the hover and focus states. */
 export const Link = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-4">
     <Item render={<a href="#" />}>
@@ -399,113 +438,103 @@ export const Link = meta.story(() => (
   </div>
 ))
 
-export const Dropdown = meta.story(() => {
-  const people = [
-    {
-      username: "shadcn",
-      avatar: "https://github.com/shadcn.png",
-      email: "shadcn@vercel.com",
-    },
-    {
-      username: "maxleiter",
-      avatar: "https://github.com/maxleiter.png",
-      email: "maxleiter@vercel.com",
-    },
-    {
-      username: "evilrabbit",
-      avatar: "https://github.com/evilrabbit.png",
-      email: "evilrabbit@vercel.com",
-    },
-  ]
-
-  return (
+/** Items in a `DropdownMenu`. */
+export const Dropdown = meta.story({
+  render: () => (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         Select <ChevronDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-48" align="end">
         <DropdownMenuGroup>
-          {people.map((person) => (
-            <DropdownMenuItem key={person.username}>
-              <Item size="xs" className="w-full p-2">
-                <ItemMedia>
-                  <Avatar className="size-[--spacing(6.5)]">
-                    <AvatarImage src={person.avatar} className="grayscale" />
-                    <AvatarFallback>{person.username.charAt(0)}</AvatarFallback>
-                  </Avatar>
-                </ItemMedia>
-                <ItemContent className="gap-0">
-                  <ItemTitle>{person.username}</ItemTitle>
-                  <ItemDescription className="leading-none">
-                    {person.email}
-                  </ItemDescription>
-                </ItemContent>
-              </Item>
-            </DropdownMenuItem>
-          ))}
+          <DropdownMenuItem>
+            <Item size="xs" className="w-full p-2">
+              <ItemMedia>
+                <Avatar className="size-[--spacing(6.5)]">
+                  <AvatarImage
+                    src="https://github.com/shadcn.png"
+                    className="grayscale"
+                  />
+                  <AvatarFallback>s</AvatarFallback>
+                </Avatar>
+              </ItemMedia>
+              <ItemContent className="gap-0">
+                <ItemTitle>shadcn</ItemTitle>
+                <ItemDescription className="leading-none">
+                  shadcn@vercel.com
+                </ItemDescription>
+              </ItemContent>
+            </Item>
+          </DropdownMenuItem>
+          <DropdownMenuItem>
+            <Item size="xs" className="w-full p-2">
+              <ItemMedia>
+                <Avatar className="size-[--spacing(6.5)]">
+                  <AvatarImage
+                    src="https://github.com/maxleiter.png"
+                    className="grayscale"
+                  />
+                  <AvatarFallback>m</AvatarFallback>
+                </Avatar>
+              </ItemMedia>
+              <ItemContent className="gap-0">
+                <ItemTitle>maxleiter</ItemTitle>
+                <ItemDescription className="leading-none">
+                  maxleiter@vercel.com
+                </ItemDescription>
+              </ItemContent>
+            </Item>
+          </DropdownMenuItem>
+          <DropdownMenuItem>
+            <Item size="xs" className="w-full p-2">
+              <ItemMedia>
+                <Avatar className="size-[--spacing(6.5)]">
+                  <AvatarImage
+                    src="https://github.com/evilrabbit.png"
+                    className="grayscale"
+                  />
+                  <AvatarFallback>e</AvatarFallback>
+                </Avatar>
+              </ItemMedia>
+              <ItemContent className="gap-0">
+                <ItemTitle>evilrabbit</ItemTitle>
+                <ItemDescription className="leading-none">
+                  evilrabbit@vercel.com
+                </ItemDescription>
+              </ItemContent>
+            </Item>
+          </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
+  ),
+  play: async ({ canvas, userEvent }) =>
+    userEvent.click(canvas.getByRole("button")),
 })
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        basicItem: "Basic Item",
-        basicItemDesc: "A simple item with title and description.",
-        action: "Action",
-        verifiedTitle: "Your profile has been verified.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        basicItem: "عنصر أساسي",
-        basicItemDesc: "عنصر بسيط يحتوي على عنوان ووصف.",
-        action: "إجراء",
-        verifiedTitle: "تم التحقق من ملفك الشخصي.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        basicItem: "פריט בסיסי",
-        basicItemDesc: "פריט פשוט עם כותרת ותיאור.",
-        action: "פעולה",
-        verifiedTitle: "הפרופיל שלך אומת.",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <div className="flex w-full max-w-md flex-col gap-6" dir={dir}>
-      <Item variant="outline" dir={dir}>
-        <ItemContent>
-          <ItemTitle>{t.basicItem}</ItemTitle>
-          <ItemDescription>{t.basicItemDesc}</ItemDescription>
-        </ItemContent>
-        <ItemActions>
-          <Button variant="outline" size="sm">
-            {t.action}
-          </Button>
-        </ItemActions>
-      </Item>
-      <Item variant="outline" size="sm" render={<a href="#" />} dir={dir}>
-        <ItemMedia>
-          <BadgeCheckIcon className="size-5" />
-        </ItemMedia>
-        <ItemContent>
-          <ItemTitle>{t.verifiedTitle}</ItemTitle>
-        </ItemContent>
-        <ItemActions>
-          <ChevronRightIcon className="size-4" />
-        </ItemActions>
-      </Item>
-    </div>
-  )
-})
+export const Rtl = meta.story(() => (
+  <div className="flex w-full max-w-md flex-col gap-6" dir="rtl" lang="ar">
+    <Item variant="outline">
+      <ItemContent>
+        <ItemTitle>عنصر أساسي</ItemTitle>
+        <ItemDescription>عنصر بسيط يحتوي على عنوان ووصف.</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button variant="outline" size="sm">
+          إجراء
+        </Button>
+      </ItemActions>
+    </Item>
+    <Item variant="outline" size="sm" render={<a href="#" />}>
+      <ItemMedia>
+        <BadgeCheckIcon className="size-5" />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>تم التحقق من ملفك الشخصي.</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <ChevronRightIcon className="size-4" />
+      </ItemActions>
+    </Item>
+  </div>
+))

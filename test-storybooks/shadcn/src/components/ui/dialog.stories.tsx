@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -21,6 +17,7 @@ import preview from "#.storybook/preview"
 
 const meta = preview.meta({ title: "Components/Dialog", component: Dialog })
 
+/** A form in a dialog: its fields, and the buttons that close it or save it. */
 export const Demo = meta.story(() => (
   <Dialog>
     <form>
@@ -55,6 +52,7 @@ export const Demo = meta.story(() => (
   </Dialog>
 ))
 
+/** Your own button closes the dialog, in its footer. */
 export const CloseButton = meta.story(() => (
   <Dialog>
     <DialogTrigger render={<Button variant="outline" />}>Share</DialogTrigger>
@@ -84,6 +82,7 @@ export const CloseButton = meta.story(() => (
   </Dialog>
 ))
 
+/** `showCloseButton={false}` leaves out the close button in the corner. */
 export const NoCloseButton = meta.story(() => (
   <Dialog>
     <DialogTrigger render={<Button variant="outline" />}>
@@ -100,6 +99,7 @@ export const NoCloseButton = meta.story(() => (
   </Dialog>
 ))
 
+/** The footer stays in view while the content scrolls. */
 export const StickyFooter = meta.story(() => (
   <Dialog>
     <DialogTrigger render={<Button variant="outline" />}>
@@ -114,17 +114,42 @@ export const StickyFooter = meta.story(() => (
         </DialogDescription>
       </DialogHeader>
       <div className="-mx-4 no-scrollbar max-h-[50vh] overflow-y-auto px-4">
-        {Array.from({ length: 10 }).map((_, index) => (
-          <p key={index} className="mb-4 leading-normal">
-            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
-            eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim
-            ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut
-            aliquip ex ea commodo consequat. Duis aute irure dolor in
-            reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
-            pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
-            culpa qui officia deserunt mollit anim id est laborum.
-          </p>
-        ))}
+        <p className="mb-4 leading-normal">
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+          eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
+          minim veniam, quis nostrud exercitation ullamco laboris nisi ut
+          aliquip ex ea commodo consequat. Duis aute irure dolor in
+          reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
+          pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
+          culpa qui officia deserunt mollit anim id est laborum.
+        </p>
+        <p className="mb-4 leading-normal">
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+          eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
+          minim veniam, quis nostrud exercitation ullamco laboris nisi ut
+          aliquip ex ea commodo consequat. Duis aute irure dolor in
+          reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
+          pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
+          culpa qui officia deserunt mollit anim id est laborum.
+        </p>
+        <p className="mb-4 leading-normal">
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+          eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
+          minim veniam, quis nostrud exercitation ullamco laboris nisi ut
+          aliquip ex ea commodo consequat. Duis aute irure dolor in
+          reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
+          pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
+          culpa qui officia deserunt mollit anim id est laborum.
+        </p>
+        <p className="mb-4 leading-normal">
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+          eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
+          minim veniam, quis nostrud exercitation ullamco laboris nisi ut
+          aliquip ex ea commodo consequat. Duis aute irure dolor in
+          reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
+          pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
+          culpa qui officia deserunt mollit anim id est laborum.
+        </p>
       </div>
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
@@ -133,6 +158,7 @@ export const StickyFooter = meta.story(() => (
   </Dialog>
 ))
 
+/** Long content scrolls, and the header stays in view. */
 export const ScrollableContent = meta.story(() => (
   <Dialog>
     <DialogTrigger render={<Button variant="outline" />}>
@@ -146,99 +172,75 @@ export const ScrollableContent = meta.story(() => (
         </DialogDescription>
       </DialogHeader>
       <div className="-mx-4 no-scrollbar max-h-[50vh] overflow-y-auto px-4">
-        {Array.from({ length: 10 }).map((_, index) => (
-          <p key={index} className="mb-4 leading-normal">
-            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
-            eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim
-            ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut
-            aliquip ex ea commodo consequat. Duis aute irure dolor in
-            reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
-            pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
-            culpa qui officia deserunt mollit anim id est laborum.
-          </p>
-        ))}
+        <p className="mb-4 leading-normal">
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+          eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
+          minim veniam, quis nostrud exercitation ullamco laboris nisi ut
+          aliquip ex ea commodo consequat. Duis aute irure dolor in
+          reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
+          pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
+          culpa qui officia deserunt mollit anim id est laborum.
+        </p>
+        <p className="mb-4 leading-normal">
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+          eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
+          minim veniam, quis nostrud exercitation ullamco laboris nisi ut
+          aliquip ex ea commodo consequat. Duis aute irure dolor in
+          reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
+          pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
+          culpa qui officia deserunt mollit anim id est laborum.
+        </p>
+        <p className="mb-4 leading-normal">
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+          eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
+          minim veniam, quis nostrud exercitation ullamco laboris nisi ut
+          aliquip ex ea commodo consequat. Duis aute irure dolor in
+          reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
+          pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
+          culpa qui officia deserunt mollit anim id est laborum.
+        </p>
+        <p className="mb-4 leading-normal">
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+          eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
+          minim veniam, quis nostrud exercitation ullamco laboris nisi ut
+          aliquip ex ea commodo consequat. Duis aute irure dolor in
+          reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
+          pariatur. Excepteur sint occaecat cupidatat non proident, sunt in
+          culpa qui officia deserunt mollit anim id est laborum.
+        </p>
       </div>
     </DialogContent>
   </Dialog>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        openDialog: "Open Dialog",
-        editProfile: "Edit profile",
-        description:
-          "Make changes to your profile here. Click save when you're done.",
-        name: "Name",
-        username: "Username",
-        cancel: "Cancel",
-        saveChanges: "Save changes",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        openDialog: "فتح الحوار",
-        editProfile: "تعديل الملف الشخصي",
-        description:
-          "قم بإجراء تغييرات على ملفك الشخصي هنا. انقر فوق حفظ عند الانتهاء.",
-        name: "الاسم",
-        username: "اسم المستخدم",
-        cancel: "إلغاء",
-        saveChanges: "حفظ التغييرات",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        openDialog: "פתח דיאלוג",
-        editProfile: "ערוך פרופיל",
-        description: "בצע שינויים בפרופיל שלך כאן. לחץ על שמור כשתסיים.",
-        name: "שם",
-        username: "שם משתמש",
-        cancel: "בטל",
-        saveChanges: "שמור שינויים",
-      },
-    },
-  }
-
-  const { dir, t, language } = useTranslation(translations, "ar")
-
-  return (
-    <Dialog>
-      <form>
-        <DialogTrigger render={<Button variant="outline" />}>
-          {t.openDialog}
-        </DialogTrigger>
-        <DialogContent
-          className="sm:max-w-sm"
-          dir={dir}
-          data-lang={dir === "rtl" ? language : undefined}
-        >
-          <DialogHeader>
-            <DialogTitle>{t.editProfile}</DialogTitle>
-            <DialogDescription>{t.description}</DialogDescription>
-          </DialogHeader>
-          <FieldGroup>
-            <Field>
-              <Label htmlFor="name-1">{t.name}</Label>
-              <Input id="name-1" name="name" defaultValue="Pedro Duarte" />
-            </Field>
-            <Field>
-              <Label htmlFor="username-1">{t.username}</Label>
-              <Input id="username-1" name="username" defaultValue="@peduarte" />
-            </Field>
-          </FieldGroup>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>
-              {t.cancel}
-            </DialogClose>
-            <Button type="submit">{t.saveChanges}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </form>
-    </Dialog>
-  )
-})
+export const Rtl = meta.story(() => (
+  <Dialog>
+    <form>
+      <DialogTrigger render={<Button variant="outline" />}>
+        فتح الحوار
+      </DialogTrigger>
+      <DialogContent dir="rtl" lang="ar" className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>تعديل الملف الشخصي</DialogTitle>
+          <DialogDescription>
+            قم بإجراء تغييرات على ملفك الشخصي هنا. انقر فوق حفظ عند الانتهاء.
+          </DialogDescription>
+        </DialogHeader>
+        <FieldGroup>
+          <Field>
+            <Label htmlFor="name-rtl">الاسم</Label>
+            <Input id="name-rtl" name="name" defaultValue="Pedro Duarte" />
+          </Field>
+          <Field>
+            <Label htmlFor="username-rtl">اسم المستخدم</Label>
+            <Input id="username-rtl" name="username" defaultValue="@peduarte" />
+          </Field>
+        </FieldGroup>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>إلغاء</DialogClose>
+          <Button type="submit">حفظ التغييرات</Button>
+        </DialogFooter>
+      </DialogContent>
+    </form>
+  </Dialog>
+))

@@ -1,8 +1,4 @@
 import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
-import {
   Field,
   FieldContent,
   FieldDescription,
@@ -66,6 +62,7 @@ export const Description = meta.story(() => (
   </RadioGroup>
 ))
 
+/** A `FieldLabel` around the whole `Field` makes each card one thing to click. */
 export const ChoiceCard = meta.story(() => (
   <RadioGroup defaultValue="plus" className="max-w-sm">
     <FieldLabel htmlFor="plus-plan">
@@ -98,6 +95,7 @@ export const ChoiceCard = meta.story(() => (
   </RadioGroup>
 ))
 
+/** A `FieldSet` with a `FieldLegend` and a `FieldDescription` names the group. */
 export const Fieldset = meta.story(() => (
   <FieldSet className="w-full max-w-xs">
     <FieldLegend variant="label">Subscription Plan</FieldLegend>
@@ -127,6 +125,7 @@ export const Fieldset = meta.story(() => (
   </FieldSet>
 ))
 
+/** `disabled` on an item disables that one option; `data-disabled` on its `Field` styles its label. */
 export const Disabled = meta.story(() => (
   <RadioGroup defaultValue="option2" className="w-fit">
     <Field orientation="horizontal" data-disabled>
@@ -150,6 +149,7 @@ export const Disabled = meta.story(() => (
   </RadioGroup>
 ))
 
+/** `aria-invalid` marks the items invalid; `data-invalid` on each `Field` styles the rest. */
 export const Invalid = meta.story(() => (
   <FieldSet className="w-full max-w-xs">
     <FieldLegend variant="label">Notification Preferences</FieldLegend>
@@ -179,76 +179,28 @@ export const Invalid = meta.story(() => (
   </FieldSet>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        default: "Default",
-        defaultDescription: "Standard spacing for most use cases.",
-        comfortable: "Comfortable",
-        comfortableDescription: "More space between elements.",
-        compact: "Compact",
-        compactDescription: "Minimal spacing for dense layouts.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        default: "افتراضي",
-        defaultDescription: "تباعد قياسي لمعظم حالات الاستخدام.",
-        comfortable: "مريح",
-        comfortableDescription: "مساحة أكبر بين العناصر.",
-        compact: "مضغوط",
-        compactDescription: "تباعد أدنى للتخطيطات الكثيفة.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        default: "ברירת מחדל",
-        defaultDescription: "ריווח סטנדרטי לרוב מקרי השימוש.",
-        comfortable: "נוח",
-        comfortableDescription: "יותר מקום בין האלמנטים.",
-        compact: "קומפקטי",
-        compactDescription: "ריווח מינימלי לפריסות צפופות.",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <RadioGroup defaultValue="comfortable" className="w-fit" dir={dir}>
-      <Field orientation="horizontal">
-        <RadioGroupItem value="default" id="r1-rtl" dir={dir} />
-        <FieldContent>
-          <FieldLabel htmlFor="r1-rtl" dir={dir}>
-            {t.default}
-          </FieldLabel>
-          <FieldDescription dir={dir}>{t.defaultDescription}</FieldDescription>
-        </FieldContent>
-      </Field>
-      <Field orientation="horizontal">
-        <RadioGroupItem value="comfortable" id="r2-rtl" dir={dir} />
-        <FieldContent>
-          <FieldLabel htmlFor="r2-rtl" dir={dir}>
-            {t.comfortable}
-          </FieldLabel>
-          <FieldDescription dir={dir}>
-            {t.comfortableDescription}
-          </FieldDescription>
-        </FieldContent>
-      </Field>
-      <Field orientation="horizontal">
-        <RadioGroupItem value="compact" id="r3-rtl" dir={dir} />
-        <FieldContent>
-          <FieldLabel htmlFor="r3-rtl" dir={dir}>
-            {t.compact}
-          </FieldLabel>
-          <FieldDescription dir={dir}>{t.compactDescription}</FieldDescription>
-        </FieldContent>
-      </Field>
-    </RadioGroup>
-  )
-})
+export const Rtl = meta.story(() => (
+  <RadioGroup defaultValue="comfortable" className="w-fit" dir="rtl" lang="ar">
+    <Field orientation="horizontal">
+      <RadioGroupItem value="default" id="r1-rtl" />
+      <FieldContent>
+        <FieldLabel htmlFor="r1-rtl">افتراضي</FieldLabel>
+        <FieldDescription>تباعد قياسي لمعظم حالات الاستخدام.</FieldDescription>
+      </FieldContent>
+    </Field>
+    <Field orientation="horizontal">
+      <RadioGroupItem value="comfortable" id="r2-rtl" />
+      <FieldContent>
+        <FieldLabel htmlFor="r2-rtl">مريح</FieldLabel>
+        <FieldDescription>مساحة أكبر بين العناصر.</FieldDescription>
+      </FieldContent>
+    </Field>
+    <Field orientation="horizontal">
+      <RadioGroupItem value="compact" id="r3-rtl" />
+      <FieldContent>
+        <FieldLabel htmlFor="r3-rtl">مضغوط</FieldLabel>
+        <FieldDescription>تباعد أدنى للتخطيطات الكثيفة.</FieldDescription>
+      </FieldContent>
+    </Field>
+  </RadioGroup>
+))

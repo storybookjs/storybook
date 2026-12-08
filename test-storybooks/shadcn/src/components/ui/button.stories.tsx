@@ -1,7 +1,3 @@
-import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { IconGitBranch, IconGitFork } from "@tabler/icons-react"
@@ -18,7 +14,7 @@ import preview from "#.storybook/preview"
 const meta = preview.meta({ title: "Components/Button", component: Button })
 
 export const Demo = meta.story(() => (
-  <div className="flex flex-wrap items-center gap-2 md:flex-row">
+  <div className="flex flex-wrap items-center gap-2">
     <Button variant="outline">Button</Button>
     <Button variant="outline" size="icon" aria-label="Submit">
       <ArrowUpIcon />
@@ -80,11 +76,12 @@ export const Destructive = meta.story(() => (
 export const Link = meta.story(() => <Button variant="link">Link</Button>)
 
 export const Icon = meta.story(() => (
-  <Button variant="outline" size="icon">
+  <Button variant="outline" size="icon" aria-label="Upgrade">
     <CircleFadingArrowUpIcon />
   </Button>
 ))
 
+/** `data-icon="inline-start"` or `"inline-end"` on the icon gives it the right room. */
 export const WithIcon = meta.story(() => (
   <div className="flex gap-2">
     <Button variant="outline">
@@ -97,6 +94,7 @@ export const WithIcon = meta.story(() => (
   </div>
 ))
 
+/** `rounded-full` rounds the button. */
 export const Rounded = meta.story(() => (
   <div className="flex gap-2">
     <Button className="rounded-full">Get Started</Button>
@@ -106,6 +104,7 @@ export const Rounded = meta.story(() => (
   </div>
 ))
 
+/** A spinner shows that the button is busy; it takes a `data-icon` as an icon does. */
 export const ButtonSpinner = meta.story(() => (
   <div className="flex gap-2">
     <Button variant="outline" disabled>
@@ -119,59 +118,29 @@ export const ButtonSpinner = meta.story(() => (
   </div>
 ))
 
+/**
+ * A link that looks like a button: `buttonVariants` on an `<a>`. `Button` with `render={<a />}`
+ * would make it a button to a screen reader.
+ */
 export const Render = meta.story(() => (
   <a href="#" className={buttonVariants({ variant: "secondary", size: "sm" })}>
     Login
   </a>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        button: "Button",
-        submit: "Submit",
-        delete: "Delete",
-        loading: "Loading",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        button: "زر",
-        submit: "إرسال",
-        delete: "حذف",
-        loading: "جاري التحميل",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        button: "כפתור",
-        submit: "שלח",
-        delete: "מחק",
-        loading: "טוען",
-      },
-    },
-  }
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <div className="flex flex-wrap items-center gap-2 md:flex-row" dir={dir}>
-      <Button variant="outline">{t.button}</Button>
-      <Button variant="destructive">{t.delete}</Button>
-      <Button variant="outline">
-        {t.submit}{" "}
-        <ArrowRightIcon className="rtl:rotate-180" data-icon="inline-end" />
-      </Button>
-      <Button variant="outline" size="icon" aria-label="Add">
-        <PlusIcon />
-      </Button>
-      <Button variant="secondary" disabled>
-        <Spinner data-icon="inline-start" /> {t.loading}
-      </Button>
-    </div>
-  )
-})
+/** An arrow that points the way of the text turns with it: `rtl:rotate-180`. */
+export const Rtl = meta.story(() => (
+  <div dir="rtl" lang="ar" className="flex flex-wrap items-center gap-2">
+    <Button variant="outline">زر</Button>
+    <Button variant="destructive">حذف</Button>
+    <Button variant="outline">
+      إرسال <ArrowRightIcon className="rtl:rotate-180" data-icon="inline-end" />
+    </Button>
+    <Button variant="outline" size="icon" aria-label="إضافة">
+      <PlusIcon />
+    </Button>
+    <Button variant="secondary" disabled>
+      <Spinner data-icon="inline-start" /> جاري التحميل
+    </Button>
+  </div>
+))

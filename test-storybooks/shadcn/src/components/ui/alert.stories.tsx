@@ -1,8 +1,4 @@
 import {
-  type Translations,
-  useTranslation,
-} from "@/components/language-selector"
-import {
   Alert,
   AlertAction,
   AlertDescription,
@@ -41,6 +37,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
+/** An icon, a title and a description. */
 export const Basic = meta.story(() => (
   <Alert className="max-w-md">
     <CheckCircle2Icon />
@@ -63,6 +60,7 @@ export const Destructive = meta.story(() => (
   </Alert>
 ))
 
+/** `AlertAction` holds a button or another action, at the alert's end. */
 export const Action = meta.story(() => (
   <Alert className="max-w-md">
     <AlertTitle>Dark mode is now available</AlertTitle>
@@ -77,6 +75,7 @@ export const Action = meta.story(() => (
   </Alert>
 ))
 
+/** Colors of your own are classes on the alert. */
 export const Colors = meta.story(() => (
   <Alert className="max-w-md border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-50">
     <AlertTriangleIcon />
@@ -88,70 +87,22 @@ export const Colors = meta.story(() => (
   </Alert>
 ))
 
-export const Rtl = meta.story(() => {
-  const translations: Translations = {
-    en: {
-      dir: "ltr",
-      values: {
-        paymentTitle: "Payment successful",
-        paymentDescription:
-          "Your payment of $29.99 has been processed. A receipt has been sent to your email address.",
-        featureTitle: "New feature available",
-        featureDescription:
-          "We've added dark mode support. You can enable it in your account settings.",
-      },
-    },
-    ar: {
-      dir: "rtl",
-      values: {
-        paymentTitle: "تم الدفع بنجاح",
-        paymentDescription:
-          "تمت معالجة دفعتك البالغة 29.99 دولارًا. تم إرسال إيصال إلى عنوان بريدك الإلكتروني.",
-        featureTitle: "ميزة جديدة متاحة",
-        featureDescription:
-          "لقد أضفنا دعم الوضع الداكن. يمكنك تفعيله في إعدادات حسابك.",
-      },
-    },
-    he: {
-      dir: "rtl",
-      values: {
-        paymentTitle: "התשלום בוצע בהצלחה",
-        paymentDescription:
-          "התשלום שלך בסך 29.99 דולר עובד. קבלה נשלחה לכתובת האימייל שלך.",
-        featureTitle: "תכונה חדשה זמינה",
-        featureDescription:
-          "הוספנו תמיכה במצב כהה. אתה יכול להפעיל אותו בהגדרות החשבון שלך.",
-      },
-    },
-  }
-
-  const alerts = [
-    {
-      icon: CheckCircle2Icon,
-      titleKey: "paymentTitle" as const,
-      descriptionKey: "paymentDescription" as const,
-    },
-    {
-      icon: InfoIcon,
-      titleKey: "featureTitle" as const,
-      descriptionKey: "featureDescription" as const,
-    },
-  ] as const
-
-  const { dir, t } = useTranslation(translations, "ar")
-
-  return (
-    <div className="grid w-full max-w-md items-start gap-4" dir={dir}>
-      {alerts.map((alert, index) => {
-        const Icon = alert.icon
-        return (
-          <Alert key={index}>
-            <Icon />
-            <AlertTitle>{t[alert.titleKey]}</AlertTitle>
-            <AlertDescription>{t[alert.descriptionKey]}</AlertDescription>
-          </Alert>
-        )
-      })}
-    </div>
-  )
-})
+export const Rtl = meta.story(() => (
+  <div dir="rtl" lang="ar" className="grid w-full max-w-md items-start gap-4">
+    <Alert>
+      <CheckCircle2Icon />
+      <AlertTitle>تم الدفع بنجاح</AlertTitle>
+      <AlertDescription>
+        تمت معالجة دفعتك البالغة 29.99 دولارًا. تم إرسال إيصال إلى عنوان بريدك
+        الإلكتروني.
+      </AlertDescription>
+    </Alert>
+    <Alert>
+      <InfoIcon />
+      <AlertTitle>ميزة جديدة متاحة</AlertTitle>
+      <AlertDescription>
+        لقد أضفنا دعم الوضع الداكن. يمكنك تفعيله في إعدادات حسابك.
+      </AlertDescription>
+    </Alert>
+  </div>
+))

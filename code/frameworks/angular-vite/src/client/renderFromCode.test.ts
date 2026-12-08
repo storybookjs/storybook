@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ArgsStoryFn, StoryContext } from 'storybook/internal/types';
 
-import { Component, ErrorHandler, Input, Pipe, ɵresetJitOptions } from '@angular/core';
+import {
+  Component,
+  ErrorHandler,
+  Input,
+  Pipe,
+  provideBrowserGlobalErrorListeners,
+  ɵresetJitOptions,
+} from '@angular/core';
 
 import { renderFromCode } from './renderFromCode.ts';
 import { RendererFactory } from './renderer/RendererFactory.ts';
@@ -104,5 +111,20 @@ describe('renderFromCode', () => {
     errorHandlerOf(story).useValue.handleError(error);
 
     expect(onError).toHaveBeenCalledWith(error);
+  });
+
+  it('leaves what is thrown once the template is drawn to Angular, also from the rest of the page', async () => {
+    const onError = vi.fn();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const render = typed('<sb-badge [label]="label" />', {}, onError);
+    const story = render({ label: 'drawn' }, context);
+    story.applicationConfig?.providers?.push(provideBrowserGlobalErrorListeners());
+
+    await draw(story);
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('elsewhere') }));
+
+    expect(root.textContent).toBe('drawn');
+    expect(onError).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith('ERROR', new Error('elsewhere'));
   });
 });

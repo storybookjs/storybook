@@ -1,18 +1,13 @@
 import type { RenderFromCode } from 'storybook/internal/types';
 
 import { parseTemplate } from '@angular/compiler';
-import { ErrorHandler } from '@angular/core';
+import { APP_BOOTSTRAP_LISTENER, ErrorHandler } from '@angular/core';
 
+import { errorsOfTypedTemplates } from './render.ts';
 import type { AngularRenderer } from './types.ts';
 
-// Angular also rejects the drawing of a template that threw as it was created, but the preview
-// already draws the story as it was before.
-export const errorsOfTypedTemplates = new WeakSet<object>();
-
-/**
- * Draws a story from a typed template, with everything else its render returns. The template can
- * name the values of the story's file, as the code under the story does for an arg of one.
- */
+// Draws a story from a typed template, with everything else its render returns. The template can
+// name the values of the story's file, as the code under the story does for an arg of one.
 export const renderFromCode: RenderFromCode<AngularRenderer> = (
   template,
   { scope, render, onError }
@@ -27,23 +22,31 @@ export const renderFromCode: RenderFromCode<AngularRenderer> = (
       new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(template)
     )
   );
-  // Angular hands what a story throws, while it is drawn or later, to the application's handler.
-  const handleError = (error: unknown) => {
-    if (error instanceof Object) {
-      errorsOfTypedTemplates.add(error);
-    }
-    onError(error);
-  };
-  const errorHandler = { provide: ErrorHandler, useValue: { handleError } };
   return (args, context) => {
     const story = render(args, context);
+    // Once Angular has drawn the template, an error may come from a click or from the rest of the
+    // page, as Angular's global error listeners report those to the same handler.
+    let drawn = false;
+    const handleError = (thrown: unknown) => {
+      if (drawn) {
+        return new ErrorHandler().handleError(thrown);
+      }
+      if (thrown instanceof Object) {
+        errorsOfTypedTemplates.add(thrown);
+      }
+      onError(thrown);
+    };
     return {
       ...story,
       template,
       props: { ...named, ...story.props },
       applicationConfig: {
         ...story.applicationConfig,
-        providers: [...(story.applicationConfig?.providers ?? []), errorHandler],
+        providers: [
+          ...(story.applicationConfig?.providers ?? []),
+          { provide: ErrorHandler, useValue: { handleError } },
+          { provide: APP_BOOTSTRAP_LISTENER, multi: true, useValue: () => (drawn = true) },
+        ],
       },
     };
   };

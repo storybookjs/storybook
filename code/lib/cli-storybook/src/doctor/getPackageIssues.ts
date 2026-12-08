@@ -259,7 +259,6 @@ const formatReason = (reason: PackageIssueReason) => {
   return reason.projects ? `${text} (in ${reason.projects.join(', ')})` : text;
 };
 
-// The commands are only printed for duplicated packages, which come with a report's commands.
 export const formatPackageIssues = ({
   issues,
   dedupeCommand,
@@ -290,9 +289,9 @@ export const formatPackageIssues = ({
     has(({ kind }) => kind === 'mismatch') &&
       `Set each Storybook package to the version of storybook in your package.json, or run ${picocolors.cyan(`npx storybook@${upgradeVersion} upgrade`)}.`,
     has(spansMajors) &&
-      `Two major versions of a package can't be deduplicated. Find what requires the older one with ${picocolors.cyan(`${infoCommand} <package-name>`)} and update it.`,
+      `Two major versions of a package can't be deduplicated. Find what requires the older one${infoCommand ? ` with ${picocolors.cyan(`${infoCommand} <package-name>`)}` : ''} and update it.`,
     has((reason) => reason.kind === 'duplicated' && !spansMajors(reason)) &&
-      `Deduplicate the packages installed in several versions by running ${picocolors.cyan(dedupeCommand)}, or by regenerating your lockfile. ${picocolors.cyan(`${infoCommand} <package-name>`)} shows why a package is installed.`,
+      `Deduplicate the packages installed in several versions${dedupeCommand ? ` by running ${picocolors.cyan(dedupeCommand)}, or` : ''} by regenerating your lockfile.${infoCommand ? ` ${picocolors.cyan(`${infoCommand} <package-name>`)} shows why a package is installed.` : ''}`,
     has(({ kind }) => kind === 'incompatible') &&
       'Update the incompatible packages, or ask their maintainers about compatibility: https://github.com/storybookjs/storybook/issues/36283',
   ].filter((line): line is string => !!line);

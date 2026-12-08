@@ -297,3 +297,30 @@ describe('mergePackageIssues', () => {
     expect(merged).toMatchObject({ dedupeCommand: 'npm dedupe', infoCommand: 'npm ls' });
   });
 });
+
+describe('formatPackageIssues', () => {
+  it('leaves the package manager commands out of the advice when it has none', () => {
+    const message = stripVTControlCharacters(
+      formatPackageIssues({
+        issues: [
+          {
+            name: 'storybook',
+            reasons: [{ kind: 'duplicated', versions: ['11.0.0', '10.6.7'], critical: true }],
+          },
+          {
+            name: '@storybook/icons',
+            reasons: [{ kind: 'duplicated', versions: ['2.0.1', '2.0.0'], critical: false }],
+          },
+        ],
+      })
+    );
+
+    expect(message).not.toContain('undefined');
+    expect(message).toContain(
+      "- Two major versions of a package can't be deduplicated. Find what requires the older one and update it."
+    );
+    expect(message).toContain(
+      '- Deduplicate the packages installed in several versions by regenerating your lockfile.'
+    );
+  });
+});

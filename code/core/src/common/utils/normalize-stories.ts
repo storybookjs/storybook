@@ -4,6 +4,7 @@ import { basename, dirname, relative, resolve } from 'node:path';
 import { InvalidStoriesEntryError } from 'storybook/internal/server-errors';
 import type { NormalizedStoriesSpecifier, StoriesEntry } from 'storybook/internal/types';
 
+import * as pathe from 'pathe';
 import * as pico from 'picomatch';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
@@ -119,6 +120,7 @@ export const normalizeStories = (entries: StoriesEntry[], options: NormalizeOpti
  */
 export const storiesMatcher =
   (specifiers: NormalizedStoriesSpecifier[], workingDir: string) => (file: string) => {
-    const importPath = slash(normalizeStoryPath(relative(workingDir, file)));
+    const relativePath = pathe.relative(workingDir, file);
+    const importPath = relativePath.startsWith('../') ? relativePath : `./${relativePath}`;
     return specifiers.some(({ importPathMatcher }) => importPathMatcher.test(importPath));
   };

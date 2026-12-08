@@ -28,7 +28,6 @@ const transform = async (file: string, mode: 'dev' | 'build' = 'build') => {
   const id = resolve(file);
   vol.fromNestedJSON({ [id]: source });
   const context = { environment: { mode } } as unknown as Rollup.TransformPluginContext;
-  await plugin.buildStart();
   return plugin.transform.filter.id.test(id)
     ? plugin.transform.handler.call(context, code, id)
     : undefined;

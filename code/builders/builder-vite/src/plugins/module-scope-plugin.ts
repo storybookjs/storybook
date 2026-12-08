@@ -9,21 +9,17 @@ import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
 
 export function moduleScopePlugin(options: Options) {
-  let isStoryFile: (file: string) => boolean;
+  const storyIndexGenerator = options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
 
   return {
     name: 'storybook:module-scope-plugin',
     // The types are gone once the file is JavaScript, so every name left in it has a value.
     enforce: 'post',
-    async buildStart() {
-      const { specifiers, options: indexOptions } =
-        await options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
-      isStoryFile = storiesMatcher(specifiers, indexOptions.workingDir);
-    },
     transform: {
       filter: { id: /\.[cm]?[jt]sx?$/ },
       async handler(code: string, id: string) {
-        if (!isStoryFile(id)) {
+        const { specifiers, options: indexOptions } = await storyIndexGenerator;
+        if (!storiesMatcher(specifiers, indexOptions.workingDir)(id)) {
           return undefined;
         }
         const source = await readFile(id, 'utf8').catch(() => undefined);

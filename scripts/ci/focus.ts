@@ -12,14 +12,17 @@ import { isGlobalInput, isTestFixture } from './global-inputs.ts';
 import {
   agentTooling,
   build_linux,
+  build_windows,
   defineAffectedCheck,
   defineAffectedLintAndFormat,
   defineAffectedUnitTests,
+  defineAffectedUnitTests_windows,
   internalStorybookBuildE2e,
   internalStorybookE2e,
   storybookChromatic,
   testsStories_linux,
   testsUnit_linux,
+  testUnit_windows,
 } from './common-jobs.ts';
 import { defineEmptyInitFeatures, defineEmptyInitFlow } from './init-empty.ts';
 import { defineSandboxFlow, sandboxesNoOpJob } from './sandboxes.ts';
@@ -246,6 +249,9 @@ export function getChangedFiles(baseRef: string): string[] {
     .filter(Boolean);
 }
 
+/** A diff runs unit tests on Windows only when it touches code that has them. */
+const WINDOWS_TEST_PATHS = ['code/', 'scripts/', 'ecosystem-qa/'];
+
 /** Select the jobs a diff can affect. */
 export function getFocusJobs(changedFiles: readonly string[]): JobOrNoOpJob[] {
   const focused = selectFocusSandboxes(changedFiles);
@@ -256,12 +262,20 @@ export function getFocusJobs(changedFiles: readonly string[]): JobOrNoOpJob[] {
     changedFiles
   ).map(defineSandboxFlow);
 
+  const runsFullSuite = changedFiles.some((file) => isGlobalInput(file) || isTestFixture(file));
+
   return [
     build_linux,
     defineAffectedCheck(changedFiles),
-    changedFiles.some((file) => isGlobalInput(file) || isTestFixture(file))
-      ? testsUnit_linux
-      : defineAffectedUnitTests(changedFiles),
+    runsFullSuite ? testsUnit_linux : defineAffectedUnitTests(changedFiles),
+    ...(changedFiles.some(
+      (file) => isGlobalInput(file) || WINDOWS_TEST_PATHS.some((path) => file.startsWith(path))
+    )
+      ? [
+          build_windows,
+          runsFullSuite ? testUnit_windows : defineAffectedUnitTests_windows(changedFiles),
+        ]
+      : []),
     defineAffectedLintAndFormat(changedFiles),
     // The internal Storybook loads stories from across `code`, and TurboSnap snapshots only those the diff affects.
     storybookChromatic,

@@ -32,6 +32,8 @@ export interface Syntax {
   held(value: SyntaxNode, code: string): Held;
   // Where the content of an element holds code, or nothing where it holds more than text and code.
   codeIn(content: SyntaxNode[], code: string): Range[] | undefined;
+  // Whether the code is a function with parameters, in a grammar that has functions.
+  takesArgs?(tree: Tree): boolean;
 }
 
 // Text as it reads between tags: its lines without the room around them.
@@ -246,5 +248,6 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       // A prop that is taken out is out wherever the tag has it.
       return value === undefined ? (this.withProp(written, at, prop, value) ?? written) : written;
     },
+    takesArgs: (code) => Boolean(syntax.takesArgs?.(syntax.parse(code))),
   };
 }

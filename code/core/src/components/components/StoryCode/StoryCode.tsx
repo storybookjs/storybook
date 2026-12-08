@@ -32,7 +32,8 @@ interface Editor {
     parent: HTMLElement,
     doc: string,
     label: string,
-    onChange: (doc: string) => void
+    onChange: (doc: string) => void,
+    onCaret: (doc: string, at: number) => void
   ) => EditorView;
   replace: (view: EditorView, doc: string) => void;
   mistakeLine: (view: EditorView) => number | undefined;
@@ -130,7 +131,8 @@ const loadEditor = once(async (grammar: TypedGrammar) => {
   ]);
   const language = languageOf(parser);
   editors.set(grammar, {
-    mount: (parent, doc, label, onChange) => mount(parent, { doc, language, label, onChange }),
+    mount: (parent, doc, label, onChange, onCaret) =>
+      mount(parent, { doc, language, label, onChange, onCaret }),
     replace,
     mistakeLine,
   });
@@ -232,6 +234,11 @@ export interface StoryCodeProps {
    * anything else than what was typed in it.
    */
   onChange?: (code: string) => void;
+  /**
+   * Hears the code the editor holds and where the caret is in it whenever someone puts it
+   * somewhere: by the pointer, a key, or the focus.
+   */
+  onCaret?: (code: string, at: number) => void;
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
   /**
@@ -256,6 +263,7 @@ export const StoryCode = ({
   tools,
   copyable = true,
   onChange,
+  onCaret,
   onReset,
   error,
   className,
@@ -278,9 +286,9 @@ export const StoryCode = ({
   // news to it, from another editor of the story, a reset, or a place that changed width.
   const held = useRef(shown);
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const latestOnChange = useRef(onChange);
+  const latest = useRef({ onChange, onCaret });
   useLayoutEffect(() => {
-    latestOnChange.current = onChange;
+    latest.current = { onChange, onCaret };
   });
 
   useEffect(() => {
@@ -358,11 +366,13 @@ export const StoryCode = ({
       if (doc !== held.current) {
         typing.current = setTimeout(() => {
           held.current = doc;
-          latestOnChange.current?.(doc);
+          latest.current.onChange?.(doc);
         }, TYPING_MS);
       }
     };
-    const mounted = editor.mount(host.current!, shown, ariaLabel, typed);
+    const mounted = editor.mount(host.current!, shown, ariaLabel, typed, (doc, at) =>
+      latest.current.onCaret?.(doc, at)
+    );
     view.current = mounted;
     return () => {
       clearTimeout(typing.current);

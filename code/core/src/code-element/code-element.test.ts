@@ -37,6 +37,33 @@ const mustache = await codeLanguage({ grammar: 'html', code: ['{{', '}}'], ...di
 // `|` marks the place in the code that is read or written.
 const at = (code: string) => [code.replace('|', ''), code.indexOf('|')] as const;
 
+describe('code that takes args', () => {
+  it.each([
+    'args => <A {...args} />',
+    '(args) => <A {...args} />',
+    '({ on, ...args }) => {\n  return <A {...args} />;\n}',
+    'async (args: Props) => <A />',
+    'function (args) { return <A />; }',
+    'function Story(args) { return <A />; }',
+  ])('%s is a function with a parameter', (code) => {
+    expect(jsx.takesArgs(code)).toBe(true);
+  });
+
+  it.each([
+    '<A onClick={(event) => {}} />',
+    '() => <A />',
+    '(/* none */) => <A />',
+    'function () { return <A />; }',
+    '',
+  ])('%s takes nothing', (code) => {
+    expect(jsx.takesArgs(code)).toBe(false);
+  });
+
+  it('is never markup', () => {
+    expect(template.takesArgs('<A let:item>{item}</A>')).toBe(false);
+  });
+});
+
 describe('an expression', () => {
   const read = (expression: string) => jsx.elementAt(`<A a={${expression}} />`, 1)?.props.a;
 

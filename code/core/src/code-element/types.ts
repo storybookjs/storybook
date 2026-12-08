@@ -24,6 +24,11 @@ export interface CodeLanguage {
    * more than a value, or a prop that is as asked already.
    */
   withProp(code: string, at: number, prop: string, value: unknown): string | undefined;
+  /**
+   * Whether the code is a function that takes something, as a render that takes the story's args
+   * does. Code that takes nothing has all it draws written in it.
+   */
+  takesArgs(code: string): boolean;
 }
 
 /**

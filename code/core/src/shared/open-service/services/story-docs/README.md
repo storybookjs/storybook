@@ -112,7 +112,8 @@ as one string, `⟦kind arg field=value… ~space⟫text⟧`, for test snapshots
 The Controls panel, the code under a story on a docs page and the `Source` block show the static
 markup while a story has the args it is written with, and fill the template once the args change,
 in dev and in static builds alike. The `warning` says what the snippet leaves out, which the filled
-snippet leaves out too, so it is shown with either.
+snippet leaves out too. The `Source` block shows it with either; the code of a story page and the
+code under a story show none, as that code runs with the names of the story's file.
 
 A story's `template` is stored next to its `snippet`, in the same story docs, so the preview has
 it as soon as the story docs load. With the flag on, agents and the components manifest read it too.
@@ -129,6 +130,26 @@ names a reason against it (`useStoryCode` of `storybook/internal/components`). E
 same code is only shown: without the docgen server, without live snippets, for a renderer without
 a provider and for a story of a composed Storybook. A renderer makes its code an editor by bringing
 a `template` here and a `renderFromCode` annotation to the preview.
+
+### The controls of code that can be edited
+
+Where a story's code can be typed in, its controls are of one element of that code
+(`useElementControls` of `storybook/internal/components`): the one the caret is in, and before a
+caret is in one, the first that is the story's component. The table names it, "Props of `<X>`". Its
+rows are the props of that element's component and what its tag writes, which comes first. A
+control shows what the tag says, and setting it writes into the code with `withProp`, which is an
+edit as typing is: the story is then drawn from the code, and no arg is set. A value the tag says
+another way than by writing it out, such as a call, a function or JSX, has a row and no control.
+
+The props of the story's own component are those the controls had already, from `core/docgen`. The
+props of any other component the code names come from `core/story-components`, asked for when the
+caret first comes to such an element. A plain element such as `<p>` has the rows its tag writes.
+
+Code that is a function of the story's args (`takesArgs` of the renderer's `CodeLanguage`) keeps
+the controls of those args, also once it is typed in: the typed function gets the args.
+
+A renderer gets these controls for its code by registering a `CodeDialect` next to its `printHole`;
+without one, the controls stay the story's args.
 
 ### Where the snippet is filled
 

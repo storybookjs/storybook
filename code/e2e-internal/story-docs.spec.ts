@@ -300,31 +300,24 @@ test.describe('story-docs open service', () => {
     test.describe('args no snippet can show', () => {
       const storyPath = '/story/addons-docs-examples-live-snippet-args--primary';
       const staticSnippet = "tags={new Set(['apple', 'pear'])}";
-      const warningFor = (arg: string) =>
-        `The snippet cannot show the current value of the \`${arg}\` arg.`;
 
       for (const [button, arg] of [
         ['Add a tag', 'tags'],
         ['Change onSelect', 'onSelect'],
       ]) {
-        test(`the story page warns about ${arg} and keeps the static snippet`, async ({ page }) => {
+        test(`the story page keeps the static snippet for ${arg}, read-only`, async ({ page }) => {
           await gotoStory(page, storyPath);
-          // A tooltip opens on hover only once the pointer was used in the manager.
-          await page.getByRole('tab', { name: 'Controls' }).click();
           const panel = storyCode(page);
           await expect(panel).toContainText(staticSnippet, { timeout: PREVIEW_STORY_TIMEOUT });
-          const warning = panel.getByRole('button', { name: 'Incomplete code snippet' });
-          await expect(warning).toHaveCount(0);
 
           await previewFrame(page).getByRole('button', { name: button }).click();
 
-          await warning.hover();
-          await expect(page.getByText(warningFor(arg))).toBeVisible();
+          await expect(panel.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
           await expect(panel).toContainText(staticSnippet);
         });
       }
 
-      test('autodocs warns about a Set and keeps the static snippet', async ({ page }) => {
+      test('autodocs keeps the static snippet for a Set, read-only', async ({ page }) => {
         await gotoStory(page, '/docs/addons-docs-examples-live-snippet-args--docs');
         // The primary story comes first on the page.
         const docs = previewFrame(page);
@@ -333,8 +326,7 @@ test.describe('story-docs open service', () => {
 
         await docs.getByRole('button', { name: 'Add a tag' }).first().click();
 
-        await docs.getByRole('button', { name: 'Incomplete code snippet' }).first().hover();
-        await expect(docs.getByText(warningFor('tags'))).toBeVisible();
+        await expect(source.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
         await expect(source).toContainText(staticSnippet);
       });
     });
@@ -453,9 +445,9 @@ test.describe('story-docs open service', () => {
       await typeCode(page, storyCode(page), TYPED);
 
       await expectPreviewButtonLabel(page, 'Typed here');
-      const label = page.locator('#storybook-panel-root textarea[name=label]');
-      await expect(label).toBeDisabled();
-      await expect(page.getByText('The edited code sets the props now.')).toBeVisible();
+      const panel = page.locator('#storybook-panel-root');
+      await expect(panel.locator('caption')).toHaveText('Props of <button>');
+      await expect(panel.locator('textarea[name=children]')).toHaveValue('Typed here');
 
       await openInSidebar(page, 'addons-docs-codepanel--docs');
       await expect(docsBlock(page).getByTestId('story-code')).toHaveText(TYPED, {
@@ -474,10 +466,42 @@ test.describe('story-docs open service', () => {
       await expectPreviewButtonLabel(page, 'Typed again');
       await expect(storyCode(page)).toHaveText('<button>Typed again</button>');
 
-      await page.getByRole('button', { name: 'Reset controls' }).click();
+      await page.getByRole('button', { name: 'Reset code and controls' }).click();
       await expectPreviewButtonLabel(page, 'Without transform');
       await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="Without transform" \/>$/);
-      await expect(label).toBeEnabled();
+      await expect(panel.locator('textarea[name=label]')).toHaveValue('Without transform');
+    });
+
+    test('a control of an element writes into the code, which draws the story', async ({
+      page,
+    }) => {
+      await gotoStory(page, withoutTransformStoryPath);
+      const panel = page.locator('#storybook-panel-root');
+      await expect(panel.locator('caption')).toHaveText(/^Props of <[\w.]+>$/, {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+
+      await panel.locator('textarea[name=label]').fill('Set here');
+
+      await expectPreviewButtonLabel(page, 'Set here');
+      await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="Set here" \/>$/);
+      expect(page.url()).not.toContain('args=');
+    });
+
+    test('the controls of a docs page are of an element too, and write into its code', async ({
+      page,
+    }) => {
+      await gotoStory(page, '/docs/components-card--docs');
+      const docs = previewFrame(page);
+      await expect(docs.locator('caption').first()).toHaveText('Props of <Card>', {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+
+      await docs.locator('label', { hasText: 'rainbow' }).first().click();
+
+      await expect(docs.getByTestId('story-code').first()).toContainText(
+        '<Card outlineAnimation="rainbow">'
+      );
     });
 
     test('code that does not compile is said under the code, and the story stays as it was', async ({

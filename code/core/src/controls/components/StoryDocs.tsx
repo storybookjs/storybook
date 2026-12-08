@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 import { logger } from 'storybook/internal/client-logger';
-import { StoryCode, type useStoryCode } from 'storybook/internal/components';
+import { StoryCode, useCodeCaret, type useStoryCode } from 'storybook/internal/components';
 import type { API_StoryEntry, API_TestEntry, StoryId } from 'storybook/internal/types';
 
 import Markdown from 'markdown-to-jsx';
@@ -10,19 +10,17 @@ import type { StoryDocsService } from 'storybook/open-service';
 import { styled } from 'storybook/theming/emotion';
 import { dedent } from 'ts-dedent';
 
-import { SnippetWarning } from '../../../../addons/docs/src/blocks/components/SnippetWarning.tsx';
 import { PARAM_KEY, SNIPPET_RENDERED, SourceType } from '../../docs-tools/shared.ts';
 import { argChanges } from '../../docs-tools/snippetTemplate.ts';
-import {
-  shouldSkipStoryDocsEmit,
-  sourceInsteadWarning,
-} from '../../docs-tools/storyDocsCodePanel.ts';
+import { shouldSkipStoryDocsEmit } from '../../docs-tools/storyDocsCodePanel.ts';
 
 type Story = API_StoryEntry | API_TestEntry;
 
 interface StoryDocsProps {
   story: Story;
   storyCode: ReturnType<typeof useStoryCode>;
+  /** Gives the code a reset of its own, where the story's controls are not there to put it back. */
+  resets?: boolean;
 }
 
 export interface DocsParameter {
@@ -37,7 +35,6 @@ interface EmittedSnippet {
   id?: StoryId;
   source?: string;
   language?: string;
-  warning?: string;
   previewOnly?: boolean;
   /** `false` for code that reads as it is: nothing takes the indent off its lines. */
   format?: unknown;
@@ -49,7 +46,6 @@ interface ServiceDocs {
   markup?: string;
   // The markup for a place without room for 80 columns, where it differs.
   narrow?: string;
-  warning?: string;
   // The markup follows the story's args: it is how the story is drawn.
   live?: boolean;
   description?: string;
@@ -114,35 +110,32 @@ function StoryDocsView({
   story,
   service,
   storyCode: { said, edited, update, reset },
+  resets,
 }: StoryDocsProps & { service?: ServiceDocs }) {
   const parameter = useParameter<DocsParameter>(PARAM_KEY, {}) ?? {};
   const emitted = useEmittedSnippet(story.id, story.refId);
   const fromService = service?.markup !== undefined && !emitted.previewOnly;
-  const shown = fromService ? { source: service.markup, warning: service.warning } : emitted;
+  const shown = fromService ? service.markup : emitted.source;
   const authored = parameter.source?.code;
   // The service says how the story is drawn a moment after the page stands, and the story's source
   // as written does not stand in for it meanwhile. That is all the code waits for: an emit of the
   // preview replaces the code when it comes. A story that asks for the snippet shows no source in
   // its place.
-  const awaited = Boolean(service?.loading) && !shown.source;
+  const awaited = Boolean(service?.loading) && !shown;
   const written =
     awaited || parameter.source?.type === SourceType.DYNAMIC
       ? undefined
       : parameter.source?.originalSource;
-  const code = authored || shown.source || written || '';
+  const code = authored || shown || written || '';
   // A provider prints its markup as it reads by itself. Other code keeps the indent it was written
   // at.
-  const reads = !authored && Boolean(shown.source) && (fromService || emitted.format === false);
-  const warning = authored
-    ? undefined
-    : shown.source
-      ? shown.warning
-      : sourceInsteadWarning(service?.warning);
+  const reads = !authored && Boolean(shown) && (fromService || emitted.format === false);
   const description = parameter.description?.story ?? service?.description;
   const drawn = reads ? code : dedent(code);
   // Code that is how the story is drawn can be typed in, where the story's preview says so.
   const editable = !authored && fromService && Boolean(service?.live) && said && !said.readOnly;
   const narrow = !authored && fromService && said?.code === undefined ? service?.narrow : undefined;
+  const onCaret = useCodeCaret(story.id, editable ? drawn : undefined, narrow);
 
   return (
     <>
@@ -165,14 +158,14 @@ function StoryDocsView({
               ? (typed) => (typed === drawn || typed === narrow ? reset() : update(typed))
               : undefined
           }
-          onReset={edited ? reset : undefined}
+          onCaret={onCaret}
+          onReset={resets && edited ? reset : undefined}
           error={said?.error?.message}
           // The story's source as written is JavaScript, whatever its markup is written in.
           language={
             code && code === written ? 'jsx' : (parameter.source?.language ?? emitted.language)
           }
           ariaLabel={`Code of ${story.name}`}
-          tools={warning?.trim() && <SnippetWarning warning={warning} />}
         />
       )}
     </>
@@ -182,8 +175,8 @@ function StoryDocsView({
 function ServiceStoryDocs({
   story,
   service,
-  storyCode,
   onLive,
+  ...props
 }: StoryDocsProps & { service: StoryDocsService; onLive?: (live: boolean) => void }) {
   const componentId = story.id.split('--')[0];
   const { storyDocs } = service.queries;
@@ -226,7 +219,7 @@ function ServiceStoryDocs({
             }
           : undefined
       }
-      storyCode={storyCode}
+      {...props}
     />
   );
 }
@@ -238,13 +231,12 @@ function ServiceStoryDocs({
 // code typed for the story, which takes the place of its code, and `onLive` hears whether the code
 // shown is live, the only code that can be typed in. Give it a key by story.
 export const StoryDocs = ({
-  story,
   service,
-  storyCode,
   onLive,
+  ...props
 }: StoryDocsProps & { service?: StoryDocsService; onLive?: (live: boolean) => void }) =>
-  service && !story.refId ? (
-    <ServiceStoryDocs story={story} service={service} storyCode={storyCode} onLive={onLive} />
+  service && !props.story.refId ? (
+    <ServiceStoryDocs service={service} onLive={onLive} {...props} />
   ) : (
-    <StoryDocsView story={story} storyCode={storyCode} />
+    <StoryDocsView {...props} />
   );

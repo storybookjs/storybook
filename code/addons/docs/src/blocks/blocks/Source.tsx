@@ -1,7 +1,7 @@
 import type { ComponentProps, FC } from 'react';
 import React, { useContext, useMemo } from 'react';
 
-import { SourceType, shouldWaitForServiceSnippet } from 'storybook/internal/docs-tools';
+import { SourceType, sourceInsteadWarning } from 'storybook/internal/docs-tools';
 import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
 import type { Args, ModuleExport, PreparedStory, StoryId } from 'storybook/internal/types';
 
@@ -11,8 +11,7 @@ import type { DocsContextProps } from './DocsContext';
 import { DocsContext } from './DocsContext';
 import type { SourceContextProps, SourceItem } from './SourceContainer';
 import { SourceContext, UNKNOWN_ARGS_HASH, argsHash } from './SourceContainer';
-import { useArgs } from './useArgs.ts';
-import { useServiceStoryLiveSnippet } from './use-service-story-docs.ts';
+import { useServiceStorySource } from './use-service-story-docs.ts';
 import { useTransformCode } from './useTransformCode.tsx';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 
@@ -51,15 +50,18 @@ const getStorySource = (
   storyId: StoryId,
   args: Args,
   sourceContext: SourceContextProps
-): SourceItem | undefined => {
+): SourceItem => {
   const { sources } = sourceContext;
 
   const sourceMap = sources?.[storyId];
   // If the source decorator hasn't provided args, we fallback to the "unknown args"
   // version of the source (which means if you render a story >1 time with different args
   // you'll get the same source value both times).
-  // source rendering is async so source is unavailable at the start of the render cycle
-  return sourceMap?.[argsHash(args)] || sourceMap?.[UNKNOWN_ARGS_HASH];
+  const source = sourceMap?.[argsHash(args)] || sourceMap?.[UNKNOWN_ARGS_HASH];
+
+  // source rendering is async so source is unavailable at the start of the render cycle,
+  // so we fail gracefully here without warning
+  return source || { code: '' };
 };
 
 const useCode = ({
@@ -70,14 +72,14 @@ const useCode = ({
   typeFromProps,
   transformFromProps,
 }: {
-  snippet: SourceItem | null | undefined;
+  snippet: SourceItem | null;
   serviceSnippet: string;
-  serviceLoading: boolean | undefined;
+  serviceLoading: boolean;
   storyContext: ReturnType<DocsContextProps['getStoryContext']>;
   typeFromProps: SourceType;
   transformFromProps?: SourceProps['transform'];
   // `kind` says where the code is from: the story's parameters, the story-docs service, an emit of
-  // the preview, or the story's source as written. `awaited` says the code is still to come.
+  // the preview, or the story's source as written. `awaited` says the service is still to answer.
 }): SourceItem & { kind: 'authored' | 'service' | 'emitted' | 'original'; awaited?: boolean } => {
   const parameters = storyContext.parameters ?? {};
   const sourceParameters = (parameters.docs?.source || {}) as SourceParameters;
@@ -85,14 +87,9 @@ const useCode = ({
   const type = typeFromProps || sourceParameters.type || SourceType.AUTO;
 
   const staticSnippet = serviceSnippet || snippet?.code;
-  // What says how the story is drawn says it a moment after the page stands: the service a block
-  // asks, or else the emit of the story that renders next to its code, which comes with or without
-  // markup. The story's source as written does not stand in for it meanwhile: the code would
-  // change under the reader.
-  const awaited =
-    type !== SourceType.CODE &&
-    !staticSnippet &&
-    (serviceLoading ?? (!snippet && shouldWaitForServiceSnippet(parameters, true)));
+  // The service says how the story is drawn a moment after the page stands. The story's source as
+  // written does not stand in for it meanwhile: the code would change under the reader.
+  const awaited = type !== SourceType.CODE && !staticSnippet && serviceLoading;
   const useSnippet =
     // if user has explicitly set this as dynamic, use snippet
     type === SourceType.DYNAMIC ||
@@ -127,7 +124,7 @@ const useCode = ({
     return { code: sourceParameters.code, kind: 'authored' };
   }
 
-  return { ...transformedSource, kind: sourceKind, awaited: Boolean(awaited) };
+  return { ...transformedSource, kind: sourceKind, awaited };
 };
 
 // state is used by the Canvas block, which also calls useSourceProps
@@ -139,8 +136,8 @@ export const useSourceProps = (
   sourceContext: SourceContextProps,
   serviceSnippet = '',
   serviceWarning?: string,
-  // Whether the service a block asks is still to answer; `undefined` for a block that asks none.
-  serviceLoading?: boolean
+  // Whether the story-docs service is still to answer.
+  serviceLoading = false
 ): PureSourceProps => {
   const { of } = props;
 
@@ -211,9 +208,10 @@ export const useSourceProps = (
   let warning: string | undefined;
   if (transformedCode === serviceSnippet) {
     warning = serviceWarning;
-  } else if (transformedCode === source?.code || kind === 'original') {
-    // An emit without markup says why the code is the story's source as written.
-    warning = source?.warning;
+  } else if (transformedCode === source?.code) {
+    warning = source.warning;
+  } else if (kind === 'original') {
+    warning = sourceInsteadWarning(serviceWarning);
   }
 
   return {
@@ -233,28 +231,12 @@ const SourceWithStoryDocsSnippet: FC<
     story: PreparedStory;
   }
 > = ({ story, docsContext, sourceContext, ...props }) => {
-  // The story context holds the args before and after mapping; the snippet fills those before, as
-  // the static snippet reads them. `argsUpdate` only signals when to read it again.
-  const [argsUpdate] = useArgs(story, docsContext);
-  const args = useMemo(
-    () => {
-      const { unmappedArgs, initialArgs } = docsContext.getStoryContext(story);
-      return { unmappedArgs: props.__forceInitialArgs ? initialArgs : unmappedArgs, initialArgs };
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `argsUpdate` is the trigger
-    [argsUpdate, story, docsContext, props.__forceInitialArgs]
-  );
-  const { data, isPending } = useServiceStoryLiveSnippet(story, args);
-  const serviceSnippet = data?.markup ?? '';
-  const serviceWarning = data?.warning;
-  const sourceProps = useSourceProps(
-    props,
+  const { markup, warning, loading } = useServiceStorySource(
+    story,
     docsContext,
-    sourceContext,
-    serviceSnippet,
-    serviceWarning,
-    isPending
+    props.__forceInitialArgs
   );
+  const sourceProps = useSourceProps(props, docsContext, sourceContext, markup, warning, loading);
   return <PureSource {...sourceProps} />;
 };
 

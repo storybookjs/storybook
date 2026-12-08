@@ -582,18 +582,56 @@ export const CodeEmittedByTheRenderer: Story = {
   },
 };
 
-/** A snippet only the preview can make, as with a `docs.source.transform`, wins over the service's. */
+/**
+ * A snippet only the preview can make, as with a `docs.source.transform`, takes the place of the
+ * service's when it comes. The code does not wait for it: the story may never render.
+ */
 export const CodeOnlyThePreviewHas: Story = {
   args: { storyDocsService },
   decorators: withDescribedStory,
   play: async ({ canvas }) => {
     const code = await canvas.findByTestId('story-code');
+    await expect(code).toHaveTextContent('<Button variant="primary" />');
     describedChannel.emit(SNIPPET_RENDERED, {
       id: describedStoryData.id,
       source: '<Button variant="primary" /> // transformed',
       previewOnly: true,
     });
     await waitFor(() => expect(code).toHaveTextContent('// transformed'));
+  },
+};
+
+// A `core/story-docs` service that is still to answer, and then has no markup of the story.
+let answer = () => {};
+const answeringService: any = {
+  queries: {
+    storyDocs: {
+      get: fn(() => undefined),
+      loaded: fn(() => new Promise<void>((resolve) => (answer = resolve))),
+    },
+    liveSnippet: {
+      get: fn(() => ({})),
+      subscribe: fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
+        callback(buildQueryState({}, { status: 'success', error: undefined, loadStatus: 'idle' }));
+        return fn();
+      }),
+    },
+  },
+};
+
+/**
+ * The code waits for the service to answer and for nothing the story does: its place is kept
+ * until then, and a service without markup of the story leaves its source as written.
+ */
+export const CodeWaitsOnlyForTheService: Story = {
+  args: { storyDocsService: answeringService },
+  decorators: withDescribedStory,
+  play: async ({ canvas }) => {
+    const code = await canvas.findByTestId('story-code');
+    await expect(code).toHaveTextContent(/^$/);
+
+    answer();
+    await waitFor(() => expect(code).toHaveTextContent('{ args: { variant: "primary" } }'));
   },
 };
 

@@ -121,7 +121,8 @@ export function markupRangeOf(snippet: string): MarkupRange | undefined {
 }
 
 // The JSX a function returns, when it takes nothing and does nothing else: the body of an arrow, or
-// the one statement of a block. A comment in the block, outside the JSX, is something else to read.
+// the one statement of a block. A comment in the function, outside the JSX, is something else to
+// read.
 function onlyJsxOf(fn: Node, comments: E.Comment[]) {
   if (
     (fn.type !== 'ArrowFunctionExpression' &&
@@ -133,22 +134,19 @@ function onlyJsxOf(fn: Node, comments: E.Comment[]) {
     return undefined;
   }
   const { body } = fn;
-  if (isJsx(body)) {
-    return body;
-  }
   const returned =
     body.type === 'BlockStatement' &&
     body.body.length === 1 &&
     body.body[0].type === 'ReturnStatement'
       ? body.body[0].argument
-      : undefined;
+      : body;
   if (!isJsx(returned)) {
     return undefined;
   }
   const commented = comments.some(
     (comment) =>
-      body.start < comment.start &&
-      comment.end < body.end &&
+      fn.start <= comment.start &&
+      comment.end <= fn.end &&
       (comment.end <= returned.start || returned.end <= comment.start)
   );
   return commented ? undefined : returned;

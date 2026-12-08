@@ -15,6 +15,7 @@ import { SourceContext } from './SourceContainer';
 import type { StoryProps } from './Story';
 import { Story } from './Story';
 import { useOf } from './useOf';
+import { useServiceStorySource } from './use-service-story-docs.ts';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 
 type CanvasProps = Pick<PurePreviewProps, 'withToolbar' | 'additionalActions' | 'className'> & {
@@ -71,7 +72,16 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
   }
 
   const { story } = useOf(of || 'story', ['story']);
-  const sourceProps = useSourceProps({ ...source, ...(of && { of }) }, docsContext, sourceContext);
+  // Asked of the service on the docgen server, so the code does not wait for the story to render.
+  const service = useServiceStorySource(story, docsContext, source?.__forceInitialArgs);
+  const sourceProps = useSourceProps(
+    { ...source, ...(of && { of }) },
+    docsContext,
+    sourceContext,
+    service.markup,
+    service.warning,
+    service.loading
+  );
 
   const layout =
     props.layout ?? story.parameters.layout ?? story.parameters.docs?.canvas?.layout ?? 'padded';

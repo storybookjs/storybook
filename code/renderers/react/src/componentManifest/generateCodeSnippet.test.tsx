@@ -1933,6 +1933,12 @@ describe('the markup of a story', () => {
     ).toBe('<div>{/* note */}<Button /></div>');
   });
 
+  it('is the function of an arrow that says more than its JSX in a comment', () => {
+    expect(
+      markupOf(`export const Noted = { render: () => /* dark only */ <Button variant="ghost" /> };`)
+    ).toBe('() => /* dark only */ <Button variant="ghost" />');
+  });
+
   it('is the function of a block that says more than its JSX in a comment', () => {
     const markup = markupOf(dedent`
       export const Noted = {

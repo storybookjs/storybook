@@ -24,13 +24,10 @@ export function getSourceSnippetRuntime(): SourceSnippetRuntime {
 }
 
 /**
- * Whether the preview story-docs hook should skip emitting a snippet for a story.
- *
- * It skips a story whose author chose its code, with `docs.source.code` or the `code` type, and
- * portable stories (vitest, playwright/jest portable): those have no manager and no OSA server
- * peer, so the `extractStoryDocs` remote command has no handler and would reject after the ack
- * timeout. Every other story emits, whether it takes args or not: the service reads how a story is
- * drawn from its file.
+ * Whether a story's code is not the story-docs service's to say: its author chose it, with
+ * `docs.source.code` or the `code` type, or it is a portable story (vitest, playwright/jest
+ * portable), which has no manager and no server peer to ask. The preview story-docs hook emits
+ * nothing for such a story, and its story page does not follow the service.
  */
 export function shouldSkipStoryDocsEmit(parameters?: StoryDocsCodePanelParameters): boolean {
   const sourceParams = parameters?.docs?.source;
@@ -43,20 +40,8 @@ export function shouldSkipStoryDocsEmit(parameters?: StoryDocsCodePanelParameter
 }
 
 /**
- * Whether the story page should keep the place of a story's code empty while it waits for a
- * story-docs service snippet instead of falling back to raw CSF (`originalSource`).
- *
- * True while the docgen server might still emit a snippet for the current story: either the story is
- * known to emit one, or it is not prepared yet so the emit decision, which depends on prepared
- * parameters, is still unknown in the manager. Holding the fallback during that window prevents
- * flashing raw CSF before the service snippet arrives for newly opened stories.
+ * The warning of a story the service has no markup of, as it stands with the story's source as
+ * written, which the docs page and the story page show in its place.
  */
-export function shouldWaitForServiceSnippet(
-  parameters: StoryDocsCodePanelParameters | undefined,
-  storyPrepared: boolean | undefined
-): boolean {
-  if (getSourceSnippetRuntime() !== 'server') {
-    return false;
-  }
-  return !storyPrepared || !shouldSkipStoryDocsEmit(parameters);
-}
+export const sourceInsteadWarning = (warning: string | undefined): string | undefined =>
+  warning && `${warning} Showing the story source instead.`;

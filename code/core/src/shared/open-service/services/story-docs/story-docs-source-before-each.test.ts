@@ -58,7 +58,6 @@ const payload: StoryDocsPayload = {
 };
 const warning =
   'Label is declared in the story file, so the snippet references it without importing it.';
-const fallbackWarning = `${warning} Showing the story source instead.`;
 const payloadWithWarning: StoryDocsPayload = {
   ...payload,
   stories: { [storyId]: { ...payload.stories[storyId]!, warning } },
@@ -382,46 +381,45 @@ describe('selectLiveSnippetForStory without experimentalLiveServerSnippets', () 
 });
 
 describe('storyDocsSourceBeforeEach', () => {
+  // A story with a `transform`, which only the preview can run.
+  const transform = (code: string) => code;
+  const transformed = () => ({ docs: { source: { transform } } });
+  const withLabel = (label: string, parameters: object) =>
+    ({
+      id: storyId,
+      unmappedArgs: { label },
+      initialArgs: { label: 'hi' },
+      parameters,
+    }) as unknown as StoryContext;
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal('FEATURES', { docgenServer: true, experimentalLiveServerSnippets: true });
     vi.stubGlobal(Symbol.for('storybook/docs-tools/print-hole'), undefined);
     registerPrintHole(printHole);
     mockedEmitTransformCode.mockResolvedValue(undefined);
-    mockStoryDocsService(() => Promise.resolve(payload));
+    mockStoryDocsService(() => Promise.resolve(payloadWithWarning));
   });
 
-  it('emits the service snippet through emitTransformCode', async () => {
-    const context = {
-      id: storyId,
-      parameters: { __isArgsStory: true },
-    } as unknown as StoryContext;
-
-    const cleanup = storyDocsSourceBeforeEach(context);
+  it('asks and emits nothing for a story the docs page and the story page can show themselves', async () => {
+    const storyDocs = mockStoryDocsService(() => Promise.resolve(payload));
+    const cleanup = storyDocsSourceBeforeEach(withLabel('Go', {}));
     await settled();
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      serviceMarkup,
-      context,
-      undefined,
-      false,
-      false
-    );
-    await cleanup?.();
+    expect(cleanup).toBeUndefined();
+    expect(storyDocs.loaded).not.toHaveBeenCalled();
+    expect(mockedEmitTransformCode).not.toHaveBeenCalled();
   });
 
-  it('emits the static snippet while the story has the args it is written with', async () => {
-    mockStoryDocsService(() => Promise.resolve(payloadWithWarning));
-    const context = {
-      id: storyId,
-      args: { label: 'hi' },
-      unmappedArgs: { label: 'hi' },
-      initialArgs: { label: 'hi' },
-      parameters: { __isArgsStory: true },
-    } as unknown as StoryContext;
+  it('emits nothing on a docs page, which runs the transform itself', async () => {
+    await render({ ...withLabel('Go', transformed()), viewMode: 'docs' } as StoryContext);
+    expect(mockedGetService).not.toHaveBeenCalled();
+    expect(mockedEmitTransformCode).not.toHaveBeenCalled();
+  });
 
+  it('emits the markup of a story with a transform, with the warning', async () => {
+    const context = withLabel('hi', transformed());
     await render(context);
-
     expect(mockedEmitTransformCode).toHaveBeenCalledWith(
       serviceMarkup,
       context,
@@ -433,18 +431,10 @@ describe('storyDocsSourceBeforeEach', () => {
 
   it('fills the template once the args change, loading the story docs once', async () => {
     const storyDocs = mockStoryDocsService(() => Promise.resolve(payloadWithWarning));
-    const parameters = { __isArgsStory: true };
-    const withLabel = (label: string) =>
-      ({
-        id: storyId,
-        args: { label },
-        unmappedArgs: { label },
-        initialArgs: { label: 'hi' },
-        parameters,
-      }) as unknown as StoryContext;
+    const parameters = transformed();
 
     for (const label of ['Go', 'Stop']) {
-      const context = withLabel(label);
+      const context = withLabel(label, parameters);
       await render(context);
       expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(
         `<Button label="${label}" />`,
@@ -457,33 +447,12 @@ describe('storyDocsSourceBeforeEach', () => {
     expect(storyDocs.loaded).toHaveBeenCalledOnce();
   });
 
-  it('emits the filled template with the warning', async () => {
-    mockStoryDocsService(() => Promise.resolve(payloadWithWarning));
-    const context = {
-      id: storyId,
-      args: { label: 'Go' },
-      unmappedArgs: { label: 'Go' },
-      initialArgs: { label: 'hi' },
-      parameters: { __isArgsStory: true },
-    } as unknown as StoryContext;
-
-    await render(context);
-
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      `<Button label="Go" />`,
-      context,
-      warning,
-      false,
-      false
-    );
-  });
-
-  it('marks the emit of a story whose args the channel cannot carry', async () => {
+  it('emits the markup of a story whose args the channel cannot carry, and marks it', async () => {
     const context = {
       id: storyId,
       unmappedArgs: { label: 'hi', onClick: () => {} },
       initialArgs: { label: 'hi', onClick: () => {} },
-      parameters: { __isArgsStory: true },
+      parameters: {},
     } as unknown as StoryContext;
 
     await render(context);
@@ -491,32 +460,45 @@ describe('storyDocsSourceBeforeEach', () => {
     expect(mockedEmitTransformCode).toHaveBeenCalledWith(
       serviceMarkup,
       context,
-      undefined,
+      warning,
       true,
       false
     );
   });
 
+  it('takes its emit back once the manager reads the args again', async () => {
+    const onClick = () => {};
+    const parameters = {};
+    const withOnClick = (value: () => void) =>
+      ({
+        id: storyId,
+        unmappedArgs: { onClick: value },
+        initialArgs: { onClick },
+        parameters,
+      }) as unknown as StoryContext;
+
+    await render(withOnClick(() => {}));
+    expect(mockedEmitTransformCode).toHaveBeenCalledOnce();
+
+    const reset = withOnClick(onClick);
+    await render(reset);
+    expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(undefined, reset);
+
+    await render(reset);
+    expect(mockedEmitTransformCode).toHaveBeenCalledTimes(2);
+  });
+
   it('emits every args change in order, even when an emit before it is not done', async () => {
-    mockStoryDocsService(() => Promise.resolve(payloadWithWarning));
     let finishTransform = () => {};
     mockedEmitTransformCode.mockReturnValueOnce(
       new Promise<void>((resolve) => (finishTransform = resolve))
     );
-    const parameters = { __isArgsStory: true };
-    const withLabel = (label: string) =>
-      ({
-        id: storyId,
-        args: { label },
-        unmappedArgs: { label },
-        initialArgs: { label: 'hi' },
-        parameters,
-      }) as unknown as StoryContext;
+    const parameters = transformed();
 
-    storyDocsSourceBeforeEach(withLabel('Go'));
+    storyDocsSourceBeforeEach(withLabel('Go', parameters));
     await settled();
-    storyDocsSourceBeforeEach(withLabel('Stop'));
-    storyDocsSourceBeforeEach(withLabel('Wait'));
+    storyDocsSourceBeforeEach(withLabel('Stop', parameters));
+    storyDocsSourceBeforeEach(withLabel('Wait', parameters));
     await settled();
     expect(mockedEmitTransformCode).toHaveBeenCalledOnce();
 
@@ -532,36 +514,26 @@ describe('storyDocsSourceBeforeEach', () => {
     );
   });
 
-  it('loads the story docs again after a failed load', async () => {
+  it('does not make leaving a story wait for its emit', async () => {
+    mockedEmitTransformCode.mockReturnValueOnce(new Promise<void>(() => {}));
+    const cleanup = storyDocsSourceBeforeEach(withLabel('Go', transformed()));
+    await settled();
+    expect(cleanup?.()).toBeUndefined();
+  });
+
+  it('loads the story docs again after a failed load, without rejecting', async () => {
     const storyDocs = mockStoryDocsService(() => Promise.reject(new Error('offline')));
-    const context = { id: storyId, parameters: { __isArgsStory: true } } as unknown as StoryContext;
+    const context = withLabel('Go', transformed());
     await render(context);
     await render(context);
     expect(storyDocs.loaded).toHaveBeenCalledTimes(2);
+    expect(mockedEmitTransformCode).not.toHaveBeenCalled();
   });
 
-  it('emits that a story has no markup when its story docs cannot be loaded', async () => {
-    mockStoryDocsService(() => Promise.reject(new Error('offline')));
-    const context = {
-      id: storyId,
-      parameters: { docs: { source: { originalSource: 'export const Primary = {};' } } },
-    } as unknown as StoryContext;
-    await render(context);
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(undefined, context, undefined);
-  });
-
-  it('emits that a story has no markup when emitting its markup fails', async () => {
-    mockStoryDocsService(() => Promise.resolve(payload));
-    mockedEmitTransformCode.mockRejectedValueOnce(new Error('transform failed'));
-    const context = { id: storyId, parameters: {} } as unknown as StoryContext;
-    await render(context);
-    expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(undefined, context, undefined);
-  });
-
-  it('keeps a loaded payload when emitting its snippet fails', async () => {
+  it('keeps a loaded payload when emitting its markup fails', async () => {
     const storyDocs = mockStoryDocsService(() => Promise.resolve(payload));
     mockedEmitTransformCode.mockRejectedValue(new Error('transform failed'));
-    const context = { id: storyId, parameters: { __isArgsStory: true } } as unknown as StoryContext;
+    const context = withLabel('Go', transformed());
     await render(context);
     await render(context);
     expect(storyDocs.loaded).toHaveBeenCalledOnce();
@@ -569,156 +541,45 @@ describe('storyDocsSourceBeforeEach', () => {
 
   it('loads the story docs again for a hot-updated story', async () => {
     const storyDocs = mockStoryDocsService(() => Promise.resolve(payload));
-    for (const parameters of [{ __isArgsStory: true }, { __isArgsStory: true }]) {
-      await render({ id: storyId, parameters } as unknown as StoryContext);
+    for (const parameters of [transformed(), transformed()]) {
+      await render(withLabel('Go', parameters));
     }
     expect(storyDocs.loaded).toHaveBeenCalledTimes(2);
   });
 
-  it('emits the story warning alongside the service snippet', async () => {
-    mockStoryDocsService(() => Promise.resolve(payloadWithWarning));
-    const context = {
-      id: storyId,
-      parameters: { __isArgsStory: true },
-    } as unknown as StoryContext;
-
-    const cleanup = storyDocsSourceBeforeEach(context);
-    await settled();
-
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      serviceMarkup,
-      context,
-      warning,
-      false,
-      false
-    );
-    await cleanup?.();
-  });
-
-  it('emits the story warning with fallback context for a story without markup', async () => {
+  it('emits nothing for a story without markup: its pages show its source as written', async () => {
     mockStoryDocsService(() =>
       Promise.resolve({
         ...payloadWithWarning,
         stories: { [storyId]: { id: storyId, name: 'Primary', warning } },
       })
     );
-    const context = {
-      id: storyId,
-      parameters: {
-        __isArgsStory: true,
-        docs: { source: { originalSource: 'export const Primary = {};' } },
-      },
-    } as unknown as StoryContext;
-
-    const cleanup = storyDocsSourceBeforeEach(context);
-    await settled();
-
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(undefined, context, fallbackWarning);
-    await cleanup?.();
-  });
-
-  it('keeps the fallback warning in production builds', async () => {
-    vi.stubGlobal('CONFIG_TYPE', 'PRODUCTION');
-    mockStoryDocsService(() =>
-      Promise.resolve({
-        ...payloadWithWarning,
-        stories: { [storyId]: { id: storyId, name: 'Primary', warning } },
-      })
-    );
-    const context = {
-      id: storyId,
-      parameters: {
-        __isArgsStory: true,
-        docs: { source: { originalSource: 'export const Primary = {};' } },
-      },
-    } as unknown as StoryContext;
-
-    const cleanup = storyDocsSourceBeforeEach(context);
-    await settled();
-
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(undefined, context, fallbackWarning);
-    await cleanup?.();
-  });
-
-  it('emits no warning for a story without markup and without a story warning', async () => {
-    mockStoryDocsService(() =>
-      Promise.resolve({
-        ...payload,
-        stories: { [storyId]: { id: storyId, name: 'Primary' } },
-      })
-    );
-    const context = {
-      id: storyId,
-      parameters: {
-        __isArgsStory: true,
-        docs: { source: { originalSource: 'export const Primary = {};' } },
-      },
-    } as unknown as StoryContext;
-
-    const cleanup = storyDocsSourceBeforeEach(context);
-    await settled();
-
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(undefined, context, undefined);
-    await cleanup?.();
-  });
-
-  it('does not emit for portable stories', async () => {
-    const context = {
-      id: storyId,
-      parameters: { __isArgsStory: true, __isPortableStory: true },
-    } as unknown as StoryContext;
-
-    const cleanup = storyDocsSourceBeforeEach(context);
-    await cleanup?.();
-
-    expect(mockedGetService).not.toHaveBeenCalled();
+    await render(withLabel('Go', transformed()));
     expect(mockedEmitTransformCode).not.toHaveBeenCalled();
   });
 
-  it('does not emit when source code is provided', async () => {
-    const context = {
-      id: storyId,
-      parameters: {
-        __isArgsStory: true,
-        docs: { source: { code: 'const x = 1;' } },
-      },
-    } as unknown as StoryContext;
-
-    const cleanup = storyDocsSourceBeforeEach(context);
-    await cleanup?.();
-
-    expect(mockedEmitTransformCode).not.toHaveBeenCalled();
-  });
-
-  it('settles without rejecting when the story docs load fails', async () => {
-    mockStoryDocsService(() => Promise.reject(new Error('no runtime acknowledged the command')));
-
-    const cleanup = storyDocsSourceBeforeEach({
-      id: storyId,
-      parameters: { __isArgsStory: true },
-    } as unknown as StoryContext);
-
-    await expect(cleanup?.()).resolves.toBeUndefined();
-    expect(mockedEmitTransformCode).not.toHaveBeenCalled();
-  });
+  it.each([
+    { ...transformed(), __isPortableStory: true },
+    { docs: { source: { transform, code: 'const x = 1;' } } },
+  ])(
+    'asks and emits nothing for a story whose code is not the service’s: %j',
+    async (parameters) => {
+      await render(withLabel('Go', parameters));
+      expect(mockedGetService).not.toHaveBeenCalled();
+      expect(mockedEmitTransformCode).not.toHaveBeenCalled();
+    }
+  );
 
   it('does not emit after cleanup cancels an in-flight load', async () => {
     let resolveLoaded: (value: StoryDocsPayload) => void = () => {};
-    const loaded = new Promise<StoryDocsPayload>((resolve) => {
-      resolveLoaded = resolve;
-    });
+    mockStoryDocsService(
+      () => new Promise<StoryDocsPayload>((resolve) => (resolveLoaded = resolve))
+    );
 
-    mockStoryDocsService(() => loaded);
-
-    const context = {
-      id: storyId,
-      parameters: { __isArgsStory: true },
-    } as unknown as StoryContext;
-
-    const cleanup = storyDocsSourceBeforeEach(context);
-    const cleanupDone = cleanup?.();
+    const cleanup = storyDocsSourceBeforeEach(withLabel('Go', transformed()));
+    cleanup?.();
     resolveLoaded(payload);
-    await cleanupDone;
+    await settled();
 
     expect(mockedEmitTransformCode).not.toHaveBeenCalled();
   });

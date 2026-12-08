@@ -1,4 +1,4 @@
-import { getComponentIdFromEntry } from 'storybook/internal/common';
+import { componentPathFromStory, getComponentIdFromEntry } from 'storybook/internal/common';
 import {
   buildImportStatements,
   createStoryReferenceResolver,
@@ -17,8 +17,8 @@ import path from 'pathe';
 
 import type { ComponentDoc, PropItem } from './componentMeta/componentMetaExtractor.ts';
 import type { ComponentRef } from './getComponentImports.ts';
-import { type DocObj } from './reactDocgen.ts';
-import { type ComponentDocWithExportName } from './reactDocgenTypescript.ts';
+import type { DocObj } from './reactDocgen.ts';
+import type { ComponentDocWithExportName } from './reactDocgenTypescript.ts';
 import {
   type ParsedCsf,
   type ResolvedSubcomponent,
@@ -106,14 +106,16 @@ function getFallbackImport(packageName: string | undefined, componentName: strin
     : '';
 }
 
+const relativize = (fileName: string) => path.relative(process.cwd(), fileName);
+
 /**
- * Rewrites the absolute `fileName`s the RCM extractor records on each prop's `parent` /
- * `declarations` into paths relative to the current working directory, so the emitted docgen (both
- * the component manifest and the docgen service) stays portable and machine-independent. Returns a
- * new {@link ComponentDoc}; the cached extractor result is left untouched.
+ * Rewrites the absolute `filePath` and the `fileName`s the RCM extractor records on each prop's
+ * `parent` / `declarations` into paths relative to the current working directory, so the emitted
+ * docgen (both the component manifest and the docgen service) stays portable and
+ * machine-independent. Returns a new {@link ComponentDoc}; the cached extractor result is left
+ * untouched.
  */
 function relativizeComponentMetaPaths(doc: ComponentDoc): ComponentDoc {
-  const relativize = (fileName: string) => path.relative(process.cwd(), fileName);
   const relativizeProp = (prop: PropItem): PropItem => ({
     ...prop,
     parent: prop.parent
@@ -127,42 +129,48 @@ function relativizeComponentMetaPaths(doc: ComponentDoc): ComponentDoc {
 
   return {
     ...doc,
+    filePath: relativize(doc.filePath),
     props: Object.fromEntries(
       Object.entries(doc.props).map(([name, prop]) => [name, relativizeProp(prop)])
     ),
   };
 }
 
+// The docblock of a component: as read from the source on its declaration, or as react-docgen
+// reports it of the component it found.
+const getJsDoc = (component: Pick<ComponentRef, 'jsDoc' | 'reactDocgen'> | undefined) =>
+  component?.jsDoc ??
+  (component?.reactDocgen?.type === 'success'
+    ? { description: component.reactDocgen.data.description, tags: undefined }
+    : undefined);
+
 function getComponentDocgenData(component: ComponentRef | undefined, docgenEngine: DocgenEngine) {
   let reactDocgen;
   let reactDocgenTypescript;
   let reactComponentMeta;
-  let docgenDescription;
-  let docgenJsDocTags;
   let docgenError;
 
   if (docgenEngine === 'react-docgen') {
     const result = component?.reactDocgen;
-    reactDocgen = result?.type === 'success' ? result.data : undefined;
-    docgenDescription = reactDocgen?.description;
+    reactDocgen =
+      result?.type === 'success'
+        ? { ...result.data, definedInFile: relativize(result.data.definedInFile) }
+        : undefined;
     docgenError = result?.type === 'error' ? result.error : undefined;
   } else if (docgenEngine === 'react-docgen-typescript') {
-    reactDocgenTypescript = component?.reactDocgenTypescript;
-    docgenDescription = reactDocgenTypescript?.description;
-    docgenJsDocTags = component?.componentJsDocTags;
+    reactDocgenTypescript = component?.reactDocgenTypescript && {
+      ...component.reactDocgenTypescript,
+      filePath: relativize(component.reactDocgenTypescript.filePath),
+    };
     docgenError = component?.reactDocgenTypescriptError;
   } else {
     reactComponentMeta = component?.reactComponentMeta
       ? relativizeComponentMetaPaths(component.reactComponentMeta)
       : undefined;
-    docgenDescription = reactComponentMeta?.description;
-    docgenJsDocTags = component?.componentJsDocTags;
   }
 
   return {
-    docgenDescription,
     docgenError,
-    docgenJsDocTags,
     reactComponentMeta,
     reactDocgen,
     reactDocgenTypescript,
@@ -174,35 +182,34 @@ function createSubcomponentDocgen({
   declaredName,
   docgenEngine,
   packageName,
+  storyPath,
   storyFilePath,
 }: {
   component: ComponentRef | undefined;
   declaredName: string;
   docgenEngine: DocgenEngine;
   packageName: string | undefined;
+  storyPath: string;
   storyFilePath: string;
 }): ReactSubcomponentManifest {
   const imports =
     buildImportStatements({ refs: component ? [component] : [], packageName })
       .join('\n')
       .trim() || getFallbackImport(packageName, component?.componentName);
-  const {
-    reactDocgen,
-    reactDocgenTypescript,
-    reactComponentMeta,
-    docgenDescription,
-    docgenJsDocTags,
-    docgenError,
-  } = getComponentDocgenData(component, docgenEngine);
+  const { reactDocgen, reactDocgenTypescript, reactComponentMeta, docgenError } =
+    getComponentDocgenData(component, docgenEngine);
+  const jsDoc = getJsDoc(component);
   const { description, summary, jsDocTags } = extractComponentDescription(
     undefined,
-    docgenDescription,
-    docgenJsDocTags
+    jsDoc?.description,
+    jsDoc?.tags
   );
 
   return {
     name: declaredName,
-    path: component?.path ?? storyFilePath,
+    path: component?.path
+      ? componentPathFromStory(storyFilePath, storyPath, component.path)
+      : storyFilePath,
     description,
     summary,
     import: imports || undefined,
@@ -221,6 +228,30 @@ function createSubcomponentDocgen({
   };
 }
 
+// The part of the docgen of a component that the source gives, which needs no engine. The docblock
+// on the meta wins over the one on the component's declaration.
+export function describeComponent({
+  entry,
+  csf,
+  componentName,
+  component,
+}: {
+  entry: IndexEntry;
+  csf: ParsedCsf;
+  componentName: string | undefined;
+  component: Pick<ComponentRef, 'jsDoc' | 'reactDocgen'> | undefined;
+}) {
+  const jsDoc = getJsDoc(component);
+  return {
+    name: componentName ?? entry.title.split('/').at(-1)!.replace(/\s+/g, ''),
+    ...extractComponentDescription(
+      extractDescription(csf._metaStatement, csf.editor) || undefined,
+      jsDoc?.description,
+      jsDoc?.tags
+    ),
+  };
+}
+
 /**
  * Builds story snippets, descriptions, and file-level import statements from a parsed CSF file.
  * Used by the story-docs open service and composed into the legacy combined manifest.
@@ -234,6 +265,7 @@ export function buildStoryDocsFromResolved({
   component,
   allComponents,
   filterStoryIds,
+  withTemplate,
 }: {
   entry: IndexEntry;
   storyPath: string;
@@ -244,6 +276,8 @@ export function buildStoryDocsFromResolved({
   allComponents: ComponentRef[];
   /** When set, only stories whose ids are in the set are included (manifest tag filtering). */
   filterStoryIds?: ReadonlySet<string>;
+  // Whether each story gets the `template` the preview fills with its args.
+  withTemplate?: boolean;
 }): StoryDocsPayload {
   const id = getComponentIdFromEntry(entry);
   const title = entry.title.split('/').at(-1)!.replace(/\s+/g, '');
@@ -257,10 +291,12 @@ export function buildStoryDocsFromResolved({
     {
       filePath: storyPath,
       ...openStoryReferences(),
-    }
+    },
+    withTemplate
   );
   // An arg value that kept the name another module gave it only compiles once the import block
-  // names that module too. `packageName` rewriting is for the component, so those refs opt out of it.
+  // names that module too. `packageName` rewriting is for the component, so those refs opt out of
+  // it. They come after the component refs, so a name both declare keeps the package import.
   const argRefs = storyEntries.imports.map((ref) => ({ ...ref, isPackage: true }));
   const imports =
     buildImportStatements({ refs: [...allComponents, ...argRefs], packageName })
@@ -320,25 +356,16 @@ export function buildComponentDocgenFromResolved({
   subcomponents: ResolvedSubcomponent[];
   docgenEngine: DocgenEngine;
 }): ComponentDocgenFromResolved {
-  const id = getComponentIdFromEntry(entry);
-  const title = entry.title.split('/').at(-1)!.replace(/\s+/g, '');
   const packageName = getImportablePackageName(component?.path, storyPath);
 
   const base = {
-    id,
-    name: componentName ?? title,
+    id: getComponentIdFromEntry(entry),
     path: storyFilePath,
-    jsDocTags: {},
+    ...describeComponent({ entry, csf, componentName, component }),
   } satisfies Partial<ComponentDocgenFromResolved>;
 
-  const {
-    reactDocgen,
-    reactDocgenTypescript,
-    reactComponentMeta,
-    docgenDescription,
-    docgenJsDocTags,
-    docgenError,
-  } = getComponentDocgenData(component, docgenEngine);
+  const { reactDocgen, reactDocgenTypescript, reactComponentMeta, docgenError } =
+    getComponentDocgenData(component, docgenEngine);
 
   if (!reactDocgen && !reactDocgenTypescript && !reactComponentMeta) {
     const error = !csf._meta?.component
@@ -354,7 +381,6 @@ export function buildComponentDocgenFromResolved({
 
     return {
       ...base,
-      jsDocTags: base.jsDocTags ?? {},
       error: docgenError ?? {
         name: error.name,
         message:
@@ -365,12 +391,6 @@ export function buildComponentDocgenFromResolved({
     };
   }
 
-  const metaJsDoc = extractDescription(csf._metaStatement, csf.editor) || undefined;
-  const { description, summary, jsDocTags } = extractComponentDescription(
-    metaJsDoc,
-    docgenDescription,
-    docgenJsDocTags
-  );
   const subcomponentEntries = Object.fromEntries(
     subcomponents.map((subcomponent) => [
       subcomponent.name,
@@ -379,6 +399,7 @@ export function buildComponentDocgenFromResolved({
         declaredName: subcomponent.name,
         docgenEngine,
         packageName,
+        storyPath,
         storyFilePath,
       }),
     ])
@@ -386,12 +407,9 @@ export function buildComponentDocgenFromResolved({
 
   return {
     ...base,
-    description,
-    summary,
     reactDocgen,
     reactDocgenTypescript,
     reactComponentMeta,
-    jsDocTags,
     ...(Object.keys(subcomponentEntries).length > 0 ? { subcomponents: subcomponentEntries } : {}),
     error: docgenError,
   };

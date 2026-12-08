@@ -1,3 +1,4 @@
+// eslint-disable-next-line local-rules/project-writes-through-effects -- Node imports a temporary copy of the main config, so it must exist on disk
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join, parse, relative, resolve } from 'node:path';
 
@@ -13,14 +14,13 @@ import { validateConfigurationFiles } from './validate-configuration-files.ts';
 
 export async function loadMainConfig({
   configDir = '.storybook',
-  cwd,
   skipCache,
 }: {
   configDir: string;
   cwd?: string;
   skipCache?: boolean;
 }): Promise<StorybookConfig> {
-  await validateConfigurationFiles(configDir, cwd);
+  await validateConfigurationFiles(configDir);
 
   const mainPath = getInterpretedFile(resolve(configDir, 'main')) as string;
 

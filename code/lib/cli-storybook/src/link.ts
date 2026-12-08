@@ -1,3 +1,4 @@
+// eslint-disable-next-line local-rules/project-writes-through-effects -- writes into the reproduction it creates, not the project
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 
@@ -93,7 +94,8 @@ export const link = async ({ target, local, start }: LinkOptions) => {
 
   await executeCommand({
     command: 'yarn',
-    args: ['install'],
+    // We just edited package.json; Yarn Berry refuses lockfile changes when CI is set.
+    args: ['install', '--no-immutable'],
     cwd: reproDir,
   });
 

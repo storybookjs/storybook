@@ -527,6 +527,32 @@ describe('vitestSetupFile', () => {
       `);
     });
 
+    it('leaves an empty setupFiles array of another project alone', async () => {
+      await migrate({
+        '.storybook/vitest.setup.ts': PREVIEW_ONLY_SETUP_FILE,
+        'vitest.config.ts': dedent`
+          import { defineConfig } from 'vitest/config';
+          import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
+
+          export default defineConfig({
+            test: {
+              projects: [
+                {
+                  plugins: [storybookTest({ configDir: '.storybook' })],
+                  test: { setupFiles: ['./.storybook/vitest.setup.ts'] },
+                },
+                { test: { name: 'unit', setupFiles: [] } },
+              ],
+            },
+          });
+        `,
+      });
+
+      expect(readFixture('vitest.config.ts')).toContain(
+        `{ test: { name: 'unit', setupFiles: [] } }`
+      );
+    });
+
     it('resolves path.join(import.meta.dirname, ...) and __dirname entries', async () => {
       const { setupFilePath } = await migrate({
         '.storybook/vitest.setup.ts': PREVIEW_ONLY_SETUP_FILE,
@@ -557,7 +583,9 @@ describe('vitestSetupFile', () => {
         export default defineConfig({
           plugins: [storybookTest({ configDir: '.storybook' })],
           test: {
-            setupFiles: ['./other-setup.ts'],
+            setupFiles: [
+              './other-setup.ts',
+            ],
           },
         });"
       `);
@@ -893,17 +921,17 @@ describe('vitestSetupFile', () => {
       expect(readFixture('vitest.config.ts')).not.toContain('vitest.setup.ts');
     });
 
-    it('refuses to delete a setup file that no scanned config references', async () => {
-      const error = await migrateAndCaptureError({
+    it('clears the setup file without deleting it when an unscanned config references it', async () => {
+      const { setupFilePath } = await migrate({
         '.storybook/vitest.setup.ts': PREVIEW_ONLY_SETUP_FILE,
         'vitest.storybook.config.ts': STANDARD_VITEST_CONFIG,
       });
 
-      expect(error).toContain(
-        '1) <fixture>/.storybook/vitest.setup.ts: no Vitest or Vite config listing it in "setupFiles" was found'
+      expect(existsSync(setupFilePath)).toBe(true);
+      expect(readFileSync(setupFilePath, 'utf8')).not.toContain('setProjectAnnotations');
+      expect(readFileSync(path.join(fixtureRoot, 'vitest.storybook.config.ts'), 'utf8')).toBe(
+        STANDARD_VITEST_CONFIG
       );
-      expect(readFixture('.storybook/vitest.setup.ts')).toBe(PREVIEW_ONLY_SETUP_FILE);
-      expect(readFixture('vitest.storybook.config.ts')).toBe(STANDARD_VITEST_CONFIG);
     });
 
     it('still rewrites an unreferenced setup file that keeps other code', async () => {

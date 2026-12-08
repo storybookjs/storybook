@@ -1,4 +1,6 @@
 import { globSync, statSync } from 'node:fs';
+import { sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { join } from 'path/posix';
 
 import { isGlobalInput } from './global-inputs.ts';
@@ -10,6 +12,7 @@ import {
   PACKED_NODE_MODULES_ARCHIVE,
   artifact,
   cache,
+  compileStep,
   git,
   node,
   npm,
@@ -22,12 +25,11 @@ import {
 import { isTrustedAuthor } from './utils/runtime.ts';
 import { type JobOrNoOpJob, defineJob, defineNoOpJob } from './utils/types.ts';
 
-const dirname = import.meta.dirname;
-
-const codeDir = join(dirname, '../../code');
+const codeDir = new URL('../../code/', import.meta.url);
 const packageDirs = ['*/src', '*/*/src'].flatMap((pattern) =>
-  globSync(pattern, { cwd: codeDir, exclude: ['node_modules/**'] })
-    .filter((dir) => statSync(join(codeDir, dir)).isDirectory())
+  globSync(pattern, { cwd: fileURLToPath(codeDir), exclude: ['node_modules/**'] })
+    .map((dir) => dir.split(sep).join('/'))
+    .filter((dir) => statSync(new URL(dir, codeDir)).isDirectory())
     .sort((a, b) => (a.replaceAll('/', '\0') < b.replaceAll('/', '\0') ? -1 : 1))
 );
 
@@ -66,19 +68,10 @@ export const build_linux = defineJob('Build (linux)', () => ({
         `${WORKING_DIR}/node_modules`,
         `${WORKING_DIR}/code/node_modules`,
         `${WORKING_DIR}/scripts/node_modules`,
-        // agent-eval nests all its dependencies (installConfig.hoistingLimits),
-        // so downstream checks need its node_modules packed explicitly.
-        `${WORKING_DIR}/agent-eval/node_modules`,
       ],
       packageDirs.map((p) => `${WORKING_DIR}/code/${p.replace('src', 'node_modules')}`)
     ),
-    {
-      run: {
-        name: 'Compile',
-        working_directory: `code`,
-        command: 'yarn task --task compile --start-from=auto --no-link --debug',
-      },
-    },
+    compileStep(),
     {
       run: {
         name: 'Publish to Verdaccio',
@@ -112,6 +105,12 @@ export const fmt = defineJob('Format check', () => ({
         command: 'yarn fmt:check',
       },
     },
+    {
+      run: {
+        name: 'Docs check',
+        command: 'yarn docs:check',
+      },
+    },
     ...workflow.cancelOnFailure(),
   ],
 }));
@@ -126,13 +125,7 @@ export const build_windows = defineJob('Build (windows)', () => ({
     git.checkout({ forceHttps: true }),
     node.installOnWindows(),
     ...installWithCache('windows'),
-    {
-      run: {
-        name: 'Compile',
-        working_directory: `code`,
-        command: 'yarn task --task compile --start-from=auto --no-link --debug',
-      },
-    },
+    compileStep(),
     git.check(),
     verdaccio.start(),
     workspace.persist(
@@ -341,6 +334,26 @@ export const knip = defineJob(
 );
 
 /**
+ * Builds a sandbox from scratch in the smoke job. Unlike the daily create jobs,
+ * the smoke job has no workspace restore and no saved task state, so
+ * `--start-from=auto` silently runs full sandbox creation (create → install →
+ * init), and init under `--yes` auto-installs Playwright Chromium via the
+ * vitest addon. Match the create jobs' guard (scripts/ci/sandboxes.ts): skip
+ * that installation, and pass `--debug` so `exec.ts` relays child output
+ * instead of piping it away. Piped output lets any slow init phase trip
+ * CircleCI's 10-min no-output deadline invisibly.
+ */
+const smokeSandboxBuildStep = (template: string, label: string) => ({
+  run: {
+    name: `Build ${label} sandbox`,
+    command: `yarn task build --template ${template} --start-from=auto --no-link --debug`,
+    environment: {
+      STORYBOOK_CLI_SKIP_PLAYWRIGHT_INSTALLATION: '1',
+    },
+  },
+});
+
+/**
  * One job, not a second sandbox matrix. The generated sandbox workflow is a job
  * per template, so Node 26 only runs the unit suite plus one Vite build and one
  * Webpack build. It installs on its own: the shared node_modules cache is keyed
@@ -375,26 +388,19 @@ export const node26Smoke = defineJob('Node 26 smoke', () => ({
       },
     },
     npm.install('.'),
+    compileStep(),
     {
       run: {
         name: 'Run unit tests',
         // storybook-ui is the browser story project. The linux unit job never
-        // runs it; stories have their own Playwright job.
-        command: "yarn test --project '!storybook-ui'",
+        // runs it; stories have their own Playwright job. The scripts tests run
+        // `main.ts` under plain Node with `--experimental-transform-types`, a
+        // flag Node 26 dropped, so they keep running on the default-Node jobs.
+        command: "yarn test --project '!storybook-ui' --project '!scripts'",
       },
     },
-    {
-      run: {
-        name: 'Build React Vite sandbox',
-        command: 'yarn task build --template react-vite/default-ts --start-from=auto --no-link',
-      },
-    },
-    {
-      run: {
-        name: 'Build React Webpack sandbox',
-        command: 'yarn task build --template react-webpack/18-ts --start-from=auto --no-link',
-      },
-    },
+    smokeSandboxBuildStep('react-vite/default-ts', 'React Vite'),
+    smokeSandboxBuildStep('react-webpack/18-ts', 'React Webpack'),
   ],
 }));
 
@@ -414,8 +420,8 @@ export const testsUnit_linux = defineJob(
         run: {
           name: 'Run tests',
           command: [
-            'TEST_FILES=$(circleci tests glob "code/**/*.{test,spec,test-d}.{ts,tsx,js,jsx,cjs}" "scripts/**/*.{test,spec}.{ts,tsx,js,jsx,cjs}" "agent-eval/**/*.{test,spec}.{ts,tsx,js,jsx,cjs}" | sed "/e2e-sandbox\\//d" | sed "/e2e-internal\\//d" | sed "/node_modules\\//d")',
-            `echo "$TEST_FILES" | circleci tests run --command="xargs yarn test ${UNIT_TEST_REPORTERS}" --verbose`,
+            'TEST_FILES=$(circleci tests glob "code/**/*.{test,spec,test-d}.{ts,tsx,js,jsx,cjs}" "scripts/**/*.{test,spec}.{ts,tsx,js,jsx,cjs}" | sed "/e2e-sandbox\\//d" | sed "/e2e-internal\\//d" | sed "/node_modules\\//d")',
+            `echo "$TEST_FILES" | circleci tests run --command="xargs yarn test ${UNIT_TEST_REPORTERS}"`,
           ].join('\n'),
         },
       },
@@ -437,6 +443,69 @@ const writeChangedFiles = (changedFiles: readonly string[]) => ({
     command: `printf '%s\\n' "$CHANGED_FILES" > ${CHANGED_FILES_PATH}`,
   },
 });
+
+/**
+ * The agent tooling lives in Yarn projects of their own, so the root install leaves their
+ * dependencies out. `scripts/eval` lists no tests: they mock its two dependencies and run with the
+ * root suite.
+ */
+export const AGENT_TOOLING: readonly { dir: string; test?: string }[] = [
+  { dir: 'ecosystem-qa', test: 'yarn test' },
+  { dir: 'agent-eval', test: 'yarn test:run' },
+  { dir: 'scripts/eval' },
+];
+
+/**
+ * The one job that installs the agent tooling, for the type checks and unit tests that need its
+ * dependencies. They also read files outside their own directory, which resolve their imports from
+ * the root install.
+ */
+export const agentTooling = defineJob(
+  'Agent tooling',
+  () => ({
+    executor: {
+      name: 'sb_node_22_classic',
+      class: 'medium+',
+    },
+    steps: [
+      ...workflow.restoreLinux(),
+      ...AGENT_TOOLING.flatMap(({ dir, test }) => [
+        {
+          run: {
+            name: `Install ${dir}`,
+            working_directory: dir,
+            command: ['yarn install --immutable', 'yarn dedupe --check'].join('\n'),
+          },
+        },
+        {
+          run: {
+            name: `TypeCheck ${dir}`,
+            working_directory: dir,
+            command: 'yarn typecheck',
+          },
+        },
+        ...(test
+          ? [
+              {
+                run: {
+                  name: `Test ${dir}`,
+                  working_directory: dir,
+                  // Docker executors report the host's CPU count, so Vitest would start far more
+                  // workers than the 3 vCPUs of this resource class.
+                  command: `${test} --maxWorkers=3 ${UNIT_TEST_REPORTERS}`,
+                },
+              },
+              testResults.persist(`${dir}/test-results`),
+            ]
+          : []),
+      ]),
+
+      git.check(),
+      ...workflow.cancelOnFailure(),
+    ],
+  }),
+  [commonJobsNoOpJob]
+);
 
 /**
  * Typecheck only the projects Nx considers affected by `changedFiles`. The restored workspace
@@ -469,6 +538,7 @@ export const defineAffectedCheck = (changedFiles: readonly string[]) =>
 
 const LINT_CONFIG = /(^|\/)\.oxlintrc\.json$/;
 const FORMAT_CONFIG = /(^|\/)\.oxfmtrc\.json$/;
+const DOCS_CHECK_INPUTS = /^(docs|scripts\/docs)\//;
 
 /**
  * Run `command` with the changed files under `dir` as arguments, relative to `dir`, because oxlint
@@ -503,7 +573,7 @@ const runOnChangedFiles = (
 /**
  * Format-check and lint only the changed files. Both tools work per file, and the lint rules that
  * read other files are warnings, which `--quiet` drops. A config or global input change checks
- * everything.
+ * everything. A docs or docs checker change also runs `yarn docs:check`.
  */
 export const defineAffectedLintAndFormat = (changedFiles: readonly string[]) => {
   const checkAll = (config: RegExp) =>
@@ -536,9 +606,12 @@ export const defineAffectedLintAndFormat = (changedFiles: readonly string[]) => 
                 `Lint changed ${dir} files`,
                 dir,
                 changedFiles,
-                'yarn lint:js:cmd --quiet --no-error-on-unmatched-pattern'
+                'yarn lint:js:cmd --quiet'
               )
             )),
+        ...(checkAll(DOCS_CHECK_INPUTS)
+          ? [{ run: { name: 'Docs check', command: 'yarn docs:check' } }]
+          : []),
         ...workflow.cancelOnFailure(),
       ],
     }),
@@ -587,7 +660,7 @@ export const testsStories_linux = defineJob(
           name: 'Run stories tests',
           command: [
             'TEST_FILES=$(circleci tests glob "code/**/*.{stories}.{ts,tsx,js,jsx,cjs}" | sed "/e2e-sandbox\\//d" | sed "/e2e-internal\\//d" | sed "/node_modules\\//d")',
-            'echo "$TEST_FILES" | circleci tests run --command="xargs yarn test --reporter=junit --reporter=default --outputFile=./test-results/junit.xml" --verbose',
+            'echo "$TEST_FILES" | circleci tests run --command="xargs yarn test --reporter=junit --reporter=default --outputFile=./test-results/junit.xml"',
           ].join('\n'),
         },
       },
@@ -609,21 +682,41 @@ export const testUnit_windows = defineJob(
       shell: 'bash.exe',
     },
     steps: [
-      ...workflow.restoreWindows(`${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`),
+      git.checkout({ forceHttps: true }),
+      node.installOnWindows(),
+      workspace.attach(`${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`),
       {
         run: {
-          command: 'yarn install',
           name: 'Install dependencies',
+          // The unit tests load no native addon.
+          command: 'yarn install --mode=skip-build',
         },
       },
       {
         run: {
           command:
-            "yarn test --project '!agent-eval' --reporter=junit --reporter=default --outputFile=./test-results/junit.xml",
+            'yarn test --reporter=junit --reporter=default --outputFile=./test-results/junit.xml',
           name: 'Run unit tests',
         },
       },
       testResults.persist(`test-results`),
+      // ecosystem-qa also runs on Windows hosts. It is a Yarn project of its own, so the install
+      // above leaves its dependencies out.
+      {
+        run: {
+          name: 'Install ecosystem-qa',
+          working_directory: 'ecosystem-qa',
+          command: 'yarn install --mode=skip-build',
+        },
+      },
+      {
+        run: {
+          name: 'Run ecosystem-qa unit tests',
+          working_directory: 'ecosystem-qa',
+          command: `yarn test ${UNIT_TEST_REPORTERS}`,
+        },
+      },
+      testResults.persist(`ecosystem-qa/test-results`),
     ],
   }),
   [build_windows]
@@ -721,6 +814,27 @@ export const docgenPerfGate = defineJob(
         join(LINUX_ROOT_DIR, WORKING_DIR, DOCGEN_HARNESS_DIR, DOCGEN_PERF_RESULTS_DIR),
         'docgen-perf-results'
       ),
+    ],
+  }),
+  [commonJobsNoOpJob]
+);
+
+export const docgenNativeTypeScriptFixtures = defineJob(
+  'Docgen native TypeScript fixtures',
+  () => ({
+    executor: {
+      name: 'sb_node_22_classic',
+      class: 'medium+',
+    },
+    steps: [
+      ...workflow.restoreLinux(),
+      {
+        run: {
+          name: 'Harness fixtures on TypeScript 7.1',
+          command: `yarn vitest run --config ${DOCGEN_HARNESS_DIR}/vitest.config.native-typescript.ts ${UNIT_TEST_REPORTERS}`,
+        },
+      },
+      testResults.persist(`test-results`),
     ],
   }),
   [commonJobsNoOpJob]

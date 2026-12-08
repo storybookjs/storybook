@@ -361,11 +361,13 @@ export class PostMessageTransport implements ChannelTransport {
 
   // A channel message reaches the manager only from a preview iframe it rendered itself: the local
   // preview or a composed ref. `event.source` is set by the browser and cannot be forged, but it
-  // survives navigation, so in dev mode the message must also come from the origin the iframe was given.
+  // survives navigation, so the message must also come from the origin the iframe was given: a link
+  // in a story can take the preview's frame to any page. A built Storybook does not hold a composed
+  // ref to that, as a ref's URL may redirect to another origin.
   private isAllowedToContactManager(rawEvent: MessageEvent): boolean {
     const senderFrame = findSenderFrame(rawEvent);
     if (senderFrame?.hasAttribute('data-is-storybook')) {
-      if (!this.pinsTargetOrigin) {
+      if (!this.pinsTargetOrigin && senderFrame.id.startsWith(REF_FRAME_PREFIX)) {
         return true;
       }
       const expectedOrigin = this.getIframeTargetOrigin(senderFrame);
@@ -375,10 +377,10 @@ export class PostMessageTransport implements ChannelTransport {
       this.warnOnceAboutRejectedSender(
         rawEvent,
         `Ignored Storybook channel message from a registered preview iframe that is on origin ` +
-          `"${rawEvent.origin}" instead of "${expectedOrigin}". While it runs in dev mode, the manager ` +
-          `only accepts channel messages from the origin each preview iframe was given, so a page the ` +
-          `iframe navigated to cannot send them. To accept messages from any origin, set ` +
-          `"security.insecureIframeMessaging" to true.`
+          `"${rawEvent.origin}" instead of "${expectedOrigin}". The manager only accepts channel ` +
+          `messages from the origin its preview iframe was given, and in dev mode each composed ` +
+          `Storybook's, so a page the iframe navigated to cannot send them. To accept messages from ` +
+          `any origin, set "security.insecureIframeMessaging" to true.`
       );
       return false;
     }

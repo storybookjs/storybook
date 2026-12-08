@@ -354,13 +354,29 @@ describe('PostMessageTransport origin validation', () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
-    it('accepts a channel message from a registered iframe on another origin in a built Storybook', () => {
-      const contentWindow = registerStorybookIframe();
+    it('accepts a channel message from a ref iframe on another origin in a built Storybook', () => {
+      const contentWindow = registerStorybookIframe(
+        'data-is-storybook',
+        'https://ref.example.com/iframe.html',
+        'storybook-ref-design-system'
+      );
       createTransport('manager', { configType: 'PRODUCTION' });
 
       receiveFrom(contentWindow, EVIL_ORIGIN, { key: KEY, event: { type: 'someEvent', args: [] } });
 
       expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'someEvent' }));
+    });
+
+    // A link in a story can take the preview's frame to any page, which could then write the story
+    // docs a reader starts typing from.
+    it('drops a channel message from its preview iframe on another origin in a built Storybook', () => {
+      const contentWindow = registerStorybookIframe();
+      createTransport('manager', { configType: 'PRODUCTION' });
+
+      receiveFrom(contentWindow, EVIL_ORIGIN, { key: KEY, event: { type: 'someEvent', args: [] } });
+
+      expect(handler).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(EVIL_ORIGIN));
     });
 
     it('drops and warns once on a channel message whose source is not a registered iframe', () => {

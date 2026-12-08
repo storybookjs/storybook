@@ -1,5 +1,4 @@
-// Real temp directories, not memfs: the writer renames a temporary file over the target, and the
-// unwritable case needs real directory permissions.
+// Real temp directories, not memfs: the unreadable and unwritable cases need real permissions.
 import {
   chmodSync,
   mkdirSync,

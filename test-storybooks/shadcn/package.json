@@ -15,8 +15,7 @@
     "build-storybook": "storybook build",
     "round-trip": "node scripts/round-trip-stories.ts",
     "smoke": "node scripts/smoke-stories.ts",
-    "storybook": "storybook dev --port 6010",
-    "typecheck": "tsc --noEmit"
+    "storybook": "storybook dev --port 6010"
   },
   "resolutions": {
     "@storybook/addon-docs": "file:../../code/addons/docs",

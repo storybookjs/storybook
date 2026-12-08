@@ -24,7 +24,8 @@ them on install: after a change in `code/`, compile it and run `yarn install` he
 - `yarn round-trip [story id filter]` gives every story its own shown code back, as the editor
   does, and reports the stories whose code cannot be edited, does not run, or draws another story.
 
-Both check a running Storybook instead with `STORYBOOK_URL=http://localhost:6010`.
+Both check a running Storybook instead with `STORYBOOK_URL=http://localhost:6010`. They drive
+Playwright's Chromium: run `yarn playwright install chromium` here if it is missing.
 
 ## Where it comes from
 

@@ -1,3 +1,4 @@
+import type { DocgenProgramOptions } from 'storybook/internal/component-meta';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenError } from 'storybook/internal/types';
 
@@ -33,7 +34,7 @@ export class SourceManager implements TagResolver {
     private readonly typescript: typeof ts,
     private readonly generator: GeneratorAdapter,
     private readonly previewFilePath?: string,
-    private readonly tsconfig?: string
+    private readonly programOptions?: Pick<DocgenProgramOptions, 'tsconfig' | 'programRoots'>
   ) {}
 
   async find(tag: string, lookup: TagLookup): Promise<CemTag | DocgenError> {
@@ -87,7 +88,7 @@ export class SourceManager implements TagResolver {
 
   private getManager(): GeneratorManager {
     if (!this.manager) {
-      this.manager = new GeneratorManager(this.typescript, this.generator, this.tsconfig);
+      this.manager = new GeneratorManager(this.typescript, this.generator, this.programOptions);
       this.manager.startWatching();
     }
     return this.manager;

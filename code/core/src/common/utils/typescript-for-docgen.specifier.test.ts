@@ -86,14 +86,14 @@ describe('getDocgenTypeScriptOptions', () => {
     ).toBe(true);
   });
 
-  it.each(['auto', 'full'])(
-    "passes '%s' through instead of resolving it as a path",
-    async (value) => {
-      await expect(
-        getDocgenTypeScriptOptions({ configDir, presets: presetsWith({ docgenTsconfig: value }) })
-      ).resolves.toMatchObject({ tsconfig: value });
-    }
-  );
+  it.each([
+    ['auto', { tsconfig: undefined, programRoots: undefined }],
+    ['full', { tsconfig: undefined, programRoots: 'full' }],
+  ])("maps '%s' to programRoots instead of resolving it as a path", async (value, expected) => {
+    await expect(
+      getDocgenTypeScriptOptions({ configDir, presets: presetsWith({ docgenTsconfig: value }) })
+    ).resolves.toMatchObject(expected);
+  });
 });
 
 describe('readTypeScriptPackageForDocgen', () => {

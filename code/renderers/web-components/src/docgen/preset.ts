@@ -23,12 +23,14 @@ export const experimental_docgenProvider = async (
       'frameworkOptions'
     )) ?? {};
 
+  const { tsconfig, programRoots } = await getDocgenTypeScriptOptions(options);
   const descriptor: DocgenProviderDescriptor<WebComponentsDocgenOptions> = {
     moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
     options: {
       manifestPaths: resolveManifestPaths(options.configDir, frameworkOptions),
       previewFilePath: loadPreviewOrConfigFile({ configDir: options.configDir }),
-      tsconfig: (await getDocgenTypeScriptOptions(options)).tsconfig,
+      tsconfig,
+      programRoots,
     },
   };
 

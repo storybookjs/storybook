@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { createStoryRootFilter } from './ComponentMetaManager.ts';
 import {
   type FileSnapshotCache,
   ProjectFileTracker,
   filterSourceFilePaths,
-  createStoryRootFilter,
 } from './ProjectFileTracker.ts';
 import { normalizeStories } from '../common/utils/normalize-stories.ts';
 
@@ -39,10 +39,17 @@ describe('ProjectFileTracker import resolution', () => {
   it.each([
     ['Card.tsx', true],
     ['shared', true],
+    ['chart.v2', true],
     ['.Button.tsx.swp', false],
   ])('after %s is created, resolves the imports again: %s', (name, expected) => {
     const tracker = new ProjectFileTracker<string>(
-      { sys: { fileExists: () => true, readFile: () => '' } },
+      {
+        sys: {
+          fileExists: () => true,
+          readFile: () => '',
+          directoryExists: (path) => path.endsWith('.v2'),
+        },
+      },
       { fileNames: ['/repo/Button.tsx'] },
       new Map(),
       (text) => text

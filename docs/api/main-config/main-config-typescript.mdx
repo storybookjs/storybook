@@ -136,7 +136,7 @@ With `'auto'`, a tsconfig without a `jsx` option also loses a `.tsx` file that a
 
 In a monorepo, the program of an outer tsconfig is also built from the stories of a nested tsconfig when the outer one includes them. Each story still gets the closest tsconfig, so this costs memory but does not change the docs.
 
-Web Components build the program from the files that each story reaches and the `.d.ts` files, without the preview file, and treat `'full'` as `'auto'` with a warning: their manifest generator analyses every file it is given, for every tag. A tsconfig path gives them the story's files alone. A declaration they miss belongs in a `.d.ts` file.
+Web Components build the program from the files that each story reaches and the `.d.ts` files, without the preview file, and treat `'full'` as `'auto'` with a warning: their manifest generator analyses every file it is given, for every tag. A tsconfig path changes which tsconfig they read, not this rule. A declaration they miss belongs in a `.d.ts` file.
 
 <CodeSnippets path="main-config-typescript-docgen-tsconfig.md" />
 

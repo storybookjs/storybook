@@ -41,10 +41,14 @@ describe('ComponentMetaManager program roots', () => {
     }
   });
 
+  // `tsconfig` and `previewFile` name files of `files`.
   const setup = (
     files: Record<string, string | undefined>,
-    docgenTsconfig?: string,
-    previewFile?: string
+    {
+      programRoots,
+      tsconfig,
+      previewFile,
+    }: { programRoots?: 'full'; tsconfig?: string; previewFile?: string } = {}
   ) => {
     tempDir = createTempDir();
     const all = {
@@ -60,7 +64,8 @@ describe('ComponentMetaManager program roots', () => {
       )
     );
     manager = new ComponentMetaManager(typescript, undefined, {
-      tsconfig: docgenTsconfig,
+      programRoots,
+      tsconfig: tsconfig && paths[tsconfig],
       previewFile: previewFile && paths[previewFile],
     });
     return manager.getProjectForFile(paths['src/Button.tsx']);
@@ -83,17 +88,17 @@ describe('ComponentMetaManager program roots', () => {
 
   it.each([
     [undefined, false],
-    ['full', true],
+    ['full' as const, true],
   ])(
-    'with docgenTsconfig %s, builds the program from the stories and .d.ts files, and from every file only with full',
+    'with programRoots %s, builds the program from the stories and .d.ts files, and from every file only with full',
     { timeout: 30_000 },
-    (docgenTsconfig, hasServer) => {
+    (programRoots, hasServer) => {
       const project = setup(
         {
           'src/server.ts': `import { Button } from './Button'; export const handler = Button;`,
           'src/globals.d.ts': `declare const __APP_VERSION__: string;`,
         },
-        docgenTsconfig
+        { programRoots }
       );
 
       expect(extract()).toEqual(['label']);
@@ -134,30 +139,17 @@ describe('ComponentMetaManager program roots', () => {
     expect(extract()).toEqual(['label']);
   });
 
-  it.each([
-    [
-      'a theme module',
-      {
-        'src/theme/button.ts': augmentation('../Button'),
-        'src/theme/index.ts': `import './button'; export const theme = {};`,
-        '.storybook/preview.ts': `import { theme } from '../src/theme'; export default { theme };`,
-      },
-    ],
-    [
-      'a type-only import',
-      {
-        'src/main.ts': augmentation('./Button'),
-        '.storybook/preview.ts': `import type {} from '../src/main'; export default {};`,
-      },
-    ],
-  ])(
-    'sees an augmentation that the preview file outside the include reaches through %s',
+  it(
+    'sees an augmentation that only a type-only import in the preview file outside the include reaches',
     { timeout: 30_000 },
-    (_via, files) => {
+    () => {
       setup(
-        { 'tsconfig.json': tsconfigJSON({ include: ['src'] }), ...files },
-        undefined,
-        '.storybook/preview.ts'
+        {
+          'tsconfig.json': tsconfigJSON({ include: ['src'] }),
+          'src/main.ts': augmentation('./Button'),
+          '.storybook/preview.ts': `import type {} from '../src/main'; export default {};`,
+        },
+        { previewFile: '.storybook/preview.ts' }
       );
 
       expect(extract()).toEqual(['label', 'tone']);
@@ -174,8 +166,7 @@ describe('ComponentMetaManager program roots', () => {
           'src/theme.ts': augmentation('./Button'),
           '.storybook/preview.ts': `import '../src/theme'; export default {};`,
         },
-        undefined,
-        '.storybook/preview.ts'
+        { previewFile: '.storybook/preview.ts' }
       );
 
       expect(extract()).toEqual(['label', 'tone']);
@@ -183,31 +174,26 @@ describe('ComponentMetaManager program roots', () => {
   );
 
   it(
-    'does not keep a created file that nothing imports in the program',
+    'keeps the program as it was when a file that nothing imports is created',
     { timeout: 30_000 },
     () => {
-      const project = setup({});
-      extract();
+      // A component outside the docgen tsconfig joins its program when docgen asks for it.
+      const project = setup(
+        {
+          'src/Button.stories.tsx': undefined,
+          'tsconfig.docgen.json': tsconfigJSON({ include: ['types'] }),
+          'types/env.d.ts': `export {};`,
+        },
+        { tsconfig: 'tsconfig.docgen.json' }
+      );
+      expect(extract()).toEqual(['label']);
       const { 'src/unused.ts': unused } = writeFiles(tempDir!, {
         'src/unused.ts': `export const unused = 1;`,
       });
       manager!.onFilesChanged([{ filePath: unused, type: 'created' }]);
-      extract();
 
       expect(project.hasSourceFile(unused)).toBe(false);
+      expect(project.hasSourceFile(paths['src/Button.tsx'])).toBe(true);
     }
   );
-
-  it('keeps the `paths` of the tsconfig', { timeout: 30_000 }, () => {
-    const { compilerOptions } = JSON.parse(tsconfigJSON());
-    setup({
-      'tsconfig.json': tsconfigJSON({
-        compilerOptions: { ...compilerOptions, paths: { '#types': ['./types/props.ts'] } },
-      }),
-      'src/Button.tsx': propsFrom('#types'),
-      'types/props.ts': props,
-    });
-
-    expect(extract()).toEqual(['label']);
-  });
 });

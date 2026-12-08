@@ -5,10 +5,10 @@ import {
   ComponentMetaManager,
   type ComponentMetaProjectBase,
   type ComponentMetaProjectFactory,
+  type DocgenProgramOptions,
   type FileChange,
   type ProgramRoots,
   filterSourceFilePaths,
-  type StoryFilePatterns,
 } from 'storybook/internal/component-meta';
 
 import ts from 'typescript';
@@ -178,13 +178,9 @@ export class SvelteComponentMetaManager extends ComponentMetaManager<
   SvelteDocgenProject,
   SvelteCommandLine
 > {
-  constructor(tsconfig?: string, previewFile?: string, storyFiles?: StoryFilePatterns) {
+  constructor(options?: DocgenProgramOptions) {
     assertCompilerApi();
-    super(ts, createSvelteProjectFactory(createDocgenCache()), {
-      docgenTsconfig: tsconfig,
-      previewFile,
-      storyFiles,
-    });
+    super(ts, createSvelteProjectFactory(createDocgenCache()), options);
   }
 
   generateDocgen(componentPath: string, options: DocgenOptions): Docgen {

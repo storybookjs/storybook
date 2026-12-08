@@ -548,75 +548,35 @@ describe('SourceManager', () => {
 });
 
 describe('SourceManager program rooted on the stories', () => {
-  const options = {
-    allowJs: true,
-    module: 'ESNext',
-    moduleResolution: 'Bundler',
-    skipLibCheck: true,
-    target: 'ES2022',
-  };
-  const config = (compilerOptions: object, rest: object = { include: ['**/*.ts'] }) =>
-    JSON.stringify({ compilerOptions: { ...options, ...compilerOptions }, ...rest });
-  const valueType = async (
-    files: Record<string, string>,
-    expression: string,
-    imports = '',
-    tsconfigOption?: string
-  ) => {
-    for (const [path, contents] of Object.entries({
-      'tsconfig.json': config({}),
-      'lib/value.ts': `export const getValue = (): string => 'value';`,
-      ...files,
-    })) {
-      file(path, contents);
-    }
-    file(
-      'typed-card.ts',
-      `${imports}\nexport class TypedCard extends HTMLElement { value = ${expression}; }\ncustomElements.define('typed-card', TypedCard);`
-    );
-    const storyPath = story('typed-card', "import './typed-card.ts';");
-    const manager = new SourceManager(typescript, generator, undefined, tsconfigOption);
-    managers.push(manager);
-    const found = await manager.find('typed-card', { storyFilePath: storyPath });
-    const member = hasDeclaration(found)
-      ? found.declaration.members?.find(({ name }) => name === 'value')
-      : undefined;
-    return member && 'type' in member ? member.type?.text : undefined;
-  };
-  const fromAlias = "import { getValue } from '#value';";
-
-  it.each([
-    ['`paths`', { 'tsconfig.json': config({ paths: { '#value': ['./lib/value.ts'] } }) }],
-    [
-      'project references',
-      {
-        'tsconfig.json': JSON.stringify({
-          files: [],
-          references: [{ path: './tsconfig.app.json' }],
-        }),
-        'tsconfig.app.json': config({ paths: { '#value': ['./lib/value.ts'] } }),
-      },
-    ],
-  ])('keeps %s', async (_setting, files) => {
-    await expect(valueType(files, 'getValue()', fromAlias)).resolves.toBe('string');
-  });
-
-  it.each([
-    [undefined, 'string'],
-    ['full', 'string'],
-    ['path', undefined],
-  ])(
-    'with docgenTsconfig %s, sees a global type from a .d.ts file nothing imports as %s',
-    async (value, expected) => {
+  it.each([undefined, 'full', 'path'])(
+    'with docgenTsconfig %s, sees a global type from a .d.ts file nothing imports',
+    async (value) => {
       const warn = vi.spyOn(once, 'warn').mockImplementation(() => undefined);
-      await expect(
-        valueType(
-          { 'globals.d.ts': 'declare function globalValue(): string;' },
-          'globalValue()',
-          '',
-          value === 'path' ? join(temp.name, 'tsconfig.json') : value
-        )
-      ).resolves.toBe(expected);
+      file(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: { allowJs: true, module: 'ESNext', moduleResolution: 'Bundler' },
+          include: ['**/*.ts'],
+        })
+      );
+      file('globals.d.ts', 'declare function globalValue(): string;');
+      file(
+        'typed-card.ts',
+        "export class TypedCard extends HTMLElement { value = globalValue(); }\ncustomElements.define('typed-card', TypedCard);"
+      );
+      const manager = new SourceManager(typescript, generator, undefined, {
+        tsconfig: value === 'path' ? join(temp.name, 'tsconfig.json') : undefined,
+        programRoots: value === 'full' ? 'full' : undefined,
+      });
+      managers.push(manager);
+      const found = await manager.find('typed-card', {
+        storyFilePath: story('typed-card', "import './typed-card.ts';"),
+      });
+      const member = hasDeclaration(found)
+        ? found.declaration.members?.find(({ name }) => name === 'value')
+        : undefined;
+
+      expect(member && 'type' in member ? member.type?.text : undefined).toBe('string');
       // 'full' acts as the default, because the generator analyses every file it is given.
       expect(warn.mock.calls.some(([message]) => String(message).includes("'full'"))).toBe(
         value === 'full'

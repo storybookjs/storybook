@@ -247,7 +247,9 @@ describe('AngularComponentMetaManager', () => {
   });
 
   it("picks up a created file through the root-set reparse with 'full'", async () => {
-    const full = new AngularComponentMetaManager(await loadTestTypeScript(), 'full');
+    const full = new AngularComponentMetaManager(await loadTestTypeScript(), {
+      programRoots: 'full',
+    });
     const componentPath = await makeScratchCopy('sb-acm-created-');
     // Build the project first so the created file is genuinely new to its program.
     full.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' });
@@ -361,11 +363,13 @@ describe('AngularComponentMetaManager', () => {
 describe('AngularComponentMetaManager program', () => {
   it.each([
     [undefined, false],
-    ['full', true],
+    ['full' as const, true],
   ])(
-    'with docgenTsconfig %s, holds a component no story imports: %s',
-    async (docgenTsconfig, expected) => {
-      const target = new AngularComponentMetaManager(await loadTestTypeScript(), docgenTsconfig);
+    'with programRoots %s, holds a component no story imports: %s',
+    async (programRoots, expected) => {
+      const target = new AngularComponentMetaManager(await loadTestTypeScript(), {
+        programRoots,
+      });
       try {
         target.extractComponentMeta(togglePath, { exportName: 'ToggleComponent' });
         const unrelated = normalize(join(fixturesDir, 'default-export.component.ts'));
@@ -397,7 +401,9 @@ describe('AngularComponentMetaManager and the preview file', () => {
     await mkdir(join(dir, '.storybook'));
     const preview = join(dir, '.storybook', 'preview.ts');
     await writeFile(preview, "import '../theme';\nexport default {};\n");
-    const auto = new AngularComponentMetaManager(await loadTestTypeScript(), undefined, preview);
+    const auto = new AngularComponentMetaManager(await loadTestTypeScript(), {
+      previewFile: preview,
+    });
     try {
       const tone = inputsOf(
         auto.extractComponentMeta(hostPath, { exportName: 'HostComponent' })

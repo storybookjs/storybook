@@ -144,7 +144,7 @@ describe('ComponentMetaManager docgen tsconfig watching', () => {
         },
         createInferredProject: () => createProject(trackedFile),
       },
-      { docgenTsconfig }
+      { tsconfig: docgenTsconfig }
     );
   });
 
@@ -334,7 +334,10 @@ describe('ComponentMetaManager docgen tsconfig', () => {
         dispose: vi.fn(),
       })
     );
-    return (tsconfig?: string, previewFile?: string) =>
+    return (
+      tsconfig?: string,
+      programOptions?: { programRoots?: 'auto' | 'full'; previewFile?: string }
+    ) =>
       new ComponentMetaManager(
         {
           sys: {
@@ -355,7 +358,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
           createConfiguredProject,
           createInferredProject: () => createConfiguredProject({ fileNames: [] }, 'inferred'),
         },
-        { docgenTsconfig: tsconfig, previewFile }
+        { tsconfig, ...programOptions }
       );
   };
 
@@ -437,23 +440,33 @@ describe('ComponentMetaManager docgen tsconfig', () => {
   const preview = '/project/.storybook/preview.ts';
 
   it.each([
-    [undefined, appTsconfig, ['/project/src/Button.stories.tsx', preview]],
-    ['auto', appTsconfig, ['/project/src/Button.stories.tsx', preview]],
-    ['full', appTsconfig, ['/project/src/Button.stories.tsx', '/project/src/Button.tsx', preview]],
+    [undefined, undefined, appTsconfig, ['/project/src/Button.stories.tsx', preview]],
+    [undefined, 'auto' as const, appTsconfig, ['/project/src/Button.stories.tsx', preview]],
+    [
+      undefined,
+      'full' as const,
+      appTsconfig,
+      ['/project/src/Button.stories.tsx', '/project/src/Button.tsx', preview],
+    ],
     [
       docgenTsconfig,
+      undefined,
       docgenTsconfig,
       ['/project/src/Button.stories.tsx', '/project/src/Button.tsx', preview],
     ],
   ])(
-    'with docgenTsconfig %s, uses %s and roots on the stories and %j',
-    (value, tsconfig, roots) => {
+    'with tsconfig %s and programRoots %s, uses %s and roots on %j',
+    (tsconfigOption, programRoots, tsconfig, roots) => {
       const createManager = setup({
         [appTsconfig]: appCommandLine,
         [docgenTsconfig]: appCommandLine,
       });
 
-      expect(createManager(value, preview).getProjectForFile(button)).toMatchObject({
+      expect(
+        createManager(tsconfigOption, { programRoots, previewFile: preview }).getProjectForFile(
+          button
+        )
+      ).toMatchObject({
         tsconfig,
         roots,
       });

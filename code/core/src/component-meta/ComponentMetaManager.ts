@@ -20,15 +20,20 @@ import * as path from 'path';
 import { dedent } from 'ts-dedent';
 import * as v8 from 'v8';
 
-import { slash } from '../shared/utils/paths.ts';
-import { type StoryFilePatterns, createStoryRootFilter } from './ProjectFileTracker.ts';
+import { relative } from 'pathe';
+
+import { normalizeStoryPath } from '../common/utils/paths.ts';
+import { posix } from '../common/utils/posix.ts';
+import { isInNodeModules, slash } from '../shared/utils/paths.ts';
 import type {
   ComponentMetaFileSystem,
   ComponentMetaProjectBase,
   ComponentMetaProjectFactory,
+  DocgenProgramOptions,
   FileChange,
   ProjectCommandLine,
   ProgramRoots,
+  StoryFilePatterns,
 } from './types.ts';
 
 // Adapted from:
@@ -74,9 +79,10 @@ export class ComponentMetaManager<
    * regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
    * without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
    *
-   * `docgenTsconfig` is `typescript.docgenTsconfig`, a path made absolute. A path replaces the
-   * closest root tsconfig for every file. Each program is built from `previewFile` and, with `'auto'`
-   * (the default), its tsconfig's story and `.d.ts` files, or else every file its tsconfig includes.
+   * `tsconfig` is the absolute path of an explicit `typescript.docgenTsconfig`. It replaces the
+   * closest root tsconfig for every file. Each program is built from `previewFile` and, with
+   * `programRoots: 'auto'` (the default, when `tsconfig` is unset), its tsconfig's story and
+   * `.d.ts` files, or else every file its tsconfig includes.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple
@@ -86,31 +92,22 @@ export class ComponentMetaManager<
     private factory: ComponentMetaProjectFactory<P, CL>,
     {
       recycleHeapPressureRatio = RECYCLE_HEAP_PRESSURE_RATIO,
-      docgenTsconfig,
+      tsconfig,
+      programRoots,
       previewFile,
       storyFiles,
-    }: {
-      recycleHeapPressureRatio?: number;
-      docgenTsconfig?: string;
-      previewFile?: string;
-      storyFiles?: StoryFilePatterns;
-    } = {}
+    }: DocgenProgramOptions & { recycleHeapPressureRatio?: number } = {}
   ) {
     this.heapRecycleThresholdBytes = Math.floor(
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
-    const preview = previewFile ? [slash(previewFile)] : [];
-    this.preview = preview;
-    const fromStories = !docgenTsconfig || docgenTsconfig === 'auto';
+    this.docgenTsconfig = tsconfig && slash(tsconfig);
+    this.preview = previewFile ? [slash(previewFile)] : [];
+    const fromStories = !this.docgenTsconfig && programRoots !== 'full';
     const isStoryRoot = createStoryRootFilter(storyFiles);
     this.rootsOf = (fileNames) => [
-      ...(fromStories ? fileNames.filter(isStoryRoot) : fileNames),
-      ...preview,
+      ...new Set([...(fromStories ? fileNames.filter(isStoryRoot) : fileNames), ...this.preview]),
     ];
-    this.docgenTsconfig =
-      docgenTsconfig === 'auto' || docgenTsconfig === 'full'
-        ? undefined
-        : docgenTsconfig && slash(docgenTsconfig);
   }
 
   // ---------------------------------------------------------------------------
@@ -715,6 +712,27 @@ export class ComponentMetaManager<
     this.rootTsConfigs.clear();
     this.referencedTsConfigs.clear();
   }
+}
+
+/**
+ * With `'auto'`, the default, a program is built from its tsconfig's story files and its declaration
+ * files outside node_modules. Story files are what the `stories` entries match; without entries,
+ * files named `*.stories.*` or `*.story.*`.
+ */
+export function createStoryRootFilter(storyFiles?: StoryFilePatterns) {
+  const isStory = storyFiles?.patterns.length
+    ? matchStories(storyFiles)
+    : (fileName: string) => /[./](stories|story)\.([cm]?[jt]sx?|svelte)$/.test(fileName);
+  return (fileName: string): boolean =>
+    isStory(fileName) || (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName));
+}
+
+function matchStories({ workingDir, patterns }: StoryFilePatterns) {
+  const matchers = patterns.map((pattern) => new RegExp(pattern));
+  return (fileName: string) => {
+    const importPath = posix(normalizeStoryPath(relative(workingDir, fileName)));
+    return matchers.some((matcher) => matcher.test(importPath));
+  };
 }
 
 // Adapted from:

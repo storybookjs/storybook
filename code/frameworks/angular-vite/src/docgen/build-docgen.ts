@@ -1,10 +1,9 @@
-import type { StoryFilePatterns } from 'storybook/internal/component-meta';
 import {
   componentPathFromStory,
+  type DocgenTypeScriptOptions,
   getComponentIdFromEntry,
   getStoryImportPathFromEntry,
   readDeclarationDocs,
-  type TypeScriptSpecifierForDocgen,
 } from 'storybook/internal/common';
 import type { MetaComponentResolution, ResolvedMetaComponent } from 'storybook/internal/common';
 import type {
@@ -26,12 +25,8 @@ import { buildApiDescription } from './api-description.ts';
 import { type ResolvedStorySubcomponent, resolveStoryComponents } from './resolve-component.ts';
 
 // Structured-cloned onto the worker thread, so every field must be plain JSON data.
-export interface AngularDocgenOptions {
+export interface AngularDocgenOptions extends DocgenTypeScriptOptions {
   propsTable: PropsTableMode;
-  typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
-  tsconfig?: string;
-  previewFile?: string;
-  storyFiles?: StoryFilePatterns;
 }
 
 export interface SnippetEnum {

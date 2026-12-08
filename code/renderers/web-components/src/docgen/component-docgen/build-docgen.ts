@@ -20,6 +20,7 @@ export interface WebComponentsDocgenOptions {
   /** Also searched for element registrations when generating from sources. */
   previewFilePath?: string;
   tsconfig?: string;
+  programRoots?: 'auto' | 'full';
 }
 
 export type WebComponentsDocgenPayload = DocgenPayload & {

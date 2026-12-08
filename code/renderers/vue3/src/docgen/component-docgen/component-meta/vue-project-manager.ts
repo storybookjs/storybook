@@ -18,14 +18,14 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import { getProjectRoot, slash } from 'storybook/internal/common';
+import { getProjectRoot, isInNodeModules, slash } from 'storybook/internal/common';
 import {
   ComponentMetaManager,
   type ComponentMetaProjectBase,
   type ComponentMetaProjectFactory,
+  type DocgenProgramOptions,
   type FileChange,
   type ProgramRoots,
-  type StoryFilePatterns,
 } from 'storybook/internal/component-meta';
 
 import { createParsedCommandLine, getAllExtensions } from '@vue/language-core';
@@ -58,10 +58,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
    */
   private readonly mtimes = new Map<string, number>();
   private readonly pendingCreatedFiles = new Set<string>();
-  // Files that changed while the program did not hold them. The checker keeps the text it read
-  // before, so they are re-read once the program holds them again.
-  private readonly changedOutsideProgram = new Set<string>();
-  // The files of every program the checker built: the only files whose text it keeps.
+  // The files of every program the checker built: the only files whose text it caches.
   private readonly readFiles = new Set<string>();
   private lastProgram: ts.Program | undefined;
 
@@ -152,30 +149,20 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         this.mtimes.set(normalized, statMtime(normalized) ?? mtime);
       }
     }
-    for (const fileName of this.changedOutsideProgram) {
-      if (this.hasSourceFile(fileName)) {
-        this.changedOutsideProgram.delete(fileName);
-        const text = tryReadFile(fileName);
-        if (text !== undefined) {
-          this.checker.updateFile(fileName, text);
-        }
-      }
-    }
     this.program();
   }
 
   onFilesChanged(changes: FileChange[]): void {
+    let cacheStale = false;
     for (const { filePath, type } of changes) {
       const fileName = slash(filePath);
-      if (type !== 'changed' && this.readFiles.has(fileName)) {
-        this.changedOutsideProgram.add(fileName);
-      }
 
       if (type === 'deleted') {
         this.pendingCreatedFiles.delete(fileName);
         if (this.hasSourceFile(fileName)) {
           this.checker.deleteFile(fileName);
         }
+        cacheStale ||= this.readFiles.has(fileName);
         this.mtimes.delete(fileName);
         continue;
       }
@@ -184,9 +171,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         // Only refresh files this program actually holds — bumping the checker's projectVersion
         // for unrelated files would rebuild the program for nothing.
         if (!this.hasSourceFile(fileName)) {
-          if (this.readFiles.has(fileName)) {
-            this.changedOutsideProgram.add(fileName);
-          }
+          cacheStale ||= this.readFiles.has(fileName);
           continue;
         }
         const text = tryReadFile(fileName);
@@ -197,9 +182,16 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         continue;
       }
 
+      cacheStale ||= this.readFiles.has(fileName);
       if (this.getCommandLineFn) {
         this.pendingCreatedFiles.add(fileName);
       }
+    }
+    // `vue-component-meta` caches snapshots privately and `deleteFile` never evicts them.
+    if (cacheStale) {
+      this.checker.clearCache();
+      this.readFiles.clear();
+      this.lastProgram = undefined;
     }
   }
 
@@ -220,7 +212,10 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     if (program && program !== this.lastProgram) {
       this.lastProgram = program;
       for (const sourceFile of program.getSourceFiles()) {
-        this.readFiles.add(slash(sourceFile.fileName));
+        const fileName = slash(sourceFile.fileName);
+        if (!isInNodeModules(fileName)) {
+          this.readFiles.add(fileName);
+        }
       }
     }
     return program;
@@ -230,7 +225,6 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     this.checker.clearCache();
     this.mtimes.clear();
     this.pendingCreatedFiles.clear();
-    this.changedOutsideProgram.clear();
     this.readFiles.clear();
     this.lastProgram = undefined;
   }
@@ -314,16 +308,9 @@ export class VueComponentMetaManager extends ComponentMetaManager<
 > {
   constructor(
     public readonly typeScriptModule: typeof ts,
-    tsconfig?: string,
-    previewFile?: string,
-    storyFiles?: StoryFilePatterns
+    options?: DocgenProgramOptions
   ) {
-    const typescript = typeScriptModule;
-    super(typescript, createVueProjectFactory(typescript), {
-      docgenTsconfig: tsconfig,
-      previewFile,
-      storyFiles,
-    });
+    super(typeScriptModule, createVueProjectFactory(typeScriptModule), options);
   }
 
   /**

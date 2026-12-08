@@ -244,10 +244,6 @@ describe('library props in the server docgen', () => {
 });
 
 describe('SvelteComponentMetaManager program rooted on the stories', () => {
-  const fromModule = (specifier: string) =>
-    `<script lang="ts">\n  import type { Props } from '${specifier}';\n  let { ...rest }: Props = $props();\n</script>\n`;
-  const tsconfig = (compilerOptions: object, rest: object = { include: ['src'] }) =>
-    JSON.stringify({ compilerOptions: { strict: true, ...compilerOptions }, ...rest });
   const labelType = (
     files: Record<string, string>,
     docgenTsconfig?: string,
@@ -256,14 +252,14 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
   ) => {
     const root = project({
       'tsconfig.json': TSCONFIG,
-      'types/props.ts': 'export interface Props { label: string }\n',
       [`src/${path}.stories.ts`]: `import C from './${path}.svelte';\nexport default { component: C };\n`,
       ...files,
     });
-    const manager = new SvelteComponentMetaManager(
-      docgenTsconfig === 'path' ? join(root, 'tsconfig.json') : docgenTsconfig,
-      previewFile && join(root, previewFile)
-    );
+    const manager = new SvelteComponentMetaManager({
+      tsconfig: docgenTsconfig === 'path' ? join(root, 'tsconfig.json') : undefined,
+      programRoots: docgenTsconfig === 'full' ? 'full' : undefined,
+      previewFile: previewFile && join(root, previewFile),
+    });
     const docgen = manager.generateDocgen(join(root, `src/${path}.svelte`), { server: true });
     return docgen.props.find((prop) => prop.name === 'label')?.type?.type ?? 'missing';
   };
@@ -287,23 +283,13 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
     }
   );
 
-  it.each([
-    [
-      '`paths`',
-      {
-        'tsconfig.json': tsconfig({ paths: { '#types': ['./types/props.ts'] } }),
-        'src/Button.svelte': fromModule('#types'),
-      },
-    ],
-    [
-      'a global type from a .d.ts file nothing imports',
-      {
+  it('keeps a global type from a .d.ts file nothing imports', () => {
+    expect(
+      labelType({
         'src/app.d.ts': 'interface AppProps { label: string }\n',
         'src/Button.svelte': component('AppProps'),
-      },
-    ],
-  ])('keeps %s', (_setting, files) => {
-    expect(labelType(files)).toBe('string');
+      })
+    ).toBe('string');
   });
 
   it('sees a global type that the preview file reaches through a theme module', () => {

@@ -9,9 +9,9 @@
  */
 import {
   ComponentMetaManager as BaseComponentMetaManager,
+  type DocgenProgramOptions,
   type FileSnapshotCache,
   type ProjectCommandLine,
-  type StoryFilePatterns,
   parseTsconfigCommandLine,
 } from 'storybook/internal/component-meta';
 import { logger } from 'storybook/internal/node-logger';
@@ -133,15 +133,8 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     recycleHeapPressureRatio?: number,
     {
       keepParsedFilesOnRecycle = false,
-      tsconfig,
-      previewFile,
-      storyFiles,
-    }: {
-      keepParsedFilesOnRecycle?: boolean;
-      tsconfig?: string;
-      previewFile?: string;
-      storyFiles?: StoryFilePatterns;
-    } = {}
+      ...programOptions
+    }: DocgenProgramOptions & { keepParsedFilesOnRecycle?: boolean } = {}
   ) {
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/kit/lib/createChecker.ts#L83
@@ -157,12 +150,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
           jsx: modules.sync.JsxEmit.ReactJSX,
         }),
     });
-    super(fileSystem, factory, {
-      recycleHeapPressureRatio,
-      docgenTsconfig: tsconfig,
-      previewFile,
-      storyFiles,
-    });
+    super(fileSystem, factory, { recycleHeapPressureRatio, ...programOptions });
     this.fsFileSnapshots = fsFileSnapshots;
     this.keepParsedFilesOnRecycle = keepParsedFilesOnRecycle;
   }

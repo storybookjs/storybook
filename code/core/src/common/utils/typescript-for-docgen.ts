@@ -6,6 +6,7 @@ import { once } from 'storybook/internal/node-logger';
 import type { Options } from 'storybook/internal/types';
 import { SupportedRenderer } from 'storybook/internal/types';
 
+import type { DocgenProgramOptions } from '../../component-meta/types.ts';
 import {
   type BuilderDocgenFallback,
   BuilderDocgenPackagesMissingError,
@@ -78,13 +79,8 @@ export interface TypeScriptSpecifierForDocgen {
   configDir: string;
 }
 
-export interface DocgenTypeScriptOptions {
+export interface DocgenTypeScriptOptions extends DocgenProgramOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
-  tsconfig?: string;
-  // The project's preview file, a root of every docgen program.
-  previewFile?: string;
-  // The `stories` entries, which decide what the default program starts from.
-  storyFiles?: { workingDir: string; patterns: string[] };
 }
 
 export async function getDocgenTypeScriptOptions({
@@ -92,15 +88,18 @@ export async function getDocgenTypeScriptOptions({
   presets,
 }: Pick<Options, 'configDir' | 'presets'>): Promise<DocgenTypeScriptOptions> {
   const { docgenSpecifier, docgenTsconfig } = (await presets.apply('typescript', {})) ?? {};
+  const tsconfig =
+    !docgenTsconfig || docgenTsconfig === 'auto' || docgenTsconfig === 'full'
+      ? undefined
+      : resolve(configDir, docgenTsconfig);
+  const programRoots = docgenTsconfig === 'full' ? 'full' : undefined;
   const workingDir = process.cwd();
   const entries = (await presets.apply('stories', [])) ?? [];
   const stories = entries.length ? normalizeStories(entries, { configDir, workingDir }) : [];
   return {
     typeScriptSpecifier: docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined,
-    tsconfig:
-      docgenTsconfig === 'auto' || docgenTsconfig === 'full' || !docgenTsconfig
-        ? docgenTsconfig
-        : resolve(configDir, docgenTsconfig),
+    tsconfig,
+    programRoots,
     previewFile: loadPreviewOrConfigFile({ configDir }),
     storyFiles: stories.length
       ? { workingDir, patterns: stories.map(({ importPathMatcher }) => importPathMatcher.source) }

@@ -1,7 +1,3 @@
-import { relative } from 'pathe';
-
-import { normalizeStoryPath } from '../common/utils/paths.ts';
-import { posix } from '../common/utils/posix.ts';
 import { isInNodeModules, slash } from '../shared/utils/paths.ts';
 import type { FileChange, ProgramRoots, ProjectFileSystem } from './types.ts';
 
@@ -12,38 +8,12 @@ export function filterSourceFilePaths(fileNames: readonly string[]): string[] {
   return fileNames.map(slash).filter((fileName) => !isInNodeModules(fileName));
 }
 
-/** The `stories` entries of the main config: their matchers' sources, relative to `workingDir`. */
-export interface StoryFilePatterns {
-  workingDir: string;
-  patterns: string[];
-}
-
-/**
- * With `typescript.docgenTsconfig: 'auto'`, the default, a program is built from its tsconfig's story
- * files and its declaration files outside node_modules. Story files are what the `stories` entries
- * match; without entries, files named `*.stories.*` or `*.story.*`.
- */
-export function createStoryRootFilter(storyFiles?: StoryFilePatterns) {
-  const isStory = storyFiles?.patterns.length
-    ? matchStories(storyFiles)
-    : (fileName: string) => /[./](stories|story)\.([cm]?[jt]sx?|svelte)$/.test(fileName);
-  return (fileName: string): boolean =>
-    isStory(fileName) || (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName));
-}
-
-// A file an import can resolve to: a module, a JSON file, a framework file or a folder. An editor's swap
-// or temporary file is none of these, so it does not make every import resolve again.
+// A file an import can resolve to: a module, a JSON file, a framework file or a folder (a created folder
+// with a dot in its name is asked of the file system). An editor's swap or temporary file is none of
+// these, so it does not make every import resolve again.
 function canSatisfyImport(fileName: string): boolean {
   const baseName = fileName.slice(fileName.lastIndexOf('/') + 1);
   return !baseName.includes('.') || /\.([cm]?[jt]sx?|json|vue|svelte)$/.test(baseName);
-}
-
-function matchStories({ workingDir, patterns }: StoryFilePatterns) {
-  const matchers = patterns.map((pattern) => new RegExp(pattern));
-  return (fileName: string) => {
-    const importPath = posix(normalizeStoryPath(relative(workingDir, fileName)));
-    return matchers.some((matcher) => matcher.test(importPath));
-  };
 }
 
 export class ProjectFileTracker<Snapshot> {
@@ -63,6 +33,8 @@ export class ProjectFileTracker<Snapshot> {
     private readonly rootsOf: ProgramRoots = (fileNames) => [...fileNames]
   ) {}
 
+  // Files docgen asked for that the program did not hold. They stay roots, also when the tsconfig's
+  // file list is read again.
   private readonly ensured = new Set<string>();
 
   getProjectVersion(): string {
@@ -127,9 +99,6 @@ export class ProjectFileTracker<Snapshot> {
     const missing = fileNames.map(slash).filter((fileName) => !roots.has(fileName));
     for (const fileName of missing) {
       this.ensured.add(fileName);
-      if (!this.commandLine.fileNames.includes(fileName)) {
-        this.commandLine.fileNames.push(fileName);
-      }
     }
     if (missing.length > 0) {
       this.projectVersion++;
@@ -153,7 +122,10 @@ export class ProjectFileTracker<Snapshot> {
       } else {
         this.projectVersion++;
         this.shouldCheckRootFiles = true;
-        if (canSatisfyImport(fileName)) {
+        if (
+          canSatisfyImport(fileName) ||
+          (type === 'created' && this.fs.sys.directoryExists?.(fileName))
+        ) {
           this.resolutionsStale = true;
         }
       }
@@ -197,8 +169,6 @@ export class ProjectFileTracker<Snapshot> {
     }
     const newFileNames = this.getCommandLineFn().fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
-      const current = new Set(newFileNames);
-      [...this.ensured].filter((f) => !current.has(f)).forEach((f) => this.ensured.delete(f));
       this.commandLine.fileNames = newFileNames;
       this.projectVersion++;
     }

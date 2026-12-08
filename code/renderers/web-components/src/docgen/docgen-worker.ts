@@ -14,10 +14,15 @@ export const createDocgenProvider = ({
   manifestPaths,
   previewFilePath,
   tsconfig,
+  programRoots,
 }: WebComponentsDocgenOptions): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async (): Promise<TagResolver | undefined> => {
-      const sources = await loadSourceManager(previewFilePath, tsconfig, manifestPaths.length > 0);
+      const sources = await loadSourceManager(
+        previewFilePath,
+        { tsconfig, programRoots },
+        manifestPaths.length > 0
+      );
       const [first, ...rest] = [
         ...(manifestPaths.length > 0 ? [new CemManager(manifestPaths)] : []),
         ...(sources ? [sources] : []),
@@ -33,7 +38,7 @@ export const createDocgenProvider = ({
  */
 async function loadSourceManager(
   previewFilePath: string | undefined,
-  tsconfig: string | undefined,
+  programOptions: Pick<WebComponentsDocgenOptions, 'tsconfig' | 'programRoots'>,
   hasManifest: boolean
 ): Promise<SourceManager | undefined> {
   try {
@@ -41,7 +46,7 @@ async function loadSourceManager(
       loadTypeScriptCompilerApi(() => import('typescript')),
       loadGenerator(),
     ]);
-    return new SourceManager(typescript, generator, previewFilePath, tsconfig);
+    return new SourceManager(typescript, generator, previewFilePath, programOptions);
   } catch (error) {
     (hasManifest ? logger.debug : logger.warn)(
       `Web components docgen cannot generate declarations from sources: ${errorMessage(error)}`

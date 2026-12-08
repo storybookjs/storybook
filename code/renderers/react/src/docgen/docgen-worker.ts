@@ -13,9 +13,8 @@
  * docgen-relevant TS option (`reactDocgenTypescriptOptions`, including `propFilter`) applies solely to the
  * `react-docgen-typescript` engine used by the legacy manifest path — not here.
  */
-import type { StoryFilePatterns } from 'storybook/internal/component-meta';
 import {
-  type TypeScriptSpecifierForDocgen,
+  type DocgenTypeScriptOptions,
   createLazyDocgenMiddleware,
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
@@ -26,12 +25,7 @@ import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 import { ComponentMetaManager } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
 import { buildBasicDocgen, buildDocgenPayloads } from './buildDocgen.ts';
 
-export interface ReactDocgenOptions {
-  typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
-  tsconfig?: string;
-  previewFile?: string;
-  storyFiles?: StoryFilePatterns;
-}
+export type ReactDocgenOptions = DocgenTypeScriptOptions;
 
 /**
  * Builds the React docgen middleware. Owns one {@link ComponentMetaManager} for the worker's
@@ -41,9 +35,7 @@ export interface ReactDocgenOptions {
  */
 export const createDocgenProvider = ({
   typeScriptSpecifier,
-  tsconfig,
-  previewFile,
-  storyFiles,
+  ...programOptions
 }: ReactDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
@@ -51,7 +43,7 @@ export const createDocgenProvider = ({
         return new ComponentMetaManager(
           await loadDocgenTypeScript(typeScriptSpecifier),
           undefined,
-          { keepParsedFilesOnRecycle: true, tsconfig, previewFile, storyFiles }
+          { keepParsedFilesOnRecycle: true, ...programOptions }
         );
       } catch (err) {
         logger.warn(`React docgen is unavailable. ${err instanceof Error ? err.message : err}`);

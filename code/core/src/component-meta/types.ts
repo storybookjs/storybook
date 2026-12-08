@@ -37,11 +37,30 @@ export interface ComponentMetaFileSystem {
 // Picks the files a program is built from out of the files its tsconfig includes.
 export type ProgramRoots = (fileNames: readonly string[]) => string[];
 
+/** The `stories` entries of the main config: their matchers' sources, relative to `workingDir`. */
+export interface StoryFilePatterns {
+  workingDir: string;
+  patterns: string[];
+}
+
+/** Serializable program-root options shared from presets through docgen workers to managers. */
+export interface DocgenProgramOptions {
+  /** Absolute path of an explicit `typescript.docgenTsconfig`; replaces the closest tsconfig. */
+  tsconfig?: string;
+  /** `'auto'` (default, stories + `.d.ts`) or `'full'` (every file the closest tsconfig includes). */
+  programRoots?: 'auto' | 'full';
+  /** The project's preview file, included as a root of every docgen program. */
+  previewFile?: string;
+  /** Normalized `stories` entries, for `'auto'` mode. */
+  storyFiles?: StoryFilePatterns;
+}
+
 export interface ProjectFileSystem {
   sys: {
     fileExists(path: string): boolean;
     readFile(path: string): string | undefined;
     getModifiedTime?(path: string): Date | undefined;
+    directoryExists?(path: string): boolean;
   };
 }
 

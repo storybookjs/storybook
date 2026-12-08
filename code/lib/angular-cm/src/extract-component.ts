@@ -51,20 +51,30 @@ export function extractComponent(
   return undefined;
 }
 
-// The record of every component and directive that `templateScope` finds for `sourceFile`. Each
-// file that declares one is analyzed once.
+type FileAnalysis = { json: AngularFileMeta; context: AnalyzerContext };
+
+// A file's analysis for as long as its program lives: a program that changes has a new type checker.
+const analysesByChecker = new WeakMap<DocgenTypeChecker, Map<ts.SourceFile, FileAnalysis>>();
+
+// The record of every component and directive that `templateScope` finds for `sourceFile`. A file
+// that declares one is analyzed once per program, so the story files that import one NgModule
+// share the analysis of what it exports.
 export function extractTemplateScope(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
   sourceFile: ts.SourceFile
 ): AngularComponentMetaResult[] {
-  const analyzed = new Map<ts.SourceFile, { json: AngularFileMeta; context: AnalyzerContext }>();
+  let analyses = analysesByChecker.get(checker);
+  if (!analyses) {
+    analyses = new Map();
+    analysesByChecker.set(checker, analyses);
+  }
   const analysisOf = (file: ts.SourceFile) => {
-    let analysis = analyzed.get(file);
+    let analysis = analyses.get(file);
     if (!analysis) {
       const context = analyzerContext(typescript, file, checker);
       analysis = { context, json: analyzeSourceFile(typescript, file, checker, context) };
-      analyzed.set(file, analysis);
+      analyses.set(file, analysis);
     }
     return analysis;
   };

@@ -11,8 +11,9 @@ import {
 } from './decorators.ts';
 
 // The component and directive classes that the templates of the context's file can name: what the
-// `moduleMetadata` calls of the file import and declare. Storybook compiles a story's template in a
-// component with those imports and declarations.
+// `moduleMetadata` decorators of the file, and the `moduleMetadata` its story functions return,
+// import and declare. Storybook compiles a story's template in a component with those imports and
+// declarations.
 //
 // A component or directive brings itself, an NgModule what it exports, and an array what it lists.
 // Only a class of a source file counts: a compiled library keeps no decorator to read a directive
@@ -79,15 +80,27 @@ export function templateScope(ctx: AnalyzerContext): ts.ClassDeclaration[] {
     (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression)) &&
     importedName(ctx, node.expression) === 'moduleMetadata';
 
+  // What a `moduleMetadata(...)` decorator is called with, or what a story function returns as its
+  // `moduleMetadata`.
+  const metadataOf = (node: ts.Node): ts.Expression | undefined => {
+    if (isModuleMetadataCall(node)) {
+      return node.arguments[0];
+    }
+    return ts.isPropertyAssignment(node) &&
+      (ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name)) &&
+      node.name.text === 'moduleMetadata'
+      ? node.initializer
+      : undefined;
+  };
+
   const visitNode = (node: ts.Node): void => {
-    if (isModuleMetadataCall(node) && node.arguments.length > 0) {
-      const metadata = resolveReference(ctx, node.arguments[0]);
-      if (metadata && ts.isObjectLiteralExpression(metadata)) {
-        for (const key of ['imports', 'declarations']) {
-          const listed = objectProperty(ctx, metadata, key);
-          if (listed) {
-            visitExpression(listed);
-          }
+    const written = metadataOf(node);
+    const metadata = written && resolveReference(ctx, written);
+    if (metadata && ts.isObjectLiteralExpression(metadata)) {
+      for (const key of ['imports', 'declarations']) {
+        const listed = objectProperty(ctx, metadata, key);
+        if (listed) {
+          visitExpression(listed);
         }
       }
     }

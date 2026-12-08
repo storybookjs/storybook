@@ -118,9 +118,9 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
 
   /**
    * Extract every component and directive the templates of a story file can name: what the
-   * `moduleMetadata` calls of the file import and declare. A component or directive is itself, an
-   * NgModule is what it exports, and an array is what it lists. Only classes of source files are
-   * extracted.
+   * `moduleMetadata` of the file imports and declares, as a decorator or as returned by a story
+   * function. A component or directive is itself, an NgModule is what it exports, and an array is
+   * what it lists. Only classes of source files are extracted.
    */
   extractTemplateScope(storyFilePath: string): AngularComponentMetaResult[] {
     return this.getProjectForFile(storyFilePath).extractTemplateScope(storyFilePath);

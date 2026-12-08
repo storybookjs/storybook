@@ -160,6 +160,19 @@ describe('the template scope of a story file', () => {
     ).toEqual(['[sbTooltip]', 'sb-tab']);
   });
 
+  it('holds what the module metadata that a story function returns declares', () => {
+    expect(
+      selectorsNamedIn(`
+        import { TabComponent } from './ui.ts';
+
+        export const Legacy = () => ({
+          template: '<sb-tab />',
+          moduleMetadata: { declarations: [TabComponent] },
+        });
+      `)
+    ).toEqual(['sb-tab']);
+  });
+
   it('reads module metadata of a call that names the function through an alias', () => {
     expect(
       selectorsNamedIn(`

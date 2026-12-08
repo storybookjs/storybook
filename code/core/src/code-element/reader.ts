@@ -17,9 +17,10 @@ type Held = { text: string } | { expression: string } | { code: string };
 // What the reader asks of a grammar: the tree of code, and what its nodes are called.
 export interface Syntax {
   parse(code: string): Tree;
-  // The tags that open an element, and what one holds: its name, its attributes, and the `>` or
-  // `/>` it ends with.
+  // The tags that open an element, and what one holds: the `<` it starts with, its name, its
+  // attributes, and the `>` or `/>` it ends with.
   tags: string[];
+  start: string[];
   names: string[];
   attribute: string;
   end: string;
@@ -34,6 +35,7 @@ export interface Syntax {
   codeIn(content: SyntaxNode[], code: string): Range[] | undefined;
   // Whether the code is a function with parameters, in a grammar that has functions.
   takesArgs?(tree: Tree): boolean;
+  open: CodeLanguage['openProp'];
 }
 
 // Text as it reads between tags: its lines without the room around them.
@@ -249,5 +251,45 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       return value === undefined ? (this.withProp(written, at, prop, value) ?? written) : written;
     },
     takesArgs: (code) => Boolean(syntax.takesArgs?.(syntax.parse(code))),
+    placeAt(code, at) {
+      const node = syntax.parse(code).resolveInner(at, -1);
+      if (syntax.start.includes(node.name) && code.slice(node.from, at) === '<') {
+        return { writes: 'tag', from: at };
+      }
+      let tag: SyntaxNode | null = node;
+      while (tag && !isTag(tag)) {
+        tag = tag.parent;
+      }
+      const name = tag?.firstChild?.nextSibling;
+      if (!tag || !name || !syntax.names.includes(name.name) || at < name.from) {
+        return undefined;
+      }
+      if (at <= name.to) {
+        return { writes: 'tag', from: name.from };
+      }
+      const element = elementOf(tag, code);
+      // In the room between the attributes, which a name that may still get a value runs into.
+      const alone = node.name === syntax.attribute && !node.firstChild?.nextSibling;
+      if (isTag(node) || alone) {
+        return { writes: 'prop', from: at, element, prop: '' };
+      }
+      const [attribute, , value] =
+        node.parent?.name === syntax.attribute ? childrenOf(node.parent) : [];
+      const reading = attribute && dialect.attribute(code.slice(attribute.from, attribute.to));
+      if (node.from === attribute?.from) {
+        return { writes: 'prop', from: node.from, element, prop: reading?.prop ?? '' };
+      }
+      const quote = code[node.from];
+      const closed = node.to - node.from > 1 && code[node.to - 1] === quote;
+      // Text between quotes, and not after the closing one.
+      return node.from === value?.from &&
+        reading &&
+        !reading.holds &&
+        `'"`.includes(quote) &&
+        !(at === node.to && closed)
+        ? { writes: 'text', from: node.from + 1, element, prop: reading.prop }
+        : undefined;
+    },
+    openProp: syntax.open,
   };
 }

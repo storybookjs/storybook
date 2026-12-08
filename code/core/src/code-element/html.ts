@@ -95,6 +95,7 @@ export function html(dialect: HtmlDialect): CodeLanguage {
     {
       parse: (code) => markup.parse(mask(code)),
       tags: ['OpenTag', 'SelfClosingTag'],
+      start: ['StartTag', 'IncompleteTag'],
       names: ['TagName'],
       attribute: 'Attribute',
       end: 'EndTag',
@@ -125,6 +126,7 @@ export function html(dialect: HtmlDialect): CodeLanguage {
         }
         return codeIn(text, from);
       },
+      open: (prop) => [`${prop}="`, '"'],
     },
     dialect
   );

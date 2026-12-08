@@ -342,6 +342,85 @@ describe('code in markup', () => {
   });
 });
 
+describe('the place that is being written', () => {
+  const written = (language: typeof jsx, code: string) => {
+    const place = language.placeAt(...at(code));
+    return place && { ...place, ...('element' in place && { element: place.element.name }) };
+  };
+
+  it.each([
+    ['<|', { writes: 'tag', from: 1 }],
+    ['<Card>\n  <|\n</Card>', { writes: 'tag', from: 10 }],
+    ['<Card><Bu|', { writes: 'tag', from: 7 }],
+    ['<Menu.It| />', { writes: 'tag', from: 1 }],
+    ['<Button |', { writes: 'prop', from: 8, element: 'Button', prop: '' }],
+    ['<Button disabled |', { writes: 'prop', from: 17, element: 'Button', prop: '' }],
+    ['<Button label="a"\n  | />', { writes: 'prop', from: 20, element: 'Button', prop: '' }],
+    [
+      '<Card><Button var|iant /></Card>',
+      { writes: 'prop', from: 14, element: 'Button', prop: 'variant' },
+    ],
+    ['<Button variant="|" />', { writes: 'text', from: 17, element: 'Button', prop: 'variant' }],
+    [`<Button variant='pri|' />`, { writes: 'text', from: 17, element: 'Button', prop: 'variant' }],
+  ])('of JSX at %s', (code, place) => {
+    expect(written(jsx, code)).toEqual(place);
+  });
+
+  it.each([
+    ['<|', { writes: 'tag', from: 1 }],
+    ['<my-card><my-bu|', { writes: 'tag', from: 10 }],
+    ['<Button |', { writes: 'prop', from: 8, element: 'Button', prop: '' }],
+    ['<my-button :la| />', { writes: 'prop', from: 11, element: 'my-button', prop: 'la' }],
+    ['<my-button label="|">', { writes: 'text', from: 18, element: 'my-button', prop: 'label' }],
+    [
+      '<Button on={() => a > b} label="|" />',
+      { writes: 'text', from: 32, element: 'Button', prop: 'label' },
+    ],
+  ])('of a template at %s', (code, place) => {
+    expect(written(template, code)).toEqual(place);
+  });
+
+  it.each([
+    'a <|',
+    '</|',
+    '<Card>|</Card>',
+    '<Card>a|</Card>',
+    '<Card></Ca|',
+    '<Button label="a"| />',
+    '<Button label=|"a" />',
+    '<Button onClick={fo|} />',
+    '<Button {...pr|} />',
+    '<Card title={<b>a|</b>} />',
+  ])('is none of JSX at %s', (code) => {
+    expect(written(jsx, code)).toBeUndefined();
+  });
+
+  it.each(['<my-a>|</my-a>', '<my-a b="c"|>', '<A :count="|" />', '<A @click="|" />', '<A b=c|>'])(
+    'is none of a template at %s',
+    (code) => {
+      expect(written(template, code)).toBeUndefined();
+    }
+  );
+
+  it('names the element with the props its tag writes', () => {
+    expect(jsx.placeAt(...at('<Button size="sm" disabled |>Save</Button>'))).toMatchObject({
+      element: {
+        name: 'Button',
+        at: 0,
+        props: { size: { value: 'sm' }, disabled: { value: true }, children: { value: 'Save' } },
+      },
+    });
+  });
+});
+
+describe('a prop that is still to get its value', () => {
+  it('is written around the place of its value, in braces where JSX holds code', () => {
+    expect(jsx.openProp('label', false)).toEqual(['label="', '"']);
+    expect(jsx.openProp('count', true)).toEqual(['count={', '}']);
+    expect(html.openProp('label', false)).toEqual(['label="', '"']);
+  });
+});
+
 describe('the language of a renderer', () => {
   it('is that of the dialect it registered, and none before it registered one', async () => {
     vi.stubGlobal(Symbol.for('storybook/code-element/dialect') as unknown as string, undefined);

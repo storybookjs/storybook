@@ -11,6 +11,16 @@ export interface CodeElement {
   props: Record<string, CodeValue>;
 }
 
+/**
+ * What is being written at a place of the code, from `from` on: the name of a `tag`, or in the tag
+ * of `element`, the name of a `prop` or the `text` of one between its quotes. `prop` is the prop
+ * that is written there, and `''` in the room between two props.
+ */
+export type CodePlace = { from: number } & (
+  | { writes: 'tag' }
+  | { writes: 'prop' | 'text'; element: CodeElement; prop: string }
+);
+
 /** Reads and writes the elements of code in one language; see `codeLanguage`. */
 export interface CodeLanguage {
   /** The innermost element the place `at` is in, or touches. */
@@ -29,6 +39,14 @@ export interface CodeLanguage {
    * does. Code that takes nothing has all it draws written in it.
    */
   takesArgs(code: string): boolean;
+  /** What is being written at `at`, where that is something an editor can complete. */
+  placeAt(code: string, at: number): CodePlace | undefined;
+  /**
+   * A prop as a tag first writes it, as what stands before and after the place its value is typed:
+   * `['label="', '"']`, and where the language writes a value that is `code` another way, as JSX
+   * does, `['count={', '}']`.
+   */
+  openProp(prop: string, code: boolean): readonly [before: string, after: string];
 }
 
 /**

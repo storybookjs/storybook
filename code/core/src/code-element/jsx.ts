@@ -8,6 +8,7 @@ export const jsx = (dialect: CodeDialect): CodeLanguage =>
       parse: (code) => javascript.parse(code),
       // A fragment is neither: it has no name, and a place in it is in the element around it.
       tags: ['JSXOpenTag', 'JSXSelfClosingTag'],
+      start: ['JSXStartTag'],
       names: ['JSXIdentifier', 'JSXBuiltin', 'JSXMemberExpression', 'JSXNamespacedName'],
       attribute: 'JSXAttribute',
       end: 'JSXEndTag',
@@ -41,6 +42,7 @@ export const jsx = (dialect: CodeDialect): CodeLanguage =>
           childrenOf(parameters).some(({ name }) => /^\w/.test(name) && !name.endsWith('Comment'))
         );
       },
+      open: (prop, code) => (code ? [`${prop}={`, '}'] : [`${prop}="`, '"']),
     },
     dialect
   );

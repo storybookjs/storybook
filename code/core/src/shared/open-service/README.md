@@ -630,9 +630,9 @@ would see.
 
 If multiple tasks resolve to the same path, their states are deep-merged.
 
-A query whose inputs share part of the state declares `staticFiles` next to `staticPath`: `(state, input) => Record<path, state>`.
-The build then writes each part of the loaded state to the path the query gives it, instead of the whole state to `staticPath(input)`, so the shared part is written once however many inputs load it.
-One of the paths must be `staticPath(input)`, which the browser fetches for the query; the build fails without it.
+A query whose inputs share part of the state is registered with `staticFiles`, next to `staticInputs`: `(state, input) => Record<path, state>`.
+The build then writes each part of the loaded state to the path `staticFiles` gives it, instead of the whole state to `staticPath(input)`, so the shared part is written once however many inputs load it.
+One of the paths must be `staticPath(input)`, which the browser fetches for the query; the build fails without it. A part of the state that `staticFiles` leaves out is not written.
 The shared part goes to the `staticPath` of a second query, which declares no `load` of its own and reads that part from state.
 `core/story-components` does this: one file per component id names its components, and one file per component holds its props.
 

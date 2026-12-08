@@ -212,6 +212,32 @@ describe('story components open service', () => {
     expect(provider).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the docgen that another component id still names when a component id is extracted again', async () => {
+    const channel = createTestChannel();
+    registerTestModuleGraphService();
+    const provider = vi.fn<DocgenProvider>(async () => answer({ Icon: component('An icon.') }));
+    const getIndex = makeGetIndex([toggleGroupEntry, cardEntry]);
+    const service = registerStoryComponentsService({ getIndex, docgenProvider: provider });
+    subscribeStoryComponentsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+    await service.queries.storyComponents.loaded({ id: 'toggle-group' });
+    await service.queries.storyComponents.loaded({ id: 'card' });
+
+    provider.mockImplementation(async () => answer({ Icon: component('An icon, in a new size.') }));
+    await getService('core/module-graph', { internal: true }).commands._applyGraphUpdate({
+      bumpedStoryFiles: ['./toggle-group.stories.tsx'],
+    });
+
+    await vi.waitFor(async () =>
+      expect(await namedComponents(service, 'toggle-group')).toEqual({
+        Icon: component('An icon, in a new size.'),
+      })
+    );
+    const ofCard = service.queries.storyComponents.get({ id: 'card' });
+    expect(service.queries.storyComponent.get({ key: ofCard!.components.Icon })).toEqual(
+      component('An icon.')
+    );
+  });
+
   it('writes one static file per component id that names its components, and one per component', async () => {
     registerStoryComponentsService({
       getIndex: makeGetIndex([toggleGroupEntry, cardEntry]),

@@ -114,6 +114,11 @@ export type RegisterExtractionServiceOptions<
     extracted: { payload: TPayload; input: ExtractionInput } | undefined
   ) => void;
   storySignature?: (entry: IndexEntry) => string;
+  /** The static files of one component id, for a service whose component ids share state. */
+  staticFiles?: (
+    state: TState,
+    input: InferSchemaInput<TQueries[TQueryName]['input']>
+  ) => Record<string, unknown>;
   // Handlers for the service's commands other than the two extraction ones.
   commands?: ServiceRegistrationOptions<TState, TQueries, TCommands>['commands'];
 };
@@ -480,6 +485,7 @@ export function registerExtractionService<
           const inputs = await resolveInputs();
           return Array.from(inputs.keys(), toQueryInput);
         },
+        staticFiles: options.staticFiles,
       },
     },
     commands: {

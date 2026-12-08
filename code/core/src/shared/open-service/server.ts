@@ -3,8 +3,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'pathe';
 
 import { toMerged } from 'es-toolkit/object';
-import invariant from 'tiny-invariant';
 
+import { OpenServiceStaticFilesMissingPathError } from '../../server-errors.ts';
 import type { ServerCoreServices, TypedGetService } from './core-service-types.ts';
 import {
   clearRegistry,
@@ -110,10 +110,13 @@ export async function buildStaticFiles(): Promise<StaticStore> {
                   state: part,
                 })
               );
-              invariant(
-                files.some((file) => file.path === path),
-                `The staticFiles of query "${queryName}" of service "${service.id}" must name its staticPath, "${path}", which the browser fetches.`
-              );
+              if (!files.some((file) => file.path === path)) {
+                throw new OpenServiceStaticFilesMissingPathError({
+                  serviceId: service.id,
+                  name: queryName,
+                  path,
+                });
+              }
               return files;
             })
           );

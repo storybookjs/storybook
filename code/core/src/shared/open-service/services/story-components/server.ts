@@ -10,7 +10,12 @@ import {
   registerExtractionService,
   subscribeExtractionServiceToModuleGraphChanges,
 } from '../extraction-service.server.ts';
-import { type StoryComponentsPayload, storyComponentsServiceDef } from './definition.ts';
+import {
+  type StoryComponentsPayload,
+  componentStaticPath,
+  namesStaticPath,
+  storyComponentsServiceDef,
+} from './definition.ts';
 
 export type RegisterStoryComponentsServiceOptions = {
   getIndex: () => Promise<StoryIndex>;
@@ -71,6 +76,17 @@ export function registerStoryComponentsService(options: RegisterStoryComponentsS
     queryName: 'storyComponents',
     toQueryInput: (id) => ({ id }),
     extractCommand: 'extractStoryComponents',
+    // One file with the names of the component id and one for each component, so that no file
+    // repeats a component.
+    staticFiles: ({ components, docs }, { id }) => ({
+      [namesStaticPath(id)]: { components },
+      ...Object.fromEntries(
+        Object.entries(docs).map(([key, doc]) => [
+          componentStaticPath(key),
+          { docs: { [key]: doc } },
+        ])
+      ),
+    }),
     writeComponent: (state, key, extracted) => {
       if (extracted) {
         const { docs, ...names } = extracted.payload;

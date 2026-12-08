@@ -35,8 +35,10 @@ const storyComponentSchema: v.GenericSchema<StoryComponent> = v.object({
   argTypes: argTypesSchema,
 });
 
-const namesStaticPath = (id: string) => `${componentIdToStaticName(id)}.json`;
-const docStaticPath = (key: string) => `components/${componentIdToStaticName(key)}.json`;
+// The static file with the names of one component id, and the one with one component.
+export const namesStaticPath = (id: string) => `${componentIdToStaticName(id)}.json`;
+export const componentStaticPath = (key: string) =>
+  `components/${componentIdToStaticName(key)}.json`;
 
 // `core/docgen` documents the component a story file is about. This service documents every
 // component the file can name in its code, for an editor of that code: the tags it offers and the
@@ -45,7 +47,8 @@ const docStaticPath = (key: string) => `components/${componentIdToStaticName(key
 export const storyComponentsServiceDef = defineService({
   id: 'core/story-components',
   internal: true,
-  description: 'The props of every component a story file can name in its code, each stored once.',
+  description:
+    'The components a story file can name in its code, by component id, and the props of each component.',
   initialState: { components: {}, docs: {} } as StoryComponentsServiceState,
   queries: {
     storyComponents: {
@@ -58,12 +61,6 @@ export const storyComponentsServiceDef = defineService({
         await ctx.self.commands.extractStoryComponents(input);
       },
       staticPath: ({ id }) => namesStaticPath(id),
-      staticFiles: ({ components, docs }, { id }) => ({
-        [namesStaticPath(id)]: { components },
-        ...Object.fromEntries(
-          Object.entries(docs).map(([key, doc]) => [docStaticPath(key), { docs: { [key]: doc } }])
-        ),
-      }),
     },
     storyComponent: {
       description:
@@ -71,7 +68,7 @@ export const storyComponentsServiceDef = defineService({
       input: v.object({ key: v.string() }),
       output: v.optional(storyComponentSchema),
       handler: ({ key }, ctx) => getOwn(ctx.self.state.docs, key),
-      staticPath: ({ key }) => docStaticPath(key),
+      staticPath: ({ key }) => componentStaticPath(key),
     },
     loadedStoryComponents: {
       description: 'Returns the story components of every component id loaded so far.',

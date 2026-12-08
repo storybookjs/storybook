@@ -89,14 +89,15 @@ describe('server static builds', () => {
     });
 
     it('writes the state of an input to the files that staticFiles names, a part that inputs share once', async () => {
+      type Library = {
+        books: Record<string, { author: string }>;
+        authors: Record<string, { born: number }>;
+      };
       registerService(
         defineService({
           id: 'internal-fixture/static-files',
           description: 'Keeps the author that its books share apart from the books.',
-          initialState: {
-            books: {} as Record<string, { author: string }>,
-            authors: {} as Record<string, { born: number }>,
-          },
+          initialState: { books: {}, authors: {} } as Library,
           queries: {
             book: {
               description: 'Returns one book.',
@@ -107,20 +108,6 @@ describe('server static builds', () => {
                 await ctx.self.commands.readBook(input);
               },
               staticPath: ({ title }) => `books/${title}.json`,
-              staticFiles: ({ books, authors }) => ({
-                ...Object.fromEntries(
-                  Object.entries(books).map(([title, book]) => [
-                    `books/${title}.json`,
-                    { books: { [title]: book } },
-                  ])
-                ),
-                ...Object.fromEntries(
-                  Object.entries(authors).map(([name, author]) => [
-                    `authors/${name}.json`,
-                    { authors: { [name]: author } },
-                  ])
-                ),
-              }),
               staticInputs: async () => [{ title: 'emma' }, { title: 'persuasion' }],
             },
           },
@@ -137,7 +124,22 @@ describe('server static builds', () => {
               },
             },
           },
-        })
+        }),
+        {
+          queries: {
+            book: {
+              staticFiles: ({ books, authors }: Library, { title }: { title: string }) => ({
+                [`books/${title}.json`]: { books },
+                ...Object.fromEntries(
+                  Object.entries(authors).map(([name, author]) => [
+                    `authors/${name}.json`,
+                    { authors: { [name]: author } },
+                  ])
+                ),
+              }),
+            },
+          },
+        }
       );
 
       await expect(buildStaticFiles()).resolves.toEqual({
@@ -165,16 +167,16 @@ describe('server static builds', () => {
               handler: (_input, ctx) => ctx.self.state.value,
               load: async () => {},
               staticPath: () => 'value.json',
-              staticFiles: (state) => ({ 'elsewhere.json': state }),
               staticInputs: async () => [undefined],
             },
           },
           commands: {},
-        })
+        }),
+        { queries: { value: { staticFiles: (state: unknown) => ({ 'elsewhere.json': state }) } } }
       );
 
       await expect(buildStaticFiles()).rejects.toThrow(
-        'must name its staticPath, "internal-fixture/static-files-without-own-path/value.json"'
+        'must name "internal-fixture/static-files-without-own-path/value.json"'
       );
     });
 

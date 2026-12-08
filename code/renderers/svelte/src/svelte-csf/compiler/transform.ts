@@ -4,6 +4,8 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { moduleScopeExport } from 'storybook/internal/csf-tools';
+
 import MagicString from 'magic-string';
 import { preprocess as preprocessSvelte, type PreprocessorGroup } from 'svelte/compiler';
 
@@ -55,6 +57,20 @@ export async function transformSvelteCsf(params: TransformSvelteCsfParams) {
     filename,
     originalCode: rawCode,
   });
+
+  // A compiled component has the imports of both scripts at its top. What the instance script
+  // declares stands inside the component, where no export reaches it.
+  const scripts = [svelteAST.module, svelteAST.instance].flatMap((script) =>
+    script ? [rawCode.slice(script.content.start, script.content.end)] : []
+  );
+  const moduleScope = moduleScopeExport(
+    magicCompiledCode.toString(),
+    scripts.join('\n'),
+    `${filename}.ts`
+  );
+  if (moduleScope) {
+    magicCompiledCode.append(`\n${moduleScope}`);
+  }
 
   return {
     code: magicCompiledCode.toString(),

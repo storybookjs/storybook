@@ -43,14 +43,6 @@ export interface BuildStoryDocsContext {
   resolvePath?: (importPath: string) => string;
 }
 
-interface StoryDocDeps {
-  csf: CsfFile;
-  declaration: ManifestDeclaration;
-  docgenPayload: WebComponentsDocgenPayload;
-  resolveStoryArgs: StoryArgsResolver;
-  tag: string;
-}
-
 // A story's snippet, and its `template`: the same html with a hole wherever it prints an arg, which
 // the preview fills with the args as the controls change them.
 type SnippetResult = {
@@ -60,7 +52,8 @@ type SnippetResult = {
   warning?: string;
 };
 type ResolvedStoryArgs = ReturnType<StoryArgsResolver['resolve']>;
-type AuthoredFallback = (resolved: ResolvedStoryArgs) => SnippetResult;
+// The snippet of a story drawn from its args, and whether a render of its own draws them.
+type ArgsSnippet = (resolved: ResolvedStoryArgs, customRender: boolean) => SnippetResult;
 
 const NO_COMPONENT_WARNING = 'No static snippet: `meta.component` is not set.';
 
@@ -89,7 +82,7 @@ export async function buildStoryDocsPayload(
       input,
       storyImportPath,
       csf,
-      authoredSnippetFactory(csf, storyFilePath, () => ({ warning: NO_COMPONENT_WARNING })),
+      snippetFactory(csf, storyFilePath, () => ({ warning: NO_COMPONENT_WARNING })),
       titleName
     );
   }
@@ -99,14 +92,18 @@ export async function buildStoryDocsPayload(
     return undefined;
   }
   const declaration = docgenPayload?.customElementsManifest?.declaration;
-  const snippetFor: (exportName: string) => SnippetResult = declaration
-    ? renderedSnippetFactory(csf, declaration, docgenPayload, storyFilePath)
-    : authoredSnippetFactory(csf, storyFilePath, () => ({
-        warning: `No static snippet: ${
-          docgenPayload.error?.message ??
-          'no Custom Elements Manifest declaration for this component.'
-        }`,
-      }));
+  const snippetFor = snippetFactory(
+    csf,
+    storyFilePath,
+    declaration
+      ? elementSnippet(declaration, docgenPayload)
+      : () => ({
+          warning: `No static snippet: ${
+            docgenPayload.error?.message ??
+            'no Custom Elements Manifest declaration for this component.'
+          }`,
+        })
+  );
 
   return buildPayload(input, storyImportPath, csf, snippetFor, docgenPayload.name);
 }
@@ -133,21 +130,20 @@ const buildPayload = (
   };
 };
 
-const renderedSnippetFactory = (
-  csf: CsfFile,
+const elementSnippet = (
   declaration: ManifestDeclaration,
-  docgenPayload: WebComponentsDocgenPayload,
-  storyFilePath: string
-): ((exportName: string) => SnippetResult) => {
-  const references = storyReferences(storyFilePath);
-  const deps: StoryDocDeps = {
-    csf,
-    declaration,
-    docgenPayload,
-    resolveStoryArgs: createStoryArgsResolver(csf, references),
-    tag: declaration.tagName ?? docgenPayload.name,
-  };
-  return (exportName) => renderedSnippet(exportName, deps);
+  docgenPayload: WebComponentsDocgenPayload
+): ArgsSnippet => {
+  const tag = declaration.tagName ?? docgenPayload.name;
+  return (resolved, customRender) =>
+    argsSnippet(
+      resolved.args,
+      declaration,
+      docgenPayload.argTypes ?? {},
+      tag,
+      resolved.unresolved,
+      customRender
+    );
 };
 
 const storyReferences = (storyFilePath: string): StoryReferences => ({
@@ -200,25 +196,37 @@ const buildStoryDoc = (
   }
 };
 
-const renderedSnippet = (exportName: string, deps: StoryDocDeps): SnippetResult => {
-  return authoredOrFallback(exportName, deps.resolveStoryArgs, (resolved) =>
-    renderedArgsSnippet(exportName, resolved, deps)
-  );
-};
-
-const authoredSnippetFactory = (
+// A story's snippet: the code its file authors for it, else its render function's own code, else
+// what `argsSnippet` draws from its args.
+const snippetFactory = (
   csf: CsfFile,
   storyFilePath: string,
-  fallback: AuthoredFallback
+  argsSnippetOf: ArgsSnippet
 ): ((exportName: string) => SnippetResult) => {
   const resolveStoryArgs = createStoryArgsResolver(csf, storyReferences(storyFilePath));
-  return (exportName) => authoredOrFallback(exportName, resolveStoryArgs, fallback);
+  return (exportName) =>
+    authoredOrFallback(exportName, resolveStoryArgs, (resolved) => {
+      const warnings: (string | undefined)[] = [];
+      const render = resolveEffectiveRender(csf, exportName, resolveStoryArgs.ctx);
+      if (render.kind === 'resolved') {
+        // The render function's own code, with the args it reads filled in.
+        const code = render.node.body && renderSnippet(render.node, exportName, resolved.args);
+        if (code) {
+          return code;
+        }
+        warnings.push(unresolvedWarning([oneLineTextOf(render.node)]));
+      } else if (render.kind === 'unresolved') {
+        warnings.push(unresolvedWarning(unresolvedRenderSource(render, resolved)));
+      }
+      const args = argsSnippetOf(resolved, render.kind !== 'missing');
+      return { ...args, ...joinWarnings([...warnings, args.warning]) };
+    });
 };
 
 const authoredOrFallback = (
   exportName: string,
   resolveStoryArgs: StoryArgsResolver,
-  fallback: AuthoredFallback
+  fallback: (resolved: ResolvedStoryArgs) => SnippetResult
 ): SnippetResult => {
   const resolved = resolveStoryArgs.resolve(exportName);
   const warnings: (string | undefined)[] = [];
@@ -234,40 +242,6 @@ const authoredOrFallback = (
   }
   const result = fallback(resolved);
   return { ...result, ...joinWarnings([...warnings, result.warning]) };
-};
-
-const renderedArgsSnippet = (
-  exportName: string,
-  resolved: ResolvedStoryArgs,
-  deps: StoryDocDeps
-): SnippetResult => {
-  const warnings: (string | undefined)[] = [];
-  const render = resolveEffectiveRender(deps.csf, exportName, deps.resolveStoryArgs.ctx);
-  if (render.kind === 'resolved') {
-    // The render function's own code, with the args it reads filled in.
-    const code = render.node.body && renderSnippet(render.node, exportName, resolved.args);
-    if (code) {
-      return code;
-    }
-    warnings.push(unresolvedWarning([oneLineTextOf(render.node)]));
-  } else if (render.kind === 'unresolved') {
-    warnings.push(unresolvedWarning(unresolvedRenderSource(render, resolved)));
-  }
-
-  const args = argsSnippet(
-    resolved.args,
-    deps.declaration,
-    deps.docgenPayload.argTypes ?? {},
-    deps.tag,
-    resolved.unresolved,
-    render.kind !== 'missing'
-  );
-  warnings.push(args.warning);
-
-  return {
-    ...(args.snippet ? { snippet: args.snippet, template: args.template } : {}),
-    ...joinWarnings(warnings),
-  };
 };
 
 const unresolvedRenderSource = (

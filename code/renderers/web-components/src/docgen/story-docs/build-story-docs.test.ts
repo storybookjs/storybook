@@ -659,11 +659,11 @@ describe('buildStoryDocsPayload', () => {
     `);
   });
 
-  it('warns when meta.component is missing', async () => {
+  it('warns when meta.component is missing and the story has no render of its own', async () => {
     await expect(
       firstStory(
         `
-          export default { title: 'Example/TestElement', render: (args) => \`<p>\${args.label}</p>\` };
+          export default { title: 'Example/TestElement' };
           export const Primary = { args: { label: 'Page' } };
         `,
         { docgen: undefined }
@@ -672,6 +672,23 @@ describe('buildStoryDocsPayload', () => {
       id: 'example-testelement--primary',
       name: 'Primary',
       warning: 'No static snippet: `meta.component` is not set.',
+    });
+  });
+
+  it('prints the code of a render function without meta.component', async () => {
+    await expect(
+      firstStory(
+        `
+          import { html } from 'lit';
+          export default { title: 'Example/TestElement' };
+          export const Primary = { render: () => html\`<x-card><x-button>Go</x-button></x-card>\` };
+        `,
+        { docgen: undefined }
+      )
+    ).resolves.toEqual({
+      id: 'example-testelement--primary',
+      name: 'Primary',
+      snippet: 'html`<x-card><x-button>Go</x-button></x-card>`',
     });
   });
 

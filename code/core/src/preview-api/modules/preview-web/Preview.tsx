@@ -72,6 +72,8 @@ type StoryCode<TRenderer extends Renderer> = {
   renderBefore?: ArgsStoryFn<TRenderer>;
 };
 
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
 export class Preview<TRenderer extends Renderer> {
   protected storyStoreValue?: StoryStore<TRenderer>;
 
@@ -533,7 +535,7 @@ export class Preview<TRenderer extends Renderer> {
     const isLastTyped = () => this.storyCodes.get(storyId) === typed;
 
     let render: ArgsStoryFn<TRenderer> | undefined;
-    const onError = (error: unknown) => {
+    const onError = (error: unknown, said = `This does not render: ${messageOf(error)}`) => {
       const lastTyped = this.storyCodes.get(storyId);
       if (render && store.getRenderFromCode(story) === render) {
         store.setRenderFromCode(story, lastTyped?.renderBefore);
@@ -544,7 +546,7 @@ export class Preview<TRenderer extends Renderer> {
         lastTyped.renderBefore = typed.renderBefore;
       }
       if (isLastTyped() && !typed.error) {
-        typed.error = { message: String(error) };
+        typed.error = { message: said };
         this.emitStoryCodeUpdated(storyId);
       }
     };
@@ -556,6 +558,14 @@ export class Preview<TRenderer extends Renderer> {
         onError,
       });
     } catch (error) {
+      if (error instanceof SyntaxError) {
+        // Which line, where the code has more than one.
+        const { line } = error as SyntaxError & { line?: number };
+        return onError(
+          error,
+          `This does not compile${code.includes('\n') && line ? `: see line ${line}` : ''}.`
+        );
+      }
       if (!(error instanceof EvalError)) {
         return onError(error);
       }

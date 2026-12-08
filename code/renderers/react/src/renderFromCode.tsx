@@ -81,14 +81,11 @@ export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope, onE
       production: true,
     }));
   } catch (error) {
-    const { message, loc } = error as Error & { loc?: { line: number; column: number } };
-    const lines = code.split('\n');
-    // A position after the code is in the parenthesis that closes it, so the code ended too soon.
-    const position =
-      loc && loc.line - 1 <= lines.length
-        ? `${loc.line - 1}:${loc.column}`
-        : `${lines.length}:${lines[lines.length - 1].length + 1}`;
-    throw new SyntaxError(message.replace(/ \(\d+:\d+\)$/, ` (${position})`));
+    const { message, loc } = error as Error & { loc?: { line: number } };
+    const lines = code.split('\n').length;
+    // A line after the code is that of the parenthesis that closes it: the code ended too soon.
+    const line = loc ? Math.min(loc.line - 1, lines) : lines;
+    throw Object.assign(new SyntaxError(message), { line });
   }
 
   const names = Object.keys(scope);

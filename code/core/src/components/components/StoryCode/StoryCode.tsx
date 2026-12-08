@@ -83,6 +83,9 @@ const grammarOf = (language: string | undefined): Grammar =>
     ? 'jsx'
     : 'html';
 
+// Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
+// shown.
+const NARROW_PX = 660;
 const TOOL_SIZE = 28;
 const TOOLS_INSET = 12;
 const COPIED_MS = 2000;
@@ -123,10 +126,8 @@ const Lines = styled.pre({
   font: 'inherit',
   color: 'inherit',
   background: 'none',
-  whiteSpace: 'break-spaces',
-  wordBreak: 'break-word',
-  overflowWrap: 'anywhere',
-  '> span': { display: 'block', padding: '0 16px', minHeight: 22 },
+  overflowX: 'auto',
+  '> span': { display: 'block', width: 'fit-content', padding: '0 16px', minHeight: 22 },
   '> span:first-of-type': { paddingRight: 'var(--sb-story-code-tools)' },
 });
 
@@ -157,6 +158,11 @@ export interface StoryCodeProps {
    */
   code: string;
   /**
+   * `code` written for a place narrower than 660 pixels, which shows it in its place while it is
+   * not typed in. `code` is what is copied.
+   */
+  narrow?: string;
+  /**
    * What the code is written in. JavaScript and TypeScript, with or without JSX, are coloured as
    * TSX, and everything else as HTML.
    */
@@ -165,6 +171,8 @@ export interface StoryCodeProps {
   ariaLabel?: string;
   /** Stands before the copy button in the code's corner. */
   tools?: ReactNode;
+  /** Whether the code's corner has a button that copies it. */
+  copyable?: boolean;
   /**
    * Makes the code something to type in, and hears what was typed once the keys are still. `code`
    * is then where the editor starts, and what it follows when `code` changes to anything else than
@@ -179,16 +187,18 @@ export interface StoryCodeProps {
 }
 
 /**
- * A story's code, in a CodeMirror editor that is as tall as the code, with a button in its corner
- * that copies it. The editor is read-only unless it is given an `onChange`. The editor of each code
- * loads once that code comes near the viewport. Until then the same text stands there, in the
- * editor's colours as soon as its grammar has loaded, so nobody waits for the editor to read it.
+ * A story's code, as tall as it is, with a button in its corner that copies it. Code given an
+ * `onChange` is a CodeMirror editor, which loads once that code comes near the viewport. Until then
+ * the same text stands there, in the editor's colours as soon as its grammar has loaded, so nobody
+ * waits for the editor to read it.
  */
 export const StoryCode = ({
   code,
+  narrow,
   language,
   ariaLabel = 'Story code',
   tools,
+  copyable = true,
   onChange,
   onReset,
   error,
@@ -196,18 +206,21 @@ export const StoryCode = ({
 }: StoryCodeProps) => {
   const grammar = grammarOf(language);
   const [near, setNear] = useState(false);
+  const editable = Boolean(onChange);
   const highlight = highlights.get(grammar);
-  const editor = near ? editors.get(grammar) : undefined;
+  const editor = near && editable ? editors.get(grammar) : undefined;
   const [, drawAgain] = useReducer((count: number) => count + 1, 0);
+  const place = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | undefined>(undefined);
   const [copied, setCopied] = useState(false);
-  const editable = Boolean(onChange);
+  const [narrowPlace, setNarrowPlace] = useState(false);
+  const shown = narrow !== undefined && narrowPlace ? narrow : code;
   // Code that is typed in can be empty, and is still there.
   const awaited = code === '' && !editable && !onReset;
-  // What this editor took from `code` or gave to `onChange` last: `code` saying anything else is
-  // news to it, from another editor of the story or a reset.
-  const held = useRef(code);
+  // What this editor took from `shown` or gave to `onChange` last: `shown` saying anything else is
+  // news to it, from another editor of the story, a reset, or a place that changed width.
+  const held = useRef(shown);
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latestOnChange = useRef(onChange);
   useLayoutEffect(() => {
@@ -229,29 +242,55 @@ export const StoryCode = ({
     return () => observer.disconnect();
   }, []);
 
-  // Asked for when the code comes near, so code nobody scrolls to loads nothing of the editor.
+  // In a layout effect, so the form for the width of the place is the one first painted.
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) =>
+      setNarrowPlace(entry.contentRect.width < NARROW_PX)
+    );
+    observer.observe(place.current!);
+    setNarrowPlace(place.current!.clientWidth < NARROW_PX);
+    return () => observer.disconnect();
+  }, []);
+
+  // The colours are a small part of the editor, and are asked for at once, so the code is coloured
+  // as soon as possible after it comes.
   useEffect(() => {
-    if (!near || editor) {
+    if (highlight) {
       return undefined;
     }
     let left = false;
-    const draw = () => !left && drawAgain();
-    // Without one of the two the code stays as it stands: readable.
-    const stay = () => {};
-    // The colours are a small part of the editor, and are there before it.
-    loadHighlight(grammar).then(draw, stay);
-    loadEditor(grammar).then(draw, stay);
+    // Without them the code stays as it stands: readable.
+    loadHighlight(grammar).then(
+      () => !left && drawAgain(),
+      () => {}
+    );
     return () => {
       left = true;
     };
-  }, [near, editor, grammar]);
+  }, [highlight, grammar]);
+
+  // Asked for when code to type in comes near, so code nobody types in or scrolls to loads nothing
+  // of the editor.
+  useEffect(() => {
+    if (!near || !editable || editor) {
+      return undefined;
+    }
+    let left = false;
+    loadEditor(grammar).then(
+      () => !left && drawAgain(),
+      () => {}
+    );
+    return () => {
+      left = true;
+    };
+  }, [near, editable, editor, grammar]);
 
   // In a layout effect, so the editor takes the place of the code that stood there in one paint.
   useLayoutEffect(() => {
     if (!editor) {
       return undefined;
     }
-    held.current = code;
+    held.current = shown;
     const typed = (doc: string) => {
       clearTimeout(typing.current);
       if (doc !== held.current) {
@@ -261,32 +300,26 @@ export const StoryCode = ({
         }, TYPING_MS);
       }
     };
-    const mounted = editor.mount(host.current!, code, ariaLabel, typed);
+    const mounted = editor.mount(host.current!, shown, ariaLabel, typed);
+    editor.setEditable(mounted, true);
     view.current = mounted;
     return () => {
       clearTimeout(typing.current);
       mounted.destroy();
       view.current = undefined;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the effect below follows `code`
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the effect below follows `shown`
   }, [editor, ariaLabel]);
 
-  // Also after the editor was mounted again, which mounts it read-only.
+  // Code that changed elsewhere, by a reset, in another editor of the story or by the width of its
+  // place, wins over keys that are still to be given on.
   useLayoutEffect(() => {
-    if (view.current) {
-      editor?.setEditable(view.current, editable);
-    }
-  }, [editor, ariaLabel, editable]);
-
-  // Code that changed elsewhere, by a reset or in another editor of the story, wins over keys that
-  // are still to be given on. Code that can no longer be typed in is the code it is given.
-  useLayoutEffect(() => {
-    if (view.current && (code !== held.current || !editable)) {
+    if (view.current && shown !== held.current) {
       clearTimeout(typing.current);
-      held.current = code;
-      editor?.replace(view.current, code);
+      held.current = shown;
+      editor?.replace(view.current, shown);
     }
-  }, [editor, code, editable]);
+  }, [editor, shown]);
 
   useEffect(() => {
     if (!copied) {
@@ -300,21 +333,25 @@ export const StoryCode = ({
     () =>
       editor
         ? []
-        : (highlight?.(code) ?? code.split('\n').map((text): Piece[] => [{ text, kind: '' }])),
-    [editor, highlight, code]
+        : (highlight?.(shown) ?? shown.split('\n').map((text): Piece[] => [{ text, kind: '' }])),
+    [editor, highlight, shown]
   );
 
-  const copy = () =>
-    createCopyToClipboardFunction()(view.current?.state.doc.toString() ?? code).then(
+  // The narrow form is copied as the code is written where there is room for it.
+  const copy = () => {
+    const text = view.current?.state.doc.toString() ?? shown;
+    return createCopyToClipboardFunction()(text === narrow ? code : text).then(
       () => setCopied(true),
       // A page that is not served securely has no clipboard to copy to.
       () => {}
     );
+  };
 
   return (
     <Wrapper
+      ref={place}
       className={className}
-      tools={1 + Number(Boolean(tools)) + Number(Boolean(onReset))}
+      tools={Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset))}
       aria-busy={awaited || undefined}
       data-testid="story-code"
     >
@@ -350,18 +387,20 @@ export const StoryCode = ({
               <UndoIcon />
             </Button>
           )}
-          <Button
-            ariaLabel={copied ? 'Copied' : 'Copy code'}
-            variant="ghost"
-            size="small"
-            padding="small"
-            onClick={copy}
-          >
-            {copied ? <CheckIcon /> : <CopyIcon />}
-          </Button>
+          {copyable && (
+            <Button
+              ariaLabel={copied ? 'Copied' : 'Copy code'}
+              variant="ghost"
+              size="small"
+              padding="small"
+              onClick={copy}
+            >
+              {copied ? <CheckIcon /> : <CopyIcon />}
+            </Button>
+          )}
         </Tools>
       )}
-      {error && <CodeError role="status">{error}</CodeError>}
+      {error && <CodeError role="alert">{error}</CodeError>}
     </Wrapper>
   );
 };

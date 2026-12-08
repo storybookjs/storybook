@@ -110,10 +110,16 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
       withSource={sourceState === 'none' ? undefined : sourceProps}
       codeEditing={{
         code: said?.code,
+        narrow:
+          said?.code === undefined && sourceProps.code === service.markup
+            ? service.narrow
+            : undefined,
+        ariaLabel: `Code of ${story.name}`,
         // Code typed back to how the story is drawn is no edit.
         onChange:
           said && !said.readOnly
-            ? (typed) => (typed === service.markup ? reset() : update(typed))
+            ? (typed) =>
+                typed === service.markup || typed === service.narrow ? reset() : update(typed)
             : undefined,
         onReset: edited ? reset : undefined,
         error: said?.error?.message,

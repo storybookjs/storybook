@@ -61,7 +61,6 @@ export function mount(
         EditorView.updateListener.of(
           (update) => update.docChanged && onChange(update.state.doc.toString())
         ),
-        EditorView.lineWrapping,
         language,
         syntaxHighlighting(highlighter),
         look,

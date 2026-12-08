@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { formatExistingFile, formatFileContent } from './formatter.ts';
+import { formatCode, formatExistingFile, formatFileContent } from './formatter.ts';
 
 let root: string;
 
@@ -103,5 +103,35 @@ describe('formatFileContent', () => {
     symlinkSync(stub, join(root, 'node_modules', 'prettier'));
 
     await expect(formatFileContent(file, edited)).resolves.toBe(`project:${edited}`);
+  });
+});
+
+describe('formatCode', () => {
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const jsx = `<Button label='Go' onClick={() => { setCount(count + 1) }} size="large" />`;
+
+  it('writes an expression as the project Prettier writes it, as wide as asked', async () => {
+    const file = createProject({ '.prettierrc': '{ "jsxSingleQuote": true, "semi": false }' });
+
+    await expect(formatCode(file, jsx, 80)).resolves.toBe(
+      `<Button\n  label='Go'\n  onClick={() => {\n    setCount(count + 1)\n  }}\n  size='large'\n/>`
+    );
+    await expect(formatCode(file, '(args) => <Button {...args} />', 40)).resolves.toBe(
+      '(args) => <Button {...args} />'
+    );
+    await expect(formatCode(file, 'function Primary() { return <Button /> }', 80)).resolves.toBe(
+      'function Primary() {\n  return <Button />\n}'
+    );
+  });
+
+  it('writes nothing without a Prettier or for code Prettier cannot read', async () => {
+    const file = createProject({});
+
+    await expect(formatCode(file, '<Button', 80)).resolves.toBeUndefined();
+    rmSync(join(root, 'node_modules', 'prettier'));
+    await expect(formatCode(file, jsx, 80)).resolves.toBeUndefined();
   });
 });

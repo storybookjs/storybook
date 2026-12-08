@@ -104,6 +104,30 @@ async function formatWithEditorConfig(
 }
 
 /**
+ * JavaScript or TypeScript code with JSX, one expression or declaration, as the Prettier of the
+ * project of `filePath` writes it `printWidth` columns wide, with the project's Prettier config or
+ * its EditorConfig. `undefined` where the project has no Prettier, or Prettier cannot read the code.
+ */
+export async function formatCode(
+  filePath: string,
+  code: string,
+  printWidth: number
+): Promise<string | undefined> {
+  try {
+    const prettier = await getProjectPrettier(filePath);
+    if (!prettier) {
+      return undefined;
+    }
+    const config = await prettier.resolveConfig(filePath, { editorconfig: true });
+    const written = await prettier.format(code, { ...config, parser: 'babel-ts', printWidth });
+    // An expression is written as a statement: with a semicolon after it, or before it.
+    return written.trim().replace(/^;/, '').replace(/;$/, '');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Format an edit of an existing file the way the project formats it: with the Prettier the project
  * installed and its Prettier config. Without such a config the content is returned as is, since
  * Prettier's defaults would restyle the whole file.

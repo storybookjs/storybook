@@ -47,6 +47,8 @@ interface EmittedSnippet {
 // `loading` says it is still to answer.
 interface ServiceDocs {
   markup?: string;
+  // The markup for a place without room for 80 columns, where it differs.
+  narrow?: string;
   warning?: string;
   // The markup follows the story's args: it is how the story is drawn.
   live?: boolean;
@@ -140,6 +142,7 @@ function StoryDocsView({
   const drawn = reads ? code : dedent(code);
   // Code that is how the story is drawn can be typed in, where the story's preview says so.
   const editable = !authored && fromService && Boolean(service?.live) && said && !said.readOnly;
+  const narrow = !authored && fromService && said?.code === undefined ? service?.narrow : undefined;
 
   return (
     <>
@@ -155,8 +158,13 @@ function StoryDocsView({
       {(code || awaited) && showsCode(parameter) && (
         <Code
           code={said?.code ?? drawn}
+          narrow={narrow}
           // Code typed back to how the story is drawn is no edit.
-          onChange={editable ? (typed) => (typed === drawn ? reset() : update(typed)) : undefined}
+          onChange={
+            editable
+              ? (typed) => (typed === drawn || typed === narrow ? reset() : update(typed))
+              : undefined
+          }
           onReset={edited ? reset : undefined}
           error={said?.error?.message}
           // The story's source as written is JavaScript, whatever its markup is written in.

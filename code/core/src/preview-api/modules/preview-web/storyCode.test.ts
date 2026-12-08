@@ -292,11 +292,24 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({
       storyId,
       code: '<Button',
-      error: { message: 'SyntaxError: Unexpected token' },
+      error: { message: 'This does not compile.' },
     });
     expect(storyCodeEvents()).toHaveLength(2);
     expect(renderToCanvas).toHaveBeenCalledTimes(draws);
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
+  });
+
+  it('says on which line code of more than one line does not compile', async () => {
+    const preview = await createPreview();
+    renderFromCode.mockRejectedValueOnce(
+      Object.assign(new SyntaxError('Unexpected token'), { line: 2 })
+    );
+
+    await preview.updateStoryCode({ storyId, code: '<div>\n  <Button' });
+
+    expect(await preview.storyCode({ storyId })).toMatchObject({
+      error: { message: 'This does not compile: see line 2.' },
+    });
   });
 
   it('reports code that throws when it is drawn, once, and draws the story as it was before', async () => {
@@ -317,7 +330,7 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({
       storyId,
       code: '<Button size={1} />',
-      error: { message: 'TypeError: size is not a string' },
+      error: { message: 'This does not render: size is not a string' },
     });
     // The first code, the second code, and once that the second threw.
     expect(storyCodeEvents()).toHaveLength(3);

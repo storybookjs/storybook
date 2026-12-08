@@ -47,6 +47,12 @@ const liveSnippetOutputSchema = v.object({
       )
     )
   ),
+  narrow: v.optional(
+    v.pipe(
+      v.string(),
+      v.description('`markup` written for a place without room for 80 columns, where it differs.')
+    )
+  ),
   warning: v.optional(v.string()),
   live: v.optional(
     v.pipe(
@@ -81,6 +87,9 @@ const storyDocSchema = v.object({
   error: v.optional(storyDocsErrorSchema),
   template: v.optional(snippetTemplateSchema),
   markupRange: v.optional(v.object({ start: v.number(), end: v.number() })),
+  formatted: v.optional(
+    v.object({ wide: v.optional(snippetTemplateSchema), narrow: v.optional(snippetTemplateSchema) })
+  ),
 });
 
 const storyDocsPayloadSchema = v.object({

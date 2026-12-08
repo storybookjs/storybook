@@ -94,12 +94,12 @@ describe('renderFromCode', () => {
   });
 
   it.each([
-    ['<Button label=', 'Unexpected token (1:15)'],
-    ['<div>\n  <Button label="a" /\n</div>', 'Unexpected token (3:7)'],
-    ['<div>\n  <Button label="a" />', 'Unexpected token (2:23)'],
-  ])('says where %j does not compile', async (code, message) => {
+    ['<Button label=', 1],
+    ['<div>\n  <Button label="a" /\n</div>', 3],
+    ['<div>\n  <Button label="a" />', 2],
+  ])('says on which line %j does not compile', async (code, line) => {
     await expect(compile(code)).rejects.toThrow(
-      expect.objectContaining({ name: 'SyntaxError', message })
+      expect.objectContaining({ name: 'SyntaxError', line })
     );
   });
 

@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+
+import type { SnippetTemplate } from '../../docs-tools/snippetTemplate.ts';
+import { formattedTemplate } from './formattedTemplate.ts';
+
+const label = { kind: 'attr', arg: 'label' };
+const attrs = { kind: 'attrs', spread: true as const };
+
+describe('formattedTemplate', () => {
+  it('keeps each hole around its code, with the whitespace before it as its space', () => {
+    const template: SnippetTemplate = [
+      '<Button',
+      { ...label, text: " label='Go'", space: ' ' },
+      { ...attrs, text: '', space: ' ' },
+      ' />',
+    ];
+
+    expect(formattedTemplate(template, '<Button\n  label="Go"\n/>')).toEqual([
+      '<Button',
+      { ...label, text: '\n  label="Go"', space: '\n  ' },
+      { ...attrs, text: '', space: ' ' },
+      '\n/>',
+    ]);
+  });
+
+  it('keeps a hole whose code the formatter wrote over several lines', () => {
+    const template: SnippetTemplate = [
+      '<Card ',
+      { kind: 'attr', arg: 'style', text: 'style={{ color: "red", padding: 4 }}' },
+      ' />',
+    ];
+
+    expect(
+      formattedTemplate(template, '<Card\n  style={{\n    color: "red",\n    padding: 4,\n  }}\n/>')
+    ).toEqual([
+      '<Card\n  ',
+      { kind: 'attr', arg: 'style', text: 'style={{\n    color: "red",\n    padding: 4,\n  }}' },
+      '\n/>',
+    ]);
+  });
+
+  it('keeps no hole whose first or last character the formatter took out', () => {
+    const template: SnippetTemplate = [
+      '<Button onClick={',
+      { kind: 'value', arg: 'onClick', text: '(fn)' },
+      '} />',
+    ];
+
+    expect(formattedTemplate(template, '<Button onClick={fn} />')).toBeUndefined();
+  });
+
+  it('keeps no hole that is only whitespace', () => {
+    expect(
+      formattedTemplate(['<b>', { kind: 'text', arg: 'children', text: ' ' }, '</b>'], '<b> </b>')
+    ).toBeUndefined();
+  });
+});

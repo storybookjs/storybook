@@ -28,7 +28,10 @@ export type PreviewProps = PropsWithChildren<{
    * the story, shown in place of the code of `withSource`, and absent while nothing is typed.
    */
   codeEditing?: Partial<
-    Pick<ComponentProps<typeof StoryCode>, 'code' | 'onChange' | 'onReset' | 'error'>
+    Pick<
+      ComponentProps<typeof StoryCode>,
+      'code' | 'narrow' | 'ariaLabel' | 'onChange' | 'onReset' | 'error'
+    >
   >;
   withToolbar?: boolean;
   className?: string;

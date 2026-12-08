@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { decode } from '@jridgewell/sourcemap-codec';
+import { type RawSourceMap, SourceMapConsumer } from 'source-map';
 
 import { componentTransform } from './component-transformer.ts';
 
@@ -361,12 +361,15 @@ describe('component transformer', () => {
     const code = `import { Body } from '../typography';\n\nexport const Badge = () => <Body />;`;
 
     const result = await transform({ code });
-    const exportLine = result.code.split('\n').indexOf('export const Badge = () => <Body />;');
-    const [[, sourceIndex, sourceLine]] = decode(result.map!.mappings)[exportLine];
+    const lines = result.code.split('\n');
+    const line = lines.indexOf('export const Badge = () => <Body />;') + 1;
+    const consumer = await new SourceMapConsumer(result.map as unknown as RawSourceMap);
 
-    expect(exportLine).toBe(4);
-    expect(result.map!.sources[sourceIndex!]).toBe('src/components/Badge.tsx');
-    expect(sourceLine).toBe(2);
+    expect(consumer.originalPositionFor({ line, column: 0 })).toMatchObject({
+      source: 'src/components/Badge.tsx',
+      line: 3,
+      column: 0,
+    });
   });
 
   it('transforms a CRLF component file into code with LF line endings', async () => {

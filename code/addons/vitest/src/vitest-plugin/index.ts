@@ -162,7 +162,7 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
           return undefined;
         }
 
-        const result = await componentTransform({
+        return componentTransform({
           code,
           fileName: id,
           getComponentArgTypes: async ({ componentName, fileName }) =>
@@ -172,8 +172,6 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
               configDir,
             }),
         });
-
-        return result;
       },
     },
   };

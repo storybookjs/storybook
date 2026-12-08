@@ -148,6 +148,38 @@ const firstTemplate = async (source: string) => {
   return { snippet, template, warning };
 };
 
+describe('the markup of a story', () => {
+  const markupOf = ({ snippet, markupRange }: Awaited<ReturnType<typeof firstStory>>) =>
+    snippet?.slice(markupRange?.start, markupRange?.end);
+
+  it('is the function of a render with statements, without the name it is declared as', async () => {
+    const story = await firstStory(`
+      import { html } from 'lit';
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = {
+        args: { label: 'Go' },
+        render: (args) => {
+          const label = args.label;
+          return html\`<test-element label=\${label}></test-element>\`;
+        },
+      };
+    `);
+    expect(markupOf(story)).toBe(`() => {
+  const label = 'Go';
+  return html\`<test-element label=\${label}></test-element>\`;
+}`);
+  });
+
+  it('is the whole snippet of a story that is drawn from its args', async () => {
+    const story = await firstStory(`
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = { args: { count: 2, disabled: true } };
+    `);
+    expect(story.markupRange).toBeUndefined();
+    expect(story.snippet).toMatch(/^<test-element/);
+  });
+});
+
 describe('buildStoryDocsPayload', () => {
   it.each([
     {
@@ -246,6 +278,7 @@ describe('buildStoryDocsPayload', () => {
   const tag = html\`<b>\${label}</b>\`;
   return html\`<test-element label=\${label} count=\${n} .heading=\${heading}>\${tag}</test-element>\`;
 };`,
+        markupRange: { start: 16, end: 265 },
       },
     },
     {

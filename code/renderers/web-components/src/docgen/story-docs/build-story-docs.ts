@@ -53,7 +53,12 @@ interface StoryDocDeps {
 
 // A story's snippet, and its `template`: the same html with a hole wherever it prints an arg, which
 // the preview fills with the args as the controls change them.
-type SnippetResult = { snippet?: string; template?: HtmlSnippetTemplate; warning?: string };
+type SnippetResult = {
+  snippet?: string;
+  template?: HtmlSnippetTemplate;
+  markupRange?: StoryDoc['markupRange'];
+  warning?: string;
+};
 type ResolvedStoryArgs = ReturnType<StoryArgsResolver['resolve']>;
 type AuthoredFallback = (resolved: ResolvedStoryArgs) => SnippetResult;
 
@@ -164,6 +169,7 @@ const baseStoryDoc = (
     id: story.id,
     name: story.name ?? storyNameFromExport(exportName),
     ...(result.snippet === undefined ? {} : { snippet: result.snippet }),
+    ...(result.markupRange && { markupRange: result.markupRange }),
     ...(result.snippet === undefined || result.template === undefined
       ? {}
       : {

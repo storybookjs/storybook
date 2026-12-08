@@ -12,6 +12,11 @@
     },
     "webcomponentsfixtures-vanilla-multi-definition--dom-node": {
       "id": "webcomponentsfixtures-vanilla-multi-definition--dom-node",
+      "markup": "() => {
+  const el = document.createElement('multi-beta');
+  el.setAttribute('beta-label', String('Beta'));
+  return el;
+}",
       "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('multi-beta');

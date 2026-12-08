@@ -12,6 +12,17 @@
     },
     "webcomponentsfixtures-fast-attributes--dom-node": {
       "id": "webcomponentsfixtures-fast-attributes--dom-node",
+      "markup": "() => {
+  const el = document.createElement('fast-attributes');
+  el.setAttribute('label', String('Count'));
+  el.setAttribute('size', String('large'));
+  if (false) {
+    el.setAttribute('disabled', '');
+  }
+  el.setAttribute('max-count', String(5));
+  (el as HTMLElement & { items: string[] }).items = ['a'] as string[];
+  return el;
+}",
       "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('fast-attributes');

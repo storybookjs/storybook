@@ -12,6 +12,16 @@
     },
     "webcomponentsfixtures-lit-property-only--dom-node": {
       "id": "webcomponentsfixtures-lit-property-only--dom-node",
+      "markup": "() => {
+  const el = document.createElement('lit-property-only') as HTMLElement & {
+    config?: unknown;
+    items?: unknown;
+  };
+  el.setAttribute('label', String('Configured'));
+  el.items = [{ name: 'Alpha' }, { name: 'Beta' }];
+  el.config = { dense: true, theme: 'dark' };
+  return el;
+}",
       "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('lit-property-only') as HTMLElement & {

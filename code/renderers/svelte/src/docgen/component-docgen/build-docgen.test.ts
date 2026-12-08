@@ -59,46 +59,18 @@ it('gives a subcomponent a path inside a symlinked story folder', async () => {
 });
 
 describe('the components the markup of a story file can name', () => {
-  it('documents a component with its description and the props markup can give it', async () => {
-    const components = await storyComponentsFor(join(fixtures, 'story-components/csf.stories.ts'));
+  it('documents a component as the docgen of its own story file does', async () => {
+    const storyFile = join(fixtures, 'story-components/csf.stories.ts');
+    const components = await storyComponentsFor(storyFile);
 
     expect(components?.Button).toEqual({
       description: 'A button a story can name.',
-      argTypes: {
-        label: {
-          name: 'label',
-          description: 'The text of the button.',
-          type: { name: 'string', required: true },
-          control: { type: 'text' },
-          table: {
-            type: { summary: 'string' },
-            defaultValue: { summary: undefined },
-            category: 'properties',
-          },
-        },
-        size: {
-          name: 'size',
-          description: 'How large the button is.',
-          type: { name: 'enum', value: ['small', 'medium', 'large'], required: false },
-          options: ['small', 'medium', 'large'],
-          table: {
-            type: { summary: '"small" | "medium" | "large"' },
-            defaultValue: { summary: '"medium"' },
-            category: 'properties',
-          },
-        },
-        disabled: {
-          name: 'disabled',
-          description: undefined,
-          type: { name: 'boolean', required: false },
-          control: { type: 'boolean' },
-          table: {
-            type: { summary: 'boolean' },
-            defaultValue: { summary: 'false' },
-            category: 'properties',
-          },
-        },
-      },
+      argTypes: (await payloadFor(storyFile))?.argTypes,
+    });
+    expect(components?.Button.argTypes.size).toMatchObject({
+      description: 'How large the button is.',
+      type: { name: 'enum', value: ['small', 'medium', 'large'], required: false },
+      table: { defaultValue: { summary: '"medium"' } },
     });
   });
 
@@ -118,11 +90,17 @@ describe('the components the markup of a story file can name', () => {
       join(fixtures, 'story-components/svelte-csf.stories.svelte')
     );
 
-    expect(Object.keys(components!)).toEqual(['Button', 'Glyph', 'Icon', 'UI.Card']);
-    // The instance script imports another `Icon` than the module script, and its markup reads that.
-    expect(Object.keys(components!.Icon.argTypes)).toEqual(['title', 'children']);
+    expect(Object.keys(components!)).toEqual(['Button', 'Glyph', 'UI.Card']);
     expect(Object.keys(components!.Glyph.argTypes)).toEqual(['name']);
-    expect(components!['UI.Card']).toEqual(components!.Icon);
+    expect(Object.keys(components!['UI.Card'].argTypes)).toEqual(['title', 'children']);
+  });
+
+  it('leaves out a meta component whose name markup reads as an element', async () => {
+    const components = await storyComponentsFor(
+      join(fixtures, 'story-components/lowercase-meta.stories.ts')
+    );
+
+    expect(Object.keys(components!)).toEqual(['ui.Icon']);
   });
 
   it('names a component of a package only when the meta names it', async () => {

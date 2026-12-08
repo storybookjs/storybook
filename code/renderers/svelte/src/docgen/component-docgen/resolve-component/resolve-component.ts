@@ -88,14 +88,14 @@ const unresolved = (specifier: string, exportName: string) =>
   new Error(`Could not resolve \`${specifier}\` export \`${exportName}\``);
 
 // A story file read for the components it names: a CSF file, or a Svelte CSF file's `defineMeta`
-// object, its scripts, and the tags of its markup that name a member, such as `<UI.Button>`.
+// object and module script, with the parsed file they come from.
 type StoryFile = { storyPath: string } & (
   | { csf: CsfFile }
   | {
       meta: E.ObjectExpression | undefined;
       module: ReferenceModule;
-      instance: ReferenceModule | undefined;
-      memberTags: string[];
+      source: string;
+      ast: SvelteAST.Root;
     }
 );
 
@@ -197,39 +197,64 @@ function memberName(node: ESTreeNode): string | undefined {
   return object && `${object}.${node.property.name}`;
 }
 
+const startsWithCapital = (name: string) => /^\p{Lu}/u.test(name);
+
+// Markup reads a tag as a component when it has a capital or a dot, and as an element otherwise.
+const isComponentTag = (name: string) => startsWithCapital(name) || name.includes('.');
+
+type Script = ReferenceModule & { imports: ReturnType<typeof collectImportBindings> };
+
+const scriptOf = (module: ReferenceModule): Script => ({
+  ...module,
+  imports: collectImportBindings(module.editor.program),
+});
+
 // The names of a script that markup can write as the tag of a component: an import, or a member
-// the script reads, such as `UI.Button`. By convention a component has a capital. Without that
-// rule every `expect.any` is followed to the module that declares it.
-function componentNames({ editor }: ReferenceModule): string[] {
-  const names = [...collectImportBindings(editor.program).keys()];
+// the script reads, such as `UI.Button`. A member counts only with a capital, as a component has by
+// convention: `expect.any` is a member too, and each one is followed to the module that declares it.
+function componentNames({ editor, imports }: Script): string[] {
+  const names = [...imports.keys()].filter(isComponentTag);
   walkScript(editor.program, (node) => {
     const name = node.type === 'MemberExpression' && memberName(node);
-    if (name) names.push(name);
+    if (name && startsWithCapital(name.slice(name.lastIndexOf('.') + 1))) names.push(name);
   });
-  return names.filter((name) => /^\p{Lu}/u.test(name.slice(name.lastIndexOf('.') + 1)));
+  return names;
+}
+
+function memberTags(ast: SvelteAST.Root): string[] {
+  const tags: string[] = [];
+  walkMarkup<SvelteAST.SvelteNode, null>(ast.fragment, null, {
+    Component(node, { next }) {
+      if (node.name.includes('.')) tags.push(node.name);
+      next();
+    },
+  });
+  return tags;
 }
 
 const inNodeModules = (filePath: string) => /[\\/]node_modules[\\/]/.test(filePath);
 
-function importsFromPackage({ editor, filePath }: ReferenceModule, name: string): boolean {
-  const imported = collectImportBindings(editor.program).get(name);
+function importsFromPackage({ imports, filePath }: Script, name: string): boolean {
+  const imported = imports.get(name);
   const file = imported && resolveFileOrUndefined(moduleResolver, filePath, imported.importId);
   return !!imported && (!file || inNodeModules(file));
 }
 
 // The components the markup of a story file can name, by the tag markup writes for them: the
-// imports of the file that lead to a component. In a Svelte CSF file a name of the instance script
-// hides one of the module script. A component of a package is only there when the meta names it.
-// `undefined` when the file is no story file.
+// imports of the file that lead to a component, and the members it reads of a namespace or an
+// object. A Svelte CSF file has those of both its scripts and the member tags of its markup. A
+// component of a package is only there when the meta names it. `undefined` when the entry has no
+// story file.
 export async function resolveStoryComponents(
   entry: IndexEntry
 ): Promise<Record<string, ResolvedSvelteComponent> | undefined> {
   const story = await readStoryFile(entry);
   if (!story) return undefined;
-  const scripts =
-    'csf' in story
-      ? [scriptWithMeta(story)]
-      : [story.instance, story.module].filter((script) => script !== undefined);
+  const instance = 'csf' in story ? undefined : story.ast.instance;
+  const scripts = [
+    scriptWithMeta(story),
+    ...('csf' in story || !instance ? [] : [scriptModule(story.source, instance, story.storyPath)]),
+  ].map(scriptOf);
   const namedByMeta = new Set(
     [metaComponent(story), ...metaSubcomponents(story).map(({ node }) => node)].flatMap(
       (node) => (node && memberName(node)) || []
@@ -237,13 +262,14 @@ export async function resolveStoryComponents(
   );
   const names = new Set([
     ...scripts.flatMap(componentNames),
-    ...('csf' in story ? [] : story.memberTags),
-    ...namedByMeta,
+    ...('csf' in story ? [] : memberTags(story.ast)),
+    ...[...namedByMeta].filter(isComponentTag),
   ]);
 
   const resolved: Record<string, ResolvedSvelteComponent> = {};
   for (const name of [...names].sort()) {
     const [root] = name.split('.');
+    // Svelte lets only one of the scripts declare a name.
     const script = scripts.find(({ editor }) => editor.scopes.program.bindings.has(root));
     if (!script) continue;
     const fromMeta = namedByMeta.has(name);
@@ -284,17 +310,10 @@ async function readSvelteMeta(file: string, storyPath: string) {
     filename: storyPath,
   }) as unknown as { start: number; end: number };
   const meta = parseExpression(source.slice(start, end));
-  const memberTags: string[] = [];
-  walkMarkup<SvelteAST.SvelteNode, null>(ast.fragment, null, {
-    Component(node, { next }) {
-      if (node.name.includes('.')) memberTags.push(node.name);
-      next();
-    },
-  });
   return {
     meta: meta.type === 'ObjectExpression' ? meta : undefined,
     module: scriptModule(source, ast.module!, storyPath),
-    instance: ast.instance ? scriptModule(source, ast.instance, storyPath) : undefined,
-    memberTags,
+    source,
+    ast,
   };
 }

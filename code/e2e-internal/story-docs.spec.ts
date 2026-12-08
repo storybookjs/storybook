@@ -16,7 +16,7 @@ const codePanelStoryPath = join(
   'addons/docs/template/stories/codePanel/index.stories.tsx'
 );
 
-/** Story id for the Default export in the Code Panel demo (see internal Storybook index). */
+// The id of the Default export of the `codePanel` template stories.
 const storyPath = '/story/addons-docs-codepanel--default';
 const withoutTransformStoryPath = '/story/addons-docs-codepanel--without-transform';
 const docsPath = '/docs/addons-docs-codepanel--docs';
@@ -62,19 +62,17 @@ async function expectDocgenServer(page: Page) {
     .toBe(true);
 }
 
-async function openCodePanel(page: Page) {
-  await page.getByRole('tab', { name: 'Code' }).click();
-  await expect(page.getByRole('tabpanel', { name: 'Code' })).toBeVisible({
-    timeout: PREVIEW_STORY_TIMEOUT,
-  });
+// The story's code, which stands in the Controls panel above its controls.
+function storyCode(page: Page) {
+  return page.getByRole('tabpanel', { name: 'Controls' }).getByTestId('story-code');
 }
 
-async function expectCodePanelToContainLabel(
+async function expectStoryCodeToContainLabel(
   page: Page,
   label: string,
   timeout = PREVIEW_STORY_TIMEOUT
 ) {
-  await expect(page.getByRole('tabpanel', { name: 'Code' })).toContainText(label, { timeout });
+  await expect(storyCode(page)).toContainText(label, { timeout });
 }
 
 function defaultStoryPreviewLocator(page: Page) {
@@ -90,7 +88,7 @@ function defaultStoryPreviewLocator(page: Page) {
 async function autodocsDefaultSourceLocator(page: Page) {
   const preview = defaultStoryPreviewLocator(page);
   await expect(preview).toBeVisible({ timeout: PREVIEW_STORY_TIMEOUT });
-  return preview.locator('pre.prismjs');
+  return preview.getByTestId('story-code');
 }
 
 async function expectAutodocsDefaultSourceToContainLabel(
@@ -154,7 +152,7 @@ test.describe('story-docs open service', () => {
       }
     });
 
-    test('updates the Code panel and autodocs source when story args change without navigation', async ({
+    test('updates the code of the story page and the docs page when story args change without navigation', async ({
       page,
     }) => {
       await restoreFile(codePanelStoryPath, originalCodePanelStorySource!);
@@ -164,8 +162,7 @@ test.describe('story-docs open service', () => {
       await expectAutodocsDefaultSourceToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
 
       await gotoCodePanelStory(page);
-      await openCodePanel(page);
-      await expectCodePanelToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
+      await expectStoryCodeToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
 
       await gotoAutodocsPage(page);
 
@@ -183,12 +180,9 @@ test.describe('story-docs open service', () => {
       );
 
       await gotoCodePanelStory(page);
-      await openCodePanel(page);
       await expectPreviewButtonLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_AFTER);
-      await expectCodePanelToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_AFTER);
-      await expect(page.getByRole('tabpanel', { name: 'Code' })).not.toContainText(
-        E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE
-      );
+      await expectStoryCodeToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_AFTER);
+      await expect(storyCode(page)).not.toContainText(E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
     });
   });
 
@@ -197,10 +191,21 @@ test.describe('story-docs open service', () => {
   test.describe('live snippets', () => {
     const LIVE_LABEL = 'e2eLiveSnippet';
 
-    test('the Code panel follows the controls', async ({ page }) => {
+    test('the code of a story page is only how the story is drawn, above its controls', async ({
+      page,
+    }) => {
       await gotoCodePanelStory(page);
-      await openCodePanel(page);
-      await expectCodePanelToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
+      await expectStoryCodeToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
+
+      // One element, with no import before it and no declaration around it.
+      await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="e2eStoryDocsBefore" \/>$/);
+      await expect(storyCode(page).locator('.cm-content')).toBeVisible();
+      await expect(storyCode(page).locator('.cm-gutters')).toHaveCount(0);
+    });
+
+    test('the code of a story page follows the controls', async ({ page }) => {
+      await gotoCodePanelStory(page);
+      await expectStoryCodeToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
       // The templates come with the story docs, so changing the args loads nothing again.
       const storyDocsRequests: string[] = [];
       page.on('request', (request) => {
@@ -209,22 +214,20 @@ test.describe('story-docs open service', () => {
         }
       });
 
-      await page.getByRole('tab', { name: 'Controls' }).click();
       const label = page.locator('#storybook-panel-root textarea[name=label]');
       await label.fill(`${LIVE_LABEL}First`);
       await expectPreviewButtonLabel(page, `${LIVE_LABEL}First`);
       await label.fill(LIVE_LABEL);
       await expectPreviewButtonLabel(page, LIVE_LABEL);
 
-      await openCodePanel(page);
-      await expectCodePanelToContainLabel(page, LIVE_LABEL);
-      await expect(page.getByRole('tabpanel', { name: 'Code' })).not.toContainText(
-        E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE
-      );
+      await expectStoryCodeToContainLabel(page, LIVE_LABEL);
+      await expect(storyCode(page)).not.toContainText(E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
       expect(storyDocsRequests).toStrictEqual([]);
     });
 
-    test('autodocs Show code follows the controls', async ({ page }) => {
+    test('the code under a story of a docs page is always open, and follows the controls', async ({
+      page,
+    }) => {
       await gotoAutodocsPage(page);
       await expectAutodocsDefaultSourceToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
 
@@ -236,55 +239,47 @@ test.describe('story-docs open service', () => {
 
     // The internal Storybook has a `transform` for every story, which only the preview can run, so
     // the manager fills the snippet of a story without one.
-    test('the Code panel follows the controls without the snippet the preview sends', async ({
+    test('the code of a story page follows the controls without the snippet the preview sends', async ({
       page,
     }) => {
       await dropPreviewSnippets(page);
       await gotoStory(page, withoutTransformStoryPath);
 
-      await page.getByRole('tab', { name: 'Controls' }).click();
       await page.locator('#storybook-panel-root textarea[name=label]').fill(LIVE_LABEL);
       await expectPreviewButtonLabel(page, LIVE_LABEL);
 
-      await openCodePanel(page);
-      await expect(page.getByRole('tabpanel', { name: 'Code' })).toContainText(LIVE_LABEL, {
-        timeout: PREVIEW_STORY_TIMEOUT,
-      });
+      await expectStoryCodeToContainLabel(page, LIVE_LABEL);
     });
 
-    // The manager cannot run a `transform`, so the Code panel shows the preview's snippet.
-    test('the Code panel shows the snippet a story transforms', async ({ page }) => {
+    // The manager cannot run a `transform`, so the story page shows the preview's snippet.
+    test('the code of a story page is the snippet a story transforms', async ({ page }) => {
       await gotoStory(page, '/story/addons-docs-examples-stories-for-the-source-block--transform');
-      await page.getByRole('tab', { name: 'Controls' }).click();
       await page.locator('#storybook-panel-root textarea[name=something]').fill(LIVE_LABEL);
 
-      await openCodePanel(page);
-      const panel = page.getByRole('tabpanel', { name: 'Code' });
-      await expect(panel).toContainText(LIVE_LABEL, { timeout: PREVIEW_STORY_TIMEOUT });
-      await expect(panel).toContainText(
+      await expectStoryCodeToContainLabel(page, LIVE_LABEL);
+      await expect(storyCode(page)).toContainText(
         'this comment has been added via parameters.docs.source.transform!'
       );
     });
 
-    // Without the preview's snippet, the panel of a story with a `transform` stays empty: it never
-    // shows a snippet the manager filled, which would be the one before the `transform`.
-    test('the Code panel does not fill a story with a transform itself', async ({ page }) => {
+    // Without the preview's snippet, the place of the code of a story with a `transform` stays
+    // empty: it never shows a snippet the manager filled, which would be the one before the
+    // `transform`.
+    test('the story page does not fill the code of a story with a transform itself', async ({
+      page,
+    }) => {
       await dropPreviewSnippets(page);
       await gotoStory(page, withoutTransformStoryPath);
-      await openCodePanel(page);
-      const panel = page.getByRole('tabpanel', { name: 'Code' });
-      await expect(panel).toContainText('Without transform', { timeout: PREVIEW_STORY_TIMEOUT });
+      await expectStoryCodeToContainLabel(page, 'Without transform');
 
       await page.locator(`[data-item-id="${componentId}--default"]`).click();
       await waitForPreviewReady(page);
       // The manager has the story's parameters once it shows the story's controls.
-      await page.getByRole('tab', { name: 'Controls' }).click();
       await expect(page.locator('#storybook-panel-root textarea[name=label]')).toHaveValue(
         E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE
       );
 
-      await openCodePanel(page);
-      await expect(panel).not.toContainText(E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
+      await expect(storyCode(page)).toHaveText('');
     });
 
     test.describe('args no snippet can show', () => {
@@ -297,10 +292,11 @@ test.describe('story-docs open service', () => {
         ['Add a tag', 'tags'],
         ['Change onSelect', 'onSelect'],
       ]) {
-        test(`the Code panel warns about ${arg} and keeps the static snippet`, async ({ page }) => {
+        test(`the story page warns about ${arg} and keeps the static snippet`, async ({ page }) => {
           await gotoStory(page, storyPath);
-          await openCodePanel(page);
-          const panel = page.getByRole('tabpanel', { name: 'Code' });
+          // A tooltip opens on hover only once the pointer was used in the manager.
+          await page.getByRole('tab', { name: 'Controls' }).click();
+          const panel = storyCode(page);
           await expect(panel).toContainText(staticSnippet, { timeout: PREVIEW_STORY_TIMEOUT });
           const warning = panel.getByRole('button', { name: 'Incomplete code snippet' });
           await expect(warning).toHaveCount(0);
@@ -317,8 +313,7 @@ test.describe('story-docs open service', () => {
         await gotoStory(page, '/docs/addons-docs-examples-live-snippet-args--docs');
         // The primary story comes first on the page.
         const docs = previewFrame(page);
-        await docs.getByRole('switch', { name: 'Show code' }).first().click();
-        const source = docs.locator('pre.prismjs').first();
+        const source = docs.getByTestId('story-code').first();
         await expect(source).toContainText(staticSnippet, { timeout: PREVIEW_STORY_TIMEOUT });
 
         await docs.getByRole('button', { name: 'Add a tag' }).first().click();
@@ -344,8 +339,78 @@ test.describe('story-docs open service', () => {
     });
   });
 
+  // In a static build the editor is a file of its own with a name to tell it by.
+  test.describe("the editor of a story's code", () => {
+    const EDITOR_FILE = /\/code-mirror-[^/]*\.js/;
+
+    test.beforeEach(() => {
+      test.skip(runsAgainstDevServer, 'The dev server serves the editor under other names.');
+    });
+
+    test('the code of a docs page is readable, in its colours, without the editor', async ({
+      page,
+    }) => {
+      await page.route(EDITOR_FILE, (route) => route.abort());
+      await gotoAutodocsPage(page);
+
+      const code = await autodocsDefaultSourceLocator(page);
+      await expect(code).toContainText(E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE, {
+        timeout: STATIC_LOAD_TIMEOUT,
+      });
+      await expect(code.locator('.sb-code-property', { hasText: 'label' })).toBeVisible();
+      await expect(code.locator('.cm-editor')).toHaveCount(0);
+    });
+
+    test('the editor takes the place of the code without changing a colour', async ({ page }) => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(EDITOR_FILE, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await gotoAutodocsPage(page);
+      const code = await autodocsDefaultSourceLocator(page);
+      const colours = () =>
+        code
+          .locator('[class^="sb-code-"]')
+          .evaluateAll((tokens) =>
+            tokens.map((token) => `${token.textContent}: ${getComputedStyle(token).color}`)
+          );
+      await expect(code.locator('.sb-code-property', { hasText: 'label' })).toBeVisible({
+        timeout: STATIC_LOAD_TIMEOUT,
+      });
+      const before = await colours();
+      const box = await code.boundingBox();
+
+      release();
+      await expect(code.locator('.cm-editor')).toBeVisible();
+
+      expect(await colours()).toStrictEqual(before);
+      expect(await code.boundingBox()).toStrictEqual(box);
+    });
+
+    test('a docs page without code does not load the editor', async ({ page }) => {
+      const editorRequests: string[] = [];
+      page.on('request', (request) => {
+        if (EDITOR_FILE.test(request.url())) {
+          editorRequests.push(request.url());
+        }
+      });
+
+      await page.goto(`${storybookUrl}/?path=/docs/brand-typography--docs`);
+      await waitForPreviewReady(page);
+      await expect(previewFrame(page).locator('.sbdocs-content')).toBeVisible({
+        timeout: STATIC_LOAD_TIMEOUT,
+      });
+      await page.waitForLoadState('load');
+
+      await expect(previewFrame(page).getByTestId('story-code')).toHaveCount(0);
+      expect(editorRequests).toStrictEqual([]);
+    });
+  });
+
   test.describe('static build', () => {
-    test('serves prebuilt story-docs JSON and renders snippets in the Code panel and autodocs', async ({
+    test('serves prebuilt story-docs JSON and renders the code of the story page and the docs page', async ({
       page,
       request,
     }) => {
@@ -389,8 +454,7 @@ test.describe('story-docs open service', () => {
       );
 
       await gotoCodePanelStory(page);
-      await openCodePanel(page);
-      await expectCodePanelToContainLabel(
+      await expectStoryCodeToContainLabel(
         page,
         E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE,
         STATIC_LOAD_TIMEOUT

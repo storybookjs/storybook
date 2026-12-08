@@ -7,6 +7,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ManagerContext } from 'storybook/manager-api';
 import { expect, fn, waitFor, within } from 'storybook/test';
 
+import { SNIPPET_RENDERED } from '../../docs-tools/shared.ts';
 import { buildQueryState } from '../../shared/open-service/query-state.ts';
 import type { QueryState } from '../../shared/open-service/types.ts';
 import { ControlsPanel } from './ControlsPanel.tsx';
@@ -494,5 +495,191 @@ export const SaveBarDoesNotCoverLastControl: Story = {
 
     // The last control's bottom must clear the top of the save bar.
     await expect(lastRowRect.bottom).toBeLessThanOrEqual(barRect.top + 1);
+  },
+};
+
+const describedStoryData = { ...serviceStoryData, name: 'Primary' };
+const describedDocs = {
+  description: { story: 'One of the group is `pressed` at a time.' },
+  source: { originalSource: '{ args: { variant: "primary" } }' },
+};
+const describedChannel = createApiChannel();
+const describedManagerContext: any = {
+  ...serviceManagerContext,
+  api: {
+    ...serviceManagerContext.api,
+    ...describedChannel,
+    getCurrentStoryData: fn(() => describedStoryData).mockName('api::getCurrentStoryData'),
+    getCurrentParameter: fn((key: string) => (key === 'docs' ? describedDocs : {})).mockName(
+      'api::getCurrentParameter'
+    ),
+  },
+};
+const withDescribedStory: Story['decorators'] = [
+  (storyFn) => (
+    <ManagerContext.Provider value={describedManagerContext}>{storyFn()}</ManagerContext.Provider>
+  ),
+];
+
+// A `core/story-docs` service that has the story docs of the described story.
+const storyDocsPayload = {
+  id: 'example-button',
+  name: 'Button',
+  path: './Button.stories.tsx',
+  stories: { [describedStoryData.id]: { id: describedStoryData.id, name: 'Primary' } },
+};
+const liveSnippet = { markup: '<Button variant="primary" />' };
+const storyDocsService: any = {
+  queries: {
+    storyDocs: { get: fn(() => storyDocsPayload), loaded: fn(async () => storyDocsPayload) },
+    liveSnippet: {
+      get: fn(() => liveSnippet),
+      subscribe: fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
+        callback(
+          buildQueryState(liveSnippet, { status: 'success', error: undefined, loadStatus: 'idle' })
+        );
+        return fn();
+      }),
+    },
+  },
+};
+
+/** The first panel of a story page: what the story's file says of it, its code, its controls. */
+export const DescriptionAndCodeAboveControls: Story = {
+  args: { storyDocsService },
+  decorators: withDescribedStory,
+  play: async ({ canvas }) => {
+    const description = await canvas.findByTestId('story-description');
+    const code = await canvas.findByTestId('story-code');
+    const controls = await canvas.findByText('variant');
+
+    await expect(description).toHaveTextContent('One of the group is pressed at a time.');
+    await expect(code).toHaveTextContent('<Button variant="primary" />');
+    await expect(description.compareDocumentPosition(code)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await expect(code.compareDocumentPosition(controls)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await expect(canvas.getByRole('button', { name: 'Copy code' })).toBeVisible();
+  },
+};
+
+/**
+ * Where no service reads the stories, the code is what the story's renderer emits while it
+ * renders, and the story's source as written until then.
+ */
+export const CodeEmittedByTheRenderer: Story = {
+  decorators: withDescribedStory,
+  play: async ({ canvas }) => {
+    const code = await canvas.findByTestId('story-code');
+    await expect(code).toHaveTextContent('{ args: { variant: "primary" } }');
+
+    describedChannel.emit(SNIPPET_RENDERED, {
+      id: describedStoryData.id,
+      source: '<Button variant="primary">Emitted</Button>',
+    });
+    await waitFor(() => expect(code).toHaveTextContent('Emitted'));
+
+    describedChannel.emit(SNIPPET_RENDERED, { id: 'another--story', source: '<Other />' });
+    await expect(code).toHaveTextContent('Emitted');
+  },
+};
+
+/** A snippet only the preview can make, as with a `docs.source.transform`, wins over the service's. */
+export const CodeOnlyThePreviewHas: Story = {
+  args: { storyDocsService },
+  decorators: withDescribedStory,
+  play: async ({ canvas }) => {
+    const code = await canvas.findByTestId('story-code');
+    describedChannel.emit(SNIPPET_RENDERED, {
+      id: describedStoryData.id,
+      source: '<Button variant="primary" /> // transformed',
+      previewOnly: true,
+    });
+    await waitFor(() => expect(code).toHaveTextContent('// transformed'));
+  },
+};
+
+const withoutCodeContext: any = {
+  ...describedManagerContext,
+  api: {
+    ...describedManagerContext.api,
+    getCurrentParameter: fn((key: string) =>
+      key === 'docs' ? { ...describedDocs, codePanel: false } : {}
+    ).mockName('api::getCurrentParameter'),
+  },
+};
+
+/** `parameters.docs.codePanel: false` leaves the code out of the panel. */
+export const CodeLeftOut: Story = {
+  args: { storyDocsService },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={withoutCodeContext}>{storyFn()}</ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId('story-description')).toBeVisible();
+    await expect(await canvas.findByText('variant')).toBeInTheDocument();
+    await expect(canvas.queryByTestId('story-code')).not.toBeInTheDocument();
+  },
+};
+
+const controlsDisabledContext: any = {
+  ...describedManagerContext,
+  api: {
+    ...describedManagerContext.api,
+    getCurrentParameter: fn((key: string) =>
+      key === 'docs' ? describedDocs : key === 'controls' ? { disable: true } : {}
+    ).mockName('api::getCurrentParameter'),
+  },
+};
+
+/** `parameters.controls.disable` takes the controls out of the panel, and leaves the code. */
+export const ControlsDisabled: Story = {
+  args: { storyDocsService },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={controlsDisabledContext}>{storyFn()}</ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByTestId('story-code')).toHaveTextContent(
+      '<Button variant="primary" />'
+    );
+    await expect(canvasElement.querySelector('.docblock-argstable')).toBeNull();
+  },
+};
+
+const refDocs = { source: { originalSource: '{ render: () => <Button /> }' } };
+const refStoryContext: any = {
+  ...managerContext,
+  api: {
+    ...managerContext.api,
+    getCurrentStoryData: fn(() => ({ ...storyData, name: 'Primary', prepared: true })).mockName(
+      'api::getCurrentStoryData'
+    ),
+    getCurrentParameter: fn((key: string) => (key === 'docs' ? refDocs : {})).mockName(
+      'api::getCurrentParameter'
+    ),
+  },
+};
+
+/**
+ * A story of a composed Storybook has its story docs in that Storybook, so it never waits for this
+ * Storybook's service: until its renderer emits a snippet, its code is its source as written.
+ */
+export const RefStoryCode: Story = {
+  args: { storyDocsService },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={refStoryContext}>{storyFn()}</ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId('story-code')).toHaveTextContent(
+      '{ render: () => <Button /> }'
+    );
+    await expect(storyDocsService.queries.liveSnippet.subscribe).not.toHaveBeenCalled();
+  },
+  beforeEach: () => {
+    storyDocsService.queries.liveSnippet.subscribe.mockClear();
   },
 };

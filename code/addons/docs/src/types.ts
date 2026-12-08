@@ -102,7 +102,10 @@ type CanvasBlockParameters = {
   layout?: 'centered' | 'fullscreen' | 'padded';
   /** Specifies which story is rendered */
   of: ModuleExport;
-  /** Show story source code */
+  /**
+   * Whether the story's code stands under it. `none` leaves it out; `hidden` and `shown` both show
+   * it, as the code is always open.
+   */
   sourceState?: 'hidden' | 'shown' | 'none';
   /**
    * Story configuration
@@ -188,7 +191,8 @@ export interface DocsParameters {
     canvas?: Partial<CanvasBlockParameters>;
 
     /**
-     * Show the Code panel by default. Set to `false` to hide it.
+     * Whether the story's code stands in the Controls panel of its story page. Set to `false` to
+     * leave it out.
      *
      * @see https://storybook.js.org/docs/writing-docs/code-panel
      */

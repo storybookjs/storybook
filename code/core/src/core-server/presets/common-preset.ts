@@ -357,9 +357,9 @@ async function getPrintHoleModule(options: Options): Promise<string | undefined>
     : undefined;
 }
 
-// The manager fills the Code panel itself, so it needs the renderer's hole printer too. The manager
-// is built once from its entries and cannot import a module later, which is why the printer module
-// is one of them.
+// The manager fills the code of a story page itself, so it needs the renderer's hole printer too.
+// The manager is built once from its entries and cannot import a module later, which is why the
+// printer module is one of them.
 export const managerEntries = async (existing: any, options: Options) => {
   const printHoleModule = await getPrintHoleModule(options);
   return [

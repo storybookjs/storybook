@@ -344,7 +344,7 @@ When the `typescript` package is not installed, Vue 3 falls back to builder docg
 
 <If renderer={['react','angular','vue','svelte','web-components','solid']}>
 
-Enable server-side docgen. Storybook extracts component metadata on the dev server using the TypeScript Language Service instead of injecting docgen into the preview bundle. This provides faster startup, more accurate [Controls](../../essentials/controls.mdx) and ArgTypes tables in [autodocs](../../writing-docs/autodocs.mdx), and improved code snippets in docs and the Code panel. [Manifests](../../ai/reference/manifests.mdx) and the [MCP server](../../ai/reference/mcp-server.mdx) use an optimized, ref-based format that loads faster for AI agents.
+Enable server-side docgen. Storybook extracts component metadata on the dev server using the TypeScript Language Service instead of injecting docgen into the preview bundle. This provides faster startup, more accurate [Controls](../../essentials/controls.mdx) and ArgTypes tables in [autodocs](../../writing-docs/autodocs.mdx), and improved code snippets in docs and the Controls panel. [Manifests](../../ai/reference/manifests.mdx) and the [MCP server](../../ai/reference/mcp-server.mdx) use an optimized, ref-based format that loads faster for AI agents.
 
 Snippets follow the Controls table by default. To keep them static, see [`experimentalLiveServerSnippets`](#experimentalliveserversnippets).
 
@@ -386,7 +386,7 @@ Type: `boolean`
 
 Default: `true`
 
-Make story snippets follow the Controls table. When you change a control, the snippet in the Code panel, the Canvas **Show code** view, and the MDX `<Source>` block show the new arg values. This needs [`docgenServer`](#docgenserver).
+Make story snippets follow the Controls table. When you change a control, the story's code in the Controls panel, under the story on a docs page, and in the MDX `<Source>` block shows the new arg values. This needs [`docgenServer`](#docgenserver).
 
 If a snippet cannot follow a changed arg, Storybook shows the static snippet with a warning.
 

@@ -1,6 +1,9 @@
+/** ID of the virtual module whose `importFn(importPath)` export loads story files. */
+export const VIRTUAL_STORIES_MODULE_ID = 'virtual:/@storybook/builder-vite/storybook-stories.js';
+
 export const SB_VIRTUAL_FILES = {
   VIRTUAL_APP_FILE: 'virtual:/@storybook/builder-vite/vite-app.js',
-  VIRTUAL_STORIES_FILE: 'virtual:/@storybook/builder-vite/storybook-stories.js',
+  VIRTUAL_STORIES_FILE: VIRTUAL_STORIES_MODULE_ID,
   VIRTUAL_ADDON_SETUP_FILE: 'virtual:/@storybook/builder-vite/setup-addons.js',
 };
 

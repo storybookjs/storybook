@@ -176,7 +176,7 @@ describe('server static builds', () => {
       );
 
       await expect(buildStaticFiles()).rejects.toThrow(
-        'must name "internal-fixture/static-files-without-own-path/value.json"'
+        'The staticFiles of query "internal-fixture/static-files-without-own-path.value" must name "value.json"'
       );
     });
 

@@ -463,7 +463,7 @@ and `yarn storybook:ui:build` runs do not register the debug service.
 
 When any runtime registers a service definition:
 
-1. [service-registry.ts](./service-registry.ts) merges any registration-time `staticInputs` overrides for queries and handler overrides for commands.
+1. [service-registry.ts](./service-registry.ts) merges any registration-time `staticInputs` and `staticFiles` overrides for queries and handler overrides for commands.
 2. It passes the shared registry API into [service-runtime.ts](./service-runtime.ts).
 3. [service-runtime.ts](./service-runtime.ts) creates a signal-backed state container from a by-value copy of `initialState`, so a reference the definition shares between two keys becomes two objects.
 4. It builds a per-invocation `self` for each command whose `setState` records and authors entries tagged with that command's name.
@@ -612,7 +612,7 @@ For each static input it:
 2. validates the static input using the query's `input` schema
 3. runs the runtime's `runLoadOnce(queryName, validatedInput)` helper, which drives the load body (and any loads it triggers via wrapped self queries) to completion
 4. resolves the normalized logical output path as `<serviceId>/<staticPath(input)>`
-5. stores the resulting runtime state in the final `StaticStore`
+5. stores the resulting runtime state in the final `StaticStore`, split over several paths when the query is registered with `staticFiles`
 
 `staticPath` is declared on the definition layer as `(input) => string`, relative to the service's
 own output folder. The static build always prepends the service id so two services cannot write to

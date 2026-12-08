@@ -114,7 +114,7 @@ export async function buildStaticFiles(): Promise<StaticStore> {
                 throw new OpenServiceStaticFilesMissingPathError({
                   serviceId: service.id,
                   name: queryName,
-                  path,
+                  path: staticPath(validatedInput),
                 });
               }
               return files;

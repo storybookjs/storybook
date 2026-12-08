@@ -129,7 +129,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     // This could result in telemetry events being lost.
     telemetry(
       'test-run',
-      async () => ({ runner: invokedBy, watch: false, setup: await observation }),
+      async () => ({ runner: invokedBy, watch: false, projectObservation: await observation }),
       { configDir: options.configDir }
     );
   }
@@ -237,7 +237,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
           const storyIndex = await generator?.getIndex();
           const payload: any = {
             precedingUpgrade: await getPrecedingUpgrade(),
-            setup: await observation,
+            projectObservation: await observation,
           };
           if (storyIndex) {
             payload.storyIndex = summarizeIndex(storyIndex);

@@ -16,8 +16,8 @@ import { detectRunEnvironment } from 'storybook/internal/telemetry';
 
 import { join, relative, resolve } from 'pathe';
 
-/** What a run saw of `storybook.lock` and the config dir. The `setup` field of telemetry events. */
-export interface Observation {
+/** What a run saw of `storybook.lock` and the config dir. The `projectObservation` field of telemetry events. */
+export interface ProjectObservation {
   /** The status of the file before this run wrote. */
   record: 'missing' | 'ok' | 'invalid' | 'unreadable' | 'unsupported';
   /** True when this run created the file. */
@@ -35,7 +35,7 @@ export interface Observation {
   agent?: string;
 }
 
-const observations = new Map<string, Promise<Observation | undefined>>();
+const observations = new Map<string, Promise<ProjectObservation | undefined>>();
 
 // Telemetry sends only the fields that this version knows, not unknown fields of a newer writer.
 const pickFirstSeen = ({ version, at, configSince }: NonNullable<ProjectRecord['firstSeen']>) => ({
@@ -44,7 +44,7 @@ const pickFirstSeen = ({ version, at, configSince }: NonNullable<ProjectRecord['
   ...(configSince && { configSince }),
 });
 
-const observe = async (configDir: string): Promise<Observation> => {
+const observe = async (configDir: string): Promise<ProjectObservation> => {
   const { ci, ciProvider, agent } = detectRunEnvironment();
   const environment = { ...(ciProvider && { ciProvider }), ...(agent && { agent }) };
 
@@ -68,7 +68,7 @@ const observe = async (configDir: string): Promise<Observation> => {
 
   // Only a project with no file reads git history: the first run stores the date in the file.
   const git = await probeConfigGit(configDir);
-  const observation: Observation = {
+  const observation: ProjectObservation = {
     record: 'missing',
     created: false,
     configGit: git.state,
@@ -102,7 +102,7 @@ const observe = async (configDir: string): Promise<Observation> => {
  * and must not be awaited before the command does its work. Resolves to `undefined` without a main
  * config in the config dir, and on an unexpected error.
  */
-export function observeProject(configDir: string): Promise<Observation | undefined> {
+export function observeProject(configDir: string): Promise<ProjectObservation | undefined> {
   const key = resolve(configDir);
   let observation = observations.get(key);
   if (!observation) {
@@ -121,4 +121,4 @@ export function observeProject(configDir: string): Promise<Observation | undefin
 
 export const getProjectObservation = (
   configDir: string
-): Promise<Observation | undefined> | undefined => observations.get(resolve(configDir));
+): Promise<ProjectObservation | undefined> | undefined => observations.get(resolve(configDir));

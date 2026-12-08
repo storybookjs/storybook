@@ -109,7 +109,7 @@ export async function sendTelemetryError(
   try {
     // Awaited also when no event is sent: the CLI exits after the error, and must not cut the write.
     const configDir = options.cliOptions.configDir || options.presetOptions?.configDir;
-    const setup = configDir ? await getProjectObservation(configDir) : undefined;
+    const projectObservation = configDir ? await getProjectObservation(configDir) : undefined;
 
     let errorLevel = 'error';
     try {
@@ -149,7 +149,7 @@ export async function sendTelemetryError(
           isErrorInstance: error instanceof Error,
           // Include parent error information if this is a sub-error
           ...(parent ? { parent: parent.fullErrorCode } : {}),
-          ...(setup && { setup }),
+          ...(projectObservation && { projectObservation }),
         },
         {
           configDir,

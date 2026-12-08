@@ -16,7 +16,7 @@ import {
   versions,
 } from 'storybook/internal/common';
 import {
-  type Observation,
+  type ProjectObservation,
   StoryIndexGenerator,
   Tag,
   experimental_loadStorybook,
@@ -292,7 +292,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     plugins.push(mdxStubPlugin);
   }
 
-  let observation: Promise<Observation | undefined> | undefined;
+  let observation: Promise<ProjectObservation | undefined> | undefined;
   let agent: ReturnType<typeof detectAgent> | undefined;
   let withinAgenticSetupSession = false;
 
@@ -553,7 +553,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           runner: 'vitest',
           watch,
           coverage: !!coverage?.enabled,
-          setup: await observation,
+          projectObservation: await observation,
         }),
         { configDir: finalOptions.configDir }
       );

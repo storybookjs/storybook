@@ -574,10 +574,10 @@ describe('sendTelemetryError', () => {
     );
   });
 
-  it('adds the observation started for the config dir as setup', async () => {
-    const setup = { record: 'ok' as const, created: false, projectVersion: '11.0.1' };
+  it('adds the observation started for the config dir as projectObservation', async () => {
+    const projectObservation = { record: 'ok' as const, created: false, projectVersion: '11.0.1' };
     vi.mocked(getProjectObservation).mockImplementation((configDir) =>
-      configDir === './.storybook' ? Promise.resolve(setup) : undefined
+      configDir === './.storybook' ? Promise.resolve(projectObservation) : undefined
     );
 
     await sendTelemetryError(new Error('Test error'), 'dev', {
@@ -586,7 +586,7 @@ describe('sendTelemetryError', () => {
 
     expect(telemetry).toHaveBeenCalledWith(
       'error',
-      expect.objectContaining({ setup }),
+      expect.objectContaining({ projectObservation }),
       expect.anything()
     );
   });
@@ -610,12 +610,12 @@ describe('sendTelemetryError', () => {
     expect(telemetry).not.toHaveBeenCalled();
   });
 
-  it('sends no setup when no observation was started', async () => {
+  it('sends no projectObservation when no observation was started', async () => {
     await sendTelemetryError(new Error('Test error'), 'dev', {
       cliOptions: { configDir: './.storybook' },
     });
 
-    expect(vi.mocked(telemetry).mock.calls[0][1]).not.toHaveProperty('setup');
+    expect(vi.mocked(telemetry).mock.calls[0][1]).not.toHaveProperty('projectObservation');
   });
 
   it('handles non-error instances and sends telemetry with no-message hash', async () => {

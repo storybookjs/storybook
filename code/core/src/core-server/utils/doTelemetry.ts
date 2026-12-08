@@ -37,7 +37,7 @@ export async function doTelemetry(
 
       const payload = {
         precedingUpgrade: await getPrecedingUpgrade(),
-        setup: await getProjectObservation(options.configDir),
+        projectObservation: await getProjectObservation(options.configDir),
       };
       if (indexAndStats) {
         Object.assign(payload, {

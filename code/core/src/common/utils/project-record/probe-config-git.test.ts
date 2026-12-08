@@ -155,11 +155,10 @@ describe('probeConfigGit', () => {
   it.skipIf(process.platform === 'win32')(
     'reports timeout and stops git after 3 seconds',
     async () => {
-      // A fake git that hangs. `sleep` is a child of the shell and keeps the output open after the
-      // probe kills the shell, so this also shows that the probe does not wait for it.
+      // A fake git that hangs. `exec` makes it one process, as git is, so killing it ends it.
       const bin = join(root, 'bin');
       mkdirSync(bin);
-      writeFileSync(join(bin, 'git'), '#!/bin/sh\nsleep 10\n');
+      writeFileSync(join(bin, 'git'), '#!/bin/sh\nexec sleep 10\n');
       chmodSync(join(bin, 'git'), 0o755);
       vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`);
       addFile('.storybook/main.ts');

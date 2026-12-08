@@ -2,11 +2,11 @@ import { execFile } from 'node:child_process';
 
 import { basename } from 'pathe';
 
-import { formatRecordDate } from './project-record.ts';
+import { type RecordDate, formatRecordDate } from './project-record.ts';
 
 /** What git tells about the age of a config dir. */
 export type ConfigGit =
-  | { state: 'tracked'; since: string }
+  | { state: 'tracked'; since: RecordDate }
   | { state: 'untracked' }
   | { state: 'moved' }
   | { state: 'shallow' }

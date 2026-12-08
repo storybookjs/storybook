@@ -145,7 +145,8 @@ const serialize = (record: ProjectRecord) => {
 };
 
 /** Format a date as `storybook.lock` stores it: ISO 8601 in UTC, to the second. */
-export const formatRecordDate = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+export const formatRecordDate = (date: Date) =>
+  date.toISOString().replace(/\.\d{3}Z$/, 'Z') as RecordDate;
 
 /** Read `storybook.lock` in a config dir. Never throws. */
 export async function readProjectRecord(configDir: string): Promise<ProjectRecordReadResult> {

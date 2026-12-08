@@ -2,6 +2,8 @@ import {
   type ConfigGit,
   type ProjectRecord,
   type ProjectRecordDecision,
+  type RecordDate,
+  type SemVer,
   createFirstSeenRecord,
   findConfigFile,
   formatRecordDate,
@@ -28,7 +30,7 @@ export interface Observation {
   /** Left out when the git probe did not run. */
   configGit?: ConfigGit['state'];
   /** Only when `configGit` is `tracked`. */
-  configSince?: string;
+  configSince?: RecordDate;
   ciProvider?: string;
   agent?: string;
 }
@@ -80,7 +82,11 @@ const observe = async (configDir: string): Promise<Observation> => {
   const at = formatRecordDate(new Date());
   const configSince =
     git.state === 'tracked' ? git.since : git.state === 'untracked' ? at : undefined;
-  const firstSeen = { version: versions.storybook, at, ...(configSince && { configSince }) };
+  const firstSeen = {
+    version: versions.storybook as SemVer,
+    at,
+    ...(configSince && { configSince }),
+  };
   if (!(await createFirstSeenRecord(configDir, firstSeen))) {
     return observation;
   }

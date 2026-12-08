@@ -272,7 +272,7 @@ function logUpgradeResults(
   );
 }
 
-/** The known version and whether the file's checksum matched, read before `upgrade` changes anything. */
+// Read before `upgrade` changes anything.
 const readRecordState = async (
   configDir: string
 ): Promise<{ knownVersion?: string; checksumMatch?: boolean }> => {

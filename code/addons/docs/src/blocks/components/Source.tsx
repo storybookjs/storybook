@@ -36,8 +36,6 @@ export interface SourceCodeProps {
   language?: SupportedLanguage;
   /** Use this to override the content of the source block. */
   code?: string;
-  /** `code` written for a place narrower than 660 pixels; see `StoryCode`. */
-  narrow?: string;
   /** The formatter the syntax highlighter uses for your story’s code. */
   format?: ComponentProps<typeof SyntaxHighlighter>['format'];
   /** Display the source snippet in a dark mode. */
@@ -47,6 +45,8 @@ export interface SourceCodeProps {
 }
 
 export interface SourceProps extends SourceCodeProps {
+  /** `code` written for a place narrower than 660 pixels; see `StoryCode`. */
+  narrow?: string;
   isLoading?: boolean;
   error?: SourceError;
   /** Why the snippet is an incomplete example, when it is one; see `StoryDoc.warning`. */

@@ -38,15 +38,8 @@ const whileTypedIn = EditorView.domEventHandlers({
   drop: () => true,
 });
 
-const editability = new Compartment();
-const readOnly = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
-
-// Whether the code of an editor can be typed in. It cannot when the editor is mounted.
-export const setEditable = (view: EditorView, editable: boolean) =>
-  view.dispatch({ effects: editability.reconfigure(editable ? [] : readOnly) });
-
-// A read-only editor in `parent` that holds `doc`, coloured as `language` reads it. `onChange`
-// hears the code after every change of it.
+// An editor in `parent` that holds `doc`, coloured as `language` reads it. `onChange` hears the
+// code after every change of it.
 export function mount(
   parent: HTMLElement,
   {
@@ -61,7 +54,6 @@ export function mount(
     state: EditorState.create({
       doc,
       extensions: [
-        editability.of(readOnly),
         editing.of([]),
         whileTypedIn,
         EditorView.updateListener.of(

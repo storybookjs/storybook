@@ -4,6 +4,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useStat
 import type { EditorView } from '@codemirror/view';
 import { CheckIcon, CopyIcon, UndoIcon } from '@storybook/icons';
 
+import { STORY_CODE_DOES_NOT_COMPILE } from 'storybook/internal/core-events';
+
 import { styled } from 'storybook/theming/emotion';
 
 import { Button } from '../Button/Button.tsx';
@@ -28,7 +30,6 @@ interface Editor {
     onChange: (doc: string) => void
   ) => EditorView;
   replace: (view: EditorView, doc: string) => void;
-  setEditable: (view: EditorView, editable: boolean) => void;
   mistakeLine: (view: EditorView) => number | undefined;
 }
 
@@ -67,7 +68,7 @@ const loadHighlight = once(async (grammar) => {
 });
 
 const loadEditor = once(async (grammar) => {
-  const [{ languageOf, mount, replace, setEditable, mistakeLine }, parser] = await Promise.all([
+  const [{ languageOf, mount, replace, mistakeLine }, parser] = await Promise.all([
     import('./code-mirror.ts'),
     loadParser(grammar),
   ]);
@@ -75,7 +76,6 @@ const loadEditor = once(async (grammar) => {
   editors.set(grammar, {
     mount: (parent, doc, label, onChange) => mount(parent, { doc, language, label, onChange }),
     replace,
-    setEditable,
     mistakeLine,
   });
 });
@@ -184,8 +184,8 @@ export interface StoryCodeProps {
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
   /**
-   * Why the code as it was typed does not draw the story. Stands under the code, which, where its
-   * editor cannot read it, says on which line.
+   * Why the code as it was typed does not draw the story. Stands under the code, with the line
+   * its editor cannot read for code of more than one line that does not compile.
    */
   error?: string;
   className?: string;
@@ -247,13 +247,17 @@ export const StoryCode = ({
     return () => observer.disconnect();
   }, []);
 
-  // In a layout effect, so the form for the width of the place is the one first painted.
+  // In a layout effect, so the form for the width of the place is the one first painted. Keys
+  // that are still to be given on keep the form they were typed in.
   useLayoutEffect(() => {
-    const observer = new ResizeObserver(([entry]) =>
-      setNarrowPlace(entry.contentRect.width < NARROW_PX)
-    );
+    const measure = () => {
+      if ((view.current?.state.doc.toString() ?? held.current) === held.current) {
+        setNarrowPlace(place.current!.clientWidth < NARROW_PX);
+      }
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(place.current!);
-    setNarrowPlace(place.current!.clientWidth < NARROW_PX);
+    measure();
     return () => observer.disconnect();
   }, []);
 
@@ -306,7 +310,6 @@ export const StoryCode = ({
       }
     };
     const mounted = editor.mount(host.current!, shown, ariaLabel, typed);
-    editor.setEditable(mounted, true);
     view.current = mounted;
     return () => {
       clearTimeout(typing.current);
@@ -342,13 +345,13 @@ export const StoryCode = ({
     [editor, highlight, shown]
   );
 
-  // Code its editor cannot read does not compile, and for code of more than one line its error
-  // says on which line.
-  const mistake = error && view.current && editor?.mistakeLine(view.current);
-  const said =
-    mistake && view.current!.state.doc.lines > 1
-      ? `This does not compile: see line ${mistake}.`
-      : error;
+  // Code of more than one line that does not compile says on which line, as its editor reads it.
+  const mistake =
+    error === STORY_CODE_DOES_NOT_COMPILE &&
+    view.current &&
+    view.current.state.doc.lines > 1 &&
+    editor?.mistakeLine(view.current);
+  const said = mistake ? `This does not compile: see line ${mistake}.` : error;
 
   // The narrow form is copied as the code is written where there is room for it.
   const copy = () => {
@@ -369,7 +372,7 @@ export const StoryCode = ({
       data-testid="story-code"
     >
       {!editor && (
-        <Lines>
+        <Lines role="textbox" aria-readonly aria-multiline aria-label={ariaLabel}>
           {lines.map((line, index) => (
             <span key={index}>
               {line.map(({ text, kind }, piece) =>

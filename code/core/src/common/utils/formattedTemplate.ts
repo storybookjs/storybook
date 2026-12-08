@@ -31,11 +31,10 @@ function follow(from: string, to: string): (number | undefined)[] {
       }
       at += length;
     } else {
-      const next = parts[index + 1]?.added ? parts[index + 1].value.length : 0;
-      const previous = parts[index - 1]?.added ? parts[index - 1].value.length : 0;
-      const start = next ? at : at - previous;
+      // A change is told as what it removed, then what it added.
+      const added = parts[index + 1]?.added ? parts[index + 1].value.length : 0;
       for (let offset = 0; offset < length; offset++) {
-        moved.push(offset < (next || previous) ? start + offset : undefined);
+        moved.push(offset < added ? at + offset : undefined);
       }
     }
   });
@@ -45,13 +44,11 @@ function follow(from: string, to: string): (number | undefined)[] {
 const QUOTES = `'"\``;
 const alike = (a: string, b: string) => a === b || (QUOTES.includes(a) && QUOTES.includes(b));
 
-/**
- * The template that prints `formatted`: the code `template` prints, as a formatter wrote it again
- * with other whitespace, quotes, parentheses or commas. Each hole stands around the code it stood
- * around, as the formatter wrote it, and a hole with a `space` takes the whitespace before it. A
- * hole that prints nothing stands after the code it stood after. `undefined` when the formatter
- * changed the first or the last character of a hole other than from one quote into another.
- */
+// The template that prints `formatted`: the code `template` prints, as a formatter wrote it again
+// with other whitespace, quotes, parentheses or commas. Each hole stands around the code it stood
+// around, as the formatter wrote it, and a hole with a `space` takes the whitespace before it. A
+// hole that prints nothing stands after the code it stood after. `undefined` when the formatter
+// changed the first or the last character of a hole other than from one quote into another.
 export function formattedTemplate<Template extends SnippetTemplate<any>>(
   template: Template,
   formatted: string

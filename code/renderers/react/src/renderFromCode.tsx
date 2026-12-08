@@ -85,15 +85,21 @@ export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope, onE
   }
 
   const names = Object.keys(scope);
+  // The stub in `entry-preview` has run code already, so an `EvalError` is not the Content Security
+  // Policy. A `SyntaxError` the code throws as it runs is no reason it does not compile.
+  const thrown = (error: unknown) =>
+    error instanceof EvalError || error instanceof SyntaxError ? new Error(String(error)) : error;
+  let run: (...values: unknown[]) => unknown;
+  try {
+    run = new Function('__react', ...names, `'use strict';\nreturn ${compiled}`) as typeof run;
+  } catch (error) {
+    throw error instanceof EvalError ? thrown(error) : error;
+  }
   let value: unknown;
   try {
-    value = new Function('__react', ...names, `'use strict';\nreturn ${compiled}`)(
-      React,
-      ...names.map((name) => scope[name])
-    );
+    value = run(React, ...names.map((name) => scope[name]));
   } catch (error) {
-    // The stub in `entry-preview` has run code already, so this is not the Content Security Policy.
-    throw error instanceof EvalError ? new Error(String(error)) : error;
+    throw thrown(error);
   }
 
   const edit = ++edits;

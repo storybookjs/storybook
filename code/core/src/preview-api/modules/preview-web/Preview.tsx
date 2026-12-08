@@ -15,6 +15,7 @@ import {
   type ResponseData,
   SET_GLOBALS,
   STORY_ARGS_UPDATED,
+  STORY_CODE_DOES_NOT_COMPILE,
   STORY_CODE_UPDATED,
   STORY_HOT_UPDATED,
   STORY_INDEX_INVALIDATED,
@@ -559,7 +560,7 @@ export class Preview<TRenderer extends Renderer> {
       });
     } catch (error) {
       if (error instanceof SyntaxError) {
-        return onError(error, 'This does not compile.');
+        return onError(error, STORY_CODE_DOES_NOT_COMPILE);
       }
       if (!(error instanceof EvalError)) {
         return onError(error);

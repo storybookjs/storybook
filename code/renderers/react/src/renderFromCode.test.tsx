@@ -101,6 +101,12 @@ describe('renderFromCode', () => {
     await expect(compile(code)).rejects.toThrow(expect.objectContaining({ name: 'SyntaxError' }));
   });
 
+  it('throws a SyntaxError of code that runs as an error of running it', async () => {
+    const thrown = await compile(`<Button label={JSON.parse('{')} />`).catch((error) => error);
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(SyntaxError);
+  });
+
   it('throws for code that names what the file does not hand out', async () => {
     await expect(compile('<Missing />')).rejects.toThrow('Missing is not defined');
   });

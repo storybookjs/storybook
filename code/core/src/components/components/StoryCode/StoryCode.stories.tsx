@@ -168,6 +168,7 @@ export const Narrow: Story = {
     await expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight);
 
     await userEvent.click(canvas.getByRole('button', { name: 'Copy code' }));
+    await expect(await canvas.findByRole('button', { name: 'Copied' })).toBeVisible();
     await expect(navigator.clipboard.writeText).toHaveBeenCalledWith(args.code);
   },
 };

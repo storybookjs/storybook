@@ -103,11 +103,9 @@ async function formatWithEditorConfig(
   });
 }
 
-/**
- * JavaScript or TypeScript code with JSX, one expression or declaration, as the Prettier of the
- * project of `filePath` writes it `printWidth` columns wide, with the project's Prettier config or
- * its EditorConfig. `undefined` where the project has no Prettier, or Prettier cannot read the code.
- */
+// JavaScript or TypeScript code with JSX, one expression or declaration, as the Prettier of the
+// project of `filePath` writes it `printWidth` columns wide, with the project's Prettier config or
+// its EditorConfig. `undefined` where the project has no Prettier, or Prettier cannot read the code.
 export async function formatCode(
   filePath: string,
   code: string,
@@ -119,7 +117,14 @@ export async function formatCode(
       return undefined;
     }
     const config = await prettier.resolveConfig(filePath, { editorconfig: true });
-    const written = await prettier.format(code, { ...config, parser: 'babel-ts', printWidth });
+    // Shown in the browser, which reads lines by `\n`, as code by itself.
+    const written = await prettier.format(code, {
+      ...config,
+      parser: 'babel-ts',
+      printWidth,
+      endOfLine: 'lf',
+      insertPragma: false,
+    });
     // An expression is written as a statement: with a semicolon after it, or before it.
     return written.trim().replace(/^;/, '').replace(/;$/, '');
   } catch {

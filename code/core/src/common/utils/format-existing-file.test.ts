@@ -127,6 +127,15 @@ describe('formatCode', () => {
     );
   });
 
+  it('writes lines that end in a newline alone, without a pragma, whatever the project writes', async () => {
+    const file = createProject({
+      '.editorconfig': '[*]\nend_of_line = crlf\n',
+      '.prettierrc': '{ "insertPragma": true }',
+    });
+
+    await expect(formatCode(file, jsx, 40)).resolves.not.toMatch(/\r|@format/);
+  });
+
   it('writes nothing without a Prettier or for code Prettier cannot read', async () => {
     const file = createProject({});
 

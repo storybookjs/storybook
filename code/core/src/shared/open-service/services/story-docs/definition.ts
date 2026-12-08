@@ -43,7 +43,7 @@ const liveSnippetOutputSchema = v.object({
     v.pipe(
       v.string(),
       v.description(
-        'The part of `snippet` that draws the story: its JSX, template or markup, without the imports and the declaration around it.'
+        "The part of `snippet` that draws the story: its JSX, template or markup, without the imports and the declaration around it, as the project's Prettier writes it 80 columns wide where it could."
       )
     )
   ),
@@ -166,7 +166,7 @@ export const storyDocsServiceDef = defineService({
     },
     liveSnippet: {
       description:
-        "Returns one story's snippet with `args` filled into its template by the renderer's hole printer, or its static snippet, with a warning when that does not follow `args`. `markup` is the part of it that draws the story.",
+        "Returns one story's snippet with `args` filled into its template by the renderer's hole printer, or its static snippet, with a warning when that does not follow `args`. `markup` is the part of it that draws the story, as the Storybook UI shows it.",
       input: liveSnippetInputSchema,
       output: liveSnippetOutputSchema,
       // No load of its own: each new `args` would be a new load key, and a load would extract the

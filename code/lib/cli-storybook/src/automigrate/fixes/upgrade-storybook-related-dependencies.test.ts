@@ -104,7 +104,6 @@ describe('upgrade-storybook-related-dependencies fix', () => {
       {
         packageName: '@nx/storybook',
         packageVersion: '22.7.5',
-        availableUpdate: '23.2.1',
         hasIncompatibleDependencies: true,
       },
     ]);
@@ -132,7 +131,6 @@ describe('upgrade-storybook-related-dependencies fix', () => {
       {
         packageName: '@chromatic-com/storybook',
         packageVersion: '3.2.7',
-        availableUpdate: '4.1.0',
         hasIncompatibleDependencies: true,
       },
     ]);

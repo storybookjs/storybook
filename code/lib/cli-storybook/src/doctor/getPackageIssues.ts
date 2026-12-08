@@ -113,15 +113,15 @@ export const collectPackageIssues = ({
   storybookVersion,
   installedStorybookVersion = storybookVersion,
   incompatible,
-  mismatching,
-  duplicated,
+  mismatching = [],
+  duplicated = [],
 }: {
   storybookVersion: string;
   /** The `storybook` version mismatches were compared against. */
   installedStorybookVersion?: string;
   incompatible: AnalysedPackage[];
-  mismatching: ReturnType<typeof getMismatchingVersions>;
-  duplicated: ReturnType<typeof getDuplicatedDependencies>;
+  mismatching?: ReturnType<typeof getMismatchingVersions>;
+  duplicated?: ReturnType<typeof getDuplicatedDependencies>;
 }): PackageIssue[] => {
   const issues = new Map<string, PackageIssue>();
   const add = (name: string, reason: PackageIssueReason, homepage?: string) => {
@@ -259,11 +259,13 @@ const formatReason = (reason: PackageIssueReason) => {
   return reason.projects ? `${text} (in ${reason.projects.join(', ')})` : text;
 };
 
+// The commands are only printed for duplicated packages, which come with a report's commands.
 export const formatPackageIssues = ({
   issues,
   dedupeCommand,
   infoCommand,
-}: PackageIssuesReport) => {
+}: Pick<PackageIssuesReport, 'issues'> &
+  Partial<Pick<PackageIssuesReport, 'dedupeCommand' | 'infoCommand'>>) => {
   const reasons = issues.flatMap((issue) => issue.reasons);
   const has = (predicate: (reason: PackageIssueReason) => boolean) => reasons.some(predicate);
   const spansMajors = (reason: PackageIssueReason) =>

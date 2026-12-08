@@ -11,19 +11,15 @@ export const warnOnIncompatibleAddons = async (
   currentStorybookVersion: string,
   packageManager: JsPackageManager
 ) => {
-  const issues = collectPackageIssues({
-    storybookVersion: currentStorybookVersion,
-    incompatible: await getIncompatibleStorybookPackages({
-      skipUpgradeCheck: true,
-      skipErrors: true,
-      currentStorybookVersion,
-      packageManager,
-    }),
-    mismatching: [],
-    duplicated: [],
+  const incompatible = await getIncompatibleStorybookPackages({
+    skipUpgradeCheck: true,
+    skipErrors: true,
+    currentStorybookVersion,
+    packageManager,
   });
+  const issues = collectPackageIssues({ storybookVersion: currentStorybookVersion, incompatible });
 
   if (issues.length > 0) {
-    logger.warn(formatPackageIssues({ issues, dedupeCommand: '', infoCommand: '' }));
+    logger.warn(formatPackageIssues({ issues }));
   }
 };

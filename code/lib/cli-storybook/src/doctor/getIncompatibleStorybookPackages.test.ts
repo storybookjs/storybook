@@ -99,7 +99,7 @@ describe('checkPackageCompatibility', () => {
     expect(result.hasIncompatibleDependencies).toBe(hasIncompatibleDependencies);
   });
 
-  it('returns that a package is incompatible and because it is core, can be upgraded', async () => {
+  it('returns that an outdated core package is incompatible', async () => {
     const packageName = '@storybook/addon-docs';
 
     vi.mocked(packageManagerMock.getModulePackageJSON).mockResolvedValueOnce({
@@ -120,7 +120,6 @@ describe('checkPackageCompatibility', () => {
         packageName: '@storybook/addon-docs',
         packageVersion: '8.0.0',
         hasIncompatibleDependencies: true,
-        availableUpdate: '9.0.0',
       })
     );
   });

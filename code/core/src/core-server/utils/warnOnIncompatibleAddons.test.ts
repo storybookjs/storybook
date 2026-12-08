@@ -35,9 +35,10 @@ describe('warnOnIncompatibleAddons', () => {
       ]);
     });
 
-    it('warns in the same words as storybook doctor', async () => {
+    it('warns once, in the same words as storybook doctor', async () => {
       await warnOnIncompatibleAddons('11.0.0', packageManager);
 
+      expect(logger.warn).toHaveBeenCalledOnce();
       expect(stripVTControlCharacters(vi.mocked(logger.warn).mock.calls[0][0] as string))
         .toMatchInlineSnapshot(`
           "These packages need attention:
@@ -51,9 +52,17 @@ describe('warnOnIncompatibleAddons', () => {
     });
   });
 
-  it('stays silent when every addon is compatible', async () => {
-    await warnOnIncompatibleAddons('11.0.0', packageManager);
+  describe('with only compatible addons', () => {
+    beforeEach(() => {
+      vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
+        { packageName: 'compatible-addon', hasIncompatibleDependencies: false },
+      ]);
+    });
 
-    expect(logger.warn).not.toHaveBeenCalled();
+    it('stays silent', async () => {
+      await warnOnIncompatibleAddons('11.0.0', packageManager);
+
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
   });
 });

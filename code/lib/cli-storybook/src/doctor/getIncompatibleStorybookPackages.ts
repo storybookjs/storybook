@@ -12,8 +12,6 @@ export type AnalysedPackage = {
   packageVersion?: string;
   homepage?: string;
   hasIncompatibleDependencies?: boolean;
-  availableUpdate?: string;
-  availableCoreUpdate?: string;
   packageStorybookVersion?: string;
 };
 
@@ -64,30 +62,12 @@ export const checkPackageCompatibility = async (
         );
       });
 
-    const isCorePackage = storybookCorePackages[name as keyof typeof storybookCorePackages];
-
-    let availableUpdate;
-    let availableCoreUpdate;
-
-    // For now, we notify about updates only for core packages (which will match the currently installed storybook version)
-    // In the future, we can use packageManager.latestVersion(name, constraint) for all packages
-    if (isCorePackage && packageVersion && semver.gt(currentStorybookVersion, packageVersion)) {
-      availableUpdate = currentStorybookVersion;
-    }
-
-    // If the package is greater than the current version, this means a core update is available.
-    if (isCorePackage && packageVersion && semver.gt(packageVersion, currentStorybookVersion)) {
-      availableCoreUpdate = packageVersion;
-    }
-
     return {
       packageName: name,
       packageVersion,
       homepage,
       hasIncompatibleDependencies: packageStorybookVersion != null,
       packageStorybookVersion,
-      availableUpdate,
-      availableCoreUpdate,
     };
   } catch (err) {
     if (!skipErrors) {

@@ -414,6 +414,11 @@ describe('a story whose code cannot be edited', () => {
     expect(await readOnly({})).toEqual({ storyId, readOnly: 'origin' });
   });
 
+  it('says any window may speak on its channel, and draws nothing it is given', async () => {
+    vi.stubGlobal('INSECURE_IFRAME_MESSAGING', true);
+    expect(await readOnly({})).toEqual({ storyId, readOnly: 'insecure-iframe-messaging' });
+  });
+
   it('says the Content Security Policy forbids typed code, from the first try on', async () => {
     const preview = await createPreview();
     renderFromCode.mockRejectedValueOnce(new EvalError('unsafe-eval is not allowed'));

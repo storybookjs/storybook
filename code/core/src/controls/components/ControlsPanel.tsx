@@ -105,13 +105,13 @@ function ControlsPanelTable({
 
   const hasControls = hasAnyControl(rows);
   const withPresetColors = applyPresetColors(rows, presetColors);
-  // A story of a composed Storybook has its code in that Storybook's preview.
-  const storyCode = useStoryCode(
-    storyData.id,
-    framedPreview,
-    api,
-    Boolean(storyDocsService) && storyData.type === 'story' && !storyData.refId
+  // Code is asked of the preview only where it is live, the only code that can be typed in.
+  const [liveStoryId, setLiveStoryId] = useState<StoryId>();
+  const onLive = useCallback(
+    (live: boolean) => setLiveStoryId(live ? storyData.id : undefined),
+    [storyData.id]
   );
+  const storyCode = useStoryCode(storyData.id, framedPreview, api, liveStoryId === storyData.id);
 
   const hasUpdatedArgs = useMemo(
     () => !!args && !!initialArgs && !deepEqual(clean(args), clean(initialArgs)),
@@ -135,6 +135,7 @@ function ControlsPanelTable({
           story={storyData}
           service={storyDocsService}
           storyCode={storyCode}
+          onLive={onLive}
         />
       )}
       {!disable && (

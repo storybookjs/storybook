@@ -2,6 +2,7 @@
 
 - [From version 11.0.x to 11.1.0](#from-version-110x-to-1110)
   - [The Code panel is now part of the Controls panel](#the-code-panel-is-now-part-of-the-controls-panel)
+  - [A preview only hears the window that frames it](#a-preview-only-hears-the-window-that-frames-it)
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
   - [ESLint plugin: `meta-inline-properties` replaced by `static-csf-properties`](#eslint-plugin-meta-inline-properties-replaced-by-static-csf-properties)
@@ -669,6 +670,25 @@ A story's code no longer has a panel of its own. It stands in the Controls panel
 - With `features.docgenServer`, the code stands in the Controls panel of a project without `@storybook/addon-docs` too. The panel keeps the title "Controls", also for a story that has code and no controls.
 - Gone with the old UI: the "Show code", "Copy code" and "No code available" buttons of the bar under a story, with their `.docblock-code-toggle`, `.docblock-code-toggle--expanded` and `.docblock-code-toggle--disabled` classes. The code now has a copy button in its corner.
 - `storybook/internal/docs-tools` no longer exports `PANEL_ID` and `shouldWaitForServiceSnippet`.
+
+### A preview only hears the window that frames it
+
+The code of a story can now be typed in, and the story is drawn from what is typed. The code it starts from comes over the channel between the manager and its preview, so who may speak on that channel is narrower now, in `storybook dev` and in a built Storybook alike, with or without `features.docgenServer`:
+
+- A preview only accepts channel messages from the window that frames it (the manager, or a page that composes or embeds it) and from its own iframes on its own origin, such as a docs story with `inline: false`.
+- The manager talks with its own preview iframe, both ways, only on the origin of that iframe's `src`. A composed Storybook's iframe keeps any origin in a built Storybook.
+- The manager knows a composed Storybook by the iframe its messages come from, not by the `refId` they carry.
+
+These cases stop working:
+
+- **Tooling that posts `storybook-channel` messages to a top-level `iframe.html`**, for example a page that opened it with `window.open`. Nothing frames such a preview, so it takes no message. Drive the preview from inside its page instead (as test runners do with `page.evaluate`), or frame `iframe.html` and post from the framing page.
+- **A page that posts into the preview of a Storybook it embeds whole**, for example to sync a theme with `UPDATE_GLOBALS`, or any window that is not the preview's direct parent. The preview's parent is then the manager, not that page. Set the globals in the URL of the embedded Storybook (`&globals=theme:dark`) instead, or embed `iframe.html` directly and post from that page.
+- **A built Storybook embedded in a sandbox without `allow-same-origin`.** Its pages are on an opaque origin, so the manager and its preview no longer hear each other at all. Add `allow-same-origin` to the sandbox.
+- **A built Storybook whose `iframe.html` redirects to another origin** while the manager stays on its own. Serve `iframe.html` from the manager's origin, or point the Storybook at the final URL.
+
+A page can still frame your Storybook and post to the window it frames. The control against a framing page is on the host: send a `Content-Security-Policy` with `frame-ancestors` that lists the pages allowed to embed your Storybook.
+
+`security.insecureIframeMessaging` takes messages from any window again, as before. With it, the code of a story can no longer be typed in.
 
 ## From version 10.x to 11.0.0
 

@@ -547,7 +547,11 @@ export class Preview<TRenderer extends Renderer> {
     };
 
     try {
-      render = await renderFromCode(code, { scope: csfFile.moduleScope(), onError });
+      render = await renderFromCode(code, {
+        scope: csfFile.moduleScope(),
+        render: story.originalStoryFn,
+        onError,
+      });
     } catch (error) {
       if (!(error instanceof EvalError)) {
         return onError(error);

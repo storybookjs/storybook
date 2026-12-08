@@ -58,7 +58,6 @@
       "code": "./src/ember/index.ts",
       "default": "./dist/ember/index.js"
     },
-    "./manager": "./dist/manager.js",
     "./mdx-loader": "./dist/mdx-loader.js",
     "./mdx-react-shim": {
       "types": "./dist/mdx-react-shim.d.ts",

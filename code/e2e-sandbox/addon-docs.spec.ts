@@ -50,10 +50,8 @@ test.describe('addon-docs', () => {
     await sbPage.navigateToStory('addons/docs/docspage/basic', 'docs');
     const root = sbPage.previewRoot();
 
-    // Click on the third button which has the text "Show code"
-    const showCodeButton = (await root.locator('button', { hasText: 'Show Code' }).all())[2];
-    await showCodeButton.click();
-    const sourceCode = root.locator('pre.prismjs');
+    // The code of the third story, which stands under it.
+    const sourceCode = root.getByTestId('story-code').nth(2);
     const expectedSource = dedent`{
       args: { label: 'Another' },
       parameters: {
@@ -67,7 +65,7 @@ test.describe('addon-docs', () => {
         await new Promise((resolve) => resolve('Play function'));
       },
     }`;
-    await expect(sourceCode).toHaveText(expectedSource);
+    await expect(sourceCode).toHaveText(expectedSource, { useInnerText: true });
   });
 
   test('should render errors', async ({ page }) => {
@@ -88,15 +86,9 @@ test.describe('addon-docs', () => {
     const sbPage = new SbPage(page, expect);
     await sbPage.navigateToStory('addons/docs/docspage/basic', 'docs');
     const root = sbPage.previewRoot();
-    const toggles = root.locator('.docblock-code-toggle');
 
-    const toggleCount = await toggles.count();
-    for (let i = 0; i < toggleCount; i += 1) {
-      const toggle = toggles.nth(i);
-      await toggle.click();
-    }
-
-    const codes = root.locator('pre.prismjs');
+    const codes = root.getByTestId('story-code');
+    await expect(codes.first()).toBeVisible();
     const codeCount = await codes.count();
     for (let i = 0; i < codeCount; i += 1) {
       const code = codes.nth(i);
@@ -134,14 +126,9 @@ test.describe('addon-docs', () => {
       'Server docgen renders static source snippets'
     );
     const root = sbPage.previewRoot();
-    const toggles = root.locator('.docblock-code-toggle');
 
-    // Open up the first and second code toggle (i.e the "Basic" story outside and inside the Stories block)
-    await toggles.nth(0).click();
-    await toggles.nth(1).click();
-
-    // Check they both say "Basic"
-    const codes = root.locator('pre.prismjs');
+    // The code of the "Basic" story outside and inside the Stories block both say "Basic"
+    const codes = root.getByTestId('story-code');
     const primaryCode = codes.nth(0);
     const storiesCode = codes.nth(1);
     await expect(primaryCode).toContainText('Basic');
@@ -159,7 +146,7 @@ test.describe('addon-docs', () => {
 
   // With server docgen the preview fills the story's snippet template with the current args, so
   // the snippet follows the controls in dev and in static builds alike.
-  test('story snippets follow the controls in the Code panel and on the docs page', async ({
+  test('story code follows the controls in the Controls panel and on the docs page', async ({
     page,
   }) => {
     test.skip(
@@ -168,7 +155,7 @@ test.describe('addon-docs', () => {
       )),
       'Covers snippets filled from a server template; without server docgen, renderer source decorators make them'
     );
-    test.skip(templateName.includes('react-native-web'), 'React Native has no Code panel snippet');
+    test.skip(templateName.includes('react-native-web'), 'React Native has no story snippet');
     test.skip(
       templateName.startsWith('lit-'),
       'The Lit sandbox Button is a lit template function, not a custom element in a Custom Elements Manifest, so its snippet is the story as written'
@@ -176,19 +163,17 @@ test.describe('addon-docs', () => {
 
     const sbPage = new SbPage(page, expect);
     await sbPage.navigateToStory('example/button', 'primary');
-    await sbPage.viewAddonPanel('Code');
-    await expect(sbPage.panelContent()).toContainText('Button');
-
     await sbPage.viewAddonPanel('Controls');
+    const panelCode = sbPage.panelContent().getByTestId('story-code');
+    await expect(panelCode).toContainText('Button');
+
     await sbPage.panelContent().locator('textarea[name=label]').fill('Live snippet');
     await expect(sbPage.previewRoot()).toContainText('Live snippet');
-    await sbPage.viewAddonPanel('Code');
-    await expect(sbPage.panelContent()).toContainText('Live snippet');
+    await expect(panelCode).toContainText('Live snippet');
 
     await sbPage.navigateToStory('example/button', 'docs');
     const root = sbPage.previewRoot();
-    await root.locator('.docblock-code-toggle').first().click();
-    const primaryCode = root.locator('pre.prismjs').first();
+    const primaryCode = root.getByTestId('story-code').first();
     await expect(primaryCode).toContainText('Button');
 
     const labelControl = root.locator('textarea[name=label]');
@@ -197,8 +182,35 @@ test.describe('addon-docs', () => {
     await expect(primaryCode).toContainText('Live docs snippet');
   });
 
-  // The manager fills the Code panel with the renderer's printer, which it bundles itself.
-  test('the Code panel follows the controls without the snippet the preview sends', async ({
+  test('story code is only how the story is drawn, without an import or a declaration', async ({
+    page,
+  }) => {
+    test.skip(!isReactSandbox(templateName), 'Only React names the markup of its snippet');
+    test.skip(templateName.includes('react-native-web'), 'React Native has no story snippet');
+    test.skip(
+      !(await page.evaluate(() =>
+        Boolean((globalThis as { FEATURES?: { docgenServer?: boolean } }).FEATURES?.docgenServer)
+      )),
+      'Without server docgen the code is what the source decorator of the renderer makes'
+    );
+
+    const sbPage = new SbPage(page, expect);
+    await sbPage.navigateToStory('example/button', 'primary');
+    await sbPage.viewAddonPanel('Controls');
+    const panelCode = sbPage.panelContent().getByTestId('story-code');
+    await expect(panelCode).toContainText('<Button');
+    await expect(panelCode).not.toContainText('import ');
+    await expect(panelCode).not.toContainText('Primary');
+
+    await sbPage.navigateToStory('example/button', 'docs');
+    const primaryCode = sbPage.previewRoot().getByTestId('story-code').first();
+    await expect(primaryCode).toContainText('<Button');
+    await expect(primaryCode).not.toContainText('import ');
+    await expect(primaryCode).not.toContainText('Primary');
+  });
+
+  // The manager fills the code of a story page with the renderer's printer, which it bundles itself.
+  test('the code in the Controls panel follows the controls without the snippet the preview sends', async ({
     page,
   }) => {
     test.skip(
@@ -207,7 +219,7 @@ test.describe('addon-docs', () => {
       )),
       'The manager fills only snippets with a server template'
     );
-    test.skip(templateName.includes('react-native-web'), 'React Native has no Code panel snippet');
+    test.skip(templateName.includes('react-native-web'), 'React Native has no story snippet');
     test.skip(
       templateName.startsWith('lit-'),
       'The Lit sandbox Button is a lit template function, not a custom element in a Custom Elements Manifest, so its snippet is the story as written'
@@ -222,8 +234,7 @@ test.describe('addon-docs', () => {
     await sbPage.viewAddonPanel('Controls');
     await sbPage.panelContent().locator('textarea[name=label]').fill('Manager snippet');
     await expect(sbPage.previewRoot()).toContainText('Manager snippet');
-    await sbPage.viewAddonPanel('Code');
-    await expect(sbPage.panelContent()).toContainText('Manager snippet');
+    await expect(sbPage.panelContent().getByTestId('story-code')).toContainText('Manager snippet');
   });
 
   // Regression test for #28333: `useArgs` called from a story rendered in a <Stories>

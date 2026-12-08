@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SourceType } from 'storybook/internal/docs-tools';
 import type { PreparedStory } from 'storybook/internal/types';
@@ -234,7 +234,7 @@ describe('useSourceProps — source transform handling (issue #35889)', () => {
     expect(result.current.code).toBe('T:<Button />');
   });
 
-  it('transforms originalSource once for auto non-args story even when snippet is present', () => {
+  it('shows the emitted snippet of an auto story that takes no args, transformed once', () => {
     const storyContext: ReducedStoryContext = {
       id: 'story--primary',
       parameters: {
@@ -275,7 +275,7 @@ describe('useSourceProps — source transform handling (issue #35889)', () => {
       }
     );
 
-    expect(result.current.code).toBe('T:<Button />');
+    expect(result.current.code).toBe('T:<Snippet />');
   });
 
   it('applies transformFromProps to emitted snippet when explicitly provided on props', () => {
@@ -321,5 +321,83 @@ describe('useSourceProps — source transform handling (issue #35889)', () => {
     );
 
     expect(result.current.code).toBe('/*prop*/ T:<Button />');
+  });
+});
+
+describe('useSourceProps, where the server reads how a story is drawn', () => {
+  beforeEach(() => vi.stubGlobal('FEATURES', { docgenServer: true }));
+
+  const written = 'export const Primary = {};';
+  const storyOf = (source: Record<string, unknown> = {}) => {
+    const storyContext = {
+      id: 'story--primary',
+      parameters: { docs: { source: { originalSource: written, ...source } } },
+      args: {},
+      initialArgs: {},
+      unmappedArgs: {},
+    } as unknown as ReducedStoryContext;
+    const story = { id: storyContext.id, parameters: storyContext.parameters } as PreparedStory;
+    return createMockDocsContext(story, storyContext);
+  };
+  const emits = (code: string, warning?: string): SourceContextProps => ({
+    sources: { 'story--primary': { [UNKNOWN_ARGS_HASH]: { code, warning } } },
+  });
+  const noEmit: SourceContextProps = { sources: {} };
+
+  it('keeps the place of the code of a story that renders next to it, until its emit', () => {
+    const docsContext = storyOf();
+    const { result, rerender } = renderHook(
+      ({ sourceContext }) => useSourceProps({}, docsContext, sourceContext),
+      { initialProps: { sourceContext: noEmit } }
+    );
+    expect(result.current).toMatchObject({ code: '', isLoading: true });
+
+    rerender({ sourceContext: emits('<Button />') });
+    expect(result.current).toMatchObject({ code: '<Button />' });
+    expect(result.current.isLoading).toBeUndefined();
+  });
+
+  it("shows the story's source as written, with the warning, after an emit without markup", () => {
+    const { result } = renderHook(() =>
+      useSourceProps({}, storyOf(), emits('', 'No snippet. Showing the story source instead.'))
+    );
+    expect(result.current).toMatchObject({
+      code: written,
+      language: 'jsx',
+      warning: 'No snippet. Showing the story source instead.',
+    });
+    expect(result.current.isLoading).toBeUndefined();
+  });
+
+  it('shows no code after an emit without markup for a story that asks for its snippet', () => {
+    const { result } = renderHook(() =>
+      useSourceProps({}, storyOf({ type: SourceType.DYNAMIC }), emits(''))
+    );
+    expect(result.current.code).toBe('');
+    expect(result.current.isLoading).toBeUndefined();
+  });
+
+  it('does not wait for the code of a story whose source as written is asked for', () => {
+    const { result } = renderHook(() =>
+      useSourceProps({ type: SourceType.CODE }, storyOf(), noEmit)
+    );
+    expect(result.current.code).toBe(written);
+    expect(result.current.isLoading).toBeUndefined();
+  });
+
+  it('waits for the service a block asks, not for an emit', () => {
+    const docsContext = storyOf();
+    const { result, rerender } = renderHook(
+      ({ markup, loading }) => useSourceProps({}, docsContext, noEmit, markup, undefined, loading),
+      { initialProps: { markup: '', loading: true } }
+    );
+    expect(result.current).toMatchObject({ code: '', isLoading: true });
+
+    rerender({ markup: '', loading: false });
+    expect(result.current.code).toBe(written);
+    expect(result.current.isLoading).toBeUndefined();
+
+    rerender({ markup: '<Button />', loading: false });
+    expect(result.current).toMatchObject({ code: '<Button />', format: false });
   });
 });

@@ -15,7 +15,12 @@ import { emitTransformCode, getService } from 'storybook/preview-api';
 
 import { type StoryDocsService, storyDocsServiceDef } from './definition.ts';
 import { argsReachManager, selectLiveSnippetForStory } from './live-snippet.ts';
-import { prependImportToSnippet, selectSnippetForStory, selectWarningForStory } from './snippet.ts';
+import {
+  prependImportToSnippet,
+  selectMarkupForStory,
+  selectSnippetForStory,
+  selectWarningForStory,
+} from './snippet.ts';
 import {
   shouldSkipStoryDocsEmit,
   storyDocsSourceBeforeEach,
@@ -59,6 +64,7 @@ const payloadWithWarning: StoryDocsPayload = {
   stories: { [storyId]: { ...payload.stories[storyId]!, warning } },
 };
 const serviceSnippet = 'import { Button } from \'./Button\';\n\n<Button label="hi" />';
+const serviceMarkup = '<Button label="hi" />';
 const { template: _, ...storyWithoutTemplate } = payloadWithWarning.stories[storyId]!;
 const payloadWithoutTemplate: StoryDocsPayload = {
   ...payloadWithWarning,
@@ -118,6 +124,73 @@ describe('snippet helpers', () => {
   });
 });
 
+describe('the markup of a story', () => {
+  // `const Primary = () => (`, the JSX on lines of its own, and `);`.
+  const declaration: SnippetTemplate = [
+    'const Primary = () => (\n  <Button',
+    { kind: 'attr', arg: 'label', text: '\n    label="hi"', space: '\n    ' },
+    '\n  />\n);',
+  ];
+  const snippet = 'const Primary = () => (\n  <Button\n    label="hi"\n  />\n);';
+  const markupRange = { start: snippet.indexOf('<Button'), end: snippet.indexOf('\n);') };
+  const declared: StoryDocsPayload = {
+    ...payload,
+    stories: {
+      [storyId]: { id: storyId, name: 'Primary', snippet, template: declaration, markupRange },
+    },
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('FEATURES', { experimentalLiveServerSnippets: true });
+  });
+
+  it('is all of a snippet without a markup range, without the import block of its file', () => {
+    expect(selectMarkupForStory(payload, storyId)).toBe(serviceMarkup);
+  });
+
+  it('is the part of the snippet in its markup range, without the indent of the line it starts on', () => {
+    expect(selectMarkupForStory(declared, storyId)).toBe('<Button\n  label="hi"\n/>');
+  });
+
+  const markupOf = (code: string, markup: string) => {
+    const start = code.indexOf(markup);
+    const markupRange = { start, end: start + markup.length };
+    const stories = { [storyId]: { id: storyId, name: 'Primary', snippet: code, markupRange } };
+    return selectMarkupForStory({ ...payload, stories }, storyId);
+  };
+
+  it('keeps the lines of a string that starts on the line of the declaration', () => {
+    const jsx = '<Button>{`line one\n  line two`}</Button>';
+    expect(markupOf(`const Primary = () => ${jsx};`, jsx)).toBe(jsx);
+  });
+
+  it('takes off no more than the indent a line has', () => {
+    const template = '<a>\n    <b />\n\n </a>';
+    expect(markupOf(`<template>\n  ${template}\n</template>`, template)).toBe(
+      '<a>\n  <b />\n\n</a>'
+    );
+  });
+
+  it('is undefined for a story without a snippet', () => {
+    expect(selectMarkupForStory(declared, 'button--missing')).toBeUndefined();
+  });
+
+  it('follows the args, with the indent of the static markup taken off', () => {
+    const { markup } = selectLiveSnippetForStory(declared, storyId, changed, printHole);
+    expect(markup).toBe('<Button\n  label="Go"\n/>');
+  });
+
+  it('keeps its other lines in place when an arg that stood on a line of its own is cleared', () => {
+    const cleared = selectLiveSnippetForStory(
+      declared,
+      storyId,
+      { args: {}, unset: ['label'] },
+      () => ''
+    );
+    expect(cleared.markup).toBe('<Button\n/>');
+  });
+});
+
 describe('selectLiveSnippetForStory', () => {
   beforeEach(() => {
     vi.stubGlobal('FEATURES', { experimentalLiveServerSnippets: true });
@@ -129,6 +202,7 @@ describe('selectLiveSnippetForStory', () => {
   it('fills the template with the args, with the warning', () => {
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, changed, printHole)).toEqual({
       snippet: 'import { Button } from \'./Button\';\n\n<Button label="Go" />',
+      markup: '<Button label="Go" />',
       warning,
     });
   });
@@ -137,10 +211,12 @@ describe('selectLiveSnippetForStory', () => {
     const stale = `${warning} The snippet does not follow the changed args.`;
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, changed, undefined)).toEqual({
       snippet: serviceSnippet,
+      markup: serviceMarkup,
       warning: stale,
     });
     expect(selectLiveSnippetForStory(payloadWithoutTemplate, storyId, changed, printHole)).toEqual({
       snippet: serviceSnippet,
+      markup: serviceMarkup,
       warning: stale,
     });
   });
@@ -154,6 +230,7 @@ describe('selectLiveSnippetForStory', () => {
       const args = { args: { label } };
       expect(selectLiveSnippetForStory(payloadWithWarning, storyId, args, throwing)).toEqual({
         snippet: serviceSnippet,
+        markup: serviceMarkup,
         warning: `${warning} The snippet does not follow the changed args.`,
       });
     }
@@ -170,12 +247,14 @@ describe('selectLiveSnippetForStory', () => {
     };
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, changed, unprintable)).toEqual({
       snippet: serviceSnippet,
+      markup: serviceMarkup,
       warning: `${warning} The snippet cannot show the current value of the \`label\` arg.`,
     });
     expect(
       selectLiveSnippetForStory(payloadWithoutTemplate, storyId, changed, unprintable)
     ).toEqual({
       snippet: serviceSnippet,
+      markup: serviceMarkup,
       warning: `${warning} The snippet does not follow the changed args.`,
     });
     expect(warn).not.toHaveBeenCalled();
@@ -214,6 +293,7 @@ describe('selectLiveSnippetForStory', () => {
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, { args: {} }, printHole)).toEqual(
       {
         snippet: serviceSnippet,
+        markup: serviceMarkup,
         warning,
       }
     );
@@ -224,7 +304,6 @@ describe('shouldSkipStoryDocsEmit', () => {
   it('skips when source code is provided', () => {
     expect(
       shouldSkipStoryDocsEmit({
-        __isArgsStory: true,
         docs: { source: { code: 'const x = 1;' } },
       })
     ).toBe(true);
@@ -233,16 +312,14 @@ describe('shouldSkipStoryDocsEmit', () => {
   it('skips when source type is CODE', () => {
     expect(
       shouldSkipStoryDocsEmit({
-        __isArgsStory: true,
         docs: { source: { type: SourceType.CODE } },
       })
     ).toBe(true);
   });
 
-  it('does not skip for args stories with DYNAMIC source type', () => {
+  it('does not skip for DYNAMIC source type', () => {
     expect(
       shouldSkipStoryDocsEmit({
-        __isArgsStory: true,
         docs: { source: { type: SourceType.DYNAMIC } },
       })
     ).toBe(false);
@@ -298,6 +375,7 @@ describe('selectLiveSnippetForStory without experimentalLiveServerSnippets', () 
     vi.stubGlobal('FEATURES', {});
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, changed, printHole)).toEqual({
       snippet: selectSnippetForStory(payloadWithWarning, storyId),
+      markup: serviceMarkup,
       warning,
     });
   });
@@ -322,7 +400,13 @@ describe('storyDocsSourceBeforeEach', () => {
     const cleanup = storyDocsSourceBeforeEach(context);
     await settled();
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceSnippet, context, undefined, false);
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
+      serviceMarkup,
+      context,
+      undefined,
+      false,
+      false
+    );
     await cleanup?.();
   });
 
@@ -338,7 +422,13 @@ describe('storyDocsSourceBeforeEach', () => {
 
     await render(context);
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceSnippet, context, warning, false);
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
+      serviceMarkup,
+      context,
+      warning,
+      false,
+      false
+    );
   });
 
   it('fills the template once the args change, loading the story docs once', async () => {
@@ -357,9 +447,10 @@ describe('storyDocsSourceBeforeEach', () => {
       const context = withLabel(label);
       await render(context);
       expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(
-        `import { Button } from './Button';\n\n<Button label="${label}" />`,
+        `<Button label="${label}" />`,
         context,
         warning,
+        false,
         false
       );
     }
@@ -379,9 +470,10 @@ describe('storyDocsSourceBeforeEach', () => {
     await render(context);
 
     expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      `import { Button } from './Button';\n\n<Button label="Go" />`,
+      `<Button label="Go" />`,
       context,
       warning,
+      false,
       false
     );
   });
@@ -396,7 +488,13 @@ describe('storyDocsSourceBeforeEach', () => {
 
     await render(context);
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceSnippet, context, undefined, true);
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
+      serviceMarkup,
+      context,
+      undefined,
+      true,
+      false
+    );
   });
 
   it('emits every args change in order, even when an emit before it is not done', async () => {
@@ -426,9 +524,10 @@ describe('storyDocsSourceBeforeEach', () => {
     await settled();
     expect(mockedEmitTransformCode).toHaveBeenCalledTimes(3);
     expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(
-      `import { Button } from './Button';\n\n<Button label="Wait" />`,
+      `<Button label="Wait" />`,
       expect.anything(),
       warning,
+      false,
       false
     );
   });
@@ -439,6 +538,24 @@ describe('storyDocsSourceBeforeEach', () => {
     await render(context);
     await render(context);
     expect(storyDocs.loaded).toHaveBeenCalledTimes(2);
+  });
+
+  it('emits that a story has no markup when its story docs cannot be loaded', async () => {
+    mockStoryDocsService(() => Promise.reject(new Error('offline')));
+    const context = {
+      id: storyId,
+      parameters: { docs: { source: { originalSource: 'export const Primary = {};' } } },
+    } as unknown as StoryContext;
+    await render(context);
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(undefined, context, undefined);
+  });
+
+  it('emits that a story has no markup when emitting its markup fails', async () => {
+    mockStoryDocsService(() => Promise.resolve(payload));
+    mockedEmitTransformCode.mockRejectedValueOnce(new Error('transform failed'));
+    const context = { id: storyId, parameters: {} } as unknown as StoryContext;
+    await render(context);
+    expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(undefined, context, undefined);
   });
 
   it('keeps a loaded payload when emitting its snippet fails', async () => {
@@ -468,11 +585,17 @@ describe('storyDocsSourceBeforeEach', () => {
     const cleanup = storyDocsSourceBeforeEach(context);
     await settled();
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceSnippet, context, warning, false);
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
+      serviceMarkup,
+      context,
+      warning,
+      false,
+      false
+    );
     await cleanup?.();
   });
 
-  it('emits the story warning with fallback context when it falls back to the CSF source', async () => {
+  it('emits the story warning with fallback context for a story without markup', async () => {
     mockStoryDocsService(() =>
       Promise.resolve({
         ...payloadWithWarning,
@@ -490,12 +613,7 @@ describe('storyDocsSourceBeforeEach', () => {
     const cleanup = storyDocsSourceBeforeEach(context);
     await settled();
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      'export const Primary = {};',
-      context,
-      fallbackWarning,
-      false
-    );
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(undefined, context, fallbackWarning);
     await cleanup?.();
   });
 
@@ -518,16 +636,11 @@ describe('storyDocsSourceBeforeEach', () => {
     const cleanup = storyDocsSourceBeforeEach(context);
     await settled();
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      'export const Primary = {};',
-      context,
-      fallbackWarning,
-      false
-    );
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(undefined, context, fallbackWarning);
     await cleanup?.();
   });
 
-  it('emits no warning for the CSF source fallback without a story warning', async () => {
+  it('emits no warning for a story without markup and without a story warning', async () => {
     mockStoryDocsService(() =>
       Promise.resolve({
         ...payload,
@@ -545,12 +658,7 @@ describe('storyDocsSourceBeforeEach', () => {
     const cleanup = storyDocsSourceBeforeEach(context);
     await settled();
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      'export const Primary = {};',
-      context,
-      undefined,
-      false
-    );
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(undefined, context, undefined);
     await cleanup?.();
   });
 

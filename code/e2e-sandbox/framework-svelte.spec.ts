@@ -19,11 +19,10 @@ test.describe('Svelte', () => {
 
     await sbPage.navigateToStory('stories/renderers/svelte/decorators', 'docs');
     const root = sbPage.previewRoot();
-    const showCodeButton = (await root.locator('button', { hasText: 'Show Code' }).all())[0];
-    await showCodeButton.click();
-    const sourceCode = root.locator('pre.prismjs');
+    const sourceCode = root.getByTestId('story-code').first();
     await expect(sourceCode).toHaveText(
-      "<script>\n  import Button from './Button.svelte';\n</script>\n\n<Button />"
+      "<script>\n  import Button from './Button.svelte';\n</script>\n\n<Button />",
+      { useInnerText: true }
     );
   });
 

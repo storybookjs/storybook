@@ -4,6 +4,9 @@ import React from 'react';
 import { Button, Spaced } from 'storybook/internal/components';
 import type { DocsContextProps, ModuleExport } from 'storybook/internal/types';
 
+import type { Canvas } from 'storybook/internal/csf';
+
+import { expect } from 'storybook/test';
 import { styled } from 'storybook/theming/emotion';
 
 import * as ButtonStories from '../examples/Button.stories';
@@ -27,24 +30,35 @@ const getPreparedStory = (docsContext: DocsContextProps, moduleExport: ModuleExp
 
 export const Loading = () => <PreviewSkeleton />;
 
-export const CodeCollapsed = () => (
-  <Preview inline isExpanded={false} withSource={sourceStories.JSX.args}>
-    <Button ariaLabel={false} variant="outline">
-      Button 1
-    </Button>
-  </Preview>
-);
+export const WithCode = {
+  render: () => (
+    <Preview inline withSource={sourceStories.JSX.args}>
+      <Button ariaLabel={false} variant="outline">
+        Button 1
+      </Button>
+    </Preview>
+  ),
+  play: async ({ canvas }: { canvas: Canvas }) => {
+    await expect(await canvas.findByTestId('story-code')).toHaveTextContent('<MyComponent />');
+    await expect(canvas.getByRole('button', { name: 'Copy code' })).toBeVisible();
+  },
+};
 
-export const CodeExpanded = () => (
-  <Preview inline isExpanded withSource={sourceStories.JSX.args}>
-    <Button ariaLabel={false} variant="outline">
-      Button 1
-    </Button>
-  </Preview>
-);
+export const CodeError = {
+  render: () => (
+    <Preview inline withSource={sourceStories.SourceUnavailable.args}>
+      <Button ariaLabel={false} variant="outline">
+        Button 1
+      </Button>
+    </Preview>
+  ),
+  play: async ({ canvas }: { canvas: Canvas }) => {
+    await expect(canvas.queryByTestId('story-code')).not.toBeInTheDocument();
+  },
+};
 
-export const CodeError = () => (
-  <Preview inline isExpanded withSource={sourceStories.SourceUnavailable.args}>
+export const WithoutCode = () => (
+  <Preview inline>
     <Button ariaLabel={false} variant="outline">
       Button 1
     </Button>
@@ -52,16 +66,16 @@ export const CodeError = () => (
 );
 
 export const IncompleteSnippet = () => (
-  <Preview inline isExpanded withSource={sourceStories.IncompleteSnippet.args}>
+  <Preview inline withSource={sourceStories.IncompleteSnippet.args}>
     <Button ariaLabel={false} variant="outline">
       Button 1
     </Button>
   </Preview>
 );
 
-export const ActionBarWrapping = {
+export const CodeOnMobile = {
   render: () => (
-    <Preview inline isExpanded withSource={sourceStories.JSX.args}>
+    <Preview inline withSource={sourceStories.JSX.args}>
       <Button ariaLabel={false} variant="outline">
         Button with long text
       </Button>
@@ -375,15 +389,15 @@ SingleSmallViewport.parameters = {
   chromatic: { viewports: [320] },
 };
 
-export const CodeExpandedSmallViewport = () => (
+export const WithCodeSmallViewport = () => (
   <div style={{ width: 320 }}>
-    <Preview inline isExpanded withSource={sourceStories.JSX.args}>
+    <Preview inline withSource={sourceStories.JSX.args}>
       <Button ariaLabel={false} variant="outline">
         Button 1
       </Button>
     </Preview>
   </div>
 );
-CodeExpandedSmallViewport.parameters = {
+WithCodeSmallViewport.parameters = {
   chromatic: { viewports: [320] },
 };

@@ -6,6 +6,7 @@
     "forms-prop-slot-name-collision--icon-prop-as-written": {
       "description": undefined,
       "id": "forms-prop-slot-name-collision--icon-prop-as-written",
+      "markup": "<PropSlotNameCollision icon="pi pi-check" />",
       "name": "Icon Prop As Written",
       "snippet": "<script lang="ts" setup>
 import PropSlotNameCollision from './PropSlotNameCollision.vue';

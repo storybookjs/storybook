@@ -6,6 +6,7 @@
     "forms-csf4--empty": {
       "description": "Empty CSF4 story description.",
       "id": "forms-csf4--empty",
+      "markup": "<CsfFourButton />",
       "name": "Empty",
       "snippet": "<script lang="ts" setup>
 import CsfFourButton from './CsfFourButton.vue';
@@ -26,6 +27,7 @@ import CsfFourButton from './CsfFourButton.vue';
     "forms-csf4--primary": {
       "description": "CSF4 button description.",
       "id": "forms-csf4--primary",
+      "markup": "<CsfFourButton label="Save" />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import CsfFourButton from './CsfFourButton.vue';

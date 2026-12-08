@@ -31,6 +31,23 @@ test.describe('Vue 3', () => {
     await expect(previewRoot).toContainText('2');
   });
 
+  test('the code of a story is what is inside its template', async ({ page }) => {
+    const sbPage = new SbPage(page, expect);
+
+    await sbPage.navigateToStory('example/button', 'primary');
+    await sbPage.viewAddonPanel('Controls');
+    await expect(sbPage.panelContent().getByTestId('story-code')).toHaveText(
+      '<Button label="Button" primary />',
+      { useInnerText: true }
+    );
+
+    await sbPage.navigateToStory('example/button', 'docs');
+    await expect(sbPage.previewRoot().getByTestId('story-code').first()).toHaveText(
+      '<Button label="Button" primary />',
+      { useInnerText: true }
+    );
+  });
+
   test('Decorators can consume reactive globals', async ({ page }) => {
     const sbPage = new SbPage(page, expect);
 

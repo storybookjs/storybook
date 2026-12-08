@@ -6,6 +6,7 @@
     "forms-cross-file-extended-interface--props-as-written": {
       "description": undefined,
       "id": "forms-cross-file-extended-interface--props-as-written",
+      "markup": "<ExtendedInterfaceProps extra :id="7" name="Chained" />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import ExtendedInterfaceProps from './ExtendedInterfaceProps.vue';

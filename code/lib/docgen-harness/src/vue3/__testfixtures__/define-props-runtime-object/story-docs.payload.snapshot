@@ -6,6 +6,7 @@
     "forms-define-props-runtime-object--props-as-written": {
       "description": undefined,
       "id": "forms-define-props-runtime-object--props-as-written",
+      "markup": "<RuntimeObjectProps :count="3" label="Total" />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import RuntimeObjectProps from './RuntimeObjectProps.vue';

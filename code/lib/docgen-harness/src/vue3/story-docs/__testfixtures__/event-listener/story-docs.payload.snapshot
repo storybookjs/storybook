@@ -6,6 +6,9 @@
     "forms-event-listener--primary": {
       "description": undefined,
       "id": "forms-event-listener--primary",
+      "markup": "<EventListenerForm :formatter="formatter" label="Send" @submit="onSubmit">
+  Submit now
+</EventListenerForm>",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import EventListenerForm from './EventListenerForm.vue';

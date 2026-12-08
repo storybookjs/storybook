@@ -6,6 +6,7 @@
     "forms-h-args-expression--primary": {
       "description": undefined,
       "id": "forms-h-args-expression--primary",
+      "markup": "<HArgsExpression :count="2 + 1" :label="`${2} items`" />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import HArgsExpression from './HArgsExpression.vue';

@@ -6,6 +6,7 @@
     "forms-model-with-runtime-emits--bound": {
       "description": undefined,
       "id": "forms-model-with-runtime-emits--bound",
+      "markup": "<ModelWithRuntimeEmits v-model="modelValue" />",
       "name": "Bound",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";

@@ -6,6 +6,21 @@
     "forms-named-type-details--props-as-written": {
       "description": undefined,
       "id": "forms-named-type-details--props-as-written",
+      "markup": "<NamedTypeDetails
+  :big="big"
+  :builtin="builtin"
+  :cyclic="cyclic"
+  :dict="dict"
+  :inlined="inlined"
+  :localDate="localDate"
+  :namespaced="namespaced"
+  :partialed="partialed"
+  :picked="picked"
+  :prefs="prefs"
+  scalarAlias="abc-123"
+  shapes="circle"
+  :user="user"
+/>",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import NamedTypeDetails from './NamedTypeDetails.vue';

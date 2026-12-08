@@ -129,7 +129,7 @@ function storySnippet(
   exportName: string,
   resolved: ResolvedStoryArgs,
   { file, bindings, importOverride, componentName }: StoryContext
-): Pick<StoryDoc, 'snippet' | 'warning' | 'template'> {
+): Pick<StoryDoc, 'snippet' | 'warning' | 'template' | 'markupRange'> {
   const story = file.stories.get(exportName);
   const template =
     story?.template ?? (componentName ? `<${componentName} {...args} />` : undefined);
@@ -192,8 +192,10 @@ function storySnippet(
   ].filter(Boolean);
   const importCode = imported.block ? `${imported.block}\n\n` : '';
   const warning = warnings.length ? warnings.join(' ') : undefined;
+  const snippet = importCode + markup;
   return {
-    snippet: importCode + markup,
+    snippet,
+    ...(importCode && { markupRange: { start: importCode.length, end: snippet.length } }),
     ...(warning === undefined ? {} : { warning }),
     ...(holes === undefined ? {} : { template: prependToTemplate(importCode, holes) }),
   };

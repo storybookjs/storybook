@@ -20,10 +20,7 @@ test.describe('Svelte', () => {
     await sbPage.navigateToStory('stories/renderers/svelte/decorators', 'docs');
     const root = sbPage.previewRoot();
     const sourceCode = root.getByTestId('story-code').first();
-    await expect(sourceCode).toHaveText(
-      "<script>\n  import Button from './Button.svelte';\n</script>\n\n<Button />",
-      { useInnerText: true }
-    );
+    await expect(sourceCode).toHaveText('<Button />', { useInnerText: true });
   });
 
   test('State passed to Svelte CSF args updates the story until the controls change or reset', async ({

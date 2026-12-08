@@ -1,5 +1,5 @@
 import { LRLanguage, type Language, syntaxHighlighting } from '@codemirror/language';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState, type Extension, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
 import { type CodeParser, highlighter } from './highlight.ts';
@@ -8,25 +8,59 @@ import { type CodeParser, highlighter } from './highlight.ts';
 // is there, so nothing moves when the editor takes its place. The colours are that code's too.
 const look = EditorView.theme({
   '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit' },
-  '.cm-content': { padding: '16px 0' },
+  '.cm-content': { padding: '16px 0', caretColor: 'auto' },
   '.cm-line': { padding: '0 16px' },
   '.cm-line:first-child': { paddingRight: 'var(--sb-story-code-tools)' },
 });
 
 export const languageOf = (parser: CodeParser): Language => LRLanguage.define({ parser });
 
-// A read-only editor in `parent` that holds `doc`, coloured as `language` reads it.
+// The undo history and the keys that edit load with the first editor that gets the focus, so code
+// that is only read never loads them.
+const editing = new Compartment();
+let loadingEditing: Promise<Extension> | undefined;
+const whileTypedIn = EditorView.domEventHandlers({
+  focus: (_, view) => {
+    loadingEditing ??= import('./code-editing.ts').then((loaded) => loaded.editing);
+    loadingEditing.then(
+      (extension) => view.dispatch({ effects: editing.reconfigure(extension) }),
+      // Tried again at the next focus. Until then the code can be typed in, without undo.
+      () => (loadingEditing = undefined)
+    );
+  },
+  // Code is typed or pasted here, never dropped: a drag can start in a page that frames this one.
+  drop: () => true,
+});
+
+const editability = new Compartment();
+const readOnly = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
+
+// Whether the code of an editor can be typed in. It cannot when the editor is mounted.
+export const setEditable = (view: EditorView, editable: boolean) =>
+  view.dispatch({ effects: editability.reconfigure(editable ? [] : readOnly) });
+
+// A read-only editor in `parent` that holds `doc`, coloured as `language` reads it. `onChange`
+// hears the code after every change of it.
 export function mount(
   parent: HTMLElement,
-  { doc, language, label }: { doc: string; language: Language; label: string }
+  {
+    doc,
+    language,
+    label,
+    onChange,
+  }: { doc: string; language: Language; label: string; onChange: (doc: string) => void }
 ) {
   return new EditorView({
     parent,
     state: EditorState.create({
       doc,
       extensions: [
-        EditorState.readOnly.of(true),
-        EditorView.editable.of(false),
+        editability.of(readOnly),
+        editing.of([]),
+        whileTypedIn,
+        EditorView.updateListener.of(
+          (update) => update.docChanged && onChange(update.state.doc.toString())
+        ),
         EditorView.lineWrapping,
         language,
         syntaxHighlighting(highlighter),
@@ -54,5 +88,7 @@ export function replace(view: EditorView, doc: string) {
   }
   view.dispatch({
     changes: { from: start, to: held.length - end, insert: doc.slice(start, doc.length - end) },
+    // Undoing in the editor does not take back what was not typed in it.
+    annotations: Transaction.addToHistory.of(false),
   });
 }

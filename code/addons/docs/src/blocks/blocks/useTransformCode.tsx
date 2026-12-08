@@ -11,7 +11,8 @@ type ReducedStoryContext = Omit<
   'abortSignal' | 'canvasElement' | 'step' | 'context'
 >;
 
-type TransformedSource = Pick<SourceItem, 'code' | 'language'>;
+// `pending` says an async transform has not answered yet, so there is no code to show.
+type TransformedSource = Pick<SourceItem, 'code' | 'language'> & { pending?: boolean };
 
 export function useTransformCode(
   source: TransformedSource,
@@ -20,9 +21,7 @@ export function useTransformCode(
     | undefined,
   storyContext: ReducedStoryContext
 ): TransformedSource {
-  const [completedSource, setCompletedSource] = useState<TransformedSource>({
-    code: 'Transforming...',
-  });
+  const [completedSource, setCompletedSource] = useState<TransformedSource>();
 
   let transformed: string | Promise<string> = source.code;
   let transformError: unknown;
@@ -39,7 +38,7 @@ export function useTransformCode(
     const complete = (code: string) => {
       if (active) {
         setCompletedSource((current) =>
-          current.code === code && current.language === source.language
+          current?.code === code && current.language === source.language
             ? current
             : { code, language: source.language }
         );
@@ -51,7 +50,10 @@ export function useTransformCode(
     }
 
     if (typeof transformed === 'string') {
-      complete(transformed);
+      // Empty code is code still to come, not an answer to keep.
+      if (transformed) {
+        complete(transformed);
+      }
     } else {
       transformed.then(complete, (error) => {
         if (active) {
@@ -68,5 +70,5 @@ export function useTransformCode(
 
   return typeof transformed === 'string'
     ? { code: transformed, language: source.language }
-    : completedSource;
+    : (completedSource ?? { code: '', pending: true });
 }

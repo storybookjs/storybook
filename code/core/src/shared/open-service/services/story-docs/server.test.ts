@@ -97,16 +97,22 @@ describe('story-docs open service', () => {
 
     await expect(
       service.queries.liveSnippet.loaded({ storyId: 'button--primary', args: { label: 'Go' } })
-    ).resolves.toEqual({ snippet: '<Button label="Go" />', markup: '<Button label="Go" />' });
+    ).resolves.toEqual({
+      snippet: '<Button label="Go" />',
+      markup: '<Button label="Go" />',
+      live: true,
+    });
     expect(
       service.queries.liveSnippet.get({ storyId: 'button--primary', args: {}, unset: ['label'] })
     ).toEqual({
       snippet: '<Button label="undefined" />',
       markup: '<Button label="undefined" />',
+      live: true,
     });
     expect(service.queries.liveSnippet.get({ storyId: 'button--primary', args: {} })).toEqual({
       snippet: '<Button label="Hi" />',
       markup: '<Button label="Hi" />',
+      live: true,
     });
   });
 
@@ -187,6 +193,37 @@ describe('story-docs open service', () => {
     ]);
     // Without live snippets, agents and the components manifest read no templates.
     expect(await templatesWith(false)).toEqual(stories.map(() => undefined));
+  });
+
+  it('says a snippet is live only with live snippets, for a story that has a template', async () => {
+    vi.stubGlobal('FEATURES', { docgenServer: true, experimentalLiveServerSnippets: true });
+    const liveWith = async (liveSnippets: boolean, template?: SnippetTemplate) => {
+      clearRegistry();
+      const service = registerStoryDocsService({
+        getIndex: makeGetIndex([makeStoryEntry('button--primary', 'Button')]),
+        storyDocsProvider: async () =>
+          makeStoryDocsPayload({
+            stories: {
+              'button--primary': {
+                id: 'button--primary',
+                name: 'Primary',
+                snippet: '<Button label="Hi" />',
+                template,
+              },
+            },
+          }),
+        liveSnippets,
+      });
+      const snippet = await service.queries.liveSnippet.loaded({
+        storyId: 'button--primary',
+        args: {},
+      });
+      return snippet.live;
+    };
+
+    expect(await liveWith(true, buttonTemplate())).toBe(true);
+    expect(await liveWith(false, buttonTemplate())).toBeUndefined();
+    expect(await liveWith(true)).toBeUndefined();
   });
 
   it('updates a subscription to a template when only the template changes', async () => {

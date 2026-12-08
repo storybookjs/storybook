@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type JsPackageManager, getProjectRoot, removeAddon } from 'storybook/internal/common';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
+// eslint-disable-next-line depend/ban-dependencies
 import { globby } from 'globby';
 import { fs, vol } from 'memfs';
 import { relative } from 'pathe';

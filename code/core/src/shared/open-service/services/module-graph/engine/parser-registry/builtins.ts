@@ -1,22 +1,28 @@
-import { parseWithOxc } from 'storybook/internal/oxc-parser';
+import { parseModuleWithOxc } from 'storybook/internal/oxc-parser';
 
 import { jsTsSourceExtensions } from '../../../../../constants/extensions.ts';
 import { mdxParse } from './mdx-parse.ts';
-import type { ImportParser } from './types.ts';
+import type { ModuleParser } from './types.ts';
 
 /** Default parser for JavaScript/TypeScript source. Uses `oxc-parser` under the hood. */
-export const oxcImportParser: ImportParser = {
+export const oxcImportParser: ModuleParser = {
   extensions: [...jsTsSourceExtensions],
-  async parse({ filePath, source }) {
-    return parseWithOxc(filePath, source);
+  parseModule({ filePath, source }) {
+    return parseModuleWithOxc(filePath, source);
+  },
+  async parse(args) {
+    return (await oxcImportParser.parseModule(args)).edges;
   },
 };
 
 /** Default parser for MDX files. Uses a regex fallback (oxc-parser cannot parse MDX). */
-export const mdxImportParser: ImportParser = {
+export const mdxImportParser: ModuleParser = {
   extensions: ['.mdx'],
-  async parse({ source }) {
-    return mdxParse(source);
+  async parseModule({ source }) {
+    return { edges: await mdxParse(source), barrel: null };
+  },
+  async parse(args) {
+    return (await mdxImportParser.parseModule(args)).edges;
   },
 };
 
@@ -26,4 +32,4 @@ export const mdxImportParser: ImportParser = {
  * `.svelte`) are contributed by framework/renderer plugins via the
  * `experimental_importParsers` preset key.
  */
-export const builtinImportParsers: readonly ImportParser[] = [oxcImportParser, mdxImportParser];
+export const builtinImportParsers: readonly ModuleParser[] = [oxcImportParser, mdxImportParser];

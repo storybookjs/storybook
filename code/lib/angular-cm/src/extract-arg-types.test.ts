@@ -134,6 +134,25 @@ describe('primitive-union inputs', () => {
   });
 });
 
+describe('nullable literal-union inputs', () => {
+  it.each([
+    { input: "'sm' | 'md'", expected: { name: 'enum', value: ['sm', 'md'], required: true } },
+    {
+      input: "'sm' | 'md' | null",
+      expected: { name: 'enum', value: ['sm', 'md', null], required: true },
+    },
+    { input: '1 | 2 | null', expected: { name: 'enum', value: [1, 2, null], required: true } },
+    {
+      input: 'boolean | null',
+      expected: { name: 'enum', value: [true, false, null], required: true },
+    },
+    { input: 'boolean', expected: { name: 'boolean', required: true } },
+    { input: 'string | null', expected: { name: 'string', required: true } },
+  ])('gives $input its sbType', ({ input, expected }) => {
+    expect(inputTyped(input).type).toEqual(expected);
+  });
+});
+
 const shownDefault = (classBody: string, topLevel = '') => {
   const component = componentIn(`
     import { Component, Input, computed } from '@angular/core';

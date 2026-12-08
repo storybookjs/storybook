@@ -365,12 +365,18 @@ describe('modern', () => {
   describe('literal-union enum sbTypes', () => {
     const design = '"Default" | "Positive" | "Negative" | undefined';
 
-    it('drops undefined/null members and yields a real enum control', () => {
-      expect(extractMember({ type: design }).type).toEqual({
-        name: 'enum',
-        value: ['Default', 'Positive', 'Negative'],
-      });
-      expect(extractMember({ type: '"a" | null' }).type).toEqual({ name: 'enum', value: ['a'] });
+    it.each([
+      { input: design, expected: { name: 'enum', value: ['Default', 'Positive', 'Negative'] } },
+      { input: '"a" | null', expected: { name: 'enum', value: ['a', null] } },
+      {
+        input: 'null | "a" | "b" | undefined',
+        expected: { name: 'enum', value: ['a', 'b', null] },
+      },
+      { input: '1 | 2 | null', expected: { name: 'enum', value: [1, 2, null] } },
+      { input: 'boolean | null', expected: { name: 'enum', value: [true, false, null] } },
+      { input: 'true | null', expected: { name: 'enum', value: [true, null] } },
+    ])('yields a real enum control for $input, with null last', ({ input, expected }) => {
+      expect(extractMember({ type: input }).type).toEqual(expected);
     });
 
     it('keeps the empty-enum catch-all for such unions with the flag off', () => {
@@ -389,7 +395,8 @@ describe('modern', () => {
 
     it('maps optional primitives to the primitive control, not empty-enum', () => {
       expect(extractMember({ type: 'string | undefined' }).type).toEqual({ name: 'string' });
-      expect(extractMember({ type: 'boolean | null' }).type).toEqual({ name: 'boolean' });
+      expect(extractMember({ type: 'boolean | undefined' }).type).toEqual({ name: 'boolean' });
+      expect(extractMember({ type: 'string | null' }).type).toEqual({ name: 'string' });
       expect(extractMember({ type: 'number | null | undefined' }).type).toEqual({
         name: 'number',
       });

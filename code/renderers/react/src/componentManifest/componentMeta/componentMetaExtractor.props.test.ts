@@ -451,6 +451,74 @@ describe('prop extraction', () => {
       });
     });
 
+    it('extracts nullable literal unions and nullable booleans across optional and required props', async () => {
+      const entry = await extract(
+        'Badge',
+        dedent`
+          import React from 'react';
+          enum Status { Active = 'active', Inactive = 'inactive' }
+          interface Props {
+            size?: 'sm' | 'md' | 'lg' | null;
+            tone: 'neutral' | 'info' | null;
+            columns?: 1 | 2 | 3 | null;
+            status?: Status | null;
+            active?: boolean | null;
+            onlyNull?: null;
+            mixed?: string | number | null;
+          }
+          export const Badge = (props: Props) => <span />;
+        `
+      );
+
+      expect(entry.component?.reactComponentMeta).toMatchObject({
+        props: {
+          size: {
+            required: false,
+            type: {
+              name: 'enum',
+              raw: '"sm" | "md" | "lg"',
+              value: [{ value: '"sm"' }, { value: '"md"' }, { value: '"lg"' }],
+            },
+          },
+          tone: {
+            required: true,
+            type: {
+              name: 'enum',
+              raw: '"neutral" | "info"',
+              value: [{ value: '"neutral"' }, { value: '"info"' }],
+            },
+          },
+          columns: {
+            required: false,
+            type: {
+              name: 'enum',
+              raw: '1 | 2 | 3',
+              value: [{ value: '1' }, { value: '2' }, { value: '3' }],
+            },
+          },
+          status: {
+            required: false,
+            type: {
+              name: 'enum',
+              value: [{ value: '"active"' }, { value: '"inactive"' }],
+            },
+          },
+          active: {
+            required: false,
+            type: { name: 'boolean' },
+          },
+          onlyNull: {
+            required: false,
+            type: { name: 'null' },
+          },
+          mixed: {
+            required: false,
+            type: { name: 'string | number | null | undefined' },
+          },
+        },
+      });
+    });
+
     it('preserves nested | undefined in optional multi-member unions', async () => {
       const entry = await extract(
         'Widget',

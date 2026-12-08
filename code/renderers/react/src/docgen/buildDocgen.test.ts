@@ -324,6 +324,59 @@ describe('buildDocgenPayload', () => {
   });
 
   it(
+    'maps optional nullable literal unions and nullable booleans to enum and boolean argTypes',
+    { timeout: 30_000 },
+    async () => {
+      tempDir = createTempDir('docgen-build');
+
+      const files = writeFiles(tempDir, {
+        'tsconfig.json': tsconfigJSON(),
+        'Button.tsx': dedent`
+          import React from 'react';
+          export interface ButtonProps {
+            size?: 'sm' | 'md' | 'lg' | null;
+            variant?: 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | null;
+            active?: boolean | null;
+          }
+          export const Button = (_props: ButtonProps) => <button />;
+        `,
+        'Button.stories.tsx': dedent`
+          import { Button } from './Button';
+          export default { component: Button, title: 'Forms/Button' };
+          export const Primary = () => <Button />;
+        `,
+      });
+
+      componentMetaManager = new ComponentMetaManager(typescript);
+
+      const payload = await buildDocgenPayload(
+        { entry: makeStoryIndexEntry(files['Button.stories.tsx'], 'Forms/Button') },
+        {
+          componentMetaManager,
+          resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)),
+        }
+      );
+
+      expect(payload!.argTypes?.size.type).toEqual({
+        name: 'enum',
+        raw: '"sm" | "md" | "lg"',
+        value: ['sm', 'md', 'lg'],
+        required: false,
+      });
+      expect(payload!.argTypes?.variant.type).toEqual({
+        name: 'enum',
+        raw: '"a" | "b" | "c" | "d" | "e" | "f"',
+        value: ['a', 'b', 'c', 'd', 'e', 'f'],
+        required: false,
+      });
+      expect(payload!.argTypes?.active.type).toEqual({
+        name: 'boolean',
+        required: false,
+      });
+    }
+  );
+
+  it(
     "leaves React's own ref and key out of argTypes, like builder docgen did",
     { timeout: 30_000 },
     async () => {

@@ -10,6 +10,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { delimiter } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -144,19 +146,22 @@ describe('probeConfigGit', () => {
     writeFileSync(join(origin, 'README.md'), '');
     git(origin, ['add', '-A']);
     git(origin, ['commit', '-m', 'two']);
-    git(root, ['clone', '-q', '--depth', '1', `file://${origin}`, 'clone']);
+    git(root, ['clone', '-q', '--depth', '1', pathToFileURL(origin).href, 'clone']);
 
     expect(await probe('clone/.storybook')).toEqual({ state: 'shallow' });
   });
 
+  // Windows: execFile runs only a real `git.exe`, and a test can not make one that hangs.
   it.skipIf(process.platform === 'win32')(
     'reports timeout and stops git after 3 seconds',
     async () => {
+      // A fake git that hangs. `sleep` is a child of the shell and keeps the output open after the
+      // probe kills the shell, so this also shows that the probe does not wait for it.
       const bin = join(root, 'bin');
       mkdirSync(bin);
       writeFileSync(join(bin, 'git'), '#!/bin/sh\nsleep 10\n');
       chmodSync(join(bin, 'git'), 0o755);
-      vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+      vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`);
       addFile('.storybook/main.ts');
 
       const started = Date.now();

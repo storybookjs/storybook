@@ -191,6 +191,18 @@ describe('getConfigId', () => {
     expect(ui).not.toBe(docs);
   });
 
+  it('gives a Windows project the same id as the same project on macOS or Linux', () => {
+    vi.mocked(realpathSync).mockImplementation(
+      ((path: string) => path) as unknown as typeof realpathSync
+    );
+    vi.mocked(getProjectRoot).mockReturnValue('C:\\Users\\dev\\repo');
+    vi.mocked(executeCommandSync).mockReturnValue(remoteUrl);
+
+    expect(getConfigId('C:\\Users\\dev\\repo\\packages\\ui\\.storybook')).toBe(
+      oneWayHash(unhashedProjectId(remoteUrl, 'packages/ui/.storybook'))
+    );
+  });
+
   it('is undefined without an origin remote', () => {
     vi.mocked(executeCommandSync).mockImplementation(() => {
       throw new Error('no remote');

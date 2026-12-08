@@ -1,4 +1,4 @@
-import { link, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,8 +25,6 @@ let count = 0;
 beforeEach(() => {
   vi.mocked(readFile).mockImplementation(memfs.promises.readFile as unknown as typeof readFile);
   vi.mocked(writeFile).mockImplementation(memfs.promises.writeFile as unknown as typeof writeFile);
-  vi.mocked(link).mockImplementation(memfs.promises.link as unknown as typeof link);
-  vi.mocked(rm).mockImplementation(memfs.promises.rm as unknown as typeof rm);
   vol.reset();
   // observeProject runs once per config dir in a process, so each test gets its own.
   configDir = `/project-${++count}/.storybook`;

@@ -22,7 +22,7 @@ export class GeneratorManager extends ComponentMetaManager<GeneratorProject, ts.
     // it roots on, so it gets the story's import closure and, unless a path is set, the `.d.ts` files.
     const fromStories = !tsconfig || tsconfig === 'auto' || tsconfig === 'full';
     super(typescript, createGeneratorProjectFactory(typescript, generator, fromStories), {
-      docgenTsconfig: tsconfig === 'full' ? 'auto' : tsconfig,
+      docgenTsconfig: tsconfig,
     });
   }
 }

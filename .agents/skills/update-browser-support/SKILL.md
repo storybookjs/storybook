@@ -63,6 +63,6 @@ If browserslist cannot resolve the new pins, bump `caniuse-lite` (root `resoluti
 
 ## PR
 
-Branch from `origin/next`. Open a PR that targets `next` and follows `.github/PULL_REQUEST_TEMPLATE.md`. Add labels `qa:skip` and `BREAKING CHANGE`.
+Branch from `origin/next`. Open a PR that targets `next` and follows `.github/PULL_REQUEST_TEMPLATE.md`. Add the `qa:skip` label. The change is breaking, but `BREAKING CHANGE` is only accepted while `code/package.json` is on the next major: on a minor branch Danger fails the PR for that label, and the `MIGRATION.md` entry carries the change. See [Pull requests](../../guidelines/pull-requests.md).
 
 In **What I did**, keep it short: before → after versions, and the share of `/docs` visitors for each chosen floor.

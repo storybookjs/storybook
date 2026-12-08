@@ -497,4 +497,19 @@ describe('VueComponentMetaManager when a file leaves and rejoins the program', (
 
     expect(propNames(button)).toEqual(['label', 'size']);
   });
+
+  it('sees a type file edited while no import reached it, when only a program built for a file event read it', () => {
+    const button = write('src/Button.vue', buttonFrom('./other'));
+    write('src/Button.stories.ts', story);
+    expect(propNames(button)).toEqual([]);
+
+    // An event on the story builds a program that reads the type file; no docs request does.
+    write('src/Button.vue', buttonFrom('./types'));
+    write('src/Button.stories.ts', story);
+    write('src/Button.vue', buttonFrom('./other'));
+    write('src/types.ts', edited);
+    write('src/Button.vue', buttonFrom('./types'));
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
 });

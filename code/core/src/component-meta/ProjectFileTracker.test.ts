@@ -35,6 +35,26 @@ describe('filterSourceFilePaths', () => {
   });
 });
 
+describe('ProjectFileTracker import resolution', () => {
+  it.each([
+    ['Card.tsx', true],
+    ['shared', true],
+    ['.Button.tsx.swp', false],
+  ])('after %s is created, resolves the imports again: %s', (name, expected) => {
+    const tracker = new ProjectFileTracker<string>(
+      { sys: { fileExists: () => true, readFile: () => '' } },
+      { fileNames: ['/repo/Button.tsx'] },
+      new Map(),
+      (text) => text
+    );
+    tracker.getProjectVersion();
+    tracker.onFilesChanged([{ filePath: `/repo/${name}`, type: 'created' }], () => false);
+    tracker.getProjectVersion();
+
+    expect(tracker.hasInvalidatedResolutions()).toBe(expected);
+  });
+});
+
 describe('ProjectFileTracker path keys', () => {
   const createTracker = () => {
     const snapshots: FileSnapshotCache<string> = new Map();

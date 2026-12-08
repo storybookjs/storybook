@@ -31,6 +31,13 @@ export function createStoryRootFilter(storyFiles?: StoryFilePatterns) {
     isStory(fileName) || (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName));
 }
 
+// A file an import can resolve to: a module, a JSON file, a framework file or a folder. An editor's swap
+// or temporary file is none of these, so it does not make every import resolve again.
+function canSatisfyImport(fileName: string): boolean {
+  const baseName = fileName.slice(fileName.lastIndexOf('/') + 1);
+  return !baseName.includes('.') || /\.([cm]?[jt]sx?|json|vue|svelte)$/.test(baseName);
+}
+
 function matchStories({ workingDir, patterns }: StoryFilePatterns) {
   const matchers = patterns.map((pattern) => new RegExp(pattern));
   return (fileName: string) => {
@@ -146,7 +153,9 @@ export class ProjectFileTracker<Snapshot> {
       } else {
         this.projectVersion++;
         this.shouldCheckRootFiles = true;
-        this.resolutionsStale = true;
+        if (canSatisfyImport(fileName)) {
+          this.resolutionsStale = true;
+        }
       }
     }
     return this.projectVersion !== oldVersion;

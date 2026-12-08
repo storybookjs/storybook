@@ -105,7 +105,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 
   hasSourceFile(fileName: string): boolean {
-    return !!this.checker.getProgram()?.getSourceFile(slash(fileName));
+    return !!this.program()?.getSourceFile(slash(fileName));
   }
 
   /** Push files the program does not know yet into the checker (inferred-project inclusion). */
@@ -161,7 +161,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         }
       }
     }
-    this.rememberReadFiles();
+    this.program();
   }
 
   onFilesChanged(changes: FileChange[]): void {
@@ -204,7 +204,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 
   getSourceFilePaths(): string[] {
-    const program = this.checker.getProgram();
+    const program = this.program();
     if (!program) {
       return [];
     }
@@ -214,7 +214,8 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       .filter((fileName) => !fileName.includes('node_modules'));
   }
 
-  private rememberReadFiles(): void {
+  // Every program the checker builds, also one built for a file event, records the files it read.
+  private program(): ts.Program | undefined {
     const program = this.checker.getProgram();
     if (program && program !== this.lastProgram) {
       this.lastProgram = program;
@@ -222,6 +223,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         this.readFiles.add(slash(sourceFile.fileName));
       }
     }
+    return program;
   }
 
   dispose(): void {

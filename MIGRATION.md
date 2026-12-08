@@ -675,7 +675,7 @@ A story's code no longer has a panel of its own. It stands in the Controls panel
 
 The code of a story can now be typed in, and the story is drawn from what is typed. The code it starts from comes over the channel between the manager and its preview, so who may speak on that channel is narrower now, in `storybook dev` and in a built Storybook alike, with or without `features.docgenServer`:
 
-- A preview only accepts channel messages from the window that frames it (the manager, or a page that composes or embeds it) and from its own iframes on its own origin, such as a docs story with `inline: false`.
+- A preview only accepts channel messages from the window that frames it (the manager, or a page that composes or embeds it) and from its own iframes on its own origin (not an opaque origin such as `file://`), such as a docs story with `inline: false`.
 - The manager talks with its own preview iframe, both ways, only on the origin of that iframe's `src`. A composed Storybook's iframe keeps any origin in a built Storybook.
 - The manager knows a composed Storybook by the iframe its messages come from, not by the `refId` they carry.
 

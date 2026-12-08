@@ -338,11 +338,12 @@ export class PostMessageTransport implements ChannelTransport {
 
   // A preview only accepts messages from the window that frames it, the manager or the host that
   // composes it, and from a frame of its own on its own origin: a story a docs page draws in a frame
-  // of its own (`inline: false`). Another window that holds it, such as a page that opened it or the
-  // top of a page that frames the manager, could otherwise write the state the preview runs: the
-  // code of a story is drawn by what a reader types into it. A dev-mode preview also checks the
-  // framing window's origin: its own or a local host. A built preview, or one served from an opaque
-  // origin, may be framed by any host.
+  // of its own (`inline: false`). Not on an opaque origin, which every opaque page has. Another
+  // window that holds the preview, such as a page that opened it or the top of a page that frames
+  // the manager, could otherwise write the state the preview runs: the code of a story is drawn by
+  // what a reader types into it. A dev-mode preview also checks the framing window's origin: its
+  // own or a local host. A built preview, or one served from an opaque origin, may be framed by any
+  // host.
   private isAllowedToContactPreview(rawEvent: MessageEvent): boolean {
     if (
       rawEvent.source !== globalThis.self &&

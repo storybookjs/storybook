@@ -368,7 +368,10 @@ export const workflow = {
     workspace.unpack(),
     ...(sandboxId ? [workspace.unpackSandbox(sandboxId)] : []),
   ],
-  restoreWindows: (at = WINDOWS_ROOT_DIR, checkoutOpts: { shallow?: boolean } = {}) => [
+  restoreWindows: (
+    at = WINDOWS_ROOT_DIR,
+    { skipBuild, ...checkoutOpts }: { shallow?: boolean; skipBuild?: boolean } = {}
+  ) => [
     git.checkout({ ...checkoutOpts, forceHttps: true }),
     node.installOnWindows(),
     workspace.attach(at),
@@ -382,7 +385,7 @@ export const workflow = {
     {
       run: {
         name: 'Install dependencies',
-        command: 'yarn install',
+        command: skipBuild ? 'yarn install --mode=skip-build' : 'yarn install',
       },
     },
   ],

@@ -673,22 +673,13 @@ export const testsStories_linux = defineJob(
   [commonJobsNoOpJob]
 );
 
-const windowsSetup = () => [
-  git.checkout({ forceHttps: true }),
-  node.installOnWindows(),
-  workspace.attach(`${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`),
-  {
-    run: {
-      name: 'Install dependencies',
-      // The unit tests load no native addon.
-      command: 'yarn install --mode=skip-build',
-    },
-  },
-];
+// The unit tests load no native addon.
+const restoreWindowsForUnitTests = () =>
+  workflow.restoreWindows(`${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`, { skipBuild: true });
 
 // ecosystem-qa also runs on Windows hosts. It is a Yarn project of its own, so the root install
 // leaves its dependencies out.
-const ecosystemQaTests_windows = () => [
+const ecosystemQaSteps = () => [
   {
     run: {
       name: 'Install ecosystem-qa',
@@ -713,7 +704,7 @@ export const testUnit_windows = defineJob(
   () => ({
     executor: WINDOWS_EXECUTOR,
     steps: [
-      ...windowsSetup(),
+      ...restoreWindowsForUnitTests(),
       {
         run: {
           command: `yarn test ${UNIT_TEST_REPORTERS}`,
@@ -721,20 +712,20 @@ export const testUnit_windows = defineJob(
         },
       },
       testResults.persist(`test-results`),
-      ...ecosystemQaTests_windows(),
+      ...ecosystemQaSteps(),
     ],
   }),
   [build_windows]
 );
 
-/** The Windows counterpart of the affected unit tests, so path and process bugs fail the PR. */
+/** Run the unit tests whose imports reach `changedFiles` on Windows. */
 export const defineAffectedUnitTests_windows = (changedFiles: readonly string[]) =>
   defineJob(
     'Tests (windows, affected)',
     () => ({
       executor: WINDOWS_EXECUTOR,
       steps: [
-        ...windowsSetup(),
+        ...restoreWindowsForUnitTests(),
         writeChangedFiles(changedFiles),
         {
           run: {
@@ -744,7 +735,7 @@ export const defineAffectedUnitTests_windows = (changedFiles: readonly string[])
         },
         testResults.persist(`test-results`),
         ...(changedFiles.some((file) => file.startsWith('ecosystem-qa/'))
-          ? ecosystemQaTests_windows()
+          ? ecosystemQaSteps()
           : []),
       ],
     }),

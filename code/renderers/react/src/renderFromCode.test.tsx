@@ -27,7 +27,9 @@ const Broken = (): never => {
 const scope = { Button, Counter, Broken, useState, useStorybookState };
 
 const onError = vi.fn();
-const compile = async (code: string) => renderFromCode(code, { scope, onError });
+const fileRender: ArgsStoryFn<ReactRenderer> = ({ label }) => <Button label={label} />;
+const compile = async (code: string) =>
+  renderFromCode(code, { scope, render: fileRender, onError });
 
 let canvas: HTMLElement;
 let root: Root;
@@ -92,13 +94,17 @@ describe('renderFromCode', () => {
   });
 
   it.each([
-    ['<Button label=', 'Unexpected token (1:15)'],
-    ['<div>\n  <Button label="a" /\n</div>', 'Unexpected token (3:7)'],
-    ['<div>\n  <Button label="a" />', 'Unexpected token (2:23)'],
-  ])('says where %j does not compile', async (code, message) => {
-    await expect(compile(code)).rejects.toThrow(
-      expect.objectContaining({ name: 'SyntaxError', message })
-    );
+    '<Button label=',
+    '<div>\n  <Button label="a" /\n</div>',
+    '<div>\n  <Button label="a" />',
+  ])('says that %j does not compile', async (code) => {
+    await expect(compile(code)).rejects.toThrow(expect.objectContaining({ name: 'SyntaxError' }));
+  });
+
+  it('throws a SyntaxError of code that runs as an error of running it', async () => {
+    const thrown = await compile(`<Button label={JSON.parse('{')} />`).catch((error) => error);
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(SyntaxError);
   });
 
   it('throws for code that names what the file does not hand out', async () => {

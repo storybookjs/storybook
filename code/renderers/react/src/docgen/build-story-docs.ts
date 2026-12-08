@@ -1,11 +1,22 @@
-import type { StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
+import type { StoryDoc, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
 
-import { getStoryImportPathFromEntry } from 'storybook/internal/common';
+import {
+  formatCode,
+  formattedTemplate,
+  getStoryImportPathFromEntry,
+} from 'storybook/internal/common';
+import { sliceTemplate } from 'storybook/internal/docs-tools';
+import { readMarkup } from 'storybook/open-service';
 import path from 'pathe';
 
 import { buildStoryDocsFromResolved } from '../componentManifest/buildReactComponentDocgen.ts';
 import type { TypescriptOptions } from '../componentManifest/getComponentImports.ts';
 import { resolveStoryFileComponents } from '../componentManifest/resolveComponents.ts';
+
+// How wide the Storybook UI shows a story's markup, in columns: where there is room for it, and
+// where there is not, such as on a phone.
+const WIDE = 80;
+const NARROW = 40;
 
 export interface BuildStoryDocsContext {
   typescriptOptions?: Partial<TypescriptOptions>;
@@ -46,7 +57,7 @@ export async function buildStoryDocsPayload(
 
   const { csf, componentName, component, allComponents } = resolved;
 
-  return buildStoryDocsFromResolved({
+  const payload = buildStoryDocsFromResolved({
     entry: input.entry,
     storyPath,
     storyFilePath,
@@ -56,4 +67,34 @@ export async function buildStoryDocsPayload(
     allComponents,
     withTemplate: true,
   });
+  const stories = await Promise.all(
+    Object.entries(payload.stories).map(
+      async ([id, story]) => [id, await withFormattedMarkup(story, storyPath)] as const
+    )
+  );
+  return { ...payload, stories: Object.fromEntries(stories) };
+}
+
+// The story with its markup as the project's Prettier writes it; see `StoryDoc.formatted`. A story
+// whose markup Prettier cannot write, or whose holes it cannot keep, is shown as it is printed.
+async function withFormattedMarkup(story: StoryDoc, storyPath: string): Promise<StoryDoc> {
+  const { snippet, template, markupRange } = story;
+  if (snippet === undefined) {
+    return story;
+  }
+  const range = markupRange ?? { start: 0, end: snippet.length };
+  const markup = readMarkup(snippet.slice(range.start, range.end), snippet, range);
+  const holes = template ? sliceTemplate(template, range.start, range.end) : [markup];
+  const [wide, narrow] = await Promise.all(
+    [WIDE, NARROW].map((width) => formatCode(storyPath, markup, width))
+  );
+  if (!holes || wide === undefined || narrow === undefined) {
+    return story;
+  }
+  const formatted = {
+    ...(wide !== markup && { wide: formattedTemplate(holes, wide) }),
+    ...(narrow !== wide && { narrow: formattedTemplate(holes, narrow) }),
+  };
+  const forms = Object.values(formatted);
+  return forms.length > 0 && forms.every(Boolean) ? { ...story, formatted } : story;
 }

@@ -136,8 +136,19 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({ storyId, code: '<Button />' });
     expect(renderFromCode).toHaveBeenCalledWith('<Button />', {
       scope: { Button },
+      render: expect.any(Function),
       onError: expect.any(Function),
     });
+  });
+
+  it("hands every edit the render of the story's file, not the render of the edit before", async () => {
+    const preview = await createPreview();
+
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await preview.updateStoryCode({ storyId, code: '<Button primary />' });
+
+    const renders = renderFromCode.mock.calls.map(([, { render: file }]) => file);
+    expect(renders).toEqual([render, render]);
   });
 
   it('says only which story has other code, never the code', async () => {
@@ -281,7 +292,7 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({
       storyId,
       code: '<Button',
-      error: { message: 'SyntaxError: Unexpected token' },
+      error: { message: 'This does not compile.' },
     });
     expect(storyCodeEvents()).toHaveLength(2);
     expect(renderToCanvas).toHaveBeenCalledTimes(draws);
@@ -306,10 +317,33 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({
       storyId,
       code: '<Button size={1} />',
-      error: { message: 'TypeError: size is not a string' },
+      error: { message: 'This does not render: size is not a string' },
     });
     // The first code, the second code, and once that the second threw.
     expect(storyCodeEvents()).toHaveLength(3);
+  });
+
+  it('draws the story as it was before two edits that throw a moment after they are drawn', async () => {
+    const preview = await createPreview();
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    const throwsLater: RenderFromCode<Renderer> =
+      async (code, { onError }) =>
+      () => {
+        setTimeout(() => onError(new TypeError(`${code} threw`)), 20);
+        return 'nothing';
+      };
+    renderFromCode.mockImplementationOnce(throwsLater).mockImplementationOnce(throwsLater);
+
+    const first = preview.updateStoryCode({ storyId, code: '<Button size={1} />' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await preview.updateStoryCode({ storyId, code: '<Button size={2} />' });
+    await first;
+
+    await vi.waitFor(() =>
+      expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))')
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
   });
 
   it('draws the story as its file has it when the first code typed for it throws', async () => {
@@ -412,6 +446,11 @@ describe('a story whose code cannot be edited', () => {
       },
     });
     expect(await readOnly({})).toEqual({ storyId, readOnly: 'origin' });
+  });
+
+  it('says any window may speak on its channel, and draws nothing it is given', async () => {
+    vi.stubGlobal('INSECURE_IFRAME_MESSAGING', true);
+    expect(await readOnly({})).toEqual({ storyId, readOnly: 'insecure-iframe-messaging' });
   });
 
   it('says the Content Security Policy forbids typed code, from the first try on', async () => {

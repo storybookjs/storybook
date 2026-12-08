@@ -41,19 +41,32 @@ export type RegisterStoryDocsServiceOptions = {
 type FileResult = PromiseSettledResult<StoryDocsPayload | undefined>;
 
 // Drops a template the preview cannot fill: one without a template's shape, or one that does not
-// print the story's snippet while no arg changes. Without live snippets, drops every template.
+// print the story's snippet while no arg changes. Without live snippets, drops every template, and
+// the holes of the formatted markup with it. Formatted markup without a template's shape is dropped.
 function withoutUnfillableTemplate(story: StoryDoc, liveSnippets: boolean): StoryDoc {
-  const { template, ...doc } = story;
+  const { template, formatted, ...doc } = story;
   const fillable =
     template === undefined ||
     (liveSnippets && isSnippetTemplate(template) && stripHoles(template) === story.snippet);
-  return fillable ? story : doc;
+  const forms =
+    formatted && Object.values(formatted).every(isSnippetTemplate) ? formatted : undefined;
+  return {
+    ...doc,
+    ...(fillable && template && { template }),
+    ...(forms && {
+      formatted: fillable
+        ? forms
+        : Object.fromEntries(
+            Object.entries(forms).map(([width, form]) => [width, [stripHoles(form)]])
+          ),
+    }),
+  };
 }
 
 // Drops a markup range that is no part of the story's snippet, or that its template cannot print
-// by itself because it cuts through a hole.
+// by itself because it cuts through a hole, and the formatted markup of that range.
 function withoutUnreadableMarkupRange(story: StoryDoc): StoryDoc {
-  const { markupRange, ...doc } = story;
+  const { markupRange, formatted: _formatted, ...doc } = story;
   if (markupRange === undefined) {
     return story;
   }

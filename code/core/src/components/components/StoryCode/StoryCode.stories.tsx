@@ -28,7 +28,7 @@ const editorOf = (canvasElement: HTMLElement) =>
 
 /**
  * A story's code as it stands under the story on a docs page and in the Controls panel: only how
- * the story is drawn, in a read-only CodeMirror editor.
+ * the story is drawn. Code that cannot be typed in loads no editor.
  */
 const meta = {
   component: StoryCode,
@@ -40,11 +40,12 @@ type Story = StoryObj<typeof meta>;
 
 export const JSX: Story = {
   play: async ({ canvas, canvasElement }) => {
-    const editor = await editorOf(canvasElement);
-    await expect(editor).toHaveTextContent('<ToggleGroupItem value="left">Left</ToggleGroupItem>');
-    await expect(editor).toHaveAttribute('contenteditable', 'false');
-    await expect(canvasElement.querySelector('.cm-gutters')).toBeNull();
+    await expect(canvas.getByTestId('story-code')).toHaveTextContent(
+      '<ToggleGroupItem value="left">Left</ToggleGroupItem>'
+    );
     await expect(canvas.getByRole('button', { name: 'Copy code' })).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(canvasElement.querySelector('.cm-content')).toBeNull();
   },
 };
 
@@ -53,6 +54,7 @@ export const JSX: Story = {
  * the kinds of the code with the same parser and the same highlighter.
  */
 export const EditorDrawsTheKindsOfTheCodeBeforeIt: Story = {
+  args: { onChange: fn() },
   play: async ({ canvasElement }) => {
     const editor = await editorOf(canvasElement);
     const [{ highlightLines }, { parser }] = await Promise.all([
@@ -124,8 +126,27 @@ export const Function: Story = {
   },
 };
 
-/** The code is as tall as it is, and a line that does not fit goes on on the next one. */
+const narrow = `<ToggleGroup
+  aria-label="Align"
+  defaultValue={['center']}
+>
+  <ToggleGroupItem value="left">
+    Left
+  </ToggleGroupItem>
+</ToggleGroup>`;
+
+/**
+ * Narrower than 660 pixels, the code is shown in its `narrow` form, and is copied as it is written
+ * where there is room for it. The code is as tall as it is, and a line that does not fit scrolls.
+ */
 export const Narrow: Story = {
+  args: {
+    code: `<ToggleGroup aria-label="Align" defaultValue={['center']}>
+  <ToggleGroupItem value="left">Left</ToggleGroupItem>
+</ToggleGroup>`,
+    narrow,
+    onChange: fn(),
+  },
   decorators: [
     (Story) => (
       <div style={{ width: 320 }}>
@@ -133,11 +154,22 @@ export const Narrow: Story = {
       </div>
     ),
   ],
-  play: async ({ canvasElement }) => {
+  beforeEach: () => {
+    const writeText = fn(async (_text: string) => {}).mockName('clipboard.writeText');
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    return () => {
+      delete (navigator as { clipboard?: unknown }).clipboard;
+    };
+  },
+  play: async ({ args, canvas, canvasElement }) => {
     const editor = await editorOf(canvasElement);
-    await expect(editor.scrollWidth).toBeLessThanOrEqual(editor.clientWidth);
+    await expect(editor.innerText).toBe(narrow);
     const scroller = canvasElement.querySelector<HTMLElement>('.cm-scroller')!;
     await expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight);
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Copy code' }));
+    await expect(await canvas.findByRole('button', { name: 'Copied' })).toBeVisible();
+    await expect(navigator.clipboard.writeText).toHaveBeenCalledWith(args.code);
   },
 };
 
@@ -169,6 +201,7 @@ export const Copies: Story = {
 
 /** The editor follows the code it is given, as when a control changes an arg. */
 export const FollowsItsCode: Story = {
+  args: { onChange: fn() },
   render: function Render(args) {
     const [label, setLabel] = React.useState('Left');
     return (
@@ -257,7 +290,8 @@ export const Emptied: Story = {
 
 /**
  * Code that changes elsewhere, as by a reset of the story's controls, wins over keys that were
- * still to be given on, and code that can no longer be typed in is the code it is given.
+ * still to be given on, and code that can no longer be typed in is the code it is given, without
+ * the editor.
  */
 export const FollowsCodeFromElsewhereWhileTyping: Story = {
   args: { code: '<Button />', onChange: fn() },
@@ -287,11 +321,10 @@ export const FollowsCodeFromElsewhereWhileTyping: Story = {
 
     await userEvent.type(editor, '/* typed */ ');
     await userEvent.click(canvas.getByRole('button', { name: 'Lock the code' }));
-    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'false'));
-    await expect(editor).toHaveTextContent(/^<Button primary \/>$/);
+    await waitFor(() => expect(canvasElement.querySelector('.cm-content')).toBeNull());
+    await expect(canvas.getByTestId('story-code')).toHaveTextContent(/^<Button primary \/>$/);
     await new Promise((resolve) => setTimeout(resolve, 400));
     await expect(args.onChange).not.toHaveBeenCalled();
-    await expect(canvasElement.querySelector('.cm-content')).toBe(editor);
   },
 };
 
@@ -329,11 +362,31 @@ export const WithError: Story = {
     code: '<Button label= />',
     onChange: fn(),
     onReset: fn(),
-    error: 'SyntaxError: Unexpected token (1:15)',
+    error: 'This does not compile.',
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('status')).toHaveTextContent(
-      'SyntaxError: Unexpected token (1:15)'
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('This does not compile.');
+  },
+};
+
+/** Code of more than one line that its editor cannot read says on which line it does not compile. */
+export const SaysTheLineThatDoesNotCompile: Story = {
+  args: { code: '<div>\n  <Button label= />\n</div>' },
+  render: function Render(args) {
+    const [error, setError] = React.useState<string>();
+    return (
+      <StoryCode {...args} onChange={() => setError('This does not compile.')} error={error} />
+    );
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const line = editor.querySelectorAll('.cm-line')[2]!;
+    await userEvent.click(line);
+    getSelection()!.collapse(line, line.childNodes.length);
+    await userEvent.keyboard(' ');
+
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This does not compile: see line 2.'
     );
   },
 };

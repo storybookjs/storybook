@@ -783,16 +783,22 @@ const withFramedPreview: Story['decorators'] = [
     </ManagerContext.Provider>
   ),
 ];
-const editorOf = (canvasElement: HTMLElement, contentEditable = 'true') =>
+const editorOf = (canvasElement: HTMLElement) =>
   waitFor(() => {
-    const content = canvasElement.querySelector<HTMLElement>(
-      `.cm-content[contenteditable=${contentEditable}]`
-    );
+    const content = canvasElement.querySelector<HTMLElement>('.cm-content[contenteditable=true]');
     if (!content) {
       throw new Error('The editor is not there, or not as it should be');
     }
     return content;
   });
+
+// Code that cannot be typed in is shown without an editor.
+const onlyShown = async (canvasElement: HTMLElement) => {
+  await expect(await within(canvasElement).findByTestId('story-code')).toHaveTextContent(
+    '<Button variant="primary" />'
+  );
+  await expect(canvasElement.querySelector('.cm-content')).toBeNull();
+};
 
 /**
  * Code that is how the story is drawn is an editor once the story's preview says it can be edited.
@@ -850,12 +856,10 @@ export const TypedCodeWithAnError: Story = {
   decorators: withFramedPreview,
   beforeEach: previewSays({
     code: '<Button variant= />',
-    error: { message: 'SyntaxError: Unexpected token (1:17)' },
+    error: { message: 'This does not compile.' },
   }),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('status')).toHaveTextContent(
-      'SyntaxError: Unexpected token (1:17)'
-    );
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('This does not compile.');
   },
 };
 
@@ -886,7 +890,7 @@ export const CodeThePreviewDoesNotEdit: Story = {
     await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    await editorOf(canvasElement, 'false');
+    await onlyShown(canvasElement);
   },
 };
 
@@ -896,10 +900,11 @@ export const CodeThatIsNotLive: Story = {
   decorators: withFramedPreview,
   beforeEach: previewSays({}),
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    await editorOf(canvasElement, 'false');
+    await onlyShown(canvasElement);
+    // Nothing is asked of the preview where nothing can be typed in.
+    await expect(framedPreview.storyCode).not.toHaveBeenCalled();
   },
 };
 
@@ -910,6 +915,6 @@ export const CodeWithoutAPreviewToEditIn: Story = {
   play: async ({ canvasElement }) => {
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    await editorOf(canvasElement, 'false');
+    await onlyShown(canvasElement);
   },
 };

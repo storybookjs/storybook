@@ -1,4 +1,10 @@
-import { LRLanguage, type Language, syntaxHighlighting } from '@codemirror/language';
+import {
+  LRLanguage,
+  type Language,
+  ensureSyntaxTree,
+  syntaxHighlighting,
+  syntaxTree,
+} from '@codemirror/language';
 import { Compartment, EditorState, type Extension, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
@@ -32,15 +38,8 @@ const whileTypedIn = EditorView.domEventHandlers({
   drop: () => true,
 });
 
-const editability = new Compartment();
-const readOnly = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
-
-// Whether the code of an editor can be typed in. It cannot when the editor is mounted.
-export const setEditable = (view: EditorView, editable: boolean) =>
-  view.dispatch({ effects: editability.reconfigure(editable ? [] : readOnly) });
-
-// A read-only editor in `parent` that holds `doc`, coloured as `language` reads it. `onChange`
-// hears the code after every change of it.
+// An editor in `parent` that holds `doc`, coloured as `language` reads it. `onChange` hears the
+// code after every change of it.
 export function mount(
   parent: HTMLElement,
   {
@@ -55,13 +54,11 @@ export function mount(
     state: EditorState.create({
       doc,
       extensions: [
-        editability.of(readOnly),
         editing.of([]),
         whileTypedIn,
         EditorView.updateListener.of(
           (update) => update.docChanged && onChange(update.state.doc.toString())
         ),
-        EditorView.lineWrapping,
         language,
         syntaxHighlighting(highlighter),
         look,
@@ -69,6 +66,21 @@ export function mount(
       ],
     }),
   });
+}
+
+// The line of the first place the editor's parser cannot read, or nothing when it reads all of it.
+export function mistakeLine(view: EditorView): number | undefined {
+  const { state } = view;
+  let at: number | undefined;
+  (ensureSyntaxTree(state, state.doc.length, 100) ?? syntaxTree(state)).iterate({
+    enter: (node) => {
+      if (at === undefined && node.type.isError) {
+        at = node.from;
+      }
+      return at === undefined;
+    },
+  });
+  return at === undefined ? undefined : state.doc.lineAt(at).number;
 }
 
 // Puts `doc` in the editor. Only what differs is changed, so the rest of the code stays as drawn.

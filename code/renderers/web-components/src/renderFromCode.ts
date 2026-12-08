@@ -1,12 +1,11 @@
 import type { RenderFromCode } from 'storybook/internal/types';
 
+import { isTemplateResult } from 'lit/directive-helpers.js';
+
 import type { WebComponentsRenderer } from './types.ts';
 
-/**
- * Draws a story from typed code. Code that starts with a tag is html, drawn as a page draws it,
- * scripts included. Other code is JavaScript as a story's render writes it, a lit template or a
- * render function, which runs as it is typed: lit's `html` needs no compiler.
- */
+// Code that starts with a tag is html, drawn as a page draws it, scripts included. Other code is
+// JavaScript as a story's render writes it, which runs as typed: lit's `html` needs no compiler.
 export const renderFromCode: RenderFromCode<WebComponentsRenderer> = (code, { scope, onError }) => {
   if (code.trimStart().startsWith('<')) {
     return () => document.createRange().createContextualFragment(code);
@@ -24,7 +23,11 @@ export const renderFromCode: RenderFromCode<WebComponentsRenderer> = (code, { sc
 
   return (args, context) => {
     try {
-      return typeof value === 'function' ? value(args, context) : value;
+      const story = typeof value === 'function' ? value(args, context) : value;
+      if (!(isTemplateResult(story) || typeof story === 'string' || story instanceof Node)) {
+        throw new TypeError('The code returns no lit template, html or node to draw.');
+      }
+      return story;
     } catch (error) {
       onError(error);
       // What the canvas holds, put back as it is, until the preview draws the render before.

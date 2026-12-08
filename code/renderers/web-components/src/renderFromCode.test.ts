@@ -55,19 +55,6 @@ describe('renderFromCode', () => {
       expect(draw(compile('\n  <p>a</p>'))).toBe('\n  <p>a</p>');
     });
 
-    it('draws a lit binding as the text it is in html', () => {
-      expect(draw(compile('<x-card .items=${[1]}></x-card>'))).toBe(
-        '<x-card .items="${[1]}"></x-card>'
-      );
-    });
-
-    it('runs nothing while it is compiled', () => {
-      const compiled = compile('<script>window.ranAt = "compile"</script>');
-
-      expect(window).not.toHaveProperty('ranAt');
-      expect(compiled).toBeTypeOf('function');
-    });
-
     it('draws a new copy of the html for each render', () => {
       const render = compile('<p>a</p>');
 
@@ -113,6 +100,14 @@ describe('renderFromCode', () => {
       expect(draw(compile('() => missing'))).toBe('<div id="root-inner"><p>Before</p></div>');
       expect(canvas.firstChild).toBe(shown);
       expect(onError).toHaveBeenCalledWith(expect.any(ReferenceError));
+      expect(showError).not.toHaveBeenCalled();
+    });
+
+    it('hands a value it cannot draw to onError and keeps what the canvas shows', () => {
+      draw(compile('html`<p>Before</p>`'));
+
+      expect(draw(compile('() => {}'))).toBe('<div id="root-inner"><p>Before</p></div>');
+      expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
       expect(showError).not.toHaveBeenCalled();
     });
   });

@@ -52,7 +52,6 @@ type SnippetResult = {
   warning?: string;
 };
 type ResolvedStoryArgs = ReturnType<StoryArgsResolver['resolve']>;
-// The snippet of a story drawn from its args, and whether a render of its own draws them.
 type ArgsSnippet = (resolved: ResolvedStoryArgs, customRender: boolean) => SnippetResult;
 
 const NO_COMPONENT_WARNING = 'No static snippet: `meta.component` is not set.';

@@ -2,6 +2,7 @@ import type { ArgsStoryFn, RenderContext } from 'storybook/internal/types';
 
 import '@angular/compiler';
 
+import { errorsOfTypedTemplates } from './renderFromCode.ts';
 import { RendererFactory } from './renderer/RendererFactory.ts';
 import type { AngularRenderer } from './types.ts';
 
@@ -22,11 +23,17 @@ export async function renderToCanvas(
 
   const renderer = await rendererFactory.getRendererInstance(element);
 
-  await renderer.render({
-    storyId,
-    storyFnAngular: storyFn(),
-    component,
-    forced: !forceRemount,
-    targetDOMNode: element,
-  });
+  await renderer
+    .render({
+      storyId,
+      storyFnAngular: storyFn(),
+      component,
+      forced: !forceRemount,
+      targetDOMNode: element,
+    })
+    .catch((error) => {
+      if (!errorsOfTypedTemplates.has(error)) {
+        throw error;
+      }
+    });
 }

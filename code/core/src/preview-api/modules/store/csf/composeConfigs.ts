@@ -62,6 +62,7 @@ export function composeConfigs<TRenderer extends Renderer>(
     afterEach: getArrayField(moduleExportList, 'afterEach'),
     render: getSingletonField(moduleExportList, 'render'),
     renderToCanvas: getSingletonField(moduleExportList, 'renderToCanvas'),
+    renderFromCode: getSingletonField(moduleExportList, 'renderFromCode'),
     applyDecorators: getSingletonField(moduleExportList, 'applyDecorators'),
     runStep: composeStepRunners<TRenderer>(stepRunners),
     tags: getArrayField(moduleExportList, 'tags'),

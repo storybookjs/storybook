@@ -226,6 +226,17 @@ export class OpenServiceInvalidStaticPathError extends StorybookError {
   }
 }
 
+export class OpenServiceStaticFilesMissingPathError extends StorybookError {
+  constructor(public data: { serviceId: ServiceId; name: string; path: string }) {
+    super({
+      name: 'OpenServiceStaticFilesMissingPathError',
+      category: Category.CORE_COMMON,
+      code: 37,
+      message: `The staticFiles of query "${data.serviceId}.${data.name}" must name "${data.path}", the static path of its input, which the browser fetches.`,
+    });
+  }
+}
+
 export class OpenServiceAsyncSchemaError extends StorybookError {
   constructor(
     public data: {

@@ -10,9 +10,7 @@ import {
   FORCE_RE_RENDER,
   GLOBALS_UPDATED,
   PREVIEW_INITIALIZED,
-  REQUEST_STORY_CODE,
   RESET_STORY_ARGS,
-  RESET_STORY_CODE,
   type RequestData,
   type ResponseData,
   SET_GLOBALS,
@@ -21,11 +19,9 @@ import {
   STORY_HOT_UPDATED,
   STORY_INDEX_INVALIDATED,
   type StoryCodePayload,
-  type StoryCodeUpdatedPayload,
+  type StoryCodeState,
   UPDATE_GLOBALS,
   UPDATE_STORY_ARGS,
-  UPDATE_STORY_CODE,
-  type UpdateStoryCodePayload,
 } from 'storybook/internal/core-events';
 import type { CleanupCallback } from 'storybook/internal/csf';
 import {
@@ -56,7 +52,7 @@ import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
 import { StoryRender } from './render/StoryRender.ts';
-import { isFromOwnOrigin, storyCodeReadOnly } from './storyCode.ts';
+import { storyCodeReadOnly } from './storyCode.ts';
 
 const STORY_INDEX_PATH = './index.json';
 
@@ -173,16 +169,6 @@ export class Preview<TRenderer extends Renderer> {
     this.channel.on(FORCE_RE_RENDER, this.onForceReRender.bind(this));
     this.channel.on(FORCE_REMOUNT, this.onForceRemount.bind(this));
     this.channel.on(STORY_HOT_UPDATED, this.onStoryHotUpdated.bind(this));
-    this.channel.on(REQUEST_STORY_CODE, this.emitStoryCode.bind(this));
-    // Typed code runs in this page, so it is taken only from a manager on this page's own origin.
-    const fromOwnOrigin = <TPayload,>(handler: (payload: TPayload) => unknown) =>
-      function (this: { source?: unknown }, payload: TPayload) {
-        if (isFromOwnOrigin(this)) {
-          handler(payload);
-        }
-      };
-    this.channel.on(UPDATE_STORY_CODE, fromOwnOrigin(this.updateStoryCode.bind(this)));
-    this.channel.on(RESET_STORY_CODE, fromOwnOrigin(this.resetStoryCode.bind(this)));
   }
 
   async getProjectAnnotationsOrRenderError(): Promise<ProjectAnnotations<TRenderer>> {
@@ -492,26 +478,26 @@ export class Preview<TRenderer extends Renderer> {
   }
 
   /**
-   * The code last typed for a story, and whether the story's code can be edited. Nothing for a
-   * story this preview does not have.
+   * The code last typed for a story, why it does not draw the story, and why the story's code
+   * cannot be edited. Nothing for a story this preview does not have. A story whose code cannot be
+   * edited here is drawn as its file has it, also when code was typed for it elsewhere in this tab.
    */
-  async storyCode({ storyId }: StoryCodePayload): Promise<StoryCodeUpdatedPayload | undefined> {
+  async storyCode({ storyId }: StoryCodePayload): Promise<StoryCodeState | undefined> {
     const loaded = await this.loadStoryForCode(storyId);
     const typed = this.storyCodes.get(storyId);
     return (
       loaded && {
         storyId,
-        ...(typed?.story === loaded.story && { code: typed.code, error: typed.error }),
+        ...(!loaded.readOnly &&
+          typed?.story === loaded.story && { code: typed.code, error: typed.error }),
         readOnly: loaded.readOnly,
       }
     );
   }
 
-  private async emitStoryCode(payload: StoryCodePayload) {
-    const storyCode = await this.storyCode(payload);
-    if (storyCode) {
-      this.channel.emit(STORY_CODE_UPDATED, storyCode);
-    }
+  // Only that it changed: typed code is not for whoever hears the channel.
+  private emitStoryCodeUpdated(storyId: StoryId) {
+    this.channel.emit(STORY_CODE_UPDATED, { storyId } satisfies StoryCodePayload);
   }
 
   private async rerenderStory(storyId: StoryId) {
@@ -519,18 +505,22 @@ export class Preview<TRenderer extends Renderer> {
   }
 
   /**
-   * Draws a story from the code typed for it, wherever this preview draws that story, and emits
-   * `STORY_CODE_UPDATED` once it is drawn. Code that does not compile, or that throws when it is
-   * drawn, is emitted with its `error`, and the story is drawn as it was before that code.
+   * Draws a story from the code typed for it, wherever this preview draws that story. Typed code
+   * runs in this page with the power of a story file, so this is called, on this page's origin,
+   * and never reached by an event.
+   *
+   * `STORY_CODE_UPDATED` is emitted once the code compiled. Code that does not compile, or that
+   * throws when it is drawn, is kept with its `error`, and the story is drawn as it was before
+   * that code.
    */
-  async updateStoryCode({ storyId, code }: UpdateStoryCodePayload): Promise<void> {
+  async updateStoryCode({ storyId, code }: StoryCodePayload & { code: string }): Promise<void> {
     const loaded = await this.loadStoryForCode(storyId);
     if (!loaded) {
       return;
     }
     const { store, csfFile, story, renderFromCode, readOnly } = loaded;
     if (readOnly || !renderFromCode || !csfFile.moduleScope) {
-      return this.emitStoryCode({ storyId });
+      return this.emitStoryCodeUpdated(storyId);
     }
 
     const before = this.storyCodes.get(storyId);
@@ -552,7 +542,7 @@ export class Preview<TRenderer extends Renderer> {
       }
       if (isLastTyped() && !typed.error) {
         typed.error = { message: String(error) };
-        this.channel.emit(STORY_CODE_UPDATED, { storyId, code, error: typed.error });
+        this.emitStoryCodeUpdated(storyId);
       }
     };
 
@@ -564,17 +554,16 @@ export class Preview<TRenderer extends Renderer> {
       }
       this.storyCodeBlockedByCsp = true;
       this.storyCodes.delete(storyId);
-      return this.emitStoryCode({ storyId });
+      return this.emitStoryCodeUpdated(storyId);
     }
     if (!isLastTyped()) {
       return;
     }
     typed.renderBefore = store.getRenderFromCode(story);
     store.setRenderFromCode(story, render);
+    // Said now, not once the story is redrawn: a redraw is over only after the story's animations.
+    this.emitStoryCodeUpdated(storyId);
     await this.rerenderStory(storyId);
-    if (isLastTyped() && !typed.error) {
-      this.channel.emit(STORY_CODE_UPDATED, { storyId, code });
-    }
   }
 
   /** Draws a story as its file has it again. */
@@ -584,7 +573,7 @@ export class Preview<TRenderer extends Renderer> {
       return;
     }
     this.storyCodes.delete(storyId);
-    await this.emitStoryCode({ storyId });
+    this.emitStoryCodeUpdated(storyId);
     if (loaded.store.getRenderFromCode(loaded.story)) {
       loaded.store.setRenderFromCode(loaded.story, undefined);
       await this.rerenderStory(storyId);
@@ -598,7 +587,7 @@ export class Preview<TRenderer extends Renderer> {
       const loaded = await this.loadStoryForCode(storyId);
       if (loaded?.story !== typed.story && this.storyCodes.get(storyId) === typed) {
         this.storyCodes.delete(storyId);
-        this.channel.emit(STORY_CODE_UPDATED, { storyId, readOnly: loaded?.readOnly });
+        this.emitStoryCodeUpdated(storyId);
       }
     }
   }

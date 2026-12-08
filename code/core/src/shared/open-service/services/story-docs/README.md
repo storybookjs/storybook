@@ -4,11 +4,18 @@ Per-story snippets, descriptions, and file-level import statements for docs page
 and the components HTML debugger. Component prop docgen lives in the sibling `core/docgen`
 service.
 
-When `docgenServer` is enabled, the preview `storyDocsSourceBeforeEach` hook emits each story's
-[markup](#markup) via `SNIPPET_RENDERED`, replacing renderer `jsxDecorator` while preserving
-`parameters.docs.source.transform` handling in preview. The Controls panel of a story page shows
-that emitted markup for a story with a `transform`; for any other story it fills the markup itself
-(see [Where the snippet is filled](#where-the-snippet-is-filled)).
+When `docgenServer` is enabled, the service is where a story's [markup](#markup) comes from,
+replacing renderer `jsxDecorator`. The code under a story on a docs page and the Controls panel of
+a story page ask it themselves, so the code waits for the service to answer and for nothing the
+story does: a story that fails to load, or never renders, still shows its code. A service that
+answers without markup of a story leaves the story's source as written.
+
+The preview `storyDocsSourceBeforeEach` hook emits markup via `SNIPPET_RENDERED` only for what the
+preview alone has on a story page: a `parameters.docs.source.transform`, and args the channel
+cannot carry (see [Where the snippet is filled](#where-the-snippet-is-filled)). It also emits for
+every story of a preview another Storybook composes (its URL has a `refId`): that Storybook's
+manager has no story docs of this one. Every other story render asks nothing and emits nothing. That emit takes the place of the service's markup in the Controls
+panel when it comes; the panel does not wait for it. A docs page runs the `transform` itself.
 
 ## Markup
 
@@ -114,6 +121,19 @@ snippet leaves out too, so it is shown with either.
 A story's `template` is stored next to its `snippet`, in the same story docs, so the preview has
 it as soon as the story docs load. With the flag on, agents and the components manifest read it too.
 
+### Live code can be edited
+
+The `liveSnippet` query says `live: true` when what it returns is the story's template with the
+args filled in, so that it follows them: it is how the story is drawn. A story without a template,
+as every story is while live snippets are off, has a static snippet only, and no `live`.
+
+That is what the Storybook UI reads to make a story's code an editor. Where the code it shows is
+the service's markup and that markup is live, the code can be typed in, unless the story's preview
+names a reason against it (`useStoryCode` of `storybook/internal/components`). Everywhere else the
+same code is only shown: without the docgen server, without live snippets, for a renderer without
+a provider and for a story of a composed Storybook. A renderer makes its code an editor by bringing
+a `template` here and a `renderFromCode` annotation to the preview.
+
 ### Where the snippet is filled
 
 The `liveSnippet` query fills one story's template with the args that changed, and returns
@@ -145,9 +165,9 @@ parsers CodeMirror colours it with, and loads them with the first call; the dial
   of the manager's `args` and `initialArgs`, which the preview sends through the channel. The
   channel drops functions and the entries of a Map or Set, so the manager cannot run a
   `parameters.docs.source.transform`, and cannot see a function, Map or Set arg the preview changed. For such a
-  story the panel shows the emitted markup. The preview sets `parameters.__hasSourceTransform` on a
-  story with a `transform`, so the manager never fills that story; for the args it marks its emit
-  `previewOnly`.
+  story the preview emits the markup, marked `previewOnly`, and the panel shows that emit in place
+  of what it filled itself. Once the manager reads the args again, the preview takes the emit back
+  with one that carries no markup.
 - **Docs blocks:** the code under a story (`<Canvas>`) and `<Source>` fill in the preview.
 - **Server:** agents and tools can fill with `liveSnippet`. Its `.loaded()` loads the story docs
   first, which on the server extracts them on every call; to fill more than once, load them once

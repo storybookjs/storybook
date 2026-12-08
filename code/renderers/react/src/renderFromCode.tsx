@@ -74,6 +74,8 @@ export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope, onE
     // The code is on lines of its own: it may end in a comment, and its columns stay its own.
     ({ code: compiled } = transform(`(\n${code}\n)`, {
       transforms: ['typescript', 'jsx'],
+      // Sucrase writes `??` and `?.` with helper functions, which it puts before the expression.
+      disableESTransforms: true,
       jsxPragma: '__react.createElement',
       jsxFragmentPragma: '__react.Fragment',
       production: true,

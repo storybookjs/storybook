@@ -317,16 +317,32 @@ export function connectRuntimeToChannel(
     }
   };
 
-  channel.on(SERVICE_SYNC_REQUEST, onSyncRequest);
-  channel.on(SERVICE_SYNC_REPLY, onSyncReply);
-  channel.on(SERVICE_ENTRY, onEntry);
+  // The services of a Storybook the manager composes are that Storybook's own: none of its state
+  // is the host's, and the host's code is drawn from what is in that state. The manager names such
+  // a message's `refId` by the frame it came from, so a composed preview cannot leave it out.
+  const listeners = (
+    [
+      [SERVICE_SYNC_REQUEST, onSyncRequest],
+      [SERVICE_SYNC_REPLY, onSyncReply],
+      [SERVICE_ENTRY, onEntry],
+    ] as const
+  ).map(
+    ([type, listener]) =>
+      [
+        type,
+        function (this: { refId?: string } | undefined, payload: unknown) {
+          if (!this?.refId) {
+            listener(payload);
+          }
+        },
+      ] as const
+  );
+  listeners.forEach(([type, listener]) => channel.on(type, listener));
 
   emitSyncRequest();
 
   return (): void => {
-    channel.off(SERVICE_SYNC_REQUEST, onSyncRequest);
-    channel.off(SERVICE_SYNC_REPLY, onSyncReply);
-    channel.off(SERVICE_ENTRY, onEntry);
+    listeners.forEach(([type, listener]) => channel.off(type, listener));
     repairQueued = false;
     requestOutstanding = false;
     withinReplyWindow = false;

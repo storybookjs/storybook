@@ -5,6 +5,7 @@ import { Card } from './Card.tsx';
 
 const meta = preview.meta({
   component: Card,
+  tags: ['autodocs'],
 });
 
 const Contents = ({ children }: { children: React.ReactNode }) => (

@@ -48,6 +48,14 @@ const liveSnippetOutputSchema = v.object({
     )
   ),
   warning: v.optional(v.string()),
+  live: v.optional(
+    v.pipe(
+      v.literal(true),
+      v.description(
+        "Whether the snippet is the story's template with `args` filled in, so it follows them. A story without a template, as every story is without live snippets, has a static snippet only."
+      )
+    )
+  ),
 });
 
 const storyDocsErrorSchema = v.object({

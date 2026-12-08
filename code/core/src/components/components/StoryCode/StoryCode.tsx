@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import type { EditorView } from '@codemirror/view';
-import { CheckIcon, CopyIcon } from '@storybook/icons';
+import { CheckIcon, CopyIcon, UndoIcon } from '@storybook/icons';
 
 import { styled } from 'storybook/theming/emotion';
 
@@ -21,8 +21,14 @@ import type { CodeParser, Piece } from './highlight.ts';
 type Grammar = 'jsx' | 'html';
 
 interface Editor {
-  mount: (parent: HTMLElement, doc: string, label: string) => EditorView;
+  mount: (
+    parent: HTMLElement,
+    doc: string,
+    label: string,
+    onChange: (doc: string) => void
+  ) => EditorView;
   replace: (view: EditorView, doc: string) => void;
+  setEditable: (view: EditorView, editable: boolean) => void;
 }
 
 // What has loaded of each grammar: what tells the kinds of its code apart, and its editor.
@@ -60,14 +66,15 @@ const loadHighlight = once(async (grammar) => {
 });
 
 const loadEditor = once(async (grammar) => {
-  const [{ languageOf, mount, replace }, parser] = await Promise.all([
+  const [{ languageOf, mount, replace, setEditable }, parser] = await Promise.all([
     import('./code-mirror.ts'),
     loadParser(grammar),
   ]);
   const language = languageOf(parser);
   editors.set(grammar, {
-    mount: (parent, doc, label) => mount(parent, { doc, language, label }),
+    mount: (parent, doc, label, onChange) => mount(parent, { doc, language, label, onChange }),
     replace,
+    setEditable,
   });
 });
 
@@ -79,6 +86,8 @@ const grammarOf = (language: string | undefined): Grammar =>
 const TOOL_SIZE = 28;
 const TOOLS_INSET = 12;
 const COPIED_MS = 2000;
+// Half-typed code is an error most of the time, so it is not given on before the keys are still.
+const TYPING_MS = 200;
 
 const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
   position: 'relative',
@@ -91,6 +100,11 @@ const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
   textAlign: 'left',
   // As wide as the editor draws a tab.
   tabSize: 4,
+  // As a form field of the manager shows that it has the focus.
+  '.cm-editor.cm-focused': {
+    outline: 'none',
+    boxShadow: `${theme.color.secondary} 0 0 0 1px inset`,
+  },
   // The first line ends before the tools that stand over the code's corner.
   '--sb-story-code-tools': `${TOOLS_INSET * 2 + tools * TOOL_SIZE}px`,
   // One colour a kind, for the editor and for the code that stands there before it.
@@ -116,6 +130,17 @@ const Lines = styled.pre({
   '> span:first-of-type': { paddingRight: 'var(--sb-story-code-tools)' },
 });
 
+const CodeError = styled.p(({ theme }) => ({
+  margin: 0,
+  padding: '8px 16px',
+  borderTop: `1px solid ${theme.appBorderColor}`,
+  color: theme.fgColor.negative,
+  fontSize: 12,
+  lineHeight: '18px',
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+}));
+
 const Tools = styled.div({
   position: 'absolute',
   top: TOOLS_INSET,
@@ -127,8 +152,8 @@ const Tools = styled.div({
 
 export interface StoryCodeProps {
   /**
-   * How the story is drawn, shown and copied as it is given. Empty for code that is still to come:
-   * its place is kept, one line tall.
+   * How the story is drawn, shown and copied as it is given. Empty for code that is still to come,
+   * unless it is typed in: its place is kept, one line tall.
    */
   code: string;
   /**
@@ -140,20 +165,33 @@ export interface StoryCodeProps {
   ariaLabel?: string;
   /** Stands before the copy button in the code's corner. */
   tools?: ReactNode;
+  /**
+   * Makes the code something to type in, and hears what was typed once the keys are still. `code`
+   * is then where the editor starts, and what it follows when `code` changes to anything else than
+   * what was typed in it.
+   */
+  onChange?: (code: string) => void;
+  /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
+  onReset?: () => void;
+  /** Why the code as it was typed does not draw the story. Stands under the code. */
+  error?: string;
   className?: string;
 }
 
 /**
- * A story's code, in a read-only CodeMirror editor that is as tall as the code, with a button in
- * its corner that copies it. The editor of each code loads once that code comes near the viewport.
- * Until then the same text stands there, in the editor's colours as soon as its grammar has loaded,
- * so nobody waits for the editor to read it.
+ * A story's code, in a CodeMirror editor that is as tall as the code, with a button in its corner
+ * that copies it. The editor is read-only unless it is given an `onChange`. The editor of each code
+ * loads once that code comes near the viewport. Until then the same text stands there, in the
+ * editor's colours as soon as its grammar has loaded, so nobody waits for the editor to read it.
  */
 export const StoryCode = ({
   code,
   language,
   ariaLabel = 'Story code',
   tools,
+  onChange,
+  onReset,
+  error,
   className,
 }: StoryCodeProps) => {
   const grammar = grammarOf(language);
@@ -164,6 +202,17 @@ export const StoryCode = ({
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | undefined>(undefined);
   const [copied, setCopied] = useState(false);
+  const editable = Boolean(onChange);
+  // Code that is typed in can be empty, and is still there.
+  const awaited = code === '' && !editable && !onReset;
+  // What this editor took from `code` or gave to `onChange` last: `code` saying anything else is
+  // news to it, from another editor of the story or a reset.
+  const held = useRef(code);
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const latestOnChange = useRef(onChange);
+  useLayoutEffect(() => {
+    latestOnChange.current = onChange;
+  });
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -202,20 +251,42 @@ export const StoryCode = ({
     if (!editor) {
       return undefined;
     }
-    const mounted = editor.mount(host.current!, code, ariaLabel);
+    held.current = code;
+    const typed = (doc: string) => {
+      clearTimeout(typing.current);
+      if (doc !== held.current) {
+        typing.current = setTimeout(() => {
+          held.current = doc;
+          latestOnChange.current?.(doc);
+        }, TYPING_MS);
+      }
+    };
+    const mounted = editor.mount(host.current!, code, ariaLabel, typed);
     view.current = mounted;
     return () => {
+      clearTimeout(typing.current);
       mounted.destroy();
       view.current = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the effect below follows `code`
   }, [editor, ariaLabel]);
 
+  // Also after the editor was mounted again, which mounts it read-only.
   useLayoutEffect(() => {
     if (view.current) {
+      editor?.setEditable(view.current, editable);
+    }
+  }, [editor, ariaLabel, editable]);
+
+  // Code that changed elsewhere, by a reset or in another editor of the story, wins over keys that
+  // are still to be given on. Code that can no longer be typed in is the code it is given.
+  useLayoutEffect(() => {
+    if (view.current && (code !== held.current || !editable)) {
+      clearTimeout(typing.current);
+      held.current = code;
       editor?.replace(view.current, code);
     }
-  }, [editor, code]);
+  }, [editor, code, editable]);
 
   useEffect(() => {
     if (!copied) {
@@ -234,7 +305,7 @@ export const StoryCode = ({
   );
 
   const copy = () =>
-    createCopyToClipboardFunction()(code).then(
+    createCopyToClipboardFunction()(view.current?.state.doc.toString() ?? code).then(
       () => setCopied(true),
       // A page that is not served securely has no clipboard to copy to.
       () => {}
@@ -243,8 +314,8 @@ export const StoryCode = ({
   return (
     <Wrapper
       className={className}
-      tools={tools ? 2 : 1}
-      aria-busy={code === '' || undefined}
+      tools={1 + Number(Boolean(tools)) + Number(Boolean(onReset))}
+      aria-busy={awaited || undefined}
       data-testid="story-code"
     >
       {!editor && (
@@ -265,9 +336,20 @@ export const StoryCode = ({
         </Lines>
       )}
       <div ref={host} />
-      {code !== '' && (
+      {!awaited && (
         <Tools role="group" aria-label="Code tools">
           {tools}
+          {onReset && (
+            <Button
+              ariaLabel="Reset code"
+              variant="ghost"
+              size="small"
+              padding="small"
+              onClick={onReset}
+            >
+              <UndoIcon />
+            </Button>
+          )}
           <Button
             ariaLabel={copied ? 'Copied' : 'Copy code'}
             variant="ghost"
@@ -279,6 +361,7 @@ export const StoryCode = ({
           </Button>
         </Tools>
       )}
+      {error && <CodeError role="status">{error}</CodeError>}
     </Wrapper>
   );
 };

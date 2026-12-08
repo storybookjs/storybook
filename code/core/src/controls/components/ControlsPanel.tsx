@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { framedPreview, useStoryCode } from 'storybook/internal/components';
 import { STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
 import type { ArgTypes, DocgenPayload, StoryId } from 'storybook/internal/types';
 
@@ -104,6 +105,13 @@ function ControlsPanelTable({
 
   const hasControls = hasAnyControl(rows);
   const withPresetColors = applyPresetColors(rows, presetColors);
+  // A story of a composed Storybook has its code in that Storybook's preview.
+  const storyCode = useStoryCode(
+    storyData.id,
+    framedPreview,
+    api,
+    Boolean(storyDocsService) && storyData.type === 'story' && !storyData.refId
+  );
 
   const hasUpdatedArgs = useMemo(
     () => !!args && !!initialArgs && !deepEqual(clean(args), clean(initialArgs)),
@@ -122,7 +130,12 @@ function ControlsPanelTable({
   return (
     <AddonWrapper showSaveFromUI={showSaveFromUI}>
       {storyData.type === 'story' && (
-        <StoryDocs key={`docs:${storyData.id}`} story={storyData} service={storyDocsService} />
+        <StoryDocs
+          key={`docs:${storyData.id}`}
+          story={storyData}
+          service={storyDocsService}
+          storyCode={storyCode}
+        />
       )}
       {!disable && (
         <ArgsTable
@@ -132,7 +145,8 @@ function ControlsPanelTable({
           args={args}
           globals={globals}
           updateArgs={updateArgs}
-          resetArgs={resetArgs}
+          resetArgs={storyCode.resetWith(resetArgs)}
+          codeEdited={storyCode.edited}
           inAddonPanel
           sort={sort}
           isLoading={isLoading}

@@ -3,13 +3,11 @@ import { type MockInstance, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Channel, type ChannelEvent } from 'storybook/internal/channels';
 import {
-  REQUEST_STORY_CODE,
-  RESET_STORY_CODE,
+  SET_CURRENT_STORY,
   STORY_CODE_UPDATED,
   STORY_FINISHED,
   STORY_THREW_EXCEPTION,
   UPDATE_STORY_ARGS,
-  UPDATE_STORY_CODE,
 } from 'storybook/internal/core-events';
 import type {
   ArgsStoryFn,
@@ -83,8 +81,8 @@ const renderFromCode = vi.fn<RenderFromCode<Renderer>>(async (code) => typedRend
 let channel: Channel;
 let emit: MockInstance<Channel['emit']>;
 
-const receive = (type: string, payload: unknown, source: string | undefined = OWN_ORIGIN) =>
-  channel.receive({ type, args: [payload], from: 'manager', source } as ChannelEvent);
+const receive = (type: string, payload: unknown) =>
+  channel.receive({ type, args: [payload], from: 'manager', source: OWN_ORIGIN } as ChannelEvent);
 
 const storyCodeEvents = () =>
   emit.mock.calls.filter(([type]) => type === STORY_CODE_UPDATED).map(([, payload]) => payload);
@@ -113,7 +111,6 @@ async function createPreview({
 }
 
 beforeEach(() => {
-  vi.stubGlobal('origin', OWN_ORIGIN);
   vi.stubGlobal('location', { origin: OWN_ORIGIN, pathname: 'pathname', search: '' });
   vi.stubGlobal('parent', { location: { origin: OWN_ORIGIN } });
   vi.stubGlobal('history', { replaceState: vi.fn() });
@@ -128,56 +125,72 @@ beforeEach(() => {
   vi.mocked(WebView.prototype).prepareForDocs.mockReturnValue('docs-canvas' as any);
 });
 
-describe('typed code from the manager', () => {
-  it('draws the story from code posted on its own origin, with the names its file hands out', async () => {
-    await createPreview();
+describe('code typed for a story', () => {
+  it('draws the story from typed code, with the names its file hands out', async () => {
+    const preview = await createPreview();
     expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
 
-    await vi.waitFor(() => expect(storyCodeEvents()).toEqual([{ storyId, code: '<Button />' }]));
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, code: '<Button />' });
     expect(renderFromCode).toHaveBeenCalledWith('<Button />', {
       scope: { Button },
       onError: expect.any(Function),
     });
   });
 
-  it('draws the story afresh at the first edit and at a reset, and in place between two edits', async () => {
+  it('says only which story has other code, never the code', async () => {
+    const preview = await createPreview();
+
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await preview.resetStoryCode({ storyId });
+
+    expect(storyCodeEvents()).toEqual([{ storyId }, { storyId }]);
+  });
+
+  // `updateStoryCode` names the event that once carried typed code.
+  it('takes no code from the channel', async () => {
     await createPreview();
+
+    receive('updateStoryCode', { storyId, code: '<Button />' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(renderFromCode).not.toHaveBeenCalled();
+    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
+  });
+
+  it('draws the story afresh at the first edit and at a reset, and in place between two edits', async () => {
+    const preview = await createPreview();
     const afresh = () => renderToCanvas.mock.calls.at(-1)![0].forceRemount;
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
     expect(afresh()).toBe(true);
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button primary />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(2));
+    await preview.updateStoryCode({ storyId, code: '<Button primary />' });
     expect(afresh()).toBe(false);
 
-    receive(RESET_STORY_CODE, { storyId });
-    await vi.waitFor(() => expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))'));
+    await preview.resetStoryCode({ storyId });
+    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
     expect(afresh()).toBe(true);
   });
 
   it('draws a story whose render calls hooks of Storybook from typed code, and back', async () => {
     const withHooks: ArgsStoryFn<Renderer> = (args) => `file(${useState(args.label)[0]})`;
-    await createPreview({
+    const preview = await createPreview({
       exports: storyExports({ Primary: { args: { label: 'Hello' }, render: withHooks } }),
     });
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() =>
-      expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))')
-    );
-    receive(RESET_STORY_CODE, { storyId });
-    await vi.waitFor(() => expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))'));
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
+    await preview.resetStoryCode({ storyId });
+    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
     await settled();
 
     expect(emit.mock.calls.map(([type]) => type)).not.toContain(STORY_THREW_EXCEPTION);
   });
 
-  it('draws typed code that arrives while a render that calls hooks of Storybook is on its way', async () => {
+  it('says the code is typed before a render that is on its way has drawn it', async () => {
     let loads = 0;
     let finishLoading = () => {};
     const loader = async () => {
@@ -188,13 +201,15 @@ describe('typed code from the manager', () => {
     };
     const withHooks: ArgsStoryFn<Renderer> = (args) => `file(${useState(args.label)[0]})`;
     const story = { args: { label: 'Hello' }, render: withHooks, loaders: [loader] };
-    await createPreview({ exports: storyExports({ Primary: story }) });
+    const preview = await createPreview({ exports: storyExports({ Primary: story }) });
 
     receive(UPDATE_STORY_ARGS, { storyId, updatedArgs: { label: 'Bye' } });
     await vi.waitFor(() => expect(loads).toBe(2));
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
+    const drawnFromCode = preview.updateStoryCode({ storyId, code: '<Button />' });
     await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
     finishLoading();
+    await drawnFromCode;
 
     await vi.waitFor(() =>
       expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Bye))')
@@ -203,194 +218,164 @@ describe('typed code from the manager', () => {
     expect(emit.mock.calls.map(([type]) => type)).not.toContain(STORY_THREW_EXCEPTION);
   });
 
+  it('draws typed code after the drawing on screen called the render before it while it loaded', async () => {
+    let loads = 0;
+    let finishLoading = () => {};
+    const loader = async () => {
+      loads += 1;
+      if (loads === 2) {
+        await new Promise<void>((resolve) => (finishLoading = resolve));
+      }
+    };
+    const withHooks: ArgsStoryFn<Renderer> = (args) => `file(${useState(args.label)[0]})`;
+    const story = { args: { label: 'Hello' }, render: withHooks, loaders: [loader] };
+    const preview = await createPreview({ exports: storyExports({ Primary: story }) });
+    // What a decorator with state of its own calls when that state changes.
+    const drawAgain = renderToCanvas.mock.calls[0]![0].storyFn;
+
+    const drawnFromCode = preview.updateStoryCode({ storyId, code: '<Button />' });
+    await vi.waitFor(() => expect(loads).toBe(2));
+    drawAgain();
+    finishLoading();
+    await drawnFromCode;
+
+    expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
+    await settled();
+    expect(emit.mock.calls.map(([type]) => type)).not.toContain(STORY_THREW_EXCEPTION);
+  });
+
   it('draws only the code typed last when two edits compile at once', async () => {
-    await createPreview();
+    const preview = await createPreview();
     let compileFirst = (_: ArgsStoryFn<Renderer>) => {};
     renderFromCode.mockReturnValueOnce(new Promise((resolve) => (compileFirst = resolve)));
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button first />' });
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button second />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    const first = preview.updateStoryCode({ storyId, code: '<Button first />' });
+    await preview.updateStoryCode({ storyId, code: '<Button second />' });
     compileFirst(typedRender('<Button first />'));
+    await first;
     await settled();
 
-    expect(storyCodeEvents()).toEqual([{ storyId, code: '<Button second />' }]);
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, code: '<Button second />' });
+    expect(storyCodeEvents()).toHaveLength(1);
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button second />, Hello))');
   });
 
   it('does not run the play function again', async () => {
-    await createPreview();
+    const preview = await createPreview();
     expect(play).toHaveBeenCalledTimes(1);
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await settled();
 
     expect(play).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ['another origin', 'https://evil.example'],
-    ['an opaque origin', 'null'],
-    ['the websocket, which names no origin', undefined],
-  ])('runs nothing posted from %s', async (_, source) => {
-    await createPreview();
-    // `undefined` would make `receive` fall back to the own origin.
-    channel.receive({
-      type: UPDATE_STORY_CODE,
-      args: [{ storyId, code: '<Button />' }],
-      from: 'elsewhere',
-      ...(source && { source }),
-    } as ChannelEvent);
-    receive(REQUEST_STORY_CODE, { storyId });
-
-    await vi.waitFor(() => expect(storyCodeEvents()).toEqual([{ storyId }]));
-    expect(renderFromCode).not.toHaveBeenCalled();
-    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
-  });
-
-  it('runs nothing when the preview itself is on an opaque origin', async () => {
-    await createPreview();
-    vi.stubGlobal('origin', 'null');
-
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' }, 'null');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(renderFromCode).not.toHaveBeenCalled();
   });
 
   it('reports code that does not compile, and leaves the story as it last was', async () => {
-    await createPreview();
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    const preview = await createPreview();
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
     const draws = renderToCanvas.mock.calls.length;
 
     renderFromCode.mockRejectedValueOnce(new SyntaxError('Unexpected token'));
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button' });
+    await preview.updateStoryCode({ storyId, code: '<Button' });
 
-    await vi.waitFor(() =>
-      expect(storyCodeEvents()[1]).toEqual({
-        storyId,
-        code: '<Button',
-        error: { message: 'SyntaxError: Unexpected token' },
-      })
-    );
+    expect(await preview.storyCode({ storyId })).toEqual({
+      storyId,
+      code: '<Button',
+      error: { message: 'SyntaxError: Unexpected token' },
+    });
+    expect(storyCodeEvents()).toHaveLength(2);
     expect(renderToCanvas).toHaveBeenCalledTimes(draws);
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
   });
 
   it('reports code that throws when it is drawn, once, and draws the story as it was before', async () => {
-    await createPreview();
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    const preview = await createPreview();
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
     renderFromCode.mockImplementationOnce(async (code, { onError }) => () => {
       onError(new TypeError('size is not a string'));
       onError(new TypeError('size is not a string'));
       return 'nothing';
     });
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button size={1} />' });
+    await preview.updateStoryCode({ storyId, code: '<Button size={1} />' });
 
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(2));
     await vi.waitFor(() =>
       expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))')
     );
     await settled();
-    expect(storyCodeEvents().slice(1)).toEqual([
-      {
-        storyId,
-        code: '<Button size={1} />',
-        error: { message: 'TypeError: size is not a string' },
-      },
-    ]);
+    expect(await preview.storyCode({ storyId })).toEqual({
+      storyId,
+      code: '<Button size={1} />',
+      error: { message: 'TypeError: size is not a string' },
+    });
+    // The first code, the second code, and once that the second threw.
+    expect(storyCodeEvents()).toHaveLength(3);
   });
 
   it('draws the story as its file has it when the first code typed for it throws', async () => {
-    await createPreview();
+    const preview = await createPreview();
     renderFromCode.mockImplementationOnce(async (code, { onError }) => () => {
       onError(new TypeError('size is not a string'));
       return 'nothing';
     });
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button size={1} />' });
+    await preview.updateStoryCode({ storyId, code: '<Button size={1} />' });
 
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
     await vi.waitFor(() => expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))'));
     await settled();
   });
 
   it('draws the story as its file has it once its code is reset', async () => {
-    await createPreview();
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    const preview = await createPreview();
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
 
-    receive(RESET_STORY_CODE, { storyId });
+    await preview.resetStoryCode({ storyId });
 
-    await vi.waitFor(() => expect(storyCodeEvents()[1]).toEqual({ storyId }));
-    await vi.waitFor(() => expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))'));
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId });
+    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
     expect(play).toHaveBeenCalledTimes(1);
   });
 
-  it('answers a request with the code last typed', async () => {
-    await createPreview();
-    renderFromCode.mockRejectedValueOnce(new SyntaxError('Unexpected token'));
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+  it('says and does nothing for a story it does not have', async () => {
+    const preview = await createPreview();
 
-    receive(REQUEST_STORY_CODE, { storyId }, 'https://any.example');
+    expect(await preview.storyCode({ storyId: 'button--of-another-storybook' })).toBeUndefined();
+    await preview.updateStoryCode({ storyId: 'button--docs', code: '<Button />' });
 
-    await vi.waitFor(() =>
-      expect(storyCodeEvents()[1]).toEqual({
-        storyId,
-        code: '<Button',
-        error: { message: 'SyntaxError: Unexpected token' },
-      })
-    );
-  });
-
-  it('says nothing about a story it does not have', async () => {
-    await createPreview();
-
-    receive(REQUEST_STORY_CODE, { storyId: 'button--of-another-storybook' });
-    receive(UPDATE_STORY_CODE, { storyId: 'button--docs', code: '<Button />' });
-    receive(REQUEST_STORY_CODE, { storyId });
-
-    await vi.waitFor(() => expect(storyCodeEvents()).toEqual([{ storyId }]));
+    expect(storyCodeEvents()).toEqual([]);
     expect(renderFromCode).not.toHaveBeenCalled();
   });
 
   it('drops what was typed when the file of the story changes', async () => {
     const preview = await createPreview();
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
 
     const changed = storyExports({ Primary: { args: { label: 'Changed' } } });
     await preview.onStoriesChanged({ importFn: async () => changed });
 
-    await vi.waitFor(() => expect(storyCodeEvents()[1]).toEqual({ storyId }));
+    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(2));
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId });
     await vi.waitFor(() => expect(drawn.get('story-canvas')).toBe('decorated(file(Changed))'));
   });
 
   it('keeps what was typed when another file changes', async () => {
     const exports = storyExports();
     const preview = await createPreview({ exports });
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
 
     await preview.onStoriesChanged({ importFn: async () => exports });
-    receive(REQUEST_STORY_CODE, { storyId });
 
-    await vi.waitFor(() => expect(storyCodeEvents()[1]).toEqual({ storyId, code: '<Button />' }));
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, code: '<Button />' });
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
   });
 });
 
 describe('a story whose code cannot be edited', () => {
   const readOnly = async (options: Parameters<typeof createPreview>[0]) => {
-    await createPreview(options);
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(1));
+    const preview = await createPreview(options);
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
     expect(renderFromCode).not.toHaveBeenCalled();
-    return storyCodeEvents()[0];
+    return preview.storyCode({ storyId });
   };
 
   it('says the renderer draws no typed code', async () => {
@@ -420,7 +405,7 @@ describe('a story whose code cannot be edited', () => {
     });
   });
 
-  it('says the manager is on another origin', async () => {
+  it('says the page that frames the preview is on another origin', async () => {
     vi.stubGlobal('parent', {
       get location() {
         throw new DOMException('Blocked a frame from accessing a cross-origin frame.');
@@ -430,14 +415,14 @@ describe('a story whose code cannot be edited', () => {
   });
 
   it('says the Content Security Policy forbids typed code, from the first try on', async () => {
-    await createPreview();
+    const preview = await createPreview();
     renderFromCode.mockRejectedValueOnce(new EvalError('unsafe-eval is not allowed'));
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toEqual([{ storyId, readOnly: 'csp' }]));
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'csp' });
+    expect(storyCodeEvents()).toHaveLength(1);
 
-    receive(UPDATE_STORY_CODE, { storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(storyCodeEvents()).toHaveLength(2));
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
     expect(renderFromCode).toHaveBeenCalledTimes(1);
   });
 });
@@ -472,7 +457,6 @@ describe('typed code on a docs page', () => {
 
     await preview.updateStoryCode({ storyId, code: '<Button />' });
 
-    expect(storyCodeEvents()).toEqual([{ storyId, code: '<Button />' }]);
     expect(drawn.get('first')).toBe('decorated(typed(<Button />, Hello))');
     expect(drawn.get('second')).toBe('decorated(typed(<Button />, Hello))');
   });
@@ -483,7 +467,25 @@ describe('typed code on a docs page', () => {
     expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'iframe' });
   });
 
-  it('edits a story although the manager is on another origin', async () => {
+  it('shows no code typed on its story page for a story the docs page draws in an iframe', async () => {
+    const preview = await createPreview({
+      exports: storyExports({
+        Primary: { args: { label: 'Hello' }, parameters: { docs: { story: { inline: false } } } },
+      }),
+      annotations: {
+        parameters: { docs: { renderer: () => ({ render: async () => {}, unmount: () => {} }) } },
+      },
+    });
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, code: '<Button />' });
+
+    receive(SET_CURRENT_STORY, { storyId: 'button--docs', viewMode: 'docs' });
+    await vi.waitFor(() => expect(preview.currentRender?.type).toBe('docs'));
+
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'iframe' });
+  });
+
+  it('edits no story of a docs page that a page on another origin frames', async () => {
     vi.stubGlobal('parent', {
       get location() {
         throw new DOMException('Blocked a frame from accessing a cross-origin frame.');
@@ -491,6 +493,9 @@ describe('typed code on a docs page', () => {
     });
     const preview = await docsPreview(inline);
 
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId });
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'origin' });
+    expect(renderFromCode).not.toHaveBeenCalled();
   });
 });

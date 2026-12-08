@@ -7,6 +7,7 @@ import {
   type RenderResolution,
   type StoryArgsResolver,
   textOf,
+  analyzeScopes,
   collectImportBindings,
   createStoryArgsResolver,
   detachedTextOf,
@@ -16,10 +17,10 @@ import {
   metaObject,
   normalizeStoryDeclaration,
   parseModule,
+  patternIdentifiers,
   reindent,
   resolveRenderFunction,
   storyShapeError,
-  walk,
 } from 'storybook/internal/csf-tools';
 import {
   type OpeningTag,
@@ -121,7 +122,8 @@ export function markupRangeOf(snippet: string): MarkupRange | undefined {
 }
 
 // The JSX a function returns, when it takes nothing and does nothing else: the body of an arrow, or
-// the one statement of a block. A comment in the block, outside the JSX, is something else to read.
+// the one statement of a block. A comment in the function, outside the JSX, is something else to
+// read.
 function onlyJsxOf(fn: Node, comments: E.Comment[]) {
   if (
     (fn.type !== 'ArrowFunctionExpression' &&
@@ -133,22 +135,19 @@ function onlyJsxOf(fn: Node, comments: E.Comment[]) {
     return undefined;
   }
   const { body } = fn;
-  if (isJsx(body)) {
-    return body;
-  }
   const returned =
     body.type === 'BlockStatement' &&
     body.body.length === 1 &&
     body.body[0].type === 'ReturnStatement'
       ? body.body[0].argument
-      : undefined;
+      : body;
   if (!isJsx(returned)) {
     return undefined;
   }
   const commented = comments.some(
     (comment) =>
-      body.start < comment.start &&
-      comment.end < body.end &&
+      fn.start <= comment.start &&
+      comment.end <= fn.end &&
       (comment.end <= returned.start || returned.end <= comment.start)
   );
   return commented ? undefined : returned;
@@ -292,10 +291,11 @@ function synthesizedSnippet(
   const contentIndent = `${SNIPPET_INDENT}${SNIPPET_INDENT}`;
   // Printed for the lines of the parentheses: on the story's line only what spans no line fits.
   const print = valuePrinter(contentIndent);
+  const attributes = injectedAttributes(merged, new Set(), print, mark);
   const tag: OpeningTag = {
     open: `<${componentName}`,
     attributes: [
-      ...injectedAttributes(merged, new Set(), print, mark),
+      ...attributes,
       (separator) =>
         addedAttributes(
           injectedNames(merged, new Set()),
@@ -312,6 +312,16 @@ function synthesizedSnippet(
   const inline = `${printOpeningTag(tag, { broken: false }).text}${merged.children ? `${content}${closing}` : ''}`;
   if (fitsOnLine(measure(`${declaration}${inline};`))) {
     return `${declaration}${inline};`;
+  }
+  // Inside the parentheses, content that is no element stays on the line of a tag with at most one
+  // attribute while it fits there.
+  if (
+    merged.children &&
+    !isJsx(merged.children) &&
+    attributes.length <= 1 &&
+    fitsOnLine(measure(`${SNIPPET_INDENT}${inline}`))
+  ) {
+    return `${declaration}(\n${SNIPPET_INDENT}${inline}\n);`;
   }
   const opening = printOpeningTag(tag, { indent: SNIPPET_INDENT, measure }).text;
   const line = `\n${contentIndent}`;
@@ -349,7 +359,7 @@ function functionSnippet(
   if (fn.type === 'ArrowFunctionExpression' && isJsx(fn.body)) {
     if (rewriteJsx(code, fn.body, merged, edits, mark, layout)) {
       const body = printRange(code, fn.body, edits);
-      const kept = readsArgs(`${asyncPrefix}() => (${body});`) ? params : '';
+      const kept = readsParams(fn, `${asyncPrefix}() => (${body});`) ? params : '';
       return `const ${storyName} = ${asyncPrefix}(${kept}) => ${body};`;
     }
   } else if (fn.body?.type === 'BlockStatement') {
@@ -362,7 +372,7 @@ function functionSnippet(
     if (changed) {
       const body = printRange(code, fn.body, edits);
       const head = `${asyncPrefix}function${fn.generator ? '*' : ''}`;
-      const kept = readsArgs(`${head} f() ${body}`) ? params : '';
+      const kept = readsParams(fn, `(${head} () ${body});`) ? params : '';
       return fn.type === 'FunctionDeclaration'
         ? `${asyncPrefix}function${fn.generator ? '*' : ''} ${storyName}(${kept}) ${body}`
         : `const ${storyName} = ${asyncPrefix}(${kept}) => ${body};`;
@@ -395,34 +405,19 @@ function printRange(code: string, range: { start: number; end: number }, edits: 
   return reindent(text, lineIndent(code, range.start), '');
 }
 
-// Whether code still reads the `args` parameter, so the snippet has to keep declaring it.
-function readsArgs(source: string): boolean {
-  // A key or a member name spelled `args` names a property, not the parameter.
-  const named = new Set<Node>();
-  let reads = false;
+// Whether a function's body, as the snippet prints it without its parameters, reads a name they
+// bind, so the snippet has to keep declaring them: `args`, a name taken out of it, or the story's
+// context, also as the name of a tag.
+const readsParams = (fn: FunctionNode, printed: string) => {
+  const { unbound } = analyzeScopes(parseModule(printed).program);
+  return fn.params.flatMap(patternIdentifiers).some(({ name }) => unbound.has(name));
+};
 
-  walk(parseModule(source).program, (current) => {
-    if (current.type === 'MemberExpression' && !current.computed) {
-      named.add(current.property);
-    }
-    if (current.type === 'Property' && !current.computed && !current.shorthand) {
-      named.add(current.key);
-    }
-    if (current.type === 'Identifier' && current.name === 'args' && !named.has(current)) {
-      reads = true;
-    }
-  });
-
-  return reads;
-}
-
-type ValuePrinter = (node: Node) => string;
+type ValuePrinter = ((node: Node) => string) & { indent: string };
 
 // Prints an arg value for a snippet line indented by `indent`.
-const valuePrinter =
-  (indent: string): ValuePrinter =>
-  (node) =>
-    reindent(detachedTextOf(node), '', indent);
+const valuePrinter = (indent: string): ValuePrinter =>
+  Object.assign((node: Node) => reindent(detachedTextOf(node), '', indent), { indent });
 
 // An arg's node as the shared printers read it, its code printed by `print`.
 const toJsxValue = (node: Node, print: ValuePrinter): JsxValue => {
@@ -435,8 +430,19 @@ const toJsxValue = (node: Node, print: ValuePrinter): JsxValue => {
   return { kind: isJsx(node) ? 'jsx' : 'code', code: print(node) };
 };
 
+// An arg's node as the value of an attribute. JSX over several lines stands on lines of its own
+// between the braces, one level deeper, as Prettier prints it.
+const toAttributeValue = (node: Node, print: ValuePrinter): JsxValue => {
+  const value = toJsxValue(node, print);
+  if (value.kind !== 'jsx' || !value.code.includes('\n')) {
+    return value;
+  }
+  const inner = `${print.indent}${SNIPPET_INDENT}`;
+  return { kind: 'code', code: `\n${inner}${valuePrinter(inner)(node)}\n${print.indent}` };
+};
+
 const toAttr = (key: string, value: Node, print: ValuePrinter) =>
-  printAttribute(key, toJsxValue(value, print));
+  printAttribute(key, toAttributeValue(value, print));
 
 // The args an element gets as attributes: every one it does not set by name, but `children`.
 const injectedArgs = (merged: Args, existing: ReadonlySet<string>) =>
@@ -453,7 +459,7 @@ const injectedAttributes = (
   mark: Mark
 ) =>
   printAttributes(
-    injectedArgs(merged, existing).map(([k, v]) => [k, toJsxValue(v, print)]),
+    injectedArgs(merged, existing).map(([k, v]) => [k, toAttributeValue(v, print)]),
     mark
   );
 

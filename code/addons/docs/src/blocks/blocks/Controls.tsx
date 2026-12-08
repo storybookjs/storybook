@@ -3,6 +3,7 @@ import React, { useContext } from 'react';
 
 import { useId } from 'react-aria/useId';
 
+import { pagePreview, useStoryCode } from 'storybook/internal/components';
 import type { Args, Globals, Renderer, StrictArgTypes } from 'storybook/internal/csf';
 import type { DocsContextProps, ModuleExports, PreparedStory } from 'storybook/internal/types';
 
@@ -40,6 +41,7 @@ type ControlsInteractiveState = {
   globals: Globals;
   updateArgs: ReturnType<typeof useArgs>[1];
   resetArgs: ReturnType<typeof useArgs>[2];
+  codeEdited: boolean;
 };
 
 type ControlsTablesProps = ControlsInteractiveState & {
@@ -63,9 +65,12 @@ function getControlsFilterProps(story: PreparedStory, props: ControlsProps): Con
   };
 }
 
+// `codeTyped`: whether code can be typed for the story, which only the story docs of the docgen
+// server print.
 function useControlsInteractiveState(
   story: PreparedStory,
-  context: DocsContextProps
+  context: DocsContextProps,
+  codeTyped: boolean
 ): ControlsInteractiveState {
   // Disambiguate multiple <Controls /> blocks rendered for the same story on a single page.
   // React Aria's useId gives a stable id per component instance, with a polyfill for
@@ -73,8 +78,16 @@ function useControlsInteractiveState(
   const controlsId = useId();
   const [args, updateArgs, resetArgs] = useArgs(story, context);
   const [globals] = useGlobals(story, context);
+  const storyCode = useStoryCode(story.id, pagePreview, context.channel, codeTyped);
 
-  return { controlsId, args, globals, updateArgs, resetArgs };
+  return {
+    controlsId,
+    args,
+    globals,
+    updateArgs,
+    resetArgs: storyCode.resetWith(resetArgs),
+    codeEdited: storyCode.edited,
+  };
 }
 
 const ControlsTables: FC<ControlsTablesProps> = ({
@@ -90,6 +103,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
   globals,
   updateArgs,
   resetArgs,
+  codeEdited,
   docsLang,
 }) => {
   const filteredMainRows = filterArgTypes(mainRows, include, exclude);
@@ -109,6 +123,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
         globals={globals}
         updateArgs={updateArgs}
         resetArgs={resetArgs}
+        codeEdited={codeEdited}
         docsLang={docsLang}
       />
     );
@@ -135,6 +150,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
       globals={globals}
       updateArgs={updateArgs}
       resetArgs={resetArgs}
+      codeEdited={codeEdited}
       storyId={storyId}
       controlsId={controlsId}
       docsLang={docsLang}
@@ -145,7 +161,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
 const LegacyControls: FC<ControlsStoryProps> = ({ story, context, ...props }) => {
   const { parameters, argTypes, component, subcomponents } = story;
   const filterProps = getControlsFilterProps(story, props);
-  const interactiveState = useControlsInteractiveState(story, context);
+  const interactiveState = useControlsInteractiveState(story, context, false);
 
   if (!argTypes) {
     return null;
@@ -167,7 +183,7 @@ const LegacyControls: FC<ControlsStoryProps> = ({ story, context, ...props }) =>
 const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...props }) => {
   const { parameters, argTypes } = story;
   const filterProps = getControlsFilterProps(story, props);
-  const interactiveState = useControlsInteractiveState(story, context);
+  const interactiveState = useControlsInteractiveState(story, context, true);
   const { rows: serviceRows, isInitialLoading } = useDocgenServiceRows({
     componentId: story.id.split('--')[0],
     storyId: story.id,

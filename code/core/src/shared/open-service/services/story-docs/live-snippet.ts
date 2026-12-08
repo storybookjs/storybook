@@ -32,8 +32,9 @@ export type StoryArgs = { unmappedArgs: Args; initialArgs: Args };
  * snippets.
  */
 export const storyArgsChanged = ({ args, unset = [] }: ArgChanges) =>
-  Boolean(globalThis.FEATURES?.experimentalLiveServerSnippets) &&
-  (Object.keys(args).length > 0 || unset.length > 0);
+  liveSnippets() && (Object.keys(args).length > 0 || unset.length > 0);
+
+const liveSnippets = () => Boolean(globalThis.FEATURES?.experimentalLiveServerSnippets);
 
 // Whether the manager reads the args the preview renders with. The channel drops a function and
 // the entries of a Map or Set, also inside an object or array, so the manager cannot see one the
@@ -90,23 +91,23 @@ function restoreSentInstances(value: unknown, seen = new Set<object>()): unknown
 // `markup`, the part of it that draws the story. While the story still has the args it is written
 // with, it is the static snippet. Either comes with the story's `warning`. Once the args changed, a
 // snippet that cannot follow them is the static one with a warning that says so, naming the arg
-// where it can.
+// where it can. `live` says the snippet is the story's template with these args: it follows them.
 export function selectLiveSnippetForStory(
   payload: StoryDocsPayload | undefined,
   storyId: string,
   changes: ArgChanges,
   printHole: PrintHole | undefined
-): { snippet?: string; markup?: string; warning?: string } {
+): { snippet?: string; markup?: string; warning?: string; live?: true } {
   const staticSnippet = (reason?: string) => ({
     snippet: selectSnippetForStory(payload, storyId),
     markup: selectMarkupForStory(payload, storyId),
     warning:
       [selectWarningForStory(payload, storyId), reason].filter(Boolean).join(' ') || undefined,
   });
-  if (!storyArgsChanged(changes)) {
-    return staticSnippet();
-  }
   const story = payload?.stories[storyId];
+  if (!storyArgsChanged(changes)) {
+    return { ...staticSnippet(), ...(liveSnippets() && story?.template !== undefined && LIVE) };
+  }
   if (story?.snippet === undefined) {
     return staticSnippet();
   }
@@ -128,6 +129,7 @@ export function selectLiveSnippetForStory(
       snippet: prependImportToSnippet(payload?.import, snippet),
       markup: markupRange ? readMarkup(fill(markupTemplate), written, markupRange) : snippet,
       warning: story.warning,
+      ...LIVE,
     };
   } catch (error) {
     // By name: a renderer may bundle its own copy of the error class.
@@ -143,3 +145,4 @@ export function selectLiveSnippetForStory(
 }
 
 const NOT_FOLLOWING = 'The snippet does not follow the changed args.';
+const LIVE = { live: true } as const;

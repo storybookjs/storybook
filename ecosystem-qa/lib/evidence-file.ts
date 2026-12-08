@@ -11,8 +11,8 @@ import {
 // The evidence directory is mounted into the sandbox, so a file in it can be a symlink to a file of
 // the host, or a FIFO that would hold the open or the read until the other end opens it. The open
 // follows neither. Windows has no O_NOFOLLOW, so a symlink is also refused before the open.
-const NO_FOLLOW = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-const OPEN_FLAGS = constants.O_WRONLY | constants.O_CREAT | NO_FOLLOW;
+const NOFOLLOW_NONBLOCK = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+const OPEN_FLAGS = constants.O_WRONLY | constants.O_CREAT | NOFOLLOW_NONBLOCK;
 
 const refuseSymlink = (file: string) => {
   if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
@@ -52,7 +52,7 @@ export const readEvidence = (file: string): string | undefined => {
   let fd: number | undefined;
   try {
     refuseSymlink(file);
-    fd = openSync(file, constants.O_RDONLY | NO_FOLLOW);
+    fd = openSync(file, constants.O_RDONLY | NOFOLLOW_NONBLOCK);
     return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : undefined;
   } catch {
     return undefined;

@@ -258,6 +258,10 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     }
   }
 
+  protected get showsDocs() {
+    return this.currentRender?.type === 'docs';
+  }
+
   onKeydown(event: KeyboardEvent) {
     if (this.storyRenders.find((r) => r.disableKeyListeners)) {
       return;

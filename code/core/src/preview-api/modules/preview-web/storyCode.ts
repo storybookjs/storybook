@@ -40,8 +40,8 @@ export function storyCodeReadOnly<TRenderer extends Renderer>({
   if (onDocsPage && !story.parameters.docs?.story?.inline) {
     return 'iframe';
   }
-  // A page on another origin that frames this one can have text dragged into an editor, also the
-  // one of a docs page, which is in the preview itself.
+  // The window that frames this page speaks on its channel, so it can write the story docs whose
+  // code a reader starts typing from. On another origin it is not this Storybook.
   if (!isFramedByOwnOrigin()) {
     return 'origin';
   }

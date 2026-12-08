@@ -111,7 +111,14 @@ function ControlsPanelTable({
     (live: boolean) => setLiveStoryId(live ? storyData.id : undefined),
     [storyData.id]
   );
-  const storyCode = useStoryCode(storyData.id, framedPreview, api, liveStoryId === storyData.id);
+  // A story of a composed Storybook has its code in that Storybook's preview, and may share an id
+  // with a story of this one.
+  const storyCode = useStoryCode(
+    storyData.id,
+    framedPreview,
+    api,
+    liveStoryId === storyData.id && !storyData.refId
+  );
 
   const hasUpdatedArgs = useMemo(
     () => !!args && !!initialArgs && !deepEqual(clean(args), clean(initialArgs)),

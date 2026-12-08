@@ -263,6 +263,16 @@ describe('PostMessageTransport origin validation', () => {
       expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'updateStoryArgs' }));
     });
 
+    it('drops a channel message from a frame of its own on an opaque origin', () => {
+      vi.stubGlobal('location', { ...globalThis.location, origin: 'null' });
+      const child = { parent: globalThis.self } as unknown as Window;
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      receiveChannelMessage('null', { type: 'services:entry', source: child });
+
+      expect(handler).not.toHaveBeenCalled();
+    });
+
     it('drops a channel message from a frame of its own that went to another origin', () => {
       const child = { parent: globalThis.self } as unknown as Window;
       createTransport('preview', { configType: 'PRODUCTION' });

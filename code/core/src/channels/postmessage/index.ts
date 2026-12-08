@@ -177,6 +177,7 @@ export class PostMessageTransport implements ChannelTransport {
       {
         key: KEY,
         event,
+        // An older manager that composes this preview knows it by this.
         refId: query.get('refId'),
       },
       stringifyOptions
@@ -346,6 +347,7 @@ export class PostMessageTransport implements ChannelTransport {
     if (
       rawEvent.source !== globalThis.self &&
       (rawEvent.source as Window | null)?.parent === globalThis.self &&
+      rawEvent.origin !== 'null' &&
       rawEvent.origin === globalThis.location?.origin
     ) {
       return true;

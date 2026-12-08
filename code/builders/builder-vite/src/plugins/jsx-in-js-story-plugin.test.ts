@@ -84,15 +84,16 @@ const failure = async (promise: Promise<unknown>) => {
 const buildFailure = async (promise: Promise<unknown>) => {
   const error = await failure(promise);
   const original = error.message;
-  await addJsxInJsStoryHint(error);
-  return { error, original };
+  const added = await addJsxInJsStoryHint(error);
+  return { error, original, added };
 };
 
 describe('addJsxInJsStoryHint', () => {
   it('adds the hint to the failure of a .js story file with JSX and keeps the original error', async () => {
     const dir = await project('Button.stories.js', jsxStory);
-    const { error, original } = await buildFailure(bundle(dir));
+    const { error, original, added } = await buildFailure(bundle(dir));
 
+    expect(added).toBe(true);
     expect(original).not.toContain(JSX_IN_JS_STORY_HINT);
     // Only the hint is added, so the message, location and code frame stay as the bundler wrote them.
     expect(error.message).toBe(`${original}\n${JSX_IN_JS_STORY_HINT}`);
@@ -102,8 +103,9 @@ describe('addJsxInJsStoryHint', () => {
 
   it('keeps the message of a real syntax error without the hint', async () => {
     const dir = await project('Button.stories.js', syntaxErrorStory);
-    const { error, original } = await buildFailure(bundle(dir));
+    const { error, original, added } = await buildFailure(bundle(dir));
 
+    expect(added).toBe(false);
     expect(error.message).toBe(original);
   });
 
@@ -117,8 +119,9 @@ describe('addJsxInJsStoryHint', () => {
       },
     };
     const dir = await project('Button.stories.js', jsxStory);
-    const { error } = await buildFailure(bundle(dir, { plugins: [unrelated] }));
+    const { error, added } = await buildFailure(bundle(dir, { plugins: [unrelated] }));
 
+    expect(added).toBe(false);
     expect(error.message).not.toContain(JSX_IN_JS_STORY_HINT);
   });
 
@@ -130,8 +133,9 @@ describe('addJsxInJsStoryHint', () => {
         id.endsWith('.stories.js') ? { code: 'export const X = ;' } : undefined,
     };
     const dir = await project('Button.stories.js', validStory);
-    const { error } = await buildFailure(bundle(dir, { plugins: [breaking] }));
+    const { error, added } = await buildFailure(bundle(dir, { plugins: [breaking] }));
 
+    expect(added).toBe(false);
     expect(error.message).not.toContain(JSX_IN_JS_STORY_HINT);
   });
 

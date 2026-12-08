@@ -48,22 +48,23 @@ async function isJsxFailure(error: BundlerError) {
 
 /**
  * Adds the JSX hint to the error that a failed Vite build throws, when a `.js` story file with JSX
- * caused it. The hint is appended to the message of the thrown error, so the original message, its
- * location and its code frame stay as the bundler wrote them.
+ * caused it, and returns whether it did. The hint is appended to the message of the thrown error,
+ * so the original message, its location and its code frame stay as the bundler wrote them.
  *
  * The thrown error is the failing error itself on Rollup (Vite 7 and older), and on Rolldown
- * (Vite 8) an aggregate whose `errors` hold the failures. The aggregate builds its message up
- * front, which is why the hint is added here and not by a plugin hook of the failed build.
+ * (Vite 8) an aggregate whose `errors` hold the failures. Vite has already logged the error when
+ * it is thrown, so the caller also has to print the hint for a reader of the terminal to see it.
  */
 export async function addJsxInJsStoryHint(error: unknown) {
   if (!(error instanceof Error)) {
-    return;
+    return false;
   }
   const failure: BundlerError = error;
   for (const candidate of [failure, ...(failure.errors ?? [])]) {
     if (await isJsxFailure(candidate)) {
       failure.message += `\n${JSX_IN_JS_STORY_HINT}`;
-      return;
+      return true;
     }
   }
+  return false;
 }

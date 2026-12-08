@@ -85,11 +85,10 @@ export const getSourceType = (source: string, refId?: string) => {
   return [null, null];
 };
 
-const addRefIds = (input: API_IndexHash, ref: API_ComposedRef): API_IndexHash => {
-  return Object.entries(input).reduce((acc, [id, item]) => {
-    return { ...acc, [id]: { ...item!, refId: ref.id } };
-  }, {} as API_IndexHash);
-};
+const addRefIds = (input: API_IndexHash, ref: API_ComposedRef): API_IndexHash =>
+  Object.fromEntries(
+    Object.entries(input).map(([id, item]) => [id, { ...item!, refId: ref.id }])
+  ) as API_IndexHash;
 
 // A composed ref's story/docs entries are enriched at runtime from the preview's STORY_PREPARED /
 // DOCS_PREPARED events (args, argTypes, parameters, prepared) — data that is NOT in the ref's static

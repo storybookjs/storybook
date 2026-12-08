@@ -4,7 +4,7 @@ import { ref } from 'vue';
 
 import BaseLayout from './BaseLayout.vue';
 
-/** Stories that write their template themselves and take no args: their code is what to play with. */
+/** A story that writes its template itself and takes no args: its code is what to play with. */
 const meta = {
   component: BaseLayout,
   tags: ['autodocs'],
@@ -13,17 +13,6 @@ const meta = {
 export default meta;
 
 type Story = StoryObj<typeof meta>;
-
-export const Static: Story = {
-  render: () => ({
-    components: { BaseLayout },
-    template: `
-      <BaseLayout>
-        <template #header>A story without args</template>
-        <p>Its template is all there is to it.</p>
-      </BaseLayout>`,
-  }),
-};
 
 export const WithSetup: Story = {
   render: () => ({

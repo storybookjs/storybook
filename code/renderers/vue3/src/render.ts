@@ -59,8 +59,7 @@ export async function renderToCanvas(
 
   const existingApp = map.get(canvasElement);
 
-  // Another render than the one that drew the story, such as one made of code typed for it, draws
-  // another component: the story is mounted again.
+  // Another render, such as one made of code typed for the story, draws another component.
   const remount = forceRemount || existingApp?.drawnBy !== storyContext.originalStoryFn;
 
   // if the story is already rendered and we are not forcing a remount, we just update the reactive args

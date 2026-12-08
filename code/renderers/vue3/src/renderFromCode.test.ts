@@ -24,8 +24,9 @@ const Broken = defineComponent({
     throw new Error('Broken cannot be drawn');
   },
 });
-// A story file has a `meta` at its top, which is also the name of an HTML element.
-const scope = { Button, Field, Broken, GREETING: 'Hello', meta: { component: Button } };
+// A story file has a `meta` at its top, which is also the name of an HTML element, and may import
+// lodash as `_`.
+const scope = { Button, Field, Broken, GREETING: 'Hello', meta: { component: Button }, _: {} };
 
 type Render = ArgsStoryFn<VueRenderer>;
 

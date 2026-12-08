@@ -19,8 +19,29 @@ import {
   lightDark,
 } from './code-colours.ts';
 import type { CodeParser, Piece } from './highlight.ts';
+import type { LRParser } from '@lezer/lr';
 
-type Grammar = 'jsx' | 'html';
+// The grammars code is read with, by the names of the languages it is written in. Code in another
+// language is shown as plain text. Code is typed in only as JSX or HTML, as a story's code is.
+const GRAMMARS = {
+  jsx: ['js', 'jsx', 'ts', 'tsx', 'javascript', 'typescript', 'jsextra'],
+  html: ['html', 'xml', 'svg', 'vue', 'svelte'],
+  json: ['json'],
+  css: ['css'],
+  scss: ['scss'],
+  markdown: ['md', 'markdown', 'mdx'],
+  yaml: ['yml', 'yaml'],
+  shell: ['bash', 'sh', 'shell', 'zsh'],
+} as const;
+type Grammar = keyof typeof GRAMMARS;
+type TypedGrammar = 'jsx' | 'html';
+const grammarByLanguage = new Map<string, Grammar>(
+  Object.entries(GRAMMARS).flatMap(([grammar, languages]) =>
+    languages.map((language) => [language, grammar as Grammar] as const)
+  )
+);
+const typedIn = (grammar: Grammar | undefined): grammar is TypedGrammar =>
+  grammar === 'jsx' || grammar === 'html';
 
 interface Editor {
   mount: (
@@ -35,12 +56,12 @@ interface Editor {
 
 // What has loaded of each grammar: what tells the kinds of its code apart, and its editor.
 const highlights = new Map<Grammar, (code: string) => Piece[][]>();
-const editors = new Map<Grammar, Editor>();
+const editors = new Map<TypedGrammar, Editor>();
 
 // A load that failed is tried again by the next one that asks.
-const once = <Value,>(load: (grammar: Grammar) => Promise<Value>) => {
-  const loads = new Map<Grammar, Promise<Value>>();
-  return (grammar: Grammar) => {
+const once = <Key extends Grammar, Value>(load: (grammar: Key) => Promise<Value>) => {
+  const loads = new Map<Key, Promise<Value>>();
+  return (grammar: Key) => {
     let started = loads.get(grammar);
     if (!started) {
       started = load(grammar);
@@ -51,23 +72,41 @@ const once = <Value,>(load: (grammar: Grammar) => Promise<Value>) => {
   };
 };
 
-// A grammar brings its own parser, so a Storybook of JSX never loads the one of HTML. The editor
-// reads code with the parser that coloured it before the editor was there.
-const loadParser = once(async (grammar): Promise<CodeParser> =>
+// A grammar brings its own parser, so a Storybook of JSX never loads the one of HTML, and a page
+// loads none for a language none of its code is written in. The editor reads code with the parser
+// that coloured it before the editor was there.
+const loadParser = once(async (grammar: TypedGrammar): Promise<LRParser> =>
   grammar === 'jsx'
     ? (await import('@lezer/javascript')).parser.configure({ dialect: 'jsx ts' })
     : (await import('./html-grammar.ts')).parser
 );
 
-const loadHighlight = once(async (grammar) => {
+const PARSERS: Record<'json' | 'css' | 'scss' | 'markdown', () => Promise<CodeParser>> = {
+  json: async () => (await import('@lezer/json')).parser,
+  css: async () => (await import('@lezer/css')).parser,
+  scss: async () => (await import('@lezer/sass')).parser,
+  markdown: async () => (await import('@lezer/markdown')).parser,
+};
+
+const loadHighlight = once(async (grammar: Grammar) => {
+  if (grammar === 'yaml' || grammar === 'shell') {
+    const [{ modeLines }, mode] = await Promise.all([
+      import('./legacy-mode.ts'),
+      grammar === 'yaml'
+        ? import('@codemirror/legacy-modes/mode/yaml').then(({ yaml }) => yaml)
+        : import('@codemirror/legacy-modes/mode/shell').then(({ shell }) => shell),
+    ]);
+    highlights.set(grammar, (code) => modeLines(mode, code));
+    return;
+  }
   const [{ highlightLines }, parser] = await Promise.all([
     import('./highlight.ts'),
-    loadParser(grammar),
+    typedIn(grammar) ? loadParser(grammar) : PARSERS[grammar](),
   ]);
   highlights.set(grammar, (code) => highlightLines(parser, code));
 });
 
-const loadEditor = once(async (grammar) => {
+const loadEditor = once(async (grammar: TypedGrammar) => {
   const [{ languageOf, mount, replace, mistakeLine }, parser] = await Promise.all([
     import('./code-mirror.ts'),
     loadParser(grammar),
@@ -80,10 +119,8 @@ const loadEditor = once(async (grammar) => {
   });
 });
 
-const grammarOf = (language: string | undefined): Grammar =>
-  language === undefined || /^(jsx?|tsx?|javascript|typescript|jsextra)$/.test(language)
-    ? 'jsx'
-    : 'html';
+const grammarOf = (language: string | undefined): Grammar | undefined =>
+  language === undefined ? 'jsx' : grammarByLanguage.get(language.toLowerCase());
 
 // Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
 // shown.
@@ -165,8 +202,8 @@ export interface StoryCodeProps {
    */
   narrow?: string;
   /**
-   * What the code is written in. JavaScript and TypeScript, with or without JSX, are coloured as
-   * TSX, and everything else as HTML.
+   * What the code is written in: JavaScript and TypeScript, with or without JSX, which it is unless
+   * given, HTML, JSON, CSS, SCSS, Markdown, YAML or shell. Code in another language is plain.
    */
   language?: string;
   /** What assistive technology calls the code. */
@@ -176,9 +213,9 @@ export interface StoryCodeProps {
   /** Whether the code's corner has a button that copies it. */
   copyable?: boolean;
   /**
-   * Makes the code something to type in, and hears what was typed once the keys are still. `code`
-   * is then where the editor starts, and what it follows when `code` changes to anything else than
-   * what was typed in it.
+   * Makes code in JSX or HTML something to type in, and hears what was typed once the keys are
+   * still. `code` is then where the editor starts, and what it follows when `code` changes to
+   * anything else than what was typed in it.
    */
   onChange?: (code: string) => void;
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
@@ -212,8 +249,8 @@ export const StoryCode = ({
   const grammar = grammarOf(language);
   const [near, setNear] = useState(false);
   const editable = Boolean(onChange);
-  const highlight = highlights.get(grammar);
-  const editor = near && editable ? editors.get(grammar) : undefined;
+  const highlight = grammar && highlights.get(grammar);
+  const editor = near && editable && typedIn(grammar) ? editors.get(grammar) : undefined;
   const [, drawAgain] = useReducer((count: number) => count + 1, 0);
   const place = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -266,7 +303,7 @@ export const StoryCode = ({
   // The colours are a small part of the editor, and are asked for at once, so the code is coloured
   // as soon as possible after it comes.
   useEffect(() => {
-    if (highlight) {
+    if (highlight || !grammar) {
       return undefined;
     }
     let left = false;
@@ -283,7 +320,7 @@ export const StoryCode = ({
   // Asked for when code to type in comes near, so code nobody types in or scrolls to loads nothing
   // of the editor.
   useEffect(() => {
-    if (!near || !editable || editor) {
+    if (!near || !editable || !typedIn(grammar) || editor) {
       return undefined;
     }
     let left = false;

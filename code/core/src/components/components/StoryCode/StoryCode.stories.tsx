@@ -390,3 +390,29 @@ export const SaysTheLineThatDoesNotCompile: Story = {
     );
   },
 };
+
+const languages = {
+  bash: 'npx storybook@latest init # set up',
+  json: '{ "name": "storybook", "private": true }',
+  yaml: 'name: storybook # the name',
+  css: '.button { color: red; }',
+  scss: '$brand: red;\n.button { color: $brand; }',
+  md: '# Install\n\nRun `npx storybook`.',
+};
+
+/** The code of each language `<Source>` shows is coloured, with the grammar of that language only. */
+export const OtherLanguages: Story = {
+  render: () => (
+    <>
+      {Object.entries(languages).map(([language, code]) => (
+        <StoryCode key={language} code={code} language={language} ariaLabel={language} />
+      ))}
+    </>
+  ),
+  play: async ({ canvas }) => {
+    for (const language of Object.keys(languages)) {
+      const code = canvas.getByRole('textbox', { name: language });
+      await waitFor(() => expect(code.querySelector('[class^="sb-code-"]')).not.toBeNull());
+    }
+  },
+};

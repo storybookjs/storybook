@@ -64,6 +64,69 @@ export const GraphQLWithFormatting: Story = {
   },
 };
 
+export const Bash: Story = {
+  args: {
+    code: `# Add Storybook to a project
+npx storybook@latest init --type react
+export STORYBOOK_DISABLE_TELEMETRY="$CI"`,
+    language: 'bash',
+    format: false,
+  },
+};
+
+export const JSON: Story = {
+  args: {
+    code: `{
+  "name": "my-design-system",
+  "private": true,
+  "scripts": { "storybook": "storybook dev -p 6006" },
+  "workspaces": ["packages/*"],
+  "version": 1
+}`,
+    language: 'json',
+    format: false,
+  },
+};
+
+export const YAML: Story = {
+  args: {
+    code: `name: Chromatic
+on: push
+jobs:
+  chromatic:
+    runs-on: ubuntu-latest # any runner
+    steps:
+      - uses: actions/checkout@v4`,
+    language: 'yml',
+    format: false,
+  },
+};
+
+export const SCSS: Story = {
+  args: {
+    code: `$brand: #ff4785;
+
+.button {
+  color: $brand;
+  &:hover { color: darken($brand, 10%); }
+}`,
+    language: 'scss',
+    format: false,
+  },
+};
+
+export const Markdown: Story = {
+  args: {
+    code: `# Button
+
+Use \`<Button>\` for **actions**. See [the docs](https://storybook.js.org).
+
+> A link is not a button.`,
+    language: 'md',
+    format: false,
+  },
+};
+
 export const NoStory: Story = {
   args: {
     error: SourceError.NO_STORY,

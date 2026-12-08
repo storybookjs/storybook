@@ -262,24 +262,35 @@ test.describe('story-docs open service', () => {
       );
     });
 
-    // Without the preview's snippet, the place of the code of a story with a `transform` stays
-    // empty: it never shows a snippet the manager filled, which would be the one before the
-    // `transform`.
-    test('the story page does not fill the code of a story with a transform itself', async ({
+    // The snippet of the preview takes the place of the service's markup when it comes. Without
+    // it, the code of a story with a `transform` is the markup before the `transform`.
+    test('the code of a story with a transform does not wait for the snippet the preview sends', async ({
       page,
     }) => {
       await dropPreviewSnippets(page);
-      await gotoStory(page, withoutTransformStoryPath);
-      await expectStoryCodeToContainLabel(page, 'Without transform');
+      await gotoCodePanelStory(page);
 
-      await page.locator(`[data-item-id="${componentId}--default"]`).click();
-      await waitForPreviewReady(page);
-      // The manager has the story's parameters once it shows the story's controls.
-      await expect(page.locator('#storybook-panel-root textarea[name=label]')).toHaveValue(
-        E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE
-      );
+      await expectStoryCodeToContainLabel(page, E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
+    });
 
-      await expect(storyCode(page)).toHaveText('');
+    // A loader that throws ends the render before any hook of the preview runs.
+    test('the code of a story that fails to render is on its docs page and its story page', async ({
+      page,
+    }) => {
+      const markup = /^<[\w.]+ label="Click Me!" \/>$/;
+
+      await gotoStory(page, '/docs/addons-docs-docspage-error--docs');
+      const loaderError = previewFrame(page)
+        .locator('.sbdocs-preview')
+        .filter({
+          has: previewFrame(page).locator('#story--addons-docs-docspage-error--loader-error'),
+        });
+      await expect(loaderError.getByTestId('story-code')).toHaveText(markup, {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+
+      await gotoStory(page, '/story/addons-docs-docspage-error--loader-error');
+      await expect(storyCode(page)).toHaveText(markup, { timeout: PREVIEW_STORY_TIMEOUT });
     });
 
     test.describe('args no snippet can show', () => {

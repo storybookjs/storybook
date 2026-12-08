@@ -1,6 +1,6 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 // eslint-disable-next-line local-rules/project-writes-through-effects -- createFirstSeenRecord needs an exclusive create, and its callers (dev, build, Vitest) have no dry run
-import { link, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 
 import { logger } from 'storybook/internal/node-logger';
 
@@ -199,31 +199,18 @@ export async function createFirstSeenRecord(
   configDir: string,
   firstSeen: NonNullable<ProjectRecord['firstSeen']>
 ): Promise<boolean> {
-  const target = join(configDir, FILE_NAME);
-  const temporary = `${target}.${randomUUID()}.tmp`;
-  const content = serialize({ schema: 1, firstSeen });
   try {
-    await writeFile(temporary, content, 'utf8');
-    try {
-      // `link` fails when the file exists, so two processes that start at once cannot both write, and
-      // the file appears with its whole content: no reader or exit sees it empty.
-      await link(temporary, target);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        throw error;
-      }
-      // A file system without hard links. `wx` also fails when the file exists, but a reader can see
-      // the file before its content is written.
-      await writeFile(target, content, { encoding: 'utf8', flag: 'wx' });
-    }
+    // `wx` fails when the file exists, so two processes that start at once cannot both write.
+    await writeFile(join(configDir, FILE_NAME), serialize({ schema: SCHEMA_VERSION, firstSeen }), {
+      encoding: 'utf8',
+      flag: 'wx',
+    });
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
       logger.debug(`Could not create ${FILE_NAME}: ${String(error)}`);
     }
     return false;
-  } finally {
-    await rm(temporary, { force: true }).catch(() => {});
   }
 }
 

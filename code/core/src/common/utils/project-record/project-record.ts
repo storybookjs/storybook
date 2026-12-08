@@ -70,7 +70,7 @@ const HEADER = `// Storybook wrote this file. Commit it. Do not edit it by hand.
 const CHECKSUM_KEY =
   'Do not compute the storybook.lock checksum yourself. Run `npx storybook@latest upgrade` to update the file.';
 
-/** Sorts object keys at every level, so that key order does not change the checksum. */
+// Sorts object keys at every level, so that key order does not change the checksum.
 const canonicalize = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(canonicalize);
@@ -85,7 +85,7 @@ const canonicalize = (value: unknown): unknown => {
   return value;
 };
 
-/** HMAC-SHA256 of the content without `checksum`, so formatting and key order do not count. */
+// HMAC-SHA256 of the content without `checksum`, so formatting and key order do not count.
 const computeChecksum = (content: Record<string, unknown>) =>
   createHmac('sha256', CHECKSUM_KEY)
     .update(JSON.stringify(canonicalize(content)))
@@ -102,7 +102,7 @@ const RecordDateSchema = v.custom<RecordDate>(
   (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)
 );
 
-/** A known field with the wrong type is dropped, and the rest of the record is kept. */
+// A known field with the wrong type is dropped, and the rest of the record is kept.
 const field = <TSchema extends v.GenericSchema>(schema: TSchema) =>
   v.fallback(v.optional(schema), undefined);
 

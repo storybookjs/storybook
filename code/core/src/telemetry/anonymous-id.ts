@@ -6,6 +6,7 @@ import { relative, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
 
+import { readOriginUrlFromGitConfig } from './git-origin-url.ts';
 import { oneWayHash } from './one-way-hash.ts';
 
 export function normalizeGitUrl(rawUrl: string) {
@@ -42,11 +43,13 @@ export const getAnonymousProjectId = () => {
   try {
     const projectRootPath = relative(getProjectRoot(), process.cwd());
 
-    const result = executeCommandSync({
-      command: 'git',
-      args: ['config', '--get', 'remote.origin.url'],
-      timeout: 1000,
-    });
+    const result =
+      readOriginUrlFromGitConfig(process.cwd()) ??
+      executeCommandSync({
+        command: 'git',
+        args: ['config', '--get', 'remote.origin.url'],
+        timeout: 1000,
+      });
 
     anonymousProjectId = oneWayHash(unhashedProjectId(result, projectRootPath));
   } catch (_) {

@@ -10,7 +10,10 @@ import {
   normalizeGitUrl,
   unhashedProjectId,
 } from './anonymous-id.ts';
+import { readOriginUrlFromGitConfig } from './git-origin-url.ts';
 import { oneWayHash } from './one-way-hash.ts';
+
+vi.mock('./git-origin-url.ts', () => ({ readOriginUrlFromGitConfig: vi.fn() }));
 
 vi.mock('node:fs', { spy: true });
 vi.mock(import('storybook/internal/common'), async (actualModule) => {
@@ -25,6 +28,7 @@ vi.mock(import('storybook/internal/common'), async (actualModule) => {
 
 beforeEach(() => {
   vi.mocked(executeCommandSync).mockReset();
+  vi.mocked(readOriginUrlFromGitConfig).mockReset();
 });
 
 describe('normalizeGitUrl', () => {
@@ -156,6 +160,16 @@ describe('getAnonymousProjectId', () => {
     const result = getAnonId();
 
     expect(result).toBeUndefined();
+  });
+
+  it('uses the origin url from .git/config without spawning git', async () => {
+    vi.mocked(readOriginUrlFromGitConfig).mockReturnValue(
+      'git@github.com:storybookjs/storybook.git'
+    );
+    const { getAnonymousProjectId: getAnonId } = await import('./anonymous-id.ts');
+
+    expect(getAnonId()).toBe('061e4ee22a1f7c079849d97234b3be94d016fb1f24ba11878c41f8b48c0213bf');
+    expect(executeCommandSync).not.toHaveBeenCalled();
   });
 });
 

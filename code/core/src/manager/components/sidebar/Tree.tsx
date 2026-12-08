@@ -948,12 +948,16 @@ function renderNode({
       }
     }
 
+    const isExpanded = expanded.has(item.id);
+    const hasChildItems = !!item.resolvedChildren?.length;
+
     return (
       <TreeNode
         {...props}
         key={item.id}
         item={item}
-        isExpanded={expanded.has(item.id)}
+        isExpanded={isExpanded}
+        hasChildItems={hasChildItems}
         startsSection={sectionStartIds.has(item.id)}
         openContextMenu={openContextMenu}
         closeContextMenu={closeContextMenu}
@@ -962,7 +966,8 @@ function renderNode({
         isFullyExpanded={isFullyExpanded}
         onExpandCollapseAll={onExpandCollapseAll}
       >
-        {item.resolvedChildren && (
+        {/* A collapsed branch keeps its rows out of the collection. `hasChildItems` keeps it expandable. */}
+        {hasChildItems && isExpanded && (
           <Collection items={item.resolvedChildren} dependencies={collectionDependencies}>
             {renderNodeLevel}
           </Collection>

@@ -153,16 +153,22 @@ export async function doInitiate(options: CommandOptions): Promise<
 
   // Step 5: Execute generator with dependency collector (now with frameworkInfo)
 
-  const { configDir, storybookCommand, shouldRunDev, extraAddons, postInstall } =
-    await executeGeneratorExecution({
-      projectType,
-      packageManager,
-      frameworkInfo: { builder, framework, renderer },
-      options,
-      dependencyCollector,
-      selectedFeatures,
-      language,
-    });
+  const {
+    configDir,
+    storybookCommand,
+    shouldRunDev,
+    extraAddons,
+    skippedBaseGenerator,
+    postInstall,
+  } = await executeGeneratorExecution({
+    projectType,
+    packageManager,
+    frameworkInfo: { builder, framework, renderer },
+    options,
+    dependencyCollector,
+    selectedFeatures,
+    language,
+  });
 
   // Step 6: Install all dependencies in a single operation
   await executeDependencyInstallation({
@@ -259,11 +265,16 @@ export async function doInitiate(options: CommandOptions): Promise<
 
   if (configDir) {
     const version = versions.storybook as SemVer;
+    // The base generator adds the addons for these features, and React Native skips it.
+    const skippedFeatures = skippedBaseGenerator ? [Feature.DOCS, Feature.A11Y] : [];
     const decisions = getInitDecisions({
       version,
-      selectedFeatures,
+      selectedFeatures: new Set(
+        [...selectedFeatures].filter((feature) => !skippedFeatures.includes(feature))
+      ),
       userDecidedFeatures,
       unsupportedFeatures: new Set([
+        ...skippedFeatures,
         ...(isTestFeatureAvailable ? [] : [Feature.TEST]),
         ...(FeatureCompatibilityService.supportsOnboarding(projectType)
           ? []

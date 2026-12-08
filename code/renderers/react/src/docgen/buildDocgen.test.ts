@@ -695,3 +695,238 @@ describe('buildDocgenPayloads', () => {
     }
   );
 });
+
+describe('buildDocgenPayload for an input that asks for storyComponents', () => {
+  const setup = (files: Record<string, string>) => {
+    tempDir = createTempDir('docgen-story-components');
+    const dir = tempDir;
+    writeFiles(dir, { 'tsconfig.json': tsconfigJSON(), ...files });
+    const manager = new ComponentMetaManager(typescript);
+    componentMetaManager = manager;
+    return {
+      manager,
+      entry: makeStoryIndexEntry('./ToggleGroup.stories.tsx', 'ToggleGroup'),
+      context: { componentMetaManager: manager, resolvePath: (p: string) => path.join(dir, p) },
+    };
+  };
+
+  const extract = async (files: Record<string, string>) => {
+    const { entry, context } = setup(files);
+    const payload = await buildDocgenPayload({ entry, storyComponents: true }, context);
+    return payload?.storyComponents;
+  };
+
+  it(
+    'shares one extraction of a story file with the input for its docgen, whose payload stays as it is alone',
+    { timeout: 30_000 },
+    async () => {
+      const { manager, entry, context } = setup({
+        'ToggleGroup.tsx': dedent`
+          import React from 'react';
+          export const ToggleGroup = (_props: { type: 'single' | 'multiple' }) => <div />;
+          export const ToggleGroupItem = (_props: { value: string }) => <button />;
+        `,
+        'ToggleGroup.stories.tsx': dedent`
+          import React from 'react';
+          import { ToggleGroup, ToggleGroupItem } from './ToggleGroup';
+          export default { component: ToggleGroup };
+          export const Single = () => <ToggleGroup type="single" />;
+        `,
+      });
+      const alone = await buildDocgenPayload({ entry }, context);
+      const batchExtract = vi.spyOn(manager, 'batchExtract');
+
+      const [docgen, storyComponents] = await buildDocgenPayloads(
+        [{ entry }, { entry, storyComponents: true }],
+        context
+      );
+
+      expect(batchExtract).toHaveBeenCalledTimes(1);
+      expect(docgen).toEqual({ status: 'fulfilled', value: alone });
+      expect(storyComponents).toMatchObject({
+        status: 'fulfilled',
+        value: { storyComponents: { ToggleGroup: {}, ToggleGroupItem: {} } },
+      });
+    }
+  );
+
+  it(
+    'documents every component the story file imports from the project, rendered or not',
+    { timeout: 30_000 },
+    async () => {
+      const storyComponents = await extract({
+        'ToggleGroup.tsx': dedent`
+          import React from 'react';
+          /** A group of toggles. */
+          export const ToggleGroup = (_props: { type: 'single' | 'multiple' }) => <div />;
+          /** One toggle of the group. */
+          export const ToggleGroupItem = ({
+            size = 'medium',
+          }: {
+            /** How large the toggle is. */
+            size?: 'small' | 'medium';
+            value: string;
+          }) => <button data-size={size} />;
+        `,
+        'Icon.tsx': dedent`
+          import React from 'react';
+          export default function Icon() {
+            return <svg />;
+          }
+        `,
+        'theme.ts': `export const Theme = { dark: '#000' };`,
+        'ToggleGroup.stories.tsx': dedent`
+          import React from 'react';
+          import { ToggleGroup, ToggleGroupItem } from './ToggleGroup';
+          import Icon from './Icon';
+          import { Theme } from './theme';
+          export default { component: ToggleGroup };
+          export const Single = () => <ToggleGroup type="single" data-theme={Theme.dark} />;
+        `,
+      });
+
+      expect(Object.keys(storyComponents ?? {})).toEqual([
+        'Icon',
+        'ToggleGroup',
+        'ToggleGroupItem',
+      ]);
+      expect(storyComponents?.Icon).toEqual({ argTypes: {} });
+      expect(storyComponents?.ToggleGroup.description).toBe('A group of toggles.');
+      expect(storyComponents?.ToggleGroupItem).toMatchInlineSnapshot(`
+        {
+          "argTypes": {
+            "size": {
+              "description": "How large the toggle is.",
+              "name": "size",
+              "table": {
+                "defaultValue": {
+                  "detail": undefined,
+                  "summary": "'medium'",
+                },
+                "jsDocTags": undefined,
+                "type": {
+                  "detail": undefined,
+                  "summary": ""small" | "medium"",
+                },
+              },
+              "type": {
+                "name": "enum",
+                "raw": ""small" | "medium"",
+                "required": false,
+                "value": [
+                  "small",
+                  "medium",
+                ],
+              },
+            },
+            "value": {
+              "description": "",
+              "name": "value",
+              "table": {
+                "defaultValue": undefined,
+                "jsDocTags": undefined,
+                "type": {
+                  "detail": undefined,
+                  "summary": "string",
+                },
+              },
+              "type": {
+                "name": "string",
+                "required": true,
+              },
+            },
+          },
+          "description": "One toggle of the group.",
+        }
+      `);
+    }
+  );
+
+  it(
+    'documents the member of a compound component that a story renders',
+    { timeout: 30_000 },
+    async () => {
+      const storyComponents = await extract({
+        'ToggleGroup.tsx': dedent`
+          import React from 'react';
+          const Root = (_props: { type: 'single' | 'multiple' }) => <div />;
+          const Item = (_props: { value: string }) => <button />;
+          export const ToggleGroup = Object.assign(Root, { Item });
+        `,
+        'ToggleGroup.stories.tsx': dedent`
+          import React from 'react';
+          import { ToggleGroup } from './ToggleGroup';
+          export default { component: ToggleGroup };
+          export const Single = () => (
+            <ToggleGroup type="single">
+              <ToggleGroup.Item value="a" />
+            </ToggleGroup>
+          );
+        `,
+      });
+
+      expect(Object.keys(storyComponents ?? {})).toEqual(['ToggleGroup', 'ToggleGroup.Item']);
+      expect(Object.keys(storyComponents?.['ToggleGroup.Item'].argTypes ?? {})).toEqual(['value']);
+    }
+  );
+
+  it(
+    'gives the type checker no file that is not a script, such as an image under a capitalised name',
+    { timeout: 30_000 },
+    async () => {
+      const { manager, entry, context } = setup({
+        'Logo.svg': '<svg xmlns="http://www.w3.org/2000/svg" />',
+        'ToggleGroup.tsx': dedent`
+          import React from 'react';
+          export const ToggleGroup = (_props: { type: 'single' | 'multiple' }) => <div />;
+        `,
+        'ToggleGroup.stories.tsx': dedent`
+          import React from 'react';
+          import { ToggleGroup } from './ToggleGroup';
+          import Logo from './Logo.svg';
+          export default { component: ToggleGroup };
+          export const Single = () => <ToggleGroup type="single" data-logo={Logo} />;
+        `,
+      });
+      const batchExtract = vi.spyOn(manager, 'batchExtract');
+
+      const payload = await buildDocgenPayload({ entry, storyComponents: true }, context);
+
+      expect(
+        batchExtract.mock.calls.flatMap(([refs]) => refs.map((ref) => ref.component?.componentName))
+      ).toEqual(['ToggleGroup']);
+      expect(Object.keys(payload?.storyComponents ?? {})).toEqual(['ToggleGroup']);
+    }
+  );
+
+  it(
+    'leaves out a component of a package, unless the meta names it',
+    { timeout: 30_000 },
+    async () => {
+      const storyComponents = await extract({
+        'node_modules/ui-kit/package.json': JSON.stringify({
+          name: 'ui-kit',
+          main: 'index.js',
+          types: 'index.d.ts',
+        }),
+        'node_modules/ui-kit/index.js': `export const ToggleGroup = () => null; export const Tooltip = () => null;`,
+        'node_modules/ui-kit/index.d.ts': dedent`
+          export declare const ToggleGroup: (props: { type: 'single' | 'multiple' }) => null;
+          export declare const Tooltip: (props: { label: string }) => null;
+        `,
+        'ToggleGroup.stories.tsx': dedent`
+          import React from 'react';
+          import { ToggleGroup, Tooltip } from 'ui-kit';
+          export default { component: ToggleGroup };
+          export const Single = () => (
+            <Tooltip label="Pick one">
+              <ToggleGroup type="single" />
+            </Tooltip>
+          );
+        `,
+      });
+
+      expect(Object.keys(storyComponents ?? {})).toEqual(['ToggleGroup']);
+    }
+  );
+});

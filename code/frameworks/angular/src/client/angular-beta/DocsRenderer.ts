@@ -1,19 +1,11 @@
 import { DOCS_RENDERED, STORY_CHANGED } from 'storybook/internal/core-events';
 import { addons } from 'storybook/preview-api';
 
-import type { Parameters, StoryFnAngularReturnType } from '../types.ts';
-import { AbstractRenderer, STORY_UID_ATTRIBUTE } from './AbstractRenderer.ts';
+import { AbstractRenderer, type RenderOptions, STORY_UID_ATTRIBUTE } from './AbstractRenderer.ts';
 import { getNextStoryUID } from './utils/StoryUID.ts';
 
 export class DocsRenderer extends AbstractRenderer {
-  public async render(options: {
-    storyId: string;
-    storyFnAngular: StoryFnAngularReturnType;
-    forced: boolean;
-    component: any;
-    parameters: Parameters;
-    targetDOMNode: HTMLElement;
-  }) {
+  public async render(options: RenderOptions) {
     const channel = addons.getChannel();
     /**
      * Destroy and recreate the PlatformBrowserDynamic of angular For several stories to be rendered

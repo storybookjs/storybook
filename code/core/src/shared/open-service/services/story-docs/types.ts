@@ -41,6 +41,18 @@ export interface StoryDoc {
    * renderer's registered `PrintHole`, so the snippet follows the controls.
    */
   template?: SnippetTemplate;
+  /**
+   * Where `snippet` holds how the story is drawn: its JSX, its template or its markup, without the
+   * imports and the declaration around it. Without it, all of `snippet` is. The Storybook UI shows
+   * only this part; see `selectMarkupForStory`.
+   */
+  markupRange?: MarkupRange;
+}
+
+/** A part of a story's `snippet`, from the offset `start` up to the offset `end`. */
+export interface MarkupRange {
+  start: number;
+  end: number;
 }
 
 /** Story docs keyed by story id for O(1) lookup and fine-grained open-service subscriptions. */

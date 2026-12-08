@@ -1,14 +1,41 @@
 # Story-docs open service (`core/story-docs`)
 
-Per-story snippets, descriptions, and file-level import statements for docs pages, the Code
-panel, and the components HTML debugger. Component prop docgen lives in the sibling `core/docgen`
+Per-story snippets, descriptions, and file-level import statements for docs pages, story pages,
+and the components HTML debugger. Component prop docgen lives in the sibling `core/docgen`
 service.
 
 When `docgenServer` is enabled, the preview `storyDocsSourceBeforeEach` hook emits each story's
-snippet via `SNIPPET_RENDERED`, replacing renderer `jsxDecorator` while preserving
-`parameters.docs.source.transform` handling in preview. The Code panel shows that emitted snippet
-for a story with a `transform`; for any other story it fills the snippet itself (see
-[Where the snippet is filled](#where-the-snippet-is-filled)).
+[markup](#markup) via `SNIPPET_RENDERED`, replacing renderer `jsxDecorator` while preserving
+`parameters.docs.source.transform` handling in preview. The Controls panel of a story page shows
+that emitted markup for a story with a `transform`; for any other story it fills the markup itself
+(see [Where the snippet is filled](#where-the-snippet-is-filled)).
+
+## Markup
+
+A story's `snippet` is a whole example to copy into a file: it imports what it draws and declares
+it. Next to the story itself, the Storybook UI shows only how the story is drawn, its markup. Agents
+and the components manifest keep reading the snippet.
+
+The provider knows where that part is in the snippet it printed, so it says so: a story's
+`markupRange` is the `start` and `end` offset of the markup in its `snippet`. Core never parses a
+snippet. Without a range, all of the snippet is markup: a provider that names none shows what it
+printed. The range starts at the code of the markup's first line. `selectMarkupForStory` takes the
+indent of the line the markup starts on off every line after it, which is what a provider that
+indents its markup added to the lines of its code. Core cannot tell a line of code from a line of
+a string that spans lines, which loses that indent too. A provider therefore names a range only
+where taking it off changes no string (`readMarkup` reads a range as core does).
+
+React names the JSX of a story whose function takes nothing and only returns it: of
+`const Primary = () => <Button label="Go" />;` the markup is `<Button label="Go" />`, and so it is
+of a function with a block that only returns that JSX. Of a function that takes args or has
+statements before its JSX it names the function, and a `function` declaration like that has no
+range: it reads as it stands.
+
+The `liveSnippet` query returns the markup next to the snippet, filled with the args like it: it
+fills the part of the `template` that prints the range (`sliceTemplate`). The service drops a range
+that is no part of the snippet or that cuts through a hole of the template, and moves it past the
+import block it puts before a snippet of a
+[component spread over several story files](#components-spread-over-several-story-files).
 
 ## Live snippets
 
@@ -75,10 +102,10 @@ A provider usually prints the snippet a second time with each place an arg print
 snippet does not hold, so no code as written is read as a mark. `formatTemplate` writes a template
 as one string, `⟦kind arg field=value… ~space⟫text⟧`, for test snapshots only.
 
-The Code panel, Canvas › Show code and the `Source` block show the static `snippet` while a story
-has the args it is written with, and fill the template once the args change, in dev and in static
-builds alike. The `warning` says what the snippet leaves out, which the filled snippet leaves out
-too, so it is shown with either.
+The Controls panel, the code under a story on a docs page and the `Source` block show the static
+markup while a story has the args it is written with, and fill the template once the args change,
+in dev and in static builds alike. The `warning` says what the snippet leaves out, which the filled
+snippet leaves out too, so it is shown with either.
 
 A story's `template` is stored next to its `snippet`, in the same story docs, so the preview has
 it as soon as the story docs load. With the flag on, agents and the components manifest read it too.
@@ -86,8 +113,8 @@ it as soon as the story docs load. With the flag on, agents and the components m
 ### Where the snippet is filled
 
 The `liveSnippet` query fills one story's template with the args that changed, and returns
-`{ snippet, warning }`. Its input is a change set: `args` holds only the args that differ from those
-the story is written with, and `unset` names the args the story no longer has. Every other arg keeps
+`{ snippet, markup, warning }`. Its input is a change set: `args` holds only the args that differ
+from those the story is written with, and `unset` names the args the story no longer has. Every other arg keeps
 its text from the static snippet. The manager, the preview and the docs blocks compute the change
 set with `argChanges` from `storybook/internal/docs-tools/snippets`, which compares by value and counts an arg
 set to `undefined` as unset. With no change, the query returns the static snippet. It runs in every runtime: the server, the manager and the preview each
@@ -110,13 +137,14 @@ reads and writes the elements of a story's code with it: the element a place of 
 its tag gives, and the code with one prop set, changed or taken out. Core parses the code, with the
 parsers CodeMirror colours it with, and loads them with the first call; the dialect holds no parser.
 
-- **Code panel:** fills in the manager with the change set of the manager's `args` and
-  `initialArgs`, which the preview sends through the channel. The channel drops functions and the entries of a Map or Set, so the manager cannot run a
+- **Controls panel:** the code above a story's controls fills in the manager with the change set
+  of the manager's `args` and `initialArgs`, which the preview sends through the channel. The
+  channel drops functions and the entries of a Map or Set, so the manager cannot run a
   `parameters.docs.source.transform`, and cannot see a function, Map or Set arg the preview changed. For such a
-  story the panel shows the emitted snippet. The preview sets `parameters.__hasSourceTransform` on a
+  story the panel shows the emitted markup. The preview sets `parameters.__hasSourceTransform` on a
   story with a `transform`, so the manager never fills that story; for the args it marks its emit
   `previewOnly`.
-- **Docs blocks:** Canvas › Show code and `<Source>` fill in the preview.
+- **Docs blocks:** the code under a story (`<Canvas>`) and `<Source>` fill in the preview.
 - **Server:** agents and tools can fill with `liveSnippet`. Its `.loaded()` loads the story docs
   first, which on the server extracts them on every call; to fill more than once, load them once
   with `storyDocs.loaded` and then call `liveSnippet.get`.
@@ -135,7 +163,8 @@ A renderer whose snippets depend on its own docgen worker builds that preset wit
 The helper skips the renderer when its worker is not registered, reads only matching story files, logs a file it cannot read at debug level and hands it to the next provider, and merges its payload over the next provider's.
 Vue, Svelte, Web Components and Angular use it; React has no worker gate and keeps its own preset.
 Each renderer that emits a `template` also sets `printHole` (see
-[Where the snippet is filled](#where-the-snippet-is-filled)).
+[Where the snippet is filled](#where-the-snippet-is-filled)). A renderer whose snippet holds more
+than how the story is drawn can set its `markupRange` (see [Markup](#markup)); React does.
 
 ## Components spread over several story files
 

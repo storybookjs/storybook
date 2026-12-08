@@ -4,11 +4,19 @@ import { logger } from 'storybook/internal/client-logger';
 import {
   type ArgChanges,
   type PrintHole,
+  type SnippetTemplate,
   fillTemplate,
+  sliceTemplate,
 } from '../../../../docs-tools/snippetTemplate.ts';
 import type { Args } from 'storybook/internal/types';
 
-import { prependImportToSnippet, selectSnippetForStory, selectWarningForStory } from './snippet.ts';
+import {
+  prependImportToSnippet,
+  readMarkup,
+  selectMarkupForStory,
+  selectSnippetForStory,
+  selectWarningForStory,
+} from './snippet.ts';
 import type { StoryDocsPayload } from './types.ts';
 
 // Story ids whose renderer failed; filling runs on every args change, so each warns once.
@@ -78,18 +86,20 @@ function restoreSentInstances(value: unknown, seen = new Set<object>()): unknown
   );
 }
 
-// Resolves the display snippet for one story with its args filled into its template. While the
-// story still has the args it is written with, it is the static snippet. Either comes with the
-// story's `warning`. Once the args changed, a snippet that cannot follow them is the static one with
-// a warning that says so, naming the arg where it can.
+// Resolves the display snippet for one story with its args filled into its template, and its
+// `markup`, the part of it that draws the story. While the story still has the args it is written
+// with, it is the static snippet. Either comes with the story's `warning`. Once the args changed, a
+// snippet that cannot follow them is the static one with a warning that says so, naming the arg
+// where it can.
 export function selectLiveSnippetForStory(
   payload: StoryDocsPayload | undefined,
   storyId: string,
   changes: ArgChanges,
   printHole: PrintHole | undefined
-): { snippet?: string; warning?: string } {
+): { snippet?: string; markup?: string; warning?: string } {
   const staticSnippet = (reason?: string) => ({
     snippet: selectSnippetForStory(payload, storyId),
+    markup: selectMarkupForStory(payload, storyId),
     warning:
       [selectWarningForStory(payload, storyId), reason].filter(Boolean).join(' ') || undefined,
   });
@@ -97,16 +107,27 @@ export function selectLiveSnippetForStory(
     return staticSnippet();
   }
   const story = payload?.stories[storyId];
-  const stale = story?.snippet === undefined ? undefined : NOT_FOLLOWING;
-  const template = story?.template;
+  if (story?.snippet === undefined) {
+    return staticSnippet();
+  }
+  const { snippet: written, template, markupRange } = story;
   if (template === undefined || printHole === undefined) {
-    return staticSnippet(stale);
+    return staticSnippet(NOT_FOLLOWING);
+  }
+  const markupTemplate = markupRange
+    ? sliceTemplate(template, markupRange.start, markupRange.end)
+    : template;
+  if (markupTemplate === undefined) {
+    return staticSnippet(NOT_FOLLOWING);
   }
   const restored = { ...changes, args: restoreSentInstances(changes.args) as Args };
+  const fill = (part: SnippetTemplate) => fillTemplate(part, restored, printHole);
   try {
+    const snippet = fill(template);
     return {
-      snippet: prependImportToSnippet(payload?.import, fillTemplate(template, restored, printHole)),
-      warning: story?.warning,
+      snippet: prependImportToSnippet(payload?.import, snippet),
+      markup: markupRange ? readMarkup(fill(markupTemplate), written, markupRange) : snippet,
+      warning: story.warning,
     };
   } catch (error) {
     // By name: a renderer may bundle its own copy of the error class.
@@ -117,7 +138,7 @@ export function selectLiveSnippetForStory(
       storiesWarnedAbout.add(storyId);
       logger.warn(`Could not fill the snippet of ${storyId} with its args: ${String(error)}`);
     }
-    return staticSnippet(stale);
+    return staticSnippet(NOT_FOLLOWING);
   }
 }
 

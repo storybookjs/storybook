@@ -6,7 +6,7 @@ export default {
   },
 };
 
-/** Default story for the Code panel demo and story-docs e2e (`code/e2e-internal/story-docs.spec.ts`). */
+/** Default story for the story code demo and story-docs e2e (`code/e2e-internal/story-docs.spec.ts`). */
 export const Default = {
   args: { label: 'e2eStoryDocsBefore' },
   parameters: {

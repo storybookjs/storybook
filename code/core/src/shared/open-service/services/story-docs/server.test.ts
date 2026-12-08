@@ -13,6 +13,7 @@ import { readAllComponents } from '../component-state-key.ts';
 import { registerTestModuleGraphService } from '../module-graph/module-graph.test-helpers.ts';
 import { storyDocsServiceDef } from './definition.ts';
 import { registerStoryDocsService, subscribeStoryDocsToModuleGraphChanges } from './server.ts';
+import { selectMarkupForStory } from './snippet.ts';
 import { type SnippetTemplate, registerPrintHole } from '../../../../docs-tools/snippetTemplate.ts';
 import type { StoryDocsPayload, StoryDocsProvider } from './types.ts';
 import { makeGetIndex, makeStoryDocsPayload, makeStoryEntry } from './story-docs.test-helpers.ts';
@@ -96,13 +97,54 @@ describe('story-docs open service', () => {
 
     await expect(
       service.queries.liveSnippet.loaded({ storyId: 'button--primary', args: { label: 'Go' } })
-    ).resolves.toEqual({ snippet: '<Button label="Go" />' });
+    ).resolves.toEqual({ snippet: '<Button label="Go" />', markup: '<Button label="Go" />' });
     expect(
       service.queries.liveSnippet.get({ storyId: 'button--primary', args: {}, unset: ['label'] })
-    ).toEqual({ snippet: '<Button label="undefined" />' });
+    ).toEqual({
+      snippet: '<Button label="undefined" />',
+      markup: '<Button label="undefined" />',
+    });
     expect(service.queries.liveSnippet.get({ storyId: 'button--primary', args: {} })).toEqual({
       snippet: '<Button label="Hi" />',
+      markup: '<Button label="Hi" />',
     });
+  });
+
+  it('keeps a markup range only while it is a part of the snippet that its template prints by itself', async () => {
+    const entry = makeStoryEntry('button--primary', 'Button');
+    const snippet = 'const Primary = () => <Button label="Hi" />;';
+    const template = ['const Primary = () => ', ...buttonTemplate(), ';'];
+    const story = (id: string, markupRange: { start: number; end: number }) => ({
+      id: `button--${id}`,
+      name: 'Primary',
+      snippet,
+      template,
+      markupRange,
+    });
+    const jsx = { start: snippet.indexOf('<Button'), end: snippet.length - 1 };
+    const stories = [
+      story('kept', jsx),
+      story('past-the-end', { start: jsx.start, end: snippet.length + 1 }),
+      story('backwards', { start: jsx.end, end: jsx.start }),
+      story('fraction', { start: jsx.start + 0.5, end: jsx.end }),
+      story('through-a-hole', { start: snippet.indexOf('="Hi"'), end: jsx.end }),
+    ];
+    const service = registerStoryDocsService({
+      getIndex: makeGetIndex([entry]),
+      storyDocsProvider: async () =>
+        makeStoryDocsPayload({ stories: Object.fromEntries(stories.map((s) => [s.id, s])) }),
+      liveSnippets: true,
+    });
+
+    const payload = await service.commands.extractStoryDocs({ id: 'button' });
+
+    expect(Object.values(payload!.stories).map((doc) => doc.markupRange)).toEqual([
+      jsx,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 
   it('keeps a template only while it prints the snippet and has the shape of one', async () => {
@@ -373,6 +415,19 @@ describe('story-docs open service', () => {
         `import { Vega } from '${ranges}';\n\n<Vega`,
         ...vegaTemplate.slice(1),
       ]);
+    });
+
+    it('keeps the import block of its file out of the markup of every story', async () => {
+      const service = registerStoryDocsService({
+        getIndex: makeGetIndex(entries),
+        storyDocsProvider: extractFile,
+        liveSnippets: true,
+      });
+
+      const payload = await service.commands.extractStoryDocs({ id: 'vega' });
+
+      expect(selectMarkupForStory(payload, 'vega--heatmap')).toBe('<Vega />');
+      expect(selectMarkupForStory(payload, 'vega--bar')).toBe('<Vega />');
     });
 
     it('reports the error of a file that fails on the stories of that file', async () => {

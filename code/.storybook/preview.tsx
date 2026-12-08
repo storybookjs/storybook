@@ -368,10 +368,12 @@ const parameters = {
           const prettierPluginBabel = await import('prettier/plugins/babel');
           const prettierPluginEstree = (await import('prettier/plugins/estree')).default;
 
-          return await prettier.format(source, {
+          const formatted = await prettier.format(source, {
             parser: 'babel',
             plugins: [prettierPluginBabel, prettierPluginEstree],
           });
+          // The source is an expression, which Prettier writes as a statement.
+          return formatted.replace(/;\s*$/, '');
         } catch (error) {
           return source;
         }

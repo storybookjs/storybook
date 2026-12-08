@@ -6,3 +6,5 @@ import { sourceDecorator } from './docgen/story-docs/source-decorator/sourceDeco
 const snippetRuntime = getSourceSnippetRuntime();
 
 export const decorators = snippetRuntime === 'preview' ? [sourceDecorator] : [];
+
+export const parameters = { docs: { source: { language: 'html' } } };

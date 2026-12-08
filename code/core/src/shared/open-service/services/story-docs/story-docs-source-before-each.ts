@@ -16,14 +16,14 @@ export { shouldSkipStoryDocsEmit };
 const loads = new WeakMap<object, Promise<unknown>>();
 
 // The latest emit of each story. Each emit waits for the one before it, so with an async
-// `transform` the Code panel, which shows the last one, ends on the newest args. None is skipped:
+// `transform` the story page, which shows the last one, ends on the newest args. None is skipped:
 // a docs page renders a story with its current and its initial args, and looks each one up.
 const emits = new Map<string, Promise<unknown>>();
 
 /**
- * Preview `beforeEach` hook that emits a story-docs snippet to the manager Code panel via
- * {@link emitTransformCode}. It runs again on every args change, which fills the story's template
- * with the new args.
+ * Preview `beforeEach` hook that emits how a story is drawn, its markup, to the docs page and the
+ * story page via {@link emitTransformCode}. It runs again on every args change, which fills the
+ * story's template with the new args.
  */
 export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallback | void {
   if (!globalThis.FEATURES?.docgenServer) {
@@ -40,7 +40,14 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
       return undefined;
     }
   })();
+  // The docs page and the story page wait for this emit, so every path ends in one. One without
+  // markup says that nothing tells how the story is drawn: they show its source as written then.
+  const emitNoMarkup = (warning?: string) =>
+    emitTransformCode(undefined, context, warning).catch((error: unknown) => {
+      logger.debug(`Story docs snippet for ${context.id} not emitted: ${String(error)}`);
+    });
   if (!service) {
+    void emitNoMarkup();
     return;
   }
 
@@ -60,41 +67,49 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
     load.catch(() => loads.delete(context.parameters));
   }
   const previous = emits.get(storyId);
-  const codePanelSnippetPromise: Promise<unknown> = Promise.all([load, previous])
-    .then(() => {
+  const emit: Promise<unknown> = Promise.all([load, previous])
+    .then(() =>
+      service.queries.liveSnippet.get({
+        storyId,
+        ...argChanges({ unmappedArgs: context.unmappedArgs, initialArgs: context.initialArgs }),
+      })
+    )
+    // The snippet is a nicety; a failed load must not surface as an unhandled rejection
+    // that fails the story's play function.
+    .catch((error: unknown): { markup?: string; warning?: string } => {
+      logger.debug(`Story docs snippet for ${storyId} unavailable: ${String(error)}`);
+      return {};
+    })
+    .then(({ markup, warning }) => {
       if (cancelled) {
         return;
       }
-      const { snippet, warning } = service.queries.liveSnippet.get({
-        storyId,
-        ...argChanges({ unmappedArgs: context.unmappedArgs, initialArgs: context.initialArgs }),
-      });
-      const source = snippet ?? context.parameters?.docs?.source?.originalSource;
-      if (source === undefined) {
-        return;
+      if (markup === undefined) {
+        return emitNoMarkup(warning && `${warning} Showing the story source instead.`);
       }
-
       return emitTransformCode(
-        source,
+        markup,
         context,
-        snippet === undefined && warning ? `${warning} Showing the story source instead.` : warning,
-        !argsReachManager({ unmappedArgs: context.unmappedArgs, initialArgs: context.initialArgs })
+        warning,
+        !argsReachManager({ unmappedArgs: context.unmappedArgs, initialArgs: context.initialArgs }),
+        // A provider prints its markup as it reads by itself.
+        false
       );
     })
-    // The snippet is a Code panel nicety; a failed load must not surface as an unhandled rejection
-    // that fails the story's play function.
+    // A `transform` that throws leaves the story without markup too.
     .catch((error: unknown) => {
-      logger.debug(`Story docs snippet for ${storyId} unavailable: ${String(error)}`);
+      logger.debug(`Story docs snippet for ${storyId} not emitted: ${String(error)}`);
+      return cancelled ? undefined : emitNoMarkup();
     });
-  emits.set(storyId, codePanelSnippetPromise);
-  void codePanelSnippetPromise.finally(() => {
-    if (emits.get(storyId) === codePanelSnippetPromise) {
+  emits.set(storyId, emit);
+  void emit.finally(() => {
+    if (emits.get(storyId) === emit) {
       emits.delete(storyId);
     }
   });
 
   return () => {
     cancelled = true;
-    return codePanelSnippetPromise;
+    return emit;
   };
 }

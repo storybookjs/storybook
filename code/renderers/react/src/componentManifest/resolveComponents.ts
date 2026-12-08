@@ -5,6 +5,7 @@ import {
   extractDeclaredSubcomponents,
   readDeclarationDocs,
   resolveFileOrUndefined,
+  supportedExtensions,
 } from 'storybook/internal/common';
 import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
 import {
@@ -22,6 +23,7 @@ import {
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
 
+import { logger } from 'storybook/internal/node-logger';
 import type { StoryDoc } from 'storybook/internal/types';
 
 import { getCodeSnippet } from './generateCodeSnippet.ts';
@@ -36,7 +38,7 @@ import {
   readExportDocs,
 } from './getComponentImports.ts';
 import { findExactComponentMatch } from './subcomponents.ts';
-import { cachedReadTextFileSync } from './utils.ts';
+import { cachedReadTextFileSync, isInNodeModules } from './utils.ts';
 
 export type ParsedCsf = ReturnType<ReturnType<typeof loadCsf>['parse']>;
 
@@ -260,6 +262,61 @@ async function resolveComponents(
   }
 
   return { storyPath, storyFile, csf, componentName, allComponents, component, subcomponents };
+}
+
+export interface ResolvedStoryComponents extends ResolvedStoryFile {
+  // The refs the story file can name in JSX, each with the docs of its declaration. A ref need not
+  // be a component: an import can be any value.
+  storyComponents: ComponentRef[];
+}
+
+// What a story file can name in JSX beyond `known`: what it imports from the project under a name
+// JSX reads as a component, and what its stories render of the project. A package documents its own
+// components. A namespace is no component: its members are, where a story renders them. A file
+// that is no script, such as an image, declares none.
+async function resolveImportedComponents(file: OpenedStoryFile, known: ComponentRef[]) {
+  const knownNames = new Set(known.map((ref) => ref.componentName));
+  const refs = await getComponents({
+    csf: file.csf,
+    storyFilePath: file.storyPath,
+    docgenEngine: 'react-component-meta',
+    additionalComponentNames: Array.from(file.storyImports).flatMap(([localName, binding]) =>
+      /[A-Z]/.test(localName.charAt(0)) && binding.importName !== '*' ? [localName] : []
+    ),
+  });
+  return refs
+    .filter(
+      ({ componentName, path }) =>
+        !knownNames.has(componentName) &&
+        path !== undefined &&
+        !isInNodeModules(path) &&
+        supportedExtensions.some((extension) => path.endsWith(extension))
+    )
+    .map((ref) => ({ ...ref, jsDoc: file.readDocs(ref) }));
+}
+
+// Resolves a story file as `resolveStoryFileComponents` does for react-component-meta, and with it
+// what the file can name in JSX: what its meta names, and what it imports and renders of the
+// project. When those cannot be resolved, the file still names what its meta does.
+export async function resolveStoryComponents(options: {
+  storyPath: string;
+  title: string;
+  typescriptOptions?: Partial<TypescriptOptions>;
+}): Promise<ResolvedStoryComponents> {
+  const file = openStoryFile({ ...options, docgenEngine: 'react-component-meta' });
+  const resolved = await resolveComponents(file, options.typescriptOptions);
+  const namedByMeta = [
+    ...new Set([resolved.component, ...resolved.subcomponents.map((sub) => sub.component)]),
+  ].filter((ref) => ref !== undefined);
+
+  const imported = await resolveImportedComponents(file, namedByMeta).catch((error) => {
+    logger.debug(`The components ${options.storyPath} imports could not be resolved: ${error}`);
+    return [];
+  });
+  const storyComponents = [...namedByMeta, ...imported].sort((a, b) =>
+    a.componentName.localeCompare(b.componentName)
+  );
+  return { ...resolved, storyComponents };
 }
 
 /**

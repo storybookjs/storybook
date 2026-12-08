@@ -3,6 +3,7 @@ import type {
   DocgenPayload,
   DocgenProviderInput,
   DocgenSubcomponent,
+  StoryComponent,
   StrictArgTypes,
 } from 'storybook/internal/types';
 
@@ -11,6 +12,7 @@ import {
   getComponentIdFromEntry,
   getStoryImportPathFromEntry,
 } from 'storybook/internal/common';
+import { extractComponentDescription } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 import path from 'pathe';
 
@@ -32,10 +34,13 @@ import type {
   TypescriptOptions,
 } from '../componentManifest/getComponentImports.ts';
 import {
+  type ResolvedStoryComponents,
   type ResolvedStoryFile,
   resolvePrimaryComponent,
+  resolveStoryComponents,
   resolveStoryFileComponents,
 } from '../componentManifest/resolveComponents.ts';
+import { isInNodeModules } from '../componentManifest/utils.ts';
 import { extractArgTypes } from '../extractArgTypes.ts';
 
 export interface BuildDocgenContext {
@@ -58,7 +63,7 @@ function isReactAttribute(prop: ComponentDoc['props'][string]) {
   return (
     !!prop.parent &&
     REACT_ATTRIBUTE_INTERFACES.has(prop.parent.name) &&
-    /(^|[\\/])node_modules[\\/]/.test(prop.parent.fileName)
+    isInNodeModules(prop.parent.fileName)
   );
 }
 
@@ -137,7 +142,7 @@ export function toStoryRefs(
 }
 
 async function resolveStory(
-  { entry }: DocgenProviderInput,
+  { entry, storyComponents }: DocgenProviderInput,
   context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'>
 ) {
   const storyFilePath = getStoryImportPathFromEntry(entry);
@@ -146,66 +151,101 @@ async function resolveStory(
   }
   const storyPath = resolveStoryPath(storyFilePath, context);
   try {
-    const resolved = await resolveStoryFileComponents({
-      storyPath,
-      title: entry.title,
-      typescriptOptions: context.typescriptOptions,
-      docgenEngine: 'react-component-meta',
-    });
-    return { storyFilePath, storyPath, resolved };
+    const options = { storyPath, title: entry.title, typescriptOptions: context.typescriptOptions };
+    const resolved: ResolvedStoryFile & Partial<ResolvedStoryComponents> = storyComponents
+      ? await resolveStoryComponents(options)
+      : await resolveStoryFileComponents({ ...options, docgenEngine: 'react-component-meta' });
+    // The refs whose props the input needs. Those of the docgen come first: the checker lists the
+    // props of a type in an order that follows what it resolved before.
+    const refs = toStoryRefs(storyPath, resolved);
+    const documented = new Set(refs.map((ref) => ref.component));
+    for (const component of resolved.storyComponents ?? []) {
+      if (!documented.has(component)) {
+        refs.push({ storyPath, component });
+      }
+    }
+    return { storyFilePath, storyPath, resolved, refs };
   } catch {
     return undefined;
   }
 }
+
+type ResolvedStory = NonNullable<Awaited<ReturnType<typeof resolveStory>>>;
 
 const resolveStoryPath = (
   storyFilePath: string,
   { resolvePath }: Pick<BuildDocgenContext, 'resolvePath'>
 ) => (resolvePath ? resolvePath(storyFilePath) : path.join(process.cwd(), storyFilePath));
 
-async function extractEach(
-  inputs: DocgenProviderInput[],
-  extractOne: (input: DocgenProviderInput) => Promise<DocgenPayload | undefined>
-): Promise<DocgenResult[]> {
-  const results: DocgenResult[] = [];
-  for (const input of inputs) {
-    try {
-      results.push({ status: 'fulfilled', value: await extractOne(input) });
-    } catch (reason) {
-      results.push({ status: 'rejected', reason });
-    }
+async function extractStory(input: DocgenProviderInput, context: BuildDocgenContext) {
+  const story = await resolveStory(input, context);
+  if (story && story.refs.length > 0) {
+    context.componentMetaManager.batchExtract(story.refs, context.batchFiles);
   }
-  return results;
+  return story;
 }
+
+const settle = async <T>(run: () => T | Promise<T>): Promise<PromiseSettledResult<T>> => {
+  try {
+    return { status: 'fulfilled', value: await run() };
+  } catch (reason) {
+    return { status: 'rejected', reason };
+  }
+};
 
 export async function buildDocgenPayloads(
   inputs: DocgenProviderInput[],
   context: BuildDocgenContext
 ): Promise<DocgenResult[]> {
-  if (inputs.length === 1) {
-    return extractEach(inputs, (input) => buildDocgenPayload(input, context));
-  }
-  const refs = (
-    await Promise.all(
-      inputs.map(async (input) => {
-        const story = await resolveStory(input, context);
-        return story ? toStoryRefs(story.storyPath, story.resolved) : [];
-      })
-    )
-  ).flat();
+  // The inputs of one story file, such as the one for its docgen and the one for its story
+  // components, share one parse of the file and one extraction of its components.
+  const storyFiles = Array.from(
+    Map.groupBy(
+      inputs,
+      ({ entry }) => `${getStoryImportPathFromEntry(entry)}\n${entry.title}`
+    ).values(),
+    (fileInputs) => ({
+      fileInputs,
+      asked: {
+        entry: fileInputs[0].entry,
+        storyComponents: fileInputs.some((input) => input.storyComponents),
+      },
+    })
+  );
+
   let batchFiles: BuildDocgenContext['batchFiles'];
-  // The native TypeScript backend can throw when a file joins the inferred project.
-  try {
-    batchFiles = context.componentMetaManager.groupFilesByProject(
-      refs.filter(isExtractable).map(({ storyPath, component }) => ({
-        projectFile: storyPath,
-        files: [storyPath, component.path],
-      }))
-    );
-  } catch (err) {
-    logger.debug(`[reactComponentMeta] Grouping the batch files failed: ${err}`);
+  if (storyFiles.length > 1) {
+    const refs = (
+      await Promise.all(
+        storyFiles.map(async ({ asked }) => (await resolveStory(asked, context))?.refs ?? [])
+      )
+    ).flat();
+    // The native TypeScript backend can throw when a file joins the inferred project.
+    try {
+      batchFiles = context.componentMetaManager.groupFilesByProject(
+        refs.filter(isExtractable).map(({ storyPath, component }) => ({
+          projectFile: storyPath,
+          files: [storyPath, component.path],
+        }))
+      );
+    } catch (err) {
+      logger.debug(`[reactComponentMeta] Grouping the batch files failed: ${err}`);
+    }
   }
-  return extractEach(inputs, (input) => buildDocgenPayload(input, { ...context, batchFiles }));
+
+  const results = new Map<DocgenProviderInput, DocgenResult>();
+  for (const { fileInputs, asked } of storyFiles) {
+    const story = await settle(() => extractStory(asked, { ...context, batchFiles }));
+    for (const input of fileInputs) {
+      results.set(
+        input,
+        story.status === 'rejected'
+          ? story
+          : await settle(() => story.value && toDocgenPayload(input, story.value))
+      );
+    }
+  }
+  return inputs.map((input) => results.get(input)!);
 }
 
 // The part of `buildDocgenPayload` that comes from source, which needs no type checker.
@@ -240,21 +280,56 @@ export async function buildBasicDocgen(
  * Returns `undefined` when the story file cannot be read or parsed — the docgen-service provider
  * chain treats undefined as "no docgen here, fall through to the next provider". Resolution errors
  * surfaced on the resolved docgen are returned as a payload (not undefined).
+ *
+ * An input that asks for `storyComponents` gets a basic payload with that field: the props of every
+ * component the story file can name, extracted in the same batch.
  */
 export async function buildDocgenPayload(
   input: DocgenProviderInput,
   context: BuildDocgenContext
 ): Promise<DocgenPayload | undefined> {
-  const story = await resolveStory(input, context);
-  if (!story) {
+  const story = await extractStory(input, context);
+  return story && toDocgenPayload(input, story);
+}
+
+// A ref the type checker finds no component for is another kind of value. A component whose props
+// cannot be converted is left out, so that the file's other components keep their answer.
+function toStoryComponent(ref: ComponentRef): StoryComponent | undefined {
+  const { componentName, jsDoc, reactComponentMeta } = ref;
+  if (!reactComponentMeta) {
     return undefined;
   }
-  const { storyFilePath, storyPath, resolved } = story;
+  try {
+    return {
+      description: extractComponentDescription(undefined, jsDoc?.description, jsDoc?.tags)
+        .description,
+      argTypes: extractArgTypesFromComponentMeta(reactComponentMeta) ?? {},
+    };
+  } catch (error) {
+    logger.debug(`[reactComponentMeta] The props of ${componentName} could not be read: ${error}`);
+    return undefined;
+  }
+}
+
+// The payload of an input, from a story file whose components are extracted.
+function toDocgenPayload(
+  input: DocgenProviderInput,
+  { storyFilePath, storyPath, resolved }: ResolvedStory
+): DocgenPayload {
   const { csf, componentName, component, subcomponents, storyFile } = resolved;
 
-  const storyRefs = toStoryRefs(storyPath, resolved);
-  if (storyRefs.length > 0) {
-    context.componentMetaManager.batchExtract(storyRefs, context.batchFiles);
+  if (input.storyComponents) {
+    return {
+      id: getComponentIdFromEntry(input.entry),
+      path: storyFilePath,
+      ...describeComponent({ entry: input.entry, csf, componentName, component }),
+      storyComponents: Object.fromEntries(
+        (resolved.storyComponents ?? []).flatMap((ref) => {
+          const storyComponent = toStoryComponent(ref);
+          return storyComponent ? [[ref.componentName, storyComponent]] : [];
+        })
+      ),
+    };
   }
 
   const componentDocgen = buildComponentDocgenFromResolved({

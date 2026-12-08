@@ -29,6 +29,7 @@ export type {
   DocgenProviderInput,
   DocgenSubcomponent,
   DocgenWorkerModule,
+  StoryComponent,
 } from '../../shared/open-service/services/docgen/types.ts';
 export type {
   StoryDoc,

@@ -13,13 +13,12 @@ import { pathToFileURL } from 'node:url';
 
 import { logger } from 'storybook/internal/node-logger';
 
-import type { IndexEntry } from '../../../../../types/modules/indexer.ts';
 import { errorToErrorLike } from '../../module-graph/types.ts';
 import type {
-  DocgenDetail,
   DocgenMiddleware,
   DocgenProvider,
   DocgenProviderDescriptor,
+  DocgenProviderInput,
   DocgenWorkerModule,
 } from '../types.ts';
 import type {
@@ -39,11 +38,15 @@ const port = parentPort;
 /** Identity provider that seeds the chain; the bottom of the stack has no docgen to contribute. */
 const seedProvider: DocgenProvider = async () => undefined;
 
-/** Resolved once per worker on `init`; every `extract` awaits it. */
-let providerPromise: Promise<DocgenProvider> | undefined;
+// The chain of every provider, and the chain of those that answer a `storyComponents` input, so a
+// provider that does not know such an input never extracts for one.
+type Providers = { docgen: DocgenProvider; storyComponents: DocgenProvider };
 
-async function composeProvider(descriptors: DocgenProviderDescriptor[]): Promise<DocgenProvider> {
-  let provider = seedProvider;
+/** Resolved once per worker on `init`; every `extract` awaits it. */
+let providersPromise: Promise<Providers> | undefined;
+
+async function composeProviders(descriptors: DocgenProviderDescriptor[]): Promise<Providers> {
+  const providers: Providers = { docgen: seedProvider, storyComponents: seedProvider };
   for (const descriptor of descriptors) {
     const moduleUrl = pathToFileURL(descriptor.moduleSpecifier).href;
     const mod = (await import(moduleUrl)) as Partial<DocgenWorkerModule>;
@@ -53,20 +56,23 @@ async function composeProvider(descriptors: DocgenProviderDescriptor[]): Promise
       );
     }
     const middleware: DocgenMiddleware = await mod.createDocgenProvider(descriptor.options);
-    provider = middleware(provider);
+    providers.docgen = middleware(providers.docgen);
+    if (descriptor.storyComponents) {
+      providers.storyComponents = middleware(providers.storyComponents);
+    }
   }
-  return provider;
+  return providers;
 }
 
 async function handleInit({ descriptors, logLevel }: DocgenWorkerInitRequest): Promise<void> {
   try {
     // Provider modules share this logger instance, so set the forwarded level before importing them.
     logger.setLogLevel(logLevel);
-    providerPromise = composeProvider(descriptors);
-    await providerPromise;
+    providersPromise = composeProviders(descriptors);
+    await providersPromise;
     port.postMessage({ type: 'init' } satisfies DocgenWorkerResponse);
   } catch (error) {
-    providerPromise = undefined;
+    providersPromise = undefined;
     port.postMessage({
       type: 'init',
       error: errorToErrorLike(error),
@@ -74,17 +80,14 @@ async function handleInit({ descriptors, logLevel }: DocgenWorkerInitRequest): P
   }
 }
 
-async function handleExtract(
-  id: number,
-  entry: IndexEntry,
-  detail: DocgenDetail | undefined
-): Promise<void> {
+async function handleExtract(id: number, input: DocgenProviderInput): Promise<void> {
   try {
-    if (!providerPromise) {
+    if (!providersPromise) {
       throw new Error('docgen worker received an extract request before init');
     }
-    const provider = await providerPromise;
-    const payload = await provider({ entry, detail });
+    const providers = await providersPromise;
+    const provider = input.storyComponents ? providers.storyComponents : providers.docgen;
+    const payload = await provider(input);
     port.postMessage({ type: 'extract', id, payload } satisfies DocgenWorkerResponse);
   } catch (error) {
     port.postMessage({
@@ -101,7 +104,7 @@ port.on('message', (msg: DocgenWorkerRequest) => {
       void handleInit(msg);
       return;
     case 'extract':
-      void handleExtract(msg.id, msg.entry, msg.detail);
+      void handleExtract(msg.id, msg.input);
       return;
     default: {
       const _exhaustive: never = msg;

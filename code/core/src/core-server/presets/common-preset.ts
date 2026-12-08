@@ -44,6 +44,10 @@ import {
   subscribeReviewToModuleGraphChanges,
 } from '../../shared/open-service/services/review/server.ts';
 import {
+  registerStoryComponentsService,
+  subscribeStoryComponentsToModuleGraphChanges,
+} from '../../shared/open-service/services/story-components/server.ts';
+import {
   registerStoryDocsService,
   subscribeStoryDocsToModuleGraphChanges,
 } from '../../shared/open-service/services/story-docs/server.ts';
@@ -465,10 +469,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
       docgenDescriptors.length > 0 ? createDocgenWorkerClient(docgenDescriptors) : undefined;
 
     if (docgenWorker) {
-      registerDocgenService({
-        getIndex,
-        docgenProvider: (input) => docgenWorker.extract(input.entry, input.detail),
-      });
+      registerDocgenService({ getIndex, docgenProvider: docgenWorker.extract });
       devServerSubscriptions.push(() =>
         subscribeDocgenToModuleGraphChanges({
           channel: options.channel,
@@ -476,6 +477,16 @@ export const services = async (_value: void, options: Options): Promise<void> =>
           workingDir: process.cwd(),
         })
       );
+      if (docgenDescriptors.some((descriptor) => descriptor.storyComponents)) {
+        registerStoryComponentsService({ getIndex, docgenProvider: docgenWorker.extract });
+        devServerSubscriptions.push(() =>
+          subscribeStoryComponentsToModuleGraphChanges({
+            channel: options.channel,
+            getIndex,
+            workingDir: process.cwd(),
+          })
+        );
+      }
     }
 
     // The server's `liveSnippet` query fills snippets for agents and tools, so it needs the

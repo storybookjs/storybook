@@ -63,17 +63,19 @@ export function registerDocgenService(options: RegisterDocgenServiceOptions) {
   return registerExtractionService(docgenServiceDef, {
     getIndex: options.getIndex,
     provider: ({ entry, detail }) => options.docgenProvider({ entry, detail }),
-    buildErrorPayload: ({ id, entry, error }) => ({
-      id,
-      name: entry.title,
-      path: getStoryImportPathFromEntry(entry) ?? entry.importPath,
-      jsDocTags: {},
-      error,
-    }),
     queryName: 'docgen',
     toQueryInput: (id) => ({ id }),
     extractCommand: 'extractDocgen',
-    extractAllCommand: 'extractAllDocgen',
+    extractAll: {
+      command: 'extractAllDocgen',
+      buildErrorPayload: ({ id, entry, error }) => ({
+        id,
+        name: entry.title,
+        path: getStoryImportPathFromEntry(entry) ?? entry.importPath,
+        jsDocTags: {},
+        error,
+      }),
+    },
     detailOf,
     // A listing asks for basic docgen on every call, so it reuses what is stored, which a refresh
     // keeps current. It extracts a failed basic payload again: the failure may have passed.

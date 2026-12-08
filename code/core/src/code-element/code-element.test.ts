@@ -1,0 +1,326 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { UnprintableArgError } from '../docs-tools/snippetTemplate.ts';
+import { registerCodeDialect } from './dialect.ts';
+import { type CodeDialect, codeLanguage } from './index.ts';
+
+const dialect: Pick<CodeDialect, 'attribute' | 'printAttribute' | 'printChildren'> = {
+  attribute: (name) => {
+    if (name.startsWith('{')) {
+      const variable = name.slice(1, -1);
+      return variable.startsWith('...') ? undefined : { prop: variable, alone: variable };
+    }
+    if (name.startsWith(':')) {
+      return { prop: name.slice(1), holds: 'expression' };
+    }
+    return name.startsWith('@') ? { prop: name, holds: 'code' } : { prop: name };
+  },
+  printAttribute: (prop, value) => {
+    if (typeof value === 'function') {
+      throw new UnprintableArgError(prop);
+    }
+    return value === false ? '' : value === true ? prop : `${prop}="${String(value)}"`;
+  },
+  printChildren: (value) => String(value),
+};
+
+const html = await codeLanguage({ grammar: 'html', ...dialect });
+const template = await codeLanguage({
+  grammar: 'html',
+  components: true,
+  code: ['{', '}'],
+  ...dialect,
+});
+const jsx = await codeLanguage({ grammar: 'jsx', ...dialect });
+const mustache = await codeLanguage({ grammar: 'html', code: ['{{', '}}'], ...dialect });
+
+// `|` marks the place in the code that is read or written.
+const at = (code: string) => [code.replace('|', ''), code.indexOf('|')] as const;
+
+describe('an expression', () => {
+  const read = (expression: string) => jsx.elementAt(`<A a={${expression}} />`, 1)?.props.a;
+
+  it.each([
+    ['3', 3],
+    ['-1.5', -1.5],
+    ['1_000', 1000],
+    ['0x10', 16],
+    ['(-3)', -3],
+    ['true', true],
+    ['null', null],
+    [`'it\\'s'`, "it's"],
+    [`"a\\n\\u00e9\\u{1F600}\\x41\\q"`, 'a\né😀Aq'],
+    [`[1, 'a', [true]]`, [1, 'a', [true]]],
+    [`{ a: 1, 'b-c': { d: null }, 2: [] }`, { a: 1, 'b-c': { d: null }, 2: [] }],
+  ])('%s is read as the value it writes out', (expression, value) => {
+    expect(read(expression)).toEqual({ value });
+  });
+
+  it('undefined is read as no value', () => {
+    expect(read('undefined')).toStrictEqual({ value: undefined });
+  });
+
+  it.each([
+    'x',
+    'fn()',
+    '() => 1',
+    '1 + 1',
+    '10n',
+    '`a${b}`',
+    '[1, , 2]',
+    '{ ...x }',
+    '{ a }',
+    '{ [k]: 1 }',
+    '{ __proto__: null }',
+    '{ "__proto__": null }',
+    '{ a() {} }',
+    '1, 2',
+    `'a' as const`,
+    '3 /* three */',
+    `"\\u{110000}"`,
+  ])('%s is its code', (expression) => {
+    expect(read(expression)).toEqual({ code: expression });
+  });
+});
+
+describe('an element of markup', () => {
+  it('is read with the attributes its tag has, and the text between its tags', () => {
+    const [code, place] = at(
+      '<my-button label="a &amp; b" disabled count=3>\n  Sa|ve\n</my-button>'
+    );
+    expect(html.elementAt(code, place)).toEqual({
+      name: 'my-button',
+      at: 0,
+      props: {
+        label: { value: 'a & b' },
+        disabled: { value: true },
+        count: { value: '3' },
+        children: { value: 'Save' },
+      },
+    });
+  });
+
+  it('is its code where it has a character reference that is not read', () => {
+    const [code, place] = at('<p| title="caf&eacute;">caf&eacute; &#233; &#x1F600;</p>');
+    expect(html.elementAt(code, place)?.props).toEqual({
+      title: { code: 'caf&eacute;' },
+      children: { code: 'caf&eacute; &#233; &#x1F600;' },
+    });
+    expect(html.elementAt('<p>&#233; &#x1F600; &nbsp;</p>', 1)?.props.children).toEqual({
+      value: 'é 😀  ',
+    });
+  });
+
+  it('gives a prop what the attribute holds that counts for it', () => {
+    const code = '<A size="sm" size="lg" />';
+    expect(html.elementAt(code, 1)?.props).toEqual({ size: { value: 'sm' } });
+    expect(html.withProp(code, 1, 'size', 'md')).toBe('<A size="md" size="lg" />');
+    expect(jsx.elementAt(code, 1)?.props).toEqual({ size: { value: 'lg' } });
+    expect(jsx.withProp(code, 1, 'size', 'md')).toBe('<A size="sm" size="md" />');
+  });
+
+  it('loses a prop that is taken out wherever its tag has it', () => {
+    expect(jsx.withProp('<A size="sm" b size="lg" />', 1, 'size', undefined)).toBe('<A b />');
+  });
+
+  it('holds what follows it where `/>` does not close a tag', () => {
+    expect(html.elementAt(...at('<my-a /><my-b>|</my-b>'))?.name).toBe('my-b');
+    expect(html.elementAt('<my-a /><my-b></my-b>', 1)?.props).toEqual({});
+    expect(html.withProp('<my-a /><my-b></my-b>', 1, 'children', 'x')).toBeUndefined();
+  });
+
+  it('ends where `/>` closes its tag', () => {
+    const code = '<A /><B></B>';
+    expect(template.firstElement(code, 'B')?.at).toBe(5);
+    expect(template.withProp(code, 1, 'children', 'x')).toBe('<A>x</A><B></B>');
+  });
+
+  it('is a component where its name is capitalised, whatever html closes by itself', () => {
+    const code = '<Link to="/"><Input size="sm">Name</Input><P><Li /></P></Link>';
+    expect(template.elementAt(code, 1)?.props.children).toEqual({
+      code: '<Input size="sm">Name</Input><P><Li /></P>',
+    });
+    expect(template.firstElement(code, 'Input')?.props).toEqual({
+      size: { value: 'sm' },
+      children: { value: 'Name' },
+    });
+    expect(template.firstElement(code, 'Li')?.at).toBe(code.indexOf('<Li /'));
+    expect(template.firstElement('<input size="sm"><b>Name</b>')?.props).toEqual({
+      size: { value: 'sm' },
+    });
+  });
+
+  it('gets its children after the room it has between its tags', () => {
+    expect(template.withProp('<A>\n</A>', 1, 'children', 'x')).toBe('<A>\nx</A>');
+  });
+
+  it('has no children to write where it has no closing tag', () => {
+    expect(html.withProp('<input disabled>', 1, 'children', 'x')).toBeUndefined();
+    expect(html.withProp('<p>one<p>two</p>', 1, 'children', 'x')).toBeUndefined();
+    expect(html.withProp('<p>one<p>two</p>', 1, 'lang', 'en')).toBe('<p lang="en">one<p>two</p>');
+  });
+
+  it('leaves out an attribute its language has none for', () => {
+    expect(html.withProp('<my-a disabled label="x">', 1, 'disabled', false)).toBe(
+      '<my-a label="x">'
+    );
+  });
+});
+
+describe('the first element', () => {
+  const code = '<div><my-label>Name</my-label><my-input size="sm"></my-input></div>';
+
+  it('is the first one of the code', () => {
+    expect(html.firstElement(code)?.name).toBe('div');
+    expect(html.firstElement('no element')).toBeUndefined();
+  });
+
+  it('is the first one of a name, and none where no element has it', () => {
+    expect(html.firstElement(code, 'my-input')).toEqual({
+      name: 'my-input',
+      at: code.indexOf('<my-input'),
+      props: { size: { value: 'sm' } },
+    });
+    expect(html.firstElement(code, 'my-button')).toBeUndefined();
+  });
+});
+
+describe('code that stays as it is', () => {
+  it.each([
+    ['a value its language has no code for', '<my-a>', 'onclick', () => {}],
+    ['a prop that is not there to take out', '<my-a>', 'size', undefined],
+    ['an attribute its language leaves out, and the tag has not', '<my-a>', 'disabled', false],
+    ['a prop that is as asked already', '<my-a size="sm">', 'size', 'sm'],
+    ['children that are as asked already', '<my-a>x</my-a>', 'children', 'x'],
+    ['no children to take out', '<my-a></my-a>', 'children', undefined],
+    ['a tag that is not closed yet', '<my-a label="x"', 'size', 'sm'],
+    ['a name no tag can write', '<my-a>', 'x onclick="go()"', 'sm'],
+    ['a name with a bracket in it', '<my-a>', 'a{b}', 'sm'],
+  ])('for %s', (_, code, prop, value) => {
+    expect(html.withProp(code, 1, prop, value)).toBeUndefined();
+  });
+
+  it('passes on what goes wrong in a printer', async () => {
+    const broken = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      printAttribute: () => {
+        throw new TypeError('broken');
+      },
+    });
+    expect(() => broken.withProp('<my-a>', 1, 'size', 'sm')).toThrow('broken');
+  });
+});
+
+describe('a comment in a tag', () => {
+  it('stays a comment when a prop is written after it', () => {
+    expect(jsx.withProp('<A\n  a="1" // one\n/>', 1, 'z', 2)).toBe(
+      '<A\n  a="1"\n  z="2" // one\n/>'
+    );
+    expect(jsx.withProp('<A a="1" /* one */ />', 1, 'z', 2)).toBe('<A a="1" z="2" /* one */ />');
+  });
+
+  it('keeps the line it ends on when the prop after it is taken out', () => {
+    expect(jsx.withProp('<A // one\n  b="2" />', 1, 'b', undefined)).toBe('<A // one\n   />');
+  });
+});
+
+describe('code in markup', () => {
+  it('is not read as markup, whatever it holds', () => {
+    const code = `<A on={() => a > b} class="x {y ? "a" : '>'}" data={{ a: '}' }} {label} {...rest} @go={/* don't } */ go}>{#if a > b}<B />{/if}</A>`;
+    expect(template.elementAt(code, 1)).toEqual({
+      name: 'A',
+      at: 0,
+      props: {
+        on: { code: '() => a > b' },
+        class: { code: `x {y ? "a" : '>'}` },
+        data: { value: { a: '}' } },
+        label: { code: 'label' },
+        '@go': { code: `/* don't } */ go` },
+        children: { code: '{#if a > b}<B />{/if}' },
+      },
+    });
+    expect(template.firstElement(code, 'B')?.at).toBe(code.indexOf('<B'));
+  });
+
+  it('is what an attribute holds that binds an expression', () => {
+    expect(
+      template.elementAt(`<A :a="3" :b="['say &quot;hi&quot;']" :c="go()" :d />`, 1)?.props
+    ).toEqual({
+      a: { value: 3 },
+      b: { value: ['say "hi"'] },
+      c: { code: 'go()' },
+      d: { code: '' },
+    });
+  });
+
+  it('is the value between the tags where it is all there is', () => {
+    expect(template.elementAt('<A>\n  {"a < b"}\n</A>', 1)?.props.children).toEqual({
+      value: 'a < b',
+    });
+    expect(template.elementAt('<A>{name}</A>', 1)?.props.children).toEqual({ code: 'name' });
+    expect(template.elementAt('<A>Hello {name}</A>', 1)?.props.children).toEqual({
+      code: 'Hello {name}',
+    });
+    expect(template.withProp('<A>{"a < b"}</A>', 1, 'children', 'c')).toBe('<A>c</A>');
+  });
+
+  it('runs to the end of the code while it is being typed, and nothing is written into it', () => {
+    const code = '<A on={() => go(a > b) size="sm">Save</A>';
+    expect(template.elementAt(code, 1)?.props).toEqual({
+      on: { code: '() => go(a > b) size="sm">Save</A' },
+    });
+    expect(template.withProp(code, 1, 'children', 'Go')).toBeUndefined();
+    expect(template.withProp(code, 1, 'size', 'lg')).toBeUndefined();
+    expect(template.elementAt('<A>Hello {na</A>', 1)?.props).toEqual({});
+  });
+
+  it('is not looked for in a comment, a script or a style', () => {
+    const code =
+      '<!-- { -->\n<script>\n  // see {docs\n  const s = "a{";\n</script>\n<style>a {</style>\n<B on={() => a > b} />';
+    expect(template.firstElement(code, 'B')).toEqual({
+      name: 'B',
+      at: code.indexOf('<B'),
+      props: { on: { code: '() => a > b' } },
+    });
+  });
+
+  it('is text in a language that has none', () => {
+    expect(html.elementAt('<my-a>{name}</my-a>', 1)?.props.children).toEqual({ value: '{name}' });
+  });
+
+  it('is all of the text between two tags that has a block of its language', async () => {
+    const { elementAt } = await codeLanguage({ grammar: 'html', blocks: /[@{}]/, ...dialect });
+    expect(elementAt('<a>@if (on) { On }</a>', 1)?.props.children).toEqual({
+      code: '@if (on) { On }',
+    });
+    expect(elementAt('<a>On</a>', 1)?.props.children).toEqual({ value: 'On' });
+  });
+
+  it('ends at the braces its language closes it with', () => {
+    expect(mustache.elementAt('<a>{{ a < b }}</a>', 1)?.props).toEqual({
+      children: { code: 'a < b' },
+    });
+  });
+
+  it('is read in the time its length takes, however it is nested', () => {
+    const started = performance.now();
+    expect(template.elementAt(`<A>${'{"'.repeat(20_000)}</A>`, 1)?.name).toBe('A');
+    expect(template.elementAt(`<A a={${'`${'.repeat(20_000)}} />`, 1)?.name).toBe('A');
+    expect(template.elementAt(`<A>${'{a}'.repeat(20_000)}</A>`, 1)?.name).toBe('A');
+    expect(mustache.elementAt(`<a>${'{'.repeat(20_000)}x${'}y'.repeat(20_000)}</a>`, 1)?.name).toBe(
+      'a'
+    );
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('the language of a renderer', () => {
+  it('is that of the dialect it registered, and none before it registered one', async () => {
+    vi.stubGlobal(Symbol.for('storybook/code-element/dialect') as unknown as string, undefined);
+    expect(await codeLanguage()).toBeUndefined();
+    registerCodeDialect({ grammar: 'jsx', ...dialect });
+    const language = await codeLanguage();
+    expect(language?.elementAt('<A b={3} />', 1)?.props).toEqual({ b: { value: 3 } });
+  });
+});

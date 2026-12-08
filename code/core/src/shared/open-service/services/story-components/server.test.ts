@@ -5,6 +5,7 @@ import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.t
 import { buildStaticFiles, clearRegistry, getService } from '../../server.ts';
 import type { DocgenPayload, DocgenProvider, StoryComponent } from '../docgen/types.ts';
 import { registerTestModuleGraphService } from '../module-graph/module-graph.test-helpers.ts';
+import type { StoryComponentsPayload, StoryComponentsService } from './definition.ts';
 import {
   registerStoryComponentsService,
   subscribeStoryComponentsToModuleGraphChanges,
@@ -42,14 +43,27 @@ const toggleGroupEntry = makeStoryEntry(
   'ToggleGroup',
   './toggle-group.stories.tsx'
 );
+const cardEntry = makeStoryEntry('card--default', 'Card', './card.stories.tsx');
+
+// The docgen of each component that the story files of a component id name, by that name.
+async function namedComponents(service: StoryComponentsService, id: string) {
+  const named = await service.queries.storyComponents.loaded({ id });
+  return Object.fromEntries(
+    Object.entries(named?.components ?? {}).map(([name, key]) => [
+      name,
+      service.queries.storyComponent.get({ key }),
+    ])
+  );
+}
 
 describe('story components open service', () => {
-  it('asks the provider for the story components of the story file and stores them', async () => {
-    const storyComponents = {
-      ToggleGroup: component('A group of toggles.'),
-      ToggleGroupItem: component('One toggle.'),
-    };
-    const provider = vi.fn<DocgenProvider>(async () => answer(storyComponents));
+  it('stores for a component id the names its story file can write, each with the key of a component, and the docgen of each component under its key', async () => {
+    const provider = vi.fn<DocgenProvider>(async () =>
+      answer({
+        ToggleGroup: component('A group of toggles.'),
+        ToggleGroupItem: component('One toggle.'),
+      })
+    );
     const service = registerStoryComponentsService({
       getIndex: makeGetIndex([toggleGroupEntry]),
       docgenProvider: provider,
@@ -57,11 +71,44 @@ describe('story components open service', () => {
 
     expect(service.queries.storyComponents.get({ id: 'toggle-group' })).toBeUndefined();
 
-    await expect(service.queries.storyComponents.loaded({ id: 'toggle-group' })).resolves.toEqual({
+    const named = await service.queries.storyComponents.loaded({ id: 'toggle-group' });
+
+    expect(named).toEqual({
       id: 'toggle-group',
-      components: storyComponents,
+      components: { ToggleGroup: expect.any(String), ToggleGroupItem: expect.any(String) },
     });
+    expect(service.queries.storyComponent.get({ key: named!.components.ToggleGroup })).toEqual(
+      component('A group of toggles.')
+    );
+    expect(service.queries.storyComponent.get({ key: named!.components.ToggleGroupItem })).toEqual(
+      component('One toggle.')
+    );
     expect(provider.mock.calls).toEqual([[{ entry: toggleGroupEntry, storyComponents: true }]]);
+  });
+
+  it('gives a component one key, however many component ids name it', async () => {
+    const service = registerStoryComponentsService({
+      getIndex: makeGetIndex([toggleGroupEntry, cardEntry]),
+      docgenProvider: async ({ entry }) =>
+        entry.importPath === cardEntry.importPath
+          ? answer({ Card: component('A card.'), Icon: component('An icon.') })
+          : answer({ ToggleGroup: component('A group of toggles.'), Icon: component('An icon.') }),
+    });
+
+    const ofToggleGroup = await service.queries.storyComponents.loaded({ id: 'toggle-group' });
+    const ofCard = await service.queries.storyComponents.loaded({ id: 'card' });
+
+    expect(ofCard!.components.Icon).toBe(ofToggleGroup!.components.Icon);
+    expect(ofCard!.components.Card).not.toBe(ofToggleGroup!.components.ToggleGroup);
+  });
+
+  it('answers undefined for a key that no loaded component id names', () => {
+    const service = registerStoryComponentsService({
+      getIndex: makeGetIndex([toggleGroupEntry]),
+      docgenProvider: async () => undefined,
+    });
+
+    expect(service.queries.storyComponent.get({ key: 'constructor' })).toBeUndefined();
   });
 
   it('stores nothing when no provider names story components', async () => {
@@ -94,12 +141,9 @@ describe('story components open service', () => {
       docgenProvider: provider,
     });
 
-    await expect(service.queries.storyComponents.loaded({ id: 'toggle-group' })).resolves.toEqual({
-      id: 'toggle-group',
-      components: {
-        ToggleGroup: component('From the file of the entry.'),
-        Tooltip: component('Only the other file imports it.'),
-      },
+    await expect(namedComponents(service, 'toggle-group')).resolves.toEqual({
+      ToggleGroup: component('From the file of the entry.'),
+      Tooltip: component('Only the other file imports it.'),
     });
     expect(provider).toHaveBeenCalledTimes(2);
   });
@@ -120,9 +164,8 @@ describe('story components open service', () => {
       },
     });
 
-    await expect(service.queries.storyComponents.loaded({ id: 'toggle-group' })).resolves.toEqual({
-      id: 'toggle-group',
-      components: { ToggleGroup: component('From the file of the entry.') },
+    await expect(namedComponents(service, 'toggle-group')).resolves.toEqual({
+      ToggleGroup: component('From the file of the entry.'),
     });
   });
 
@@ -140,19 +183,16 @@ describe('story components open service', () => {
     expect(service.queries.storyComponents.get({ id: 'toggle-group' })).toBeUndefined();
   });
 
-  it('extracts a loaded component id again when one of its story files changes, and no component id that was never asked for', async () => {
+  it('extracts a loaded component id again when one of its story files changes, forgets the docgen that no component id names any more, and extracts no component id that was never asked for', async () => {
     const channel = createTestChannel();
     registerTestModuleGraphService();
     const provider = vi.fn<DocgenProvider>(async () =>
       answer({ ToggleGroup: component('A group of toggles.') })
     );
-    const getIndex = makeGetIndex([
-      toggleGroupEntry,
-      makeStoryEntry('card--default', 'Card', './card.stories.tsx'),
-    ]);
+    const getIndex = makeGetIndex([toggleGroupEntry, cardEntry]);
     const service = registerStoryComponentsService({ getIndex, docgenProvider: provider });
     subscribeStoryComponentsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
-    await service.queries.storyComponents.loaded({ id: 'toggle-group' });
+    const before = await service.queries.storyComponents.loaded({ id: 'toggle-group' });
 
     provider.mockImplementation(async () =>
       answer({ ToggleGroup: component('A group of toggles, with a new prop.') })
@@ -161,29 +201,49 @@ describe('story components open service', () => {
       bumpedStoryFiles: ['./toggle-group.stories.tsx', './card.stories.tsx'],
     });
 
-    await vi.waitFor(() =>
-      expect(
-        service.queries.storyComponents.get({ id: 'toggle-group' })?.components.ToggleGroup
-          .description
-      ).toBe('A group of toggles, with a new prop.')
+    await vi.waitFor(async () =>
+      expect(await namedComponents(service, 'toggle-group')).toEqual({
+        ToggleGroup: component('A group of toggles, with a new prop.'),
+      })
     );
+    expect(
+      service.queries.storyComponent.get({ key: before!.components.ToggleGroup })
+    ).toBeUndefined();
     expect(provider).toHaveBeenCalledTimes(2);
   });
 
-  it('writes one static snapshot per component id', async () => {
+  it('writes one static file per component id that names its components, and one per component', async () => {
     registerStoryComponentsService({
-      getIndex: makeGetIndex([toggleGroupEntry]),
-      docgenProvider: async () => answer({ ToggleGroup: component('A group of toggles.') }),
+      getIndex: makeGetIndex([toggleGroupEntry, cardEntry]),
+      docgenProvider: async ({ entry }) =>
+        entry.importPath === cardEntry.importPath
+          ? answer({ Card: component('A card.'), Icon: component('An icon.') })
+          : answer({ ToggleGroup: component('A group of toggles.'), Icon: component('An icon.') }),
     });
 
-    const store = await buildStaticFiles();
+    const store = (await buildStaticFiles()) as Record<
+      string,
+      { components: Record<string, StoryComponentsPayload> }
+    >;
 
-    expect(store['core/story-components/toggle-group.json']).toEqual({
-      components: {
-        'toggle-group': {
-          id: 'toggle-group',
-          components: { ToggleGroup: component('A group of toggles.') },
-        },
+    const { ToggleGroup, Icon } =
+      store['core/story-components/toggle-group.json'].components['toggle-group'].components;
+    const { Card } = store['core/story-components/card.json'].components.card.components;
+    expect(store).toEqual({
+      'core/story-components/toggle-group.json': {
+        components: { 'toggle-group': { id: 'toggle-group', components: { ToggleGroup, Icon } } },
+      },
+      'core/story-components/card.json': {
+        components: { card: { id: 'card', components: { Card, Icon } } },
+      },
+      [`core/story-components/components/${ToggleGroup}.json`]: {
+        docs: { [ToggleGroup]: component('A group of toggles.') },
+      },
+      [`core/story-components/components/${Card}.json`]: {
+        docs: { [Card]: component('A card.') },
+      },
+      [`core/story-components/components/${Icon}.json`]: {
+        docs: { [Icon]: component('An icon.') },
       },
     });
   });

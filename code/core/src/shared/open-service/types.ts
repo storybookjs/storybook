@@ -361,6 +361,16 @@ export type QueryDefinition<
   output: TOutputSchema;
   /** Logical path for the serialized state snapshot, relative to this service's output folder. */
   staticPath?: BivariantCallback<[input: InferSchemaOutput<TInputSchema>], string>;
+  /**
+   * The static files that the state one static input loaded goes to, each by its path relative to
+   * this service's output folder. For a state that keeps what inputs share apart, so that no file
+   * repeats it: another query reads that part through its own `staticPath`. Left out, the whole
+   * state goes to `staticPath(input)`.
+   */
+  staticFiles?: BivariantCallback<
+    [state: TState, input: InferSchemaOutput<TInputSchema>],
+    Record<string, unknown>
+  >;
   /** Dependency-free static build inputs declared alongside the public contract. */
   staticInputs?: BivariantCallback<
     [],
@@ -417,6 +427,7 @@ export type AnyQueryDefinition<TState> = {
   input: AnySchema;
   output: AnySchema;
   staticPath?: BivariantCallback<[input: unknown], string>;
+  staticFiles?: BivariantCallback<[state: TState, input: unknown], Record<string, unknown>>;
   staticInputs?: RegisteredStaticInputs<TState>;
   handler?: BivariantCallback<[input: unknown, ctx: QueryCtx<TState>], unknown>;
   load?: BivariantCallback<[input: unknown, ctx: LoadCtx<TState>], void | Promise<void>>;

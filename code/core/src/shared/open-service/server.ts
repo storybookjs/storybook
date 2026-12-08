@@ -14,7 +14,7 @@ import {
   registerService as registerServiceCore,
   serviceRegistryApi,
 } from './service-registry.ts';
-import { createServiceRuntime, resolveStaticPath } from './service-runtime.ts';
+import { createServiceRuntime, resolveStaticPath, toStaticStorePath } from './service-runtime.ts';
 import { validateSchema } from './service-validation.ts';
 import type {
   AnyQueryDefinition,
@@ -65,14 +65,14 @@ export function registerService<
  */
 export async function buildStaticFiles(): Promise<StaticStore> {
   const store: StaticStore = {};
-  const buildTasks: Promise<BuildTaskResult[]>[] = [];
+  const buildTasks: Promise<BuildTaskResult[][]>[] = [];
 
   for (const service of getRegisteredServices() as RuntimeServiceDefinition[]) {
     for (const [queryName, query] of Object.entries(service.queries) as [
       string,
       RuntimeQueryDefinition,
     ][]) {
-      const { load, staticPath, staticInputs } = query;
+      const { load, staticPath, staticFiles, staticInputs } = query;
       if (!staticPath || !load || !staticInputs) {
         continue;
       }
@@ -99,7 +99,14 @@ export async function buildStaticFiles(): Promise<StaticStore> {
 
               await buildRuntime.runLoadOnce(queryName, validatedInput);
 
-              return { path, state: buildRuntime.getStateSnapshot() };
+              const state = buildRuntime.getStateSnapshot();
+              if (!staticFiles) {
+                return [{ path, state }];
+              }
+              return Object.entries(staticFiles(state, validatedInput)).map(([filePath, part]) => ({
+                path: toStaticStorePath(service.id, queryName, filePath),
+                state: part,
+              }));
             })
           );
         })()
@@ -107,7 +114,7 @@ export async function buildStaticFiles(): Promise<StaticStore> {
     }
   }
 
-  const builtStates = (await Promise.all(buildTasks)).flat();
+  const builtStates = (await Promise.all(buildTasks)).flat(2);
 
   for (const { path, state } of builtStates) {
     store[path] = path in store ? toMerged(store[path] as object, state as object) : state;

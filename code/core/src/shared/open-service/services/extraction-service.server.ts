@@ -102,12 +102,12 @@ export type RegisterExtractionServiceOptions<
   };
   toQueryInput: (id: string) => InferSchemaInput<TQueries[TQueryName]['input']>;
   /** The detail of a stored payload, for a service that extracts at more than one. */
-  detailOf?: (payload: TPayload) => ExtractionDetail;
+  detailOf?: (payload: TState['components'][string]) => ExtractionDetail;
   /**
    * Whether the extract-all command leaves a stored payload as it is when it is asked for `detail`.
    * By default it extracts every component again.
    */
-  reuseStored?: (stored: TPayload, detail: ExtractionDetail) => boolean;
+  reuseStored?: (stored: TState['components'][string], detail: ExtractionDetail) => boolean;
   writeComponent?: (
     state: TState,
     key: string,
@@ -305,9 +305,11 @@ export function registerExtractionService<
   TQueries extends Queries<TState>,
   TCommands extends Commands<TState>,
   TQueryName extends keyof TQueries & string,
+  // What the provider extracts, for a service that stores it in another shape.
+  TPayload = TState['components'][string],
 >(
   definition: ServiceDefinition<TState, TQueries, TCommands>,
-  options: RegisterExtractionServiceOptions<TState, TQueries, TCommands, TQueryName>
+  options: RegisterExtractionServiceOptions<TState, TQueries, TCommands, TQueryName, TPayload>
 ) {
   const {
     getIndex,
@@ -383,7 +385,7 @@ export function registerExtractionService<
   const writePayload = (
     state: TState,
     id: string,
-    extracted: { payload: TState['components'][string]; input: ExtractionInput } | undefined
+    extracted: { payload: TPayload; input: ExtractionInput } | undefined
   ): void => {
     writeComponent(state, toComponentStateKey(id), extracted);
   };

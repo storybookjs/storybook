@@ -630,6 +630,12 @@ would see.
 
 If multiple tasks resolve to the same path, their states are deep-merged.
 
+A query whose inputs share part of the state declares `staticFiles` next to `staticPath`: `(state, input) => Record<path, state>`.
+The build then writes each part of the loaded state to the path the query gives it, instead of the whole state to `staticPath(input)`, so the shared part is written once however many inputs load it.
+One of the paths is `staticPath(input)`, which the browser fetches for the query.
+The shared part goes to the `staticPath` of a second query, which declares no `load` of its own and reads that part from state.
+`core/story-components` does this: one file per component id names its components, and one file per component holds its props.
+
 `writeOpenServiceStaticFiles(outputDir)` then writes those logical paths underneath `<outputDir>/services`, converting slash-separated logical keys into native filesystem paths for the current operating system.
 
 In a static Storybook build (`CONFIG_TYPE === 'PRODUCTION'`), manager and preview runtimes pass a browser static loader into `registerService`. For every query that declares `staticPath`, the runtime swaps the authored `load` hook for a fetch of `./services/<serviceId>/<staticPath>` relative to the served HTML root (the same convention as `./index.json`), then applies the JSON snapshot via `applyStatePatch(..., { preserveMissingKeys: true })` so snapshots for one query input do not delete state populated by other inputs. Development mode keeps running `load` normally against the dev server.
@@ -651,7 +657,7 @@ flowchart TD
   E --> F[validate each input]
   F --> G[run load for that input]
   G --> H[resolve logical output path from staticPath]
-  H --> I[capture runtime state snapshot]
+  H --> I[capture runtime state snapshot,\nsplit by staticFiles when declared]
   I --> J[merge snapshots by path into StaticStore]
   J --> K[writeOpenServiceStaticFiles outputDir]
 ```

@@ -66,6 +66,17 @@ describe('probeConfigGit', () => {
     expect(await probe()).toEqual({ state: 'no-git' });
   });
 
+  it('reports no-git when git is not installed', async () => {
+    git(root, ['init', '-q']);
+    addFile('.storybook/main.ts');
+    commitAll('add storybook');
+    const empty = join(root, 'empty-bin');
+    mkdirSync(empty);
+    vi.stubEnv('PATH', empty);
+
+    expect(await probe()).toEqual({ state: 'no-git' });
+  });
+
   it('reports tracked with the author date of the first commit, in UTC', async () => {
     git(root, ['init', '-q']);
     addFile('.storybook/main.ts');
@@ -151,7 +162,7 @@ describe('probeConfigGit', () => {
     expect(await probe('clone/.storybook')).toEqual({ state: 'shallow' });
   });
 
-  // Windows: execFile runs only a real `git.exe`, and a test can not make one that hangs.
+  // Windows: a hanging fake git would be a `.cmd` shim, and stopping it leaves its child running.
   it.skipIf(process.platform === 'win32')(
     'reports timeout and stops git after 3 seconds',
     async () => {

@@ -361,24 +361,6 @@ const parameters = {
     // Redundant but useful for testing lang parameter propagation in docs.
     lang: 'en-US',
     theme: themes.light,
-    source: {
-      transform: async (source) => {
-        try {
-          const prettier = await import('prettier/standalone');
-          const prettierPluginBabel = await import('prettier/plugins/babel');
-          const prettierPluginEstree = (await import('prettier/plugins/estree')).default;
-
-          const formatted = await prettier.format(source, {
-            parser: 'babel',
-            plugins: [prettierPluginBabel, prettierPluginEstree],
-          });
-          // The source is an expression, which Prettier writes as a statement.
-          return formatted.replace(/;\s*$/, '');
-        } catch (error) {
-          return source;
-        }
-      },
-    },
     toc: {},
   },
   controls: {

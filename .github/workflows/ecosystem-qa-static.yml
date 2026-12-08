@@ -1,0 +1,76 @@
+name: 'Ecosystem QA: static sweep'
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: 'Catalog ids from ecosystem-qa/catalog.json, comma-separated; owned, tier1 and tier2 stand for every repo of that class'
+        type: string
+        default: 'mealdrop'
+      version:
+        description: 'Storybook version to upgrade to'
+        type: string
+        required: true
+      engines:
+        description: 'Agent engines to run'
+        type: choice
+        options: ['claude', 'codex', 'claude,codex']
+        default: 'claude'
+      os:
+        description: 'Runner operating systems'
+        type: choice
+        options: ['linux', 'windows', 'linux,windows']
+        default: 'linux'
+      tier:
+        description: 'must runs the checks every sweep needs; extended runs the whole registry'
+        type: choice
+        options: ['must', 'extended']
+        default: 'must'
+      dry:
+        description: 'Write proposals to the Step Summary instead of filing them'
+        type: boolean
+        default: true
+      budget_minutes:
+        description: 'Minutes a run may take before the agent has to answer; it is stopped 15 minutes later (empty: 90)'
+        type: string
+        default: ''
+      from_runs:
+        description: 'Comma-separated run ids: collect and group the results of these earlier runs instead of running agents'
+        type: string
+        default: ''
+      groups:
+        description: 'A groups.json document to use instead of asking the model, for splitting a wrong merge by hand'
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: ${{ format('ecosystem-qa-{0}-{1}', inputs.repo, inputs.version) }}
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Static sweep
+    uses: ./.github/workflows/ecosystem-qa-sweep.yml
+    # The most that a job of the sweep asks for; each job lowers it to its own.
+    permissions:
+      actions: write
+      contents: write
+      discussions: write
+      issues: write
+    with:
+      kind: static
+      repo: ${{ inputs.repo }}
+      version: ${{ inputs.version }}
+      engines: ${{ inputs.engines }}
+      os: ${{ inputs.os }}
+      tier: ${{ inputs.tier }}
+      dry: ${{ inputs.dry }}
+      budget_minutes: ${{ inputs.budget_minutes }}
+      from_runs: ${{ inputs.from_runs }}
+      groups: ${{ inputs.groups }}
+    secrets:
+      ECOSYSTEM_QA_ANTHROPIC_API_KEY: ${{ secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY }}
+      ECOSYSTEM_QA_OPENAI_API_KEY: ${{ secrets.ECOSYSTEM_QA_OPENAI_API_KEY }}
+      STORYBOOK_BOT_APP_PRIVATE_KEY: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}

@@ -183,6 +183,13 @@ describe('getFocusJobs', () => {
     }
   );
 
+  it('runs the full Windows suite for a global input alone', () => {
+    const ids = jobIds(['yarn.lock']);
+
+    expect(ids).toContain('build--windows');
+    expect(ids).toContain('tests-unit--windows');
+  });
+
   it('runs no Windows job for a diff without unit tests', () => {
     const ids = jobIds(['docs/index.mdx', '.github/workflows/stale.yml']);
 

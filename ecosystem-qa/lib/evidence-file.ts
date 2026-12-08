@@ -10,12 +10,15 @@ import {
 
 // The evidence directory is mounted into the sandbox, so a file in it can be a symlink to a file of
 // the host, or a FIFO that would hold the open or the read until the other end opens it. The open
-// follows neither. Windows has no O_NOFOLLOW, so a symlink is also refused before the open.
+// follows neither. Windows has no O_NOFOLLOW, so there a symlink is refused before the open.
 const NOFOLLOW_NONBLOCK = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 const OPEN_FLAGS = constants.O_WRONLY | constants.O_CREAT | NOFOLLOW_NONBLOCK;
 
 const refuseSymlink = (file: string) => {
-  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
+  if (
+    constants.O_NOFOLLOW === undefined &&
+    lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()
+  ) {
     throw new Error('it is a symlink');
   }
 };

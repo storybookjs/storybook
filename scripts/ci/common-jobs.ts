@@ -436,6 +436,8 @@ export const testsUnit_linux = defineJob(
 
 const CHANGED_FILES_PATH = '/tmp/changed-files.txt';
 
+const VITEST_RELATED = `yarn vitest related --run --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`;
+
 const writeChangedFiles = (changedFiles: readonly string[]) => ({
   run: {
     name: 'Write changed files',
@@ -634,7 +636,7 @@ export const defineAffectedUnitTests = (changedFiles: readonly string[]) =>
         {
           run: {
             name: 'Run affected tests',
-            command: `NODE_OPTIONS=--max_old_space_size=4096 yarn vitest related --run --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
+            command: `NODE_OPTIONS=--max_old_space_size=4096 ${VITEST_RELATED}`,
           },
         },
         testResults.persist(`test-results`),
@@ -730,7 +732,7 @@ export const defineAffectedUnitTests_windows = (changedFiles: readonly string[])
         {
           run: {
             name: 'Run affected tests',
-            command: `yarn vitest related --run --passWithNoTests --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
+            command: VITEST_RELATED,
           },
         },
         testResults.persist(`test-results`),

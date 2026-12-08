@@ -17,7 +17,7 @@ const DEFAULT_EXPORT = /^([\s\S]*\n)export default function (\w+)/;
 
 // Typed markup is what stands under `<script>` in a Svelte component. It can read `args`, the
 // story's args, and the names the story's file hands out.
-export const renderFromCode: RenderFromCode<SvelteRenderer> = (code, { scope, onError }) => {
+export const renderFromCode = ((code, { scope, onError }) => {
   let js;
   try {
     // The script stands after the markup, so the compiler's positions are those of the markup.
@@ -31,7 +31,14 @@ export const renderFromCode: RenderFromCode<SvelteRenderer> = (code, { scope, on
   } catch (error) {
     const { message, start } = error as Error & { start?: { line: number; column: number } };
     const [summary] = message.split('\n');
-    throw new SyntaxError(start ? `${summary} (${start.line}:${start.column})` : summary);
+    const lines = code.split('\n');
+    // A position after the code is in the script that follows it, so the code ended too soon.
+    const position =
+      start &&
+      (start.line <= lines.length
+        ? `${start.line}:${start.column}`
+        : `${lines.length}:${lines[lines.length - 1].length}`);
+    throw new SyntaxError(position ? `${summary} (${position})` : summary);
   }
   // The compiled module is run as a function: its `$` has to be the runtime the preview's own
   // components run on, and no module in the browser can import that by name.
@@ -54,4 +61,4 @@ export const renderFromCode: RenderFromCode<SvelteRenderer> = (code, { scope, on
     Component: TypedMarkup as SvelteRenderer['component'],
     props: { Markup, args, onError },
   });
-};
+}) satisfies RenderFromCode<SvelteRenderer>;

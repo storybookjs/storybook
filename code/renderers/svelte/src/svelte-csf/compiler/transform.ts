@@ -58,18 +58,18 @@ export async function transformSvelteCsf(params: TransformSvelteCsfParams) {
     originalCode: rawCode,
   });
 
-  // A compiled component has the imports of both scripts at its top. What the instance script
-  // declares stands inside the component, where no export reaches it.
-  const scripts = [svelteAST.module, svelteAST.instance].flatMap((script) => {
-    if (!script) {
-      return [];
-    }
-    const { start, end } = span(script.content);
-    return [rawCode.slice(start, end)];
+  // A compiled component has the imports of both scripts and what the module script declares at
+  // its top. What the instance script declares belongs to the component.
+  const authored = [
+    ...(svelteAST.module ? [svelteAST.module.content] : []),
+    ...(svelteAST.instance?.content.body.filter(({ type }) => type === 'ImportDeclaration') ?? []),
+  ].map((node) => {
+    const { start, end } = span(node);
+    return rawCode.slice(start, end);
   });
   const moduleScope = moduleScopeExport(
     magicCompiledCode.toString(),
-    scripts.join('\n'),
+    authored.join('\n'),
     `${filename}.ts`
   );
   if (moduleScope) {

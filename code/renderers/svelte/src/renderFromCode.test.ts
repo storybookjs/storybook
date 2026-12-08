@@ -11,8 +11,8 @@ import type { SvelteRenderer } from './types.ts';
 const storyContext = { id: 'story' } as StoryContext<SvelteRenderer>;
 
 const onError = vi.fn();
-const renderMarkup = (code: string, scope: Record<string, unknown>) =>
-  renderFromCode(code, { scope, onError }) as ArgsStoryFn<SvelteRenderer>;
+const compile = (code: string, scope: Record<string, unknown>) =>
+  renderFromCode(code, { scope, onError });
 
 beforeEach(() => {
   onError.mockClear();
@@ -37,13 +37,13 @@ async function draw(
 
 describe('renderFromCode', () => {
   it('draws a component the story file names', async () => {
-    const canvas = await draw(renderMarkup('<Button label="Typed" />', { Button }));
+    const canvas = await draw(compile('<Button label="Typed" />', { Button }));
 
     expect(canvas.querySelector('button')?.textContent?.trim()).toBe('Typed');
   });
 
   it('follows the args when they change', async () => {
-    const render = renderMarkup('<Button {...args} /><p>{args.label}</p>', { Button });
+    const render = compile('<Button {...args} /><p>{args.label}</p>', { Button });
     const canvas = await draw(render, { label: 'First' });
 
     await draw(render, { label: 'Second' }, canvas);
@@ -54,7 +54,7 @@ describe('renderFromCode', () => {
 
   it('passes children and a snippet to a component', async () => {
     const canvas = await draw(
-      renderMarkup(
+      compile(
         `<Layout title="Title">
           <p>Body</p>
           {#snippet footer(year)}<small>{year}</small>{/snippet}
@@ -72,7 +72,7 @@ describe('renderFromCode', () => {
     const clicked = vi.fn();
     const typed = vi.fn();
     const canvas = await draw(
-      renderMarkup(
+      compile(
         '<Button label="One" clicked={args.clicked} /><button id="typed" onclick={() => typed(1)}>Two</button>',
         { Button, typed }
       ),
@@ -90,14 +90,14 @@ describe('renderFromCode', () => {
 
   it('scopes a typed style to the markup', async () => {
     const canvas = await draw(
-      renderMarkup('<p class="note">Styled</p><style>.note { color: red; }</style>', {})
+      compile('<p class="note">Styled</p><style>.note { color: red; }</style>', {})
     );
 
     expect(canvas.querySelector('p')?.className).toMatch(/^note svelte-/);
   });
 
   it('reads TypeScript in an expression', async () => {
-    const canvas = await draw(renderMarkup('<p>{(args.label as string).toUpperCase()}</p>', {}), {
+    const canvas = await draw(compile('<p>{(args.label as string).toUpperCase()}</p>', {}), {
       label: 'typed',
     });
 
@@ -105,14 +105,14 @@ describe('renderFromCode', () => {
   });
 
   it('keeps a name of the story file that the compiler would use itself', async () => {
-    const canvas = await draw(renderMarkup('<p>{root}</p>', { root: 'kept' }));
+    const canvas = await draw(compile('<p>{root}</p>', { root: 'kept' }));
 
     expect(canvas.querySelector('p')?.textContent).toBe('kept');
   });
 
   it('lets a typed snippet have a name of the story file', async () => {
     const canvas = await draw(
-      renderMarkup('{#snippet header()}<h1>Typed</h1>{/snippet}{@render header()}', {
+      compile('{#snippet header()}<h1>Typed</h1>{/snippet}{@render header()}', {
         header: 'of the story file',
       })
     );
@@ -122,34 +122,38 @@ describe('renderFromCode', () => {
 
   it('draws text that reads like the code the compiler writes', async () => {
     const text = "import 'svelte/internal/client';\nexport default function Typed";
-    const canvas = await draw(renderMarkup(`<pre>\n${text}\n</pre>`, {}));
+    const canvas = await draw(compile(`<pre>\n${text}\n</pre>`, {}));
 
     expect(canvas.querySelector('pre')?.textContent?.trim()).toBe(text);
   });
 
   it('throws with the position in the markup when it does not compile', () => {
-    expect(() => renderMarkup('<Button label="Typed" />\n<p>{#if}</p>', { Button })).toThrow(
+    expect(() => compile('<Button label="Typed" />\n<p>{#if}</p>', { Button })).toThrow(
       new SyntaxError('Expected whitespace (2:7)')
     );
   });
 
+  it('puts a position after the code at its end, where the code ended too soon', () => {
+    expect(() => compile('<p>\n{name', {})).toThrow(/\(2:5\)$/);
+  });
+
   it('throws for markup that brings a script of its own', () => {
-    expect(() => renderMarkup('<script>let count = $state(0);</script>{count}', {})).toThrow(
+    expect(() => compile('<script>let count = $state(0);</script>{count}', {})).toThrow(
       SyntaxError
     );
   });
 
   it('hands what drawing throws to onError, and draws nothing of it', async () => {
-    const canvas = await draw(renderMarkup('<p>Before</p><Unknown />', { Button }));
+    const canvas = await draw(compile('<p>Before</p><Unknown />', { Button }));
 
     expect(onError.mock.lastCall?.[0]).toEqual(new ReferenceError('Unknown is not defined'));
     expect(canvas.querySelector('p')).toBeNull();
   });
 
   it('draws the edit before again after an edit that threw', async () => {
-    const before = renderMarkup('<p>Before</p>', {});
+    const before = compile('<p>Before</p>', {});
     const canvas = await draw(before);
-    await draw(renderMarkup('<Unknown />', {}), {}, canvas);
+    await draw(compile('<Unknown />', {}), {}, canvas);
 
     await draw(before, {}, canvas);
 
@@ -157,7 +161,7 @@ describe('renderFromCode', () => {
   });
 
   it('hands what drawing throws to onError when the args change', async () => {
-    const render = renderMarkup("<p>{args.items.join(', ')}</p>", {});
+    const render = compile("<p>{args.items.join(', ')}</p>", {});
     const canvas = await draw(render, { items: ['First'] });
     expect(onError).not.toHaveBeenCalled();
 

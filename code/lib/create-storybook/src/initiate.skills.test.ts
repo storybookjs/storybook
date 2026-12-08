@@ -77,6 +77,7 @@ beforeEach(() => {
     configDir: '.storybook',
     storybookCommand: 'npm run storybook',
     extraAddons: [],
+    skippedBaseGenerator: false,
   } as Awaited<ReturnType<typeof executeGeneratorExecution>>);
   vi.mocked(executeDependencyInstallation).mockResolvedValue(undefined);
   vi.mocked(executeAddonConfiguration).mockResolvedValue({ status: 'success' });
@@ -229,6 +230,27 @@ describe('init: the project record', () => {
         ai: { answer: 'declined', version },
       },
     });
+  });
+
+  it('records docs and a11y as unsupported when the generator skips the base generator', async () => {
+    vi.mocked(executeGeneratorExecution).mockResolvedValue({
+      configDir: '.rnstorybook',
+      storybookCommand: null,
+      extraAddons: [],
+      skippedBaseGenerator: true,
+    } as Awaited<ReturnType<typeof executeGeneratorExecution>>);
+
+    await initiateWith(Feature.DOCS, Feature.A11Y);
+
+    expect(updateProjectRecord).toHaveBeenCalledWith(
+      '.rnstorybook',
+      expect.objectContaining({
+        decisions: expect.objectContaining({
+          docs: { answer: 'unsupported', version: versions.storybook },
+          a11y: { answer: 'unsupported', version: versions.storybook },
+        }),
+      })
+    );
   });
 
   it('records nothing when init fails', async () => {

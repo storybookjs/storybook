@@ -40,11 +40,30 @@ export type RenderToCanvas<TRenderer extends Renderer> = (
   element: TRenderer['canvasElement']
 ) => MaybePromise<void | TeardownRenderToCanvas>;
 
+/**
+ * Turns the code typed for a story into the render that draws it. A renderer brings it as the
+ * `renderFromCode` annotation; a story of a renderer without one cannot be edited.
+ *
+ * It throws, or rejects, when `code` does not compile, and with an `EvalError` only when the
+ * page's Content Security Policy forbids running it. The render it returns catches what drawing
+ * `code` throws and hands it to `onError`: the preview then draws the story by the render it had
+ * before.
+ */
+export type RenderFromCode<TRenderer extends Renderer> = (
+  code: string,
+  options: {
+    /** The values the story's file hands out, by the names `code` can use. */
+    scope: Record<string, unknown>;
+    onError: (error: unknown) => void;
+  }
+) => MaybePromise<ArgsStoryFn<TRenderer>>;
+
 export interface ProjectAnnotations<
   TRenderer extends Renderer,
 > extends BaseProjectAnnotations<TRenderer> {
   testingLibraryRender?: (...args: never[]) => { unmount: () => void };
   renderToCanvas?: RenderToCanvas<TRenderer>;
+  renderFromCode?: RenderFromCode<TRenderer>;
 }
 
 type NamedExportsOrDefault<TExport> = TExport | { default: TExport };

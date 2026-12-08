@@ -92,6 +92,12 @@ export class HooksContext<TRenderer extends Renderer, TArgs extends Args = Args>
     this.removeRenderListeners();
   }
 
+  // Makes `fn` mount its hooks anew at its next call, as a function that calls other hooks does.
+  forget(fn: AbstractFunction) {
+    this.hookListsMap.delete(fn);
+    this.prevMountedDecorators.delete(fn);
+  }
+
   getNextHook() {
     const hook = this.currentHooks[this.nextHookIndex];
     this.nextHookIndex += 1;
@@ -157,20 +163,22 @@ function hookify<TRenderer extends Renderer>(fn: AbstractFunction) {
 
     const prevContext = globalThis.STORYBOOK_HOOKS_CONTEXT;
     globalThis.STORYBOOK_HOOKS_CONTEXT = hooks;
-    const result = isDecorator ? fn(args[0], hideArgTypes(args[1])) : fn(...args);
-    globalThis.STORYBOOK_HOOKS_CONTEXT = prevContext;
+    try {
+      const result = isDecorator ? fn(args[0], hideArgTypes(args[1])) : fn(...args);
 
-    if (hooks.currentPhase === 'UPDATE' && hooks.getNextHook() != null) {
-      throw new Error(
-        'Rendered fewer hooks than expected. This may be caused by an accidental early return statement.'
-      );
+      if (hooks.currentPhase === 'UPDATE' && hooks.getNextHook() != null) {
+        throw new Error(
+          'Rendered fewer hooks than expected. This may be caused by an accidental early return statement.'
+        );
+      }
+      return result;
+    } finally {
+      globalThis.STORYBOOK_HOOKS_CONTEXT = prevContext;
+      hooks.currentPhase = prevPhase;
+      hooks.currentHooks = prevHooks;
+      hooks.nextHookIndex = prevNextHookIndex;
+      hooks.currentDecoratorName = prevDecoratorName;
     }
-
-    hooks.currentPhase = prevPhase;
-    hooks.currentHooks = prevHooks;
-    hooks.nextHookIndex = prevNextHookIndex;
-    hooks.currentDecoratorName = prevDecoratorName;
-    return result;
   };
 
   hookified.originalFn = fn;

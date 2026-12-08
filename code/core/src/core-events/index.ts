@@ -49,6 +49,14 @@ enum events {
   STORY_ARGS_UPDATED = 'storyArgsUpdated',
   // Reset either a single arg of a story all args of a story
   RESET_STORY_ARGS = 'resetStoryArgs',
+  // Tell the preview to draw a story from the code typed for it
+  UPDATE_STORY_CODE = 'updateStoryCode',
+  // Tell the preview to draw a story as its file has it again
+  RESET_STORY_CODE = 'resetStoryCode',
+  // Ask the preview for the code typed for a story, and whether its code can be edited
+  REQUEST_STORY_CODE = 'requestStoryCode',
+  // The code typed for a story, or whether its code can be edited, just changed or was asked for
+  STORY_CODE_UPDATED = 'storyCodeUpdated',
   // Emitted after a filter is set
   SET_FILTER = 'setFilter',
   // Emitted by the preview at startup once it knows the initial set of globals+globalTypes
@@ -128,6 +136,8 @@ export const {
   PREVIEW_KEYDOWN,
   REGISTER_SUBSCRIPTION,
   RESET_STORY_ARGS,
+  RESET_STORY_CODE,
+  REQUEST_STORY_CODE,
   SELECT_STORY,
   SET_CONFIG,
   SET_CURRENT_STORY,
@@ -141,6 +151,7 @@ export const {
   STORIES_EXPAND_ALL,
   SIDEBAR_OPEN_CONTEXT_MENU,
   STORY_ARGS_UPDATED,
+  STORY_CODE_UPDATED,
   STORY_CHANGED,
   STORY_ERRORED,
   STORY_INDEX_INVALIDATED,
@@ -156,6 +167,7 @@ export const {
   UPDATE_GLOBALS,
   UPDATE_QUERY_PARAMS,
   UPDATE_STORY_ARGS,
+  UPDATE_STORY_CODE,
   REQUEST_WHATS_NEW_DATA,
   RESULT_WHATS_NEW_DATA,
   SET_WHATS_NEW_CACHE,
@@ -178,6 +190,7 @@ export const {
 } = events;
 
 export * from './data/argtypes-info.ts';
+export * from './data/story-code.ts';
 export * from './data/request-response.ts';
 export * from './data/save-story.ts';
 export * from './data/whats-new.ts';

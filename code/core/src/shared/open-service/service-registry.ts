@@ -199,9 +199,9 @@ function summarizeDescriptor(descriptor: ServiceDescriptor): ServiceSummary {
 /**
  * Applies optional registration overrides to an authored definition.
  *
- * Query registration may supply dependency-aware `staticInputs` (used by server static builds);
- * command registration may override the `handler`. Anything not overridden is forwarded unchanged so
- * every runtime shares the same contract.
+ * Query registration may supply dependency-aware `staticInputs` and `staticFiles` (used by server
+ * static builds); command registration may override the `handler`. Anything not overridden is
+ * forwarded unchanged so every runtime shares the same contract.
  */
 function applyRegistration<
   TState,
@@ -220,12 +220,17 @@ function applyRegistration<
     queries: Object.fromEntries(
       Object.entries(definition.queries).map(([name, query]) => {
         const override = registration.queries?.[name as keyof TQueries];
-        // Only `staticInputs` is a supported query override. Picking it explicitly stops untyped JS
-        // callers from merging unsupported keys (e.g. `handler`, `load`) into the definition.
+        // Only `staticInputs` and `staticFiles` are supported query overrides. Picking them
+        // explicitly stops untyped JS callers from merging unsupported keys (e.g. `handler`, `load`)
+        // into the definition.
         return [
           name,
-          override && 'staticInputs' in override
-            ? { ...query, staticInputs: override.staticInputs }
+          override
+            ? {
+                ...query,
+                ...('staticInputs' in override && { staticInputs: override.staticInputs }),
+                ...('staticFiles' in override && { staticFiles: override.staticFiles }),
+              }
             : query,
         ];
       })

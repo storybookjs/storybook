@@ -55,8 +55,8 @@ export type RenderFromCode<TRenderer extends Renderer> = (
     /** The values the story's file hands out, by the names `code` can use. */
     scope: Record<string, unknown>;
     /**
-     * The render of the story's file. A story whose render returns its markup among other things,
-     * such as an Angular template with its props, keeps those things when `code` is its markup.
+     * The render of the story's file. A renderer whose story returns its markup with other things
+     * keeps those things when `code` is only the markup.
      */
     render: ArgsStoryFn<TRenderer>;
     onError: (error: unknown) => void;

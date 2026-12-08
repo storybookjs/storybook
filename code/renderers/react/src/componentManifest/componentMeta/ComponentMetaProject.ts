@@ -119,6 +119,7 @@ export class ComponentMetaProject
         // Like tsserver, read a referenced project's sources instead of its .d.ts output, so its
         // components stay in the program. The flag is internal on LanguageServiceHost's typings.
         useSourceOfProjectReferenceRedirect: () => true,
+        hasInvalidatedResolutions: () => this.files.hasInvalidatedResolutions(),
         // The registry hands a file parsed by one project to another project that asks for the same
         // version. The host counts versions from 0 for each project, so the mtime tells them apart.
         getScriptVersion: (fileName: string) => {
@@ -146,11 +147,6 @@ export class ComponentMetaProject
 
   getSourceFile(fileName: string): ts.SourceFile | undefined {
     return this.service.getProgram()?.getSourceFile(fileName);
-  }
-
-  // A file the stories already import joins the program without becoming a root.
-  override ensureFiles(fileNames: string[]): void {
-    this.files.ensureFiles(fileNames.filter((fileName) => !this.hasSourceFile(fileName)));
   }
 
   override onFilesChanged(changes: FileChange[]): void {

@@ -1,3 +1,4 @@
+import type { StoryFilePatterns } from 'storybook/internal/component-meta';
 import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
@@ -7,6 +8,7 @@ import { SVELTE_DOCGEN_STORY_FILE_TEST_REGEXP } from './story-file.ts';
 export interface SvelteDocgenOptions {
   tsconfig?: string;
   previewFile?: string;
+  storyFiles?: StoryFilePatterns;
 }
 
 /**
@@ -16,6 +18,7 @@ export interface SvelteDocgenOptions {
 export const createDocgenProvider = ({
   tsconfig,
   previewFile,
+  storyFiles,
 }: SvelteDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     storyFileTest: SVELTE_DOCGEN_STORY_FILE_TEST_REGEXP,
@@ -26,7 +29,11 @@ export const createDocgenProvider = ({
           import('./component-docgen/component-meta/svelte-project-manager.ts'),
           import('./component-docgen/build-docgen.ts'),
         ]);
-        const componentMetaManager = new SvelteComponentMetaManager(tsconfig, previewFile);
+        const componentMetaManager = new SvelteComponentMetaManager(
+          tsconfig,
+          previewFile,
+          storyFiles
+        );
         componentMetaManager.startWatching();
         return { componentMetaManager, buildDocgenPayload };
       } catch (error) {

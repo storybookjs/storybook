@@ -73,7 +73,13 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       readDirectory: (dirName, extensions, exclude, include, depth) =>
         sys.readDirectory(dirName, extensions, exclude, include, depth),
     };
-    this.service = typescript.createLanguageService(host, this.documentRegistry);
+    this.service = typescript.createLanguageService(
+      // Missing from the TypeScript 7 typings this package is checked with; TypeScript 6 reads it.
+      Object.assign(host, {
+        hasInvalidatedResolutions: () => this.files.hasInvalidatedResolutions(),
+      }),
+      this.documentRegistry
+    );
   }
 
   getCommandLine(): ts.ParsedCommandLine {

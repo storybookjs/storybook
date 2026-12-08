@@ -2,6 +2,7 @@ import {
   ComponentMetaManager,
   type ProjectCommandLine,
   parseTsconfigCommandLine,
+  type StoryFilePatterns,
 } from 'storybook/internal/component-meta';
 
 import type * as ts from 'typescript';
@@ -92,7 +93,12 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
   ManagedProject,
   ProjectCommandLine
 > {
-  constructor(typescript: LoadedDocgenTypeScript, tsconfig?: string, previewFile?: string) {
+  constructor(
+    typescript: LoadedDocgenTypeScript,
+    tsconfig?: string,
+    previewFile?: string,
+    storyFiles?: StoryFilePatterns
+  ) {
     const { fileSystem, factory } = createComponentMetaBackend(typescript, {
       compiler: createCompilerApiBackend,
       native: (modules) =>
@@ -103,7 +109,7 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
           moduleResolution: modules.sync.ModuleResolutionKind.Bundler,
         }),
     });
-    super(fileSystem, factory, { docgenTsconfig: tsconfig, previewFile });
+    super(fileSystem, factory, { docgenTsconfig: tsconfig, previewFile, storyFiles });
   }
 
   /**

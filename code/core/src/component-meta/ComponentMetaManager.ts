@@ -21,7 +21,7 @@ import { dedent } from 'ts-dedent';
 import * as v8 from 'v8';
 
 import { slash } from '../shared/utils/paths.ts';
-import { isStoryRootFile } from './ProjectFileTracker.ts';
+import { type StoryFilePatterns, createStoryRootFilter } from './ProjectFileTracker.ts';
 import type {
   ComponentMetaFileSystem,
   ComponentMetaProjectBase,
@@ -66,6 +66,7 @@ export class ComponentMetaManager<
 
   private readonly docgenTsconfig: string | undefined;
   private readonly rootsOf: ProgramRoots;
+  private readonly preview: string[];
 
   /**
    * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s) are
@@ -87,15 +88,23 @@ export class ComponentMetaManager<
       recycleHeapPressureRatio = RECYCLE_HEAP_PRESSURE_RATIO,
       docgenTsconfig,
       previewFile,
-    }: { recycleHeapPressureRatio?: number; docgenTsconfig?: string; previewFile?: string } = {}
+      storyFiles,
+    }: {
+      recycleHeapPressureRatio?: number;
+      docgenTsconfig?: string;
+      previewFile?: string;
+      storyFiles?: StoryFilePatterns;
+    } = {}
   ) {
     this.heapRecycleThresholdBytes = Math.floor(
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
     const preview = previewFile ? [slash(previewFile)] : [];
+    this.preview = preview;
     const fromStories = !docgenTsconfig || docgenTsconfig === 'auto';
+    const isStoryRoot = createStoryRootFilter(storyFiles);
     this.rootsOf = (fileNames) => [
-      ...(fromStories ? fileNames.filter(isStoryRootFile) : fileNames),
+      ...(fromStories ? fileNames.filter(isStoryRoot) : fileNames),
       ...preview,
     ];
     this.docgenTsconfig =
@@ -441,7 +450,7 @@ export class ComponentMetaManager<
       this.inferredProject = this.factory.createInferredProject();
     }
 
-    this.inferredProject.ensureFiles([fileName]);
+    this.inferredProject.ensureFiles([fileName, ...this.preview]);
 
     return this.inferredProject;
   }

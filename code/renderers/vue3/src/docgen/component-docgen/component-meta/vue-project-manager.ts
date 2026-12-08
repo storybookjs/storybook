@@ -25,6 +25,7 @@ import {
   type ComponentMetaProjectFactory,
   type FileChange,
   type ProgramRoots,
+  type StoryFilePatterns,
 } from 'storybook/internal/component-meta';
 
 import { createParsedCommandLine, getAllExtensions } from '@vue/language-core';
@@ -312,12 +313,14 @@ export class VueComponentMetaManager extends ComponentMetaManager<
   constructor(
     public readonly typeScriptModule: typeof ts,
     tsconfig?: string,
-    previewFile?: string
+    previewFile?: string,
+    storyFiles?: StoryFilePatterns
   ) {
     const typescript = typeScriptModule;
     super(typescript, createVueProjectFactory(typescript), {
       docgenTsconfig: tsconfig,
       previewFile,
+      storyFiles,
     });
   }
 

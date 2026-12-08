@@ -398,10 +398,10 @@ export interface TypescriptOptions {
    * next to the preview file, which it is always built from (except for web components, whose
    * program is built from the files a story reaches and the `.d.ts` files).
    *
-   * - `'auto'`: the closest `tsconfig.json`, with its program built from the tsconfig's story files and
-   *   its `.d.ts` files outside `node_modules`. Other files join through imports. A `declare module` or
-   *   `declare global` in a `.ts` file that neither a story nor the preview file reaches is then not
-   *   seen.
+   * - `'auto'`: the closest `tsconfig.json`, with its program built from the tsconfig's story files
+   *   (what the `stories` entries match) and its `.d.ts` files outside `node_modules`. Other files join
+   *   through imports. A `declare module` or `declare global` in a `.ts` file that neither a story nor
+   *   the preview file reaches is then not seen.
    * - `'full'`: the closest `tsconfig.json`, with its program built from every file it includes, as the
    *   editor does.
    * - A path, absolute or relative to the config directory: that tsconfig, with every file it

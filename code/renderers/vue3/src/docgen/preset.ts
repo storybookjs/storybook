@@ -20,10 +20,12 @@ export const experimental_docgenProvider = async (
   existing: DocgenProviderDescriptor[] = [],
   options?: Options
 ): Promise<DocgenProviderDescriptor[]> => {
-  const { tsconfig, previewFile } = options ? await getDocgenTypeScriptOptions(options) : {};
+  const { tsconfig, previewFile, storyFiles } = options
+    ? await getDocgenTypeScriptOptions(options)
+    : {};
   const descriptor: DocgenProviderDescriptor<VueDocgenOptions> = {
     moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
-    options: { tsconfig, previewFile },
+    options: { tsconfig, previewFile, storyFiles },
   };
   return [...existing, descriptor];
 };

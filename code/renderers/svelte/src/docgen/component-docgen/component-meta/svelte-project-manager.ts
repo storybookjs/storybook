@@ -8,6 +8,7 @@ import {
   type FileChange,
   type ProgramRoots,
   filterSourceFilePaths,
+  type StoryFilePatterns,
 } from 'storybook/internal/component-meta';
 
 import ts from 'typescript';
@@ -73,17 +74,21 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     return !!this.program?.getSourceFile(virtualFileName(slash(fileName)));
   }
 
+  // A file the current program already holds, such as a component a story imports, does not become
+  // a root.
   ensureFiles(fileNames: string[]): void {
     const rootNames = this.rootNames();
-    for (const fileName of fileNames.map((name) => virtualFileName(slash(name)))) {
-      if (
-        !rootNames.includes(fileName) &&
-        !this.extraRoots.includes(fileName) &&
-        !(!this.stale && this.program?.getSourceFile(fileName))
-      ) {
-        this.extraRoots.push(fileName);
-        this.stale = true;
-      }
+    const candidates = fileNames
+      .map((name) => virtualFileName(slash(name)))
+      .filter((fileName) => !rootNames.includes(fileName) && !this.extraRoots.includes(fileName));
+    if (candidates.length === 0) {
+      return;
+    }
+    const program = this.getProgram();
+    const missing = candidates.filter((fileName) => !program.getSourceFile(fileName));
+    if (missing.length > 0) {
+      this.extraRoots.push(...missing);
+      this.stale = true;
     }
   }
 
@@ -173,11 +178,12 @@ export class SvelteComponentMetaManager extends ComponentMetaManager<
   SvelteDocgenProject,
   SvelteCommandLine
 > {
-  constructor(tsconfig?: string, previewFile?: string) {
+  constructor(tsconfig?: string, previewFile?: string, storyFiles?: StoryFilePatterns) {
     assertCompilerApi();
     super(ts, createSvelteProjectFactory(createDocgenCache()), {
       docgenTsconfig: tsconfig,
       previewFile,
+      storyFiles,
     });
   }
 

@@ -1,3 +1,4 @@
+import type { StoryFilePatterns } from 'storybook/internal/component-meta';
 import {
   componentPathFromStory,
   getComponentIdFromEntry,
@@ -30,6 +31,7 @@ export interface AngularDocgenOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
   tsconfig?: string;
   previewFile?: string;
+  storyFiles?: StoryFilePatterns;
 }
 
 export interface SnippetEnum {

@@ -13,6 +13,7 @@
  * docgen-relevant TS option (`reactDocgenTypescriptOptions`, including `propFilter`) applies solely to the
  * `react-docgen-typescript` engine used by the legacy manifest path — not here.
  */
+import type { StoryFilePatterns } from 'storybook/internal/component-meta';
 import {
   type TypeScriptSpecifierForDocgen,
   createLazyDocgenMiddleware,
@@ -29,6 +30,7 @@ export interface ReactDocgenOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
   tsconfig?: string;
   previewFile?: string;
+  storyFiles?: StoryFilePatterns;
 }
 
 /**
@@ -41,6 +43,7 @@ export const createDocgenProvider = ({
   typeScriptSpecifier,
   tsconfig,
   previewFile,
+  storyFiles,
 }: ReactDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
@@ -48,7 +51,7 @@ export const createDocgenProvider = ({
         return new ComponentMetaManager(
           await loadDocgenTypeScript(typeScriptSpecifier),
           undefined,
-          { keepParsedFilesOnRecycle: true, tsconfig, previewFile }
+          { keepParsedFilesOnRecycle: true, tsconfig, previewFile, storyFiles }
         );
       } catch (err) {
         logger.warn(`React docgen is unavailable. ${err instanceof Error ? err.message : err}`);

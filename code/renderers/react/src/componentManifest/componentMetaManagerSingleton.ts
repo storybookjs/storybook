@@ -24,6 +24,7 @@ export function getSharedComponentMetaManager({
   typeScriptSpecifier,
   tsconfig,
   previewFile,
+  storyFiles,
 }: DocgenTypeScriptOptions = {}): Promise<ComponentMetaManager | undefined> {
   if (!componentMetaManagerPromise) {
     componentMetaManagerPromise = (async () => {
@@ -31,7 +32,7 @@ export function getSharedComponentMetaManager({
         return new ComponentMetaManager(
           await loadDocgenTypeScript(typeScriptSpecifier),
           undefined,
-          { tsconfig, previewFile }
+          { tsconfig, previewFile, storyFiles }
         );
       } catch (err) {
         logger.debug(`[reactComponentMeta] Skipping component metadata extraction: ${err}`);

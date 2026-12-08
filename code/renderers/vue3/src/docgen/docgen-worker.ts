@@ -8,6 +8,7 @@
  *
  * The renderer preset contributes the descriptor that points here.
  */
+import type { StoryFilePatterns } from 'storybook/internal/component-meta';
 import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
@@ -18,6 +19,7 @@ import { VueComponentMetaManager } from './component-docgen/component-meta/vue-p
 export interface VueDocgenOptions {
   tsconfig?: string;
   previewFile?: string;
+  storyFiles?: StoryFilePatterns;
 }
 
 /**
@@ -30,6 +32,7 @@ export interface VueDocgenOptions {
 export const createDocgenProvider = ({
   tsconfig,
   previewFile,
+  storyFiles,
 }: VueDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
@@ -37,7 +40,8 @@ export const createDocgenProvider = ({
         const manager = new VueComponentMetaManager(
           await loadTypeScriptCompilerApi(() => import('typescript')),
           tsconfig,
-          previewFile
+          previewFile,
+          storyFiles
         );
         manager.startWatching();
         return manager;

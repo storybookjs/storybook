@@ -120,11 +120,11 @@ Chooses which files the TypeScript program that reads your component types for C
 
 The program is always built from your preview file (`.storybook/preview.ts`) as well, so whatever it imports is seen, with the program's compiler options. Next to it:
 
-- `'auto'`: Storybook uses the closest `tsconfig.json` of each file, with all its compiler options, but builds the program from that tsconfig's story files (`*.stories.*` and `*.story.*`) and its `.d.ts` files outside `node_modules`. Your components and the files they use come in through the imports of the stories and the preview file. In a monorepo, where the root tsconfig includes the whole repository, this uses much less memory and time than `'full'`.
+- `'auto'`: Storybook uses the closest `tsconfig.json` of each file, with all its compiler options, but builds the program from that tsconfig's story files (the files your [`stories`](./main-config-stories.mdx) entries match) and its `.d.ts` files outside `node_modules`. Your components and the files they use come in through the imports of the stories and the preview file. In a monorepo, where the root tsconfig includes the whole repository, this uses much less memory and time than `'full'`.
 - `'full'`: Storybook uses the closest `tsconfig.json` and builds the program from every file it includes, as your editor does.
 - A path, absolute or relative to the config directory: Storybook uses that tsconfig in place of the closest one for every file, and builds the program from every file it includes. A file that the tsconfig and its project references do not list joins its program, so it still gets docs, read with this tsconfig's compiler options. If Storybook cannot read the file, docgen reports an error instead of falling back to the closest `tsconfig.json`. For Vue, `@storybook/vue3-vite` sets this option from `framework.options.docgen.tsconfig` when you do not set it.
 
-Set a path to give docgen a smaller program than `'full'` that still sees every file you choose, for example a tsconfig that includes only your components and their stories, or one that maps app modules to stub declarations with `paths`.
+A tsconfig file named `auto` or `full` is written as `./auto` or `./full`. Set a path to give docgen a smaller program than `'full'` that still sees every file you choose, for example a tsconfig that includes only your components and their stories, or one that maps app modules to stub declarations with `paths`.
 
 With `'auto'`, a prop can be missing from Controls and the docs, or its type can fall back, when a `.ts` file that neither a story nor the preview file reaches adds types to other modules or to the global scope: a `declare module` or `declare global`, a script that declares globals, or an import of an augmentation package such as `import '@mui/lab/themeAugmentation'`. Docgen does not fail. To fix it:
 
@@ -132,7 +132,7 @@ With `'auto'`, a prop can be missing from Controls and the docs, or its type can
 - Move the declaration to a `.d.ts` file that the tsconfig includes. A `.d.ts` file inside `node_modules` does not count, even when the tsconfig lists it in `files` or `include`.
 - Set `'full'`.
 
-A tsconfig without a `jsx` option also loses a `.tsx` file that a component imports, as `tsc` does; set `jsx` in the tsconfig.
+With `'auto'`, a tsconfig without a `jsx` option also loses a `.tsx` file that a component imports, as `tsc` does; set `jsx` in the tsconfig.
 
 In a monorepo, the program of an outer tsconfig is also built from the stories of a nested tsconfig when the outer one includes them. Each story still gets the closest tsconfig, so this costs memory but does not change the docs.
 

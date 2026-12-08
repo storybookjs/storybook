@@ -56,6 +56,22 @@ describe('getDocgenTypeScriptOptions', () => {
     ).resolves.toMatchObject({ tsconfig: resolve(configDir, '../tsconfig.docgen.json') });
   });
 
+  it('passes the stories entries as patterns relative to the working directory', async () => {
+    const presets = {
+      apply: async (key: string) => (key === 'stories' ? ['../src/**/*.sb.tsx'] : {}),
+    } as unknown as Options['presets'];
+    const { storyFiles } = await getDocgenTypeScriptOptions({ configDir, presets });
+
+    expect(storyFiles?.workingDir).toBe(process.cwd());
+    expect(
+      storyFiles?.patterns.some((pattern) =>
+        new RegExp(pattern).test(
+          `./${relative(process.cwd(), resolve(configDir, '../src/Button.sb.tsx'))}`
+        )
+      )
+    ).toBe(true);
+  });
+
   it.each(['auto', 'full'])(
     "passes '%s' through instead of resolving it as a path",
     async (value) => {

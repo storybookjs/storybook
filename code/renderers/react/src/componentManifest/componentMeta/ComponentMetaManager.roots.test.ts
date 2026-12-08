@@ -255,6 +255,40 @@ describe('ComponentMetaManager program roots', () => {
     }
   );
 
+  it(
+    'sees an augmentation that the preview file reaches in a project without a tsconfig',
+    { timeout: 30_000 },
+    () => {
+      setup(
+        {
+          'tsconfig.json': undefined,
+          'src/theme.ts': augmentation.replace("'./Button'", "'./Button'"),
+          '.storybook/preview.ts': `import '../src/theme'; export default {};`,
+        },
+        undefined,
+        '.storybook/preview.ts'
+      );
+
+      expect(extract()).toEqual(['label', 'tone']);
+    }
+  );
+
+  it(
+    'does not keep a created file that nothing imports in the program',
+    { timeout: 30_000 },
+    () => {
+      const project = setup({});
+      extract();
+      const { 'src/unused.ts': unused } = writeFiles(tempDir!, {
+        'src/unused.ts': `export const unused = 1;`,
+      });
+      manager!.onFilesChanged([{ filePath: unused, type: 'created' }]);
+      extract();
+
+      expect(project.hasSourceFile(unused)).toBe(false);
+    }
+  );
+
   it('keeps the `paths` of the tsconfig', { timeout: 30_000 }, () => {
     setup({
       'tsconfig.json': withOptions({ paths: { '#types': ['./types/props.ts'] } }),

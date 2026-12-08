@@ -50,8 +50,9 @@ export abstract class ProgramBackedProject<
     this.service.dispose();
   }
 
+  // A file the program already holds, such as a component a story imports, does not become a root.
   ensureFiles(fileNames: string[]): void {
-    this.files.ensureFiles(fileNames);
+    this.files.ensureFiles(fileNames.filter((fileName) => !this.hasSourceFile(fileName)));
   }
 
   hasSourceFile(fileName: string): boolean {

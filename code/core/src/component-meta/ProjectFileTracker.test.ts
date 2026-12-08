@@ -4,8 +4,9 @@ import {
   type FileSnapshotCache,
   ProjectFileTracker,
   filterSourceFilePaths,
-  isStoryRootFile,
+  createStoryRootFilter,
 } from './ProjectFileTracker.ts';
+import { normalizeStories } from '../common/utils/normalize-stories.ts';
 
 describe('filterSourceFilePaths', () => {
   it('drops files under a node_modules directory', () => {
@@ -79,7 +80,7 @@ describe('ProjectFileTracker path keys', () => {
   });
 });
 
-describe('isStoryRootFile', () => {
+describe('createStoryRootFilter', () => {
   it('takes story files by their suffix and declaration files outside node_modules', () => {
     expect(
       [
@@ -93,7 +94,7 @@ describe('isStoryRootFile', () => {
         '/repo/src/history.ts',
         '/repo/src/History.svelte',
         '/repo/node_modules/pkg/index.d.ts',
-      ].filter(isStoryRootFile)
+      ].filter(createStoryRootFilter())
     ).toEqual([
       '/repo/src/Button.stories.tsx',
       '/repo/src/Button.stories.mts',
@@ -102,5 +103,21 @@ describe('isStoryRootFile', () => {
       '/repo/src/stories.ts',
       '/repo/src/env.d.ts',
     ]);
+  });
+
+  it('takes story files from the stories entries when there are any', () => {
+    const patterns = normalizeStories(['../src/**/*.sb.tsx'], {
+      configDir: '/repo/.storybook',
+      workingDir: '/repo',
+    }).map(({ importPathMatcher }) => importPathMatcher.source);
+
+    expect(
+      [
+        '/repo/src/Button.sb.tsx',
+        '/repo/src/Button.stories.tsx',
+        '/repo/apps/Card.sb.tsx',
+        '/repo/src/env.d.ts',
+      ].filter(createStoryRootFilter({ workingDir: '/repo', patterns }))
+    ).toEqual(['/repo/src/Button.sb.tsx', '/repo/src/env.d.ts']);
   });
 });

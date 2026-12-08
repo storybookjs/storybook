@@ -4,7 +4,7 @@ export type { FileExtensionInfo, TsconfigParserModule } from './parse-tsconfig.t
 export { ProjectFileTracker, filterSourceFilePaths } from './ProjectFileTracker.ts';
 export { ProgramBackedProject } from './ProgramBackedProject.ts';
 export type { ProgramLike, ProgramProvider } from './ProgramBackedProject.ts';
-export type { FileSnapshotCache } from './ProjectFileTracker.ts';
+export type { FileSnapshotCache, StoryFilePatterns } from './ProjectFileTracker.ts';
 export type {
   ComponentMetaProjectBase,
   ComponentMetaProjectFactory,

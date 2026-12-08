@@ -22,6 +22,7 @@ const createManager = async ({
   typeScriptSpecifier,
   tsconfig,
   previewFile,
+  storyFiles,
 }: AngularDocgenOptions): Promise<AngularComponentMetaManager | undefined> => {
   try {
     // Imported at first use so the analyzer sees the TypeScript version the project builds with,
@@ -29,7 +30,8 @@ const createManager = async ({
     const manager = new AngularComponentMetaManager(
       await loadDocgenTypeScript(typeScriptSpecifier),
       tsconfig,
-      previewFile
+      previewFile,
+      storyFiles
     );
     manager.startWatching();
     return manager;

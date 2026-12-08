@@ -1,3 +1,7 @@
+import { relative } from 'pathe';
+
+import { normalizeStoryPath } from '../common/utils/paths.ts';
+import { posix } from '../common/utils/posix.ts';
 import { isInNodeModules, slash } from '../shared/utils/paths.ts';
 import type { FileChange, ProgramRoots, ProjectFileSystem } from './types.ts';
 
@@ -8,21 +12,39 @@ export function filterSourceFilePaths(fileNames: readonly string[]): string[] {
   return fileNames.map(slash).filter((fileName) => !isInNodeModules(fileName));
 }
 
+/** The `stories` entries of the main config: their matchers' sources, relative to `workingDir`. */
+export interface StoryFilePatterns {
+  workingDir: string;
+  patterns: string[];
+}
+
 /**
  * With `typescript.docgenTsconfig: 'auto'`, the default, a program is built from its tsconfig's story
- * files and its declaration files outside node_modules. Other files join through imports, or when
- * docgen asks for them.
+ * files and its declaration files outside node_modules. Story files are what the `stories` entries
+ * match; without entries, files named `*.stories.*` or `*.story.*`.
  */
-export function isStoryRootFile(fileName: string): boolean {
-  return (
-    /[./](stories|story)\.([cm]?[jt]sx?|svelte)$/.test(fileName) ||
-    (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName))
-  );
+export function createStoryRootFilter(storyFiles?: StoryFilePatterns) {
+  const isStory = storyFiles?.patterns.length
+    ? matchStories(storyFiles)
+    : (fileName: string) => /[./](stories|story)\.([cm]?[jt]sx?|svelte)$/.test(fileName);
+  return (fileName: string): boolean =>
+    isStory(fileName) || (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName));
+}
+
+function matchStories({ workingDir, patterns }: StoryFilePatterns) {
+  const matchers = patterns.map((pattern) => new RegExp(pattern));
+  return (fileName: string) => {
+    const importPath = posix(normalizeStoryPath(relative(workingDir, fileName)));
+    return matchers.some((matcher) => matcher.test(importPath));
+  };
 }
 
 export class ProjectFileTracker<Snapshot> {
   private projectVersion = 0;
   private shouldCheckRootFiles = false;
+  // A created file can satisfy an import that failed before; the next program re-resolves them all.
+  private resolutionsStale = false;
+  private resolutionsInvalidatedAt = -1;
   private readonly fileVersions = new Map<string, number>();
 
   constructor(
@@ -38,7 +60,17 @@ export class ProjectFileTracker<Snapshot> {
 
   getProjectVersion(): string {
     this.checkRootFilesUpdate();
+    if (this.resolutionsStale) {
+      this.resolutionsStale = false;
+      this.resolutionsInvalidatedAt = this.projectVersion;
+    }
     return this.projectVersion.toString();
+  }
+
+  // For the language service host: true while it builds the program of the version that follows a
+  // created or deleted file.
+  hasInvalidatedResolutions(): boolean {
+    return this.projectVersion === this.resolutionsInvalidatedAt;
   }
 
   getScriptFileNames(): string[] {
@@ -114,6 +146,7 @@ export class ProjectFileTracker<Snapshot> {
       } else {
         this.projectVersion++;
         this.shouldCheckRootFiles = true;
+        this.resolutionsStale = true;
       }
     }
     return this.projectVersion !== oldVersion;
@@ -155,11 +188,7 @@ export class ProjectFileTracker<Snapshot> {
     }
     const newFileNames = this.getCommandLineFn().fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
-      // A created file becomes a root: an import that failed to resolve before it existed is only
-      // retried when the roots change.
-      const old = new Set(this.commandLine.fileNames);
       const current = new Set(newFileNames);
-      newFileNames.filter((fileName) => !old.has(fileName)).forEach((f) => this.ensured.add(f));
       [...this.ensured].filter((f) => !current.has(f)).forEach((f) => this.ensured.delete(f));
       this.commandLine.fileNames = newFileNames;
       this.projectVersion++;

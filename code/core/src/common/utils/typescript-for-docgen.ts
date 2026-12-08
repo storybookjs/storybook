@@ -23,6 +23,7 @@ import {
 } from './builder-docgen-packages.ts';
 import { loadMainConfig } from './load-main-config.ts';
 import { loadPreviewOrConfigFile } from './load-preview-or-config-file.ts';
+import { normalizeStories } from './normalize-stories.ts';
 import { isTypeScript71Stable } from './typescript-7-1-stable.ts';
 
 /** Renderers whose docgen needs `typescript`, which they declare as a peer dependency. */
@@ -82,6 +83,8 @@ export interface DocgenTypeScriptOptions {
   tsconfig?: string;
   // The project's preview file, a root of every docgen program.
   previewFile?: string;
+  // The `stories` entries, which decide what the default program starts from.
+  storyFiles?: { workingDir: string; patterns: string[] };
 }
 
 export async function getDocgenTypeScriptOptions({
@@ -89,6 +92,9 @@ export async function getDocgenTypeScriptOptions({
   presets,
 }: Pick<Options, 'configDir' | 'presets'>): Promise<DocgenTypeScriptOptions> {
   const { docgenSpecifier, docgenTsconfig } = (await presets.apply('typescript', {})) ?? {};
+  const workingDir = process.cwd();
+  const entries = (await presets.apply('stories', [])) ?? [];
+  const stories = entries.length ? normalizeStories(entries, { configDir, workingDir }) : [];
   return {
     typeScriptSpecifier: docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined,
     tsconfig:
@@ -96,6 +102,9 @@ export async function getDocgenTypeScriptOptions({
         ? docgenTsconfig
         : resolve(configDir, docgenTsconfig),
     previewFile: loadPreviewOrConfigFile({ configDir }),
+    storyFiles: stories.length
+      ? { workingDir, patterns: stories.map(({ importPathMatcher }) => importPathMatcher.source) }
+      : undefined,
   };
 }
 

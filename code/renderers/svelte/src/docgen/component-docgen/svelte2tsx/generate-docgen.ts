@@ -201,8 +201,9 @@ function initializerToDefaultValue(
   return { text: UNPRINTABLE_DEFAULT };
 }
 
-// Without `jsx`, TypeScript resolves an import of `./Button.svelte` to `Button.svelte.tsx` but does
-// not add it to the program (TS6142), so a component joined only as a root.
+// Without `jsx`, TypeScript resolves `import Inner from './Inner.svelte'` to `Inner.svelte.tsx` but
+// leaves that file out of the program (TS6142). Builder docgen shares this on purpose; svelte2tsx
+// output has no JSX, so its output does not change. A function, because TypeScript 7 has no `JsxEmit`.
 const defaultOptions = (): ts.CompilerOptions => ({ jsx: ts.JsxEmit.Preserve });
 
 const FORCED_OPTIONS: ts.CompilerOptions = {

@@ -10,10 +10,7 @@ function summary(type: Type | undefined): string | undefined {
     return type.text;
   }
   if ('types' in type) {
-    return type.types
-      .filter((t) => t.type !== 'null')
-      .map(summary)
-      .join(type.type === 'union' ? ' | ' : ' & ');
+    return type.types.map(summary).join(type.type === 'union' ? ' | ' : ' & ');
   }
   return type.type;
 }
@@ -47,6 +44,29 @@ function storybookType(type: Type | undefined): SBType {
   }
 }
 
+/**
+ * The options of a literal union, with `null` last when the type allows it. A nullable boolean
+ * offers all three values, since a switch cannot reach `null`.
+ */
+function selectableValues(
+  declared: Type | undefined,
+  type: Type | undefined
+): (string | number | boolean | null)[] | undefined {
+  const nullable =
+    declared?.type === 'union' && declared.types.some((member) => member.type === 'null');
+  if (nullable && type?.type === 'boolean') {
+    return [true, false, null];
+  }
+  const members = type?.type === 'union' ? type.types : nullable && type ? [type] : [];
+  const values = members.flatMap((member) =>
+    member.type === 'literal' && typeof member.value !== 'boolean' ? [member.value] : []
+  );
+  if (values.length === 0 || values.length !== members.length) {
+    return undefined;
+  }
+  return nullable ? [...values, null] : values;
+}
+
 function withoutNullish(type: Type | undefined): Type | undefined {
   if (type?.type !== 'union') return type;
   const members = type.types.filter(
@@ -64,11 +84,7 @@ export function createServerArgTypes(docgen: Docgen): StrictArgTypes {
     const callable =
       type?.type === 'function' ||
       (type?.type === 'union' && type.types.some((member) => member.type === 'function'));
-    const literals = type?.type === 'union' ? type.types : [];
-    const values = literals.flatMap((type) =>
-      type.type === 'literal' && typeof type.value !== 'boolean' ? [type.value] : []
-    );
-    const enumValues = values.length > 0 && values.length === literals.length ? values : undefined;
+    const enumValues = selectableValues(prop.type, type);
     const jsDocTags: Record<string, string[]> = {};
     for (const tag of prop.jsDocTags ?? []) {
       (jsDocTags[tag.name] ??= []).push(tag.text);

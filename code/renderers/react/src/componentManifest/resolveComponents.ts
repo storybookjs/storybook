@@ -26,7 +26,7 @@ import {
 import { logger } from 'storybook/internal/node-logger';
 import type { StoryDoc } from 'storybook/internal/types';
 
-import { getCodeSnippet } from './generateCodeSnippet.ts';
+import { getCodeSnippet, markupRangeOf } from './generateCodeSnippet.ts';
 import {
   type ComponentRef,
   type DocgenEngine,
@@ -378,7 +378,8 @@ export interface ExtractedStorySnippets {
  * carrying the manifest tag); omit it to include every story in the file (the docgen provider).
  * Pass `references` to let a story's args resolve names other modules own; without it only the story
  * file itself is read, and anything it reaches for elsewhere is reported as unresolved.
- * Pass `withTemplate` to give each story the `template` the preview fills with its changed args.
+ * Pass `withTemplate` to give each story the `template` the preview fills with its changed args,
+ * and the `markupRange` of what the Storybook UI shows of it.
  */
 export function extractStorySnippets(
   csf: ParsedCsf,
@@ -411,7 +412,7 @@ export function extractStorySnippets(
           id: story.id,
           name,
           snippet,
-          ...(withTemplate && { template }),
+          ...(withTemplate && { template, markupRange: markupRangeOf(snippet) }),
           description,
           summary,
           ...(warning ? { warning } : {}),

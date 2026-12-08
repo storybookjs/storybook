@@ -1,5 +1,4 @@
 export const ADDON_ID = 'storybook/docs';
-export const PANEL_ID = `${ADDON_ID}/panel`;
 export const PARAM_KEY = `docs`;
 
 /** DOM id of the wrapper element the `Anchor` doc block renders around each story in a docs page. */
@@ -14,15 +13,16 @@ export enum SourceType {
    * Use the CODE logic if:
    *
    * - The user has set a custom source snippet in `docs.source.code` story parameter
-   * - The story is not an args-based story
+   * - Nothing can say how the story is drawn: no snippet of the story-docs service, and none the
+   *   renderer makes while the story renders, which it does for a story that takes args
    *
-   * Use the DYNAMIC rendered snippet if the story is an args story
+   * Use how the story is drawn otherwise: its JSX, its template or its markup
    */
   AUTO = 'auto',
 
   /** Render the code extracted by csf-plugin */
   CODE = 'code',
 
-  /** Render dynamically-rendered source snippet from the story's virtual DOM (currently React only) */
+  /** Render how the story is drawn, also where the renderer would not make a snippet of it */
   DYNAMIC = 'dynamic',
 }

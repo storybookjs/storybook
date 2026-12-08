@@ -14,6 +14,7 @@ import { type StoryDocsServiceState, storyDocsServiceDef } from './definition.ts
 import {
   isSnippetTemplate,
   prependToTemplate,
+  sliceTemplate,
   stripHoles,
 } from '../../../../docs-tools/snippetTemplate.ts';
 import { importPrefix } from './snippet.ts';
@@ -49,13 +50,32 @@ function withoutUnfillableTemplate(story: StoryDoc, liveSnippets: boolean): Stor
   return fillable ? story : doc;
 }
 
+// Drops a markup range that is no part of the story's snippet, or that its template cannot print
+// by itself because it cuts through a hole.
+function withoutUnreadableMarkupRange(story: StoryDoc): StoryDoc {
+  const { markupRange, ...doc } = story;
+  if (markupRange === undefined) {
+    return story;
+  }
+  const { start, end } = markupRange;
+  const readable =
+    story.snippet !== undefined &&
+    Number.isInteger(start) &&
+    Number.isInteger(end) &&
+    0 <= start &&
+    start <= end &&
+    end <= story.snippet.length &&
+    (story.template === undefined || sliceTemplate(story.template, start, end) !== undefined);
+  return readable ? story : doc;
+}
+
 const withoutUnfillableTemplates = (payload: StoryDocsPayload | undefined, liveSnippets: boolean) =>
   payload && {
     ...payload,
     stories: Object.fromEntries(
       Object.entries(payload.stories).map(([id, story]) => [
         id,
-        withoutUnfillableTemplate(story, liveSnippets),
+        withoutUnreadableMarkupRange(withoutUnfillableTemplate(story, liveSnippets)),
       ])
     ),
   };
@@ -69,10 +89,15 @@ function storyDocFromFile(entry: IndexEntry, result: FileResult): StoryDoc | und
     return story;
   }
   const prefix = importPrefix(result.value?.import);
+  if (!prefix) {
+    return story;
+  }
+  const { start, end } = story.markupRange ?? { start: 0, end: story.snippet.length };
   return {
     ...story,
     snippet: prefix + story.snippet,
     ...(story.template !== undefined && { template: prependToTemplate(prefix, story.template) }),
+    markupRange: { start: start + prefix.length, end: end + prefix.length },
   };
 }
 

@@ -495,6 +495,7 @@ export default {
     'StatelessTabList',
     'StatelessTabPanel',
     'StatelessTabsView',
+    'StoryCode',
     'StorybookIcon',
     'StorybookLogo',
     'SyntaxHighlighter',

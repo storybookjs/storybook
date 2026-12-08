@@ -12,6 +12,7 @@ import {
   formatTemplate,
   isSnippetTemplate,
   prependToTemplate,
+  sliceTemplate,
   stripHoles,
   withHoleSpace,
 } from './snippetTemplate.ts';
@@ -183,6 +184,35 @@ describe('prependToTemplate', () => {
       value,
     ]);
     expect(prependToTemplate<Place>('import x;\n\n', [value])).toEqual(['import x;\n\n', value]);
+  });
+});
+
+describe('sliceTemplate', () => {
+  const label = hole({ kind: 'attr', name: 'label', arg: 'label' }, ' label="Go"');
+  const added = hole({ kind: 'attrs', except: ['label'], spread: true }, '');
+  const template: SnippetTemplate<Place> = ['const Primary = () => <Button', label, added, ' />;'];
+  const snippet = stripHoles(template);
+  const start = snippet.indexOf('<Button');
+
+  it('is the part of the template that prints a range of the snippet', () => {
+    const sliced = sliceTemplate(template, start, snippet.length - 1);
+    expect(sliced).toEqual(['<Button', label, added, ' />']);
+    expect(stripHoles(sliced!)).toBe('<Button label="Go" />');
+  });
+
+  it('holds a hole that prints no text at either end of the range', () => {
+    const end = snippet.indexOf(' />');
+    expect(sliceTemplate(template, start, end)).toEqual(['<Button', label, added]);
+    expect(sliceTemplate(template, end, snippet.length)).toEqual([added, ' />;']);
+  });
+
+  it('leaves out a hole that ends where the range starts', () => {
+    expect(sliceTemplate(template, snippet.indexOf(' />'), snippet.length)).not.toContain(label);
+  });
+
+  it('is undefined for a range that cuts through a hole', () => {
+    expect(sliceTemplate(template, snippet.indexOf('label'), snippet.length)).toBeUndefined();
+    expect(sliceTemplate(template, 0, snippet.indexOf('="Go"'))).toBeUndefined();
   });
 });
 

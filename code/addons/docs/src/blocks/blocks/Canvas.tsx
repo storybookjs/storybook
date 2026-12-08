@@ -42,11 +42,10 @@ type CanvasProps = Pick<PurePreviewProps, 'withToolbar' | 'additionalActions' | 
    */
   meta?: ModuleExports;
   /**
-   * Specify the initial state of the source panel hidden: the source panel is hidden by default
-   * shown: the source panel is shown by default none: the source panel is not available and the
-   * button to show it is hidden
+   * Whether the story's code stands under it. `none` leaves it out; `hidden` and `shown` both show
+   * it, as the code is always open.
    *
-   * @default 'hidden'
+   * @default 'shown'
    */
   sourceState?: 'hidden' | 'shown' | 'none';
   /**
@@ -79,7 +78,7 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
   const withToolbar = props.withToolbar ?? story.parameters.docs?.canvas?.withToolbar ?? false;
   const additionalActions =
     props.additionalActions ?? story.parameters.docs?.canvas?.additionalActions;
-  const sourceState = props.sourceState ?? story.parameters.docs?.canvas?.sourceState ?? 'hidden';
+  const sourceState = props.sourceState ?? story.parameters.docs?.canvas?.sourceState;
   const className = props.className ?? story.parameters.docs?.canvas?.className;
   // By default, stories will be iframed, but most frameworks support inline rendering and override that in a docs entry file
   const inline = props.story?.inline ?? story.parameters?.docs?.story?.inline ?? false;
@@ -91,7 +90,6 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
   return (
     <PurePreview
       withSource={sourceState === 'none' ? undefined : sourceProps}
-      isExpanded={sourceState === 'shown'}
       withToolbar={withToolbar}
       additionalActions={additionalActions}
       className={className}

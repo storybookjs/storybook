@@ -12,11 +12,6 @@ const config: BuildEntries = {
         entryPoint: './src/preview.ts',
       },
       {
-        exportEntries: ['./manager'],
-        entryPoint: './src/manager.tsx',
-        dts: false,
-      },
-      {
         exportEntries: ['./blocks'],
         entryPoint: './src/blocks.ts',
       },

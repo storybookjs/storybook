@@ -33,6 +33,7 @@ import {
   stripHoles,
   withHoleSpace,
 } from 'storybook/internal/docs-tools';
+import { readMarkup } from 'storybook/open-service';
 
 import {
   type JsxValue,
@@ -42,6 +43,8 @@ import {
   printAttributes,
   printChildren,
 } from '../snippet-values.ts';
+import type { MarkupRange } from 'storybook/internal/types';
+
 import { invariant } from './utils.ts';
 
 function renderFunctionOf(resolution: RenderResolution) {
@@ -93,6 +96,71 @@ export function getCodeSnippet(
     imports: importedBind ? [...imports, importedBind.importRef] : imports,
     unresolved,
   };
+}
+
+// Where a snippet of `getCodeSnippet` holds how the story is drawn: the JSX of a story whose
+// function takes nothing and only returns it, or else its function. A `function` declaration with
+// anything else in it is that as it stands, so it has no range.
+export function markupRangeOf(snippet: string): MarkupRange | undefined {
+  const { program, comments } = parseModule(snippet);
+  const statement = program.body.length === 1 ? program.body[0] : undefined;
+  const declared = statement?.type === 'FunctionDeclaration';
+  const fn = declared
+    ? statement
+    : statement?.type === 'VariableDeclaration'
+      ? statement.declarations[0]?.init
+      : undefined;
+  if (!fn) {
+    return undefined;
+  }
+  const jsx = onlyJsxOf(fn, comments);
+  if (jsx && readsByItself(snippet, jsx)) {
+    return { start: jsx.start, end: jsx.end };
+  }
+  return declared ? undefined : { start: fn.start, end: fn.end };
+}
+
+// The JSX a function returns, when it takes nothing and does nothing else: the body of an arrow, or
+// the one statement of a block. A comment in the block, outside the JSX, is something else to read.
+function onlyJsxOf(fn: Node, comments: E.Comment[]) {
+  if (
+    (fn.type !== 'ArrowFunctionExpression' &&
+      fn.type !== 'FunctionExpression' &&
+      fn.type !== 'FunctionDeclaration') ||
+    fn.params.length > 0 ||
+    !fn.body
+  ) {
+    return undefined;
+  }
+  const { body } = fn;
+  if (isJsx(body)) {
+    return body;
+  }
+  const returned =
+    body.type === 'BlockStatement' &&
+    body.body.length === 1 &&
+    body.body[0].type === 'ReturnStatement'
+      ? body.body[0].argument
+      : undefined;
+  if (!isJsx(returned)) {
+    return undefined;
+  }
+  const commented = comments.some(
+    (comment) =>
+      body.start < comment.start &&
+      comment.end < body.end &&
+      (comment.end <= returned.start || returned.end <= comment.start)
+  );
+  return commented ? undefined : returned;
+}
+
+// Core takes the indent of the line the markup starts on off every line after it, and cannot tell
+// a line of a string from a line of code. Where that changes a string, the JSX keeps its function.
+function readsByItself(snippet: string, range: MarkupRange) {
+  const markup = snippet.slice(range.start, range.end);
+  return (
+    readMarkup(markup, snippet, range) === reindent(markup, lineIndent(snippet, range.start), '')
+  );
 }
 
 type Args = Record<string, Node>;

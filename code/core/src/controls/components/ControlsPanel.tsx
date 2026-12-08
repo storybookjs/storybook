@@ -15,7 +15,7 @@ import {
   useStorybookApi,
   useStorybookState,
 } from 'storybook/manager-api';
-import type { DocgenService } from 'storybook/open-service';
+import type { DocgenService, StoryDocsService } from 'storybook/open-service';
 import { styled } from 'storybook/theming/emotion';
 
 import {
@@ -25,6 +25,7 @@ import {
 import type { PresetColor } from '../../../../addons/docs/src/blocks/controls/types.ts';
 import { PARAM_KEY } from '../constants.ts';
 import { SaveStory } from './SaveStory.tsx';
+import { StoryDocs } from './StoryDocs.tsx';
 
 // Remove undefined values (top-level only)
 const clean = (obj: { [key: string]: any }) =>
@@ -52,6 +53,7 @@ const AddonWrapper = styled.div<{ showSaveFromUI: boolean }>(({ showSaveFromUI, 
 }));
 
 interface ControlsParameters {
+  disable?: boolean;
   sort?: SortType;
   expanded?: boolean;
   presetColors?: PresetColor[];
@@ -62,6 +64,7 @@ interface ControlsPanelProps {
   saveStory: () => Promise<unknown>;
   createStory: (storyName: string) => Promise<unknown>;
   docgenService?: DocgenService;
+  storyDocsService?: StoryDocsService;
 }
 
 function applyPresetColors(rows: ArgTypes, presetColors: PresetColor[] | undefined) {
@@ -84,10 +87,12 @@ function ControlsPanelTable({
   isLoading,
   saveStory,
   createStory,
+  storyDocsService,
 }: ControlsPanelProps & { rows: ArgTypes; isLoading: boolean }) {
   const [args, updateArgs, resetArgs, initialArgs] = useArgs();
   const [globals] = useGlobals();
   const {
+    disable,
     expanded,
     sort,
     presetColors,
@@ -106,6 +111,7 @@ function ControlsPanelTable({
   );
 
   const showSaveFromUI =
+    !disable &&
     hasControls &&
     storyData.type === 'story' &&
     storyData.subtype !== 'test' &&
@@ -115,18 +121,23 @@ function ControlsPanelTable({
 
   return (
     <AddonWrapper showSaveFromUI={showSaveFromUI}>
-      <ArgsTable
-        key={path} // resets state when switching stories
-        compact={!expanded && hasControls}
-        rows={withPresetColors}
-        args={args}
-        globals={globals}
-        updateArgs={updateArgs}
-        resetArgs={resetArgs}
-        inAddonPanel
-        sort={sort}
-        isLoading={isLoading}
-      />
+      {storyData.type === 'story' && (
+        <StoryDocs key={`docs:${storyData.id}`} story={storyData} service={storyDocsService} />
+      )}
+      {!disable && (
+        <ArgsTable
+          key={path} // resets state when switching stories
+          compact={!expanded && hasControls}
+          rows={withPresetColors}
+          args={args}
+          globals={globals}
+          updateArgs={updateArgs}
+          resetArgs={resetArgs}
+          inAddonPanel
+          sort={sort}
+          isLoading={isLoading}
+        />
+      )}
       {showSaveFromUI && <SaveStory {...{ resetArgs, saveStory, createStory }} />}
     </AddonWrapper>
   );

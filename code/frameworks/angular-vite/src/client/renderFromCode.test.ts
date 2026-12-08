@@ -103,14 +103,16 @@ describe('renderFromCode', () => {
     }
   );
 
-  it('hands what Angular reports for the template to onError', () => {
+  it('hands what its ErrorHandler gets before the template is drawn to onError, and logs it', () => {
     const onError = vi.fn();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     const story = typed('{{ label }}', {}, onError)({}, context);
     const error = new Error('NG0302');
 
     errorHandlerOf(story).useValue.handleError(error);
 
     expect(onError).toHaveBeenCalledWith(error);
+    expect(console.error).toHaveBeenCalledWith('ERROR', error);
   });
 
   it('leaves what is thrown once the template is drawn to Angular, also from the rest of the page', async () => {

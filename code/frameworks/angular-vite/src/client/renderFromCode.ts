@@ -3,11 +3,12 @@ import type { RenderFromCode } from 'storybook/internal/types';
 import { parseTemplate } from '@angular/compiler';
 import { APP_BOOTSTRAP_LISTENER, ErrorHandler } from '@angular/core';
 
-import { errorsOfTypedTemplates } from './render.ts';
 import type { AngularRenderer } from './types.ts';
 
+export const errorsOfTypedTemplates = new WeakSet<object>();
+
 // Draws a story from a typed template, with everything else its render returns. The template can
-// name the values of the story's file, as the code under the story does for an arg of one.
+// also name a value of the story's file.
 export const renderFromCode: RenderFromCode<AngularRenderer> = (
   template,
   { scope, render, onError }
@@ -28,13 +29,13 @@ export const renderFromCode: RenderFromCode<AngularRenderer> = (
     // page, as Angular's global error listeners report those to the same handler.
     let drawn = false;
     const handleError = (thrown: unknown) => {
-      if (drawn) {
-        return new ErrorHandler().handleError(thrown);
+      if (!drawn) {
+        if (thrown instanceof Object) {
+          errorsOfTypedTemplates.add(thrown);
+        }
+        onError(thrown);
       }
-      if (thrown instanceof Object) {
-        errorsOfTypedTemplates.add(thrown);
-      }
-      onError(thrown);
+      new ErrorHandler().handleError(thrown);
     };
     return {
       ...story,

@@ -2,7 +2,6 @@ import './globals.ts';
 
 export { render, renderToCanvas } from './render.ts';
 export { decorateStory as applyDecorators } from './decorateStory.ts';
-// Angular's compiler is in the preview already, so this is small enough to load with it.
 export { renderFromCode } from './renderFromCode.ts';
 
 import { enhanceArgTypes } from 'storybook/internal/docs-tools';

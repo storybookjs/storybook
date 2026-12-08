@@ -112,8 +112,10 @@ const useCode = ({
 
   // The emitted snippet is already transformed by emitTransformCode,
   // so only transformFromProps applies to it.
-  const activeTransformer =
-    transformFromProps ?? (sourceKind === 'emitted' ? undefined : sourceParameters.transform);
+  // Code that is still to come is not transformed: the answer would stand in for the code's.
+  const activeTransformer = awaitsService
+    ? undefined
+    : (transformFromProps ?? (sourceKind === 'emitted' ? undefined : sourceParameters.transform));
 
   const transformed = useTransformCode(
     { code, language: sourceKind === 'emitted' ? snippet?.language : undefined },

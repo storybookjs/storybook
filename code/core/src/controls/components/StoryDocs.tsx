@@ -198,8 +198,9 @@ function ServiceStoryDocs({ story, service }: { story: Story; service: StoryDocs
 
 // What a story's file says of it, and how it is drawn: its description and its code, which stand
 // above its controls. `service` is the story-docs service where the server reads the stories;
-// without it, and for a story of a composed Storybook, whose story docs are in that Storybook, the
-// code is what the story's renderer emits while it renders. Give it a key by story.
+// without it, the code is what the story's renderer emits while it renders. A story of a composed
+// Storybook has its story docs in that Storybook, whose preview emits its markup. Give it a key by
+// story.
 export const StoryDocs = ({ story, service }: { story: Story; service?: StoryDocsService }) =>
   service && !story.refId ? (
     <ServiceStoryDocs story={story} service={service} />

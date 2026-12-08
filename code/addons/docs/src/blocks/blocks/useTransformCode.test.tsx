@@ -84,20 +84,21 @@ describe('useTransformCode', () => {
     expect(logger.error).toHaveBeenCalledWith(error);
   });
 
-  it('keeps the last answer while an async transform runs again, and transforms no empty code', async () => {
-    const transform = vi.fn(async (code: string) => `T:${code}`);
+  it('keeps the last answer while an async transform runs again', async () => {
+    const transform = async (code: string) => `T:${code}`;
     const { result, rerender } = renderHook(
-      ({ code }) => useTransformCode({ code }, transform, storyContext),
-      { initialProps: { code: '' } }
+      ({ code, transformed }) =>
+        useTransformCode({ code }, transformed ? transform : undefined, storyContext),
+      { initialProps: { code: '', transformed: false } }
     );
     expect(result.current).toEqual({ code: '', language: undefined });
-    expect(transform).not.toHaveBeenCalled();
 
-    rerender({ code: '<Button />' });
+    // Empty code that was not transformed is no answer to keep.
+    rerender({ code: '<Button />', transformed: true });
     expect(result.current.pending).toBe(true);
     await waitFor(() => expect(result.current.code).toBe('T:<Button />'));
 
-    rerender({ code: '<Button primary />' });
+    rerender({ code: '<Button primary />', transformed: true });
     expect(result.current).toEqual({ code: 'T:<Button />', language: undefined });
     await waitFor(() => expect(result.current.code).toBe('T:<Button primary />'));
   });

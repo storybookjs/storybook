@@ -488,6 +488,46 @@ describe('storyDocsSourceBeforeEach', () => {
     expect(mockedEmitTransformCode).toHaveBeenCalledTimes(2);
   });
 
+  it('takes its emit back after one that is still on its way', async () => {
+    let finishEmit = () => {};
+    mockedEmitTransformCode.mockReturnValueOnce(
+      new Promise<void>((resolve) => (finishEmit = resolve))
+    );
+    const onClick = () => {};
+    const parameters = {};
+    const withOnClick = (value: () => void) =>
+      ({
+        id: storyId,
+        unmappedArgs: { onClick: value },
+        initialArgs: { onClick },
+        parameters,
+      }) as unknown as StoryContext;
+
+    storyDocsSourceBeforeEach(withOnClick(() => {}));
+    const reset = withOnClick(onClick);
+    storyDocsSourceBeforeEach(reset);
+    await settled();
+    expect(mockedEmitTransformCode).toHaveBeenCalledOnce();
+
+    finishEmit();
+    await settled();
+    expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(undefined, reset);
+  });
+
+  it('emits the markup of every story in a preview another Storybook composes', async () => {
+    vi.stubGlobal('location', { search: '?id=button--primary&refId=design-system' });
+    const context = withLabel('Go', {});
+    await render(context);
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
+      '<Button label="Go" />',
+      context,
+      warning,
+      false,
+      false
+    );
+    vi.unstubAllGlobals();
+  });
+
   it('emits every args change in order, even when an emit before it is not done', async () => {
     let finishTransform = () => {};
     mockedEmitTransformCode.mockReturnValueOnce(

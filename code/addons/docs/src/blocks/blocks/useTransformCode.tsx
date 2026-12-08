@@ -25,8 +25,7 @@ export function useTransformCode(
 
   let transformed: string | Promise<string> = source.code;
   let transformError: unknown;
-  // Code that is still to come is not transformed: its answer would stand in for the code's.
-  if (transform && source.code) {
+  if (transform) {
     try {
       transformed = transform(source.code, hideArgTypes(storyContext as StoryContext));
     } catch (error) {

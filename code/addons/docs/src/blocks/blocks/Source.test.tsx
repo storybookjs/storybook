@@ -376,6 +376,21 @@ describe('useSourceProps, where the server reads how a story is drawn', () => {
     expect(result.current.isLoading).toBeUndefined();
   });
 
+  it('does not transform while the service is still to answer', () => {
+    const transform = vi.fn((code: string) => `${code} // transformed`);
+    const docsContext = storyOf({ transform });
+    const { result, rerender } = renderHook(
+      ({ markup, warning, loading }) =>
+        useSourceProps({}, docsContext, noEmit, markup, warning, loading),
+      { initialProps: serviceSays('', undefined, true) }
+    );
+    expect(result.current).toMatchObject({ code: '', isLoading: true });
+    expect(transform).not.toHaveBeenCalled();
+
+    rerender(serviceSays('<Button />'));
+    expect(result.current.code).toBe('<Button /> // transformed');
+  });
+
   it('keeps the warning of markup a transform rewrote', () => {
     const transform = (code: string) => `${code} // transformed`;
     const { result } = renderHook(() =>

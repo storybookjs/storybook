@@ -29,8 +29,9 @@ const notEmitted = (storyId: string) => (error: unknown) =>
  * Preview `beforeEach` hook of a story page. The docs page and the story page ask the story-docs
  * service how a story is drawn themselves, so most stories emit nothing. The hook emits a story's
  * markup via {@link emitTransformCode} only where the preview alone can make it: with a
- * `parameters.docs.source.transform`, and with args the channel cannot carry to the manager. That
- * emit stands in for the service's markup on the story page.
+ * `parameters.docs.source.transform`, with args the channel cannot carry to the manager, and in a
+ * preview another Storybook composes, whose manager has no service of this one to ask. That emit
+ * stands in for the service's markup on the story page.
  */
 export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallback | void {
   if (
@@ -45,10 +46,15 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
   const storyId = context.id;
   const storyArgs = { unmappedArgs: context.unmappedArgs, initialArgs: context.initialArgs };
   const argsLost = !argsReachManager(storyArgs);
-  if (!argsLost && !context.parameters?.docs?.source?.transform) {
-    // The manager reads the args again: an emit without markup takes back the one that stood in.
+  // The manager of another Storybook loads this preview with the id it gave it.
+  const composed = new URLSearchParams(globalThis.location?.search).has('refId');
+  if (!argsLost && !composed && !context.parameters?.docs?.source?.transform) {
+    // The manager reads the args again: an emit without markup takes back the one that stood in,
+    // after any that is still on its way.
     if (overridden.delete(storyId)) {
-      void emitTransformCode(undefined, context).catch(notEmitted(storyId));
+      void Promise.resolve(emits.get(storyId))
+        .then(() => emitTransformCode(undefined, context))
+        .catch(notEmitted(storyId));
     }
     return;
   }
@@ -65,6 +71,7 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
   }
 
   let cancelled = false;
+  overridden.add(storyId);
   let load = loads.get(context.parameters);
   if (!load) {
     load = service.queries.storyDocs.loaded({ id: storyId.split('--')[0]!, scope: 'all' });
@@ -84,7 +91,6 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
       if (cancelled || markup === undefined) {
         return;
       }
-      overridden.add(storyId);
       // A provider prints its markup as it reads by itself, so nothing formats it.
       return emitTransformCode(markup, context, warning, argsLost, false);
     })

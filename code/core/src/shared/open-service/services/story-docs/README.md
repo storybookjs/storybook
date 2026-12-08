@@ -12,8 +12,9 @@ answers without markup of a story leaves the story's source as written.
 
 The preview `storyDocsSourceBeforeEach` hook emits markup via `SNIPPET_RENDERED` only for what the
 preview alone has on a story page: a `parameters.docs.source.transform`, and args the channel
-cannot carry (see [Where the snippet is filled](#where-the-snippet-is-filled)). Every other story
-render asks and emits nothing. That emit takes the place of the service's markup in the Controls
+cannot carry (see [Where the snippet is filled](#where-the-snippet-is-filled)). It also emits for
+every story of a preview another Storybook composes (its URL has a `refId`): that Storybook's
+manager has no story docs of this one. Every other story render asks nothing and emits nothing. That emit takes the place of the service's markup in the Controls
 panel when it comes; the panel does not wait for it. A docs page runs the `transform` itself.
 
 ## Markup

@@ -103,8 +103,7 @@ export class PostMessageTransport implements ChannelTransport {
     this.buffer = [];
     this.originValidator = getOriginValidator();
     this.insecureIframeMessaging = globalThis.INSECURE_IFRAME_MESSAGING === true;
-    // A built Storybook addresses its messages to any origin, so a ref whose URL redirects to
-    // another origin keeps receiving them.
+    // A built preview may be composed by any host, so it addresses its messages to any origin.
     this.pinsTargetOrigin =
       globalThis.CONFIG_TYPE === 'DEVELOPMENT' && !this.insecureIframeMessaging;
 
@@ -194,10 +193,7 @@ export class PostMessageTransport implements ChannelTransport {
         return;
       }
       try {
-        contentWindow.postMessage(
-          data,
-          this.config.page === 'manager' || this.pinsTargetOrigin ? targetOrigin : '*'
-        );
+        contentWindow.postMessage(data, targetOrigin);
       } catch (e) {
         logger.error('sending over postmessage fail');
       }
@@ -291,6 +287,9 @@ export class PostMessageTransport implements ChannelTransport {
   // In composition the manager lives on a different origin than this preview; the referrer
   // identifies which host embedded it.
   private getManagerTargetOrigin(): string {
+    if (!this.pinsTargetOrigin) {
+      return '*';
+    }
     const referrerOrigin = getReferrerOrigin();
 
     if (this.originValidator) {

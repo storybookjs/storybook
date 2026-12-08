@@ -4,7 +4,6 @@ import process from 'process';
 import { waitForPreviewReady } from './helpers.ts';
 
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
-const runsAgainstDevServer = !['build', 'static'].includes(process.env.STORYBOOK_TYPE || 'dev');
 
 const STORY_PATH = '/story/core-basics--basic';
 
@@ -160,8 +159,6 @@ test.describe('iframe messaging', () => {
   test('a preview iframe that navigated to another origin stops receiving manager events', async ({
     page,
   }) => {
-    test.skip(!runsAgainstDevServer, 'A built manager addresses its messages to any origin');
-
     const previewFrame = await getIframeContent(page, '#storybook-preview-iframe');
     await previewFrame.evaluate(() => {
       window.received = [];

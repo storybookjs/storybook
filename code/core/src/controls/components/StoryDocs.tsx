@@ -175,7 +175,8 @@ function ServiceStoryDocs({
   story,
   service,
   storyCode,
-}: StoryDocsProps & { service: StoryDocsService }) {
+  onLive,
+}: StoryDocsProps & { service: StoryDocsService; onLive?: (live: boolean) => void }) {
   const componentId = story.id.split('--')[0];
   const { storyDocs } = service.queries;
 
@@ -201,6 +202,8 @@ function ServiceStoryDocs({
   });
   const description = storyDocs.get({ id: componentId, scope: 'all' })?.stories[story.id]
     ?.description;
+  const live = Boolean(story.prepared && !shouldSkipStoryDocsEmit(story.parameters) && data?.live);
+  useEffect(() => onLive?.(live), [onLive, live]);
 
   return (
     <StoryDocsView
@@ -224,14 +227,16 @@ function ServiceStoryDocs({
 // above its controls. `service` is the story-docs service where the server reads the stories;
 // without it, the code is what the story's renderer emits while it renders. A story of a composed
 // Storybook has its story docs in that Storybook, whose preview emits its markup. `storyCode` is the
-// code typed for the story, which takes the place of its code. Give it a key by story.
+// code typed for the story, which takes the place of its code, and `onLive` hears whether the code
+// shown is live, the only code that can be typed in. Give it a key by story.
 export const StoryDocs = ({
   story,
   service,
   storyCode,
-}: StoryDocsProps & { service?: StoryDocsService }) =>
+  onLive,
+}: StoryDocsProps & { service?: StoryDocsService; onLive?: (live: boolean) => void }) =>
   service && !story.refId ? (
-    <ServiceStoryDocs story={story} service={service} storyCode={storyCode} />
+    <ServiceStoryDocs story={story} service={service} storyCode={storyCode} onLive={onLive} />
   ) : (
     <StoryDocsView story={story} storyCode={storyCode} />
   );

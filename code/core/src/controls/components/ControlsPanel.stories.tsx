@@ -896,10 +896,11 @@ export const CodeThatIsNotLive: Story = {
   decorators: withFramedPreview,
   beforeEach: previewSays({}),
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     await editorOf(canvasElement, 'false');
+    // Nothing is asked of the preview where nothing can be typed in.
+    await expect(framedPreview.storyCode).not.toHaveBeenCalled();
   },
 };
 

@@ -14,6 +14,7 @@ import type { SortType } from '../components';
 import { ArgsTable as PureArgsTable, TabbedArgsTable } from '../components';
 import { extractSubcomponentArgTypes, useDocgenServiceRows } from './argTypesShared';
 import { DocsContext } from './DocsContext';
+import { useServiceStorySource } from './use-service-story-docs';
 import { useArgs } from './useArgs';
 import { useGlobals } from './useGlobals';
 import { usePrimaryStory } from './usePrimaryStory';
@@ -65,8 +66,7 @@ function getControlsFilterProps(story: PreparedStory, props: ControlsProps): Con
   };
 }
 
-// `codeTyped`: whether code can be typed for the story, which only the story docs of the docgen
-// server print.
+// `codeTyped`: whether code can be typed for the story: where the docgen server prints its code live.
 function useControlsInteractiveState(
   story: PreparedStory,
   context: DocsContextProps,
@@ -183,7 +183,9 @@ const LegacyControls: FC<ControlsStoryProps> = ({ story, context, ...props }) =>
 const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...props }) => {
   const { parameters, argTypes } = story;
   const filterProps = getControlsFilterProps(story, props);
-  const interactiveState = useControlsInteractiveState(story, context, true);
+  // Code is typed only where the story's code is live.
+  const { live } = useServiceStorySource(story, context);
+  const interactiveState = useControlsInteractiveState(story, context, live);
   const { rows: serviceRows, isInitialLoading } = useDocgenServiceRows({
     componentId: story.id.split('--')[0],
     storyId: story.id,

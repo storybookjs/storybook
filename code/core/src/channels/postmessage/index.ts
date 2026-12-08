@@ -57,8 +57,11 @@ const findSenderFrame = (rawEvent: MessageEvent): HTMLIFrameElement | undefined 
       )
     : undefined;
 
-// The id of the frame the manager draws a composed Storybook's preview in starts with this.
-const REF_FRAME_PREFIX = 'storybook-ref-';
+/**
+ * The id of the frame the manager draws a composed Storybook's preview in starts with this. The
+ * channel knows a composed Storybook by it, so the manager names its frames with it.
+ */
+export const REF_FRAME_ID_PREFIX = 'storybook-ref-';
 
 // Only a dev-mode preview is wired to a dev server on the developer's machine, so only there is the
 // embedding manager's origin restricted. A built preview is static and may be composed by any host,
@@ -174,6 +177,7 @@ export class PostMessageTransport implements ChannelTransport {
       {
         key: KEY,
         event,
+        // An older manager that composes this preview knows it by this.
         refId: query.get('refId'),
       },
       stringifyOptions
@@ -268,7 +272,7 @@ export class PostMessageTransport implements ChannelTransport {
   private getIframeTargetOrigin(element: HTMLIFrameElement): string {
     if (
       this.insecureIframeMessaging ||
-      (globalThis.CONFIG_TYPE !== 'DEVELOPMENT' && element.id.startsWith(REF_FRAME_PREFIX))
+      (globalThis.CONFIG_TYPE !== 'DEVELOPMENT' && element.id.startsWith(REF_FRAME_ID_PREFIX))
     ) {
       return '*';
     }
@@ -332,26 +336,31 @@ export class PostMessageTransport implements ChannelTransport {
     return false;
   }
 
-  // A preview only accepts messages from the window that frames it: the manager, or the host that
-  // composes it. Another window that holds it, such as a page that opened it or the top of a page
-  // that frames the manager, could otherwise write the state the preview runs: the code of a story
-  // is drawn by what a reader types into it. A dev-mode preview also checks that window's origin:
-  // its own or a local host. A built preview, or one served from an opaque origin, may be framed
-  // by any host.
+  // A preview only accepts messages from the window that frames it, the manager or the host that
+  // composes it, and from a frame of its own on its own origin: a story a docs page draws in a frame
+  // of its own (`inline: false`). Not on an opaque origin, which every opaque page has. Another
+  // window that holds the preview, such as a page that opened it or the top of a page that frames
+  // the manager, could otherwise write the state the preview runs: the code of a story is drawn by
+  // what a reader types into it. A dev-mode preview also checks the framing window's origin: its
+  // own or a local host. A built preview, or one served from an opaque origin, may be framed by any
+  // host.
   private isAllowedToContactPreview(rawEvent: MessageEvent): boolean {
+    if (
+      rawEvent.source !== globalThis.self &&
+      (rawEvent.source as Window | null)?.parent === globalThis.self &&
+      rawEvent.origin !== 'null' &&
+      rawEvent.origin === globalThis.location?.origin
+    ) {
+      return true;
+    }
     if (globalThis.parent === globalThis.self || rawEvent.source !== globalThis.parent) {
-      // A story a docs page draws in a frame of its own (`inline: false`) posts to the docs page,
-      // which takes nothing from it.
-      if ((rawEvent.source as Window | null)?.parent === globalThis.self) {
-        return false;
-      }
       this.warnOnceAboutRejectedSender(
         rawEvent,
         `Ignored Storybook channel message from a window that does not frame this preview ` +
           `(origin "${rawEvent.origin}"). A preview only accepts channel messages from the window ` +
-          `that frames it. To accept messages from any window, set ` +
-          `"security.insecureIframeMessaging" to true in the main config of the Storybook serving ` +
-          `this preview.`
+          `that frames it and from its own frames on its origin. To accept messages from any ` +
+          `window, set "security.insecureIframeMessaging" to true in the main config of the ` +
+          `Storybook serving this preview.`
       );
       return false;
     }
@@ -417,7 +426,7 @@ export class PostMessageTransport implements ChannelTransport {
       }
 
       const { data } = rawEvent;
-      const { key, event, refId } =
+      const { key, event } =
         typeof data === 'string' && isJSON(data) ? parse(data, CHANNEL_OPTIONS) : data;
 
       if (key === KEY) {
@@ -430,15 +439,12 @@ export class PostMessageTransport implements ChannelTransport {
           ? `<span style="color: #FF4785">${event.type}</span>`
           : `<span style="color: #FFAE00">${event.type}</span>`;
 
-        if (this.config.page === 'manager') {
-          // The manager knows a composed Storybook by the frame it posts from, not by what it says.
-          const frameId = findSenderFrame(rawEvent)?.id ?? '';
-          delete event.refId;
-          if (frameId.startsWith(REF_FRAME_PREFIX)) {
-            event.refId = frameId.slice(REF_FRAME_PREFIX.length);
-          }
-        } else if (refId) {
-          event.refId = refId;
+        // The manager knows a composed Storybook by the frame it posts from, not by what it says.
+        // A preview hears no composed Storybook: a `refId` in the manager's address is not one.
+        const frameId = this.config.page === 'manager' ? (findSenderFrame(rawEvent)?.id ?? '') : '';
+        delete event.refId;
+        if (frameId.startsWith(REF_FRAME_ID_PREFIX)) {
+          event.refId = frameId.slice(REF_FRAME_ID_PREFIX.length);
         }
 
         event.source =

@@ -25,8 +25,16 @@ const Broken = defineComponent({
   },
 });
 // A story file has a `meta` at its top, which is also the name of an HTML element, and may import
-// lodash as `_`.
-const scope = { Button, Field, Broken, GREETING: 'Hello', meta: { component: Button }, _: {} };
+// lodash as `_` or jQuery as `$`.
+const scope = {
+  Button,
+  Field,
+  Broken,
+  GREETING: 'Hello',
+  meta: { component: Button },
+  _: {},
+  $: {},
+};
 
 type Render = ArgsStoryFn<VueRenderer>;
 

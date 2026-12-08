@@ -14,7 +14,7 @@ import {
 import type { VueRenderer } from './types.ts';
 
 export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, render, onError }) => {
-  // Throws where a page forbids eval: Vue's dev compiler would say an expression does not parse.
+  // Throws where a page forbids eval, before Vue says anything of the code.
   new Function('');
   // Vue reads a template that starts with `#` as the selector of an element.
   const draw = compile(code.replace(/^#/, '&#35;'), {

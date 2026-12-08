@@ -83,6 +83,11 @@
       "code": "./src/client-logger/index.ts",
       "default": "./dist/client-logger/index.js"
     },
+    "./internal/code-element": {
+      "types": "./dist/code-element/index.d.ts",
+      "code": "./src/code-element/index.ts",
+      "default": "./dist/code-element/index.js"
+    },
     "./internal/common": {
       "types": "./dist/common/index.d.ts",
       "code": "./src/common/index.ts",
@@ -303,6 +308,9 @@
     "@fal-works/esbuild-plugin-global-externals": "^2.1.2",
     "@jridgewell/remapping": "^2.3.5",
     "@jridgewell/sourcemap-codec": "^1.5.5",
+    "@lezer/common": "^1.5.0",
+    "@lezer/html": "^1.3.13",
+    "@lezer/javascript": "^1.5.7",
     "@ngard/tiny-isequal": "^1.1.0",
     "@polka/compression": "^1.0.0-next.28",
     "@preact/signals-core": "^1.14.2",

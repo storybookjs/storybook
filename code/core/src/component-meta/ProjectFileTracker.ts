@@ -12,6 +12,8 @@ export class ProjectFileTracker<Snapshot> {
   private projectVersion = 0;
   private shouldCheckRootFiles = false;
   private readonly fileVersions = new Map<string, number>();
+  // TypeScript lowercases the paths it asks about on a case-insensitive file system.
+  private reresolve = { version: -1, fileNames: new Set<string>() };
 
   constructor(
     private readonly fs: ProjectFileSystem,
@@ -119,6 +121,19 @@ export class ProjectFileTracker<Snapshot> {
       this.projectVersion++;
     }
     return stale;
+  }
+
+  /** Makes the next program resolve the imports of these files again. */
+  invalidateResolutions(fileNames: string[]): void {
+    const lowerCased = fileNames.map((fileName) => slash(fileName).toLowerCase());
+    this.reresolve = { version: ++this.projectVersion, fileNames: new Set(lowerCased) };
+  }
+
+  hasInvalidatedResolutions(fileName: string): boolean {
+    return (
+      this.reresolve.version === this.projectVersion &&
+      this.reresolve.fileNames.has(slash(fileName).toLowerCase())
+    );
   }
 
   private bumpFileVersion(fileName: string): void {

@@ -24,6 +24,7 @@ import {
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
   importClosure,
+  retryImportsOfCreatedFiles,
 } from '@storybook/component-meta-typescript';
 import { extractEntries } from './extract-entries.ts';
 
@@ -42,6 +43,7 @@ export class ComponentMetaProject
   private warmupTimer?: ReturnType<typeof setTimeout>;
   /** Entries to extract - set by the generator, replayed during warmup for targeted type resolution. */
   private entries: StoryRef[] = [];
+  private readonly refusedImports = new Set<string>();
 
   constructor(
     private typescript: typeof ts,
@@ -122,6 +124,8 @@ export class ComponentMetaProject
           const hostVersion = getHostScriptVersion(fileName);
           return `${hostVersion}:${this.files.getScriptVersion(fileName)}`;
         },
+        hasInvalidatedResolutions: (fileName: string) =>
+          this.files.hasInvalidatedResolutions(fileName),
       }),
       this.documentRegistry
     );
@@ -170,6 +174,29 @@ export class ComponentMetaProject
     }
   }
 
+  private retryCreated(program: ts.Program, closure: string[]): boolean {
+    return retryImportsOfCreatedFiles(
+      this.docgenTypeScript,
+      program.getTypeChecker(),
+      closure.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
+      {
+        resolve: (specifier, file) =>
+          this.typescript.resolveModuleName(
+            specifier.text,
+            file.fileName,
+            this.commandLine.options,
+            this.typescript.sys,
+            undefined,
+            undefined,
+            program.getModeForUsageLocation(file, specifier)
+          ).resolvedModule?.resolvedFileName,
+        inProgram: (fileName) => !!this.service.getProgram()?.getSourceFile(fileName),
+        retry: (importers) => this.files.invalidateResolutions(importers),
+        refused: this.refusedImports,
+      }
+    );
+  }
+
   extractPropsFromStories(entries: StoryRef[]): void {
     this.entries = entries;
 
@@ -185,12 +212,21 @@ export class ComponentMetaProject
     }
     // Prop types can live in any file reachable through imports, not just the component file.
     const entryFiles = allFiles.flatMap((fileName) => this.getSourceFile(fileName) ?? []);
-    const closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
+    let closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
     if (this.files.ensureFresh(closure)) {
       program = this.service.getProgram();
       if (!program) {
         return;
       }
+      closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
+    }
+    // A file created for an import that failed can bring more files into reach, so look twice.
+    for (let pass = 0; pass < 2 && this.retryCreated(program, closure); pass++) {
+      program = this.service.getProgram();
+      if (!program) {
+        return;
+      }
+      closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
     }
     extractEntries(
       {

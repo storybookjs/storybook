@@ -42,3 +42,53 @@ export const importClosure = (
   }
   return [...closure];
 };
+
+/**
+ * Retry the imports of `files` that found no module but find a file on disk the program lacks now.
+ * An import whose file the program still lacks after the retry goes into `refused`, and stays there.
+ */
+export const retryImportsOfCreatedFiles = (
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  files: readonly ts.SourceFile[],
+  options: {
+    resolve: (specifier: ts.StringLiteral, file: ts.SourceFile) => string | undefined;
+    inProgram: (fileName: string) => boolean;
+    retry: (importers: string[], found: string[]) => void;
+    refused: Set<string>;
+  }
+): boolean => {
+  const found = files.flatMap((file) =>
+    file.statements.flatMap((statement) => {
+      const specifier =
+        typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)
+          ? statement.moduleSpecifier
+          : undefined;
+      if (
+        !specifier ||
+        !typescript.isStringLiteral(specifier) ||
+        checker.getSymbolAtLocation(specifier)
+      ) {
+        return [];
+      }
+      const resolved = options.resolve(specifier, file);
+      const key = `${file.fileName}\n${specifier.text}\n${resolved}`;
+      return resolved && !options.inProgram(resolved) && !options.refused.has(key)
+        ? [{ importer: file.fileName, resolved, key }]
+        : [];
+    })
+  );
+  if (found.length === 0) {
+    return false;
+  }
+  options.retry(
+    [...new Set(found.map(({ importer }) => importer))],
+    found.map(({ resolved }) => resolved)
+  );
+  for (const { resolved, key } of found) {
+    if (!options.inProgram(resolved)) {
+      options.refused.add(key);
+    }
+  }
+  return true;
+};

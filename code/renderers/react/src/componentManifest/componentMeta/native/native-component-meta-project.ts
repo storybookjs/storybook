@@ -1,4 +1,8 @@
-import { NativeProject, importClosure } from '@storybook/component-meta-typescript';
+import {
+  NativeProject,
+  importClosure,
+  retryImportsOfCreatedFiles,
+} from '@storybook/component-meta-typescript';
 
 import type { StoryRef } from '../../getComponentImports.ts';
 import type { ReactComponentMetaProject } from '../ComponentMetaProject.ts';
@@ -9,6 +13,22 @@ export const WARMUP_DELAY_MS = 100;
 export class NativeComponentMetaProject extends NativeProject implements ReactComponentMetaProject {
   private warmupTimer?: ReturnType<typeof setTimeout>;
   private entries: StoryRef[] = [];
+  private readonly refusedImports = new Set<string>();
+
+  private retryCreated(closure: string[]): boolean {
+    return retryImportsOfCreatedFiles(
+      this.typescript,
+      this.getChecker(),
+      closure.flatMap((fileName) => this.getSourceFile(fileName) ?? []),
+      {
+        resolve: (specifier, file) => this.resolveModuleOnDisk(specifier.text, file.fileName),
+        inProgram: (fileName) => this.hasSourceFile(fileName),
+        retry: (_, found) =>
+          this.onFilesChanged(found.map((filePath) => ({ filePath, type: 'created' }))),
+        refused: this.refusedImports,
+      }
+    );
+  }
 
   extractPropsFromStories(entries: StoryRef[]): void {
     if (this.disposed) {
@@ -22,7 +42,14 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
     this.ensureFresh(allFiles);
     // Prop types can live in any file reachable through imports, not just the component file.
     const entryFiles = allFiles.flatMap((fileName) => this.getSourceFile(fileName) ?? []);
-    this.ensureFresh(importClosure(this.typescript, this.getChecker(), entryFiles));
+    let closure = importClosure(this.typescript, this.getChecker(), entryFiles);
+    if (this.ensureFresh(closure)) {
+      closure = importClosure(this.typescript, this.getChecker(), entryFiles);
+    }
+    // A file created for an import that failed can bring more files into reach, so look twice.
+    for (let pass = 0; pass < 2 && this.retryCreated(closure); pass++) {
+      closure = importClosure(this.typescript, this.getChecker(), entryFiles);
+    }
 
     try {
       extractEntries(

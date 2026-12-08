@@ -208,6 +208,12 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     return { id: this.project.id, ...this.programParams(rootFiles, commandLine) };
   }
 
+  // Without a snapshot, the resolver reads the disk as it is now, including files created since.
+  protected resolveModuleOnDisk(importId: string, fromFile: string): string | undefined {
+    return this.getModuleResolver().resolveModuleName(importId, dirname(fromFile)).resolvedModule
+      ?.resolvedFileName;
+  }
+
   private getModuleResolver(): ModuleResolver {
     this.moduleResolver ??= this.api.createModuleResolver(this.commandLine.options);
     return this.moduleResolver;

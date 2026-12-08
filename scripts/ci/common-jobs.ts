@@ -739,7 +739,7 @@ export const defineAffectedUnitTests_windows = (changedFiles: readonly string[])
         {
           run: {
             name: 'Run affected tests',
-            command: `yarn vitest related --run --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
+            command: `yarn vitest related --run --passWithNoTests --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
           },
         },
         testResults.persist(`test-results`),

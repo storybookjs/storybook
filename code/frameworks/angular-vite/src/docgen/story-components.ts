@@ -95,9 +95,8 @@ export const buildStoryComponentsPayload = (
     const { path } = metaComponent.component;
     add(() => (path ? [manager.extractComponentMeta(path, metaComponent.component)] : []));
   }
-  // `moduleMetadata` is a decorator, so a file without decorators stays out of the program.
-  const decorated = [csf._metaAnnotations, ...Object.values(csf._storyAnnotations)];
-  if (decorated.some((annotations) => annotations.decorators)) {
+  // A file that never writes the name calls no `moduleMetadata`, and stays out of the program.
+  if (csf._code.includes('moduleMetadata')) {
     add(() => manager.extractTemplateScope(storyFilePath));
   }
 

@@ -27,7 +27,9 @@ const Broken = (): never => {
 const scope = { Button, Counter, Broken, useState, useStorybookState };
 
 const onError = vi.fn();
-const compile = async (code: string) => renderFromCode(code, { scope, onError });
+const fileRender: ArgsStoryFn<ReactRenderer> = ({ label }) => <Button label={label} />;
+const compile = async (code: string) =>
+  renderFromCode(code, { scope, render: fileRender, onError });
 
 let canvas: HTMLElement;
 let root: Root;

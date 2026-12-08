@@ -1084,8 +1084,9 @@ export const init: ModuleFn<SubAPI, SubState> = ({
 
     await api.setIndex(index);
 
-    const refs = await fullAPI.getRefs();
-    for (const [refId, { internal_index, ...ref }] of Object.entries(refs)) {
+    // Each ref is read when its turn comes: a ref can load while the ones before it are rebuilt.
+    for (const refId of Object.keys(fullAPI.getRefs())) {
+      const { internal_index, ...ref } = fullAPI.getRefs()[refId];
       await fullAPI.setRef(refId, { ...ref, storyIndex: internal_index }, true);
     }
 

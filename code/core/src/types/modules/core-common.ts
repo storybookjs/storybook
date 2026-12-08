@@ -32,6 +32,7 @@ export type {
   StoryComponent,
 } from '../../shared/open-service/services/docgen/types.ts';
 export type {
+  MarkupRange,
   StoryDoc,
   StoryDocsById,
   StoryDocsError,
@@ -674,8 +675,8 @@ export interface StorybookFeatures {
   experimentalReactComponentMeta?: boolean;
 
   /**
-   * Enables the new code example generation for React components. You can see those examples when
-   * clicking on the "Show code" button in the Storybook UI.
+   * Enables the new code example generation for React components. You can see those examples
+   * under a story on a docs page in the Storybook UI.
    *
    * We refactored the code examples by reading the actual source file. This should make the code
    * examples a lot faster, more readable and more accurate. They are not dynamic though, it won't
@@ -699,9 +700,9 @@ export interface StorybookFeatures {
   docgenServer?: boolean;
 
   /**
-   * Let story snippets follow the controls. With `docgenServer` on, a snippet in the Code panel,
-   * Canvas › Show code and the MDX `<Source>` block shows the args a control changed. Set it to
-   * `false` to keep snippets static.
+   * Let story snippets follow the controls. With `docgenServer` on, the code of a story in the
+   * Controls panel, under the story on a docs page and in the MDX `<Source>` block shows the args a
+   * control changed. Set it to `false` to keep snippets static.
    *
    * @default true
    * @experimental

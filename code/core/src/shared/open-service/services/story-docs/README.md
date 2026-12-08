@@ -104,6 +104,12 @@ CSF factories, builders import only the project's preview file, so a module core
 `previewAnnotations` preset would not load. The registry is on `globalThis`, since the manager
 bundles the module with its own copy of `storybook/internal/docs-tools`.
 
+That module also registers the renderer's `CodeDialect` with `registerCodeDialect`: how its language
+writes a tag, in the terms of the same printers. `codeLanguage` of `storybook/internal/code-element`
+reads and writes the elements of a story's code with it: the element a place of the code is in, what
+its tag gives, and the code with one prop set, changed or taken out. Core parses the code, with the
+parsers CodeMirror colours it with, and loads them with the first call; the dialect holds no parser.
+
 - **Code panel:** fills in the manager with the change set of the manager's `args` and
   `initialArgs`, which the preview sends through the channel. The channel drops functions and the entries of a Map or Set, so the manager cannot run a
   `parameters.docs.source.transform`, and cannot see a function, Map or Set arg the preview changed. For such a

@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'pathe';
 
 import {
+  type ProjectRecord,
   createFirstSeenRecord,
   getKnownVersion,
   readProjectRecord,
@@ -198,7 +199,7 @@ describe('getKnownVersion', () => {
 });
 
 describe('createFirstSeenRecord', () => {
-  const firstSeen = {
+  const firstSeen: NonNullable<ProjectRecord['firstSeen']> = {
     version: '11.0.1',
     at: '2026-12-10T09:41:07Z',
     configSince: '2026-12-10T09:37:12Z',

@@ -44,7 +44,6 @@ const initializeMCPServer = async (options: Options, multiSource?: boolean) => {
     // opens one because the server announces them (Claude Code) waits out its own time limit.
     capabilities: {
       tools: { listChanged: false },
-      resources: { listChanged: false },
     },
   };
 

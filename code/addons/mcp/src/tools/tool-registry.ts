@@ -8,7 +8,6 @@ import {
 import type { McpServer } from 'tmcp';
 import type { AddonContext } from '../types.ts';
 import { withFriendlyErrors } from '../utils/format-validation-issues.ts';
-import { addPreviewStoriesResource, PREVIEW_STORIES_RESOURCE_URI } from './preview-stories.ts';
 // The error class must come from the same entry as `getToolset` (which throws it, via
 // `toolset-tools.ts`); a copy from another core entry is a different constructor and
 // `instanceof` would silently fail.
@@ -25,7 +24,6 @@ export type ToolMetadata = {
   description?: string;
   schema?: unknown;
   outputSchema?: unknown;
-  _meta?: Record<string, unknown>;
 };
 
 export type AddonToolRegistryContext = {
@@ -121,11 +119,7 @@ const docsToolDefinitions: AddonToolDefinition[] = [
 
 const addonToolDefinitions: AddonToolDefinition[] = [
   fromToolset({
-    options: {
-      method: 'stories.preview',
-      mcpEventName: 'tool:previewStories',
-      extras: { _meta: { ui: { resourceUri: PREVIEW_STORIES_RESOURCE_URI } } },
-    },
+    options: { method: 'stories.preview', mcpEventName: 'tool:previewStories' },
   }),
   fromToolset({
     options: { method: 'stories.changed', mcpEventName: 'tool:getChangedStories' },
@@ -190,8 +184,6 @@ export async function registerAddonMcpTools(
   server: McpServer<any, AddonContext>,
   context: AddonToolRegistryContext
 ) {
-  await addPreviewStoriesResource(server);
-
   for (const definition of addonToolDefinitions) {
     if (definition.available(context)) {
       try {

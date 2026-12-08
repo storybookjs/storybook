@@ -67,7 +67,7 @@ export const storyComponentsServiceDef = defineService({
     },
     storyComponent: {
       description:
-        'Returns the description and props of the component with a key that `storyComponents` gave, or undefined when no loaded component id names it.',
+        'Returns the description and props of the component with a key that `storyComponents` gave, or undefined when no loaded component id names it. Loading `storyComponents` loads its components on a dev server; a static build fetches each when this query is loaded.',
       input: v.object({ key: v.string() }),
       output: v.optional(storyComponentSchema),
       handler: ({ key }, ctx) => getOwn(ctx.self.state.docs, key),

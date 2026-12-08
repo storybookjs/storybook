@@ -151,6 +151,33 @@ describe('server static builds', () => {
       });
     });
 
+    it('fails when staticFiles leaves out the staticPath of the input, which the browser fetches', async () => {
+      registerService(
+        defineService({
+          id: 'internal-fixture/static-files-without-own-path',
+          description: 'Writes the state of its input to another path than its staticPath.',
+          initialState: { value: 'loaded' },
+          queries: {
+            value: {
+              description: 'Returns the value.',
+              input: v.undefined(),
+              output: v.string(),
+              handler: (_input, ctx) => ctx.self.state.value,
+              load: async () => {},
+              staticPath: () => 'value.json',
+              staticFiles: (state) => ({ 'elsewhere.json': state }),
+              staticInputs: async () => [undefined],
+            },
+          },
+          commands: {},
+        })
+      );
+
+      await expect(buildStaticFiles()).rejects.toThrow(
+        'must name its staticPath, "internal-fixture/static-files-without-own-path/value.json"'
+      );
+    });
+
     it('uses the shared registry when static load and static inputs resolve another service', async () => {
       const sourceService = registerService(mutableRecordLookupServiceDef);
       await sourceService.commands.assignRecordField({

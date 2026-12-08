@@ -158,6 +158,7 @@ describe('getFocusJobs', () => {
       'build--linux',
       'typescript-validation--affected',
       'tests--linux--affected',
+      'build--windows',
       'tests--windows--affected',
       'lint-and-format--affected',
       'local-storybook---chromatic',

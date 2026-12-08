@@ -718,32 +718,29 @@ export const testUnit_windows = defineJob(
   [build_windows]
 );
 
-/** Run the unit tests whose imports reach `changedFiles` on Windows, without a build. */
+/** Run the unit tests whose imports reach `changedFiles` on Windows. */
 export const defineAffectedUnitTests_windows = (changedFiles: readonly string[]) =>
-  defineJob('Tests (windows, affected)', () => ({
-    executor: WINDOWS_EXECUTOR,
-    steps: [
-      git.checkout({ forceHttps: true }),
-      node.installOnWindows(),
-      // Read-only: a tree installed without builds must not replace the one the build caches.
-      cache.attach([NODE_MODULES_CACHE_KEY('windows')]),
-      {
-        run: {
-          name: 'Install dependencies',
-          command: 'yarn install --mode=skip-build',
+  defineJob(
+    'Tests (windows, affected)',
+    () => ({
+      executor: WINDOWS_EXECUTOR,
+      steps: [
+        ...restoreWindowsForUnitTests(),
+        writeChangedFiles(changedFiles),
+        {
+          run: {
+            name: 'Run affected tests',
+            command: `yarn vitest related --run --passWithNoTests --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
+          },
         },
-      },
-      writeChangedFiles(changedFiles),
-      {
-        run: {
-          name: 'Run affected tests',
-          command: `yarn vitest related --run --passWithNoTests --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
-        },
-      },
-      testResults.persist(`test-results`),
-      ...(changedFiles.some((file) => file.startsWith('ecosystem-qa/')) ? ecosystemQaSteps() : []),
-    ],
-  }));
+        testResults.persist(`test-results`),
+        ...(changedFiles.some((file) => file.startsWith('ecosystem-qa/'))
+          ? ecosystemQaSteps()
+          : []),
+      ],
+    }),
+    [build_windows]
+  );
 
 export const defineCircleciCompletion = (requires: JobOrNoOpJob[]) =>
   defineJob(

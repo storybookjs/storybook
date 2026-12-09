@@ -132,5 +132,3 @@ export async function completion(components: () => CodeComponents | undefined) {
     ]
   );
 }
-
-export { startCompletion } from '@codemirror/autocomplete';

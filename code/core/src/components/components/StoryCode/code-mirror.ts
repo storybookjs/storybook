@@ -34,11 +34,12 @@ export const languageOf = (parser: EditorParser): Language => LRLanguage.define(
 // - for JSX, CodeMirror's own language for it, which knows how its lines indent and what comments
 //   them out, and closes a tag that is typed (it brings CodeMirror's completion along);
 // - with `components`, what can be typed is offered.
-// Keys pressed and text put in while it loads wait for it, in their order, and then act as every
-// later key does. The browser would move the caret by what is drawn of the code, which is not all
-// of it.
+// Keys pressed and text put in while it loads wait for it, in their order, for a second at most,
+// and then act as every later key does. The browser would move the caret by what is drawn of the
+// code, which is not all of it.
 const editing = new Compartment();
 const read = new Compartment();
+const HOLD_MS = 1000;
 function whileTypedIn(grammar: string, components: () => CodeComponents | undefined) {
   let loading: Promise<void> | undefined;
   let held: Held[] | undefined;
@@ -47,6 +48,12 @@ function whileTypedIn(grammar: string, components: () => CodeComponents | undefi
       return;
     }
     held = [];
+    const release = () => {
+      const waited = held ?? [];
+      held = undefined;
+      waited.forEach((one) => press(view, one));
+    };
+    const late = setTimeout(release, HOLD_MS);
     loading = Promise.all([
       import('./code-editing.ts'),
       grammar === 'jsx' ? import('@codemirror/lang-javascript') : undefined,
@@ -64,9 +71,8 @@ function whileTypedIn(grammar: string, components: () => CodeComponents | undefi
       // Tried again at the next focus. Until then the code can be typed in, without undo.
       .catch(() => (loading = undefined))
       .finally(() => {
-        const keys = held ?? [];
-        held = undefined;
-        keys.forEach((key) => press(view, key));
+        clearTimeout(late);
+        release();
       });
   };
   const hold = (event: Event, what: Held) => {
@@ -81,20 +87,17 @@ function whileTypedIn(grammar: string, components: () => CodeComponents | undefi
     editing.of([]),
     EditorView.domEventHandlers({
       focus: (_, view) => void load(view),
-      keydown: (event) => {
-        // Not a key a keyboard on a screen composes with, one that leaves the editor, or one of the
-        // clipboard, whose text comes as input.
-        const own =
-          event.isComposing ||
-          event.key === 'Tab' ||
-          event.key === 'Unidentified' ||
-          ((event.ctrlKey || event.metaKey) && /^[cvx]$/i.test(event.key));
-        return !own && hold(event, event);
+      keydown: (event) => !own(event) && hold(event, event),
+      // CodeMirror puts a paste in at once, before the keys that wait.
+      paste: (event) => {
+        const text = event.clipboardData?.getData('text/plain');
+        return !!text && hold(event, { text, paste: true });
       },
-      beforeinput: (event) => {
-        const put = text(event);
-        return put !== undefined && hold(event, put);
-      },
+      beforeinput: (event) =>
+        event.cancelable &&
+        event.inputType === 'insertText' &&
+        !!event.data &&
+        hold(event, { text: event.data, paste: false }),
       // Code is typed or pasted here, never dropped: a drag can start in a page that frames this one.
       drop: () => true,
     }),
@@ -104,24 +107,25 @@ function whileTypedIn(grammar: string, components: () => CodeComponents | undefi
 // What waits: a key, or text that was typed or pasted.
 type Held = KeyboardEvent | { text: string; paste: boolean };
 
-// The text an input puts in, where it can wait: typed or pasted, and not composed.
-function text(event: InputEvent) {
-  const paste = event.inputType === 'insertFromPaste';
-  const put = paste ? event.dataTransfer?.getData('text/plain') : event.data;
-  return event.cancelable && (paste || event.inputType === 'insertText') && put
-    ? { text: put, paste }
-    : undefined;
-}
+// A key the browser or a keyboard does itself: one that composes or is still to be composed, one
+// that leaves the editor, Escape and the function keys, and the clipboard's, whose text comes as a
+// paste.
+const own = (event: KeyboardEvent) =>
+  event.isComposing ||
+  event.keyCode === 229 ||
+  ['Dead', 'Unidentified', 'Tab', 'Escape'].includes(event.key) ||
+  /^F\d+$/.test(event.key) ||
+  ((event.ctrlKey || event.metaKey) && /^[cvx]$/i.test(event.key));
 
-// A key or a text as the editor takes it: by its keys, or as text that is put in.
+// A key or a text as the editor takes it: by its keys, or as text that is put in. A character can
+// come with Ctrl and Alt both, as AltGr gives it.
 function press(view: EditorView, held: Held) {
   const put =
     held instanceof KeyboardEvent
       ? !runScopeHandlers(view, held, 'editor') &&
         [...held.key].length === 1 &&
-        !held.ctrlKey &&
         !held.metaKey &&
-        !held.altKey && { text: held.key, paste: false }
+        (!held.ctrlKey || held.altKey) && { text: held.key, paste: false }
       : held;
   if (!put) {
     return;

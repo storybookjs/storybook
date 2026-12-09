@@ -4,7 +4,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import type { StrictArgTypes } from 'storybook/internal/types';
 
-import { EditorView } from '@codemirror/view';
 import { AlertIcon } from '@storybook/icons';
 
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
@@ -656,15 +655,15 @@ export const OffersNothingAtAKeyThatTypesNoCharacter: Story = {
   args: { ...OffersTagsPropsAndValues.args, code: '<Button ' },
   play: async ({ canvasElement }) => {
     const editor = await editorOf(canvasElement);
-    // A new line as the browser types it in the moment after the focus, while the keys load.
-    const view = EditorView.findFromDOM(editor)!;
-    const end = view.state.doc.length;
+    // Also an Enter pressed in the moment after the focus, which waits for the keys to load.
+    const mac = /Mac/.test(navigator.platform);
     editor.focus();
-    view.dispatch({
-      changes: { from: end, insert: '\n' },
-      selection: { anchor: end + 1 },
-      userEvent: 'input.type',
-    });
+    for (const key of [{ key: 'End', ctrlKey: !mac, metaKey: mac }, { key: 'Enter' }]) {
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true })
+      );
+    }
+    await waitFor(() => expect(editor.innerText).toMatch(/^<Button \n\s*$/));
     await new Promise((resolve) => setTimeout(resolve, 400));
     await expect(offered()).toEqual([]);
 
@@ -705,31 +704,28 @@ export const KeysWhileItLoads: Story = {
   },
 };
 
-/** Text put in while what typing needs loads waits behind the keys pressed before it. */
+/**
+ * Text put in while what typing needs loads waits behind the keys pressed before it: a paste, a
+ * character AltGr gives, and text that comes as input.
+ */
 export const TextWhileItLoads: Story = {
   args: { code: '<Card />', onChange: fn() },
   play: async ({ canvasElement }) => {
     const editor = await editorOf(canvasElement);
     const mac = /Mac/.test(navigator.platform);
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', '<Button />');
+    const init = { bubbles: true, cancelable: true };
     editor.focus();
-    editor.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'a',
-        ctrlKey: !mac,
-        metaKey: mac,
-        bubbles: true,
-        cancelable: true,
-      })
-    );
-    editor.dispatchEvent(
-      new InputEvent('beforeinput', {
-        inputType: 'insertText',
-        data: '<Button />',
-        bubbles: true,
-        cancelable: true,
-      })
-    );
-    await waitFor(() => expect(editor.innerText).toBe('<Button />'));
+    for (const event of [
+      new KeyboardEvent('keydown', { ...init, key: 'a', ctrlKey: !mac, metaKey: mac }),
+      new ClipboardEvent('paste', { ...init, clipboardData }),
+      new KeyboardEvent('keydown', { ...init, key: '{', ctrlKey: true, altKey: true }),
+      new InputEvent('beforeinput', { ...init, inputType: 'insertText', data: 'x' }),
+    ]) {
+      editor.dispatchEvent(event);
+    }
+    await waitFor(() => expect(editor.innerText).toBe('<Button />{x'));
   },
 };
 

@@ -110,7 +110,11 @@ export function selectLiveSnippetForStory(
       [selectWarningForStory(payload, storyId), reason].filter(Boolean).join(' ') || undefined,
   });
   if (!storyArgsChanged(changes)) {
-    return { ...staticSnippet(), ...(liveSnippets() && story?.template !== undefined && LIVE) };
+    return {
+      ...staticSnippet(),
+      ...(liveSnippets() && story?.template !== undefined && LIVE),
+      ...(story?.partial && PARTIAL),
+    };
   }
   if (story?.snippet === undefined) {
     return staticSnippet();
@@ -139,6 +143,7 @@ export function selectLiveSnippetForStory(
       ...(narrow && { narrow: fill(narrow) }),
       warning: story.warning,
       ...LIVE,
+      ...(story.partial && PARTIAL),
     };
   } catch (error) {
     // By name: a renderer may bundle its own copy of the error class.
@@ -155,3 +160,4 @@ export function selectLiveSnippetForStory(
 
 const NOT_FOLLOWING = 'The snippet does not follow the changed args.';
 const LIVE = { live: true } as const;
+const PARTIAL = { partial: true } as const;

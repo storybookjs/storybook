@@ -1,1 +1,3 @@
-{}
+{
+  "Default": "html`<h1>${'Hello & <changed>'}</h1>`",
+}

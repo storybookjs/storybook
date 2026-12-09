@@ -11,6 +11,15 @@
     },
     "webcomponentsfixtures-lit-inheritance-mixin--dom-node": {
       "id": "webcomponentsfixtures-lit-inheritance-mixin--dom-node",
+      "markup": "() => {
+  const el = document.createElement('lit-inheritance-mixin');
+  el.setAttribute('base-label', String('Inherited'));
+  if (true) {
+    el.setAttribute('mixed-active', '');
+  }
+  el.setAttribute('count', String(5));
+  return el;
+}",
       "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('lit-inheritance-mixin');

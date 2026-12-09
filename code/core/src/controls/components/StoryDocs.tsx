@@ -209,7 +209,10 @@ function ServiceStoryDocs({
   });
   const description = storyDocs.get({ id: componentId, scope: 'all' })?.stories[story.id]
     ?.description;
-  const live = Boolean(story.prepared && !shouldSkipStoryDocsEmit(story.parameters) && data?.live);
+  // Markup that leaves out some of what the story draws follows its args, and is only shown.
+  const live = Boolean(
+    story.prepared && !shouldSkipStoryDocsEmit(story.parameters) && data?.live && !data.partial
+  );
   useEffect(() => onLive?.(live), [onLive, live]);
 
   return (
@@ -220,7 +223,7 @@ function ServiceStoryDocs({
       service={
         story.prepared
           ? {
-              ...(!shouldSkipStoryDocsEmit(story.parameters) && { ...data, loading }),
+              ...(!shouldSkipStoryDocsEmit(story.parameters) && { ...data, live, loading }),
               ...(description && { description }),
             }
           : undefined

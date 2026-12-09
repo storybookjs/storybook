@@ -69,7 +69,8 @@ export function watchComponent(
 
 // The rows of an element and the value its tag gives each: the props of its component (`argTypes`)
 // and what its tag writes, those named in `first` before the others. `inferRows` is what makes the
-// rows of a story's args. `content` is the prop the content between its tags is given as.
+// rows of a story's args. `content` is the prop the content between its tags is given as. A prop its
+// tag cannot give, as `gives` says, has a row without a control.
 export function elementRows({
   element,
   argTypes,
@@ -78,6 +79,7 @@ export function elementRows({
   parameters,
   inferRows,
   content,
+  gives = () => true,
 }: {
   element: CodeElement;
   argTypes: ArgTypes | undefined;
@@ -86,6 +88,7 @@ export function elementRows({
   parameters: Parameters | undefined;
   inferRows: typeof mergeServiceArgTypes;
   content: string;
+  gives?: CodeLanguage['gives'];
 }): { rows: ArgTypes; args: Args } {
   const args: Args = {};
   for (const [prop, given] of Object.entries(element.props)) {
@@ -114,8 +117,9 @@ export function elementRows({
       const row = inferred[name];
       const value = args[name];
       // A value the code says another way, such as a call, a function or JSX, has no control.
-      // A slot is filled between the tags, which only the row of what stands there writes.
-      const filled = row.table?.category === 'slots' && name !== content;
+      // A slot is filled between the tags, which only the row of what stands there writes, and a
+      // prop the dialect says no tag gives is given another way.
+      const filled = (row.table?.category === 'slots' || !gives(name, row)) && name !== content;
       if (filled || (Object.hasOwn(element.props, name) && !Object.hasOwn(args, name))) {
         return [name, { ...row, control: { disable: true } }];
       }
@@ -212,6 +216,7 @@ export function elementControls(
           },
       inferRows: story.inferRows,
       content: language.content,
+      gives: language.gives,
     }),
     updateArgs: (args) => {
       const written = Object.entries(args).reduce(

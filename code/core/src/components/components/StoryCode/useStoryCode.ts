@@ -14,6 +14,9 @@ import type { CodeComponents } from './code-completion.ts';
 
 type Preview = typeof __STORYBOOK_PREVIEW__ | undefined;
 
+// A valid custom element name, as html allows one, in ASCII: a lowercase letter, then a hyphen.
+const CUSTOM_ELEMENT = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
+
 // The phases that end a story's render.
 const DONE = ['finished', 'aborted'];
 
@@ -35,7 +38,9 @@ export const framedPreview = (): Preview => {
 };
 
 // Of the components the service knows for the story's file, the ones the story's preview hands out
-// to typed code: the service also names an import the file never reads, which no code can draw.
+// to typed code: the service also names an import the file never reads, which no code can draw. A
+// custom element's tag is no name of code a file could hand out: a template writes it without an
+// import, and the provider names it as an element of the project.
 function storyCodeComponents(
   storyId: StoryId,
   preview: () => Preview,
@@ -55,7 +60,9 @@ function storyCodeComponents(
           ?.storyCodeNames({ storyId })
           .catch(() => []),
       ]);
-      return Object.keys(components).filter((name) => handedOut.includes(name.split('.')[0]));
+      return Object.keys(components).filter(
+        (name) => CUSTOM_ELEMENT.test(name) || handedOut.includes(name.split('.')[0])
+      );
     },
     // By the key the name has now: a component gets another key whenever one of its props changes.
     props: async (name) => {

@@ -1422,6 +1422,48 @@ export const Primary = {
     }
   );
 
+  it('shows a dynamic component whose `is` gives the component itself', async () => {
+    const snippet = await primarySnippet(`
+export const Primary = {
+  render: () => ({
+    components: { MyButton },
+    setup() {
+      const Modal = { Root: MyButton };
+      return { Modal };
+    },
+    template: '<component :is="Modal.Root" label="Hi" />',
+  }),
+};
+`);
+
+    expect(snippet).toContain('<component :is="Modal.Root" label="Hi" />');
+    expect(snippet).toContain('const Modal = { Root: MyButton };');
+  });
+
+  it("bails on a dynamic component whose `is` is a component's name", async () => {
+    expect(
+      await primarySnippet(`
+export const Primary = {
+  render: () => ({ components: { MyButton }, template: '<component :is="\\'MyButton\\'" />' }),
+};
+`)
+    ).toBeUndefined();
+  });
+
+  it('bails on a dynamic component whose `is` may give a name', async () => {
+    expect(
+      await primarySnippet(`
+export const Primary = {
+  render: () => ({
+    components: { MyButton },
+    setup: () => ({ wide: true }),
+    template: '<component :is="wide ? \\'MyButton\\' : \\'div\\'" />',
+  }),
+};
+`)
+    ).toBeUndefined();
+  });
+
   it('renders a component named Component when no is binding makes it dynamic', async () => {
     expect(
       await primarySnippet(

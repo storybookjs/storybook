@@ -23,10 +23,10 @@ const jsx = `<ToggleGroup aria-label="Align" defaultValue={['center']}>
 const shownOf = (canvasElement: HTMLElement) =>
   canvasElement.querySelector<HTMLElement>('pre[role="textbox"]')!;
 
-// Someone puts the focus in the code, and the editor has taken the place of the plain code once its
+// Someone clicks in the code, and the editor has taken the place of the plain code once its
 // content is in the page.
 const editorOf = (canvasElement: HTMLElement) => {
-  canvasElement.querySelector<HTMLElement>('pre[tabindex]')?.focus();
+  canvasElement.querySelector<HTMLElement>('pre[tabindex]')?.click();
   return waitFor(() => {
     const content = canvasElement.querySelector<HTMLElement>('.cm-content');
     if (!content) {
@@ -60,40 +60,35 @@ export const JSX: Story = {
 };
 
 /**
- * Code to type in is drawn as the code that cannot be until someone puts the focus or the pointer
- * in it, so a page nobody types on loads nothing of the editor. The editor then has the focus, with
- * the caret where the pointer put it.
+ * Code to type in is drawn as the code that cannot be until someone clicks in it, so a page nobody
+ * types on loads nothing of the editor, and text selected to be copied stays selected. The editor
+ * then has the focus, with the caret where the click put it.
  */
 export const LoadsTheEditorForSomeoneWhoTypes: Story = {
   args: { onChange: fn(), onCaret: fn() },
   play: async ({ args, canvasElement }) => {
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await expect(canvasElement.querySelector('.cm-content')).toBeNull();
-
-    // A mouse down just before "Center" on the third line.
-    const walker = document.createTreeWalker(shownOf(canvasElement), NodeFilter.SHOW_TEXT);
+    const shown = shownOf(canvasElement);
+    const walker = document.createTreeWalker(shown, NodeFilter.SHOW_TEXT);
     let text = walker.nextNode() as Text;
     while (!text.data.includes('Center')) {
       text = walker.nextNode() as Text;
     }
-    const letter = document.createRange();
-    letter.setStart(text, text.data.indexOf('Center'));
-    letter.setEnd(text, text.data.indexOf('Center') + 1);
-    const { left, top, height } = letter.getBoundingClientRect();
-    text.dispatchEvent(
-      new PointerEvent('pointerdown', {
-        pointerType: 'mouse',
-        clientX: left + 1,
-        clientY: top + height / 2,
-        bubbles: true,
-        cancelable: true,
-      })
-    );
+    const start = text.data.indexOf('Center');
+    const selection = document.getSelection()!;
 
+    selection.setBaseAndExtent(text, start, text, start + 'Center'.length);
+    shown.click();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(canvasElement.querySelector('.cm-content')).toBeNull();
+    await expect(selection.toString()).toBe('Center');
+
+    selection.collapse(text, start);
+    shown.click();
     const editor = await editorOf(canvasElement);
     await waitFor(() => expect(editor).toHaveFocus());
-    const start = jsx.indexOf('Center</ToggleGroupItem>');
-    await waitFor(() => expect(args.onCaret).toHaveBeenCalledWith(jsx, start));
+    await waitFor(() =>
+      expect(args.onCaret).toHaveBeenCalledWith(jsx, jsx.indexOf('Center</ToggleGroupItem>'))
+    );
   },
 };
 
@@ -733,7 +728,7 @@ export const KeysWhileItLoads: Story = {
     const shown = shownOf(canvasElement);
     const mac = /Mac/.test(navigator.platform);
     const press = (key: string, mod = false) =>
-      shown.dispatchEvent(
+      document.activeElement!.dispatchEvent(
         new KeyboardEvent('keydown', {
           key,
           ctrlKey: mod && !mac,
@@ -764,7 +759,6 @@ export const TextWhileItLoads: Story = {
     const clipboardData = new DataTransfer();
     clipboardData.setData('text/plain', '<Button />');
     const init = { bubbles: true, cancelable: true };
-    // The moment the editor is there, before what typing needs has loaded.
     const observer = new MutationObserver(() => {
       const content = canvasElement.querySelector('.cm-content');
       if (content) {
@@ -781,7 +775,7 @@ export const TextWhileItLoads: Story = {
       new ClipboardEvent('paste', { ...init, clipboardData }),
       new KeyboardEvent('keydown', { ...init, key: '{', ctrlKey: true, altKey: true }),
     ]) {
-      shown.dispatchEvent(event);
+      document.activeElement!.dispatchEvent(event);
     }
     const editor = await editorOf(canvasElement);
     await waitFor(() => expect(editor.innerText).toBe('<Button />{x'));

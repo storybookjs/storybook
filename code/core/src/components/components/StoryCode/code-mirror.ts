@@ -149,8 +149,8 @@ function press(view: EditorView, held: Held) {
 // An editor in `parent` that holds `doc`, coloured as `language` reads its `grammar`. `onChange`
 // hears the code after every change of it. `onCaret` hears it too, with where the caret is when
 // someone put it there: by the pointer, a key, or the focus. `components` is what it offers while
-// it is typed in. With `focus` it takes the focus, with the caret `at` that place of `doc`, and
-// types the keys in `early` first.
+// it is typed in. It starts with the selection from `anchor` to `head`. With `focus` it takes the
+// focus, and types the keys in `early` first.
 export function mount(
   parent: HTMLElement,
   {
@@ -161,8 +161,9 @@ export function mount(
     onChange,
     onCaret,
     components,
+    anchor = 0,
+    head = anchor,
     focus,
-    at = 0,
     early = [],
   }: {
     doc: string;
@@ -172,8 +173,9 @@ export function mount(
     onChange: (doc: string) => void;
     onCaret: (doc: string, at: number | undefined) => void;
     components: () => CodeComponents | undefined;
+    anchor?: number;
+    head?: number;
     focus?: boolean;
-    at?: number;
     early?: Held[];
   }
 ) {
@@ -181,7 +183,7 @@ export function mount(
     parent,
     state: EditorState.create({
       doc,
-      selection: { anchor: Math.min(at, doc.length) },
+      selection: { anchor: Math.min(anchor, doc.length), head: Math.min(head, doc.length) },
       extensions: [
         whileTypedIn(grammar, components, early),
         EditorView.updateListener.of((update) => {

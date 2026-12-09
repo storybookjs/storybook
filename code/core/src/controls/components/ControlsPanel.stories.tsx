@@ -786,12 +786,12 @@ const withFramedPreview: Story['decorators'] = [
     </ManagerContext.Provider>
   ),
 ];
-// Someone puts the focus in the code once it can be typed in, and the editor takes its place.
+// Someone clicks in the code once it can be typed in, and the editor takes its place.
 const editorOf = (canvasElement: HTMLElement) =>
   waitFor(() => {
     const content = canvasElement.querySelector<HTMLElement>('.cm-content[contenteditable=true]');
     if (!content) {
-      canvasElement.querySelector<HTMLElement>('[data-testid="story-code"] pre[tabindex]')?.focus();
+      canvasElement.querySelector<HTMLElement>('[data-testid="story-code"] pre[tabindex]')?.click();
       throw new Error('The editor is not there, or not as it should be');
     }
     return content;

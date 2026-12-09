@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import process from 'process';
 
-import { PREVIEW_STORY_TIMEOUT, dropPreviewSnippets, waitForPreviewReady } from './helpers.ts';
+import {
+  PREVIEW_STORY_TIMEOUT,
+  dropPreviewSnippets,
+  editorOf,
+  waitForPreviewReady,
+} from './helpers.ts';
 
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
 const runsAgainstDevServer = !['build', 'static'].includes(process.env.STORYBOOK_TYPE || 'dev');
@@ -200,7 +205,7 @@ test.describe('story-docs open service', () => {
 
       // One element, with no import before it and no declaration around it.
       await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="e2eStoryDocsBefore" \/>$/);
-      await expect(storyCode(page).locator('.cm-content')).toBeVisible();
+      await editorOf(storyCode(page));
       await expect(storyCode(page).locator('.cm-gutters')).toHaveCount(0);
     });
 
@@ -312,7 +317,7 @@ test.describe('story-docs open service', () => {
 
           await previewFrame(page).getByRole('button', { name: button }).click();
 
-          await expect(panel.locator('.cm-content')).toHaveCount(0);
+          await expect(panel.getByRole('textbox')).toHaveAttribute('aria-readonly', 'true');
           await expect(panel).toContainText(staticSnippet);
         });
       }
@@ -326,7 +331,7 @@ test.describe('story-docs open service', () => {
 
         await docs.getByRole('button', { name: 'Add a tag' }).first().click();
 
-        await expect(source.locator('.cm-content')).toHaveCount(0);
+        await expect(source.getByRole('textbox')).toHaveAttribute('aria-readonly', 'true');
         await expect(source).toContainText(staticSnippet);
       });
     });
@@ -365,6 +370,8 @@ test.describe('story-docs open service', () => {
         timeout: STATIC_LOAD_TIMEOUT,
       });
       await expect(code.locator('.sb-code-property', { hasText: 'label' })).toBeVisible();
+      await code.getByRole('textbox').click();
+      await expect(code.locator('.sb-code-property', { hasText: 'label' })).toBeVisible();
       await expect(code.locator('.cm-editor')).toHaveCount(0);
     });
 
@@ -389,6 +396,7 @@ test.describe('story-docs open service', () => {
       const before = await colours();
       const box = await code.boundingBox();
 
+      await code.getByRole('textbox').click();
       release();
       await expect(code.locator('.cm-editor')).toBeVisible();
 
@@ -424,10 +432,7 @@ test.describe('story-docs open service', () => {
     const TYPED = '<button>Typed here</button>';
 
     const typeCode = async (page: Page, code: Locator, typed: string) => {
-      const editor = code.locator('.cm-content');
-      await expect(editor).toHaveAttribute('contenteditable', 'true', {
-        timeout: PREVIEW_STORY_TIMEOUT,
-      });
+      const editor = await editorOf(code);
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
       // Put in at once, as a paste is: a tag typed key by key closes itself, once the first key
@@ -539,10 +544,7 @@ test.describe('story-docs open service', () => {
       page,
     }) => {
       await gotoStory(page, '/story/manager-components-textflip--default');
-      const editor = storyCode(page).locator('.cm-content');
-      await expect(editor).toHaveAttribute('contenteditable', 'true', {
-        timeout: PREVIEW_STORY_TIMEOUT,
-      });
+      const editor = await editorOf(storyCode(page));
       const offered = page.locator('.cm-tooltip-autocomplete .cm-completionLabel');
       await editor.click();
       await page.keyboard.press('ControlOrMeta+Home');
@@ -583,7 +585,7 @@ test.describe('story-docs open service', () => {
       // Long enough for the panel to have heard the same answer.
       await page.waitForTimeout(500);
 
-      await expect(storyCode(page).locator('.cm-content')).toHaveCount(0);
+      await expect(storyCode(page).getByRole('textbox')).toHaveAttribute('aria-readonly', 'true');
     });
   });
 

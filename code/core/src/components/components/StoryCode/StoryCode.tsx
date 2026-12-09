@@ -29,10 +29,11 @@ type Highlight = (code: string) => Piece[][];
 // Code is typed in as JSX or HTML, as a story's code is written.
 type TypedGrammar = 'jsx' | 'html';
 
-// What someone did that asked for the editor: where the pointer put the caret, whether the code
-// still has the focus, and the keys pressed since.
+// What someone did that asked for the editor: the selection they made in the code, whether the
+// code still has the focus, and the keys pressed since.
 interface Intent {
-  at?: number;
+  anchor?: number;
+  head?: number;
   focus: boolean;
   early: Held[];
 }
@@ -152,11 +153,9 @@ const loadEditor = once(async (grammar: TypedGrammar) => {
   });
 });
 
-// Where in `code` a pointer at `x` and `y` puts the caret, in the `lines` that show it.
-function caretAt(lines: HTMLElement, code: string, x: number, y: number) {
-  const position = document.caretPositionFromPoint?.(x, y);
-  const node = position?.offsetNode;
-  let line: Node | null | undefined = node;
+// The place in `code` of a point in the `lines` that show it, or nothing for a point elsewhere.
+function placeIn(lines: HTMLElement, code: string, node: Node | null, offset: number) {
+  let line = node;
   while (line && line.parentNode !== lines) {
     line = line.parentNode;
   }
@@ -165,10 +164,10 @@ function caretAt(lines: HTMLElement, code: string, x: number, y: number) {
   }
   const before = document.createRange();
   before.setStart(line, 0);
-  before.setEnd(node, position!.offset);
+  before.setEnd(node, offset);
   const index = Array.prototype.indexOf.call(lines.children, line);
-  const above = code.split('\n').slice(0, index);
-  return above.join('\n').length + Number(index > 0) + before.toString().length;
+  const above = code.split(/\r?\n/).slice(0, index);
+  return above.reduce((at, text) => at + text.length + 1, 0) + before.toString().length;
 }
 
 // Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
@@ -318,7 +317,6 @@ export const StoryCode = ({
   const shownLines = useRef<HTMLPreElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const intent = useRef<Intent>(undefined);
-  const pointer = useRef<{ x: number; y: number }>(undefined);
   const view = useRef<EditorView | undefined>(undefined);
   const [copied, setCopied] = useState(false);
   const [narrowPlace, setNarrowPlace] = useState(false);
@@ -372,15 +370,24 @@ export const StoryCode = ({
     };
   }, [highlight, grammar]);
 
-  // Asked for when someone puts the focus or the pointer in code to type in, and not before. Should
-  // it not load, the code stops holding keys, and the next focus asks again.
+  // Asked for when someone clicks in code to type in, puts the focus in it by a key, or types, and
+  // not before. Once it has loaded it takes the focus only from the code it stands in for, and
+  // types the keys that waited for it only then. Should it not load, the code stops holding keys,
+  // and the next click asks again.
   useEffect(() => {
     if (!wanted || !typedIn(grammar) || editor) {
       return undefined;
     }
     let left = false;
     loadEditor(grammar).then(
-      () => !left && drawAgain(),
+      () => {
+        if (!left) {
+          if (intent.current && document.activeElement !== shownLines.current) {
+            intent.current = { focus: false, early: [] };
+          }
+          drawAgain();
+        }
+      },
       () => {
         if (!left) {
           intent.current = undefined;
@@ -392,6 +399,14 @@ export const StoryCode = ({
       left = true;
     };
   }, [wanted, editor, grammar]);
+
+  // Code that can no longer be typed in forgets that someone asked to type in it.
+  useEffect(() => {
+    if (!typable) {
+      intent.current = undefined;
+      setWanted(false);
+    }
+  }, [typable]);
 
   // In a layout effect, so the editor takes the place of the code that stood there in one paint.
   useLayoutEffect(() => {
@@ -489,49 +504,40 @@ export const StoryCode = ({
       ? STORY_CODE_DOES_NOT_COMPILE
       : error;
 
-  // The focus or the pointer in the code asks for its editor, with the caret where the pointer put
-  // it. A pointer that only scrolled the page over the code does neither.
+  // The editor starts with the selection the browser made in the code it stands in for.
   const want = () => {
-    if (!typable || wanted) {
+    if (!typable || wanted || intent.current) {
       return;
     }
-    const at =
-      pointer.current && caretAt(shownLines.current!, shown, pointer.current.x, pointer.current.y);
-    intent.current = { at, focus: true, early: [] };
+    const selection = document.getSelection();
+    const lines = shownLines.current!;
+    intent.current = {
+      anchor: placeIn(lines, shown, selection?.anchorNode ?? null, selection?.anchorOffset ?? 0),
+      head: placeIn(lines, shown, selection?.focusNode ?? null, selection?.focusOffset ?? 0),
+      focus: true,
+      early: [],
+    };
     setWanted(true);
   };
+  const hold = (event: React.SyntheticEvent, what: Held) => {
+    want();
+    if (intent.current) {
+      event.preventDefault();
+      intent.current.early.push(what);
+    }
+  };
+  // Text selected to be copied asks for nothing.
   const asks = typable && {
     tabIndex: 0,
-    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
-      pointer.current = { x: event.clientX, y: event.clientY };
-      // A mouse asks at once. The browser would put the caret where the editor is not yet.
-      if (event.pointerType === 'mouse') {
-        event.preventDefault();
-        event.currentTarget.focus();
-      }
-    },
-    // A touch that scrolls the page is no pointer in the code.
-    onPointerCancel: () => {
-      pointer.current = undefined;
-    },
-    onFocus: want,
-    onClick: want,
-    onBlur: (event: React.FocusEvent) => {
-      if (intent.current && event.relatedTarget) {
-        intent.current.focus = false;
-      }
-    },
-    onKeyDown: (event: React.KeyboardEvent) => {
-      if (intent.current && !own(event.nativeEvent)) {
-        event.preventDefault();
-        intent.current.early.push(event.nativeEvent);
-      }
-    },
+    onClick: () => document.getSelection()?.isCollapsed !== false && want(),
+    onFocus: (event: React.FocusEvent<HTMLElement>) =>
+      event.currentTarget.matches(':focus-visible') && want(),
+    onKeyDown: (event: React.KeyboardEvent) =>
+      !own(event.nativeEvent) && hold(event, event.nativeEvent),
     onPaste: (event: React.ClipboardEvent) => {
       const text = event.clipboardData.getData('text/plain');
-      if (intent.current && text) {
-        event.preventDefault();
-        intent.current.early.push({ text, paste: true });
+      if (text) {
+        hold(event, { text, paste: true });
       }
     },
   };

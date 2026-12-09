@@ -91,6 +91,63 @@ test.describe('Vue 3', () => {
     await expect(docs.getByTestId('header-slot').first()).toHaveText('Typed in the docs');
   });
 
+  test('an edit that does not compile, or names no component, keeps the drawing and says why', async ({
+    page,
+  }) => {
+    const sbPage = new SbPage(page, expect);
+    await sbPage.navigateToStory(title, 'with-setup');
+    await sbPage.viewAddonPanel('Controls');
+    const code = sbPage.panelContent().getByTestId('story-code');
+    const button = sbPage.previewRoot().getByRole('button');
+    const typed = '<button type="button" @click="count++">Typed {{ count }}</button>';
+    const typeCode = async (text: string) => {
+      const editor = await editorOf(code);
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.insertText(text);
+    };
+
+    await typeCode(typed);
+    // The first edit draws the story afresh.
+    await expect(button).toHaveText('Typed 0');
+    await button.click();
+    await expect(button).toHaveText('Typed 1');
+
+    // As they are typed: a quote left open, a `<` that starts no tag yet, a tag with a dot. A
+    // production build of Vue's compiler draws the first two as nothing and as text by itself.
+    // Each after code that draws, so that each says its own.
+    for (const [edit, said] of [
+      [`${typed}\n<span title=" />`, 'This does not compile: see line 2.'],
+      [`<div>\n  ${typed}\n  <\n</div>`, 'This does not compile: see line 3.'],
+      [`${typed}\n<Modal.Root />`, '`<Modal.Root>` on line 2 is no component this story knows.'],
+    ]) {
+      await typeCode(edit);
+      await expect(code.getByRole('alert')).toContainText(said);
+      await expect(button).toHaveText('Typed 1');
+      await typeCode(typed);
+      await expect(code.getByRole('alert')).toHaveCount(0);
+    }
+  });
+
+  test('a listener that is an array runs at the event, as a single-file component runs it', async ({
+    page,
+  }) => {
+    const sbPage = new SbPage(page, expect);
+    await sbPage.navigateToStory(title, 'with-setup');
+    await sbPage.viewAddonPanel('Controls');
+    const editor = await editorOf(sbPage.panelContent().getByTestId('story-code'));
+    await editor.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    // A bundled Vue takes `[count++]` for the name of a handler and runs it as it draws.
+    await page.keyboard.insertText(
+      '<button type="button" @click="[count++, count++]">Typed {{ count }}</button>'
+    );
+    const button = sbPage.previewRoot().getByRole('button');
+    await expect(button).toHaveText('Typed 0');
+    await button.click();
+    await expect(button).toHaveText('Typed 2');
+  });
+
   test('the controls are of the element the caret is in, and write into the template', async ({
     page,
   }) => {

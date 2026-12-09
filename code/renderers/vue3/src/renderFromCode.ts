@@ -74,16 +74,30 @@ type TemplateNode = {
   type: number;
   tag?: string;
   tagType?: number;
-  loc: { start: { line: number } };
+  loc: { start: { line: number }; end: { offset: number }; source: string };
+  children?: TemplateNode[];
   content?: Expression;
-  props?: { type: number; name: string; exp?: Expression; arg?: Expression }[];
+  props?: {
+    type: number;
+    name: string;
+    rawName?: string;
+    exp?: Expression;
+    arg?: Expression;
+    loc: { start: { line: number } };
+  }[];
   condition?: Expression;
   source?: Expression;
   valueAlias?: Expression;
   keyAlias?: Expression;
   objectIndexAlias?: Expression;
 };
+type NodeTransform = NonNullable<
+  NonNullable<Parameters<typeof compile>[1]>['nodeTransforms']
+>[number];
 type Tag = { name: string; line: number };
+// What a template holds that only a component can answer to, and the first mistake in it that a
+// production build of Vue's compiler leaves unsaid: it checks less than its development build.
+type Read = { tags: Tag[]; mistake?: { message: string; line: number } };
 
 // The tags of a template that can only be components, as Vue reads them: a custom element's name
 // has no capital, and Vue's own components resolve themselves. A template compiled in a browser
@@ -97,14 +111,80 @@ const BUILT_IN = new Set([
   'Transition',
   'TransitionGroup',
 ]);
-const collectTags = (tags: Tag[]) => (node: unknown) => {
-  const { type, tag = '', tagType, loc } = node as TemplateNode;
-  if (type === 1 && tagType === 1 && /^[A-Z]/.test(tag) && !BUILT_IN.has(tag)) {
-    tags.push({ name: tag, line: loc.start.line });
+// Whether code is an array as a whole, as `[a(), b()]`, and not a member of one, as `[a, b][i]`.
+function isArray(code: string) {
+  const trimmed = code.trim();
+  let depth = 0;
+  let quote: string | undefined;
+  for (const [index, char] of [...trimmed].entries()) {
+    if (quote) {
+      quote = char === quote && trimmed[index - 1] !== '\\' ? undefined : quote;
+    } else if (`'"\``.includes(char)) {
+      quote = char;
+    } else if (char === '[') {
+      depth++;
+    } else if (char === ']' && --depth === 0) {
+      return index === trimmed.length - 1 && trimmed.startsWith('[');
+    }
   }
-};
+  return false;
+}
+
+// Where text is only text, `<` too.
+const RAW_TEXT = new Set(['textarea', 'title', 'script', 'style']);
+const lineIn = ({ loc }: TemplateNode, index: number) =>
+  loc.start.line + loc.source.slice(0, index).split('\n').length - 1;
+
+const readTemplate =
+  (template: string, read: Read) => (node: unknown, context: { parent: TemplateNode | null }) => {
+    const { type, tag = '', tagType, loc, props = [], children = [] } = node as TemplateNode;
+    const mistake = (message: string, line: number) => {
+      read.mistake ??= { message, line };
+    };
+    if (type === 1 && tagType === 1 && /^[A-Z]/.test(tag) && !BUILT_IN.has(tag)) {
+      read.tags.push({ name: tag, line: loc.start.line });
+    }
+    // The end of a template inside a tag or a comment, which the build leaves out.
+    if (type === 0) {
+      const end = children.at(-1)?.loc.end.offset ?? 0;
+      const rest = template.slice(end).replace(/<!--[\s\S]*?-->/g, '');
+      if (rest.trim()) {
+        const at = end + rest.search(/\S/);
+        mistake(
+          'The code ends inside a tag or a comment.',
+          template.slice(0, at).split('\n').length
+        );
+      }
+    }
+    for (const prop of type === 1 ? props : []) {
+      // A listener that is an array, which a bundled Vue takes for the name of a handler and
+      // evaluates as it draws: it is statements, as Vue's compiler of single-file components reads
+      // it, and as Prettier writes `[a(), b()];` without its `;`.
+      if (prop.type === 7 && prop.name === 'on' && prop.exp && isArray(prop.exp.content)) {
+        prop.exp.content += ';';
+      }
+      // An attribute named with a quote, a `<` or a leading `=`, which no element can have.
+      if (/^=|["'<]/.test(prop.rawName ?? prop.name)) {
+        mistake(
+          `\`${prop.rawName ?? prop.name}\` is no name of an attribute.`,
+          prop.loc.start.line
+        );
+      }
+    }
+    // A `<` that starts no tag yet, as one is typed, which Vue draws as text. A build drops the
+    // comments in text, whose `<` this is not.
+    const index = loc.source
+      .replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '))
+      .search(/<[ \t]*(?:\n|$)/);
+    if (type === 2 && index !== -1 && !RAW_TEXT.has(context.parent?.tag ?? '')) {
+      mistake(
+        '`<` starts no tag: `&lt;` writes the character.',
+        lineIn(node as TemplateNode, index)
+      );
+    }
+  };
 // Vue compiles a template it compiled before from its cache, without reading it again.
-const tagsOf = new WeakMap<object, Tag[]>();
+const readOf = new WeakMap<object, Read>();
 
 // The line of the first expression of a template that is no JavaScript, read as Vue reads it in
 // development: a value, a listener of an event (its statements when it has a `;`), the names a
@@ -181,10 +261,10 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
   // Vue reads a template that starts with `#` as the selector of an element.
   const source = code.replace(/^#/, '&#35;');
   let draw;
-  const collected: Tag[] = [];
+  const read: Read = { tags: [] };
   try {
     draw = compile(source, {
-      nodeTransforms: [collectTags(collected)],
+      nodeTransforms: [readTemplate(source, read) as unknown as NodeTransform],
       onError: ({ message, loc }) => {
         throw Object.assign(
           new SyntaxError(loc ? `${message} (${loc.start.line}:${loc.start.column})` : message),
@@ -200,10 +280,15 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
     }
     throw error;
   }
-  if (!tagsOf.has(draw)) {
-    tagsOf.set(draw, collected);
+  if (!readOf.has(draw)) {
+    readOf.set(draw, read);
   }
-  const tags = tagsOf.get(draw)!;
+  const { tags, mistake } = readOf.get(draw)!;
+  if (mistake) {
+    throw Object.assign(new SyntaxError(`${mistake.message} (${mistake.line})`), {
+      codeLine: mistake.line,
+    });
+  }
 
   // Vue keeps a name that starts with `$` or `_` to itself, and warns for one a setup returns.
   const names = Object.fromEntries(Object.entries(scope).filter(([name]) => !/^[$_]/.test(name)));

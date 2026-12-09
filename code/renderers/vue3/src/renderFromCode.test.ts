@@ -337,6 +337,31 @@ describe('renderFromCode', () => {
     expect(() => compile(code)).toThrow(expect.objectContaining({ codeLine: line }));
   });
 
+  // A production build of Vue's compiler leaves these unsaid, as a built Storybook runs it.
+  it.each([
+    ['a tag a quote leaves open, as it is typed', '<Input type="email" title=" />', 1],
+    ['a tag left open at the end', '<div>\n  <p>a</p>\n</div>\n<Button', 4],
+    ['a comment left open at the end', '<div>a</div>\n<!-- note', 2],
+    ['an attribute named with a quote', '<div>\n  <p " class="a">a</p>\n</div>', 2],
+    ['an attribute named with a leading `=`', '<p =a>a</p>', 1],
+    ['a `<` that starts no tag yet', '<div>\n  <p>a</p>\n  <\n</div>', 3],
+    ['a `<` that starts no tag yet, at the end', '<p>a</p>\n<', 2],
+  ])('does not compile %s, and names its line', (_, code, codeLine) => {
+    expect(() => compile(code)).toThrow(expect.objectContaining({ name: 'SyntaxError', codeLine }));
+  });
+
+  it.each([
+    ['a `<` in an expression', "<p :title=\"1 < 2 ? 'a' : 'b'\">{{ 1 < 2 }}</p>"],
+    ['a comment at the end', '<div>a</div>\n<!-- note -->'],
+    ['a `<` written as `&lt;`', '<p>1 &lt; 2</p>'],
+    ['a `<` in the text of a textarea', '<textarea>1 < 2</textarea>'],
+    ['a `<` in the middle of text', '<p>1 < 2</p>'],
+    ['text with a comment in it, which a build leaves out', '<p>Hello <!-- name --> world</p>'],
+    ['text alone', 'Hello'],
+  ])('compiles %s', (_, code) => {
+    expect(() => compile(code)).not.toThrow();
+  });
+
   it("reports a component's tag that the story knows no component by, with its line", async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});

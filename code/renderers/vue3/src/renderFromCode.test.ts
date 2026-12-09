@@ -237,4 +237,29 @@ describe('renderFromCode', () => {
     expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
     expect(showException).not.toHaveBeenCalled();
   });
+
+  it('PROTOTYPE: keeps what a child component holds from one edit to the next', async () => {
+    const Toggle = defineComponent({
+      setup() {
+        const open = ref(false);
+        return { open };
+      },
+      template: `<button @click="open = !open">{{ open ? 'open' : 'closed' }}</button>`,
+    });
+    const own: Render = () => ({ components: { Toggle }, setup: () => ({ cls: ref('a') }), template: '<Toggle />' });
+    const typed = (code: string) =>
+      renderFromCode(code, { scope: { ...scope, Toggle }, render: own, onError }) as Render;
+    await draw(typed('<div class="x"><Toggle /></div>'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+    const steps = [
+      '<div class="y" :title="cls"><Toggle /></div>',
+      '<div><p v-if="true">if</p><Toggle /></div>',
+      '<div><span v-for="i in 2" :key="i">{{ i }}</span><Toggle /></div>',
+      '<div :class="cls"><Toggle @click="cls = \'b\'" /></div>',
+      '<section><Toggle /></section>',
+      '<div><BaseSlot><Toggle /></BaseSlot></div>',
+    ];
+    for (const step of steps) console.log(JSON.stringify(step), '=>', await draw(typed(step)));
+  });
 });

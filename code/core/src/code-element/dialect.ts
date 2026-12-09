@@ -15,6 +15,17 @@ export function registerCodeDialect(dialect: CodeDialect): void {
 export const getCodeDialect = (): CodeDialect | undefined =>
   (globalThis as GlobalWithCodeDialect)[CODE_DIALECT];
 
-/** Whether `element` draws the component the code calls `name`, as `dialect` says. */
-export const draws = (element: CodeElement, name: string, dialect = getCodeDialect()): boolean =>
-  dialect?.draws?.(element, name) ?? element.name === name;
+/**
+ * Of `names`, the one the component `element` draws is called, as `dialect` finds it: by `draws`,
+ * or else by the names its tag finds a component by, in their order.
+ */
+export function componentOf(
+  element: CodeElement,
+  names: readonly string[],
+  dialect = getCodeDialect()
+): string | undefined {
+  if (dialect?.draws) {
+    return names.find((name) => dialect.draws!(element, name));
+  }
+  return (dialect?.names?.(element.name) ?? [element.name]).find((name) => names.includes(name));
+}

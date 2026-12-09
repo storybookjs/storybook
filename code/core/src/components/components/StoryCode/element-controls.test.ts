@@ -13,7 +13,16 @@ const jsx = await codeLanguage({
   printChildren: (value) => String(value),
 });
 
-const tag = (name: string) => ({ name, at: 0, props: {} });
+// As Vue's: the content of a tag is its default slot, and `<my-card>` names `MyCard` too.
+const slotted = await codeLanguage({
+  grammar: 'html',
+  components: true,
+  attribute: (name) => ({ prop: name }),
+  printAttribute: (prop, value) => `${prop}="${String(value)}"`,
+  printChildren: (value) => String(value),
+  content: 'default',
+  names: (tag) => [tag, tag.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase())],
+});
 
 const code = `<Card title="One">
   <Button size="sm" onClick={fn()}>Go</Button>
@@ -105,6 +114,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: {},
       inferRows,
+      content: 'children',
     });
 
   it('puts what the tag writes first, in the order it writes it', () => {
@@ -128,6 +138,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: {},
       inferRows,
+      content: 'children',
     });
     expect(rows.pressed.control).toEqual({ disable: true });
   });
@@ -159,6 +170,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: undefined,
       inferRows,
+      content: 'children',
     });
     expect(rows.title).toMatchObject({ name: 'title', control: { type: 'text' } });
   });
@@ -175,6 +187,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: undefined,
       inferRows,
+      content: 'children',
     });
     expect(rows.children.control).toEqual({ disable: true });
   });
@@ -188,8 +201,43 @@ describe('elementRows', () => {
         storyId: 'card--default',
         parameters: { __isArgsStory: false },
         inferRows,
+        content: 'children',
       }).rows.variant
     ).toMatchObject({ control: { type: 'radio' } });
+  });
+});
+
+describe('the rows of an element whose content is a slot', () => {
+  const card = controlledElement(slotted, {
+    code: '<my-card title="One">Hi</my-card>',
+    takesArgs: false,
+  });
+  if (typeof card !== 'object') {
+    throw new Error('The code has a card');
+  }
+  const slot = (name: string) => ({
+    name,
+    type: { name: 'other' as const, value: 'Slot' },
+    table: { category: 'slots' },
+  });
+  const { rows, args } = elementRows({
+    element: card,
+    argTypes: { default: slot('default'), header: slot('header') },
+    first: ['title'],
+    storyId: 'card--default',
+    parameters: {},
+    inferRows,
+    content: slotted.content,
+  });
+
+  it('edits what stands between the tags as text, under the name of its slot', () => {
+    expect(args).toEqual({ title: 'One', default: 'Hi' });
+    expect(rows.default).toMatchObject({ control: { type: 'text' } });
+    expect(rows).not.toHaveProperty('children');
+  });
+
+  it('gives another slot no control: it is filled between the tags', () => {
+    expect(rows.header.control).toEqual({ disable: true });
   });
 });
 
@@ -325,5 +373,40 @@ describe('elementControls', () => {
     expect(read({ typed: `'text`, error: { message: 'Unterminated string' } }).controls).toEqual({
       off: false,
     });
+  });
+});
+
+describe('the controls of a template', () => {
+  it("are of the story's component also where a tag names it another way", () => {
+    const controls = elementControls(slotted, {
+      storyId: 'card--default',
+      code: '<my-card />',
+      fresh: ['<my-card />'],
+      at: 2,
+      first: undefined,
+      storyCode: {
+        said: { storyId: 'card--default' },
+        edited: false,
+        components: undefined,
+        update: vi.fn(),
+        reset: vi.fn(),
+        playing: false,
+        resetWith: () => () => {},
+      },
+      story: {
+        component: {
+          name: 'MyCard',
+          argTypes: { size: { name: 'size', type: { name: 'string' } } },
+        },
+        parameters: {},
+        inferRows,
+      },
+      names: undefined,
+      fetched: undefined,
+      onWrite: vi.fn(),
+    });
+
+    expect(controls).toMatchObject({ name: 'my-card', other: undefined });
+    expect(controls).toHaveProperty('rows.size');
   });
 });

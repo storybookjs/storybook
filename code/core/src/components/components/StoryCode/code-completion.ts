@@ -34,27 +34,37 @@ function textsOf({ options, type }: StrictInputType): string[] | undefined {
 }
 
 // A prop is put in as it is most often written, with the caret where its value goes: `disabled`,
-// `label=""`, `onClick={}`. One that lists its values is an `enum`, and those are offered at once.
-// An `action` is an event.
+// `label=""`, `onClick={}`, and an event as the dialect listens to one: a prop in the category
+// `events`, or with an `action`, as an Angular output. One that lists its values is an `enum`, and
+// those are offered at once.
 function propCompletion(language: CodeLanguage, name: string, argType: StrictInputType) {
   const texts = textsOf(argType);
   const kind = argType.type?.name;
-  const holds = argType.action ? 'event' : !texts && kind !== 'string' ? 'code' : 'text';
-  return snippetCompletion(kind === 'boolean' ? name : language.openProp(name, holds).join('${}'), {
-    label: name,
-    type: texts ? 'enum' : 'property',
-    detail: argType.table?.type?.summary,
-    info: argType.description || undefined,
-    boost: argType.type?.required ? 1 : 0,
-  });
+  const event = argType.table?.category === 'events' || Boolean(argType.action);
+  const holds = event ? 'event' : texts || kind === 'string' ? 'text' : 'code';
+  return snippetCompletion(
+    kind === 'boolean' && !event ? name : language.openProp(name, holds).join('${}'),
+    {
+      label: name,
+      type: texts ? 'enum' : 'property',
+      detail: argType.table?.type?.summary,
+      info: argType.description || undefined,
+      boost: argType.type?.required ? 1 : 0,
+    }
+  );
 }
+
+// What no attribute of a tag gives: a member the component exposes, and a slot in a language that
+// fills its slots between the tags, as it does its content.
+const notAnAttribute = (language: CodeLanguage, { table }: StrictInputType) =>
+  table?.category === 'exposed' || (table?.category === 'slots' && language.content !== 'children');
 
 const named = (labels: string[], type: string): Completion[] =>
   labels.map((label) => ({ label, type }));
 
 // What can be typed where the caret is: a component after `<`, a prop the tag does not write yet
 // inside a tag, and a value between the quotes of a prop that lists its values.
-const completions =
+export const completions =
   (language: CodeLanguage, components: () => CodeComponents | undefined) =>
   async ({ state, pos, explicit }: CompletionContext): Promise<CompletionResult | null> => {
     const known = components();
@@ -80,6 +90,7 @@ const completions =
     return {
       from,
       options: Object.entries(await argTypes())
+        .filter(([, argType]) => !notAnAttribute(language, argType))
         .filter(([name]) => name === prop || !Object.hasOwn(element.props, name))
         .map(([name, argType]) => propCompletion(language, name, argType)),
       validFor: /^[\w-]*$/,

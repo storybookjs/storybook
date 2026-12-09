@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ArgsStoryFn, RenderContext, StoryContext } from 'storybook/internal/types';
 
-import { defineComponent, h, nextTick, reactive, ref } from 'vue';
+import { defineComponent, h, nextTick, onMounted, reactive, ref } from 'vue';
 
 import { render as defaultRender, renderToCanvas } from './render.ts';
 import { renderFromCode } from './renderFromCode.ts';
@@ -55,9 +55,12 @@ const compile = (code: string, render: Render = defaultRender) =>
 let canvas: HTMLElement;
 let teardown: () => void;
 
-const draw = async (render: Render, args: Record<string, unknown> = {}) => {
+// The preview draws a story afresh where typed code takes over from the file's render, or gives it
+// back, and draws it in place from one edit to the next.
+const draw = async (render: Render, args: Record<string, unknown> = {}, afresh = false) => {
   const storyContext = {
     id: 'button--default',
+    canvasElement: canvas,
     component: Button,
     args,
     globals: {},
@@ -68,7 +71,7 @@ const draw = async (render: Render, args: Record<string, unknown> = {}) => {
       id: storyContext.id,
       storyContext,
       storyFn: () => render(storyContext.args, storyContext),
-      forceRemount: false,
+      forceRemount: afresh,
       showMain: () => {},
       showException,
     } as unknown as RenderContext<VueRenderer>,
@@ -100,7 +103,7 @@ describe('renderFromCode', () => {
   it('draws in place of a story that its component and args draw', async () => {
     expect(await draw(defaultRender, { label: 'From args' })).toBe('<button>From args</button>');
 
-    expect(await draw(compile('<Button label="Typed" />'), { label: 'From args' })).toBe(
+    expect(await draw(compile('<Button label="Typed" />'), { label: 'From args' }, true)).toBe(
       '<button>Typed</button>'
     );
   });
@@ -154,16 +157,43 @@ describe('renderFromCode', () => {
     expect(await draw(compile('<Button label="two" />'))).toBe('<button>two</button>');
   });
 
+  it("keeps what the story's setup holds from one edit to the next", async () => {
+    await draw(compile('<OnlyOfTheStory label="Add" @press="add" />', ownTemplate));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<p>{{ count }}</p>', ownTemplate))).toBe('<p>1</p>');
+  });
+
+  it('reports what the edit drawn now throws to that edit', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const before = vi.fn();
+    await draw(
+      renderFromCode('<Button label="one" />', {
+        scope,
+        render: defaultRender,
+        onError: before,
+      }) as Render
+    );
+
+    await draw(compile('<Broken />'));
+
+    expect(onError).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
+    expect(before).not.toHaveBeenCalled();
+  });
+
   it('takes a template that starts with `#` as text', async () => {
     expect(await draw(compile('#first'))).toBe('#first');
   });
 
   it.each([
-    ['<Button label="a"', 'Unexpected EOF in tag. (1:18)'],
-    ['<div>\n  <Button label="a" /\n</div>', "Illegal '/' in tags. (2:21)"],
-    ['<div>\n  <Button label="a" />', 'Element is missing end tag. (1:1)'],
-  ])('says where %j does not compile', (code, message) => {
-    expect(() => compile(code)).toThrow(expect.objectContaining({ name: 'SyntaxError', message }));
+    ['<Button label="a"', 'Unexpected EOF in tag. (1:18)', 1],
+    ['<div>\n  <Button label="a" /\n</div>', "Illegal '/' in tags. (2:21)", 2],
+    ['<div>\n  <Button label="a" />', 'Element is missing end tag. (1:1)', 1],
+  ])('says where %j does not compile, and on which line', (code, message, codeLine) => {
+    expect(() => compile(code)).toThrow(
+      expect.objectContaining({ name: 'SyntaxError', message, codeLine })
+    );
   });
 
   it('throws for an expression that is no JavaScript', () => {
@@ -191,6 +221,23 @@ describe('renderFromCode', () => {
     expect(html).toBe('<!---->');
     expect(onError).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
     expect(logged).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
+    expect(showException).not.toHaveBeenCalled();
+  });
+
+  it("reports what a hook of the story's own setup throws for what the edit wrote", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const focused: Render = () => ({
+      setup() {
+        const input = ref<HTMLInputElement>();
+        onMounted(() => input.value!.focus());
+        return { input };
+      },
+      template: '<input ref="input" />',
+    });
+
+    await draw(compile('<input />', focused));
+
+    expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
     expect(showException).not.toHaveBeenCalled();
   });
 

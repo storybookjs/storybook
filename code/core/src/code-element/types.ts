@@ -7,7 +7,7 @@ export interface CodeElement {
   name: string;
   /** Where its tag starts in the code. Writing one of its props leaves that where it is. */
   at: number;
-  /** What its tag gives, by prop. What stands between its tags is `children`. */
+  /** What its tag gives, by prop. What stands between its tags is under its language's `content`. */
   props: Record<string, CodeValue>;
 }
 
@@ -22,17 +22,12 @@ export type CodePlace = { from: number } & (
   | { writes: 'prop' | 'text'; element: CodeElement; prop: string }
 );
 
-/** What a prop holds: text, code, or code that is called when something happens. */
-export type PropHolds = 'text' | 'code' | 'event';
-
 /** Reads and writes the elements of code in one language; see `codeLanguage`. */
 export interface CodeLanguage {
   /** The innermost element the place `at` is in, or touches. */
   elementAt(code: string, at: number): CodeElement | undefined;
-  /** The first element of the code, or with a `name`, the first one that draws that component. */
+  /** The first element of the code, or with a `name`, the first that draws that component. */
   firstElement(code: string, name?: string): CodeElement | undefined;
-  /** Whether `element` draws the component the code calls `name`; see `CodeDialect.draws`. */
-  draws(element: CodeElement, name: string): boolean;
   /**
    * The code with `value` for `prop` of the element at `at`, or without the prop for `undefined`.
    * Nothing else of the code changes. `undefined` when the code stays as it is: no element at `at`
@@ -50,10 +45,17 @@ export interface CodeLanguage {
   placeAt(code: string, at: number): CodePlace | undefined;
   /**
    * A prop as a tag first writes it, as what stands before and after the place its value is typed:
-   * `['label="', '"']` for one that `holds` text, and for one that holds code or is an event, what
-   * the dialect opens such a prop with.
+   * `['label="', '"']`, and for a prop that `holds` code or listens to an event, what the dialect
+   * opens such a prop with.
    */
-  openProp(prop: string, holds: PropHolds): readonly [before: string, after: string];
+  openProp(
+    prop: string,
+    holds: 'text' | 'code' | 'event'
+  ): readonly [before: string, after: string];
+  /** The prop the content between an element's tags is given as: `children`, or the dialect's. */
+  readonly content: string;
+  /** Of `names`, the one the component `element` draws is called, as the language finds it. */
+  component(element: CodeElement, names: readonly string[]): string | undefined;
 }
 
 /**
@@ -103,25 +105,22 @@ export type CodeDialect = (
    */
   printAttribute(prop: string, value: unknown): string;
   /**
-   * The attribute that gives `prop` code that is still to be typed, as what stands before and after
-   * that code: `['count={', '}']` in JSX. An `event` is a prop that is called when something
-   * happens, which a template may bind another way: `(clicked)=""` in Angular. Without it such a
-   * prop is written as one that holds text, `count=""`.
+   * The attribute that gives `prop` code that is still to be typed, or for an `event`, that listens
+   * to it, as what stands before and after that code: `['count={', '}']` in JSX, `(clicked)=""` for
+   * an Angular output. Without it such a prop is written as one that holds text, `count=""`.
    */
-  openAttribute?(
-    prop: string,
-    holds: Exclude<PropHolds, 'text'>
-  ): readonly [before: string, after: string];
+  openAttribute?(prop: string, holds: 'code' | 'event'): readonly [before: string, after: string];
   /**
-   * Typed code is markup that the story's own render returns and draws with the args it takes,
-   * which markup cannot say: an Angular template. Where that render takes args, they keep their
-   * controls.
+   * The slot the content between an element's tags fills, where the language fills its slots
+   * between the tags, as Vue's `default`. Without it the content is the prop `children`.
    */
-  drawnByRender?: true;
+  content?: string;
+  /** The names a tag finds its component by, in the order it tries them, where that is not the tag. */
+  names?(tag: string): readonly string[];
   /**
-   * Whether `element` draws the component the code calls `name`, where a tag does not draw it by
-   * being opened with `name`: Angular calls a component by its CSS selector, which an element
-   * matches by its tag and attributes.
+   * Whether `element` draws the component the code calls `name`, where its tag alone does not say:
+   * Angular calls a component by its CSS selector, which an element matches by its tag and
+   * attributes. It takes the place of `names`.
    */
   draws?(element: CodeElement, name: string): boolean;
   /**
@@ -130,6 +129,12 @@ export type CodeDialect = (
    * `name`, which is then a name of the story's file.
    */
   opens?(name: string): string | undefined;
+  /**
+   * Typed code is markup that the story's own render returns and draws with the args it takes,
+   * which markup cannot say: an Angular template. Where that render takes args, they keep their
+   * controls.
+   */
+  drawnByRender?: true;
   /**
    * A value as it stands between an element's tags.
    *

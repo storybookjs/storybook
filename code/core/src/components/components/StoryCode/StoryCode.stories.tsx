@@ -61,8 +61,9 @@ export const JSX: Story = {
 
 /**
  * Code to type in is drawn as the code that cannot be until someone clicks in it, so a page nobody
- * types on loads nothing of the editor, and text selected and copied stays selected. The editor
- * then has the focus, with the caret where the click put it.
+ * types on loads nothing of the editor, and text selected and copied stays selected. It says what it
+ * holds meanwhile, as the editor does. The editor then has the focus, with the caret where the
+ * click put it.
  */
 export const LoadsTheEditorForSomeoneWhoTypes: Story = {
   args: { onChange: fn(), onCaret: fn() },
@@ -86,6 +87,7 @@ export const LoadsTheEditorForSomeoneWhoTypes: Story = {
     await new Promise((resolve) => setTimeout(resolve, 400));
     await expect(canvasElement.querySelector('.cm-content')).toBeNull();
     await expect(selection.toString()).toBe('Center');
+    await expect(args.onCaret).toHaveBeenCalledWith(jsx, undefined);
 
     selection.collapse(text, start);
     shown.click();

@@ -311,8 +311,9 @@ export interface StoryCodeProps {
    */
   onChange?: (code: string) => void;
   /**
-   * Hears the code the editor holds, from when it is there and whenever it changes, with where the
-   * caret is when someone put it there: by the pointer, a key, or the focus.
+   * Hears the code that can be typed in, as it stands there or as its editor holds it, from when it
+   * is there and whenever it changes, with where the caret is when someone put it there: by the
+   * pointer, a key, or the focus.
    */
   onCaret?: (code: string, at: number | undefined) => void;
   /** What the code can name, which the editor offers while it is typed in and with Ctrl+Space. */
@@ -540,6 +541,13 @@ export const StoryCode = ({
       editor?.replace(view.current, shown, changed);
     }
   }, [editor, shown, code, narrow]);
+
+  // Until the editor is there, the code holds what it is given, and says so, as the editor would.
+  useLayoutEffect(() => {
+    if (typable && !editor) {
+      latest.current.onCaret?.(shown, undefined);
+    }
+  }, [typable, editor, shown]);
 
   // In a layout effect, so the form for the width of the place is the one first painted.
   useLayoutEffect(() => measure.current(), [shown]);

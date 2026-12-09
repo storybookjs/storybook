@@ -671,9 +671,9 @@ export const SaysTheLineOfWhatIsMissing: Story = {
 
 /**
  * What is given on draws the story in a frame, whose play function may take the focus to open a
- * menu, and pulling the focus away before the story has settled can close the menu again: the editor
- * leaves the focus there until the story has settled, and takes it back then, so the next key is typed
- * in the code. Afterwards, a reader who goes into the story keeps the focus there.
+ * menu, and pulling the focus away before the story has settled can close the menu again: the
+ * editor leaves the focus there until the story has settled, and takes it back then, so the next
+ * key is typed in the code. Afterwards, a reader who goes into the story keeps the focus there.
  */
 export const TakesBackTheFocusOnceTheStorySettled: Story = {
   args: { code: '<Button />', onChange: fn() },

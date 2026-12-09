@@ -386,7 +386,8 @@ export const StoryCode = ({
   // The line of an element the code it holds closes by another name than it opened with.
   const [misnamed, setMisnamed] = useState<number>();
   const latest = useRef({ onChange, onCaret, components });
-  // The focus the story's play function takes into its frame is taken back once the story has settled.
+  // The focus the story's play function takes into its frame is taken back once the story has
+  // settled.
   const holding = useRef(holdsFocus);
   const taken = useRef(false);
   useLayoutEffect(() => {

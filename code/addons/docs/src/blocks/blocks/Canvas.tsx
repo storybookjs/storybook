@@ -82,7 +82,6 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
     docsContext,
     sourceContext,
     service.markup,
-    service.warning,
     service.loading
   );
   // Code that is how the story is drawn can be typed in, where the preview says so.

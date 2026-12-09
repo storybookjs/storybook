@@ -29,7 +29,8 @@ export interface StoryDoc {
   /**
    * What a static pass could not resolve, in the source text it was written as. Next to a
    * `snippet` it marks the example as partial; on its own it says why no static snippet could be
-   * produced at all. The filled `markup` leaves out the same code, so it is shown with it too. An
+   * produced at all. The filled `markup` leaves out the same code, so `liveSnippet` returns it with
+   * that too. It is for whoever maintains the story and for agents: no reader's UI shows it. An
    * `error` means the provider itself failed.
    */
   warning?: string;
@@ -48,8 +49,8 @@ export interface StoryDoc {
    */
   markup?: string | SnippetTemplate;
   /**
-   * `markup` as Prettier writes it 40 columns wide, for a place without room for 80, where it
-   * differs.
+   * `markup` as Prettier writes it 30 columns wide, for a place without room for 80, such as a
+   * phone, where it differs.
    */
   narrow?: string | SnippetTemplate;
 }

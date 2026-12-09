@@ -7,6 +7,7 @@ import {
   type StoryCodeState,
 } from 'storybook/internal/core-events';
 
+import { forgetCaret } from 'storybook/internal/components';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { ManagerContext } from 'storybook/manager-api';
@@ -177,6 +178,8 @@ const docgenService: any = { queries: { docgen: serviceGetDocgen } };
 const meta = {
   component: ControlsPanel,
   args: { saveStory: fn(), createStory: fn() },
+  // A caret put in a story's code is the page's, and the stories share one; each starts untouched.
+  beforeEach: () => forgetCaret(serviceStoryData.id),
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={managerContext}>{storyFn()}</ManagerContext.Provider>
@@ -866,19 +869,23 @@ const clearArgsApi = () => {
   describedManagerContext.api.updateStoryArgs.mockClear();
   describedManagerContext.api.resetStoryArgs.mockClear();
 };
+// The controls of an element come once the story's code and the reader of it are there.
 const tableTitle = (canvasElement: HTMLElement) =>
-  waitFor(() => {
-    const title = canvasElement.querySelector('caption');
-    if (!title) {
-      throw new Error('The controls are not of an element');
-    }
-    return title;
-  });
+  waitFor(
+    () => {
+      const title = canvasElement.querySelector('thead th:first-of-type code');
+      if (!title) {
+        throw new Error('The controls are not of an element');
+      }
+      return title;
+    },
+    { timeout: 5000 }
+  );
 
 /**
- * The controls of code that takes no args are of one of its elements: before a caret is in one,
- * the first that is the story's component. A control shows what the tag says, and setting it
- * writes into the code, through the preview's frame. It sets no arg.
+ * A story drawn by its args has their controls until someone puts the caret in its code. Then they
+ * are of one of its elements, the first that is the story's component. A control shows what the
+ * tag says, and setting it writes into the code, through the preview's frame. It sets no arg.
  */
 export const ControlsOfAnElement: Story = {
   args: { storyDocsService: liveStoryDocsService, docgenService },
@@ -892,7 +899,12 @@ export const ControlsOfAnElement: Story = {
     describedChannel.emit(STORY_FINISHED, { storyId });
     describedChannel.emit.mockClear();
 
-    await expect(await tableTitle(canvasElement)).toHaveTextContent('Props of <Button>');
+    // The story's args have the controls until someone puts the caret in its code.
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
+    await expect(canvasElement.querySelector('thead th:first-of-type')).toHaveTextContent('Name');
+
+    await editorOf(canvasElement);
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
     await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
 
     await userEvent.click(canvas.getByRole('radio', { name: 'secondary' }));
@@ -939,13 +951,13 @@ export const ControlsOfTheElementAtTheCaret: Story = {
   play: async ({ canvas, canvasElement }) => {
     describedChannel.emit(STORY_FINISHED, { storyId });
     const editor = await editorOf(canvasElement);
-    await expect(await tableTitle(canvasElement)).toHaveTextContent('Props of <Button>');
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
 
     await userEvent.click(editor);
     getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
 
     await waitFor(() =>
-      expect(canvasElement.querySelector('caption')).toHaveTextContent('Props of <Icon>')
+      expect(canvasElement.querySelector('thead th:first-of-type code')).toHaveTextContent('<Icon>')
     );
     await expect(canvasElement.querySelector('textarea[name=name]')).toHaveValue('add');
     await expect(await canvas.findByRole('button', { name: 'Set number' })).toBeVisible();
@@ -970,7 +982,7 @@ export const ControlsWriteIntoTheCodeAsItIsNow: Story = {
     await userEvent.click(editor);
     getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
     await waitFor(() =>
-      expect(canvasElement.querySelector('caption')).toHaveTextContent('Props of <Icon>')
+      expect(canvasElement.querySelector('thead th:first-of-type code')).toHaveTextContent('<Icon>')
     );
 
     await userEvent.type(canvasElement.querySelector('textarea[name=name]')!, 'ed');
@@ -1001,7 +1013,7 @@ export const EditedCode: Story = {
     describedChannel.emit(STORY_FINISHED, { storyId });
 
     await waitFor(() => expect(code).toHaveTextContent('<Button variant="primary">Typed</Button>'));
-    await expect(await tableTitle(canvasElement)).toHaveTextContent('Props of <Button>');
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
     await waitFor(() =>
       expect(canvasElement.querySelector('textarea[name=children]')).toHaveValue('Typed')
     );
@@ -1035,7 +1047,9 @@ export const TypedFunctionOfTheArgs: Story = {
       describedStoryData,
       { variant: 'secondary' }
     );
-    await expect(canvasElement.querySelector('caption')).not.toBeInTheDocument();
+    await expect(
+      canvasElement.querySelector('thead th:first-of-type code')
+    ).not.toBeInTheDocument();
     await expect(framedPreview.updateStoryCode).not.toHaveBeenCalled();
   },
 };

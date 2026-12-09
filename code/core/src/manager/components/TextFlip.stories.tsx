@@ -23,6 +23,7 @@ const Counter = ({
 
 const meta = preview.meta({
   component: TextFlip,
+  tags: ['autodocs'],
   args: {
     text: 'Use controls to change this',
     placeholder: 'This is some long placeholder text',

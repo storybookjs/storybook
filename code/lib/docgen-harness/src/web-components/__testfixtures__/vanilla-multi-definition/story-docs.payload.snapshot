@@ -21,9 +21,10 @@
 }",
       "name": "Dom Node",
       "narrow": "() => {
-  const el = document.createElement(
-    "multi-beta",
-  );
+  const el =
+    document.createElement(
+      "multi-beta",
+    );
   el.setAttribute(
     "beta-label",
     String(⟦code betaLabel⟫"Beta"⟧),

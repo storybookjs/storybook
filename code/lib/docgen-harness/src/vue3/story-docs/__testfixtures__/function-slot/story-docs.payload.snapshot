@@ -10,6 +10,11 @@
   <ChildButton label="Click me" />
 </FunctionSlotPanel>",
       "name": "Primary",
+      "narrow": "<FunctionSlotPanel⟦props * except=["default"] separator=" " ~" "⟫⟧>
+  <ChildButton
+    label="Click me"
+  />
+</FunctionSlotPanel>",
       "snippet": "<script lang="ts" setup>
 import ChildButton from './ChildButton.vue';
 import FunctionSlotPanel from './FunctionSlotPanel.vue';

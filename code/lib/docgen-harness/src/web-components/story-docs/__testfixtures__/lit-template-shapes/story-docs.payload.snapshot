@@ -15,13 +15,16 @@
 }",
       "name": "Aliased",
       "narrow": "() => {
-  const { label, count: n } = {
-    label: "Aliased",
-    count: 7,
-    heading: "Head",
-  };
+  const { label, count: n } =
+    {
+      label: "Aliased",
+      count: 7,
+      heading: "Head",
+    };
   const heading = "Head";
-  const tag = html`<b>${label}</b>`;
+  const tag = html`<b
+    >${label}</b
+  >`;
   return html`<lit-template-shapes
     label=${label}
     count=${n}
@@ -146,6 +149,12 @@
   count=${ifDefined(⟦code count⟫4⟧)}
 ></lit-template-shapes>`",
       "name": "If Defined",
+      "narrow": "html`<lit-template-shapes
+  label=${ifDefined(
+    ⟦code label⟫undefined⟧,
+  )}
+  count=${ifDefined(⟦code count⟫4⟧)}
+></lit-template-shapes>`",
       "snippet": "html`<lit-template-shapes
   label=${ifDefined(undefined)}
   count=${ifDefined(4)}
@@ -181,7 +190,10 @@
   const user = ⟦code user⟫{
     name: "Bob",
     admin: false,
-  }⟧ as { name: string; admin: boolean };
+  }⟧ as {
+    name: string;
+    admin: boolean;
+  };
   return html`<lit-template-shapes
     label=${user.name}
     >${user.admin
@@ -224,7 +236,9 @@
       "name": "Nested Listener",
       "narrow": "html`<lit-template-shapes
   @shape-change=${⟦code onShapeChange⟫() => {}⟧}
-  >${html`<button @click=${⟦code onInnerClick⟫() => {}⟧}>
+  >${html`<button
+    @click=${⟦code onInnerClick⟫() => {}⟧}
+  >
     Go
   </button>`}</lit-template-shapes
 >`",
@@ -242,7 +256,9 @@
 >`",
       "name": "Nothing",
       "narrow": "html`<lit-template-shapes
-  label=${⟦code label⟫"Set"⟧ ? ⟦code label⟫"Set"⟧ : nothing}
+  label=${⟦code label⟫"Set"⟧
+    ? ⟦code label⟫"Set"⟧
+    : nothing}
   >${⟦code show⟫false⟧
     ? html`<b>shown</b>`
     : nothing}</lit-template-shapes
@@ -269,7 +285,9 @@
       "markup": "html`<lit-template-shapes .items=${⟦code items⟫[{ name: "Alpha" }]⟧}></lit-template-shapes>`",
       "name": "Property Only",
       "narrow": "html`<lit-template-shapes
-  .items=${⟦code items⟫[{ name: "Alpha" }]⟧}
+  .items=${⟦code items⟫[
+    { name: "Alpha" },
+  ]⟧}
 ></lit-template-shapes>`",
       "snippet": "html`<lit-template-shapes .items=${[{ name: 'Alpha' }]}></lit-template-shapes>`",
       "template": "html`<lit-template-shapes .items=${⟦code items⟫[{ name: 'Alpha' }]⟧}></lit-template-shapes>`",

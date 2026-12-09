@@ -11,6 +11,17 @@ export const SHOWN_LINES = 6;
 export const columns = (code: string) =>
   Math.max(...code.split('\n').map((line) => line.replaceAll('\t', '    ').length));
 
+/**
+ * How a line that wraps hangs: the rows after its first stand two columns in from where its text
+ * starts, so the code still reads by its indent. A line with a tab hangs by whole tab stops, as a
+ * tab moves from where the row starts, so its tabs stand where they stand unwrapped.
+ */
+export const hanging = (line: string) => {
+  const lead = /^[ \t]*/.exec(line)![0].replaceAll('\t', '    ').length + 2;
+  const hang = line.includes('\t') ? Math.ceil(lead / 4) * 4 : lead;
+  return { paddingLeft: `calc(${CODE_INSET}px + ${hang}ch)`, textIndent: `-${hang}ch` };
+};
+
 /** At most `SHOWN_LINES` lines tall where the code is `capped`; longer code scrolls in it. */
 export const shownLines = (capped: boolean) =>
   capped

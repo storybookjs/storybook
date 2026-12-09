@@ -516,6 +516,7 @@ export default {
     'components',
     'convertToReactAriaPlacement',
     'createCopyToClipboardFunction',
+    'forgetCaret',
     'framedPreview',
     'getStoryHref',
     'interleaveSeparators',

@@ -19,8 +19,6 @@ export interface SourceItem {
   code: string;
   format?: SyntaxHighlighterFormatTypes;
   language?: SupportedLanguage;
-  /** Why `code` is an incomplete example, when it is one; see `StoryDoc.warning`. */
-  warning?: string;
 }
 
 export type StorySources = Record<StoryId, Record<ArgsHash, SourceItem>>;
@@ -38,7 +36,6 @@ type SnippetRenderedEvent = {
   args?: Args;
   format?: SyntaxHighlighterFormatTypes;
   language?: SupportedLanguage;
-  warning?: string;
 };
 
 export const UNKNOWN_ARGS_HASH = '--unknown--';
@@ -61,7 +58,6 @@ export const SourceContainer: FC<PropsWithChildren<{ channel: DocsContextProps['
         source,
         format,
         language = undefined,
-        warning = undefined,
       } = typeof idOrEvent === 'string'
         ? {
             id: idOrEvent,
@@ -85,7 +81,7 @@ export const SourceContainer: FC<PropsWithChildren<{ channel: DocsContextProps['
           ...current,
           [id]: {
             ...current[id],
-            [hash]: { code: source || '', format, language, warning },
+            [hash]: { code: source || '', format, language },
           },
         };
 

@@ -111,6 +111,8 @@ const ControlsTables: FC<ControlsTablesProps> = ({
 }) => {
   const codeEdited = storyCode.edited;
   const filteredMainRows = filterArgTypes(mainRows, include, exclude);
+  // Where the story's code can be typed in, its controls are part of its card.
+  const card = Boolean(storyCode.said && !storyCode.said.readOnly);
 
   if (Object.keys(subcomponentRows).length === 0) {
     if (!(Object.keys(filteredMainRows).length > 0 || Object.keys(args).length > 0)) {
@@ -129,6 +131,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
         resetArgs={resetArgs}
         codeEdited={codeEdited}
         off={off}
+        card={card}
         docsLang={docsLang}
       />
     );
@@ -190,7 +193,8 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
   const { parameters, argTypes } = story;
   const filterProps = getControlsFilterProps(story, props);
   // Code is typed only where the story's code is live.
-  const { live } = useServiceStorySource(story, context);
+  const service = useServiceStorySource(story, context);
+  const { live } = service;
   const interactiveState = useControlsInteractiveState(story, context, live);
   const { rows: serviceRows, isInitialLoading } = useDocgenServiceRows({
     componentId: story.id.split('--')[0],
@@ -210,11 +214,16 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
     parameters,
     components: getService('core/story-components', { internal: true }),
     inferRows: mergeServiceArgTypes,
-    args: tableState.args,
-    updateArgs: tableState.updateArgs,
+    code: live ? service.markup : undefined,
   });
 
-  if (isInitialLoading) {
+  // The controls of an element are drawn once they are read, so no other rows come first. A story
+  // without args has them from its code, which the service says.
+  if (
+    isInitialLoading ||
+    (service.loading && !parameters?.__isArgsStory) ||
+    ('loading' in controls && controls.loading)
+  ) {
     return <PureArgsTable isLoading />;
   }
 
@@ -241,6 +250,7 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
         updateArgs={controls.updateArgs}
         codeEdited={storyCode.edited}
         element={controls.name}
+        card
         docsLang={parameters?.docs?.lang}
       />
     );

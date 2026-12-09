@@ -39,6 +39,7 @@ export function Editor({
   narrow,
   label,
   capped,
+  wrap,
   onChange,
   onCaret,
   components,
@@ -52,6 +53,7 @@ export function Editor({
   narrow: string | undefined;
   label: string;
   capped: boolean;
+  wrap: boolean;
   onChange: (code: string) => void;
   onCaret?: (code: string, at: number | undefined) => void;
   components?: CodeComponents;
@@ -101,6 +103,7 @@ export function Editor({
       onChange: typed,
       onCaret: (doc, at) => latest.current.onCaret?.(doc, at),
       components: () => latest.current.components,
+      wrap,
       ...asked,
       early: [...(stood ? [{ text: stood, paste: false }] : []), ...(asked?.early ?? [])],
     });

@@ -7,9 +7,10 @@ import { type CodeLanguageName, formatCode } from './formatter.ts';
 import { formattedTemplate } from './formattedTemplate.ts';
 
 // How wide the Storybook UI shows a story's code, in columns: where there is room for it, and
-// where there is not, such as on a phone.
+// where there is not, such as on a phone. A phone 360 pixels wide has room for 30 columns of code in
+// a docs page: 238 pixels, after the page's gutters and the code's buttons, of 7.8 a character.
 const WIDE = 80;
-const NARROW = 40;
+const NARROW = 30;
 
 /**
  * The story with its `markup` and `narrow`: its code, the part of its snippet its `markupRange`

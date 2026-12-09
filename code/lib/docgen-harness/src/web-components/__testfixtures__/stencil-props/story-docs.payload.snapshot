@@ -37,11 +37,18 @@
 }",
       "name": "Dom Node",
       "narrow": "() => {
-  const el = document.createElement(
-    "stencil-props",
+  const el =
+    document.createElement(
+      "stencil-props",
+    );
+  el.setAttribute(
+    "value",
+    String(⟦code value⟫3⟧),
   );
-  el.setAttribute("value", String(⟦code value⟫3⟧));
-  el.setAttribute("max", String(⟦code max⟫5⟧));
+  el.setAttribute(
+    "max",
+    String(⟦code max⟫5⟧),
+  );
   el.setAttribute(
     "variant",
     String(⟦code variant⟫"compact"⟧),

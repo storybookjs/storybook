@@ -8,6 +8,9 @@
       "id": "forms-render-setup-h--primary",
       "markup": "<SetupRenderButton⟦attr label ~" "⟫ label="Click me"⟧ />",
       "name": "Primary",
+      "narrow": "<SetupRenderButton⟦attr label ~"\n  "⟫
+  label="Click me"⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import SetupRenderButton from './SetupRenderButton.vue';
 </script>

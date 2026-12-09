@@ -1,11 +1,7 @@
 import type { ComponentProps, FC } from 'react';
 import React, { useContext, useMemo } from 'react';
 
-import {
-  SourceType,
-  getSourceSnippetRuntime,
-  sourceInsteadWarning,
-} from 'storybook/internal/docs-tools';
+import { SourceType, getSourceSnippetRuntime } from 'storybook/internal/docs-tools';
 import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
 import type { Args, ModuleExport, PreparedStory, StoryId } from 'storybook/internal/types';
 
@@ -144,7 +140,6 @@ export const useSourceProps = (
   docsContext: DocsContextProps,
   sourceContext: SourceContextProps,
   serviceSnippet = '',
-  serviceWarning?: string,
   // Whether the story-docs service is still to answer.
   serviceLoading = false
 ): PureSourceProps => {
@@ -214,20 +209,11 @@ export const useSourceProps = (
   // at, which the format takes off.
   format = kind === 'service' ? false : (source?.format ?? true);
 
-  // The warning of the code that is shown, also once a `transform` rewrote it.
-  const warning = {
-    authored: undefined,
-    service: serviceWarning,
-    emitted: source?.warning,
-    original: sourceInsteadWarning(serviceWarning),
-  }[kind];
-
   return {
     code: transformedCode,
     format,
     language: language ?? snippetLanguage ?? 'jsx',
     dark,
-    warning,
     ...(awaited && { isLoading: true }),
   };
 };
@@ -239,12 +225,12 @@ const SourceWithStoryDocsSnippet: FC<
     story: PreparedStory;
   }
 > = ({ story, docsContext, sourceContext, ...props }) => {
-  const { markup, narrow, warning, loading } = useServiceStorySource(
+  const { markup, narrow, loading } = useServiceStorySource(
     story,
     docsContext,
     props.__forceInitialArgs
   );
-  const sourceProps = useSourceProps(props, docsContext, sourceContext, markup, warning, loading);
+  const sourceProps = useSourceProps(props, docsContext, sourceContext, markup, loading);
   return <PureSource {...sourceProps} {...(sourceProps.code === markup && { narrow })} />;
 };
 

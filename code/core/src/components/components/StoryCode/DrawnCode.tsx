@@ -6,7 +6,7 @@ import { styled } from 'storybook/theming/emotion';
 import { type Grammar, editors, highlights, typedIn } from './grammars.ts';
 import { type Held, own } from './held-keys.ts';
 import type { Piece } from './highlight.ts';
-import { CODE_INSET, LINE_HEIGHT, shownLines } from './layout.ts';
+import { CODE_INSET, LINE_HEIGHT, hanging, shownLines } from './layout.ts';
 
 /**
  * What someone did that asked for the editor: where they put the caret, and the keys and text that
@@ -97,21 +97,25 @@ function useLoaded<Key, Value>(
   return value;
 }
 
-const Lines = styled.pre<{ capped: boolean }>(({ capped }) => ({
+const Lines = styled.pre<{ capped: boolean; wrapped: boolean }>(({ capped, wrapped }) => ({
   margin: 0,
   padding: `${CODE_INSET}px 0`,
   font: 'inherit',
   color: 'inherit',
   background: 'none',
-  // A line that does not fit scrolls, also on a page whose own style wraps a `pre`.
-  whiteSpace: 'pre',
-  overflowX: 'auto',
+  // A line that does not fit scrolls, also on a page whose own style wraps a `pre`, and where
+  // `wrapped`, wraps as the editor's lines wrap, hanging under its indent.
+  whiteSpace: wrapped ? 'break-spaces' : 'pre',
+  ...(wrapped && { wordBreak: 'break-word' as const, overflowWrap: 'anywhere' as const }),
+  overflowX: wrapped ? 'hidden' : 'auto',
   '> span': {
     display: 'block',
-    width: 'fit-content',
+    width: wrapped ? 'auto' : 'fit-content',
     padding: `0 ${CODE_INSET}px`,
     minHeight: LINE_HEIGHT,
   },
+  // The room of the tools over the code's corner.
+  '> span:first-of-type': { paddingInlineEnd: 'var(--story-code-end)' },
   ...shownLines(capped),
 }));
 
@@ -130,6 +134,7 @@ export function DrawnCode({
   typable,
   label,
   capped,
+  wrap,
   place,
   onCaret,
   onEditor,
@@ -139,6 +144,7 @@ export function DrawnCode({
   typable: boolean;
   label: string;
   capped: boolean;
+  wrap: boolean;
   place: RefObject<HTMLElement | null>;
   onCaret?: (code: string, at: undefined) => void;
   onEditor: (intent: Intent) => void;
@@ -285,6 +291,7 @@ export function DrawnCode({
     <Lines
       ref={lines}
       capped={capped}
+      wrapped={wrap}
       role="textbox"
       aria-readonly={!typable}
       aria-multiline
@@ -292,7 +299,7 @@ export function DrawnCode({
       {...asks}
     >
       {drawn.map((line, index) => (
-        <span key={index}>
+        <span key={index} style={wrap ? hanging(line.map(({ text }) => text).join('')) : undefined}>
           {line.map(({ text, kind }, piece) =>
             kind ? (
               <span key={piece} className={kind}>

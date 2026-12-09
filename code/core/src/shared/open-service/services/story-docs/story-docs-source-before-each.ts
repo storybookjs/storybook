@@ -85,7 +85,7 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
   // `transform`. The emit is a nicety, so it never rejects into the story's play function.
   const emit: Promise<unknown> = Promise.all([load, emits.get(storyId)])
     .then(() => {
-      const { markup, warning } = service.queries.liveSnippet.get({
+      const { markup } = service.queries.liveSnippet.get({
         storyId,
         ...argChanges(storyArgs),
       });
@@ -95,7 +95,7 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
       }
       overridden.add(storyId);
       // A provider prints its markup as it reads by itself, so nothing formats it.
-      return emitTransformCode(markup, context, warning, argsLost, false);
+      return emitTransformCode(markup, context, argsLost, false);
     })
     .catch(notEmitted(storyId));
   emits.set(storyId, emit);

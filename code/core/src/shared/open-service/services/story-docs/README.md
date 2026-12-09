@@ -28,7 +28,7 @@ A provider prints a story as a `PrintedStoryDoc`: its `snippet`, the `template` 
 in the snippet. Without a range, or with one that cuts through a hole, all of the snippet is
 markup. `withFormattedCode` of `storybook/internal/common` then writes the story's `markup`, and
 its `narrow` markup where that differs: the part of the snippet in the range as it reads by
-itself, as the project's Prettier writes it 80 and 40 columns wide, with the holes of the template
+itself, as the project's Prettier writes it 80 and 30 columns wide, with the holes of the template
 that stand in that part. Where the story has no template whose holes it can keep, they are code.
 The service sends `markup` and `narrow`, and leaves out the `template` and the `markupRange`: the
 client only fills holes. Core never parses a snippet.

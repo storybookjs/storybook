@@ -416,6 +416,9 @@ export const Narrow: Story = {
   },
 };
 
+// The code's own type, so `ch` is as wide as a character of the code.
+const mono = convert(themes.light).typography.fonts.mono;
+
 const unbroken = `<Accordion>
   <AccordionItem value="shipping">
     What are your shipping options?
@@ -435,7 +438,7 @@ export const WrapsWhereNoFormFits: Story = {
   args: { code: unbroken, onChange: fn() },
   decorators: [
     (Story) => (
-      <div style={{ width: 'calc(24ch + 32px)', fontFamily: 'monospace', fontSize: 13 }}>
+      <div style={{ width: 'calc(24ch + 32px)', fontFamily: mono, fontSize: 13 }}>
         {Story()}
       </div>
     ),

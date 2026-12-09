@@ -7,7 +7,11 @@ export function isTestEnvironment() {
   return !!globalThis.__vitest_browser__;
 }
 
-/** Snap document-timeline CSS animations and transitions. Finite animations finish when `atEnd` is true; otherwise they pause at t=0. */
+/**
+ * Snap document-timeline CSS animations and transitions. Finite animations finish when `atEnd` is
+ * true; otherwise they pause at t=0. Until cleanup, new CSS transitions in the document complete
+ * instantly.
+ */
 export function pauseAnimations(atEnd = true): CleanupCallback {
   if (
     !(
@@ -56,11 +60,20 @@ export function pauseAnimations(atEnd = true): CleanupCallback {
     void document.body?.clientHeight;
   };
 
+  // `transitionrun` fires only after the next style read, so a synchronous getComputedStyle
+  // (e.g. axe) would see the first frame.
+  const instantTransitions = document.createElement('style');
+  instantTransitions.setAttribute('data-storybook-pause-transitions', '');
+  instantTransitions.textContent =
+    '*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }';
+  document.head?.appendChild(instantTransitions);
+
   addEventListener('animationstart', pauseAllAnimations);
   addEventListener('transitionrun', pauseAllAnimations);
   pauseAllAnimations();
 
   return () => {
+    instantTransitions.remove();
     removeEventListener('animationstart', pauseAllAnimations);
     removeEventListener('transitionrun', pauseAllAnimations);
 

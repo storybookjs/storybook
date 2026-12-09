@@ -43,10 +43,10 @@
     },
     "webcomponentsstorydocs-lit-template-shapes--attributes": {
       "id": "webcomponentsstorydocs-lit-template-shapes--attributes",
-      "markup": "html`<lit-template-shapes
-  label=${⟦code label⟫"Alpha"⟧}
-  count=${⟦code count⟫2⟧}
-  ?disabled=${⟦code disabled⟫true⟧}
+      "markup": "html`<lit-template-shapes⟦binding label name="label" ~"\n  "⟫
+  label=${"Alpha"}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${2}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${true}⟧
 ></lit-template-shapes>`",
       "name": "Attributes",
       "snippet": "html`<lit-template-shapes
@@ -54,10 +54,10 @@
   count=${2}
   ?disabled=${true}
 ></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes
-  label=${⟦code label⟫'Alpha'⟧}
-  count=${⟦code count⟫2⟧}
-  ?disabled=${⟦code disabled⟫true⟧}
+      "template": "html`<lit-template-shapes⟦binding label name="label" ~"\n  "⟫
+  label=${'Alpha'}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${2}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${true}⟧
 ></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--class-map": {
@@ -115,20 +115,20 @@
     },
     "webcomponentsstorydocs-lit-template-shapes--destructured": {
       "id": "webcomponentsstorydocs-lit-template-shapes--destructured",
-      "markup": "html`<lit-template-shapes
-  label=${⟦code label⟫"Destructured"⟧}
-  count=${⟦code count⟫6⟧}
+      "markup": "html`<lit-template-shapes⟦binding label name="label" ~"\n  "⟫
+  label=${"Destructured"}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${6}⟧
 ></lit-template-shapes>`",
       "name": "Destructured",
       "snippet": "html`<lit-template-shapes label=${'Destructured'} count=${6}></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes label=${⟦code label⟫'Destructured'⟧} count=${⟦code count⟫6⟧}></lit-template-shapes>`",
+      "template": "html`<lit-template-shapes⟦binding label name="label" ~" "⟫ label=${'Destructured'}⟧⟦binding count name="count" ~" "⟫ count=${6}⟧></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--disabled-false": {
       "id": "webcomponentsstorydocs-lit-template-shapes--disabled-false",
-      "markup": "html`<lit-template-shapes
-  label=${⟦code label⟫"Beta"⟧}
-  count=${⟦code count⟫3⟧}
-  ?disabled=${⟦code disabled⟫false⟧}
+      "markup": "html`<lit-template-shapes⟦binding label name="label" ~"\n  "⟫
+  label=${"Beta"}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${3}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${false}⟧
 ></lit-template-shapes>`",
       "name": "Disabled False",
       "snippet": "html`<lit-template-shapes
@@ -136,10 +136,10 @@
   count=${3}
   ?disabled=${false}
 ></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes
-  label=${⟦code label⟫'Beta'⟧}
-  count=${⟦code count⟫3⟧}
-  ?disabled=${⟦code disabled⟫false⟧}
+      "template": "html`<lit-template-shapes⟦binding label name="label" ~"\n  "⟫
+  label=${'Beta'}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${3}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${false}⟧
 ></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--if-defined": {
@@ -166,13 +166,13 @@
     },
     "webcomponentsstorydocs-lit-template-shapes--listener": {
       "id": "webcomponentsstorydocs-lit-template-shapes--listener",
-      "markup": "html`<lit-template-shapes @shape-change=${⟦code onShapeChange⟫() => {}⟧}></lit-template-shapes>`",
+      "markup": "html`<lit-template-shapes⟦binding onShapeChange name="@shape-change" ~" "⟫ @shape-change=${() => {}}⟧></lit-template-shapes>`",
       "name": "Listener",
-      "narrow": "html`<lit-template-shapes
-  @shape-change=${⟦code onShapeChange⟫() => {}⟧}
+      "narrow": "html`<lit-template-shapes⟦binding onShapeChange name="@shape-change" ~"\n  "⟫
+  @shape-change=${() => {}}⟧
 ></lit-template-shapes>`",
       "snippet": "html`<lit-template-shapes @shape-change=${() => {}}></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes @shape-change=${⟦code onShapeChange⟫() => {}⟧}></lit-template-shapes>`",
+      "template": "html`<lit-template-shapes⟦binding onShapeChange name="@shape-change" ~" "⟫ @shape-change=${() => {}}⟧></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--member-path": {
       "id": "webcomponentsstorydocs-lit-template-shapes--member-path",
@@ -217,27 +217,27 @@
     "webcomponentsstorydocs-lit-template-shapes--nested": {
       "id": "webcomponentsstorydocs-lit-template-shapes--nested",
       "markup": "html`<lit-template-shapes
-  >${html`<span>${⟦code label⟫"Nested"⟧}</span>`}</lit-template-shapes
+  >${html`<span>⟦binding label⟫${"Nested"}⟧</span>`}</lit-template-shapes
 >`",
       "name": "Nested",
       "narrow": "html`<lit-template-shapes
   >${html`<span
-    >${⟦code label⟫"Nested"⟧}</span
+    >⟦binding label⟫${"Nested"}⟧</span
   >`}</lit-template-shapes
 >`",
       "snippet": "html`<lit-template-shapes>${html`<span>${'Nested'}</span>`}</lit-template-shapes>`",
-      "template": "html`<lit-template-shapes>${html`<span>${⟦code label⟫'Nested'⟧}</span>`}</lit-template-shapes>`",
+      "template": "html`<lit-template-shapes>${html`<span>⟦binding label⟫${'Nested'}⟧</span>`}</lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--nested-listener": {
       "id": "webcomponentsstorydocs-lit-template-shapes--nested-listener",
-      "markup": "html`<lit-template-shapes @shape-change=${⟦code onShapeChange⟫() => {}⟧}
-  >${html`<button @click=${⟦code onInnerClick⟫() => {}⟧}>Go</button>`}</lit-template-shapes
+      "markup": "html`<lit-template-shapes⟦binding onShapeChange name="@shape-change" ~" "⟫ @shape-change=${() => {}}⟧
+  >${html`<button⟦binding onInnerClick name="@click" ~" "⟫ @click=${() => {}}⟧>Go</button>`}</lit-template-shapes
 >`",
       "name": "Nested Listener",
-      "narrow": "html`<lit-template-shapes
-  @shape-change=${⟦code onShapeChange⟫() => {}⟧}
-  >${html`<button
-    @click=${⟦code onInnerClick⟫() => {}⟧}
+      "narrow": "html`<lit-template-shapes⟦binding onShapeChange name="@shape-change" ~"\n  "⟫
+  @shape-change=${() => {}}⟧
+  >${html`<button⟦binding onInnerClick name="@click" ~"\n    "⟫
+    @click=${() => {}}⟧
   >
     Go
   </button>`}</lit-template-shapes
@@ -245,8 +245,8 @@
       "snippet": "html`<lit-template-shapes @shape-change=${() => {}}
   >${html`<button @click=${() => {}}>Go</button>`}</lit-template-shapes
 >`",
-      "template": "html`<lit-template-shapes @shape-change=${⟦code onShapeChange⟫() => {}⟧}
-  >${html`<button @click=${⟦code onInnerClick⟫() => {}⟧}>Go</button>`}</lit-template-shapes
+      "template": "html`<lit-template-shapes⟦binding onShapeChange name="@shape-change" ~" "⟫ @shape-change=${() => {}}⟧
+  >${html`<button⟦binding onInnerClick name="@click" ~" "⟫ @click=${() => {}}⟧>Go</button>`}</lit-template-shapes
 >`",
     },
     "webcomponentsstorydocs-lit-template-shapes--nothing": {
@@ -282,35 +282,35 @@
     },
     "webcomponentsstorydocs-lit-template-shapes--property-only": {
       "id": "webcomponentsstorydocs-lit-template-shapes--property-only",
-      "markup": "html`<lit-template-shapes .items=${⟦code items⟫[{ name: "Alpha" }]⟧}></lit-template-shapes>`",
+      "markup": "html`<lit-template-shapes⟦binding items name=".items" ~" "⟫ .items=${[{ name: "Alpha" }]}⟧></lit-template-shapes>`",
       "name": "Property Only",
-      "narrow": "html`<lit-template-shapes
-  .items=${⟦code items⟫[
+      "narrow": "html`<lit-template-shapes⟦binding items name=".items" ~"\n  "⟫
+  .items=${[
     { name: "Alpha" },
-  ]⟧}
+  ]}⟧
 ></lit-template-shapes>`",
       "snippet": "html`<lit-template-shapes .items=${[{ name: 'Alpha' }]}></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes .items=${⟦code items⟫[{ name: 'Alpha' }]⟧}></lit-template-shapes>`",
+      "template": "html`<lit-template-shapes⟦binding items name=".items" ~" "⟫ .items=${[{ name: 'Alpha' }]}⟧></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--property-paired": {
       "id": "webcomponentsstorydocs-lit-template-shapes--property-paired",
-      "markup": "html`<lit-template-shapes
-  .heading=${⟦code heading⟫"Heading"⟧}
-  .open=${⟦code open⟫true⟧}
+      "markup": "html`<lit-template-shapes⟦binding heading name=".heading" ~"\n  "⟫
+  .heading=${"Heading"}⟧⟦binding open name=".open" ~"\n  "⟫
+  .open=${true}⟧
 ></lit-template-shapes>`",
       "name": "Property Paired",
       "snippet": "html`<lit-template-shapes .heading=${'Heading'} .open=${true}></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes .heading=${⟦code heading⟫'Heading'⟧} .open=${⟦code open⟫true⟧}></lit-template-shapes>`",
+      "template": "html`<lit-template-shapes⟦binding heading name=".heading" ~" "⟫ .heading=${'Heading'}⟧⟦binding open name=".open" ~" "⟫ .open=${true}⟧></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--property-paired-false": {
       "id": "webcomponentsstorydocs-lit-template-shapes--property-paired-false",
-      "markup": "html`<lit-template-shapes
-  .heading=${⟦code heading⟫"Closed"⟧}
-  .open=${⟦code open⟫false⟧}
+      "markup": "html`<lit-template-shapes⟦binding heading name=".heading" ~"\n  "⟫
+  .heading=${"Closed"}⟧⟦binding open name=".open" ~"\n  "⟫
+  .open=${false}⟧
 ></lit-template-shapes>`",
       "name": "Property Paired False",
       "snippet": "html`<lit-template-shapes .heading=${'Closed'} .open=${false}></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes .heading=${⟦code heading⟫'Closed'⟧} .open=${⟦code open⟫false⟧}></lit-template-shapes>`",
+      "template": "html`<lit-template-shapes⟦binding heading name=".heading" ~" "⟫ .heading=${'Closed'}⟧⟦binding open name=".open" ~" "⟫ .open=${false}⟧></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--quoted-and-multi-hole": {
       "id": "webcomponentsstorydocs-lit-template-shapes--quoted-and-multi-hole",
@@ -347,13 +347,13 @@
     },
     "webcomponentsstorydocs-lit-template-shapes--unbound-arg": {
       "id": "webcomponentsstorydocs-lit-template-shapes--unbound-arg",
-      "markup": "html`<lit-template-shapes label=${⟦code label⟫"Bound"⟧}></lit-template-shapes>`",
+      "markup": "html`<lit-template-shapes⟦binding label name="label" ~" "⟫ label=${"Bound"}⟧></lit-template-shapes>`",
       "name": "Unbound Arg",
-      "narrow": "html`<lit-template-shapes
-  label=${⟦code label⟫"Bound"⟧}
+      "narrow": "html`<lit-template-shapes⟦binding label name="label" ~"\n  "⟫
+  label=${"Bound"}⟧
 ></lit-template-shapes>`",
       "snippet": "html`<lit-template-shapes label=${'Bound'}></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes label=${⟦code label⟫'Bound'⟧}></lit-template-shapes>`",
+      "template": "html`<lit-template-shapes⟦binding label name="label" ~" "⟫ label=${'Bound'}⟧></lit-template-shapes>`",
     },
   },
 }

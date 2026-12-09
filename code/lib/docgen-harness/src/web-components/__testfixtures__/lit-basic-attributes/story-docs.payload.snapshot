@@ -84,11 +84,11 @@
     },
     "webcomponentsfixtures-lit-basic-attributes--lit-template": {
       "id": "webcomponentsfixtures-lit-basic-attributes--lit-template",
-      "markup": "html`<lit-basic-attributes
-  label=${⟦code label⟫"Open panel"⟧}
-  count=${⟦code count⟫7⟧}
-  ?disabled=${⟦code disabled⟫false⟧}
-  ?is-open=${⟦code isOpen⟫true⟧}
+      "markup": "html`<lit-basic-attributes⟦binding label name="label" ~"\n  "⟫
+  label=${"Open panel"}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${7}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${false}⟧⟦binding isOpen name="?is-open" ~"\n  "⟫
+  ?is-open=${true}⟧
 ></lit-basic-attributes>`",
       "name": "Lit Template",
       "snippet": "html`<lit-basic-attributes
@@ -97,11 +97,11 @@
   ?disabled=${false}
   ?is-open=${true}
 ></lit-basic-attributes>`",
-      "template": "html`<lit-basic-attributes
-  label=${⟦code label⟫'Open panel'⟧}
-  count=${⟦code count⟫7⟧}
-  ?disabled=${⟦code disabled⟫false⟧}
-  ?is-open=${⟦code isOpen⟫true⟧}
+      "template": "html`<lit-basic-attributes⟦binding label name="label" ~"\n  "⟫
+  label=${'Open panel'}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${7}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${false}⟧⟦binding isOpen name="?is-open" ~"\n  "⟫
+  ?is-open=${true}⟧
 ></lit-basic-attributes>`",
     },
   },

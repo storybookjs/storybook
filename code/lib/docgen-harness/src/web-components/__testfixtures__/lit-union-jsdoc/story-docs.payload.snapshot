@@ -60,10 +60,10 @@
     },
     "webcomponentsfixtures-lit-union-jsdoc--lit-template": {
       "id": "webcomponentsfixtures-lit-union-jsdoc--lit-template",
-      "markup": "html`<lit-union-jsdoc
-  variant=${⟦code variant⟫"secondary"⟧}
-  old-label=${⟦code oldLabel⟫"Old"⟧}
-  label=${⟦code label⟫"Current"⟧}
+      "markup": "html`<lit-union-jsdoc⟦binding variant name="variant" ~"\n  "⟫
+  variant=${"secondary"}⟧⟦binding oldLabel name="old-label" ~"\n  "⟫
+  old-label=${"Old"}⟧⟦binding label name="label" ~"\n  "⟫
+  label=${"Current"}⟧
 ></lit-union-jsdoc>`",
       "name": "Lit Template",
       "snippet": "html`<lit-union-jsdoc
@@ -71,10 +71,10 @@
   old-label=${'Old'}
   label=${'Current'}
 ></lit-union-jsdoc>`",
-      "template": "html`<lit-union-jsdoc
-  variant=${⟦code variant⟫'secondary'⟧}
-  old-label=${⟦code oldLabel⟫'Old'⟧}
-  label=${⟦code label⟫'Current'⟧}
+      "template": "html`<lit-union-jsdoc⟦binding variant name="variant" ~"\n  "⟫
+  variant=${'secondary'}⟧⟦binding oldLabel name="old-label" ~"\n  "⟫
+  old-label=${'Old'}⟧⟦binding label name="label" ~"\n  "⟫
+  label=${'Current'}⟧
 ></lit-union-jsdoc>`",
     },
   },

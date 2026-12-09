@@ -159,6 +159,9 @@ export async function formatCode(
       printWidth,
       // Shown in the browser, which reads lines by `\n`, as code by itself.
       endOfLine: 'lf',
+      // An object or array an Angular template writes over more lines ends with a comma only where
+      // the template has one: one in a render's template literal, which Prettier formats nowhere.
+      ...(parser === 'angular' && !/,\s*[}\]]/.test(code) && { trailingComma: 'none' }),
       insertPragma: false,
       // The plugin as the project installed it, whether its config names it or not, in its place:
       // of the plugins that read a language, Prettier takes the last.

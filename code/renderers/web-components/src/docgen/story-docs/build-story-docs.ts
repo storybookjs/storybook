@@ -233,8 +233,9 @@ const snippetFactory = (
         // The render function's own code, with the args it reads filled in.
         const code = render.node.body && renderSnippet(render.node, exportName, resolved.args);
         if (code) {
-          // A JavaScript expression, whose lit templates Prettier writes as the html they hold.
-          return { ...code, language: 'tsx' };
+          // A JavaScript expression, whose lit templates Prettier writes as the html they hold, or the
+          // html of a template literal.
+          return { ...code, language: code.markupRange?.templateLiteral ? 'html' : 'tsx' };
         }
         warnings.push(unresolvedWarning([oneLineTextOf(render.node)]));
       } else if (render.kind === 'unresolved') {

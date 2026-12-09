@@ -371,7 +371,7 @@ const narrow = `<ToggleGroup
 /**
  * Where the code would scroll sideways and its `narrow` form scrolls less, the narrow form is
  * shown, and the code is copied as it is written where there is room for it. The code is as tall
- * as it is, and a line that does not fit scrolls.
+ * as it is.
  */
 export const Narrow: Story = {
   args: {
@@ -404,6 +404,35 @@ export const Narrow: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Copy code' }));
     await expect(await canvas.findByRole('button', { name: 'Copied' })).toBeVisible();
     await expect(navigator.clipboard.writeText).toHaveBeenCalledWith(args.code);
+  },
+};
+
+const unbroken = `<Accordion>
+  <AccordionItem value="shipping">
+    What are your shipping options?
+  </AccordionItem>
+</Accordion>`;
+
+/**
+ * Where no form of the code fits its place, as on a phone, where Prettier keeps an element with
+ * one attribute on one line, a line that is too long wraps, hanging under its indent, before the
+ * editor and in it. Nothing runs out of the place sideways.
+ */
+export const WrapsWhereNoFormFits: Story = {
+  args: { code: unbroken, onChange: fn() },
+  decorators: [(Story) => <div style={{ width: 260 }}>{Story()}</div>],
+  play: async ({ canvas, canvasElement }) => {
+    const code = canvas.getByRole('textbox');
+    await expect(code.scrollWidth).toBeLessThanOrEqual(code.clientWidth);
+    const { height } = code.children[1].getBoundingClientRect();
+    await expect(height).toBeGreaterThan(30);
+
+    const editor = await editorOf(canvasElement);
+    await expect(editor.innerText).toBe(unbroken);
+    const scroller = canvasElement.querySelector<HTMLElement>('.cm-scroller')!;
+    await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+    const line = editor.querySelectorAll<HTMLElement>('.cm-line')[1];
+    await expect(line.getBoundingClientRect().height).toBe(height);
   },
 };
 

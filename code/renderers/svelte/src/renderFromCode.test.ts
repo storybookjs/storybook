@@ -8,7 +8,11 @@ import type { Args, ArgsStoryFn, RenderContext, StoryContext } from 'storybook/i
 import type { Component } from 'svelte';
 
 import Button from './__test__/Button.svelte';
+import Counter from './__test__/Counter.svelte';
+import Disclosure from './__test__/Disclosure.svelte';
+import Input from './__test__/Input.svelte';
 import Layout from './__test__/Layout.svelte';
+import List from './__test__/List.svelte';
 import { renderToCanvas } from './render.ts';
 import { renderFromCode } from './renderFromCode.ts';
 import type { SvelteRenderer } from './types.ts';
@@ -251,5 +255,167 @@ describe('renderFromCode', () => {
     await draw(render, {}, canvas);
 
     expect(onError.mock.lastCall?.[0]).toBeInstanceOf(TypeError);
+  });
+
+  describe('an edit that changes only values', () => {
+    // A story file hands out a namespace it imports as a new object each time.
+    const scope = () => ({
+      Counter,
+      Parts: { Disclosure },
+      Input,
+      __instanceScript: 'let count = $state(0);',
+    });
+    const story = (
+      label: string,
+      title: string,
+      max = 10
+    ) => `<button id="story" onclick={(event: MouseEvent) => count++}>{count}</button>
+<Counter />
+<Parts.Disclosure title="${title}"><p>Inside</p></Parts.Disclosure>
+<input id="typed" placeholder="${label}" />
+<Input value="Given" />
+<input id="slider" type="range" max={${max}} />
+<div id="scroller" style="height: 10px; overflow: auto"><p style="height: 100px">${label}</p></div>`;
+
+    it('keeps the state of the story and of its children, the focus and the scroll', async () => {
+      const canvas = await draw(compile(story('Name', 'More'), scope()));
+      document.body.append(canvas);
+      const element = (selector: string) => canvas.querySelector<HTMLInputElement>(selector)!;
+      element('#story').click();
+      element('#story').click();
+      canvas.querySelector<HTMLButtonElement>('button:not(#story):not(.toggle)')!.click();
+      element('.toggle').click();
+      element('#typed').value = 'Ada';
+      element('input:not([id])').value = 'Changed by the child';
+      element('input:not([id])').dispatchEvent(new Event('input'));
+      element('#slider').value = '7';
+      element('#scroller').scrollTop = 40;
+      element('#typed').focus();
+      flushSync();
+
+      await draw(compile(story('Your name', 'Less', 20), scope()), {}, canvas);
+
+      expect.soft(element('#story').textContent).toBe('2');
+      expect.soft(canvas.querySelector('button:not(#story):not(.toggle)')?.textContent).toBe('1');
+      expect.soft(element('.toggle').textContent).toBe('Less');
+      expect.soft(canvas.querySelector('section')?.textContent).toBe('Inside');
+      expect.soft(element('#typed').placeholder).toBe('Your name');
+      expect.soft(element('#typed').value).toBe('Ada');
+      expect.soft(element('input:not([id])').value).toBe('Changed by the child');
+      expect.soft(element('#slider').max).toBe('20');
+      expect.soft(element('#slider').value).toBe('7');
+      expect.soft(element('#scroller').scrollTop).toBe(40);
+      expect.soft(element('#scroller').textContent).toBe('Your name');
+      expect.soft(document.activeElement).toBe(element('#typed'));
+      expect.soft(onError).not.toHaveBeenCalled();
+      canvas.remove();
+    });
+
+    it('keeps it all when only the spaces between attributes and tags change', async () => {
+      const canvas = await draw(compile(story('Name', 'More'), scope()));
+      canvas.querySelector<HTMLButtonElement>('#story')!.click();
+      flushSync();
+
+      const spaced = story('Name', 'More')
+        .replace('<input id', '<input   id')
+        .replace(/\n/g, '\n\n');
+      await draw(compile(spaced, scope()), {}, canvas);
+
+      expect(canvas.querySelector('#story')?.textContent).toBe('1');
+    });
+
+    it('keeps it all at each key that types an attribute of a component', async () => {
+      const before = '<Parts.Disclosure><p>Inside</p></Parts.Disclosure>\n<Input value="Given" />';
+      const canvas = await draw(compile(before, scope()));
+      document.body.append(canvas);
+      canvas.querySelector<HTMLButtonElement>('.toggle')!.click();
+      const input = canvas.querySelector('input')!;
+      input.value = 'Changed by the child';
+      input.dispatchEvent(new Event('input'));
+      input.focus();
+      flushSync();
+
+      const typed = ' title="Hi"';
+      for (let length = 1; length <= typed.length; length++) {
+        const code = before
+          .replace('<Parts.Disclosure>', `<Parts.Disclosure${typed.slice(0, length)}>`)
+          .replace('<Input value="Given"', `<Input value="Given"${typed.slice(0, length)}`);
+        let render;
+        try {
+          render = compile(code, scope());
+        } catch {
+          // The story drawn last stands while the code does not compile.
+          continue;
+        }
+        await draw(render, {}, canvas);
+        expect.soft(canvas.querySelector('section')?.textContent, code).toBe('Inside');
+        expect.soft(canvas.querySelector('input'), code).toBe(input);
+      }
+
+      expect(canvas.querySelector('.toggle')?.textContent).toBe('Hi');
+      expect(input.value).toBe('Changed by the child');
+      expect(document.activeElement).toBe(input);
+      expect(onError).not.toHaveBeenCalled();
+      canvas.remove();
+    });
+
+    it('draws an edit that changes more afresh', async () => {
+      const canvas = await draw(compile(story('Name', 'More'), scope()));
+      canvas.querySelector<HTMLButtonElement>('#story')!.click();
+      flushSync();
+
+      await draw(compile(`${story('Name', 'More')}\n<hr />`, scope()), {}, canvas);
+
+      expect(canvas.querySelector('#story')?.textContent).toBe('0');
+      expect(canvas.querySelector('hr')).not.toBeNull();
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('gives each story its own values', async () => {
+      const first = await draw(compile('<p title="One">First</p>', {}));
+      const second = await draw(compile('<p title="Two">Second</p>', {}));
+
+      await draw(compile('<p title="Three">Third</p>', {}), {}, first);
+
+      expect(first.innerHTML).toContain('<p title="Three">Third</p>');
+      expect(second.innerHTML).toContain('<p title="Two">Second</p>');
+    });
+
+    it('draws again after a value that threw', async () => {
+      const list = (items: string) =>
+        compile(`<List items={${items}} getLabel={(item) => item.toFixed(1)} />`, { List });
+      const canvas = await draw(list('[1]'));
+
+      await draw(list("['one']"), {}, canvas);
+      expect(onError.mock.lastCall?.[0]).toBeInstanceOf(TypeError);
+
+      await draw(list('[2]'), {}, canvas);
+      expect(canvas.querySelector('li')?.textContent).toBe('2.0');
+    });
+
+    it('draws text, entities and attributes as the markup does', async () => {
+      const markup = `<p class="a {args.b} c">  Hello   <b>you</b>
+        there  </p><p>A &amp; B</p><pre>  kept  </pre><input disabled value={-1} data-bare />`;
+      const canvas = await draw(compile(markup, {}), { b: 'b' });
+
+      expect(canvas.innerHTML.replace(/<!---->/g, '')).toBe(
+        '<p class="a b c">Hello <b>you</b> there</p><p>A &amp; B</p><pre>  kept  </pre><input disabled="" data-bare="">'
+      );
+      expect(canvas.querySelector('input')?.value).toBe('-1');
+    });
+
+    it('draws the value of an input as its default, after the range it is in', async () => {
+      const canvas = await draw(compile('<input type="range" value="150" max="200" />', {}));
+      const input = canvas.querySelector('input')!;
+
+      expect([input.value, input.getAttribute('value')]).toEqual(['150', '150']);
+    });
+
+    it('says a mistake that Svelte finds only in a value', () => {
+      expect(() => compile('<button onclick="alert(1)">Click</button>', {})).toThrow(SyntaxError);
+      expect(() => compile('<svelte:boundary onerror="x">Text</svelte:boundary>', {})).toThrow(
+        SyntaxError
+      );
+    });
   });
 });

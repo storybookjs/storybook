@@ -5,6 +5,7 @@
 	/** A styled native HTML select element with consistent design system integration. */
 	const { Story } = preview.meta({
 		title: "Components/Native Select",
+		component: NativeSelect.Root,
 	});
 </script>
 

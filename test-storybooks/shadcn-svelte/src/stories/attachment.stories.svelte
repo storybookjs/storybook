@@ -17,6 +17,7 @@
 	/** Displays a file or image attachment with media, metadata, upload state, and actions. */
 	const { Story } = preview.meta({
 		title: "Components/Attachment",
+		component: Attachment.Root,
 	});
 </script>
 

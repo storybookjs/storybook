@@ -15,6 +15,7 @@
 	/** A drawer component for Svelte. */
 	const { Story } = preview.meta({
 		title: "Components/Drawer",
+		component: Drawer.Root,
 	});
 </script>
 

@@ -11,6 +11,7 @@
 	/** Displays a menu of actions triggered by a right click. */
 	const { Story } = preview.meta({
 		title: "Components/Context Menu",
+		component: ContextMenu.Root,
 	});
 </script>
 

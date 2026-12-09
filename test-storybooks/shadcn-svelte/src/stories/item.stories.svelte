@@ -15,6 +15,7 @@
 	/** A versatile component for displaying content with media, title, description, and actions. */
 	const { Story } = preview.meta({
 		title: "Components/Item",
+		component: Item.Root,
 	});
 </script>
 

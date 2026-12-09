@@ -12,6 +12,7 @@
 	/** Displays an inline status, system note, bordered row, or labeled separator in a conversation. */
 	const { Story } = preview.meta({
 		title: "Components/Marker",
+		component: Marker.Root,
 	});
 </script>
 

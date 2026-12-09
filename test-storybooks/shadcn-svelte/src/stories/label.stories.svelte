@@ -11,6 +11,7 @@
 	/** Renders an accessible label associated with controls. */
 	const { Story } = preview.meta({
 		title: "Components/Label",
+		component: Label,
 	});
 </script>
 

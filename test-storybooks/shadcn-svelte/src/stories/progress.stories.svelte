@@ -8,6 +8,7 @@
 	/** Displays an indicator showing the completion progress of a task, typically displayed as a progress bar. */
 	const { Story } = preview.meta({
 		title: "Components/Progress",
+		component: Progress,
 	});
 </script>
 

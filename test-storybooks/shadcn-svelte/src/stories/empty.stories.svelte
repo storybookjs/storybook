@@ -16,6 +16,7 @@
 	/** Use the Empty component to display an empty state. */
 	const { Story } = preview.meta({
 		title: "Components/Empty",
+		component: Empty.Root,
 	});
 </script>
 

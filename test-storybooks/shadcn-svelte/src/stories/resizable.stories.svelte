@@ -5,6 +5,7 @@
 	/** Accessible resizable panel groups and layouts with keyboard support. */
 	const { Story } = preview.meta({
 		title: "Components/Resizable",
+		component: Resizable.PaneGroup,
 	});
 </script>
 

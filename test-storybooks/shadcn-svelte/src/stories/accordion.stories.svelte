@@ -6,6 +6,7 @@
 	/** A vertically stacked set of interactive headings that each reveal a section of content. */
 	const { Story } = preview.meta({
 		title: "Components/Accordion",
+		component: Accordion.Root,
 	});
 </script>
 

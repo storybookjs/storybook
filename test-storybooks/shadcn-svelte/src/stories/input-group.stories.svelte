@@ -30,6 +30,7 @@
 	/** Add addons, buttons, and helper content to inputs. */
 	const { Story } = preview.meta({
 		title: "Components/Input Group",
+		component: InputGroup.Root,
 	});
 </script>
 

@@ -22,6 +22,7 @@
 	/** Displays code, terminal output and diffs with an optional header, line numbers and a copy button. */
 	const { Story } = preview.meta({
 		title: "Components/Code Block",
+		component: CodeBlock.Root,
 	});
 </script>
 

@@ -7,6 +7,7 @@
 	/** Pagination with page navigation, next and previous links. */
 	const { Story } = preview.meta({
 		title: "Components/Pagination",
+		component: Pagination.Root,
 	});
 </script>
 

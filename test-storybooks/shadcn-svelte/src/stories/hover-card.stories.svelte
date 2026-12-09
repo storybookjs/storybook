@@ -7,6 +7,7 @@
 	/** For sighted users to preview content available behind a link. */
 	const { Story } = preview.meta({
 		title: "Components/Hover Card",
+		component: HoverCard.Root,
 	});
 </script>
 

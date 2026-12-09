@@ -13,6 +13,7 @@
 	/** Combine labels, controls, and help text to compose accessible form fields and grouped inputs. */
 	const { Story } = preview.meta({
 		title: "Components/Field",
+		component: Field.Field,
 	});
 </script>
 

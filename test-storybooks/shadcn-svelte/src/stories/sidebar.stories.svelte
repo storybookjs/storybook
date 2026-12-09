@@ -31,6 +31,7 @@
 	/** A composable, themeable and customizable sidebar component. */
 	const { Story } = preview.meta({
 		title: "Components/Sidebar",
+		component: Sidebar.Root,
 	});
 </script>
 

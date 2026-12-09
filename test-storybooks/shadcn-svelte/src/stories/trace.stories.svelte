@@ -32,6 +32,7 @@
 	/** The building block for reasoning, tool calls, sources and more. */
 	const { Story } = preview.meta({
 		title: "Components/Trace",
+		component: Trace.Root,
 	});
 </script>
 

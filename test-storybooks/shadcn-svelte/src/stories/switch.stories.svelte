@@ -7,6 +7,7 @@
 	/** A control that allows the user to toggle between checked and not checked. */
 	const { Story } = preview.meta({
 		title: "Components/Switch",
+		component: Switch,
 	});
 </script>
 

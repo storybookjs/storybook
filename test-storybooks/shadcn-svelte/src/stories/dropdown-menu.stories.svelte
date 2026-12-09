@@ -39,6 +39,7 @@
 	/** Displays a menu to the user — such as a set of actions or functions — triggered by a button. */
 	const { Story } = preview.meta({
 		title: "Components/Dropdown Menu",
+		component: DropdownMenu.Root,
 	});
 </script>
 

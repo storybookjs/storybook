@@ -10,6 +10,7 @@
 	/** Accessible one-time password component with copy-paste functionality. */
 	const { Story } = preview.meta({
 		title: "Components/Input OTP",
+		component: InputOTP.Root,
 	});
 </script>
 

@@ -8,6 +8,7 @@
 	/** A responsive table component. */
 	const { Story } = preview.meta({
 		title: "Components/Table",
+		component: Table.Root,
 	});
 </script>
 

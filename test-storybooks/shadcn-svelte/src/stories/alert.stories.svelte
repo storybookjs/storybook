@@ -10,6 +10,7 @@
 	/** Displays a callout for user attention. */
 	const { Story } = preview.meta({
 		title: "Components/Alert",
+		component: Alert.Root,
 	});
 </script>
 

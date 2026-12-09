@@ -6,6 +6,7 @@
 	/** An input where the user selects a value from within a given range. */
 	const { Story } = preview.meta({
 		title: "Components/Slider",
+		component: Slider,
 	});
 </script>
 

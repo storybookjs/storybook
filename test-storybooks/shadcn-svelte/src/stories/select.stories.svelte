@@ -6,6 +6,7 @@
 	/** Displays a list of options for the user to pick from—triggered by a button. */
 	const { Story } = preview.meta({
 		title: "Components/Select",
+		component: Select.Root,
 	});
 </script>
 

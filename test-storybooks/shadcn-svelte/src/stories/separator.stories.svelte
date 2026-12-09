@@ -5,6 +5,7 @@
 	/** Visually or semantically separates content. */
 	const { Story } = preview.meta({
 		title: "Components/Separator",
+		component: Separator,
 	});
 </script>
 

@@ -12,6 +12,7 @@
 	/** A text input component for forms and user data entry with built-in styling and accessibility features. */
 	const { Story } = preview.meta({
 		title: "Components/Input",
+		component: Input,
 	});
 </script>
 

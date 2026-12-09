@@ -30,6 +30,7 @@
 	/** Command menu for search and quick actions. */
 	const { Story } = preview.meta({
 		title: "Components/Command",
+		component: Command.Root,
 	});
 </script>
 

@@ -5,6 +5,7 @@
 	/** Displays content within a desired ratio. */
 	const { Story } = preview.meta({
 		title: "Components/Aspect Ratio",
+		component: AspectRatio,
 	});
 </script>
 

@@ -6,6 +6,7 @@
 	/** Use to show a placeholder while content is loading. */
 	const { Story } = preview.meta({
 		title: "Components/Skeleton",
+		component: Skeleton,
 	});
 </script>
 

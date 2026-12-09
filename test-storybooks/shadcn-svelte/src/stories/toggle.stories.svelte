@@ -8,6 +8,7 @@
 	/** A two-state button that can be either on or off. */
 	const { Story } = preview.meta({
 		title: "Components/Toggle",
+		component: Toggle,
 	});
 </script>
 

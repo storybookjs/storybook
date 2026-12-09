@@ -17,6 +17,7 @@
 	/** An interactive component which expands/collapses a panel. */
 	const { Story } = preview.meta({
 		title: "Components/Collapsible",
+		component: Collapsible.Root,
 	});
 </script>
 

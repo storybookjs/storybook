@@ -9,6 +9,7 @@
 	/** Displays rich content in a portal, triggered by a button. */
 	const { Story } = preview.meta({
 		title: "Components/Popover",
+		component: Popover.Root,
 	});
 </script>
 

@@ -8,6 +8,7 @@
 	/** An image element with a fallback for representing the user. */
 	const { Story } = preview.meta({
 		title: "Components/Avatar",
+		component: Avatar.Root,
 	});
 </script>
 

@@ -9,6 +9,7 @@
 	/** Displays the path to the current resource using a hierarchy of links. */
 	const { Story } = preview.meta({
 		title: "Components/Breadcrumb",
+		component: Breadcrumb.Root,
 	});
 </script>
 

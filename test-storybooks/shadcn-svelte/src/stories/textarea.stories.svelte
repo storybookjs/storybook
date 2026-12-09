@@ -7,6 +7,7 @@
 	/** Displays a form textarea or a component that looks like a textarea. */
 	const { Story } = preview.meta({
 		title: "Components/Textarea",
+		component: Textarea,
 	});
 </script>
 

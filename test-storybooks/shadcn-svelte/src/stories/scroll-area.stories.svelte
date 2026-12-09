@@ -6,6 +6,7 @@
 	/** Augments native scroll functionality for custom, cross-browser styling. */
 	const { Story } = preview.meta({
 		title: "Components/Scroll Area",
+		component: ScrollArea,
 	});
 </script>
 

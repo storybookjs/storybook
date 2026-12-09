@@ -8,6 +8,7 @@
 	/** A set of layered sections of content—known as tab panels—that are displayed one at a time. */
 	const { Story } = preview.meta({
 		title: "Components/Tabs",
+		component: Tabs.Root,
 	});
 </script>
 

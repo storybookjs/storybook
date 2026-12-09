@@ -6,6 +6,7 @@
 	/** A calendar component that allows users to select a range of dates. */
 	const { Story } = preview.meta({
 		title: "Components/Range Calendar",
+		component: RangeCalendar,
 	});
 </script>
 

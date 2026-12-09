@@ -8,6 +8,7 @@
 	/** A carousel with motion and swipe built using Embla. */
 	const { Story } = preview.meta({
 		title: "Components/Carousel",
+		component: Carousel.Root,
 	});
 </script>
 

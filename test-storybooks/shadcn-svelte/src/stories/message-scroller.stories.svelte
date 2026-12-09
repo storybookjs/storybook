@@ -35,6 +35,7 @@
 	/** A chat scroll container that anchors turns, opens saved transcripts, follows streamed responses, loads history without jumping, and jumps to any message. */
 	const { Story } = preview.meta({
 		title: "Components/Message Scroller",
+		component: MessageScroller.Root,
 	});
 </script>
 

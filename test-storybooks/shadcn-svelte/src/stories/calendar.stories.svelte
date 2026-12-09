@@ -14,6 +14,7 @@
 	/** A calendar component that allows users to select a date or a range of dates. */
 	const { Story } = preview.meta({
 		title: "Components/Calendar",
+		component: Calendar,
 	});
 </script>
 

@@ -9,6 +9,7 @@
 	/** A set of two-state buttons that can be toggled on or off. */
 	const { Story } = preview.meta({
 		title: "Components/Toggle Group",
+		component: ToggleGroup.Root,
 	});
 </script>
 

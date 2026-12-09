@@ -11,6 +11,7 @@
 	/** Displays a card with header, content, and footer. */
 	const { Story } = preview.meta({
 		title: "Components/Card",
+		component: Card.Root,
 	});
 </script>
 

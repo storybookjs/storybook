@@ -14,6 +14,7 @@
 	/** Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content. */
 	const { Story } = preview.meta({
 		title: "Components/Bubble",
+		component: Bubble.Root,
 	});
 </script>
 

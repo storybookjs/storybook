@@ -9,6 +9,7 @@
 	/** A window overlaid on either the primary window or another dialog window, rendering the content underneath inert. */
 	const { Story } = preview.meta({
 		title: "Components/Dialog",
+		component: Dialog.Root,
 	});
 </script>
 

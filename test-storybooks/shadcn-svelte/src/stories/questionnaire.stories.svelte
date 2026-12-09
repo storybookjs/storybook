@@ -12,6 +12,7 @@
 	/** A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions. */
 	const { Story } = preview.meta({
 		title: "Components/Questionnaire",
+		component: Questionnaire.Root,
 	});
 </script>
 

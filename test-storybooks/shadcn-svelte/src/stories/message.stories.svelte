@@ -16,6 +16,7 @@
 	/** Displays a message in a conversation, with optional avatar, header, footer, and alignment. */
 	const { Story } = preview.meta({
 		title: "Components/Message",
+		component: Message.Root,
 	});
 </script>
 

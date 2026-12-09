@@ -39,6 +39,7 @@
 	/** A container that groups related buttons together with consistent styling. */
 	const { Story } = preview.meta({
 		title: "Components/Button Group",
+		component: ButtonGroup.Root,
 	});
 </script>
 

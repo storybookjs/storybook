@@ -9,6 +9,7 @@
 	/** Displays a badge or a component that looks like a badge. */
 	const { Story } = preview.meta({
 		title: "Components/Badge",
+		component: Badge,
 	});
 </script>
 

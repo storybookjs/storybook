@@ -9,6 +9,7 @@
 	/** A collection of links for navigating websites. */
 	const { Story } = preview.meta({
 		title: "Components/Navigation Menu",
+		component: NavigationMenu.Root,
 	});
 </script>
 

@@ -8,6 +8,7 @@
 	/** A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it. */
 	const { Story } = preview.meta({
 		title: "Components/Tooltip",
+		component: Tooltip.Root,
 	});
 </script>
 

@@ -10,6 +10,7 @@
 	/** Beautiful charts. Built using LayerChart. Copy and paste into your apps. */
 	const { Story } = preview.meta({
 		title: "Components/Chart",
+		component: Chart.Container,
 	});
 </script>
 

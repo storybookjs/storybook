@@ -10,6 +10,7 @@
 	/** Used to display textual user input from keyboard. */
 	const { Story } = preview.meta({
 		title: "Components/Kbd",
+		component: Kbd.Root,
 	});
 </script>
 

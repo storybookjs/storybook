@@ -12,6 +12,7 @@
 	/** An indicator that can be used to show a loading state. */
 	const { Story } = preview.meta({
 		title: "Components/Spinner",
+		component: Spinner,
 	});
 </script>
 

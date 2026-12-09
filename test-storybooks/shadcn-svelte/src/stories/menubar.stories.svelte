@@ -11,6 +11,7 @@
 	/** A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands. */
 	const { Story } = preview.meta({
 		title: "Components/Menubar",
+		component: Menubar.Root,
 	});
 </script>
 

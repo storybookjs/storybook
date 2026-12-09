@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { registerCodeDialect } from '../../../code-element/dialect.ts';
 import { mergeServiceArgTypes as inferRows } from '../../../docs-tools/argTypes/docgenServiceArgTypes.ts';
-import { useCodeCaret, useElementControls } from './useElementControls.ts';
+import { forgetCaret, useCodeCaret, useElementControls } from './useElementControls.ts';
 import type { useStoryCode } from './useStoryCode.ts';
 
 registerCodeDialect({
@@ -33,15 +33,18 @@ const story = { component: { name: 'Card', argTypes: {} }, inferRows };
 const page = (
   storyId: string,
   places: Array<{ code?: string; narrow?: string }>,
-  storyCode: ReturnType<typeof useStoryCode> = storyCodeOf()
+  storyCode: ReturnType<typeof useStoryCode> = storyCodeOf(),
+  controlled: typeof story & { parameters?: { __isArgsStory: boolean } } = story
 ) =>
   renderHook(
     ({ shown }) => ({
       carets: shown.map((place) => useCodeCaret(storyId, place.code, place.narrow)),
-      controls: useElementControls(storyId, storyCode, story),
+      controls: useElementControls(storyId, storyCode, controlled),
     }),
     { initialProps: { shown: places } }
   );
+type Controlled = NonNullable<Parameters<typeof useElementControls>[2]>;
+const withArgs = { ...story, parameters: { __isArgsStory: true } };
 const named = async (rendered: ReturnType<typeof page>, name: string) =>
   waitFor(() => expect(rendered.result.current.controls).toMatchObject({ name }));
 const elementOf = (rendered: ReturnType<typeof page>) => {
@@ -56,6 +59,33 @@ describe('useElementControls', () => {
   it("is the story's args for code no place shows where it can be typed in", () => {
     const rendered = page('card--unshown', [{ code: undefined }]);
     expect(rendered.result.current.controls).toEqual({ off: false });
+  });
+
+  it("is the story's args for a story with args, until a caret is put in its code", async () => {
+    const rendered = page('card--with-args', [{ code }], storyCodeOf(), withArgs);
+    expect(rendered.result.current.controls).toEqual({ off: false });
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+    await named(rendered, 'Button');
+
+    act(() => forgetCaret('card--with-args'));
+    expect(rendered.result.current.controls).toEqual({ off: false });
+  });
+
+  it('is of an element of a story with args once its code is typed in', async () => {
+    const rendered = page('card--with-args-typed', [{ code }], storyCodeOf(code), withArgs);
+    await named(rendered, 'Card');
+  });
+
+  it('draws no rows of the args first for a story without args', () => {
+    const { result } = renderHook(() => {
+      useCodeCaret('card--first-paint', code);
+      return useElementControls('card--first-paint', storyCodeOf(), story);
+    });
+    // Its rows are those of an element from the first draw, or none yet.
+    expect(
+      'name' in result.current || ('loading' in result.current && result.current.loading)
+    ).toBe(true);
   });
 
   it("is of the first element that is the story's component before a caret is anywhere", async () => {
@@ -138,7 +168,7 @@ describe('useElementControls', () => {
   });
 
   it('has the props of the component the caret is in, by the key its name has now', async () => {
-    type Listener = (result: { data?: unknown }) => void;
+    type Listener = (result: { data?: unknown; isPending?: boolean }) => void;
     const names = new Set<Listener>();
     const keys = new Map<string, Listener>();
     const service = {
@@ -183,10 +213,130 @@ describe('useElementControls', () => {
 
     say({ Card: 'card', Button: 'two' });
     expect([...keys.keys()]).toEqual(['two']);
-    act(() => keys.get('two')!({ data: undefined }));
+    act(() => keys.get('two')!({ data: undefined, isPending: true }));
     expect(Object.keys(elementOf(rendered).rows)).toContain('kind');
     act(() => keys.get('two')!({ data: { argTypes: { tone: { name: 'tone' } } } }));
     expect(Object.keys(elementOf(rendered).rows)).toContain('tone');
+  });
+
+  it('keeps the rows of the element the caret left until the props of the next one are there', async () => {
+    type Listener = (result: { data?: unknown; isPending?: boolean }) => void;
+    let names: Listener | undefined;
+    let props: Listener | undefined;
+    const service = {
+      queries: {
+        storyComponents: {
+          subscribe: (_: unknown, listener: Listener) => ((names = listener), () => {}),
+        },
+        storyComponent: {
+          subscribe: (_: unknown, listener: Listener) => ((props = listener), () => {}),
+        },
+      },
+    };
+    const rendered = renderHook(() => {
+      const onCaret = useCodeCaret('card--walk', code);
+      return {
+        carets: [onCaret],
+        controls: useElementControls('card--walk', storyCodeOf(), {
+          ...story,
+          components: service as never,
+        }),
+      };
+    });
+    await named(rendered, 'Card');
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+    expect(elementOf(rendered).name).toBe('Card');
+    act(() => names!({ data: { id: 'card', components: { Card: 'card', Button: 'button' } } }));
+    expect(elementOf(rendered).name).toBe('Card');
+
+    act(() => props!({ data: { argTypes: { kind: { name: 'kind' } } } }));
+    expect(elementOf(rendered)).toMatchObject({ name: 'Button' });
+    expect(Object.keys(elementOf(rendered).rows)).toContain('kind');
+  });
+
+  it('keeps no rows of the story it was of before', async () => {
+    const service = {
+      queries: {
+        storyComponents: { subscribe: () => () => {} },
+        storyComponent: { subscribe: () => () => {} },
+      },
+    };
+    const rendered = renderHook(
+      ({ storyId, controlled }) => {
+        useCodeCaret(storyId, controlled.code ?? code);
+        return useElementControls(storyId, storyCodeOf(), controlled);
+      },
+      {
+        initialProps: {
+          storyId: 'card--args',
+          controlled: { ...withArgs, components: service as never } as Controlled,
+        },
+      }
+    );
+    expect(rendered.result.current).toEqual({ off: false });
+
+    // A story without args: its rows are its element's, or none yet, never the other story's.
+    rendered.rerender({ storyId: 'card--element', controlled: { ...story, code } });
+    const first = rendered.result.current;
+    expect('name' in first || ('loading' in first && first.loading)).toBe(true);
+    await waitFor(() => expect(rendered.result.current).toMatchObject({ name: 'Card' }));
+
+    // Another story, whose first element is not its component: the names of the components are
+    // asked for only once a caret is in the code, so nothing is read and nothing is held.
+    rendered.rerender({
+      storyId: 'date-picker--demo',
+      controlled: {
+        ...story,
+        component: { name: 'DatePicker', argTypes: {} },
+        code: '<Popover open={true} />',
+        components: service as never,
+      },
+    });
+    await waitFor(() => expect(rendered.result.current).toMatchObject({ name: 'Popover' }));
+  });
+
+  it('has the tag props of a component whose names a server answered without', async () => {
+    type Listener = (result: { data?: unknown; isPending: boolean }) => void;
+    const service = {
+      queries: {
+        storyComponents: {
+          subscribe: (_: unknown, listener: Listener) => {
+            listener({ data: undefined, isPending: false });
+            return () => {};
+          },
+        },
+        storyComponent: { subscribe: () => () => {} },
+      },
+    };
+    const rendered = renderHook(() => {
+      const onCaret = useCodeCaret('card--unnamed', code);
+      return {
+        carets: [onCaret],
+        controls: useElementControls('card--unnamed', storyCodeOf(), {
+          ...story,
+          components: service as never,
+        }),
+      };
+    });
+    await named(rendered, 'Card');
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+    await named(rendered, 'Button');
+  });
+
+  it('draws no rows of the args of a story without args whose code comes after its first draw', async () => {
+    const rendered = renderHook(
+      ({ storyCode }) =>
+        useElementControls('card--code-later', storyCodeOf(), { ...story, code: storyCode }),
+      { initialProps: { storyCode: undefined as string | undefined } }
+    );
+    expect(rendered.result.current).toEqual({ off: false });
+
+    rendered.rerender({ storyCode: code });
+    const shown = rendered.result.current;
+    expect('name' in shown || ('loading' in shown && shown.loading)).toBe(true);
+    await waitFor(() => expect(rendered.result.current).toMatchObject({ name: 'Card' }));
   });
 
   it('shows what a control wrote at once, and writes the next one into that', async () => {

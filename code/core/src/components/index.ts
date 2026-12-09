@@ -40,7 +40,11 @@ export { SyntaxHighlighter } from './components/syntaxhighlighter/lazy-syntaxhig
 export { createCopyToClipboardFunction } from './components/syntaxhighlighter/clipboard.ts';
 export { StoryCode, type StoryCodeProps } from './components/StoryCode/StoryCode.tsx';
 export { framedPreview, pagePreview, useStoryCode } from './components/StoryCode/useStoryCode.ts';
-export { useCodeCaret, useElementControls } from './components/StoryCode/useElementControls.ts';
+export {
+  forgetCaret,
+  useCodeCaret,
+  useElementControls,
+} from './components/StoryCode/useElementControls.ts';
 
 // UI
 export { ActionBar } from './components/ActionBar/ActionBar.tsx';

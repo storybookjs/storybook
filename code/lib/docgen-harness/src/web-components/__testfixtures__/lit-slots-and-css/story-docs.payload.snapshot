@@ -43,21 +43,27 @@
 }",
       "name": "Dom Node",
       "narrow": "() => {
-  const el = document.createElement(
-    "lit-slots-and-css",
-  );
+  const el =
+    document.createElement(
+      "lit-slots-and-css",
+    );
   el.setAttribute(
     "heading",
     String(⟦code heading⟫"Projected"⟧),
   );
   const body =
-    document.createElement("p");
+    document.createElement(
+      "p",
+    );
   body.textContent =
     "Default slot content";
   const action =
-    document.createElement("button");
+    document.createElement(
+      "button",
+    );
   action.slot = "actions";
-  action.textContent = "Confirm";
+  action.textContent =
+    "Confirm";
   el.append(body, action);
   return el;
 }",

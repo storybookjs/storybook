@@ -44,6 +44,10 @@
       "id": "webcomponentsstorydocs-lit-helper-shapes--helper-call",
       "markup": "Card({ label: "Alpha", count: 2 })",
       "name": "Helper Call",
+      "narrow": "Card({
+  label: "Alpha",
+  count: 2,
+})",
       "snippet": "Card({ label: 'Alpha', count: 2 })",
     },
     "webcomponentsstorydocs-lit-helper-shapes--helper-defaults": {
@@ -51,7 +55,10 @@
       "markup": "Card({ ...{ heading: "Head" }, count: 5 }, html`<b>${"Head"}</b>`)",
       "name": "Helper Defaults",
       "narrow": "Card(
-  { ...{ heading: "Head" }, count: 5 },
+  {
+    ...{ heading: "Head" },
+    count: 5,
+  },
   html`<b>${"Head"}</b>`,
 )",
       "snippet": "Card({ ...{ heading: 'Head' }, count: 5 }, html`<b>${'Head'}</b>`)",
@@ -61,7 +68,10 @@
       "markup": "html`<section>${List({ label: "Alpha", count: 2 })}</section>`",
       "name": "Helper In Html",
       "narrow": "html`<section>
-  ${List({ label: "Alpha", count: 2 })}
+  ${List({
+    label: "Alpha",
+    count: 2,
+  })}
 </section>`",
       "snippet": "html`<section>${List({ label: 'Alpha', count: 2 })}</section>`",
     },

@@ -15,7 +15,9 @@
       "id": "forms-slots--string-child",
       "markup": "<SlotsShowcase⟦attr heading ~" "⟫ heading="Plain"⟧⟦props * except=["heading","default","header","item"] separator=" " ~" "⟫⟧> ⟦text default slot=true⟫Plain text content⟧⟦slots * slots=["header","item"] indent="    "⟫⟧ </SlotsShowcase>",
       "name": "String Child",
-      "narrow": "<SlotsShowcase⟦attr heading ~" "⟫ heading="Plain"⟧⟦props * except=["heading","default","header","item"] separator=" " ~" "⟫⟧>
+      "narrow": "<SlotsShowcase⟦attr heading ~"\n  "⟫
+  heading="Plain"⟧⟦props * except=["heading","default","header","item"] separator="\n  " ~"\n  "⟫⟧
+>
   ⟦text default slot=true⟫Plain text content⟧⟦slots * slots=["header","item"] indent="    "⟫⟧
 </SlotsShowcase>",
       "snippet": "<script lang="ts" setup>
@@ -48,6 +50,18 @@ import SlotsShowcase from './SlotsShowcase.vue';
   </template>⟦slots * slots=["item"] indent="    "⟫⟧
 </SlotsShowcase>",
       "name": "V Node Child",
+      "narrow": "<SlotsShowcase⟦attr heading ~"\n  "⟫
+  heading="Structured"⟧⟦props * except=["heading","header","default","item"] separator="\n  " ~"\n  "⟫⟧
+>
+  <p class="body">
+    Body content
+  </p>
+  <template #header>
+    <strong
+      >Header content</strong
+    >
+  </template>⟦slots * slots=["item"] indent="    "⟫⟧
+</SlotsShowcase>",
       "snippet": "<script lang="ts" setup>
 import SlotsShowcase from './SlotsShowcase.vue';
 </script>

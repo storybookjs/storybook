@@ -197,8 +197,8 @@ const charactersUnderTools = (canvasElement: HTMLElement) => {
 };
 
 /**
- * The tools never stand over the code's text: they have a column of their own beside it, as code
- * to type in and as its editor, as a phone shows it.
+ * The tools stand over the code's top-right corner and never over its text: its first line ends
+ * before them, as code to type in and as its editor, as a phone shows it.
  */
 export const ToolsNeverCoverTheCode: Story = {
   args: {
@@ -378,7 +378,7 @@ const narrow = `<ToggleGroup
 /**
  * Where the code would scroll sideways and its `narrow` form scrolls less, the narrow form is
  * shown, and the code is copied as it is written where there is room for it. The code is as tall
- * as it is, and a line that does not fit scrolls.
+ * as it is.
  */
 export const Narrow: Story = {
   args: {
@@ -411,6 +411,48 @@ export const Narrow: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Copy code' }));
     await expect(await canvas.findByRole('button', { name: 'Copied' })).toBeVisible();
     await expect(navigator.clipboard.writeText).toHaveBeenCalledWith(args.code);
+  },
+};
+
+// The code's own type, so `ch` is as wide as a character of the code.
+const mono = convert(themes.light).typography.fonts.mono;
+
+const unbroken = `<Accordion>
+  <AccordionItem value="shipping">
+    What are your shipping options?
+  </AccordionItem>
+  <AccordionItem value="returns" className="aaaaaaaaaaaaaa bb">
+    xx aaaaaaaaaaaaaaaaa bbb cccc ddddd eeeeee fffffff
+  </AccordionItem>
+</Accordion>
+\ta\tb`;
+
+/**
+ * Where no form of the code fits its place, as on a phone, where Prettier keeps an element with
+ * one attribute on one line, a line that is too long wraps, hanging under its indent, before the
+ * editor and in it alike. Nothing runs out of the place sideways. The place is 24 columns wide.
+ */
+export const WrapsWhereNoFormFits: Story = {
+  args: { code: unbroken, onChange: fn() },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 'calc(24ch + 32px)', fontFamily: mono, fontSize: 13 }}>{Story()}</div>
+    ),
+  ],
+  play: async ({ canvas, canvasElement }) => {
+    const code = canvas.getByRole('textbox');
+    await expect(code.scrollWidth).toBeLessThanOrEqual(code.clientWidth);
+    const rows = (lines: Element[]) =>
+      lines.map((line) => Math.round(line.getBoundingClientRect().height / 22));
+    const drawn = rows([...code.children]);
+    // An element with one attribute, and a word that ends where the row ends.
+    await expect(drawn).toEqual([1, 2, 2, 1, 4, 4, 1, 1, 1]);
+
+    const editor = await editorOf(canvasElement);
+    await expect(editor.innerText).toBe(unbroken);
+    const scroller = canvasElement.querySelector<HTMLElement>('.cm-scroller')!;
+    await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+    await expect(rows([...editor.querySelectorAll('.cm-line')])).toEqual(drawn);
   },
 };
 
@@ -1043,18 +1085,19 @@ export const KeepsTheCaretInView: Story = {
   },
 };
 
-/** The tools stay beside the code, also with an error under it. */
-export const ToolsBesideAnError: Story = {
+/** The tools stay over the code's corner, also with an error under it. */
+export const ToolsOverTheCodeWithAnError: Story = {
   args: { code: '<Button />', onReset: fn(), error: 'This does not compile.' },
   play: async ({ canvas, canvasElement }) => {
     const code = shownOf(canvasElement).getBoundingClientRect();
     const tools = canvas.getByRole('group', { name: 'Code tools' }).getBoundingClientRect();
-    await expect(tools.left).toBeGreaterThanOrEqual(code.right);
-    await expect(tools.top).toBeLessThan(code.bottom);
+    await expect(tools.right).toBeLessThanOrEqual(code.right);
+    await expect(tools.bottom).toBeLessThanOrEqual(code.bottom);
+    await expect(charactersUnderTools(canvasElement)).toBe('');
   },
 };
 
-/** Tools that do not fit under one another beside one line stand beside one another. */
+/** Tools never make one line of code taller. */
 export const OneLineWithItsTools: Story = {
   args: { code: '<Button />', onReset: fn() },
   play: async ({ canvas }) => {

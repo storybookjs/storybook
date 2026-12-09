@@ -57,7 +57,9 @@ test.describe('Svelte', () => {
       await expect(typed).toHaveText(['Typed 1', 'Typed 2']);
     });
 
-    test("a control of an element writes into the markup, and the code offers its file's components", async ({
+    // A story drawn by its args has their controls until someone puts the caret in its code; then
+    // the controls are of the element the caret is in, and write into the markup.
+    test("a control sets the arg until the markup is touched, then writes into it, and the code offers its file's components", async ({
       page,
     }) => {
       const sbPage = new SbPage(page, expect);
@@ -67,7 +69,8 @@ test.describe('Svelte', () => {
       );
       const panel = sbPage.panelContent();
       const code = panel.getByTestId('story-code');
-      await expect(panel.locator('caption')).toHaveText('Props of <Button>', { timeout: 30000 });
+      const head = panel.locator('thead th:first-of-type');
+      await expect(head).toHaveText('Name', { timeout: 30000 });
 
       await panel
         .getByRole('row', { name: /^text / })
@@ -77,7 +80,15 @@ test.describe('Svelte', () => {
       await expect(sbPage.previewRoot().getByRole('button', { name: 'Set here: 0' })).toBeVisible();
       await expect(code).toHaveText('<Button text="Set here" />', { useInnerText: true });
 
-      await (await editorOf(code)).click();
+      const editor = await editorOf(code);
+      await expect(head).toHaveText('<Button>');
+      await panel.locator('textarea[name=text]').fill('Written here');
+      await expect(editor).toHaveText('<Button text="Written here" />', { useInnerText: true });
+      await expect(
+        sbPage.previewRoot().getByRole('button', { name: 'Written here: 0' })
+      ).toBeVisible();
+
+      await editor.click();
       await page.keyboard.press('ControlOrMeta+End');
       await page.keyboard.press('Enter');
       await page.keyboard.type('<');
@@ -95,6 +106,9 @@ test.describe('Svelte', () => {
     });
   });
 
+  // State passed to args stays reactive: it updates the story while the story's args have the
+  // controls. Once someone puts the caret in the code, a control writes into it and the code draws
+  // the story; a reset gives the story back its args.
   test('State passed to Svelte CSF args updates the story until a control writes into its code, and again after a reset', async ({
     page,
   }) => {
@@ -115,10 +129,13 @@ test.describe('Svelte', () => {
     await sbPage.viewAddonPanel('Controls');
     const panel = sbPage.panelContent();
     const code = panel.getByTestId('story-code');
+    const head = panel.locator('thead th:first-of-type');
     const countControl = panel.locator('#control-count');
-    await expect(panel.locator('caption')).toHaveText('Props of <Counter>', { timeout: 30000 });
+    await expect(head).toHaveText('Name', { timeout: 30000 });
     await expect(countControl).toHaveValue('1');
 
+    await editorOf(code);
+    await expect(head).toHaveText('<Counter>');
     await countControl.fill('10');
     await expect(count).toHaveText('Count: 10');
     await expect(code).toHaveText('<Counter count={10} onIncrement={onIncrement} />', {
@@ -129,7 +146,7 @@ test.describe('Svelte', () => {
     await expect(count).toHaveText('Count: 10');
 
     await panel.getByRole('button', { name: 'Reset code and controls' }).click();
-    await expect(panel.getByRole('button', { name: 'Reset controls', exact: true })).toBeVisible();
+    await expect(head).toHaveText('Name');
     await expect(count).not.toHaveText('Count: 10');
 
     await increment.click();

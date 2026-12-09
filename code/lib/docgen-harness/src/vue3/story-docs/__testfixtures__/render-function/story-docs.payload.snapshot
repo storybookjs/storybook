@@ -117,6 +117,9 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
       "id": "forms-render-function--primary",
       "markup": "<RenderFunctionButton⟦attr label ~" "⟫ label="Render"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Primary",
+      "narrow": "<RenderFunctionButton⟦attr label ~"\n  "⟫
+  label="Render"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
@@ -143,6 +146,14 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
   </template>
 </RenderFunctionButton>",
       "name": "Slot Children",
+      "narrow": "<RenderFunctionButton⟦attr label ~"\n  "⟫
+  label="Confirm"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
+>
+  <span>Extra</span>
+  <template #footer>
+    <strong>Note</strong>
+  </template>
+</RenderFunctionButton>",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>

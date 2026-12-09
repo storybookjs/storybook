@@ -49,8 +49,8 @@ export interface StoryDoc {
    */
   markup?: string | SnippetTemplate;
   /**
-   * `markup` as Prettier writes it 40 columns wide, for a place without room for 80, where it
-   * differs.
+   * `markup` as Prettier writes it 30 columns wide, for a place without room for 80, such as a
+   * phone, where it differs.
    */
   narrow?: string | SnippetTemplate;
 }

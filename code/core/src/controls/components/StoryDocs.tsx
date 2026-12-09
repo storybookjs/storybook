@@ -180,12 +180,14 @@ function StoryDocsView({
   );
 }
 
+type OnLive = (live: boolean, markup: string | undefined) => void;
+
 function ServiceStoryDocs({
   story,
   service,
   onLive,
   ...props
-}: StoryDocsProps & { service: StoryDocsService; onLive?: (live: boolean) => void }) {
+}: StoryDocsProps & { service: StoryDocsService; onLive?: OnLive }) {
   const componentId = story.id.split('--')[0];
   const { storyDocs } = service.queries;
 
@@ -205,7 +207,7 @@ function ServiceStoryDocs({
       .then(() => setLoading(false));
   }, [storyDocs, componentId, loading]);
 
-  const { data } = useServiceQuery(service.queries.liveSnippet, {
+  const { data, isPending } = useServiceQuery(service.queries.liveSnippet, {
     storyId: story.id,
     ...argChanges({ unmappedArgs: story.args, initialArgs: story.initialArgs }),
   });
@@ -215,7 +217,13 @@ function ServiceStoryDocs({
   const live = Boolean(
     story.prepared && !shouldSkipStoryDocsEmit(story.parameters) && data?.live && !data.partial
   );
-  useEffect(() => onLive?.(live), [onLive, live]);
+  const markup = live ? data?.markup : undefined;
+  const settled = story.prepared && !isPending;
+  useEffect(() => {
+    if (settled) {
+      onLive?.(live, markup);
+    }
+  }, [onLive, settled, live, markup]);
 
   return (
     <StoryDocsView
@@ -239,13 +247,14 @@ function ServiceStoryDocs({
 // above its controls. `service` is the story-docs service where the server reads the stories;
 // without it, the code is what the story's renderer emits while it renders. A story of a composed
 // Storybook has its story docs in that Storybook, whose preview emits its markup. `storyCode` is the
-// code typed for the story, which takes the place of its code, and `onLive` hears whether the code
-// shown is live, the only code that can be typed in. Give it a key by story.
+// code typed for the story, which takes the place of its code, and `onLive` hears, once the service
+// answered, whether the code shown is live, the only code that can be typed in, and that code. Give
+// it a key by story.
 export const StoryDocs = ({
   service,
   onLive,
   ...props
-}: StoryDocsProps & { service?: StoryDocsService; onLive?: (live: boolean) => void }) =>
+}: StoryDocsProps & { service?: StoryDocsService; onLive?: OnLive }) =>
   service && !props.story.refId ? (
     <ServiceStoryDocs service={service} onLive={onLive} {...props} />
   ) : (

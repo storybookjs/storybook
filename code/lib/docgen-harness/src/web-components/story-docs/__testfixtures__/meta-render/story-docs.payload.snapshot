@@ -17,6 +17,9 @@
       "id": "webcomponentsstorydocs-meta-render--dom-override",
       "markup": "document.createElement("meta-render")",
       "name": "Dom Override",
+      "narrow": "document.createElement(
+  "meta-render",
+)",
       "snippet": "document.createElement('meta-render')",
       "template": "document.createElement('meta-render')",
     },

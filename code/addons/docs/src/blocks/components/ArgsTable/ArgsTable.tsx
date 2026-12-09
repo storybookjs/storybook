@@ -24,7 +24,8 @@ export const TableWrapper = styled.table<{
   inAddonPanel?: boolean;
   inTabPanel?: boolean;
   isLoading?: boolean;
-}>(({ theme, compact, inAddonPanel, inTabPanel }) => ({
+  titled?: boolean;
+}>(({ theme, compact, inAddonPanel, inTabPanel, titled }) => ({
   '&&': {
     // Resets for cascading/system styles
     borderSpacing: 0,
@@ -91,6 +92,7 @@ export const TableWrapper = styled.table<{
       paddingTop: 10,
       paddingBottom: 10,
       paddingInline: 15,
+      ...(titled ? { background: theme.background.app } : null),
     },
 
     td: {
@@ -181,35 +183,52 @@ const TablePositionWrapper = styled.div({
   position: 'relative',
 });
 
-const ButtonPositionWrapper = styled.div<{ belowTitle?: boolean }>(({ belowTitle }) => ({
+// A table that is a card of its own, its head inside it. Where it stands under the story whose
+// controls it holds, the page joins the two into one card.
+const Card = styled(TablePositionWrapper)(({ theme }) => ({
+  margin: '25px 0 40px',
+  border: `1px solid ${theme.appBorderColor}`,
+  borderRadius: theme.appBorderRadius,
+  background: theme.background.content,
+  overflowX: 'auto',
+  boxShadow:
+    theme.base === 'light' ? '0px 1px 3px rgba(0, 0, 0, 0.10)' : '0px 1px 3px rgba(0, 0, 0, 0.20)',
+  containerType: 'inline-size',
+  // On a phone the name and its control are what stay; the description and default give way. The
+  // columns have the card's width between them: a control is as wide as its column, and a name too
+  // long for its column breaks, so neither leaves the card.
+  '@container (max-width: 599px)': {
+    'th:nth-of-type(2), td:nth-of-type(2), th:nth-of-type(3), td:nth-of-type(3)': {
+      display: 'none',
+    },
+    table: { tableLayout: 'fixed' },
+    'table thead th:first-of-type, table td:first-of-type': {
+      width: '40%',
+      overflowWrap: 'anywhere',
+    },
+    'table thead th:last-of-type, table td:last-of-type': { width: '60%' },
+    'td :is(input, textarea, select)': {
+      width: '100%',
+      minWidth: 0,
+    },
+  },
+}));
+
+const ButtonPositionWrapper = styled.div({
   position: 'absolute',
   right: 22,
-  top: belowTitle ? 10 + TITLE_HEIGHT : 10,
-}));
+  top: 10,
+});
 
 const StyledButton = styled(Button)({
   margin: '-4px -12px -4px 0',
 });
 
-const TITLE_HEIGHT = 36;
-
-const Title = styled.caption<{ inAddonPanel?: boolean }>(({ theme, inAddonPanel }) => ({
-  boxSizing: 'border-box',
-  height: TITLE_HEIGHT,
-  padding: '8px 20px',
-  borderBottom: inAddonPanel ? `1px solid ${theme.appBorderColor}` : 'none',
-  color: theme.textMutedColor,
-  lineHeight: '20px',
-  textAlign: 'start',
-  whiteSpace: 'nowrap',
-  code: {
-    padding: '1px 5px',
-    border: `1px solid ${theme.appBorderColor}`,
-    borderRadius: 3,
-    color: theme.color.defaultText,
-    fontFamily: theme.typography.fonts.mono,
-    fontSize: 12,
-  },
+const ElementName = styled.code(({ theme }) => ({
+  color: theme.color.defaultText,
+  fontFamily: theme.typography.fonts.mono,
+  fontSize: 12,
+  fontWeight: 'normal',
 }));
 
 const CodeEditedNote = styled.td(({ theme }) => ({
@@ -246,6 +265,8 @@ export interface ArgsTableOptionProps {
   off?: boolean;
   /** The element of the story's code that the rows are the props of, which the table names. */
   element?: string;
+  /** A card of its own, which a page joins to the story whose code it controls. */
+  card?: boolean;
   compact?: boolean;
   inAddonPanel?: boolean;
   inTabPanel?: boolean;
@@ -375,6 +396,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
     codeEdited,
     off,
     element,
+    card,
     compact,
     inAddonPanel,
     inTabPanel,
@@ -498,27 +520,27 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
     controlsId,
   };
 
+  // In the addon panel the panel is the card already.
+  const inCard = Boolean(card) && !inAddonPanel;
+  const Position = inCard ? Card : TablePositionWrapper;
   return (
     <ResetWrapper>
-      <TablePositionWrapper>
-        {reset && (
-          <ButtonPositionWrapper belowTitle={Boolean(element)}>{reset}</ButtonPositionWrapper>
-        )}
+      <Position className={inCard ? 'docblock-argstable-card' : undefined}>
+        {reset && <ButtonPositionWrapper>{reset}</ButtonPositionWrapper>}
 
         <TableWrapper
-          {...{ compact, inAddonPanel, inTabPanel }}
+          {...{ compact, inTabPanel }}
+          // Inside its card, the table draws no card of its own.
+          inAddonPanel={inAddonPanel || inCard}
+          titled={inCard || Boolean(element)}
           className="docblock-argstable sb-unstyled"
           lang="en"
         >
-          {element && (
-            <Title inAddonPanel={inAddonPanel}>
-              Props of <code>{`<${element}>`}</code>
-            </Title>
-          )}
           <thead className="docblock-argstable-head">
             <tr>
               <th>
-                <span>Name</span>
+                {/* The rows are the props of the element, which the head names. */}
+                {element ? <ElementName>{`<${element}>`}</ElementName> : <span>Name</span>}
               </th>
               {compact ? null : (
                 <th>
@@ -601,7 +623,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
             ))}
           </tbody>
         </TableWrapper>
-      </TablePositionWrapper>
+      </Position>
     </ResetWrapper>
   );
 };

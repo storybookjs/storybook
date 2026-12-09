@@ -27,16 +27,23 @@
 }",
       "name": "Dom Node",
       "narrow": "() => {
-  const el = document.createElement(
-    "vanilla-basic",
-  );
+  const el =
+    document.createElement(
+      "vanilla-basic",
+    );
   el.setAttribute(
     "label",
     String(⟦code label⟫"Vanilla"⟧),
   );
-  el.setAttribute("count", String(⟦code count⟫4⟧));
+  el.setAttribute(
+    "count",
+    String(⟦code count⟫4⟧),
+  );
   if (⟦code disabled⟫true⟧) {
-    el.setAttribute("disabled", "");
+    el.setAttribute(
+      "disabled",
+      "",
+    );
   }
   return el;
 }",

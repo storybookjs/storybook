@@ -7,6 +7,7 @@ import type { AngularComponentMetaResult, ParsingLogger } from '@storybook/angul
 import { extractArgTypesFromData } from '@storybook/angular-cm';
 import type { AngularComponentMetaSource } from './build-docgen.ts';
 import { parseStoryFile, resolveMetaComponent } from './resolve-component.ts';
+import { tableArgTypes } from './table-arg-types.ts';
 
 export interface StoryComponentsSource extends AngularComponentMetaSource {
   extractTemplateScope(storyFilePath: string): AngularComponentMetaResult[];
@@ -32,11 +33,14 @@ const toStoryComponent = (
   });
   return {
     ...(entry.rawdescription ? { description: entry.rawdescription } : {}),
-    argTypes: Object.fromEntries(
-      Object.entries(argTypes).filter(
-        ([, argType]) =>
-          argType.table?.category === 'inputs' || argType.table?.category === 'outputs'
-      )
+    argTypes: tableArgTypes(
+      Object.fromEntries(
+        Object.entries(argTypes).filter(
+          ([, argType]) =>
+            argType.table?.category === 'inputs' || argType.table?.category === 'outputs'
+        )
+      ),
+      entry
     ),
   };
 };

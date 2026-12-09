@@ -168,6 +168,11 @@ interface AnalyzerFields {
   selector?: string;
   /** The resolved value, Angular's default when omitted, or `undefined` when unreadable. */
   standalone?: boolean;
+  /**
+   * Whether a component's template has an `<ng-content>`, so that what stands between its tags is
+   * drawn; `undefined` where its template cannot be read.
+   */
+  projectsContent?: boolean;
 }
 
 export type AngularDirectiveMeta = Directive & AnalyzerFields;

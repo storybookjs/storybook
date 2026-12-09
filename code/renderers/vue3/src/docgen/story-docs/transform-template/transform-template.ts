@@ -218,7 +218,9 @@ export function readTemplateRenderConfig(
       return { kind: 'skip' };
     }
     if (resolution.kind === 'bail') {
-      if (!alone) {
+      // Only a setup that returns its object, not a render function, leaves the template drawn.
+      const setupFn = unwrapExpression(setupProp.value);
+      if (!alone || !isFunctionExpression(setupFn) || !objectReturnedLast(setupFn)) {
         return resolution;
       }
       incomplete.push(resolution.warning.replace(/^No static snippet:/, 'Incomplete snippet:'));
@@ -257,6 +259,32 @@ export function readTemplateRenderConfig(
       }),
     },
   };
+}
+
+// What a function returns where it can return nothing else: `() => ({ … })`, or a body that ends
+// with `return { … }` after statements that cannot return, as `const [Define, Use] = make()`.
+const CANNOT_RETURN = new Set([
+  'VariableDeclaration',
+  'FunctionDeclaration',
+  'ClassDeclaration',
+  'ExpressionStatement',
+  'TSTypeAliasDeclaration',
+  'TSInterfaceDeclaration',
+]);
+export function objectReturnedLast(
+  fn: E.ArrowFunctionExpression | E.Function
+): E.ObjectExpression | undefined {
+  const { body } = fn;
+  const last = body?.type === 'BlockStatement' ? body.body.at(-1) : undefined;
+  const returned =
+    body?.type !== 'BlockStatement'
+      ? body && unwrapExpression(body)
+      : last?.type === 'ReturnStatement' &&
+          last.argument &&
+          body.body.slice(0, -1).every((statement) => CANNOT_RETURN.has(statement.type))
+        ? unwrapExpression(last.argument)
+        : undefined;
+  return returned?.type === 'ObjectExpression' ? returned : undefined;
 }
 
 const RENDER_STATEMENTS_WARNING =
@@ -1325,8 +1353,9 @@ function isByName(node: ElementNode): boolean {
     if (prop.name !== 'is' && !(prop.name === 'bind' && staticDirectiveArg(prop) === 'is')) {
       return false;
     }
-    // Only a name or a member of one gives a component, as `Modal.Root`: anything else may give
-    // the name of one, as `cond ? 'MyButton' : 'div'`.
+    // A name or a member of one is taken for a component, as `Modal.Root` or a slot's `month`:
+    // anything else may give the name of one, as `cond ? 'MyButton' : 'div'`. A name the setup
+    // sets to a string still draws in the story, whose components the snippet does not import.
     const value = prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION ? prop.exp.content.trim() : '';
     return !/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(value) || valueReferencesArgs(value);
   });

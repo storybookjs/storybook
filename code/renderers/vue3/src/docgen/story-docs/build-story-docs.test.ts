@@ -827,6 +827,21 @@ export const Primary = {
     );
   });
 
+  it('shows nothing for such a render that draws an `h()` tree', async () => {
+    const story = await primaryStory(`
+import { h } from 'vue';
+export const Primary = {
+  args: { label: 'Hi' },
+  render: (args) => {
+    args.label = 'Bye';
+    return { setup: () => () => h(MyButton, args) };
+  },
+};
+`);
+
+    expect(story?.snippet).toBeUndefined();
+  });
+
   it('shows nothing for a render that may return another object first', async () => {
     const story = await primaryStory(`
 export const Primary = {

@@ -318,6 +318,37 @@ export const Primary = {
   });
 
   it.each([
+    [
+      'returns a render function',
+      'setup(props) {\n      return () => h(MyButton, { label: props.label });\n    }',
+    ],
+    [
+      'returns a render function by name',
+      'setup() {\n      const draw = () => h(MyButton);\n      return draw;\n    }',
+    ],
+    [
+      'may return a render function',
+      'setup() {\n      if (Math.random() > 1) return () => h(MyButton);\n      return {};\n    }',
+    ],
+  ])(
+    'shows nothing for a setup that %s, which draws in place of the template',
+    async (_, setup) => {
+      const story = await primaryStory(`
+import { h } from 'vue';
+export const Primary = {
+  render: () => ({
+    components: { MyButton },
+    ${setup},
+    template: '<MyButton label="Template" />',
+  }),
+};
+`);
+
+      expect(story?.snippet).toBeUndefined();
+    }
+  );
+
+  it.each([
     ['declares a function', 'setup() {\n      function shout() {}\n      return { shout };\n    }'],
     ['takes the props', 'setup(props) {\n      return { props };\n    }'],
     [

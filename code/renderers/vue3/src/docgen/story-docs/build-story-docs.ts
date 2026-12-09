@@ -59,6 +59,7 @@ import { printH } from './print-h/print-h.ts';
 import { createRenderContext } from '../shared/render-primitives.ts';
 import type { VueHolePlace } from '../../snippet-values.ts';
 import {
+  objectReturnedLast,
   readTemplateRenderConfig,
   transformTemplate,
   type TemplateRenderConfig,
@@ -186,7 +187,7 @@ export async function buildStoryDocsPayload(
   const snippet =
     componentName && docgenArgInfo
       ? { componentName, componentImportStatement: importStatement, docgenArgInfo }
-      : propertyValue(meta, 'component') === undefined
+      : namesNoComponent(meta)
         ? { componentName, componentImportStatement: undefined, docgenArgInfo: NO_ARG_INFO }
         : undefined;
   const extracted = extractStories(csf, {
@@ -215,6 +216,12 @@ export async function buildStoryDocsPayload(
 }
 
 const NO_ARG_INFO: VueDocgenArgInfo = { props: new Set(), slots: new Set(), events: new Set() };
+
+/** A meta that has no `component`: one it reads, without a spread that may give it one. */
+const namesNoComponent = (meta: E.ObjectExpression | undefined) =>
+  meta !== undefined &&
+  !meta.properties.some((property) => property.type === 'SpreadElement') &&
+  propertyValue(meta, 'component') === undefined;
 
 /** Last title segment matches the fallback used by the existing docgen payload builder. */
 function fallbackTitle(title: string): string {
@@ -476,7 +483,9 @@ function staticRendererForRenderFunction(
       return { kind: 'template', ...resolution.config };
     }
 
-    const setupExpression = setupReturnedRenderExpression(renderObject);
+    // A render that runs statements of its own may change what an `h()` tree reads: only a
+    // template is shown without them.
+    const setupExpression = madeObject ? undefined : setupReturnedRenderExpression(renderObject);
     if (setupExpression) {
       return {
         argsParam: argsParameterName(renderFunction),
@@ -613,31 +622,6 @@ function setupReturnedRenderExpression(renderObject: E.ObjectExpression): E.Expr
   }
 
   return returnedExpression(closure);
-}
-
-// The render object a render returns at the end of a body that first runs statements of its own,
-// as one that makes the components its template uses: `const [Define, Use] = make(); return { … }`.
-function objectReturnedLast(renderFunction: RenderFunction): E.ObjectExpression | undefined {
-  const body = renderFunction.body;
-  if (body?.type !== 'BlockStatement') {
-    return undefined;
-  }
-  // Only what cannot return comes first: a statement that branches could return another object.
-  const statements = body.body.slice(0, -1);
-  const cannotReturn = new Set([
-    'VariableDeclaration',
-    'FunctionDeclaration',
-    'ClassDeclaration',
-    'ExpressionStatement',
-  ]);
-  const last = body.body.at(-1);
-  const returned =
-    last?.type === 'ReturnStatement' && last.argument && unwrapExpression(last.argument);
-  return returned &&
-    returned.type === 'ObjectExpression' &&
-    statements.every((statement) => cannotReturn.has(statement.type))
-    ? returned
-    : undefined;
 }
 
 function isFunction(node: Node): node is RenderFunction {

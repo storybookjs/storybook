@@ -22,11 +22,20 @@ import {
 } from './code-colours.ts';
 import type { CodeComponents } from './code-completion.ts';
 import type { EditorParser } from './code-mirror.ts';
+import { type Held, own } from './held-keys.ts';
 import type { Piece } from './highlight.ts';
 
 type Highlight = (code: string) => Piece[][];
 // Code is typed in as JSX or HTML, as a story's code is written.
 type TypedGrammar = 'jsx' | 'html';
+
+// What someone did that asked for the editor: where the pointer put the caret, whether the code
+// still has the focus, and the keys pressed since.
+interface Intent {
+  at?: number;
+  focus: boolean;
+  early: Held[];
+}
 
 interface Editor {
   mount: (
@@ -35,7 +44,8 @@ interface Editor {
     label: string,
     onChange: (doc: string) => void,
     onCaret: (doc: string, at: number | undefined) => void,
-    components: () => CodeComponents | undefined
+    components: () => CodeComponents | undefined,
+    intent: Intent | undefined
   ) => EditorView;
   replace: (view: EditorView, doc: string, changed: boolean) => void;
   mistakeLine: (view: EditorView) => number | undefined;
@@ -134,13 +144,32 @@ const loadEditor = once(async (grammar: TypedGrammar) => {
   ]);
   const language = languageOf(parser);
   editors.set(grammar, {
-    mount: (parent, doc, label, onChange, onCaret, components) =>
-      mount(parent, { doc, language, grammar, label, onChange, onCaret, components }),
+    mount: (parent, doc, label, onChange, onCaret, components, intent) =>
+      mount(parent, { doc, language, grammar, label, onChange, onCaret, components, ...intent }),
     replace,
     mistakeLine,
     misnamedTagLine,
   });
 });
+
+// Where in `code` a pointer at `x` and `y` puts the caret, in the `lines` that show it.
+function caretAt(lines: HTMLElement, code: string, x: number, y: number) {
+  const position = document.caretPositionFromPoint?.(x, y);
+  const node = position?.offsetNode;
+  let line: Node | null | undefined = node;
+  while (line && line.parentNode !== lines) {
+    line = line.parentNode;
+  }
+  if (!node || !line) {
+    return undefined;
+  }
+  const before = document.createRange();
+  before.setStart(line, 0);
+  before.setEnd(node, position!.offset);
+  const index = Array.prototype.indexOf.call(lines.children, line);
+  const above = code.split('\n').slice(0, index);
+  return above.join('\n').length + Number(index > 0) + before.toString().length;
+}
 
 // Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
 // shown.
@@ -259,9 +288,9 @@ export interface StoryCodeProps {
 
 /**
  * A story's code, as tall as it is, with a button in its corner that copies it. Code given an
- * `onChange` is a CodeMirror editor, which loads once that code comes near the viewport. Until then
- * the same text stands there, in the editor's colours as soon as its grammar has loaded, so nobody
- * waits for the editor to read it.
+ * `onChange` becomes a CodeMirror editor once someone puts the focus or the pointer in it, so a page
+ * nobody types on loads nothing of the editor. Until then the same text stands there, in the
+ * editor's colours, and keys pressed while the editor loads wait for it.
  */
 export const StoryCode = ({
   code,
@@ -279,13 +308,17 @@ export const StoryCode = ({
   className,
 }: StoryCodeProps) => {
   const grammar = grammarOf(language);
-  const [near, setNear] = useState(false);
   const editable = Boolean(onChange);
+  const typable = editable && typedIn(grammar);
+  const [wanted, setWanted] = useState(false);
   const highlight = grammar && highlights.get(grammar);
-  const editor = near && editable && typedIn(grammar) ? editors.get(grammar) : undefined;
+  const editor = wanted && typable ? editors.get(grammar) : undefined;
   const [, drawAgain] = useReducer((count: number) => count + 1, 0);
   const place = useRef<HTMLDivElement>(null);
+  const shownLines = useRef<HTMLPreElement>(null);
   const host = useRef<HTMLDivElement>(null);
+  const intent = useRef<Intent>(undefined);
+  const pointer = useRef<{ x: number; y: number }>(undefined);
   const view = useRef<EditorView | undefined>(undefined);
   const [copied, setCopied] = useState(false);
   const [narrowPlace, setNarrowPlace] = useState(false);
@@ -305,21 +338,6 @@ export const StoryCode = ({
     latest.current = { onChange, onCaret, components };
     holding.current = holdsFocus;
   });
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          observer.disconnect();
-          setNear(true);
-        }
-      },
-      // `scrollMargin` is the same room in a panel that scrolls; a browser without it ignores it.
-      { rootMargin: '600px', scrollMargin: '600px' } as IntersectionObserverInit
-    );
-    observer.observe(host.current!.parentElement!);
-    return () => observer.disconnect();
-  }, []);
 
   // Which form the width of the place asks for. Code typed in keeps the form it was typed in: the
   // place is measured only while the editor holds the code it is given.
@@ -354,21 +372,26 @@ export const StoryCode = ({
     };
   }, [highlight, grammar]);
 
-  // Asked for when code to type in comes near, so code nobody types in or scrolls to loads nothing
-  // of the editor.
+  // Asked for when someone puts the focus or the pointer in code to type in, and not before. Should
+  // it not load, the code stops holding keys, and the next focus asks again.
   useEffect(() => {
-    if (!near || !editable || !typedIn(grammar) || editor) {
+    if (!wanted || !typedIn(grammar) || editor) {
       return undefined;
     }
     let left = false;
     loadEditor(grammar).then(
       () => !left && drawAgain(),
-      () => {}
+      () => {
+        if (!left) {
+          intent.current = undefined;
+          setWanted(false);
+        }
+      }
     );
     return () => {
       left = true;
     };
-  }, [near, editable, editor, grammar]);
+  }, [wanted, editor, grammar]);
 
   // In a layout effect, so the editor takes the place of the code that stood there in one paint.
   useLayoutEffect(() => {
@@ -398,8 +421,10 @@ export const StoryCode = ({
       ariaLabel,
       typed,
       (doc, at) => latest.current.onCaret?.(doc, at),
-      () => latest.current.components
+      () => latest.current.components,
+      intent.current
     );
+    intent.current = undefined;
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
     const takeBack = () =>
@@ -464,6 +489,53 @@ export const StoryCode = ({
       ? STORY_CODE_DOES_NOT_COMPILE
       : error;
 
+  // The focus or the pointer in the code asks for its editor, with the caret where the pointer put
+  // it. A pointer that only scrolled the page over the code does neither.
+  const want = () => {
+    if (!typable || wanted) {
+      return;
+    }
+    const at =
+      pointer.current && caretAt(shownLines.current!, shown, pointer.current.x, pointer.current.y);
+    intent.current = { at, focus: true, early: [] };
+    setWanted(true);
+  };
+  const asks = typable && {
+    tabIndex: 0,
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      pointer.current = { x: event.clientX, y: event.clientY };
+      // A mouse asks at once. The browser would put the caret where the editor is not yet.
+      if (event.pointerType === 'mouse') {
+        event.preventDefault();
+        event.currentTarget.focus();
+      }
+    },
+    // A touch that scrolls the page is no pointer in the code.
+    onPointerCancel: () => {
+      pointer.current = undefined;
+    },
+    onFocus: want,
+    onClick: want,
+    onBlur: (event: React.FocusEvent) => {
+      if (intent.current && event.relatedTarget) {
+        intent.current.focus = false;
+      }
+    },
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (intent.current && !own(event.nativeEvent)) {
+        event.preventDefault();
+        intent.current.early.push(event.nativeEvent);
+      }
+    },
+    onPaste: (event: React.ClipboardEvent) => {
+      const text = event.clipboardData.getData('text/plain');
+      if (intent.current && text) {
+        event.preventDefault();
+        intent.current.early.push({ text, paste: true });
+      }
+    },
+  };
+
   // The narrow form is copied as the code is written where there is room for it.
   const copy = () => {
     const text = view.current?.state.doc.toString() ?? shown;
@@ -483,7 +555,14 @@ export const StoryCode = ({
       data-testid="story-code"
     >
       {!editor && (
-        <Lines role="textbox" aria-readonly aria-multiline aria-label={ariaLabel}>
+        <Lines
+          ref={shownLines}
+          role="textbox"
+          aria-readonly={!typable}
+          aria-multiline
+          aria-label={ariaLabel}
+          {...asks}
+        >
           {lines.map((line, index) => (
             <span key={index}>
               {line.map(({ text, kind }, piece) =>

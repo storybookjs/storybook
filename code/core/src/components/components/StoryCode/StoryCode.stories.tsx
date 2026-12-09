@@ -61,8 +61,9 @@ export const JSX: Story = {
 
 /**
  * Code to type in is drawn as the code that cannot be until someone clicks in it, so a page nobody
- * types on loads nothing of the editor, and text selected and copied stays selected. The editor
- * then has the focus, with the caret where the click put it.
+ * types on loads nothing of the editor, and text selected and copied stays selected. It says what it
+ * holds meanwhile, as the editor does. The editor then has the focus, with the caret where the
+ * click put it.
  */
 export const LoadsTheEditorForSomeoneWhoTypes: Story = {
   args: { onChange: fn(), onCaret: fn() },
@@ -86,6 +87,7 @@ export const LoadsTheEditorForSomeoneWhoTypes: Story = {
     await new Promise((resolve) => setTimeout(resolve, 400));
     await expect(canvasElement.querySelector('.cm-content')).toBeNull();
     await expect(selection.toString()).toBe('Center');
+    await expect(args.onCaret).toHaveBeenCalledWith(jsx, undefined);
 
     selection.collapse(text, start);
     shown.click();
@@ -94,6 +96,61 @@ export const LoadsTheEditorForSomeoneWhoTypes: Story = {
     await waitFor(() =>
       expect(args.onCaret).toHaveBeenCalledWith(jsx, jsx.indexOf('Center</ToggleGroupItem>'))
     );
+  },
+};
+
+/**
+ * A tap puts the focus at once in something that can be typed in, as a phone opens its keyboard
+ * only for that, and the editor then takes the focus with what was typed meanwhile, at the place of
+ * the tap: a tap selects nothing in text that cannot be edited.
+ */
+export const OpensTheKeyboardAtATap: Story = {
+  args: { onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const shown = shownOf(canvasElement);
+    const walker = document.createTreeWalker(shown, NodeFilter.SHOW_TEXT);
+    let text = walker.nextNode() as Text;
+    while (!text.data.includes('Center')) {
+      text = walker.nextNode() as Text;
+    }
+    const letter = document.createRange();
+    letter.setStart(text, text.data.indexOf('Center'));
+    letter.setEnd(text, text.data.indexOf('Center') + 1);
+    const { left, top, height } = letter.getBoundingClientRect();
+    const tap = { clientX: left + 1, clientY: top + height / 2, bubbles: true };
+
+    shown.dispatchEvent(new PointerEvent('pointerdown', { ...tap, pointerType: 'touch' }));
+    shown.dispatchEvent(new MouseEvent('click', tap));
+    const typedIn = document.activeElement as HTMLElement;
+    await expect(typedIn.tagName === 'TEXTAREA' || typedIn.isContentEditable).toBe(true);
+    await userEvent.keyboard('x');
+
+    const editor = await editorOf(canvasElement);
+    await waitFor(() => expect(editor).toHaveFocus());
+    await waitFor(() => expect(editor.innerText).toContain('>xCenter</ToggleGroupItem>'));
+    await expect(canvasElement.querySelector('textarea')).toBeNull();
+  },
+};
+
+/**
+ * Until its editor is there, code to type in says what it holds whenever that changes, as its
+ * editor does: the controls of a story read the code from there.
+ */
+export const SaysWhatItHoldsBeforeItsEditor: Story = {
+  args: { onChange: fn(), onCaret: fn() },
+  render: function Render(args) {
+    const [code, setCode] = React.useState(args.code);
+    return (
+      <>
+        <StoryCode {...args} code={code} />
+        <button onClick={() => setCode('<Button />')}>Change the code</button>
+      </>
+    );
+  },
+  play: async ({ args, canvas, canvasElement }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Change the code' }));
+    await waitFor(() => expect(args.onCaret).toHaveBeenLastCalledWith('<Button />', undefined));
+    await expect(canvasElement.querySelector('.cm-content')).toBeNull();
   },
 };
 

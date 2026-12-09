@@ -67,3 +67,37 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 };
+
+/**
+ * The place of a render's args read as a whole, `args` or the rest of a destructured parameter, as
+ * the object a story's code prints of them: each arg the story sets, as code, by name, and the args
+ * the rest leaves out, `except`. Its hole is a `spread` hole.
+ */
+export interface ArgsHolePlace {
+  kind: 'args';
+  entries: [name: string, code: string][];
+  except?: string[];
+}
+
+/**
+ * The object of args a hole of {@link ArgsHolePlace} prints: the story's args as code, with the value
+ * of each a control `set`, and after them each other arg a control set. An arg a control unset keeps
+ * its code. A value `opaque` matches has no code; see {@link printValue}.
+ */
+export const printArgsObject = (
+  { entries, except = [] }: ArgsHolePlace,
+  set: Record<string, unknown>,
+  opaque?: (value: unknown) => boolean
+): string => {
+  const value = (name: string) => printValue(set[name], name, { quote: "'", opaque });
+  const printed = [
+    ...entries.map(([name, code]) => [name, Object.hasOwn(set, name) ? value(name) : code]),
+    ...Object.keys(set)
+      .filter((name) => !except.includes(name) && !entries.some(([entry]) => entry === name))
+      .map((name) => [name, value(name)]),
+  ];
+  return `{ ${printed.map(([name, code]) => `${printKey(name)}: ${code}`).join(', ')} }`;
+};
+
+const printKey = (name: string) =>
+  /^[A-Za-z_$][\w$]*$/.test(name) ? name : printValue(name, name, { quote: "'" });

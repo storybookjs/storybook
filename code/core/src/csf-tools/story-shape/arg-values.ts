@@ -1,18 +1,15 @@
-import {
-  type ESTree as E,
-  type ESTreeNode as Node,
-  staticKey,
-  oneLineTextOf,
-  templateParts,
-  unwrapExpression,
-} from 'storybook/internal/csf-tools';
+import { type E, type Node, staticKey, unwrapExpression } from '../estree/ast.ts';
+import { oneLineTextOf } from './resolve-members.ts';
+import { templateParts } from './utils.ts';
 
+// What the server reads of an arg as written: its value, a function, nothing, or code it cannot
+// evaluate.
 export type ArgValue =
   | { kind: 'value'; value: unknown }
   | { kind: 'function' }
   | { kind: 'unset' }
   | { kind: 'unresolved'; source: string };
-export const FAILED = Symbol('failed');
+const FAILED = Symbol('failed');
 
 export const isFunctionNode = (node: Node): boolean =>
   node.type === 'ArrowFunctionExpression' ||
@@ -20,7 +17,7 @@ export const isFunctionNode = (node: Node): boolean =>
   node.type === 'FunctionDeclaration';
 
 // Value of a string, number, boolean or `null` literal, or `FAILED` for any other node.
-export const primitiveLiteralValue = (node: Node): unknown => {
+const primitiveLiteralValue = (node: Node): unknown => {
   if (node.type !== 'Literal') {
     return FAILED;
   }

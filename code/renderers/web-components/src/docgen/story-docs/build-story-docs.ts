@@ -10,17 +10,21 @@ import type {
   ESTreeNode as Node,
   StoryArgsResolver,
   StoryReferences,
+  TemplateRead,
 } from 'storybook/internal/csf-tools';
 import {
   authoredSource,
   createStoryArgsResolver,
   createStoryReferenceResolver,
   detachedTextOf,
+  evaluateArgValue,
   extractStoryJSDocInfo,
+  isFunctionNode,
   noSnippetWarning,
   resolveEffectiveRender,
   oneLineTextOf,
   reindent,
+  renderSnippet,
   unwrapExpression,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
@@ -30,6 +34,7 @@ import type {
   StoryDocsProviderInput,
 } from 'storybook/internal/types';
 import { createHoleMarks, withHoleSpace } from 'storybook/internal/docs-tools';
+import { openMarkupAt } from 'storybook/internal/docs-tools/snippets';
 
 import { resolve } from 'node:path';
 
@@ -40,12 +45,11 @@ import {
   resolveStoryComponent,
 } from '../component-docgen/resolve-component/resolve-component.ts';
 import type { HtmlHolePlace, HtmlSnippetTemplate, SnippetProperty } from '../../snippet-holes.ts';
-import { evaluateArgValue, isFunctionNode } from './arg-values.ts';
+import { printBinding } from '../../snippet-values.ts';
 import { classifyArg, type ArgBinding } from './classify-args.ts';
 import { parseArgKey } from '../../arg-keys.ts';
 import type { ElementSnippet } from './print-element.ts';
 import { printElementSnippet } from './print-element.ts';
-import { renderSnippet } from './render-snippet.ts';
 
 export interface BuildStoryDocsContext {
   getDocgenPayload: (componentId: string) => Promise<WebComponentsDocgenPayload | undefined>;
@@ -231,7 +235,8 @@ const snippetFactory = (
       const render = resolveEffectiveRender(csf, exportName, resolveStoryArgs.ctx);
       if (render.kind === 'resolved') {
         // The render function's own code, with the args it reads filled in.
-        const code = render.node.body && renderSnippet(render.node, exportName, resolved.args);
+        const code =
+          render.node.body && renderSnippet(render.node, exportName, resolved.args, litBinding);
         if (code) {
           // A JavaScript expression, whose lit templates Prettier writes as the html they hold.
           return { ...code, language: 'tsx' };
@@ -247,6 +252,29 @@ const snippetFactory = (
         ...joinWarnings([...warnings, args.warning]),
       };
     });
+};
+
+// An arg that is all a `${}` of a lit template holds, where it binds an attribute, a property or a
+// listener without quotes, or is a child, prints as `printBinding` prints it. A binding it leaves
+// out takes the whitespace before it along.
+const litBinding: TemplateRead<Extract<HtmlHolePlace, { kind: 'binding' }>> = ({
+  tag,
+  before,
+  value,
+  code,
+}) => {
+  const [, space, name] = /(\s+)([.?@]?[^\s"'<>/=]+)=$/.exec(before) ?? [];
+  if ((tag !== 'html' && tag !== 'svg') || (name === undefined && openMarkupAt(before) !== -1)) {
+    return undefined;
+  }
+  const text = printBinding(name, value.kind === 'unset' ? undefined : code);
+  const takesSpace = name !== undefined && text === '';
+  return {
+    place: { kind: 'binding', ...(name && { name }) },
+    text,
+    takes: name === undefined ? 0 : name.length + 1 + (takesSpace ? space.length : 0),
+    ...(takesSpace && { space }),
+  };
 };
 
 const authoredOrFallback = (

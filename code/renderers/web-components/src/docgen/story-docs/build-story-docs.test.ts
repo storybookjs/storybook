@@ -915,6 +915,39 @@ describe('the template', () => {
     );
   });
 
+  it('leaves out what lit draws nothing for while an arg is undefined, and prints it once set', async () => {
+    const { snippet, template } = await firstTemplate(`
+      import { html } from 'lit';
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Front = {
+        args: { header: undefined, open: true },
+        render: ({ header, open, label, prefix }) => html\`<test-element .header=\${header} ?open=\${open} label=\${label}
+          ><span slot="prefix">\${prefix}</span></test-element
+        >\`,
+      };
+    `);
+    expect(snippet).toBe(
+      [
+        'html`<test-element ?open=${true} label=""',
+        '  ><span slot="prefix"></span></test-element',
+        '>`',
+      ].join('\n')
+    );
+    const initialArgs = { header: undefined, open: true };
+    expect(fill(template, initialArgs, { header: 'Hi', label: 'Go', prefix: 'P' })).toBe(
+      [
+        "html`<test-element .header=${'Hi'} ?open=${true} label=${'Go'}",
+        '  ><span slot="prefix">${\'P\'}</span></test-element',
+        '>`',
+      ].join('\n')
+    );
+    expect(fill(template, initialArgs, { open: undefined })).toBe(
+      ['html`<test-element label=""', '  ><span slot="prefix"></span></test-element', '>`'].join(
+        '\n'
+      )
+    );
+  });
+
   it('prints a block body as the story, and a string template with its text', async () => {
     const { snippet, template } = await firstTemplate(`
       export default { title: 'Example/TestElement', component: 'test-element' };
@@ -959,7 +992,7 @@ describe('the template', () => {
     );
   });
 
-  it('prints the args the render reads as a whole, with no template to follow them', async () => {
+  it('prints the args the render reads as a whole as an object that follows them', async () => {
     const { snippet, template } = await firstTemplate(`
       import { html } from 'lit';
       export default { title: 'Example/TestElement', component: 'test-element' };
@@ -979,7 +1012,14 @@ describe('the template', () => {
         '};',
       ].join('\n')
     );
-    expect(template).toBeUndefined();
+    expect(fill(template, { label: 'Go' }, { label: 'Hi', size: 2 })).toBe(
+      [
+        'const Primary = () => {',
+        "  const { label } = { label: 'Hi', size: 2 };",
+        '  return html`<test-element label=${label}></test-element>`;',
+        '};',
+      ].join('\n')
+    );
   });
 
   it('is not there where next prints no snippet', async () => {

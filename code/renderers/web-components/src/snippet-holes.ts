@@ -1,4 +1,8 @@
-import type { HoleRef, SnippetTemplate } from 'storybook/internal/docs-tools/snippets';
+import type {
+  ArgsHolePlace,
+  HoleRef,
+  SnippetTemplate,
+} from 'storybook/internal/docs-tools/snippets';
 
 // The places a story-docs snippet prints an arg in, which the story-docs build writes holes for and
 // `printHole` prints a changed arg for: in the html of a story without a render, or in the code of a
@@ -8,8 +12,12 @@ export type HtmlHolePlace =
   // An attribute, or nothing. `render`: the attribute Storybook's render sets; `field`: as that,
   // but `name=""` while empty.
   | { kind: 'attr'; name?: string; mode: 'render' | 'field' }
-  // The value as code, in a render function.
+  // The value as code, in a render function, and `binding` all a `${}` of a lit template holds,
+  // with the attribute, property or listener `name` it binds, or none for a child.
   | { kind: 'code' }
+  | { kind: 'binding'; name?: string }
+  // The args read as a whole, as an object.
+  | ArgsHolePlace
   // A declaration in the `style` attribute, and `cssattr` a spread hole for the `style` attribute
   // while the snippet prints none: each property, and the arg that sets it.
   | { kind: 'css'; property?: string }

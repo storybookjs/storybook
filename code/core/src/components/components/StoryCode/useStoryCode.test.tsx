@@ -185,6 +185,23 @@ describe('useStoryCode', () => {
       ]);
     });
 
+    it('names a rendered tag by the names it finds its component by, as Vue does', async () => {
+      vi.stubGlobal(Symbol.for('storybook/code-element/dialect') as unknown as string, {
+        grammar: 'html',
+        attribute: (prop) => ({ prop }),
+        printAttribute: (prop, value) => `${prop}="${value}"`,
+        printChildren: String,
+        // `<menu-item>` and `<menu>` find `MenuItem` and `Menu` too.
+        names: (tag) => [
+          tag,
+          tag.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase()),
+        ],
+      } satisfies CodeDialect);
+      const { components } = setup({});
+
+      expect(await components().names(['menu', 'div', 'my-element'])).toEqual(['menu']);
+    });
+
     it('names every custom element the service knows, which no code needs to hand out', async () => {
       const { components } = setup({
         'sl-button': 'key-of-sl-button',

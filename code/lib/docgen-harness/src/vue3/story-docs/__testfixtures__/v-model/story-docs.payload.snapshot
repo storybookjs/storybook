@@ -5,6 +5,26 @@
   "stories": {
     "forms-v-model--primary": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<ModelToggle
+  v-model:checked="checked"
+  v-model="modelValue"",
+          {
+            "except": [
+              "modelValue",
+              "checked",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-v-model--primary",
       "markup": "<ModelToggle v-model:checked="checked" v-model="modelValue" />",
       "name": "Primary",

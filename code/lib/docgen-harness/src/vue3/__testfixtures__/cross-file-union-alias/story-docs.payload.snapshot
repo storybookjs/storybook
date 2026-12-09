@@ -5,6 +5,52 @@
   "stories": {
     "forms-cross-file-union-alias--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<CrossFileUnionAlias",
+          {
+            "arg": "size",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  size="small"",
+          },
+          {
+            "arg": "variant",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  variant="danger"",
+          },
+          {
+            "except": [
+              "variant",
+              "size",
+              "default",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+",
+          {
+            "closing": " />",
+            "indent": "    ",
+            "kind": "slots",
+            "slots": [
+              "default",
+            ],
+            "spread": true,
+            "tag": "CrossFileUnionAlias",
+            "text": "/>",
+          },
+        ],
+      },
       "id": "forms-cross-file-union-alias--props-as-written",
       "markup": "<CrossFileUnionAlias size="small" variant="danger" />",
       "name": "Props As Written",

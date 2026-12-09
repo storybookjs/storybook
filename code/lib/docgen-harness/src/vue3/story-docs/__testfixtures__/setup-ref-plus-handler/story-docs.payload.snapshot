@@ -5,6 +5,23 @@
   "stories": {
     "forms-setup-ref-plus-handler--primary": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<SetupRefPlusHandler",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Count"",
+          },
+          "
+  :count="count"
+  @increment="increment"
+/>",
+        ],
+      },
       "id": "forms-setup-ref-plus-handler--primary",
       "markup": "<SetupRefPlusHandler label="Count" :count="count" @increment="increment" />",
       "name": "Primary",

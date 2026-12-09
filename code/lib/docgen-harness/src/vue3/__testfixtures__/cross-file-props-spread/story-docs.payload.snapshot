@@ -5,6 +5,49 @@
   "stories": {
     "forms-cross-file-props-spread--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<CrossFilePropsSpread",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Text label"",
+          },
+          {
+            "arg": "optional",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  :optional="false"",
+          },
+          {
+            "arg": "value",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  value="hello"",
+          },
+          {
+            "except": [
+              "value",
+              "label",
+              "optional",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-cross-file-props-spread--props-as-written",
       "markup": "<CrossFilePropsSpread label="Text label" :optional="false" value="hello" />",
       "name": "Props As Written",

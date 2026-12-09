@@ -5,8 +5,35 @@
   "stories": {
     "forms-template-shared-values--for-each-item": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<ul>
+  <li
+    v-for="item in items"
+    :key="item.id"
+  >
+    {{
+      item === items[0]
+        ? "first"
+        : "other"
+    }}
+  </li>
+</ul>",
+        ],
+        "wide": [
+          "<ul>
+  <li v-for="item in items" :key="item.id">
+    {{ item === items[0] ? "first" : "other" }}
+  </li>
+</ul>",
+        ],
+      },
       "id": "forms-template-shared-values--for-each-item",
-      "markup": "<ul><li v-for="item in items" :key="item.id">{{ item === items[0] ? 'first' : 'other' }}</li></ul>",
+      "markup": "<ul>
+  <li v-for="item in items" :key="item.id">
+    {{ item === items[0] ? "first" : "other" }}
+  </li>
+</ul>",
       "name": "For Each Item",
       "snippet": "<script lang="ts" setup>
 const items = [{ id: 1 }, { id: 2 }];
@@ -55,6 +82,35 @@ items?.push('b');
     },
     "forms-template-shared-values--spread-with-class": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<TemplateSharedValues",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Go"",
+          },
+          {
+            "except": [
+              "class",
+              "style",
+              "label",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+  class="own"
+  style="color: red"
+/>",
+        ],
+      },
       "id": "forms-template-shared-values--spread-with-class",
       "markup": "<TemplateSharedValues label="Go" class="own" style="color: red" />",
       "name": "Spread With Class",

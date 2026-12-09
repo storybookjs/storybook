@@ -5,12 +5,60 @@
   "stories": {
     "forms-template-unset-args--primary": {
       "description": undefined,
-      "id": "forms-template-unset-args--primary",
-      "markup": "<TemplateUnsetArgs
-  label="Ready"
-  hint="Optional hint"
+      "formatted": {
+        "narrow": [
+          "<TemplateUnsetArgs",
+          {
+            "arg": "id",
+            "kind": "attr",
+            "space": " ",
+            "text": "",
+          },
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Ready"",
+          },
+          {
+            "arg": "hint",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  hint="Optional hint"",
+          },
+          "
   v-model="modelValue"
 />",
+        ],
+        "wide": [
+          "<TemplateUnsetArgs",
+          {
+            "arg": "id",
+            "kind": "attr",
+            "space": " ",
+            "text": "",
+          },
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": " ",
+            "text": " label="Ready"",
+          },
+          {
+            "arg": "hint",
+            "kind": "attr",
+            "space": " ",
+            "text": " hint="Optional hint"",
+          },
+          " v-model="modelValue" />",
+        ],
+      },
+      "id": "forms-template-unset-args--primary",
+      "markup": "<TemplateUnsetArgs label="Ready" hint="Optional hint" v-model="modelValue" />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";

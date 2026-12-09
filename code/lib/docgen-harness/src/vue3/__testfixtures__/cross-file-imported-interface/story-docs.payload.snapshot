@@ -5,6 +5,40 @@
   "stories": {
     "forms-cross-file-imported-interface--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<ImportedInterfaceProps",
+          {
+            "arg": "count",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  :count="2"",
+          },
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Imported"",
+          },
+          {
+            "except": [
+              "label",
+              "count",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-cross-file-imported-interface--props-as-written",
       "markup": "<ImportedInterfaceProps :count="2" label="Imported" />",
       "name": "Props As Written",

@@ -5,6 +5,40 @@
   "stories": {
     "forms-define-props-runtime-object--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<RuntimeObjectProps",
+          {
+            "arg": "count",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  :count="3"",
+          },
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Total"",
+          },
+          {
+            "except": [
+              "label",
+              "count",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-define-props-runtime-object--props-as-written",
       "markup": "<RuntimeObjectProps :count="3" label="Total" />",
       "name": "Props As Written",

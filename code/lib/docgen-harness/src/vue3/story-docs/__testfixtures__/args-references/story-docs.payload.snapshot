@@ -5,6 +5,31 @@
   "stories": {
     "forms-args-references--identifier-arg": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<ArgsReferencesButton",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Declared label"",
+          },
+          {
+            "except": [
+              "label",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-args-references--identifier-arg",
       "markup": "<ArgsReferencesButton label="Declared label" />",
       "name": "Identifier Arg",
@@ -26,6 +51,24 @@ import ArgsReferencesButton from './ArgsReferencesButton.vue';
     },
     "forms-args-references--spread-object-arg": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<ArgsReferencesButton
+  :options="options"",
+          {
+            "except": [
+              "options",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-args-references--spread-object-arg",
       "markup": "<ArgsReferencesButton :options="options" />",
       "name": "Spread Object Arg",

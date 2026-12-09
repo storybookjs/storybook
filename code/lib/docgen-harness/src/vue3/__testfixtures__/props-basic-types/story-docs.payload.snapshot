@@ -5,6 +5,49 @@
   "stories": {
     "forms-props-basic-types--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<PropsBasicTypes",
+          {
+            "arg": "count",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  :count="2"",
+          },
+          {
+            "arg": "enabled",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  enabled",
+          },
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Hello"",
+          },
+          {
+            "except": [
+              "label",
+              "count",
+              "enabled",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-props-basic-types--props-as-written",
       "markup": "<PropsBasicTypes :count="2" enabled label="Hello" />",
       "name": "Props As Written",

@@ -5,6 +5,49 @@
   "stories": {
     "forms-cross-file-extended-interface--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<ExtendedInterfaceProps",
+          {
+            "arg": "extra",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  extra",
+          },
+          {
+            "arg": "id",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  :id="7"",
+          },
+          {
+            "arg": "name",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  name="Chained"",
+          },
+          {
+            "except": [
+              "id",
+              "name",
+              "extra",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-cross-file-extended-interface--props-as-written",
       "markup": "<ExtendedInterfaceProps extra :id="7" name="Chained" />",
       "name": "Props As Written",

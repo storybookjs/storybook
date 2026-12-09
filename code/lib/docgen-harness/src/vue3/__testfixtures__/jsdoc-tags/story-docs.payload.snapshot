@@ -5,6 +5,40 @@
   "stories": {
     "forms-jsdoc-tags--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<JsdocTags",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Old label"",
+          },
+          {
+            "arg": "title",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  title="New title"",
+          },
+          {
+            "except": [
+              "label",
+              "title",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-jsdoc-tags--props-as-written",
       "markup": "<JsdocTags label="Old label" title="New title" />",
       "name": "Props As Written",

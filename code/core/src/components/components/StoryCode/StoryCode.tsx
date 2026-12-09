@@ -19,24 +19,16 @@ import {
 import type { CodeComponents } from './code-completion.ts';
 import { DrawnCode, type Intent } from './DrawnCode.tsx';
 import { editors, grammarOf, typedIn } from './grammars.ts';
-import {
-  CODE_INSET,
-  CodeError,
-  LINE_HEIGHT,
-  SHOWN_LINES,
-  TOOL_SIZE,
-  TOOLS_INSET,
-  columns,
-} from './layout.ts';
+import { CODE_INSET, CodeError, SHOWN_LINES, TOOL_SIZE, TOOLS_INSET, columns } from './layout.ts';
 
 const COPIED_MS = 2000;
 
-// The code, with its tools in a column of their own beside it, so they never stand over the code,
-// however long its lines and wherever it scrolls to.
+// The code, with its tools over its top-right corner. Its first line ends before them, so its end,
+// and the caret there, can always be read; the editor's first line keeps the same room.
 const Wrapper = styled.div(({ theme }) => ({
   position: 'relative',
   display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr) auto',
+  gridTemplateColumns: 'minmax(0, 1fr)',
   alignItems: 'start',
   colorScheme: theme.base,
   color: lightDark(CODE_COLOUR),
@@ -57,15 +49,17 @@ const Wrapper = styled.div(({ theme }) => ({
   ),
 }));
 
-// Under one another where the code is tall enough for them, else beside one another, so the tools
-// never make the code taller.
-const Tools = styled.div<{ stacked: boolean }>(({ stacked }) => ({
-  gridColumn: 2,
-  gridRow: 1,
+const TOOL_GAP = 2;
+
+const Tools = styled.div({
+  position: 'absolute',
+  top: TOOLS_INSET,
+  right: TOOLS_INSET,
   display: 'flex',
-  flexDirection: stacked ? 'column' : 'row',
-  padding: `${TOOLS_INSET}px ${TOOLS_INSET}px ${TOOLS_INSET}px 0`,
-}));
+  gap: TOOL_GAP,
+  borderRadius: 4,
+  background: lightDark(CODE_BACKGROUND),
+});
 
 /**
  * Whether the narrow form of the code suits its place better than the code as it is written: where
@@ -203,14 +197,7 @@ export const StoryCode = ({
       Number(Boolean(tools)) +
       Number(Boolean(onReset)) +
       Number(collapsible && lines(narrow ?? code) > SHOWN_LINES);
-  const stacked =
-    2 * CODE_INSET + lines(narrow ?? code) * LINE_HEIGHT >= 2 * TOOLS_INSET + toolCount * TOOL_SIZE;
-  const narrowPlace = useNarrowPlace(
-    place,
-    2 * CODE_INSET + (toolCount && TOOLS_INSET + (stacked ? 1 : toolCount) * TOOL_SIZE),
-    code,
-    narrow
-  );
+  const narrowPlace = useNarrowPlace(place, 2 * CODE_INSET, code, narrow);
   const shown = (opened ? opened.narrow : narrowPlace) && narrow !== undefined ? narrow : code;
   // Where no form of the code is narrower than the one shown, a line that does not fit its place
   // wraps, so none runs out of it. A line that fits is drawn the same either way.
@@ -240,6 +227,13 @@ export const StoryCode = ({
     <Wrapper
       ref={place}
       className={className}
+      style={{
+        ['--story-code-end' as string]: `${
+          toolCount
+            ? 2 * TOOLS_INSET + toolCount * TOOL_SIZE + (toolCount - 1) * TOOL_GAP
+            : CODE_INSET
+        }px`,
+      }}
       aria-busy={awaited || undefined}
       data-testid="story-code"
     >
@@ -276,7 +270,7 @@ export const StoryCode = ({
         </>
       )}
       {toolCount > 0 && (
-        <Tools role="group" aria-label="Code tools" stacked={stacked}>
+        <Tools role="group" aria-label="Code tools">
           {tools}
           {onReset && (
             <Button

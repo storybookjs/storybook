@@ -24,6 +24,8 @@ const look = EditorView.theme({
   '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit' },
   '.cm-content': { padding: '16px 0', caretColor: 'auto' },
   '.cm-line': { padding: '0 16px' },
+  // The room of the tools over the code's corner, as the code before the editor keeps it.
+  '.cm-line:first-child': { paddingRight: 'var(--story-code-end, 16px)' },
   '.cm-content ::selection': { backgroundColor: lightDark(['#c8e1ff', '#2f4f6f']) },
 });
 
@@ -177,6 +179,10 @@ export function mount(
         EditorView.domEventHandlers({ drop: () => true }),
         syntaxHighlighting(highlighter),
         look,
+        // The caret is in view where it is clear of the tools too.
+        EditorView.scrollMargins.of((view) => ({
+          right: parseFloat(getComputedStyle(view.dom).getPropertyValue('--story-code-end')) || 0,
+        })),
         wrap ? [EditorView.lineWrapping, hangs] : [],
         EditorView.contentAttributes.of({ 'aria-label': label }),
       ],

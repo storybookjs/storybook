@@ -114,6 +114,8 @@ const Lines = styled.pre<{ capped: boolean; wrapped: boolean }>(({ capped, wrapp
     padding: `0 ${CODE_INSET}px`,
     minHeight: LINE_HEIGHT,
   },
+  // The room of the tools over the code's corner.
+  '> span:first-of-type': { paddingInlineEnd: 'var(--story-code-end)' },
   ...shownLines(capped),
 }));
 

@@ -190,8 +190,8 @@ const charactersUnderTools = (canvasElement: HTMLElement) => {
 };
 
 /**
- * The tools never stand over the code's text: they have a column of their own beside it, as code
- * to type in and as its editor, as a phone shows it.
+ * The tools stand over the code's top-right corner and never over its text: its first line ends
+ * before them, as code to type in and as its editor, as a phone shows it.
  */
 export const ToolsNeverCoverTheCode: Story = {
   args: {
@@ -426,7 +426,7 @@ export const WrapsWhereNoFormFits: Story = {
   args: { code: unbroken, onChange: fn() },
   decorators: [
     (Story) => (
-      <div style={{ width: 'calc(24ch + 72px)', fontFamily: 'monospace', fontSize: 13 }}>
+      <div style={{ width: 'calc(24ch + 32px)', fontFamily: 'monospace', fontSize: 13 }}>
         {Story()}
       </div>
     ),
@@ -1088,18 +1088,19 @@ export const KeepsTheCaretInView: Story = {
   },
 };
 
-/** The tools stay beside the code, also with an error under it. */
-export const ToolsBesideAnError: Story = {
+/** The tools stay over the code's corner, also with an error under it. */
+export const ToolsOverTheCodeWithAnError: Story = {
   args: { code: '<Button />', onReset: fn(), error: 'This does not compile.' },
   play: async ({ canvas, canvasElement }) => {
     const code = shownOf(canvasElement).getBoundingClientRect();
     const tools = canvas.getByRole('group', { name: 'Code tools' }).getBoundingClientRect();
-    await expect(tools.left).toBeGreaterThanOrEqual(code.right);
-    await expect(tools.top).toBeLessThan(code.bottom);
+    await expect(tools.right).toBeLessThanOrEqual(code.right);
+    await expect(tools.bottom).toBeLessThanOrEqual(code.bottom);
+    await expect(charactersUnderTools(canvasElement)).toBe('');
   },
 };
 
-/** Tools that do not fit under one another beside one line stand beside one another. */
+/** Tools never make one line of code taller. */
 export const OneLineWithItsTools: Story = {
   args: { code: '<Button />', onReset: fn() },
   play: async ({ canvas }) => {

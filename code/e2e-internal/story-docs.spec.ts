@@ -644,6 +644,21 @@ test.describe('story-docs open service', () => {
     }
   });
 
+  test.describe('the controls of a docs page on a phone', () => {
+    test.use({ viewport: { width: 360, height: 800 } });
+
+    // A text control is as wide as its column, and nothing of the card scrolls out of it.
+    test('stand in their card, the name beside its control', async ({ page }) => {
+      await gotoStory(page, '/docs/manager-components-textflip--docs');
+      const card = previewFrame(page).locator('.docblock-argstable-card');
+      await expect(card.getByRole('textbox').first()).toBeVisible({
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+      const overflow = await card.evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(overflow).toBe(0);
+    });
+  });
+
   // The table of the element the caret is in changes once when the caret goes to another: its rows
   // stay until those of the next element are read, so nothing under it jumps.
   test.describe('the controls of the element the caret is in', () => {

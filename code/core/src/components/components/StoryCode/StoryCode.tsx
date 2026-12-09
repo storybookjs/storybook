@@ -327,8 +327,9 @@ export interface StoryCodeProps {
   onReset?: () => void;
   /**
    * Whether the story's play function runs in the frame the story is drawn in, as it does again
-   * once typed code draws the story afresh. It may take the focus to open what the story shows,
-   * and the editor takes it back meanwhile.
+   * once typed code draws the story afresh, or what it opened still settles. It may take the
+   * focus to open what the story shows, and pulling the focus away before the story settled can
+   * close it again, so the editor takes it back once this is false again.
    */
   holdsFocus?: boolean;
   /**
@@ -385,12 +386,21 @@ export const StoryCode = ({
   // The line of an element the code it holds closes by another name than it opened with.
   const [misnamed, setMisnamed] = useState<number>();
   const latest = useRef({ onChange, onCaret, components });
-  // While the story's play function runs, the editor takes back the focus it takes into its frame.
+  // The focus the story's play function takes into its frame is taken back once the story settled.
   const holding = useRef(holdsFocus);
+  const taken = useRef(false);
   useLayoutEffect(() => {
     latest.current = { onChange, onCaret, components };
     holding.current = holdsFocus;
   });
+  useEffect(() => {
+    if (!holdsFocus && taken.current) {
+      taken.current = false;
+      if (document.activeElement?.tagName === 'IFRAME') {
+        view.current?.focus();
+      }
+    }
+  }, [holdsFocus]);
 
   // Which form the width of the place asks for. Code typed in keeps the form it was typed in: the
   // place is measured only while the editor holds the code it is given. And whether the first line
@@ -550,7 +560,7 @@ export const StoryCode = ({
     const takeBack = () =>
       setTimeout(() => {
         if (holding.current && document.activeElement?.tagName === 'IFRAME') {
-          mounted.focus();
+          taken.current = true;
         }
       });
     mounted.contentDOM.addEventListener('blur', takeBack);

@@ -671,15 +671,15 @@ export const SaysTheLineOfWhatIsMissing: Story = {
 
 /**
  * What is given on draws the story in a frame, whose play function may take the focus to open a
- * menu: the editor takes it back while the play runs, so the next key is typed in the code. Once
- * the play is done, a reader who goes into the story keeps the focus there.
+ * menu, and pulling the focus away before the story settled can close the menu again: the editor
+ * leaves the focus there until the story settled, and takes it back then, so the next key is typed
+ * in the code. Afterwards, a reader who goes into the story keeps the focus there.
  */
-export const TakesBackTheFocusWhileThePlayRuns: Story = {
+export const TakesBackTheFocusOnceTheStorySettled: Story = {
   args: { code: '<Button />', onChange: fn() },
   render: function Render(args) {
     const frame = React.useRef<HTMLIFrameElement>(null);
     const [playing, setPlaying] = React.useState(false);
-    const button = () => frame.current?.contentDocument?.querySelector('button');
     return (
       <>
         <StoryCode
@@ -688,27 +688,31 @@ export const TakesBackTheFocusWhileThePlayRuns: Story = {
           onChange={(code) => {
             args.onChange?.(code);
             setPlaying(true);
-            setTimeout(() => {
-              button()?.focus();
-              setTimeout(() => setPlaying(false), 100);
-            }, 20);
+            setTimeout(() => frame.current?.contentDocument?.querySelector('button')?.focus(), 20);
           }}
         />
+        <button type="button" onClick={() => setPlaying(false)}>
+          Settled
+        </button>
         <iframe ref={frame} title="story" srcDoc="<button>Open</button>" />
       </>
     );
   },
-  play: async ({ args, canvasElement }) => {
+  play: async ({ args, canvas, canvasElement }) => {
     const editor = await editorOf(canvasElement);
+    const frame = canvasElement.querySelector('iframe')!;
     await userEvent.type(editor, ' ');
     await waitFor(() => expect(args.onChange).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 100));
 
-    await expect(document.activeElement).toBe(editor);
+    await expect(document.activeElement).toBe(frame);
+
+    // Settled, as the preview says once the render is done.
+    canvas.getByRole('button', { name: 'Settled' }).click();
+    await waitFor(() => expect(document.activeElement).toBe(editor));
     await userEvent.keyboard('x');
     await waitFor(() => expect(editor.textContent).toContain('x'));
 
-    const frame = canvasElement.querySelector('iframe')!;
     frame.contentDocument!.querySelector('button')!.focus();
     await new Promise((resolve) => setTimeout(resolve, 50));
     await expect(document.activeElement).toBe(frame);

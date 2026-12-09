@@ -177,8 +177,8 @@ export function useElementControls(
   const components = story?.components;
   useEffect(
     () =>
-      tools && components && other !== undefined
-        ? tools.watchComponent(components, componentId, other, (argTypes) =>
+      tools?.language && components && other !== undefined
+        ? tools.watchComponent(tools.language, components, componentId, other, (argTypes) =>
             setFetched({ id: componentId, name: other, argTypes })
           )
         : undefined,

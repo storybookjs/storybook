@@ -133,12 +133,7 @@ function StoryDocsView({
   const description = parameter.description?.story ?? service?.description;
   const drawn = reads ? code : dedent(code);
   // Code that is how the story is drawn can be typed in, where the story's preview says so.
-  const editable =
-    !authored &&
-    fromService &&
-    Boolean(service?.live && !service.partial) &&
-    said &&
-    !said.readOnly;
+  const editable = !authored && fromService && Boolean(service?.live) && said && !said.readOnly;
   const narrow = !authored && fromService && said?.code === undefined ? service?.narrow : undefined;
   const onCaret = useCodeCaret(
     story.id,
@@ -214,7 +209,10 @@ function ServiceStoryDocs({
   });
   const description = storyDocs.get({ id: componentId, scope: 'all' })?.stories[story.id]
     ?.description;
-  const live = Boolean(story.prepared && !shouldSkipStoryDocsEmit(story.parameters) && data?.live);
+  // Markup that leaves out some of what the story draws follows its args, and is only shown.
+  const live = Boolean(
+    story.prepared && !shouldSkipStoryDocsEmit(story.parameters) && data?.live && !data.partial
+  );
   useEffect(() => onLive?.(live), [onLive, live]);
 
   return (
@@ -225,7 +223,7 @@ function ServiceStoryDocs({
       service={
         story.prepared
           ? {
-              ...(!shouldSkipStoryDocsEmit(story.parameters) && { ...data, loading }),
+              ...(!shouldSkipStoryDocsEmit(story.parameters) && { ...data, live, loading }),
               ...(description && { description }),
             }
           : undefined

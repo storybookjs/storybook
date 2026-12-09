@@ -33,6 +33,16 @@ const template = await codeLanguage({
 });
 const jsx = await codeLanguage({ grammar: 'jsx', ...dialect });
 const mustache = await codeLanguage({ grammar: 'html', code: ['{{', '}}'], ...dialect });
+const pascal = (tag: string) =>
+  tag.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase());
+// As Vue's: the content of a tag is its default slot, and `<my-card>` names `MyCard` too.
+const slotted = await codeLanguage({
+  grammar: 'html',
+  components: true,
+  ...dialect,
+  content: 'default',
+  names: (tag) => [tag, pascal(tag)],
+});
 
 // `|` marks the place in the code that is read or written.
 const at = (code: string) => [code.replace('|', ''), code.indexOf('|')] as const;
@@ -426,9 +436,44 @@ describe('a prop that is still to get its value', () => {
       openAttribute: (prop) => [`${prop}={`, '}'],
     });
 
-    expect(braces.openProp('label', false)).toEqual(['label="', '"']);
-    expect(braces.openProp('count', true)).toEqual(['count={', '}']);
-    expect(html.openProp('count', true)).toEqual(['count="', '"']);
+    expect(braces.openProp('label', 'text')).toEqual(['label="', '"']);
+    expect(braces.openProp('count', 'code')).toEqual(['count={', '}']);
+    expect(html.openProp('count', 'code')).toEqual(['count="', '"']);
+  });
+
+  it('is written for an event as its dialect listens to one', async () => {
+    const bound = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      openAttribute: (prop, holds) => [`${holds === 'event' ? '@' : ':'}${prop}="`, '"'],
+    });
+
+    expect(bound.openProp('click', 'event')).toEqual(['@click="', '"']);
+    expect(bound.openProp('count', 'code')).toEqual([':count="', '"']);
+    expect(bound.openProp('label', 'text')).toEqual(['label="', '"']);
+  });
+});
+
+describe('a dialect that names the content of a tag, and the names a tag finds its component by', () => {
+  it('gives and writes what stands between the tags under its name', () => {
+    expect(slotted.elementAt(...at('<my-card>|Hi</my-card>'))?.props).toEqual({
+      default: { value: 'Hi' },
+    });
+    expect(slotted.withProp('<my-card>Hi</my-card>', 0, 'default', 'Bye')).toBe(
+      '<my-card>Bye</my-card>'
+    );
+    expect([slotted.content, template.content]).toEqual(['default', 'children']);
+  });
+
+  it('finds the component of a tag by the names the dialect tries, in their order', () => {
+    expect(slotted.component('my-card', ['MyCard', 'Card'])).toBe('MyCard');
+    expect(slotted.component('my-card', ['MyCard', 'my-card'])).toBe('my-card');
+    expect(slotted.component('my-card', ['Card'])).toBeUndefined();
+    expect(template.component('my-card', ['MyCard'])).toBeUndefined();
+  });
+
+  it('takes the first element of a component by a name its tag finds it by', () => {
+    expect(slotted.firstElement('<p /><my-card />', 'MyCard')?.name).toBe('my-card');
   });
 });
 

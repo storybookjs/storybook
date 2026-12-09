@@ -34,12 +34,15 @@ function textsOf({ options, type }: StrictInputType): string[] | undefined {
 }
 
 // A prop is put in as it is most often written, with the caret where its value goes: `disabled`,
-// `label=""`, `onClick={}`. One that lists its values is an `enum`, and those are offered at once.
+// `label=""`, `onClick={}`, and an event as the dialect listens to one. One that lists its values
+// is an `enum`, and those are offered at once.
 function propCompletion(language: CodeLanguage, name: string, argType: StrictInputType) {
   const texts = textsOf(argType);
   const kind = argType.type?.name;
+  const event = argType.table?.category === 'events';
+  const holds = event ? 'event' : texts || kind === 'string' ? 'text' : 'code';
   return snippetCompletion(
-    kind === 'boolean' ? name : language.openProp(name, !texts && kind !== 'string').join('${}'),
+    kind === 'boolean' && !event ? name : language.openProp(name, holds).join('${}'),
     {
       label: name,
       type: texts ? 'enum' : 'property',
@@ -50,12 +53,17 @@ function propCompletion(language: CodeLanguage, name: string, argType: StrictInp
   );
 }
 
+// What no attribute of a tag gives: a member the component exposes, and a slot in a language that
+// fills its slots between the tags, as it does its content.
+const notAnAttribute = (language: CodeLanguage, { table }: StrictInputType) =>
+  table?.category === 'exposed' || (table?.category === 'slots' && language.content !== 'children');
+
 const named = (labels: string[], type: string): Completion[] =>
   labels.map((label) => ({ label, type }));
 
 // What can be typed where the caret is: a component after `<`, a prop the tag does not write yet
 // inside a tag, and a value between the quotes of a prop that lists its values.
-const completions =
+export const completions =
   (language: CodeLanguage, components: () => CodeComponents | undefined) =>
   async ({ state, pos, explicit }: CompletionContext): Promise<CompletionResult | null> => {
     const known = components();
@@ -68,7 +76,11 @@ const completions =
       return { from, options: named(await known.names(), 'class'), validFor: /^[\w.-]*$/ };
     }
     const { element, prop } = place;
-    const argTypes = async () => (await known.props(element.name)) ?? {};
+    // By the tag, or else by the name of the component the tag finds, such as `MyPage` for `my-page`.
+    const argTypes = async () =>
+      (await known.props(element.name)) ??
+      (await known.props(language.component(element.name, await known.names()) ?? element.name)) ??
+      {};
     if (place.writes === 'text') {
       const props = await argTypes();
       const texts = Object.hasOwn(props, prop) ? textsOf(props[prop]) : undefined;
@@ -82,9 +94,9 @@ const completions =
       from,
       options: Object.entries(await argTypes())
         .filter(
-          ([name, argType]) =>
-            (name === prop || !Object.hasOwn(element.props, name)) && language.gives(name, argType)
+          ([name, argType]) => !notAnAttribute(language, argType) && language.gives(name, argType)
         )
+        .filter(([name]) => name === prop || !Object.hasOwn(element.props, name))
         .map(([name, argType]) => propCompletion(language, name, argType)),
       validFor: /^[\w-]*$/,
     };

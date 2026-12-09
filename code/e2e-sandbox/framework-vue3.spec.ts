@@ -48,11 +48,12 @@ test.describe('Vue 3', () => {
     );
   });
 
+  const title = 'stories/renderers/vue3_vue3-vite-default-ts/owntemplate';
+
   test('typing in the code of a story draws the story, with the state of its setup', async ({
     page,
   }) => {
     const sbPage = new SbPage(page, expect);
-    const title = 'stories/renderers/vue3_vue3-vite-default-ts/owntemplate';
     const typeCode = async (editor: Locator, typed: string) => {
       await expect(editor).toHaveAttribute('contenteditable', 'true');
       await editor.click();
@@ -72,9 +73,15 @@ test.describe('Vue 3', () => {
     await button.click();
     await expect(button).toHaveText('Typed 1');
 
+    await typeCode(
+      code.locator('.cm-content'),
+      '<button type="button" @click="count++">Count {{ count }}</button>'
+    );
+    await expect(button).toHaveText('Count 1');
+
     await typeCode(code.locator('.cm-content'), '<button>Typed {{ count.none.at }}</button>');
     await expect(code.getByRole('alert')).toContainText('This does not render');
-    await expect(button).toHaveText('Typed 0');
+    await expect(button).toHaveText('Count 1');
 
     await sbPage.panelContent().getByRole('button', { name: 'Reset code and controls' }).click();
     await expect(button).toHaveText('Clicked 0 times');
@@ -82,10 +89,49 @@ test.describe('Vue 3', () => {
     await sbPage.navigateToStory(title, 'docs');
     const docs = sbPage.previewRoot();
     await typeCode(
-      docs.getByTestId('story-code').locator('.cm-content'),
+      docs.getByTestId('story-code').first().locator('.cm-content'),
       '<BaseLayout><template #header>Typed in the docs</template></BaseLayout>'
     );
-    await expect(docs.getByTestId('header-slot')).toHaveText('Typed in the docs');
+    await expect(docs.getByTestId('header-slot').first()).toHaveText('Typed in the docs');
+  });
+
+  test('the controls are of the element the caret is in, and write into the template', async ({
+    page,
+  }) => {
+    const sbPage = new SbPage(page, expect);
+    await sbPage.navigateToStory(title, 'with-subcomponents');
+    await sbPage.viewAddonPanel('Controls');
+    const panel = sbPage.panelContent();
+    const editor = panel.getByTestId('story-code').locator('.cm-content');
+    await expect(panel.locator('caption')).toHaveText('Props of <BaseLayout>');
+
+    await editor.getByText('<status-badge').click();
+    await expect(panel.locator('caption')).toHaveText('Props of <status-badge>');
+    await panel.getByRole('radio', { name: 'warning' }).click();
+    await expect(editor).toContainText('<status-badge label="New" tone="warning" />');
+    await expect(sbPage.previewRoot().locator('.status-badge--warning')).toContainText('New');
+
+    await editor.focus();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor).toContainText('<status-badge label="New" tone="info" />');
+    await expect(panel.getByRole('radio', { name: 'info' })).toBeChecked();
+  });
+
+  test('the code offers what a tag can write, as a template writes it', async ({ page }) => {
+    const sbPage = new SbPage(page, expect);
+    await sbPage.navigateToStory(title, 'with-subcomponents');
+    await sbPage.viewAddonPanel('Controls');
+    const editor = sbPage.panelContent().getByTestId('story-code').locator('.cm-content');
+    const list = page.locator('.cm-tooltip-autocomplete');
+
+    await editor.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type('\n<status-badge ');
+    await expect(list).toContainText('dismissible');
+    await expect(list).not.toContainText('default');
+    await page.keyboard.type('dism');
+    await page.keyboard.press('Enter');
+    await expect(editor).toContainText('<status-badge @dismiss=""');
   });
 
   test('Decorators can consume reactive globals', async ({ page }) => {

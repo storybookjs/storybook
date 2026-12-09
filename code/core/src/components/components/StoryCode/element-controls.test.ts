@@ -16,6 +16,17 @@ const jsx = await codeLanguage({
   printChildren: (value) => String(value),
 });
 
+// As Vue's: the content of a tag is its default slot, and `<my-card>` names `MyCard` too.
+const slotted = await codeLanguage({
+  grammar: 'html',
+  components: true,
+  attribute: (name) => ({ prop: name }),
+  printAttribute: (prop, value) => `${prop}="${String(value)}"`,
+  printChildren: (value) => String(value),
+  content: 'default',
+  names: (tag) => [tag, tag.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase())],
+});
+
 const code = `<Card title="One">
   <Button size="sm" onClick={fn()}>Go</Button>
 </Card>`;
@@ -84,6 +95,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: {},
       inferRows,
+      content: 'children',
     });
 
   it('puts what the tag writes first, in the order it writes it', () => {
@@ -126,6 +138,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: undefined,
       inferRows,
+      content: 'children',
     });
     expect(rows.title).toMatchObject({ name: 'title', control: { type: 'text' } });
   });
@@ -142,6 +155,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: undefined,
       inferRows,
+      content: 'children',
     });
     expect(rows.children.control).toEqual({ disable: true });
   });
@@ -154,10 +168,13 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: {},
       inferRows,
-      gives: (prop) => prop !== 'variant',
+      content: 'children',
+      // As Web Components gives no slot, but what stands between its tags.
+      gives: (prop) => prop !== 'variant' && prop !== 'children',
     });
     expect(rows.variant.control).toEqual({ disable: true });
     expect(rows.size).toMatchObject({ control: { type: 'radio' } });
+    expect(rows.children).toMatchObject({ control: { type: 'text' } });
   });
 
   it('gives a control to a story that takes no args', () => {
@@ -169,8 +186,43 @@ describe('elementRows', () => {
         storyId: 'card--default',
         parameters: { __isArgsStory: false },
         inferRows,
+        content: 'children',
       }).rows.variant
     ).toMatchObject({ control: { type: 'radio' } });
+  });
+});
+
+describe('the rows of an element whose content is a slot', () => {
+  const card = controlledElement(slotted, {
+    code: '<my-card title="One">Hi</my-card>',
+    takesArgs: false,
+  });
+  if (typeof card !== 'object') {
+    throw new Error('The code has a card');
+  }
+  const slot = (name: string) => ({
+    name,
+    type: { name: 'other' as const, value: 'Slot' },
+    table: { category: 'slots' },
+  });
+  const { rows, args } = elementRows({
+    element: card,
+    argTypes: { default: slot('default'), header: slot('header') },
+    first: ['title'],
+    storyId: 'card--default',
+    parameters: {},
+    inferRows,
+    content: slotted.content,
+  });
+
+  it('edits what stands between the tags as text, under the name of its slot', () => {
+    expect(args).toEqual({ title: 'One', default: 'Hi' });
+    expect(rows.default).toMatchObject({ control: { type: 'text' } });
+    expect(rows).not.toHaveProperty('children');
+  });
+
+  it('gives another slot no control: it is filled between the tags', () => {
+    expect(rows.header.control).toEqual({ disable: true });
   });
 });
 
@@ -292,6 +344,40 @@ describe('elementControls', () => {
   });
 });
 
+describe('the controls of a template', () => {
+  it("are of the story's component also where a tag names it another way", () => {
+    const controls = elementControls(slotted, {
+      storyId: 'card--default',
+      code: '<my-card />',
+      fresh: ['<my-card />'],
+      at: 2,
+      first: undefined,
+      storyCode: {
+        said: { storyId: 'card--default' },
+        edited: false,
+        components: undefined,
+        update: vi.fn(),
+        reset: vi.fn(),
+        playing: false,
+        resetWith: () => () => {},
+      },
+      story: {
+        component: {
+          name: 'MyCard',
+          argTypes: { size: { name: 'size', type: { name: 'string' } } },
+        },
+        parameters: {},
+        inferRows,
+      },
+      fetched: undefined,
+      onWrite: vi.fn(),
+    });
+
+    expect(controls).toMatchObject({ name: 'my-card', other: undefined });
+    expect(controls).toHaveProperty('rows.size');
+  });
+});
+
 describe('watchComponent', () => {
   type Listener = (state: { data?: unknown }) => void;
   const serviceOf = () => {
@@ -321,7 +407,7 @@ describe('watchComponent', () => {
   it('hears the props of the component the name has, and of the one it has next', () => {
     const { service, say, components, left } = serviceOf();
     const onArgTypes = vi.fn();
-    watchComponent(service, 'card', 'Button', onArgTypes);
+    watchComponent(jsx, service, 'card', 'Button', onArgTypes);
 
     say({ id: 'card', components: { Button: 'one' } });
     components.get('one')!({ data: { argTypes: { size: { name: 'size' } } } });
@@ -336,7 +422,7 @@ describe('watchComponent', () => {
   it('keeps the props it heard when the component is gone under its key', () => {
     const { service, say, components } = serviceOf();
     const onArgTypes = vi.fn();
-    watchComponent(service, 'card', 'Button', onArgTypes);
+    watchComponent(jsx, service, 'card', 'Button', onArgTypes);
     say({ id: 'card', components: { Button: 'one' } });
     components.get('one')!({ data: { argTypes: {} } });
 
@@ -345,16 +431,23 @@ describe('watchComponent', () => {
     expect(onArgTypes).toHaveBeenCalledTimes(1);
   });
 
+  it('hears the component a tag names another way', () => {
+    const { service, say, components } = serviceOf();
+    watchComponent(slotted, service, 'card', 'my-button', vi.fn());
+    say({ id: 'card', components: { MyButton: 'one' } });
+    expect([...components.keys()]).toEqual(['one']);
+  });
+
   it('asks for nothing while the story files do not name the component', () => {
     const { service, say, components } = serviceOf();
-    watchComponent(service, 'card', 'constructor', vi.fn());
+    watchComponent(jsx, service, 'card', 'constructor', vi.fn());
     say({ id: 'card', components: { Button: 'one' } });
     expect(components.size).toBe(0);
   });
 
   it('stops listening to the names and to the component', () => {
     const { service, say, left } = serviceOf();
-    const leave = watchComponent(service, 'card', 'Button', vi.fn());
+    const leave = watchComponent(jsx, service, 'card', 'Button', vi.fn());
     say({ id: 'card', components: { Button: 'one' } });
 
     leave();

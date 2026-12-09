@@ -1,6 +1,6 @@
 import { type CodeDialect, UnprintableArgError } from 'storybook/internal/docs-tools/snippets';
 
-import { parseArgKey } from '../arg-keys.ts';
+import { DEFAULT_SLOT_NAME, parseArgKey, toArgKey } from '../arg-keys.ts';
 import { printHole } from './print-hole.ts';
 
 // A lit template is a template literal, where a backtick ends the html, `${` opens code and a
@@ -15,6 +15,8 @@ const inTemplate = (html: string) =>
 export const codeDialect: CodeDialect = {
   grammar: 'html',
   code: ['${', '}'],
+  // What stands between the tags fills the default slot, the arg Storybook's render draws there.
+  content: toArgKey('slots', DEFAULT_SLOT_NAME),
   // `<my-el ${ref(el)}>` binds the element, and gives no prop. `.items` and `?disabled` bind the
   // prop to code; `@click` is a listener.
   attribute: (name) =>

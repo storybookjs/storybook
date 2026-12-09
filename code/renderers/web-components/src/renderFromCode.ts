@@ -6,7 +6,8 @@ import type { WebComponentsRenderer } from './types.ts';
 
 // Where `markup` leaves a tag or the quote of an attribute open, as markup typed key by key does
 // for a moment, or -1. A browser draws what follows such a place into the tag: a tag is open when
-// another starts before it ends. A comment, and the text of a script or a style, are no markup.
+// another starts before it ends, and a quote when a tag starts in it. A comment, and the text of a
+// script or a style, are no markup.
 function openAt(markup: string): number {
   let tag = -1;
   let quote = -1;
@@ -14,6 +15,9 @@ function openAt(markup: string): number {
     const char = markup[at];
     const starts = char === '<' && /[a-z/]/i.test(markup[at + 1] ?? '');
     if (quote !== -1) {
+      if (starts) {
+        return quote;
+      }
       quote = char === markup[quote] ? -1 : quote;
     } else if (tag === -1) {
       if (markup.startsWith('<!--', at)) {

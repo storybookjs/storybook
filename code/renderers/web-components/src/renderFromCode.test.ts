@@ -63,6 +63,7 @@ describe('renderFromCode', () => {
       ['a tag', '<x-card label="Save">\n  <p\n</x-card>', 2],
       ['the quote of an attribute', '<x-card\n  label="Sa>Go</x-card>', 2],
       ['a comment', '<p>a</p>\n<!-- note', 2],
+      ['a quote before other elements', '<x-card\n  label="Sa>\n  <x-a b="c"></x-a>\n</x-card>', 2],
     ])('does not compile while it leaves %s open, and says on which line', (_, code, line) => {
       expect(() => compile(code)).toThrow(
         expect.objectContaining({ name: 'SyntaxError', codeLine: line })

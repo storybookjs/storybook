@@ -157,10 +157,8 @@ describe('useElementControls', () => {
         storyComponent: { subscribe: () => () => {} },
       },
     };
-    const rendered = page('card--asked', [{ code }], storyCodeOf(), {
-      ...story,
-      components: service as never,
-    } as Controlled);
+    const asked = { ...story, components: service as never };
+    const rendered = page('card--asked', [{ code }], storyCodeOf(), asked);
     await named(rendered, 'Card');
     expect(Object.keys(elementOf(rendered).rows)).toContain('title');
   });

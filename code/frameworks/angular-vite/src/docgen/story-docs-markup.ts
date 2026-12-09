@@ -531,12 +531,13 @@ const returnedObject = (node: Node | undefined): E.ObjectExpression | undefined 
   if (last?.type !== 'ReturnStatement' || !last.argument) {
     return undefined;
   }
-  // A type is gone once the function runs, so it is no other way out.
+  // A declaration, of a value, a function or a type, is no other way out of the function.
   const singleExit = statements
     .slice(0, -1)
     .every((statement) =>
       [
         'VariableDeclaration',
+        'FunctionDeclaration',
         'ExpressionStatement',
         'TSTypeAliasDeclaration',
         'TSInterfaceDeclaration',
@@ -621,6 +622,8 @@ const functionScope = (node: Node | undefined): FunctionScope => {
         for (const declarator of statement.declarations) {
           collectPatternNames(declarator.id, bodyDeclared);
         }
+      } else if (statement.type === 'FunctionDeclaration' && statement.id) {
+        bodyDeclared.add(statement.id.name);
       }
     }
   }

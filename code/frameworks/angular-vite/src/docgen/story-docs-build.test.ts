@@ -1804,7 +1804,7 @@ describe('buildStoryDocsPayload', () => {
       expect(templates.get('Body')).toBe(`<div>\n  <sb-button label="Body"></sb-button>\n</div>`);
     });
 
-    it('reads the template of a story function that declares a type before it returns', async () => {
+    it('reads the template of a story function that declares a type or a function before it returns', async () => {
       const templates = await templatesOf(`
         import preview from '../.storybook/preview';
         import { ButtonComponent } from './button.component';
@@ -1814,10 +1814,16 @@ describe('buildStoryDocsPayload', () => {
           interface Shown { label: Label }
           const labels = ['Typed'] as const;
           const shown: Shown = { label: labels[0] };
-          return { props: { shown }, template: '<sb-button [label]="shown.label"></sb-button>' };
+          function format(label: Label): string {
+            return label.toUpperCase();
+          }
+          return {
+            props: { shown, format },
+            template: '<sb-button [label]="format(shown.label)"></sb-button>',
+          };
         });
       `);
-      expect(templates.get('Typed')).toBe(`<sb-button [label]="shown.label"></sb-button>`);
+      expect(templates.get('Typed')).toBe(`<sb-button [label]="format(shown.label)"></sb-button>`);
     });
 
     it('reads the args a factory story that is the function takes into its template', async () => {

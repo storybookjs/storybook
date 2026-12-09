@@ -217,9 +217,11 @@ export function useElementControls(
       Boolean(components) &&
       (componentKeys === undefined ||
         (otherKey !== undefined && !(fetched?.id === componentId && fetched.name === other))));
+  // Rows drawn before the story's code came, of a story whose controls are of its code, are not
+  // the rows to keep.
   const settled = useRef<typeof controls>(undefined);
   useLayoutEffect(() => {
-    if (!reading) {
+    if (!reading && (ofArgs || code !== undefined)) {
       settled.current = controls;
     }
   });

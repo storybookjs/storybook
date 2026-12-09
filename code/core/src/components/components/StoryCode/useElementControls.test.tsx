@@ -218,6 +218,56 @@ describe('useElementControls', () => {
     expect(Object.keys(elementOf(rendered).rows)).toContain('tone');
   });
 
+  it('keeps the rows of the element the caret left until the props of the next one are there', async () => {
+    type Listener = (result: { data?: unknown }) => void;
+    let names: Listener | undefined;
+    let props: Listener | undefined;
+    const service = {
+      queries: {
+        storyComponents: {
+          subscribe: (_: unknown, listener: Listener) => ((names = listener), () => {}),
+        },
+        storyComponent: {
+          subscribe: (_: unknown, listener: Listener) => ((props = listener), () => {}),
+        },
+      },
+    };
+    const rendered = renderHook(() => {
+      const onCaret = useCodeCaret('card--walk', code);
+      return {
+        carets: [onCaret],
+        controls: useElementControls('card--walk', storyCodeOf(), {
+          ...story,
+          components: service as never,
+        }),
+      };
+    });
+    await named(rendered, 'Card');
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+    expect(elementOf(rendered).name).toBe('Card');
+    act(() => names!({ data: { id: 'card', components: { Card: 'card', Button: 'button' } } }));
+    expect(elementOf(rendered).name).toBe('Card');
+
+    act(() => props!({ data: { argTypes: { kind: { name: 'kind' } } } }));
+    expect(elementOf(rendered)).toMatchObject({ name: 'Button' });
+    expect(Object.keys(elementOf(rendered).rows)).toContain('kind');
+  });
+
+  it('draws no rows of the args of a story without args whose code comes after its first draw', async () => {
+    const rendered = renderHook(
+      ({ storyCode }) =>
+        useElementControls('card--code-later', storyCodeOf(), { ...story, code: storyCode }),
+      { initialProps: { storyCode: undefined as string | undefined } }
+    );
+    expect(rendered.result.current).toEqual({ off: false });
+
+    rendered.rerender({ storyCode: code });
+    const shown = rendered.result.current;
+    expect('name' in shown || ('loading' in shown && shown.loading)).toBe(true);
+    await waitFor(() => expect(rendered.result.current).toMatchObject({ name: 'Card' }));
+  });
+
   it('shows what a control wrote at once, and writes the next one into that', async () => {
     const storyCode = storyCodeOf();
     const rendered = page('card--twice', [{ code }], storyCode);

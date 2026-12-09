@@ -531,11 +531,16 @@ const returnedObject = (node: Node | undefined): E.ObjectExpression | undefined 
   if (last?.type !== 'ReturnStatement' || !last.argument) {
     return undefined;
   }
+  // A type is gone once the function runs, so it is no other way out.
   const singleExit = statements
     .slice(0, -1)
-    .every(
-      (statement) =>
-        statement.type === 'VariableDeclaration' || statement.type === 'ExpressionStatement'
+    .every((statement) =>
+      [
+        'VariableDeclaration',
+        'ExpressionStatement',
+        'TSTypeAliasDeclaration',
+        'TSInterfaceDeclaration',
+      ].includes(statement.type)
     );
   if (!singleExit) {
     return undefined;

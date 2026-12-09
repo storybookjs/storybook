@@ -118,9 +118,9 @@ export function classifyArgs(
       unresolved.push(`${name}: ${printValue(value)}`);
       // A listener whose value the snippet cannot print, such as the spy `fn()`, listens with the
       // arg by its name, which code typed for the story is given: a click still reaches the story's
-      // own handler once a control has written the story's code.
+      // own handler once a control has written the story's code. Only a name a template can say.
       const eventName = declaredEventName(name, docgen.events);
-      if (eventName !== undefined) {
+      if (eventName !== undefined && /^[A-Za-z_$][\w$]*$/.test(name)) {
         classified.push({
           name,
           value,

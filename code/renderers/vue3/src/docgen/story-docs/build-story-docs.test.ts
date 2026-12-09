@@ -713,6 +713,44 @@ export const Primary = {
       undefined,
       EVENTS
     );
-    expect(story?.snippet ?? '').not.toContain('@click="onClick"');
+    expect(story?.snippet).toBeUndefined();
+  });
+
+  it('listens on every element that binds the args', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = {
+  args: { label: 'Hi', onClick: fn() },
+  render: (args) => ({ components: { MyButton }, setup: () => ({ args }), template: '<MyButton v-bind="args" /><MyButton v-bind="args" active />' }),
+};`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet).toContain('<MyButton label="Hi" @click="onClick" />');
+    expect(story?.snippet).toContain('<MyButton label="Hi" @click="onClick" active />');
+  });
+
+  it('prints no value a template reads from such an arg itself', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = {
+  args: { label: 'Hi', onClick: fn() },
+  render: (args) => ({ components: { MyButton }, setup: () => ({ args }), template: '<MyButton :label="args.label" :onClick="args.onClick" />' }),
+};`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet ?? '').not.toContain('fn()');
+  });
+
+  it('leaves out an arg whose name no template can say', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = { args: { label: 'Hi', 'onUpdate:label': fn() } };`,
+      undefined,
+      { ...DOCGEN_CATEGORIES, 'update:label': 'events' }
+    );
+    expect(story?.snippet).toContain('<MyButton v-model:label="label" />');
+    expect(story?.snippet).not.toContain('onUpdate:label');
   });
 });

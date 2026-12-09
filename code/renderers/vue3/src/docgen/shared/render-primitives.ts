@@ -47,6 +47,8 @@ export interface RenderContext {
   variables: Map<string, string>;
   /** Value-identical arg hoists already declared in `<script setup>`. */
   hoistedArgs: Map<string, { binding: string; source: string }>;
+  /** Args a listener already listens with by name, which another element may listen with too. */
+  listenedByName: Set<string>;
   /** Import statements for components the rendered markup references. */
   componentImports: Set<string>;
   /** Setup statements forwarded into `<script setup>`, printed after the hoisted consts. */
@@ -101,6 +103,7 @@ export function createRenderContext(marks?: HoleMarks<VueHolePlace>): RenderCont
     bindings: new Set(['ref']),
     variables: new Map(),
     hoistedArgs: new Map(),
+    listenedByName: new Set(),
     componentImports: new Set(),
     statements: [],
     mark: marks?.mark,
@@ -202,10 +205,11 @@ function renderModelArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string 
  */
 export function renderEventArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string | undefined {
   if (arg.byName) {
-    if (ctx.bindings.has(arg.name)) {
+    if (ctx.bindings.has(arg.name) && !ctx.listenedByName.has(arg.name)) {
       return undefined;
     }
     ctx.bindings.add(arg.name);
+    ctx.listenedByName.add(arg.name);
     return `@${arg.eventName ?? arg.name}="${arg.name}"`;
   }
   const bindingName = allocateBindingName(arg.name, ctx);

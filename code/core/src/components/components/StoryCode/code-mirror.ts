@@ -112,8 +112,8 @@ async function ownLanguage(grammar: string) {
     const { tsxLanguage, autoCloseTags } = await import('@codemirror/lang-javascript');
     return { language: tsxLanguage, autoCloseTags };
   }
-  const { html, autoCloseTags } = await import('@codemirror/lang-html');
-  return { language: html({ selfClosingTags: true }).language, autoCloseTags };
+  const { htmlLanguage, autoCloseTags } = await import('@codemirror/lang-html');
+  return { language: htmlLanguage.configure({ dialect: 'selfClosing' }), autoCloseTags };
 }
 
 // What waits: a key, or text that was typed or pasted.

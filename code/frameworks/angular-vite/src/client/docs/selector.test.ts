@@ -24,6 +24,9 @@ describe('an element that matches a selector', () => {
     ['<p class="note"></p>', 'p[class]'],
     ['<p class="Note"></p>', 'p.note'],
     ['<input type="Checkbox" />', 'input[type=checkbox]'],
+    ['<p class="note"></p>', 'p.Note'],
+    ['<input type="checkbox" />', 'input[type=CHECKBOX]'],
+    ['<p id="intro"></p>', 'p#Intro'],
     ['<use xlink:href="#a" />', 'use[href]'],
   ])('%s matches %s', (tag, selector) => {
     expect(matchesSelector(element(tag), selector)).toBe(true);
@@ -61,6 +64,7 @@ describe('what a tag opens with to match a selector', () => {
     ['[sbTooltip], a[sbLink]', 'a sbLink'],
     ['input[type=checkbox].big', 'input type="checkbox" class="big"'],
     ['sb-card:not(.flat)', 'sb-card'],
+    ['input[type=Checkbox].Big', 'input type="Checkbox" class="Big"'],
     ['[sbTooltip]', undefined],
   ])('%s opens with %s', (selector, opening) => {
     expect(openingOf(selector)).toBe(opening);
@@ -79,7 +83,7 @@ describe('how a head names an element that matches a selector', () => {
       'input type="checkbox" class="big"',
     ],
     [
-      '<input type="Checkbox" class="Big" />',
+      '<input type="checkbox" class="big" />',
       'input[type=Checkbox].Big',
       'input type="Checkbox" class="Big"',
     ],

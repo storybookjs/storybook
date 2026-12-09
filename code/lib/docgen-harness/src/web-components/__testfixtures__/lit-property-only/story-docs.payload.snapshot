@@ -73,32 +73,32 @@
     },
     "webcomponentsfixtures-lit-property-only--lit-template": {
       "id": "webcomponentsfixtures-lit-property-only--lit-template",
-      "markup": "html`<lit-property-only
-  label=${⟦code label⟫"Configured"⟧}
-  .items=${⟦code items⟫[{ name: "Alpha" }, { name: "Beta" }]⟧}
-  .config=${⟦code config⟫{ dense: true, theme: "dark" }⟧}
+      "markup": "html`<lit-property-only⟦binding label name="label" ~"\n  "⟫
+  label=${"Configured"}⟧⟦binding items name=".items" ~"\n  "⟫
+  .items=${[{ name: "Alpha" }, { name: "Beta" }]}⟧⟦binding config name=".config" ~"\n  "⟫
+  .config=${{ dense: true, theme: "dark" }}⟧
 ></lit-property-only>`",
       "name": "Lit Template",
-      "narrow": "html`<lit-property-only
-  label=${⟦code label⟫"Configured"⟧}
-  .items=${⟦code items⟫[
+      "narrow": "html`<lit-property-only⟦binding label name="label" ~"\n  "⟫
+  label=${"Configured"}⟧⟦binding items name=".items" ~"\n  "⟫
+  .items=${[
     { name: "Alpha" },
     { name: "Beta" },
-  ]⟧}
-  .config=${⟦code config⟫{
+  ]}⟧⟦binding config name=".config" ~"\n  "⟫
+  .config=${{
     dense: true,
     theme: "dark",
-  }⟧}
+  }}⟧
 ></lit-property-only>`",
       "snippet": "html`<lit-property-only
   label=${'Configured'}
   .items=${[{ name: 'Alpha' }, { name: 'Beta' }]}
   .config=${{ dense: true, theme: 'dark' }}
 ></lit-property-only>`",
-      "template": "html`<lit-property-only
-  label=${⟦code label⟫'Configured'⟧}
-  .items=${⟦code items⟫[{ name: 'Alpha' }, { name: 'Beta' }]⟧}
-  .config=${⟦code config⟫{ dense: true, theme: 'dark' }⟧}
+      "template": "html`<lit-property-only⟦binding label name="label" ~"\n  "⟫
+  label=${'Configured'}⟧⟦binding items name=".items" ~"\n  "⟫
+  .items=${[{ name: 'Alpha' }, { name: 'Beta' }]}⟧⟦binding config name=".config" ~"\n  "⟫
+  .config=${{ dense: true, theme: 'dark' }}⟧
 ></lit-property-only>`",
     },
   },

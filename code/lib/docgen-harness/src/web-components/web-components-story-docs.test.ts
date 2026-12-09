@@ -8,6 +8,7 @@ import {
   type ESTreeNode,
   createStoryArgsResolver,
   createStoryReferenceResolver,
+  evaluateArgValue,
   loadCsf,
 } from 'storybook/internal/csf-tools';
 import {
@@ -19,7 +20,6 @@ import {
 import type { IndexEntry } from 'storybook/internal/types';
 
 import { buildStoryDocsPayload } from '../../../../renderers/web-components/src/docgen/story-docs/build-story-docs.ts';
-import { evaluateArgValue } from '../../../../renderers/web-components/src/docgen/story-docs/arg-values.ts';
 import { printHole } from '../../../../renderers/web-components/src/docs/print-hole.ts';
 import type { HtmlSnippetTemplate } from '../../../../renderers/web-components/src/snippet-holes.ts';
 import { createFixtureDocgen } from './story-docs/docgen-fixture.ts';
@@ -208,19 +208,10 @@ describe('web-components story-docs server snippets', () => {
       }))
     );
     const withSnippet = stories.filter((story) => story.snippet !== undefined);
-    // A story gets a template where its snippet fills in the args it reads. A snippet the story
-    // writes itself, as `parameters.docs.source.code`, reads no arg, and a render that reads the
-    // args as a whole, as `Card(args)`, prints args no hole could follow.
+    // A story gets a template where its snippet fills in the args it reads, also as a whole, as
+    // `Card(args)`. A snippet the story writes itself, as `parameters.docs.source.code`, reads no arg.
     expect(withSnippet.filter((story) => story.template === undefined).map((s) => s.id)).toEqual([
       'webcomponentsstorydocs-csf-shapes--authored-code',
-      'webcomponentsstorydocs-lit-helper-shapes--helper-call',
-      'webcomponentsstorydocs-lit-helper-shapes--helper-defaults',
-      'webcomponentsstorydocs-lit-helper-shapes--helper-in-html',
-      'webcomponentsstorydocs-lit-helper-shapes--csf-2-helper',
-      'webcomponentsstorydocs-lit-helper-shapes--spread-directive',
-      'webcomponentsstorydocs-lit-helper-shapes--spread-next-to-attribute',
-      'webcomponentsstorydocs-lit-helper-shapes--branching-helper',
-      'webcomponentsstorydocs-lit-template-shapes--aliased',
       'webcomponentsstorydocs-no-component--authored',
     ]);
     expect(

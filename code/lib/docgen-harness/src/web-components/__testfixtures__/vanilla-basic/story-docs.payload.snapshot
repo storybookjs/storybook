@@ -68,10 +68,10 @@
     },
     "webcomponentsfixtures-vanilla-basic--lit-template": {
       "id": "webcomponentsfixtures-vanilla-basic--lit-template",
-      "markup": "html`<vanilla-basic
-  label=${⟦code label⟫"Vanilla"⟧}
-  count=${⟦code count⟫4⟧}
-  ?disabled=${⟦code disabled⟫true⟧}
+      "markup": "html`<vanilla-basic⟦binding label name="label" ~"\n  "⟫
+  label=${"Vanilla"}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${4}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${true}⟧
 ></vanilla-basic>`",
       "name": "Lit Template",
       "snippet": "html`<vanilla-basic
@@ -79,10 +79,10 @@
   count=${4}
   ?disabled=${true}
 ></vanilla-basic>`",
-      "template": "html`<vanilla-basic
-  label=${⟦code label⟫'Vanilla'⟧}
-  count=${⟦code count⟫4⟧}
-  ?disabled=${⟦code disabled⟫true⟧}
+      "template": "html`<vanilla-basic⟦binding label name="label" ~"\n  "⟫
+  label=${'Vanilla'}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${4}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${true}⟧
 ></vanilla-basic>`",
     },
   },

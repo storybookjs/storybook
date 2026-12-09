@@ -1,3 +1,17 @@
 {
+  "BranchingHelper": "const BranchingHelper = () => {
+  if (false) {
+    return html`<lit-template-shapes disabled></lit-template-shapes>`;
+  }
+  return Card({ label: 'Alpha & <changed>', disabled: false });
+};",
+  "Csf2Helper": "Card({ ...{ label: 'Alpha & <changed>' }, disabled: true })",
+  "HelperCall": "Card({ label: 'Alpha & <changed>', count: 3 })",
+  "HelperDefaults": "Card({ ...{ heading: 'Head & <changed>' }, count: 5 }, html`<b>${'Head & <changed>'}</b>`)",
+  "HelperInHtml": "html`<section>${List({ label: 'Alpha & <changed>', count: 3 })}</section>`",
   "ReExportedHtml": "html`<lit-template-shapes label=${'Alpha & <changed>'}></lit-template-shapes>`",
+  "SpreadDirective": "html`<lit-template-shapes ${spreadProps({ label: 'Alpha & <changed>', count: 3, disabled: false })}></lit-template-shapes>`",
+  "SpreadNextToAttribute": "html`<lit-template-shapes label="Written" ${spreadProps({ count: 3 })}
+  ></lit-template-shapes
+>`",
 }

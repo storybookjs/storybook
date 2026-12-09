@@ -1,4 +1,12 @@
 {
+  "Aliased": "const Aliased = () => {
+  const { label, count: n } = { label: 'Aliased & <changed>', count: 8, heading: 'Head & <changed>' };
+  const heading = 'Head & <changed>';
+  const tag = html`<b>${label}</b>`;
+  return html`<lit-template-shapes label=${label} count=${n} .heading=${heading}
+    >${tag}</lit-template-shapes
+  >`;
+};",
   "Attributes": "html`<lit-template-shapes
   label=${'Alpha & <changed>'}
   count=${3}

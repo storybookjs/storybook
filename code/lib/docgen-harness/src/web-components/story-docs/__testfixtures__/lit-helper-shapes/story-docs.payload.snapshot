@@ -6,22 +6,22 @@
     "webcomponentsstorydocs-lit-helper-shapes--branching-helper": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--branching-helper",
       "markup": "() => {
-  if (true) {
+  if (⟦code disabled⟫true⟧) {
     return html`<lit-template-shapes disabled></lit-template-shapes>`;
   }
-  return Card({ label: "Alpha", disabled: true });
+  return Card(⟦args * entries=[["label","'Alpha'"],["disabled","true"]]⟫{ label: "Alpha", disabled: true }⟧);
 }",
       "name": "Branching Helper",
       "narrow": "() => {
-  if (true) {
+  if (⟦code disabled⟫true⟧) {
     return html`<lit-template-shapes
       disabled
     ></lit-template-shapes>`;
   }
-  return Card({
+  return Card(⟦args * entries=[["label","'Alpha'"],["disabled","true"]]⟫{
     label: "Alpha",
     disabled: true,
-  });
+  }⟧);
 }",
       "snippet": "const BranchingHelper = () => {
   if (true) {
@@ -29,90 +29,100 @@
   }
   return Card({ label: 'Alpha', disabled: true });
 };",
+      "template": "const BranchingHelper = () => {
+  if (⟦code disabled⟫true⟧) {
+    return html`<lit-template-shapes disabled></lit-template-shapes>`;
+  }
+  return Card(⟦args * entries=[["label","'Alpha'"],["disabled","true"]]⟫{ label: 'Alpha', disabled: true }⟧);
+};",
     },
     "webcomponentsstorydocs-lit-helper-shapes--csf-2-helper": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--csf-2-helper",
-      "markup": "Card({ ...{ label: "Alpha" }, disabled: true })",
+      "markup": "Card({ ...⟦args * entries=[["label","'Alpha'"]]⟫{ label: "Alpha" }⟧, disabled: true })",
       "name": "Csf 2 Helper",
       "narrow": "Card({
-  ...{ label: "Alpha" },
+  ...⟦args * entries=[["label","'Alpha'"]]⟫{ label: "Alpha" }⟧,
   disabled: true,
 })",
       "snippet": "Card({ ...{ label: 'Alpha' }, disabled: true })",
+      "template": "Card({ ...⟦args * entries=[["label","'Alpha'"]]⟫{ label: 'Alpha' }⟧, disabled: true })",
     },
     "webcomponentsstorydocs-lit-helper-shapes--helper-call": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--helper-call",
-      "markup": "Card({ label: "Alpha", count: 2 })",
+      "markup": "Card(⟦args * entries=[["label","'Alpha'"],["count","2"]]⟫{ label: "Alpha", count: 2 }⟧)",
       "name": "Helper Call",
-      "narrow": "Card({
+      "narrow": "Card(⟦args * entries=[["label","'Alpha'"],["count","2"]]⟫{
   label: "Alpha",
   count: 2,
-})",
+}⟧)",
       "snippet": "Card({ label: 'Alpha', count: 2 })",
+      "template": "Card(⟦args * entries=[["label","'Alpha'"],["count","2"]]⟫{ label: 'Alpha', count: 2 }⟧)",
     },
     "webcomponentsstorydocs-lit-helper-shapes--helper-defaults": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--helper-defaults",
-      "markup": "Card({ ...{ heading: "Head" }, count: 5 }, html`<b>${"Head"}</b>`)",
+      "markup": "Card({ ...⟦args * entries=[["heading","'Head'"]]⟫{ heading: "Head" }⟧, count: 5 }, html`<b>⟦binding heading⟫${"Head"}⟧</b>`)",
       "name": "Helper Defaults",
       "narrow": "Card(
   {
-    ...{ heading: "Head" },
+    ...⟦args * entries=[["heading","'Head'"]]⟫{ heading: "Head" }⟧,
     count: 5,
   },
-  html`<b>${"Head"}</b>`,
+  html`<b>⟦binding heading⟫${"Head"}⟧</b>`,
 )",
       "snippet": "Card({ ...{ heading: 'Head' }, count: 5 }, html`<b>${'Head'}</b>`)",
+      "template": "Card({ ...⟦args * entries=[["heading","'Head'"]]⟫{ heading: 'Head' }⟧, count: 5 }, html`<b>⟦binding heading⟫${'Head'}⟧</b>`)",
     },
     "webcomponentsstorydocs-lit-helper-shapes--helper-in-html": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--helper-in-html",
-      "markup": "html`<section>${List({ label: "Alpha", count: 2 })}</section>`",
+      "markup": "html`<section>${List(⟦args * entries=[["label","'Alpha'"],["count","2"]]⟫{ label: "Alpha", count: 2 }⟧)}</section>`",
       "name": "Helper In Html",
       "narrow": "html`<section>
-  ${List({
+  ${List(⟦args * entries=[["label","'Alpha'"],["count","2"]]⟫{
     label: "Alpha",
     count: 2,
-  })}
+  }⟧)}
 </section>`",
       "snippet": "html`<section>${List({ label: 'Alpha', count: 2 })}</section>`",
+      "template": "html`<section>${List(⟦args * entries=[["label","'Alpha'"],["count","2"]]⟫{ label: 'Alpha', count: 2 }⟧)}</section>`",
     },
     "webcomponentsstorydocs-lit-helper-shapes--re-exported-html": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--re-exported-html",
-      "markup": "html`<lit-template-shapes label=${⟦code label⟫"Alpha"⟧}></lit-template-shapes>`",
+      "markup": "html`<lit-template-shapes⟦binding label name="label" ~" "⟫ label=${"Alpha"}⟧></lit-template-shapes>`",
       "name": "Re Exported Html",
-      "narrow": "html`<lit-template-shapes
-  label=${⟦code label⟫"Alpha"⟧}
+      "narrow": "html`<lit-template-shapes⟦binding label name="label" ~"\n  "⟫
+  label=${"Alpha"}⟧
 ></lit-template-shapes>`",
       "snippet": "html`<lit-template-shapes label=${'Alpha'}></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes label=${⟦code label⟫'Alpha'⟧}></lit-template-shapes>`",
+      "template": "html`<lit-template-shapes⟦binding label name="label" ~" "⟫ label=${'Alpha'}⟧></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-helper-shapes--spread-directive": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--spread-directive",
       "markup": "html`<lit-template-shapes
-  ${spreadProps({ label: "Alpha", count: 2, disabled: true })}
+  ${spreadProps(⟦args * entries=[["label","'Alpha'"],["count","2"],["disabled","true"]]⟫{ label: "Alpha", count: 2, disabled: true }⟧)}
 ></lit-template-shapes>`",
       "name": "Spread Directive",
       "narrow": "html`<lit-template-shapes
-  ${spreadProps({
+  ${spreadProps(⟦args * entries=[["label","'Alpha'"],["count","2"],["disabled","true"]]⟫{
     label: "Alpha",
     count: 2,
     disabled: true,
-  })}
+  }⟧)}
 ></lit-template-shapes>`",
       "snippet": "html`<lit-template-shapes ${spreadProps({ label: 'Alpha', count: 2, disabled: true })}></lit-template-shapes>`",
+      "template": "html`<lit-template-shapes ${spreadProps(⟦args * entries=[["label","'Alpha'"],["count","2"],["disabled","true"]]⟫{ label: 'Alpha', count: 2, disabled: true }⟧)}></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-helper-shapes--spread-next-to-attribute": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--spread-next-to-attribute",
-      "markup": "html`<lit-template-shapes label="Written" ${spreadProps({ count: 2 })}
-  >${undefined}</lit-template-shapes
->`",
-      "name": "Spread Next To Attribute",
-      "narrow": "html`<lit-template-shapes
+      "markup": "html`<lit-template-shapes
   label="Written"
-  ${spreadProps({ count: 2 })}
-  >${undefined}</lit-template-shapes
->`",
+  ${spreadProps(⟦args * entries=[["count","2"]] except=["heading"]⟫{ count: 2 }⟧)}
+>⟦binding heading⟫⟧</lit-template-shapes>`",
+      "name": "Spread Next To Attribute",
       "snippet": "html`<lit-template-shapes label="Written" ${spreadProps({ count: 2 })}
-  >${undefined}</lit-template-shapes
+  ></lit-template-shapes
+>`",
+      "template": "html`<lit-template-shapes label="Written" ${spreadProps(⟦args * entries=[["count","2"]] except=["heading"]⟫{ count: 2 }⟧)}
+  >⟦binding heading⟫⟧</lit-template-shapes
 >`",
     },
   },

@@ -68,10 +68,10 @@ const Tools = styled.div<{ stacked: boolean }>(({ stacked }) => ({
 }));
 
 /**
- * How many columns of code its place has room for, and whether the narrow form of the code suits
- * it better than the code as it is written: where the code does not fit, the place is nearer the
- * narrow form's width. A line a few columns too long scrolls rather than the code losing half of
- * its width. A character of a monospace font is about 0.6em wide.
+ * Whether the narrow form of the code suits its place better than the code as it is written: where
+ * the code does not fit, the place is nearer the narrow form's width. A line a few columns too long
+ * scrolls rather than the code losing half of its width. A character of a monospace font is about
+ * 0.6em wide.
  */
 function useNarrowPlace(
   place: RefObject<HTMLElement | null>,
@@ -80,7 +80,11 @@ function useNarrowPlace(
   narrow?: string
 ) {
   const [placeColumns, setPlaceColumns] = useState(Infinity);
+  const forms = narrow !== undefined;
   useLayoutEffect(() => {
+    if (!forms) {
+      return undefined;
+    }
     const element = place.current!;
     const measure = () => {
       // A place that is hidden has no width to fit the code in.
@@ -94,13 +98,13 @@ function useNarrowPlace(
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [place, room]);
+  }, [place, room, forms]);
   if (narrow === undefined) {
-    return { placeColumns, narrowPlace: false };
+    return false;
   }
   const wide = columns(code);
   const slim = columns(narrow);
-  return { placeColumns, narrowPlace: slim < wide && placeColumns < (wide + slim) / 2 };
+  return slim < wide && placeColumns < (wide + slim) / 2;
 }
 
 export interface StoryCodeProps {
@@ -184,7 +188,7 @@ export const StoryCode = ({
   const view = useRef<EditorView | undefined>(undefined);
   // Once the editor is there: how someone asked for it, and the form of the code it opened with,
   // which it keeps whatever the width of its place, so a resize never replaces what is typed.
-  const [opened, setOpened] = useState<{ intent?: Intent; narrow: boolean }>();
+  const [opened, setOpened] = useState<{ intent?: Intent; narrow: boolean; wrap: boolean }>();
   if (opened && !typable) {
     setOpened(undefined);
   }
@@ -201,16 +205,16 @@ export const StoryCode = ({
       Number(collapsible && lines(narrow ?? code) > SHOWN_LINES);
   const stacked =
     2 * CODE_INSET + lines(narrow ?? code) * LINE_HEIGHT >= 2 * TOOLS_INSET + toolCount * TOOL_SIZE;
-  const { placeColumns, narrowPlace } = useNarrowPlace(
+  const narrowPlace = useNarrowPlace(
     place,
     2 * CODE_INSET + (toolCount && TOOLS_INSET + (stacked ? 1 : toolCount) * TOOL_SIZE),
     code,
     narrow
   );
   const shown = (opened ? opened.narrow : narrowPlace) && narrow !== undefined ? narrow : code;
-  // Where no form of the code is narrower than the one shown and it does not fit, its lines wrap,
-  // so none runs out of its place.
-  const wrap = (narrow === undefined || shown === narrow) && columns(shown) > placeColumns;
+  // Where no form of the code is narrower than the one shown, a line that does not fit its place
+  // wraps, so none runs out of it. A line that fits is drawn the same either way.
+  const wrap = opened ? opened.wrap : narrow === undefined || shown === narrow;
   const long = collapsible && lines(shown) > SHOWN_LINES;
 
   const [copied, setCopied] = useState(false);
@@ -265,7 +269,7 @@ export const StoryCode = ({
             wrap={wrap}
             place={place}
             onCaret={onCaret}
-            onEditor={(intent) => setOpened({ intent, narrow: shown !== code })}
+            onEditor={(intent) => setOpened({ intent, narrow: shown !== code, wrap })}
           />
           {error && <CodeError role="alert">{error}</CodeError>}
         </>

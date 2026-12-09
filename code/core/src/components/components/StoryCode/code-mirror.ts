@@ -1,5 +1,5 @@
 import { syntaxHighlighting, ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { Compartment, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
+import { EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
 import {
   Decoration,
   type DecorationSet,
@@ -27,7 +27,8 @@ const look = EditorView.theme({
   '.cm-content ::selection': { backgroundColor: lightDark(['#c8e1ff', '#2f4f6f']) },
 });
 
-// The lines in view, each hanging as the code that stands before the editor hangs it.
+// The lines in view, each hanging as the code that stands before the editor hangs it, where they
+// wrap.
 const hangingLines = (view: EditorView) => {
   const lines = new RangeSetBuilder<Decoration>();
   for (const { from, to } of view.visibleRanges) {
@@ -60,14 +61,6 @@ const hangs = ViewPlugin.fromClass(
   },
   { decorations: (plugin) => plugin.decorations }
 );
-const wrapping = new Compartment();
-const wrapped = (wrap: boolean) => (wrap ? [EditorView.lineWrapping, hangs] : []);
-
-/** Whether the lines of the editor wrap, as the code that stands before it does in a narrow place. */
-export function wrap(view: EditorView, wrap: boolean) {
-  view.dispatch({ effects: wrapping.reconfigure(wrapped(wrap)) });
-}
-
 // CodeMirror's own language for the grammar, which knows how its lines indent and what comments
 // them out, and what closes a tag that is typed in it. A template's tag such as `<Button />` closes
 // itself, as it does in JSX, and a closing tag whose name has a hyphen, as `</my-card>`, goes back
@@ -184,7 +177,7 @@ export function mount(
         EditorView.domEventHandlers({ drop: () => true }),
         syntaxHighlighting(highlighter),
         look,
-        wrapping.of(wrapped(wrap)),
+        wrap ? [EditorView.lineWrapping, hangs] : [],
         EditorView.contentAttributes.of({ 'aria-label': label }),
       ],
     }),

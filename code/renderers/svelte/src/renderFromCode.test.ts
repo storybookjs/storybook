@@ -10,6 +10,7 @@ import type { Component } from 'svelte';
 import Button from './__test__/Button.svelte';
 import Counter from './__test__/Counter.svelte';
 import Disclosure from './__test__/Disclosure.svelte';
+import Input from './__test__/Input.svelte';
 import Layout from './__test__/Layout.svelte';
 import List from './__test__/List.svelte';
 import { renderToCanvas } from './render.ts';
@@ -257,7 +258,7 @@ describe('renderFromCode', () => {
   });
 
   describe('an edit that changes only values', () => {
-    const scope = { Counter, Disclosure, __instanceScript: 'let count = $state(0);' };
+    const scope = { Counter, Disclosure, Input, __instanceScript: 'let count = $state(0);' };
     const story = (
       label: string,
       title: string,
@@ -266,6 +267,7 @@ describe('renderFromCode', () => {
 <Counter />
 <Disclosure title="${title}"><p>Inside</p></Disclosure>
 <input id="typed" placeholder="${label}" />
+<Input value="Given" />
 <input id="slider" type="range" max={${max}} />
 <div id="scroller" style="height: 10px; overflow: auto"><p style="height: 100px">${label}</p></div>`;
 
@@ -278,6 +280,8 @@ describe('renderFromCode', () => {
       canvas.querySelector<HTMLButtonElement>('button:not(#story):not(.toggle)')!.click();
       element('.toggle').click();
       element('#typed').value = 'Ada';
+      element('input:not([id])').value = 'Changed by the child';
+      element('input:not([id])').dispatchEvent(new Event('input'));
       element('#slider').value = '7';
       element('#scroller').scrollTop = 40;
       element('#typed').focus();
@@ -291,6 +295,7 @@ describe('renderFromCode', () => {
       expect.soft(canvas.querySelector('section')?.textContent).toBe('Inside');
       expect.soft(element('#typed').placeholder).toBe('Your name');
       expect.soft(element('#typed').value).toBe('Ada');
+      expect.soft(element('input:not([id])').value).toBe('Changed by the child');
       expect.soft(element('#slider').max).toBe('20');
       expect.soft(element('#slider').value).toBe('7');
       expect.soft(element('#scroller').scrollTop).toBe(40);

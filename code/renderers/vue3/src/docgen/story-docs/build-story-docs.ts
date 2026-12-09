@@ -419,19 +419,18 @@ function enrichStoryDoc(
   };
 }
 
-// Warnings of an incomplete snippet say so once, as one warning.
+// The warnings of an incomplete snippet, each of which says so, say it once.
 const withWarnings = (...warnings: (string | undefined)[]) => {
-  const said = warnings.filter((warning): warning is string => Boolean(warning));
-  const warning = said
+  const warning = warnings
+    .filter(Boolean)
     .map((reason, index) =>
-      index > 0 && said[0]!.startsWith(INCOMPLETE)
-        ? reason.replace(/^Incomplete snippet: (.)/, (_, first: string) => first.toUpperCase())
+      index > 0
+        ? reason!.replace(/^Incomplete snippet: (.)/, (_, first: string) => first.toUpperCase())
         : reason
     )
     .join(' ');
   return warning ? { warning } : {};
 };
-const INCOMPLETE = 'Incomplete snippet: ';
 
 // The template with each hole laid out on its line. A hole that prints nothing on a line of its
 // own, which the snippet leaves blank, takes that line's indent as its `space`, and a `slots` hole

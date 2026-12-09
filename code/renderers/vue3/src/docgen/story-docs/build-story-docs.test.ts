@@ -839,8 +839,11 @@ export const Primary = {
 };
 `);
 
-    expect(story?.warning).toMatch(/^Incomplete snippet: /);
-    expect(story?.warning?.match(/Incomplete snippet/g)).toHaveLength(1);
+    expect(story?.warning).toBe(
+      'Incomplete snippet: `primary: make()`, `make` could not be resolved statically. ' +
+        'The `render` function runs statements before it returns its template. ' +
+        'It does not import `Line`, which the story makes.'
+    );
   });
 
   it('shows nothing for such a render that draws an `h()` tree', async () => {

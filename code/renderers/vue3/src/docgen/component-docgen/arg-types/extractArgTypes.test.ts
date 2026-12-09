@@ -342,11 +342,41 @@ describe('extractFromVueComponentMeta', () => {
       tags: [],
     }) as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
 
-  it('keeps a class the component declares, which vue-component-meta calls global, to be typed', () => {
-    expect(extractFromVueComponentMeta(globalProp('class', 'ClassValue'), 'props')).toMatchObject({
+  // `ClassValue` as vue-component-meta gives it: a union, which Controls offers as an object.
+  const classValue = {
+    ...globalProp('class', 'ClassValue'),
+    schema: {
+      kind: 'enum',
+      type: 'ClassValue',
+      schema: [
+        'undefined',
+        'string',
+        'number',
+        'false',
+        'true',
+        { kind: 'array', type: 'ClassValue[]', schema: [] },
+        { kind: 'object', type: 'Record<string, any>', schema: {} },
+      ],
+    },
+  } as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
+
+  it('keeps a class the component declares, which vue-component-meta calls global, as text', () => {
+    expect(extractFromVueComponentMeta(classValue, 'props')).toMatchObject({
       name: 'class',
       type: { name: 'string' },
       table: { type: { summary: 'ClassValue' } },
+    });
+  });
+
+  it('offers a class of a set of names as the set', () => {
+    const names = {
+      ...globalProp('class', '"compact" | "wide"'),
+      schema: { kind: 'enum', type: '"compact" | "wide"', schema: ['"compact"', '"wide"'] },
+    } as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
+
+    expect(extractFromVueComponentMeta(names, 'props')?.type).toMatchObject({
+      name: 'enum',
+      value: ['compact', 'wide'],
     });
   });
 
@@ -386,6 +416,27 @@ describe('extractFromVueComponentMeta', () => {
     expect(argType).toMatchObject({
       type: { name: 'enum', value: ['default', 'outline'] },
       table: { type: { summary: '"default" | "outline"' } },
+    });
+  });
+
+  it('lists a boolean that may also be null as a boolean', () => {
+    const argType = extractFromVueComponentMeta(
+      propInfo({
+        name: 'open',
+        required: false,
+        type: 'boolean | null | undefined',
+        schema: {
+          kind: 'enum',
+          type: 'boolean | null | undefined',
+          schema: ['undefined', 'null', 'false', 'true'],
+        },
+      }),
+      'props'
+    );
+
+    expect(argType).toMatchObject({
+      type: { name: 'boolean' },
+      table: { type: { summary: 'boolean' } },
     });
   });
 

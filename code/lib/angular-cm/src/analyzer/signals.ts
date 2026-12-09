@@ -179,9 +179,14 @@ export const signalValueTypeFromType = (
   let valueType = typeArguments[0];
   if (symbolName === 'InputSignalWithTransform') {
     // An `unknown`/`any` write type (booleanAttribute-style coercions) names nothing a control can
-    // offer, so the read type stands in for it.
+    // offer, so the read type stands in for it, as it does for a write type that also takes the
+    // boolean the input reads (cdk's `BooleanInput`): that is what a control writes.
     const writeType = typeArguments[1];
-    if (writeType && !(writeType.flags & (ts.TypeFlags.Unknown | ts.TypeFlags.Any))) {
+    if (
+      writeType &&
+      !(writeType.flags & (ts.TypeFlags.Unknown | ts.TypeFlags.Any)) &&
+      !alsoTakesBoolean(ts, writeType, valueType)
+    ) {
       valueType = writeType;
     }
   }
@@ -190,6 +195,18 @@ export const signalValueTypeFromType = (
   }
   return ctx.types.renderValueType(valueType, node);
 };
+
+const membersOf = (type: ts.Type): readonly ts.Type[] => (type.isUnion() ? type.types : [type]);
+
+// Whether `write` takes the boolean an input reads, as cdk's `BooleanInput` does.
+const alsoTakesBoolean = (
+  ts: AnalyzerContext['ts'],
+  write: ts.Type,
+  read: ts.Type | undefined
+): boolean =>
+  read !== undefined &&
+  membersOf(read).every((member) => member.flags & ts.TypeFlags.BooleanLiteral) &&
+  membersOf(write).some((member) => member.flags & ts.TypeFlags.BooleanLiteral);
 
 const literalTypeName = (ctx: AnalyzerContext, expression: ts.Expression): string | undefined => {
   const { ts } = ctx;

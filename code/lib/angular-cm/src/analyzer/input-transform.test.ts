@@ -128,6 +128,39 @@ describe('input transforms', () => {
     expect(argTypes.disabled.type).toEqual({ name: 'boolean' });
   });
 
+  it('offers a boolean for a host directive input that reads a boolean and takes an imported coercion type', () => {
+    const meta = analyze(
+      `
+      import { Component } from '@angular/core';
+      import { BrnButton } from './brn-button';
+
+      @Component({
+        selector: 'sb-button',
+        template: '',
+        hostDirectives: [{ directive: BrnButton, inputs: ['disabled'] }],
+      })
+      export class ButtonComponent {}
+    `,
+      {
+        'coercion.d.ts': `export type BooleanInput = string | boolean | null | undefined;`,
+        'brn-button.d.ts': `
+          import * as i0 from '@angular/core';
+          import { BooleanInput } from './coercion';
+          export declare class BrnButton {
+            readonly disabled: i0.InputSignalWithTransform<boolean, BooleanInput>;
+            static ɵdir: i0.ɵɵDirectiveDeclaration<BrnButton, "button[brnButton]", never, { "disabled": { "alias": "disabled"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
+          }
+        `,
+      }
+    );
+    const argTypes = extractArgTypesFromData(soleComponent(meta), {
+      metadataJson: meta,
+      ...ANALYZER_EXTRACT_OPTIONS,
+    });
+
+    expect(argTypes.disabled.type).toEqual({ name: 'boolean' });
+  });
+
   it('keeps the value argument type when the transform accepts unknown', () => {
     const component = componentIn(`
       import { Component, booleanAttribute, input } from '@angular/core';

@@ -14,6 +14,8 @@ import {
   tmplAstVisitAll,
 } from '@angular/compiler';
 
+import { ɵtransitiveScopesFor as transitiveScopesFor } from '@angular/core';
+
 import { getCompiledSelectorsInputs } from './renderer/utils/NgComponentAnalyzer.ts';
 
 // Elements whose text Angular keeps as written, and attributes that keep an element's content as
@@ -28,7 +30,14 @@ const ofElement = (tag: string, name: string) =>
   name === 'class' || tag.startsWith(':') || name in document.createElement(tag);
 
 // The whitespace Angular collapses in text; a no-break space is not among it.
-const WHITESPACE = /[ \f\n\r\t\v\u1680\u180e\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
+const SPACE =
+  '[ \\f\\n\\r\\t\\v\\u1680\\u180e\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]';
+const WHITESPACE = new RegExp(`${SPACE}+`, 'g');
+const EDGES = new RegExp(`^${SPACE}+|${SPACE}+$`, 'g');
+
+// Attributes that stay as written: Angular merges a class and a style with those of directives,
+// which read them as written when they are made, and forms directives match a `type` by its text.
+const WRITTEN = new Set(['class', 'style', 'type']);
 
 // Angular's flags in a `CssSelectorList`: what follows a flag is under `:not`, or is classes.
 const NOT = 1;
@@ -61,6 +70,16 @@ const cssSelectors = (list: unknown[][]) => {
   return selectors.every(Boolean) ? (selectors as CssSelector[]) : [];
 };
 
+// The declarables an NgModule exports, transitively, or else the declarable itself.
+const exported = (type: unknown): unknown[] => {
+  try {
+    const scopes = (type as { ɵmod?: unknown } | null)?.ɵmod && transitiveScopesFor(type as never);
+    return scopes ? [...scopes.exported.directives, ...scopes.exported.pipes] : [type];
+  } catch {
+    return [type];
+  }
+};
+
 // What a component or directive an element matches takes: its inputs, by the name a template
 // binds, and the attributes its selector names, which must stay as written for it to match.
 interface Takes {
@@ -87,14 +106,18 @@ export function templateValues(
     return undefined;
   }
   const matcher = new SelectorMatcher<Takes>();
-  for (const declarable of classes) {
+  // The attributes any selector names, which decide what directives an element has, and whether
+  // every declarable is known, so that an attribute no input takes is surely the element's own.
+  const selecting = new Set<string>();
+  let known = true;
+  for (const declarable of classes.filter(Boolean).flatMap(exported)) {
     const compiled = getCompiledSelectorsInputs(declarable);
-    if (compiled) {
-      const inputs = new Set(compiled.inputs);
-      for (const selector of cssSelectors(compiled.selectors)) {
-        const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
-        matcher.addSelectables([selector], { inputs, named });
-      }
+    const selectors = compiled ? cssSelectors(compiled.selectors) : [];
+    known &&= selectors.length > 0 || Boolean((declarable as { ɵpipe?: unknown } | null)?.ɵpipe);
+    for (const selector of selectors) {
+      const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
+      named.forEach((name) => selecting.add(name));
+      matcher.addSelectables([selector], { inputs: new Set(compiled!.inputs), named });
     }
   }
 
@@ -155,6 +178,21 @@ export function templateValues(
           attribute(input.name, input.sourceSpan.end.offset, null);
         }
       }
+      // An attribute that gives no input is the element's own, and is set beside it from a prop.
+      for (const { name, value, sourceSpan, i18n } of element.attributes) {
+        if (
+          known &&
+          element.name !== 'ng-container' &&
+          !takes.inputs.has(name) &&
+          !selecting.has(name) &&
+          !WRITTEN.has(name) &&
+          !/^on|:/i.test(name) &&
+          !i18n
+        ) {
+          const { start, end } = sourceSpan;
+          edits.push([start.offset, end.offset, value, (prop) => `[attr.${name}]="${prop}"`, true]);
+        }
+      }
       super.visitElement(element);
     }
 
@@ -164,13 +202,14 @@ export function templateValues(
       }
     }
 
-    override visitText({ sourceSpan }: TmplAstText) {
+    override visitText({ sourceSpan, value: read }: TmplAstText) {
       const written = template.slice(sourceSpan.start.offset, sourceSpan.end.offset);
-      const text = written.trim();
-      // Text with a character reference is read as other text than it is written.
-      if (text && !text.includes('&')) {
+      const text = written.replace(EDGES, '');
+      // Text with a character reference holds what Angular reads, but not one at an edge, which
+      // can be whitespace, or Angular's own `&ngsp;`.
+      if (text && !(text.includes('&') && /^&|;$|&ngsp;/.test(text))) {
         const start = sourceSpan.start.offset + written.indexOf(text);
-        const value = text.replace(WHITESPACE, ' ');
+        const value = read.replace(EDGES, '').replace(WHITESPACE, ' ');
         edits.push([start, start + text.length, value, (prop) => `{{ ${prop} }}`]);
       }
     }

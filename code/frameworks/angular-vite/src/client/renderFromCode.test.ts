@@ -143,6 +143,31 @@ describe('renderFromCode', () => {
     expect(root.querySelector('sb-badge')).not.toBe(drawn);
   });
 
+  it("draws an edit of an element's own attribute, or of text with a character reference, into the running app", async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args) => ({ props: args });
+    const drawCode = (code: string) => {
+      const render = renderFromCode(code, { scope: {}, render: own, onError: vi.fn() });
+      return renderToCanvas(
+        {
+          storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { id: 'typed-story', originalStoryFn: render },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+    };
+
+    await drawCode('<input placeholder="Name" /><p>Billing &amp; Plans</p>');
+    const drawn = root.querySelector('input');
+    expect(drawn?.getAttribute('placeholder')).toBe('Name');
+
+    await drawCode('<input placeholder="Email" /><p>Billing &amp; Subscription</p>');
+    expect(root.querySelector('input')).toBe(drawn);
+    expect(drawn?.getAttribute('placeholder')).toBe('Email');
+    expect(root.querySelector('p')?.textContent).toBe('Billing & Subscription');
+  });
+
   it('keeps on the element an attribute that gives an input, as the file draws it', async () => {
     const own: ArgsStoryFn<AngularRenderer> = (args) => ({
       props: args,

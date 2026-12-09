@@ -100,6 +100,9 @@ describe('renderFromCode', () => {
       expect(() => typed(code)).toThrow(SyntaxError);
       expect(() => typed(code)).toThrow(said);
       expect(() => typed(code)).toThrow(`(${at})`);
+      expect(() => typed(code)).toThrow(
+        expect.objectContaining({ codeLine: Number(at.split(':')[0]) })
+      );
     }
   );
 

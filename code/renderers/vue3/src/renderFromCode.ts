@@ -29,7 +29,7 @@ type Edit = {
 // The edit each canvas is drawn by. A story that typed code draws already takes the next edit in
 // place: what its setup holds stays, and so does what the components of its template hold, as the
 // template's component stays and only its render follows the edit.
-const drawn = new WeakMap<HTMLElement, ShallowRef<Edit>>();
+const drawn = new WeakMap<HTMLElement, ShallowRef<Edit | undefined>>();
 
 // Vue's diff trusts what the compiler marked of a template's vnodes only between two drawings of
 // the same template. An edit draws another one, so each vnode of the template says what Vue's own
@@ -43,8 +43,9 @@ function bail<Node>(node: Node): Node {
   } else if (isVNode(node) && node.patchFlag !== BAIL) {
     node.patchFlag = BAIL;
     // What a `<Suspense>` shows, which Vue takes from its slots when the vnode is made.
-    bail(node.ssContent);
-    bail(node.ssFallback);
+    const suspense = node as { ssContent?: unknown; ssFallback?: unknown };
+    bail(suspense.ssContent);
+    bail(suspense.ssFallback);
     const { children } = node;
     if (Array.isArray(children)) {
       children.forEach(bail);

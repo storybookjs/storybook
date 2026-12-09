@@ -287,6 +287,46 @@ export const HTML: Story = {
   },
 };
 
+/** Where the code fits, it is shown as it is written, also in a place narrower than a page. */
+export const WideWhereItFits: Story = {
+  args: {
+    code: `<ToggleGroup aria-label="Align" defaultValue={['center']}>
+  <ToggleGroupItem value="left">Left</ToggleGroupItem>
+</ToggleGroup>`,
+    narrow: `<ToggleGroup
+  aria-label="Align"
+  defaultValue={['center']}
+>
+  <ToggleGroupItem value="left">
+    Left
+  </ToggleGroupItem>
+</ToggleGroup>`,
+  },
+  decorators: [(Story) => <div style={{ width: 570 }}>{Story()}</div>],
+  play: async ({ args, canvas }) => {
+    await expect(canvas.getByRole('textbox')).toHaveProperty('innerText', args.code);
+  },
+};
+
+/**
+ * Where the code is a few columns too wide for its place, it is still shown as it is written, and
+ * its longest line scrolls: the place is nearer its width than its narrow form's.
+ */
+export const WideWhereItScrollsALittle: Story = {
+  args: {
+    code: `<ToggleGroup aria-label="Align the text" defaultValue={['center', 'left', 'right']}>
+  <ToggleGroupItem value="left">Left</ToggleGroupItem>
+</ToggleGroup>`,
+    narrow: WideWhereItFits.args!.narrow,
+  },
+  decorators: [(Story) => <div style={{ width: 520 }}>{Story()}</div>],
+  play: async ({ args, canvas }) => {
+    const code = canvas.getByRole('textbox');
+    await expect(code).toHaveProperty('innerText', args.code);
+    await expect(code.scrollWidth).toBeGreaterThan(code.clientWidth);
+  },
+};
+
 /** A story that is not one piece of JSX is drawn by its function. */
 export const Function: Story = {
   args: {
@@ -307,8 +347,9 @@ const narrow = `<ToggleGroup
 </ToggleGroup>`;
 
 /**
- * Narrower than 660 pixels, the code is shown in its `narrow` form, and is copied as it is written
- * where there is room for it. The code is as tall as it is, and a line that does not fit scrolls.
+ * Where the code would scroll sideways and its `narrow` form scrolls less, the narrow form is
+ * shown, and the code is copied as it is written where there is room for it. The code is as tall
+ * as it is, and a line that does not fit scrolls.
  */
 export const Narrow: Story = {
   args: {

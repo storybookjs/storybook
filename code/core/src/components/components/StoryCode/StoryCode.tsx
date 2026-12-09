@@ -223,9 +223,10 @@ function selectionIn(lines: HTMLElement) {
   };
 }
 
-// Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
-// shown.
-const NARROW_PX = 660;
+// The columns of the longest line of `code`, a tab as wide as it is drawn.
+const columns = (code: string) =>
+  Math.max(...code.split('\n').map((line) => line.replaceAll('\t', '    ').length));
+
 const CODE_INSET = 16;
 const TOOL_SIZE = 28;
 const TOOLS_INSET = 12;
@@ -263,6 +264,8 @@ const Lines = styled.pre({
   font: 'inherit',
   color: 'inherit',
   background: 'none',
+  // A line that does not fit scrolls, also on a page whose own style wraps a `pre`.
+  whiteSpace: 'pre',
   overflowX: 'auto',
   '> span': { display: 'block', width: 'fit-content', padding: `0 ${CODE_INSET}px`, minHeight: 22 },
 });
@@ -294,8 +297,8 @@ export interface StoryCodeProps {
    */
   code: string;
   /**
-   * `code` written for a place narrower than 660 pixels, which shows it in its place while it is
-   * not typed in. `code` is what is copied.
+   * `code` written for a narrow place, which shows it in its place while it is not typed in, when
+   * `code` does not fit there and the place is nearer this one's width. `code` is what is copied.
    */
   narrow?: string;
   /**
@@ -375,8 +378,8 @@ export const StoryCode = ({
   const tapping = useRef(false);
   const view = useRef<EditorView | undefined>(undefined);
   const [copied, setCopied] = useState(false);
-  const [narrowPlace, setNarrowPlace] = useState(false);
-  const shown = narrow !== undefined && narrowPlace ? narrow : code;
+  const [showsNarrow, setShowsNarrow] = useState(false);
+  const shown = narrow !== undefined && showsNarrow ? narrow : code;
   // Code that is typed in can be empty, and is still there.
   const awaited = code === '' && !editable && !onReset;
   // What this editor took from `shown` or gave to `onChange` last: `shown` saying anything else is
@@ -403,13 +406,18 @@ export const StoryCode = ({
     }
   }, [holdsFocus]);
 
-  // Which form the width of the place asks for. Code typed in keeps the form it was typed in: the
-  // place is measured only while the editor holds the code it is given. And whether the first line
+  // Which form suits the place, by the width of a character of the code as drawn: the code as it is
+  // written where it fits, and else the form whose longest line is nearer the columns the place
+  // has. A line a few columns too long for the place scrolls rather than the code losing half of
+  // its width. Code typed in keeps
+  // the form it was typed in: the place is measured only while the editor holds the code it is
+  // given. And whether the first line
   // reaches under the tools, wherever the code scrolls to. A first line that is not drawn, as the
   // editor leaves out lines far from the viewport, is as wide as its characters. While the code is
   // typed in, it only ever moves down once, never back under the caret.
   const measure = useRef(() => {});
   const toolsBox = useRef<HTMLDivElement>(null);
+  const charWidth = useRef(0);
   const [crowded, setCrowded] = useState(false);
   useLayoutEffect(() => {
     measure.current = () => {
@@ -417,14 +425,28 @@ export const StoryCode = ({
       if (!place.current!.clientWidth) {
         return;
       }
-      if ((view.current?.state.doc.toString() ?? shown) === shown) {
-        setNarrowPlace(place.current!.clientWidth < NARROW_PX);
-      }
       const editing = view.current;
+      const range = document.createRange();
+      if (editing) {
+        charWidth.current = editing.defaultCharacterWidth;
+      } else {
+        const drawn = [...(shownLines.current?.children ?? [])].find(
+          ({ textContent }) => textContent && !textContent.includes('\t')
+        );
+        if (drawn) {
+          range.selectNodeContents(drawn);
+          charWidth.current = range.getBoundingClientRect().width / drawn.textContent!.length;
+        }
+      }
+      if ((editing?.state.doc.toString() ?? shown) === shown && charWidth.current) {
+        const room = (place.current!.clientWidth - 2 * CODE_INSET) / charWidth.current;
+        const wide = columns(code);
+        const slim = narrow === undefined ? wide : columns(narrow);
+        setShowsNarrow(slim < wide && room < wide && room < (wide + slim) / 2);
+      }
       const line = editing
         ? editing.viewport.from === 0 && editing.contentDOM.querySelector('.cm-line')
         : shownLines.current?.firstElementChild;
-      const range = document.createRange();
       if (line) {
         range.selectNodeContents(line);
       }

@@ -8,7 +8,7 @@ export default defineMain({
 	// Images that examples refer to by absolute path.
 	staticDirs: ["../static"],
 	viteFinal: (config) => {
-		// The linked packages are not pre-bundled: dev hangs on them otherwise.
+		// The packages that come from ../../code are not pre-bundled: dev hung on them otherwise.
 		config.optimizeDeps = {
 			...config.optimizeDeps,
 			exclude: [...(config.optimizeDeps?.exclude ?? []), "@storybook/svelte", "@storybook/svelte-vite"],

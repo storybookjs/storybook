@@ -5,8 +5,8 @@
  * - the meta's description is the page's description, and each story's description is the prose
  *   under its example's heading, verbatim;
  * - the stories are the page's examples, in order, named after their headings;
- * - each story draws the HTML its example draws, spaces in its texts included (both rendered with
- *   Svelte's server renderer).
+ * - each story draws the HTML its example draws, the spaces of text in a <pre> included (both
+ *   rendered with Svelte's server renderer).
  *
  * Usage: yarn check-docs [page...]   e.g. yarn check-docs accordion button
  */
@@ -101,8 +101,9 @@ const server = await createServer({
 });
 const { render } = await server.ssrLoadModule("svelte/server");
 let drawn = 0;
-// Whitespace in text counts only where it is drawn: in a <pre>, a <textarea> or an element with a
-// `whitespace-pre` class. Elsewhere a run of it is one space.
+// The whitespace of text counts only where it is drawn: in a <pre>, a <textarea> or an element with
+// a `whitespace-pre` class. Elsewhere a run of it is one space. Whitespace between tags does not
+// count: a grid or flex container, as most of these are, does not draw it.
 const VOID = /^<(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b|\/>$/;
 let kept: boolean[] = [];
 function collapse(_: string, tag: string | undefined, text: string | undefined) {
@@ -113,12 +114,13 @@ function collapse(_: string, tag: string | undefined, text: string | undefined) 
 		}
 		return tag;
 	}
+	if (!text!.trim()) return "";
 	return kept.at(-1) ? text! : text!.replace(/\s+/g, " ");
 }
 
 // The HTML a component draws inside the providers that the docs' layout mounts, without what differs
-// from one render to the next: comments, generated ids and whitespace between tags. Svelte draws the
-// text of markup with its whitespace collapsed, so what stays is the whitespace of strings.
+// from one render to the next: comments, the ids bits-ui and Svelte generate, and whitespace the
+// browser does not draw.
 async function draw(source: string) {
 	const file = path.join(project, `src/stories/__check-${process.pid}-${drawn++}.svelte`);
 	const root = file.replace(".svelte", "-root.svelte");
@@ -134,8 +136,7 @@ async function draw(source: string) {
 			// Svelte's server renderer escapes a static attribute beside a spread twice; its client does not.
 			.replaceAll("&amp;amp;", "&amp;")
 			.replace(/<!--[\s\S]*?-->/g, "")
-			.replace(/\b(bits|s|shadcn-s|uid)-?[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*/g, "ID")
-			.replace(/>\s+</g, "><")
+			.replace(/\b(?:bits-[\w-]*\d[\w-]*|s\d+|shadcn-s\d+|uid-?[\w-]*\d[\w-]*)\b/g, "ID")
 			.trim()
 			.replace(/(<[^>]*>)|([^<]+)/g, collapse);
 	} catch (error) {
@@ -148,6 +149,7 @@ async function draw(source: string) {
 
 const only = process.argv.slice(2);
 const exceptions: string[] = [];
+let failed = false;
 const counts = { descriptions: 0, descriptionsSame: 0, stories: 0, storiesSame: 0 };
 for (const file of fs.readdirSync(pagesDir).sort()) {
 	const base = file.replace(/\.md$/, "");
@@ -168,6 +170,7 @@ for (const file of fs.readdirSync(pagesDir).sort()) {
 	const stories = nodes.filter((node) => node.type === "Component" && node.name === "Story");
 	if (stories.length !== page.examples.length) {
 		exceptions.push(`${base}: ${stories.length} stories for ${page.examples.length} examples`);
+		failed = true;
 	}
 	const names = new Set<string>();
 	for (const [i, example] of page.examples.entries()) {
@@ -225,3 +228,5 @@ await server.close();
 console.log(`${counts.descriptionsSame}/${counts.descriptions} descriptions are the docs' text`);
 console.log(`${counts.storiesSame}/${counts.stories} stories draw what their docs example draws`);
 for (const exception of exceptions) console.log(`- ${exception}`);
+process.exitCode =
+	failed || counts.descriptionsSame < counts.descriptions || counts.storiesSame < counts.stories ? 1 : 0;

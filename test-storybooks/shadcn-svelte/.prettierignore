@@ -1,3 +1,6 @@
 node_modules/
 storybook-static/
 yarn.lock
+# As the shadcn-svelte CLI writes them, and as shadcn-svelte formats its examples.
+src/lib/components/ui/
+src/stories/

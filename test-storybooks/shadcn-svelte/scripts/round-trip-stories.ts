@@ -38,15 +38,19 @@ const drawn = (preview: Frame) =>
 			if (!(node instanceof Element)) return "";
 			const attributes = [...node.attributes]
 				.map(({ name, value }) => {
-					// Ids are counted per render: a name with a number at its end.
-					return ` ${name}="${value.replace(/^([A-Za-z][\w:-]*?)\d+$/, "$1N")}"`;
+					// Ids are counted per render.
+					const id = /^(id|for|aria-(controls|labelledby|describedby)|data-[\w-]*id)$/.test(name);
+					return ` ${name}="${id ? value.replace(/\d+/g, "N") : value}"`;
 				})
 				.join("");
 			const children = [...node.childNodes].map(print).join("").replace(/^ | $/g, "").replace(/> /g, ">").replace(/ </g, "<");
 			return `<${node.localName}${attributes}>${children}</${node.localName}>`;
 		};
 		const root = document.querySelector("#storybook-root");
-		return (root ? print(root) : "").replace(/\b(bits|s|c|shadcn-s|uid)-?[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*/g, "ID");
+		return (root ? print(root) : "").replace(
+			/\b(?:bits-[\w-]*\d[\w-]*|[cs]\d+|shadcn-s\d+|uid-?[\w-]*\d[\w-]*)\b/g,
+			"ID"
+		);
 	});
 
 const results: Result[] = [];
@@ -72,9 +76,18 @@ await Promise.all(
 						() => true,
 						() => false
 					);
-				if (typable) {
-					await shown.click();
+				if (!typable) {
+					const readOnly = await page.evaluate(async (storyId) => {
+						const win = (document.getElementById("storybook-preview-iframe") as HTMLIFrameElement)
+							.contentWindow as any;
+						return (await win.__STORYBOOK_PREVIEW__.storyCode({ storyId }))?.readOnly as
+							| string
+							| undefined;
+					}, id);
+					results.push({ id, outcome: "read-only", detail: readOnly ?? "not typable" });
+					continue;
 				}
+				await shown.click();
 				await page.locator(".cm-content").waitFor({ timeout: 15_000 }).catch(() => undefined);
 				await page.waitForTimeout(800);
 				const frame = page.frame({ url: /iframe\.html/ })!;
@@ -118,6 +131,8 @@ await Promise.all(
 					results.push({ id, outcome: "error", detail: said.error.message });
 				} else if (pageError) {
 					results.push({ id, outcome: "error", detail: pageError });
+				} else if (said?.code !== state.code) {
+					results.push({ id, outcome: "error", detail: "the preview did not take the code" });
 				} else if (before !== after) {
 					let at = 0;
 					while (before[at] === after[at]) at++;

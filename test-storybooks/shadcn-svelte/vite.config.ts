@@ -7,7 +7,7 @@ export default defineConfig({
 	plugins: [tailwindcss(), svelte()],
 	resolve: {
 		alias: {
-			$lib: path.resolve("./src/lib"),
+			$lib: path.resolve(import.meta.dirname, "src/lib"),
 		},
 	},
 });

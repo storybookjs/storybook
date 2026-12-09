@@ -166,6 +166,8 @@ function StoryDocsView({
           components={components}
           onReset={resets && edited ? reset : undefined}
           holdsFocus={playing}
+          // The controls stand right under it.
+          collapsible
           error={said?.error?.message}
           // The story's source as written is JavaScript, whatever its markup is written in.
           language={

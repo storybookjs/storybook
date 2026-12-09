@@ -12,8 +12,7 @@ export const parameters: Parameters = {
   docs: {
     source: {
       type: SourceType.DYNAMIC,
-      // The server snippet is the TypeScript host component that renders the story.
-      language: snippetRuntime === 'server' ? 'ts' : 'html',
+      language: 'html',
     },
   },
 };

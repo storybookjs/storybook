@@ -63,7 +63,9 @@ export function selectMarkupForStory(
 export function readMarkup(markup: string, snippet: string, range: MarkupRange): string {
   const lineStart = snippet.lastIndexOf('\n', range.start - 1) + 1;
   const indent = /^[ \t]*/.exec(snippet.slice(lineStart, range.start))![0].length;
-  return indent === 0 ? markup : markup.replace(new RegExp(`\\n[ \\t]{1,${indent}}`, 'g'), '\n');
+  const dedented =
+    indent === 0 ? markup : markup.replace(new RegExp(`\\n[ \\t]{1,${indent}}`, 'g'), '\n');
+  return range.templateLiteral ? dedented.replace(/\\(\\|`|\$\{)/g, '$1') : dedented;
 }
 
 /** Resolves the incomplete-snippet warning for one story from a story-docs payload. */

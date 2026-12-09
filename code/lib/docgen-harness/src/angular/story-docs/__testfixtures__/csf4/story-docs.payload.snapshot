@@ -6,6 +6,7 @@
     "storydocs-csf4--empty": {
       "description": "A factory story with no config at all.",
       "id": "storydocs-csf4--empty",
+      "markup": "<sb-csf4 [label]="'Base'" (saved)="saved($event)" />",
       "name": "Empty",
       "snippet": "import { Component } from '@angular/core';
 import { CsfFourComponent } from './csf4.component.ts';
@@ -33,6 +34,7 @@ export class DemoComponent {
     "storydocs-csf4--primary": {
       "description": "A CSF4 factory story.",
       "id": "storydocs-csf4--primary",
+      "markup": "<sb-csf4 [label]="'Save'" (saved)="saved($event)" />",
       "name": "Primary",
       "snippet": "import { Component } from '@angular/core';
 import { CsfFourComponent } from './csf4.component.ts';

@@ -6,6 +6,7 @@
     "storydocs-render-function--custom-render": {
       "description": "Renders a hand-written template.",
       "id": "storydocs-render-function--custom-render",
+      "markup": "<sb-render-function [label]="label"></sb-render-function>",
       "name": "Custom Render",
       "snippet": "import { Component } from '@angular/core';
 import { RenderFunctionComponent } from './render-function.component.ts';
@@ -32,6 +33,7 @@ export class DemoComponent {
     },
     "storydocs-render-function--no-render": {
       "id": "storydocs-render-function--no-render",
+      "markup": "<sb-render-function [label]="'Plain'" />",
       "name": "No Render",
       "snippet": "import { Component } from '@angular/core';
 import { RenderFunctionComponent } from './render-function.component.ts';

@@ -775,20 +775,22 @@ function serializeType(
       (t) => !(t.getFlags() & typescript.TypeFlags.Undefined)
     );
 
-    // `boolean` is modeled as the union `true | false`. For optional props the implicit
-    // `| undefined` keeps this a union, so `typeToString` would yield `boolean | undefined`
-    // (mapped to `other` downstream). Collapse the boolean-literal pair back to `boolean`.
-    const booleanLiterals = nonUndefinedTypes.filter(
-      (t) => t.getFlags() & typescript.TypeFlags.BooleanLiteral
-    );
-    if (booleanLiterals.length === 2 && booleanLiterals.length === nonUndefinedTypes.length) {
-      return { name: 'boolean' };
-    }
-
-    // `null` is no value either: cva's `VariantProps` types a variant `"sm" | "lg" | null`.
     const nonNullishTypes = nonUndefinedTypes.filter(
       (t) => !(t.getFlags() & typescript.TypeFlags.Null)
     );
+    // Where a prop may be left out, `null` is no value either: cva's `VariantProps` types a
+    // variant `"sm" | "lg" | null | undefined`. Where it must be given, `null` is one of its values.
+    const values = isRequired ? nonUndefinedTypes : nonNullishTypes;
+
+    // `boolean` is modeled as the union `true | false`. For optional props the implicit
+    // `| undefined` keeps this a union, so `typeToString` would yield `boolean | undefined`
+    // (mapped to `other` downstream). Collapse the boolean-literal pair back to `boolean`.
+    const booleanLiterals = values.filter(
+      (t) => t.getFlags() & typescript.TypeFlags.BooleanLiteral
+    );
+    if (booleanLiterals.length === 2 && booleanLiterals.length === values.length) {
+      return { name: 'boolean' };
+    }
 
     // TypeScript orders union members by when its checker first met each type, which depends on
     // what was extracted before.
@@ -797,7 +799,7 @@ function serializeType(
       const index = declaredLiterals.indexOf(member.value as string | number);
       return index === -1 ? declaredLiterals.length : index;
     };
-    const literalMembers = nonNullishTypes
+    const literalMembers = values
       .filter(isLiteralType)
       .toSorted(
         (a, b) =>
@@ -806,7 +808,7 @@ function serializeType(
           compareNumericOrByCodeUnit(a.value, b.value)
       );
 
-    if (literalMembers.length > 0 && literalMembers.length === nonNullishTypes.length) {
+    if (literalMembers.length > 0 && literalMembers.length === values.length) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
       return {
         name: 'enum',

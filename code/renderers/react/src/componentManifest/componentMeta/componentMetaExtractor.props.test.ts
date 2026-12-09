@@ -220,14 +220,19 @@ describe('prop extraction', () => {
       });
     });
 
-    it('extracts the variants of cva, which may be null, as enums', async () => {
+    it('extracts the variants of cva, which may be null, as enums and booleans', async () => {
       const entry = await extract(
         'Button',
         dedent`
           import React from 'react';
-          const variants = { variant: { default: '', link: '' }, size: { sm: '', lg: '' } };
+          const variants = {
+            variant: { default: '', link: '' },
+            size: { sm: '', lg: '' },
+            inset: { true: '', false: '' },
+          };
           // As class-variance-authority types them.
-          type VariantProps<V> = { [K in keyof V]?: keyof V[K] | null };
+          type StringToBoolean<T> = T extends 'true' | 'false' ? boolean : T;
+          type VariantProps<V> = { [K in keyof V]?: StringToBoolean<keyof V[K]> | null };
           export const Button = (props: VariantProps<typeof variants>) => <button />;
         `
       );
@@ -238,8 +243,23 @@ describe('prop extraction', () => {
         raw: '"default" | "link"',
         value: [{ value: '"default"' }, { value: '"link"' }],
       });
-      // Without literals written out, the members are in code-unit order.
       expect(props?.size.type.value).toEqual([{ value: '"lg"' }, { value: '"sm"' }]);
+      expect(props?.inset.type).toEqual({ name: 'boolean' });
+    });
+
+    it('keeps null in the type of a prop that must be given', async () => {
+      const entry = await extract(
+        'Table',
+        dedent`
+          import React from 'react';
+          interface Props { sort: 'asc' | 'desc' | null }
+          export const Table = (props: Props) => <table />;
+        `
+      );
+
+      expect(entry.component?.reactComponentMeta?.props.sort.type).toEqual({
+        name: '"asc" | "desc" | null',
+      });
     });
 
     it('lists enum members in declared order whatever the checker met first', async () => {

@@ -115,6 +115,12 @@ export function formattedTemplate<Template extends SnippetTemplate<any>>(
     const hole = { ...segment, text: formatted.slice(start, end) };
     if (takesSpace) {
       hole.space = space;
+    } else if (segment.space !== undefined && formatted[start] === '\n') {
+      // A hole that prints nothing yet stands where the formatter broke the line: once it prints,
+      // it starts a line of its own, as indented as the deeper of the lines around it.
+      const indent = (from: number) => /^[ \t]*/.exec(formatted.slice(from))![0];
+      const [here, below] = [indent(formatted.lastIndexOf('\n', start - 1) + 1), indent(start + 1)];
+      hole.space = `\n${here.length > below.length ? here : below}`;
     }
     result.push(hole);
     cursor = end;

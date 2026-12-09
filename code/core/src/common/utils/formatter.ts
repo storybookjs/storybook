@@ -110,14 +110,24 @@ async function formatWithEditorConfig(
  */
 export type CodeLanguageName = 'tsx' | 'angular' | 'vue' | 'html' | 'svelte';
 
-// The parser of each language, and the Prettier plugin it needs beyond Prettier's own.
-const PARSERS: Record<CodeLanguageName, { parser: string; plugin?: string }> = {
+// The parser of each language, the Prettier plugin it needs beyond Prettier's own, and the
+// extension of its files, whose overrides in the project's config apply to it.
+const PARSERS: Record<CodeLanguageName, { parser: string; plugin?: string; extension?: string }> = {
   tsx: { parser: 'babel-ts' },
-  angular: { parser: 'angular' },
-  vue: { parser: 'vue' },
-  html: { parser: 'html' },
-  svelte: { parser: 'svelte', plugin: 'prettier-plugin-svelte' },
+  angular: { parser: 'angular', extension: '.html' },
+  vue: { parser: 'vue', extension: '.vue' },
+  html: { parser: 'html', extension: '.html' },
+  svelte: { parser: 'svelte', plugin: 'prettier-plugin-svelte', extension: '.svelte' },
 };
+
+// The plugin as the project installed it, next to `filePath`.
+function resolvePlugin(filePath: string, name: string) {
+  try {
+    return createRequire(resolve(filePath)).resolve(name);
+  } catch {
+    return undefined;
+  }
+}
 
 // Code in `language`, as the Prettier of the project of `filePath` writes it `printWidth` columns
 // wide, with the project's Prettier config or its EditorConfig. `undefined` where the project has no
@@ -133,8 +143,11 @@ export async function formatCode(
     if (!prettier) {
       return undefined;
     }
-    const { parser, plugin } = PARSERS[language];
-    const config = await prettier.resolveConfig(filePath, { editorconfig: true });
+    const { parser, plugin, extension } = PARSERS[language];
+    const configPath = extension ? filePath.replace(/(\.[^./\\]+)?$/, extension) : filePath;
+    const config = await prettier.resolveConfig(configPath, { editorconfig: true });
+    const plugins: unknown[] = config?.plugins ?? [];
+    const installed = plugin && resolvePlugin(filePath, plugin);
     const options = {
       ...config,
       parser,
@@ -142,12 +155,12 @@ export async function formatCode(
       // Shown in the browser, which reads lines by `\n`, as code by itself.
       endOfLine: 'lf',
       insertPragma: false,
-      // The plugin as the project installed it, whether its config names it or not.
-      ...(plugin && {
-        plugins: [
-          ...(config?.plugins ?? []).filter((named: unknown) => named !== plugin),
-          createRequire(resolve(filePath)).resolve(plugin),
-        ],
+      // The plugin as the project installed it, whether its config names it or not, in its place:
+      // of the plugins that read a language, Prettier takes the last.
+      ...(installed && {
+        plugins: plugins.includes(plugin)
+          ? plugins.map((named) => (named === plugin ? installed : named))
+          : [...plugins, installed],
       }),
     };
     if (language === 'vue') {
@@ -162,16 +175,22 @@ export async function formatCode(
 }
 
 // What stands inside a Vue `<template>`, which Prettier reads only as a block of a component: it is
-// written in one, one indent wider, and taken out of it again.
+// written in one, one indent wider, and taken out of it again. Not code whose lines Prettier keeps
+// as they are, in a `<pre>`, a `<textarea>` or a string of more than one line: taking the indent out
+// again would change them.
 async function formatVueTemplate(
   prettier: Prettier,
   code: string,
   options: { printWidth: number; useTabs?: boolean; tabWidth?: number }
 ) {
-  const indent = options.useTabs ? '\t' : ' '.repeat(options.tabWidth ?? 2);
+  if (/<(pre|textarea)\b/i.test(code) || /`[^`]*\n/.test(code)) {
+    return undefined;
+  }
+  const tabWidth = options.tabWidth ?? 2;
+  const indent = options.useTabs ? '\t' : ' '.repeat(tabWidth);
   const written = await prettier.format(`<template>\n${code}\n</template>\n`, {
     ...options,
-    printWidth: options.printWidth + indent.length,
+    printWidth: options.printWidth + tabWidth,
   });
   const lines = written.trim().split('\n');
   if (lines[0] !== '<template>' || lines.at(-1) !== '</template>') {

@@ -65,8 +65,11 @@ export function readMarkup(markup: string, snippet: string, range: MarkupRange):
   const indent = /^[ \t]*/.exec(snippet.slice(lineStart, range.start))![0].length;
   const dedented =
     indent === 0 ? markup : markup.replace(new RegExp(`\\n[ \\t]{1,${indent}}`, 'g'), '\n');
-  return range.templateLiteral ? dedented.replace(/\\(\\|`|\$\{)/g, '$1') : dedented;
+  return range.templateLiteral ? unescapeTemplateLiteral(dedented) : dedented;
 }
+
+/** Code out of a template literal, as it reads: without the escapes of `\\`, `` ` `` and `${`. */
+export const unescapeTemplateLiteral = (code: string) => code.replace(/\\(\\|`|\$\{)/g, '$1');
 
 /** Resolves the incomplete-snippet warning for one story from a story-docs payload. */
 export function selectWarningForStory(

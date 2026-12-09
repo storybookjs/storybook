@@ -193,6 +193,13 @@ const Card = styled(TablePositionWrapper)(({ theme }) => ({
   overflowX: 'auto',
   boxShadow:
     theme.base === 'light' ? '0px 1px 3px rgba(0, 0, 0, 0.10)' : '0px 1px 3px rgba(0, 0, 0, 0.20)',
+  containerType: 'inline-size',
+  // On a phone the name and its control are what stay; the description and default give way.
+  '@container (max-width: 599px)': {
+    'th:nth-of-type(2), td:nth-of-type(2), th:nth-of-type(3), td:nth-of-type(3)': {
+      display: 'none',
+    },
+  },
 }));
 
 const ButtonPositionWrapper = styled.div({

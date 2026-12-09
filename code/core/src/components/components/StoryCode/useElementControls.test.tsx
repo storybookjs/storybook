@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { registerCodeDialect } from '../../../code-element/dialect.ts';
 import { mergeServiceArgTypes as inferRows } from '../../../docs-tools/argTypes/docgenServiceArgTypes.ts';
-import { useCodeCaret, useElementControls } from './useElementControls.ts';
+import { forgetCaret, useCodeCaret, useElementControls } from './useElementControls.ts';
 import type { useStoryCode } from './useStoryCode.ts';
 
 registerCodeDialect({
@@ -33,15 +33,17 @@ const story = { component: { name: 'Card', argTypes: {} }, inferRows };
 const page = (
   storyId: string,
   places: Array<{ code?: string; narrow?: string }>,
-  storyCode: ReturnType<typeof useStoryCode> = storyCodeOf()
+  storyCode: ReturnType<typeof useStoryCode> = storyCodeOf(),
+  controlled: typeof story & { parameters?: { __isArgsStory: boolean } } = story
 ) =>
   renderHook(
     ({ shown }) => ({
       carets: shown.map((place) => useCodeCaret(storyId, place.code, place.narrow)),
-      controls: useElementControls(storyId, storyCode, story),
+      controls: useElementControls(storyId, storyCode, controlled),
     }),
     { initialProps: { shown: places } }
   );
+const withArgs = { ...story, parameters: { __isArgsStory: true } };
 const named = async (rendered: ReturnType<typeof page>, name: string) =>
   waitFor(() => expect(rendered.result.current.controls).toMatchObject({ name }));
 const elementOf = (rendered: ReturnType<typeof page>) => {
@@ -56,6 +58,33 @@ describe('useElementControls', () => {
   it("is the story's args for code no place shows where it can be typed in", () => {
     const rendered = page('card--unshown', [{ code: undefined }]);
     expect(rendered.result.current.controls).toEqual({ off: false });
+  });
+
+  it("is the story's args for a story with args, until a caret is put in its code", async () => {
+    const rendered = page('card--with-args', [{ code }], storyCodeOf(), withArgs);
+    expect(rendered.result.current.controls).toEqual({ off: false });
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+    await named(rendered, 'Button');
+
+    act(() => forgetCaret('card--with-args'));
+    expect(rendered.result.current.controls).toEqual({ off: false });
+  });
+
+  it('is of an element of a story with args once its code is typed in', async () => {
+    const rendered = page('card--with-args-typed', [{ code }], storyCodeOf(code), withArgs);
+    await named(rendered, 'Card');
+  });
+
+  it('draws no rows of the args first for a story without args', () => {
+    const { result } = renderHook(() => {
+      useCodeCaret('card--first-paint', code);
+      return useElementControls('card--first-paint', storyCodeOf(), story);
+    });
+    // Its rows are those of an element from the first draw, or none yet.
+    expect(
+      'name' in result.current || ('loading' in result.current && result.current.loading)
+    ).toBe(true);
   });
 
   it("is of the first element that is the story's component before a caret is anywhere", async () => {

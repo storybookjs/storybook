@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { type Completion, CompletionContext } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
@@ -68,6 +68,22 @@ describe('completions in a template', () => {
       'disabled',
       'press',
     ]);
+  });
+
+  it('asks for the names only where no component has the name of the tag', async () => {
+    const names = vi.fn(async () => ['MyButton']);
+    const props = vi.fn(async (name: string) => (name === 'MyButton' ? {} : undefined));
+    const at = (code: string) =>
+      completions(language, () => ({ names, props }))(
+        new CompletionContext(EditorState.create({ doc: code }), code.length, true)
+      );
+
+    await at('<MyButton ');
+    expect(names).not.toHaveBeenCalled();
+
+    await at('<my-button ');
+    expect(names).toHaveBeenCalledOnce();
+    expect(props).toHaveBeenLastCalledWith('MyButton');
   });
 
   it('writes a prop as the dialect writes text, code, a flag and an event', async () => {

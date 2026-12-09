@@ -48,6 +48,7 @@ export async function renderToCanvas(
         : story,
       component,
       forced: !forceRemount && !swapped,
+      typed,
       targetDOMNode: element,
     })
     // Angular rejects the bootstrap with what it handed the ErrorHandler of a typed template.

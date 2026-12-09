@@ -59,10 +59,11 @@ export abstract class AbstractRenderer {
     });
   }
 
-  protected previousStoryRenderInfo = new Map<HTMLElement, StoryRenderInfo>();
+  protected previousStoryRenderInfo = new WeakMap<HTMLElement, StoryRenderInfo>();
 
-  // Observable to change the properties dynamically without reloading angular module&component
-  protected storyProps$?: Subject<ICollection | undefined>;
+  // Observables to change the properties of each canvas dynamically without reloading angular
+  // module&component
+  protected storyProps$ = new WeakMap<HTMLElement, Subject<ICollection | undefined>>();
 
   protected abstract beforeFullRender(domNode?: HTMLElement): Promise<void>;
 
@@ -89,6 +90,7 @@ export abstract class AbstractRenderer {
     storyId: string;
     storyFnAngular: StoryFnAngularReturnType;
     forced: boolean;
+    typed?: boolean;
     component?: any;
     targetDOMNode: HTMLElement;
   }) {
@@ -104,8 +106,11 @@ export abstract class AbstractRenderer {
       },
       forced,
     });
-    if (this.storyProps$ && !fullRendererRequired) {
-      this.storyProps$.next(storyFnAngular.props);
+    const storyProps$ = this.storyProps$.get(targetDOMNode);
+    // Props go only to an app this canvas still has: a docs page destroys its apps when it is drawn
+    // again, and a bootstrap can fail.
+    if (storyProps$ && applicationRefs.has(targetDOMNode) && !fullRendererRequired) {
+      storyProps$.next(storyFnAngular.props);
 
       return;
     }
@@ -113,10 +118,8 @@ export abstract class AbstractRenderer {
     await this.beforeFullRender(targetDOMNode);
 
     // Complete last BehaviorSubject and set a new one for the current module
-    if (this.storyProps$) {
-      this.storyProps$.complete();
-    }
-    this.storyProps$ = newStoryProps$;
+    storyProps$?.complete();
+    this.storyProps$.set(targetDOMNode, newStoryProps$);
 
     this.initAngularRootElement(targetDOMNode, targetSelector, storyId);
 

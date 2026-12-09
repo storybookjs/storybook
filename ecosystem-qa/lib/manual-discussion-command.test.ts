@@ -58,6 +58,7 @@ beforeEach(() => {
 const creates = (state: State) =>
   state.calls.filter((call) => call.some((arg) => arg.includes('createDiscussion(')));
 
+// The `gh` stand-in is found through a POSIX PATH and run by its shebang.
 describe.skipIf(process.platform === 'win32')('manual-discussion.ts', () => {
   it('creates the discussion of a plan once in QA sweeps, and again for a changed plan', () => {
     const first = manualDiscussion(FIXTURE);

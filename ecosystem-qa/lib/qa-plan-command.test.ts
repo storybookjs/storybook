@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { join } from 'pathe';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import { draftOfPlan, planFromWindow } from './plan-draft.ts';
 import { renderPlan } from './plan-layout.ts';
@@ -13,29 +15,32 @@ import { Window } from './window.ts';
 const COMMAND = fileURLToPath(new URL('../qa-plan.ts', import.meta.url));
 const FIXTURE = readFileSync(new URL('./plan.fixture.md', import.meta.url));
 
-// Node hands a child a socket for its input, which Linux cannot open as /dev/stdin, so cat turns
-// it into a pipe.
-const qaPlan = (args: string[], input?: Buffer) =>
-  spawnSync('sh', ['-c', 'cat | "$0" "$@"', process.execPath, COMMAND, ...args], {
-    input: input ?? Buffer.alloc(0),
-    encoding: 'utf8',
-  });
+const DIR = mkdtempSync(join(tmpdir(), 'qa-plan-command-'));
+// The file a call reads its input from, where the input given to qaPlan is written.
+const INPUT = join(DIR, 'input');
+const OUT = join(DIR, 'out.md');
+afterAll(() => rmSync(DIR, { recursive: true, force: true }));
+
+const qaPlan = (args: string[], input?: Buffer) => {
+  writeFileSync(INPUT, input ?? Buffer.alloc(0));
+  return spawnSync(process.execPath, [COMMAND, ...args], { encoding: 'utf8' });
+};
 
 const withByte = (byte: number) => {
   const at = FIXTURE.indexOf('sets `storySort`') + 'sets `story'.length;
   return Buffer.concat([FIXTURE.subarray(0, at), Buffer.of(byte), FIXTURE.subarray(at)]);
 };
 
-describe.skipIf(process.platform === 'win32')('qa-plan.ts check', () => {
+describe('qa-plan.ts check', () => {
   it.each([0xfe, 0xff])('refuses the byte %d in a code span, which is no ASCII', (byte) => {
-    const { status, stderr } = qaPlan(['check', '/dev/stdin'], withByte(byte));
+    const { status, stderr } = qaPlan(['check', INPUT], withByte(byte));
 
     expect(status).toBe(1);
     expect(stderr).toContain('expected printable ASCII only');
   });
 
   it('counts the entries with more than one PR whose steps name their PRs', () => {
-    const { status, stdout } = qaPlan(['check', '/dev/stdin'], FIXTURE);
+    const { status, stdout } = qaPlan(['check', INPUT], FIXTURE);
 
     expect(status).toBe(0);
     expect(stdout).toContain(
@@ -51,14 +56,14 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts check', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('qa-plan.ts draft', () => {
+describe('qa-plan.ts draft', () => {
   const WINDOW = fileURLToPath(new URL('./plan.fixture.window.json', import.meta.url));
   const rendered = FIXTURE.toString('utf8').replace(
     '| Entries per run | 2 |',
     '| Entries per run | 4 |'
   );
   const draft = (plan: string) =>
-    qaPlan(['draft', '/dev/stdin', '--window', WINDOW, '--out', '/dev/null'], Buffer.from(plan));
+    qaPlan(['draft', INPUT, '--window', WINDOW, '--out', OUT], Buffer.from(plan));
 
   it('writes the draft of a plan that render writes from the window', () => {
     expect(draft(rendered).status).toBe(0);
@@ -71,16 +76,16 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts draft', () => {
     const { status, stderr } = draft(rendered.replace(`${row}\n`, ''));
 
     expect(status).toBe(1);
-    expect(stderr).toContain(`/dev/stdin is not the plan that render writes from ${WINDOW}.`);
+    expect(stderr).toContain(`${INPUT} is not the plan that render writes from ${WINDOW}.`);
   });
 });
 
-describe.skipIf(process.platform === 'win32')('qa-plan.ts manual', () => {
+describe('qa-plan.ts manual', () => {
   const PLAN = fileURLToPath(new URL('./plan.fixture.md', import.meta.url));
   const WINDOW = fileURLToPath(new URL('./plan.fixture.window.json', import.meta.url));
 
   it('prints the checklist of a plan that passes check with its window', () => {
-    const { status, stdout } = qaPlan(['manual', '/dev/stdin', '--window', WINDOW], FIXTURE);
+    const { status, stdout } = qaPlan(['manual', INPUT, '--window', WINDOW], FIXTURE);
 
     expect(status).toBe(0);
     expect(stdout).toContain('- [ ] On Windows 11');
@@ -92,7 +97,7 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts manual', () => {
       '| - |'
     );
     const { status, stdout, stderr } = qaPlan(
-      ['manual', '/dev/stdin', '--window', WINDOW],
+      ['manual', INPUT, '--window', WINDOW],
       Buffer.from(broken)
     );
 
@@ -105,7 +110,7 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts manual', () => {
     const window = JSON.parse(readFileSync(WINDOW, 'utf8'));
     window.prs.push({ ...window.prs[0], number: 40000 });
     const { status, stdout, stderr } = qaPlan(
-      ['manual', PLAN, '--window', '/dev/stdin'],
+      ['manual', PLAN, '--window', INPUT],
       Buffer.from(JSON.stringify(window))
     );
 
@@ -115,7 +120,7 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts manual', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('qa-plan.ts diff', () => {
+describe('qa-plan.ts diff', () => {
   const PLAN = fileURLToPath(new URL('./plan.fixture.md', import.meta.url));
   const WINDOW = fileURLToPath(new URL('./plan.fixture.window.json', import.meta.url));
   const window = Window.parse(JSON.parse(readFileSync(WINDOW, 'utf8')));
@@ -139,7 +144,7 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts diff', () => {
 
   it('prints that nothing differs for the plan that render writes from the same draft', () => {
     const { status, stdout } = diff(
-      [PLAN, '/dev/stdin'],
+      [PLAN, INPUT],
       rendered(() => {})
     );
 
@@ -150,15 +155,15 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts diff', () => {
   });
 
   it('prints each PR whose place changed, with where it was and where it is', () => {
-    const { stdout } = diff([PLAN, '/dev/stdin'], untested, '36137,37344');
+    const { stdout } = diff([PLAN, INPUT], untested, '36137,37344');
 
     expect(stdout).toContain('#36137 moved: tested by `story-sort-in-main` -> manual QA\n');
     expect(stdout).toContain('#37344 moved: manual QA -> no QA\n');
   });
 
   it('prints the entries removed and added, with their batch and repos', () => {
-    const removed = diff([PLAN, '/dev/stdin'], untested, '36137,37344');
-    const added = diff(['/dev/stdin', PLAN], untested, '36137,37344');
+    const removed = diff([PLAN, INPUT], untested, '36137,37344');
+    const added = diff([INPUT, PLAN], untested, '36137,37344');
 
     expect(removed.stdout).toContain(
       'Entry removed: `story-sort-in-main` in batch 1 on `mealdrop`\n'
@@ -168,7 +173,7 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts diff', () => {
 
   it('marks a probe among the entries', () => {
     const { stdout } = diff(
-      [PLAN, '/dev/stdin'],
+      [PLAN, INPUT],
       rendered((draft) => {
         draft.entries = draft.entries.filter((entry) => entry.slug !== 'animation-probe');
         draft.decisions['31900'] = { entries: ['preview-animations'] };
@@ -183,7 +188,7 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts diff', () => {
 
   it('prints an entry that changed, with its batch and repos before and after and what changed', () => {
     const { stdout } = diff(
-      [PLAN, '/dev/stdin'],
+      [PLAN, INPUT],
       rendered((draft) => {
         const entry = draft.entries.find((it) => it.slug === 'csf-factory-namespaces')!;
         entry.batch = 2;
@@ -203,16 +208,16 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts diff', () => {
       entry.repos = entry.repos.filter((repo) => repo.id !== 'primer-react');
     });
 
-    expect(diff([PLAN, '/dev/stdin'], struck).stdout).toContain(
+    expect(diff([PLAN, INPUT], struck).stdout).toContain(
       'Discovered repo removed: `primer-react` primer/react\n'
     );
-    expect(diff(['/dev/stdin', PLAN], struck).stdout).toContain(
+    expect(diff([INPUT, PLAN], struck).stdout).toContain(
       'Discovered repo added: `primer-react` primer/react\n'
     );
   });
 
   it('prints the manual checks removed and added, with their PRs', () => {
-    const { stdout } = diff([PLAN, '/dev/stdin'], untested, '36137,37344');
+    const { stdout } = diff([PLAN, INPUT], untested, '36137,37344');
 
     expect(stdout).toContain('Manual check removed: On Windows 11, make a React project');
     expect(stdout).toContain(
@@ -222,7 +227,7 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts diff', () => {
 
   it('prints the reasons for no QA removed and added, with their PRs, also a reworded one', () => {
     const { status, stdout } = diff(
-      [PLAN, '/dev/stdin'],
+      [PLAN, INPUT],
       rendered((draft) => {
         draft.decisions['35618'] = { none: 'the docs E2E tests of this repository cover it' };
       })
@@ -235,22 +240,22 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts diff', () => {
   });
 
   it('exits 1 with a line for each PR that moved and that --moved does not name', () => {
-    const { status, stderr } = diff([PLAN, '/dev/stdin'], untested, '36137');
+    const { status, stderr } = diff([PLAN, INPUT], untested, '36137');
 
     expect(status).toBe(1);
     expect(stderr).toBe('#37344 moved, and --moved does not name it.\n');
-    expect(diff([PLAN, '/dev/stdin'], untested, '36137,37344').status).toBe(0);
+    expect(diff([PLAN, INPUT], untested, '36137,37344').status).toBe(0);
   });
 
   it('marks in its line a PR that moved and that --moved does not name', () => {
-    const { stdout } = diff([PLAN, '/dev/stdin'], untested, '36137');
+    const { stdout } = diff([PLAN, INPUT], untested, '36137');
 
     expect(stdout).toContain('#36137 moved: tested by `story-sort-in-main` -> manual QA\n');
     expect(stdout).toContain('#37344 moved: manual QA -> no QA, and --moved does not name it\n');
   });
 
   it('exits 1 with a line for each PR that --moved names and that did not move', () => {
-    const { status, stderr } = diff([PLAN, '/dev/stdin'], untested, '36137,37344,35618,36664');
+    const { status, stderr } = diff([PLAN, INPUT], untested, '36137,37344,35618,36664');
 
     expect(status).toBe(1);
     expect(stderr).toBe(
@@ -259,10 +264,10 @@ describe.skipIf(process.platform === 'win32')('qa-plan.ts diff', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('qa-plan.ts ledger', () => {
+describe('qa-plan.ts ledger', () => {
   it('prints a row for each PR of the window, also one that the plan does not name', () => {
     const window = fileURLToPath(new URL('./plan.fixture.window.json', import.meta.url));
-    const { status, stdout } = qaPlan(['ledger', '/dev/stdin', '--window', window], FIXTURE);
+    const { status, stdout } = qaPlan(['ledger', INPUT, '--window', window], FIXTURE);
 
     expect(status).toBe(0);
     expect(stdout).toContain('| 36153 | qa:success | Addon A11y |');

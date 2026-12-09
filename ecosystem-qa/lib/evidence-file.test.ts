@@ -30,7 +30,7 @@ describe('writeEvidence', () => {
     expect(refused).not.toHaveBeenCalled();
   });
 
-  it.skipIf(process.platform === 'win32').each(['append', 'replace'] as const)(
+  it.each(['append', 'replace'] as const)(
     'refuses to %s through a symlink, leaves its target alone, and reports it',
     (how) => {
       const target = join(dir, 'host-file.sh');
@@ -70,17 +70,14 @@ describe('readEvidence', () => {
     expect(readEvidence(join(dir, 'install-seconds.txt'))).toBeUndefined();
   });
 
-  it.skipIf(process.platform === 'win32')(
-    'gives nothing for a symlink, and does not read its target',
-    () => {
-      const target = join(dir, 'host-file.txt');
-      writeFileSync(target, '42\n');
-      const file = join(dir, 'install-seconds.txt');
-      symlinkSync(target, file);
+  it('gives nothing for a symlink, and does not read its target', () => {
+    const target = join(dir, 'host-file.txt');
+    writeFileSync(target, '42\n');
+    const file = join(dir, 'install-seconds.txt');
+    symlinkSync(target, file);
 
-      expect(readEvidence(file)).toBeUndefined();
-    }
-  );
+    expect(readEvidence(file)).toBeUndefined();
+  });
 
   it.skipIf(process.platform === 'win32')(
     'gives nothing for a FIFO without waiting for a writer',

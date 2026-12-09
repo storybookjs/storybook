@@ -63,6 +63,8 @@ function given({ holds, alone }: AttributeReading, held: Held | undefined): Code
 
 export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLanguage {
   const [open, close] = syntax.brackets;
+  const between = dialect.content ?? 'children';
+  const namesOf = (tag: string) => dialect.names?.(tag) ?? [tag];
 
   const isTag = (node: SyntaxNode) => syntax.tags.includes(node.name);
 
@@ -136,7 +138,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       at: tag.from,
       props: Object.fromEntries([
         ...Array.from(attributesOf(tag, code), ([prop, attribute]) => [prop, attribute.given]),
-        ...(content?.given ? [['children', content.given]] : []),
+        ...(content?.given ? [[between, content.given]] : []),
       ]),
     };
   }
@@ -225,7 +227,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       const cursor = syntax.parse(code).cursor();
       do {
         const tag = syntax.tags.includes(cursor.name) ? nameOf(cursor.node, code) : undefined;
-        if (tag !== undefined && (name === undefined || tag === name)) {
+        if (tag !== undefined && (name === undefined || namesOf(tag).includes(name))) {
           return elementOf(cursor.node, code);
         }
       } while (cursor.next());
@@ -239,7 +241,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
         return undefined;
       }
       const change =
-        prop === 'children'
+        prop === between
           ? contentChange(tag, code, value)
           : attributeChange(tag, code, prop, value);
       const written = change && code.slice(0, change.from) + change.insert + code.slice(change.to);
@@ -293,7 +295,9 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
         ? { writes: 'text', from: node.from + 1, element, prop: reading.prop }
         : undefined;
     },
-    openProp: (prop, holdsCode) =>
-      (holdsCode && dialect.openAttribute?.(prop)) || [`${prop}="`, '"'],
+    openProp: (prop, holds) =>
+      (holds !== 'text' && dialect.openAttribute?.(prop, holds)) || [`${prop}="`, '"'],
+    content: between,
+    component: (tag, names) => namesOf(tag).find((name) => names.includes(name)),
   };
 }

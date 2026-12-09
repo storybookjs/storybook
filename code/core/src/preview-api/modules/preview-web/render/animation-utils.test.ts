@@ -254,6 +254,33 @@ describe('pauseAnimations', () => {
     expect(transition.play).toHaveBeenCalledTimes(1);
     expect(transition.playState).toBe('running');
   });
+
+  test('makes CSS transitions instant until cleanup', () => {
+    const sheets = () =>
+      document.querySelectorAll('style[data-storybook-pause-transitions]').length;
+
+    restore = pauseAnimations();
+    const whilePaused = sheets();
+    restore();
+    restore = () => {};
+
+    expect(whilePaused).toBe(1);
+    expect(sheets()).toBe(0);
+  });
+
+  test('keeps the sheet of a nested pause until its own cleanup', () => {
+    const sheets = () =>
+      document.querySelectorAll('style[data-storybook-pause-transitions]').length;
+
+    const outer = pauseAnimations();
+    const inner = pauseAnimations();
+    inner();
+    const afterInner = sheets();
+    outer();
+
+    expect(afterInner).toBe(1);
+    expect(sheets()).toBe(0);
+  });
 });
 
 describe('waitForAnimations', () => {

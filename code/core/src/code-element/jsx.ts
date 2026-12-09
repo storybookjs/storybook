@@ -42,7 +42,6 @@ export const jsx = (dialect: CodeDialect): CodeLanguage =>
           childrenOf(parameters).some(({ name }) => /^\w/.test(name) && !name.endsWith('Comment'))
         );
       },
-      open: (prop, code) => (code ? [`${prop}={`, '}'] : [`${prop}="`, '"']),
     },
     dialect
   );

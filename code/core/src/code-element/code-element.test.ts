@@ -370,7 +370,7 @@ describe('the place that is being written', () => {
     ['<|', { writes: 'tag', from: 1 }],
     ['<my-card><my-bu|', { writes: 'tag', from: 10 }],
     ['<Button |', { writes: 'prop', from: 8, element: 'Button', prop: '' }],
-    ['<my-button :la| />', { writes: 'prop', from: 11, element: 'my-button', prop: 'la' }],
+    ['<my-button la| />', { writes: 'prop', from: 11, element: 'my-button', prop: 'la' }],
     ['<my-button label="|">', { writes: 'text', from: 18, element: 'my-button', prop: 'label' }],
     [
       '<Button on={() => a > b} label="|" />',
@@ -395,12 +395,17 @@ describe('the place that is being written', () => {
     expect(written(jsx, code)).toBeUndefined();
   });
 
-  it.each(['<my-a>|</my-a>', '<my-a b="c"|>', '<A :count="|" />', '<A @click="|" />', '<A b=c|>'])(
-    'is none of a template at %s',
-    (code) => {
-      expect(written(template, code)).toBeUndefined();
-    }
-  );
+  it.each([
+    '<my-a>|</my-a>',
+    '<my-a b="c"|>',
+    '<A :cou| />',
+    '<A :count="|" />',
+    '<A @click="|" />',
+    '<A b=c|>',
+    '<A b="c {d|} e" />',
+  ])('is none of a template at %s', (code) => {
+    expect(written(template, code)).toBeUndefined();
+  });
 
   it('names the element with the props its tag writes', () => {
     expect(jsx.placeAt(...at('<Button size="sm" disabled |>Save</Button>'))).toMatchObject({
@@ -414,10 +419,16 @@ describe('the place that is being written', () => {
 });
 
 describe('a prop that is still to get its value', () => {
-  it('is written around the place of its value, in braces where JSX holds code', () => {
-    expect(jsx.openProp('label', false)).toEqual(['label="', '"']);
-    expect(jsx.openProp('count', true)).toEqual(['count={', '}']);
-    expect(html.openProp('label', false)).toEqual(['label="', '"']);
+  it('is written around the place of its value, as text or as its dialect opens code', async () => {
+    const braces = await codeLanguage({
+      grammar: 'jsx',
+      ...dialect,
+      openAttribute: (prop) => [`${prop}={`, '}'],
+    });
+
+    expect(braces.openProp('label', false)).toEqual(['label="', '"']);
+    expect(braces.openProp('count', true)).toEqual(['count={', '}']);
+    expect(html.openProp('count', true)).toEqual(['count="', '"']);
   });
 });
 

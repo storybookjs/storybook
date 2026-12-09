@@ -20,6 +20,7 @@ import {
   kindClass,
   lightDark,
 } from './code-colours.ts';
+import type { CodeComponents } from './code-completion.ts';
 import type { EditorParser } from './code-mirror.ts';
 import type { Piece } from './highlight.ts';
 
@@ -33,7 +34,8 @@ interface Editor {
     doc: string,
     label: string,
     onChange: (doc: string) => void,
-    onCaret: (doc: string, at: number | undefined) => void
+    onCaret: (doc: string, at: number | undefined) => void,
+    components: () => CodeComponents | undefined
   ) => EditorView;
   replace: (view: EditorView, doc: string) => void;
   mistakeLine: (view: EditorView) => number | undefined;
@@ -132,8 +134,8 @@ const loadEditor = once(async (grammar: TypedGrammar) => {
   ]);
   const language = languageOf(parser);
   editors.set(grammar, {
-    mount: (parent, doc, label, onChange, onCaret) =>
-      mount(parent, { doc, language, label, onChange, onCaret }),
+    mount: (parent, doc, label, onChange, onCaret, components) =>
+      mount(parent, { doc, language, grammar, label, onChange, onCaret, components }),
     replace,
     mistakeLine,
     misnamedTagLine,
@@ -162,11 +164,7 @@ const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
   textAlign: 'left',
   // As wide as the editor draws a tab.
   tabSize: 4,
-  // As a form field of the manager shows that it has the focus.
-  '.cm-editor.cm-focused': {
-    outline: 'none',
-    boxShadow: `${theme.color.secondary} 0 0 0 1px inset`,
-  },
+  '.cm-editor.cm-focused': { outline: 'none' },
   // The first line ends before the tools that stand over the code's corner.
   '--sb-story-code-tools': `${TOOLS_INSET * 2 + tools * TOOL_SIZE}px`,
   // One colour a kind, for the editor and for the code that stands there before it.
@@ -243,6 +241,8 @@ export interface StoryCodeProps {
    * caret is when someone put it there: by the pointer, a key, or the focus.
    */
   onCaret?: (code: string, at: number | undefined) => void;
+  /** What the code can name, which the editor offers while it is typed in and with Ctrl+Space. */
+  components?: CodeComponents;
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
   /**
@@ -268,6 +268,7 @@ export const StoryCode = ({
   copyable = true,
   onChange,
   onCaret,
+  components,
   onReset,
   error,
   className,
@@ -292,9 +293,9 @@ export const StoryCode = ({
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The line of an element the code it holds closes by another name than it opened with.
   const [misnamed, setMisnamed] = useState<number>();
-  const latest = useRef({ onChange, onCaret });
+  const latest = useRef({ onChange, onCaret, components });
   useLayoutEffect(() => {
-    latest.current = { onChange, onCaret };
+    latest.current = { onChange, onCaret, components };
   });
 
   useEffect(() => {
@@ -385,8 +386,13 @@ export const StoryCode = ({
         }, TYPING_MS);
       }
     };
-    const mounted = editor.mount(host.current!, shown, ariaLabel, typed, (doc, at) =>
-      latest.current.onCaret?.(doc, at)
+    const mounted = editor.mount(
+      host.current!,
+      shown,
+      ariaLabel,
+      typed,
+      (doc, at) => latest.current.onCaret?.(doc, at),
+      () => latest.current.components
     );
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;

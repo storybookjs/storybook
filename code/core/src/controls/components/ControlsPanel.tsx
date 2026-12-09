@@ -16,8 +16,11 @@ import {
   useStorybookApi,
   useStorybookState,
 } from 'storybook/manager-api';
-import type { DocgenService, StoryDocsService } from 'storybook/open-service';
-import type { StoryComponentsService } from '../../shared/open-service/services/story-components/definition.ts';
+import type {
+  DocgenService,
+  StoryComponentsService,
+  StoryDocsService,
+} from 'storybook/open-service';
 import { styled } from 'storybook/theming/emotion';
 
 import {
@@ -120,7 +123,8 @@ function ControlsPanelTable({
     storyData.id,
     framedPreview,
     api,
-    liveStoryId === storyData.id && !storyData.refId
+    liveStoryId === storyData.id && !storyData.refId,
+    storyComponentsService
   );
   const controls = useElementControls(
     storyData.id,

@@ -182,6 +182,7 @@ describe('elementControls', () => {
       storyCode: {
         said: { storyId: 'button--default', code: input.typed, error: input.error },
         edited: input.typed !== undefined,
+        components: undefined,
         update,
         reset,
         resetWith: () => () => {},

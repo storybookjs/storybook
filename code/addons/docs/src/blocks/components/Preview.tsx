@@ -29,7 +29,7 @@ export type PreviewProps = PropsWithChildren<{
   codeEditing?: Partial<
     Pick<
       ComponentProps<typeof StoryCode>,
-      'code' | 'narrow' | 'ariaLabel' | 'onChange' | 'onCaret' | 'onReset' | 'error'
+      'code' | 'narrow' | 'ariaLabel' | 'onChange' | 'onCaret' | 'components' | 'onReset' | 'error'
     >
   >;
   withToolbar?: boolean;

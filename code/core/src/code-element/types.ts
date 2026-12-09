@@ -14,7 +14,8 @@ export interface CodeElement {
 /**
  * What is being written at a place of the code, from `from` on: the name of a `tag`, or in the tag
  * of `element`, the name of a `prop` or the `text` of one between its quotes. `prop` is the prop
- * that is written there, and `''` in the room between two props.
+ * that is written there, and `''` in the room between two props. A name that is more than its
+ * prop, as Vue's `:count`, is no place.
  */
 export type CodePlace = { from: number } & (
   | { writes: 'tag' }
@@ -43,8 +44,7 @@ export interface CodeLanguage {
   placeAt(code: string, at: number): CodePlace | undefined;
   /**
    * A prop as a tag first writes it, as what stands before and after the place its value is typed:
-   * `['label="', '"']`, and where the language writes a value that is `code` another way, as JSX
-   * does, `['count={', '}']`.
+   * `['label="', '"']`, and for a value that is `code`, what the dialect opens such a prop with.
    */
   openProp(prop: string, code: boolean): readonly [before: string, after: string];
 }
@@ -95,6 +95,12 @@ export type CodeDialect = (
    * @throws {UnprintableArgError} For a value, or a prop, the language has no code for.
    */
   printAttribute(prop: string, value: unknown): string;
+  /**
+   * The attribute that gives `prop` code that is still to be typed, as what stands before and after
+   * that code: `['count={', '}']` in JSX. Without it such a prop is written as one that holds text,
+   * `count=""`.
+   */
+  openAttribute?(prop: string): readonly [before: string, after: string];
   /**
    * A value as it stands between an element's tags.
    *

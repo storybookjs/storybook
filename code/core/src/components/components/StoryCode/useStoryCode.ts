@@ -7,6 +7,10 @@ import {
 } from 'storybook/internal/core-events';
 import type { StoryId } from 'storybook/internal/types';
 
+import type { StoryComponentsService } from 'storybook/open-service';
+
+import type { CodeComponents } from './code-completion.ts';
+
 type Preview = typeof __STORYBOOK_PREVIEW__ | undefined;
 
 /** The preview of the page itself, which a docs page is drawn in. */
@@ -26,6 +30,40 @@ export const framedPreview = (): Preview => {
   }
 };
 
+// Of the components the service knows for the story's file, the ones the story's preview hands out
+// to typed code: the service also names an import the file never reads, which no code can draw.
+function storyCodeComponents(
+  storyId: StoryId,
+  preview: () => Preview,
+  { queries: { storyComponents, storyComponent } }: StoryComponentsService
+): CodeComponents {
+  const id = storyId.split('--')[0];
+  // A dev server has the props of a component once the names of its story file were asked for.
+  const named = async () =>
+    (storyComponents.get({ id }) ?? (await storyComponents.loaded({ id }).catch(() => undefined)))
+      ?.components ?? {};
+  return {
+    names: async () => {
+      const [components, handedOut = []] = await Promise.all([
+        named(),
+        // Nothing, where the preview could not load the story's file.
+        preview()
+          ?.storyCodeNames({ storyId })
+          .catch(() => []),
+      ]);
+      return Object.keys(components).filter((name) => handedOut.includes(name.split('.')[0]));
+    },
+    // By the key the name has now: a component gets another key whenever one of its props changes.
+    props: async (name) => {
+      const components = await named();
+      const key = Object.hasOwn(components, name) ? components[name] : undefined;
+      return key === undefined
+        ? undefined
+        : (await storyComponent.loaded({ key }).catch(() => undefined))?.argTypes;
+    },
+  };
+}
+
 /**
  * The code typed for a story in this tab, which the story's preview holds. `said` is what that
  * preview says of it: the code, why it does not draw the story, and why it cannot be edited. It is
@@ -34,6 +72,9 @@ export const framedPreview = (): Preview => {
  *
  * The preview is read and told directly, on its own origin, never over the channel: typed code
  * runs with the power of a story file. An event only says when to read again.
+ *
+ * With the story-components `service`, `components` is what the code can name, for `StoryCode` to
+ * offer while it is typed in. Nothing of it is asked before then.
  */
 export function useStoryCode(
   storyId: StoryId,
@@ -42,7 +83,8 @@ export function useStoryCode(
     on: (type: string, listener: (event?: any) => void) => unknown;
     off: (type: string, listener: (event?: any) => void) => unknown;
   },
-  asked: boolean
+  asked: boolean,
+  service?: StoryComponentsService
 ) {
   const [said, setSaid] = useState<StoryCodeState>();
   // Counts the reads, and what this tab told the preview since: an answer to a read started before
@@ -92,6 +134,7 @@ export function useStoryCode(
     said: current,
     /** Typed code draws the story in place of its file's render, which is what takes the args. */
     edited,
+    components: service && storyCodeComponents(storyId, preview, service),
     update: (code: string) => tell((there) => there.updateStoryCode({ storyId, code })),
     reset,
     /** A reset of the story's args that puts back the code typed for it too. */

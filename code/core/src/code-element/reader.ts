@@ -35,7 +35,6 @@ export interface Syntax {
   codeIn(content: SyntaxNode[], code: string): Range[] | undefined;
   // Whether the code is a function with parameters, in a grammar that has functions.
   takesArgs?(tree: Tree): boolean;
-  open: CodeLanguage['openProp'];
 }
 
 // Text as it reads between tags: its lines without the room around them.
@@ -275,9 +274,12 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       }
       const [attribute, , value] =
         node.parent?.name === syntax.attribute ? childrenOf(node.parent) : [];
-      const reading = attribute && dialect.attribute(code.slice(attribute.from, attribute.to));
+      const written = attribute && code.slice(attribute.from, attribute.to);
+      const reading = written === undefined ? undefined : dialect.attribute(written);
       if (node.from === attribute?.from) {
-        return { writes: 'prop', from: node.from, element, prop: reading?.prop ?? '' };
+        return reading?.prop === written
+          ? { writes: 'prop', from: node.from, element, prop: written }
+          : undefined;
       }
       const quote = code[node.from];
       const closed = node.to - node.from > 1 && code[node.to - 1] === quote;
@@ -286,10 +288,12 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
         reading &&
         !reading.holds &&
         `'"`.includes(quote) &&
+        'text' in syntax.held(node, code) &&
         !(at === node.to && closed)
         ? { writes: 'text', from: node.from + 1, element, prop: reading.prop }
         : undefined;
     },
-    openProp: syntax.open,
+    openProp: (prop, holdsCode) =>
+      (holdsCode && dialect.openAttribute?.(prop)) || [`${prop}="`, '"'],
   };
 }

@@ -22,6 +22,7 @@ const inButton = code.indexOf('<Button') + 1;
 const storyCodeOf = (typed?: string) => ({
   said: { storyId: 'card--default', code: typed },
   edited: typed !== undefined,
+  components: undefined,
   update: vi.fn(),
   reset: vi.fn(),
   resetWith: () => () => {},

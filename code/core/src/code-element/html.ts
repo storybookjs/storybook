@@ -126,7 +126,6 @@ export function html(dialect: HtmlDialect): CodeLanguage {
         }
         return codeIn(text, from);
       },
-      open: (prop) => [`${prop}="`, '"'],
     },
     dialect
   );

@@ -7,6 +7,8 @@ import { FORCE_REMOUNT } from 'storybook/internal/core-events';
 import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
 import type { ModuleExport, ModuleExports } from 'storybook/internal/types';
 
+import { getService } from 'storybook/preview-api';
+
 import type { Layout, PreviewProps as PurePreviewProps } from '../components';
 import { Preview as PurePreview } from '../components';
 import { DocsContext } from './DocsContext';
@@ -84,11 +86,13 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
     service.loading
   );
   // Code that is how the story is drawn can be typed in, where the preview says so.
-  const { said, edited, update, reset } = useStoryCode(
+  const asked = service.live && sourceProps.code === service.markup;
+  const { said, edited, components, update, reset } = useStoryCode(
     story.id,
     pagePreview,
     docsContext.channel,
-    service.live && sourceProps.code === service.markup
+    asked,
+    asked ? getService('core/story-components', { internal: true }) : undefined
   );
 
   const sourceState = props.sourceState ?? story.parameters.docs?.canvas?.sourceState;
@@ -124,6 +128,7 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
               typed === service.markup || typed === service.narrow ? reset() : update(typed)
           : undefined,
         onCaret,
+        components,
         onReset: edited ? reset : undefined,
         error: said?.error?.message,
       }}

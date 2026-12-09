@@ -6,9 +6,11 @@ import {
   syntaxTree,
 } from '@codemirror/language';
 import { Compartment, EditorState, type Extension, Transaction } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { EditorView, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 
+import { lightDark } from './code-colours.ts';
+import type { CodeComponents } from './code-completion.ts';
 import { highlighter } from './highlight.ts';
 
 // The type and the room around the text are those of the code `StoryCode` shows before the editor
@@ -18,6 +20,7 @@ const look = EditorView.theme({
   '.cm-content': { padding: '16px 0', caretColor: 'auto' },
   '.cm-line': { padding: '0 16px' },
   '.cm-line:first-child': { paddingRight: 'var(--sb-story-code-tools)' },
+  '.cm-content ::selection': { backgroundColor: lightDark(['#c8e1ff', '#2f4f6f']) },
 });
 
 // The parser an editor reads code with: that of JSX, or of HTML, which is built the same way.
@@ -28,12 +31,17 @@ export const languageOf = (parser: EditorParser): Language => LRLanguage.define(
 // The undo history and the keys that edit load with the first editor that gets the focus, so code
 // that is only read never loads them.
 const editing = new Compartment();
+const notEditing: Extension = [];
 let loadingEditing: Promise<Extension> | undefined;
 const whileTypedIn = EditorView.domEventHandlers({
   focus: (_, view) => {
     loadingEditing ??= import('./code-editing.ts').then((loaded) => loaded.editing);
     loadingEditing.then(
-      (extension) => view.dispatch({ effects: editing.reconfigure(extension) }),
+      (extension) => {
+        if (editing.get(view.state) === notEditing) {
+          view.dispatch({ effects: editing.reconfigure(extension) });
+        }
+      },
       // Tried again at the next focus. Until then the code can be typed in, without undo.
       () => (loadingEditing = undefined)
     );
@@ -42,23 +50,101 @@ const whileTypedIn = EditorView.domEventHandlers({
   drop: () => true,
 });
 
-// An editor in `parent` that holds `doc`, coloured as `language` reads it. `onChange` hears the
-// code after every change of it. `onCaret` hears it too, with where the caret is when someone put
-// it there: by the pointer, a key, or the focus.
+// What typing brings loads with the first key pressed in an editor but Tab, which leaves it, or
+// the first input, and not with a click or the focus. JSX is then read as CodeMirror's own language
+// for it, which knows how its lines indent and what comments them out, and its tags close
+// themselves; that package brings CodeMirror's completion along. And with `components`, what can be
+// typed is offered: a typed character and the keys that ask open the list.
+const read = new Compartment();
+const typing = new Compartment();
+const notTyping: Extension = [];
+function whileTyping(grammar: string, components: () => CodeComponents | undefined) {
+  let loading: Promise<void> | undefined;
+  let asked = false;
+  const load = (view: EditorView, open: boolean) => {
+    if (typing.get(view.state) !== notTyping) {
+      return false;
+    }
+    asked ||= open;
+    // Once for the editor; the list opens if a key asked for it while it loaded.
+    loading ??= Promise.all([
+      grammar === 'jsx' ? import('@codemirror/lang-javascript') : undefined,
+      components() && import('./code-completion.ts'),
+    ])
+      .then(async ([jsx, completing]) => {
+        const offered = await completing?.completion(components);
+        view.dispatch({
+          effects: [
+            typing.reconfigure([jsx?.autoCloseTags ?? [], offered || []]),
+            ...(jsx ? [read.reconfigure(jsx.tsxLanguage)] : []),
+          ],
+        });
+        if (offered && asked && view.hasFocus) {
+          completing?.startCompletion(view);
+        }
+      })
+      // Tried again at the next key. Until then the code is typed as it was.
+      .catch(() => {
+        loading = undefined;
+        asked = false;
+      });
+    return Boolean(components());
+  };
+  const ask = (view: EditorView) => load(view, true);
+  return [
+    typing.of(notTyping),
+    // Every key is seen, also one that a keymap takes.
+    EditorView.domEventObservers({
+      keydown: ({ key }, view) => {
+        if (key !== 'Tab') {
+          load(view, false);
+        }
+      },
+    }),
+    EditorView.updateListener.of(({ view, transactions }) => {
+      if (transactions.some((transaction) => transaction.isUserEvent('input'))) {
+        // A new line is no character, also where the browser typed it before the keys had loaded.
+        const typed = transactions.some((transaction) => {
+          let newLine = false;
+          transaction.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
+            newLine ||= inserted.lines > 1;
+          });
+          return transaction.isUserEvent('input.type') && !newLine;
+        });
+        load(view, typed);
+      }
+    }),
+    // The keys of CodeMirror's `completionKeymap`, which takes them once it has loaded.
+    keymap.of([
+      { key: 'Ctrl-Space', run: ask },
+      { mac: 'Alt-`', run: ask },
+      { mac: 'Alt-i', run: ask },
+    ]),
+  ];
+}
+
+// An editor in `parent` that holds `doc`, coloured as `language` reads its `grammar`. `onChange`
+// hears the code after every change of it. `onCaret` hears it too, with where the caret is when
+// someone put it there: by the pointer, a key, or the focus. `components` is what it offers while
+// it is typed in.
 export function mount(
   parent: HTMLElement,
   {
     doc,
     language,
+    grammar,
     label,
     onChange,
     onCaret,
+    components,
   }: {
     doc: string;
     language: Language;
+    grammar: string;
     label: string;
     onChange: (doc: string) => void;
     onCaret: (doc: string, at: number | undefined) => void;
+    components: () => CodeComponents | undefined;
   }
 ) {
   return new EditorView({
@@ -66,8 +152,9 @@ export function mount(
     state: EditorState.create({
       doc,
       extensions: [
-        editing.of([]),
+        editing.of(notEditing),
         whileTypedIn,
+        whileTyping(grammar, components),
         EditorView.updateListener.of((update) => {
           const { doc, selection } = update.state;
           if (update.docChanged) {
@@ -78,7 +165,7 @@ export function mount(
             onCaret(doc.toString(), put ? selection.main.head : undefined);
           }
         }),
-        language,
+        read.of(language),
         syntaxHighlighting(highlighter),
         look,
         EditorView.contentAttributes.of({ 'aria-label': label }),

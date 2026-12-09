@@ -91,4 +91,86 @@ describe('useStoryCode', () => {
     expect(result.current.said).toBeUndefined();
     expect(result.current.edited).toBe(false);
   });
+
+  describe('components', () => {
+    const argTypes = { label: { name: 'label' } };
+    const setup = (components: Record<string, string> | undefined) => {
+      const names = { id: 'button', components: components ?? {} };
+      const service = {
+        queries: {
+          storyComponents: {
+            get: vi.fn(() => (components ? names : undefined)),
+            loaded: vi.fn(async () => names),
+          },
+          storyComponent: {
+            loaded: vi.fn(async ({ key }: { key: string }) =>
+              key === 'key-of-button' ? { argTypes } : undefined
+            ),
+          },
+        },
+      };
+      const preview = {
+        storyCode: vi.fn(async () => undefined),
+        storyCodeNames: vi.fn(async () => ['Button', 'Menu', 'helper']),
+      } as unknown as Preview;
+      const { result } = renderHook(() =>
+        useStoryCode(storyId, () => preview, new Channel({}), true, service as never)
+      );
+      return { service, preview, components: () => result.current.components! };
+    };
+
+    it('names the components the service knows that the preview hands out to typed code', async () => {
+      const { preview, components } = setup({
+        Button: 'key-of-button',
+        'Menu.Item': 'key-of-item',
+        Unused: 'key-of-unused',
+      });
+
+      expect(await components().names()).toEqual(['Button', 'Menu.Item']);
+      expect(preview.storyCodeNames).toHaveBeenCalledWith({ storyId });
+    });
+
+    it('asks nothing of the service or the preview until something is to be offered', () => {
+      const { service, preview } = setup(undefined);
+
+      expect(service.queries.storyComponents.loaded).not.toHaveBeenCalled();
+      expect(preview.storyCodeNames).not.toHaveBeenCalled();
+    });
+
+    it('loads the names of the story file before the props of one of its components', async () => {
+      const { service, components } = setup(undefined);
+      service.queries.storyComponents.loaded.mockResolvedValue({
+        id: 'button',
+        components: { Button: 'key-of-button' },
+      });
+
+      expect(await components().props('Button')).toBe(argTypes);
+      expect(service.queries.storyComponents.loaded).toHaveBeenCalledWith({ id: 'button' });
+    });
+
+    it('reads a component by the key its name has when it is asked', async () => {
+      const { service, components } = setup({ Button: 'key-of-button' });
+      expect(await components().props('Button')).toBe(argTypes);
+
+      service.queries.storyComponents.get.mockReturnValue({
+        id: 'button',
+        components: { Button: 'key-after-a-prop-changed' },
+      });
+
+      expect(await components().props('Button')).toBeUndefined();
+      expect(service.queries.storyComponent.loaded).toHaveBeenLastCalledWith({
+        key: 'key-after-a-prop-changed',
+      });
+    });
+
+    it('has no props for a name the service does not know, or when it cannot be asked', async () => {
+      const { service, components } = setup({ Button: 'key-of-button' });
+      expect(await components().props('constructor')).toBeUndefined();
+
+      service.queries.storyComponent.loaded.mockRejectedValue(new Error('Not Found'));
+
+      expect(await components().props('Button')).toBeUndefined();
+      expect(service.queries.storyComponent.loaded).toHaveBeenCalledTimes(1);
+    });
+  });
 });

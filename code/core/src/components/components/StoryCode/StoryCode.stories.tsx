@@ -2,6 +2,9 @@ import React from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
+import type { StrictArgTypes } from 'storybook/internal/types';
+
+import { EditorView } from '@codemirror/view';
 import { AlertIcon } from '@storybook/icons';
 
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
@@ -493,5 +496,145 @@ export const TakesBackTheFocusAFrameTakes: Story = {
     await waitFor(() => expect(document.activeElement).toBe(editor));
     await userEvent.keyboard('x');
     await waitFor(() => expect(editor.textContent).toContain('x'));
+  },
+};
+
+const buttonProps = {
+  label: { name: 'label', type: { name: 'string', required: true } },
+  variant: {
+    name: 'variant',
+    description: 'How much the button stands out.',
+    type: { name: 'enum', value: ['primary', 'secondary', null] },
+    table: { type: { summary: '"primary" | "secondary" | null' } },
+  },
+  disabled: { name: 'disabled', type: { name: 'boolean' } },
+  onClick: { name: 'onClick', type: { name: 'function' } },
+} satisfies StrictArgTypes;
+
+const offered = () =>
+  Array.from(
+    document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]'),
+    (option) => option.querySelector('.cm-completionLabel')?.textContent
+  );
+
+// The editor hears of a caret that is set from outside a moment after it is set.
+const caretAtTheEnd = async (editor: HTMLElement) => {
+  await userEvent.click(editor);
+  getSelection()!.selectAllChildren(editor);
+  getSelection()!.collapseToEnd();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+};
+
+// CodeMirror takes no key for a list in the first moment after it opened.
+const offers = async (labels: string[]) => {
+  await waitFor(() => expect(offered()).toEqual(labels));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+};
+
+/**
+ * With `components` the editor offers what the code can name where it is typed: the components
+ * after `<`, the props a tag does not write yet inside it, and between the quotes of a prop that
+ * lists its values, those values. A prop is put in as it is most often written. Nothing is asked
+ * of `components` before a key is typed.
+ */
+export const OffersTagsPropsAndValues: Story = {
+  args: {
+    code: '',
+    onChange: fn(),
+    components: {
+      names: fn(async () => ['Button', 'Card']),
+      props: fn(async (name: string) => (name === 'Button' ? buttonProps : undefined)),
+    },
+  },
+  play: async ({ args, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    await expect(args.components!.names).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('<');
+    await offers(['Button', 'Card']);
+    await userEvent.keyboard('Bu{Enter}');
+    await expect(editor).toHaveTextContent(/^<Button$/);
+
+    await userEvent.keyboard(' ');
+    await offers(['label', 'disabled', 'onClick', 'variant']);
+    await userEvent.keyboard('var{Enter}');
+    await offers(['primary', 'secondary']);
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await expect(editor).toHaveTextContent(/^<Button variant="secondary"$/);
+
+    await userEvent.keyboard('{End} ');
+    await offers(['label', 'disabled', 'onClick']);
+    await userEvent.keyboard('dis{Enter} ');
+    await offers(['label', 'onClick']);
+    await userEvent.keyboard('on{Enter}');
+    await expect(editor).toHaveTextContent(/^<Button variant="secondary" disabled onClick=\{\}$/);
+    await waitFor(() =>
+      expect(args.onChange).toHaveBeenLastCalledWith(
+        '<Button variant="secondary" disabled onClick={}'
+      )
+    );
+  },
+};
+
+/**
+ * Ctrl+Space asks for the list, also in an editor nothing was typed in yet, and again once it was
+ * closed. Nothing is offered where the code holds an expression.
+ */
+export const OffersWhenAsked: Story = {
+  args: { ...OffersTagsPropsAndValues.args, code: '<' },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await caretAtTheEnd(editor);
+    await userEvent.keyboard('{Control>} {/Control}');
+    await offers(['Button', 'Card']);
+    await userEvent.keyboard('{Enter} ');
+    await offers(['label', 'disabled', 'onClick', 'variant']);
+    await userEvent.keyboard('{Escape}');
+    await expect(offered()).toEqual([]);
+
+    await userEvent.keyboard('{Control>} {/Control}');
+    await offers(['label', 'disabled', 'onClick', 'variant']);
+
+    await userEvent.keyboard('{Escape}onClick={{{Control>} {/Control}');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(editor).toHaveTextContent(/^<Button onClick=\{$/);
+    await expect(offered()).toEqual([]);
+  },
+};
+
+/** A key that types no character, such as Enter or a paste, opens no list. */
+export const OffersNothingAtAKeyThatTypesNoCharacter: Story = {
+  args: { ...OffersTagsPropsAndValues.args, code: '<Button ' },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await caretAtTheEnd(editor);
+    // A new line as the browser types it, before the editor's keys have loaded.
+    const view = EditorView.findFromDOM(editor)!;
+    view.dispatch(view.state.replaceSelection('\n'), { userEvent: 'input.type' });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(offered()).toEqual([]);
+
+    await userEvent.keyboard('{Enter}');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(offered()).toEqual([]);
+
+    await userEvent.keyboard('d');
+    await offers(['disabled']);
+  },
+};
+
+/** Once a key was pressed, JSX is read as CodeMirror's own language, and Mod-/ comments a line out. */
+export const CommentsOutALine: Story = {
+  args: { code: '<Card>\n  <Button />\n</Card>', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await userEvent.keyboard('{ArrowDown}');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const mod = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+    await userEvent.keyboard(`{${mod}>}/{/${mod}}`);
+    await expect(editor).toHaveTextContent('{/* <Button /> */}');
   },
 };

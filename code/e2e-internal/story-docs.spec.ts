@@ -430,7 +430,10 @@ test.describe('story-docs open service', () => {
       });
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.type(typed);
+      // Put in at once, as a paste is: a tag typed key by key closes itself, once the first key
+      // has loaded what typing brings.
+      await page.keyboard.insertText(typed);
+      await expect(editor).toHaveText(typed);
     };
     // Within the tab: loading the page again would drop what was typed.
     const openInSidebar = (page: Page, id: string) =>
@@ -510,7 +513,7 @@ test.describe('story-docs open service', () => {
       page,
     }) => {
       await gotoStory(page, withoutTransformStoryPath);
-      await typeCode(page, storyCode(page), '<button>Half typed');
+      await typeCode(page, storyCode(page), '<button label=');
 
       await expect(storyCode(page).getByRole('alert')).toHaveText('This does not compile.');
       await expectPreviewButtonLabel(page, 'Without transform');
@@ -530,6 +533,37 @@ test.describe('story-docs open service', () => {
       await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="Without transform" \/>$/, {
         timeout: PREVIEW_STORY_TIMEOUT,
       });
+    });
+
+    test('the editor offers the components of the story file, their props and their values', async ({
+      page,
+    }) => {
+      await gotoStory(page, '/story/manager-components-textflip--default');
+      const editor = storyCode(page).locator('.cm-content');
+      await expect(editor).toHaveAttribute('contenteditable', 'true', {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+      const offered = page.locator('.cm-tooltip-autocomplete .cm-completionLabel');
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+Home');
+      await page.keyboard.press('End');
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.type(' var');
+      // CodeMirror takes no key for a list in the first moment after it opened.
+      const pick = async () => {
+        await page.waitForTimeout(150);
+        await page.keyboard.press('Enter');
+      };
+      await expect(offered).toHaveText(['variant'], { timeout: PREVIEW_STORY_TIMEOUT });
+      await pick();
+      await expect(offered).toHaveText(['ghost', 'outline', 'solid']);
+      await pick();
+      await expect(editor).toContainText('<Button ariaLabel="Example value" variant="ghost">');
+
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.type('<');
+      await expect(offered).toHaveText(['Button', 'TextFlip']);
     });
 
     // Its code is the service's and live, so the page asks the preview, which says why not.

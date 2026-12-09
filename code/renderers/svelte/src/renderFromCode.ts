@@ -13,12 +13,11 @@ import * as $ from 'svelte/internal/client';
 
 import type { SvelteRenderer } from './types.ts';
 
-// A spy that typed markup gives a prop of a component, `onclick={fn()}`, is named after the prop, as
-// the spy of an arg is named after the arg, so the Actions panel logs its calls. A spy with a name
-// keeps it.
-const namingSpies =
-  (component: (...args: unknown[]) => unknown) =>
-  (anchor: unknown, props: unknown, ...rest: unknown[]) => {
+// A spy that typed markup gives a prop of a component, `onclick={fn()}`, is named after the prop,
+// as the spy of an arg is named after the arg, so the Actions panel logs its calls. A spy with a
+// name keeps it. What hangs on the component, such as `Tabs.Panel`, hangs on the wrapper too.
+const namingSpies = (component: (...args: unknown[]) => unknown) =>
+  Object.assign((anchor: unknown, props: unknown, ...rest: unknown[]) => {
     // A getter, as Svelte writes a prop of reactive code, is not read: it can give another value.
     for (const [prop, { value }] of Object.entries(
       Object.getOwnPropertyDescriptors(props && typeof props === 'object' ? props : {})
@@ -28,7 +27,7 @@ const namingSpies =
       }
     }
     return component(anchor, props, ...rest);
-  };
+  }, component);
 
 const COMPILER_IMPORTS = /^(?:import (?:\* as \$ from )?['"]svelte\/internal\/[\w/-]+['"];\n)+/;
 const DEFAULT_EXPORT = /^([\s\S]*\n)export default function (\w+)/;

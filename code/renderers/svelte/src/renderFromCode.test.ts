@@ -178,6 +178,18 @@ describe('renderFromCode', () => {
     expect([spy.getMockName(), named.getMockName()]).toEqual(['clicked', 'named']);
   });
 
+  it('keeps what hangs on a component it names spies for', async () => {
+    const Tabs = Object.assign((...args: Parameters<typeof Layout>) => Layout(...args), {
+      Panel: Button,
+    });
+    const canvas = await draw(
+      compile('<Tabs>Shell</Tabs>\n<Tabs.Panel label="Panel" clicked={fn()} />', { Tabs, fn })
+    );
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(canvas.querySelector('button')?.textContent?.trim()).toBe('Panel');
+  });
+
   it('names a spy given beside spread args', async () => {
     const spy = fn();
     await draw(compile('<Button {...args} clicked={spy} />', { Button, spy }), { label: 'A' });

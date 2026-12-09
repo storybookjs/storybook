@@ -1,5 +1,6 @@
 import type { ArgTypes, Args, InputType, Parameters, StoryId } from 'storybook/internal/types';
 
+import { getCodeDialect } from '../../../code-element/dialect.ts';
 import type { CodeElement, CodeLanguage } from '../../../code-element/index.ts';
 import type { mergeServiceArgTypes } from '../../../docs-tools/argTypes/docgenServiceArgTypes.ts';
 import type { StoryComponentsService } from '../../../shared/open-service/services/story-components/definition.ts';
@@ -200,7 +201,7 @@ export function elementControls(
     at,
     component: story.component?.name,
     takesArgs: Boolean(story.parameters?.__isArgsStory),
-    drawnWithArgs: said?.drawnWithArgs,
+    drawnWithArgs: Boolean(getCodeDialect()?.drawnByRender && said?.ownRender),
   });
   if (typeof element !== 'object') {
     // Typed code that does not draw the story leaves it drawn with its args.

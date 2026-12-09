@@ -546,34 +546,16 @@ describe('code typed for a story', () => {
   });
 });
 
-describe('the args of typed code', () => {
-  const withArgs = storyExports({
-    Primary: { args: { label: 'Hi' }, render: (args: object) => args },
-  });
-  // As the renderer's dialect registers itself in the preview.
-  const drawnByRender = () =>
-    vi.stubGlobal(Symbol.for('storybook/code-element/dialect') as unknown as string, {
-      drawnByRender: true,
+describe('the render of a story', () => {
+  it("is said where it is its own, not the project's", async () => {
+    const own = storyExports({
+      Primary: { args: { label: 'Hi' }, render: (args: object) => args },
     });
-
-  it("are drawn with typed markup by the story's own render that takes them", async () => {
-    drawnByRender();
-    const preview = await createPreview({ exports: withArgs });
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId, drawnWithArgs: true });
-  });
-
-  it('are not where the dialect draws typed code itself', async () => {
-    const preview = await createPreview({ exports: withArgs });
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId });
-  });
-
-  it('are not where the renderer draws the story, or its own render takes none', async () => {
-    drawnByRender();
-    expect(await (await createPreview()).storyCode({ storyId })).toEqual({ storyId });
-    const without = storyExports({ Primary: { render: () => 'none' } });
-    expect(await (await createPreview({ exports: without })).storyCode({ storyId })).toEqual({
+    expect(await (await createPreview({ exports: own })).storyCode({ storyId })).toEqual({
       storyId,
+      ownRender: true,
     });
+    expect(await (await createPreview()).storyCode({ storyId })).toEqual({ storyId });
   });
 });
 

@@ -182,17 +182,20 @@ export async function formatCode(
 
 // What stands inside a Vue `<template>`, which Prettier reads only as a block of a component: it is
 // written in one, one indent wider, and taken out of it again. Not code whose lines Prettier keeps
-// as they are: in a `<pre>` or a `<textarea>`, in an attribute's value of more than one line, or in
-// a template string of more than one line in `{{ }}`. Taking the indent out would change them.
+// as they are: in a `<pre>` or a `<textarea>`, in the value of a plain attribute of more than one
+// line, or in a template string of more than one line. Taking the indent out would change them.
 async function formatVueTemplate(
   prettier: Prettier,
   code: string,
   options: { printWidth: number; useTabs?: boolean; tabWidth?: number }
 ) {
+  // A bound attribute (`:name`, `@name`, `v-name`) holds an expression, which Prettier writes anew.
+  const plainValues = code.matchAll(/(?<=\s)(?!v-)[\w-]+\s*=\s*("[^"]*"|'[^']*')/g);
+  const expressions = code.matchAll(/=\s*("[^"]*"|'[^']*')|\{\{[\s\S]*?\}\}/g);
   const keepsLines =
     /<(pre|textarea)[\s/>]/i.test(code) ||
-    [...code.matchAll(/=\s*("[^"]*"|'[^']*')/g)].some(([, value]) => value.includes('\n')) ||
-    [...code.matchAll(/\{\{[\s\S]*?\}\}/g)].some(([text]) => /`[^`]*\n/.test(text));
+    [...plainValues].some(([, value]) => value.includes('\n')) ||
+    [...expressions].some(([text]) => /`[^`]*\n/.test(text));
   if (keepsLines) {
     return undefined;
   }

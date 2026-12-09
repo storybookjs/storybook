@@ -107,7 +107,8 @@ export const buildStoryDocsPayload = async (
   const deps: StoryDocDeps = {
     csf,
     resolveStoryArgs: createStoryArgsResolver(csf, references),
-    snippetMeta: docgenPayload?.angularComponentMeta,
+    // A meta that names no component still has stories that write their own template.
+    snippetMeta: componentNode ? docgenPayload?.angularComponentMeta : WITHOUT_COMPONENT,
     componentName,
     componentImport:
       componentName === undefined
@@ -164,6 +165,15 @@ const componentNameOf = (node: Node | undefined): string | undefined => {
   return identifier?.type === 'Identifier' ? identifier.name : undefined;
 };
 
+const WITHOUT_COMPONENT: AngularComponentSnippetMeta = {
+  name: '',
+  selector: undefined,
+  standalone: undefined,
+  inputs: [],
+  outputs: [],
+  enums: [],
+};
+
 interface StoryDocDeps {
   csf: CsfFile;
   /** Resolves each story's args, following a spread or a name out of the story file. */
@@ -217,7 +227,7 @@ const buildStoryDoc = async (
 const renderedSnippet = async (
   shape: StoryShape,
   deps: StoryDocDeps
-): Promise<(HostComponentSnippet & Partial<StoryTemplate>) | undefined> => {
+): Promise<(Partial<HostComponentSnippet> & Partial<StoryTemplate>) | undefined> => {
   const authoredShape = {
     storyMembers: shape.members,
     members: shape.members,
@@ -235,6 +245,9 @@ const renderedSnippet = async (
   }
   const decorators = shape.members.properties.decorators;
   const derived = await renderStorySnippet(deps.snippetMeta, shape, decorators, deps, printValues);
+  if (!derived) {
+    return { warning: 'No static snippet: the meta names no `component` for the story to draw.' };
+  }
   // The template is an extra: one that cannot print leaves the static snippet as it is.
   const template = await storyTemplate(deps.snippetMeta, shape, decorators, deps, derived).catch(
     () => ({})
@@ -266,7 +279,7 @@ const storyTemplate = async (
     marks,
     derived.analysis
   );
-  const template = marks.template(marked.snippet);
+  const template = marked && marks.template(marked.snippet);
   return template === undefined ? {} : { template };
 };
 
@@ -316,12 +329,13 @@ const renderStorySnippet = async (
   printer: ArgPrinter,
   // The marked print lays out the markup as the print with values analyzed it.
   valuesAnalysis?: StoryTemplateAnalysis
-): Promise<RenderedSnippet> => {
+): Promise<RenderedSnippet | undefined> => {
   const shape = { ...baseShape, printer };
   const { componentImport } = deps;
   // The story file's local name is what the import binds, so an aliased import stays consistent
   // between the import statement, the `imports` array and the template.
-  const localName = componentNameOf(shape.csf._metaAnnotations.component) ?? snippetMeta.name;
+  const localName =
+    componentNameOf(shape.csf._metaAnnotations.component) ?? (snippetMeta.name || undefined);
   const ngModules = storyNgModules(storyDecorators, deps);
   const expansion = argsExpansion(snippetMeta, shape, printer);
   // Hidden args would expand `argsToTemplate` into markup that looks complete, so the markup is
@@ -374,14 +388,19 @@ const renderStorySnippet = async (
       ]),
       templateAnalysisWarning(analysis),
       unknownTemplateReferencesWarning(referencedNames, shape, boundOutputs),
-      unboundArgsWarning(localName, snippetMeta, shape, [
-        ...userMarkup.representedArgs,
-        ...referencedNames,
-      ])
+      localName &&
+        unboundArgsWarning(localName, snippetMeta, shape, [
+          ...userMarkup.representedArgs,
+          ...referencedNames,
+        ])
     );
     return { ...rendered, analysis };
   }
 
+  // Without a component, only a story that writes its own template has markup.
+  if (localName === undefined) {
+    return undefined;
+  }
   const markupSources = userMarkup?.source === undefined ? [] : [userMarkup.source];
   // The outlet form shows no args at all, so naming the args that could not be read would say
   // nothing about what is missing from it.

@@ -235,6 +235,30 @@ const soleStory = async (
 };
 
 describe('buildStoryDocsPayload', () => {
+  it('reads the template of a story in a file whose meta names no component', async () => {
+    const stories = await storiesOf(`
+      import preview from '../.storybook/preview';
+      const meta = preview.meta({ title: 'Example/Table' });
+      export const Own = meta.story({ render: () => ({ template: '<table><tr><td>One</td></tr></table>' }) });
+      export const Fn = meta.story(() => ({ template: '<h1 class="big">Title</h1>' }));
+      export const Plain = meta.story({ args: { label: 'Hi' } });
+    `);
+    expect([...stories.keys()]).toEqual(['Own', 'Fn', 'Plain']);
+    expect(extractHostComponentTemplate(stories.get('Own')!.snippet!)).toBe(
+      '<table>\n  <tr>\n    <td>One</td>\n  </tr>\n</table>'
+    );
+    expect(extractHostComponentTemplate(stories.get('Fn')!.snippet!)).toBe(
+      '<h1 class="big">Title</h1>'
+    );
+    expect(stories.get('Plain')!.snippet).toBeUndefined();
+    expect(stories.get('Plain')!.warning).toBe(
+      'No static snippet: the meta names no `component` for the story to draw.'
+    );
+    expect(stories.get('Own')!.snippet).not.toContain('import { undefined');
+    expect(stories.get('Own')!.snippet).toContain('imports: [],');
+    expect(stories.get('Own')!.warning).toBeUndefined();
+  });
+
   it('returns undefined for entries without a story file or with an unparsable one', async () => {
     const docsEntry: IndexEntry = {
       id: 'docs--page',
@@ -267,6 +291,7 @@ describe('buildStoryDocsPayload', () => {
       id: 'example-button--default',
       name: 'Default',
       description: 'Documented without a component.',
+      warning: 'No static snippet: the meta names no `component` for the story to draw.',
     });
   });
 

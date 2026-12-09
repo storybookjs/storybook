@@ -6,11 +6,7 @@ import { restoreAllMocks, spyOn } from 'storybook/test';
 import { EVENT_ID } from './constants.ts';
 import { loaders } from './loaders.ts';
 
-vi.mock('storybook/preview-api', () => ({
-  addons: {
-    getChannel: vi.fn(),
-  },
-}));
+vi.mock('storybook/preview-api', { spy: true });
 
 const channel = { emit: vi.fn() };
 

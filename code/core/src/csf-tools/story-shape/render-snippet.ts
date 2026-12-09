@@ -38,8 +38,9 @@ export type TemplateRead<Place extends HolePlace> = (read: {
 // `TemplateRead`. An expression body prints alone; a block body as the story's function. A read of
 // `args` as a whole prints the story's args as an object, in an `args` hole; see `ArgsHolePlace`.
 //
-// An expression body that is a template literal whose text starts with a tag, and whose every `${}`
-// the renderer printed, is markup: its range is the text the literal holds.
+// An expression body that is a template literal whose text starts with a tag, escapes nothing but
+// what markup is read without, and whose every `${}` the renderer printed, is markup: its range is
+// the text the literal holds.
 //
 // `undefined` for a render whose names the snippet cannot fill in: a parameter with a default, a
 // rest or a nested pattern, or a body that binds or assigns a name it reads an arg through.
@@ -97,6 +98,8 @@ export function renderSnippet<Place extends HolePlace = never>(
         { start: declaration.length, end: snippet.length - 1 }
       : body.type === 'TemplateLiteral' &&
           /^\s*</.test(body.quasis[0].value.raw) &&
+          // Markup is read without the escapes of `\\`, `` ` `` and `${`, and with no other.
+          body.quasis.every((quasi) => !/\\(?![\\`$])/.test(quasi.value.raw)) &&
           body.expressions.every((expression) =>
             edits.some((each) => each.read.node === expression && each.inLiteral)
           )

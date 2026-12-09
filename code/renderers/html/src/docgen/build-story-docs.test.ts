@@ -98,12 +98,17 @@ describe('buildStoryDocsPayload', () => {
     );
   });
 
-  it('shows the code of a template literal that does not start with a tag', async () => {
+  it('shows the code of a template literal that does not start with a tag, or escapes more', async () => {
     const story = await firstStory(`
       export default { render: ({ name }) => \`Hello \${name}\` };
       export const Primary = { args: { name: 'World' } };
     `);
     expect(fill(story.markup, { name: 'World' }, { name: 'Ann' })).toBe("`Hello ${'Ann'}`");
+    const escaped = await firstStory(`
+      export default { render: () => \`<p>caf\\u00e9</p>\` };
+      export const Primary = {};
+    `);
+    expect(fill(escaped.markup, {}, {})).toBe('`<p>caf\\u00e9</p>`');
   });
 
   it('shows the code of a template literal that holds the args as a whole', async () => {

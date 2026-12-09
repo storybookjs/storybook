@@ -5,12 +5,27 @@ import type { RenderFromCode } from 'storybook/internal/types';
 ! components, as it does PreviewRender.
 */
 import TypedMarkup from '@storybook/svelte/internal/TypedMarkup.svelte';
+import { isMockFunction } from 'storybook/test';
 import { compile } from 'svelte/compiler';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore Svelte ships no types for the runtime that its compiler's output calls.
 import * as $ from 'svelte/internal/client';
 
 import type { SvelteRenderer } from './types.ts';
+
+// A spy that typed markup gives a prop of a component, `onclick={fn()}`, is named after the prop, as
+// the spy of an arg is named after the arg, so the Actions panel logs its calls. A spy with a name
+// keeps it.
+const namingSpies =
+  (component: (...args: unknown[]) => unknown) =>
+  (anchor: unknown, props: object = {}, ...rest: unknown[]) => {
+    for (const [prop, { value }] of Object.entries(Object.getOwnPropertyDescriptors(props))) {
+      if (isMockFunction(value) && value.getMockName() === 'vi.fn()') {
+        value.mockName(prop);
+      }
+    }
+    return component(anchor, props, ...rest);
+  };
 
 const COMPILER_IMPORTS = /^(?:import (?:\* as \$ from )?['"]svelte\/internal\/[\w/-]+['"];\n)+/;
 const DEFAULT_EXPORT = /^([\s\S]*\n)export default function (\w+)/;
@@ -29,28 +44,28 @@ export const renderFromCode = ((code, { scope, onError }) => {
       discloseVersion: false,
     }));
   } catch (error) {
-    const { message, start } = error as Error & { start?: { line: number; column: number } };
-    const [summary] = message.split('\n');
-    const lines = code.split('\n');
-    // A position after the code is in the script that follows it, so the code ended too soon.
-    const position =
-      start &&
-      (start.line <= lines.length
-        ? `${start.line}:${start.column}`
-        : `${lines.length}:${lines[lines.length - 1].length}`);
-    throw new SyntaxError(position ? `${summary} (${position})` : summary);
+    const { message, start } = error as Error & { start?: { line: number } };
+    // A line after the code is in the script that follows it, so the code ended too soon.
+    const line = start && Math.min(start.line, code.split('\n').length);
+    throw Object.assign(new SyntaxError(message.split('\n')[0]), { line });
   }
   // The compiled module is run as a function: its `$` has to be the runtime the preview's own
   // components run on, and no module in the browser can import that by name.
   const [, , componentName] = js.code.match(DEFAULT_EXPORT) ?? [];
   const body = js.code.replace(DEFAULT_EXPORT, '$1function $2').replace(COMPILER_IMPORTS, '');
   const names = Object.keys(scope).filter((name) => name !== '$');
+  // The names the markup writes as a tag: a component's starts with a capital.
+  const tags = new Set(code.match(/(?<=<)[A-Z][\w$]*/g));
   // The module stands in a block, so what it declares at its top can have a name of the story file.
   let Markup: SvelteRenderer['component'];
   try {
     Markup = new Function('$', ...names, `'use strict';\n{\n${body}\nreturn ${componentName};\n}`)(
       $,
-      ...names.map((name) => scope[name])
+      ...names.map((name) =>
+        tags.has(name) && typeof scope[name] === 'function'
+          ? namingSpies(scope[name] as (...args: unknown[]) => unknown)
+          : scope[name]
+      )
     );
   } catch (error) {
     // The stub in `entry-preview` has run code already, so this is not the Content Security Policy.

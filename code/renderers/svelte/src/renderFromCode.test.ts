@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { fn } from 'storybook/test';
+
 import type { Args, ArgsStoryFn, RenderContext, StoryContext } from 'storybook/internal/types';
 
 import Button from './__test__/Button.svelte';
@@ -129,14 +131,14 @@ describe('renderFromCode', () => {
     expect(canvas.querySelector('pre')?.textContent?.trim()).toBe(text);
   });
 
-  it('throws with the position in the markup when it does not compile', () => {
+  it('throws with the line of the markup when it does not compile', () => {
     expect(() => compile('<Button label="Typed" />\n<p>{#if}</p>', { Button })).toThrow(
-      new SyntaxError('Expected whitespace (2:7)')
+      expect.objectContaining({ name: 'SyntaxError', message: 'Expected whitespace', line: 2 })
     );
   });
 
-  it('puts a position after the code at its end, where the code ended too soon', () => {
-    expect(() => compile('<p>\n{name', {})).toThrow(/\(2:5\)$/);
+  it('names the last line where the code ended too soon', () => {
+    expect(() => compile('<p>\n{name', {})).toThrow(expect.objectContaining({ line: 2 }));
   });
 
   it('throws for markup that brings a script of its own', () => {
@@ -160,6 +162,20 @@ describe('renderFromCode', () => {
     await draw(before, {}, canvas);
 
     expect(canvas.querySelector('p')?.textContent).toBe('Before');
+  });
+
+  it('names a spy it gives a prop of a component after the prop, and keeps a name it has', async () => {
+    const spy = fn();
+    const named = fn().mockName('named');
+    await draw(
+      compile('<Button label="A" clicked={spy} />\n<Button label="B" clicked={named} />', {
+        Button,
+        spy,
+        named,
+      })
+    );
+
+    expect([spy.getMockName(), named.getMockName()]).toEqual(['clicked', 'named']);
   });
 
   it('hands what drawing throws to onError when the args change', async () => {

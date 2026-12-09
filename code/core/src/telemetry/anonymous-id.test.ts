@@ -203,6 +203,19 @@ describe('getConfigId', () => {
     );
   });
 
+  it('uses the origin url from .git/config without spawning git', () => {
+    vi.mocked(realpathSync).mockImplementation(
+      ((path: string) => path) as unknown as typeof realpathSync
+    );
+    vi.mocked(getProjectRoot).mockReturnValue('/repo');
+    vi.mocked(readOriginUrlFromGitConfig).mockReturnValue(remoteUrl);
+
+    expect(getConfigId('/repo/apps/web/.storybook')).toBe(
+      oneWayHash(unhashedProjectId(remoteUrl, 'apps/web/.storybook'))
+    );
+    expect(executeCommandSync).not.toHaveBeenCalled();
+  });
+
   it('is undefined without an origin remote', () => {
     vi.mocked(executeCommandSync).mockImplementation(() => {
       throw new Error('no remote');

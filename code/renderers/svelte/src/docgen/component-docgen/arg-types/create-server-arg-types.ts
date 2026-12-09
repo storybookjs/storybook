@@ -2,7 +2,8 @@ import type { SBType, StrictArgTypes } from 'storybook/internal/types';
 
 import type { Docgen, Type } from '../svelte2tsx/generate-docgen.ts';
 
-function summary(type: Type | undefined): string | undefined {
+/** Prints a type with `null` last, as it is usually declared, or without it for an `other` value. */
+function summary(type: Type | undefined, withNull = true): string | undefined {
   if (!type) {
     return undefined;
   }
@@ -10,7 +11,11 @@ function summary(type: Type | undefined): string | undefined {
     return type.text;
   }
   if ('types' in type) {
-    return type.types.map(summary).join(type.type === 'union' ? ' | ' : ' & ');
+    const members = type.types
+      .filter((member) => member.type !== 'null')
+      .map((member) => summary(member, withNull));
+    const nullable = withNull && type.types.some((member) => member.type === 'null');
+    return [...members, ...(nullable ? ['null'] : [])].join(type.type === 'union' ? ' | ' : ' & ');
   }
   return type.type;
 }
@@ -24,7 +29,7 @@ function storybookType(type: Type | undefined): SBType {
     case 'intersection': {
       const members = type.types.filter((member) => member.type !== 'null');
       if (members.length === 1) return storybookType(members[0]);
-      return { name: 'other', value: summary(type) ?? 'unknown' };
+      return { name: 'other', value: summary(type, false) ?? 'unknown' };
     }
     case 'array':
     case 'object':

@@ -23,7 +23,7 @@ class XDemo extends HTMLElement {
 
   items: string[] = [];
 
-  /** Reflects like a Lit `@property({ reflect: true })` that stringifies its value. */
+  /** A plain setter that stringifies its value; Lit would remove the attribute for `null`. */
   get name(): string | null {
     return this.getAttribute('name');
   }

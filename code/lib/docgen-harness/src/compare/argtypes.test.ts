@@ -785,6 +785,22 @@ describe('compareArgTypes', () => {
     ]);
   });
 
+  it.each([
+    { candidate: [true, false, null], expected: [] },
+    {
+      candidate: [true, null],
+      expected: [expect.objectContaining({ arg: 'active', kind: 'type-fidelity' })],
+    },
+  ])('compares a boolean baseline with enum $candidate', ({ candidate, expected }) => {
+    const baseline = argTypes({ active: { name: 'active', type: { name: 'boolean' } } });
+    expect(
+      compareArgTypes(
+        baseline,
+        argTypes({ active: { name: 'active', type: { name: 'enum', value: candidate } } })
+      )
+    ).toEqual(expected);
+  });
+
   it('normalizes quoted, bare, and literal members to the same member set', () => {
     // Vue records union members as other-typed '"small"'; Angular resolves the same source
     // type to enum ['small']; OSA may emit literal members. All three must count as equal.

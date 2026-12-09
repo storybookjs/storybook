@@ -40,7 +40,7 @@ it.each([
       type: 'enum',
       options: [1, 2, null],
       control: undefined,
-      summary: 'undefined | null | 1 | 2',
+      summary: 'undefined | 1 | 2 | null',
     },
   },
   {

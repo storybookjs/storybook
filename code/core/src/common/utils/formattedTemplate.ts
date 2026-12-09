@@ -121,6 +121,10 @@ export function formattedTemplate<Template extends SnippetTemplate<any>>(
       const indent = (from: number) => /^[ \t]*/.exec(formatted.slice(from))![0];
       const [here, below] = [indent(formatted.lastIndexOf('\n', start - 1) + 1), indent(start + 1)];
       hole.space = `\n${here.length > below.length ? here : below}`;
+      // A spread hole that puts whitespace between its args puts the same, one per line.
+      if (typeof hole.separator === 'string' && /^\s+$/.test(hole.separator)) {
+        hole.separator = hole.space;
+      }
     }
     result.push(hole);
     cursor = end;

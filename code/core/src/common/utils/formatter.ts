@@ -111,7 +111,8 @@ async function formatWithEditorConfig(
 export type CodeLanguageName = 'tsx' | 'angular' | 'vue' | 'html' | 'svelte';
 
 // The parser of each language, the Prettier plugin it needs beyond Prettier's own, and the
-// extension of its files, whose overrides in the project's config apply to it.
+// extension of its files, whose overrides in the project's config apply to it in place of those of
+// the story file's own extension.
 const PARSERS: Record<CodeLanguageName, { parser: string; plugin?: string; extension?: string }> = {
   tsx: { parser: 'babel-ts' },
   angular: { parser: 'angular', extension: '.html' },
@@ -148,6 +149,10 @@ export async function formatCode(
     const config = await prettier.resolveConfig(configPath, { editorconfig: true });
     const plugins: unknown[] = config?.plugins ?? [];
     const installed = plugin && resolvePlugin(filePath, plugin);
+    // A config that gives the plugin by its path, or as the plugin itself, has it in place.
+    const given = plugins.some(
+      (named) => named === installed || parser in ((named as { parsers?: object })?.parsers ?? {})
+    );
     const options = {
       ...config,
       parser,
@@ -157,11 +162,12 @@ export async function formatCode(
       insertPragma: false,
       // The plugin as the project installed it, whether its config names it or not, in its place:
       // of the plugins that read a language, Prettier takes the last.
-      ...(installed && {
-        plugins: plugins.includes(plugin)
-          ? plugins.map((named) => (named === plugin ? installed : named))
-          : [...plugins, installed],
-      }),
+      ...(installed &&
+        !given && {
+          plugins: plugins.includes(plugin)
+            ? plugins.map((named) => (named === plugin ? installed : named))
+            : [...plugins, installed],
+        }),
     };
     if (language === 'vue') {
       return await formatVueTemplate(prettier, code, options);
@@ -176,14 +182,18 @@ export async function formatCode(
 
 // What stands inside a Vue `<template>`, which Prettier reads only as a block of a component: it is
 // written in one, one indent wider, and taken out of it again. Not code whose lines Prettier keeps
-// as they are, in a `<pre>`, a `<textarea>` or a string of more than one line: taking the indent out
-// again would change them.
+// as they are: in a `<pre>` or a `<textarea>`, in an attribute's value of more than one line, or in
+// a template string of more than one line in `{{ }}`. Taking the indent out would change them.
 async function formatVueTemplate(
   prettier: Prettier,
   code: string,
   options: { printWidth: number; useTabs?: boolean; tabWidth?: number }
 ) {
-  if (/<(pre|textarea)\b/i.test(code) || /`[^`]*\n/.test(code)) {
+  const keepsLines =
+    /<(pre|textarea)[\s/>]/i.test(code) ||
+    [...code.matchAll(/=\s*("[^"]*"|'[^']*')/g)].some(([, value]) => value.includes('\n')) ||
+    [...code.matchAll(/\{\{[\s\S]*?\}\}/g)].some(([text]) => /`[^`]*\n/.test(text));
+  if (keepsLines) {
     return undefined;
   }
   const tabWidth = options.tabWidth ?? 2;

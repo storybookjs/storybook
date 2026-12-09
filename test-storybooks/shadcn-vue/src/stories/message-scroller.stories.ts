@@ -11,6 +11,7 @@ import {
 } from '@lucide/vue'
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
+import MessageAnimated from '@/components/demo/MessageAnimated.vue'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Button } from '@/components/ui/button'
 import {
@@ -120,6 +121,7 @@ export const Demo: Story = {
       Tooltip,
       TooltipContent,
       TooltipTrigger,
+      MessageAnimated,
     },
     setup() {
       const chat = createDemoChat()
@@ -146,9 +148,7 @@ export const Demo: Story = {
           '`MessageScrollerContent` sets `role="log"` and `aria-relevant="additions"` by default, so screen readers announce new messages as they stream in.\n\nThe scroll button is a real `<button>` with an sr-only label, and it\'s removed from the tab order when you\'re already at the bottom — no ghost focus stops.'
         )
 
-      const { messages, status, nextMessage, send, reset } = useDemoChat(chat, {
-        chunkDelayMs: 20,
-      })
+      const { messages, status, nextMessage, send, reset } = useDemoChat(chat, { chunkDelayMs: 20 })
 
       const isBusy = computed(() => status.value === 'streaming')
 
@@ -320,6 +320,7 @@ export const AnchoringTurns: Story = {
       MessageScrollerViewport,
       ToggleGroup,
       ToggleGroupItem,
+      MessageAnimated,
     },
     setup() {
       const scriptedMessages: DemoMessage[] = [
@@ -588,7 +589,17 @@ export const GroupChat: Story = {
         return item.role === 'assistant' ? 'ghost' : 'tinted'
       }
 
-      return { demoKey, rockyTurn, items, buttonLabel, isComplete, advance, reset, messageVariant }
+      return {
+        currentUser,
+        demoKey,
+        rockyTurn,
+        items,
+        buttonLabel,
+        isComplete,
+        advance,
+        reset,
+        messageVariant,
+      }
     },
     template: `
       <MessageScrollerProvider>
@@ -631,9 +642,9 @@ export const GroupChat: Story = {
                           :message-id="item.id"
                           :scroll-anchor="item.scrollAnchor"
                         >
-                          <Message :align="item.sender === 'Grace' ? 'end' : 'start'">
+                          <Message :align="item.sender === currentUser ? 'end' : 'start'">
                             <MessageContent>
-                              <MessageHeader v-if="item.sender !== 'Grace'">
+                              <MessageHeader v-if="item.sender !== currentUser">
                                 {{ item.sender }}
                               </MessageHeader>
                               <Bubble :variant="messageVariant(item)">
@@ -721,6 +732,7 @@ export const KeepingContextVisible: Story = {
       Tooltip,
       TooltipContent,
       TooltipTrigger,
+      MessageAnimated,
     },
     setup() {
       const DEFAULT_PEEK = 64
@@ -961,6 +973,7 @@ export const FollowingTheLiveEdge: Story = {
       Tooltip,
       TooltipContent,
       TooltipTrigger,
+      MessageAnimated,
     },
     setup() {
       const chat = createDemoChat()
@@ -987,9 +1000,7 @@ export const FollowingTheLiveEdge: Story = {
           '`MessageScrollerContent` sets `role="log"` and `aria-relevant="additions"` by default, so screen readers announce new messages as they stream in.\n\nThe scroll button is a real `<button>` with an sr-only label, and it\'s removed from the tab order when you\'re already at the bottom — no ghost focus stops.'
         )
 
-      const { messages, status, nextMessage, send, reset } = useDemoChat(chat, {
-        chunkDelayMs: 20,
-      })
+      const { messages, status, nextMessage, send, reset } = useDemoChat(chat, { chunkDelayMs: 20 })
 
       const isBusy = computed(() => status.value === 'streaming')
 
@@ -1127,104 +1138,107 @@ export const FollowingTheLiveEdge: Story = {
  * Reopening a saved thread at the absolute end often drops the reader in without enough context. A better default is `"last-anchor"`: show the last meaningful turn, like the user's latest message, with the reply below it.
  */
 export const OpeningSavedThreads: Story = {
-  render: () => ({
-    components: {
-      Card,
-      CardContent,
-      CardDescription,
-      CardFooter,
-      CardHeader,
-      CardTitle,
-      MessageScroller,
-      MessageScrollerButton,
-      MessageScrollerContent,
-      MessageScrollerProvider,
-      MessageScrollerViewport,
-      Tabs,
-      TabsList,
-      TabsTrigger,
-    },
-    setup() {
-      type Position = 'start' | 'end' | 'last-anchor'
+  render: () => {
+    // useMessageScroller reads the scroller context, so it must live inside the
+    // provider. This inner component drives the opening scroll position and renders
+    // the transcript through its default slot.
+    const OpeningPositionScroller = defineComponent({
+      name: 'OpeningPositionScroller',
+      props: {
+        position: { type: String as () => Position, required: true },
+        positionKey: { type: Number, required: true },
+      },
+      setup(props, { slots }) {
+        const { scrollToEnd, scrollToMessage, scrollToStart } = useMessageScroller()
 
-      const messages: DemoMessage[] = [
-        {
-          id: 'open-1',
-          role: 'user',
-          text: 'This is the first message the user sent in the conversation.',
-        },
-        {
-          id: 'open-2',
-          role: 'assistant',
-          text: 'Workspace creation rose 8%, but first invite completion only rose 2%.',
-        },
-        {
-          id: 'open-3',
-          role: 'user',
-          text: 'This is the last message the user sent in the conversation.',
-        },
-        {
-          id: 'open-4',
-          role: 'assistant',
-          text: 'Start with the invite step. Teams are creating workspaces but waiting to add collaborators.\n\nRecommended follow-up:\n\n1. Compare invite drop-off by account size.\n2. Check whether users who skip invites still return within 24 hours.\n3. Review the empty-state copy on the first project screen.\n4. Segment activation by template, since template users may not need invites right away.\n\nIf that pattern holds, the next experiment should make collaboration useful earlier instead of prompting for invites harder.',
-        },
-      ]
-
-      const position = ref<Position>('last-anchor')
-      const positionKey = ref(0)
-
-      function onValueChange(value: unknown) {
-        if (value === 'start' || value === 'end' || value === 'last-anchor') {
-          position.value = value
-          positionKey.value += 1
-        }
-      }
-
-      // useMessageScroller reads the scroller context, so it must live inside the
-      // provider. This inner component drives the opening scroll position and renders
-      // the transcript through its default slot.
-      const OpeningPositionScroller = defineComponent({
-        name: 'OpeningPositionScroller',
-        props: {
-          position: { type: String as () => Position, required: true },
-          positionKey: { type: Number, required: true },
-        },
-        setup(props, { slots }) {
-          const { scrollToEnd, scrollToMessage, scrollToStart } = useMessageScroller()
-
-          // Scroll positioning is client-only, so drive it from onMounted (which does
-          // not run during SSR) plus a watch for later changes.
-          let frame = 0
-          function applyPosition() {
-            cancelAnimationFrame(frame)
-            frame = requestAnimationFrame(() => {
-              if (props.position === 'start') {
-                scrollToStart({ behavior: 'auto' })
-                return
-              }
-              if (props.position === 'end') {
-                scrollToEnd({ behavior: 'auto' })
-                return
-              }
-              scrollToMessage('open-3', {
-                align: 'start',
-                behavior: 'auto',
-                scrollMargin: 64,
-              })
+        // Scroll positioning is client-only, so drive it from onMounted (which does
+        // not run during SSR) plus a watch for later changes.
+        let frame = 0
+        function applyPosition() {
+          cancelAnimationFrame(frame)
+          frame = requestAnimationFrame(() => {
+            if (props.position === 'start') {
+              scrollToStart({ behavior: 'auto' })
+              return
+            }
+            if (props.position === 'end') {
+              scrollToEnd({ behavior: 'auto' })
+              return
+            }
+            scrollToMessage('open-3', {
+              align: 'start',
+              behavior: 'auto',
+              scrollMargin: 64,
             })
+          })
+        }
+
+        onMounted(applyPosition)
+        watch(() => [props.position, props.positionKey], applyPosition)
+        onBeforeUnmount(() => cancelAnimationFrame(frame))
+
+        return () => slots.default?.()
+      },
+    })
+
+    return {
+      components: {
+        Card,
+        CardContent,
+        CardDescription,
+        CardFooter,
+        CardHeader,
+        CardTitle,
+        MessageScroller,
+        MessageScrollerButton,
+        MessageScrollerContent,
+        MessageScrollerProvider,
+        MessageScrollerViewport,
+        Tabs,
+        TabsList,
+        TabsTrigger,
+        OpeningPositionScroller,
+        MessageAnimated,
+      },
+      setup() {
+        type Position = 'start' | 'end' | 'last-anchor'
+
+        const messages: DemoMessage[] = [
+          {
+            id: 'open-1',
+            role: 'user',
+            text: 'This is the first message the user sent in the conversation.',
+          },
+          {
+            id: 'open-2',
+            role: 'assistant',
+            text: 'Workspace creation rose 8%, but first invite completion only rose 2%.',
+          },
+          {
+            id: 'open-3',
+            role: 'user',
+            text: 'This is the last message the user sent in the conversation.',
+          },
+          {
+            id: 'open-4',
+            role: 'assistant',
+            text: 'Start with the invite step. Teams are creating workspaces but waiting to add collaborators.\n\nRecommended follow-up:\n\n1. Compare invite drop-off by account size.\n2. Check whether users who skip invites still return within 24 hours.\n3. Review the empty-state copy on the first project screen.\n4. Segment activation by template, since template users may not need invites right away.\n\nIf that pattern holds, the next experiment should make collaboration useful earlier instead of prompting for invites harder.',
+          },
+        ]
+
+        const position = ref<Position>('last-anchor')
+        const positionKey = ref(0)
+
+        function onValueChange(value: unknown) {
+          if (value === 'start' || value === 'end' || value === 'last-anchor') {
+            position.value = value
+            positionKey.value += 1
           }
+        }
 
-          onMounted(applyPosition)
-          watch(() => [props.position, props.positionKey], applyPosition)
-          onBeforeUnmount(() => cancelAnimationFrame(frame))
-
-          return () => slots.default?.()
-        },
-      })
-
-      return { messages, position, positionKey, onValueChange }
-    },
-    template: `
+        return { messages, position, positionKey, onValueChange }
+      },
+      template: `
       <div class="relative flex flex-col gap-4">
         <Card class="mx-auto h-140 w-full max-w-sm gap-0">
           <CardHeader class="gap-1 border-b">
@@ -1285,7 +1299,8 @@ export const OpeningSavedThreads: Story = {
           you open the thread
         </div>
       </div>`,
-  }),
+    }
+  },
 }
 
 /**
@@ -1314,6 +1329,7 @@ export const LoadingEarlierMessages: Story = {
       Tooltip,
       TooltipContent,
       TooltipTrigger,
+      MessageAnimated,
     },
     setup() {
       const chat = createDemoChat()
@@ -1475,6 +1491,7 @@ export const AnimatingNewMessages: Story = {
       SelectItem,
       SelectTrigger,
       SelectValue,
+      MessageAnimated,
     },
     setup() {
       const chat = createDemoChat()
@@ -1494,9 +1511,7 @@ export const AnimatingNewMessages: Story = {
           'Yes. Keep the conversation in place while you change the preset, then send the next message to compare the new entrance against the same context.\n\nThat makes it easier to judge the difference between a subtle fade, a snappy pop, and a more dramatic 3D tilt without rebuilding the scenario each time.'
         )
 
-      const { messages, status, nextMessage, send, reset } = useDemoChat(chat, {
-        chunkDelayMs: 15,
-      })
+      const { messages, status, nextMessage, send, reset } = useDemoChat(chat, { chunkDelayMs: 15 })
 
       const presetId = ref<MessageAnimationId>('fade')
       const isBusy = computed(() => status.value === 'streaming')
@@ -1621,109 +1636,112 @@ export const AnimatingNewMessages: Story = {
  */
 export const JumpingToMessages: Story = {
   name: 'Jumping to Messages',
-  render: () => ({
-    components: {
-      Card,
-      CardAction,
-      CardContent,
-      CardDescription,
-      CardHeader,
-      CardTitle,
-      MessageScroller,
-      MessageScrollerButton,
-      MessageScrollerContent,
-      MessageScrollerProvider,
-      MessageScrollerViewport,
-    },
-    setup() {
-      const messages: DemoMessage[] = [
-        {
-          id: 'command-activation',
-          role: 'user',
-          text: "We're seeing activation dip after workspace creation. Can you help me find the likely step?",
-        },
-        {
-          id: 'command-activation-reply',
-          role: 'assistant',
-          text: 'The sharpest drop is between creating the workspace and inviting the first teammate.\n\nWorkspace creation is still healthy, but the invite step is where users pause. That suggests the product is asking for collaboration before the user has enough confidence in the workspace.',
-        },
-        {
-          id: 'command-compare',
-          role: 'user',
-          text: 'What should I compare before we change the onboarding flow?',
-        },
-        {
-          id: 'command-compare-reply',
-          role: 'assistant',
-          text: 'Compare three cohorts:\n\n1. Users who choose a template before inviting teammates.\n2. Users who start from a blank workspace.\n3. Users who skip invites and return within 24 hours.\n\nIf template users invite faster, the fix is probably better first-run guidance rather than a louder invite prompt.',
-        },
-        {
-          id: 'command-experiment',
-          role: 'user',
-          text: 'Can you turn that into an experiment?',
-        },
-        {
-          id: 'command-experiment-reply',
-          role: 'assistant',
-          text: 'Yes. Create a variant that shows a short checklist after workspace creation:\n\n- Pick a template.\n- Add one project detail.\n- Invite a teammate when the workspace has context.\n\nMeasure first invite completion, 24-hour return rate, and whether teams create a second project.',
-        },
-        {
-          id: 'command-risk',
-          role: 'user',
-          text: "What's the risk if we delay the invite prompt?",
-        },
-        {
-          id: 'command-risk-reply',
-          role: 'assistant',
-          text: 'The main risk is reducing team creation for accounts that already know who they want to invite.\n\nTo protect that path, keep the invite action visible in the header and only change the primary empty-state guidance. That gives confident teams a direct route without forcing uncertain users through the invite step too early.',
-        },
-      ]
+  render: () => {
+    const messages: DemoMessage[] = [
+      {
+        id: 'command-activation',
+        role: 'user',
+        text: "We're seeing activation dip after workspace creation. Can you help me find the likely step?",
+      },
+      {
+        id: 'command-activation-reply',
+        role: 'assistant',
+        text: 'The sharpest drop is between creating the workspace and inviting the first teammate.\n\nWorkspace creation is still healthy, but the invite step is where users pause. That suggests the product is asking for collaboration before the user has enough confidence in the workspace.',
+      },
+      {
+        id: 'command-compare',
+        role: 'user',
+        text: 'What should I compare before we change the onboarding flow?',
+      },
+      {
+        id: 'command-compare-reply',
+        role: 'assistant',
+        text: 'Compare three cohorts:\n\n1. Users who choose a template before inviting teammates.\n2. Users who start from a blank workspace.\n3. Users who skip invites and return within 24 hours.\n\nIf template users invite faster, the fix is probably better first-run guidance rather than a louder invite prompt.',
+      },
+      {
+        id: 'command-experiment',
+        role: 'user',
+        text: 'Can you turn that into an experiment?',
+      },
+      {
+        id: 'command-experiment-reply',
+        role: 'assistant',
+        text: 'Yes. Create a variant that shows a short checklist after workspace creation:\n\n- Pick a template.\n- Add one project detail.\n- Invite a teammate when the workspace has context.\n\nMeasure first invite completion, 24-hour return rate, and whether teams create a second project.',
+      },
+      {
+        id: 'command-risk',
+        role: 'user',
+        text: "What's the risk if we delay the invite prompt?",
+      },
+      {
+        id: 'command-risk-reply',
+        role: 'assistant',
+        text: 'The main risk is reducing team creation for accounts that already know who they want to invite.\n\nTo protect that path, keep the invite action visible in the header and only change the primary empty-state guidance. That gives confident teams a direct route without forcing uncertain users through the invite step too early.',
+      },
+    ]
 
-      const userMessages = messages.filter((message) => message.role === 'user')
+    const userMessages = messages.filter((message) => message.role === 'user')
 
-      function getTrimmedMessageText(message: DemoMessage) {
-        const text = message.text
-        return text.length > 42 ? `${text.slice(0, 39)}...` : text
-      }
+    function getTrimmedMessageText(message: DemoMessage) {
+      const text = message.text
+      return text.length > 42 ? `${text.slice(0, 39)}...` : text
+    }
 
-      // The menu drives the transcript via `scrollToMessage`, so it must be rendered
-      // inside the provider where `useMessageScroller` is available.
-      const CommandMenu = defineComponent({
-        name: 'CommandMenu',
-        setup() {
-          const { scrollToMessage } = useMessageScroller()
-          return () =>
-            h(DropdownMenu, null, () => [
-              h(DropdownMenuTrigger, { asChild: true }, () =>
-                h(Button, { type: 'button', variant: 'secondary' }, () => 'Jump to...')
-              ),
-              h(DropdownMenuContent, { align: 'end', side: 'bottom', class: 'w-64' }, () =>
-                h(DropdownMenuGroup, null, () => [
-                  h(DropdownMenuLabel, null, () => 'Conversations'),
-                  ...userMessages.map((message) =>
-                    h(
-                      DropdownMenuItem,
-                      {
-                        key: message.id,
-                        onClick: () =>
-                          scrollToMessage(message.id, {
-                            align: 'start',
-                            behavior: 'smooth',
-                          }),
-                      },
-                      () =>
-                        h('span', { class: 'line-clamp-1 min-w-0' }, getTrimmedMessageText(message))
-                    )
-                  ),
-                ])
-              ),
-            ])
-        },
-      })
+    // The menu drives the transcript via `scrollToMessage`, so it must be rendered
+    // inside the provider where `useMessageScroller` is available.
+    const CommandMenu = defineComponent({
+      name: 'CommandMenu',
+      setup() {
+        const { scrollToMessage } = useMessageScroller()
+        return () =>
+          h(DropdownMenu, null, () => [
+            h(DropdownMenuTrigger, { asChild: true }, () =>
+              h(Button, { type: 'button', variant: 'secondary' }, () => 'Jump to...')
+            ),
+            h(DropdownMenuContent, { align: 'end', side: 'bottom', class: 'w-64' }, () =>
+              h(DropdownMenuGroup, null, () => [
+                h(DropdownMenuLabel, null, () => 'Conversations'),
+                ...userMessages.map((message) =>
+                  h(
+                    DropdownMenuItem,
+                    {
+                      key: message.id,
+                      onClick: () =>
+                        scrollToMessage(message.id, {
+                          align: 'start',
+                          behavior: 'smooth',
+                        }),
+                    },
+                    () =>
+                      h('span', { class: 'line-clamp-1 min-w-0' }, getTrimmedMessageText(message))
+                  )
+                ),
+              ])
+            ),
+          ])
+      },
+    })
 
-      return { messages }
-    },
-    template: `
+    return {
+      components: {
+        Card,
+        CardAction,
+        CardContent,
+        CardDescription,
+        CardHeader,
+        CardTitle,
+        MessageScroller,
+        MessageScrollerButton,
+        MessageScrollerContent,
+        MessageScrollerProvider,
+        MessageScrollerViewport,
+        CommandMenu,
+        MessageAnimated,
+      },
+      setup() {
+        return { messages }
+      },
+      template: `
       <MessageScrollerProvider default-scroll-position="end">
         <div class="relative flex flex-col gap-4">
           <Card class="mx-auto h-140 w-full max-w-sm gap-0">
@@ -1759,7 +1777,8 @@ export const JumpingToMessages: Story = {
           </div>
         </div>
       </MessageScrollerProvider>`,
-  }),
+    }
+  },
 }
 
 /**
@@ -1767,151 +1786,150 @@ export const JumpingToMessages: Story = {
  */
 export const TrackingTheReadersPosition: Story = {
   name: "Tracking the Reader's Position",
-  render: () => ({
-    components: {
-      Card,
-      CardContent,
-      CardDescription,
-      CardHeader,
-      CardTitle,
-      MessageScroller,
-      MessageScrollerButton,
-      MessageScrollerContent,
-      MessageScrollerProvider,
-      MessageScrollerViewport,
-    },
-    setup() {
-      const messages: DemoMessage[] = [
-        {
-          id: 'vis-brief',
-          role: 'user',
-          text: 'Review the incident handoff and tell me what to read first.',
-        },
-        {
-          id: 'vis-brief-reply',
-          role: 'assistant',
-          text: 'Start with the summary and the impact section. The regression affected the upload queue, but the recovery path completed for every queued job.',
-        },
-        {
-          id: 'vis-impact',
-          role: 'user',
-          text: 'What was the customer impact?',
-        },
-        {
-          id: 'vis-impact-reply',
-          role: 'assistant',
-          text: 'Impact was limited to delayed processing.\n\nNo records were dropped, and the reconciliation worker confirmed each retry batch. Support saw confusion from two customers, but there were no checkout or billing errors.',
-        },
-        {
-          id: 'vis-actions',
-          role: 'user',
-          text: 'What actions are open?',
-        },
-        {
-          id: 'vis-actions-reply',
-          role: 'assistant',
-          text: 'Keep the retry window enabled until the next deploy, then add a queue-depth alert as the long-term fix.\n\nThe alert should fire on sustained queue growth, not a single short spike.',
-        },
-        {
-          id: 'vis-checklist',
-          role: 'user',
-          text: 'Give me the follow-up checklist.',
-        },
-        {
-          id: 'vis-checklist-reply',
-          role: 'assistant',
-          text: 'After that, compare the queue recovery graph with the deploy timeline so the handoff shows exactly when processing returned to baseline. That makes it easier for support and engineering to answer the same customer questions without re-reading the whole incident thread.\n\nI would also add a short owner note beside each follow-up item. The checklist is small, but ownership keeps the retry-window decision, alert tuning, and support macro from drifting into separate follow-up conversations.\n\nKeep the retry window enabled until the next deploy, then add a queue-depth alert as the long-term fix.\n\nThe alert should fire on sustained queue growth, not a single short spike.',
-        },
-      ]
+  render: () => {
+    const messages: DemoMessage[] = [
+      {
+        id: 'vis-brief',
+        role: 'user',
+        text: 'Review the incident handoff and tell me what to read first.',
+      },
+      {
+        id: 'vis-brief-reply',
+        role: 'assistant',
+        text: 'Start with the summary and the impact section. The regression affected the upload queue, but the recovery path completed for every queued job.',
+      },
+      {
+        id: 'vis-impact',
+        role: 'user',
+        text: 'What was the customer impact?',
+      },
+      {
+        id: 'vis-impact-reply',
+        role: 'assistant',
+        text: 'Impact was limited to delayed processing.\n\nNo records were dropped, and the reconciliation worker confirmed each retry batch. Support saw confusion from two customers, but there were no checkout or billing errors.',
+      },
+      {
+        id: 'vis-actions',
+        role: 'user',
+        text: 'What actions are open?',
+      },
+      {
+        id: 'vis-actions-reply',
+        role: 'assistant',
+        text: 'Keep the retry window enabled until the next deploy, then add a queue-depth alert as the long-term fix.\n\nThe alert should fire on sustained queue growth, not a single short spike.',
+      },
+      {
+        id: 'vis-checklist',
+        role: 'user',
+        text: 'Give me the follow-up checklist.',
+      },
+      {
+        id: 'vis-checklist-reply',
+        role: 'assistant',
+        text: 'After that, compare the queue recovery graph with the deploy timeline so the handoff shows exactly when processing returned to baseline. That makes it easier for support and engineering to answer the same customer questions without re-reading the whole incident thread.\n\nI would also add a short owner note beside each follow-up item. The checklist is small, but ownership keeps the retry-window decision, alert tuning, and support macro from drifting into separate follow-up conversations.\n\nKeep the retry window enabled until the next deploy, then add a queue-depth alert as the long-term fix.\n\nThe alert should fire on sustained queue growth, not a single short spike.',
+      },
+    ]
 
-      const userMessages = messages.filter((message) => message.role === 'user')
+    const userMessages = messages.filter((message) => message.role === 'user')
 
-      function getTrimmedMessageText(message: DemoMessage) {
-        const text = message.text
-        return text.length > 42 ? `${text.slice(0, 39)}...` : text
-      }
+    function getTrimmedMessageText(message: DemoMessage) {
+      const text = message.text
+      return text.length > 42 ? `${text.slice(0, 39)}...` : text
+    }
 
-      // The outline reads visibility state and scrolls the viewport, so it must live
-      // inside the provider. Render it with h() to keep the composables inside the
-      // MessageScroller context.
-      const TranscriptOutline = defineComponent({
-        name: 'TranscriptOutline',
-        setup() {
-          const { scrollToMessage } = useMessageScroller()
-          const visibility = useMessageScrollerVisibility()
+    // The outline reads visibility state and scrolls the viewport, so it must live
+    // inside the provider. Render it with h() to keep the composables inside the
+    // MessageScroller context.
+    const TranscriptOutline = defineComponent({
+      name: 'TranscriptOutline',
+      setup() {
+        const { scrollToMessage } = useMessageScroller()
+        const visibility = useMessageScrollerVisibility()
 
-          return () => {
-            const currentAnchorId = visibility.value.currentAnchorId
+        return () => {
+          const currentAnchorId = visibility.value.currentAnchorId
 
-            return h(HoverCard, null, {
-              default: () => [
-                h(
-                  HoverCardTrigger,
-                  { asChild: true },
-                  {
-                    default: () =>
+          return h(HoverCard, null, {
+            default: () => [
+              h(
+                HoverCardTrigger,
+                { asChild: true },
+                {
+                  default: () =>
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        'aria-label': 'Open transcript outline',
+                        class:
+                          'flex h-9 w-9 flex-col items-center justify-center gap-1 rounded-md transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                      },
+                      userMessages.map((message) =>
+                        h('span', {
+                          key: message.id,
+                          'data-current': message.id === currentAnchorId,
+                          class:
+                            'h-0.5 w-4 rounded-full bg-muted-foreground/40 data-[current=true]:bg-foreground',
+                        })
+                      )
+                    ),
+                }
+              ),
+              h(
+                HoverCardContent,
+                {
+                  align: 'center',
+                  side: 'left',
+                  sideOffset: -28,
+                  class: 'flex w-64 flex-col gap-1 rounded-2xl p-1',
+                },
+                {
+                  default: () =>
+                    userMessages.map((message) =>
                       h(
                         'button',
                         {
+                          key: message.id,
                           type: 'button',
-                          'aria-label': 'Open transcript outline',
+                          'aria-current': currentAnchorId === message.id ? 'location' : undefined,
                           class:
-                            'flex h-9 w-9 flex-col items-center justify-center gap-1 rounded-md transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                            'flex min-h-7 items-center rounded-xl px-2 py-1.5 text-left text-sm transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground aria-current:bg-accent aria-current:text-accent-foreground',
+                          onClick: () =>
+                            scrollToMessage(message.id, {
+                              align: 'start',
+                              behavior: 'smooth',
+                            }),
                         },
-                        userMessages.map((message) =>
-                          h('span', {
-                            key: message.id,
-                            'data-current': message.id === currentAnchorId,
-                            class:
-                              'h-0.5 w-4 rounded-full bg-muted-foreground/40 data-[current=true]:bg-foreground',
-                          })
-                        )
-                      ),
-                  }
-                ),
-                h(
-                  HoverCardContent,
-                  {
-                    align: 'center',
-                    side: 'left',
-                    sideOffset: -28,
-                    class: 'flex w-64 flex-col gap-1 rounded-2xl p-1',
-                  },
-                  {
-                    default: () =>
-                      userMessages.map((message) =>
-                        h(
-                          'button',
-                          {
-                            key: message.id,
-                            type: 'button',
-                            'aria-current': currentAnchorId === message.id ? 'location' : undefined,
-                            class:
-                              'flex min-h-7 items-center rounded-xl px-2 py-1.5 text-left text-sm transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground aria-current:bg-accent aria-current:text-accent-foreground',
-                            onClick: () =>
-                              scrollToMessage(message.id, {
-                                align: 'start',
-                                behavior: 'smooth',
-                              }),
-                          },
-                          h(
-                            'span',
-                            { class: 'line-clamp-1 min-w-0' },
-                            getTrimmedMessageText(message)
-                          )
-                        )
-                      ),
-                  }
-                ),
-              ],
-            })
-          }
-        },
-      })
+                        h('span', { class: 'line-clamp-1 min-w-0' }, getTrimmedMessageText(message))
+                      )
+                    ),
+                }
+              ),
+            ],
+          })
+        }
+      },
+    })
 
-      return { messages }
-    },
-    template: `
+    return {
+      components: {
+        Card,
+        CardContent,
+        CardDescription,
+        CardHeader,
+        CardTitle,
+        MessageScroller,
+        MessageScrollerButton,
+        MessageScrollerContent,
+        MessageScrollerProvider,
+        MessageScrollerViewport,
+        TranscriptOutline,
+        MessageAnimated,
+      },
+      setup() {
+        return { messages }
+      },
+      template: `
       <MessageScrollerProvider :scroll-margin="12">
         <div class="relative flex flex-col gap-4">
           <div class="relative mx-auto w-full max-w-sm">
@@ -1949,60 +1967,64 @@ export const TrackingTheReadersPosition: Story = {
           </div>
         </div>
       </MessageScrollerProvider>`,
-  }),
+    }
+  },
 }
 
 /**
  * Use `useMessageScrollerScrollable` when you need scroll state in JavaScript, such as a status indicator or a custom "jump to latest" control. It reports which edges the viewport can still scroll toward.
  */
 export const ReadingScrollState: Story = {
-  render: () => ({
-    components: {
-      Card,
-      CardContent,
-      CardDescription,
-      CardHeader,
-      CardTitle,
-      MessageScroller,
-      MessageScrollerButton,
-      MessageScrollerContent,
-      MessageScrollerProvider,
-      MessageScrollerViewport,
-    },
-    setup() {
-      const messages: DemoMessage[] = Array.from({ length: 12 }, (_, index) => ({
-        id: `scrollable-${index + 1}`,
-        role: index % 2 === 0 ? 'user' : 'assistant',
-        text:
-          index % 2 === 0
-            ? `Review scroll checkpoint ${index + 1}.`
-            : `Checkpoint ${index + 1} is synced. The scrollable hook updates as the viewport moves.\n\nWhen the reader is at the first message, the footer should only point them down. Once they move into the middle of the transcript, it should explain that both directions are available.\n\nAt the latest message, the footer should switch again and only point them back up.`,
-      }))
+  render: () => {
+    function getScrollStatus({ start, end }: { start: boolean; end: boolean }) {
+      if (start && end) return 'You can scroll both ways.'
+      if (end) return 'You are at the top. You can only scroll down.'
+      if (start) return 'You are at the bottom. You can only scroll up.'
+      return 'All messages fit in the viewport.'
+    }
 
-      function getScrollStatus({ start, end }: { start: boolean; end: boolean }) {
-        if (start && end) return 'You can scroll both ways.'
-        if (end) return 'You are at the top. You can only scroll down.'
-        if (start) return 'You are at the bottom. You can only scroll up.'
-        return 'All messages fit in the viewport.'
-      }
+    // The footer reads the scrollable state, so it must live inside the provider.
+    const ScrollStateFooter = defineComponent({
+      name: 'ScrollStateFooter',
+      setup() {
+        const scrollable = useMessageScrollerScrollable()
+        return () =>
+          h(
+            CardFooter,
+            { class: 'justify-center border-t text-center text-sm text-muted-foreground' },
+            () => getScrollStatus(scrollable.value)
+          )
+      },
+    })
 
-      // The footer reads the scrollable state, so it must live inside the provider.
-      const ScrollStateFooter = defineComponent({
-        name: 'ScrollStateFooter',
-        setup() {
-          const scrollable = useMessageScrollerScrollable()
-          return () =>
-            h(
-              CardFooter,
-              { class: 'justify-center border-t text-center text-sm text-muted-foreground' },
-              () => getScrollStatus(scrollable.value)
-            )
-        },
-      })
+    return {
+      components: {
+        Card,
+        CardContent,
+        CardDescription,
+        CardHeader,
+        CardTitle,
+        MessageScroller,
+        MessageScrollerButton,
+        MessageScrollerContent,
+        MessageScrollerProvider,
+        MessageScrollerViewport,
+        ScrollStateFooter,
+        MessageAnimated,
+      },
+      setup() {
+        const messages: DemoMessage[] = Array.from({ length: 12 }, (_, index) => ({
+          id: `scrollable-${index + 1}`,
+          role: index % 2 === 0 ? 'user' : 'assistant',
+          text:
+            index % 2 === 0
+              ? `Review scroll checkpoint ${index + 1}.`
+              : `Checkpoint ${index + 1} is synced. The scrollable hook updates as the viewport moves.\n\nWhen the reader is at the first message, the footer should only point them down. Once they move into the middle of the transcript, it should explain that both directions are available.\n\nAt the latest message, the footer should switch again and only point them back up.`,
+        }))
 
-      return { messages }
-    },
-    template: `
+        return { messages }
+      },
+      template: `
       <div class="mx-auto flex w-full max-w-sm flex-col gap-4">
         <Card class="h-140 w-full gap-0 overflow-hidden">
           <CardHeader class="gap-1 border-b">
@@ -2036,5 +2058,6 @@ export const ReadingScrollState: Story = {
           Scroll the transcript to see the footer update.
         </div>
       </div>`,
-  }),
+    }
+  },
 }

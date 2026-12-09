@@ -6,7 +6,9 @@
     "webcomponentsfixtures-lit-property-only--args-default-render": {
       "id": "webcomponentsfixtures-lit-property-only--args-default-render",
       "name": "Args Default Render",
+      "partial": true,
       "snippet": "<lit-property-only label="Default render"></lit-property-only>",
+      "template": "<lit-property-only⟦attr label mode="field" ~" "⟫ label="Default render"⟧></lit-property-only>⟦props * properties=[{"arg":"items","name":"items","tag":"lit-property-only"},{"arg":"config","name":"config","tag":"lit-property-only"}] ~"\n"⟫⟧",
       "warning": "Incomplete snippet: properties without an attribute: `items`, `config`.",
     },
     "webcomponentsfixtures-lit-property-only--dom-node": {

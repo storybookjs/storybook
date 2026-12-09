@@ -107,18 +107,21 @@ describe('the html with an attribute written', () => {
       '() => html`<my-a .items=${[1]} ?disabled=${true}>a &#96;b&#96; &#36;{c}</my-a>`'
     );
     expect(set(code, 'label', 'C:\\new')).toContain('label="C:&#92;new"');
-    expect(set(code, '.items', [2])).toBeUndefined();
-    expect(set(code, '?disabled', false)).toBeUndefined();
+    expect(set(code, '@click', 'go')).toBeUndefined();
   });
 
   it('gives a tag the attributes of its element, and nothing it gives another way', () => {
     const category = (name?: string) => ({ table: name ? { category: name } : {} });
-    expect(html.writes(category('attributes'))).toBe(true);
-    // A prop the tag writes that its element does not document, such as `class`.
-    expect(html.writes(category())).toBe(true);
-    for (const other of ['properties', 'slots', 'css shadow parts', 'css custom properties']) {
-      expect(html.writes(category(other))).toBe(false);
+    expect(html.gives('count', category('attributes'))).toBe(true);
+    // A category a story names to group its rows, and a prop its element does not document.
+    expect(html.gives('count', category('Appearance'))).toBe(true);
+    expect(html.gives('class', category())).toBe(true);
+    expect(html.gives('items', category('properties'))).toBe(false);
+    for (const key of ['default-slot', 'value-part', 'at-max-state', '--accent', 'change-event']) {
+      expect(html.gives(key, category())).toBe(false);
     }
+    // The attribute `value` next to a property `value`: the tag says `value`, not its key.
+    expect(html.gives('value-attr', category('attributes'))).toBe(false);
   });
 
   it('writes nothing for a value html has no text for', () => {

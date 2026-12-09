@@ -1,5 +1,6 @@
 import { type CodeDialect, UnprintableArgError } from 'storybook/internal/docs-tools/snippets';
 
+import { parseArgKey } from '../arg-keys.ts';
 import { printHole } from './print-hole.ts';
 
 // A lit template is a template literal, where a backtick ends the html, `${` opens code and a
@@ -22,12 +23,13 @@ export const codeDialect: CodeDialect = {
       : /^[.?]/.test(name)
         ? { prop: name.slice(1), holds: 'code' }
         : { prop: name, ...(name.startsWith('@') && { holds: 'code' }) },
-  // An attribute is all a tag gives: a slot, a CSS part or a property without an attribute is
-  // given another way, and a prop that only the story's own docgen knows is given as one.
-  writes: ({ table }) => !table?.category || table.category === 'attributes',
+  // An attribute is all a tag gives. The key of a slot, a CSS part or state, a custom property or an
+  // event says so, as Storybook's render reads it; an attribute that shares the name of a property
+  // has its own key, which is not its name. A property without an attribute is given another way.
+  gives: (prop, { table }) => !parseArgKey(prop) && table?.category !== 'properties',
   printAttribute: (prop, value) => {
-    // `.items`, `?disabled` and `@click` of lit take code, which an attribute of html is not.
-    if (/^[.?@]/.test(prop)) {
+    // `@click` of lit is a listener, which takes code.
+    if (prop.startsWith('@')) {
       throw new UnprintableArgError(prop);
     }
     return inTemplate(printHole({ kind: 'attr', arg: prop, mode: 'render' }, value));

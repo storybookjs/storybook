@@ -49,8 +49,8 @@ export interface CodeLanguage {
    * `['label="', '"']`, and for a value that is `code`, what the dialect opens such a prop with.
    */
   openProp(prop: string, code: boolean): readonly [before: string, after: string];
-  /** Whether a tag gives the prop its component documents as `argType`; see `CodeDialect`. */
-  writes(argType: InputType): boolean;
+  /** Whether a tag gives `prop`, which its component documents as `argType`; see `CodeDialect`. */
+  gives(prop: string, argType: InputType): boolean;
 }
 
 /**
@@ -106,11 +106,11 @@ export type CodeDialect = (
    */
   openAttribute?(prop: string): readonly [before: string, after: string];
   /**
-   * Whether a tag gives the prop its component documents as `argType`. Without it a tag gives every
-   * prop. A custom element documents what no attribute gives, such as a slot or a CSS part, and an
-   * editor neither offers nor controls those in its tag.
+   * Whether a tag gives `prop`, which its component documents as `argType`. Without it a tag gives
+   * every prop. A custom element documents what no attribute gives, such as a slot or a CSS part,
+   * and an editor neither offers nor controls those in its tag.
    */
-  writes?(argType: InputType): boolean;
+  gives?(prop: string, argType: InputType): boolean;
   /**
    * A value as it stands between an element's tags.
    *

@@ -42,6 +42,11 @@ export interface StoryDoc {
    */
   template?: SnippetTemplate;
   /**
+   * The snippet leaves out some of what the story draws, such as a property html cannot set. It
+   * still follows the args, and is not typed in: typed code would draw the story without it.
+   */
+  partial?: true;
+  /**
    * Where `snippet` holds how the story is drawn: its JSX, its template or its markup, without the
    * imports and the declaration around it. Without it, all of `snippet` is. The Storybook UI shows
    * only this part; see `selectMarkupForStory`.

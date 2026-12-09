@@ -86,7 +86,7 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
     service.loading
   );
   // Code that is how the story is drawn can be typed in, where the preview says so.
-  const asked = service.live && sourceProps.code === service.markup;
+  const asked = service.live && !service.partial && sourceProps.code === service.markup;
   const { said, edited, components, update, reset } = useStoryCode(
     story.id,
     pagePreview,

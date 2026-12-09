@@ -295,6 +295,6 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
     },
     openProp: (prop, holdsCode) =>
       (holdsCode && dialect.openAttribute?.(prop)) || [`${prop}="`, '"'],
-    writes: (argType) => dialect.writes?.(argType) ?? true,
+    gives: (prop, argType) => dialect.gives?.(prop, argType) ?? true,
   };
 }

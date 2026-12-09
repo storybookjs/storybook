@@ -135,6 +135,10 @@ same code is only shown: without the docgen server, without live snippets, for a
 a provider and for a story of a composed Storybook. A renderer makes its code an editor by bringing
 a `template` here and a `renderFromCode` annotation to the preview.
 
+A story whose snippet leaves out some of what it draws, such as a property html cannot set, says
+`partial: true`. Its code follows the args, and is only shown: typed code would draw the story
+without what it leaves out.
+
 ### The controls of code that can be edited
 
 Where a story's code can be typed in, its controls are of one element of that code

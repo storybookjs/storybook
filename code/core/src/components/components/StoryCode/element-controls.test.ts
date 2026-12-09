@@ -154,7 +154,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: {},
       inferRows,
-      writes: ({ name }) => name !== 'variant',
+      gives: (prop) => prop !== 'variant',
     });
     expect(rows.variant.control).toEqual({ disable: true });
     expect(rows.size).toMatchObject({ control: { type: 'radio' } });

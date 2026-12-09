@@ -83,7 +83,7 @@ const completions =
       options: Object.entries(await argTypes())
         .filter(
           ([name, argType]) =>
-            (name === prop || !Object.hasOwn(element.props, name)) && language.writes(argType)
+            (name === prop || !Object.hasOwn(element.props, name)) && language.gives(name, argType)
         )
         .map(([name, argType]) => propCompletion(language, name, argType)),
       validFor: /^[\w-]*$/,

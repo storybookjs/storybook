@@ -143,9 +143,11 @@ export function useElementControls(
   const code =
     story && !ofArgs ? (place?.held ?? said?.code ?? place?.fresh[0] ?? story.code) : undefined;
 
-  // Once it is there, controls that come later have it from their first paint.
+  // Once it is there, controls that come later have it from their first paint. Without it, the
+  // controls are the story's args, as where the code is not read.
   const [tools, setTools] = useState(loaded);
-  const wanted = code !== undefined && !tools;
+  const [unread, setUnread] = useState(false);
+  const wanted = code !== undefined && !tools && !unread;
   useEffect(() => {
     if (!wanted) {
       return undefined;
@@ -153,7 +155,7 @@ export function useElementControls(
     let left = false;
     load().then(
       (reader) => !left && setTools(reader),
-      () => {}
+      () => !left && setUnread(true)
     );
     return () => {
       left = true;
@@ -169,11 +171,15 @@ export function useElementControls(
   useEffect(
     () =>
       asking
-        ? components!.queries.storyComponents.subscribe({ id: componentId }, ({ data }) => {
-            if (data) {
-              setNamed({ id: componentId, keys: data.components });
+        ? components!.queries.storyComponents.subscribe(
+            { id: componentId },
+            ({ data, isError }) => {
+              // Names that cannot be had are none: the tag's own props are its rows.
+              if (data || isError) {
+                setNamed({ id: componentId, keys: data?.components ?? {} });
+              }
             }
-          })
+          )
         : undefined,
     [asking, components, componentId]
   );
@@ -203,7 +209,7 @@ export function useElementControls(
         })
       : code !== undefined
         ? // Without the reader nothing says that typed code still takes the args.
-          { off: said?.code !== undefined && !said.error, loading: true }
+          { off: said?.code !== undefined && !said.error, loading: !unread }
         : { off: false };
 
   const other = 'other' in controls ? controls.other : undefined;
@@ -215,26 +221,28 @@ export function useElementControls(
     ('name' in controls &&
       !controls.own &&
       Boolean(components) &&
-      (componentKeys === undefined ||
+      ((asking && componentKeys === undefined) ||
         (otherKey !== undefined && !(fetched?.id === componentId && fetched.name === other))));
-  // Rows drawn before the story's code came, of a story whose controls are of its code, are not
-  // the rows to keep.
-  const settled = useRef<typeof controls>(undefined);
+  // The rows to keep are this story's, and only those its code decided: rows drawn before the
+  // story's code came, of a story whose controls are of its code, are not.
+  const settled = useRef<{ storyId: StoryId; controls: typeof controls }>(undefined);
   useLayoutEffect(() => {
     if (!reading && (ofArgs || code !== undefined)) {
-      settled.current = controls;
+      settled.current = { storyId, controls };
     }
   });
   useEffect(
     () =>
       components && other !== undefined && otherKey !== undefined
-        ? components.queries.storyComponent.subscribe({ key: otherKey }, ({ data }) => {
-            if (data) {
-              setFetched({ id: componentId, name: other, argTypes: data.argTypes });
+        ? components.queries.storyComponent.subscribe({ key: otherKey }, ({ data, isError }) => {
+            // Props that cannot be had are none: the tag's own props are its rows.
+            if (data || isError) {
+              setFetched({ id: componentId, name: other, argTypes: data?.argTypes ?? {} });
             }
           })
         : undefined,
     [components, componentId, other, otherKey]
   );
-  return reading && settled.current ? settled.current : controls;
+  const kept = settled.current?.storyId === storyId ? settled.current.controls : undefined;
+  return reading && kept ? kept : controls;
 }

@@ -254,6 +254,49 @@ describe('useElementControls', () => {
     expect(Object.keys(elementOf(rendered).rows)).toContain('kind');
   });
 
+  it('keeps no rows of the story it was of before', async () => {
+    const service = {
+      queries: {
+        storyComponents: { subscribe: () => () => {} },
+        storyComponent: { subscribe: () => () => {} },
+      },
+    };
+    const rendered = renderHook(
+      ({ storyId, controlled }) => {
+        useCodeCaret(storyId, controlled.code ?? code);
+        return useElementControls(storyId, storyCodeOf(), controlled);
+      },
+      {
+        initialProps: {
+          storyId: 'card--args',
+          controlled: { ...withArgs, components: service as never } as typeof story & {
+            code?: string;
+          },
+        },
+      }
+    );
+    expect(rendered.result.current).toEqual({ off: false });
+
+    // A story without args: its rows are its element's, or none yet, never the other story's.
+    rendered.rerender({ storyId: 'card--element', controlled: { ...story, code } });
+    const first = rendered.result.current;
+    expect('name' in first || ('loading' in first && first.loading)).toBe(true);
+    await waitFor(() => expect(rendered.result.current).toMatchObject({ name: 'Card' }));
+
+    // Another story, whose first element is not its component: the names of the components are
+    // asked for only once a caret is in the code, so nothing is read and nothing is held.
+    rendered.rerender({
+      storyId: 'date-picker--demo',
+      controlled: {
+        ...story,
+        component: { name: 'DatePicker', argTypes: {} },
+        code: '<Popover open={true} />',
+        components: service as never,
+      },
+    });
+    await waitFor(() => expect(rendered.result.current).toMatchObject({ name: 'Popover' }));
+  });
+
   it('draws no rows of the args of a story without args whose code comes after its first draw', async () => {
     const rendered = renderHook(
       ({ storyCode }) =>

@@ -49,14 +49,32 @@ const ExpanderIconRight = styled(ChevronRightIcon)(({ theme }) => ({
   },
 }));
 
-const FlexWrapper = styled.span(({ theme }) => ({
+// A title is as wide as its band, not its cell: it takes no width of the name column, so it never
+// breaks inside a word, and wraps only at a space when the whole band is too narrow for it. The
+// card is the container, its band is the card less the padding at both ends.
+const Title = styled.span({
+  display: 'block',
+  width: 0,
+});
+
+const FlexWrapper = styled.span({
   display: 'flex',
+  width: 'calc(100cqi - 40px)',
   lineHeight: '20px',
   alignItems: 'center',
-}));
+  overflowWrap: 'normal',
+  // A click on the title goes to the band under it.
+  pointerEvents: 'none',
+});
+
+const Caption = styled.span({
+  paddingInlineStart: 12,
+  fontWeight: 'normal',
+});
 
 const Section = styled.td(({ theme }) => ({
   position: 'relative',
+  zIndex: 1,
   letterSpacing: '0.35em',
   textTransform: 'uppercase',
   fontWeight: theme.typography.weight.bold,
@@ -73,6 +91,7 @@ const Section = styled.td(({ theme }) => ({
 
 const Subsection = styled.td(({ theme }) => ({
   position: 'relative',
+  zIndex: 1,
   fontWeight: theme.typography.weight.bold,
   fontSize: theme.typography.size.s2 - 1,
   background: theme.background.app,
@@ -133,10 +152,13 @@ export const SectionRow: FC<SectionRowProps> = ({
           <ClickIntercept onClick={(e) => setExpanded(!expanded)} tabIndex={0}>
             {helperText}
           </ClickIntercept>
-          <FlexWrapper>
-            {expanded ? <ExpanderIconDown /> : <ExpanderIconRight />}
-            {label}
-          </FlexWrapper>
+          <Title>
+            <FlexWrapper>
+              {expanded ? <ExpanderIconDown /> : <ExpanderIconRight />}
+              {label}
+              {expanded || !caption ? null : <Caption>{caption}</Caption>}
+            </FlexWrapper>
+          </Title>
         </Level>
         <StyledTd colSpan={colSpan - 1}>
           <ClickIntercept
@@ -146,7 +168,6 @@ export const SectionRow: FC<SectionRowProps> = ({
           >
             {helperText}
           </ClickIntercept>
-          {expanded ? null : caption}
         </StyledTd>
       </StyledTr>
       {expanded ? children : null}

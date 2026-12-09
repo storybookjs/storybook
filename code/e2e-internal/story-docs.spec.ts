@@ -700,6 +700,34 @@ test.describe('story-docs open service', () => {
         expect(wrong).toStrictEqual([]);
       });
     }
+
+    // A section's title is as wide as its band, not the name column it starts in: no word of it
+    // breaks across two lines, as "properties" and "HTMLInputElement" would in that column.
+    test('keep each word of a section title on one line', async ({ page }) => {
+      await gotoStory(page, '/story/components-argstable-argstable--sections-on-a-phone');
+      const titles = previewFrame(page).locator('tbody > tr > td[colspan="1"]');
+      await expect(titles).toHaveCount(3, { timeout: PREVIEW_STORY_TIMEOUT });
+      const broken = await titles.evaluateAll((cells) =>
+        cells.flatMap((cell) =>
+          [...cell.querySelectorAll('span')]
+            .flatMap((span) => [...span.childNodes].filter((node) => node instanceof Text))
+            .flatMap((node) =>
+              [...node.data.matchAll(/\S+/g)]
+                .filter((word) => {
+                  const range = document.createRange();
+                  range.setStart(node, word.index);
+                  range.setEnd(node, word.index + word[0].length);
+                  const lines = new Set(
+                    [...range.getClientRects()].map(({ top }) => Math.round(top))
+                  );
+                  return lines.size > 1;
+                })
+                .map(([word]) => word)
+            )
+        )
+      );
+      expect(broken).toStrictEqual([]);
+    });
   });
 
   // The table of the element the caret is in changes once when the caret goes to another: its rows

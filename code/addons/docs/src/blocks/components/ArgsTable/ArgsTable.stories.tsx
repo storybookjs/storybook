@@ -102,6 +102,53 @@ export const SubsectionsOnly = {
   },
 };
 
+/**
+ * On a phone a section's title is as wide as its band, not its name column: no word of it breaks,
+ * and a folded subsection says how many rows it holds after its title.
+ */
+export const SectionsOnAPhone: Story = {
+  args: {
+    rows: {
+      a: {
+        ...stringType,
+        key: 'stringA',
+        table: { ...stringType.table, category: 'properties', subcategory: 'HTMLInputElement' },
+      },
+      b: {
+        ...numberType,
+        table: { ...stringType.table, category: 'properties', subcategory: 'HTMLInputElement' },
+      },
+      c: { ...stringType, key: 'stringB', table: { ...stringType.table, category: 'events' } },
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 360 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const titles = [...canvasElement.querySelectorAll('tbody > tr > td[colspan="1"]')];
+    await expect(titles).toHaveLength(3);
+    const broken = titles.flatMap((cell) => {
+      const text = [...cell.querySelectorAll('span')].flatMap((span) =>
+        [...span.childNodes].filter((node): node is Text => node instanceof Text)
+      );
+      return text.flatMap((node) =>
+        [...node.data.matchAll(/\S+/g)].filter((word) => {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
+          return lines.size > 1;
+        })
+      );
+    });
+    await expect(broken.map(([word]) => word)).toStrictEqual([]);
+  },
+};
+
 export const AllControls = {
   args: {
     rows: {

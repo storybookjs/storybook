@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -327,6 +327,39 @@ describe('AngularComponentMetaManager', () => {
       expect(typeOfValue()).toBe('string');
     }
   );
+
+  it('sees a base class edit that the project of another tsconfig read first, without change events', async () => {
+    const scratch = await mkdtemp(join(tmpdir(), 'sb-acm-two-projects-'));
+    scratchDirs.push(scratch);
+    const tsconfig = await readFile(join(fixturesDir, 'tsconfig.json'), 'utf8');
+    const base = await readFile(join(fixturesDir, 'base-toggle.ts'), 'utf8');
+    const toggle = (await readFile(togglePath, 'utf8')).replace(
+      "'./base-toggle.ts'",
+      "'../shared/base.ts'"
+    );
+    await mkdir(join(scratch, 'shared'));
+    await writeFile(join(scratch, 'shared', 'base.ts'), base);
+    const components = [];
+    for (const name of ['a', 'b']) {
+      await mkdir(join(scratch, name));
+      await writeFile(join(scratch, name, 'tsconfig.json'), tsconfig);
+      await writeFile(join(scratch, name, 'toggle.component.ts'), toggle);
+      components.push(normalize(join(scratch, name, 'toggle.component.ts')));
+    }
+    const inputNames = (componentPath: string) =>
+      inputsOf(manager.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' })).map(
+        (input) => input.name
+      );
+    for (const componentPath of components) {
+      expect(inputNames(componentPath)).toContain('disabled');
+    }
+
+    await editFile(join(scratch, 'shared', 'base.ts'), '@Input() disabled', '@Input() muted');
+
+    for (const componentPath of components) {
+      expect(inputNames(componentPath)).toContain('muted');
+    }
+  });
 
   it('picks up an on-disk change through ensureFresh without a change event', async () => {
     const componentPath = await makeScratchCopy('sb-acm-fresh-');

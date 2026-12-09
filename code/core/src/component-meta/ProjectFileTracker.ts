@@ -12,6 +12,9 @@ export class ProjectFileTracker<Snapshot> {
   private projectVersion = 0;
   private shouldCheckRootFiles = false;
   private readonly fileVersions = new Map<string, number>();
+  // Mtime of the text this project's program got, per file. The snapshots are shared with other
+  // projects, so a snapshot that matches the disk may be newer than what this program holds.
+  private readonly servedMtimes = new Map<string, number | undefined>();
 
   constructor(
     private readonly fs: ProjectFileSystem,
@@ -35,12 +38,11 @@ export class ProjectFileTracker<Snapshot> {
     const normalized = slash(fileName);
     const edits = this.fileVersions.get(normalized) ?? 0;
     const cached = this.snapshots.get(normalized);
-    if (cached) {
-      // Mtime of the cached snapshot; deliberately no stat here. Freshness is driven by the watch
-      // layer and ensureFresh deleting entries, keeping program syncs free of per-file fs churn.
-      return `${edits}:${cached[0] ?? 0}`;
-    }
-    return `${edits}:${this.fs.sys.getModifiedTime?.(normalized)?.valueOf() ?? 0}`;
+    // The cached snapshot's mtime, deliberately without a stat. Freshness is driven by the watch
+    // layer and ensureFresh, keeping program syncs free of per-file fs churn.
+    const mtime = cached ? cached[0] : this.fs.sys.getModifiedTime?.(normalized)?.valueOf();
+    this.servedMtimes.set(normalized, mtime);
+    return `${edits}:${mtime ?? 0}`;
   }
 
   /** Mtime-checked read-through: re-reads the file only when its mtime moved or was evicted. */
@@ -105,13 +107,19 @@ export class ProjectFileTracker<Snapshot> {
     for (const fileName of fileNames) {
       const normalized = slash(fileName);
       const cache = this.snapshots.get(normalized);
-      if (!cache) {
+      if (!cache && !this.servedMtimes.has(normalized)) {
         continue;
       }
       const currentMtime = this.fs.sys.getModifiedTime?.(normalized)?.valueOf();
-      if (cache[0] !== currentMtime) {
+      if (cache && cache[0] !== currentMtime) {
         this.snapshots.delete(normalized);
         this.bumpFileVersion(normalized);
+        stale = true;
+      } else if (
+        this.servedMtimes.has(normalized) &&
+        this.servedMtimes.get(normalized) !== currentMtime
+      ) {
+        // Another project read the edit first.
         stale = true;
       }
     }

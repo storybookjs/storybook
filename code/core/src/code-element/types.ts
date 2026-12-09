@@ -59,6 +59,8 @@ export interface CodeLanguage {
   component(tag: string, names: readonly string[]): string | undefined;
   /** Whether a tag gives `prop`, which its component documents as `argType`; see `CodeDialect`. */
   gives(prop: string, argType: InputType): boolean;
+  /** Whether an attribute holds a number as its text; see `CodeDialect`. */
+  readonly textNumbers: boolean;
 }
 
 /**
@@ -126,6 +128,11 @@ export type CodeDialect = (
    * and an editor neither offers nor controls those in its tag.
    */
   gives?(prop: string, argType: InputType): boolean;
+  /**
+   * An attribute holds text, also for a prop that takes a number: `count="3"` gives the number 3,
+   * as html gives an element its attributes.
+   */
+  textNumbers?: true;
   /**
    * A value as it stands between an element's tags.
    *

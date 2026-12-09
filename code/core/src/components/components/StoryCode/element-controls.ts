@@ -82,6 +82,7 @@ export function elementRows({
   inferRows,
   content,
   gives = () => true,
+  textNumbers = false,
   storyArgs,
 }: {
   element: CodeElement;
@@ -92,6 +93,7 @@ export function elementRows({
   inferRows: typeof mergeServiceArgTypes;
   content: string;
   gives?: CodeLanguage['gives'];
+  textNumbers?: boolean;
   storyArgs?: Args;
 }): { rows: ArgTypes; args: Args; kept: string[] } {
   const args: Args = {};
@@ -120,8 +122,13 @@ export function elementRows({
       ...names.filter((n) => !first.includes(n)),
     ].map((name): [string, ArgTypes[string]] => {
       const row = inferred[name];
-      // Html gives an attribute as text: `count="3"` is the number its prop takes.
-      if (row.type?.name === 'number' && typeof args[name] === 'string' && args[name].trim()) {
+      // An attribute of html holds text: `count="3"` is the number its prop takes.
+      if (
+        textNumbers &&
+        row.type?.name === 'number' &&
+        typeof args[name] === 'string' &&
+        args[name].trim()
+      ) {
         const number = Number(args[name]);
         if (Number.isFinite(number)) {
           args[name] = number;
@@ -216,8 +223,9 @@ export function elementControls(
     language.component(element.name, [story.component.name]) !== undefined;
   // A control that writes another prop does not move its row from under the hand that sets it.
   const first = kept ?? Object.keys(element.props);
-  // Until the code is edited the story is drawn by its file, with its args.
-  const setsArgs = own && !edited && story.updateArgs;
+  // Until the code is edited the story is drawn by its file, with its args, where its render reads
+  // them.
+  const setsArgs = Boolean(own && !edited && story.parameters?.__isArgsStory && story.updateArgs);
   const { kept: onStory, ...shown } = elementRows({
     element,
     argTypes: own
@@ -237,6 +245,7 @@ export function elementControls(
     inferRows: story.inferRows,
     content: language.content,
     gives: language.gives,
+    textNumbers: language.textNumbers,
     storyArgs: setsArgs ? (story.args ?? {}) : undefined,
   });
   return {
@@ -246,8 +255,8 @@ export function elementControls(
     ...shown,
     updateArgs: (args) => {
       const toStory = Object.entries(args).filter(([prop]) => onStory.includes(prop));
-      if (toStory.length > 0 && setsArgs) {
-        setsArgs(Object.fromEntries(toStory));
+      if (toStory.length > 0) {
+        story.updateArgs?.(Object.fromEntries(toStory));
       }
       const written = Object.entries(args)
         .filter(([prop]) => !onStory.includes(prop))

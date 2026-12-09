@@ -201,7 +201,7 @@ describe('elementRows', () => {
     expect(kept).toEqual(['icon', 'footer']);
     expect(args).toMatchObject({ title: 'One', icon: 'star', footer: 'Fine print' });
     expect(rows.footer.control).not.toEqual({ disable: true });
-    // Elements between the tags are no arg of the story.
+    // Elements between the tags, where the component documents no `children`.
     expect(rows.children.control).toEqual({ disable: true });
   });
 
@@ -218,6 +218,7 @@ describe('elementRows', () => {
       parameters: {},
       inferRows,
       content: 'children',
+      textNumbers: true,
     });
     expect(args).toEqual({ count: 3, label: '3' });
   });
@@ -328,17 +329,20 @@ describe('elementControls', () => {
     expect(reset).not.toHaveBeenCalled();
   });
 
-  it('sets on the story what no tag gives, until the code is edited', () => {
+  it('sets on a story that takes args what no tag gives, until the code is edited', () => {
     const argTypes = { tooltip: { name: 'tooltip' } };
     const language = { ...jsx, gives: (prop: string) => prop !== 'tooltip' };
-    const { controls, update, updateArgs } = read({ argTypes, language });
+    const { controls, update, updateArgs } = read({ argTypes, language, takesArgs: true });
     expect(element(controls).args.tooltip).toBe('Help');
     element(controls).updateArgs({ tooltip: 'More', size: 'lg' });
     expect(updateArgs).toHaveBeenCalledExactlyOnceWith({ tooltip: 'More' });
     expect(update).toHaveBeenCalledWith('<Button size={"lg"}>Go</Button>');
 
-    const typed = read({ argTypes, language, typed: fresh });
+    const typed = read({ argTypes, language, takesArgs: true, typed: fresh });
     expect(element(typed.controls).rows.tooltip.control).toEqual({ disable: true });
+    // A render that reads no args would ignore what the control sets.
+    const withoutArgs = read({ argTypes, language });
+    expect(element(withoutArgs.controls).rows.tooltip.control).toEqual({ disable: true });
   });
 
   it('writes every prop of one change into the code at once', () => {

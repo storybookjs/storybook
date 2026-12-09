@@ -6,6 +6,7 @@ const text = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '
 // is `false` is left out.
 export const codeDialect: CodeDialect = {
   grammar: 'html',
+  textNumbers: true,
   attribute: (name) => ({ prop: name }),
   printAttribute: (prop, value) => {
     if (typeof value === 'boolean' || value === null) {

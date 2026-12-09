@@ -183,27 +183,10 @@ function tappedIn(lines: HTMLElement, x: number, y: number) {
 }
 
 // A phone opens its keyboard only for something editable that gets the focus during the tap, and
-// the editor comes after it. This takes the focus in its place, at the tap so nothing scrolls, and
-// holds what is typed until the editor is there. Its type is too large for the phone to zoom in.
-function standIn(
-  place: HTMLElement,
-  x: number,
-  y: number,
-  label: string,
-  stand?: HTMLTextAreaElement
-) {
-  if (!stand) {
-    stand = document.createElement('textarea');
-    styleStand(stand, label);
-    place.append(stand);
-  }
-  const box = place.getBoundingClientRect();
-  Object.assign(stand.style, { left: `${x - box.left}px`, top: `${y - box.top}px` });
-  stand.focus({ preventScroll: true });
-  return stand;
-}
-
-function styleStand(stand: HTMLTextAreaElement, label: string) {
+// the editor comes after it. This takes the focus in its place and holds what is typed until the
+// editor is there. Its type is too large for the phone to zoom in.
+function standIn(place: HTMLElement, label: string) {
+  const stand = document.createElement('textarea');
   Object.assign(stand.style, {
     position: 'absolute',
     width: '1px',
@@ -220,6 +203,16 @@ function styleStand(stand: HTMLTextAreaElement, label: string) {
   }
   stand.spellcheck = false;
   stand.setAttribute('aria-label', label);
+  place.append(stand);
+  return stand;
+}
+
+// Puts the stand-in at the tap, so nothing scrolls, with the focus.
+function standAt(stand: HTMLTextAreaElement, x: number, y: number) {
+  const box = stand.parentElement!.getBoundingClientRect();
+  Object.assign(stand.style, { left: `${x - box.left}px`, top: `${y - box.top}px` });
+  stand.focus({ preventScroll: true });
+  return stand;
 }
 
 function selectionIn(lines: HTMLElement) {
@@ -323,9 +316,9 @@ export interface StoryCodeProps {
    */
   onChange?: (code: string) => void;
   /**
-   * Hears the code that can be typed in, as it stands there or as its editor holds it, from when it
-   * is there and whenever it changes, with where the caret is when someone put it there: by the
-   * pointer, a key, or the focus.
+   * Hears the code as it stands there or as its editor holds it, from when it is there and whenever
+   * it changes, with where the caret is when someone put it there: by the pointer, a key, or the
+   * focus.
    */
   onCaret?: (code: string, at: number | undefined) => void;
   /** What the code can name, which the editor offers while it is typed in and with Ctrl+Space. */
@@ -508,7 +501,7 @@ export const StoryCode = ({
     };
     const stand = intent.current?.stand;
     if (stand?.value) {
-      intent.current!.early.push({ text: stand.value, paste: false });
+      intent.current!.early.unshift({ text: stand.value, paste: false });
     }
     const mounted = editor.mount(
       host.current!,
@@ -596,10 +589,10 @@ export const StoryCode = ({
   // The editor starts with the selection the browser made in the code it stands in for.
   const want = (tap?: { x: number; y: number }) => {
     const lines = shownLines.current!;
-    // A tap while the editor loads moves its place, and takes the keyboard back.
+    // A tap while the editor loads moves the stand-in and the caret to it, with the keyboard.
     if (tap && intent.current?.stand) {
       Object.assign(intent.current, tappedIn(lines, tap.x, tap.y));
-      standIn(place.current!, tap.x, tap.y, ariaLabel, intent.current.stand);
+      standAt(intent.current.stand, tap.x, tap.y);
       return;
     }
     if (!typable || wanted || intent.current) {
@@ -610,7 +603,7 @@ export const StoryCode = ({
           ...tappedIn(lines, tap.x, tap.y),
           focus: true,
           early: [],
-          stand: standIn(place.current!, tap.x, tap.y, ariaLabel),
+          stand: standAt(standIn(place.current!, ariaLabel), tap.x, tap.y),
         }
       : { ...selectionIn(lines), focus: true, early: [] };
     setWanted(true);
@@ -629,11 +622,11 @@ export const StoryCode = ({
     onPointerDown: (event: React.PointerEvent) => {
       tapping.current = event.pointerType === 'touch';
     },
-    onClick: (event: React.MouseEvent) => {
+    onClick: (event: React.MouseEvent<HTMLElement>) => {
       const tap = tapping.current;
       tapping.current = false;
       const selection = document.getSelection();
-      if (!selection?.isCollapsed && shownLines.current!.contains(selection?.anchorNode ?? null)) {
+      if (!selection?.isCollapsed && event.currentTarget.contains(selection?.anchorNode ?? null)) {
         return;
       }
       want(tap ? { x: event.clientX, y: event.clientY } : undefined);

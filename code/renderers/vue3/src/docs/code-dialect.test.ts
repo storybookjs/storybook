@@ -28,13 +28,13 @@ describe('the element at a place', () => {
         value: { value: 'left' },
         disabled: { value: true },
         size: { value: 2 },
-        children: { value: 'Left' },
+        default: { value: 'Left' },
       },
     });
     expect(vue.firstElement(code.replace('|', ''), 'ToggleGroup')?.props).toEqual({
       'aria-label': { value: 'Align' },
       modelValue: { value: ['center'] },
-      children: { code: expect.stringContaining('<ToggleGroupItem') },
+      default: { code: expect.stringContaining('<ToggleGroupItem') },
     });
   });
 
@@ -45,8 +45,8 @@ describe('the element at a place', () => {
 
   it('is a component named as an element html closes by itself', () => {
     const code = '<Link to="/"><Input| size="sm">Name</Input></Link>';
-    expect(element(code)?.props).toEqual({ size: { value: 'sm' }, children: { value: 'Name' } });
-    expect(set(code, 'children', 'Email')).toBe(
+    expect(element(code)?.props).toEqual({ size: { value: 'sm' }, default: { value: 'Name' } });
+    expect(set(code, 'default', 'Email')).toBe(
       '<Link to="/"><Input size="sm">Email</Input></Link>'
     );
     expect(element('<input| size="sm"><b>Name</b>')?.props).toEqual({ size: { value: 'sm' } });
@@ -69,12 +69,25 @@ describe('what a tag gives', () => {
     });
   });
 
-  it('is code under the name it is written with for a listener, a directive and a slot', () => {
-    const code = `<A| @click="go($event)" v-model="name" v-if="on" #header="{ item }" :[key]="1" v-bind="rest" />`;
+  it('is code under its event for a listener, and under its prop for a two-way binding', () => {
+    const code = `<A| @click="go($event)" v-on:update:model-value="set" v-model="name" v-model:checked="on" />`;
     expect(element(code)?.props).toEqual({
-      '@click': { code: 'go($event)' },
-      'v-model': { code: 'name' },
+      click: { code: 'go($event)' },
+      'update:modelValue': { code: 'set' },
+      modelValue: { code: 'name' },
+      checked: { code: 'on' },
+    });
+    expect(element(`<A| @click.stop.prevent="go" v-model.trim="name" />`)?.props).toEqual({
+      click: { code: 'go' },
+      modelValue: { code: 'name' },
+    });
+  });
+
+  it('is code under the name it is written with for a directive and a slot', () => {
+    const code = `<A| v-if="on" @[event]="go" #header="{ item }" :[key]="1" v-bind="rest" />`;
+    expect(element(code)?.props).toEqual({
       'v-if': { code: 'on' },
+      '@[event]': { code: 'go' },
       '#header': { code: '{ item }' },
       ':[key]': { code: '1' },
     });
@@ -94,14 +107,14 @@ describe('what a tag gives', () => {
     });
   });
 
-  it('is the text in its default slot as children, and an interpolation there as its value', () => {
-    expect(element('<A|>a &lt; b</A>')?.props.children).toEqual({ value: 'a < b' });
-    expect(element(`<A|>{{ ' padded ' }}</A>`)?.props.children).toEqual({ value: ' padded ' });
-    expect(element('<A|>{{ a < b }}</A>')?.props.children).toEqual({ code: 'a < b' });
-    expect(element('<A|>Hello {{ name }}</A>')?.props.children).toEqual({
+  it('is the text in its default slot, and an interpolation there as its value', () => {
+    expect(element('<A|>a &lt; b</A>')?.props.default).toEqual({ value: 'a < b' });
+    expect(element(`<A|>{{ ' padded ' }}</A>`)?.props.default).toEqual({ value: ' padded ' });
+    expect(element('<A|>{{ a < b }}</A>')?.props.default).toEqual({ code: 'a < b' });
+    expect(element('<A|>Hello {{ name }}</A>')?.props.default).toEqual({
       code: 'Hello {{ name }}',
     });
-    expect(element('<A|><template #header>Hi</template></A>')?.props.children).toEqual({
+    expect(element('<A|><template #header>Hi</template></A>')?.props.default).toEqual({
       code: '<template #header>Hi</template>',
     });
   });
@@ -131,9 +144,9 @@ describe('the template with a prop written', () => {
   });
 
   it('writes text in the default slot, and opens a tag that closes itself for it', () => {
-    expect(set('<A|>\n  Save\n</A>', 'children', 'a < b')).toBe('<A>\n  a &lt; b\n</A>');
-    expect(set('<A| size="sm" />', 'children', 'Save')).toBe('<A size="sm">Save</A>');
-    expect(set('<A|><b>Save</b></A>', 'children', 'x')).toBeUndefined();
+    expect(set('<A|>\n  Save\n</A>', 'default', 'a < b')).toBe('<A>\n  a &lt; b\n</A>');
+    expect(set('<A| size="sm" />', 'default', 'Save')).toBe('<A size="sm">Save</A>');
+    expect(set('<A|><b>Save</b></A>', 'default', 'x')).toBeUndefined();
   });
 
   it('writes nothing for a value a template has no code for', () => {
@@ -161,8 +174,30 @@ describe('the template with a prop written', () => {
   it.each(['Save', 'a < b & c', '{{ braces }}', ' padded '])(
     'reads the children %j back',
     (value) => {
-      const code = set('<A|></A>', 'children', value)!;
-      expect(vue.elementAt(code, 0)?.props.children).toEqual({ value });
+      const code = set('<A|></A>', 'default', value)!;
+      expect(vue.elementAt(code, 0)?.props.default).toEqual({ value });
     }
   );
+});
+
+describe('a prop that is still to get its value', () => {
+  it('binds code with `:` and listens to an event with `@`', () => {
+    expect(vue.openProp('items', 'code')).toEqual([':items="', '"']);
+    expect(vue.openProp('click', 'event')).toEqual(['@click="', '"']);
+    expect(vue.openProp('label', 'text')).toEqual(['label="', '"']);
+  });
+});
+
+describe('the component of a tag', () => {
+  it('is found as Vue finds it: by the tag, in camelCase, then in PascalCase', () => {
+    expect(vue.component('my-page', ['MyPage'])).toBe('MyPage');
+    expect(vue.component('my-page', ['MyPage', 'myPage'])).toBe('myPage');
+    expect(vue.component('MyPage', ['MyPage'])).toBe('MyPage');
+    expect(vue.component('my-page', ['Page'])).toBeUndefined();
+  });
+
+  it('is none for a tag of one lowercase word, which Vue draws as an element of HTML or SVG', () => {
+    expect(vue.component('button', ['Button', 'button'])).toBeUndefined();
+    expect(vue.component('switch', ['Switch'])).toBeUndefined();
+  });
 });

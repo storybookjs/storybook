@@ -26,13 +26,13 @@ describe('the element at a place', () => {
         value: { value: 'left' },
         disabled: { value: true },
         size: { value: '2' },
-        children: { value: 'Left' },
+        'default-slot': { value: 'Left' },
       },
     });
     expect(html.firstElement(code.replace('|', ''), 'toggle-group')?.props).toEqual({
       'aria-label': { value: 'Align' },
       value: { value: '["center"]' },
-      children: { code: expect.stringContaining('<toggle-item') },
+      'default-slot': { code: expect.stringContaining('<toggle-item') },
     });
   });
 
@@ -55,7 +55,7 @@ describe('the element at a place', () => {
         '@click': { code: '() => go()' },
         count: { value: 3 },
         class: { code: 'a ${b}' },
-        children: { code: 'label' },
+        'default-slot': { code: 'label' },
       },
     });
   });
@@ -91,11 +91,11 @@ describe('the html with an attribute written', () => {
   });
 
   it('writes text between the tags', () => {
-    expect(set('<my-a|>\n  Save\n</my-a>', 'children', 'a < b & c')).toBe(
+    expect(set('<my-a|>\n  Save\n</my-a>', 'default-slot', 'a < b & c')).toBe(
       '<my-a>\n  a &lt; b &amp; c\n</my-a>'
     );
-    expect(set('<my-a|><b>Save</b></my-a>', 'children', 'x')).toBeUndefined();
-    expect(set('<input| disabled>', 'children', 'x')).toBeUndefined();
+    expect(set('<my-a|><b>Save</b></my-a>', 'default-slot', 'x')).toBeUndefined();
+    expect(set('<input| disabled>', 'default-slot', 'x')).toBeUndefined();
   });
 
   it('writes no code into a lit template, and leaves a binding of lit as it is', () => {
@@ -103,27 +103,30 @@ describe('the html with an attribute written', () => {
     expect(set(code, 'label', 'a `b` ${c}')).toBe(
       '() => html`<my-a .items=${[1]} ?disabled=${true} label="a &#96;b&#96; &#36;{c}">Go</my-a>`'
     );
-    expect(set(code, 'children', 'a `b` ${c}')).toBe(
+    expect(set(code, 'default-slot', 'a `b` ${c}')).toBe(
       '() => html`<my-a .items=${[1]} ?disabled=${true}>a &#96;b&#96; &#36;{c}</my-a>`'
     );
     expect(set(code, 'label', 'C:\\new')).toContain('label="C:&#92;new"');
-    expect(set(code, '.items', [2])).toBeUndefined();
-    expect(set(code, '?disabled', false)).toBeUndefined();
+    expect(set(code, '@click', 'go')).toBeUndefined();
   });
 
   it('gives a tag the attributes of its element, and nothing it gives another way', () => {
     const category = (name?: string) => ({ table: name ? { category: name } : {} });
-    expect(html.writes(category('attributes'))).toBe(true);
-    // A prop the tag writes that its element does not document, such as `class`.
-    expect(html.writes(category())).toBe(true);
-    for (const other of ['properties', 'slots', 'css shadow parts', 'css custom properties']) {
-      expect(html.writes(category(other))).toBe(false);
+    expect(html.gives('count', category('attributes'))).toBe(true);
+    // A category a story names to group its rows, and a prop its element does not document.
+    expect(html.gives('count', category('Appearance'))).toBe(true);
+    expect(html.gives('class', category())).toBe(true);
+    expect(html.gives('items', category('properties'))).toBe(false);
+    for (const key of ['default-slot', 'value-part', 'at-max-state', '--accent', 'change-event']) {
+      expect(html.gives(key, category())).toBe(false);
     }
+    // The attribute `value` next to a property `value`: the tag says `value`, not its key.
+    expect(html.gives('value-attr', category('attributes'))).toBe(false);
   });
 
   it('writes nothing for a value html has no text for', () => {
     expect(set('<my-a|></my-a>', 'onclick', () => {})).toBeUndefined();
-    expect(set('<my-a|></my-a>', 'children', { a: 1 })).toBeUndefined();
+    expect(set('<my-a|></my-a>', 'default-slot', { a: 1 })).toBeUndefined();
   });
 
   it.each(['sm', 'say "hi"', `both " and ' & <more>`, 'a\nline', 'a `b` ${c}', 'C:\\new', true])(
@@ -146,8 +149,8 @@ describe('the html with an attribute written', () => {
   it.each(['Save', 'a < b & c', '{braces}', 'a `b` ${c}'])(
     'reads the children %j back',
     (value) => {
-      const code = set('<my-a|></my-a>', 'children', value)!;
-      expect(html.elementAt(code, 0)?.props.children).toEqual({ value });
+      const code = set('<my-a|></my-a>', 'default-slot', value)!;
+      expect(html.elementAt(code, 0)?.props['default-slot']).toEqual({ value });
     }
   );
 });

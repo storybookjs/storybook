@@ -144,8 +144,8 @@ const firstTemplate = async (source: string) => {
     { entry: { ...entry, importPath: storyPath } },
     { getDocgenPayload: getDocgenPayload(), resolvePath: (path) => path }
   );
-  const { snippet, template, warning } = Object.values(result!.stories)[0];
-  return { snippet, template, warning };
+  const { snippet, template, warning, partial } = Object.values(result!.stories)[0];
+  return { snippet, template, warning, partial };
 };
 
 describe('the markup of a story', () => {
@@ -571,6 +571,7 @@ describe('buildStoryDocsPayload', () => {
       name: 'Primary',
       snippet: '<test-element label="Meta"></test-element>',
       warning: 'Incomplete snippet: properties without an attribute: `items`.',
+      partial: true,
     });
   });
 
@@ -816,20 +817,28 @@ describe('the template', () => {
     );
   });
 
-  it('has none for html that leaves out an arg the story sets', async () => {
+  it('keeps the template of html that leaves out a value the story sets, and says it is partial', async () => {
     for (const args of [
-      // A value the server cannot read, a property without an attribute, and an undeclared arg.
+      // A value the server cannot read, and a property without an attribute.
       `{ label: makeLabel(), count: 2 }`,
       `{ label: 'Go', items: ['a'] }`,
-      `{ label: 'Go', '--undeclared': 'red' }`,
     ]) {
-      const { snippet, template } = await firstTemplate(`
+      const { template, partial } = await firstTemplate(`
         export default { title: 'Example/TestElement', component: 'test-element' };
         export const Primary = { args: ${args} };
       `);
-      expect(snippet).toMatch(/^<test-element/);
-      expect(template).toBeUndefined();
+      expect(template).toBeDefined();
+      expect(partial).toBe(true);
     }
+  });
+
+  it('is whole without a listener or an arg the element does not declare', async () => {
+    const { partial, warning } = await firstTemplate(`
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = { args: { label: 'Go', onNope: () => {}, nope: 2 } };
+    `);
+    expect(warning).toContain('Incomplete snippet');
+    expect(partial).toBeUndefined();
   });
 
   it('sets a property without an attribute a control changes in a script', async () => {

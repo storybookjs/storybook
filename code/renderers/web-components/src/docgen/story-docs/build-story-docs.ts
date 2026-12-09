@@ -50,6 +50,7 @@ type SnippetResult = {
   template?: HtmlSnippetTemplate;
   markupRange?: StoryDoc['markupRange'];
   warning?: string;
+  partial?: true;
 };
 type ResolvedStoryArgs = ReturnType<StoryArgsResolver['resolve']>;
 type ArgsSnippet = (resolved: ResolvedStoryArgs, customRender: boolean) => SnippetResult;
@@ -172,6 +173,7 @@ const baseStoryDoc = (
           template: withHoleSpace(result.template, (hole) => hole.kind !== 'code'),
         }),
     ...(result.warning === undefined ? {} : { warning: result.warning }),
+    ...(result.partial && { partial: true }),
     ...(description ? { description } : {}),
     ...(summary === undefined ? {} : { summary }),
   };
@@ -315,16 +317,17 @@ const argsSnippet = (
     }
   }
 
+  const falseValues = falseDefaultAttributes(snippet);
+  const allUnresolved = [...unresolvedArgs, ...unresolved];
+  // Html that leaves out a value the element draws draws the story without it, so it is shown and
+  // not typed in. A listener and an arg the element does not declare change nothing it draws.
+  const partial = properties.length + falseValues.length + allUnresolved.length > 0;
   const warnings = [
     incompleteList(listeners, 'listeners the HTML snippet cannot express'),
     incompleteList(properties, 'properties without an attribute'),
     incompleteList(unknown, `args not declared by \`${tag}\``),
-    incompleteList(falseDefaultAttributes(snippet), 'false values that HTML cannot express'),
+    incompleteList(falseValues, 'false values that HTML cannot express'),
   ];
-  const allUnresolved = [...unresolvedArgs, ...unresolved];
-  // Html that leaves out an arg the story sets draws the story without it, so it is not the code
-  // of the story: it is shown, and neither typed in nor written by a control.
-  const whole = warnings.every((warning) => warning === undefined) && allUnresolved.length === 0;
   const printed = hasSnippetContent(snippet) || allUnresolved.length === 0;
   warnings.push(printed ? unresolvedWarning(allUnresolved) : noSnippetWarning(allUnresolved));
 
@@ -334,9 +337,8 @@ const argsSnippet = (
   const html = printElementSnippet(snippet);
   return {
     snippet: html,
-    ...(whole && {
-      template: elementTemplate(html, snippet, args, argTypes, declaration, customRender),
-    }),
+    template: elementTemplate(html, snippet, args, argTypes, declaration, customRender),
+    ...(partial && { partial: true }),
     ...joinWarnings(warnings),
   };
 };

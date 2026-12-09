@@ -62,6 +62,14 @@ const liveSnippetOutputSchema = v.object({
       )
     )
   ),
+  partial: v.optional(
+    v.pipe(
+      v.literal(true),
+      v.description(
+        'Whether the snippet leaves out some of what the story draws, so it is not typed in.'
+      )
+    )
+  ),
 });
 
 const storyDocsErrorSchema = v.object({
@@ -86,6 +94,7 @@ const storyDocSchema = v.object({
   warning: v.optional(v.string()),
   error: v.optional(storyDocsErrorSchema),
   template: v.optional(snippetTemplateSchema),
+  partial: v.optional(v.literal(true)),
   markupRange: v.optional(
     v.object({ start: v.number(), end: v.number(), templateLiteral: v.optional(v.boolean()) })
   ),

@@ -9,7 +9,7 @@ export interface CodeElement {
   name: string;
   /** Where its tag starts in the code. Writing one of its props leaves that where it is. */
   at: number;
-  /** What its tag gives, by prop. What stands between its tags is `children`. */
+  /** What its tag gives, by prop. What stands between its tags is under its language's `content`. */
   props: Record<string, CodeValue>;
 }
 
@@ -28,7 +28,7 @@ export type CodePlace = { from: number } & (
 export interface CodeLanguage {
   /** The innermost element the place `at` is in, or touches. */
   elementAt(code: string, at: number): CodeElement | undefined;
-  /** The first element of the code, or with a `name`, the first one of that name. */
+  /** The first element of the code, or with a `name`, the first whose tag finds that component. */
   firstElement(code: string, name?: string): CodeElement | undefined;
   /**
    * The code with `value` for `prop` of the element at `at`, or without the prop for `undefined`.
@@ -46,11 +46,19 @@ export interface CodeLanguage {
   placeAt(code: string, at: number): CodePlace | undefined;
   /**
    * A prop as a tag first writes it, as what stands before and after the place its value is typed:
-   * `['label="', '"']`, and for a value that is `code`, what the dialect opens such a prop with.
+   * `['label="', '"']`, and for a prop that `holds` code or listens to an event, what the dialect
+   * opens such a prop with.
    */
-  openProp(prop: string, code: boolean): readonly [before: string, after: string];
-  /** Whether a tag gives the prop its component documents as `argType`; see `CodeDialect`. */
-  writes(argType: InputType): boolean;
+  openProp(
+    prop: string,
+    holds: 'text' | 'code' | 'event'
+  ): readonly [before: string, after: string];
+  /** The prop the content between an element's tags is given as: `children`, or the dialect's. */
+  readonly content: string;
+  /** Of `names`, the one a tag written as `tag` names, as the language finds a tag's component. */
+  component(tag: string, names: readonly string[]): string | undefined;
+  /** Whether a tag gives `prop`, which its component documents as `argType`; see `CodeDialect`. */
+  gives(prop: string, argType: InputType): boolean;
 }
 
 /**
@@ -100,17 +108,24 @@ export type CodeDialect = (
    */
   printAttribute(prop: string, value: unknown): string;
   /**
-   * The attribute that gives `prop` code that is still to be typed, as what stands before and after
-   * that code: `['count={', '}']` in JSX. Without it such a prop is written as one that holds text,
-   * `count=""`.
+   * The attribute that gives `prop` code that is still to be typed, or for an `event`, that listens
+   * to it, as what stands before and after that code: `['count={', '}']` in JSX. Without it such a
+   * prop is written as one that holds text, `count=""`.
    */
-  openAttribute?(prop: string): readonly [before: string, after: string];
+  openAttribute?(prop: string, holds: 'code' | 'event'): readonly [before: string, after: string];
   /**
-   * Whether a tag gives the prop its component documents as `argType`. Without it a tag gives every
-   * prop. A custom element documents what no attribute gives, such as a slot or a CSS part, and an
-   * editor neither offers nor controls those in its tag.
+   * The slot the content between an element's tags fills, where the language fills its slots
+   * between the tags, as Vue's `default`. Without it the content is the prop `children`.
    */
-  writes?(argType: InputType): boolean;
+  content?: string;
+  /** The names a tag finds its component by, in the order it tries them, where that is not the tag. */
+  names?(tag: string): readonly string[];
+  /**
+   * Whether a tag gives `prop`, which its component documents as `argType`. Without it a tag gives
+   * every prop. A custom element documents what no attribute gives, such as a slot or a CSS part,
+   * and an editor neither offers nor controls those in its tag.
+   */
+  gives?(prop: string, argType: InputType): boolean;
   /**
    * A value as it stands between an element's tags.
    *

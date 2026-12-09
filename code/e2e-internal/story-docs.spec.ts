@@ -370,7 +370,7 @@ test.describe('story-docs open service', () => {
         timeout: STATIC_LOAD_TIMEOUT,
       });
       await expect(code.locator('.sb-code-property', { hasText: 'label' })).toBeVisible();
-      await code.getByRole('textbox').click();
+      await code.locator('pre[tabindex]').click();
       await expect(code.locator('.sb-code-property', { hasText: 'label' })).toBeVisible();
       await expect(code.locator('.cm-editor')).toHaveCount(0);
     });
@@ -396,7 +396,7 @@ test.describe('story-docs open service', () => {
       const before = await colours();
       const box = await code.boundingBox();
 
-      await code.getByRole('textbox').click();
+      await code.locator('pre[tabindex]').click();
       release();
       await expect(code.locator('.cm-editor')).toBeVisible();
 

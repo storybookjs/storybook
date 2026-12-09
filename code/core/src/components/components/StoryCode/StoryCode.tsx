@@ -153,8 +153,8 @@ const loadEditor = once(async (grammar: TypedGrammar) => {
   });
 });
 
-// The place in `code` of a point in the `lines` that show it, or nothing for a point elsewhere.
-function placeIn(lines: HTMLElement, code: string, node: Node | null, offset: number) {
+// The place in the code of a point in the `lines` that show it, or nothing for a point elsewhere.
+function placeIn(lines: HTMLElement, node: Node | null, offset: number) {
   let line = node;
   while (line && line.parentNode !== lines) {
     line = line.parentNode;
@@ -163,11 +163,19 @@ function placeIn(lines: HTMLElement, code: string, node: Node | null, offset: nu
     return undefined;
   }
   const before = document.createRange();
-  before.setStart(line, 0);
+  before.setStart(lines, 0);
   before.setEnd(node, offset);
-  const index = Array.prototype.indexOf.call(lines.children, line);
-  const above = code.split(/\r?\n/).slice(0, index);
-  return above.reduce((at, text) => at + text.length + 1, 0) + before.toString().length;
+  // The lines are blocks, without the line breaks between them.
+  return before.toString().length + Array.prototype.indexOf.call(lines.children, line);
+}
+
+// The selection the browser made in the `lines` that show the code.
+function selectionIn(lines: HTMLElement) {
+  const selection = document.getSelection();
+  return {
+    anchor: placeIn(lines, selection?.anchorNode ?? null, selection?.anchorOffset ?? 0),
+    head: placeIn(lines, selection?.focusNode ?? null, selection?.focusOffset ?? 0),
+  };
 }
 
 // Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
@@ -382,9 +390,12 @@ export const StoryCode = ({
     loadEditor(grammar).then(
       () => {
         if (!left) {
-          if (intent.current && document.activeElement !== shownLines.current) {
-            intent.current = { focus: false, early: [] };
-          }
+          // What the browser selected meanwhile, as a second click of a double-click does.
+          const lines = shownLines.current;
+          intent.current =
+            intent.current && lines && document.activeElement === lines
+              ? { ...intent.current, ...selectionIn(lines) }
+              : undefined;
           drawAgain();
         }
       },
@@ -509,14 +520,7 @@ export const StoryCode = ({
     if (!typable || wanted || intent.current) {
       return;
     }
-    const selection = document.getSelection();
-    const lines = shownLines.current!;
-    intent.current = {
-      anchor: placeIn(lines, shown, selection?.anchorNode ?? null, selection?.anchorOffset ?? 0),
-      head: placeIn(lines, shown, selection?.focusNode ?? null, selection?.focusOffset ?? 0),
-      focus: true,
-      early: [],
-    };
+    intent.current = { ...selectionIn(shownLines.current!), focus: true, early: [] };
     setWanted(true);
   };
   const hold = (event: React.SyntheticEvent, what: Held) => {

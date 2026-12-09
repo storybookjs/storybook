@@ -6,7 +6,7 @@ import type { StrictArgTypes } from 'storybook/internal/types';
 
 import { AlertIcon } from '@storybook/icons';
 
-import { type Mock, expect, fn, userEvent, waitFor } from 'storybook/test';
+import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import { ThemeProvider, convert, themes } from 'storybook/theming/emotion';
 
 import type { CodeElement } from '../../../code-element/index.ts';

@@ -43,6 +43,6 @@ export async function editorOf(code: Locator, timeout = PREVIEW_STORY_TIMEOUT): 
   if ((await editor.count()) === 0) {
     await code.locator('pre[tabindex]').click();
   }
-  await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout });
   return editor;
 }

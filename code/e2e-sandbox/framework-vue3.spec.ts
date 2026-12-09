@@ -100,7 +100,7 @@ test.describe('Vue 3', () => {
     const editor = code.locator('.cm-content');
     await expect(panel.locator('caption')).toHaveText('Props of <BaseLayout>');
 
-    await code.getByText('<status-badge').click();
+    await code.locator('pre[tabindex]').getByText('<status-badge').click();
     await expect(panel.locator('caption')).toHaveText('Props of <status-badge>');
     await panel.getByRole('radio', { name: 'warning' }).click();
     await expect(editor).toContainText('<status-badge label="New" tone="warning" />');

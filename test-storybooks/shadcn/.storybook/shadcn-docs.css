@@ -1,11 +1,5 @@
 /* What the previews take from the stylesheet of shadcn's docs site. */
 
-/* Storybook's docs pages are as wide as the content column of shadcn's docs,
-   so a preview there has the width its height was chosen for. */
-.sbdocs.sbdocs-content {
-  max-width: 40rem;
-}
-
 /* A block such as the sidebar fills the screen. On a docs page of Storybook
    its screen is the preview box. */
 .sbdocs .preview :is(.min-h-svh, .h-svh) {

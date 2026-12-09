@@ -15,6 +15,12 @@
         "name": "string"
       }
     },
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
+      }
+    },
     "childText": {
       "name": "childText",
       "table": {
@@ -41,8 +47,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     }
   },

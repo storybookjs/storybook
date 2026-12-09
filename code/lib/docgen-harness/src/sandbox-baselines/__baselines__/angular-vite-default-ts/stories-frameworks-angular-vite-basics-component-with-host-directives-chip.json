@@ -1,5 +1,11 @@
 {
   "argTypes": {
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
+      }
+    },
     "expanded": {
       "description": "Whether the tooltip is open.",
       "name": "expanded",
@@ -27,8 +33,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "label": {
@@ -57,8 +62,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "tooltip": {

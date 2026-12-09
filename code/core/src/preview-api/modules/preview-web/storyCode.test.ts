@@ -387,6 +387,23 @@ describe('code typed for a story', () => {
     await settled();
   });
 
+  it('leaves the story as the renderer draws it where the renderer still draws it itself', async () => {
+    const preview = await createPreview();
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    renderFromCode.mockImplementationOnce(async (code, { onError }) => () => {
+      onError(new TypeError('size is not a string'), { drawing: true });
+      return 'kept by the renderer';
+    });
+
+    await preview.updateStoryCode({ storyId, code: '<Button size={1} />' });
+    await settled();
+
+    expect(drawn.get('story-canvas')).toBe('decorated(kept by the renderer)');
+    expect(await preview.storyCode({ storyId })).toMatchObject({
+      error: { message: 'This does not render: size is not a string' },
+    });
+  });
+
   it('draws the story as its file has it once its code is reset', async () => {
     const preview = await createPreview();
     await preview.updateStoryCode({ storyId, code: '<Button />' });

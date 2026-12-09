@@ -47,7 +47,9 @@ export type RenderToCanvas<TRenderer extends Renderer> = (
  * It throws, or rejects, with a `SyntaxError` when `code` does not compile, which names as
  * `codeLine` the line of `code` it fails on, counted from 1, where its compiler knows it; without
  * one the editor of the code reads which line. What drawing the render it returns throws, the
- * renderer hands to `onError`: the preview then draws the story by the render it had before.
+ * renderer hands to `onError`: the preview then draws the story by the render it had before, but
+ * where the renderer says it still draws the story itself, by an edit before or as the story's
+ * file draws it (`{ drawing: true }`).
  */
 export type RenderFromCode<TRenderer extends Renderer> = (
   code: string,
@@ -59,7 +61,7 @@ export type RenderFromCode<TRenderer extends Renderer> = (
      * keeps those things when `code` is only the markup.
      */
     render: ArgsStoryFn<TRenderer>;
-    onError: (error: unknown) => void;
+    onError: (error: unknown, options?: { drawing?: boolean }) => void;
   }
 ) => MaybePromise<ArgsStoryFn<TRenderer>>;
 

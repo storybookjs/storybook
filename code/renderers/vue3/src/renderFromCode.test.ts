@@ -239,9 +239,45 @@ describe('renderFromCode', () => {
       '<div><button>open</button></div>'
     );
     expect(onError).toHaveBeenCalledOnce();
-    expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
+    expect(onError).toHaveBeenCalledWith(expect.any(TypeError), { drawing: true });
     expect(await draw(compile('<div class="x"><Toggle /></div>'))).toBe(
       '<div class="x"><button>open</button></div>'
+    );
+  });
+
+  it('keeps what a root holds when text after it makes the template a fragment', async () => {
+    await draw(compile('<Toggle />'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<Toggle />\nafter'))).toBe('<button>open</button> after');
+  });
+
+  it('draws the story as its file does where the first edit throws, and keeps it for the next', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(await draw(compile('<NoSuchThing />', ownTemplate))).toBe('<button>0</button>');
+    expect(onError).toHaveBeenCalledWith(expect.any(Error), { drawing: true });
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<NoSuchThing>y</NoSuchThing>', ownTemplate))).toBe(
+      '<button>1</button>'
+    );
+    // The state of the story's setup, which the first edit that draws keeps.
+    expect(await draw(compile('<OnlyOfTheStory :label="count" @press="add" />', ownTemplate))).toBe(
+      '<button>1</button>'
+    );
+  });
+
+  it('keeps what the items of a `v-for` root hold when text after it is typed', async () => {
+    await draw(compile('<Toggle v-for="i in 2" :key="i" />'));
+    canvas.querySelectorAll('button').forEach((button) => button.click());
+    await nextTick();
+
+    expect(await draw(compile('<Toggle v-for="i in 2" :key="i" />\nafter'))).toBe(
+      '<button>open</button><button>open</button> after'
     );
   });
 
@@ -344,6 +380,17 @@ describe('renderFromCode', () => {
     ['a comment left open at the end', '<div>a</div>\n<!-- note', 2],
     ['an attribute named with a quote', '<div>\n  <p " class="a">a</p>\n</div>', 2],
     ['an attribute named with a leading `=`', '<p =a>a</p>', 1],
+    [
+      'a tag left open after the last one, of which a build draws the `/`',
+      '<p>a</p>\n<Foo.Bar /',
+      2,
+    ],
+    ['a tag left open after text, which a build draws with it', '<p>a</p>\nafter <Foo.Bar /', 2],
+    [
+      'an attribute that follows the one before it without a space',
+      '<p class="a"data-x="b">a</p>',
+      1,
+    ],
     ['a `<` that starts no tag yet', '<div>\n  <p>a</p>\n  <\n</div>', 3],
     ['a `<` that starts no tag yet, at the end', '<p>a</p>\n<', 2],
   ])('does not compile %s, and names its line', (_, code, codeLine) => {
@@ -370,7 +417,8 @@ describe('renderFromCode', () => {
     await draw(compile('<div>\n  <Button label="a" />\n  <NoSuchThing />\n</div>'));
 
     expect(onError).toHaveBeenCalledWith(
-      new Error('`<NoSuchThing>` on line 3 is no component this story knows.')
+      new Error('`<NoSuchThing>` on line 3 is no component this story knows.'),
+      { drawing: true }
     );
   });
 
@@ -382,7 +430,8 @@ describe('renderFromCode', () => {
     await draw(compile('<div>\n  <Button label="a" />\n  <GREETING.length />\n</div>'));
 
     expect(onError).toHaveBeenCalledWith(
-      new Error('`<GREETING.length>` on line 3 is no component this story knows.')
+      new Error('`<GREETING.length>` on line 3 is no component this story knows.'),
+      { drawing: true }
     );
   });
 

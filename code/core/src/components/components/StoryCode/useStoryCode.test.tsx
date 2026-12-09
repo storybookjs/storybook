@@ -115,6 +115,15 @@ describe('useStoryCode', () => {
     expect(result.current.playing).toBe(true);
     phase('finished');
     expect(result.current.playing).toBe(false);
+
+    // An edit while it plays draws in a render of its own, done before the one that played.
+    phase('playing');
+    phase('loading');
+    phase('rendering');
+    phase('finished');
+    expect(result.current.playing).toBe(true);
+    phase('aborted');
+    expect(result.current.playing).toBe(false);
   });
 
   describe('components', () => {

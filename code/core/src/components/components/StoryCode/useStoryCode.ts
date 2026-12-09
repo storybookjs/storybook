@@ -111,12 +111,22 @@ export function useStoryCode(
         .catch(() => undefined)
         .then((code) => !left && read === asking.current && setSaid(code));
     };
-    // From its play until its render is done: what a play opens may take the focus once its
-    // animation, which the render waits for, has run.
+    // From its play until the render that played is done: what a play opens may take the focus
+    // once its animation, which the render waits for, has run. An edit meanwhile starts a render of
+    // its own beside it, which is done sooner, so the renders under way are counted.
+    let underWay = 0;
     const phaseChanged = ({ storyId: id, newPhase }: { storyId?: StoryId; newPhase?: string }) => {
-      if (id === storyId) {
-        setPlaying((was) => newPhase === 'playing' || (was && !DONE.includes(newPhase ?? '')));
+      if (id !== storyId) {
+        return;
       }
+      if (newPhase === 'playing') {
+        underWay = 1;
+      } else if (underWay > 0 && newPhase === 'loading') {
+        underWay += 1;
+      } else if (underWay > 0 && DONE.includes(newPhase ?? '')) {
+        underWay -= 1;
+      }
+      setPlaying(underWay > 0);
     };
     channel.on(STORY_CODE_UPDATED, readAgain);
     channel.on(STORY_PREPARED, readAgain);

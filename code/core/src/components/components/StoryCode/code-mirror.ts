@@ -34,26 +34,23 @@ export const languageOf = (parser: EditorParser): Language => LRLanguage.define(
 // - for JSX, CodeMirror's own language for it, which knows how its lines indent and what comments
 //   them out, and closes a tag that is typed (it brings CodeMirror's completion along);
 // - with `components`, what can be typed is offered.
-// Keys pressed and text put in while it loads wait for it, in their order, for a second at most,
-// and then act as every later key does. The browser would move the caret by what is drawn of the
-// code, which is not all of it.
+// Keys pressed and text put in while it loads wait for it, in their order, and then act as every
+// later key does. The browser would move the caret by what is drawn of the code, which is not all
+// of it. Should it load slowly, what comes after the first second is not held.
 const editing = new Compartment();
 const read = new Compartment();
 const HOLD_MS = 1000;
 function whileTypedIn(grammar: string, components: () => CodeComponents | undefined) {
   let loading: Promise<void> | undefined;
   let held: Held[] | undefined;
+  let holding = false;
   const load = (view: EditorView) => {
     if (loading) {
       return;
     }
     held = [];
-    const release = () => {
-      const waited = held ?? [];
-      held = undefined;
-      waited.forEach((one) => press(view, one));
-    };
-    const late = setTimeout(release, HOLD_MS);
+    holding = true;
+    const late = setTimeout(() => (holding = false), HOLD_MS);
     loading = Promise.all([
       import('./code-editing.ts'),
       grammar === 'jsx' ? import('@codemirror/lang-javascript') : undefined,
@@ -72,11 +69,14 @@ function whileTypedIn(grammar: string, components: () => CodeComponents | undefi
       .catch(() => (loading = undefined))
       .finally(() => {
         clearTimeout(late);
-        release();
+        holding = false;
+        const waited = held ?? [];
+        held = undefined;
+        waited.forEach((one) => press(view, one));
       });
   };
   const hold = (event: Event, what: Held) => {
-    if (!held) {
+    if (!holding || !held) {
       return false;
     }
     event.preventDefault();
@@ -109,37 +109,48 @@ type Held = KeyboardEvent | { text: string; paste: boolean };
 
 // A key the browser or a keyboard does itself: one that composes or is still to be composed, one
 // that leaves the editor, Escape and the function keys, and the clipboard's, whose text comes as a
-// paste.
+// paste, on whatever layout.
 const own = (event: KeyboardEvent) =>
   event.isComposing ||
   event.keyCode === 229 ||
-  ['Dead', 'Unidentified', 'Tab', 'Escape'].includes(event.key) ||
+  ['Dead', 'Unidentified', 'Tab', 'Escape', 'Insert'].includes(event.key) ||
   /^F\d+$/.test(event.key) ||
-  ((event.ctrlKey || event.metaKey) && /^[cvx]$/i.test(event.key));
+  (event.shiftKey && event.key === 'Delete') ||
+  ((event.ctrlKey || event.metaKey) && ['KeyC', 'KeyV', 'KeyX'].includes(event.code));
 
-// A key or a text as the editor takes it: by its keys, or as text that is put in. A character can
-// come with Ctrl and Alt both, as AltGr gives it.
+// A key or a text as the editor takes it: by its keys, as a character that is typed, or as a
+// paste, which CodeMirror's own handler puts in. A character can come with Ctrl and Alt both, as
+// AltGr gives it.
 function press(view: EditorView, held: Held) {
-  const put =
+  if (!(held instanceof KeyboardEvent) && held.paste) {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', held.text);
+    view.contentDOM.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
+    );
+    return;
+  }
+  const typed =
     held instanceof KeyboardEvent
       ? !runScopeHandlers(view, held, 'editor') &&
         [...held.key].length === 1 &&
         !held.metaKey &&
-        (!held.ctrlKey || held.altKey) && { text: held.key, paste: false }
-      : held;
-  if (!put) {
+        (!held.ctrlKey || held.altKey) &&
+        held.key
+      : held.text;
+  if (!typed) {
     return;
   }
   const { from, to } = view.state.selection.main;
   const insert = () =>
-    view.state.update(view.state.replaceSelection(put.text), {
-      userEvent: put.paste ? 'input.paste' : 'input.type',
+    view.state.update(view.state.replaceSelection(typed), {
+      userEvent: 'input.type',
       scrollIntoView: true,
     });
   if (
     !view.state
       .facet(EditorView.inputHandler)
-      .some((handler) => handler(view, from, to, put.text, insert))
+      .some((handler) => handler(view, from, to, typed, insert))
   ) {
     view.dispatch(insert());
   }

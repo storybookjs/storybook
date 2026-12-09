@@ -175,3 +175,14 @@ describe('a template', () => {
     expect(angular.flags).toBe(false);
   });
 });
+
+describe('what a tag gives', () => {
+  it('is an input or an output of its component, and nothing else of its props table', () => {
+    const of = (category?: string) => ({ name: 'x', table: category ? { category } : undefined });
+    expect(angular.gives('label', of('inputs'))).toBe(true);
+    expect(angular.gives('clicked', of('outputs'))).toBe(true);
+    expect(angular.gives('aria-label', of())).toBe(true);
+    expect(angular.gives('classes', of('properties'))).toBe(false);
+    expect(angular.gives('focus', of('methods'))).toBe(false);
+  });
+});

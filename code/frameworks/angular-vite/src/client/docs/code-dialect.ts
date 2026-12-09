@@ -47,6 +47,8 @@ export const codeDialect: CodeDialect = {
   openAttribute: (prop, holds) => (holds === 'event' ? [`(${prop})="`, '"'] : [`[${prop}]="`, '"']),
   // The story's render returns the template, and draws it with the args that render takes.
   drawnByRender: true,
+  // A template binds the inputs and outputs of a component, whatever else its props table shows.
+  gives: (_, { table }) => !table?.category || ['inputs', 'outputs'].includes(table.category),
   // A component is called by its selector, which an element matches by its tag and attributes.
   draws: matchesSelector,
   opens: openingOf,

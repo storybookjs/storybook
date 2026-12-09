@@ -20,7 +20,8 @@
             "arg": "count",
             "kind": "attr",
             "mode": "field",
-            "space": " ",
+            "space": "
+  ",
             "text": "",
           },
           "

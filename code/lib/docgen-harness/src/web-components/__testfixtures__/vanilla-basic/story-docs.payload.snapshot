@@ -29,14 +29,16 @@
             "arg": "disabled",
             "kind": "attr",
             "mode": "render",
-            "space": " ",
+            "space": "
+  ",
             "text": "",
           },
           {
             "arg": "legacy-label",
             "kind": "attr",
             "mode": "render",
-            "space": " ",
+            "space": "
+  ",
             "text": "",
           },
           "

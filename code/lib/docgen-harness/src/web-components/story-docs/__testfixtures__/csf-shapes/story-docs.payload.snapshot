@@ -289,7 +289,8 @@
             "arg": "disabled",
             "kind": "attr",
             "mode": "field",
-            "space": " ",
+            "space": "
+  ",
             "text": "",
           },
           {
@@ -300,7 +301,8 @@
                 "property": "--csf-shapes-accent",
               },
             ],
-            "space": " ",
+            "space": "
+  ",
             "spread": true,
             "text": "",
           },

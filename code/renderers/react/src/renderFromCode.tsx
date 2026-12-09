@@ -4,6 +4,7 @@ import React, { Component } from 'react';
 import type { ArgsStoryFn, RenderFromCode } from 'storybook/internal/types';
 
 import { applyHooks } from 'storybook/preview-api';
+import { isMockFunction } from 'storybook/test';
 import { transform } from 'sucrase';
 
 import type { ReactRenderer, StoryContext } from './types.ts';
@@ -66,6 +67,22 @@ class TypedCode extends Component<TypedCodeProps, TypedCodeState> {
   }
 }
 
+// A spy that typed code gives a prop, `onClick={fn()}`, is named after the prop, as the spy of an
+// arg is named after the arg, so the Actions panel logs its calls. A spy with a name keeps it.
+const createElement = (
+  type: Parameters<typeof React.createElement>[0],
+  props: Record<string, unknown> | null,
+  ...children: ReactNode[]
+) => {
+  for (const [prop, value] of Object.entries(props ?? {})) {
+    if (isMockFunction(value) && value.getMockName() === 'vi.fn()') {
+      value.mockName(prop);
+    }
+  }
+  return React.createElement(type, props, ...children);
+};
+const typedReact = { createElement, Fragment: React.Fragment };
+
 let edits = 0;
 
 export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope, onError }) => {
@@ -97,7 +114,7 @@ export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope, onE
   }
   let value: unknown;
   try {
-    value = run(React, ...names.map((name) => scope[name]));
+    value = run(typedReact, ...names.map((name) => scope[name]));
   } catch (error) {
     throw thrown(error);
   }

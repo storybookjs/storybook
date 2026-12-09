@@ -7,7 +7,7 @@ import type {
   CodeLanguage,
   CodeValue,
 } from './types.ts';
-import { draws } from './dialect.ts';
+import { componentOf } from './dialect.ts';
 import { childrenOf, decodeEntities, readExpression } from './values.ts';
 
 type Range = { from: number; to: number };
@@ -64,6 +64,8 @@ function given({ holds, alone }: AttributeReading, held: Held | undefined): Code
 
 export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLanguage {
   const [open, close] = syntax.brackets;
+  const between = dialect.content ?? 'children';
+  const namesOf = (tag: string) => dialect.names?.(tag) ?? [tag];
 
   const isTag = (node: SyntaxNode) => syntax.tags.includes(node.name);
 
@@ -137,7 +139,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       at: tag.from,
       props: Object.fromEntries([
         ...Array.from(attributesOf(tag, code), ([prop, attribute]) => [prop, attribute.given]),
-        ...(content?.given ? [['children', content.given]] : []),
+        ...(content?.given ? [[between, content.given]] : []),
       ]),
     };
   }
@@ -226,16 +228,18 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       const cursor = syntax.parse(code).cursor();
       do {
         const tag = syntax.tags.includes(cursor.name) ? nameOf(cursor.node, code) : undefined;
-        if (tag !== undefined && (name === undefined || dialect.draws || tag === name)) {
+        if (
+          tag !== undefined &&
+          (name === undefined || dialect.draws || namesOf(tag).includes(name))
+        ) {
           const element = elementOf(cursor.node, code);
-          if (name === undefined || draws(element, name, dialect)) {
+          if (name === undefined || componentOf(element, [name], dialect) !== undefined) {
             return element;
           }
         }
       } while (cursor.next());
       return undefined;
     },
-    draws: (element, name) => draws(element, name, dialect),
     withProp(code, at, prop, value) {
       const tag = tagAt(code, at);
       // A tag that is still being typed has no `>` yet, and nothing is written into it.
@@ -244,7 +248,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
         return undefined;
       }
       const change =
-        prop === 'children'
+        prop === between
           ? contentChange(tag, code, value)
           : attributeChange(tag, code, prop, value);
       const written = change && code.slice(0, change.from) + change.insert + code.slice(change.to);
@@ -305,5 +309,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
     },
     openProp: (prop, holds) =>
       (holds !== 'text' && dialect.openAttribute?.(prop, holds)) || [`${prop}="`, '"'],
+    content: between,
+    component: (element, names) => componentOf(element, names, dialect),
   };
 }

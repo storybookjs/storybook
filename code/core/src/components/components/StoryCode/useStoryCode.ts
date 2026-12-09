@@ -10,7 +10,7 @@ import type { StoryId } from 'storybook/internal/types';
 
 import type { StoryComponentsService } from 'storybook/open-service';
 
-import { draws, getCodeDialect } from '../../../code-element/dialect.ts';
+import { componentOf, getCodeDialect } from '../../../code-element/dialect.ts';
 import type { CodeComponents } from './code-completion.ts';
 
 type Preview = typeof __STORYBOOK_PREVIEW__ | undefined;
@@ -68,7 +68,7 @@ function storyCodeComponents(
     // By the key the name has now: a component gets another key whenever one of its props changes.
     props: async (element) => {
       const components = await named();
-      const name = Object.keys(components).find((it) => draws(element, it));
+      const name = componentOf(element, Object.keys(components));
       const key = name === undefined ? undefined : components[name];
       return key === undefined
         ? undefined

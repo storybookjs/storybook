@@ -39,7 +39,7 @@ export function controlledElement(
 
 // The rows of an element and the value its tag gives each: the props of its component (`argTypes`)
 // and what its tag writes, those named in `first` before the others. `inferRows` is what makes the
-// rows of a story's args.
+// rows of a story's args. `content` is the prop the content between its tags is given as.
 export function elementRows({
   element,
   argTypes,
@@ -47,6 +47,7 @@ export function elementRows({
   storyId,
   parameters,
   inferRows,
+  content,
 }: {
   element: CodeElement;
   argTypes: ArgTypes | undefined;
@@ -54,6 +55,7 @@ export function elementRows({
   storyId: StoryId;
   parameters: Parameters | undefined;
   inferRows: typeof mergeServiceArgTypes;
+  content: string;
 }): { rows: ArgTypes; args: Args } {
   const args: Args = {};
   for (const [prop, given] of Object.entries(element.props)) {
@@ -69,7 +71,7 @@ export function elementRows({
     initialArgs: args,
     customArgTypes: {
       ...Object.fromEntries(Object.keys(element.props).map((prop) => [prop, {}])),
-      children: {},
+      [content]: {},
       ...argTypes,
     },
   });
@@ -82,13 +84,16 @@ export function elementRows({
       const row = inferred[name];
       const value = args[name];
       // A value the code says another way, such as a call, a function or JSX, has no control, and
-      // neither has an event, which code is bound to.
-      if ((Object.hasOwn(element.props, name) && !Object.hasOwn(args, name)) || row.action) {
+      // neither has an event, which code is bound to. A slot is filled between the tags, which only
+      // the row of what stands there writes.
+      const filled = row.table?.category === 'slots' && name !== content;
+      const bound = Object.hasOwn(element.props, name) && !Object.hasOwn(args, name);
+      if (filled || bound || row.action) {
         return [name, { ...row, control: { disable: true } }];
       }
       const asJson = !row.control || (row.control as { type?: string }).type === 'object';
       // Text between the tags is typed as text, whatever the component says its children are.
-      const type = PLAIN[typeof value] ?? (name === 'children' ? 'text' : undefined);
+      const type = PLAIN[typeof value] ?? (name === content ? 'text' : undefined);
       return asJson && type ? [name, { ...row, control: { type } }] : [name, row];
     })
   );
@@ -160,10 +165,11 @@ export function elementControls(
     // Typed code that does not draw the story leaves it drawn with its args.
     return { off: element === undefined && said?.code !== undefined && !said.error };
   }
-  const own = story.component !== undefined && language.draws(element, story.component.name);
+  const own =
+    story.component !== undefined &&
+    language.component(element, [story.component.name]) !== undefined;
   // Asked for once someone put the caret in such an element, or set one of its controls.
-  const other =
-    own || at === undefined ? undefined : names?.find((name) => language.draws(element, name));
+  const other = own || at === undefined || !names ? undefined : language.component(element, names);
   // A control that writes another prop does not move its row from under the hand that sets it.
   const first = kept ?? Object.keys(element.props);
   return {
@@ -187,6 +193,7 @@ export function elementControls(
             controls: { ...story.parameters?.controls, include: undefined, exclude: undefined },
           },
       inferRows: story.inferRows,
+      content: language.content,
     }),
     updateArgs: (args) => {
       const written = Object.entries(args).reduce(

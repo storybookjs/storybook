@@ -55,9 +55,13 @@ const FlexWrapper = styled.span({
   alignItems: 'center',
 });
 
+// After the title in its line of text, so that where both do not fit the count goes under the
+// title, and the title does not break for it.
 const Caption = styled.span({
+  display: 'inline-block',
   paddingInlineStart: 12,
   fontWeight: 'normal',
+  whiteSpace: 'nowrap',
 });
 
 const Section = styled.td(({ theme }) => ({
@@ -135,8 +139,10 @@ export const SectionRow: FC<SectionRowProps> = ({
           </ClickIntercept>
           <FlexWrapper>
             {expanded ? <ExpanderIconDown /> : <ExpanderIconRight />}
-            {label}
-            {expanded || !caption ? null : <Caption>{caption}</Caption>}
+            <span>
+              {label}
+              {expanded || !caption ? null : <Caption>{caption}</Caption>}
+            </span>
           </FlexWrapper>
         </Level>
       </StyledTr>

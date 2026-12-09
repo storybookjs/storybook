@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@angular/compiler';
-import { Component, Directive, Input, NgModule } from '@angular/core';
+import { Component, Directive, Input, NgModule, Pipe } from '@angular/core';
 import { describe, expect, it } from 'vitest';
 
 import { templateValues } from './template-values.ts';
@@ -221,21 +221,78 @@ describe('templateValues', () => {
     });
   });
 
-  it('keeps the attributes of a declarable it cannot match surely, or not read, as written', () => {
-    const odd = [
+  it.each([
+    [
+      'a list of selectors of another shape',
       class Shapeless {
         static ɵdir = { selectors: 'button', inputs: { variant: 'variant' } };
       },
+    ],
+    [
+      'a definition that throws',
       class Throwing {
         static get ɵdir(): unknown {
           throw new Error('not compiled');
         }
       },
-      FancyDirective,
-    ];
-    const template = `<button variant="ghost"></button><p class="wide" sbFancy level="2"></p>`;
+    ],
+    [
+      'an NgModule whose exports cannot be read',
+      class Unread {
+        static get ɵmod(): unknown {
+          throw new Error('not compiled');
+        }
+      },
+    ],
+  ])('keeps every attribute as written beside %s, whose inputs it cannot know', (_, odd) => {
+    const template = `<button variant="ghost" title="Hint"></button>`;
 
-    expect(templateValues(template, odd)).toEqual({ template, skeleton: template, values: {} });
+    expect(templateValues(template, [odd])).toEqual({ template, skeleton: template, values: {} });
+  });
+
+  it('matches a selector with a :not as Angular does', () => {
+    const template = `<p sbFancy level="2"></p><p class="plain" sbFancy level="3"></p>`;
+
+    expect(templateValues(template, [FancyDirective])?.skeleton).toBe(
+      `<p sbFancy [level]="__sbValue0" [attr.level]="__sbValue1"></p><p class="plain" sbFancy [attr.level]="__sbValue2"></p>`
+    );
+  });
+
+  it('keeps as written what Angular checks or refuses, binds already, or projects content by', () => {
+    @Component({
+      selector: 'sb-slots',
+      standalone: true,
+      template: '<ng-content select="[slot=start]" /><ng-content />',
+    })
+    class SlotsComponent {}
+    const template = [
+      `<a href="/home" title="Home">Home</a><iframe src="/embed" allow="autoplay"></iframe>`,
+      `<p lang="en" [attr.lang]="lang"></p><sb-slots><i slot="start" ngProjectAs="x"></i></sb-slots>`,
+      `<ng-container role="none" /><svg><use xlink:href="#a" /></svg><p i18n-title title="Hi"></p>`,
+    ].join('');
+
+    expect(templateValues(template, [SlotsComponent])?.skeleton).toBe(
+      template
+        .replace('title="Home"', '[attr.title]="__sbValue0"')
+        .replace('>Home<', '>{{ __sbValue1 }}<')
+    );
+  });
+
+  it('reads the attributes of an element that keeps its text as written, but not the text', () => {
+    expect(templateValues(`<textarea placeholder="Note">  as is </textarea>`, [])?.skeleton).toBe(
+      `<textarea [attr.placeholder]="__sbValue0">  as is </textarea>`
+    );
+  });
+
+  it('knows a pipe, which matches no element', () => {
+    @Pipe({ name: 'shout', standalone: true })
+    class ShoutPipe {
+      transform = (value: string) => value;
+    }
+
+    expect(templateValues(`<p title="Hint"></p>`, [ShoutPipe])?.skeleton).toBe(
+      `<p [attr.title]="__sbValue0"></p>`
+    );
   });
 
   it('reads nothing of a template Angular cannot read', () => {

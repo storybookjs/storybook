@@ -2,6 +2,7 @@ import {
   ASTWithSource,
   BindingType,
   CssSelector,
+  DomElementSchemaRegistry,
   LiteralPrimitive,
   SelectorMatcher,
   type TmplAstBoundAttribute,
@@ -9,6 +10,7 @@ import {
   TmplAstRecursiveVisitor,
   type TmplAstTemplate,
   type TmplAstText,
+  core,
   createCssSelectorFromNode,
   parseTemplate,
   tmplAstVisitAll,
@@ -37,30 +39,45 @@ const EDGES = new RegExp(`^${SPACE}+|${SPACE}+$`, 'g');
 
 // Attributes that stay as written: Angular merges a class and a style with those of directives,
 // which read them as written when they are made, and forms directives match a `type` by its text.
-const WRITTEN = new Set(['class', 'style', 'type']);
+const WRITTEN = new Set(['class', 'style', 'type', 'ngProjectAs']);
 
-// Angular's flags in a `CssSelectorList`: what follows a flag is under `:not`, or is classes.
+// Where Angular sanitizes or refuses an attribute that is bound, as a link, an iframe's `src`, or
+// its `allow`; a written one it trusts.
+const schema = new DomElementSchemaRegistry();
+const trusted = (tag: string, name: string) =>
+  schema.securityContext(tag, name, true) !== core.SecurityContext.NONE;
+
+// Angular's flags in a `CssSelectorList`: what follows a flag with `NOT` is a `:not` of a tag, of
+// attributes or of classes, and what follows `CLASS` is classes.
 const NOT = 1;
+const ELEMENT = 4;
 const CLASS = 8;
 
 // The selectors of a declarable, from the `CssSelectorList` Angular compiles them to: a tag, pairs
-// of an attribute and its value, and after a flag, classes. A declarable with a `:not`, or a list
-// of another shape, is left out, so the attributes of the elements it matches stay as written.
+// of an attribute and its value, classes after a flag, and the same for each `:not`. A list of
+// another shape gives none, so that nothing of the elements its declarable matches is known.
 const cssSelectors = (list: unknown[][]) => {
   const selectors = list.map(([tag, ...parts]) => {
     const selector = new CssSelector();
     selector.setElement(typeof tag === 'string' ? tag || null : undefined);
-    let flags = 0;
+    let [part, reads, of] = [undefined as unknown, 'attributes', selector];
     for (let index = 0; index < parts.length; index += 1) {
-      const part = parts[index];
-      if (typeof part === 'number' && !(part & NOT)) {
-        flags = part;
+      part = parts[index];
+      if (typeof part === 'number') {
+        if (part & NOT) {
+          of = new CssSelector();
+          selector.notSelectors.push(of);
+        }
+        reads = part & ELEMENT ? 'tag' : part & CLASS ? 'classes' : 'attributes';
       } else if (typeof part !== 'string' || typeof tag !== 'string') {
         return undefined;
-      } else if (flags & CLASS) {
-        selector.addClassName(part);
+      } else if (reads === 'tag') {
+        of.setElement(part);
+        reads = 'attributes';
+      } else if (reads === 'classes') {
+        of.addClassName(part);
       } else if (typeof parts[index + 1] === 'string') {
-        selector.addAttribute(part, parts[(index += 1)] as string);
+        of.addAttribute(part, parts[(index += 1)] as string);
       } else {
         return undefined;
       }
@@ -69,6 +86,12 @@ const cssSelectors = (list: unknown[][]) => {
   });
   return selectors.every(Boolean) ? (selectors as CssSelector[]) : [];
 };
+
+// The names of the attributes a selector or its `:not`s name.
+const attributesOf = ({ attrs, notSelectors }: CssSelector): string[] => [
+  ...attrs.filter((_, index) => index % 2 === 0),
+  ...notSelectors.flatMap(attributesOf),
+];
 
 // The declarables an NgModule exports, transitively, or else the declarable itself.
 const exported = (type: unknown): unknown[] => {
@@ -119,8 +142,15 @@ export function templateValues(
     known &&= selectors.length > 0 || Boolean((declarable as { ɵpipe?: unknown } | null)?.ɵpipe);
     for (const selector of selectors) {
       const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
-      named.forEach((name) => selecting.add(name));
+      attributesOf(selector).forEach((name) => selecting.add(name));
       matcher.addSelectables([selector], { inputs: new Set(compiled!.inputs), named });
+    }
+    // What a component projects its content by.
+    const projecting = (declarable as { ɵcmp?: { ngContentSelectors?: string[] } } | null)?.ɵcmp;
+    for (const projected of projecting?.ngContentSelectors ?? []) {
+      CssSelector.parse(projected)
+        .flatMap(attributesOf)
+        .forEach((name) => selecting.add(name));
     }
   }
 
@@ -136,11 +166,7 @@ export function templateValues(
 
   class Values extends TmplAstRecursiveVisitor {
     override visitElement(element: TmplAstElement) {
-      if (
-        VERBATIM.has(element.name) ||
-        element.i18n ||
-        element.attributes.some(({ name }) => KEEPING.has(name))
-      ) {
+      if (element.i18n || element.attributes.some(({ name }) => KEEPING.has(name))) {
         return;
       }
       const takes: Takes = { inputs: new Set(), named: new Set() };
@@ -182,21 +208,26 @@ export function templateValues(
         }
       }
       // An attribute that gives no input is the element's own, and is set beside it from a prop.
+      const bound = new Set(element.inputs.map((input) => input.name));
       for (const { name, value, sourceSpan, i18n } of element.attributes) {
         if (
           known &&
           element.name !== 'ng-container' &&
           !takes.inputs.has(name) &&
+          !bound.has(name) &&
           !selecting.has(name) &&
           !WRITTEN.has(name) &&
           !/^on|:/i.test(name) &&
+          !trusted(element.name, name) &&
           !i18n
         ) {
           const { start, end } = sourceSpan;
           edits.push([start.offset, end.offset, value, (prop) => `[attr.${name}]="${prop}"`, true]);
         }
       }
-      super.visitElement(element);
+      if (!VERBATIM.has(element.name)) {
+        super.visitElement(element);
+      }
     }
 
     override visitTemplate(template: TmplAstTemplate) {

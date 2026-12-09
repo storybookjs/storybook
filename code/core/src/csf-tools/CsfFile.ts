@@ -1135,6 +1135,10 @@ export class CsfFile {
           if (isValidPreviewPath(configParent.source.value)) {
             this._metaIsFactory = true;
             this._metaFactoryCall = node;
+            // The statement of the meta, whose JSDoc describes the component, as `export default`'s.
+            this._metaStatement = ancestors.find((ancestor) =>
+              (this.program.body as Node[]).includes(ancestor)
+            );
             const metaDeclarator = ancestors.findLast(
               (ancestor): ancestor is E.VariableDeclarator => ancestor.type === 'VariableDeclarator'
             );

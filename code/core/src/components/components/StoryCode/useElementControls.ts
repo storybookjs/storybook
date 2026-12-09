@@ -208,14 +208,15 @@ export function useElementControls(
 
   const other = 'other' in controls ? controls.other : undefined;
   const otherKey = other === undefined ? undefined : componentKeys?.[other];
-  // The props of another component the caret went into are still asked for: its names, or its
-  // props. Until they come, the rows of the element the caret left stay, so the table changes once.
+  // The reader of the code, or the props of another component the caret went into, are still
+  // asked for. Until they come, the rows drawn last stay, so the table changes once.
   const reading =
-    'name' in controls &&
-    !controls.own &&
-    Boolean(components) &&
-    (componentKeys === undefined ||
-      (otherKey !== undefined && !(fetched?.id === componentId && fetched.name === other)));
+    ('loading' in controls && Boolean(controls.loading)) ||
+    ('name' in controls &&
+      !controls.own &&
+      Boolean(components) &&
+      (componentKeys === undefined ||
+        (otherKey !== undefined && !(fetched?.id === componentId && fetched.name === other))));
   const settled = useRef<typeof controls>(undefined);
   useLayoutEffect(() => {
     if (!reading) {

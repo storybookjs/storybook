@@ -668,8 +668,10 @@ test.describe('story-docs open service', () => {
         cancelAnimationFrame(record.sampling);
         return record.samples;
       });
+    // The first click touches the code, whose controls were the story's args until then; the
+    // others go to an element of another component, whose props are asked for, and back.
     const walk = async (page: Page, target: Page | Frame, code: Locator, selector: string) => {
-      for (const name of ['Contents', 'Card', 'Contents']) {
+      for (const name of ['Button', 'TextFlip', 'Button', 'TextFlip']) {
         await startSampling(target, selector);
         await code.getByText(name, { exact: true }).first().click();
         await page.waitForTimeout(1500);
@@ -678,12 +680,13 @@ test.describe('story-docs open service', () => {
         expect(samples.filter((sample) => sample.rows === 0)).toStrictEqual([]);
         expect(samples.filter((sample) => sample.height < floor)).toStrictEqual([]);
       }
+      await expect(code.locator('.cm-editor')).toBeVisible();
     };
 
     test('on a docs page', async ({ page }) => {
-      await gotoStory(page, '/docs/components-card--docs');
+      await gotoStory(page, '/docs/manager-components-textflip--docs');
       const docs = previewFrame(page);
-      await expect(docs.locator('thead th:first-of-type code').first()).toHaveText('<Card>', {
+      await expect(docs.locator('.docblock-argstable-card tbody tr').first()).toBeVisible({
         timeout: PREVIEW_STORY_TIMEOUT,
       });
       const frame = page.frames().find((candidate) => candidate.url().includes('iframe.html'))!;
@@ -696,9 +699,9 @@ test.describe('story-docs open service', () => {
     });
 
     test('in the Controls panel', async ({ page }) => {
-      await gotoStory(page, '/story/components-card--default');
+      await gotoStory(page, '/story/manager-components-textflip--default');
       const panel = page.locator('#storybook-panel-root');
-      await expect(panel.locator('thead th:first-of-type code')).toHaveText('<Card>', {
+      await expect(panel.locator('table.docblock-argstable tbody tr').first()).toBeVisible({
         timeout: PREVIEW_STORY_TIMEOUT,
       });
       await walk(page, page, storyCode(page), '#storybook-panel-root table.docblock-argstable');

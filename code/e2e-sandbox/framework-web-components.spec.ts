@@ -330,9 +330,9 @@ test.describe('Web Components docgen server', () => {
       await typeCode(page, 'html`<demo-wc-card header="Typed"></demo-wc-card>`');
       await expect(card).toHaveAttribute('header', 'Typed');
 
-      await typeCode(page, 'html`<demo-wc-card header="Half></demo-wc-card>`');
+      await typeCode(page, 'html`\n<demo-wc-card header="Half></demo-wc-card>`');
       await expect(sbPage.panelContent().getByTestId('story-code').getByRole('alert')).toHaveText(
-        'This does not compile.'
+        'This does not compile: see line 2.'
       );
       await expect(card).toHaveAttribute('header', 'Typed');
     });

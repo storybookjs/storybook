@@ -70,10 +70,17 @@ describe('renderFromCode', () => {
       );
     });
 
-    it('reads no markup in a comment or the text of a script', () => {
-      expect(() =>
-        compile("<p>it's</p><!-- it's > done --><script>if (a<b) {}</script><style>a{}</style>")
-      ).not.toThrow();
+    it.each([
+      "<p>it's</p><!-- it's > done --><script>if (a<b) {}</script><style>a{}</style>",
+      '<input placeholder="<your email>"><img alt="a <b>tag</b>">',
+      '<textarea>if a<b then</textarea><title>x<y</title>',
+      '<p title="a > b">x</p><br/><!DOCTYPE html><x-a value=a/b></x-a>',
+    ])('compiles markup that closes what it opens: %s', (code) => {
+      expect(() => compile(code)).not.toThrow();
+    });
+
+    it('reads a custom element named like a style as markup', () => {
+      expect(() => compile('<style-guide><p title="x></style-guide>')).toThrow(SyntaxError);
     });
 
     it('draws a new copy of the html for each render', () => {
@@ -119,6 +126,25 @@ describe('renderFromCode', () => {
         expect.objectContaining({ name: 'SyntaxError', codeLine: 2 })
       );
       expect(() => compile('html`<p class=${GREETING}>a</p>`')).not.toThrow();
+    });
+
+    it.each([
+      'html`<p class="a ${GREETING}" ?hidden=${false} @click=${() => {}} .x=${1}>a</p>`',
+      'html`<input placeholder="<your email>">`',
+    ])('compiles a lit template that closes what it opens: %s', (code) => {
+      expect(() => compile(code)).not.toThrow();
+    });
+
+    it('says the line of an open quote after a hole of more than one line', () => {
+      const code = 'html`<ul>${[1].map(\n  (i) => html`<li>${i}</li>`\n)}</ul>\n<p title="x>`';
+      expect(() => compile(code)).toThrow(expect.objectContaining({ codeLine: 4 }));
+    });
+
+    it("leaves a plain call of the file's html as it is", () => {
+      const scope = { html: (text: unknown) => `called with ${String(text)}` };
+      expect(draw(renderFromCode("() => html('<p>')", { scope, render, onError }) as Render)).toBe(
+        'called with <p></p>'
+      );
     });
 
     it('updates what typed code drew before where its templates read the same, so the elements stay', () => {

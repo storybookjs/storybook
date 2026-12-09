@@ -6,16 +6,17 @@ import type { WebComponentsRenderer } from './types.ts';
 
 // Where `markup` leaves a tag or the quote of an attribute open, as markup typed key by key does
 // for a moment, or -1. A browser draws what follows such a place into the tag: a tag is open when
-// another starts before it ends, and a quote when a tag starts in it. A comment, and the text of a
-// script or a style, are no markup.
-function openAt(markup: string): number {
+// another starts before it ends. A comment, and the text of a script, a style, a textarea or a
+// title, are no markup. A quote typed halfway can close at a later quote; `opener` finds where it
+// was opened, as the first quote a tag starts in.
+function openAt(markup: string, opener = false): number {
   let tag = -1;
   let quote = -1;
   for (let at = 0; at < markup.length; at++) {
     const char = markup[at];
     const starts = char === '<' && /[a-z/]/i.test(markup[at + 1] ?? '');
     if (quote !== -1) {
-      if (starts) {
+      if (opener && starts) {
         return quote;
       }
       quote = char === markup[quote] ? -1 : quote;
@@ -34,7 +35,7 @@ function openAt(markup: string): number {
     } else if (char === '"' || char === "'") {
       quote = at;
     } else if (char === '>') {
-      const raw = /^<(script|style)\b/i.exec(markup.slice(tag))?.[1];
+      const raw = /^<(script|style|textarea|title)(?=[\s/>])/i.exec(markup.slice(tag))?.[1];
       tag = -1;
       if (raw) {
         const end = markup.toLowerCase().indexOf(`</${raw.toLowerCase()}`, at);
@@ -45,11 +46,35 @@ function openAt(markup: string): number {
   return quote !== -1 ? quote : tag;
 }
 
-// Why markup that leaves a tag or a quote open does not compile, on the line of `code` it is in.
-function stillOpen(code: string, offset: number) {
+// Where in `markup` a tag or a quote is still open, or -1.
+const stillOpenAt = (markup: string) =>
+  openAt(markup) === -1 ? -1 : Math.max(0, openAt(markup, true));
+
+// Why markup that leaves a tag or a quote open does not compile, on the line of `code` it is in
+// where that is known.
+function stillOpen(code: string, offset: number | undefined) {
   return Object.assign(new SyntaxError('A tag or the quote of an attribute is still open.'), {
-    codeLine: code.slice(0, offset).split('\n').length,
+    ...(offset !== undefined && { codeLine: code.slice(0, offset).split('\n').length }),
   });
+}
+
+// Where in `code` the place `offset` of a template's text is, its holes written as one character:
+// each piece of the template is found after the one before it.
+function placeInCode(code: string, pieces: readonly string[], offset: number) {
+  let from = 0;
+  let left = offset;
+  for (const piece of pieces) {
+    const at = piece === '' ? from : code.indexOf(piece, from);
+    if (at === -1) {
+      return undefined;
+    }
+    if (left <= piece.length) {
+      return at + left;
+    }
+    left -= piece.length + 1;
+    from = at + piece.length;
+  }
+  return undefined;
 }
 
 // The first strings lit was given for each template, by their text. Lit draws a template it has
@@ -72,7 +97,7 @@ function sameStrings(strings: TemplateStringsArray) {
 // Either is not drawn while it leaves a tag or a quote open: the story stays as it was.
 export const renderFromCode: RenderFromCode<WebComponentsRenderer> = (code, { scope, onError }) => {
   if (code.trimStart().startsWith('<')) {
-    const open = openAt(code);
+    const open = stillOpenAt(code);
     if (open !== -1) {
       throw stillOpen(code, open);
     }
@@ -86,10 +111,13 @@ export const renderFromCode: RenderFromCode<WebComponentsRenderer> = (code, { sc
       ? {
           ...scope,
           html: (strings: TemplateStringsArray, ...values: unknown[]) => {
-            const open = openAt(strings.join('0'));
+            // Not called as a tag of a template: nothing to read.
+            if (!Array.isArray(strings) || !('raw' in strings)) {
+              return html(strings, ...values);
+            }
+            const open = stillOpenAt(strings.raw.join('0'));
             if (open !== -1) {
-              const start = Math.max(0, code.indexOf(strings.raw[0]));
-              throw stillOpen(code, start + openAt(strings.raw.join('0')));
+              throw stillOpen(code, placeInCode(code, strings.raw, open));
             }
             return html(sameStrings(strings), ...values);
           },

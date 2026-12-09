@@ -15,13 +15,12 @@ import {
 const OPEN_FLAGS =
   constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
-// An entry the open must not go through: a symlink, a FIFO, anything but a regular file.
+// An entry the open must not go through: a symlink, a FIFO, anything but a regular file. A missing
+// file is not an entry: throwIfNoEntry lets it pass so the open creates it (write) or reports it
+// missing (read), while any other lstat error throws into the caller's try.
 const notARegularFile = (file: string): boolean => {
-  try {
-    return !lstatSync(file).isFile();
-  } catch {
-    return false;
-  }
+  const stats = lstatSync(file, { throwIfNoEntry: false });
+  return stats !== undefined && !stats.isFile();
 };
 
 // Write a file that the sandbox can reach. Never throws: a refused write is reported, and the run
@@ -34,10 +33,12 @@ export const writeEvidence = (
 ): void => {
   let fd: number | undefined;
   try {
+    // Refuses before the open what the flags cannot refuse on Windows (symlinks, FIFOs).
     if (notARegularFile(file)) {
       throw new Error('it is not a regular file');
     }
     fd = openSync(file, OPEN_FLAGS | (how === 'append' ? constants.O_APPEND : constants.O_TRUNC));
+    // Refuses what the open itself returned, on platforms where the flags work.
     if (!fstatSync(fd).isFile()) {
       throw new Error('it is not a regular file');
     }

@@ -33,7 +33,10 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
   // Vue reads a template that starts with `#` as the selector of an element.
   const draw = compile(code.replace(/^#/, '&#35;'), {
     onError: ({ message, loc }) => {
-      throw new SyntaxError(loc ? `${message} (${loc.start.line}:${loc.start.column})` : message);
+      throw Object.assign(
+        new SyntaxError(loc ? `${message} (${loc.start.line}:${loc.start.column})` : message),
+        { codeLine: loc?.start.line }
+      );
     },
   });
 

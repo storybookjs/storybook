@@ -186,11 +186,13 @@ describe('renderFromCode', () => {
   });
 
   it.each([
-    ['<Button label="a"', 'Unexpected EOF in tag. (1:18)'],
-    ['<div>\n  <Button label="a" /\n</div>', "Illegal '/' in tags. (2:21)"],
-    ['<div>\n  <Button label="a" />', 'Element is missing end tag. (1:1)'],
-  ])('says where %j does not compile', (code, message) => {
-    expect(() => compile(code)).toThrow(expect.objectContaining({ name: 'SyntaxError', message }));
+    ['<Button label="a"', 'Unexpected EOF in tag. (1:18)', 1],
+    ['<div>\n  <Button label="a" /\n</div>', "Illegal '/' in tags. (2:21)", 2],
+    ['<div>\n  <Button label="a" />', 'Element is missing end tag. (1:1)', 1],
+  ])('says where %j does not compile, and on which line', (code, message, codeLine) => {
+    expect(() => compile(code)).toThrow(
+      expect.objectContaining({ name: 'SyntaxError', message, codeLine })
+    );
   });
 
   it('throws for an expression that is no JavaScript', () => {

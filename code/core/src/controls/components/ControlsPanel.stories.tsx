@@ -823,7 +823,12 @@ const editorOf = (canvasElement: HTMLElement) =>
   waitFor(() => {
     const content = canvasElement.querySelector<HTMLElement>('.cm-content[contenteditable=true]');
     if (!content) {
-      canvasElement.querySelector<HTMLElement>('[data-testid="story-code"] pre[tabindex]')?.click();
+      // A click puts the focus in the code.
+      const shown = canvasElement.querySelector<HTMLElement>(
+        '[data-testid="story-code"] pre[tabindex]'
+      );
+      shown?.focus();
+      shown?.click();
       throw new Error('The editor is not there, or not as it should be');
     }
     return content;

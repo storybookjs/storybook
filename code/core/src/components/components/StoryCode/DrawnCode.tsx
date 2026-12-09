@@ -10,7 +10,7 @@ import { CODE_INSET, LINE_HEIGHT, shownLines } from './layout.ts';
 
 /**
  * What someone did that asked for the editor: where they put the caret, and the keys and text that
- * came before the editor. After a click, `stand` holds the focus and what is typed until the editor
+ * came before the editor. After a tap, `stand` holds the focus and what is typed until the editor
  * is there.
  */
 export interface Intent {
@@ -45,8 +45,8 @@ function caretAt(lines: HTMLElement, x: number, y: number) {
 }
 
 // A phone opens its keyboard only for something editable that gets the focus during the tap, and
-// the editor comes after it. So a click puts the focus in this, at the click so nothing scrolls, and
-// it holds what is typed until the editor is there. Its type is too large for a phone to zoom in.
+// the editor comes after it. So a tap puts the focus in this, at the tap so nothing scrolls, and it
+// holds what is typed until the editor is there. Its type is too large for a phone to zoom in.
 function standIn(place: HTMLElement, label: string, x: number, y: number) {
   const stand = document.createElement('textarea');
   const box = place.getBoundingClientRect();
@@ -147,6 +147,7 @@ export function DrawnCode({
   const lines = useRef<HTMLPreElement>(null);
   const intent = useRef<Intent>(undefined);
   const handed = useRef<Intent>(undefined);
+  const tapping = useRef(false);
   const [asked, setAsked] = useState(false);
   if (asked && !typable) {
     setAsked(false);
@@ -218,36 +219,55 @@ export function DrawnCode({
       hold(event, { text, paste: true });
     }
   };
-  const stand = (x: number, y: number) => {
-    const textarea = standIn(place.current!, label, x, y);
-    textarea.addEventListener('keydown', holdKey);
-    textarea.addEventListener('paste', holdPaste);
-    return { ...caretAt(lines.current!, x, y), stand: textarea };
+  // Where a click puts the caret, and after a tap the stand-in that takes the focus there. A
+  // click that points at no place in the code, as one a script sends, puts it nowhere.
+  const clicked = (
+    { clientX: x, clientY: y }: { clientX: number; clientY: number },
+    tap: boolean
+  ) => {
+    const caret = caretAt(lines.current!, x, y);
+    if (!tap) {
+      return caret;
+    }
+    const stand = standIn(place.current!, label, x, y);
+    stand.addEventListener('keydown', holdKey);
+    stand.addEventListener('paste', holdPaste);
+    return { ...caret, stand };
   };
-  const want = (click?: { clientX: number; clientY: number }) => {
+  const want = (click?: { clientX: number; clientY: number }, tap = false) => {
     const asking = intent.current;
-    // A click while the editor loads moves the caret there, and the keyboard with it.
-    if (asking && click) {
+    // A click while the editor loads moves the caret there, and a tap the keyboard with it.
+    if (
+      asking &&
+      click &&
+      (tap || caretAt(lines.current!, click.clientX, click.clientY).anchor !== undefined)
+    ) {
       asking.stand?.remove();
       Object.assign(
         asking,
-        { anchor: undefined, head: undefined },
-        stand(click.clientX, click.clientY)
+        { anchor: undefined, head: undefined, stand: undefined },
+        clicked(click, tap)
       );
     }
     if (!typable || asking) {
       return;
     }
-    intent.current = { focus: true, early: [], ...(click && stand(click.clientX, click.clientY)) };
+    intent.current = { focus: true, early: [], ...(click && clicked(click, tap)) };
     setAsked(true);
   };
   const asks = typable && {
     tabIndex: 0,
+    // A finger selects nothing where it taps; a mouse and a pen drag to select.
+    onPointerDown: (event: React.PointerEvent) => {
+      tapping.current = event.pointerType === 'touch';
+    },
     // Text selected to be copied asks for nothing.
     onClick: (event: React.MouseEvent<HTMLElement>) => {
+      const tap = tapping.current;
+      tapping.current = false;
       const selection = document.getSelection();
       if (selection?.isCollapsed || !event.currentTarget.contains(selection?.anchorNode ?? null)) {
-        want(event);
+        want(event, tap);
       }
     },
     onFocus: (event: React.FocusEvent<HTMLElement>) =>

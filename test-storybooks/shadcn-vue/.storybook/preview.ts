@@ -22,7 +22,7 @@ export default definePreview({
     // toaster that a toast shows in.
     () => ({
       components: { Toaster, TooltipProvider },
-      template: '<TooltipProvider><story /></TooltipProvider><Toaster />',
+      template: '<TooltipProvider><story /></TooltipProvider><Toaster position="top-center" />',
     }),
   ],
   parameters: { docs: { toc: true, theme: dark.matches ? themes.dark : themes.light } },

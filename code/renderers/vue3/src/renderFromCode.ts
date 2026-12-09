@@ -111,6 +111,25 @@ const BUILT_IN = new Set([
   'Transition',
   'TransitionGroup',
 ]);
+// Whether code is an array as a whole, as `[a(), b()]`, and not a member of one, as `[a, b][i]`.
+function isArray(code: string) {
+  const trimmed = code.trim();
+  let depth = 0;
+  let quote: string | undefined;
+  for (const [index, char] of [...trimmed].entries()) {
+    if (quote) {
+      quote = char === quote && trimmed[index - 1] !== '\\' ? undefined : quote;
+    } else if (`'"\``.includes(char)) {
+      quote = char;
+    } else if (char === '[') {
+      depth++;
+    } else if (char === ']' && --depth === 0) {
+      return index === trimmed.length - 1 && trimmed.startsWith('[');
+    }
+  }
+  return false;
+}
+
 // Where text is only text, `<` too.
 const RAW_TEXT = new Set(['textarea', 'title', 'script', 'style']);
 const lineIn = ({ loc }: TemplateNode, index: number) =>
@@ -141,7 +160,7 @@ const readTemplate =
       // A listener that is an array, which a bundled Vue takes for the name of a handler and
       // evaluates as it draws: it is statements, as Vue's compiler of single-file components reads
       // it, and as Prettier writes `[a(), b()];` without its `;`.
-      if (prop.type === 7 && prop.name === 'on' && prop.exp && /^\s*\[/.test(prop.exp.content)) {
+      if (prop.type === 7 && prop.name === 'on' && prop.exp && isArray(prop.exp.content)) {
         prop.exp.content += ';';
       }
       // An attribute named with a quote, a `<` or a leading `=`, which no element can have.
@@ -152,8 +171,11 @@ const readTemplate =
         );
       }
     }
-    // A `<` that starts no tag, as HTML says, which Vue draws as text.
-    const index = loc.source.indexOf('<');
+    // A `<` that starts no tag yet, as one is typed, which Vue draws as text. A build drops the
+    // comments in text, whose `<` this is not.
+    const index = loc.source
+      .replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '))
+      .search(/<[ \t]*(?:\n|$)/);
     if (type === 2 && index !== -1 && !RAW_TEXT.has(context.parent?.tag ?? '')) {
       mistake(
         '`<` starts no tag: `&lt;` writes the character.',

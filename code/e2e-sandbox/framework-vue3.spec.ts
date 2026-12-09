@@ -108,19 +108,24 @@ test.describe('Vue 3', () => {
     };
 
     await typeCode(typed);
+    // The first edit draws the story afresh.
+    await expect(button).toHaveText('Typed 0');
     await button.click();
     await expect(button).toHaveText('Typed 1');
 
     // As they are typed: a quote left open, a `<` that starts no tag yet, a tag with a dot. A
     // production build of Vue's compiler draws the first two as nothing and as text by itself.
+    // Each after code that draws, so that each says its own.
     for (const [edit, said] of [
       [`${typed}\n<span title=" />`, 'This does not compile: see line 2.'],
-      [`${typed}\n<`, 'This does not compile: see line 2.'],
+      [`<div>\n  ${typed}\n  <\n</div>`, 'This does not compile: see line 3.'],
       [`${typed}\n<Modal.Root />`, '`<Modal.Root>` on line 2 is no component this story knows.'],
     ]) {
       await typeCode(edit);
       await expect(code.getByRole('alert')).toContainText(said);
       await expect(button).toHaveText('Typed 1');
+      await typeCode(typed);
+      await expect(code.getByRole('alert')).toHaveCount(0);
     }
   });
 

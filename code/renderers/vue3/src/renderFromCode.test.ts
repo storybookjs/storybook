@@ -344,8 +344,8 @@ describe('renderFromCode', () => {
     ['a comment left open at the end', '<div>a</div>\n<!-- note', 2],
     ['an attribute named with a quote', '<div>\n  <p " class="a">a</p>\n</div>', 2],
     ['an attribute named with a leading `=`', '<p =a>a</p>', 1],
-    ['a `<` that starts no tag', '<div>\n  <p>a</p>\n  <\n</div>', 3],
-    ['a `<` in the middle of text', '<p>\n  1 < 2\n</p>', 2],
+    ['a `<` that starts no tag yet', '<div>\n  <p>a</p>\n  <\n</div>', 3],
+    ['a `<` that starts no tag yet, at the end', '<p>a</p>\n<', 2],
   ])('does not compile %s, and names its line', (_, code, codeLine) => {
     expect(() => compile(code)).toThrow(expect.objectContaining({ name: 'SyntaxError', codeLine }));
   });
@@ -355,6 +355,8 @@ describe('renderFromCode', () => {
     ['a comment at the end', '<div>a</div>\n<!-- note -->'],
     ['a `<` written as `&lt;`', '<p>1 &lt; 2</p>'],
     ['a `<` in the text of a textarea', '<textarea>1 < 2</textarea>'],
+    ['a `<` in the middle of text', '<p>1 < 2</p>'],
+    ['text with a comment in it, which a build leaves out', '<p>Hello <!-- name --> world</p>'],
     ['text alone', 'Hello'],
   ])('compiles %s', (_, code) => {
     expect(() => compile(code)).not.toThrow();

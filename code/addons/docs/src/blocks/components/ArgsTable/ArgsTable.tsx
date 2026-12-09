@@ -199,7 +199,7 @@ const Card = styled(TablePositionWrapper)(({ theme }) => ({
   // columns have the card's width between them: a control is as wide as its column, and a name too
   // long for its column breaks, so neither leaves the card.
   '@container (max-width: 599px)': {
-    ':is(th, td):is(:nth-of-type(2), :nth-of-type(3)):not([colspan])': {
+    '& :is(th, td):is(:nth-of-type(2), :nth-of-type(3)):not([colspan])': {
       width: 0,
       padding: 0,
       border: 0,

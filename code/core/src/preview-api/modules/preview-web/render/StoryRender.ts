@@ -232,6 +232,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       // We might want to change that in the future.
       this.cancelRender();
       this.abortController = new AbortController();
+      // The render before is replaced, its play with it, which may never get to say it is done.
+      this.disableKeyListeners = false;
     }
 
     // We need a stable reference to the signal -- if a re-mount happens the
@@ -352,7 +354,14 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       if (this.renderOptions.autoplay && remounts && playFunction && this.phase !== 'errored') {
         window?.addEventListener?.('error', onError);
         window?.addEventListener?.('unhandledrejection', onUnhandledRejection);
+        const stopListening = () => {
+          window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
+          window?.removeEventListener?.('error', onError);
+        };
         this.disableKeyListeners = true;
+        // A play cannot be stopped: once a remount replaced this render, it runs to its end, but
+        // reports nothing into the render that replaced it.
+        const superseded = () => abortSignal !== this.abortController.signal;
         try {
           if (!isMountDestructured) {
             context.mount = async () => {
@@ -362,6 +371,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           } else {
             // when mount is used the playing phase will start later, right after mount is called in the play function
             await playFunction(hookContext);
+          }
+          if (superseded()) {
+            return;
           }
 
           if (!mounted) {
@@ -375,6 +387,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             await this.runPhase(abortSignal, 'played');
           }
         } catch (error) {
+          if (superseded()) {
+            return;
+          }
           // Remove the loading screen, even if there was an error before rendering
           this.callbacks.showStoryDuringRender?.();
 
@@ -388,6 +403,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             throw error;
           }
           console.error(error);
+        } finally {
+          stopListening();
         }
         if (!ignoreUnhandledErrors && unhandledErrors.size > 0) {
           this.channel.emit(
@@ -396,8 +413,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           );
         }
         this.disableKeyListeners = false;
-        window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
-        window?.removeEventListener?.('error', onError);
 
         if (abortSignal.aborted) {
           return;

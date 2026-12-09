@@ -85,12 +85,12 @@
     },
     "webcomponentsfixtures-fast-attributes--lit-template": {
       "id": "webcomponentsfixtures-fast-attributes--lit-template",
-      "markup": "html`<fast-attributes
-  label=${⟦code label⟫"Count"⟧}
-  size=${⟦code size⟫"large"⟧}
-  ?disabled=${⟦code disabled⟫false⟧}
-  max-count=${⟦code maxCount⟫5⟧}
-  .items=${⟦code items⟫["a"]⟧}
+      "markup": "html`<fast-attributes⟦binding label name="label" ~"\n  "⟫
+  label=${"Count"}⟧⟦binding size name="size" ~"\n  "⟫
+  size=${"large"}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${false}⟧⟦binding maxCount name="max-count" ~"\n  "⟫
+  max-count=${5}⟧⟦binding items name=".items" ~"\n  "⟫
+  .items=${["a"]}⟧
 ></fast-attributes>`",
       "name": "Lit Template",
       "snippet": "html`<fast-attributes
@@ -100,12 +100,12 @@
   max-count=${5}
   .items=${['a']}
 ></fast-attributes>`",
-      "template": "html`<fast-attributes
-  label=${⟦code label⟫'Count'⟧}
-  size=${⟦code size⟫'large'⟧}
-  ?disabled=${⟦code disabled⟫false⟧}
-  max-count=${⟦code maxCount⟫5⟧}
-  .items=${⟦code items⟫['a']⟧}
+      "template": "html`<fast-attributes⟦binding label name="label" ~"\n  "⟫
+  label=${'Count'}⟧⟦binding size name="size" ~"\n  "⟫
+  size=${'large'}⟧⟦binding disabled name="?disabled" ~"\n  "⟫
+  ?disabled=${false}⟧⟦binding maxCount name="max-count" ~"\n  "⟫
+  max-count=${5}⟧⟦binding items name=".items" ~"\n  "⟫
+  .items=${['a']}⟧
 ></fast-attributes>`",
     },
   },

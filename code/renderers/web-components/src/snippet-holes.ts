@@ -8,8 +8,10 @@ export type HtmlHolePlace =
   // An attribute, or nothing. `render`: the attribute Storybook's render sets; `field`: as that,
   // but `name=""` while empty.
   | { kind: 'attr'; name?: string; mode: 'render' | 'field' }
-  // The value as code, in a render function.
+  // The value as code, in a render function, and `binding` all a `${}` of a lit template holds,
+  // with the attribute, property or listener `name` it binds, or none for a child.
   | { kind: 'code' }
+  | { kind: 'binding'; name?: string }
   // A declaration in the `style` attribute, and `cssattr` a spread hole for the `style` attribute
   // while the snippet prints none: each property, and the arg that sets it.
   | { kind: 'css'; property?: string }

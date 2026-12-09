@@ -77,13 +77,13 @@
     },
     "webcomponentsstorydocs-lit-helper-shapes--re-exported-html": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--re-exported-html",
-      "markup": "html`<lit-template-shapes label=${⟦code label⟫"Alpha"⟧}></lit-template-shapes>`",
+      "markup": "html`<lit-template-shapes⟦binding label name="label" ~" "⟫ label=${"Alpha"}⟧></lit-template-shapes>`",
       "name": "Re Exported Html",
-      "narrow": "html`<lit-template-shapes
-  label=${⟦code label⟫"Alpha"⟧}
+      "narrow": "html`<lit-template-shapes⟦binding label name="label" ~"\n  "⟫
+  label=${"Alpha"}⟧
 ></lit-template-shapes>`",
       "snippet": "html`<lit-template-shapes label=${'Alpha'}></lit-template-shapes>`",
-      "template": "html`<lit-template-shapes label=${⟦code label⟫'Alpha'⟧}></lit-template-shapes>`",
+      "template": "html`<lit-template-shapes⟦binding label name="label" ~" "⟫ label=${'Alpha'}⟧></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-helper-shapes--spread-directive": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--spread-directive",
@@ -102,17 +102,13 @@
     },
     "webcomponentsstorydocs-lit-helper-shapes--spread-next-to-attribute": {
       "id": "webcomponentsstorydocs-lit-helper-shapes--spread-next-to-attribute",
-      "markup": "html`<lit-template-shapes label="Written" ${spreadProps({ count: 2 })}
-  >${undefined}</lit-template-shapes
->`",
-      "name": "Spread Next To Attribute",
-      "narrow": "html`<lit-template-shapes
+      "markup": "html`<lit-template-shapes
   label="Written"
   ${spreadProps({ count: 2 })}
-  >${undefined}</lit-template-shapes
->`",
+></lit-template-shapes>`",
+      "name": "Spread Next To Attribute",
       "snippet": "html`<lit-template-shapes label="Written" ${spreadProps({ count: 2 })}
-  >${undefined}</lit-template-shapes
+  ></lit-template-shapes
 >`",
     },
   },

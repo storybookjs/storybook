@@ -9,6 +9,7 @@ import {
   cssDeclarations,
   escapeAttribute,
   printAttribute,
+  printBinding,
   quotedAttribute,
   slotText,
   slottedHtml,
@@ -27,6 +28,11 @@ export const printHole: PrintHole<HtmlHolePlace> = (hole, changed) => {
       return printAttribute(hole.name ?? arg, value, hole.mode === 'field') ?? '';
     case 'code':
       return printValue(value, arg, { quote: "'", opaque: isLitValue });
+    case 'binding':
+      return printBinding(
+        hole.name,
+        value === undefined ? undefined : printValue(value, arg, { quote: "'", opaque: isLitValue })
+      );
     case 'css':
       return escapeAttribute(cssDeclarations([{ name: hole.property ?? arg, value }]) ?? '');
     case 'cssattr': {

@@ -21,7 +21,7 @@
   [offset]="⟦bind offset⟫-4⟧"
   [data]="⟦bind data⟫{
     id: 7,
-    nested: { deep: true },
+    nested: { deep: true }
   }⟧"
   [tags]="⟦bind tags⟫['a', 'b']⟧"
   [greeting]="⟦bind greeting⟫'hello'⟧"

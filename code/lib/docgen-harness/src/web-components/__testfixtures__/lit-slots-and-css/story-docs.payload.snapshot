@@ -92,13 +92,13 @@
     },
     "webcomponentsfixtures-lit-slots-and-css--lit-template": {
       "id": "webcomponentsfixtures-lit-slots-and-css--lit-template",
-      "markup": "html`<lit-slots-and-css heading=${⟦code heading⟫"Projected"⟧}>
+      "markup": "html`<lit-slots-and-css⟦binding heading name="heading" ~" "⟫ heading=${"Projected"}⟧>
   <p>Default slot content</p>
   <button slot="actions">Confirm</button>
 </lit-slots-and-css>`",
       "name": "Lit Template",
-      "narrow": "html`<lit-slots-and-css
-  heading=${⟦code heading⟫"Projected"⟧}
+      "narrow": "html`<lit-slots-and-css⟦binding heading name="heading" ~"\n  "⟫
+  heading=${"Projected"}⟧
 >
   <p>Default slot content</p>
   <button slot="actions">
@@ -109,7 +109,7 @@
   <p>Default slot content</p>
   <button slot="actions">Confirm</button>
 </lit-slots-and-css>`",
-      "template": "html`<lit-slots-and-css heading=${⟦code heading⟫'Projected'⟧}>
+      "template": "html`<lit-slots-and-css⟦binding heading name="heading" ~" "⟫ heading=${'Projected'}⟧>
   <p>Default slot content</p>
   <button slot="actions">Confirm</button>
 </lit-slots-and-css>`",

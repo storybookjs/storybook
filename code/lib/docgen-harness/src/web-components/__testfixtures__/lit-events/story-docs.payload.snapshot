@@ -76,10 +76,10 @@
     },
     "webcomponentsfixtures-lit-events--lit-template": {
       "id": "webcomponentsfixtures-lit-events--lit-template",
-      "markup": "html`<lit-events
-  value=${⟦code value⟫"changed"⟧}
-  @my-change=${⟦code my-change-event⟫() => {}⟧}
-  @my-close=${⟦code my-close-event⟫() => {}⟧}
+      "markup": "html`<lit-events⟦binding value name="value" ~"\n  "⟫
+  value=${"changed"}⟧⟦binding my-change-event name="@my-change" ~"\n  "⟫
+  @my-change=${() => {}}⟧⟦binding my-close-event name="@my-close" ~"\n  "⟫
+  @my-close=${() => {}}⟧
 ></lit-events>`",
       "name": "Lit Template",
       "snippet": "html`<lit-events
@@ -87,10 +87,10 @@
   @my-change=${() => {}}
   @my-close=${() => {}}
 ></lit-events>`",
-      "template": "html`<lit-events
-  value=${⟦code value⟫'changed'⟧}
-  @my-change=${⟦code my-change-event⟫() => {}⟧}
-  @my-close=${⟦code my-close-event⟫() => {}⟧}
+      "template": "html`<lit-events⟦binding value name="value" ~"\n  "⟫
+  value=${'changed'}⟧⟦binding my-change-event name="@my-change" ~"\n  "⟫
+  @my-change=${() => {}}⟧⟦binding my-close-event name="@my-close" ~"\n  "⟫
+  @my-close=${() => {}}⟧
 ></lit-events>`",
     },
   },

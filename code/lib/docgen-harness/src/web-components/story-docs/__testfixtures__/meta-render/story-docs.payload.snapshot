@@ -5,13 +5,13 @@
   "stories": {
     "webcomponentsstorydocs-meta-render--csf-2-function": {
       "id": "webcomponentsstorydocs-meta-render--csf-2-function",
-      "markup": "html`<meta-render label=${⟦code label⟫"csf2"⟧}></meta-render>`",
+      "markup": "html`<meta-render⟦binding label name="label" ~" "⟫ label=${"csf2"}⟧></meta-render>`",
       "name": "Csf 2 Function",
-      "narrow": "html`<meta-render
-  label=${⟦code label⟫"csf2"⟧}
+      "narrow": "html`<meta-render⟦binding label name="label" ~"\n  "⟫
+  label=${"csf2"}⟧
 ></meta-render>`",
       "snippet": "html`<meta-render label=${'csf2'}></meta-render>`",
-      "template": "html`<meta-render label=${⟦code label⟫'csf2'⟧}></meta-render>`",
+      "template": "html`<meta-render⟦binding label name="label" ~" "⟫ label=${'csf2'}⟧></meta-render>`",
     },
     "webcomponentsstorydocs-meta-render--dom-override": {
       "id": "webcomponentsstorydocs-meta-render--dom-override",
@@ -25,24 +25,24 @@
     },
     "webcomponentsstorydocs-meta-render--from-meta": {
       "id": "webcomponentsstorydocs-meta-render--from-meta",
-      "markup": "html`<meta-render label=${⟦code label⟫"from-meta"⟧}></meta-render>`",
+      "markup": "html`<meta-render⟦binding label name="label" ~" "⟫ label=${"from-meta"}⟧></meta-render>`",
       "name": "From Meta",
-      "narrow": "html`<meta-render
-  label=${⟦code label⟫"from-meta"⟧}
+      "narrow": "html`<meta-render⟦binding label name="label" ~"\n  "⟫
+  label=${"from-meta"}⟧
 ></meta-render>`",
       "snippet": "html`<meta-render label=${'from-meta'}></meta-render>`",
-      "template": "html`<meta-render label=${⟦code label⟫'from-meta'⟧}></meta-render>`",
+      "template": "html`<meta-render⟦binding label name="label" ~" "⟫ label=${'from-meta'}⟧></meta-render>`",
     },
     "webcomponentsstorydocs-meta-render--override": {
       "id": "webcomponentsstorydocs-meta-render--override",
-      "markup": "html`<meta-render label=${⟦code label⟫"override"⟧} class="override"></meta-render>`",
+      "markup": "html`<meta-render⟦binding label name="label" ~" "⟫ label=${"override"}⟧ class="override"></meta-render>`",
       "name": "Override",
-      "narrow": "html`<meta-render
-  label=${⟦code label⟫"override"⟧}
+      "narrow": "html`<meta-render⟦binding label name="label" ~"\n  "⟫
+  label=${"override"}⟧
   class="override"
 ></meta-render>`",
       "snippet": "html`<meta-render label=${'override'} class="override"></meta-render>`",
-      "template": "html`<meta-render label=${⟦code label⟫'override'⟧} class="override"></meta-render>`",
+      "template": "html`<meta-render⟦binding label name="label" ~" "⟫ label=${'override'}⟧ class="override"></meta-render>`",
     },
   },
 }

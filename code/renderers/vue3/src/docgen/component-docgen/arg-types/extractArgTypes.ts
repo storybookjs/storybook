@@ -155,10 +155,9 @@ export const extractFromVueComponentMeta = (
   section: (typeof ARG_TYPE_SECTIONS)[number],
   resolveNamedTypeDetail?: NamedTypeDetailResolver
 ): StrictInputType | undefined => {
-  // ignore global props
-
-  // ignore global props
-  if ('global' in docgenInfo && docgenInfo.global) {
+  // ignore global props, but for a `class` or `style` the component declares itself: vue-component-meta
+  // calls those global too, and gives them their declared type where Vue's own are `unknown`
+  if ('global' in docgenInfo && docgenInfo.global && !declaresAttribute(docgenInfo)) {
     return;
   }
 
@@ -224,12 +223,17 @@ export const convertVueComponentMetaProp = (
       // filter out empty or "undefined" for optional props
       let definedSchemas = schema.schema?.filter((item) => item !== 'undefined') ?? [];
 
-      if (isBooleanSchema(definedSchemas)) {
+      // `null` with values is a prop's way to say it may be left out, as cva's `VariantProps`
+      // writes every variant: `"default" | "outline" | null`. Its values are still the others.
+      const notNull = definedSchemas.filter((item) => item !== 'null');
+      const offered = notNull.length > 0 ? notNull : definedSchemas;
+
+      if (isBooleanSchema(offered)) {
         return { name: 'boolean', required };
       }
 
-      if (isSelectableUnionSchema(definedSchemas)) {
-        return { name: 'enum', value: definedSchemas.map(selectableValue), required };
+      if (isSelectableUnionSchema(offered)) {
+        return { name: 'enum', value: offered.map(selectableValue), required };
       }
 
       // Some unresolved type references stringify with a dot ("typeof Config.alpha") without
@@ -360,6 +364,13 @@ const isQuotedLiteral = (schema: PropertyMetaSchema): schema is `"${string}"` =>
   typeof schema === 'string' && schema.startsWith('"') && schema.endsWith('"');
 
 type SelectableSchema = `"${string}"` | LiteralSchema;
+
+/**
+ * Whether a component declares `class` or `style` as a prop of its own, which Vue otherwise gives
+ * every component as a global attribute that no control offers.
+ */
+export const declaresAttribute = ({ name, type }: { name: string; type: string }) =>
+  (name === 'class' || name === 'style') && type !== 'unknown';
 
 /**
  * Checks whether every schema stands for one concrete value, which is what makes the union

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@angular/compiler';
-import { Component, Input } from '@angular/core';
+import { Component, Directive, Input } from '@angular/core';
 import { describe, expect, it } from 'vitest';
 
 import { templateValues } from './template-values.ts';
@@ -30,6 +30,30 @@ class CardComponent {
 class ActionComponent {
   @Input() tone = 'neutral';
   @Input() sbAction = '';
+}
+
+@Directive({ selector: '[sbTone]', standalone: true })
+class ToneDirective {
+  @Input() tone = '';
+}
+
+@Directive({
+  selector: 'button[sbBtn], a[sbBtn]',
+  standalone: true,
+  hostDirectives: [{ directive: ToneDirective, inputs: ['tone: color'] }],
+})
+class ButtonDirective {
+  @Input() variant = 'default';
+}
+
+@Directive({ selector: 'p.wide[sbFancy]', standalone: true })
+class WideDirective {
+  @Input() level = '';
+}
+
+@Directive({ selector: 'p[sbFancy]:not(.plain)', standalone: true })
+class FancyDirective {
+  @Input() level = '';
 }
 
 describe('templateValues', () => {
@@ -91,6 +115,41 @@ describe('templateValues', () => {
       template: `<p>\n  {{ __sbValue0 }}\n</p>`,
       values: { __sbValue0: 'Save and close\u00a0now' },
     });
+  });
+
+  it('reads the inputs of a directive, also those its host directives take, by their alias', () => {
+    expect(
+      templateValues(`<a sbBtn variant="ghost" color="warm" tone="x">Go</a>`, [ButtonDirective])
+    ).toEqual({
+      template: `<a sbBtn [variant]="__sbValue0" [color]="__sbValue1" tone="x">{{ __sbValue2 }}</a>`,
+      values: { __sbValue0: 'ghost', __sbValue1: 'warm', __sbValue2: 'Go' },
+    });
+  });
+
+  it('matches a selector with a class by the class an element is written with', () => {
+    const template = `<p class="wide" sbFancy level="2"></p><p sbFancy level="3"></p>`;
+
+    expect(templateValues(template, [WideDirective])).toEqual({
+      template: `<p class="wide" sbFancy [level]="__sbValue0"></p><p sbFancy level="3"></p>`,
+      values: { __sbValue0: '2' },
+    });
+  });
+
+  it('keeps the attributes of a declarable it cannot match surely, or not read, as written', () => {
+    const odd = [
+      class Shapeless {
+        static ɵdir = { selectors: 'button', inputs: { variant: 'variant' } };
+      },
+      class Throwing {
+        static get ɵdir(): unknown {
+          throw new Error('not compiled');
+        }
+      },
+      FancyDirective,
+    ];
+    const template = `<button variant="ghost"></button><p class="wide" sbFancy level="2"></p>`;
+
+    expect(templateValues(template, odd)).toEqual({ template, values: {} });
   });
 
   it('reads nothing of a template Angular cannot read', () => {

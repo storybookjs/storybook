@@ -51,7 +51,8 @@ export function controlledElement(
 // The rows of an element and the value its tag gives each: the props of its component (`argTypes`)
 // and what its tag writes, those named in `first` before the others. `inferRows` is what makes the
 // rows of a story's args. `content` is the prop the content between its tags is given as. A prop its
-// tag cannot give, as `gives` says, has a row without a control.
+// tag cannot give, as `gives` says, has a row without a control. An element that draws another
+// component too (`shared`) writes props that can be that one's, so only its component's have rows.
 export function elementRows({
   element,
   argTypes,
@@ -62,6 +63,7 @@ export function elementRows({
   content,
   gives = () => true,
   textNumbers = false,
+  shared = false,
 }: {
   element: CodeElement;
   argTypes: ArgTypes | undefined;
@@ -72,9 +74,13 @@ export function elementRows({
   content: string;
   gives?: CodeLanguage['gives'];
   textNumbers?: boolean;
+  shared?: boolean;
 }): { rows: ArgTypes; args: Args } {
+  const written = Object.entries(element.props).filter(
+    ([prop]) => !shared || prop === content || Object.hasOwn(argTypes ?? {}, prop)
+  );
   const args: Args = {};
-  for (const [prop, given] of Object.entries(element.props)) {
+  for (const [prop, given] of written) {
     if ('value' in given) {
       args[prop] = given.value;
     }
@@ -86,7 +92,7 @@ export function elementRows({
     parameters: { ...parameters, __isArgsStory: true },
     initialArgs: args,
     customArgTypes: {
-      ...Object.fromEntries(Object.keys(element.props).map((prop) => [prop, {}])),
+      ...Object.fromEntries(written.map(([prop]) => [prop, {}])),
       [content]: {},
       ...argTypes,
     },
@@ -206,6 +212,7 @@ export function elementControls(
     language.component(element, [story.component.name]) !== undefined;
   // Another component's props come from the story files, as soon as their names are there.
   const other = own || !names ? undefined : language.component(element, names);
+  const drawn = own ? story.component?.name : other;
   // A control that writes another prop does not move its row from under the hand that sets it.
   const first = kept ?? Object.keys(element.props);
   const shown = elementRows({
@@ -228,9 +235,13 @@ export function elementControls(
     content: language.content,
     gives: language.gives,
     textNumbers: language.textNumbers,
+    // As two Angular directives on one tag.
+    shared: Boolean(
+      names?.some((name) => name !== drawn && language.component(element, [name]) !== undefined)
+    ),
   });
   return {
-    name: language.head(element, own ? story.component?.name : other),
+    name: language.head(element, drawn),
     own,
     other,
     ...shown,

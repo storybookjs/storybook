@@ -51,6 +51,13 @@ describe('an element that matches a selector', () => {
     expect(matchesSelector(element(tag), selector)).toBe(false);
   });
 
+  it('is none for the empty selector of a component without docs', () => {
+    const button = element('<button hlmBtn>Go</button>');
+    expect(matchesSelector(button, '')).toBe(false);
+    expect(angular.component(button, [''])).toBeUndefined();
+    expect(angular.head(button, '')).toBe('button');
+  });
+
   it('is the first element of the code that draws a component', () => {
     const code = '<div>\n  <button>Back</button>\n  <button sbButton>Save</button>\n</div>';
     expect(angular.firstElement(code, 'button[sbButton]')?.at).toBe(code.indexOf('<button sb'));

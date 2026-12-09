@@ -1,0 +1,83 @@
+# Web Awesome test Storybook
+
+Every component of [Web Awesome](https://webawesome.com) 3, the successor of Shoelace, with the
+examples of its docs as stories, on this monorepo's own Storybook packages
+(`@storybook/web-components-vite`). It is the Storybook to try live editing of a Web Components
+story's code on: a story writes out its example's html, with no args.
+
+Only the free, MIT-licensed package `@awesome.me/webawesome` is used. Web Awesome Pro's components,
+themes and palettes are not in it, and no example here needs them.
+
+## Run it
+
+Compile the monorepo first (`yarn` and `yarn nx run-many -t compile` at the root), then here:
+
+```sh
+yarn install
+yarn storybook          # dev, on http://localhost:6014
+yarn build-storybook    # static, in storybook-static/
+```
+
+The Storybook packages come from `../../code` through `resolutions` with `file:`, which copies them
+on install: after a change in `code/`, compile it and run `yarn install` here again.
+
+## Check it
+
+- `yarn smoke` renders every story of the static build and reports those that fail, with the
+  errors in the console. Zoomable Frame/Permissions Sandboxing always reports one: its example shows
+  a frame that blocks a script, and the browser logs that it did.
+- `yarn type-in-stories [story id filter]` types in the code of every story as a person does: it
+  clicks in the code under the story, types ` zq` at its end and waits for the story to draw it,
+  then deletes `zq` and compares what the story draws from that code with what it drew at first. The
+  space it leaves keeps the code an edit (typed back to the shown code exactly, Storybook draws the
+  story file again). It reports the stories whose code is read-only, is not their own html, does not
+  redraw or draws another DOM, which element the controls are for as the page loads, and what the
+  html uses that its code does not show. The results go to `type-in-stories.json`.
+- `yarn check-texts <webawesome>/packages/webawesome/docs` compares the JSDoc of every meta and story
+  with Web Awesome's docs pages, in a clone of Web Awesome at the tag below, and reports the count
+  that match and every exception. It reads the pages by cutting their text at headings and code
+  blocks with regular expressions, not by walking their lines as the stories were written.
+
+The scripts check a running Storybook instead with `STORYBOOK_URL=http://localhost:6014`. They
+drive Playwright's Chromium: run `yarn playwright install chromium` here if it is missing.
+
+## Where it comes from
+
+From [shoelace-style/webawesome](https://github.com/shoelace-style/webawesome) at `v3.15.0`
+(`9166643c`), the version of `@awesome.me/webawesome` from npm, under its MIT licence (`LICENSE.md`):
+
+- `src/stories` has a file for each of the 78 component pages of the docs
+  (`packages/webawesome/docs/docs/components`), and a story for each example on it, in the order of
+  the page: 670 stories. The 18 examples marked `anatomy-only` are left out: the docs page does not
+  show them, they only feed its anatomy diagram. So is Popup's Sync example, which the page keeps in a
+  template comment.
+- `public/assets` holds the docs site's files that examples load, at the paths the examples write:
+  an image and the page that Include loads. `/assets/images/logo.svg`, which Button's download
+  examples link to, is not in the docs site either.
+- `public/examples/themes/showcase` is the docs site's theme showcase, which Zoomable Frame's
+  examples load, rendered from its template with the themes and palettes the MIT package holds
+  (3 of the docs site's 11 themes). It loads Web Awesome from `/dist`, which `main.ts` serves from
+  the package's build for a browser without a bundler (`dist-cdn`).
+- `.prettierrc` is Web Awesome's Prettier config, without its import-sorting plugin.
+
+## What a story is
+
+A story is a function that returns its example's html as a string:
+``export const Variant = meta.story(() => `<wa-button variant="brand">Brand</wa-button>`)``.
+Web Awesome's renderer draws a string as html, and Storybook shows the string as the story's code.
+
+- The html is the example's, as Prettier writes it 80 columns wide with Web Awesome's config, which
+  is how Storybook shows the code under a story. A `<script>` without a type is a module, as the docs
+  run it, so the examples on a docs page do not declare the same names twice.
+- The meta names the page's element (`component: 'wa-button'`), and the controls open on it. The
+  preview imports every component and Web Awesome's stylesheet, as a page that uses them does, so a
+  story can name any tag, and its classes (`wa-cluster`, `wa-stack`) are the stylesheet's.
+- A meta's JSDoc is the element's summary, as the docs page shows it from the Custom Elements
+  Manifest, and the page's text above its first heading. A story's JSDoc is the text above its
+  example under its heading. A callout of the docs (`:::info`) is a quote. Links to the docs site
+  are absolute.
+- Storybook names a story by its export, so a story's name is its heading in capitals, and the first
+  example of a page, which has no heading, is Default. 37 headings have a second or third example:
+  those are numbered (Accordion's second "Mode" example is Mode 2).
+- The stories follow the light or dark mode of the system: Web Awesome's `wa-dark` class for the
+  stories, and Storybook's own dark theme for a docs page.

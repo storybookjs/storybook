@@ -92,12 +92,12 @@ export const HTMLInSummary = meta.story(() => `
 export const RightToLeftLanguages = meta.story(() => `
 <div class="wa-stack">
   <wa-details summary="تبديلني" lang="ar" dir="rtl">
-    استخدام طريقة لوريم إيبسوم لأنها تعطي توزيعاَ طبيعياَ -إلى حد ما- للأحرف
-    عوضاً عن
+    استخدام طريقة لوريم إيبسوم لأنها تعطي توزيعاَ طبيعياَ -إلى حد ما- للأحرف عوضاً
+    عن
   </wa-details>
   <wa-details summary="تبديلني" lang="ar" dir="rtl" icon-placement="start">
-    استخدام طريقة لوريم إيبسوم لأنها تعطي توزيعاَ طبيعياَ -إلى حد ما- للأحرف
-    عوضاً عن
+    استخدام طريقة لوريم إيبسوم لأنها تعطي توزيعاَ طبيعياَ -إلى حد ما- للأحرف عوضاً
+    عن
   </wa-details>
 </div>
 `);

@@ -57,8 +57,8 @@ const storyIds = Object.values(index.entries)
 // What a story draws, without what differs from one drawing of the same html to the next: its
 // scripts, which the story file's drawing moves out of the story and typed html keeps in place,
 // and the ids Web Awesome makes up, with a number or at random.
-const drawn = (frame: Frame) =>
-	frame.evaluate(() => {
+const drawn = (frame: Frame, sortAttributes = false) =>
+	frame.evaluate((sortAttributes) => {
 		const root = document.querySelector('#storybook-root')?.cloneNode(true) as HTMLElement | undefined;
 		if (!root) return '';
 		root.querySelectorAll('script').forEach((script) => script.remove());
@@ -67,9 +67,14 @@ const drawn = (frame: Frame) =>
 				if (/^(id|for|aria-(controls|labelledby|describedby|owns|activedescendant))$/.test(attribute.name))
 					element.setAttribute(attribute.name, attribute.value.replace(/[\w-]*[A-Z0-9][\w-]*/g, '#'));
 			}
+			if (sortAttributes) {
+				const attributes = [...element.attributes].map((a) => [a.name, a.value]).sort(([a], [b]) => a.localeCompare(b));
+				for (const [name] of attributes) element.removeAttribute(name);
+				for (const [name, value] of attributes) element.setAttribute(name, value);
+			}
 		}
 		return root.innerHTML.replace(/<!--[^>]*-->/g, '').trim();
-	});
+	}, sortAttributes);
 const text = (frame: Frame) => frame.evaluate(() => document.querySelector('#storybook-root')?.textContent ?? '');
 const codeError = (page: Page) =>
 	page
@@ -94,6 +99,7 @@ type Result = {
 	own?: boolean;
 	redraws?: boolean;
 	same?: boolean;
+	sameUpToOrder?: boolean;
 	table?: string;
 	utilities: boolean;
 	files: boolean;
@@ -167,6 +173,7 @@ await Promise.all(
 				// what a story measures or animates settles before it is compared
 				await page.waitForTimeout(800);
 				const before = await drawn(frame);
+				const beforeSorted = await drawn(frame, true);
 				await page.keyboard.press('ControlOrMeta+End');
 				await page.keyboard.type(' zq', { delay: 40 });
 				pageError = undefined;
@@ -195,6 +202,8 @@ await Promise.all(
 				await page.waitForTimeout(800);
 				const after = await drawn(frame);
 				result.same = before === after && !(await codeError(page)) && !pageError;
+				// an element can set the same attributes in another order when it draws again
+				result.sameUpToOrder = beforeSorted === (await drawn(frame, true)) && !(await codeError(page)) && !pageError;
 				if (!result.same && !result.detail) {
 					let at = 0;
 					while (before[at] === after[at]) at++;
@@ -217,7 +226,10 @@ console.log(`${results.length} stories`);
 console.log(`  render: ${count((r) => r.rendered)}`);
 console.log(`  show code: ${count((r) => r.shown)}, read-only: ${count((r) => r.shown && r.readOnly)}`);
 console.log(`  editable (own html, typed, redrawn, no error): ${count(editable)}`);
-console.log(`  same DOM from their own code, typed (of those that redraw): ${count((r) => r.same)}`);
+console.log(
+	`  same DOM from their own code, typed (of those that redraw): ${count((r) => r.same)}` +
+		`, and up to the order of attributes: ${count((r) => r.sameUpToOrder)}`,
+);
 console.log(
 	`  use what the code does not show: ${count((r) => r.utilities || r.files)}` +
 		` (utility classes: ${count((r) => r.utilities)}, files of the docs site: ${count((r) => r.files)})`,
@@ -228,7 +240,7 @@ for (const r of results.sort((a, b) => a.id.localeCompare(b.id))) {
 		r.shown ? (r.readOnly ? 'read-only' : '') : 'no code',
 		r.own === false && 'not its own html',
 		r.redraws === false && 'no redraw',
-		r.same === false && 'other DOM',
+		r.same === false && (r.sameUpToOrder ? 'other order of attributes' : 'other DOM'),
 	].filter(Boolean);
 	if (flags.length) console.log(`✗ ${r.id}: ${flags.join(', ')}${r.detail ? ` — ${r.detail.slice(0, 200)}` : ''}`);
 }

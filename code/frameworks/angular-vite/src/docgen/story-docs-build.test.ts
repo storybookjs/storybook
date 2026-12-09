@@ -259,6 +259,26 @@ describe('buildStoryDocsPayload', () => {
     expect(stories.get('Own')!.warning).toBeUndefined();
   });
 
+  it('says why a story of a meta without component shows no code, where its template is not read', async () => {
+    const warnings = await warningsOf(`
+      import preview from '../.storybook/preview';
+      import { argsToTemplate } from '@storybook/angular-vite';
+      const meta = preview.meta({ title: 'Example/Table' });
+      const makeRender = (text) => () => ({ template: text });
+      export const Made = meta.story({ render: makeRender('<b>x</b>') });
+      export const Spread = meta.story({
+        args: { label: 'Hi' },
+        render: (args) => ({ props: args, template: \`<sb-button \${argsToTemplate(args)}></sb-button>\` }),
+      });
+    `);
+    expect(warnings.get('Made')).toMatch(
+      /^No static snippet: `.*makeRender.*` could not be resolved statically\.$/
+    );
+    expect(warnings.get('Spread')).toMatch(
+      /^No static snippet: .* could not be resolved statically\.$/
+    );
+  });
+
   it('returns undefined for entries without a story file or with an unparsable one', async () => {
     const docsEntry: IndexEntry = {
       id: 'docs--page',

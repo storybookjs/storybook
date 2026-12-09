@@ -18,6 +18,7 @@ import {
   createStoryReferenceResolver,
   extractStoryJSDocInfo,
   isSelfContained,
+  noSnippetWarning,
   parseReferenceModule,
   resolveComponentImport,
   unresolvedWarning,
@@ -205,7 +206,7 @@ const buildStoryDoc = async (
     return {
       id: story.id,
       name,
-      ...(rendered === undefined ? {} : { snippet: rendered.snippet }),
+      ...(rendered?.snippet === undefined ? {} : { snippet: rendered.snippet }),
       ...(rendered?.markupRange === undefined ? {} : { markupRange: rendered.markupRange }),
       ...(rendered?.warning === undefined ? {} : { warning: rendered.warning }),
       ...(rendered?.template === undefined ? {} : { template: rendered.template }),
@@ -245,8 +246,8 @@ const renderedSnippet = async (
   }
   const decorators = shape.members.properties.decorators;
   const derived = await renderStorySnippet(deps.snippetMeta, shape, decorators, deps, printValues);
-  if (!derived) {
-    return { warning: 'No static snippet: the meta names no `component` for the story to draw.' };
+  if (derived.snippet === undefined) {
+    return { warning: derived.warning };
   }
   // The template is an extra: one that cannot print leaves the static snippet as it is.
   const template = await storyTemplate(deps.snippetMeta, shape, decorators, deps, derived).catch(
@@ -279,9 +280,12 @@ const storyTemplate = async (
     marks,
     derived.analysis
   );
-  const template = marked && marks.template(marked.snippet);
+  const template = marked.snippet === undefined ? undefined : marks.template(marked.snippet);
   return template === undefined ? {} : { template };
 };
+
+// A story that draws nothing this pass can print, and why.
+type NoSnippet = { snippet?: undefined; warning: string };
 
 type RenderedSnippet = HostComponentSnippet & {
   // The analysis of the story's own markup, which the marked print reuses: a mark in an Angular
@@ -329,7 +333,7 @@ const renderStorySnippet = async (
   printer: ArgPrinter,
   // The marked print lays out the markup as the print with values analyzed it.
   valuesAnalysis?: StoryTemplateAnalysis
-): Promise<RenderedSnippet | undefined> => {
+): Promise<RenderedSnippet | NoSnippet> => {
   const shape = { ...baseShape, printer };
   const { componentImport } = deps;
   // The story file's local name is what the import binds, so an aliased import stays consistent
@@ -337,7 +341,9 @@ const renderStorySnippet = async (
   const localName =
     componentNameOf(shape.csf._metaAnnotations.component) ?? (snippetMeta.name || undefined);
   const ngModules = storyNgModules(storyDecorators, deps);
-  const expansion = argsExpansion(snippetMeta, shape, printer);
+  // Without a component, the args `argsToTemplate` binds are not known, so it is not read.
+  const expansion =
+    localName === undefined ? undefined : argsExpansion(snippetMeta, shape, printer);
   // Hidden args would expand `argsToTemplate` into markup that looks complete, so the markup is
   // read without bindings then and falls back with a warning instead.
   const userMarkup = userTemplate(shape, shape.unresolvedArgs.length === 0 ? expansion : undefined);
@@ -397,11 +403,15 @@ const renderStorySnippet = async (
     return { ...rendered, analysis };
   }
 
+  const markupSources = userMarkup?.source === undefined ? [] : [userMarkup.source];
   // Without a component, only a story that writes its own template has markup.
   if (localName === undefined) {
-    return undefined;
+    return {
+      warning:
+        noSnippetWarning(markupSources) ??
+        'No static snippet: the meta names no `component` for the story to draw.',
+    };
   }
-  const markupSources = userMarkup?.source === undefined ? [] : [userMarkup.source];
   // The outlet form shows no args at all, so naming the args that could not be read would say
   // nothing about what is missing from it.
   if (!snippetMeta.selector) {

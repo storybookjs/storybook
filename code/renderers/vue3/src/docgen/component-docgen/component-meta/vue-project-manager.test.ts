@@ -401,6 +401,17 @@ describe('VueComponentMetaManager checks the files a component imports on each r
     expect(createChecker).toHaveBeenCalledOnce();
   });
 
+  it('sees a type file created in the program after its import failed', () => {
+    const button = write('src/Button.vue', buttonFrom('./props'));
+    expect(propNames(button)).toEqual([]);
+
+    // The file event makes the new file part of the program, but not the import that failed.
+    const props = write('src/props.ts', edited);
+    manager.onFilesChanged([{ filePath: props, type: 'created' }]);
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
   it('sees a type file edited while no import reached it', () => {
     const button = write('src/Button.vue', buttonFrom('../shared/types'));
     expect(propNames(button)).toEqual(['label']);

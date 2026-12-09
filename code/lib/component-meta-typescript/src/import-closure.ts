@@ -44,8 +44,9 @@ export const importClosure = (
 };
 
 /**
- * Retry the imports of `files` that found no module but find a file on disk the program lacks now.
- * An import whose file the program still lacks after the retry goes into `refused`, and stays there.
+ * Retry the imports of `files` that found no module but would find a file on disk now: a created
+ * file, or one the program holds by now while the import's failed lookup is still cached. An import
+ * that still finds no module after the retry goes into `refused`, and stays there.
  */
 export const retryImportsOfCreatedFiles = (
   typescript: DocgenTypeScript,
@@ -53,28 +54,30 @@ export const retryImportsOfCreatedFiles = (
   files: readonly ts.SourceFile[],
   options: {
     resolve: (specifier: ts.StringLiteral, file: ts.SourceFile) => string | undefined;
-    inProgram: (fileName: string) => boolean;
     retry: (importers: string[], found: string[]) => void;
+    /** The program the retry left. */
+    program: () => RetriedProgram | undefined;
     refused: Set<string>;
   }
 ): boolean => {
-  const found = files.flatMap((file) =>
+  const failedImports = (file: ts.SourceFile, fileChecker: DocgenTypeChecker) =>
     file.statements.flatMap((statement) => {
       const specifier =
         typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)
           ? statement.moduleSpecifier
           : undefined;
-      if (
-        !specifier ||
-        !typescript.isStringLiteral(specifier) ||
-        checker.getSymbolAtLocation(specifier)
-      ) {
-        return [];
-      }
+      return specifier &&
+        typescript.isStringLiteral(specifier) &&
+        !fileChecker.getSymbolAtLocation(specifier)
+        ? [specifier]
+        : [];
+    });
+  const found = files.flatMap((file) =>
+    failedImports(file, checker).flatMap((specifier) => {
       const resolved = options.resolve(specifier, file);
       const key = `${file.fileName}\n${specifier.text}\n${resolved}`;
-      return resolved && !options.inProgram(resolved) && !options.refused.has(key)
-        ? [{ importer: file.fileName, resolved, key }]
+      return resolved && !options.refused.has(key)
+        ? [{ importer: file.fileName, specifier: specifier.text, resolved, key }]
         : [];
     })
   );
@@ -85,10 +88,21 @@ export const retryImportsOfCreatedFiles = (
     [...new Set(found.map(({ importer }) => importer))],
     found.map(({ resolved }) => resolved)
   );
-  for (const { resolved, key } of found) {
-    if (!options.inProgram(resolved)) {
+  const program = options.program();
+  for (const { importer, specifier, key } of found) {
+    const file = program?.getSourceFile(importer);
+    if (
+      !file ||
+      failedImports(file, program!.getTypeChecker()).some(({ text }) => text === specifier)
+    ) {
       options.refused.add(key);
     }
   }
   return true;
 };
+
+/** The slice of a program {@link retryImportsOfCreatedFiles} reads after the retry. */
+export interface RetriedProgram {
+  getSourceFile(fileName: string): ts.SourceFile | undefined;
+  getTypeChecker(): DocgenTypeChecker;
+}

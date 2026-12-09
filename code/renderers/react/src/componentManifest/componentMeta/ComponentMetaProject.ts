@@ -190,7 +190,7 @@ export class ComponentMetaProject
             undefined,
             program.getModeForUsageLocation(file, specifier)
           ).resolvedModule?.resolvedFileName,
-        inProgram: (fileName) => !!this.service.getProgram()?.getSourceFile(fileName),
+        program: () => this.service.getProgram(),
         retry: (importers) => this.files.invalidateResolutions(importers),
         refused: this.refusedImports,
       }

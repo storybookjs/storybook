@@ -161,7 +161,7 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
             undefined,
             program.getModeForUsageLocation(file, specifier)
           ).resolvedModule?.resolvedFileName,
-        inProgram: (fileName) => !!this.getProgram().getSourceFile(fileName),
+        program: () => this.getProgram(),
         // The old program would keep the import that failed.
         retry: () => {
           this.resolutionsStale = true;

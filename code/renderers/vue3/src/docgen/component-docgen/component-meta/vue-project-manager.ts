@@ -194,7 +194,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       {
         resolve: (specifier, file) =>
           resolveOnDisk(typescript, specifier.text, file.fileName, program.getCompilerOptions()),
-        inProgram: (fileName) => this.hasSourceFile(fileName),
+        program: () => this.program(),
         retry: () => this.recreate(componentPath),
         refused: this.refusedImports,
       }

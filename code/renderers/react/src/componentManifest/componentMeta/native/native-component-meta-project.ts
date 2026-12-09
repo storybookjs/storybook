@@ -22,7 +22,10 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
       closure.flatMap((fileName) => this.getSourceFile(fileName) ?? []),
       {
         resolve: (specifier, file) => this.resolveModuleOnDisk(specifier.text, file.fileName),
-        inProgram: (fileName) => this.hasSourceFile(fileName),
+        program: () => ({
+          getSourceFile: (fileName) => this.getSourceFile(fileName),
+          getTypeChecker: () => this.getChecker(),
+        }),
         retry: (_, found) =>
           this.onFilesChanged(found.map((filePath) => ({ filePath, type: 'created' }))),
         refused: this.refusedImports,

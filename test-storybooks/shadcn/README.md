@@ -32,8 +32,9 @@ Playwright's Chromium: run `yarn playwright install chromium` here if it is miss
 It is [kasperpeulen/shadcn-storybook](https://github.com/kasperpeulen/shadcn-storybook), unchanged
 except in two ways: its stories are written out as functions, and it has no MDX pages. Its stories
 came from shadcn's own docs examples, and render here what they render there, text for text, in the
-same order under the same names (where a name such as `Card` is taken by an import, under the
-export name there, such as `AccordionCard`). Written out means without constants or helpers that the JSX reads:
+same order under the same names. Storybook names a function story by its export, so where a name
+such as `Card` is taken in the file, and for Typography's `H1`–`H4`, a story is shown under the
+export name there, such as "Accordion Card". Written out means without constants or helpers that the JSX reads:
 data is inline, and a story holds only the state and hooks it uses itself. There are no play
 functions, as there are none there. The description of each component and story is its JSDoc, the
 prose of that repository's MDX page for it, word for word.

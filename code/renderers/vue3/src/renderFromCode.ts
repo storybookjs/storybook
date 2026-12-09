@@ -1,17 +1,31 @@
 import { logger } from 'storybook/internal/client-logger';
-import type { RenderFromCode } from 'storybook/internal/types';
+import type { RenderFromCode, StoryId } from 'storybook/internal/types';
 
 import {
   type ComponentOptions,
+  type InjectionKey,
+  type ShallowRef,
   compile,
   h,
+  inject,
   isReactive,
   isVNode,
   onErrorCaptured,
+  provide,
+  shallowRef,
   toRefs,
 } from 'vue';
 
 import type { VueRenderer } from './types.ts';
+
+type Edit = { component: ComponentOptions; onError: (error: unknown) => void };
+
+// The edit each story is drawn by. A story that typed code draws already takes the next edit in
+// place: what its setup holds stays, and only its template is drawn anew.
+const drawn = new Map<StoryId, ShallowRef<Edit>>();
+
+// What the story's setup returned, and its args, for the template of each edit to name.
+const STORY: InjectionKey<object> = Symbol('story');
 
 export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, render, onError }) => {
   // Throws where a page forbids eval, before Vue says anything of the code.
@@ -26,27 +40,31 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
   // Vue keeps a name that starts with `$` or `_` to itself, and warns for one a setup returns.
   const names = Object.fromEntries(Object.entries(scope).filter(([name]) => !/^[$_]/.test(name)));
 
+  let component: ComponentOptions | undefined;
   return (args, context) => {
     const story = render(args, context);
     const own: ComponentOptions = typeof story === 'function' || isVNode(story) ? {} : story;
-    const Typed: ComponentOptions = {
+    component ??= {
       ...own,
       // Inherited, not registered: Vue warns for a registered name of an HTML tag, such as `meta`.
       components: { __proto__: scope, ...own.components },
-      setup(props, setupContext) {
-        const state = own.setup?.(props, setupContext);
-        return { ...names, ...toRefs(args), ...(isReactive(state) ? toRefs(state) : state) };
-      },
+      setup: () => ({ ...names, ...inject(STORY) }),
       render: draw,
     };
+    const shown = drawn.get(context.id) ?? shallowRef<Edit>({ component, onError });
+    drawn.set(context.id, shown);
+    shown.value = { component, onError };
+
     return {
-      setup() {
+      setup(props, setupContext) {
+        const state = own.setup?.(props, setupContext);
+        provide(STORY, { ...toRefs(args), ...(isReactive(state) ? toRefs(state) : state) });
         onErrorCaptured((error) => {
           logger.error(error);
-          onError(error);
+          shown.value.onError(error);
           return false;
         });
-        return () => h(Typed);
+        return () => h(shown.value.component);
       },
     };
   };

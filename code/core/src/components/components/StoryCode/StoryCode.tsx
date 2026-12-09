@@ -214,7 +214,8 @@ export const StoryCode = ({
   const shown = (opened ? opened.narrow : narrowPlace) && narrow !== undefined ? narrow : code;
   // Where no form of the code is narrower than the one shown, a line that does not fit its place
   // wraps, so none runs out of it. A line that fits is drawn the same either way.
-  const wrap = opened ? opened.wrap : narrow === undefined || shown === narrow;
+  const narrower = narrow !== undefined && columns(narrow) < columns(code);
+  const wrap = opened ? opened.wrap : !narrower || shown === narrow;
   const long = collapsible && lines(shown) > SHOWN_LINES;
 
   const [copied, setCopied] = useState(false);

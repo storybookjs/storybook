@@ -224,6 +224,14 @@ describe('renderFromCode', () => {
     expect(canvas.querySelector('p')?.textContent).toBe('Ada');
   });
 
+  it('leaves out an instance script that typed markup cannot have', async () => {
+    const canvas = await draw(
+      compile('<p>Typed</p>', { __instanceScript: 'export let legacy = 1;' })
+    );
+
+    expect(canvas.querySelector('p')?.textContent).toBe('Typed');
+  });
+
   it('hands what drawing throws to onError when the args change', async () => {
     const render = compile("<p>{args.items.join(', ')}</p>", {});
     const canvas = await draw(render, { items: ['First'] });

@@ -70,17 +70,13 @@ export async function transformSvelteCsf(params: TransformSvelteCsfParams) {
   const authored = [...(svelteAST.module ? [svelteAST.module.content] : []), ...imports].map(
     source
   );
-  // Cut from the script's text, as a statement of the compiled AST can have lost its positions.
-  const script =
-    instance &&
-    imports
-      .map(span)
-      .reduceRight(
-        (text, { start, end }) => text.slice(0, start) + text.slice(end),
-        rawCode.slice(0, span(instance.content).end)
-      )
-      .slice(span(instance.content).start)
-      .trim();
+  // Cut from the script's text, as a statement of the AST without TypeScript can have no positions.
+  let script = '';
+  if (instance) {
+    const text = new MagicString(rawCode);
+    imports.forEach((node) => text.remove(span(node).start, span(node).end));
+    script = text.slice(span(instance.content).start, span(instance.content).end).trim();
+  }
   if (script) {
     const declaration = `const __instanceScript = ${JSON.stringify(script)};`;
     magicCompiledCode.append(`\n${declaration}`);

@@ -64,8 +64,17 @@ await Promise.all(
         await page.goto(`${url}/?path=/story/${id}`)
         const preview = page.frameLocator("#storybook-preview-iframe")
         await preview.locator("#storybook-root > *").first().waitFor()
-        const code = page.locator(".cm-content")
-        await code.waitFor({ timeout: 15_000 }).catch(() => undefined)
+        // The editor loads when someone clicks in the code: click in it as they would.
+        // It is typable once the preview says it may be.
+        const shown = page.locator('[data-testid="story-code"] pre[role="textbox"]')
+        const typable = await shown
+          .and(page.locator('[aria-readonly="false"]'))
+          .waitFor({ timeout: 15_000 })
+          .then(() => true, () => false)
+        if (typable) {
+          await shown.click()
+        }
+        await page.locator(".cm-content").waitFor({ timeout: 15_000 }).catch(() => undefined)
         // The editor turns editable once the preview says it may be: give it the time to say so.
         await page.waitForTimeout(800)
         const frame = page.frame({ url: /iframe\.html/ })!

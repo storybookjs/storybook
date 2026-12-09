@@ -1,0 +1,34 @@
+import { expect, it } from 'vitest';
+
+import { createServerArgTypes } from './create-server-arg-types.ts';
+
+it('gives no control to a prop that holds an element of the page, and an object control to another object', () => {
+  const argTypes = createServerArgTypes({
+    props: [
+      {
+        name: 'ref',
+        type: {
+          type: 'union',
+          types: [{ type: 'object', text: 'HTMLDivElement' }, { type: 'null' }],
+        },
+      },
+      {
+        name: 'anchor',
+        type: {
+          type: 'union',
+          types: [
+            { type: 'object', text: 'HTMLAnchorElement' },
+            { type: 'object', text: 'SVGElement' },
+          ],
+        },
+      },
+      { name: 'user', type: { type: 'object', text: '{ name: string; }' } },
+      { name: 'row', type: { type: 'object', text: 'TableElement' } },
+    ],
+  });
+
+  expect(argTypes.ref.control).toBe(false);
+  expect(argTypes.anchor.control).toBe(false);
+  expect(argTypes.user.control).toEqual({ type: 'object' });
+  expect(argTypes.row.control).toEqual({ type: 'object' });
+});

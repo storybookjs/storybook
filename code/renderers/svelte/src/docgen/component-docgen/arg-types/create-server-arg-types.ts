@@ -55,6 +55,11 @@ function withoutNullish(type: Type | undefined): Type | undefined {
   return members.length === 1 ? members[0] : { ...type, types: members };
 }
 
+// An element of the page, such as the `ref` a component binds its root element to.
+const isElement = (type: Type): boolean =>
+  (type.type === 'object' && /^(?:HTML\w*|SVG\w*|MathML)?Element$/.test(type.text)) ||
+  (type.type === 'union' && type.types.every(isElement));
+
 export function createServerArgTypes(docgen: Docgen): StrictArgTypes {
   const argTypes: StrictArgTypes = {};
   for (const prop of docgen.props) {
@@ -64,6 +69,8 @@ export function createServerArgTypes(docgen: Docgen): StrictArgTypes {
     const callable =
       type?.type === 'function' ||
       (type?.type === 'union' && type.types.some((member) => member.type === 'function'));
+    // No control can give an element; the component gives it, to a binding.
+    const element = type !== undefined && isElement(type);
     const literals = type?.type === 'union' ? type.types : [];
     const values = literals.flatMap((type) =>
       type.type === 'literal' && typeof type.value !== 'boolean' ? [type.value] : []
@@ -86,7 +93,7 @@ export function createServerArgTypes(docgen: Docgen): StrictArgTypes {
         required: prop.optional === false && defaultValue === undefined,
       },
       // An enum has no control here, so inferControls picks radio or select as for every renderer.
-      ...(slot || callable
+      ...(slot || callable || element
         ? { control: false }
         : enumValues
           ? {}

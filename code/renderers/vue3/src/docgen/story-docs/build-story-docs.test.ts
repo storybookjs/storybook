@@ -754,3 +754,70 @@ export const Primary = { args: { label: 'Hi', 'onUpdate:label': fn() } };`,
     expect(story?.snippet).not.toContain('onUpdate:label');
   });
 });
+
+describe('a meta without a component', () => {
+  const storyOf = async (story: string) => {
+    vol.fromJSON({
+      [STORY_PATH]: `const meta = { title: 'Example/Typography' };\nexport default meta;\n${story}`,
+    });
+    const payload = await buildStoryDocsPayload(
+      { entry: ENTRY },
+      { readDocgen: async () => undefined }
+    );
+    return payload?.stories[STORY_ID];
+  };
+
+  it("shows a story's own template", async () => {
+    const story = await storyOf(
+      'export const Primary = { render: () => ({ template: \'<h1 class="big">Title</h1>\' }) };'
+    );
+
+    expect(story?.snippet).toContain('<h1 class="big">Title</h1>');
+    expect(story?.markupRange).toBeDefined();
+  });
+
+  it('shows nothing for a story the default render draws, which has no component to draw', async () => {
+    const story = await storyOf("export const Primary = { args: { label: 'Hi' } };");
+
+    expect(story?.snippet).toBeUndefined();
+  });
+});
+
+describe('a story that makes components of its own', () => {
+  it('shows the template of a render that makes them before it returns, without importing them', async () => {
+    const story = await primaryStory(`
+const make = () => [{}, {}];
+export const Primary = {
+  render: () => {
+    const [DefineLine, Line] = make();
+    return {
+      components: { MyButton, DefineLine, Line },
+      template: '<DefineLine><MyButton label="Hi" /></DefineLine><Line />',
+    };
+  },
+};
+`);
+
+    expect(story?.snippet).toContain('<DefineLine><MyButton label="Hi" /></DefineLine><Line />');
+    expect(story?.snippet).toContain("import MyButton from './MyButton.vue';");
+    expect(story?.markupRange).toBeDefined();
+    expect(story?.warning).toBe(
+      'Incomplete snippet: the `render` function runs statements before it returns its template. ' +
+        'Incomplete snippet: it does not import `DefineLine`, `Line`, which the story makes.'
+    );
+  });
+
+  it('shows nothing for such a render whose template names the args', async () => {
+    const story = await primaryStory(`
+export const Primary = {
+  args: { label: 'Hi' },
+  render: (args) => {
+    const Line = {};
+    return { components: { MyButton, Line }, setup: () => ({ args }), template: '<Line v-bind="args" />' };
+  },
+};
+`);
+
+    expect(story?.snippet).toBeUndefined();
+  });
+});

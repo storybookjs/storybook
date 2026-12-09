@@ -310,9 +310,54 @@ export const Primary = {
 };
 `);
 
+    expect(story?.snippet).toContain('<MyButton :label="label" />');
+    expect(story?.snippet).not.toContain('formatLabel');
+    expect(story?.warning).toBe(
+      'Incomplete snippet: `setup` references `formatLabel`, which the snippet cannot declare.'
+    );
+  });
+
+  it.each([
+    ['declares a function', 'setup() {\n      function shout() {}\n      return { shout };\n    }'],
+    ['takes the props', 'setup(props) {\n      return { props };\n    }'],
+    [
+      'branches in a callback',
+      'setup() {\n      watch(() => 1, (v) => { if (v) {} });\n      return {};\n    }',
+    ],
+  ])('shows a template that names no args without a setup that %s', async (_, setup) => {
+    const story = await primaryStory(`
+export const Primary = {
+  render: () => ({
+    components: { MyButton },
+    ${setup},
+    template: '<MyButton label="Hi" />',
+  }),
+};
+`);
+
+    expect(story?.snippet).toContain('<MyButton label="Hi" />');
+    expect(story?.markupRange).toBeDefined();
+    expect(story?.warning).toMatch(/^Incomplete snippet: /);
+  });
+
+  it('shows no template that names the args, where the setup that gives them is not read', async () => {
+    const story = await primaryStory(`
+export const Primary = {
+  args: { label: 'Hi' },
+  render: (args) => ({
+    components: { MyButton },
+    setup() {
+      function shout() {}
+      return { args, shout };
+    },
+    template: '<MyButton v-bind="args" />',
+  }),
+};
+`);
+
     expect(story?.snippet).toBeUndefined();
     expect(story?.warning).toBe(
-      'No static snippet: `setup` references `formatLabel`, which the snippet cannot declare.'
+      'No static snippet: the `setup` function could not be read statically.'
     );
   });
 

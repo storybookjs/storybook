@@ -53,6 +53,11 @@ export interface TemplateRenderConfig {
   componentImports: Map<string, string>;
   /** Setup statements to forward into the snippet's script. */
   setup?: ForwardableSetup;
+  /**
+   * What the snippet leaves out of a story whose template it still shows, as that template names
+   * no args: a `setup` it cannot read, components the story makes, what the render does first.
+   */
+  incomplete?: string;
 }
 
 export type TemplateRenderResolution =
@@ -70,6 +75,8 @@ export interface ReadTemplateRenderConfigOptions {
   argsParam?: string;
   /** Story file source backing the render object, for forwarding setup statements. */
   source?: string;
+  /** The render runs statements before it returns the render object, which the snippet leaves out. */
+  madeInRender?: boolean;
 }
 
 export interface TransformTemplateInput {
@@ -185,6 +192,19 @@ export function readTemplateRenderConfig(
     return { kind: 'bail', warning: TEMPLATE_UNREADABLE_WARNING };
   }
 
+  // A template that names no args is the same whatever the story gives it besides, so it is shown
+  // without what the snippet cannot print, which the story still runs: its code is its template.
+  const alone = !namesArgs(template, options.argsParam);
+  const incomplete: string[] = [];
+  if (options.madeInRender) {
+    if (!alone) {
+      return { kind: 'bail', warning: RENDER_STATEMENTS_WARNING };
+    }
+    incomplete.push(
+      RENDER_STATEMENTS_WARNING.replace(/^No static snippet:/, 'Incomplete snippet:')
+    );
+  }
+
   let setup: ForwardableSetup | undefined;
   const setupProp = setupProperty(renderObject);
   if (setupProp) {
@@ -198,22 +218,45 @@ export function readTemplateRenderConfig(
       return { kind: 'skip' };
     }
     if (resolution.kind === 'bail') {
-      return resolution;
+      if (!alone) {
+        return resolution;
+      }
+      incomplete.push(resolution.warning.replace(/^No static snippet:/, 'Incomplete snippet:'));
+    } else {
+      setup = resolution.setup;
     }
-    setup = resolution.setup;
   }
 
-  const componentImports = readComponentImports(
+  const read = readComponentImports(
     propertyValue(renderObject, 'components'),
     importBindings,
     options
   );
-  if (!componentImports) {
+  if (!read || (read.made.length > 0 && !alone)) {
     return { kind: 'bail', warning: COMPONENTS_UNREADABLE_WARNING };
   }
+  if (read.made.length > 0) {
+    const list = read.made.map((name) => `\`${name}\``).join(', ');
+    incomplete.push(`Incomplete snippet: it does not import ${list}, which the story makes.`);
+  }
 
-  return { kind: 'config', config: { template, componentImports, setup } };
+  return {
+    kind: 'config',
+    config: {
+      template,
+      componentImports: read.imports,
+      setup,
+      ...(incomplete.length > 0 && { incomplete: incomplete.join(' ') }),
+    },
+  };
 }
+
+// Whether a template may read the story's args, by their name or the render's parameter.
+const RENDER_STATEMENTS_WARNING =
+  'No static snippet: the `render` function runs statements before it returns its template.';
+
+const namesArgs = (template: string, argsParam = ARGS_NAME) =>
+  new RegExp(`\\b(?:${ARGS_NAME}|${argsParam})\\b`).test(template);
 
 /**
  * Transform Vue template markup into a static SFC snippet.
@@ -418,9 +461,10 @@ function transformInterpolation(
 
 function transformElement(node: ElementNode, state: TransformState): boolean {
   // Vue reads either spelling as the built-in dynamic component only when an `is` binding is
-  // present; a snippet cannot re-create the registration context that binding resolves against.
-  // Without one, the tag resolves like any other component, including one named `Component`.
-  if ((node.tag === 'component' || node.tag === 'Component') && hasIsBinding(node)) {
+  // present. One that names a component resolves against registrations a snippet cannot re-create;
+  // one that gives the component itself, as `:is="Modal.Root"`, draws it in a snippet too. Without
+  // a binding, the tag resolves like any other component, including one named `Component`.
+  if ((node.tag === 'component' || node.tag === 'Component') && isByName(node)) {
     return false;
   }
 
@@ -1261,12 +1305,17 @@ function staticDirectiveArg(directive: DirectiveNode): string | undefined {
 }
 
 // <component is="x">, <component :is="x">, or the legacy <component v-is="x">
-function hasIsBinding(node: ElementNode): boolean {
+// Whether an element's `is` may be a component's name: a plain attribute, a string, or the args.
+function isByName(node: ElementNode): boolean {
   return node.props.some((prop) => {
     if (prop.type === NodeTypes.ATTRIBUTE) {
       return prop.name === 'is';
     }
-    return prop.name === 'is' || (prop.name === 'bind' && staticDirectiveArg(prop) === 'is');
+    if (prop.name !== 'is' && !(prop.name === 'bind' && staticDirectiveArg(prop) === 'is')) {
+      return false;
+    }
+    const value = prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION ? prop.exp.content.trim() : '';
+    return !value || /^['"`]/.test(value) || valueReferencesArgs(value);
   });
 }
 
@@ -1348,17 +1397,20 @@ function hasOnlySupportedRenderProperties(renderObject: E.ObjectExpression): boo
 }
 
 // { Button, 'my-button': Button }
+// The import of each component the render object registers, and the names of those it registers
+// that no import gives, as the story makes them itself.
 function readComponentImports(
   value: Node | undefined,
   importBindings: Map<string, ImportBinding>,
   options: ReadTemplateRenderConfigOptions
-): Map<string, string> | undefined {
-  const componentImports = new Map<string, string>();
+): { imports: Map<string, string>; made: string[] } | undefined {
+  const imports = new Map<string, string>();
+  const made: string[] = [];
   if (options.componentName && options.componentImportStatement) {
-    componentImports.set(options.componentName, options.componentImportStatement);
+    imports.set(options.componentName, options.componentImportStatement);
   }
   if (!value) {
-    return componentImports;
+    return { imports, made };
   }
   if (value.type !== 'ObjectExpression') {
     return undefined;
@@ -1379,14 +1431,14 @@ function readComponentImports(
       component.name === options.componentName
         ? options.componentImportStatement
         : importStatementForBinding(component.name, importBindings.get(component.name));
-    if (!importStatement) {
-      return undefined;
+    if (importStatement) {
+      imports.set(tagName, importStatement);
+    } else {
+      made.push(tagName);
     }
-
-    componentImports.set(tagName, importStatement);
   }
 
-  return componentImports;
+  return { imports, made };
 }
 
 // setup() { return { args }; }

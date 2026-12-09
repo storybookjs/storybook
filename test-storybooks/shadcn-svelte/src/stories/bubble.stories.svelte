@@ -28,7 +28,7 @@ I also recommend keeping the change in the style file instead of the primitive s
 
 	const previewLength = 180;
 	const isLong = text.length > previewLength;
-	const preview = `${text.slice(0, previewLength)}...`;
+	const previewShowMoreCollapsible = `${text.slice(0, previewLength)}...`;
 
 	let open = $state(false);
 </script>
@@ -261,7 +261,7 @@ Bubble.Group
 		<Bubble.Root variant="muted" align="end">
 			<Bubble.Content class="whitespace-pre-line">
 				<Collapsible.Root bind:open>
-					<div>{open || !isLong ? text : preview}</div>
+					<div>{open || !isLong ? text : previewShowMoreCollapsible}</div>
 					{#if isLong}
 						<Collapsible.Trigger>
 							{#snippet child({ props })}

@@ -208,6 +208,15 @@ const usable = (script: string) => {
   return usableScripts.get(script)!;
 };
 
+// The same value, or a namespace the story file hands out anew each time, `{ Root, Item }` of
+// `import * as Accordion`, with the same members.
+const same = (a: unknown, b: unknown) =>
+  a === b ||
+  (Object.getPrototypeOf(a ?? 0) === Object.prototype &&
+    Object.getPrototypeOf(b ?? 0) === Object.prototype &&
+    Object.keys(a as object).length === Object.keys(b as object).length &&
+    Object.entries(a as object).every(([key, value]) => (b as any)[key] === value));
+
 // The components compiled last, by the markup, its script and the names it reads.
 const compiled = new Map<string, { scope: unknown[]; Markup: SvelteRenderer['component'] }>();
 
@@ -223,7 +232,7 @@ export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope
   const componentOf = (markup: string) => {
     const key = [markup, script, ...names].join('\0');
     const known = compiled.get(key);
-    if (known?.scope.every((value, index) => value === given[index])) {
+    if (known?.scope.every((value, index) => same(value, given[index]))) {
       return known.Markup;
     }
     const { code: js } = compileMarkup(markup, script);

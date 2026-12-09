@@ -258,21 +258,27 @@ describe('renderFromCode', () => {
   });
 
   describe('an edit that changes only values', () => {
-    const scope = { Counter, Disclosure, Input, __instanceScript: 'let count = $state(0);' };
+    // A story file hands out a namespace it imports as a new object each time.
+    const scope = () => ({
+      Counter,
+      Parts: { Disclosure },
+      Input,
+      __instanceScript: 'let count = $state(0);',
+    });
     const story = (
       label: string,
       title: string,
       max = 10
     ) => `<button id="story" onclick={() => count++}>{count}</button>
 <Counter />
-<Disclosure title="${title}"><p>Inside</p></Disclosure>
+<Parts.Disclosure title="${title}"><p>Inside</p></Parts.Disclosure>
 <input id="typed" placeholder="${label}" />
 <Input value="Given" />
 <input id="slider" type="range" max={${max}} />
 <div id="scroller" style="height: 10px; overflow: auto"><p style="height: 100px">${label}</p></div>`;
 
     it('keeps the state of the story and of its children, the focus and the scroll', async () => {
-      const canvas = await draw(compile(story('Name', 'More'), scope));
+      const canvas = await draw(compile(story('Name', 'More'), scope()));
       document.body.append(canvas);
       const element = (selector: string) => canvas.querySelector<HTMLInputElement>(selector)!;
       element('#story').click();
@@ -287,7 +293,7 @@ describe('renderFromCode', () => {
       element('#typed').focus();
       flushSync();
 
-      await draw(compile(story('Your name', 'Less', 20), scope), {}, canvas);
+      await draw(compile(story('Your name', 'Less', 20), scope()), {}, canvas);
 
       expect.soft(element('#story').textContent).toBe('2');
       expect.soft(canvas.querySelector('button:not(#story):not(.toggle)')?.textContent).toBe('1');
@@ -306,11 +312,11 @@ describe('renderFromCode', () => {
     });
 
     it('draws an edit that changes more afresh', async () => {
-      const canvas = await draw(compile(story('Name', 'More'), scope));
+      const canvas = await draw(compile(story('Name', 'More'), scope()));
       canvas.querySelector<HTMLButtonElement>('#story')!.click();
       flushSync();
 
-      await draw(compile(`${story('Name', 'More')}\n<hr />`, scope), {}, canvas);
+      await draw(compile(`${story('Name', 'More')}\n<hr />`, scope()), {}, canvas);
 
       expect(canvas.querySelector('#story')?.textContent).toBe('0');
       expect(canvas.querySelector('hr')).not.toBeNull();

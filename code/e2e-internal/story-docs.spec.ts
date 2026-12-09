@@ -683,7 +683,15 @@ test.describe('story-docs open service', () => {
                 })
                 .map((row) => `short: ${row.textContent?.trim().slice(0, 40)}`);
               const scrolls = card.scrollWidth > card.clientWidth ? ['scrolls'] : [];
-              return [...short, ...scrolls];
+              // The columns that give way take none of the card's width.
+              const wide = [...card.querySelectorAll('thead th')]
+                .filter(
+                  (head) =>
+                    getComputedStyle(head).visibility === 'hidden' &&
+                    head.getBoundingClientRect().width > 0
+                )
+                .map((head) => `wide: ${head.textContent?.trim()}`);
+              return [...short, ...scrolls, ...wide];
             })
           );
         expect(wrong).toStrictEqual([]);

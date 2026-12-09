@@ -31,10 +31,8 @@ on install: after a change in `code/`, compile it and run `yarn install` here ag
 - `yarn smoke` renders every story of the static build and reports those that fail: an error of
   the page or in the console, nothing visible, or a Web Awesome element that is not drawn as a
   component (its tag undefined, or no shadow root), so a story whose Web Awesome did not load does
-  not pass as unstyled text. It always reports seven:
+  not pass as unstyled text. It always reports six:
   - the five examples with a Pro component, whose tag stays undefined;
-  - Code Highlighter's Custom Grammars, which asks for its `haiku` grammar at
-    `dist/assets/grammars/haiku.js` before its script registers it;
   - Zoomable Frame/Permissions Sandboxing, whose example shows a frame that blocks a script, and the
     browser logs that it did.
 - `yarn type-in-stories [story id filter]` types in the code of every story as a person does: it
@@ -49,7 +47,9 @@ on install: after a change in `code/`, compile it and run `yarn install` here ag
   that match and every exception. It reads the pages by cutting their text at headings and code
   blocks with regular expressions, not by walking their lines as the stories were written.
 
-The scripts check a running Storybook instead with `STORYBOOK_URL=http://localhost:6014`. They
+The scripts check a running or served Storybook instead with `STORYBOOK_URL`, as
+`STORYBOOK_URL=http://localhost:6014` or a build served under a path,
+`STORYBOOK_URL=http://localhost:6712/web-awesome-example`. They
 drive Playwright's Chromium: run `yarn playwright install chromium` here if it is missing.
 
 ## Where it comes from

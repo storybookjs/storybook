@@ -136,6 +136,14 @@ describe('templateValues', () => {
     });
   });
 
+  it('keeps the attribute of an input that is given as text and bound to a literal', () => {
+    expect(templateValues(`<sb-button size="a" [size]="'b'" />`, [ButtonComponent])).toEqual({
+      template: `<sb-button size="a" [size]="__sbValue0" [attr.size]="__sbValue1" [size]="__sbValue2" />`,
+      skeleton: `<sb-button [size]="__sbValue0" [attr.size]="__sbValue1" [size]="__sbValue2" />`,
+      values: { __sbValue0: 'a', __sbValue1: 'a', __sbValue2: 'b' },
+    });
+  });
+
   it('gives a container, which has no attributes, the input only', () => {
     expect(templateValues(`<ng-container sbTone tone="x" />`, [ToneDirective])).toEqual({
       template: `<ng-container sbTone tone="x" [tone]="__sbValue0" />`,

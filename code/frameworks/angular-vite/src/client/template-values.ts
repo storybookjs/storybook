@@ -143,8 +143,15 @@ export function templateValues(
           attribute(name, end, value);
         }
       }
+      // An input given as text too keeps its attribute, which the binding wins only as an input.
+      const written = new Set(element.attributes.map(({ name }) => name));
       for (const input of element.inputs) {
-        if (literal(input) && input.type === BindingType.Property && gives(input.name)) {
+        if (
+          literal(input) &&
+          input.type === BindingType.Property &&
+          gives(input.name) &&
+          !written.has(input.name)
+        ) {
           attribute(input.name, input.sourceSpan.end.offset, null);
         }
       }

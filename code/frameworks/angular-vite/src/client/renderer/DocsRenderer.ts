@@ -11,6 +11,7 @@ export class DocsRenderer extends AbstractRenderer {
     storyFnAngular: StoryFnAngularReturnType;
     forced: boolean;
     typed?: boolean;
+    skeleton?: string;
     component: any;
     parameters: Parameters;
     targetDOMNode: HTMLElement;

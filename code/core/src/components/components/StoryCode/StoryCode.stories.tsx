@@ -749,14 +749,29 @@ export const CommentsOutALine: Story = {
  * closed, also one in a dialect's own syntax, and Enter between two tags indents.
  */
 export const ClosesATagOfATemplate: Story = {
-  args: { language: 'html', code: '<Card>\n</Card>', onChange: fn() },
+  args: { language: 'html', code: '<my-card>\n</my-card>', onChange: fn() },
   play: async ({ canvasElement }) => {
     const editor = await editorOf(canvasElement);
     await userEvent.click(editor);
-    await new Promise((resolve) => setTimeout(resolve, 400));
     await userEvent.keyboard('{ArrowUp}{End}{Enter}<b @click="go(a > b)">');
-    await expect(editor.innerText).toBe('<Card>\n  <b @click="go(a > b)"></b>\n</Card>');
+    await waitFor(() =>
+      expect(editor.innerText).toBe('<my-card>\n  <b @click="go(a > b)"></b>\n</my-card>')
+    );
     await userEvent.keyboard('{Enter}');
-    await expect(editor.innerText).toBe('<Card>\n  <b @click="go(a > b)">\n    \n  </b>\n</Card>');
+    await waitFor(() =>
+      expect(editor.innerText).toBe('<my-card>\n  <b @click="go(a > b)">\n    \n  </b>\n</my-card>')
+    );
+  },
+};
+
+/** `</` closes the tag it is in, at the indent of its opening tag, also a tag with a hyphen. */
+export const ClosesATagOfATemplateAtItsIndent: Story = {
+  args: { language: 'html', code: '<my-card>\n  Hi', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    const mod = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+    await userEvent.keyboard(`{${mod}>}{End}{/${mod}}{Enter}</`);
+    await waitFor(() => expect(editor.innerText).toBe('<my-card>\n  Hi\n</my-card>'));
   },
 };

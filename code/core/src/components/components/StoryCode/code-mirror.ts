@@ -106,14 +106,19 @@ function whileTypedIn(grammar: string, components: () => CodeComponents | undefi
 }
 
 // CodeMirror's own language for the grammar, and what closes a tag that is typed in it. A template's
-// tag such as `<Button />` closes itself, as it does in JSX.
+// tag such as `<Button />` closes itself, as it does in JSX, and a closing tag whose name has a
+// hyphen, as `</my-card>`, goes back to the indent of its opening one too, as HTML's own rule
+// leaves it where it is.
 async function ownLanguage(grammar: string) {
   if (grammar === 'jsx') {
     const { tsxLanguage, autoCloseTags } = await import('@codemirror/lang-javascript');
     return { language: tsxLanguage, autoCloseTags };
   }
   const { htmlLanguage, autoCloseTags } = await import('@codemirror/lang-html');
-  return { language: htmlLanguage.configure({ dialect: 'selfClosing' }), autoCloseTags };
+  return {
+    language: htmlLanguage.configure({ dialect: 'selfClosing' }),
+    autoCloseTags: [autoCloseTags, htmlLanguage.data.of({ indentOnInput: /^\s*<\/[\w.:-]+>$/ })],
+  };
 }
 
 // What waits: a key, or text that was typed or pasted.

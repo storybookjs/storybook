@@ -16,12 +16,6 @@
 </script>
 
 <script lang="ts">
-	const countries = [
-		{ value: "us", label: "United States" },
-		{ value: "uk", label: "United Kingdom" },
-		{ value: "ca", label: "Canada" },
-	];
-
 	let country = $state("us");
 </script>
 
@@ -186,15 +180,23 @@ Pair with `Button` to create a search input with a button.
 				</Field.Field>
 				<Field.Field>
 					<Field.Label for="form-country">Country</Field.Label>
-					<Select.Root type="single" items={countries} bind:value={country}>
+					<Select.Root
+						type="single"
+						items={[
+							{ value: "us", label: "United States" },
+							{ value: "uk", label: "United Kingdom" },
+							{ value: "ca", label: "Canada" },
+						]}
+						bind:value={country}
+					>
 						<Select.Trigger id="form-country">
 							<Select.Value />
 						</Select.Trigger>
 						<Select.Content>
 							<Select.Group>
-								{#each countries as item (item.value)}
-									<Select.Item value={item.value} label={item.label}>{item.label}</Select.Item>
-								{/each}
+								<Select.Item value="us" label="United States">United States</Select.Item>
+								<Select.Item value="uk" label="United Kingdom">United Kingdom</Select.Item>
+								<Select.Item value="ca" label="Canada">Canada</Select.Item>
 							</Select.Group>
 						</Select.Content>
 					</Select.Root>

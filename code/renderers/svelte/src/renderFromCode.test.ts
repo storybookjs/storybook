@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fn } from 'storybook/test';
+import { flushSync } from 'svelte';
 
 import type { Args, ArgsStoryFn, RenderContext, StoryContext } from 'storybook/internal/types';
 
@@ -206,6 +207,21 @@ describe('renderFromCode', () => {
     await draw(compile('<Button {...args} clicked={spy} />', { Button, spy }), { label: 'A' });
 
     expect(spy.getMockName()).toBe('clicked');
+  });
+
+  it('reads and binds the state of the instance script of its file, afresh at each edit', async () => {
+    const scope = { __instanceScript: "let name = $state('Ada');" };
+    const canvas = await draw(compile('<input bind:value={name} /><p>{name}</p>', scope));
+    const input = canvas.querySelector('input')!;
+    expect(input.value).toBe('Ada');
+
+    input.value = 'Grace';
+    input.dispatchEvent(new Event('input'));
+    flushSync();
+    expect(canvas.querySelector('p')?.textContent).toBe('Grace');
+
+    await draw(compile('<p>{name}</p>', scope), {}, canvas);
+    expect(canvas.querySelector('p')?.textContent).toBe('Ada');
   });
 
   it('hands what drawing throws to onError when the args change', async () => {

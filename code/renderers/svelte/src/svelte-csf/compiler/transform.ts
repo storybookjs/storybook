@@ -59,14 +59,33 @@ export async function transformSvelteCsf(params: TransformSvelteCsfParams) {
   });
 
   // A compiled component has the imports of both scripts and what the module script declares at
-  // its top. What the instance script declares belongs to the component.
-  const authored = [
-    ...(svelteAST.module ? [svelteAST.module.content] : []),
-    ...(svelteAST.instance?.content.body.filter(({ type }) => type === 'ImportDeclaration') ?? []),
-  ].map((node) => {
+  // its top. What the instance script declares belongs to the component, so typed markup is given
+  // the rest of the instance script itself, as `__instanceScript`, to compile as its own.
+  const source = (node: object) => {
     const { start, end } = span(node);
     return rawCode.slice(start, end);
-  });
+  };
+  const { instance } = svelteAST;
+  const imports = instance?.content.body.filter(({ type }) => type === 'ImportDeclaration') ?? [];
+  const authored = [...(svelteAST.module ? [svelteAST.module.content] : []), ...imports].map(
+    source
+  );
+  // Cut from the script's text, as a statement of the compiled AST can have lost its positions.
+  const script =
+    instance &&
+    imports
+      .map(span)
+      .reduceRight(
+        (text, { start, end }) => text.slice(0, start) + text.slice(end),
+        rawCode.slice(0, span(instance.content).end)
+      )
+      .slice(span(instance.content).start)
+      .trim();
+  if (script) {
+    const declaration = `const __instanceScript = ${JSON.stringify(script)};`;
+    magicCompiledCode.append(`\n${declaration}`);
+    authored.push(declaration);
+  }
   const moduleScope = moduleScopeExport(
     magicCompiledCode.toString(),
     authored.join('\n'),

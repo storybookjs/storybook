@@ -34,11 +34,14 @@ const DEFAULT_EXPORT = /^([\s\S]*\n)export default function (\w+)/;
 
 // Typed markup is what stands under `<script>` in a Svelte component. It can read `args`, the
 // story's args, and the names the story's file hands out.
-export const renderFromCode = ((code, { scope, onError }) => {
+export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope }, onError }) => {
   let js;
   try {
-    // The script stands after the markup, so the compiler's positions are those of the markup.
-    ({ js } = compile(`${code}\n<script lang="ts">let { args } = $props();</script>`, {
+    // The markup is compiled with the instance script of its file, so it reads and binds what that
+    // declares, and its state starts afresh at each edit. The script stands after the markup, so the
+    // compiler's positions are those of the markup.
+    const script = `${__instanceScript}\nlet { args } = $props();`;
+    ({ js } = compile(`${code}\n<script lang="ts">${script}</script>`, {
       generate: 'client',
       dev: false,
       runes: true,

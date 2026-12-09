@@ -116,6 +116,48 @@ describe('story-docs open service', () => {
     });
   });
 
+  it('fills the formatted markup, wide and narrow, with the given args, and keeps no holes of it without live snippets', async () => {
+    vi.stubGlobal('FEATURES', { docgenServer: true, experimentalLiveServerSnippets: true });
+    vi.stubGlobal(Symbol.for('storybook/docs-tools/print-hole'), undefined);
+    registerPrintHole((_, value) => `label="${String(value)}"`);
+    const hole = { kind: 'attr', name: 'label', arg: 'label' };
+    const story = {
+      id: 'button--primary',
+      name: 'Primary',
+      snippet: '<Button label="Hi" />',
+      template: buttonTemplate(),
+      formatted: {
+        wide: ['<Button ', { ...hole, text: 'label="Hi"' }, ' size="large" />'],
+        narrow: ['<Button\n  ', { ...hole, text: 'label="Hi"' }, '\n  size="large"\n/>'],
+      },
+    };
+    const register = (liveSnippets: boolean) => {
+      clearRegistry();
+      return registerStoryDocsService({
+        getIndex: makeGetIndex([makeStoryEntry('button--primary', 'Button')]),
+        storyDocsProvider: async () =>
+          makeStoryDocsPayload({ stories: { 'button--primary': story } }),
+        liveSnippets,
+      });
+    };
+
+    const service = register(true);
+    await expect(
+      service.queries.liveSnippet.loaded({ storyId: 'button--primary', args: { label: 'Go' } })
+    ).resolves.toEqual({
+      snippet: '<Button label="Go" />',
+      markup: '<Button label="Go" size="large" />',
+      narrow: '<Button\n  label="Go"\n  size="large"\n/>',
+      live: true,
+    });
+
+    const { stories } = (await register(false).commands.extractStoryDocs({ id: 'button' }))!;
+    expect(stories['button--primary']!.formatted).toEqual({
+      wide: ['<Button label="Hi" size="large" />'],
+      narrow: ['<Button\n  label="Hi"\n  size="large"\n/>'],
+    });
+  });
+
   it('keeps a markup range only while it is a part of the snippet that its template prints by itself', async () => {
     const entry = makeStoryEntry('button--primary', 'Button');
     const snippet = 'const Primary = () => <Button label="Hi" />;';

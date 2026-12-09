@@ -735,22 +735,25 @@ export const RefStoryCode: Story = {
   },
 };
 
-// A `core/story-docs` service whose markup of the described story is live: it follows the args.
-const liveMarkup = { ...liveSnippet, live: true };
-const liveStoryDocsService: any = {
-  queries: {
-    ...storyDocsService.queries,
-    liveSnippet: {
-      get: fn(() => liveMarkup),
-      subscribe: fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
-        callback(
-          buildQueryState(liveMarkup, { status: 'success', error: undefined, loadStatus: 'idle' })
-        );
-        return fn();
-      }),
+// A `core/story-docs` service whose `markup` of the described story is live: it follows the args.
+const liveServiceOf = (markup: string): any => {
+  const liveMarkup = { markup, live: true };
+  return {
+    queries: {
+      ...storyDocsService.queries,
+      liveSnippet: {
+        get: fn(() => liveMarkup),
+        subscribe: fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
+          callback(
+            buildQueryState(liveMarkup, { status: 'success', error: undefined, loadStatus: 'idle' })
+          );
+          return fn();
+        }),
+      },
     },
-  },
+  };
 };
+const liveStoryDocsService = liveServiceOf(liveSnippet.markup);
 const storyId = describedStoryData.id;
 
 // The preview that the manager frames, as far as the code of a story goes. The panel reads and
@@ -783,16 +786,22 @@ const withFramedPreview: Story['decorators'] = [
     </ManagerContext.Provider>
   ),
 ];
-const editorOf = (canvasElement: HTMLElement, contentEditable = 'true') =>
+const editorOf = (canvasElement: HTMLElement) =>
   waitFor(() => {
-    const content = canvasElement.querySelector<HTMLElement>(
-      `.cm-content[contenteditable=${contentEditable}]`
-    );
+    const content = canvasElement.querySelector<HTMLElement>('.cm-content[contenteditable=true]');
     if (!content) {
       throw new Error('The editor is not there, or not as it should be');
     }
     return content;
   });
+
+// Code that cannot be typed in is shown without an editor.
+const onlyShown = async (canvasElement: HTMLElement) => {
+  await expect(await within(canvasElement).findByTestId('story-code')).toHaveTextContent(
+    '<Button variant="primary" />'
+  );
+  await expect(canvasElement.querySelector('.cm-content')).toBeNull();
+};
 
 /**
  * Code that is how the story is drawn is an editor once the story's preview says it can be edited.
@@ -815,32 +824,172 @@ export const TypedCodeGoesToThePreview: Story = {
   },
 };
 
+const clearArgsApi = () => {
+  describedManagerContext.api.updateStoryArgs.mockClear();
+  describedManagerContext.api.resetStoryArgs.mockClear();
+};
+const tableTitle = (canvasElement: HTMLElement) =>
+  waitFor(() => {
+    const title = canvasElement.querySelector('caption');
+    if (!title) {
+      throw new Error('The controls are not of an element');
+    }
+    return title;
+  });
+
 /**
- * Once typed code draws the story its args change nothing: the controls are read-only and say so,
- * and their Reset puts back the code with the args.
+ * The controls of code that takes no args are of one of its elements: before a caret is in one,
+ * the first that is the story's component. A control shows what the tag says, and setting it
+ * writes into the code, through the preview's frame. It sets no arg.
+ */
+export const ControlsOfAnElement: Story = {
+  args: { storyDocsService: liveStoryDocsService, docgenService },
+  decorators: withFramedPreview,
+  beforeEach: () => {
+    previewSays({})();
+    clearArgsApi();
+  },
+  play: async ({ canvas, canvasElement }) => {
+    // In dev the props of the component come once the story has finished.
+    describedChannel.emit(STORY_FINISHED, { storyId });
+    describedChannel.emit.mockClear();
+
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('Props of <Button>');
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
+
+    await userEvent.click(canvas.getByRole('radio', { name: 'secondary' }));
+    await waitFor(() =>
+      expect(framedPreview.updateStoryCode).toHaveBeenCalledWith({
+        storyId,
+        code: '<Button variant="secondary" />',
+      })
+    );
+    await expect(describedManagerContext.api.updateStoryArgs).not.toHaveBeenCalled();
+    await expect(describedChannel.emit).not.toHaveBeenCalled();
+  },
+};
+
+// A `core/story-components` service that knows the `Icon` the story's file can name.
+const answers = (data: unknown) =>
+  fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
+    callback(buildQueryState(data, { status: 'success', error: undefined, loadStatus: 'idle' }));
+    return fn();
+  });
+const storyComponentsService: any = {
+  queries: {
+    storyComponents: {
+      subscribe: answers({ id: 'example-button', components: { Icon: 'icon-key' } }),
+    },
+    storyComponent: {
+      subscribe: answers({ argTypes: { size: { name: 'size', type: { name: 'number' } } } }),
+    },
+  },
+};
+
+/**
+ * With the caret in an element, the controls are of that one, whatever it is. The props of a
+ * component that is not the story's own come from what the story's file can name.
+ */
+export const ControlsOfTheElementAtTheCaret: Story = {
+  args: {
+    storyDocsService: liveServiceOf('<Button variant="primary"><Icon name="add" /></Button>'),
+    docgenService,
+    storyComponentsService,
+  },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvas, canvasElement }) => {
+    describedChannel.emit(STORY_FINISHED, { storyId });
+    const editor = await editorOf(canvasElement);
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('Props of <Button>');
+
+    await userEvent.click(editor);
+    getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
+
+    await waitFor(() =>
+      expect(canvasElement.querySelector('caption')).toHaveTextContent('Props of <Icon>')
+    );
+    await expect(canvasElement.querySelector('textarea[name=name]')).toHaveValue('add');
+    await expect(await canvas.findByRole('button', { name: 'Set number' })).toBeVisible();
+    await expect(storyComponentsService.queries.storyComponents.subscribe).toHaveBeenCalledWith(
+      { id: 'example-button' },
+      expect.any(Function)
+    );
+  },
+};
+
+/**
+ * Code that was typed has the controls of its elements too. The code has no reset of its own
+ * here: the one of the controls puts back the code with the args, and says so.
  */
 export const EditedCode: Story = {
   args: { storyDocsService: liveStoryDocsService, docgenService },
   decorators: withFramedPreview,
   beforeEach: () => {
     previewSays({ code: '<Button variant="primary">Typed</Button>' })();
-    describedManagerContext.api.resetStoryArgs.mockClear();
+    clearArgsApi();
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     const code = await canvas.findByTestId('story-code');
-    // In dev the controls of the component come once the story has finished.
     describedChannel.emit(STORY_FINISHED, { storyId });
 
     await waitFor(() => expect(code).toHaveTextContent('<Button variant="primary">Typed</Button>'));
-    await expect(
-      canvas.getByText('The edited code sets the props now. Reset to use the controls again.')
-    ).toBeVisible();
-    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeDisabled();
-    await expect(canvas.getByRole('button', { name: 'Reset code' })).toBeVisible();
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('Props of <Button>');
+    await waitFor(() =>
+      expect(canvasElement.querySelector('textarea[name=children]')).toHaveValue('Typed')
+    );
+    await expect(canvas.queryByRole('button', { name: 'Reset code' })).not.toBeInTheDocument();
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Reset controls' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Reset code and controls' }));
     await expect(describedManagerContext.api.resetStoryArgs).toHaveBeenCalled();
     await expect(framedPreview.resetStoryCode).toHaveBeenCalledWith({ storyId });
+  },
+};
+
+const functionOfArgs = '(args) => <Button {...args} />';
+
+/**
+ * A function that takes the story's args has the controls of those, also once it was typed in:
+ * the typed function gets the args.
+ */
+export const TypedFunctionOfTheArgs: Story = {
+  args: { storyDocsService: liveServiceOf(functionOfArgs), docgenService },
+  decorators: withFramedPreview,
+  beforeEach: () => {
+    previewSays({ code: `${functionOfArgs} /* typed */` })();
+    clearArgsApi();
+  },
+  play: async ({ canvas, canvasElement }) => {
+    describedChannel.emit(STORY_FINISHED, { storyId });
+
+    await userEvent.click(await canvas.findByRole('radio', { name: 'secondary' }));
+
+    await expect(describedManagerContext.api.updateStoryArgs).toHaveBeenCalledWith(
+      describedStoryData,
+      { variant: 'secondary' }
+    );
+    await expect(canvasElement.querySelector('caption')).not.toBeInTheDocument();
+    await expect(framedPreview.updateStoryCode).not.toHaveBeenCalled();
+  },
+};
+
+/**
+ * Typed code that takes no args and has no element either leaves the controls nothing to set:
+ * they are read-only and say so.
+ */
+export const TypedCodeWithoutAnElement: Story = {
+  args: { storyDocsService: liveStoryDocsService, docgenService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({ code: "'Only text'" }),
+  play: async ({ canvas }) => {
+    describedChannel.emit(STORY_FINISHED, { storyId });
+
+    await expect(
+      await canvas.findByText(
+        'The edited code sets the props now. Reset to use the controls again.'
+      )
+    ).toBeVisible();
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeDisabled();
   },
 };
 
@@ -850,12 +999,10 @@ export const TypedCodeWithAnError: Story = {
   decorators: withFramedPreview,
   beforeEach: previewSays({
     code: '<Button variant= />',
-    error: { message: 'SyntaxError: Unexpected token (1:17)' },
+    error: { message: 'This does not compile.' },
   }),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('status')).toHaveTextContent(
-      'SyntaxError: Unexpected token (1:17)'
-    );
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('This does not compile.');
   },
 };
 
@@ -886,7 +1033,7 @@ export const CodeThePreviewDoesNotEdit: Story = {
     await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    await editorOf(canvasElement, 'false');
+    await onlyShown(canvasElement);
   },
 };
 
@@ -896,10 +1043,11 @@ export const CodeThatIsNotLive: Story = {
   decorators: withFramedPreview,
   beforeEach: previewSays({}),
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    await editorOf(canvasElement, 'false');
+    await onlyShown(canvasElement);
+    // Nothing is asked of the preview where nothing can be typed in.
+    await expect(framedPreview.storyCode).not.toHaveBeenCalled();
   },
 };
 
@@ -910,6 +1058,6 @@ export const CodeWithoutAPreviewToEditIn: Story = {
   play: async ({ canvasElement }) => {
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    await editorOf(canvasElement, 'false');
+    await onlyShown(canvasElement);
   },
 };

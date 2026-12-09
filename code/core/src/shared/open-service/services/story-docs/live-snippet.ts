@@ -7,6 +7,7 @@ import {
   type SnippetTemplate,
   fillTemplate,
   sliceTemplate,
+  stripHoles,
 } from '../../../../docs-tools/snippetTemplate.ts';
 import type { Args } from 'storybook/internal/types';
 
@@ -92,26 +93,29 @@ function restoreSentInstances(value: unknown, seen = new Set<object>()): unknown
 // with, it is the static snippet. Either comes with the story's `warning`. Once the args changed, a
 // snippet that cannot follow them is the static one with a warning that says so, naming the arg
 // where it can. `live` says the snippet is the story's template with these args: it follows them.
+// `narrow` is the markup for a place without room for 80 columns, where it differs.
 export function selectLiveSnippetForStory(
   payload: StoryDocsPayload | undefined,
   storyId: string,
   changes: ArgChanges,
   printHole: PrintHole | undefined
-): { snippet?: string; markup?: string; warning?: string; live?: true } {
+): { snippet?: string; markup?: string; narrow?: string; warning?: string; live?: true } {
+  const story = payload?.stories[storyId];
+  const narrow = story?.formatted?.narrow;
   const staticSnippet = (reason?: string) => ({
     snippet: selectSnippetForStory(payload, storyId),
     markup: selectMarkupForStory(payload, storyId),
+    ...(narrow && { narrow: stripHoles(narrow) }),
     warning:
       [selectWarningForStory(payload, storyId), reason].filter(Boolean).join(' ') || undefined,
   });
-  const story = payload?.stories[storyId];
   if (!storyArgsChanged(changes)) {
     return { ...staticSnippet(), ...(liveSnippets() && story?.template !== undefined && LIVE) };
   }
   if (story?.snippet === undefined) {
     return staticSnippet();
   }
-  const { snippet: written, template, markupRange } = story;
+  const { snippet: written, template, markupRange, formatted } = story;
   if (template === undefined || printHole === undefined) {
     return staticSnippet(NOT_FOLLOWING);
   }
@@ -127,7 +131,12 @@ export function selectLiveSnippetForStory(
     const snippet = fill(template);
     return {
       snippet: prependImportToSnippet(payload?.import, snippet),
-      markup: markupRange ? readMarkup(fill(markupTemplate), written, markupRange) : snippet,
+      markup: formatted?.wide
+        ? fill(formatted.wide)
+        : markupRange
+          ? readMarkup(fill(markupTemplate), written, markupRange)
+          : snippet,
+      ...(narrow && { narrow: fill(narrow) }),
       warning: story.warning,
       ...LIVE,
     };

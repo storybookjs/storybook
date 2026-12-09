@@ -7,6 +7,8 @@
  * - `source-transform`: `docs.source.transform` rewrites the code that is shown.
  * - `iframe`: the docs page draws the story in an iframe of its own.
  * - `origin`: the page that frames the preview is on another origin.
+ * - `insecure-iframe-messaging`: `security.insecureIframeMessaging` lets any window speak on the
+ *   preview's channel.
  * - `csp`: the page's Content Security Policy forbids running typed code.
  */
 export type StoryCodeReadOnly =
@@ -16,6 +18,7 @@ export type StoryCodeReadOnly =
   | 'source-transform'
   | 'iframe'
   | 'origin'
+  | 'insecure-iframe-messaging'
   | 'csp';
 
 /**
@@ -26,6 +29,9 @@ export type StoryCodeReadOnly =
 export interface StoryCodePayload {
   storyId: string;
 }
+
+/** What a preview says of code typed for a story that does not compile. */
+export const STORY_CODE_DOES_NOT_COMPILE = 'This does not compile.';
 
 /** What a preview says of the code of one of its stories. */
 export interface StoryCodeState {

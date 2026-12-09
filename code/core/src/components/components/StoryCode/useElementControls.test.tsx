@@ -1,0 +1,201 @@
+// @vitest-environment happy-dom
+import { useLayoutEffect } from 'react';
+
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { registerCodeDialect } from '../../../code-element/dialect.ts';
+import { mergeServiceArgTypes as inferRows } from '../../../docs-tools/argTypes/docgenServiceArgTypes.ts';
+import { useCodeCaret, useElementControls } from './useElementControls.ts';
+import type { useStoryCode } from './useStoryCode.ts';
+
+registerCodeDialect({
+  grammar: 'jsx',
+  attribute: (name) => ({ prop: name }),
+  printAttribute: (prop, value) => `${prop}={${JSON.stringify(value)}}`,
+  printChildren: (value) => String(value),
+});
+
+const code = '<Card title={"One"}><Button size={"sm"}>Go</Button></Card>';
+const inButton = code.indexOf('<Button') + 1;
+
+const storyCodeOf = (typed?: string) => ({
+  said: { storyId: 'card--default', code: typed },
+  edited: typed !== undefined,
+  components: undefined,
+  update: vi.fn(),
+  reset: vi.fn(),
+  playing: false,
+  resetWith: () => () => {},
+});
+const story = { component: { name: 'Card', argTypes: {} }, inferRows };
+
+// A page that shows the code of a story in `places` places, and its controls once.
+const page = (
+  storyId: string,
+  places: Array<{ code?: string; narrow?: string }>,
+  storyCode: ReturnType<typeof useStoryCode> = storyCodeOf()
+) =>
+  renderHook(
+    ({ shown }) => ({
+      carets: shown.map((place) => useCodeCaret(storyId, place.code, place.narrow)),
+      controls: useElementControls(storyId, storyCode, story),
+    }),
+    { initialProps: { shown: places } }
+  );
+const named = async (rendered: ReturnType<typeof page>, name: string) =>
+  waitFor(() => expect(rendered.result.current.controls).toMatchObject({ name }));
+const elementOf = (rendered: ReturnType<typeof page>) => {
+  const { controls } = rendered.result.current;
+  if (!('name' in controls)) {
+    throw new Error('The controls are of an element');
+  }
+  return controls;
+};
+
+describe('useElementControls', () => {
+  it("is the story's args for code no place shows where it can be typed in", () => {
+    const rendered = page('card--unshown', [{ code: undefined }]);
+    expect(rendered.result.current.controls).toEqual({ off: false });
+  });
+
+  it("is of the first element that is the story's component before a caret is anywhere", async () => {
+    const rendered = page('card--first', [{ code }]);
+    await named(rendered, 'Card');
+    expect(elementOf(rendered).args).toEqual({ title: 'One' });
+  });
+
+  it('is of the element someone put the caret in', async () => {
+    const rendered = page('card--caret', [{ code }]);
+    await named(rendered, 'Card');
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+
+    expect(elementOf(rendered)).toMatchObject({ name: 'Button', args: { size: 'sm' } });
+  });
+
+  it('reads what the editor holds, before it is the code of the story', async () => {
+    const rendered = page('card--typing', [{ code }]);
+    await named(rendered, 'Card');
+
+    act(() => rendered.result.current.carets[0](code.replace('One', 'Two'), 2));
+
+    expect(elementOf(rendered).args).toEqual({ title: 'Two' });
+  });
+
+  it('keeps the caret where it was put when the code changes by anything else than a key', async () => {
+    const rendered = page('card--elsewhere', [{ code }]);
+    await named(rendered, 'Card');
+    act(() => rendered.result.current.carets[0](code, inButton));
+
+    act(() => rendered.result.current.carets[0](code.replace('sm', 'lg'), undefined));
+
+    expect(elementOf(rendered)).toMatchObject({ name: 'Button', args: { size: 'lg' } });
+  });
+
+  it('writes into the form of the code that the editor of a narrow place holds', async () => {
+    const narrow = code.replace('><Button', '>\n  <Button');
+    const storyCode = storyCodeOf();
+    const rendered = page('card--narrow', [{ code, narrow }], storyCode);
+    await named(rendered, 'Card');
+    act(() => rendered.result.current.carets[0](narrow, undefined));
+
+    act(() => elementOf(rendered).updateArgs({ title: 'Two' }));
+
+    expect(storyCode.update).toHaveBeenCalledWith(narrow.replace('One', 'Two'));
+  });
+
+  it('hears what an editor holds when it says so before its place is there', async () => {
+    const narrow = code.replace('><Button', '>\n  <Button');
+    const storyCode = storyCodeOf();
+    const rendered = renderHook(() => {
+      const onCaret = useCodeCaret('card--mounted', code, narrow);
+      // An editor that mounts in the same commit says what it holds in a layout effect.
+      useLayoutEffect(() => onCaret(narrow, undefined), [onCaret]);
+      return { carets: [onCaret], controls: useElementControls('card--mounted', storyCode, story) };
+    });
+    await named(rendered, 'Card');
+
+    act(() => elementOf(rendered).updateArgs({ title: 'Two' }));
+
+    expect(storyCode.update).toHaveBeenCalledWith(narrow.replace('One', 'Two'));
+  });
+
+  it("filters the props of the story's own component only", async () => {
+    const filtered = { ...story, parameters: { controls: { include: ['title'] } } };
+    const rendered = renderHook(() => {
+      const onCaret = useCodeCaret('card--include', code);
+      return {
+        carets: [onCaret],
+        controls: useElementControls('card--include', storyCodeOf(), filtered),
+      };
+    });
+    await named(rendered, 'Card');
+    expect(Object.keys(elementOf(rendered).rows)).toEqual(['title']);
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+
+    expect(Object.keys(elementOf(rendered).rows)).toContain('size');
+  });
+
+  it('shows what a control wrote at once, and writes the next one into that', async () => {
+    const storyCode = storyCodeOf();
+    const rendered = page('card--twice', [{ code }], storyCode);
+    await named(rendered, 'Card');
+
+    act(() => elementOf(rendered).updateArgs({ title: 'Two' }));
+    expect(elementOf(rendered).args).toEqual({ title: 'Two' });
+    act(() => elementOf(rendered).updateArgs({ wide: true }));
+
+    expect(storyCode.update).toHaveBeenLastCalledWith(
+      '<Card title={"Two"} wide={true}><Button size={"sm"}>Go</Button></Card>'
+    );
+  });
+
+  it('follows the editor someone last put the caret in, where two places show the code', async () => {
+    const rendered = page('card--two', [{ code }, { code }]);
+    await named(rendered, 'Card');
+    act(() => rendered.result.current.carets[0](code, inButton));
+    await named(rendered, 'Button');
+
+    // The other editor follows a change of the code, with nobody's caret in it.
+    act(() => rendered.result.current.carets[1](code, undefined));
+    expect(elementOf(rendered).name).toBe('Button');
+
+    act(() => rendered.result.current.carets[1](code, 2));
+    expect(elementOf(rendered).name).toBe('Card');
+  });
+
+  it('forgets a caret with the place it was put in', async () => {
+    const rendered = page('card--gone', [{ code }, { code }]);
+    await named(rendered, 'Card');
+    act(() => rendered.result.current.carets[1](code, inButton));
+    await named(rendered, 'Button');
+
+    rendered.rerender({ shown: [{ code }, { code: undefined }] });
+
+    await named(rendered, 'Card');
+  });
+
+  it('hears no caret of a place whose code cannot be typed in', async () => {
+    const rendered = page('card--read-only', [{ code }, { code: undefined }]);
+    await named(rendered, 'Card');
+
+    act(() => rendered.result.current.carets[1](code, inButton));
+
+    expect(elementOf(rendered).name).toBe('Card');
+  });
+
+  it('is of an element of typed code that no place shows', async () => {
+    const rendered = page('card--typed', [], storyCodeOf('<Card title={"Typed"} />'));
+    await named(rendered, 'Card');
+    expect(elementOf(rendered).args).toEqual({ title: 'Typed' });
+  });
+
+  it('reads nothing of a story whose controls are not shown', () => {
+    const { result } = renderHook(() =>
+      useElementControls('card--off', storyCodeOf(`'text'`), undefined)
+    );
+    expect(result.current).toEqual({ off: false });
+  });
+});

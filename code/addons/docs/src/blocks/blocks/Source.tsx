@@ -234,13 +234,13 @@ const SourceWithStoryDocsSnippet: FC<
     story: PreparedStory;
   }
 > = ({ story, docsContext, sourceContext, ...props }) => {
-  const { markup, warning, loading } = useServiceStorySource(
+  const { markup, narrow, warning, loading } = useServiceStorySource(
     story,
     docsContext,
     props.__forceInitialArgs
   );
   const sourceProps = useSourceProps(props, docsContext, sourceContext, markup, warning, loading);
-  return <PureSource {...sourceProps} />;
+  return <PureSource {...sourceProps} {...(sourceProps.code === markup && { narrow })} />;
 };
 
 /**

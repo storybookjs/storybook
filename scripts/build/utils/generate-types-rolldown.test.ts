@@ -89,5 +89,8 @@ describe('dropRuntimeHelperBindings', () => {
 
     expect(dropRuntimeHelperBindings(code)).toBe('\nexport { a as b };');
     expect(dropRuntimeHelperBindings('export { a as b };')).toBe('export { a as b };');
+    expect(dropRuntimeHelperBindings('declare const a: 1;\nexport { __exportAll as t };')).toBe(
+      'declare const a: 1;\nexport {};'
+    );
   });
 });

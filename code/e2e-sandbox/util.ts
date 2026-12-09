@@ -1,6 +1,8 @@
 /* eslint-disable local-rules/no-uncategorized-errors */
 import { toId } from 'storybook/internal/csf';
 
+// Types only: the portable-stories test storybooks import this file, and a value import of
+// `@playwright/test` here loads a second Playwright next to theirs (see `editor.ts`).
 import type { Expect, Page } from '@playwright/test';
 
 import { allTemplates } from '../lib/cli-storybook/src/sandbox-templates.ts';

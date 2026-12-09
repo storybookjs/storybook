@@ -332,6 +332,40 @@ export const FollowsCodeFromElsewhereWhileTyping: Story = {
 };
 
 /**
+ * Code that changed elsewhere, as by a control, is a step of the editor's history: undo in the
+ * editor takes it back, and gives the code that is there again.
+ */
+export const UndoesCodeFromElsewhere: Story = {
+  args: { code: '<Button />', onChange: fn() },
+  render: function Render(args) {
+    const [code, setCode] = React.useState(args.code);
+    return (
+      <>
+        <Button ariaLabel={false} onClick={() => setCode('<Button primary />')}>
+          Change the code
+        </Button>
+        <StoryCode {...args} code={code} />
+      </>
+    );
+  },
+  play: async ({ args, canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    // The history loads with the first focus.
+    await userEvent.click(editor);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Change the code' }));
+    await waitFor(() => expect(editor).toHaveTextContent(/^<Button primary \/>$/));
+
+    await userEvent.click(editor);
+    const mod = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+    await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
+    await expect(editor).toHaveTextContent(/^<Button \/>$/);
+    await waitFor(() => expect(args.onChange).toHaveBeenLastCalledWith('<Button />'));
+  },
+};
+
+/**
  * Code is typed or pasted into the editor, never dropped: a drag can start in a page that frames
  * Storybook, and what is typed here is run.
  */
@@ -622,10 +656,15 @@ export const OffersNothingAtAKeyThatTypesNoCharacter: Story = {
   args: { ...OffersTagsPropsAndValues.args, code: '<Button ' },
   play: async ({ canvasElement }) => {
     const editor = await editorOf(canvasElement);
-    await caretAtTheEnd(editor);
-    // A new line as the browser types it, before the editor's keys have loaded.
+    // A new line as the browser types it in the moment after the focus, while the keys load.
     const view = EditorView.findFromDOM(editor)!;
-    view.dispatch(view.state.replaceSelection('\n'), { userEvent: 'input.type' });
+    const end = view.state.doc.length;
+    editor.focus();
+    view.dispatch({
+      changes: { from: end, insert: '\n' },
+      selection: { anchor: end + 1 },
+      userEvent: 'input.type',
+    });
     await new Promise((resolve) => setTimeout(resolve, 400));
     await expect(offered()).toEqual([]);
 
@@ -638,7 +677,7 @@ export const OffersNothingAtAKeyThatTypesNoCharacter: Story = {
   },
 };
 
-/** Once a key was pressed, JSX is read as CodeMirror's own language, and Mod-/ comments a line out. */
+/** Once the editor has the focus, JSX is read as CodeMirror's own language: Mod-/ comments a line out. */
 export const CommentsOutALine: Story = {
   args: { code: '<Card>\n  <Button />\n</Card>', onChange: fn() },
   play: async ({ canvasElement }) => {

@@ -28,54 +28,33 @@ export type EditorParser = typeof import('@lezer/javascript').parser;
 
 export const languageOf = (parser: EditorParser): Language => LRLanguage.define({ parser });
 
-// The undo history and the keys that edit load with the first editor that gets the focus, so code
-// that is only read never loads them.
+// What typing needs loads when an editor first gets the focus, so code that is only read never
+// loads it, and the first key acts as every later one: the undo history and the keys that edit,
+// for JSX CodeMirror's own language for it, which knows how its lines indent and what comments
+// them out, and its tags close themselves, and with `components` what can be typed is offered. The
+// JSX package brings CodeMirror's completion along. A typed character and the keys that ask open
+// the list, also one that came while it loaded.
 const editing = new Compartment();
 const notEditing: Extension = [];
-let loadingEditing: Promise<Extension> | undefined;
-const whileTypedIn = EditorView.domEventHandlers({
-  focus: (_, view) => {
-    loadingEditing ??= import('./code-editing.ts').then((loaded) => loaded.editing);
-    loadingEditing.then(
-      (extension) => {
-        if (editing.get(view.state) === notEditing) {
-          view.dispatch({ effects: editing.reconfigure(extension) });
-        }
-      },
-      // Tried again at the next focus. Until then the code can be typed in, without undo.
-      () => (loadingEditing = undefined)
-    );
-  },
-  // Code is typed or pasted here, never dropped: a drag can start in a page that frames this one.
-  drop: () => true,
-});
-
-// What typing brings loads with the first key pressed in an editor but Tab, which leaves it, or
-// the first input, and not with a click or the focus. JSX is then read as CodeMirror's own language
-// for it, which knows how its lines indent and what comments them out, and its tags close
-// themselves; that package brings CodeMirror's completion along. And with `components`, what can be
-// typed is offered: a typed character and the keys that ask open the list.
 const read = new Compartment();
-const typing = new Compartment();
-const notTyping: Extension = [];
-function whileTyping(grammar: string, components: () => CodeComponents | undefined) {
+function whileTypedIn(grammar: string, components: () => CodeComponents | undefined) {
   let loading: Promise<void> | undefined;
   let asked = false;
   const load = (view: EditorView, open: boolean) => {
-    if (typing.get(view.state) !== notTyping) {
+    if (editing.get(view.state) !== notEditing) {
       return false;
     }
     asked ||= open;
-    // Once for the editor; the list opens if a key asked for it while it loaded.
     loading ??= Promise.all([
+      import('./code-editing.ts'),
       grammar === 'jsx' ? import('@codemirror/lang-javascript') : undefined,
       components() && import('./code-completion.ts'),
     ])
-      .then(async ([jsx, completing]) => {
+      .then(async ([{ editing: tools }, jsx, completing]) => {
         const offered = await completing?.completion(components);
         view.dispatch({
           effects: [
-            typing.reconfigure([jsx?.autoCloseTags ?? [], offered || []]),
+            editing.reconfigure([tools, jsx?.autoCloseTags ?? [], offered || []]),
             ...(jsx ? [read.reconfigure(jsx.tsxLanguage)] : []),
           ],
         });
@@ -83,7 +62,7 @@ function whileTyping(grammar: string, components: () => CodeComponents | undefin
           completing?.startCompletion(view);
         }
       })
-      // Tried again at the next key. Until then the code is typed as it was.
+      // Tried again at the next focus or key. Until then the code can be typed in, without undo.
       .catch(() => {
         loading = undefined;
         asked = false;
@@ -92,15 +71,10 @@ function whileTyping(grammar: string, components: () => CodeComponents | undefin
   };
   const ask = (view: EditorView) => load(view, true);
   return [
-    typing.of(notTyping),
-    // Every key is seen, also one that a keymap takes.
-    EditorView.domEventObservers({
-      keydown: ({ key }, view) => {
-        if (key !== 'Tab') {
-          load(view, false);
-        }
-      },
-    }),
+    editing.of(notEditing),
+    EditorView.domEventObservers({ focus: (_, view) => void load(view, false) }),
+    // Code is typed or pasted here, never dropped: a drag can start in a page that frames this one.
+    EditorView.domEventHandlers({ drop: () => true }),
     EditorView.updateListener.of(({ view, transactions }) => {
       if (transactions.some((transaction) => transaction.isUserEvent('input'))) {
         // A new line is no character, also where the browser typed it before the keys had loaded.
@@ -152,9 +126,7 @@ export function mount(
     state: EditorState.create({
       doc,
       extensions: [
-        editing.of(notEditing),
-        whileTypedIn,
-        whileTyping(grammar, components),
+        whileTypedIn(grammar, components),
         EditorView.updateListener.of((update) => {
           const { doc, selection } = update.state;
           if (update.docChanged) {
@@ -220,7 +192,9 @@ export function misnamedTagLine(view: EditorView): number | undefined {
 }
 
 // Puts `doc` in the editor. Only what differs is changed, so the rest of the code stays as drawn.
-export function replace(view: EditorView, doc: string) {
+// A change of the code is a step of the editor's history, as one typed in it is, so a value that a
+// control wrote is taken back by undo; the same code in another form is not.
+export function replace(view: EditorView, doc: string, changed: boolean) {
   const held = view.state.doc.toString();
   if (held === doc) {
     return;
@@ -236,7 +210,6 @@ export function replace(view: EditorView, doc: string) {
   }
   view.dispatch({
     changes: { from: start, to: held.length - end, insert: doc.slice(start, doc.length - end) },
-    // Undoing in the editor does not take back what was not typed in it.
-    annotations: Transaction.addToHistory.of(false),
+    annotations: Transaction.addToHistory.of(changed),
   });
 }

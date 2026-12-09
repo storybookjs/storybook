@@ -37,7 +37,7 @@ interface Editor {
     onCaret: (doc: string, at: number | undefined) => void,
     components: () => CodeComponents | undefined
   ) => EditorView;
-  replace: (view: EditorView, doc: string) => void;
+  replace: (view: EditorView, doc: string, changed: boolean) => void;
   mistakeLine: (view: EditorView) => number | undefined;
   misnamedTagLine: (view: EditorView) => number | undefined;
 }
@@ -418,16 +418,18 @@ export const StoryCode = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the effect below follows `shown`
   }, [editor, ariaLabel]);
 
-  // Code that changed elsewhere, by a reset, in another editor of the story or by the width of its
-  // place, wins over keys that are still to be given on.
+  // Code that changed elsewhere, by a reset, a control or another editor of the story, or that has
+  // another form for the width of its place, wins over keys that are still to be given on.
+  const given = useRef(code);
   useLayoutEffect(() => {
     if (view.current && shown !== held.current) {
       clearTimeout(typing.current);
       setMisnamed(undefined);
       held.current = shown;
-      editor?.replace(view.current, shown);
+      editor?.replace(view.current, shown, code !== given.current);
     }
-  }, [editor, shown]);
+    given.current = code;
+  }, [editor, shown, code]);
 
   // In a layout effect, so the form for the width of the place is the one first painted.
   useLayoutEffect(() => measure.current(), [shown]);

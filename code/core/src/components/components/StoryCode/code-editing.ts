@@ -20,7 +20,10 @@ const typeOverSelection = EditorView.domEventHandlers({
 });
 
 const look = EditorView.theme({
-  '.cm-matchingBracket': { backgroundColor: lightDark(['#e4e7eb', '#343a46']), outline: 'none' },
+  '.cm-matchingBracket': {
+    backgroundColor: lightDark(['#e4e7eb', '#343a46']),
+    outline: 'none',
+  },
 });
 
 // Tab stays the browser's, so the keyboard can leave the editor.

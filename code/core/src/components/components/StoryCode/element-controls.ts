@@ -69,7 +69,7 @@ export function watchComponent(
 
 // The rows of an element and the value its tag gives each: the props of its component (`argTypes`)
 // and what its tag writes, those named in `first` before the others. `inferRows` is what makes the
-// rows of a story's args. `content` is the prop that what stands between its tags gives.
+// rows of a story's args. `content` is the prop the content between its tags is given as.
 export function elementRows({
   element,
   argTypes,
@@ -77,7 +77,7 @@ export function elementRows({
   storyId,
   parameters,
   inferRows,
-  content = 'children',
+  content,
 }: {
   element: CodeElement;
   argTypes: ArgTypes | undefined;
@@ -85,7 +85,7 @@ export function elementRows({
   storyId: StoryId;
   parameters: Parameters | undefined;
   inferRows: typeof mergeServiceArgTypes;
-  content?: string;
+  content: string;
 }): { rows: ArgTypes; args: Args } {
   const args: Args = {};
   for (const [prop, given] of Object.entries(element.props)) {
@@ -183,7 +183,9 @@ export function elementControls(
   });
   if (typeof element !== 'object') {
     // Typed code that does not draw the story leaves it drawn with its args.
-    return { off: element === undefined && said?.code !== undefined && !said.error };
+    return {
+      off: element === undefined && said?.code !== undefined && !said.error,
+    };
   }
   const own =
     story.component !== undefined &&
@@ -208,7 +210,11 @@ export function elementControls(
         ? story.parameters
         : {
             ...story.parameters,
-            controls: { ...story.parameters?.controls, include: undefined, exclude: undefined },
+            controls: {
+              ...story.parameters?.controls,
+              include: undefined,
+              exclude: undefined,
+            },
           },
       inferRows: story.inferRows,
       content: language.content,

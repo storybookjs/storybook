@@ -30,7 +30,11 @@ const props: StrictArgTypes = {
   label: { name: 'label', type: { name: 'string' } },
   items: { name: 'items', type: { name: 'array', value: { name: 'string' } } },
   disabled: { name: 'disabled', type: { name: 'boolean' } },
-  press: { name: 'press', type: { name: 'function' }, table: { category: 'events' } },
+  press: {
+    name: 'press',
+    type: { name: 'function' },
+    table: { category: 'events' },
+  },
   default: {
     name: 'default',
     type: { name: 'other', value: 'Slot' },
@@ -83,6 +87,26 @@ describe('completions in a template', () => {
   it('leaves out an event the tag listens to already', async () => {
     const { result } = await complete('<my-button @press="go" |');
 
-    expect(result?.options.map(({ label }) => label)).not.toContain('press');
+    expect(result?.options.map(({ label }) => label)).toEqual(['label', 'items', 'disabled']);
+  });
+
+  it('offers a slot as an attribute where the content is no slot, and never an exposed member', async () => {
+    const jsx = await codeLanguage({
+      grammar: 'jsx',
+      attribute: (name) => ({ prop: name }),
+      printAttribute: (prop, value) => `${prop}={${JSON.stringify(value)}}`,
+      printChildren: (value) => String(value),
+    });
+    const exposed = {
+      name: 'focus',
+      type: { name: 'function' as const },
+      table: { category: 'exposed' },
+    };
+    const offered = await completions(jsx, () => ({
+      names: async () => ['Card'],
+      props: async () => ({ default: props.default, focus: exposed }),
+    }))(new CompletionContext(EditorState.create({ doc: '<Card ' }), 6, true));
+
+    expect(offered?.options.map(({ label }) => label)).toEqual(['default']);
   });
 });

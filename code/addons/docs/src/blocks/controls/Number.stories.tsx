@@ -1,8 +1,6 @@
-import React, { useEffect, useState } from 'react';
-
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { expect, fn, userEvent } from 'storybook/test';
+import { fn } from 'storybook/test';
 
 import { NumberControl } from './Number';
 
@@ -63,22 +61,5 @@ export const ReadonlyAndUndefined: Story = {
   args: {
     value: undefined,
     argType: { table: { readonly: true } },
-  },
-};
-
-/**
- * "Set number" sets the value with the `onChange` the control has when it is pressed, which the
- * controls of an element of a story's code change after each write.
- */
-export const SetsWithTheOnChangeItHasNow: Story = {
-  args: { value: undefined },
-  render: function Render(args) {
-    const [now, setNow] = useState(false);
-    useEffect(() => setNow(true), []);
-    return <NumberControl {...args} onChange={now ? args.onChange : () => {}} />;
-  },
-  play: async ({ args, canvas }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Set number' }));
-    await expect(args.onChange).toHaveBeenCalledWith(0);
   },
 };

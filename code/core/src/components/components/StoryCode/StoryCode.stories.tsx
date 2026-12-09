@@ -98,6 +98,39 @@ export const LoadsTheEditorForSomeoneWhoTypes: Story = {
 };
 
 /**
+ * A tap puts the focus at once in something that can be typed in, as a phone opens its keyboard
+ * only for that, and the editor then takes the focus with what was typed meanwhile, at the place of
+ * the tap: a tap selects nothing in text that cannot be edited.
+ */
+export const OpensTheKeyboardAtATap: Story = {
+  args: { onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const shown = shownOf(canvasElement);
+    const walker = document.createTreeWalker(shown, NodeFilter.SHOW_TEXT);
+    let text = walker.nextNode() as Text;
+    while (!text.data.includes('Center')) {
+      text = walker.nextNode() as Text;
+    }
+    const letter = document.createRange();
+    letter.setStart(text, text.data.indexOf('Center'));
+    letter.setEnd(text, text.data.indexOf('Center') + 1);
+    const { left, top, height } = letter.getBoundingClientRect();
+    const tap = { clientX: left + 1, clientY: top + height / 2, bubbles: true };
+
+    shown.dispatchEvent(new PointerEvent('pointerdown', { ...tap, pointerType: 'touch' }));
+    shown.dispatchEvent(new MouseEvent('click', tap));
+    const typedIn = document.activeElement as HTMLElement;
+    await expect(typedIn.tagName === 'TEXTAREA' || typedIn.isContentEditable).toBe(true);
+    await userEvent.keyboard('x');
+
+    const editor = await editorOf(canvasElement);
+    await waitFor(() => expect(editor).toHaveFocus());
+    await waitFor(() => expect(editor.innerText).toContain('>xCenter</ToggleGroupItem>'));
+    await expect(canvasElement.querySelector('textarea')).toBeNull();
+  },
+};
+
+/**
  * The code that stands there before the editor has loaded has the colours of the editor: both read
  * the kinds of the code with the same parser and the same highlighter.
  */

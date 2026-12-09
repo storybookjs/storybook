@@ -31,12 +31,14 @@ type TypedGrammar = 'jsx' | 'html';
 
 // What someone did that asked for the editor: the selection they made in the code, whether the
 // code still has the focus, and the keys pressed since.
-interface Intent {
+interface Asked {
   anchor?: number;
   head?: number;
   focus: boolean;
   early: Held[];
 }
+// After a tap, also what holds the focus and what is typed until the editor is there.
+type Intent = Asked & { stand?: HTMLTextAreaElement };
 
 interface Editor {
   mount: (
@@ -46,7 +48,7 @@ interface Editor {
     onChange: (doc: string) => void,
     onCaret: (doc: string, at: number | undefined) => void,
     components: () => CodeComponents | undefined,
-    intent: Intent | undefined
+    asked: Asked | undefined
   ) => EditorView;
   replace: (view: EditorView, doc: string, changed: boolean) => void;
   mistakeLine: (view: EditorView) => number | undefined;
@@ -145,8 +147,8 @@ const loadEditor = once(async (grammar: TypedGrammar) => {
   ]);
   const language = languageOf(parser);
   editors.set(grammar, {
-    mount: (parent, doc, label, onChange, onCaret, components, intent) =>
-      mount(parent, { doc, language, grammar, label, onChange, onCaret, components, ...intent }),
+    mount: (parent, doc, label, onChange, onCaret, components, asked) =>
+      mount(parent, { doc, language, grammar, label, onChange, onCaret, components, ...asked }),
     replace,
     mistakeLine,
     misnamedTagLine,
@@ -170,6 +172,42 @@ function placeIn(lines: HTMLElement, node: Node | null, offset: number) {
   return (
     before.toString().replace(/\r/g, '').length + Array.prototype.indexOf.call(lines.children, line)
   );
+}
+
+// The place of the caret a tap at `x` and `y` puts in the `lines`. A tap selects nothing in text that
+// cannot be edited.
+function tappedIn(lines: HTMLElement, x: number, y: number) {
+  const position = document.caretPositionFromPoint?.(x, y);
+  const at = position ? placeIn(lines, position.offsetNode, position.offset) : undefined;
+  return { anchor: at, head: at };
+}
+
+// A phone opens its keyboard only for something editable that gets the focus during the tap, and
+// the editor comes after it. This takes the focus in its place, at the tap so nothing scrolls, and
+// holds what is typed until the editor is there. Its type is too large for the phone to zoom in.
+function standIn(place: HTMLElement, x: number, y: number) {
+  const stand = document.createElement('textarea');
+  const box = place.getBoundingClientRect();
+  Object.assign(stand.style, {
+    position: 'absolute',
+    left: `${x - box.left}px`,
+    top: `${y - box.top}px`,
+    width: '1px',
+    height: '1px',
+    padding: '0',
+    border: '0',
+    opacity: '0',
+    fontSize: '16px',
+    resize: 'none',
+    pointerEvents: 'none',
+  });
+  for (const name of ['autocapitalize', 'autocomplete', 'autocorrect']) {
+    stand.setAttribute(name, 'off');
+  }
+  stand.spellcheck = false;
+  place.append(stand);
+  stand.focus({ preventScroll: true });
+  return stand;
 }
 
 function selectionIn(lines: HTMLElement) {
@@ -327,6 +365,8 @@ export const StoryCode = ({
   const shownLines = useRef<HTMLPreElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const intent = useRef<Intent>(undefined);
+  // Whether the last pointer in the code was a finger or a pen.
+  const touched = useRef(false);
   const view = useRef<EditorView | undefined>(undefined);
   const [copied, setCopied] = useState(false);
   const [narrowPlace, setNarrowPlace] = useState(false);
@@ -394,15 +434,25 @@ export const StoryCode = ({
         if (!left) {
           // What the browser selected meanwhile, as a second click of a double-click does.
           const lines = shownLines.current;
+          const asked = intent.current;
+          const active = document.activeElement;
           intent.current =
-            intent.current && lines && document.activeElement === lines
-              ? { ...intent.current, ...selectionIn(lines) }
-              : undefined;
+            !asked || !lines
+              ? undefined
+              : active === asked.stand
+                ? asked
+                : active === lines
+                  ? { ...asked, ...selectionIn(lines) }
+                  : undefined;
+          if (!intent.current) {
+            asked?.stand?.remove();
+          }
           drawAgain();
         }
       },
       () => {
         if (!left) {
+          intent.current?.stand?.remove();
           intent.current = undefined;
           setWanted(false);
         }
@@ -416,6 +466,7 @@ export const StoryCode = ({
   // Code that can no longer be typed in forgets that someone asked to type in it.
   useEffect(() => {
     if (!typable) {
+      intent.current?.stand?.remove();
       intent.current = undefined;
       setWanted(false);
     }
@@ -443,6 +494,10 @@ export const StoryCode = ({
         }, TYPING_MS);
       }
     };
+    const { stand, ...asked } = intent.current ?? { focus: false, early: [] };
+    if (stand?.value) {
+      asked.early.push({ text: stand.value, paste: false });
+    }
     const mounted = editor.mount(
       host.current!,
       shown,
@@ -450,8 +505,10 @@ export const StoryCode = ({
       typed,
       (doc, at) => latest.current.onCaret?.(doc, at),
       () => latest.current.components,
-      intent.current
+      intent.current && asked
     );
+    // Once the editor has the focus, so the phone keeps its keyboard.
+    stand?.remove();
     intent.current = undefined;
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
@@ -518,11 +575,19 @@ export const StoryCode = ({
       : error;
 
   // The editor starts with the selection the browser made in the code it stands in for.
-  const want = () => {
+  const want = (tap?: { x: number; y: number }) => {
     if (!typable || wanted || intent.current) {
       return;
     }
-    intent.current = { ...selectionIn(shownLines.current!), focus: true, early: [] };
+    const lines = shownLines.current!;
+    intent.current = tap
+      ? {
+          ...tappedIn(lines, tap.x, tap.y),
+          focus: true,
+          early: [],
+          stand: standIn(place.current!, tap.x, tap.y),
+        }
+      : { ...selectionIn(lines), focus: true, early: [] };
     setWanted(true);
   };
   const hold = (event: React.SyntheticEvent, what: Held) => {
@@ -535,7 +600,13 @@ export const StoryCode = ({
   // Text selected to be copied asks for nothing.
   const asks = typable && {
     tabIndex: 0,
-    onClick: () => document.getSelection()?.isCollapsed !== false && want(),
+    onPointerDown: (event: React.PointerEvent) => {
+      touched.current = event.pointerType !== 'mouse';
+    },
+    onClick: (event: React.MouseEvent) =>
+      touched.current
+        ? want({ x: event.clientX, y: event.clientY })
+        : document.getSelection()?.isCollapsed !== false && want(),
     onFocus: (event: React.FocusEvent<HTMLElement>) =>
       event.currentTarget.matches(':focus-visible') && want(),
     onKeyDown: (event: React.KeyboardEvent) =>

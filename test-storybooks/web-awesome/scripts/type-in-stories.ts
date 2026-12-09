@@ -196,7 +196,7 @@ await Promise.all(
         if (!result.own) {
           const [a, b] = [code, story?.html.trim() ?? ''];
           let at = 0;
-          while (a[at] === b[at]) at++;
+          while (at < a.length && a[at] === b[at]) at++;
           result.detail = `shown ${JSON.stringify(a.slice(Math.max(0, at - 20), at + 50))} ≠ written ${JSON.stringify(b.slice(Math.max(0, at - 20), at + 50))}`;
         }
         // what a story measures or animates settles before it is compared
@@ -234,14 +234,17 @@ await Promise.all(
         await until(async () => !(await text(frame)).includes('zq'), 8_000);
         await page.waitForTimeout(800);
         const after = await drawn(frame);
-        const clean = !(await codeError(page)) && !pageError;
+        const drawError = (await codeError(page)) ?? pageError;
+        const clean = !drawError;
         result.same = before.raw === after.raw && clean;
         // an element can set the same attributes in another order when it draws again
         result.sameUpToOrder = before.sorted === after.sorted && clean;
-        if (!result.same) {
+        if (!result.same && drawError) {
+          note(result, drawError.split('\n')[0]);
+        } else if (!result.same) {
           const [a, b] = [before.raw, after.raw];
           let at = 0;
-          while (a[at] === b[at]) at++;
+          while (at < a.length && a[at] === b[at]) at++;
           note(result, `${a.slice(Math.max(0, at - 30), at + 70)} ≠ ${b.slice(Math.max(0, at - 30), at + 70)}`);
         }
       } catch (error) {

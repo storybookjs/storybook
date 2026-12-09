@@ -6,7 +6,9 @@ examples of its docs as stories, on this monorepo's own Storybook packages
 story's code on: a story writes out its example's html, with no args.
 
 Only the free, MIT-licensed package `@awesome.me/webawesome` is used. Web Awesome Pro's components,
-themes and palettes are not in it, and no example here needs them.
+themes and palettes are not in it. One example draws more with a Pro kit: Icon's Duotone example
+uses Font Awesome Pro's duotone icons, which need a Font Awesome kit code, so its icons stay empty
+here, as the docs page's callout says.
 
 ## Run it
 
@@ -52,7 +54,7 @@ From [shoelace-style/webawesome](https://github.com/shoelace-style/webawesome) a
   show them, they only feed its anatomy diagram. So is Popup's Sync example, which the page keeps in a
   template comment.
 - `public/assets` holds the docs site's files that examples load, at the paths the examples write:
-  an image and the page that Include loads. `/assets/images/logo.svg`, which Button's download
+  two images, three logos and the page that Include loads. `/assets/images/logo.svg`, which Button's download
   examples link to, is not in the docs site either.
 - `public/examples/themes/showcase` is the docs site's theme showcase, which Zoomable Frame's
   examples load, rendered from its template with the themes and palettes the MIT package holds
@@ -64,7 +66,8 @@ From [shoelace-style/webawesome](https://github.com/shoelace-style/webawesome) a
 
 A story is a function that returns its example's html as a string:
 ``export const Variant = meta.story(() => `<wa-button variant="brand">Brand</wa-button>`)``.
-Web Awesome's renderer draws a string as html, and Storybook shows the string as the story's code.
+Storybook's Web Components renderer draws a string as html. Storybook shows the html the string
+holds as the story's code, without the backticks, and draws what is typed in it.
 
 - The html is the example's, as Prettier writes it 80 columns wide with Web Awesome's config, which
   is how Storybook shows the code under a story. A `<script>` without a type is a module, as the docs
@@ -77,7 +80,7 @@ Web Awesome's renderer draws a string as html, and Storybook shows the string as
   example under its heading. A callout of the docs (`:::info`) is a quote. Links to the docs site
   are absolute.
 - Storybook names a story by its export, so a story's name is its heading in capitals, and the first
-  example of a page, which has no heading, is Default. 37 headings have a second or third example:
-  those are numbered (Accordion's second "Mode" example is Mode 2).
+  example of a page, which has no heading, is Default. 33 headings have a second or third example:
+  those 37 stories are numbered (Accordion's second "Mode" example is Mode 2).
 - The stories follow the light or dark mode of the system: Web Awesome's `wa-dark` class for the
   stories, and Storybook's own dark theme for a docs page.

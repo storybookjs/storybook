@@ -936,7 +936,7 @@ __metadata:
 
 "@storybook/web-components@file:../../code/renderers/web-components::locator=%40storybook%2Ftest-storybook-web-awesome%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "@storybook/web-components@file:../../code/renderers/web-components#../../code/renderers/web-components::hash=d47903&locator=%40storybook%2Ftest-storybook-web-awesome%40workspace%3A."
+  resolution: "@storybook/web-components@file:../../code/renderers/web-components#../../code/renderers/web-components::hash=7ae44a&locator=%40storybook%2Ftest-storybook-web-awesome%40workspace%3A."
   dependencies:
     "@wc-toolkit/cem-generator": "npm:^0.2.1"
     "@wc-toolkit/cem-generator-lit": "npm:^0.1.16"
@@ -946,7 +946,7 @@ __metadata:
     lit: ^2.0.0 || ^3.0.0
     storybook: "workspace:^"
     typescript: ^5.9.0 || ^6.0.0 || ^7.0.0
-  checksum: 10c0/e6979cbf00fe71f1d5e96cf2cf62386e056ca6c406fa592bc04464199e04743adbc4e4f758f1652cfa2d40f18277e2a4f15b406b6743c19bd753fbec28da5e11
+  checksum: 10c0/d2a62e3b6b9408c4ee426afc997fba62901813ed3d50aa357b65f884255e29957f04aaf93e1069d8f4a6c7b0ff71ebe4fc23a86921a255fde43fe647f70fcd2e
   languageName: node
   linkType: hard
 
@@ -1855,7 +1855,7 @@ __metadata:
 
 "storybook@file:../../code/core::locator=%40storybook%2Ftest-storybook-web-awesome%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "storybook@file:../../code/core#../../code/core::hash=b8a95c&locator=%40storybook%2Ftest-storybook-web-awesome%40workspace%3A."
+  resolution: "storybook@file:../../code/core#../../code/core::hash=8dec47&locator=%40storybook%2Ftest-storybook-web-awesome%40workspace%3A."
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     "@storybook/icons": "npm:^2.0.2"
@@ -1872,7 +1872,7 @@ __metadata:
       optional: true
   bin:
     storybook: ./dist/bin/dispatcher.js
-  checksum: 10c0/52e915e93a9e16bb73caaeab49e3c6be7ce7ff77977537450d98638d66891a434bcfb0daa855fb405ee416c4c7f29f4b6f83fd1e176b4f5c268417ed558e1357
+  checksum: 10c0/6902cae4dd4020e522bcb6181f742eeef4af7bb69a0ff1ac3d52a961637550f7e5db580db932fa438715326a1586f3396289e6596b555d18580db0514a25327b
   languageName: node
   linkType: hard
 

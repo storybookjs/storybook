@@ -54,6 +54,7 @@
       "defaultValue": {
         "summary": undefined,
       },
+      "disable": true,
       "jsDocTags": {
         "bindable": [
           "",

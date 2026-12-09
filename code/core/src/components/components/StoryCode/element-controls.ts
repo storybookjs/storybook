@@ -204,8 +204,8 @@ export function elementControls(
   const own =
     story.component !== undefined &&
     language.component(element, [story.component.name]) !== undefined;
-  // Asked for once someone put the caret in such an element, or set one of its controls.
-  const other = own || at === undefined || !names ? undefined : language.component(element, names);
+  // Another component's props come from the story files, as soon as their names are there.
+  const other = own || !names ? undefined : language.component(element, names);
   // A control that writes another prop does not move its row from under the hand that sets it.
   const first = kept ?? Object.keys(element.props);
   const shown = elementRows({

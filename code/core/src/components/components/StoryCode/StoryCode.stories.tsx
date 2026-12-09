@@ -743,3 +743,20 @@ export const CommentsOutALine: Story = {
     await expect(editor).toHaveTextContent('{/* <Button /> */}');
   },
 };
+
+/**
+ * Once the editor has the focus, a template is read as CodeMirror's HTML: a tag that is typed is
+ * closed, also one in a dialect's own syntax, and Enter between two tags indents.
+ */
+export const ClosesATagOfATemplate: Story = {
+  args: { language: 'html', code: '<Card>\n</Card>', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await userEvent.keyboard('{ArrowUp}{End}{Enter}<b @click="go(a > b)">');
+    await expect(editor.innerText).toBe('<Card>\n  <b @click="go(a > b)"></b>\n</Card>');
+    await userEvent.keyboard('{Enter}');
+    await expect(editor.innerText).toBe('<Card>\n  <b @click="go(a > b)">\n    \n  </b>\n</Card>');
+  },
+};

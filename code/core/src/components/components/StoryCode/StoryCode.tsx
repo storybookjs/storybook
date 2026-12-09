@@ -75,28 +75,34 @@ const mode = async <State,>(parser: Promise<StreamParser<State>>): Promise<Highl
 const GRAMMARS = {
   jsx: {
     languages: ['js', 'jsx', 'ts', 'tsx', 'javascript', 'typescript', 'jsextra'],
-    lines: () => lezer(loadParser('jsx')),
+    highlight: () => lezer(loadParser('jsx')),
   },
   html: {
     languages: ['html', 'markup', 'xml', 'svg', 'vue', 'svelte'],
-    lines: () => lezer(loadParser('html')),
+    highlight: () => lezer(loadParser('html')),
   },
-  json: { languages: ['json'], lines: () => lezer(import('@lezer/json').then((m) => m.parser)) },
-  css: { languages: ['css'], lines: () => lezer(import('@lezer/css').then((m) => m.parser)) },
-  scss: { languages: ['scss'], lines: () => lezer(import('@lezer/sass').then((m) => m.parser)) },
+  json: {
+    languages: ['json'],
+    highlight: () => lezer(import('@lezer/json').then((m) => m.parser)),
+  },
+  css: { languages: ['css'], highlight: () => lezer(import('@lezer/css').then((m) => m.parser)) },
+  scss: {
+    languages: ['scss'],
+    highlight: () => lezer(import('@lezer/sass').then((m) => m.parser)),
+  },
   markdown: {
     languages: ['md', 'markdown', 'mdx'],
-    lines: () => lezer(import('@lezer/markdown').then((m) => m.parser)),
+    highlight: () => lezer(import('@lezer/markdown').then((m) => m.parser)),
   },
   yaml: {
     languages: ['yml', 'yaml'],
-    lines: () => mode(import('@codemirror/legacy-modes/mode/yaml').then((m) => m.yaml)),
+    highlight: () => mode(import('@codemirror/legacy-modes/mode/yaml').then((m) => m.yaml)),
   },
   shell: {
     languages: ['bash', 'sh', 'shell', 'zsh'],
-    lines: () => mode(import('@codemirror/legacy-modes/mode/shell').then((m) => m.shell)),
+    highlight: () => mode(import('@codemirror/legacy-modes/mode/shell').then((m) => m.shell)),
   },
-} satisfies Record<string, { languages: string[]; lines: () => Promise<Highlight> }>;
+} satisfies Record<string, { languages: string[]; highlight: () => Promise<Highlight> }>;
 type Grammar = keyof typeof GRAMMARS;
 
 const grammarByLanguage = new Map(
@@ -114,7 +120,7 @@ const highlights = new Map<Grammar, Highlight>();
 const editors = new Map<TypedGrammar, Editor>();
 
 const loadHighlight = once(async (grammar: Grammar) => {
-  highlights.set(grammar, await GRAMMARS[grammar].lines());
+  highlights.set(grammar, await GRAMMARS[grammar].highlight());
 });
 
 const loadEditor = once(async (grammar: TypedGrammar) => {

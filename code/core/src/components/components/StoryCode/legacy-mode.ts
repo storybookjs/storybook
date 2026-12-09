@@ -6,7 +6,7 @@ import type { Piece } from './highlight.ts';
 const INDENT = 2;
 
 // The palette kind of each style the shell and yaml modes give a token. Other styles, such as the
-// shell's `quote` for `$(…)`, are plain.
+// shell's `quote` for `$(…)` and backticks, are plain.
 const KINDS = new Map<string, CodeKind>([
   ['keyword', 'keyword'],
   ['atom', 'static'],

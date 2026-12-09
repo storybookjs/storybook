@@ -73,11 +73,7 @@ export const completions =
     }
     const { from } = place;
     if (place.writes === 'tag') {
-      return {
-        from,
-        options: named(await known.names(), 'class'),
-        validFor: /^[\w.-]*$/,
-      };
+      return { from, options: named(await known.names(), 'class'), validFor: /^[\w.-]*$/ };
     }
     const { element, prop } = place;
     const argTypes = async () =>
@@ -118,18 +114,12 @@ const look = EditorView.theme({
     fontSize: '12px',
     maxHeight: '14em',
   },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
-    padding: '3px 8px',
-    lineHeight: '20px',
-  },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '3px 8px', lineHeight: '20px' },
   '.cm-tooltip-autocomplete ul li[aria-selected]': {
     color: 'inherit',
     backgroundColor: lightDark(['#dbecff', '#233952']),
   },
-  '.cm-completionDetail': {
-    color: lightDark(['#5c6570', '#95999d']),
-    fontStyle: 'normal',
-  },
+  '.cm-completionDetail': { color: lightDark(['#5c6570', '#95999d']), fontStyle: 'normal' },
   '.cm-tooltip.cm-completionInfo': {
     padding: '6px 10px',
     maxWidth: '320px',

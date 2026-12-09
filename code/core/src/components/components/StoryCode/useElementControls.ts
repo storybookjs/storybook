@@ -49,10 +49,7 @@ export function useCodeCaret(storyId: StoryId, code: string | undefined, narrow?
     (fresh: string[] | undefined) =>
       change(storyId, (story) => {
         if (fresh) {
-          story.places.set(key, {
-            fresh,
-            held: story.places.get(key)?.held ?? held.current,
-          });
+          story.places.set(key, { fresh, held: story.places.get(key)?.held ?? held.current });
         } else if (story.places.delete(key) && story.caret?.place === key) {
           delete story.caret;
         }
@@ -151,11 +148,7 @@ export function useElementControls(
   }, [wanted]);
 
   const componentId = storyId.split('--')[0];
-  const [fetched, setFetched] = useState<{
-    id: string;
-    name: string;
-    argTypes: ArgTypes;
-  }>();
+  const [fetched, setFetched] = useState<{ id: string; name: string; argTypes: ArgTypes }>();
   const controls =
     story && tools?.language && code !== undefined
       ? tools.elementControls(tools.language, {

@@ -7,9 +7,10 @@ import * as Stories from './module-scope.stories.svelte';
 it('hands out the imports of both scripts and what the module script declares', () => {
   // Under the path of the file from where the tests run, beside its exports and not among them.
   const [, moduleScope] =
-    Object.entries(globalThis.__STORYBOOK_MODULE_SCOPES__ ?? {}).find(([importPath]) =>
-      importPath.endsWith('/svelte-csf/module-scope.stories.svelte')
-    ) ?? [];
+    Object.entries(
+      (globalThis as { __STORYBOOK_MODULE_SCOPES__?: Record<string, () => unknown> })
+        .__STORYBOOK_MODULE_SCOPES__ ?? {}
+    ).find(([importPath]) => importPath.endsWith('/svelte-csf/module-scope.stories.svelte')) ?? [];
 
   expect(Object.keys(Stories)).not.toContain('__moduleScope');
   expect(moduleScope?.()).toEqual({

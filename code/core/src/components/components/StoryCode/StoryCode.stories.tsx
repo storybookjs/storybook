@@ -154,8 +154,7 @@ export const SaysWhatItHoldsBeforeItsEditor: Story = {
   },
 };
 
-// The characters of the code that stand under its tools.
-const underTools = (canvasElement: HTMLElement) => {
+const charactersUnderTools = (canvasElement: HTMLElement) => {
   const tools = canvasElement.querySelector('[aria-label="Code tools"]')!.getBoundingClientRect();
   const walker = document.createTreeWalker(
     canvasElement.querySelector('pre, .cm-content')!,
@@ -191,10 +190,23 @@ export const ToolsNeverCoverTheCode: Story = {
   decorators: [(Story) => <div style={{ width: 320 }}>{Story()}</div>],
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelector('[class^="sb-code-"]')).not.toBeNull());
-    await expect(underTools(canvasElement)).toBe('');
+    await expect(charactersUnderTools(canvasElement)).toBe('');
 
     await editorOf(canvasElement);
-    await expect(underTools(canvasElement)).toBe('');
+    await expect(charactersUnderTools(canvasElement)).toBe('');
+  },
+};
+
+/** A first line typed so long it would reach under the tools moves the code below them. */
+export const TypedUnderTheTools: Story = {
+  args: { code: '<Card>\n  <CardHeader />\n</Card>', onChange: fn() },
+  decorators: [(Story) => <div style={{ width: 320 }}>{Story()}</div>],
+  play: async ({ canvasElement }) => {
+    await editorOf(canvasElement);
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}{End}{ArrowLeft}');
+    await userEvent.keyboard(' aria-describedby-is-long-enough-to-reach');
+    await waitFor(() => expect(canvasElement.querySelector('.cm-line')).toHaveTextContent('reach'));
+    await expect(charactersUnderTools(canvasElement)).toBe('');
   },
 };
 

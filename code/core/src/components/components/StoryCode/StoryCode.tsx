@@ -394,33 +394,42 @@ export const StoryCode = ({
 
   // Which form the width of the place asks for. Code typed in keeps the form it was typed in: the
   // place is measured only while the editor holds the code it is given. And whether the first line
-  // reaches under the tools, wherever the code scrolls to: its characters are as wide as those of
-  // the code that stands there before the editor.
+  // reaches under the tools, wherever the code scrolls to. A first line that is not drawn, as the
+  // editor leaves out lines far from the viewport, is as wide as its characters. While the code is
+  // typed in, it only ever moves down once, never back under the caret.
   const measure = useRef(() => {});
-  const charWidth = useRef(0);
+  const toolsBox = useRef<HTMLDivElement>(null);
   const [crowded, setCrowded] = useState(false);
-  const toolCount = Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset));
   useLayoutEffect(() => {
     measure.current = () => {
-      const width = place.current!.clientWidth;
       if ((view.current?.state.doc.toString() ?? shown) === shown) {
-        setNarrowPlace(width < NARROW_PX);
+        setNarrowPlace(place.current!.clientWidth < NARROW_PX);
       }
-      const drawn = shownLines.current?.firstElementChild;
-      if (drawn?.textContent) {
-        const range = document.createRange();
-        range.selectNodeContents(drawn);
-        charWidth.current = range.getBoundingClientRect().width / drawn.textContent.length;
+      const editing = view.current;
+      const line = editing
+        ? editing.viewport.from === 0 && editing.contentDOM.querySelector('.cm-line')
+        : shownLines.current?.firstElementChild;
+      const range = document.createRange();
+      if (line) {
+        range.selectNodeContents(line);
       }
-      const first = view.current?.state.doc.line(1).text ?? shown.split('\n')[0];
-      const reach = CODE_INSET + first.length * charWidth.current;
-      setCrowded(toolCount > 0 && reach > width - TOOLS_INSET * 2 - toolCount * TOOL_SIZE);
+      const reach = line
+        ? range.getBoundingClientRect().width
+        : editing!.state.doc.line(1).length * editing!.defaultCharacterWidth;
+      const room = toolsBox.current ? toolsBox.current.offsetLeft - TOOLS_INSET : Infinity;
+      setCrowded((was) => (editing && was) || CODE_INSET + reach > room);
     };
   });
   useLayoutEffect(() => {
+    let left = false;
     const observer = new ResizeObserver(() => measure.current());
     observer.observe(place.current!);
-    return () => observer.disconnect();
+    // Type that loads later is another width.
+    document.fonts?.ready.then(() => !left && measure.current());
+    return () => {
+      left = true;
+      observer.disconnect();
+    };
   }, []);
 
   // The colours are a small part of the editor, and are asked for at once, so the code is coloured
@@ -571,7 +580,8 @@ export const StoryCode = ({
   }, [editor, shown]);
 
   // In a layout effect, so the form for the width of the place is the one first painted.
-  useLayoutEffect(() => measure.current(), [shown]);
+  const toolCount = Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset));
+  useLayoutEffect(() => measure.current(), [shown, toolCount]);
 
   useEffect(() => {
     if (!copied) {
@@ -704,7 +714,7 @@ export const StoryCode = ({
       )}
       <div ref={host} />
       {!awaited && (
-        <Tools role="group" aria-label="Code tools">
+        <Tools ref={toolsBox} role="group" aria-label="Code tools">
           {tools}
           {onReset && (
             <Button

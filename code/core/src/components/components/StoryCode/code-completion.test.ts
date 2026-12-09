@@ -39,7 +39,8 @@ const props: StrictArgTypes = {
 };
 const source = completions(language, () => ({
   names: async () => ['MyButton'],
-  props: async (name) => (name === 'MyButton' ? props : undefined),
+  // The component an element draws is found where the props are kept; see `useStoryCode`.
+  props: async (element) => (language.component(element, ['MyButton']) ? props : undefined),
 }));
 
 // `|` marks the caret.
@@ -70,20 +71,18 @@ describe('completions in a template', () => {
     ]);
   });
 
-  it('asks for the names only where no component has the name of the tag', async () => {
+  it('asks for the props of the element at the caret, and not for the names', async () => {
     const names = vi.fn(async () => ['MyButton']);
-    const props = vi.fn(async (name: string) => (name === 'MyButton' ? {} : undefined));
-    const at = (code: string) =>
-      completions(language, () => ({ names, props }))(
-        new CompletionContext(EditorState.create({ doc: code }), code.length, true)
-      );
+    const props = vi.fn(async () => ({}));
+    const code = '<my-button size="lg" ';
+    await completions(language, () => ({ names, props }))(
+      new CompletionContext(EditorState.create({ doc: code }), code.length, true)
+    );
 
-    await at('<MyButton ');
     expect(names).not.toHaveBeenCalled();
-
-    await at('<my-button ');
-    expect(names).toHaveBeenCalledOnce();
-    expect(props).toHaveBeenLastCalledWith('MyButton');
+    expect(props).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'my-button', props: { size: { value: 'lg' } } })
+    );
   });
 
   it('writes a prop as the dialect writes text, code, a flag and an event', async () => {
@@ -120,5 +119,45 @@ describe('completions in a template', () => {
     }))(new CompletionContext(EditorState.create({ doc: '<Card ' }), 6, true));
 
     expect(offered?.options.map(({ label }) => label)).toEqual(['default']);
+  });
+});
+
+describe('completions in a template of selectors and outputs', () => {
+  it('opens a flag as code where a bare attribute is no true, and an output as an event', async () => {
+    // As Angular's: a bare attribute gives the empty string, and an output has an `action`.
+    const angular = await codeLanguage({
+      grammar: 'html',
+      components: true,
+      attribute: (name) => ({ prop: name, alone: "''" }),
+      printAttribute: (prop, value) => `${prop}="${String(value)}"`,
+      printChildren: (value) => String(value),
+      openAttribute: (prop, holds) =>
+        holds === 'event' ? [`(${prop})="`, '"'] : [`[${prop}]="`, '"'],
+    });
+    const outputs = {
+      primary: { name: 'primary', type: { name: 'boolean' as const } },
+      clicked: {
+        name: 'clicked',
+        type: { name: 'other' as const, value: 'EventEmitter' },
+        action: 'clicked',
+      },
+    };
+    const doc = '<sb-button ';
+    const state = EditorState.create({ doc });
+    const result = await completions(angular, () => ({
+      names: async () => ['sb-button'],
+      props: async () => outputs,
+    }))(new CompletionContext(state, doc.length, true));
+    const written = (label: string) => {
+      const option = result!.options.find((it) => it.label === label)!;
+      const view = new EditorView({ state });
+      if (typeof option.apply === 'function') {
+        option.apply(view, option, result!.from, doc.length);
+      }
+      return view.state.doc.toString();
+    };
+
+    expect(written('primary')).toBe('<sb-button [primary]=""');
+    expect(written('clicked')).toBe('<sb-button (clicked)=""');
   });
 });

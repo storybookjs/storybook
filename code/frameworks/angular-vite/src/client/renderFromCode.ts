@@ -16,7 +16,8 @@ export const renderFromCode: RenderFromCode<AngularRenderer> = (
   const [error] = parseTemplate(template, '').errors ?? [];
   if (error) {
     const { line, col } = error.span.start;
-    throw new SyntaxError(`${error.msg.replace(/ in @\d+:\d+$/, '')} (${line + 1}:${col + 1})`);
+    const message = `${error.msg.replace(/ in @\d+:\d+$/, '')} (${line + 1}:${col + 1})`;
+    throw Object.assign(new SyntaxError(message), { codeLine: line + 1 });
   }
   const named = Object.fromEntries(
     Object.entries(scope).filter(([name]) =>

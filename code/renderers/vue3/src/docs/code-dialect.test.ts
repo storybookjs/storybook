@@ -189,15 +189,17 @@ describe('a prop that is still to get its value', () => {
 });
 
 describe('the component of a tag', () => {
+  const tag = (name: string) => ({ name, at: 0, props: {} });
+
   it('is found as Vue finds it: by the tag, in camelCase, then in PascalCase', () => {
-    expect(vue.component('my-page', ['MyPage'])).toBe('MyPage');
-    expect(vue.component('my-page', ['MyPage', 'myPage'])).toBe('myPage');
-    expect(vue.component('MyPage', ['MyPage'])).toBe('MyPage');
-    expect(vue.component('my-page', ['Page'])).toBeUndefined();
+    expect(vue.component(tag('my-page'), ['MyPage'])).toBe('MyPage');
+    expect(vue.component(tag('my-page'), ['MyPage', 'myPage'])).toBe('myPage');
+    expect(vue.component(tag('MyPage'), ['MyPage'])).toBe('MyPage');
+    expect(vue.component(tag('my-page'), ['Page'])).toBeUndefined();
   });
 
   it('is none for a tag of one lowercase word, which Vue draws as an element of HTML or SVG', () => {
-    expect(vue.component('button', ['Button', 'button'])).toBeUndefined();
-    expect(vue.component('switch', ['Switch'])).toBeUndefined();
+    expect(vue.component(tag('button'), ['Button', 'button'])).toBeUndefined();
+    expect(vue.component(tag('switch'), ['Switch'])).toBeUndefined();
   });
 });

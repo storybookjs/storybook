@@ -9,7 +9,10 @@ import {
   type StoryCodeState,
 } from 'storybook/internal/core-events';
 
+import type { CodeDialect } from '../../../code-element/types.ts';
 import { framedPreview, useStoryCode } from './useStoryCode.ts';
+
+const tag = (name: string) => ({ name, at: 0, props: {} });
 
 const storyId = 'button--primary';
 
@@ -183,6 +186,28 @@ describe('useStoryCode', () => {
       expect(await components().names()).toEqual(['sl-button']);
     });
 
+    it('names what a tag opens with, where the dialect calls components by something else', async () => {
+      // The renderer registers its dialect on `globalThis`.
+      vi.stubGlobal(Symbol.for('storybook/code-element/dialect') as unknown as string, {
+        grammar: 'html',
+        attribute: (prop) => ({ prop }),
+        printAttribute: (prop, value) => `${prop}="${value}"`,
+        printChildren: String,
+        draws: (element, name) => name === `${element.name}[${Object.keys(element.props)[0]}]`,
+        opens: (name) => /^\w+/.exec(name)?.[0],
+      } satisfies CodeDialect);
+      const { preview, components } = setup({
+        'button[primary]': 'key-of-button',
+        'button[ghost]': 'key-of-ghost',
+        '[tooltip]': 'key-of-tooltip',
+      });
+
+      expect(await components().names()).toEqual(['button']);
+      expect(preview.storyCodeNames).not.toHaveBeenCalled();
+      const primary = { name: 'button', at: 0, props: { primary: { value: true } } };
+      expect(await components().props(primary)).toBe(argTypes);
+    });
+
     it('asks nothing of the service or the preview until something is to be offered', () => {
       const { service, preview } = setup(undefined);
 
@@ -197,20 +222,20 @@ describe('useStoryCode', () => {
         components: { Button: 'key-of-button' },
       });
 
-      expect(await components().props('Button')).toBe(argTypes);
+      expect(await components().props(tag('Button'))).toBe(argTypes);
       expect(service.queries.storyComponents.loaded).toHaveBeenCalledWith({ id: 'button' });
     });
 
     it('reads a component by the key its name has when it is asked', async () => {
       const { service, components } = setup({ Button: 'key-of-button' });
-      expect(await components().props('Button')).toBe(argTypes);
+      expect(await components().props(tag('Button'))).toBe(argTypes);
 
       service.queries.storyComponents.get.mockReturnValue({
         id: 'button',
         components: { Button: 'key-after-a-prop-changed' },
       });
 
-      expect(await components().props('Button')).toBeUndefined();
+      expect(await components().props(tag('Button'))).toBeUndefined();
       expect(service.queries.storyComponent.loaded).toHaveBeenLastCalledWith({
         key: 'key-after-a-prop-changed',
       });
@@ -218,11 +243,11 @@ describe('useStoryCode', () => {
 
     it('has no props for a name the service does not know, or when it cannot be asked', async () => {
       const { service, components } = setup({ Button: 'key-of-button' });
-      expect(await components().props('constructor')).toBeUndefined();
+      expect(await components().props(tag('constructor'))).toBeUndefined();
 
       service.queries.storyComponent.loaded.mockRejectedValue(new Error('Not Found'));
 
-      expect(await components().props('Button')).toBeUndefined();
+      expect(await components().props(tag('Button'))).toBeUndefined();
       expect(service.queries.storyComponent.loaded).toHaveBeenCalledTimes(1);
     });
   });

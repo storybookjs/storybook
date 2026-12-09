@@ -70,22 +70,32 @@ export const createRuntimeStories = (Stories: Component, meta: ComponentAnnotati
     // The props of the `<Story>` component that are not story annotations
     const { template: _template, asChild: _asChild, extend: _extend, ...annotations } = story;
 
+    const render: NonNullable<StoryObj<Cmp>['render']> = (args, storyContext) => ({
+      Component: StoryRenderer,
+      props: {
+        contentExportName,
+        playExportName,
+        asChildExportName,
+        asChild: asChildStory?.asChild ?? false,
+        argSources,
+        Stories,
+        storyContext,
+        args,
+        metaRenderSnippet: meta.render,
+      },
+    });
+    // Children drawn as they are read no args, and Storybook asks the render's arity whether a story
+    // does: such a story's controls are those of its first element, as a story without args has.
+    // `Story.svelte` draws them so with `asChild` or without a component to give them to; an
+    // `asChild` that changes later is read as it was first.
+    const content = repository.stories.get(contentExportName);
+    const readsNoArgs =
+      !content?.template &&
+      Boolean(content?.children) &&
+      (asChildStory?.asChild === true || !meta.component);
     const storyObj: StoryObj<Cmp> = {
       ...annotations,
-      render: (args, storyContext) => ({
-        Component: StoryRenderer,
-        props: {
-          contentExportName,
-          playExportName,
-          asChildExportName,
-          asChild: asChildStory?.asChild ?? false,
-          argSources,
-          Stories,
-          storyContext,
-          args,
-          metaRenderSnippet: meta.render,
-        },
-      }),
+      render: readsNoArgs ? (...given: Parameters<typeof render>) => render(...given) : render,
     };
 
     const play = meta.play ?? playStory?.play;

@@ -1,6 +1,12 @@
 import { type Node, parseModule, walk } from './estree/ast.ts';
 import { analyzeScopes } from './estree/scope.ts';
 
+const isModuleSyntax = (statement: Node) =>
+  statement.type === 'ImportDeclaration' ||
+  statement.type === 'ExportNamedDeclaration' ||
+  statement.type === 'ExportDefaultDeclaration' ||
+  statement.type === 'ExportAllDeclaration';
+
 const scopesOf = (code: string, fileName?: string) => {
   const { program } = parseModule(code, fileName);
   return { program, scopes: analyzeScopes(program) };
@@ -18,7 +24,8 @@ const scopesOf = (code: string, fileName?: string) => {
  * have none, and a compiler adds names of its own to `code`. An import is handed out only when
  * `code` uses it, so a build treats the file's imports as it did without the statement.
  *
- * Returns `undefined` when either does not parse.
+ * Returns `undefined` when either does not parse, or `code` is not an ES module: compiled to
+ * CommonJS, the names its author imported are no longer its own.
  *
  * @example
  *
@@ -42,6 +49,9 @@ export function moduleScopeRegistration(
     compiled = scopesOf(code);
     authored = scopesOf(source, fileName).scopes;
   } catch {
+    return undefined;
+  }
+  if (!compiled.program.body.some(isModuleSyntax)) {
     return undefined;
   }
 

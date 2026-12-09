@@ -36,4 +36,10 @@ describe('module scope loader', () => {
       `${code}\n(globalThis.__STORYBOOK_MODULE_SCOPES__ ||= {})["./src/Button.stories.tsx"] = () => ({ Button, Primary });`
     );
   });
+
+  it('leaves a story file that reached it as CommonJS as it is', async () => {
+    const code = `var _Button = require('./Button');\nexports.Primary = { component: _Button.Button };`;
+
+    expect(await run(code)).toBe(code);
+  });
 });

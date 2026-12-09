@@ -68,11 +68,12 @@ export async function transformSvelteCsf(params: TransformSvelteCsfParams) {
     const { start, end } = span(node);
     return rawCode.slice(start, end);
   });
-  // The story index knows the file by its path from where Storybook runs, as the builders do.
+  // The story index knows the file by its path from where Storybook runs, as the builders do: Vite
+  // knows it by its real path, so the folder it runs from is taken as real too.
   const moduleScope = moduleScopeRegistration(
     magicCompiledCode.toString(),
     authored.join('\n'),
-    storyImportPath(process.cwd(), filename),
+    storyImportPath(fs.realpathSync.native(process.cwd()), filename),
     `${filename}.ts`
   );
   if (moduleScope) {

@@ -121,8 +121,14 @@ export const all = [os.tmpdir(), path.sep];
     });
   });
 
-  it('adds nothing to a file that does not parse', () => {
-    const code = 'export const Primary = {';
-    expect(moduleScopeRegistration(code, code, './Button.stories.ts')).toBeUndefined();
+  it.each([
+    [
+      'a CommonJS file, whose names the author did not write',
+      `var _Button = require('./Button');\nexports.Primary = { component: _Button.Button };`,
+      `import { Button } from './Button';\nexport const Primary = { component: Button };`,
+    ],
+    ['a file that does not parse', 'export const Primary = {', 'export const Primary = {'],
+  ])('adds nothing to %s', (_, code, source) => {
+    expect(moduleScopeRegistration(code, source, './Button.stories.ts')).toBeUndefined();
   });
 });

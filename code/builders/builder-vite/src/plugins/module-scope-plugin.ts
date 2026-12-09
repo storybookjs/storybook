@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 import { storiesMatcher, storyImportPath } from 'storybook/internal/common';
@@ -19,7 +20,8 @@ export function moduleScopePlugin(options: Options) {
       filter: { id: /\.[cm]?[jt]sx?$/ },
       async handler(code: string, id: string) {
         const { specifiers, options: indexOptions } = await storyIndexGenerator;
-        const { workingDir } = indexOptions;
+        // Vite knows a file by its real path, as the index does once its own folder is real too.
+        const workingDir = realpathSync.native(indexOptions.workingDir);
         if (!storiesMatcher(specifiers, workingDir)(id)) {
           return undefined;
         }

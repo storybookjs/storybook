@@ -223,7 +223,10 @@ test.describe('Web Components docgen server', () => {
       );
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.type(typed);
+      // Put in as a whole, as a key that types `>` has the editor close the tag, but for the last
+      // key, which opens what the editor offers there.
+      await page.keyboard.insertText(typed.slice(0, -1));
+      await page.keyboard.type(typed.slice(-1));
     };
 
     test('typed html draws the story with its scripts, until it is reset', async ({ page }) => {

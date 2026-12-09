@@ -801,3 +801,35 @@ export const CommentsOutALine: Story = {
     await expect(editor).toHaveTextContent('{/* <Button /> */}');
   },
 };
+
+/**
+ * Once the editor has the focus, a template is read as CodeMirror's HTML: a tag that is typed is
+ * closed, also one in a dialect's own syntax, and Enter between two tags indents.
+ */
+export const ClosesATagOfATemplate: Story = {
+  args: { language: 'html', code: '<my-card>\n</my-card>', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    await userEvent.keyboard('{ArrowUp}{End}{Enter}<b @click="go(a > b)">');
+    await waitFor(() =>
+      expect(editor.innerText).toBe('<my-card>\n  <b @click="go(a > b)"></b>\n</my-card>')
+    );
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(editor.innerText).toBe('<my-card>\n  <b @click="go(a > b)">\n    \n  </b>\n</my-card>')
+    );
+  },
+};
+
+/** `</` closes the tag it is in, at the indent of its opening tag, also a tag with a hyphen. */
+export const ClosesATagOfATemplateAtItsIndent: Story = {
+  args: { language: 'html', code: '<my-card>\n  Hi', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    const mod = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+    await userEvent.keyboard(`{${mod}>}{End}{/${mod}}{Enter}</`);
+    await waitFor(() => expect(editor.innerText).toBe('<my-card>\n  Hi\n</my-card>'));
+  },
+};

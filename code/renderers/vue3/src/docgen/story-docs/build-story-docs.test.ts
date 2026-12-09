@@ -659,3 +659,98 @@ function renderSnippet(code: string) {
     })
   );
 }
+
+describe('a listener whose value the snippet does not print', () => {
+  const EVENTS = { ...DOCGEN_CATEGORIES, click: 'events' };
+
+  it('listens with the arg by its name, which code typed for the story is given', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = { args: { label: 'Hi', onClick: fn() } };`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet).toContain('<MyButton label="Hi" @click="onClick" />');
+    expect(story?.warning).toContain('`onClick: fn()`');
+  });
+
+  it("keeps the template's own listener for the event, in place of the arg's", async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = {
+  args: { label: 'Hi', onClick: fn() },
+  render: (args) => ({ components: { MyButton }, setup: () => ({ args }), template: '<MyButton v-bind="args" @click="console.log" />' }),
+};`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet).toContain('@click="console.log"');
+    expect(story?.snippet).not.toContain('@click="onClick"');
+  });
+
+  it('leaves it out where another name of the template is the name of the arg', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = {
+  args: { label: 'Hi', onClick: fn() },
+  render: (args) => ({ components: { MyButton }, setup: () => ({ args }), template: '<div v-for="onClick in [1, 2]"><MyButton v-bind="args" /></div>' }),
+};`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet).toContain('<MyButton label="Hi" />');
+    expect(story?.snippet).not.toContain('@click');
+  });
+
+  it('does not listen by name for a listener an `h()` tree writes, which is no arg', async () => {
+    const story = await primaryStory(
+      `import { h } from 'vue';
+import { fn } from 'storybook/test';
+export const Primary = {
+  args: { label: 'Hi' },
+  render: (args) => h(MyButton, { label: args.label, onClick: fn() }),
+};`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet).toBeUndefined();
+  });
+
+  it('listens on every element that binds the args', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = {
+  args: { label: 'Hi', onClick: fn() },
+  render: (args) => ({ components: { MyButton }, setup: () => ({ args }), template: '<MyButton v-bind="args" /><MyButton v-bind="args" active />' }),
+};`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet).toContain('<MyButton label="Hi" @click="onClick" />');
+    expect(story?.snippet).toContain('<MyButton label="Hi" @click="onClick" active />');
+  });
+
+  it('prints no value a template reads from such an arg itself', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = {
+  args: { label: 'Hi', onClick: fn() },
+  render: (args) => ({ components: { MyButton }, setup: () => ({ args }), template: '<MyButton :label="args.label" :onClick="args.onClick" />' }),
+};`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet).toBeUndefined();
+  });
+
+  it('leaves out an arg whose name no template can say', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = { args: { label: 'Hi', 'onUpdate:label': fn() } };`,
+      undefined,
+      { ...DOCGEN_CATEGORIES, 'update:label': 'events' }
+    );
+    expect(story?.snippet).toContain('<MyButton v-model:label="label" />');
+    expect(story?.snippet).not.toContain('onUpdate:label');
+  });
+});

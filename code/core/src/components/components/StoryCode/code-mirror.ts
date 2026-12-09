@@ -32,7 +32,7 @@ export const languageOf = (parser: EditorParser): Language => LRLanguage.define(
 // What typing needs loads when an editor first gets the focus, so code that is only read never
 // loads it:
 // - the undo history and the keys that edit;
-// - for JSX, CodeMirror's own language for it, which knows how its lines indent and what comments
+// - CodeMirror's own language for JSX or HTML, which knows how its lines indent and what comments
 //   them out, and closes a tag that is typed (it brings CodeMirror's completion along);
 // - with `components`, what can be typed is offered.
 // Keys pressed and text put in while it loads wait for it, in their order, after those pressed
@@ -59,15 +59,15 @@ function whileTypedIn(
     const late = setTimeout(() => (holding = false), HOLD_MS);
     loading = Promise.all([
       import('./code-editing.ts'),
-      grammar === 'jsx' ? import('@codemirror/lang-javascript') : undefined,
+      ownLanguage(grammar),
       components() && import('./code-completion.ts'),
     ])
-      .then(async ([{ editing: tools }, jsx, completing]) => {
+      .then(async ([{ editing: tools }, own, completing]) => {
         const offered = await completing?.completion(components);
         view.dispatch({
           effects: [
-            editing.reconfigure([tools, jsx?.autoCloseTags ?? [], offered || []]),
-            ...(jsx ? [read.reconfigure(jsx.tsxLanguage)] : []),
+            editing.reconfigure([tools, own.autoCloseTags, offered || []]),
+            read.reconfigure(own.language),
           ],
         });
       })
@@ -108,6 +108,22 @@ function whileTypedIn(
       drop: () => true,
     }),
   ];
+}
+
+// CodeMirror's own language for the grammar, and what closes a tag that is typed in it. A template's
+// tag such as `<Button />` closes itself, as it does in JSX, and a closing tag whose name has a
+// hyphen, as `</my-card>`, goes back to the indent of its opening one too, as HTML's own rule
+// leaves it where it is.
+async function ownLanguage(grammar: string) {
+  if (grammar === 'jsx') {
+    const { tsxLanguage, autoCloseTags } = await import('@codemirror/lang-javascript');
+    return { language: tsxLanguage, autoCloseTags };
+  }
+  const { htmlLanguage, autoCloseTags } = await import('@codemirror/lang-html');
+  return {
+    language: htmlLanguage.configure({ dialect: 'selfClosing' }),
+    autoCloseTags: [autoCloseTags, htmlLanguage.data.of({ indentOnInput: /^\s*<\/[\w.:-]+>$/ })],
+  };
 }
 
 // A key or a text as the editor takes it: by its keys, as a character that is typed, or as a

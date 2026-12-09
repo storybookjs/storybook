@@ -219,6 +219,42 @@ describe('renderFromCode', () => {
     ).toBe('<div class="card"><b title="x" id="Hello">C</b><p>D</p></div>');
   });
 
+  it('keeps what the components in a `<Suspense>` hold', async () => {
+    await draw(compile('<Suspense><div><p :id="GREETING">A</p><Toggle /></div></Suspense>'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<Suspense><div class="x"><Toggle /></div></Suspense>'))).toBe(
+      '<div class="x"><button>open</button></div>'
+    );
+  });
+
+  it('keeps the drawing and what its components hold where an edit throws while it is drawn', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await draw(compile('<div><Toggle /></div>'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<div><Toggle />{{ GREETING.no.such }}</div>'))).toBe(
+      '<div><button>open</button></div>'
+    );
+    expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
+    expect(await draw(compile('<div class="x"><Toggle /></div>'))).toBe(
+      '<div class="x"><button>open</button></div>'
+    );
+  });
+
+  it('draws an edit on each canvas with a cache of its own', async () => {
+    const edit = compile('<p v-once>{{ label }}</p>');
+    const first = await draw(edit, { label: 'One' });
+    const drawnFirst = teardown;
+    canvas = document.createElement('div');
+
+    expect(await draw(edit, { label: 'Two' })).toBe('<p>Two</p>');
+    expect(first).toBe('<p>One</p>');
+    drawnFirst();
+  });
+
   it('draws what an edit puts in a `v-once`', async () => {
     await draw(compile('<p v-once>One</p>'));
 

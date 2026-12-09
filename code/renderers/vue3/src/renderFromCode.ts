@@ -2,7 +2,6 @@ import { logger } from 'storybook/internal/client-logger';
 import type { ArgsStoryFn, RenderFromCode } from 'storybook/internal/types';
 
 import {
-  type Component,
   type ComponentOptions,
   type InjectionKey,
   type ShallowRef,
@@ -22,9 +21,8 @@ import type { VueRenderer } from './types.ts';
 
 type Edit = {
   draw: (context: object, cache: unknown[]) => unknown;
-  // The cache of `v-once` and `v-memo`, by place in the template, so it is the edit's own.
+  // The cache of `v-once` and `v-memo`, by place in the template: the edit's own, on each canvas.
   cache: unknown[];
-  components: Record<string, Component>;
   onError: (error: unknown) => void;
 };
 
@@ -35,14 +33,18 @@ const drawn = new WeakMap<HTMLElement, ShallowRef<Edit>>();
 
 // Vue's diff trusts what the compiler marked of a template's vnodes only between two drawings of
 // the same template. An edit draws another one, so each vnode of the template says what Vue's own
-// render functions and slots written by hand say: compare all of me (`PatchFlags.BAIL`, which
-// `@vue/shared` does not hand out). The vnodes a component draws itself keep their marks.
+// render functions and slots written by hand say: compare all of me (`PatchFlags.BAIL` of
+// `@vue/shared`, which `vue` does not hand out). The vnodes a component draws itself keep their
+// marks. A vnode drawn again, as one of `v-once`, is compared in full already.
 const BAIL = -2;
 function bail<Node>(node: Node): Node {
   if (Array.isArray(node)) {
     node.forEach(bail);
-  } else if (isVNode(node)) {
+  } else if (isVNode(node) && node.patchFlag !== BAIL) {
     node.patchFlag = BAIL;
+    // What a `<Suspense>` shows, which Vue takes from its slots when the vnode is made.
+    bail(node.ssContent);
+    bail(node.ssFallback);
     const { children } = node;
     if (Array.isArray(children)) {
       children.forEach(bail);
@@ -75,31 +77,37 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
   // Vue keeps a name that starts with `$` or `_` to itself, and warns for one a setup returns.
   const names = Object.fromEntries(Object.entries(scope).filter(([name]) => !/^[$_]/.test(name)));
 
-  let edit: Edit | undefined;
   const typed: ArgsStoryFn<VueRenderer> = (args, context) => {
     const story = render(args, context);
     const own: ComponentOptions = typeof story === 'function' || isVNode(story) ? {} : story;
-    edit ??= {
-      draw: draw as Edit['draw'],
-      cache: [],
-      // Inherited, not registered: Vue warns for a registered name of an HTML tag, such as `meta`.
-      components: { __proto__: scope, ...own.components },
-      onError,
-    };
-    const shown = drawn.get(context.canvasElement) ?? shallowRef(edit);
+    const shown = drawn.get(context.canvasElement) ?? shallowRef<Edit>();
     drawn.set(context.canvasElement, shown);
-    shown.value = edit;
+    if (shown.value?.draw !== draw) {
+      shown.value = { draw: draw as Edit['draw'], cache: [], onError };
+    }
 
-    // The template's component, which the story keeps while it is typed in.
+    // The template's component, which the story keeps while it is typed in. An edit that throws
+    // while it is drawn leaves the drawing before it, and what its components hold, as it was.
+    let last: unknown;
     const template: ComponentOptions = {
       ...own,
-      get components() {
-        return shown.value.components;
-      },
+      // Inherited, not registered: Vue warns for a registered name of an HTML tag, such as `meta`.
+      components: { __proto__: scope, ...own.components },
       setup: () => ({ ...names, ...inject(STORY) }),
       // Marked as Vue marks a template it compiles at runtime, which names what it reads by `with`.
       render: Object.assign(
-        (context: object) => bail(shown.value.draw(context, shown.value.cache)),
+        (context: object) => {
+          try {
+            last = bail(shown.value!.draw(context, shown.value!.cache));
+          } catch (error) {
+            if (last === undefined) {
+              throw error;
+            }
+            logger.error(error);
+            shown.value!.onError(error);
+          }
+          return last;
+        },
         { _rc: true }
       ),
     };
@@ -118,7 +126,7 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
       setup() {
         onErrorCaptured((error) => {
           logger.error(error);
-          shown.value.onError(error);
+          shown.value!.onError(error);
           return false;
         });
         return () => h(ownSetup);

@@ -4,52 +4,31 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-lit-property-only--args-default-render": {
-      "formatted": {
-        "narrow": [
-          "<lit-property-only",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "
-  label="Default render"",
-          },
-          "
-></lit-property-only>",
-          {
-            "kind": "props",
-            "properties": [
-              {
-                "arg": "items",
-                "name": "items",
-                "tag": "lit-property-only",
-              },
-              {
-                "arg": "config",
-                "name": "config",
-                "tag": "lit-property-only",
-              },
-            ],
-            "space": "
-",
-            "spread": true,
-            "text": "",
-          },
-        ],
-      },
       "id": "webcomponentsfixtures-lit-property-only--args-default-render",
+      "markup": "<lit-property-only⟦attr label mode="field" ~" "⟫ label="Default render"⟧></lit-property-only>⟦props * properties=[{"arg":"items","name":"items","tag":"lit-property-only"},{"arg":"config","name":"config","tag":"lit-property-only"}] ~"\n"⟫⟧",
       "name": "Args Default Render",
+      "narrow": "<lit-property-only⟦attr label mode="field" ~"\n  "⟫
+  label="Default render"⟧
+></lit-property-only>⟦props * properties=[{"arg":"items","name":"items","tag":"lit-property-only"},{"arg":"config","name":"config","tag":"lit-property-only"}] ~"\n"⟫⟧",
       "partial": true,
       "snippet": "<lit-property-only label="Default render"></lit-property-only>",
       "template": "<lit-property-only⟦attr label mode="field" ~" "⟫ label="Default render"⟧></lit-property-only>⟦props * properties=[{"arg":"items","name":"items","tag":"lit-property-only"},{"arg":"config","name":"config","tag":"lit-property-only"}] ~"\n"⟫⟧",
       "warning": "Incomplete snippet: properties without an attribute: `items`, `config`.",
     },
     "webcomponentsfixtures-lit-property-only--dom-node": {
-      "formatted": {
-        "narrow": [
-          "() => {
+      "id": "webcomponentsfixtures-lit-property-only--dom-node",
+      "markup": "() => {
+  const el = document.createElement("lit-property-only") as HTMLElement & {
+    config?: unknown;
+    items?: unknown;
+  };
+  el.setAttribute("label", String(⟦code label⟫"Configured"⟧));
+  el.items = ⟦code items⟫[{ name: "Alpha" }, { name: "Beta" }]⟧;
+  el.config = ⟦code config⟫{ dense: true, theme: "dark" }⟧;
+  return el;
+}",
+      "name": "Dom Node",
+      "narrow": "() => {
   const el = document.createElement(
     "lit-property-only",
   ) as HTMLElement & {
@@ -58,80 +37,18 @@
   };
   el.setAttribute(
     "label",
-    String(",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Configured"",
-          },
-          "),
+    String(⟦code label⟫"Configured"⟧),
   );
-  el.items = ",
-          {
-            "arg": "items",
-            "kind": "code",
-            "text": "[
+  el.items = ⟦code items⟫[
     { name: "Alpha" },
     { name: "Beta" },
-  ]",
-          },
-          ";
-  el.config = ",
-          {
-            "arg": "config",
-            "kind": "code",
-            "text": "{
+  ]⟧;
+  el.config = ⟦code config⟫{
     dense: true,
     theme: "dark",
-  }",
-          },
-          ";
+  }⟧;
   return el;
 }",
-        ],
-        "wide": [
-          "() => {
-  const el = document.createElement("lit-property-only") as HTMLElement & {
-    config?: unknown;
-    items?: unknown;
-  };
-  el.setAttribute("label", String(",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Configured"",
-          },
-          "));
-  el.items = ",
-          {
-            "arg": "items",
-            "kind": "code",
-            "text": "[{ name: "Alpha" }, { name: "Beta" }]",
-          },
-          ";
-  el.config = ",
-          {
-            "arg": "config",
-            "kind": "code",
-            "text": "{ dense: true, theme: "dark" }",
-          },
-          ";
-  return el;
-}",
-        ],
-      },
-      "id": "webcomponentsfixtures-lit-property-only--dom-node",
-      "markup": "() => {
-  const el = document.createElement("lit-property-only") as HTMLElement & {
-    config?: unknown;
-    items?: unknown;
-  };
-  el.setAttribute("label", String("Configured"));
-  el.items = [{ name: "Alpha" }, { name: "Beta" }];
-  el.config = { dense: true, theme: "dark" };
-  return el;
-}",
-      "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('lit-property-only') as HTMLElement & {
     config?: unknown;
@@ -154,66 +71,24 @@
 };",
     },
     "webcomponentsfixtures-lit-property-only--lit-template": {
-      "formatted": {
-        "narrow": [
-          "html`<lit-property-only
-  label=${",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Configured"",
-          },
-          "}
-  .items=${",
-          {
-            "arg": "items",
-            "kind": "code",
-            "text": "[
+      "id": "webcomponentsfixtures-lit-property-only--lit-template",
+      "markup": "html`<lit-property-only
+  label=${⟦code label⟫"Configured"⟧}
+  .items=${⟦code items⟫[{ name: "Alpha" }, { name: "Beta" }]⟧}
+  .config=${⟦code config⟫{ dense: true, theme: "dark" }⟧}
+></lit-property-only>`",
+      "name": "Lit Template",
+      "narrow": "html`<lit-property-only
+  label=${⟦code label⟫"Configured"⟧}
+  .items=${⟦code items⟫[
     { name: "Alpha" },
     { name: "Beta" },
-  ]",
-          },
-          "}
-  .config=${",
-          {
-            "arg": "config",
-            "kind": "code",
-            "text": "{
+  ]⟧}
+  .config=${⟦code config⟫{
     dense: true,
     theme: "dark",
-  }",
-          },
-          "}
+  }⟧}
 ></lit-property-only>`",
-        ],
-        "wide": [
-          "html`<lit-property-only
-  label=${",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Configured"",
-          },
-          "}
-  .items=${",
-          {
-            "arg": "items",
-            "kind": "code",
-            "text": "[{ name: "Alpha" }, { name: "Beta" }]",
-          },
-          "}
-  .config=${",
-          {
-            "arg": "config",
-            "kind": "code",
-            "text": "{ dense: true, theme: "dark" }",
-          },
-          "}
-></lit-property-only>`",
-        ],
-      },
-      "id": "webcomponentsfixtures-lit-property-only--lit-template",
-      "name": "Lit Template",
       "snippet": "html`<lit-property-only
   label=${'Configured'}
   .items=${[{ name: 'Alpha' }, { name: 'Beta' }]}

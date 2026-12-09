@@ -6,7 +6,7 @@
     "forms-csf1-legacy--assigned-args": {
       "description": undefined,
       "id": "forms-csf1-legacy--assigned-args",
-      "markup": "<CsfOneButton label="Assigned" />",
+      "markup": "<CsfOneButton⟦attr label ~" "⟫ label="Assigned"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Assigned Args",
       "snippet": "<script lang="ts" setup>
 import CsfOneButton from './CsfOneButton.vue';
@@ -27,7 +27,7 @@ import CsfOneButton from './CsfOneButton.vue';
     "forms-csf1-legacy--assigned-args-override-inline": {
       "description": undefined,
       "id": "forms-csf1-legacy--assigned-args-override-inline",
-      "markup": "<CsfOneButton label="Assigned wins" />",
+      "markup": "<CsfOneButton⟦attr label ~" "⟫ label="Assigned wins"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Assigned Args Override Inline",
       "snippet": "<script lang="ts" setup>
 import CsfOneButton from './CsfOneButton.vue';

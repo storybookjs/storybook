@@ -9,18 +9,8 @@
       "snippet": "<h1>Authored</h1>",
     },
     "webcomponentsstorydocs-no-component--default": {
-      "formatted": {
-        "wide": [
-          "html`<h1>${",
-          {
-            "arg": "heading",
-            "kind": "code",
-            "text": ""Hello"",
-          },
-          "}</h1>`",
-        ],
-      },
       "id": "webcomponentsstorydocs-no-component--default",
+      "markup": "html`<h1>${⟦code heading⟫"Hello"⟧}</h1>`",
       "name": "Default",
       "snippet": "html`<h1>${'Hello'}</h1>`",
       "template": "html`<h1>${⟦code heading⟫'Hello'⟧}</h1>`",

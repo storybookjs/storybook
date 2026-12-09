@@ -5,31 +5,13 @@
   "stories": {
     "forms-v-model--v-model-binding": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<VModelInput
-  v-model:checked="checked"
-  v-model="modelValue"",
-          {
-            "except": [
-              "modelValue",
-              "checked",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-v-model--v-model-binding",
-      "markup": "<VModelInput v-model:checked="checked" v-model="modelValue" />",
+      "markup": "<VModelInput v-model:checked="checked" v-model="modelValue"⟦props * except=["modelValue","checked"] separator=" " ~" "⟫⟧ />",
       "name": "V Model Binding",
+      "narrow": "<VModelInput
+  v-model:checked="checked"
+  v-model="modelValue"⟦props * except=["modelValue","checked"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";
 import VModelInput from './VModelInput.vue';

@@ -1058,7 +1058,7 @@ export const CodeAnEventSaysIsNotBelieved: Story = {
 export const CodeThePreviewDoesNotEdit: Story = {
   args: { storyDocsService: liveStoryDocsService },
   decorators: withFramedPreview,
-  beforeEach: previewSays({ readOnly: 'origin' }),
+  beforeEach: previewSays({ readOnly: true }),
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 100));

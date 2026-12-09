@@ -5,54 +5,14 @@
   "stories": {
     "forms-props-basic-types--props-as-written": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<PropsBasicTypes",
-          {
-            "arg": "count",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  :count="2"",
-          },
-          {
-            "arg": "enabled",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  enabled",
-          },
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  label="Hello"",
-          },
-          {
-            "except": [
-              "label",
-              "count",
-              "enabled",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-props-basic-types--props-as-written",
-      "markup": "<PropsBasicTypes :count="2" enabled label="Hello" />",
+      "markup": "<PropsBasicTypes⟦attr count ~" "⟫ :count="2"⟧⟦attr enabled ~" "⟫ enabled⟧⟦attr label ~" "⟫ label="Hello"⟧⟦props * except=["label","count","enabled"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<PropsBasicTypes⟦attr count ~"\n  "⟫
+  :count="2"⟧⟦attr enabled ~"\n  "⟫
+  enabled⟧⟦attr label ~"\n  "⟫
+  label="Hello"⟧⟦props * except=["label","count","enabled"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import PropsBasicTypes from './PropsBasicTypes.vue';
 </script>
@@ -75,10 +35,10 @@ import PropsBasicTypes from './PropsBasicTypes.vue';
       "markup": "<PropsBasicTypes
   :big="big"
   :config="config"
-  :formatter="formatter"
-  label="Formatted"
+  :formatter="formatter"⟦attr label ~"\n  "⟫
+  label="Formatted"⟧
   :tags="tags"
-  :token="token"
+  :token="token"⟦props * except=["label","tags","config","formatter","token","big"] separator="\n  " ~"\n  "⟫⟧
 />",
       "name": "Unrepresentable Args",
       "snippet": "<script lang="ts" setup>

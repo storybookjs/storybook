@@ -5,6 +5,13 @@
   "stories": {
     "webcomponentsfixtures-lit-slots-and-css--args-default-render": {
       "id": "webcomponentsfixtures-lit-slots-and-css--args-default-render",
+      "markup": "<style>⟦rule panel-part selector="lit-slots-and-css::part(panel)" ~"\n  "⟫
+  lit-slots-and-css::part(panel) { color: rebeccapurple; }⟧
+</style>
+<lit-slots-and-css⟦attr heading mode="field" ~" "⟫ heading="Default render"⟧ style="⟦css --slot-panel-color⟫--slot-panel-color: teal;⟧">⟦slot default-slot name="default" ~"\n  "⟫
+  Body <b>text</b>⟧⟦slot actions-slot name="actions" ~"\n  "⟫
+  <button slot="actions">Confirm</button>⟧
+</lit-slots-and-css>",
       "name": "Args Default Render",
       "snippet": "<style>
   lit-slots-and-css::part(panel) { color: rebeccapurple; }
@@ -22,21 +29,26 @@
 </lit-slots-and-css>",
     },
     "webcomponentsfixtures-lit-slots-and-css--dom-node": {
-      "formatted": {
-        "narrow": [
-          "() => {
+      "id": "webcomponentsfixtures-lit-slots-and-css--dom-node",
+      "markup": "() => {
+  const el = document.createElement("lit-slots-and-css");
+  el.setAttribute("heading", String(⟦code heading⟫"Projected"⟧));
+  const body = document.createElement("p");
+  body.textContent = "Default slot content";
+  const action = document.createElement("button");
+  action.slot = "actions";
+  action.textContent = "Confirm";
+  el.append(body, action);
+  return el;
+}",
+      "name": "Dom Node",
+      "narrow": "() => {
   const el = document.createElement(
     "lit-slots-and-css",
   );
   el.setAttribute(
     "heading",
-    String(",
-          {
-            "arg": "heading",
-            "kind": "code",
-            "text": ""Projected"",
-          },
-          "),
+    String(⟦code heading⟫"Projected"⟧),
   );
   const body =
     document.createElement("p");
@@ -49,40 +61,6 @@
   el.append(body, action);
   return el;
 }",
-        ],
-        "wide": [
-          "() => {
-  const el = document.createElement("lit-slots-and-css");
-  el.setAttribute("heading", String(",
-          {
-            "arg": "heading",
-            "kind": "code",
-            "text": ""Projected"",
-          },
-          "));
-  const body = document.createElement("p");
-  body.textContent = "Default slot content";
-  const action = document.createElement("button");
-  action.slot = "actions";
-  action.textContent = "Confirm";
-  el.append(body, action);
-  return el;
-}",
-        ],
-      },
-      "id": "webcomponentsfixtures-lit-slots-and-css--dom-node",
-      "markup": "() => {
-  const el = document.createElement("lit-slots-and-css");
-  el.setAttribute("heading", String("Projected"));
-  const body = document.createElement("p");
-  body.textContent = "Default slot content";
-  const action = document.createElement("button");
-  action.slot = "actions";
-  action.textContent = "Confirm";
-  el.append(body, action);
-  return el;
-}",
-      "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('lit-slots-and-css');
   el.setAttribute('heading', String('Projected'));
@@ -107,38 +85,20 @@
 };",
     },
     "webcomponentsfixtures-lit-slots-and-css--lit-template": {
-      "formatted": {
-        "narrow": [
-          "html`<lit-slots-and-css
-  heading=${",
-          {
-            "arg": "heading",
-            "kind": "code",
-            "text": ""Projected"",
-          },
-          "}
+      "id": "webcomponentsfixtures-lit-slots-and-css--lit-template",
+      "markup": "html`<lit-slots-and-css heading=${⟦code heading⟫"Projected"⟧}>
+  <p>Default slot content</p>
+  <button slot="actions">Confirm</button>
+</lit-slots-and-css>`",
+      "name": "Lit Template",
+      "narrow": "html`<lit-slots-and-css
+  heading=${⟦code heading⟫"Projected"⟧}
 >
   <p>Default slot content</p>
   <button slot="actions">
     Confirm
   </button>
 </lit-slots-and-css>`",
-        ],
-        "wide": [
-          "html`<lit-slots-and-css heading=${",
-          {
-            "arg": "heading",
-            "kind": "code",
-            "text": ""Projected"",
-          },
-          "}>
-  <p>Default slot content</p>
-  <button slot="actions">Confirm</button>
-</lit-slots-and-css>`",
-        ],
-      },
-      "id": "webcomponentsfixtures-lit-slots-and-css--lit-template",
-      "name": "Lit Template",
       "snippet": "html`<lit-slots-and-css heading=${'Projected'}>
   <p>Default slot content</p>
   <button slot="actions">Confirm</button>

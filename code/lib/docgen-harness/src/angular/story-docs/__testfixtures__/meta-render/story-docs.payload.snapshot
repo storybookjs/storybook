@@ -5,16 +5,12 @@
   "stories": {
     "storydocs-meta-render--inherits-meta-render": {
       "description": "Inherits the meta-level render, so no snippet can be derived.",
-      "formatted": {
-        "narrow": [
-          "<sb-meta-render
-  [label]="label"
-></sb-meta-render>",
-        ],
-      },
       "id": "storydocs-meta-render--inherits-meta-render",
       "markup": "<sb-meta-render [label]="label"></sb-meta-render>",
       "name": "Inherits Meta Render",
+      "narrow": "<sb-meta-render
+  [label]="label"
+></sb-meta-render>",
       "snippet": "import { Component } from '@angular/core';
 import { MetaRenderComponent } from './meta-render.component.ts';
 

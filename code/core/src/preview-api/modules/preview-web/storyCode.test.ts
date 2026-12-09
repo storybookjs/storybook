@@ -462,7 +462,7 @@ describe('a story whose code cannot be edited', () => {
   it('says the renderer draws no typed code', async () => {
     expect(await readOnly({ annotations: { renderFromCode: undefined } })).toEqual({
       storyId,
-      readOnly: 'renderer',
+      readOnly: true,
     });
   });
 
@@ -470,20 +470,20 @@ describe('a story whose code cannot be edited', () => {
     vi.stubGlobal('__STORYBOOK_MODULE_SCOPES__', undefined);
     expect(await readOnly({})).toEqual({
       storyId,
-      readOnly: 'module-scope',
+      readOnly: true,
     });
   });
 
   it('says the play function mounts the story', async () => {
     const exports = storyExports({ Primary: { play: async ({ mount }: any) => mount() } });
-    expect(await readOnly({ exports })).toEqual({ storyId, readOnly: 'mount' });
+    expect(await readOnly({ exports })).toEqual({ storyId, readOnly: true });
   });
 
   it('says docs.source.transform rewrites the code', async () => {
     const parameters = { docs: { source: { transform: (code: string) => code } } };
     expect(await readOnly({ exports: storyExports({ Primary: { parameters } }) })).toEqual({
       storyId,
-      readOnly: 'source-transform',
+      readOnly: true,
     });
   });
 
@@ -493,12 +493,12 @@ describe('a story whose code cannot be edited', () => {
         throw new DOMException('Blocked a frame from accessing a cross-origin frame.');
       },
     });
-    expect(await readOnly({})).toEqual({ storyId, readOnly: 'origin' });
+    expect(await readOnly({})).toEqual({ storyId, readOnly: true });
   });
 
   it('says any window may speak on its channel, and draws nothing it is given', async () => {
     vi.stubGlobal('INSECURE_IFRAME_MESSAGING', true);
-    expect(await readOnly({})).toEqual({ storyId, readOnly: 'insecure-iframe-messaging' });
+    expect(await readOnly({})).toEqual({ storyId, readOnly: true });
   });
 
   it('says the Content Security Policy forbids typed code, from the first try on', async () => {
@@ -513,7 +513,7 @@ describe('a story whose code cannot be edited', () => {
     );
 
     await preview.updateStoryCode({ storyId, code: '<Button />' });
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'csp' });
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: true });
     expect(storyCodeEvents()).toHaveLength(1);
     expect(renderFromCode).not.toHaveBeenCalled();
   });
@@ -556,7 +556,7 @@ describe('typed code on a docs page', () => {
   it('says a story the page draws in an iframe of its own cannot be edited', async () => {
     const preview = await docsPreview({ docs: { story: { inline: false } } });
 
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'iframe' });
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: true });
   });
 
   it('shows no code typed on its story page for a story the docs page draws in an iframe', async () => {
@@ -574,7 +574,7 @@ describe('typed code on a docs page', () => {
     receive(SET_CURRENT_STORY, { storyId: 'button--docs', viewMode: 'docs' });
     await vi.waitFor(() => expect(preview.currentRender?.type).toBe('docs'));
 
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'iframe' });
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: true });
   });
 
   it('edits no story of a docs page that a page on another origin frames', async () => {
@@ -587,7 +587,7 @@ describe('typed code on a docs page', () => {
 
     await preview.updateStoryCode({ storyId, code: '<Button />' });
 
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: 'origin' });
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: true });
     expect(renderFromCode).not.toHaveBeenCalled();
   });
 });

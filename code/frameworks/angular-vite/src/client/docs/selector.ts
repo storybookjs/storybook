@@ -78,10 +78,16 @@ function matches(
   );
 }
 
+// Whether a selector names anything; the empty one of a component without docs names nothing.
+const named = ({ tag, attributes, classes, not }: Selector) =>
+  tag !== undefined || attributes.length + classes.length + not.length > 0;
+
 // The first selector of `selectorList` that `element` matches, as Angular matches a directive.
 const matched = (element: CodeElement, selectorList: string) => {
   const attributes = attributesOf(element);
-  return parse(selectorList).find((selector) => matches(selector, element, attributes));
+  return parse(selectorList).find(
+    (selector) => named(selector) && matches(selector, element, attributes)
+  );
 };
 
 // Whether `element` matches the CSS selector `selectorList`, as Angular matches a directive.

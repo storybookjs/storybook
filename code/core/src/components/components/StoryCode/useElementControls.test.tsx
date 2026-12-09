@@ -150,6 +150,19 @@ describe('useElementControls', () => {
     expect(storyCode.update).toHaveBeenCalledWith(narrow.replace('One', 'Two'));
   });
 
+  it("shows the story's own element at once while the names of the story files are asked for", async () => {
+    const service = {
+      queries: {
+        storyComponents: { subscribe: () => () => {} },
+        storyComponent: { subscribe: () => () => {} },
+      },
+    };
+    const asked = { ...story, components: service as never };
+    const rendered = page('card--asked', [{ code }], storyCodeOf(), asked);
+    await named(rendered, 'Card');
+    expect(Object.keys(elementOf(rendered).rows)).toContain('title');
+  });
+
   it("filters the props of the story's own component only", async () => {
     const filtered = { ...story, parameters: { controls: { include: ['title'] } } };
     const rendered = renderHook(() => {

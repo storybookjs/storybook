@@ -431,17 +431,18 @@ describe('elementControls', () => {
     expect(Object.keys(element(controls).rows)).toEqual(['size', 'children', 'disabled']);
   });
 
-  it('asks for the props of another component only once a caret is in one', () => {
+  it('asks for the props of another component the story files name, also before a caret', () => {
     const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
     const names = ['Card', 'Button'];
     expect(read({ typed: nested, at: 1, names }).controls).toMatchObject({
       name: 'Card',
       other: 'Card',
     });
+    // A story without args has the controls of its first element from the start, all of them.
     const withoutButton = '<Card>Go</Card>';
     expect(read({ typed: withoutButton, names }).controls).toMatchObject({
       name: 'Card',
-      other: undefined,
+      other: 'Card',
     });
     expect(read({ typed: nested, at: 1, names: ['Button'] }).controls).toMatchObject({
       other: undefined,

@@ -165,10 +165,10 @@ export function useElementControls(
 
   const componentId = storyId.split('--')[0];
   const components = story?.components;
-  // The names the story files can name, by the key of each one's props, asked for once a caret is
-  // in the code. A key changes with the props of its component.
+  // The names the story files can name, by the key of each one's props, asked for wherever the
+  // controls are of the code. A key changes with the props of its component.
   const [named, setNamed] = useState<{ id: string; keys: Record<string, string> }>();
-  const asking = Boolean(tools?.language && components && page?.caret);
+  const asking = Boolean(tools?.language && components && code !== undefined);
   useEffect(
     () =>
       asking
@@ -244,6 +244,10 @@ export function useElementControls(
         : undefined,
     [components, componentId, other, otherKey]
   );
+  // The table comes once, whole: until the props of its element are read, it holds what it drew
+  // last, or before that waits as it does for the code.
   const kept = settled.current?.storyId === storyId ? settled.current.controls : undefined;
-  return reading && kept ? kept : controls;
+  return reading
+    ? (kept ?? { off: said?.code !== undefined && !said.error, loading: true })
+    : controls;
 }

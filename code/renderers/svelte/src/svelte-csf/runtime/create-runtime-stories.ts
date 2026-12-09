@@ -86,8 +86,13 @@ export const createRuntimeStories = (Stories: Component, meta: ComponentAnnotati
     });
     // Children drawn as they are read no args, and Storybook asks the render's arity whether a story
     // does: such a story's controls are those of its first element, as a story without args has.
+    // `Story.svelte` draws them so with `asChild` or without a component to give them to; an
+    // `asChild` that changes later is read as it was first.
+    const content = repository.stories.get(contentExportName);
     const readsNoArgs =
-      asChildStory?.asChild === true && !repository.stories.get(contentExportName)?.template;
+      !content?.template &&
+      Boolean(content?.children) &&
+      (asChildStory?.asChild === true || !meta.component);
     const storyObj: StoryObj<Cmp> = {
       ...annotations,
       render: readsNoArgs ? (...given: Parameters<typeof render>) => render(...given) : render,

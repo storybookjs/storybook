@@ -71,9 +71,10 @@ export function createServerArgTypes(docgen: Docgen): StrictArgTypes {
     const callable =
       type?.type === 'function' ||
       (type?.type === 'union' && type.types.some((member) => member.type === 'function'));
-    // No control or value can give an element; the component gives it, to a binding, so it has no row,
-    // as React's `ref` has none.
+    // No control can give an element. One the component binds, such as `ref`, it gives itself, to
+    // `bind:ref`, so it has no row, as React's `ref` has none.
     const element = type !== undefined && isElement(type);
+    const bound = element && (prop.jsDocTags ?? []).some(({ name }) => name === 'bindable');
     const literals = type?.type === 'union' ? type.types : [];
     const values = literals.flatMap((type) =>
       type.type === 'literal' && typeof type.value !== 'boolean' ? [type.value] : []
@@ -122,7 +123,7 @@ export function createServerArgTypes(docgen: Docgen): StrictArgTypes {
             ? 'events'
             : 'properties',
         ...(Object.keys(jsDocTags).length > 0 ? { jsDocTags } : {}),
-        ...(element ? { disable: true } : {}),
+        ...(bound ? { disable: true } : {}),
       },
     };
   }

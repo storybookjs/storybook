@@ -4,6 +4,8 @@ import { fn } from 'storybook/test';
 
 import type { Args, ArgsStoryFn, RenderContext, StoryContext } from 'storybook/internal/types';
 
+import type { Component } from 'svelte';
+
 import Button from './__test__/Button.svelte';
 import Layout from './__test__/Layout.svelte';
 import { renderToCanvas } from './render.ts';
@@ -47,7 +49,10 @@ describe('renderFromCode', () => {
   });
 
   it("takes over from the file's render in its canvas, and gives it back", async () => {
-    const file: ArgsStoryFn<SvelteRenderer> = (args) => ({ Component: Button, props: args });
+    const file: ArgsStoryFn<SvelteRenderer> = (args) => ({
+      Component: Button as Component<Args>,
+      props: args,
+    });
     const canvas = await draw(file, { label: 'From the file' });
 
     await draw(compile('<Button label="Typed" />', { Button }), {}, canvas);

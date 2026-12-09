@@ -11,8 +11,10 @@ import type { SvelteRenderer } from './types.ts';
 const storyContext = { id: 'story' } as StoryContext<SvelteRenderer>;
 
 const onError = vi.fn();
+// Typed markup draws the story itself, so the render of the story's file is not read.
+const fileRender: ArgsStoryFn<SvelteRenderer> = () => ({});
 const compile = (code: string, scope: Record<string, unknown>) =>
-  renderFromCode(code, { scope, onError });
+  renderFromCode(code, { scope, render: fileRender, onError });
 
 beforeEach(() => {
   onError.mockClear();

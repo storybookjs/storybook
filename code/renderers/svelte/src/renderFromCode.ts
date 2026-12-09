@@ -34,6 +34,11 @@ const namingSpies = (component: (...args: unknown[]) => unknown) =>
 const HOLES = '__sbHoles';
 
 type Node = { type: string; start: number; end: number; [key: string]: any };
+
+// The props a component is given as values, which its tag spreads.
+class Props {
+  constructor(readonly record: Record<string, unknown>) {}
+}
 const NOT_A_VALUE = Symbol('not a value');
 
 // The value of an expression that is a value written out, such as `3`, `false`, `'sm'` or `{ a: 1 }`.
@@ -73,80 +78,110 @@ function valueOf(node: Node): unknown {
 
 /**
  * The markup with each value it writes out read from a hole instead, and those values. Two edits
- * that differ only in values have the same skeleton, which is compiled once and drawn on.
+ * that differ only in values compile to the same component, which draws on with the new values.
  *
- * A value is a text, without the whitespace around it that Svelte trims; an attribute's text, or
- * its bare `true`; or an attribute or `{…}` that is only a value written out. A text that holds an
- * entity stays in the skeleton.
+ * A value is a text, without the whitespace around it that Svelte trims; an attribute's text; or an
+ * attribute or `{…}` that is only a value written out. A text that holds an entity stays as it is.
+ * The attributes of a component that are a string, a number or a boolean are its props, one hole
+ * for them all, so adding, removing or renaming one is a change of values too.
  */
-function holesOf(code: string): { skeleton: string; values: unknown[] } | undefined {
+function holesOf(code: string) {
   let root: { fragment: Node };
   try {
-    root = parse(code, { modern: true }) as unknown as { fragment: Node };
+    // The script that follows, as when it is compiled, lets an expression be TypeScript.
+    root = parse(`${code}\n<script lang="ts"></script>`, { modern: true }) as unknown as {
+      fragment: Node;
+    };
   } catch {
     return undefined;
   }
-  const holes: {
-    start: number;
-    end: number;
-    value: unknown;
-    braces: boolean;
-  }[] = [];
-  const hole = (start: number, end: number, value: unknown, braces = true) =>
-    holes.push({ start, end, value, braces });
+  // What the skeleton writes for a part of the code, by the hole it reads, if it reads one.
+  const edits: { start: number; end: number; write: (read: string) => string; hole?: unknown }[] =
+    [];
+  const hole = (
+    start: number,
+    end: number,
+    value: unknown,
+    write = (read: string) => `{${read}}`
+  ) => edits.push({ start, end, write, hole: value });
   const text = (node: Node, verbatim: boolean) => {
     if (node.raw.includes('&') || !node.raw.trim()) {
       return;
     }
-    const lead = verbatim ? 0 : node.raw.length - node.raw.replace(/^[ \t\n\r\f]+/, '').length;
-    const trail = verbatim ? 0 : node.raw.length - node.raw.replace(/[ \t\n\r\f]+$/, '').length;
+    const lead = verbatim ? 0 : node.raw.length - node.raw.trimStart().length;
+    const trail = verbatim ? 0 : node.raw.length - node.raw.trimEnd().length;
     hole(node.start + lead, node.end - trail, node.raw.slice(lead, node.raw.length - trail));
   };
-  const walk = (node: Node | undefined, verbatim = false): void => {
-    if (!node || typeof node !== 'object') {
-      return;
-    }
+  // The value an attribute writes out, if it is one: its text, its bare `true` or `{…}` of a value.
+  const valueOfAttribute = ({ value }: Node) =>
+    value === true
+      ? true
+      : Array.isArray(value)
+        ? value.length === 1 && value[0].type === 'Text'
+          ? value[0].data
+          : NOT_A_VALUE
+        : valueOf(value.expression);
+
+  const walk = (node: Node, verbatim = false): void => {
     if (node.type === 'Text') {
       return text(node, verbatim);
     }
     if (node.type === 'ExpressionTag') {
       const value = valueOf(node.expression);
       return void (
-        value !== NOT_A_VALUE && hole(node.expression.start, node.expression.end, value, false)
+        value !== NOT_A_VALUE &&
+        hole(node.expression.start, node.expression.end, value, (read) => read)
       );
     }
     if (/^(script|style|svelte:options)$/.test(node.name)) {
       return;
     }
-    for (const attribute of node.attributes ?? []) {
+    const attributes: Node[] = node.attributes ?? [];
+    const spread = attributes.findLastIndex((attribute) => attribute.type !== 'Attribute');
+    const props: Record<string, unknown> = {};
+    attributes.forEach((attribute, index) => {
       // Svelte wants some attributes written out, such as an input's `type` when it binds a value.
       if (
         attribute.type !== 'Attribute' ||
         /^(slot|this)$/.test(attribute.name) ||
         (node.type === 'RegularElement' && /^(type|contenteditable|xmlns)$/.test(attribute.name))
       ) {
-        continue;
+        return;
       }
-      const { value } = attribute;
-      if (value === true) {
-        const end = attribute.start + attribute.name.length;
-        hole(end, end, true);
-      } else if (!Array.isArray(value)) {
-        walk(value);
-      } else if (value.length === 1 && value[0].type === 'Text') {
-        const [only] = value;
+      const value = valueOfAttribute(attribute);
+      // A prop that no spread or other attribute comes after, or has its name, can move into one.
+      if (
+        node.type === 'Component' &&
+        index > spread &&
+        (value === null || /^(string|number|boolean)$/.test(typeof value)) &&
+        attributes.filter(({ name }) => name === attribute.name).length === 1
+      ) {
+        props[attribute.name] = value;
+        const lines = code.slice(attribute.start, attribute.end).replace(/[^\n]/g, '');
+        return edits.push({ start: attribute.start, end: attribute.end, write: () => lines });
+      }
+      const { value: written } = attribute;
+      if (written === true) {
+        // An element writes a bare attribute out as `""`, and the value `true` as `"true"`.
+      } else if (!Array.isArray(written)) {
+        walk(written);
+      } else if (value !== NOT_A_VALUE) {
+        const [only] = written;
         const quoted = `'"`.includes(code[only.start - 1] ?? '');
-        hole(only.start - (quoted ? 1 : 0), only.end + (quoted ? 1 : 0), only.data);
+        hole(only.start - (quoted ? 1 : 0), only.end + (quoted ? 1 : 0), value);
       } else {
-        value.forEach((part: Node) =>
+        written.forEach((part: Node) =>
           part.type === 'Text' ? hole(part.start, part.end, part.data) : walk(part)
         );
       }
+    });
+    if (node.type === 'Component') {
+      const at = spread < 0 ? node.start + 1 + node.name.length : attributes[spread].end;
+      hole(at, at, new Props(props), (read) => ` {...${read}}`);
     }
     const inside = verbatim || /^(pre|textarea)$/.test(node.name ?? '');
     // The markup a node holds, whether an element's, a block's or a branch of it.
     for (const key of [
-      'nodes',
       'fragment',
       'consequent',
       'alternate',
@@ -156,24 +191,25 @@ function holesOf(code: string): { skeleton: string; values: unknown[] } | undefi
       'then',
       'catch',
     ]) {
-      (key === 'nodes' ? node.nodes : node[key]?.nodes)?.forEach((child: Node) =>
-        walk(child, inside)
-      );
+      node[key]?.nodes?.forEach((child: Node) => walk(child, inside));
     }
   };
-  walk(root.fragment);
+  root.fragment.nodes.forEach((node: Node) => walk(node));
 
+  // The holes are numbered as they stand in the code.
+  edits.sort((a, b) => a.start - b.start || a.end - b.end);
+  const values: unknown[] = [];
+  const reads = edits.map((edit) =>
+    'hole' in edit ? `${HOLES}[${values.push(edit.hole) - 1}]` : ''
+  );
   let skeleton = code;
-  holes.sort((a, b) => a.start - b.start);
-  for (let index = holes.length - 1; index >= 0; index--) {
-    const { start, end, braces } = holes[index];
-    // The lines the value spans stay, inside the braces, so the compiler's lines are the code's.
-    const lines = '\n'.repeat(code.slice(start, end).split('\n').length - 1);
-    const read = `${HOLES}[${index}]${lines}`;
-    const replacement = start === end ? `={${read}}` : braces ? `{${read}}` : read;
-    skeleton = skeleton.slice(0, start) + replacement + skeleton.slice(end);
+  for (let index = edits.length - 1; index >= 0; index--) {
+    const { start, end, write } = edits[index];
+    // The lines a value spans stay, inside the braces, so the compiler's lines are the code's.
+    const lines = code.slice(start, end).replace(/[^\n]/g, '');
+    skeleton = skeleton.slice(0, start) + write(reads[index] + lines) + skeleton.slice(end);
   }
-  return { skeleton, values: holes.map(({ value }) => value) };
+  return { skeleton, values };
 }
 
 const COMPILER_IMPORTS = /^(?:import (?:\* as \$ from )?['"]svelte\/internal\/[\w/-]+['"];\n)+/;
@@ -217,7 +253,8 @@ const same = (a: unknown, b: unknown) =>
     Object.keys(a as object).length === Object.keys(b as object).length &&
     Object.entries(a as object).every(([key, value]) => (b as any)[key] === value));
 
-// The components compiled last, by the markup, its script and the names it reads.
+// The components drawn last, by what the markup compiles to and the names it reads. Markup that
+// differs only where Svelte reads no difference, such as the spaces between attributes, is one.
 const compiled = new Map<string, { scope: unknown[]; Markup: SvelteRenderer['component'] }>();
 
 export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope }, onError }) => {
@@ -230,12 +267,12 @@ export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope
   const tags = new Set(code.match(/(?<=<)[A-Z][\w$]*/g));
 
   const componentOf = (markup: string) => {
-    const key = [markup, script, ...names].join('\0');
+    const { code: js } = compileMarkup(markup, script);
+    const key = [js, ...names].join('\0');
     const known = compiled.get(key);
     if (known?.scope.every((value, index) => same(value, given[index]))) {
       return known.Markup;
     }
-    const { code: js } = compileMarkup(markup, script);
     // The compiled module is run as a function: its `$` has to be the runtime the preview's own
     // components run on, and no module in the browser can import that by name.
     const [, , componentName] = js.match(DEFAULT_EXPORT) ?? [];
@@ -288,6 +325,12 @@ export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope
 
   return (args) => ({
     Component: TypedMarkup as SvelteRenderer['component'],
-    props: { Markup, args, holes, onError },
+    props: {
+      Markup,
+      args,
+      holes: holes.map((value) => (value instanceof Props ? value.record : value)),
+      spreads: holes.flatMap((value, index) => (value instanceof Props ? [index] : [])),
+      onError,
+    },
   });
 }) satisfies RenderFromCode<SvelteRenderer>;

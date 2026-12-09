@@ -4,26 +4,49 @@
   class Hole {
     value = $state.raw();
   }
+  // The props a component is given as values, a signal each, and one for which there are.
+  class Props {
+    record = $state({});
+  }
 </script>
 
 <script>
-  const { Markup, args, holes, onError } = $props();
+  import { untrack } from 'svelte';
+
+  const { Markup, args, holes, spreads, onError } = $props();
 
   const cells = [];
   const values = new Proxy([], { get: (_, index) => cells[index]?.value });
   const fill = () =>
-    holes.forEach((value, index) => {
-      const cell = (cells[index] ??= new Hole());
-      if (JSON.stringify(value) !== JSON.stringify(cell.value)) {
-        cell.value = value;
-      }
-    });
+    untrack(() =>
+      holes.forEach((value, index) => {
+        const cell = (cells[index] ??= new Hole());
+        if (spreads.includes(index)) {
+          const { record } = (cell.props ??= new Props());
+          for (const key of Object.keys(record)) {
+            if (!(key in value)) {
+              delete record[key];
+            }
+          }
+          for (const [key, prop] of Object.entries(value)) {
+            if (record[key] !== prop) {
+              record[key] = prop;
+            }
+          }
+          if (cell.value !== record) {
+            cell.value = record;
+          }
+        } else if (JSON.stringify(value) !== JSON.stringify(cell.value)) {
+          cell.value = value;
+        }
+      })
+    );
   fill();
 
   // A boundary that caught an error draws nothing again until it is reset, so the next draw resets it.
   let reset;
   $effect.pre(() => {
-    void [Markup, args];
+    void [Markup, args, holes, spreads];
     fill();
     const again = reset;
     reset = undefined;

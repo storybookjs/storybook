@@ -269,7 +269,7 @@ describe('renderFromCode', () => {
       label: string,
       title: string,
       max = 10
-    ) => `<button id="story" onclick={() => count++}>{count}</button>
+    ) => `<button id="story" onclick={(event: MouseEvent) => count++}>{count}</button>
 <Counter />
 <Parts.Disclosure title="${title}"><p>Inside</p></Parts.Disclosure>
 <input id="typed" placeholder="${label}" />
@@ -311,6 +311,54 @@ describe('renderFromCode', () => {
       canvas.remove();
     });
 
+    it('keeps it all when only the spaces between attributes and tags change', async () => {
+      const canvas = await draw(compile(story('Name', 'More'), scope()));
+      canvas.querySelector<HTMLButtonElement>('#story')!.click();
+      flushSync();
+
+      const spaced = story('Name', 'More')
+        .replace('<input id', '<input   id')
+        .replace(/\n/g, '\n\n');
+      await draw(compile(spaced, scope()), {}, canvas);
+
+      expect(canvas.querySelector('#story')?.textContent).toBe('1');
+    });
+
+    it('keeps it all at each key that types an attribute of a component', async () => {
+      const before = '<Parts.Disclosure><p>Inside</p></Parts.Disclosure>\n<Input value="Given" />';
+      const canvas = await draw(compile(before, scope()));
+      document.body.append(canvas);
+      canvas.querySelector<HTMLButtonElement>('.toggle')!.click();
+      const input = canvas.querySelector('input')!;
+      input.value = 'Changed by the child';
+      input.dispatchEvent(new Event('input'));
+      input.focus();
+      flushSync();
+
+      const typed = ' title="Hi"';
+      for (let length = 1; length <= typed.length; length++) {
+        const code = before
+          .replace('<Parts.Disclosure>', `<Parts.Disclosure${typed.slice(0, length)}>`)
+          .replace('<Input value="Given"', `<Input value="Given"${typed.slice(0, length)}`);
+        let render;
+        try {
+          render = compile(code, scope());
+        } catch {
+          // The story drawn last stands while the code does not compile.
+          continue;
+        }
+        await draw(render, {}, canvas);
+        expect.soft(canvas.querySelector('section')?.textContent, code).toBe('Inside');
+        expect.soft(canvas.querySelector('input'), code).toBe(input);
+      }
+
+      expect(canvas.querySelector('.toggle')?.textContent).toBe('Hi');
+      expect(input.value).toBe('Changed by the child');
+      expect(document.activeElement).toBe(input);
+      expect(onError).not.toHaveBeenCalled();
+      canvas.remove();
+    });
+
     it('draws an edit that changes more afresh', async () => {
       const canvas = await draw(compile(story('Name', 'More'), scope()));
       canvas.querySelector<HTMLButtonElement>('#story')!.click();
@@ -347,11 +395,11 @@ describe('renderFromCode', () => {
 
     it('draws text, entities and attributes as the markup does', async () => {
       const markup = `<p class="a {args.b} c">  Hello   <b>you</b>
-        there  </p><p>A &amp; B</p><pre>  kept  </pre><input disabled value={-1} />`;
+        there  </p><p>A &amp; B</p><pre>  kept  </pre><input disabled value={-1} data-bare />`;
       const canvas = await draw(compile(markup, {}), { b: 'b' });
 
       expect(canvas.innerHTML.replace(/<!---->/g, '')).toBe(
-        '<p class="a b c">Hello <b>you</b> there</p><p>A &amp; B</p><pre>  kept  </pre><input disabled="">'
+        '<p class="a b c">Hello <b>you</b> there</p><p>A &amp; B</p><pre>  kept  </pre><input disabled="" data-bare="">'
       );
       expect(canvas.querySelector('input')?.value).toBe('-1');
     });

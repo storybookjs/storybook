@@ -19,10 +19,7 @@ export const highlighter = tagHighlighter([
     class: kindClass('definition'),
   },
   { tag: tags.propertyName, class: kindClass('property') },
-  {
-    tag: [tags.literal, tags.inserted, tags.monospace],
-    class: kindClass('string'),
-  },
+  { tag: [tags.literal, tags.inserted, tags.monospace], class: kindClass('string') },
   { tag: [tags.comment, tags.quote], class: kindClass('comment') },
 ]);
 

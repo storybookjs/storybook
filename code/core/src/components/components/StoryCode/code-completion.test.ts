@@ -30,11 +30,7 @@ const props: StrictArgTypes = {
   label: { name: 'label', type: { name: 'string' } },
   items: { name: 'items', type: { name: 'array', value: { name: 'string' } } },
   disabled: { name: 'disabled', type: { name: 'boolean' } },
-  press: {
-    name: 'press',
-    type: { name: 'function' },
-    table: { category: 'events' },
-  },
+  press: { name: 'press', type: { name: 'function' }, table: { category: 'events' } },
   default: {
     name: 'default',
     type: { name: 'other', value: 'Slot' },

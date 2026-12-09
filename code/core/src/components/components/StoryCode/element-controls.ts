@@ -183,9 +183,7 @@ export function elementControls(
   });
   if (typeof element !== 'object') {
     // Typed code that does not draw the story leaves it drawn with its args.
-    return {
-      off: element === undefined && said?.code !== undefined && !said.error,
-    };
+    return { off: element === undefined && said?.code !== undefined && !said.error };
   }
   const own =
     story.component !== undefined &&
@@ -210,11 +208,7 @@ export function elementControls(
         ? story.parameters
         : {
             ...story.parameters,
-            controls: {
-              ...story.parameters?.controls,
-              include: undefined,
-              exclude: undefined,
-            },
+            controls: { ...story.parameters?.controls, include: undefined, exclude: undefined },
           },
       inferRows: story.inferRows,
       content: language.content,

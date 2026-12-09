@@ -20,9 +20,7 @@ const look = EditorView.theme({
   '.cm-content': { padding: '16px 0', caretColor: 'auto' },
   '.cm-line': { padding: '0 16px' },
   '.cm-line:first-child': { paddingRight: 'var(--sb-story-code-tools)' },
-  '.cm-content ::selection': {
-    backgroundColor: lightDark(['#c8e1ff', '#2f4f6f']),
-  },
+  '.cm-content ::selection': { backgroundColor: lightDark(['#c8e1ff', '#2f4f6f']) },
 });
 
 // The parser an editor reads code with: that of JSX, or of HTML, which is built the same way.
@@ -270,11 +268,7 @@ export function replace(view: EditorView, doc: string, changed: boolean) {
     end++;
   }
   view.dispatch({
-    changes: {
-      from: start,
-      to: held.length - end,
-      insert: doc.slice(start, doc.length - end),
-    },
+    changes: { from: start, to: held.length - end, insert: doc.slice(start, doc.length - end) },
     annotations: Transaction.addToHistory.of(changed),
     // Not joined to what was typed just before, as typing is.
     userEvent: 'set',

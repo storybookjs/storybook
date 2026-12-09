@@ -85,6 +85,7 @@ export abstract class AbstractRenderer {
     storyFnAngular,
     forced,
     skeleton,
+    keptProps,
     component,
     targetDOMNode,
   }: {
@@ -94,6 +95,8 @@ export abstract class AbstractRenderer {
     typed?: boolean;
     // What of the template decides whether it is drawn afresh, if not the template itself.
     skeleton?: string;
+    // What an app it keeps is given, if not all the props.
+    keptProps?: ICollection;
     component?: any;
     targetDOMNode: HTMLElement;
   }) {
@@ -113,7 +116,7 @@ export abstract class AbstractRenderer {
     // Props go only to an app this canvas still has: a docs page destroys its apps when it is drawn
     // again, and a bootstrap can fail.
     if (storyProps$ && applicationRefs.has(targetDOMNode) && !fullRendererRequired) {
-      storyProps$.next(storyFnAngular.props);
+      storyProps$.next(keptProps ?? storyFnAngular.props);
 
       return;
     }

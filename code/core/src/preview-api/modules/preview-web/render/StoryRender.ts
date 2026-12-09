@@ -279,6 +279,11 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       const hookContext = hideArgTypes(context);
       const drawnBy = context.originalStoryFn;
       const drawnByFile = (render: typeof drawnBy | undefined) => render === story.originalStoryFn;
+      // A render made of typed code shares no component state with the render of the file, so a
+      // swap between them draws the story afresh, and plays it again: a play function may open
+      // what the story shows, such as a menu.
+      const swapsRender =
+        !this.notYetRendered && drawnByFile(drawnBy) !== drawnByFile(this.drawnBy);
 
       const renderContext: RenderContext<TRenderer> = {
         componentId,
@@ -295,9 +300,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           this.phase = 'errored';
           return this.callbacks.showException(error);
         },
-        // A render made of typed code shares no component state with the render of the file.
-        forceRemount:
-          forceRemount || this.notYetRendered || drawnByFile(drawnBy) !== drawnByFile(this.drawnBy),
+        forceRemount: forceRemount || this.notYetRendered || swapsRender,
         storyContext: context,
         storyFn: () => unboundStoryFn(context),
         unboundStoryFn,
@@ -344,7 +347,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       };
 
       // The phase should be 'rendering' but it might be set to 'aborted' by another render cycle
-      if (this.renderOptions.autoplay && forceRemount && playFunction && this.phase !== 'errored') {
+      if (
+        this.renderOptions.autoplay &&
+        (forceRemount || swapsRender) &&
+        playFunction &&
+        this.phase !== 'errored'
+      ) {
         window?.addEventListener?.('error', onError);
         window?.addEventListener?.('unhandledrejection', onUnhandledRejection);
         this.disableKeyListeners = true;
@@ -377,7 +385,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             this.channel.emit(PLAY_FUNCTION_THREW_EXCEPTION, serializeError(error));
           });
 
-          if (this.story.parameters.throwPlayFunctionExceptions !== false) {
+          // Played again for typed code, it fails in the Interactions panel and leaves the story
+          // drawn: the code may no longer have what it plays with.
+          if (this.story.parameters.throwPlayFunctionExceptions !== false && !swapsRender) {
             throw error;
           }
           console.error(error);

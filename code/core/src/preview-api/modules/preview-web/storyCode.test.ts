@@ -3,6 +3,7 @@ import { type MockInstance, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Channel, type ChannelEvent } from 'storybook/internal/channels';
 import {
+  PLAY_FUNCTION_THREW_EXCEPTION,
   SET_CURRENT_STORY,
   STORY_CODE_UPDATED,
   STORY_FINISHED,
@@ -271,14 +272,36 @@ describe('code typed for a story', () => {
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button second />, Hello))');
   });
 
-  it('does not run the play function again', async () => {
+  // A play function may open what the story shows, such as a menu: drawn afresh, the story is
+  // opened again.
+  it('plays the story again when typed code first draws it and when it is reset, not between', async () => {
     const preview = await createPreview();
     expect(play).toHaveBeenCalledTimes(1);
 
     await preview.updateStoryCode({ storyId, code: '<Button />' });
     await settled();
+    expect(play).toHaveBeenCalledTimes(2);
 
-    expect(play).toHaveBeenCalledTimes(1);
+    await preview.updateStoryCode({ storyId, code: '<Button second />' });
+    await settled();
+    expect(play).toHaveBeenCalledTimes(2);
+
+    await preview.resetStoryCode({ storyId });
+    await settled();
+    expect(play).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the story drawn from typed code when its play function then fails', async () => {
+    const preview = await createPreview();
+    play.mockRejectedValueOnce(new Error('Unable to find a menu button'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await settled();
+
+    expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
+    expect(emit).toHaveBeenCalledWith(PLAY_FUNCTION_THREW_EXCEPTION, expect.anything());
+    expect(emit).not.toHaveBeenCalledWith(STORY_THREW_EXCEPTION, expect.anything());
   });
 
   it('reports code that does not compile, and leaves the story as it last was', async () => {
@@ -367,7 +390,6 @@ describe('code typed for a story', () => {
 
     expect(await preview.storyCode({ storyId })).toEqual({ storyId });
     expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
-    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it('says and does nothing for a story it does not have', async () => {

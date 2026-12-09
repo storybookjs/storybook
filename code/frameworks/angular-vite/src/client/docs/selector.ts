@@ -84,17 +84,26 @@ export const matchesSelector = (element: CodeElement, selectorList: string) => {
   return parse(selectorList).some((selector) => matches(selector, element, attributes));
 };
 
-// What a tag opens with to match `selectorList`: the tag, attributes and classes of its first
-// selector that names a tag. `undefined` for a list of attribute selectors only.
-export function openingOf(selectorList: string): string | undefined {
-  const selector = parse(selectorList).find(({ tag }) => tag !== undefined);
-  if (!selector) {
-    return undefined;
-  }
-  const { tag, attributes, classes } = selector;
-  return [
+// A tag that opens with `tag` and what `selector` names: its attributes and classes.
+const opening = (tag: string, { attributes, classes }: Selector) =>
+  [
     tag,
     ...attributes.map(([name, value]) => (value ? `${name}="${value}"` : name)),
     ...(classes.length > 0 ? [`class="${classes.join(' ')}"`] : []),
   ].join(' ');
+
+// What a tag opens with to match `selectorList`: the tag, attributes and classes of its first
+// selector that names a tag. `undefined` for a list of attribute selectors only.
+export function openingOf(selectorList: string): string | undefined {
+  const selector = parse(selectorList).find(({ tag }) => tag !== undefined);
+  return selector && opening(selector.tag!, selector);
+}
+
+// How a head names `element`: by its tag and what of it the first selector of `selectorList` that
+// it matches names, as `button hlmBtn` for `button[hlmBtn]`. Another directive's attributes are not
+// named, as the rows are not its props.
+export function headOf(element: CodeElement, selectorList: string): string | undefined {
+  const attributes = attributesOf(element);
+  const selector = parse(selectorList).find((one) => matches(one, element, attributes));
+  return selector && opening(element.name, selector);
 }

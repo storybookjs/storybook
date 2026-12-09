@@ -449,6 +449,19 @@ describe('elementControls', () => {
     });
   });
 
+  it('names the element as its language does, by the component it draws', () => {
+    const language = {
+      ...jsx,
+      head: (tag: { name: string }, name?: string) => `${tag.name}:${name}`,
+    };
+    const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
+    expect(element(read({ language }).controls).name).toBe('Button:Button');
+    expect(element(read({ language, typed: nested, at: 1, names: ['Card'] }).controls).name).toBe(
+      'Card:Card'
+    );
+    expect(element(read({ typed: nested, at: 1, names: ['Card'] }).controls).name).toBe('Card');
+  });
+
   it('has the props fetched for the name the element draws, and no others', () => {
     const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
     const fetched = { name: 'Card', argTypes: { tone: { name: 'tone' } } };

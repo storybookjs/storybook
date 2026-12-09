@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { codeLanguage } from 'storybook/internal/code-element';
 
 import { codeDialect } from './code-dialect.ts';
-import { matchesSelector, openingOf } from './selector.ts';
+import { headOf, matchesSelector, openingOf } from './selector.ts';
 
 const angular = await codeLanguage(codeDialect);
 const element = (tag: string) => angular.firstElement(tag)!;
@@ -64,5 +64,31 @@ describe('what a tag opens with to match a selector', () => {
     ['[sbTooltip]', undefined],
   ])('%s opens with %s', (selector, opening) => {
     expect(openingOf(selector)).toBe(opening);
+  });
+});
+
+describe('how a head names an element that matches a selector', () => {
+  it.each([
+    ['<sb-tabs active="1" />', 'sb-tabs', 'sb-tabs'],
+    ['<button hlmBtn variant="outline">Go</button>', 'button[hlmBtn], a[hlmBtn]', 'button hlmBtn'],
+    ['<a hlmBtn href="/">Go</a>', 'button[hlmBtn], a[hlmBtn]', 'a hlmBtn'],
+    // The rows are the props of the one component, so another directive goes unnamed.
+    ['<button hlmBtn hlmTooltip="Hi">Go</button>', 'button[hlmBtn]', 'button hlmBtn'],
+    ['<span hlmTooltip="Hi">Go</span>', '[hlmTooltip]', 'span hlmTooltip'],
+    [
+      '<input type="checkbox" class="big wide" />',
+      'input[type=checkbox].big',
+      'input type="checkbox" class="big"',
+    ],
+    ['<button>Go</button>', 'button[hlmBtn]', undefined],
+  ])('%s matched by %s is %s', (tag, selector, head) => {
+    expect(headOf(element(tag), selector)).toBe(head);
+  });
+
+  it('is the tag where the language has no component for the element', () => {
+    expect(angular.head(element('<button hlmBtn>Go</button>'), undefined)).toBe('button');
+    expect(angular.head(element('<button hlmBtn>Go</button>'), 'button[hlmBtn]')).toBe(
+      'button hlmBtn'
+    );
   });
 });

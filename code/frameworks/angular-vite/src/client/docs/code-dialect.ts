@@ -7,7 +7,7 @@ import {
   printExpressionValue,
   textValue,
 } from '../../snippet-values.ts';
-import { matchesSelector, openingOf } from './selector.ts';
+import { headOf, matchesSelector, openingOf } from './selector.ts';
 
 // How an Angular template writes a tag. An edit of a story's code prints a value with the printers
 // the snippet prints one with, except text, which it writes as an author does: `size="lg"`, where
@@ -54,6 +54,7 @@ export const codeDialect: CodeDialect = {
   // A component is called by its selector, which an element matches by its tag and attributes.
   draws: matchesSelector,
   opens: openingOf,
+  head: headOf,
   printChildren: (value) => {
     const text = textValue(value)?.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
     const printed = text === undefined ? undefined : angularText(text);

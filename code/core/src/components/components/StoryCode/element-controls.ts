@@ -230,7 +230,7 @@ export function elementControls(
     textNumbers: language.textNumbers,
   });
   return {
-    name: element.name,
+    name: language.head(element, own ? story.component?.name : other),
     own,
     other,
     ...shown,

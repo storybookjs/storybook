@@ -344,6 +344,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       (holds !== 'text' && dialect.openAttribute?.(prop, holds)) || [`${prop}="`, '"'],
     content: between,
     component: (element, names) => componentOf(element, names, dialect),
+    head: (element, name) => (name !== undefined && dialect.head?.(element, name)) || element.name,
     gives: (prop, argType) => dialect.gives?.(prop, argType) ?? true,
     textNumbers: Boolean(dialect.textNumbers),
   };

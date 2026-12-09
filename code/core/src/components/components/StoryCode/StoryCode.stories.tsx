@@ -4,8 +4,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import type { StrictArgTypes } from 'storybook/internal/types';
 
-import { AlertIcon } from '@storybook/icons';
-
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import { ThemeProvider, convert, themes } from 'storybook/theming/emotion';
 
@@ -413,16 +411,6 @@ export const Narrow: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Copy code' }));
     await expect(await canvas.findByRole('button', { name: 'Copied' })).toBeVisible();
     await expect(navigator.clipboard.writeText).toHaveBeenCalledWith(args.code);
-  },
-};
-
-export const WithTools: Story = {
-  args: {
-    tools: (
-      <Button ariaLabel="Incomplete code snippet" variant="ghost" size="small" padding="small">
-        <AlertIcon />
-      </Button>
-    ),
   },
 };
 

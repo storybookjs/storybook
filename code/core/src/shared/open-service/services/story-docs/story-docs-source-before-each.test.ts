@@ -393,7 +393,7 @@ describe('storyDocsSourceBeforeEach', () => {
     expect(mockedEmitTransformCode).not.toHaveBeenCalled();
   });
 
-  it('emits the markup of a story with a transform, with the warning', async () => {
+  it('emits the markup of a story with a transform, without its warning', async () => {
     const context = withLabel('hi', transformed());
     await render(context);
     expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceMarkup, context, false, false);

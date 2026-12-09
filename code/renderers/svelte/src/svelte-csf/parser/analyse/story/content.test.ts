@@ -269,6 +269,54 @@ describe(getStoryContentRawCode.name, () => {
       );
     });
 
+    it('drops the indentation of markup that starts on the line of its `<Story>`', async () => {
+      const code = [
+        '<script module>',
+        '\timport { defineMeta } from "@storybook/svelte";',
+        '\tconst { Story } = defineMeta({});',
+        '</script>',
+        '',
+        '<Story name="Default" asChild',
+        '\t><div>',
+        '\t\t<span>hi</span>',
+        '\t</div></Story',
+        '>',
+      ].join('\n');
+      const ast = getSvelteAST({ code });
+      const svelteASTNodes = await extractSvelteASTNodes({ ast });
+      const component = svelteASTNodes.storyComponents[0].component;
+      const rawSource = getStoryContentRawCode({
+        nodes: { component, svelte: svelteASTNodes },
+        originalCode: code,
+      });
+
+      expect(rawSource).toBe('<div>\n\t<span>hi</span>\n</div>');
+    });
+
+    it('keeps the spaces of a string that spans lines when it wraps the children', async () => {
+      const code = [
+        '<script module>',
+        '\timport { defineMeta } from "@storybook/svelte";',
+        '\timport Card from "./Card.svelte";',
+        '\tconst { Story } = defineMeta({ component: Card });',
+        '</script>',
+        '',
+        '<Story name="Default">',
+        '\t<Code value={`Error',
+        '    at one`} />',
+        '</Story>',
+      ].join('\n');
+      const ast = getSvelteAST({ code });
+      const svelteASTNodes = await extractSvelteASTNodes({ ast });
+      const component = svelteASTNodes.storyComponents[0].component;
+      const rawSource = getStoryContentRawCode({
+        nodes: { component, svelte: svelteASTNodes },
+        originalCode: code,
+      });
+
+      expect(rawSource).toBe('<Card {...args}>\n  <Code value={`Error\n    at one`} />\n</Card>');
+    });
+
     it('wraps the static children in the meta component', async () => {
       const code = `
         <script module>

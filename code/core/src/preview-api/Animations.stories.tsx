@@ -145,12 +145,21 @@ const FadingButton = styled.button({
   },
 });
 
+// Animations are only paused in Vitest browser mode; elsewhere afterEach runs while they play.
+const isVitestBrowser = () => '__vitest_browser__' in globalThis;
+
 /** A button leaving its disabled state after the play function must not be checked mid-transition. */
 export const TransitionAfterPlay: Story = {
   args: {
     children: <FadingButton disabled>Save</FadingButton>,
   },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+  },
   afterEach: async ({ canvasElement }) => {
+    if (!isVitestBrowser()) {
+      return;
+    }
     const button = canvasElement.querySelector('button')!;
     button.disabled = false;
     expect(getComputedStyle(button).opacity).toBe('1');

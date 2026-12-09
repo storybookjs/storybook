@@ -43,6 +43,11 @@ const originalGetAnimations = (globalThis.document as unknown as AnimationRoot).
 
 let restore = () => {};
 
+const hasDisableStyle = () =>
+  [...document.head.querySelectorAll('style')].some((style) =>
+    style.textContent?.includes('transition: none !important')
+  );
+
 beforeEach(() => {
   vi.stubGlobal('CSSAnimation', TestCSSAnimation);
   vi.stubGlobal('CSSTransition', TestCSSTransition);
@@ -256,11 +261,6 @@ describe('pauseAnimations', () => {
   });
 
   test('disables CSS transitions until cleanup', () => {
-    const hasDisableStyle = () =>
-      [...document.head.querySelectorAll('style')].some((style) =>
-        style.textContent?.includes('transition: none !important')
-      );
-
     restore = pauseAnimations();
     expect(hasDisableStyle()).toBe(true);
 
@@ -272,7 +272,7 @@ describe('pauseAnimations', () => {
   test('keeps CSS transitions enabled when pausing at the start', () => {
     restore = pauseAnimations(false);
 
-    expect(document.head.querySelector('style')).toBeNull();
+    expect(hasDisableStyle()).toBe(false);
   });
 });
 

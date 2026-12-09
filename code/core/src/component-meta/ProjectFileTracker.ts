@@ -12,8 +12,7 @@ export class ProjectFileTracker<Snapshot> {
   private projectVersion = 0;
   private shouldCheckRootFiles = false;
   private readonly fileVersions = new Map<string, number>();
-  // Mtime of the text this project's program got, per file. The snapshots are shared with other
-  // projects, so a snapshot that matches the disk may be newer than what this program holds.
+  // Mtime of the text this project's program got; snapshots shared with other projects can be newer.
   private readonly servedMtimes = new Map<string, number | undefined>();
 
   constructor(
@@ -38,8 +37,7 @@ export class ProjectFileTracker<Snapshot> {
     const normalized = slash(fileName);
     const edits = this.fileVersions.get(normalized) ?? 0;
     const cached = this.snapshots.get(normalized);
-    // The cached snapshot's mtime, deliberately without a stat. Freshness is driven by the watch
-    // layer and ensureFresh, keeping program syncs free of per-file fs churn.
+    // Reads the cached mtime when there is one, so program syncs do not stat every file.
     const mtime = cached ? cached[0] : this.fs.sys.getModifiedTime?.(normalized)?.valueOf();
     this.servedMtimes.set(normalized, mtime);
     return `${edits}:${mtime ?? 0}`;

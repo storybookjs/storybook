@@ -9,6 +9,7 @@ import { templateValues } from './template-values.ts';
 class ButtonComponent {
   @Input() label = '';
   @Input() size = 'medium';
+  @Input() only = false;
 }
 
 @Component({ selector: 'input[sbInput]', standalone: true, template: '' })
@@ -58,24 +59,31 @@ class FancyDirective {
 
 describe('templateValues', () => {
   it('reads the literals of bindings, the text between tags and the inputs a tag writes from props', () => {
+    const attributes = `[label]="__sbValue0" [attr.label]="__sbValue1" [size]="__sbValue2" [attr.size]="__sbValue3"`;
+    const rest = `title="Hint">{{ __sbValue4 }}</sb-button>\n<p [hidden]="__sbValue5"> {{ __sbValue6 }} </p>`;
+
     expect(
       templateValues(
         `<sb-button [label]="'Save'" size="large" title="Hint">Go</sb-button>\n<p [hidden]="false"> Hi </p>`,
         [ButtonComponent]
       )
     ).toEqual({
-      template: `<sb-button [label]="__sbValue0" [size]="__sbValue1" title="Hint">{{ __sbValue2 }}</sb-button>\n<p [hidden]="__sbValue3"> {{ __sbValue4 }} </p>`,
+      // The attribute stays as written, so the element is drawn with it.
+      template: `<sb-button ${attributes.replace('[size]', 'size="large" [size]')} ${rest}`,
+      skeleton: `<sb-button ${attributes} ${rest}`,
       values: {
         __sbValue0: 'Save',
-        __sbValue1: 'large',
-        __sbValue2: 'Go',
-        __sbValue3: false,
-        __sbValue4: 'Hi',
+        __sbValue1: null,
+        __sbValue2: 'large',
+        __sbValue3: 'large',
+        __sbValue4: 'Go',
+        __sbValue5: false,
+        __sbValue6: 'Hi',
       },
     });
   });
 
-  it('gives templates that differ in their values only the same template', () => {
+  it('gives templates that differ in their values only the same skeleton', () => {
     const one = templateValues(`<sb-button size="small" [label]="'A'">One</sb-button>`, [
       ButtonComponent,
     ]);
@@ -83,11 +91,17 @@ describe('templateValues', () => {
       ButtonComponent,
     ]);
 
-    expect(two?.template).toBe(one?.template);
-    expect(two?.values).toEqual({ __sbValue0: 'large', __sbValue1: 'B', __sbValue2: 'Two' });
+    expect(two?.skeleton).toBe(one?.skeleton);
+    expect(two?.values).toEqual({
+      __sbValue0: 'large',
+      __sbValue1: 'large',
+      __sbValue2: 'B',
+      __sbValue3: null,
+      __sbValue4: 'Two',
+    });
     // An input as text, as a control writes it, or bound to a literal, as the snippet prints it.
-    expect(templateValues(`<sb-button [size]="'large'" />`, [ButtonComponent])?.template).toBe(
-      templateValues(`<sb-button size="large" />`, [ButtonComponent])?.template
+    expect(templateValues(`<sb-button [size]="'large'" />`, [ButtonComponent])?.skeleton).toBe(
+      templateValues(`<sb-button size="large" />`, [ButtonComponent])?.skeleton
     );
   });
 
@@ -105,14 +119,43 @@ describe('templateValues', () => {
 
     const classes = [ButtonComponent, ActionComponent, InputComponent, CardComponent];
     expect(templateValues(template, classes)).toEqual({
-      template: template.replace('tone="danger"', '[tone]="__sbValue0"'),
-      values: { __sbValue0: 'danger' },
+      template: template.replace(
+        'tone="danger"',
+        '$& [tone]="__sbValue0" [attr.tone]="__sbValue1"'
+      ),
+      skeleton: template.replace('tone="danger"', '[tone]="__sbValue0" [attr.tone]="__sbValue1"'),
+      values: { __sbValue0: 'danger', __sbValue1: 'danger' },
+    });
+  });
+
+  it('keeps an input named as an event handler as written, which Angular binds as no attribute', () => {
+    expect(templateValues(`<sb-button only="x" [only]="'y'" />`, [ButtonComponent])).toEqual({
+      template: `<sb-button only="x" [only]="__sbValue0" />`,
+      skeleton: `<sb-button only="x" [only]="__sbValue0" />`,
+      values: { __sbValue0: 'y' },
+    });
+  });
+
+  it('keeps the attribute of an input that is given as text and bound to a literal', () => {
+    expect(templateValues(`<sb-button size="a" [size]="'b'" />`, [ButtonComponent])).toEqual({
+      template: `<sb-button size="a" [size]="__sbValue0" [attr.size]="__sbValue1" [size]="__sbValue2" />`,
+      skeleton: `<sb-button [size]="__sbValue0" [attr.size]="__sbValue1" [size]="__sbValue2" />`,
+      values: { __sbValue0: 'a', __sbValue1: 'a', __sbValue2: 'b' },
+    });
+  });
+
+  it('gives a container, which has no attributes, the input only', () => {
+    expect(templateValues(`<ng-container sbTone tone="x" />`, [ToneDirective])).toEqual({
+      template: `<ng-container sbTone tone="x" [tone]="__sbValue0" />`,
+      skeleton: `<ng-container sbTone [tone]="__sbValue0" />`,
+      values: { __sbValue0: 'x' },
     });
   });
 
   it('reads text with its whitespace collapsed, as Angular draws it', () => {
     expect(templateValues(`<p>\n  Save\n  and   close\u00a0now\n</p>`, [])).toEqual({
       template: `<p>\n  {{ __sbValue0 }}\n</p>`,
+      skeleton: `<p>\n  {{ __sbValue0 }}\n</p>`,
       values: { __sbValue0: 'Save and close\u00a0now' },
     });
   });
@@ -120,18 +163,24 @@ describe('templateValues', () => {
   it('reads the inputs of a directive, also those its host directives take, by their alias', () => {
     expect(
       templateValues(`<a sbBtn variant="ghost" color="warm" tone="x">Go</a>`, [ButtonDirective])
-    ).toEqual({
-      template: `<a sbBtn [variant]="__sbValue0" [color]="__sbValue1" tone="x">{{ __sbValue2 }}</a>`,
-      values: { __sbValue0: 'ghost', __sbValue1: 'warm', __sbValue2: 'Go' },
+    ).toMatchObject({
+      skeleton: `<a sbBtn [variant]="__sbValue0" [attr.variant]="__sbValue1" [color]="__sbValue2" [attr.color]="__sbValue3" tone="x">{{ __sbValue4 }}</a>`,
+      values: {
+        __sbValue0: 'ghost',
+        __sbValue1: 'ghost',
+        __sbValue2: 'warm',
+        __sbValue3: 'warm',
+        __sbValue4: 'Go',
+      },
     });
   });
 
   it('matches a selector with a class by the class an element is written with', () => {
     const template = `<p class="wide" sbFancy level="2"></p><p sbFancy level="3"></p>`;
 
-    expect(templateValues(template, [WideDirective])).toEqual({
-      template: `<p class="wide" sbFancy [level]="__sbValue0"></p><p sbFancy level="3"></p>`,
-      values: { __sbValue0: '2' },
+    expect(templateValues(template, [WideDirective])).toMatchObject({
+      skeleton: `<p class="wide" sbFancy [level]="__sbValue0" [attr.level]="__sbValue1"></p><p sbFancy level="3"></p>`,
+      values: { __sbValue0: '2', __sbValue1: '2' },
     });
   });
 
@@ -149,7 +198,7 @@ describe('templateValues', () => {
     ];
     const template = `<button variant="ghost"></button><p class="wide" sbFancy level="2"></p>`;
 
-    expect(templateValues(template, odd)).toEqual({ template, values: {} });
+    expect(templateValues(template, odd)).toEqual({ template, skeleton: template, values: {} });
   });
 
   it('reads nothing of a template Angular cannot read', () => {

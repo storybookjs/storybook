@@ -863,7 +863,7 @@ const clearArgsApi = () => {
 };
 const tableTitle = (canvasElement: HTMLElement) =>
   waitFor(() => {
-    const title = canvasElement.querySelector('caption');
+    const title = canvasElement.querySelector('thead th:first-of-type code');
     if (!title) {
       throw new Error('The controls are not of an element');
     }
@@ -887,7 +887,7 @@ export const ControlsOfAnElement: Story = {
     describedChannel.emit(STORY_FINISHED, { storyId });
     describedChannel.emit.mockClear();
 
-    await expect(await tableTitle(canvasElement)).toHaveTextContent('Props of <Button>');
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
     await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
 
     await userEvent.click(canvas.getByRole('radio', { name: 'secondary' }));
@@ -934,13 +934,13 @@ export const ControlsOfTheElementAtTheCaret: Story = {
   play: async ({ canvas, canvasElement }) => {
     describedChannel.emit(STORY_FINISHED, { storyId });
     const editor = await editorOf(canvasElement);
-    await expect(await tableTitle(canvasElement)).toHaveTextContent('Props of <Button>');
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
 
     await userEvent.click(editor);
     getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
 
     await waitFor(() =>
-      expect(canvasElement.querySelector('caption')).toHaveTextContent('Props of <Icon>')
+      expect(canvasElement.querySelector('thead th:first-of-type code')).toHaveTextContent('<Icon>')
     );
     await expect(canvasElement.querySelector('textarea[name=name]')).toHaveValue('add');
     await expect(await canvas.findByRole('button', { name: 'Set number' })).toBeVisible();
@@ -965,7 +965,7 @@ export const ControlsWriteIntoTheCodeAsItIsNow: Story = {
     await userEvent.click(editor);
     getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
     await waitFor(() =>
-      expect(canvasElement.querySelector('caption')).toHaveTextContent('Props of <Icon>')
+      expect(canvasElement.querySelector('thead th:first-of-type code')).toHaveTextContent('<Icon>')
     );
 
     await userEvent.type(canvasElement.querySelector('textarea[name=name]')!, 'ed');
@@ -996,7 +996,7 @@ export const EditedCode: Story = {
     describedChannel.emit(STORY_FINISHED, { storyId });
 
     await waitFor(() => expect(code).toHaveTextContent('<Button variant="primary">Typed</Button>'));
-    await expect(await tableTitle(canvasElement)).toHaveTextContent('Props of <Button>');
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
     await waitFor(() =>
       expect(canvasElement.querySelector('textarea[name=children]')).toHaveValue('Typed')
     );
@@ -1030,7 +1030,7 @@ export const TypedFunctionOfTheArgs: Story = {
       describedStoryData,
       { variant: 'secondary' }
     );
-    await expect(canvasElement.querySelector('caption')).not.toBeInTheDocument();
+    await expect(canvasElement.querySelector('thead th:first-of-type code')).not.toBeInTheDocument();
     await expect(framedPreview.updateStoryCode).not.toHaveBeenCalled();
   },
 };

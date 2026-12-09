@@ -12,6 +12,7 @@ import type { StoryComponentsService } from 'storybook/open-service';
 import { componentOf } from '../../../code-element/component.ts';
 import { getCodeDialect } from '../../../code-element/dialect.ts';
 import type { CodeComponents } from './code-completion.ts';
+import { forgetCaret } from './useElementControls.ts';
 
 type Preview = typeof __STORYBOOK_PREVIEW__ | undefined;
 
@@ -161,8 +162,12 @@ export function useStoryCode(
     /** A reset of the story's args that puts back the code typed for it too. */
     resetWith: (resetArgs: (argNames?: string[]) => void) => (argNames?: string[]) => {
       resetArgs(argNames);
-      if (edited && !argNames) {
-        reset();
+      if (!argNames) {
+        // The controls of a story with args are its args again, until someone touches its code.
+        forgetCaret(storyId);
+        if (edited) {
+          reset();
+        }
       }
     },
   };

@@ -78,6 +78,12 @@ export function useCodeCaret(storyId: StoryId, code: string | undefined, narrow?
   );
 }
 
+/** Forgets where someone put the caret in a story's code: a Reset puts its controls back. */
+export const forgetCaret = (storyId: StoryId) =>
+  change(storyId, (story) => {
+    delete story.caret;
+  });
+
 type Reader = typeof import('./element-controls.ts');
 type Tools = Reader & { language: Awaited<ReturnType<Reader['codeLanguage']>> };
 
@@ -99,16 +105,20 @@ const load = () =>
  * as typing is. The result then has a `name`, and the `rows`, `args` and `updateArgs` to give the
  * table in place of the story's own.
  *
- * Without a `name` the controls are the story's args: for code that is not shown, or that is a
- * function of the args. `off` then says the args go nowhere: the story is drawn by typed code that
- * takes none, and has no element either. Without a `story` nothing is read: its controls are not
- * shown.
+ * A story with args keeps the controls of its args, as Storybook has them, until someone touches its
+ * code: puts the caret in it or types. A story without args has an element's controls at once, and
+ * `loading` says they are not read yet, so a table does not draw other rows first.
+ *
+ * Without a `name` the controls are the story's args: for code that is not shown, not touched, or
+ * that is a function of the args. `off` then says the args go nowhere: the story is drawn by typed
+ * code that takes none, and has no element either. Without a `story` nothing is read: its controls
+ * are not shown.
  */
 export function useElementControls(
   storyId: StoryId,
   storyCode: ReturnType<typeof useStoryCode>,
   story: ControlledStory | undefined
-): ElementControls | { off: boolean } {
+): ElementControls | { off: boolean; loading?: boolean } {
   // As `useSyncExternalStore`, which the React 16 and 17 that docs blocks run on do not have.
   const [, drawAgain] = useReducer((count: number) => count + 1, 0);
   const drawn = changes;
@@ -127,8 +137,10 @@ export function useElementControls(
   const key = page && (page.caret?.place ?? page.places.keys().next().value);
   const place = key && page.places.get(key);
   const { said } = storyCode;
+  const touched = said?.code !== undefined || page?.caret !== undefined;
+  const ofArgs = Boolean(story?.parameters?.__isArgsStory) && !touched;
   // Typed code has its elements wherever its story's controls are, also where no place shows it.
-  const code = story && (place?.held ?? said?.code ?? place?.fresh[0]);
+  const code = story && !ofArgs ? (place?.held ?? said?.code ?? place?.fresh[0]) : undefined;
 
   // Once it is there, controls that come later have it from their first paint.
   const [tools, setTools] = useState(loaded);
@@ -188,8 +200,10 @@ export function useElementControls(
               }
             }),
         })
-      : // Without the reader nothing says that typed code still takes the args.
-        { off: Boolean(story) && said?.code !== undefined && !said.error };
+      : code !== undefined
+        ? // Without the reader nothing says that typed code still takes the args.
+          { off: said?.code !== undefined && !said.error, loading: true }
+        : { off: false };
 
   const other = 'other' in controls ? controls.other : undefined;
   const otherKey = other === undefined ? undefined : componentKeys?.[other];

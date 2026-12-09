@@ -137,8 +137,6 @@ function ControlsPanelTable({
           parameters: storyData.parameters,
           components: storyComponentsService,
           inferRows: mergeServiceArgTypes,
-          args,
-          updateArgs,
         }
   );
   const element = 'name' in controls ? controls : undefined;
@@ -186,7 +184,8 @@ function ControlsPanelTable({
           inAddonPanel
           // What the tag writes comes first, in the order it writes it.
           sort={element ? 'none' : sort}
-          isLoading={isLoading}
+          // The controls of an element are drawn once they are read, so no other rows come first.
+          isLoading={isLoading || ('loading' in controls && controls.loading)}
         />
       )}
       {showSaveFromUI && <SaveStory {...{ resetArgs, saveStory, createStory }} />}

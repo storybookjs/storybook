@@ -424,6 +424,18 @@ describe('VueComponentMetaManager checks the files a component imports on each r
     expect(propNames(button)).toEqual(['label', 'size']);
   });
 
+  it('sees a type file created in a linked workspace package after the first docs request', () => {
+    write('packages/ui/package.json', JSON.stringify({ name: '@org/ui' }));
+    mkdirSync(join(dir, 'node_modules/@org'));
+    symlinkSync(join(dir, 'packages/ui'), join(dir, 'node_modules/@org/ui'), 'junction');
+    const button = write('src/Button.vue', buttonFrom('@org/ui/props'));
+    expect(propNames(button)).toEqual([]);
+
+    write('packages/ui/props.ts', edited);
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
   it('sees a type file edited while no import reached it', () => {
     const button = write('src/Button.vue', buttonFrom('../shared/types'));
     expect(propNames(button)).toEqual(['label']);

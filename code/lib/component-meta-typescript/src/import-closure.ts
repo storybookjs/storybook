@@ -66,15 +66,14 @@ export const retryImportsOfCreatedFiles = (
         typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)
           ? statement.moduleSpecifier
           : undefined;
+      if (!specifier || !typescript.isStringLiteral(specifier)) {
+        return [];
+      }
       // A wildcard such as `declare module '*.vue'` answers an import whose file is missing.
-      const declarations =
-        specifier && typescript.isStringLiteral(specifier)
-          ? (fileChecker.getSymbolAtLocation(specifier)?.declarations ?? [])
-          : undefined;
-      return declarations &&
-        !declarations.some((declaration) => typescript.isSourceFile(declaration))
-        ? [specifier as ts.StringLiteral]
-        : [];
+      const declarations = fileChecker.getSymbolAtLocation(specifier)?.declarations ?? [];
+      return declarations.some((declaration) => typescript.isSourceFile(declaration))
+        ? []
+        : [specifier];
     });
   const found = files.flatMap((file) =>
     failedImports(file, checker).flatMap((specifier) => {

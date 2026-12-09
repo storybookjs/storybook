@@ -159,7 +159,8 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
             specifier.text,
             file.fileName,
             program.getCompilerOptions(),
-            { fileExists: svelteFileExists, readFile: ts.sys.readFile },
+            // `realpath`: a linked workspace package resolves outside `node_modules`.
+            { fileExists: svelteFileExists, readFile: ts.sys.readFile, realpath: ts.sys.realpath },
             undefined,
             undefined,
             program.getModeForUsageLocation(file, specifier)

@@ -387,6 +387,8 @@ function resolveOnDisk(
     fileExists: (fileName: string) =>
       typescript.sys.fileExists(fileName) || typescript.sys.fileExists(sourceOf(fileName)),
     readFile: typescript.sys.readFile,
+    // A linked workspace package resolves to its real path, outside `node_modules`.
+    realpath: typescript.sys.realpath,
   };
   const resolved = typescript.resolveModuleName(specifier, fromFile, options, host).resolvedModule;
   return resolved && sourceOf(resolved.resolvedFileName);

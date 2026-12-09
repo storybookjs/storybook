@@ -177,6 +177,33 @@ describe('renderFromCode', () => {
     expect(root.textContent).toBe('false 1 0 twoBye');
   });
 
+  it('gives a kept app all props when the same code draws again with other globals', async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args, { globals }) => ({
+      props: { ...args, theme: globals.theme },
+    });
+    const render = renderFromCode('<p>{{ theme }}</p><i>Hi</i>', {
+      scope: {},
+      render: own,
+      onError: vi.fn(),
+    }) as ArgsStoryFn<AngularRenderer>;
+    const args = {};
+    const draw = (theme: string) =>
+      renderToCanvas(
+        {
+          storyFn: () => render(args, { ...context, globals: { theme } }),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { id: 'typed-story', originalStoryFn: render, args },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+
+    await draw('light');
+    await draw('dark');
+
+    expect(root.textContent).toBe('darkHi');
+  });
+
   it('keeps on the element an attribute that gives an input, as the file draws it', async () => {
     const own: ArgsStoryFn<AngularRenderer> = (args) => ({
       props: args,

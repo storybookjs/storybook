@@ -148,6 +148,23 @@ export function useElementControls(
   }, [wanted]);
 
   const componentId = storyId.split('--')[0];
+  const components = story?.components;
+  // The names the story files can name, by the key of each one's props, asked for once a caret is
+  // in the code. A key changes with the props of its component.
+  const [named, setNamed] = useState<{ id: string; keys: Record<string, string> }>();
+  const asking = Boolean(tools?.language && components && page?.caret);
+  useEffect(
+    () =>
+      asking
+        ? components!.queries.storyComponents.subscribe({ id: componentId }, ({ data }) => {
+            if (data) {
+              setNamed({ id: componentId, keys: data.components });
+            }
+          })
+        : undefined,
+    [asking, components, componentId]
+  );
+  const componentKeys = named?.id === componentId ? named.keys : undefined;
   const [fetched, setFetched] = useState<{ id: string; name: string; argTypes: ArgTypes }>();
   const controls =
     story && tools?.language && code !== undefined
@@ -159,6 +176,7 @@ export function useElementControls(
           first: page?.caret?.first,
           storyCode,
           story,
+          names: componentKeys && Object.keys(componentKeys),
           fetched: fetched?.id === componentId ? fetched : undefined,
           // Said at once, so the table answers before the preview and the editor do.
           onWrite: (held, at, first) =>
@@ -174,15 +192,17 @@ export function useElementControls(
         { off: Boolean(story) && said?.code !== undefined && !said.error };
 
   const other = 'other' in controls ? controls.other : undefined;
-  const components = story?.components;
+  const otherKey = other === undefined ? undefined : componentKeys?.[other];
   useEffect(
     () =>
-      tools?.language && components && other !== undefined
-        ? tools.watchComponent(tools.language, components, componentId, other, (argTypes) =>
-            setFetched({ id: componentId, name: other, argTypes })
-          )
+      components && other !== undefined && otherKey !== undefined
+        ? components.queries.storyComponent.subscribe({ key: otherKey }, ({ data }) => {
+            if (data) {
+              setFetched({ id: componentId, name: other, argTypes: data.argTypes });
+            }
+          })
         : undefined,
-    [tools, components, componentId, other]
+    [components, componentId, other, otherKey]
   );
   return controls;
 }

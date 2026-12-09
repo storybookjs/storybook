@@ -204,7 +204,7 @@ describe('the place that is being written', () => {
 
 describe('a prop that is still to get its value', () => {
   it('is opened with quotes for text and with braces for code', () => {
-    expect(svelte.openProp('label', false)).toEqual(['label="', '"']);
-    expect(svelte.openProp('onclick', true)).toEqual(['onclick={', '}']);
+    expect(svelte.openProp('label', 'text')).toEqual(['label="', '"']);
+    expect(svelte.openProp('onclick', 'event')).toEqual(['onclick={', '}']);
   });
 });

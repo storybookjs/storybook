@@ -138,6 +138,58 @@ describe('useElementControls', () => {
     expect(Object.keys(elementOf(rendered).rows)).toContain('size');
   });
 
+  it('has the props of the component the caret is in, by the key its name has now', async () => {
+    type Listener = (result: { data?: unknown }) => void;
+    const names = new Set<Listener>();
+    const keys = new Map<string, Listener>();
+    const service = {
+      queries: {
+        storyComponents: {
+          subscribe: (_: unknown, listener: Listener) => {
+            names.add(listener);
+            return () => names.delete(listener);
+          },
+        },
+        storyComponent: {
+          subscribe: ({ key }: { key: string }, listener: Listener) => {
+            keys.set(key, listener);
+            return () => keys.delete(key);
+          },
+        },
+      },
+    };
+    const say = (components: Record<string, string>) =>
+      act(() => names.forEach((listener) => listener({ data: { id: 'card', components } })));
+    const rendered = renderHook(() => {
+      const onCaret = useCodeCaret('card--other', code);
+      return {
+        carets: [onCaret],
+        controls: useElementControls('card--other', storyCodeOf(), {
+          ...story,
+          components: service as never,
+        }),
+      };
+    });
+    await named(rendered, 'Card');
+    expect(names.size).toBe(0);
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+    say({ Card: 'card', Button: 'one' });
+    act(() => keys.get('one')!({ data: { argTypes: { kind: { name: 'kind' } } } }));
+    expect(Object.keys(elementOf(rendered).rows)).toContain('kind');
+
+    // Text typed between its tags gives it children, and leaves it the same component.
+    act(() => rendered.result.current.carets[0](code.replace('Go', 'Gone'), inButton));
+    expect(Object.keys(elementOf(rendered).rows)).toContain('kind');
+
+    say({ Card: 'card', Button: 'two' });
+    expect([...keys.keys()]).toEqual(['two']);
+    act(() => keys.get('two')!({ data: undefined }));
+    expect(Object.keys(elementOf(rendered).rows)).toContain('kind');
+    act(() => keys.get('two')!({ data: { argTypes: { tone: { name: 'tone' } } } }));
+    expect(Object.keys(elementOf(rendered).rows)).toContain('tone');
+  });
+
   it('shows what a control wrote at once, and writes the next one into that', async () => {
     const storyCode = storyCodeOf();
     const rendered = page('card--twice', [{ code }], storyCode);

@@ -203,7 +203,7 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
   const controls = useElementControls(story.id, storyCode, {
     component: serviceRows
       ? {
-          name: serviceRows.serviceComponentName,
+          name: serviceRows.serviceCodeName,
           argTypes: serviceRows.mainRows,
         }
       : undefined,
@@ -227,7 +227,7 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
         {...tableState}
         rows={
           // The block's `include` and `exclude` name props of the story's own component.
-          controls.name === serviceRows.serviceComponentName
+          controls.own
             ? (filterArgTypes(
                 controls.rows as StrictArgTypes,
                 filterProps.include,

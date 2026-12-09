@@ -9,17 +9,18 @@ import { EditorView } from '@codemirror/view';
 
 import type { StrictArgTypes, StrictInputType } from 'storybook/internal/types';
 
-import { type CodeLanguage, codeLanguage } from '../../../code-element/index.ts';
+import { type CodeElement, type CodeLanguage, codeLanguage } from '../../../code-element/index.ts';
 import { typography } from 'storybook/theming/emotion';
 
 import { lightDark } from './code-colours.ts';
+import { isEvent } from './element-controls.ts';
 
 /** What the code of a story can name, for its editor to offer while it is typed in. */
 export interface CodeComponents {
-  /** The names a tag of the code can have. */
+  /** What a tag of the code can open with. */
   names: () => Promise<string[]>;
-  /** The props of the component a tag names, or `undefined` for a name that is not known. */
-  props: (name: string) => Promise<StrictArgTypes | undefined>;
+  /** The props of the component an element draws, or `undefined` where it draws none known. */
+  props: (element: CodeElement) => Promise<StrictArgTypes | undefined>;
 }
 
 // The few texts a prop can be, where its options or its type list them. A type that can also be
@@ -34,15 +35,18 @@ function textsOf({ options, type }: StrictInputType): string[] | undefined {
 }
 
 // A prop is put in as it is most often written, with the caret where its value goes: `disabled`,
-// `label=""`, `onClick={}`, and an event as the dialect listens to one. One that lists its values
-// is an `enum`, and those are offered at once.
+// `label=""`, `onClick={}`, and an event as the dialect listens to one; a flag as code where a bare
+// attribute is no `true`, as in Angular. One that lists its values is an `enum`, and those are
+// offered at once.
 function propCompletion(language: CodeLanguage, name: string, argType: StrictInputType) {
   const texts = textsOf(argType);
   const kind = argType.type?.name;
-  const event = argType.table?.category === 'events';
+  const event = isEvent(argType);
   const holds = event ? 'event' : texts || kind === 'string' ? 'text' : 'code';
   return snippetCompletion(
-    kind === 'boolean' && !event ? name : language.openProp(name, holds).join('${}'),
+    kind === 'boolean' && !event && language.flags
+      ? name
+      : language.openProp(name, holds).join('${}'),
     {
       label: name,
       type: texts ? 'enum' : 'property',
@@ -76,11 +80,7 @@ export const completions =
       return { from, options: named(await known.names(), 'class'), validFor: /^[\w.-]*$/ };
     }
     const { element, prop } = place;
-    // By the tag, or else by the name of the component the tag finds, such as `MyPage` for `my-page`.
-    const argTypes = async () =>
-      (await known.props(element.name)) ??
-      (await known.props(language.component(element.name, await known.names()) ?? element.name)) ??
-      {};
+    const argTypes = async () => (await known.props(element)) ?? {};
     if (place.writes === 'text') {
       const props = await argTypes();
       const texts = Object.hasOwn(props, prop) ? textsOf(props[prop]) : undefined;

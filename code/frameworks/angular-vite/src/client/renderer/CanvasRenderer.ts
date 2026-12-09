@@ -6,6 +6,7 @@ export class CanvasRenderer extends AbstractRenderer {
     storyId: string;
     storyFnAngular: StoryFnAngularReturnType;
     forced: boolean;
+    skeleton?: string;
     parameters: Parameters;
     component: any;
     targetDOMNode: HTMLElement;

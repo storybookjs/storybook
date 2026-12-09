@@ -32,7 +32,8 @@ export async function renderToCanvas(
   const renderer = await rendererFactory.getRendererInstance(element);
 
   // Typed code is drawn with its literal values read from props, so that an edit of a value, typed
-  // or written by a control, is drawn into the running app with what a reader did there.
+  // or written by a control, is drawn into the running app with what a reader did there: Angular
+  // keeps the app while the skeleton of the template stays the same.
   const story = storyFn();
   const { declarations = [], imports = [] } = story.moduleMetadata ?? {};
   const valued =
@@ -43,13 +44,13 @@ export async function renderToCanvas(
           ...imports.flat(Infinity),
         ])
       : undefined;
-
   await renderer
     .render({
       storyId,
       storyFnAngular: valued
         ? { ...story, template: valued.template, props: { ...story.props, ...valued.values } }
         : story,
+      skeleton: valued?.skeleton,
       component,
       forced: !forceRemount && !swapped,
       typed,

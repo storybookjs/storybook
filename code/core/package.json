@@ -320,7 +320,6 @@
     "@lezer/html": "^1.3.13",
     "@lezer/javascript": "^1.5.7",
     "@lezer/json": "^1.0.3",
-    "@lezer/lr": "^1.4.2",
     "@lezer/markdown": "^1.8.3",
     "@lezer/sass": "^1.1.0",
     "@ngard/tiny-isequal": "^1.1.0",

@@ -2,7 +2,7 @@
 
 - [From version 11.0.x to 11.1.0](#from-version-110x-to-1110)
   - [The Code panel is now part of the Controls panel](#the-code-panel-is-now-part-of-the-controls-panel)
-  - [The `Source` block shows code as a story's code](#the-source-block-shows-code-as-a-storys-code)
+  - [The `Source` block follows the docs theme and no longer uses Prism](#the-source-block-follows-the-docs-theme-and-no-longer-uses-prism)
   - [A preview only hears the window that frames it](#a-preview-only-hears-the-window-that-frames-it)
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
@@ -672,13 +672,13 @@ A story's code no longer has a panel of its own. It stands in the Controls panel
 - Gone with the old UI: the "Show code", "Copy code" and "No code available" buttons of the bar under a story, with their `.docblock-code-toggle`, `.docblock-code-toggle--expanded` and `.docblock-code-toggle--disabled` classes. The code now has a copy button in its corner.
 - `storybook/internal/docs-tools` no longer exports `PANEL_ID` and `shouldWaitForServiceSnippet`.
 
-### The `Source` block shows code as a story's code
+### The `Source` block follows the docs theme and no longer uses Prism
 
-The `Source` doc block now shows its code in the same view and colours as the code under a story, instead of with Prism.
+The `Source` doc block shows its code in the same view and colours as the code under a story.
 
 - It follows the theme of the docs page. Before, a `Source` block without `dark` was always light, so on a dark docs theme every such block is now dark. `dark={false}` no longer forces light: to keep a block light, wrap it in a `ThemeProvider` with a light theme.
-- JavaScript, TypeScript, JSX, HTML, JSON, CSS, SCSS, Markdown, YAML and shell code (`bash`, `sh`) are coloured. GraphQL, and a language registered with `SyntaxHighlighter.registerLanguage`, are shown as plain text.
-- The block has a border instead of a shadow, and keeps its copy button, `copyable`, `format` and `language`. The element keeps the `docblock-source` and `language-<language>` classes, but no longer holds Prism's `.token` elements.
+- JavaScript, TypeScript, JSX, HTML, JSON, CSS, SCSS, Markdown, YAML and shell code are coloured. GraphQL is shown as plain text, and so is a language registered with `SyntaxHighlighter.registerLanguage`: that registration no longer reaches the `Source` block.
+- The block keeps its `docblock-source` and `language-<language>` classes, but no longer holds Prism's `.token` elements, so styles that target them no longer apply.
 
 ### A preview only hears the window that frames it
 

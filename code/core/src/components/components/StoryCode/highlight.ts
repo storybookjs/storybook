@@ -3,13 +3,13 @@ import { highlightCode, tagHighlighter, tags } from '@lezer/highlight';
 
 import { kindClass } from './code-colours.ts';
 
-export type CodeParser = Pick<Parser, 'parse'>;
+export type CodeParser = Parser;
 
 // Which kind a token is. The editor and the code that stands there before it read the kinds from
 // here, and `StoryCode` colours their classes, so the two draw every token alike.
 export const highlighter = tagHighlighter([
   { tag: tags.keyword, class: kindClass('keyword') },
-  { tag: [tags.atom, tags.number, tags.bool, tags.null], class: kindClass('static') },
+  { tag: [tags.atom, tags.number, tags.bool], class: kindClass('static') },
   { tag: tags.heading, class: kindClass('keyword') },
   { tag: tags.standard(tags.tagName), class: kindClass('tag') },
   {
@@ -17,12 +17,11 @@ export const highlighter = tagHighlighter([
       tags.function(tags.variableName),
       tags.definition(tags.function(tags.variableName)),
       tags.tagName,
-      tags.className,
     ],
     class: kindClass('definition'),
   },
   { tag: tags.propertyName, class: kindClass('property') },
-  { tag: [tags.literal, tags.inserted, tags.url, tags.monospace], class: kindClass('string') },
+  { tag: [tags.literal, tags.inserted, tags.monospace], class: kindClass('string') },
   { tag: [tags.comment, tags.quote], class: kindClass('comment') },
 ]);
 

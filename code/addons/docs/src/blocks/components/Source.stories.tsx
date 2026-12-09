@@ -74,7 +74,7 @@ export STORYBOOK_DISABLE_TELEMETRY="$CI"`,
   },
 };
 
-export const JSON: Story = {
+export const JSONFile: Story = {
   args: {
     code: `{
   "name": "my-design-system",
@@ -98,19 +98,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4`,
     language: 'yml',
-    format: false,
-  },
-};
-
-export const SCSS: Story = {
-  args: {
-    code: `$brand: #ff4785;
-
-.button {
-  color: $brand;
-  &:hover { color: darken($brand, 10%); }
-}`,
-    language: 'scss',
     format: false,
   },
 };

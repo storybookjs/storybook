@@ -8,8 +8,6 @@ import {
 import { Compartment, EditorState, type Extension, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
-import type { LRParser } from '@lezer/lr';
-
 import { highlighter } from './highlight.ts';
 
 // The type and the room around the text are those of the code `StoryCode` shows before the editor
@@ -21,7 +19,8 @@ const look = EditorView.theme({
   '.cm-line:first-child': { paddingRight: 'var(--sb-story-code-tools)' },
 });
 
-export const languageOf = (parser: LRParser): Language => LRLanguage.define({ parser });
+export const languageOf = (parser: typeof import('@lezer/javascript').parser): Language =>
+  LRLanguage.define({ parser });
 
 // The undo history and the keys that edit load with the first editor that gets the focus, so code
 // that is only read never loads them.

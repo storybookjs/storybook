@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 
+import type { StreamParser } from '@codemirror/streamparser';
 import type { EditorView } from '@codemirror/view';
 import { CheckIcon, CopyIcon, UndoIcon } from '@storybook/icons';
 
@@ -19,29 +20,11 @@ import {
   lightDark,
 } from './code-colours.ts';
 import type { CodeParser, Piece } from './highlight.ts';
-import type { LRParser } from '@lezer/lr';
 
-// The grammars code is read with, by the names of the languages it is written in. Code in another
-// language is shown as plain text. Code is typed in only as JSX or HTML, as a story's code is.
-const GRAMMARS = {
-  jsx: ['js', 'jsx', 'ts', 'tsx', 'javascript', 'typescript', 'jsextra'],
-  html: ['html', 'xml', 'svg', 'vue', 'svelte'],
-  json: ['json'],
-  css: ['css'],
-  scss: ['scss'],
-  markdown: ['md', 'markdown', 'mdx'],
-  yaml: ['yml', 'yaml'],
-  shell: ['bash', 'sh', 'shell', 'zsh'],
-} as const;
-type Grammar = keyof typeof GRAMMARS;
+type Lines = (code: string) => Piece[][];
+type EditorParser = typeof import('@lezer/javascript').parser;
+// Code is typed in as JSX or HTML, as a story's code is written.
 type TypedGrammar = 'jsx' | 'html';
-const grammarByLanguage = new Map<string, Grammar>(
-  Object.entries(GRAMMARS).flatMap(([grammar, languages]) =>
-    languages.map((language) => [language, grammar as Grammar] as const)
-  )
-);
-const typedIn = (grammar: Grammar | undefined): grammar is TypedGrammar =>
-  grammar === 'jsx' || grammar === 'html';
 
 interface Editor {
   mount: (
@@ -54,12 +37,8 @@ interface Editor {
   mistakeLine: (view: EditorView) => number | undefined;
 }
 
-// What has loaded of each grammar: what tells the kinds of its code apart, and its editor.
-const highlights = new Map<Grammar, (code: string) => Piece[][]>();
-const editors = new Map<TypedGrammar, Editor>();
-
 // A load that failed is tried again by the next one that asks.
-const once = <Key extends Grammar, Value>(load: (grammar: Key) => Promise<Value>) => {
+const once = <Key extends string, Value>(load: (grammar: Key) => Promise<Value>) => {
   const loads = new Map<Key, Promise<Value>>();
   return (grammar: Key) => {
     let started = loads.get(grammar);
@@ -72,38 +51,69 @@ const once = <Key extends Grammar, Value>(load: (grammar: Key) => Promise<Value>
   };
 };
 
-// A grammar brings its own parser, so a Storybook of JSX never loads the one of HTML, and a page
-// loads none for a language none of its code is written in. The editor reads code with the parser
-// that coloured it before the editor was there.
-const loadParser = once(async (grammar: TypedGrammar): Promise<LRParser> =>
+// The editor reads code with the parser that coloured it before the editor was there.
+const loadParser = once(async (grammar: TypedGrammar): Promise<EditorParser> =>
   grammar === 'jsx'
     ? (await import('@lezer/javascript')).parser.configure({ dialect: 'jsx ts' })
     : (await import('./html-grammar.ts')).parser
 );
 
-const PARSERS: Record<'json' | 'css' | 'scss' | 'markdown', () => Promise<CodeParser>> = {
-  json: async () => (await import('@lezer/json')).parser,
-  css: async () => (await import('@lezer/css')).parser,
-  scss: async () => (await import('@lezer/sass')).parser,
-  markdown: async () => (await import('@lezer/markdown')).parser,
+const lezer = async (parser: Promise<CodeParser>): Promise<Lines> => {
+  const [{ highlightLines }, loaded] = await Promise.all([import('./highlight.ts'), parser]);
+  return (code) => highlightLines(loaded, code);
 };
 
+const mode = async <State,>(parser: Promise<StreamParser<State>>): Promise<Lines> => {
+  const [{ modeLines }, loaded] = await Promise.all([import('./legacy-mode.ts'), parser]);
+  return (code) => modeLines(loaded, code);
+};
+
+// Each grammar: the languages it reads, by the names code is given with, and how it tells the kinds
+// of their code apart. A grammar is loaded only for code written in it. Code in another language is
+// plain text.
+const GRAMMARS = {
+  jsx: {
+    languages: ['js', 'jsx', 'ts', 'tsx', 'javascript', 'typescript', 'jsextra'],
+    lines: () => lezer(loadParser('jsx')),
+  },
+  html: {
+    languages: ['html', 'markup', 'xml', 'svg', 'vue', 'svelte'],
+    lines: () => lezer(loadParser('html')),
+  },
+  json: { languages: ['json'], lines: () => lezer(import('@lezer/json').then((m) => m.parser)) },
+  css: { languages: ['css'], lines: () => lezer(import('@lezer/css').then((m) => m.parser)) },
+  scss: { languages: ['scss'], lines: () => lezer(import('@lezer/sass').then((m) => m.parser)) },
+  markdown: {
+    languages: ['md', 'markdown', 'mdx'],
+    lines: () => lezer(import('@lezer/markdown').then((m) => m.parser)),
+  },
+  yaml: {
+    languages: ['yml', 'yaml'],
+    lines: () => mode(import('@codemirror/legacy-modes/mode/yaml').then((m) => m.yaml)),
+  },
+  shell: {
+    languages: ['bash', 'sh', 'shell', 'zsh'],
+    lines: () => mode(import('@codemirror/legacy-modes/mode/shell').then((m) => m.shell)),
+  },
+} satisfies Record<string, { languages: string[]; lines: () => Promise<Lines> }>;
+type Grammar = keyof typeof GRAMMARS;
+
+const grammarByLanguage = new Map(
+  Object.entries(GRAMMARS).flatMap(([grammar, { languages }]) =>
+    languages.map((language) => [language, grammar as Grammar] as const)
+  )
+);
+const grammarOf = (language: string | undefined): Grammar | undefined =>
+  language === undefined ? 'jsx' : grammarByLanguage.get(language.toLowerCase());
+const typedIn = (grammar: Grammar | undefined): grammar is TypedGrammar =>
+  grammar === 'jsx' || grammar === 'html';
+
+// What has loaded of each grammar: what tells the kinds of its code apart, and its editor.
+const highlights = new Map<Grammar, Lines>();
+const editors = new Map<TypedGrammar, Editor>();
+
 const loadHighlight = once(async (grammar: Grammar) => {
-  if (grammar === 'yaml' || grammar === 'shell') {
-    const [{ modeLines }, mode] = await Promise.all([
-      import('./legacy-mode.ts'),
-      grammar === 'yaml'
-        ? import('@codemirror/legacy-modes/mode/yaml').then(({ yaml }) => yaml)
-        : import('@codemirror/legacy-modes/mode/shell').then(({ shell }) => shell),
-    ]);
-    highlights.set(grammar, (code) => modeLines(mode, code));
-    return;
-  }
-  const [{ highlightLines }, parser] = await Promise.all([
-    import('./highlight.ts'),
-    typedIn(grammar) ? loadParser(grammar) : PARSERS[grammar](),
-  ]);
-  highlights.set(grammar, (code) => highlightLines(parser, code));
+  highlights.set(grammar, await GRAMMARS[grammar].lines());
 });
 
 const loadEditor = once(async (grammar: TypedGrammar) => {
@@ -118,9 +128,6 @@ const loadEditor = once(async (grammar: TypedGrammar) => {
     mistakeLine,
   });
 });
-
-const grammarOf = (language: string | undefined): Grammar | undefined =>
-  language === undefined ? 'jsx' : grammarByLanguage.get(language.toLowerCase());
 
 // Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
 // shown.

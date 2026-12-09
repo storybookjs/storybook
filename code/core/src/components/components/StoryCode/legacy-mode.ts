@@ -1,4 +1,4 @@
-import { StringStream } from '@codemirror/streamparser';
+import { type StreamParser, StringStream } from '@codemirror/streamparser';
 
 import { type CodeKind, kindClass } from './code-colours.ts';
 import type { Piece } from './highlight.ts';
@@ -23,16 +23,9 @@ const KINDS = new Map<string, CodeKind>([
   ['quote', 'comment'],
 ]);
 
-/** A mode of `@codemirror/legacy-modes`, as far as it is read here. */
-export interface StreamMode<State> {
-  startState?: (indentUnit: number) => State;
-  token: (stream: StringStream, state: State) => string | null;
-  blankLine?: (state: State, indentUnit: number) => void;
-}
-
-// The lines of `code` as the pieces `mode` tells apart. `StreamLanguage` reads a mode too, but
-// brings the editor with it.
-export function modeLines<State>(mode: StreamMode<State>, code: string): Piece[][] {
+// The lines of `code` as the pieces a mode of `@codemirror/legacy-modes` tells apart, read as
+// `StreamLanguage` reads it, which brings the editor with it.
+export function modeLines<State>(mode: StreamParser<State>, code: string): Piece[][] {
   const state = mode.startState?.(INDENT) ?? (true as State);
   return code.split('\n').map((line) => {
     if (line === '') {
@@ -41,13 +34,17 @@ export function modeLines<State>(mode: StreamMode<State>, code: string): Piece[]
     const stream = new StringStream(line, INDENT, INDENT);
     const pieces: Piece[] = [];
     while (!stream.eol()) {
-      const style = mode.token(stream, state);
-      // A mode that read nothing would be asked again forever.
+      // A mode may read nothing and change its state, to be asked again; one that keeps reading
+      // nothing would be asked forever.
+      let style: string | null = null;
+      for (let tries = 0; stream.pos === stream.start && tries < 10; tries++) {
+        style = mode.token(stream, state);
+      }
       if (stream.pos === stream.start) {
         stream.next();
       }
       const kind = style
-        ?.split(' ')
+        ?.split(/[ .]/)
         .map((name) => KINDS.get(name))
         .find(Boolean);
       const piece = {

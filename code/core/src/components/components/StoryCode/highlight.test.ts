@@ -80,6 +80,20 @@ describe('the languages <Source> colours', () => {
     expect(kinds(lines).flat()).not.toEqual([]);
   });
 
+  it('reads a shell variable after another, and a heredoc, as StreamLanguage does', () => {
+    expect(kinds(modeLines(shell, 'echo "$A$B"\ncat <<EOF\nhi\nEOF'))).toEqual([
+      [
+        'sb-code-definition: echo',
+        'sb-code-string: "',
+        'sb-code-definition: $A$B',
+        'sb-code-string: "',
+      ],
+      ['sb-code-definition: cat', 'sb-code-string: <<EOF'],
+      ['sb-code-string: hi'],
+      ['sb-code-string: EOF'],
+    ]);
+  });
+
   it.each([
     ['shell', shell, '# install\nnpx storybook@latest init\nexport FOO="$HOME"'],
     ['yaml', yaml, 'name: storybook\n\nlist:\n  - "a" # comment'],

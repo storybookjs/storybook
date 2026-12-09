@@ -18,6 +18,7 @@ export const codeDialect: CodeDialect = {
     return name.includes(':') ? { prop: name, holds: 'code' } : { prop: name };
   },
   printAttribute: (prop, value) => printHole({ kind: 'prop', arg: prop }, value),
+  openAttribute: (prop) => [`${prop}={`, '}'],
   printChildren: (value) =>
     printHole({ kind: 'fragment', arg: 'children', before: '{', after: '}' }, value),
 };

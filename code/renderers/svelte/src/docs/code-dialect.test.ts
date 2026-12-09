@@ -170,3 +170,41 @@ describe('the markup with a prop written', () => {
     expect(svelte.elementAt(code, 0)?.props.children).toEqual({ value });
   });
 });
+
+describe('the place that is being written', () => {
+  const written = (code: string) => {
+    const place = svelte.placeAt(code.replace('|', ''), code.indexOf('|'));
+    return place && { ...place, ...('element' in place && { element: place.element.name }) };
+  };
+
+  it.each([
+    ['{#if args.on}\n  <Bu|\n{/if}', { writes: 'tag', from: 17 }],
+    ['<Button {label} |', { writes: 'prop', from: 16, element: 'Button', prop: '' }],
+    [
+      '<Button onclick={() => a > b} size="|" />',
+      { writes: 'text', from: 36, element: 'Button', prop: 'size' },
+    ],
+  ])('is read at %s', (code, place) => {
+    expect(written(code)).toEqual(place);
+  });
+
+  it.each(['<Button onclick={fo|} />', '<Button {lab|} />', '<p>{args.la|}</p>'])(
+    'is none at %s',
+    (code) => {
+      expect(written(code)).toBeUndefined();
+    }
+  );
+
+  it('names a prop the tag writes by its variable alone', () => {
+    expect(svelte.placeAt('<Button {label} />', 16)).toMatchObject({
+      element: { props: { label: { code: 'label' } } },
+    });
+  });
+});
+
+describe('a prop that is still to get its value', () => {
+  it('is opened with quotes for text and with braces for code', () => {
+    expect(svelte.openProp('label', false)).toEqual(['label="', '"']);
+    expect(svelte.openProp('onclick', true)).toEqual(['onclick={', '}']);
+  });
+});

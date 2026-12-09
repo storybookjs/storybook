@@ -6,6 +6,7 @@
     "storydocs-as-cast--casted": {
       "description": "Args behind an `as const` assertion.",
       "id": "storydocs-as-cast--casted",
+      "markup": "<sb-as-cast [label]="'Cast'" [tone]="'warn'" />",
       "name": "Casted",
       "snippet": "import { Component } from '@angular/core';
 import { AsCastComponent } from './as-cast.component.ts';
@@ -28,6 +29,7 @@ export class DemoComponent {}",
     },
     "storydocs-as-cast--satisfied": {
       "id": "storydocs-as-cast--satisfied",
+      "markup": "<sb-as-cast [label]="'Satisfies'" />",
       "name": "Satisfied",
       "snippet": "import { Component } from '@angular/core';
 import { AsCastComponent } from './as-cast.component.ts';

@@ -50,9 +50,37 @@ test.describe('Svelte', () => {
       );
       await expect(typed).toHaveText(['Typed 1', 'Typed 2']);
 
+      await page.keyboard.press('Enter');
       await page.keyboard.type('{#if}');
-      await expect(code.getByRole('status')).toContainText('SyntaxError');
+      await expect(code.getByRole('alert')).toHaveText('This does not compile: see line 2.');
       await expect(typed).toHaveText(['Typed 1', 'Typed 2']);
+    });
+
+    test("a control of an element writes into the markup, and the code offers its file's components", async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory(
+        'stories/renderers/svelte/decorators',
+        'with-default-red-border'
+      );
+      const panel = sbPage.panelContent();
+      const code = panel.getByTestId('story-code');
+      await expect(panel.locator('caption')).toHaveText('Props of <Button>', { timeout: 30000 });
+
+      await panel
+        .getByRole('row', { name: /^text / })
+        .getByRole('button', { name: 'Set string' })
+        .click();
+      await panel.locator('textarea[name=text]').fill('Set here');
+      await expect(sbPage.previewRoot().getByRole('button', { name: 'Set here: 0' })).toBeVisible();
+      await expect(code).toHaveText('<Button text="Set here" />', { useInnerText: true });
+
+      await code.locator('.cm-content').click();
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('<');
+      await expect(page.getByRole('option', { name: 'Button' })).toBeVisible();
     });
 
     test('draws a story of a CSF file on its docs page', async ({ page }) => {

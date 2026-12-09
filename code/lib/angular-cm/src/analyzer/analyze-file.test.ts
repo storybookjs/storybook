@@ -181,6 +181,35 @@ describe('the selector', () => {
   });
 });
 
+describe('the description of a component', () => {
+  it('is the text of its docblock, and its @description only when there is no text', () => {
+    const meta = analyze(`
+      import { Component } from '@angular/core';
+
+      /**
+       * A list of tabs.
+       *
+       * @description Use it with sb-tab.
+       */
+      @Component({ selector: 'sb-tabs', template: '' })
+      export class TabsComponent {}
+
+      /** @description One tab of a list. */
+      @Component({ selector: 'sb-tab', template: '' })
+      export class TabComponent {}
+
+      @Component({ selector: 'sb-plain', template: '' })
+      export class PlainComponent {}
+    `);
+
+    expect(meta.components.map((component) => component.rawdescription)).toEqual([
+      'A list of tabs.',
+      'One tab of a list.',
+      undefined,
+    ]);
+  });
+});
+
 describe('standalone', () => {
   it('records the literal value and defaults to true when the decorator omits the property', () => {
     const meta = analyze(`

@@ -5,6 +5,7 @@
   "stories": {
     "storydocs-import-alias--primary": {
       "id": "storydocs-import-alias--primary",
+      "markup": "<sb-import-alias [heading]="'Aliased'" />",
       "name": "Primary",
       "snippet": "import { Component } from '@angular/core';
 import { ImportAliasComponent as Alias } from './aliased.component.ts';

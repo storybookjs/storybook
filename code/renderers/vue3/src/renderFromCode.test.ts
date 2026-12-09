@@ -238,6 +238,7 @@ describe('renderFromCode', () => {
     expect(await draw(compile('<div><Toggle />{{ GREETING.no.such }}</div>'))).toBe(
       '<div><button>open</button></div>'
     );
+    expect(onError).toHaveBeenCalledOnce();
     expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
     expect(await draw(compile('<div class="x"><Toggle /></div>'))).toBe(
       '<div class="x"><button>open</button></div>'
@@ -246,13 +247,22 @@ describe('renderFromCode', () => {
 
   it('draws an edit on each canvas with a cache of its own', async () => {
     const edit = compile('<p v-once>{{ label }}</p>');
-    const first = await draw(edit, { label: 'One' });
-    const drawnFirst = teardown;
+    await draw(edit, { label: 'One' });
+    const [first, drawnFirst] = [canvas, teardown];
     canvas = document.createElement('div');
 
     expect(await draw(edit, { label: 'Two' })).toBe('<p>Two</p>');
-    expect(first).toBe('<p>One</p>');
+    expect(first.innerHTML).toBe('<p>One</p>');
     drawnFirst();
+  });
+
+  it('draws what an edit changes in the fallback of a slot', async () => {
+    const Slotted: Render = () => ({ template: '<div><slot /></div>' });
+    await draw(compile('<div><slot><p class="a" :id="GREETING">A</p></slot></div>', Slotted));
+
+    expect(
+      await draw(compile('<div><slot><p class="b" :id="GREETING">B</p></slot></div>', Slotted))
+    ).toBe('<div><p class="b" id="Hello">B</p></div>');
   });
 
   it('draws what an edit puts in a `v-once`', async () => {

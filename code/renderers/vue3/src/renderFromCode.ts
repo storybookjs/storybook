@@ -37,10 +37,12 @@ const drawn = new WeakMap<HTMLElement, ShallowRef<Edit | undefined>>();
 // `@vue/shared`, which `vue` does not hand out). The vnodes a component draws itself keep their
 // marks. A vnode drawn again, as one of `v-once`, is compared in full already.
 const BAIL = -2;
+const bailed = new WeakSet<object>();
 function bail<Node>(node: Node): Node {
   if (Array.isArray(node)) {
     node.forEach(bail);
-  } else if (isVNode(node) && node.patchFlag !== BAIL) {
+  } else if (isVNode(node) && !bailed.has(node)) {
+    bailed.add(node);
     node.patchFlag = BAIL;
     // What a `<Suspense>` shows, which Vue takes from its slots when the vnode is made.
     const suspense = node as { ssContent?: unknown; ssFallback?: unknown };

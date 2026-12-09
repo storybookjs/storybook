@@ -276,6 +276,16 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       return value === undefined ? (this.withProp(written, at, prop, value) ?? written) : written;
     },
     takesArgs: (code) => Boolean(syntax.takesArgs?.(syntax.parse(code))),
+    reads(code) {
+      let whole = true;
+      syntax.parse(code).iterate({
+        enter: (node) => {
+          whole &&= !node.type.isError;
+          return whole;
+        },
+      });
+      return whole;
+    },
     flags: dialect.attribute('flag')?.alone === undefined,
     placeAt(code, at) {
       const node = syntax.parse(code).resolveInner(at, -1);

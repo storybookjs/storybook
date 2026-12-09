@@ -477,13 +477,13 @@ export const Group: Story = {
  * <template>
  *   <Dialog>
  *     <Attachment>
- *
+ *       
  *       <DialogTrigger as-child>
  *         <AttachmentTrigger aria-label="Preview research-summary.pdf" />
  *       </DialogTrigger>
  *     </Attachment>
  *     <DialogContent>
- *
+ *       
  *     </DialogContent>
  *   </Dialog>
  * </template>

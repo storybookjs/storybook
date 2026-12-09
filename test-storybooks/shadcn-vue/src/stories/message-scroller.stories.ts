@@ -294,7 +294,7 @@ export const Demo: Story = {
  *   :message-id="message.id"
  *   :scroll-anchor="message.role === 'user'"
  * >
- *
+ *   
  * </MessageScrollerItem>
  * ```
  *

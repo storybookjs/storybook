@@ -99,7 +99,7 @@ export const Demo: Story = {
  *     v-model:placeholder="placeholder"
  *     locale="fa-IR"
  *   />
- *
+ *   
  *   <Calendar
  *     v-model="date"
  *     :default-placeholder="placeholder"

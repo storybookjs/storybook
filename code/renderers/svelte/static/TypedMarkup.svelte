@@ -42,12 +42,15 @@
       })
     );
   fill();
+  // The markup drawn: a new one only once its values are in, so its components start with them.
+  let Drawn = $state.raw(Markup);
 
   // A boundary that caught an error draws nothing again until it is reset, so the next draw resets it.
   let reset;
   $effect.pre(() => {
-    void [Markup, args, holes, spreads];
+    void [args, holes, spreads];
     fill();
+    Drawn = Markup;
     const again = reset;
     reset = undefined;
     again?.();
@@ -60,5 +63,5 @@
     onError(error);
   }}
 >
-  <Markup {args} __sbHoles={values} />
+  <Drawn {args} __sbHoles={values} />
 </svelte:boundary>

@@ -12,10 +12,92 @@
     },
     "forms-slots--string-child": {
       "description": undefined,
-      "id": "forms-slots--string-child",
-      "markup": "<SlotsShowcase heading="Plain">
-  Plain text content
+      "formatted": {
+        "narrow": [
+          "<SlotsShowcase",
+          {
+            "arg": "heading",
+            "kind": "attr",
+            "space": " ",
+            "text": " heading="Plain"",
+          },
+          {
+            "except": [
+              "heading",
+              "default",
+              "header",
+              "item",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          ">
+  ",
+          {
+            "arg": "default",
+            "kind": "text",
+            "slot": true,
+            "text": "Plain text content",
+          },
+          {
+            "indent": "    ",
+            "kind": "slots",
+            "slots": [
+              "header",
+              "item",
+            ],
+            "spread": true,
+            "text": "",
+          },
+          "
 </SlotsShowcase>",
+        ],
+        "wide": [
+          "<SlotsShowcase",
+          {
+            "arg": "heading",
+            "kind": "attr",
+            "space": " ",
+            "text": " heading="Plain"",
+          },
+          {
+            "except": [
+              "heading",
+              "default",
+              "header",
+              "item",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "> ",
+          {
+            "arg": "default",
+            "kind": "text",
+            "slot": true,
+            "text": "Plain text content",
+          },
+          {
+            "indent": "    ",
+            "kind": "slots",
+            "slots": [
+              "header",
+              "item",
+            ],
+            "spread": true,
+            "text": "",
+          },
+          " </SlotsShowcase>",
+        ],
+      },
+      "id": "forms-slots--string-child",
+      "markup": "<SlotsShowcase heading="Plain"> Plain text content </SlotsShowcase>",
       "name": "String Child",
       "snippet": "<script lang="ts" setup>
 import SlotsShowcase from './SlotsShowcase.vue';

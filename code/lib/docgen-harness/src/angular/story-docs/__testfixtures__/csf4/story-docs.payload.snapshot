@@ -5,6 +5,20 @@
   "stories": {
     "storydocs-csf4--empty": {
       "description": "A factory story with no config at all.",
+      "formatted": {
+        "narrow": [
+          "<sb-csf4
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "'Base'",
+          },
+          ""
+  (saved)="saved($event)"
+/>",
+        ],
+      },
       "id": "storydocs-csf4--empty",
       "markup": "<sb-csf4 [label]="'Base'" (saved)="saved($event)" />",
       "name": "Empty",
@@ -33,6 +47,20 @@ export class DemoComponent {
     },
     "storydocs-csf4--primary": {
       "description": "A CSF4 factory story.",
+      "formatted": {
+        "narrow": [
+          "<sb-csf4
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "'Save'",
+          },
+          ""
+  (saved)="saved($event)"
+/>",
+        ],
+      },
       "id": "storydocs-csf4--primary",
       "markup": "<sb-csf4 [label]="'Save'" (saved)="saved($event)" />",
       "name": "Primary",

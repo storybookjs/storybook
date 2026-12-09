@@ -5,6 +5,45 @@
   "stories": {
     "forms-prop-slot-name-collision--icon-prop-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<PropSlotNameCollision",
+          {
+            "arg": "icon",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  icon="pi pi-check"",
+          },
+          {
+            "except": [
+              "icon",
+              "default",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+",
+          {
+            "closing": " />",
+            "indent": "    ",
+            "kind": "slots",
+            "slots": [
+              "default",
+            ],
+            "spread": true,
+            "tag": "PropSlotNameCollision",
+            "text": "/>",
+          },
+        ],
+      },
       "id": "forms-prop-slot-name-collision--icon-prop-as-written",
       "markup": "<PropSlotNameCollision icon="pi pi-check" />",
       "name": "Icon Prop As Written",

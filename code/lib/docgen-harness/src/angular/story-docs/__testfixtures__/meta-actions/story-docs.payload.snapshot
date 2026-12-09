@@ -4,6 +4,28 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-meta-actions--imported-label": {
+      "formatted": {
+        "narrow": [
+          "<sb-meta-actions
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "SHARED_LABEL",
+          },
+          """,
+          {
+            "arg": "primary",
+            "kind": "prop",
+            "space": "
+  ",
+            "text": "",
+          },
+          "
+  (onClick)="onClick($event)"
+/>",
+        ],
+      },
       "id": "storydocs-meta-actions--imported-label",
       "markup": "<sb-meta-actions [label]="SHARED_LABEL" (onClick)="onClick($event)" />",
       "name": "Imported Label",

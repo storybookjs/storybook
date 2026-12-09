@@ -5,12 +5,51 @@
   "stories": {
     "forms-slots-with-events--string-child": {
       "description": undefined,
+      "formatted": {
+        "wide": [
+          "<SlotsWithEvents",
+          {
+            "arg": "title",
+            "kind": "attr",
+            "space": " ",
+            "text": " title="Notice"",
+          },
+          {
+            "except": [
+              "title",
+              "leading",
+              "default",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          ">
+  ",
+          {
+            "arg": "default",
+            "kind": "text",
+            "slot": true,
+            "text": "Body text",
+          },
+          "
+  <template #leading> ",
+          {
+            "arg": "leading",
+            "kind": "text",
+            "slot": true,
+            "text": "!",
+          },
+          " </template>
+</SlotsWithEvents>",
+        ],
+      },
       "id": "forms-slots-with-events--string-child",
       "markup": "<SlotsWithEvents title="Notice">
   Body text
-  <template #leading>
-    !
-  </template>
+  <template #leading> ! </template>
 </SlotsWithEvents>",
       "name": "String Child",
       "snippet": "<script lang="ts" setup>

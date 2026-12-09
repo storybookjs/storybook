@@ -5,6 +5,22 @@
   "stories": {
     "forms-setup-renamed-args--primary": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<SetupRenamedArgs",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Renamed"",
+          },
+          "
+  :title="title"
+/>",
+        ],
+      },
       "id": "forms-setup-renamed-args--primary",
       "markup": "<SetupRenamedArgs label="Renamed" :title="title" />",
       "name": "Primary",

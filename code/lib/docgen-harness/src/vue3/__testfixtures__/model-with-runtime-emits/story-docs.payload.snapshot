@@ -5,6 +5,26 @@
   "stories": {
     "forms-model-with-runtime-emits--bound": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<ModelWithRuntimeEmits
+  v-model="modelValue"",
+          {
+            "except": [
+              "modelValue",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-model-with-runtime-emits--bound",
       "markup": "<ModelWithRuntimeEmits v-model="modelValue" />",
       "name": "Bound",

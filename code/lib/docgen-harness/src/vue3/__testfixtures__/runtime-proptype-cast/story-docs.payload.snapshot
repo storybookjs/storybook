@@ -5,6 +5,42 @@
   "stories": {
     "forms-runtime-proptype-cast--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<RuntimePropTypeCast",
+          {
+            "arg": "kind",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  kind="secondary"",
+          },
+          {
+            "arg": "measure",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  :measure="42"",
+          },
+          {
+            "except": [
+              "kind",
+              "measure",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-runtime-proptype-cast--props-as-written",
       "markup": "<RuntimePropTypeCast kind="secondary" :measure="42" />",
       "name": "Props As Written",

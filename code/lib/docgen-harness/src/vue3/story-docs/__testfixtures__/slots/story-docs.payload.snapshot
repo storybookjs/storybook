@@ -5,12 +5,92 @@
   "stories": {
     "forms-slots--primary": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<SlotsPanel",
+          {
+            "arg": "footer",
+            "kind": "attr",
+            "space": " ",
+            "text": " :footer="42"",
+          },
+          {
+            "except": [
+              "default",
+              "header",
+              "footer",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          ">
+  ",
+          {
+            "arg": "default",
+            "kind": "text",
+            "slot": true,
+            "text": "Body copy",
+          },
+          "
+  <template #header>
+    ",
+          {
+            "arg": "header",
+            "kind": "text",
+            "slot": true,
+            "text": "Header copy",
+          },
+          "
+  </template>
+</SlotsPanel>",
+        ],
+        "wide": [
+          "<SlotsPanel",
+          {
+            "arg": "footer",
+            "kind": "attr",
+            "space": " ",
+            "text": " :footer="42"",
+          },
+          {
+            "except": [
+              "default",
+              "header",
+              "footer",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          ">
+  ",
+          {
+            "arg": "default",
+            "kind": "text",
+            "slot": true,
+            "text": "Body copy",
+          },
+          "
+  <template #header> ",
+          {
+            "arg": "header",
+            "kind": "text",
+            "slot": true,
+            "text": "Header copy",
+          },
+          " </template>
+</SlotsPanel>",
+        ],
+      },
       "id": "forms-slots--primary",
       "markup": "<SlotsPanel :footer="42">
   Body copy
-  <template #header>
-    Header copy
-  </template>
+  <template #header> Header copy </template>
 </SlotsPanel>",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>

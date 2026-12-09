@@ -5,6 +5,22 @@
   "stories": {
     "forms-setup-computed--primary": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<SetupComputed",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Ready"",
+          },
+          "
+  :hint="upper"
+/>",
+        ],
+      },
       "id": "forms-setup-computed--primary",
       "markup": "<SetupComputed label="Ready" :hint="upper" />",
       "name": "Primary",

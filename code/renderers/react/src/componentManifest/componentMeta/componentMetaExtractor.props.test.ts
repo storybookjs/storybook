@@ -220,6 +220,28 @@ describe('prop extraction', () => {
       });
     });
 
+    it('extracts the variants of cva, which may be null, as enums', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          const variants = { variant: { default: '', link: '' }, size: { sm: '', lg: '' } };
+          // As class-variance-authority types them.
+          type VariantProps<V> = { [K in keyof V]?: keyof V[K] | null };
+          export const Button = (props: VariantProps<typeof variants>) => <button />;
+        `
+      );
+
+      const props = entry.component?.reactComponentMeta?.props;
+      expect(props?.variant.type).toEqual({
+        name: 'enum',
+        raw: '"default" | "link"',
+        value: [{ value: '"default"' }, { value: '"link"' }],
+      });
+      // Without literals written out, the members are in code-unit order.
+      expect(props?.size.type.value).toEqual([{ value: '"lg"' }, { value: '"sm"' }]);
+    });
+
     it('lists enum members in declared order whatever the checker met first', async () => {
       const entry = await extract(
         'Button',

@@ -785,6 +785,11 @@ function serializeType(
       return { name: 'boolean' };
     }
 
+    // `null` is no value either: cva's `VariantProps` types a variant `"sm" | "lg" | null`.
+    const nonNullishTypes = nonUndefinedTypes.filter(
+      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
+    );
+
     // TypeScript orders union members by when its checker first met each type, which depends on
     // what was extracted before.
     const declaredLiterals = getDeclaredLiterals(typescript, checker, declaredTypeNode);
@@ -792,7 +797,7 @@ function serializeType(
       const index = declaredLiterals.indexOf(member.value as string | number);
       return index === -1 ? declaredLiterals.length : index;
     };
-    const literalMembers = nonUndefinedTypes
+    const literalMembers = nonNullishTypes
       .filter(isLiteralType)
       .toSorted(
         (a, b) =>
@@ -801,7 +806,7 @@ function serializeType(
           compareNumericOrByCodeUnit(a.value, b.value)
       );
 
-    if (literalMembers.length > 0 && literalMembers.length === nonUndefinedTypes.length) {
+    if (literalMembers.length > 0 && literalMembers.length === nonNullishTypes.length) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
       return {
         name: 'enum',
@@ -831,9 +836,6 @@ function serializeType(
 
     // A nullable array keeps TypeScript's name, but its array member still supplies the element
     // type so the args table can offer the array control.
-    const nonNullishTypes = nonUndefinedTypes.filter(
-      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
-    );
     if (nonNullishTypes.length === 1 && isArrayType(nonNullishTypes[0])) {
       return {
         name: checker.typeToString(type),

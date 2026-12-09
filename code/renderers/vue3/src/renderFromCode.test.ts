@@ -324,6 +324,10 @@ describe('renderFromCode', () => {
     ['<div>\n  <p v-for="n in [1, 2" :key="n">{{ n }}</p>\n</div>', 2],
     ['<div @click="go(); stop()">\n  <p>{{ GREETING. }}</p>\n</div>', 2],
     ['<div>\n  <p v-if="GREETING ===">a</p>\n</div>', 2],
+    ['<div>\n  <p v-if="GREETING">a</p>\n  <p v-else-if="GREETING ===">b</p>\n</div>', 3],
+    ['<div>\n  <p v-for="(n m) in [1]">{{ n }}</p>\n</div>', 2],
+    ['<div>\n  <p :[GREETING+]="1">a</p>\n</div>', 2],
+    ['<div>\n  <p @click="if (GREETING) go()">a</p>\n</div>', 2],
   ])('names the line of the expression that is no JavaScript: %s', (code, line) => {
     expect(() => compile(code)).toThrow(expect.objectContaining({ codeLine: line }));
   });
@@ -343,13 +347,15 @@ describe('renderFromCode', () => {
   it('knows the tags of the components the story registers, and leaves a custom element be', async () => {
     const html = await draw(
       compile(
-        '<div><OnlyOfTheStory label="a" /><my-element /><Transition><b>b</b></Transition></div>',
+        '<div><OnlyOfTheStory label="a" /><Only-of-the-story label="c" /><my-element /><Transition><b>b</b></Transition><!-- <Nope /> --></div>',
         ownTemplate
       )
     );
 
     expect(onError).not.toHaveBeenCalled();
-    expect(html).toBe('<div><button>a</button><my-element></my-element><b>b</b></div>');
+    expect(html).toBe(
+      '<div><button>a</button><button>c</button><my-element></my-element><b>b</b><!-- <Nope /> --></div>'
+    );
   });
 
   it('reports code that throws when it is drawn, in place of showing an exception', async () => {

@@ -5,6 +5,8 @@ import {
   type ComponentOptions,
   type InjectionKey,
   type ShallowRef,
+  camelize,
+  capitalize,
   compile,
   getCurrentInstance,
   h,
@@ -66,9 +68,29 @@ function bail<Node>(node: Node): Node {
   return node;
 }
 
-// The tags of a template that can only be components, with their line: a custom element's name
-// has no capital, and Vue's own components resolve themselves. A tag with a dot reads the setup.
+// What Vue's compiler hands each node of a template to: the node, as far as it is read here. An
+// element (1) has a tag and directives (7), an interpolation (5) an expression, a branch of `v-if`
+// (10) its condition, and a `v-for` (11) its list and the names it gives.
+type Expression = { content: string; isStatic?: boolean; loc: { start: { line: number } } };
+type TemplateNode = {
+  type: number;
+  tag?: string;
+  tagType?: number;
+  loc: { start: { line: number } };
+  content?: Expression;
+  props?: { type: number; name: string; exp?: Expression; arg?: Expression }[];
+  condition?: Expression;
+  source?: Expression;
+  valueAlias?: Expression;
+  keyAlias?: Expression;
+  objectIndexAlias?: Expression;
+};
+type Tag = { name: string; line: number };
+
+// The tags of a template that can only be components, as Vue reads them: a custom element's name
+// has no capital, Vue's own components resolve themselves, and a tag with a dot reads the setup.
 const BUILT_IN = new Set([
+  'BaseTransition',
   'Component',
   'KeepAlive',
   'Suspense',
@@ -76,17 +98,30 @@ const BUILT_IN = new Set([
   'Transition',
   'TransitionGroup',
 ]);
-function componentTags(template: string) {
-  const uncommented = template.replace(/<!--[\s\S]*?-->/g, (comment) =>
-    comment.replace(/[^\n]/g, ' ')
-  );
-  return [...uncommented.matchAll(/<([A-Z][\w-]*)(?=[\s/>])/g)]
-    .filter(([, name]) => !BUILT_IN.has(name))
-    .map(({ 1: name, index }) => ({ name, line: template.slice(0, index).split('\n').length }));
-}
+const collectTags = (tags: Tag[]) => (node: unknown) => {
+  const { type, tag = '', tagType, loc } = node as TemplateNode;
+  if (
+    type === 1 &&
+    tagType === 1 &&
+    /^[A-Z]/.test(tag) &&
+    !tag.includes('.') &&
+    !BUILT_IN.has(tag)
+  ) {
+    tags.push({ name: tag, line: loc.start.line });
+  }
+};
+// Vue compiles a template it compiled before from its cache, without reading it again.
+const tagsOf = new WeakMap<object, Tag[]>();
 
-// The line of the first expression of a template that is no JavaScript, as Vue checks one in
-// development: a value, the statements of a listener, the parameters of a slot, a `v-for`.
+// Whether a component is one this story knows, looked up as Vue looks up a tag's component.
+const knows = (components: object, name: string) =>
+  [name, camelize(name), capitalize(camelize(name))].some(
+    (key) => key in components || getCurrentInstance()?.appContext.app.component(key)
+  );
+
+// The line of the first expression of a template that is no JavaScript, read as Vue reads it in
+// development: a value, a listener (its statements when it has a `;`), the names a slot or a
+// `v-for` gives.
 function lineOfInvalidExpression(template: string): number | undefined {
   const invalid = (code: string) => {
     try {
@@ -96,43 +131,50 @@ function lineOfInvalidExpression(template: string): number | undefined {
       return true;
     }
   };
-  const check = (expression: string, kind: string) => {
-    if (kind === 'for') {
-      const [, alias = '', list = ''] =
-        /^([\s\S]*?)\s+(?:in|of)\s+([\s\S]*)$/.exec(expression) ?? [];
-      return invalid(`return (${list})`) || invalid(`(${alias.replace(/^\(|\)$/g, '')}) => {}`);
-    }
-    if (kind === 'slot') {
-      return invalid(`(${expression}) => {}`);
-    }
-    return invalid(`return (${expression})`) && (kind !== 'on' || invalid(expression));
-  };
-  type Expression = { content: string; loc: { start: { line: number } } };
-  type Node = {
-    type: number;
-    content?: Expression;
-    props?: { type: number; name: string; exp?: Expression }[];
-    branches?: { condition?: Expression }[];
-    source?: Expression;
-  };
+  const isValue = (code: string) => !invalid(`return (${code})`);
+  const areNames = (code: string) => !invalid(`(${code}) => {}`);
+  const areStatements = (code: string) => !invalid(code);
   let line: number | undefined;
   try {
     compile(template, {
-      // A node of the template as Vue reads it, with the expressions it holds: an interpolation
-      // (5), an element (1) with directives (7), and what `v-if` (9) and `v-for` (11) make of one.
       nodeTransforms: [
         (node) => {
-          const { type, content, props = [], branches = [], source } = node as unknown as Node;
-          const expressions: (readonly [Expression | undefined, string])[] = [
-            ...(type === 5 ? [[content, 'text'] as const] : []),
+          const {
+            type,
+            content,
+            props = [],
+            condition,
+            source,
+            ...v
+          } = node as unknown as TemplateNode;
+          const aliases = [v.valueAlias, v.keyAlias, v.objectIndexAlias].filter(Boolean);
+          const names = aliases[0] && {
+            ...aliases[0],
+            content: aliases.map((alias) => alias!.content).join(', '),
+          };
+          const checks: [Expression | undefined, (code: string) => boolean][] = [
+            [type === 5 ? content : undefined, isValue],
+            [condition, isValue],
+            [type === 11 ? source : undefined, isValue],
+            [names, areNames],
             ...props
               .filter((prop) => prop.type === 7)
-              .map((prop) => [prop.exp, prop.name] as const),
-            ...branches.map((branch) => [branch.condition, 'if'] as const),
-            ...(type === 11 ? [[source, 'text'] as const] : []),
+              .flatMap(
+                ({ name, exp, arg }): [Expression | undefined, (code: string) => boolean][] => [
+                  [arg && !arg.isStatic ? arg : undefined, isValue],
+                  [
+                    exp,
+                    name === 'slot'
+                      ? areNames
+                      : name === 'on' && exp?.content.includes(';')
+                        ? areStatements
+                        : isValue,
+                  ],
+                ]
+              ),
           ];
-          const found = expressions.find(
-            ([expression, kind]) => expression?.content && check(expression.content, kind)
+          const found = checks.find(
+            ([expression, valid]) => expression?.content && !valid(expression.content)
           );
           if (found) {
             line = found[0]!.loc.start.line;
@@ -152,8 +194,10 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
   // Vue reads a template that starts with `#` as the selector of an element.
   const source = code.replace(/^#/, '&#35;');
   let draw;
+  const collected: Tag[] = [];
   try {
     draw = compile(source, {
+      nodeTransforms: [collectTags(collected)],
       onError: ({ message, loc }) => {
         throw Object.assign(
           new SyntaxError(loc ? `${message} (${loc.start.line}:${loc.start.column})` : message),
@@ -169,7 +213,10 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
     }
     throw error;
   }
-  const tags = componentTags(source);
+  if (!tagsOf.has(draw)) {
+    tagsOf.set(draw, collected);
+  }
+  const tags = tagsOf.get(draw)!;
 
   // Vue keeps a name that starts with `$` or `_` to itself, and warns for one a setup returns.
   const names = Object.fromEntries(Object.entries(scope).filter(([name]) => !/^[$_]/.test(name)));
@@ -195,9 +242,8 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
       render: Object.assign(
         (context: object) => {
           try {
-            const app = getCurrentInstance()?.appContext.app;
             const unknown = shown.value!.tags.find(
-              ({ name }) => !(name in template.components!) && !app?.component(name)
+              ({ name }) => !knows(template.components!, name)
             );
             if (unknown) {
               throw new Error(

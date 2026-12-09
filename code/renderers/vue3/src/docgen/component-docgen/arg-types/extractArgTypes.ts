@@ -166,8 +166,19 @@ export const extractFromVueComponentMeta = (
   if (section === 'props') {
     const propInfo = docgenInfo as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
     const defaultValue = propInfo.default ? { summary: propInfo.default } : undefined;
-    const type = convertVueComponentMetaProp(propInfo);
+    // A `class` is written as a string, whatever else its type lets it be.
+    const type: SBType =
+      propInfo.name === 'class'
+        ? { name: 'string', required: propInfo.required }
+        : convertVueComponentMetaProp(propInfo);
     const enumLabels = getEnumMemberLabels(propInfo.schema);
+    // A prop whose values are offered without `null` lists them without it, as without `undefined`.
+    if (type.name === 'enum' || type.name === 'boolean') {
+      tableType.summary = tableType.summary
+        .split(' | ')
+        .filter((part) => part !== 'null')
+        .join(' | ');
+    }
 
     // Named references to in-project interfaces, object-shape aliases and enums gain the type's
     // members as detail text; the key stays absent when the type remains flat. The resolver is

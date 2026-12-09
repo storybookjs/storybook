@@ -827,6 +827,22 @@ export const Primary = {
     );
   });
 
+  it('says once that its snippet is incomplete, with every reason', async () => {
+    const story = await primaryStory(`
+const make = () => true;
+export const Primary = {
+  args: { label: 'Hi', primary: make() },
+  render: () => {
+    const Line = {};
+    return { components: { MyButton, Line }, template: '<Line />' };
+  },
+};
+`);
+
+    expect(story?.warning).toMatch(/^Incomplete snippet: /);
+    expect(story?.warning?.match(/Incomplete snippet/g)).toHaveLength(1);
+  });
+
   it('shows nothing for such a render that draws an `h()` tree', async () => {
     const story = await primaryStory(`
 import { h } from 'vue';

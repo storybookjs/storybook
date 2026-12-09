@@ -342,10 +342,12 @@ describe('extractFromVueComponentMeta', () => {
       tags: [],
     }) as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
 
-  it('keeps a class the component declares, which vue-component-meta calls global', () => {
-    expect(extractFromVueComponentMeta(globalProp('class', 'ClassValue'), 'props')?.name).toBe(
-      'class'
-    );
+  it('keeps a class the component declares, which vue-component-meta calls global, to be typed', () => {
+    expect(extractFromVueComponentMeta(globalProp('class', 'ClassValue'), 'props')).toMatchObject({
+      name: 'class',
+      type: { name: 'string' },
+      table: { type: { summary: 'ClassValue' } },
+    });
   });
 
   it("leaves out Vue's own global props, a class or style typed unknown among them", () => {
@@ -365,6 +367,45 @@ describe('extractFromVueComponentMeta', () => {
       required: true,
       ...overrides,
     }) as any;
+
+  it('lists the values of a prop that may also be null without null, as they are offered', () => {
+    const argType = extractFromVueComponentMeta(
+      propInfo({
+        name: 'variant',
+        required: false,
+        type: '"default" | "outline" | null | undefined',
+        schema: {
+          kind: 'enum',
+          type: '"default" | "outline" | null | undefined',
+          schema: ['undefined', 'null', '"default"', '"outline"'],
+        },
+      }),
+      'props'
+    );
+
+    expect(argType).toMatchObject({
+      type: { name: 'enum', value: ['default', 'outline'] },
+      table: { type: { summary: '"default" | "outline"' } },
+    });
+  });
+
+  it('keeps null in the type of a prop whose control cannot leave it out', () => {
+    const argType = extractFromVueComponentMeta(
+      propInfo({
+        name: 'count',
+        required: false,
+        type: 'number | null | undefined',
+        schema: {
+          kind: 'enum',
+          type: 'number | null | undefined',
+          schema: ['undefined', 'null', 'number'],
+        },
+      }),
+      'props'
+    );
+
+    expect(argType?.table?.type?.summary).toBe('number | null');
+  });
 
   it('should label TS enum options with the member names they are written as', () => {
     const argType = extractFromVueComponentMeta(

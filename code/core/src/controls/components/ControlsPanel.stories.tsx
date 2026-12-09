@@ -797,7 +797,7 @@ const editorOf = (canvasElement: HTMLElement) =>
     return content;
   });
 
-// Code that cannot be typed in is shown without an editor.
+// Code that cannot be typed in says so.
 const onlyShown = async (canvasElement: HTMLElement) => {
   const code = await within(canvasElement).findByTestId('story-code');
   await expect(code).toHaveTextContent('<Button variant="primary" />');

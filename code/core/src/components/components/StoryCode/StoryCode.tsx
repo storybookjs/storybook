@@ -165,11 +165,13 @@ function placeIn(lines: HTMLElement, node: Node | null, offset: number) {
   const before = document.createRange();
   before.setStart(lines, 0);
   before.setEnd(node, offset);
-  // The lines are blocks, without the line breaks between them.
-  return before.toString().length + Array.prototype.indexOf.call(lines.children, line);
+  // A range's text has no break between the line blocks: one per line above. A break of `\r\n` is
+  // one place, as in the editor.
+  return (
+    before.toString().replace(/\r/g, '').length + Array.prototype.indexOf.call(lines.children, line)
+  );
 }
 
-// The selection the browser made in the `lines` that show the code.
 function selectionIn(lines: HTMLElement) {
   const selection = document.getSelection();
   return {

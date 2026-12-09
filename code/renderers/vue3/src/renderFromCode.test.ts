@@ -371,6 +371,7 @@ describe('renderFromCode', () => {
       '<p>a</p>\n<Foo.Bar /',
       2,
     ],
+    ['a tag left open after text, which a build draws with it', '<p>a</p>\nafter <Foo.Bar /', 2],
     [
       'an attribute that follows the one before it without a space',
       '<p class="a"data-x="b">a</p>',

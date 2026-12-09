@@ -122,6 +122,7 @@ test.describe('Vue 3', () => {
       [`${typed}\n<Modal.Root />`, '`<Modal.Root>` on line 2 is no component this story knows.'],
       // A tag left open after the last one, of which the build draws the `/` as text.
       [`${typed}\n<Foo.Bar /`, 'This does not compile: see line 2.'],
+      [`${typed}\nafter <Foo.Bar /`, 'This does not compile: see line 2.'],
       // An attribute typed against the one before it.
       [typed.replace('" @click', '"@click'), 'This does not compile.'],
     ]) {

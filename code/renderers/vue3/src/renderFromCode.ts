@@ -184,14 +184,18 @@ const readTemplate =
         );
       }
     }
-    // A `<` that starts no tag yet, as one is typed, which Vue draws as text. A build drops the
-    // comments in text, whose `<` this is not.
-    const index = loc.source
-      .replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '))
-      .search(/<[ \t]*(?:\n|$)/);
+    // A `<` that starts no tag yet, as one is typed, which Vue draws as text, and a tag left open
+    // that the build drops and of which it draws the rest as the text before it: no text is
+    // written with a `<` before a letter. A build drops the comments in text, whose `<` this is not.
+    const source = loc.source.replace(/<!--[\s\S]*?-->/g, (comment) =>
+      comment.replace(/[^\n]/g, ' ')
+    );
+    const index = source.search(/<(?:[ \t]*(?:\n|$)|[A-Za-z/])/);
     if (type === 2 && index !== -1 && !RAW_TEXT.has(context.parent?.tag ?? '')) {
       mistake(
-        '`<` starts no tag: `&lt;` writes the character.',
+        /^<[ \t]*(?:\n|$)/.test(source.slice(index))
+          ? '`<` starts no tag: `&lt;` writes the character.'
+          : 'A tag or a comment is left open.',
         lineIn(node as TemplateNode, index)
       );
     }

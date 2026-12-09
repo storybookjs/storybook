@@ -12,7 +12,7 @@ import { queueBootstrapping } from './utils/BootstrapQueue.ts';
 import { PropertyExtractor } from './utils/PropertyExtractor.ts';
 
 type StoryRenderInfo = {
-  storyFnAngular: StoryFnAngularReturnType;
+  skeleton?: string;
   moduleMetadataSnapshot: string;
 };
 
@@ -84,6 +84,8 @@ export abstract class AbstractRenderer {
     storyId,
     storyFnAngular,
     forced,
+    skeleton,
+    keptProps,
     component,
     targetDOMNode,
   }: {
@@ -91,6 +93,10 @@ export abstract class AbstractRenderer {
     storyFnAngular: StoryFnAngularReturnType;
     forced: boolean;
     typed?: boolean;
+    // What of the template decides whether it is drawn afresh, if not the template itself.
+    skeleton?: string;
+    // What an app it keeps is given, if not all the props.
+    keptProps?: ICollection;
     component?: any;
     targetDOMNode: HTMLElement;
   }) {
@@ -100,7 +106,7 @@ export abstract class AbstractRenderer {
 
     const fullRendererRequired = this.fullRendererRequired({
       targetDOMNode,
-      storyFnAngular,
+      skeleton: skeleton ?? storyFnAngular.template,
       moduleMetadata: {
         ...storyFnAngular.moduleMetadata,
       },
@@ -110,7 +116,7 @@ export abstract class AbstractRenderer {
     // Props go only to an app this canvas still has: a docs page destroys its apps when it is drawn
     // again, and a bootstrap can fail.
     if (storyProps$ && applicationRefs.has(targetDOMNode) && !fullRendererRequired) {
-      storyProps$.next(storyFnAngular.props);
+      storyProps$.next(keptProps ?? storyFnAngular.props);
 
       return;
     }
@@ -234,19 +240,19 @@ export abstract class AbstractRenderer {
 
   private fullRendererRequired({
     targetDOMNode,
-    storyFnAngular,
+    skeleton,
     moduleMetadata,
     forced,
   }: {
     targetDOMNode: HTMLElement;
-    storyFnAngular: StoryFnAngularReturnType;
+    skeleton?: string;
     moduleMetadata: NgModule;
     forced: boolean;
   }) {
     const previousStoryRenderInfo = this.previousStoryRenderInfo.get(targetDOMNode);
 
     const currentStoryRender = {
-      storyFnAngular,
+      skeleton,
       moduleMetadataSnapshot: stringify(moduleMetadata, { maxDepth: 50 }),
     };
 
@@ -258,9 +264,7 @@ export abstract class AbstractRenderer {
     }
 
     // force the rendering if the template has changed
-    const hasChangedTemplate =
-      !!storyFnAngular?.template &&
-      previousStoryRenderInfo?.storyFnAngular?.template !== storyFnAngular.template;
+    const hasChangedTemplate = !!skeleton && previousStoryRenderInfo?.skeleton !== skeleton;
     if (hasChangedTemplate) {
       return true;
     }

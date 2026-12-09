@@ -6,20 +6,30 @@ import type { ArgsStoryFn, RenderContext, StoryContext } from 'storybook/interna
 import {
   Component,
   ErrorHandler,
+  HostAttributeToken,
   Input,
   Pipe,
   provideBrowserGlobalErrorListeners,
+  inject,
   ɵresetJitOptions,
 } from '@angular/core';
 
 import { renderToCanvas } from './render.ts';
 import { renderFromCode } from './renderFromCode.ts';
+import { DocsRenderer } from './renderer/DocsRenderer.ts';
 import { RendererFactory } from './renderer/RendererFactory.ts';
 import type { AngularRenderer } from './types.ts';
 
 @Component({ selector: 'sb-badge', template: '{{ label }}' })
 class BadgeComponent {
   @Input() label = '';
+}
+
+// Reads the attribute it is created with, as a directive can.
+@Component({ selector: 'sb-tag', template: '{{ created }}:{{ label }}' })
+class TagComponent {
+  @Input() label = '';
+  created = inject(new HostAttributeToken('label'), { optional: true });
 }
 
 @Pipe({ name: 'shout' })
@@ -131,6 +141,130 @@ describe('renderFromCode', () => {
 
     expect(root.textContent).toBe('two!');
     expect(root.querySelector('sb-badge')).not.toBe(drawn);
+  });
+
+  it("keeps what a reader did to the story's props through an edit of a value, and takes a new arg", async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args) => ({
+      props: { ...args, open: false, items: ['a'], since: new Date(0) },
+    });
+    const drawCode = (code: string, args = { label: 'one' }) => {
+      const render = renderFromCode(code, { scope: {}, render: own, onError: vi.fn() });
+      return renderToCanvas(
+        {
+          storyFn: () => (render as ArgsStoryFn<AngularRenderer>)(args, context),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { id: 'typed-story', originalStoryFn: render, args },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+    };
+    const template = (text: string) =>
+      `<p (click)="open = !open; items.push('b'); since.setTime(1)">{{ open }} {{ items.length }} {{ since.getTime() }} {{ label }}</p><i>${text}</i>`;
+
+    await drawCode(template('Hi'));
+    root.querySelector('p')!.click();
+    // What Angular draws once the click is handled.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await drawCode(template('Hi'));
+    expect(root.textContent).toBe('true 2 1 oneHi');
+
+    await drawCode(template('Bye'));
+    expect(root.textContent).toBe('true 2 1 oneBye');
+
+    await drawCode(template('Bye'), { label: 'two' });
+    expect(root.textContent).toBe('false 1 0 twoBye');
+  });
+
+  it('gives a kept app all props when the same code draws again with other globals', async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args, { globals }) => ({
+      props: { ...args, theme: globals.theme },
+    });
+    const render = renderFromCode('<p>{{ theme }}</p><i>Hi</i>', {
+      scope: {},
+      render: own,
+      onError: vi.fn(),
+    }) as ArgsStoryFn<AngularRenderer>;
+    const args = {};
+    const draw = (theme: string) =>
+      renderToCanvas(
+        {
+          storyFn: () => render(args, { ...context, globals: { theme } }),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { id: 'typed-story', originalStoryFn: render, args, globals: { theme } },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+
+    await draw('light');
+    await draw('dark');
+    expect(root.textContent).toBe('darkHi');
+
+    // An edit and a change of globals in one draw.
+    const edited = renderFromCode('<p>{{ theme }}</p><i>Bye</i>', {
+      scope: {},
+      render: own,
+      onError: vi.fn(),
+    }) as ArgsStoryFn<AngularRenderer>;
+    await renderToCanvas(
+      {
+        storyFn: () => edited(args, { ...context, globals: { theme: 'light' } }),
+        showMain: () => {},
+        forceRemount: false,
+        storyContext: {
+          id: 'typed-story',
+          originalStoryFn: edited,
+          args,
+          globals: { theme: 'light' },
+        },
+      } as unknown as RenderContext<AngularRenderer>,
+      root
+    );
+    expect(root.textContent).toBe('lightBye');
+  });
+
+  it('keeps on the element an attribute that gives an input, as the file draws it', async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args) => ({
+      props: args,
+      moduleMetadata: { imports: [TagComponent] },
+    });
+    const drawCode = (code: string) => {
+      const render = renderFromCode(code, { scope: {}, render: own, onError: vi.fn() });
+      return renderToCanvas(
+        {
+          storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { component: TagComponent, id: 'typed-story', originalStoryFn: render },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+    };
+
+    await drawCode('<sb-tag label="one" />');
+    const drawn = root.querySelector('sb-tag');
+    expect(drawn?.getAttribute('label')).toBe('one');
+    expect(root.textContent).toBe('one:one');
+
+    // An edit of the value draws into the running app, also from the one form to the other.
+    await drawCode(`<sb-tag [label]="'two'" />`);
+    expect(root.querySelector('sb-tag')).toBe(drawn);
+    expect(drawn?.hasAttribute('label')).toBe(false);
+    expect(root.textContent).toBe('one:two');
+
+    await drawCode('<sb-tag label="three" />');
+    expect(root.querySelector('sb-tag')).toBe(drawn);
+    expect(drawn?.getAttribute('label')).toBe('three');
+
+    // Drawn afresh, the element is created with the attribute its code gives it, also where the
+    // app is gone and the skeleton is the same.
+    await drawCode('<sb-tag label="three" /><i></i>');
+    expect(root.querySelector('sb-tag')).not.toBe(drawn);
+    expect(root.textContent).toBe('three:three');
+    await DocsRenderer.resetApplications();
+    await drawCode('<sb-tag label="four" /><i></i>');
+    expect(root.textContent).toBe('four:four');
   });
 
   it("draws a story's own template as written", async () => {

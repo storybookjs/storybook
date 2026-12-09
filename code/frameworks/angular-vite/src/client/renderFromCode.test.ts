@@ -6,9 +6,11 @@ import type { ArgsStoryFn, RenderContext, StoryContext } from 'storybook/interna
 import {
   Component,
   ErrorHandler,
+  HostAttributeToken,
   Input,
   Pipe,
   provideBrowserGlobalErrorListeners,
+  inject,
   ɵresetJitOptions,
 } from '@angular/core';
 
@@ -20,6 +22,13 @@ import type { AngularRenderer } from './types.ts';
 @Component({ selector: 'sb-badge', template: '{{ label }}' })
 class BadgeComponent {
   @Input() label = '';
+}
+
+// Reads the attribute it is created with, as a directive can.
+@Component({ selector: 'sb-tag', template: '{{ created }}:{{ label }}' })
+class TagComponent {
+  @Input() label = '';
+  created = inject(new HostAttributeToken('label'), { optional: true });
 }
 
 @Pipe({ name: 'shout' })
@@ -131,6 +140,45 @@ describe('renderFromCode', () => {
 
     expect(root.textContent).toBe('two!');
     expect(root.querySelector('sb-badge')).not.toBe(drawn);
+  });
+
+  it('keeps on the element an attribute that gives an input, as the file draws it', async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args) => ({
+      props: args,
+      moduleMetadata: { imports: [TagComponent] },
+    });
+    const drawCode = (code: string) => {
+      const render = renderFromCode(code, { scope: {}, render: own, onError: vi.fn() });
+      return renderToCanvas(
+        {
+          storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { component: TagComponent, id: 'typed-story', originalStoryFn: render },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+    };
+
+    await drawCode('<sb-tag label="one" />');
+    const drawn = root.querySelector('sb-tag');
+    expect(drawn?.getAttribute('label')).toBe('one');
+    expect(root.textContent).toBe('one:one');
+
+    // An edit of the value draws into the running app, also from the one form to the other.
+    await drawCode(`<sb-tag [label]="'two'" />`);
+    expect(root.querySelector('sb-tag')).toBe(drawn);
+    expect(drawn?.hasAttribute('label')).toBe(false);
+    expect(root.textContent).toBe('one:two');
+
+    await drawCode('<sb-tag label="three" />');
+    expect(root.querySelector('sb-tag')).toBe(drawn);
+    expect(drawn?.getAttribute('label')).toBe('three');
+
+    // Drawn afresh, the element is created with the attribute its code gives it.
+    await drawCode('<sb-tag label="three" /><i></i>');
+    expect(root.querySelector('sb-tag')).not.toBe(drawn);
+    expect(root.textContent).toBe('three:three');
   });
 
   it("draws a story's own template as written", async () => {

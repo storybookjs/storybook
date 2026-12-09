@@ -515,6 +515,18 @@ const functionOf = (node: Node | undefined): E.Function | E.ArrowFunctionExpress
  * Only a single-exit body is readable: any statement that could return earlier (a conditional, a
  * loop) means the markup depends on which branch the story takes at runtime.
  */
+// Statements that are no other way out of a function: an expression, and a declaration of a value,
+// a function or a type. A function's own `return` is its own.
+const NO_EXIT = new Set([
+  'VariableDeclaration',
+  'FunctionDeclaration',
+  'ExpressionStatement',
+  'EmptyStatement',
+  'TSDeclareFunction',
+  'TSTypeAliasDeclaration',
+  'TSInterfaceDeclaration',
+]);
+
 const returnedObject = (node: Node | undefined): E.ObjectExpression | undefined => {
   const fn = functionOf(node);
   if (!fn?.body) {
@@ -531,18 +543,7 @@ const returnedObject = (node: Node | undefined): E.ObjectExpression | undefined 
   if (last?.type !== 'ReturnStatement' || !last.argument) {
     return undefined;
   }
-  // A declaration, of a value, a function or a type, is no other way out of the function.
-  const singleExit = statements
-    .slice(0, -1)
-    .every((statement) =>
-      [
-        'VariableDeclaration',
-        'FunctionDeclaration',
-        'ExpressionStatement',
-        'TSTypeAliasDeclaration',
-        'TSInterfaceDeclaration',
-      ].includes(statement.type)
-    );
+  const singleExit = statements.slice(0, -1).every((statement) => NO_EXIT.has(statement.type));
   if (!singleExit) {
     return undefined;
   }

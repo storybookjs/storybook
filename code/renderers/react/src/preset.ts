@@ -80,6 +80,7 @@ export const previewAnnotations: PresetProperty<'previewAnnotations'> = async (
     .concat([
       fileURLToPath(import.meta.resolve('@storybook/react/entry-preview')),
       fileURLToPath(import.meta.resolve('@storybook/react/entry-preview-argtypes')),
+      fileURLToPath(import.meta.resolve('@storybook/react/entry-preview-code')),
     ])
     .concat(
       docsEnabled ? [fileURLToPath(import.meta.resolve('@storybook/react/entry-preview-docs'))] : []

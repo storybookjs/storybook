@@ -28,6 +28,7 @@
     },
     "./entry-preview": "./dist/entry-preview.js",
     "./entry-preview-argtypes": "./dist/entry-preview-argtypes.js",
+    "./entry-preview-code": "./dist/entry-preview-code.js",
     "./entry-preview-docs": "./dist/entry-preview-docs.js",
     "./entry-preview-rsc": "./dist/entry-preview-rsc.js",
     "./internal/builder-docgen": {

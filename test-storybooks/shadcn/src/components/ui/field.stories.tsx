@@ -319,10 +319,11 @@ export const FieldCheckbox = meta.story(() => (
       </FieldDescription>
       <FieldGroup className="gap-3">
         <Field orientation="horizontal">
-          <Checkbox id="finder-pref-9k2-hard-disks-ljj" defaultChecked />
+          <Checkbox id="finder-pref-9k2-hard-disks-ljj" />
           <FieldLabel
             htmlFor="finder-pref-9k2-hard-disks-ljj"
             className="font-normal"
+            defaultChecked
           >
             Hard disks
           </FieldLabel>
@@ -488,7 +489,7 @@ export const Group = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div className="w-full max-w-md py-6" dir="rtl" lang="ar">
+  <div className="w-full max-w-md py-6" dir="rtl">
     <form>
       <FieldGroup>
         <FieldSet>
@@ -525,19 +526,19 @@ export const Rtl = meta.story(() => (
                 </FieldLabel>
                 <Select
                   items={[
-                    { label: "ش.ش", value: null },
-                    { label: "٠١", value: "01" },
-                    { label: "٠٢", value: "02" },
-                    { label: "٠٣", value: "03" },
-                    { label: "٠٤", value: "04" },
-                    { label: "٠٥", value: "05" },
-                    { label: "٠٦", value: "06" },
-                    { label: "٠٧", value: "07" },
-                    { label: "٠٨", value: "08" },
-                    { label: "٠٩", value: "09" },
-                    { label: "١٠", value: "10" },
-                    { label: "١١", value: "11" },
-                    { label: "١٢", value: "12" },
+                    { label: "MM", value: null },
+                    { label: "01", value: "01" },
+                    { label: "02", value: "02" },
+                    { label: "03", value: "03" },
+                    { label: "04", value: "04" },
+                    { label: "05", value: "05" },
+                    { label: "06", value: "06" },
+                    { label: "07", value: "07" },
+                    { label: "08", value: "08" },
+                    { label: "09", value: "09" },
+                    { label: "10", value: "10" },
+                    { label: "11", value: "11" },
+                    { label: "12", value: "12" },
                   ]}
                 >
                   <SelectTrigger id="checkout-exp-month-ts6-rtl">

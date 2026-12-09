@@ -68,7 +68,7 @@ import {
   UserRoundXIcon,
   VolumeOffIcon,
 } from "lucide-react"
-import { useState } from "react"
+import * as React from "react"
 
 import preview from "#.storybook/preview"
 
@@ -77,84 +77,91 @@ const meta = preview.meta({
   component: ButtonGroup,
 })
 
-export const Demo = meta.story(() => (
-  <ButtonGroup>
-    <ButtonGroup className="hidden sm:flex">
-      <Button variant="outline" size="icon" aria-label="Go Back">
-        <ArrowLeftIcon />
-      </Button>
-    </ButtonGroup>
+export const Demo = meta.story(() => {
+  const [label, setLabel] = React.useState("personal")
+
+  return (
     <ButtonGroup>
-      <Button variant="outline">Archive</Button>
-      <Button variant="outline">Report</Button>
+      <ButtonGroup className="hidden sm:flex">
+        <Button variant="outline" size="icon" aria-label="Go Back">
+          <ArrowLeftIcon />
+        </Button>
+      </ButtonGroup>
+      <ButtonGroup>
+        <Button variant="outline">Archive</Button>
+        <Button variant="outline">Report</Button>
+      </ButtonGroup>
+      <ButtonGroup>
+        <Button variant="outline">Snooze</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="outline" size="icon" aria-label="More Options" />
+            }
+          >
+            <MoreHorizontalIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuGroup>
+              <DropdownMenuItem>
+                <MailCheckIcon />
+                Mark as Read
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <ArchiveIcon />
+                Archive
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem>
+                <ClockIcon />
+                Snooze
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <CalendarPlusIcon />
+                Add to Calendar
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <ListFilterIcon />
+                Add to List
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <TagIcon />
+                  Label As...
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={label}
+                    onValueChange={setLabel}
+                  >
+                    <DropdownMenuRadioItem value="personal">
+                      Personal
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="work">
+                      Work
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="other">
+                      Other
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem variant="destructive">
+                <Trash2Icon />
+                Trash
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ButtonGroup>
     </ButtonGroup>
-    <ButtonGroup>
-      <Button variant="outline">Snooze</Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button variant="outline" size="icon" aria-label="More Options" />
-          }
-        >
-          <MoreHorizontalIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40">
-          <DropdownMenuGroup>
-            <DropdownMenuItem>
-              <MailCheckIcon />
-              Mark as Read
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <ArchiveIcon />
-              Archive
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem>
-              <ClockIcon />
-              Snooze
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <CalendarPlusIcon />
-              Add to Calendar
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <ListFilterIcon />
-              Add to List
-            </DropdownMenuItem>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <TagIcon />
-                Label As...
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                <DropdownMenuRadioGroup defaultValue="personal">
-                  <DropdownMenuRadioItem value="personal">
-                    Personal
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="work">
-                    Work
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="other">
-                    Other
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem variant="destructive">
-              <Trash2Icon />
-              Trash
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </ButtonGroup>
-  </ButtonGroup>
-))
+  )
+})
 
 /** The `orientation` prop lays the group out vertically. */
 export const Orientation = meta.story(() => (
@@ -271,7 +278,7 @@ export const ButtonGroupInput = meta.story(() => (
 
 /** An `InputGroup` in the group, for richer inputs. */
 export const ButtonGroupInputGroup = meta.story(() => {
-  const [voiceEnabled, setVoiceEnabled] = useState(false)
+  const [voiceEnabled, setVoiceEnabled] = React.useState(false)
 
   return (
     <ButtonGroup className="[--radius:9999rem]">
@@ -362,7 +369,7 @@ export const Dropdown = meta.story(() => (
 ))
 
 export const ButtonGroupSelect = meta.story(() => {
-  const [currency, setCurrency] = useState("$")
+  const [currency, setCurrency] = React.useState("$")
 
   return (
     <ButtonGroup>
@@ -441,83 +448,99 @@ export const ButtonGroupPopover = meta.story(() => (
   </ButtonGroup>
 ))
 
-export const Rtl = meta.story(() => (
-  <div dir="rtl" lang="ar">
-    <ButtonGroup>
-      <ButtonGroup className="hidden sm:flex">
-        <Button variant="outline" size="icon" aria-label="Go Back">
-          <ArrowLeftIcon className="rtl:rotate-180" />
-        </Button>
-      </ButtonGroup>
+export const Rtl = meta.story(() => {
+  const [label, setLabel] = React.useState("personal")
+
+  return (
+    <div dir="rtl">
       <ButtonGroup>
-        <Button variant="outline">أرشفة</Button>
-        <Button variant="outline">تقرير</Button>
+        <ButtonGroup className="hidden sm:flex">
+          <Button variant="outline" size="icon" aria-label="Go Back">
+            <ArrowLeftIcon className="rtl:rotate-180" />
+          </Button>
+        </ButtonGroup>
+        <ButtonGroup>
+          <Button variant="outline">أرشفة</Button>
+          <Button variant="outline">تقرير</Button>
+        </ButtonGroup>
+        <ButtonGroup>
+          <Button variant="outline">تأجيل</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="More Options"
+                />
+              }
+            >
+              <MoreHorizontalIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              data-lang="ar"
+              dir="rtl"
+              className="w-40"
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuItem>
+                  <MailCheckIcon />
+                  وضع علامة كمقروء
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <ArchiveIcon />
+                  أرشفة
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem>
+                  <ClockIcon />
+                  تأجيل
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <CalendarPlusIcon />
+                  إضافة إلى التقويم
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <ListFilterIcon />
+                  إضافة إلى القائمة
+                </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <TagIcon />
+                    تصنيف كـ...
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent dir="rtl" data-lang="ar">
+                    <DropdownMenuRadioGroup
+                      value={label}
+                      onValueChange={setLabel}
+                    >
+                      <DropdownMenuRadioItem value="personal">
+                        شخصي
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="work">
+                        عمل
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="other">
+                        آخر
+                      </DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem variant="destructive">
+                  <Trash2Icon />
+                  سلة المهملات
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ButtonGroup>
       </ButtonGroup>
-      <ButtonGroup>
-        <Button variant="outline">تأجيل</Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="outline" size="icon" aria-label="More Options" />
-            }
-          >
-            <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" dir="rtl" className="w-40">
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <MailCheckIcon />
-                وضع علامة كمقروء
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <ArchiveIcon />
-                أرشفة
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <ClockIcon />
-                تأجيل
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <CalendarPlusIcon />
-                إضافة إلى التقويم
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <ListFilterIcon />
-                إضافة إلى القائمة
-              </DropdownMenuItem>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <TagIcon />
-                  تصنيف كـ...
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent dir="rtl">
-                  <DropdownMenuRadioGroup defaultValue="personal">
-                    <DropdownMenuRadioItem value="personal">
-                      شخصي
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="work">
-                      عمل
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="other">
-                      آخر
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem variant="destructive">
-                <Trash2Icon />
-                سلة المهملات
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ButtonGroup>
-    </ButtonGroup>
-  </div>
-))
+    </div>
+  )
+})

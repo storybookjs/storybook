@@ -239,9 +239,14 @@ export const Form = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Field dir="rtl" lang="ar">
+  <Field dir="rtl">
     <FieldLabel htmlFor="input-rtl-api-key">مفتاح API</FieldLabel>
-    <Input id="input-rtl-api-key" type="password" placeholder="sk-..." />
+    <Input
+      id="input-rtl-api-key"
+      type="password"
+      placeholder="sk-..."
+      dir="rtl"
+    />
     <FieldDescription>مفتاح API الخاص بك مشفر ومخزن بأمان.</FieldDescription>
   </Field>
 ))

@@ -110,7 +110,7 @@ export const IconsOnly = meta.story(() => (
 
 /** `text` on Previous and Next says them in the page's language. */
 export const Rtl = meta.story(() => (
-  <Pagination dir="rtl" lang="ar">
+  <Pagination dir="rtl">
     <PaginationContent>
       <PaginationItem>
         <PaginationPrevious href="#" text="السابق" />

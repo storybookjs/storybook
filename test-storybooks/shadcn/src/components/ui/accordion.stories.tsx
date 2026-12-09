@@ -164,7 +164,7 @@ export const Borders = meta.story(() => (
   </Accordion>
 ))
 
-/** An accordion in a card. */
+/** Wrap the `Accordion` in a `Card` component. */
 export const AccordionCard = meta.story(() => (
   <Card className="w-full max-w-sm">
     <CardHeader>
@@ -209,7 +209,7 @@ export const AccordionCard = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Accordion dir="rtl" lang="ar" defaultValue={["item-1"]} className="max-w-md">
+  <Accordion defaultValue={["item-1"]} className="max-w-md">
     <AccordionItem value="item-1">
       <AccordionTrigger>كيف يمكنني إعادة تعيين كلمة المرور؟</AccordionTrigger>
       <AccordionContent>

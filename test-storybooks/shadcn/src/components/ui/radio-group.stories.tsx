@@ -180,26 +180,36 @@ export const Invalid = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <RadioGroup defaultValue="comfortable" className="w-fit" dir="rtl" lang="ar">
+  <RadioGroup defaultValue="comfortable" className="w-fit" dir="rtl">
     <Field orientation="horizontal">
-      <RadioGroupItem value="default" id="r1-rtl" />
+      <RadioGroupItem value="default" id="r1-rtl" dir="rtl" />
       <FieldContent>
-        <FieldLabel htmlFor="r1-rtl">افتراضي</FieldLabel>
-        <FieldDescription>تباعد قياسي لمعظم حالات الاستخدام.</FieldDescription>
+        <FieldLabel htmlFor="r1-rtl" dir="rtl">
+          افتراضي
+        </FieldLabel>
+        <FieldDescription dir="rtl">
+          تباعد قياسي لمعظم حالات الاستخدام.
+        </FieldDescription>
       </FieldContent>
     </Field>
     <Field orientation="horizontal">
-      <RadioGroupItem value="comfortable" id="r2-rtl" />
+      <RadioGroupItem value="comfortable" id="r2-rtl" dir="rtl" />
       <FieldContent>
-        <FieldLabel htmlFor="r2-rtl">مريح</FieldLabel>
-        <FieldDescription>مساحة أكبر بين العناصر.</FieldDescription>
+        <FieldLabel htmlFor="r2-rtl" dir="rtl">
+          مريح
+        </FieldLabel>
+        <FieldDescription dir="rtl">مساحة أكبر بين العناصر.</FieldDescription>
       </FieldContent>
     </Field>
     <Field orientation="horizontal">
-      <RadioGroupItem value="compact" id="r3-rtl" />
+      <RadioGroupItem value="compact" id="r3-rtl" dir="rtl" />
       <FieldContent>
-        <FieldLabel htmlFor="r3-rtl">مضغوط</FieldLabel>
-        <FieldDescription>تباعد أدنى للتخطيطات الكثيفة.</FieldDescription>
+        <FieldLabel htmlFor="r3-rtl" dir="rtl">
+          مضغوط
+        </FieldLabel>
+        <FieldDescription dir="rtl">
+          تباعد أدنى للتخطيطات الكثيفة.
+        </FieldDescription>
       </FieldContent>
     </Field>
   </RadioGroup>

@@ -49,7 +49,7 @@ export const Portrait = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <figure dir="rtl" lang="ar" className="w-full max-w-sm">
+  <figure className="w-full max-w-sm" dir="rtl">
     <AspectRatio ratio={16 / 9} className="rounded-lg bg-muted">
       <Image
         src="https://avatar.vercel.sh/shadcn1"

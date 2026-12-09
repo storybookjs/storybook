@@ -14,7 +14,7 @@ import preview from "#.storybook/preview"
 const meta = preview.meta({ title: "Components/Button", component: Button })
 
 export const Demo = meta.story(() => (
-  <div className="flex flex-wrap items-center gap-2">
+  <div className="flex flex-wrap items-center gap-2 md:flex-row">
     <Button variant="outline">Button</Button>
     <Button variant="outline" size="icon" aria-label="Submit">
       <ArrowUpIcon />
@@ -76,7 +76,7 @@ export const Destructive = meta.story(() => (
 export const Link = meta.story(() => <Button variant="link">Link</Button>)
 
 export const Icon = meta.story(() => (
-  <Button variant="outline" size="icon" aria-label="Upgrade">
+  <Button variant="outline" size="icon">
     <CircleFadingArrowUpIcon />
   </Button>
 ))
@@ -130,13 +130,13 @@ export const Render = meta.story(() => (
 
 /** An arrow that points the way of the text turns with it: `rtl:rotate-180`. */
 export const Rtl = meta.story(() => (
-  <div dir="rtl" lang="ar" className="flex flex-wrap items-center gap-2">
+  <div className="flex flex-wrap items-center gap-2 md:flex-row" dir="rtl">
     <Button variant="outline">زر</Button>
     <Button variant="destructive">حذف</Button>
     <Button variant="outline">
       إرسال <ArrowRightIcon className="rtl:rotate-180" data-icon="inline-end" />
     </Button>
-    <Button variant="outline" size="icon" aria-label="إضافة">
+    <Button variant="outline" size="icon" aria-label="Add">
       <PlusIcon />
     </Button>
     <Button variant="secondary" disabled>

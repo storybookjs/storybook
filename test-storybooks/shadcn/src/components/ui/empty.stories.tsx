@@ -188,7 +188,7 @@ export const EmptyInputGroup = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Empty dir="rtl" lang="ar">
+  <Empty dir="rtl">
     <EmptyHeader>
       <EmptyMedia variant="icon">
         <IconFolderCode />

@@ -90,7 +90,7 @@ export const Table = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div className="flex items-center gap-4" dir="rtl" lang="ar">
+  <div className="flex items-center gap-4" dir="rtl">
     <Skeleton className="h-12 w-12 rounded-full" />
     <div className="space-y-2">
       <Skeleton className="h-4 w-[250px]" />

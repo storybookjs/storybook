@@ -353,7 +353,17 @@ export const Rtl = meta.story(() => {
     }
   >()
 
-  const columns = columnHelper.columns([
+  const [sorting, setSorting] = React.useState<SortingState>([])
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
+    []
+  )
+  const [columnVisibility, setColumnVisibility] =
+    React.useState<ColumnVisibilityState>({})
+  const [rowSelection, setRowSelection] = React.useState({})
+
+  const columns = React.useMemo(
+    () =>
+columnHelper.columns([
     columnHelper.display({
       id: "select",
       header: ({ table }) => (
@@ -433,8 +443,7 @@ export const Rtl = meta.story(() => {
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="start"
-              dir="rtl"
-              lang="ar"
+              data-lang="ar"
               className="w-40"
             >
               <DropdownMenuGroup>
@@ -455,15 +464,9 @@ export const Rtl = meta.story(() => {
         )
       },
     }),
-  ])
-
-  const [sorting, setSorting] = React.useState<SortingState>([])
-  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
+  ]),
     []
   )
-  const [columnVisibility, setColumnVisibility] =
-    React.useState<ColumnVisibilityState>({})
-  const [rowSelection, setRowSelection] = React.useState({})
 
   const table = useTable({
     features,
@@ -513,7 +516,7 @@ export const Rtl = meta.story(() => {
   })
 
   return (
-    <div className="w-full" dir="rtl" lang="ar">
+    <div className="w-full">
       <div className="flex items-center gap-2 py-4">
         <Input
           placeholder="تصفية البريد الإلكتروني..."
@@ -529,7 +532,7 @@ export const Rtl = meta.story(() => {
           >
             الأعمدة <ChevronDown />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" dir="rtl" lang="ar">
+          <DropdownMenuContent align="start" data-lang="ar">
             <DropdownMenuGroup>
               {table
                 .getAllColumns()

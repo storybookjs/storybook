@@ -26,6 +26,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { GlobeIcon } from "lucide-react"
+import * as React from "react"
 
 import preview from "#.storybook/preview"
 
@@ -78,12 +79,12 @@ export const Multiple = meta.story(() => {
       <ComboboxChips ref={anchor} className="w-full max-w-xs">
         <ComboboxValue>
           {(values) => (
-            <>
+            <React.Fragment>
               {values.map((value: string) => (
                 <ComboboxChip key={value}>{value}</ComboboxChip>
               ))}
               <ComboboxChipsInput />
-            </>
+            </React.Fragment>
           )}
         </ComboboxValue>
       </ComboboxChips>
@@ -166,7 +167,6 @@ export const Groups = meta.story(() => (
       <ComboboxList>
         {(group, index) => (
           <ComboboxGroup key={group.value} items={group.items}>
-            {index > 0 && <ComboboxSeparator />}
             <ComboboxLabel>{group.value}</ComboboxLabel>
             <ComboboxCollection>
               {(item) => (
@@ -175,6 +175,7 @@ export const Groups = meta.story(() => (
                 </ComboboxItem>
               )}
             </ComboboxCollection>
+            {index < 2 && <ComboboxSeparator />}
           </ComboboxGroup>
         )}
       </ComboboxList>
@@ -341,51 +342,116 @@ export const AutoHighlight = meta.story(() => (
 
 /** A button opens the combobox, with the `ComboboxInput` inside the `ComboboxContent`. */
 export const Popup = meta.story(() => (
-  <Combobox
-    items={[
-      { code: "ar", label: "Argentina" },
-      { code: "au", label: "Australia" },
-      { code: "br", label: "Brazil" },
-      { code: "ca", label: "Canada" },
-      { code: "cn", label: "China" },
-      { code: "co", label: "Colombia" },
-      { code: "eg", label: "Egypt" },
-      { code: "fr", label: "France" },
-      { code: "de", label: "Germany" },
-      { code: "it", label: "Italy" },
-      { code: "jp", label: "Japan" },
-      { code: "ke", label: "Kenya" },
-      { code: "mx", label: "Mexico" },
-      { code: "nz", label: "New Zealand" },
-      { code: "ng", label: "Nigeria" },
-      { code: "za", label: "South Africa" },
-      { code: "kr", label: "South Korea" },
-      { code: "gb", label: "United Kingdom" },
-      { code: "us", label: "United States" },
-    ]}
-  >
-    <ComboboxTrigger
-      render={
-        <Button
-          variant="outline"
-          className="w-64 justify-between font-normal"
-        />
-      }
+  <>
+    <Combobox
+      items={[
+        { code: "", value: "", continent: "", label: "Select country" },
+        {
+          code: "ar",
+          value: "argentina",
+          label: "Argentina",
+          continent: "South America",
+        },
+        {
+          code: "au",
+          value: "australia",
+          label: "Australia",
+          continent: "Oceania",
+        },
+        {
+          code: "br",
+          value: "brazil",
+          label: "Brazil",
+          continent: "South America",
+        },
+        {
+          code: "ca",
+          value: "canada",
+          label: "Canada",
+          continent: "North America",
+        },
+        { code: "cn", value: "china", label: "China", continent: "Asia" },
+        {
+          code: "co",
+          value: "colombia",
+          label: "Colombia",
+          continent: "South America",
+        },
+        { code: "eg", value: "egypt", label: "Egypt", continent: "Africa" },
+        { code: "fr", value: "france", label: "France", continent: "Europe" },
+        { code: "de", value: "germany", label: "Germany", continent: "Europe" },
+        { code: "it", value: "italy", label: "Italy", continent: "Europe" },
+        { code: "jp", value: "japan", label: "Japan", continent: "Asia" },
+        { code: "ke", value: "kenya", label: "Kenya", continent: "Africa" },
+        {
+          code: "mx",
+          value: "mexico",
+          label: "Mexico",
+          continent: "North America",
+        },
+        {
+          code: "nz",
+          value: "new-zealand",
+          label: "New Zealand",
+          continent: "Oceania",
+        },
+        { code: "ng", value: "nigeria", label: "Nigeria", continent: "Africa" },
+        {
+          code: "za",
+          value: "south-africa",
+          label: "South Africa",
+          continent: "Africa",
+        },
+        {
+          code: "kr",
+          value: "south-korea",
+          label: "South Korea",
+          continent: "Asia",
+        },
+        {
+          code: "gb",
+          value: "united-kingdom",
+          label: "United Kingdom",
+          continent: "Europe",
+        },
+        {
+          code: "us",
+          value: "united-states",
+          label: "United States",
+          continent: "North America",
+        },
+      ]}
+      defaultValue={{
+        code: "",
+        value: "",
+        continent: "",
+        label: "Select country",
+      }}
+      isItemEqualToValue={(item, value) => item.code === value.code}
     >
-      <ComboboxValue placeholder="Select country" />
-    </ComboboxTrigger>
-    <ComboboxContent>
-      <ComboboxInput showTrigger={false} placeholder="Search" />
-      <ComboboxEmpty>No items found.</ComboboxEmpty>
-      <ComboboxList>
-        {(item) => (
-          <ComboboxItem key={item.code} value={item}>
-            {item.label}
-          </ComboboxItem>
-        )}
-      </ComboboxList>
-    </ComboboxContent>
-  </Combobox>
+      <ComboboxTrigger
+        render={
+          <Button
+            variant="outline"
+            className="w-64 justify-between font-normal"
+          />
+        }
+      >
+        <ComboboxValue />
+      </ComboboxTrigger>
+      <ComboboxContent>
+        <ComboboxInput showTrigger={false} placeholder="Search" />
+        <ComboboxEmpty>No items found.</ComboboxEmpty>
+        <ComboboxList>
+          {(item) => (
+            <ComboboxItem key={item.code} value={item}>
+              {item.label}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  </>
 ))
 
 /** An `InputGroupAddon` inside the `ComboboxInput` adds an icon to it. */
@@ -456,7 +522,7 @@ export const Rtl = meta.story(() => {
   const anchor = useComboboxAnchor()
 
   return (
-    <Field className="mx-auto w-full max-w-xs" dir="rtl" lang="ar">
+    <Field className="mx-auto w-full max-w-xs">
       <FieldLabel>الفئات</FieldLabel>
       <Combobox
         multiple
@@ -474,16 +540,16 @@ export const Rtl = meta.story(() => {
         <ComboboxChips ref={anchor}>
           <ComboboxValue>
             {(values) => (
-              <>
+              <React.Fragment>
                 {values.map((value: string) => (
                   <ComboboxChip key={value}>{value}</ComboboxChip>
                 ))}
                 <ComboboxChipsInput placeholder="أضف فئات" />
-              </>
+              </React.Fragment>
             )}
           </ComboboxValue>
         </ComboboxChips>
-        <ComboboxContent anchor={anchor} dir="rtl" lang="ar">
+        <ComboboxContent anchor={anchor} dir="rtl" data-lang="ar">
           <ComboboxEmpty>لم يتم العثور على فئات.</ComboboxEmpty>
           <ComboboxList>
             {(item) => (

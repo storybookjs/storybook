@@ -88,7 +88,7 @@ export const Colors = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div dir="rtl" lang="ar" className="grid w-full max-w-md items-start gap-4">
+  <div className="grid w-full max-w-md items-start gap-4" dir="rtl">
     <Alert>
       <CheckCircle2Icon />
       <AlertTitle>تم الدفع بنجاح</AlertTitle>

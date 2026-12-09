@@ -130,15 +130,15 @@ export const Icons = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Tabs dir="rtl" lang="ar" defaultValue="overview" className="w-full max-w-sm">
-    <TabsList>
+  <Tabs defaultValue="overview" className="w-full max-w-sm" dir="rtl">
+    <TabsList dir="rtl">
       <TabsTrigger value="overview">نظرة عامة</TabsTrigger>
       <TabsTrigger value="analytics">التحليلات</TabsTrigger>
       <TabsTrigger value="reports">التقارير</TabsTrigger>
       <TabsTrigger value="settings">الإعدادات</TabsTrigger>
     </TabsList>
     <TabsContent value="overview">
-      <Card>
+      <Card dir="rtl">
         <CardHeader>
           <CardTitle>نظرة عامة</CardTitle>
           <CardDescription>
@@ -152,7 +152,7 @@ export const Rtl = meta.story(() => (
       </Card>
     </TabsContent>
     <TabsContent value="analytics">
-      <Card>
+      <Card dir="rtl">
         <CardHeader>
           <CardTitle>التحليلات</CardTitle>
           <CardDescription>
@@ -166,7 +166,7 @@ export const Rtl = meta.story(() => (
       </Card>
     </TabsContent>
     <TabsContent value="reports">
-      <Card>
+      <Card dir="rtl">
         <CardHeader>
           <CardTitle>التقارير</CardTitle>
           <CardDescription>
@@ -180,7 +180,7 @@ export const Rtl = meta.story(() => (
       </Card>
     </TabsContent>
     <TabsContent value="settings">
-      <Card>
+      <Card dir="rtl">
         <CardHeader>
           <CardTitle>الإعدادات</CardTitle>
           <CardDescription>

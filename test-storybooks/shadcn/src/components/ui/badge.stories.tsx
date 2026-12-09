@@ -82,11 +82,7 @@ export const Colors = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div
-    dir="rtl"
-    lang="ar"
-    className="flex w-full flex-wrap justify-center gap-2"
-  >
+  <div className="flex w-full flex-wrap justify-center gap-2" dir="rtl">
     <Badge>شارة</Badge>
     <Badge variant="secondary">ثانوي</Badge>
     <Badge variant="destructive">مدمر</Badge>

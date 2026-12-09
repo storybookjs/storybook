@@ -439,82 +439,78 @@ export const Link = meta.story(() => (
 ))
 
 /** Items in a `DropdownMenu`. */
-export const Dropdown = meta.story({
-  render: () => (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" />}>
-        Select <ChevronDownIcon />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-48" align="end">
-        <DropdownMenuGroup>
-          <DropdownMenuItem>
-            <Item size="xs" className="w-full p-2">
-              <ItemMedia>
-                <Avatar className="size-[--spacing(6.5)]">
-                  <AvatarImage
-                    src="https://github.com/shadcn.png"
-                    className="grayscale"
-                  />
-                  <AvatarFallback>s</AvatarFallback>
-                </Avatar>
-              </ItemMedia>
-              <ItemContent className="gap-0">
-                <ItemTitle>shadcn</ItemTitle>
-                <ItemDescription className="leading-none">
-                  shadcn@vercel.com
-                </ItemDescription>
-              </ItemContent>
-            </Item>
-          </DropdownMenuItem>
-          <DropdownMenuItem>
-            <Item size="xs" className="w-full p-2">
-              <ItemMedia>
-                <Avatar className="size-[--spacing(6.5)]">
-                  <AvatarImage
-                    src="https://github.com/maxleiter.png"
-                    className="grayscale"
-                  />
-                  <AvatarFallback>m</AvatarFallback>
-                </Avatar>
-              </ItemMedia>
-              <ItemContent className="gap-0">
-                <ItemTitle>maxleiter</ItemTitle>
-                <ItemDescription className="leading-none">
-                  maxleiter@vercel.com
-                </ItemDescription>
-              </ItemContent>
-            </Item>
-          </DropdownMenuItem>
-          <DropdownMenuItem>
-            <Item size="xs" className="w-full p-2">
-              <ItemMedia>
-                <Avatar className="size-[--spacing(6.5)]">
-                  <AvatarImage
-                    src="https://github.com/evilrabbit.png"
-                    className="grayscale"
-                  />
-                  <AvatarFallback>e</AvatarFallback>
-                </Avatar>
-              </ItemMedia>
-              <ItemContent className="gap-0">
-                <ItemTitle>evilrabbit</ItemTitle>
-                <ItemDescription className="leading-none">
-                  evilrabbit@vercel.com
-                </ItemDescription>
-              </ItemContent>
-            </Item>
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  ),
-  play: async ({ canvas, userEvent }) =>
-    userEvent.click(canvas.getByRole("button")),
-})
+export const Dropdown = meta.story(() => (
+  <DropdownMenu>
+    <DropdownMenuTrigger render={<Button variant="outline" />}>
+      Select <ChevronDownIcon />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent className="w-48" align="end">
+      <DropdownMenuGroup>
+        <DropdownMenuItem>
+          <Item size="xs" className="w-full p-2">
+            <ItemMedia>
+              <Avatar className="size-[--spacing(6.5)]">
+                <AvatarImage
+                  src="https://github.com/shadcn.png"
+                  className="grayscale"
+                />
+                <AvatarFallback>s</AvatarFallback>
+              </Avatar>
+            </ItemMedia>
+            <ItemContent className="gap-0">
+              <ItemTitle>shadcn</ItemTitle>
+              <ItemDescription className="leading-none">
+                shadcn@vercel.com
+              </ItemDescription>
+            </ItemContent>
+          </Item>
+        </DropdownMenuItem>
+        <DropdownMenuItem>
+          <Item size="xs" className="w-full p-2">
+            <ItemMedia>
+              <Avatar className="size-[--spacing(6.5)]">
+                <AvatarImage
+                  src="https://github.com/maxleiter.png"
+                  className="grayscale"
+                />
+                <AvatarFallback>m</AvatarFallback>
+              </Avatar>
+            </ItemMedia>
+            <ItemContent className="gap-0">
+              <ItemTitle>maxleiter</ItemTitle>
+              <ItemDescription className="leading-none">
+                maxleiter@vercel.com
+              </ItemDescription>
+            </ItemContent>
+          </Item>
+        </DropdownMenuItem>
+        <DropdownMenuItem>
+          <Item size="xs" className="w-full p-2">
+            <ItemMedia>
+              <Avatar className="size-[--spacing(6.5)]">
+                <AvatarImage
+                  src="https://github.com/evilrabbit.png"
+                  className="grayscale"
+                />
+                <AvatarFallback>e</AvatarFallback>
+              </Avatar>
+            </ItemMedia>
+            <ItemContent className="gap-0">
+              <ItemTitle>evilrabbit</ItemTitle>
+              <ItemDescription className="leading-none">
+                evilrabbit@vercel.com
+              </ItemDescription>
+            </ItemContent>
+          </Item>
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>
+))
 
 export const Rtl = meta.story(() => (
-  <div className="flex w-full max-w-md flex-col gap-6" dir="rtl" lang="ar">
-    <Item variant="outline">
+  <div className="flex w-full max-w-md flex-col gap-6" dir="rtl">
+    <Item variant="outline" dir="rtl">
       <ItemContent>
         <ItemTitle>عنصر أساسي</ItemTitle>
         <ItemDescription>عنصر بسيط يحتوي على عنوان ووصف.</ItemDescription>
@@ -525,7 +521,7 @@ export const Rtl = meta.story(() => (
         </Button>
       </ItemActions>
     </Item>
-    <Item variant="outline" size="sm" render={<a href="#" />}>
+    <Item variant="outline" size="sm" render={<a href="#" />} dir="rtl">
       <ItemMedia>
         <BadgeCheckIcon className="size-5" />
       </ItemMedia>

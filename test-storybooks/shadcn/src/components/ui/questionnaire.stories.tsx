@@ -47,51 +47,81 @@ const meta = preview.meta({
   component: Questionnaire,
 })
 
-/** One question at a time. The items given to Questionnaire let it render progress, actions and shortcuts on the server. */
 export const Demo = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
     defaultItem="direction"
     items={[
       {
+        choices: [
+          {
+            description: "Show what the agent ran and what came back.",
+            label: "Tool call timeline",
+            value: "tool-calls",
+          },
+          {
+            description: "Ask before sensitive or destructive actions.",
+            label: "Approval checkpoints",
+            value: "approvals",
+          },
+          {
+            description: "Make delegated work and results easier to follow.",
+            label: "Sub-agent handoffs",
+            value: "handoffs",
+          },
+        ],
+        description: "Choose a direction or describe another task.",
+        input: {
+          label: "Another agent feature",
+          placeholder: "Describe another feature…",
+        },
         name: "direction",
         required: true,
-        choices: [
-          { value: "tool-calls" },
-          { value: "approvals" },
-          { value: "handoffs" },
-        ],
+        title: "What should the agent build next?",
       },
       {
+        choices: [
+          { label: "Progress", value: "progress" },
+          { label: "Decisions", value: "decisions" },
+          { label: "Risks", value: "risks" },
+          { label: "Next step", value: "next-step" },
+        ],
+        description: "Select all that apply, or skip this question.",
+        multiple: true,
         name: "signals",
-        choices: [
-          { value: "progress" },
-          { value: "decisions" },
-          { value: "risks" },
-          { value: "next-step" },
-        ],
+        required: false,
+        title: "What should every progress update include?",
       },
       {
+        choices: [
+          { label: "Start now", value: "now" },
+          { label: "Next development cycle", value: "next-cycle" },
+          { label: "Add it to the backlog", value: "backlog" },
+        ],
+        description: "Choose when the agent should begin the work.",
         name: "timing",
         required: true,
-        choices: [
-          { value: "now" },
-          { value: "next-cycle" },
-          { value: "backlog" },
-        ],
+        title: "When should work begin?",
       },
     ]}
     shortcuts="letters"
     onSubmit={(event) => {
       event.preventDefault()
-      const answers = new FormData(event.currentTarget)
+
+      const formData = new FormData(event.currentTarget)
+      const answers = {
+        direction: formData.get("direction"),
+        signals: formData.getAll("signals"),
+        timing: formData.get("timing"),
+      }
+
       toast("Agent plan saved", {
-        description: `Direction: ${answers.get("direction") ?? "None"} · Progress signals: ${answers.getAll("signals").join(", ") || "None"} · Timing: ${answers.get("timing") ?? "None"}`,
+        description: `Direction: ${answers.direction ?? "None"} · Progress signals: ${answers.signals.join(", ") || "None"} · Timing: ${answers.timing ?? "None"}`,
       })
     }}
   >
     <QuestionnaireProgress />
-    <QuestionnaireItem name="direction" required>
+    <QuestionnaireItem name="direction" multiple={false} required={true}>
       <QuestionnaireTitle>What should the agent build next?</QuestionnaireTitle>
       <QuestionnaireDescription>
         Choose a direction or describe another task.
@@ -122,7 +152,7 @@ export const Demo = meta.story(() => (
       </QuestionnaireChoices>
       <QuestionnaireError />
     </QuestionnaireItem>
-    <QuestionnaireItem name="signals" multiple>
+    <QuestionnaireItem name="signals" multiple={true} required={false}>
       <QuestionnaireTitle>
         What should every progress update include?
       </QuestionnaireTitle>
@@ -145,7 +175,7 @@ export const Demo = meta.story(() => (
       </QuestionnaireChoices>
       <QuestionnaireError />
     </QuestionnaireItem>
-    <QuestionnaireItem name="timing" required>
+    <QuestionnaireItem name="timing" multiple={false} required={true}>
       <QuestionnaireTitle>When should work begin?</QuestionnaireTitle>
       <QuestionnaireDescription>
         Choose when the agent should begin the work.
@@ -172,26 +202,27 @@ export const Demo = meta.story(() => (
   </Questionnaire>
 ))
 
-/** A multiple item takes more than one of its fixed answers. */
 export const Multiple = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
     items={[
       {
-        name: "context",
-        required: true,
         choices: [
           { value: "source" },
           { value: "tests" },
           { value: "docs" },
           { value: "history" },
         ],
+        name: "context",
+        required: true,
       },
     ]}
     shortcuts="letters"
     onSubmit={(event) => {
       event.preventDefault()
+
       const context = new FormData(event.currentTarget).getAll("context")
+
       toast("Context selected", {
         description: `Context: ${context.join(", ") || "None"}`,
       })
@@ -225,25 +256,26 @@ export const Multiple = meta.story(() => (
   </Questionnaire>
 ))
 
-/** A QuestionnaireInput among the fixed choices takes an answer of one's own. */
 export const Freeform = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
     items={[
       {
-        name: "approach",
-        required: true,
         choices: [
           { value: "incremental" },
           { value: "module" },
           { value: "rewrite" },
         ],
+        name: "approach",
+        required: true,
       },
     ]}
     shortcuts="letters"
     onSubmit={(event) => {
       event.preventDefault()
+
       const approach = new FormData(event.currentTarget).get("approach")
+
       toast("Approach selected", {
         description: `Approach: ${approach ?? "None"}`,
       })
@@ -280,10 +312,10 @@ export const Freeform = meta.story(() => (
   </Questionnaire>
 ))
 
-/** QuestionnaireSkip leaves an optional item unanswered on purpose, and its status says so. */
 export const Skip = meta.story(() => {
   const [constraintStatus, setConstraintStatus] =
     React.useState<QuestionnaireItemStatus>("unanswered")
+
   return (
     <Questionnaire
       className="mx-auto max-w-md"
@@ -295,13 +327,21 @@ export const Skip = meta.story(() => {
       ]}
       onSubmit={(event) => {
         event.preventDefault()
-        const answers = new FormData(event.currentTarget)
+
+        const formData = new FormData(event.currentTarget)
+        const answers = {
+          task: formData.get("task"),
+          constraints: formData.get("constraints"),
+          constraintStatus,
+          review: formData.get("review"),
+        }
+
         toast("Agent brief submitted", {
-          description: `Task: ${answers.get("task") ?? "None"} · Constraints: ${
-            constraintStatus === "skipped"
+          description: `Task: ${answers.task ?? "None"} · Constraints: ${
+            answers.constraintStatus === "skipped"
               ? "Skipped"
-              : (answers.get("constraints") ?? "None")
-          } · Review: ${answers.get("review") ?? "None"}`,
+              : (answers.constraints ?? "None")
+          } · Review: ${answers.review ?? "None"}`,
         })
       }}
     >
@@ -378,11 +418,12 @@ export const Skip = meta.story(() => {
   )
 })
 
-/** shortcuts gives each answer a letter or a number key. */
 export const Shortcuts = meta.story(() => {
-  const [shortcuts, setShortcuts] = React.useState<
-    "letters" | "numbers" | undefined
-  >("letters")
+  const [shortcuts, setShortcuts] =
+    React.useState<React.ComponentProps<typeof Questionnaire>["shortcuts"]>(
+      "letters"
+    )
+
   return (
     <div className="relative mx-auto flex h-full w-full max-w-md flex-col">
       <NativeSelect
@@ -405,19 +446,21 @@ export const Shortcuts = meta.story(() => {
         className="mt-auto"
         items={[
           {
-            name: "action",
-            required: true,
             choices: [
               { value: "inspect" },
               { value: "tests" },
               { value: "patch" },
             ],
+            name: "action",
+            required: true,
           },
         ]}
         shortcuts={shortcuts}
         onSubmit={(event) => {
           event.preventDefault()
+
           const action = new FormData(event.currentTarget).get("action")
+
           toast("Next action selected", {
             description: `Action: ${action ?? "None"} · Shortcuts: ${shortcuts ?? "none"}`,
           })
@@ -452,13 +495,12 @@ export const Shortcuts = meta.story(() => {
   )
 })
 
-/** A Zod schema checks the answers on submit; the questionnaire goes back to the first invalid item and shows its error. */
 export const Validation = meta.story(() => {
   const [item, setItem] = React.useState("detail")
-  const [errors, setErrors] = React.useState<{
-    detail?: string[]
-    audience?: string[]
-  }>({})
+  const [errors, setErrors] = React.useState<
+    Partial<Record<"detail" | "audience", string>>
+  >({})
+
   return (
     <Questionnaire
       className="mx-auto max-w-md"
@@ -470,21 +512,24 @@ export const Validation = meta.story(() => {
       onItemChange={setItem}
       onSubmit={(event) => {
         event.preventDefault()
+
         const result = z
           .object({
             detail: z.enum(["summary", "complete"]),
             audience: z.enum(["team", "public"]),
           })
-          .refine(
-            (answers) =>
-              answers.audience !== "public" || answers.detail !== "summary",
-            {
-              message:
-                "Public answers need enough context. Choose a complete answer.",
-              path: ["detail"],
+          .superRefine((answers, context) => {
+            if (answers.audience === "public" && answers.detail === "summary") {
+              context.addIssue({
+                code: z.ZodIssueCode.custom,
+                message:
+                  "Public answers need enough context. Choose a complete answer.",
+                path: ["detail"],
+              })
             }
-          )
+          })
           .safeParse(Object.fromEntries(new FormData(event.currentTarget)))
+
         if (result.success) {
           setErrors({})
           toast("Agent response configured", {
@@ -492,8 +537,24 @@ export const Validation = meta.story(() => {
           })
           return
         }
-        setErrors(z.flattenError(result.error).fieldErrors)
-        setItem(String(result.error.issues[0].path[0]))
+
+        const nextErrors: Partial<Record<"detail" | "audience", string>> = {}
+
+        for (const issue of result.error.issues) {
+          const name = issue.path[0]
+
+          if ((name === "detail" || name === "audience") && !nextErrors[name]) {
+            nextErrors[name] = issue.message
+          }
+        }
+
+        const firstInvalidItem = result.error.issues[0]?.path[0]
+
+        setErrors(nextErrors)
+
+        if (firstInvalidItem === "detail" || firstInvalidItem === "audience") {
+          setItem(firstInvalidItem)
+        }
       }}
     >
       <Card className="w-full">
@@ -524,18 +585,38 @@ export const Validation = meta.story(() => {
             <QuestionnaireChoices>
               <QuestionnaireChoice
                 value="summary"
-                onChange={() => setErrors({ ...errors, detail: undefined })}
+                onChange={() =>
+                  setErrors((currentErrors) => {
+                    if (!currentErrors.detail) {
+                      return currentErrors
+                    }
+
+                    const nextErrors = { ...currentErrors }
+                    delete nextErrors.detail
+                    return nextErrors
+                  })
+                }
               >
                 Concise summary
               </QuestionnaireChoice>
               <QuestionnaireChoice
                 value="complete"
-                onChange={() => setErrors({ ...errors, detail: undefined })}
+                onChange={() =>
+                  setErrors((currentErrors) => {
+                    if (!currentErrors.detail) {
+                      return currentErrors
+                    }
+
+                    const nextErrors = { ...currentErrors }
+                    delete nextErrors.detail
+                    return nextErrors
+                  })
+                }
               >
                 Complete answer
               </QuestionnaireChoice>
             </QuestionnaireChoices>
-            <QuestionnaireError>{errors.detail?.[0]}</QuestionnaireError>
+            <QuestionnaireError>{errors.detail}</QuestionnaireError>
           </CardContent>
         </QuestionnaireItem>
 
@@ -564,18 +645,38 @@ export const Validation = meta.story(() => {
             <QuestionnaireChoices>
               <QuestionnaireChoice
                 value="team"
-                onChange={() => setErrors({ ...errors, audience: undefined })}
+                onChange={() =>
+                  setErrors((currentErrors) => {
+                    if (!currentErrors.audience) {
+                      return currentErrors
+                    }
+
+                    const nextErrors = { ...currentErrors }
+                    delete nextErrors.audience
+                    return nextErrors
+                  })
+                }
               >
                 My team
               </QuestionnaireChoice>
               <QuestionnaireChoice
                 value="public"
-                onChange={() => setErrors({ ...errors, audience: undefined })}
+                onChange={() =>
+                  setErrors((currentErrors) => {
+                    if (!currentErrors.audience) {
+                      return currentErrors
+                    }
+
+                    const nextErrors = { ...currentErrors }
+                    delete nextErrors.audience
+                    return nextErrors
+                  })
+                }
               >
                 Public audience
               </QuestionnaireChoice>
             </QuestionnaireChoices>
-            <QuestionnaireError>{errors.audience?.[0]}</QuestionnaireError>
+            <QuestionnaireError>{errors.audience}</QuestionnaireError>
           </CardContent>
         </QuestionnaireItem>
 
@@ -591,9 +692,9 @@ export const Validation = meta.story(() => {
   )
 })
 
-/** The active item is the caller's: it is held in state, and the questionnaire says when it changes. */
 export const Controlled = meta.story(() => {
   const [item, setItem] = React.useState("scope")
+
   return (
     <div className="relative mx-auto flex h-full w-full max-w-md flex-col">
       <p
@@ -601,11 +702,15 @@ export const Controlled = meta.story(() => {
         role="status"
       >
         Current checkpoint:{" "}
-        {item === "scope"
-          ? "Change scope"
-          : item === "checks"
-            ? "Verification"
-            : "Final output"}
+        {
+          (
+            {
+              scope: "Change scope",
+              checks: "Verification",
+              output: "Final output",
+            } as Record<string, string>
+          )[item]
+        }
       </p>
 
       <Questionnaire
@@ -619,9 +724,11 @@ export const Controlled = meta.story(() => {
         onItemChange={setItem}
         onSubmit={(event) => {
           event.preventDefault()
-          const answers = new FormData(event.currentTarget)
+
+          const formData = new FormData(event.currentTarget)
+
           toast("Agent workflow configured", {
-            description: `Scope: ${answers.get("scope") ?? "None"} · Verification: ${answers.get("checks") ?? "None"} · Output: ${answers.get("output") ?? "None"}`,
+            description: `Scope: ${formData.get("scope") ?? "None"} · Verification: ${formData.get("checks") ?? "None"} · Output: ${formData.get("output") ?? "None"}`,
           })
         }}
       >
@@ -630,7 +737,8 @@ export const Controlled = meta.story(() => {
         <QuestionnaireItem name="scope" required>
           <QuestionnaireTitle>What may the agent change?</QuestionnaireTitle>
           <QuestionnaireDescription>
-            The host stores the active checkpoint while Questionnaire navigates.
+            The host stores the active checkpoint while Questionnaire
+            navigates.
           </QuestionnaireDescription>
           <QuestionnaireChoices>
             <QuestionnaireChoice value="component">
@@ -692,7 +800,6 @@ export const Controlled = meta.story(() => {
   )
 })
 
-/** Saved answers come back as defaults, with the saved item active. A reset button returns to them. */
 export const Resume = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
@@ -705,9 +812,16 @@ export const Resume = meta.story(() => (
     onReset={() => toast("Saved answers restored")}
     onSubmit={(event) => {
       event.preventDefault()
-      const answers = new FormData(event.currentTarget)
+
+      const formData = new FormData(event.currentTarget)
+      const answers = {
+        change: formData.get("change"),
+        verification: formData.getAll("verification"),
+        notes: formData.get("notes"),
+      }
+
       toast("Draft updated", {
-        description: `Migration: ${answers.get("change") ?? "None"} · Verification: ${answers.getAll("verification").join(", ") || "None"} · Notes: ${answers.get("notes") || "None"}`,
+        description: `Migration: ${answers.change ?? "None"} · Verification: ${answers.verification.join(", ") || "None"} · Notes: ${answers.notes || "None"}`,
       })
     }}
   >
@@ -722,9 +836,7 @@ export const Resume = meta.story(() => (
         <QuestionnaireChoice value="incremental" defaultChecked>
           Incremental migration
         </QuestionnaireChoice>
-        <QuestionnaireChoice value="cutover">
-          Single cutover
-        </QuestionnaireChoice>
+        <QuestionnaireChoice value="cutover">Single cutover</QuestionnaireChoice>
       </QuestionnaireChoices>
       <QuestionnaireError />
     </QuestionnaireItem>
@@ -774,23 +886,33 @@ export const Resume = meta.story(() => (
   </Questionnaire>
 ))
 
-/** An item that does not apply to an earlier answer is disabled, and the questionnaire passes over it. */
 export const Conditional = meta.story(() => {
   const [runtime, setRuntime] = React.useState("local")
+  const items = React.useMemo(
+    () => [
+      { name: "runtime", required: true },
+      {
+        disabled: runtime !== "cloud",
+        name: "environment",
+        required: true,
+      },
+      { name: "approval", required: true },
+    ],
+    [runtime]
+  )
+
   return (
     <Questionnaire
       className="mx-auto max-w-md"
       defaultItem="runtime"
-      items={[
-        { name: "runtime", required: true },
-        { name: "environment", required: true, disabled: runtime !== "cloud" },
-        { name: "approval", required: true },
-      ]}
+      items={items}
       onSubmit={(event) => {
         event.preventDefault()
-        const answers = new FormData(event.currentTarget)
+
+        const formData = new FormData(event.currentTarget)
+
         toast("Execution plan saved", {
-          description: `Runtime: ${answers.get("runtime") ?? "None"} · Environment: ${answers.get("environment") ?? "Not applicable"} · Approval: ${answers.get("approval") ?? "None"}`,
+          description: `Runtime: ${formData.get("runtime") ?? "None"} · Environment: ${formData.get("environment") ?? "Not applicable"} · Approval: ${formData.get("approval") ?? "None"}`,
         })
       }}
     >
@@ -865,12 +987,17 @@ export const Conditional = meta.story(() => {
   )
 })
 
-/** The status of each item, held in state, disables Next and Submit until the active item is answered. */
 export const NavigationState = meta.story(() => {
-  const [item, setItem] = React.useState("permission")
+  const [item, setItem] = React.useState<"permission" | "verification">(
+    "permission"
+  )
   const [statuses, setStatuses] = React.useState<
-    Record<string, QuestionnaireItemStatus>
-  >({ permission: "unanswered", verification: "unanswered" })
+    Record<"permission" | "verification", QuestionnaireItemStatus>
+  >({
+    permission: "unanswered",
+    verification: "unanswered",
+  })
+
   return (
     <Questionnaire
       className="mx-auto max-w-md"
@@ -879,12 +1006,16 @@ export const NavigationState = meta.story(() => {
         { name: "permission", required: true },
         { name: "verification", required: true },
       ]}
-      onItemChange={setItem}
+      onItemChange={(nextItem) =>
+        setItem(nextItem as "permission" | "verification")
+      }
       onSubmit={(event) => {
         event.preventDefault()
-        const answers = new FormData(event.currentTarget)
+
+        const formData = new FormData(event.currentTarget)
+
         toast("Permissions saved", {
-          description: `Permission: ${answers.get("permission") ?? "None"} · Verification: ${answers.get("verification") ?? "None"}`,
+          description: `Permission: ${formData.get("permission") ?? "None"} · Verification: ${formData.get("verification") ?? "None"}`,
         })
       }}
     >
@@ -952,7 +1083,6 @@ export const NavigationState = meta.story(() => {
   )
 })
 
-/** The render prop of QuestionnaireProgress gets the current item and the total, to draw a progress of one's own. */
 export const Progress = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
@@ -965,9 +1095,11 @@ export const Progress = meta.story(() => (
     ]}
     onSubmit={(event) => {
       event.preventDefault()
-      const answers = new FormData(event.currentTarget)
+
+      const formData = new FormData(event.currentTarget)
+
       toast("Pull request plan ready", {
-        description: `Scope: ${answers.get("scope") ?? "None"} · Commits: ${answers.get("strategy") ?? "None"} · Tests: ${answers.get("tests") ?? "None"} · Delivery: ${answers.get("delivery") ?? "None"}`,
+        description: `Scope: ${formData.get("scope") ?? "None"} · Commits: ${formData.get("strategy") ?? "None"} · Tests: ${formData.get("tests") ?? "None"} · Delivery: ${formData.get("delivery") ?? "None"}`,
       })
     }}
   >
@@ -976,34 +1108,16 @@ export const Progress = meta.story(() => (
       render={(props, state) => (
         <div {...props}>
           <div className="mb-2 flex gap-1.5" aria-hidden="true">
-            <span
-              className={
-                state.current >= 1
-                  ? "h-1.5 flex-1 rounded-full bg-primary"
-                  : "h-1.5 flex-1 rounded-full bg-muted"
-              }
-            />
-            <span
-              className={
-                state.current >= 2
-                  ? "h-1.5 flex-1 rounded-full bg-primary"
-                  : "h-1.5 flex-1 rounded-full bg-muted"
-              }
-            />
-            <span
-              className={
-                state.current >= 3
-                  ? "h-1.5 flex-1 rounded-full bg-primary"
-                  : "h-1.5 flex-1 rounded-full bg-muted"
-              }
-            />
-            <span
-              className={
-                state.current >= 4
-                  ? "h-1.5 flex-1 rounded-full bg-primary"
-                  : "h-1.5 flex-1 rounded-full bg-muted"
-              }
-            />
+            {Array.from({ length: state.total }, (_, index) => (
+              <span
+                key={index}
+                className={
+                  index < state.current
+                    ? "h-1.5 flex-1 rounded-full bg-primary"
+                    : "h-1.5 flex-1 rounded-full bg-muted"
+                }
+              />
+            ))}
           </div>
           <span>
             Checkpoint {state.current} of {state.total}
@@ -1043,9 +1157,7 @@ export const Progress = meta.story(() => (
     <QuestionnaireItem name="tests" required>
       <QuestionnaireTitle>Which tests should run?</QuestionnaireTitle>
       <QuestionnaireChoices>
-        <QuestionnaireChoice value="targeted">
-          Targeted tests
-        </QuestionnaireChoice>
+        <QuestionnaireChoice value="targeted">Targeted tests</QuestionnaireChoice>
         <QuestionnaireChoice value="package">Package suite</QuestionnaireChoice>
         <QuestionnaireChoice value="workspace">
           Full workspace
@@ -1055,7 +1167,9 @@ export const Progress = meta.story(() => (
     </QuestionnaireItem>
 
     <QuestionnaireItem name="delivery" required>
-      <QuestionnaireTitle>How should the work be delivered?</QuestionnaireTitle>
+      <QuestionnaireTitle>
+        How should the work be delivered?
+      </QuestionnaireTitle>
       <QuestionnaireChoices>
         <QuestionnaireChoice value="patch">Patch only</QuestionnaireChoice>
         <QuestionnaireChoice value="commit">
@@ -1076,7 +1190,6 @@ export const Progress = meta.story(() => (
   </Questionnaire>
 ))
 
-/** The active item animates in, through its data-active attribute, while progress and actions stand still. */
 export const Animated = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
@@ -1088,16 +1201,18 @@ export const Animated = meta.story(() => (
     ]}
     onSubmit={(event) => {
       event.preventDefault()
-      const answers = new FormData(event.currentTarget)
+
+      const formData = new FormData(event.currentTarget)
+
       toast("Agent workflow saved", {
-        description: `Task: ${answers.get("task") ?? "None"} · Review: ${answers.get("review") ?? "None"} · Delivery: ${answers.get("delivery") ?? "None"}`,
+        description: `Task: ${formData.get("task") ?? "None"} · Review: ${formData.get("review") ?? "None"} · Delivery: ${formData.get("delivery") ?? "None"}`,
       })
     }}
   >
     <QuestionnaireProgress />
 
     <QuestionnaireItem
-      className="motion-reduce:animate-none data-active:animate-in data-active:duration-300 data-active:fade-in-0 data-active:slide-in-from-bottom-2"
+      className="data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none"
       name="task"
       required
     >
@@ -1120,7 +1235,7 @@ export const Animated = meta.story(() => (
     </QuestionnaireItem>
 
     <QuestionnaireItem
-      className="motion-reduce:animate-none data-active:animate-in data-active:duration-300 data-active:fade-in-0 data-active:slide-in-from-bottom-2"
+      className="data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none"
       name="review"
       required
     >
@@ -1143,7 +1258,7 @@ export const Animated = meta.story(() => (
     </QuestionnaireItem>
 
     <QuestionnaireItem
-      className="motion-reduce:animate-none data-active:animate-in data-active:duration-300 data-active:fade-in-0 data-active:slide-in-from-bottom-2"
+      className="data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none"
       name="delivery"
       required
     >
@@ -1175,36 +1290,38 @@ export const Animated = meta.story(() => (
   </Questionnaire>
 ))
 
-/** In the slots of a Card: the title and description render as the card's, and stay the legend and description of the item. */
 export const QuestionnaireCard = meta.story(() => {
   const taskTitleId = React.useId()
   const outputTitleId = React.useId()
+
   return (
     <Questionnaire
       className="mx-auto max-w-md"
       defaultItem="task"
       items={[
         {
+          choices: [{ value: "fix" }, { value: "refactor" }, { value: "docs" }],
           name: "task",
           required: true,
-          choices: [{ value: "fix" }, { value: "refactor" }, { value: "docs" }],
         },
         {
-          name: "output",
-          required: true,
           choices: [
             { value: "summary" },
             { value: "files" },
             { value: "review" },
           ],
+          name: "output",
+          required: true,
         },
       ]}
       shortcuts="numbers"
       onSubmit={(event) => {
         event.preventDefault()
-        const answers = new FormData(event.currentTarget)
+
+        const formData = new FormData(event.currentTarget)
+
         toast("Agent task created", {
-          description: `Task: ${answers.get("task") ?? "None"} · Handoff: ${answers.get("output") ?? "None"}`,
+          description: `Task: ${formData.get("task") ?? "None"} · Handoff: ${formData.get("output") ?? "None"}`,
         })
       }}
     >
@@ -1281,9 +1398,9 @@ export const QuestionnaireCard = meta.story(() => {
   )
 })
 
-/** In a Dialog, which owns closing and cancelling: a sent answer closes it. */
 export const QuestionnaireDialog = meta.story(() => {
   const [open, setOpen] = React.useState(false)
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" />}>
@@ -1298,10 +1415,12 @@ export const QuestionnaireDialog = meta.story(() => {
           ]}
           onSubmit={(event) => {
             event.preventDefault()
-            const answers = new FormData(event.currentTarget)
+
+            const formData = new FormData(event.currentTarget)
+
             setOpen(false)
             toast("Clarification sent", {
-              description: `Scope: ${answers.get("scope") ?? "None"} · Verification: ${answers.get("tests") ?? "None"}`,
+              description: `Scope: ${formData.get("scope") ?? "None"} · Verification: ${formData.get("tests") ?? "None"}`,
             })
           }}
         >

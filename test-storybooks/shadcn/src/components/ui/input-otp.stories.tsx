@@ -97,7 +97,11 @@ export const Controlled = meta.story(() => {
 
   return (
     <div className="space-y-2">
-      <InputOTP maxLength={6} value={value} onChange={setValue}>
+      <InputOTP
+        maxLength={6}
+        value={value}
+        onChange={(value) => setValue(value)}
+      >
         <InputOTPGroup>
           <InputOTPSlot index={0} />
           <InputOTPSlot index={1} />
@@ -119,24 +123,28 @@ export const Controlled = meta.story(() => {
 })
 
 /** `aria-invalid` on the slots shows the code is wrong. */
-export const Invalid = meta.story(() => (
-  <InputOTP maxLength={6} defaultValue="000000">
-    <InputOTPGroup>
-      <InputOTPSlot index={0} aria-invalid />
-      <InputOTPSlot index={1} aria-invalid />
-    </InputOTPGroup>
-    <InputOTPSeparator />
-    <InputOTPGroup>
-      <InputOTPSlot index={2} aria-invalid />
-      <InputOTPSlot index={3} aria-invalid />
-    </InputOTPGroup>
-    <InputOTPSeparator />
-    <InputOTPGroup>
-      <InputOTPSlot index={4} aria-invalid />
-      <InputOTPSlot index={5} aria-invalid />
-    </InputOTPGroup>
-  </InputOTP>
-))
+export const Invalid = meta.story(() => {
+  const [value, setValue] = React.useState("000000")
+
+  return (
+    <InputOTP maxLength={6} value={value} onChange={setValue}>
+      <InputOTPGroup>
+        <InputOTPSlot index={0} aria-invalid />
+        <InputOTPSlot index={1} aria-invalid />
+      </InputOTPGroup>
+      <InputOTPSeparator />
+      <InputOTPGroup>
+        <InputOTPSlot index={2} aria-invalid />
+        <InputOTPSlot index={3} aria-invalid />
+      </InputOTPGroup>
+      <InputOTPSeparator />
+      <InputOTPGroup>
+        <InputOTPSlot index={4} aria-invalid />
+        <InputOTPSlot index={5} aria-invalid />
+      </InputOTPGroup>
+    </InputOTP>
+  )
+})
 
 /** A PIN code: four slots, and `pattern` takes digits only. */
 export const FourDigits = meta.story(() => (
@@ -223,9 +231,9 @@ export const Form = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Field className="mx-auto max-w-xs" dir="rtl" lang="ar">
+  <Field className="mx-auto max-w-xs">
     <FieldLabel htmlFor="input-otp-rtl">رمز التحقق</FieldLabel>
-    <InputOTP maxLength={6} defaultValue="123456" id="input-otp-rtl">
+    <InputOTP maxLength={6} defaultValue="123456" dir="rtl" id="input-otp-rtl">
       <InputOTPGroup>
         <InputOTPSlot index={0} />
         <InputOTPSlot index={1} />

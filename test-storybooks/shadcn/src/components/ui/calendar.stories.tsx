@@ -16,7 +16,7 @@ import {
   Clock2Icon,
 } from "lucide-react"
 import { Vazirmatn } from "next/font/google"
-import { type ComponentProps, useEffect, useRef, useState } from "react"
+import * as React from "react"
 import {
   type DateRange,
   type DayButton,
@@ -30,7 +30,7 @@ import preview from "#.storybook/preview"
 const meta = preview.meta({ title: "Components/Calendar", component: Calendar })
 
 export const Demo = meta.story(() => {
-  const [date, setDate] = useState<Date | undefined>(new Date())
+  const [date, setDate] = React.useState<Date | undefined>(new Date())
 
   return (
     <Calendar
@@ -52,8 +52,8 @@ function CalendarHijriCalendar({
   formatters,
   components,
   ...props
-}: ComponentProps<typeof DayPicker> & {
-  buttonVariant?: ComponentProps<typeof Button>["variant"]
+}: React.ComponentProps<typeof DayPicker> & {
+  buttonVariant?: React.ComponentProps<typeof Button>["variant"]
 }) {
   const defaultClassNames = getDefaultClassNames()
 
@@ -206,11 +206,11 @@ function CalendarHijriCalendarDayButton({
   day,
   modifiers,
   ...props
-}: ComponentProps<typeof DayButton>) {
+}: React.ComponentProps<typeof DayButton>) {
   const defaultClassNames = getDefaultClassNames()
 
-  const ref = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
+  const ref = React.useRef<HTMLButtonElement>(null)
+  React.useEffect(() => {
     if (modifiers.focused) ref.current?.focus()
   }, [modifiers.focused])
 
@@ -242,7 +242,9 @@ function CalendarHijriCalendarDayButton({
 export const Hijri = meta.story(() => {
   const vazirmatn = Vazirmatn({ subsets: ["arabic"] })
 
-  const [date, setDate] = useState<Date | undefined>(new Date(2025, 5, 12))
+  const [date, setDate] = React.useState<Date | undefined>(
+    new Date(2025, 5, 12)
+  )
 
   return (
     <div className={vazirmatn.className}>
@@ -264,7 +266,7 @@ export const Basic = meta.story(() => (
 
 /** `mode="range"` selects a range of dates. */
 export const CalendarRange = meta.story(() => {
-  const [dateRange, setDateRange] = useState<DateRange | undefined>({
+  const [dateRange, setDateRange] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 0, 12),
     to: addDays(new Date(new Date().getFullYear(), 0, 12), 30),
   })
@@ -292,10 +294,12 @@ export const Caption = meta.story(() => (
 
 /** Buttons pick a date, and move the calendar to its month. */
 export const Presets = meta.story(() => {
-  const [date, setDate] = useState<Date | undefined>(
+  const [date, setDate] = React.useState<Date | undefined>(
     new Date(new Date().getFullYear(), 1, 12)
   )
-  const [month, setMonth] = useState(new Date())
+  const [currentMonth, setCurrentMonth] = React.useState<Date>(
+    new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+  )
 
   return (
     <Card className="mx-auto w-fit max-w-[300px]" size="sm">
@@ -304,8 +308,8 @@ export const Presets = meta.story(() => {
           mode="single"
           selected={date}
           onSelect={setDate}
-          month={month}
-          onMonthChange={setMonth}
+          month={currentMonth}
+          onMonthChange={setCurrentMonth}
           fixedWeeks
           className="p-0 [--cell-size:--spacing(9.5)]"
         />
@@ -316,8 +320,11 @@ export const Presets = meta.story(() => {
           size="sm"
           className="flex-1"
           onClick={() => {
-            setDate(addDays(new Date(), 0))
-            setMonth(addDays(new Date(), 0))
+            const newDate = addDays(new Date(), 0)
+            setDate(newDate)
+            setCurrentMonth(
+              new Date(newDate.getFullYear(), newDate.getMonth(), 1)
+            )
           }}
         >
           Today
@@ -327,8 +334,11 @@ export const Presets = meta.story(() => {
           size="sm"
           className="flex-1"
           onClick={() => {
-            setDate(addDays(new Date(), 1))
-            setMonth(addDays(new Date(), 1))
+            const newDate = addDays(new Date(), 1)
+            setDate(newDate)
+            setCurrentMonth(
+              new Date(newDate.getFullYear(), newDate.getMonth(), 1)
+            )
           }}
         >
           Tomorrow
@@ -338,8 +348,11 @@ export const Presets = meta.story(() => {
           size="sm"
           className="flex-1"
           onClick={() => {
-            setDate(addDays(new Date(), 3))
-            setMonth(addDays(new Date(), 3))
+            const newDate = addDays(new Date(), 3)
+            setDate(newDate)
+            setCurrentMonth(
+              new Date(newDate.getFullYear(), newDate.getMonth(), 1)
+            )
           }}
         >
           In 3 days
@@ -349,8 +362,11 @@ export const Presets = meta.story(() => {
           size="sm"
           className="flex-1"
           onClick={() => {
-            setDate(addDays(new Date(), 7))
-            setMonth(addDays(new Date(), 7))
+            const newDate = addDays(new Date(), 7)
+            setDate(newDate)
+            setCurrentMonth(
+              new Date(newDate.getFullYear(), newDate.getMonth(), 1)
+            )
           }}
         >
           In a week
@@ -360,8 +376,11 @@ export const Presets = meta.story(() => {
           size="sm"
           className="flex-1"
           onClick={() => {
-            setDate(addDays(new Date(), 14))
-            setMonth(addDays(new Date(), 14))
+            const newDate = addDays(new Date(), 14)
+            setDate(newDate)
+            setCurrentMonth(
+              new Date(newDate.getFullYear(), newDate.getMonth(), 1)
+            )
           }}
         >
           In 2 weeks
@@ -373,7 +392,7 @@ export const Presets = meta.story(() => {
 
 /** A date and a start and end time. */
 export const Time = meta.story(() => {
-  const [date, setDate] = useState<Date | undefined>(
+  const [date, setDate] = React.useState<Date | undefined>(
     new Date(new Date().getFullYear(), new Date().getMonth(), 12)
   )
 
@@ -427,7 +446,7 @@ export const Time = meta.story(() => {
 
 /** Booked dates are disabled, and struck through by a modifier. */
 export const BookedDates = meta.story(() => {
-  const [date, setDate] = useState<Date | undefined>(
+  const [date, setDate] = React.useState<Date | undefined>(
     new Date(new Date().getFullYear(), 0, 6)
   )
 
@@ -439,15 +458,15 @@ export const BookedDates = meta.story(() => {
           defaultMonth={date}
           selected={date}
           onSelect={setDate}
-          disabled={{
-            from: new Date(new Date().getFullYear(), 0, 12),
-            to: new Date(new Date().getFullYear(), 0, 26),
-          }}
+          disabled={Array.from(
+            { length: 15 },
+            (_, i) => new Date(new Date().getFullYear(), 0, 12 + i)
+          )}
           modifiers={{
-            booked: {
-              from: new Date(new Date().getFullYear(), 0, 12),
-              to: new Date(new Date().getFullYear(), 0, 26),
-            },
+            booked: Array.from(
+              { length: 15 },
+              (_, i) => new Date(new Date().getFullYear(), 0, 12 + i)
+            ),
           }}
           modifiersClassNames={{
             booked: "[&>button]:line-through opacity-100",
@@ -460,7 +479,7 @@ export const BookedDates = meta.story(() => {
 
 /** Each day shows a price: `components.DayButton` draws the days. */
 export const CustomDays = meta.story(() => {
-  const [range, setRange] = useState<DateRange | undefined>({
+  const [range, setRange] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 11, 8),
     to: addDays(new Date(new Date().getFullYear(), 11, 8), 10),
   })
@@ -502,7 +521,7 @@ export const CustomDays = meta.story(() => {
 
 /** `showWeekNumber` shows the week numbers. */
 export const WeekNumbers = meta.story(() => {
-  const [date, setDate] = useState<Date | undefined>(
+  const [date, setDate] = React.useState<Date | undefined>(
     new Date(new Date().getFullYear(), 0, 12)
   )
 
@@ -522,7 +541,7 @@ export const WeekNumbers = meta.story(() => {
 })
 
 export const Rtl = meta.story(() => {
-  const [date, setDate] = useState<Date | undefined>(new Date())
+  const [date, setDate] = React.useState<Date | undefined>(new Date())
 
   return (
     <Calendar

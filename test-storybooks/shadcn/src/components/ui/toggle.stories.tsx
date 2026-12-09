@@ -7,7 +7,7 @@ const meta = preview.meta({ title: "Components/Toggle", component: Toggle })
 
 /** The icon is filled while the toggle is pressed. */
 export const Demo = meta.story(() => (
-  <Toggle size="sm" variant="outline">
+  <Toggle aria-label="Toggle bookmark" size="sm" variant="outline">
     <BookmarkIcon className="group-aria-pressed/toggle:fill-foreground" />
     Bookmark
   </Toggle>
@@ -15,11 +15,11 @@ export const Demo = meta.story(() => (
 
 export const Outline = meta.story(() => (
   <div className="flex flex-wrap items-center gap-2">
-    <Toggle variant="outline">
+    <Toggle variant="outline" aria-label="Toggle italic">
       <ItalicIcon />
       Italic
     </Toggle>
-    <Toggle variant="outline">
+    <Toggle variant="outline" aria-label="Toggle bold">
       <BoldIcon />
       Bold
     </Toggle>
@@ -27,7 +27,7 @@ export const Outline = meta.story(() => (
 ))
 
 export const ToggleText = meta.story(() => (
-  <Toggle>
+  <Toggle aria-label="Toggle italic">
     <ItalicIcon />
     Italic
   </Toggle>
@@ -35,13 +35,13 @@ export const ToggleText = meta.story(() => (
 
 export const Sizes = meta.story(() => (
   <div className="flex flex-wrap items-center gap-2">
-    <Toggle variant="outline" size="sm">
+    <Toggle variant="outline" aria-label="Toggle small" size="sm">
       Small
     </Toggle>
-    <Toggle variant="outline" size="default">
+    <Toggle variant="outline" aria-label="Toggle default" size="default">
       Default
     </Toggle>
-    <Toggle variant="outline" size="lg">
+    <Toggle variant="outline" aria-label="Toggle large" size="lg">
       Large
     </Toggle>
   </div>
@@ -49,15 +49,17 @@ export const Sizes = meta.story(() => (
 
 export const Disabled = meta.story(() => (
   <div className="flex flex-wrap items-center gap-2">
-    <Toggle disabled>Disabled</Toggle>
-    <Toggle variant="outline" disabled>
+    <Toggle aria-label="Toggle disabled" disabled>
+      Disabled
+    </Toggle>
+    <Toggle variant="outline" aria-label="Toggle disabled outline" disabled>
       Disabled
     </Toggle>
   </div>
 ))
 
 export const Rtl = meta.story(() => (
-  <Toggle dir="rtl" lang="ar" size="sm" variant="outline">
+  <Toggle aria-label="Toggle bookmark" size="sm" variant="outline" dir="rtl">
     <BookmarkIcon className="group-aria-pressed/toggle:fill-foreground" />
     إشارة مرجعية
   </Toggle>

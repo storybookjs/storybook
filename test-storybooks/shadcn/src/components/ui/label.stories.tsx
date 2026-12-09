@@ -14,8 +14,10 @@ export const Demo = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div className="flex gap-2" dir="rtl" lang="ar">
-    <Checkbox id="terms-rtl" />
-    <Label htmlFor="terms-rtl">قبول الشروط والأحكام</Label>
+  <div className="flex gap-2" dir="rtl">
+    <Checkbox id="terms-rtl" dir="rtl" />
+    <Label htmlFor="terms-rtl" dir="rtl">
+      قبول الشروط والأحكام
+    </Label>
   </div>
 ))

@@ -158,12 +158,12 @@ export const Destructive = meta.story(() => (
 
 /** The content is in a portal, out of the wrapper: it says its direction itself. */
 export const Rtl = meta.story(() => (
-  <div dir="rtl" lang="ar" className="flex gap-4">
+  <div className="flex gap-4" dir="rtl">
     <AlertDialog>
       <AlertDialogTrigger render={<Button variant="outline" />}>
         إظهار الحوار
       </AlertDialogTrigger>
-      <AlertDialogContent dir="rtl" lang="ar">
+      <AlertDialogContent dir="rtl" data-lang="ar">
         <AlertDialogHeader>
           <AlertDialogTitle>هل أنت متأكد تمامًا؟</AlertDialogTitle>
           <AlertDialogDescription>
@@ -181,7 +181,7 @@ export const Rtl = meta.story(() => (
       <AlertDialogTrigger render={<Button variant="outline" />}>
         إظهار الحوار (صغير)
       </AlertDialogTrigger>
-      <AlertDialogContent dir="rtl" lang="ar" size="sm">
+      <AlertDialogContent size="sm" dir="rtl" data-lang="ar">
         <AlertDialogHeader>
           <AlertDialogMedia>
             <BluetoothIcon />

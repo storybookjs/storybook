@@ -69,13 +69,11 @@ export const Invalid = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div dir="rtl" lang="ar">
-    <NativeSelect>
-      <NativeSelectOption value="">اختر الحالة</NativeSelectOption>
-      <NativeSelectOption value="todo">مهام</NativeSelectOption>
-      <NativeSelectOption value="in-progress">قيد التنفيذ</NativeSelectOption>
-      <NativeSelectOption value="done">منجز</NativeSelectOption>
-      <NativeSelectOption value="cancelled">ملغي</NativeSelectOption>
-    </NativeSelect>
-  </div>
+  <NativeSelect dir="rtl">
+    <NativeSelectOption value="">اختر الحالة</NativeSelectOption>
+    <NativeSelectOption value="todo">مهام</NativeSelectOption>
+    <NativeSelectOption value="in-progress">قيد التنفيذ</NativeSelectOption>
+    <NativeSelectOption value="done">منجز</NativeSelectOption>
+    <NativeSelectOption value="cancelled">ملغي</NativeSelectOption>
+  </NativeSelect>
 ))

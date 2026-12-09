@@ -1,4 +1,3 @@
-import { DirectionProvider } from "@/components/ui/direction"
 import {
   Field,
   FieldContent,
@@ -278,43 +277,45 @@ export const Invalid = meta.story(() => (
   </Field>
 ))
 
-export const Rtl = meta.story(() => (
-  <DirectionProvider direction="rtl">
-    <div dir="rtl" lang="ar">
-      <Select
-        items={[
-          { label: "اختر فاكهة", value: null },
-          { label: "تفاح", value: "apple" },
-          { label: "موز", value: "banana" },
-          { label: "توت أزرق", value: "blueberry" },
-          { label: "عنب", value: "grapes" },
-          { label: "أناناس", value: "pineapple" },
-          { label: "جزر", value: "carrot" },
-          { label: "بروكلي", value: "broccoli" },
-          { label: "سبانخ", value: "spinach" },
-        ]}
-      >
-        <SelectTrigger className="w-32">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent dir="rtl">
-          <SelectGroup>
-            <SelectLabel>الفواكه</SelectLabel>
-            <SelectItem value="apple">تفاح</SelectItem>
-            <SelectItem value="banana">موز</SelectItem>
-            <SelectItem value="blueberry">توت أزرق</SelectItem>
-            <SelectItem value="grapes">عنب</SelectItem>
-            <SelectItem value="pineapple">أناناس</SelectItem>
-          </SelectGroup>
-          <SelectSeparator />
-          <SelectGroup>
-            <SelectLabel>الخضروات</SelectLabel>
-            <SelectItem value="carrot">جزر</SelectItem>
-            <SelectItem value="broccoli">بروكلي</SelectItem>
-            <SelectItem value="spinach">سبانخ</SelectItem>
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </div>
-  </DirectionProvider>
-))
+export const Rtl = meta.story(() => {
+  const [selectedFruit, setSelectedFruit] = React.useState<string | null>(null)
+
+  return (
+    <Select
+      items={[
+        { label: "اختر فاكهة", value: null },
+        { label: "تفاح", value: "apple" },
+        { label: "موز", value: "banana" },
+        { label: "توت أزرق", value: "blueberry" },
+        { label: "عنب", value: "grapes" },
+        { label: "أناناس", value: "pineapple" },
+        { label: "جزر", value: "carrot" },
+        { label: "بروكلي", value: "broccoli" },
+        { label: "سبانخ", value: "spinach" },
+      ]}
+      value={selectedFruit}
+      onValueChange={setSelectedFruit}
+    >
+      <SelectTrigger className="w-32" dir="rtl">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent dir="rtl" data-lang="ar">
+        <SelectGroup>
+          <SelectLabel>الفواكه</SelectLabel>
+          <SelectItem value="apple">تفاح</SelectItem>
+          <SelectItem value="banana">موز</SelectItem>
+          <SelectItem value="blueberry">توت أزرق</SelectItem>
+          <SelectItem value="grapes">عنب</SelectItem>
+          <SelectItem value="pineapple">أناناس</SelectItem>
+        </SelectGroup>
+        <SelectSeparator />
+        <SelectGroup>
+          <SelectLabel>الخضروات</SelectLabel>
+          <SelectItem value="carrot">جزر</SelectItem>
+          <SelectItem value="broccoli">بروكلي</SelectItem>
+          <SelectItem value="spinach">سبانخ</SelectItem>
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  )
+})

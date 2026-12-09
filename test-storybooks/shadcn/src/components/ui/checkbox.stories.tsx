@@ -186,11 +186,9 @@ export const Group = meta.story(() => (
 
 /** The selected rows are held in state, and the checkbox in the header selects them all. */
 export const CheckboxTable = meta.story(() => {
-  const [selected, setSelected] = React.useState(["1"])
-  const select = (id: string, checked: boolean) =>
-    setSelected((rows) =>
-      checked ? [...rows, id] : rows.filter((row) => row !== id)
-    )
+  const [selectedRows, setSelectedRows] = React.useState<Set<string>>(
+    new Set(["1"])
+  )
 
   return (
     <Table>
@@ -200,10 +198,14 @@ export const CheckboxTable = meta.story(() => {
             <Checkbox
               id="select-all-checkbox"
               name="select-all-checkbox"
-              checked={selected.length === 4}
-              onCheckedChange={(checked) =>
-                setSelected(checked ? ["1", "2", "3", "4"] : [])
-              }
+              checked={selectedRows.size === 4}
+              onCheckedChange={(checked) => {
+                if (checked) {
+                  setSelectedRows(new Set(["1", "2", "3", "4"]))
+                } else {
+                  setSelectedRows(new Set())
+                }
+              }}
             />
           </TableHead>
           <TableHead>Name</TableHead>
@@ -212,52 +214,84 @@ export const CheckboxTable = meta.story(() => {
         </TableRow>
       </TableHeader>
       <TableBody>
-        <TableRow data-state={selected.includes("1") ? "selected" : undefined}>
+        <TableRow data-state={selectedRows.has("1") ? "selected" : undefined}>
           <TableCell>
             <Checkbox
               id="row-1-checkbox"
               name="row-1-checkbox"
-              checked={selected.includes("1")}
-              onCheckedChange={(checked) => select("1", checked)}
+              checked={selectedRows.has("1")}
+              onCheckedChange={(checked) => {
+                const newSelected = new Set(selectedRows)
+                if (checked === true) {
+                  newSelected.add("1")
+                } else {
+                  newSelected.delete("1")
+                }
+                setSelectedRows(newSelected)
+              }}
             />
           </TableCell>
           <TableCell className="font-medium">Sarah Chen</TableCell>
           <TableCell>sarah.chen@example.com</TableCell>
           <TableCell>Admin</TableCell>
         </TableRow>
-        <TableRow data-state={selected.includes("2") ? "selected" : undefined}>
+        <TableRow data-state={selectedRows.has("2") ? "selected" : undefined}>
           <TableCell>
             <Checkbox
               id="row-2-checkbox"
               name="row-2-checkbox"
-              checked={selected.includes("2")}
-              onCheckedChange={(checked) => select("2", checked)}
+              checked={selectedRows.has("2")}
+              onCheckedChange={(checked) => {
+                const newSelected = new Set(selectedRows)
+                if (checked === true) {
+                  newSelected.add("2")
+                } else {
+                  newSelected.delete("2")
+                }
+                setSelectedRows(newSelected)
+              }}
             />
           </TableCell>
           <TableCell className="font-medium">Marcus Rodriguez</TableCell>
           <TableCell>marcus.rodriguez@example.com</TableCell>
           <TableCell>User</TableCell>
         </TableRow>
-        <TableRow data-state={selected.includes("3") ? "selected" : undefined}>
+        <TableRow data-state={selectedRows.has("3") ? "selected" : undefined}>
           <TableCell>
             <Checkbox
               id="row-3-checkbox"
               name="row-3-checkbox"
-              checked={selected.includes("3")}
-              onCheckedChange={(checked) => select("3", checked)}
+              checked={selectedRows.has("3")}
+              onCheckedChange={(checked) => {
+                const newSelected = new Set(selectedRows)
+                if (checked === true) {
+                  newSelected.add("3")
+                } else {
+                  newSelected.delete("3")
+                }
+                setSelectedRows(newSelected)
+              }}
             />
           </TableCell>
           <TableCell className="font-medium">Priya Patel</TableCell>
           <TableCell>priya.patel@example.com</TableCell>
           <TableCell>User</TableCell>
         </TableRow>
-        <TableRow data-state={selected.includes("4") ? "selected" : undefined}>
+        <TableRow data-state={selectedRows.has("4") ? "selected" : undefined}>
           <TableCell>
             <Checkbox
               id="row-4-checkbox"
               name="row-4-checkbox"
-              checked={selected.includes("4")}
-              onCheckedChange={(checked) => select("4", checked)}
+              checked={selectedRows.has("4")}
+              onCheckedChange={(checked) => {
+                const newSelected = new Set(selectedRows)
+                if (checked === true) {
+                  newSelected.add("4")
+                } else {
+                  newSelected.delete("4")
+                }
+                setSelectedRows(newSelected)
+              }}
             />
           </TableCell>
           <TableCell className="font-medium">David Kim</TableCell>
@@ -270,7 +304,7 @@ export const CheckboxTable = meta.story(() => {
 })
 
 export const Rtl = meta.story(() => (
-  <FieldGroup className="max-w-sm" dir="rtl" lang="ar">
+  <FieldGroup className="max-w-sm" dir="rtl">
     <Field orientation="horizontal">
       <Checkbox id="terms-checkbox-rtl" name="terms-checkbox" />
       <Label htmlFor="terms-checkbox-rtl">قبول الشروط والأحكام</Label>
@@ -296,7 +330,7 @@ export const Rtl = meta.story(() => (
     </Field>
     <FieldLabel>
       <Field orientation="horizontal">
-        <Checkbox id="toggle-checkbox-2-rtl" name="toggle-checkbox-2" />
+        <Checkbox id="toggle-checkbox-2" name="toggle-checkbox-2" />
         <FieldContent>
           <FieldTitle>تفعيل الإشعارات</FieldTitle>
           <FieldDescription>

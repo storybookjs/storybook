@@ -58,37 +58,32 @@ export const KbdButton = meta.story(() => (
 ))
 
 /** The keys of each button's shortcut in its tooltip. */
-export const KbdTooltip = meta.story({
-  render: () => (
-    <div className="flex flex-wrap gap-4">
-      <ButtonGroup>
-        <Tooltip>
-          <TooltipTrigger render={<Button variant="outline" />}>
-            Save
-          </TooltipTrigger>
-          <TooltipContent>
-            Save Changes <Kbd>S</Kbd>
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger render={<Button variant="outline" />}>
-            Print
-          </TooltipTrigger>
-          <TooltipContent>
-            Print Document{" "}
-            <KbdGroup>
-              <Kbd>Ctrl</Kbd>
-              <Kbd>P</Kbd>
-            </KbdGroup>
-          </TooltipContent>
-        </Tooltip>
-      </ButtonGroup>
-    </div>
-  ),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.hover(canvas.getByRole("button", { name: "Print" }))
-  },
-})
+export const KbdTooltip = meta.story(() => (
+  <div className="flex flex-wrap gap-4">
+    <ButtonGroup>
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="outline" />}>
+          Save
+        </TooltipTrigger>
+        <TooltipContent>
+          Save Changes <Kbd>S</Kbd>
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="outline" />}>
+          Print
+        </TooltipTrigger>
+        <TooltipContent>
+          Print Document{" "}
+          <KbdGroup>
+            <Kbd>Ctrl</Kbd>
+            <Kbd>P</Kbd>
+          </KbdGroup>
+        </TooltipContent>
+      </Tooltip>
+    </ButtonGroup>
+  </div>
+))
 
 /** Keys in an input group's addon. */
 export const KbdInputGroup = meta.story(() => (
@@ -107,7 +102,7 @@ export const KbdInputGroup = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div dir="rtl" lang="ar" className="flex flex-col items-center gap-4">
+  <div className="flex flex-col items-center gap-4" dir="rtl">
     <KbdGroup>
       <Kbd>⌘</Kbd>
       <Kbd>⇧</Kbd>

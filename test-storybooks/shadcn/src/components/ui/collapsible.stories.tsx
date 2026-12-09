@@ -33,33 +33,41 @@ const meta = preview.meta({
 })
 
 /** The trigger shows and hides the content; what is outside it stays. */
-export const Demo = meta.story(() => (
-  <Collapsible className="flex w-[350px] flex-col gap-2">
-    <div className="flex items-center justify-between gap-4 px-4">
-      <h4 className="text-sm font-semibold">Order #4189</h4>
-      <CollapsibleTrigger
-        render={<Button variant="ghost" size="icon" className="size-8" />}
-      >
-        <ChevronsUpDown />
-        <span className="sr-only">Toggle details</span>
-      </CollapsibleTrigger>
-    </div>
-    <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">
-      <span className="text-muted-foreground">Status</span>
-      <span className="font-medium">Shipped</span>
-    </div>
-    <CollapsibleContent className="flex flex-col gap-2">
-      <div className="rounded-md border px-4 py-2 text-sm">
-        <p className="font-medium">Shipping address</p>
-        <p className="text-muted-foreground">100 Market St, San Francisco</p>
+export const Demo = meta.story(() => {
+  const [isOpen, setIsOpen] = useState(false)
+
+  return (
+    <Collapsible
+      open={isOpen}
+      onOpenChange={setIsOpen}
+      className="flex w-[350px] flex-col gap-2"
+    >
+      <div className="flex items-center justify-between gap-4 px-4">
+        <h4 className="text-sm font-semibold">Order #4189</h4>
+        <CollapsibleTrigger
+          render={<Button variant="ghost" size="icon" className="size-8" />}
+        >
+          <ChevronsUpDown />
+          <span className="sr-only">Toggle details</span>
+        </CollapsibleTrigger>
       </div>
-      <div className="rounded-md border px-4 py-2 text-sm">
-        <p className="font-medium">Items</p>
-        <p className="text-muted-foreground">2x Studio Headphones</p>
+      <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">
+        <span className="text-muted-foreground">Status</span>
+        <span className="font-medium">Shipped</span>
       </div>
-    </CollapsibleContent>
-  </Collapsible>
-))
+      <CollapsibleContent className="flex flex-col gap-2">
+        <div className="rounded-md border px-4 py-2 text-sm">
+          <p className="font-medium">Shipping address</p>
+          <p className="text-muted-foreground">100 Market St, San Francisco</p>
+        </div>
+        <div className="rounded-md border px-4 py-2 text-sm">
+          <p className="font-medium">Items</p>
+          <p className="text-muted-foreground">2x Studio Headphones</p>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+})
 
 export const Basic = meta.story(() => (
   <Card className="mx-auto w-full max-w-sm">
@@ -205,6 +213,30 @@ export const FileTree = meta.story(() => (
                       <FileIcon />
                       <span>dialog.tsx</span>
                     </Button>
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="w-full justify-start gap-2 text-foreground"
+                    >
+                      <FileIcon />
+                      <span>input.tsx</span>
+                    </Button>
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="w-full justify-start gap-2 text-foreground"
+                    >
+                      <FileIcon />
+                      <span>select.tsx</span>
+                    </Button>
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="w-full justify-start gap-2 text-foreground"
+                    >
+                      <FileIcon />
+                      <span>table.tsx</span>
+                    </Button>
                   </div>
                 </CollapsibleContent>
               </Collapsible>
@@ -215,6 +247,14 @@ export const FileTree = meta.story(() => (
               >
                 <FileIcon />
                 <span>login-form.tsx</span>
+              </Button>
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>register-form.tsx</span>
               </Button>
             </div>
           </CollapsibleContent>
@@ -243,6 +283,22 @@ export const FileTree = meta.story(() => (
                 <FileIcon />
                 <span>utils.ts</span>
               </Button>
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>cn.ts</span>
+              </Button>
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>api.ts</span>
+              </Button>
             </div>
           </CollapsibleContent>
         </Collapsible>
@@ -270,6 +326,100 @@ export const FileTree = meta.story(() => (
                 <FileIcon />
                 <span>use-media-query.ts</span>
               </Button>
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>use-debounce.ts</span>
+              </Button>
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>use-local-storage.ts</span>
+              </Button>
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+        <Collapsible>
+          <CollapsibleTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="group w-full justify-start transition-none hover:bg-accent hover:text-accent-foreground"
+              />
+            }
+          >
+            <ChevronRightIcon className="transition-transform group-data-[state=open]:rotate-90" />
+            <FolderIcon />
+            types
+          </CollapsibleTrigger>
+          <CollapsibleContent className="style-lyra:ml-4 mt-1 ml-5">
+            <div className="flex flex-col gap-1">
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>index.d.ts</span>
+              </Button>
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>api.d.ts</span>
+              </Button>
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+        <Collapsible>
+          <CollapsibleTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="group w-full justify-start transition-none hover:bg-accent hover:text-accent-foreground"
+              />
+            }
+          >
+            <ChevronRightIcon className="transition-transform group-data-[state=open]:rotate-90" />
+            <FolderIcon />
+            public
+          </CollapsibleTrigger>
+          <CollapsibleContent className="style-lyra:ml-4 mt-1 ml-5">
+            <div className="flex flex-col gap-1">
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>favicon.ico</span>
+              </Button>
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>logo.svg</span>
+              </Button>
+              <Button
+                variant="link"
+                size="sm"
+                className="w-full justify-start gap-2 text-foreground"
+              >
+                <FileIcon />
+                <span>images</span>
+              </Button>
             </div>
           </CollapsibleContent>
         </Collapsible>
@@ -287,7 +437,31 @@ export const FileTree = meta.story(() => (
           className="w-full justify-start gap-2 text-foreground"
         >
           <FileIcon />
+          <span>layout.tsx</span>
+        </Button>
+        <Button
+          variant="link"
+          size="sm"
+          className="w-full justify-start gap-2 text-foreground"
+        >
+          <FileIcon />
+          <span>globals.css</span>
+        </Button>
+        <Button
+          variant="link"
+          size="sm"
+          className="w-full justify-start gap-2 text-foreground"
+        >
+          <FileIcon />
           <span>package.json</span>
+        </Button>
+        <Button
+          variant="link"
+          size="sm"
+          className="w-full justify-start gap-2 text-foreground"
+        >
+          <FileIcon />
+          <span>tsconfig.json</span>
         </Button>
         <Button
           variant="link"
@@ -297,35 +471,52 @@ export const FileTree = meta.story(() => (
           <FileIcon />
           <span>README.md</span>
         </Button>
+        <Button
+          variant="link"
+          size="sm"
+          className="w-full justify-start gap-2 text-foreground"
+        >
+          <FileIcon />
+          <span>.gitignore</span>
+        </Button>
       </div>
     </CardContent>
   </Card>
 ))
 
-export const Rtl = meta.story(() => (
-  <Collapsible dir="rtl" lang="ar" className="flex w-[350px] flex-col gap-2">
-    <div className="flex items-center justify-between gap-4 px-4">
-      <h4 className="text-sm font-semibold">الطلب #4189</h4>
-      <CollapsibleTrigger
-        render={<Button variant="ghost" size="icon" className="size-8" />}
-      >
-        <ChevronsUpDown />
-        <span className="sr-only">Toggle details</span>
-      </CollapsibleTrigger>
-    </div>
-    <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">
-      <span className="text-muted-foreground">الحالة</span>
-      <span className="font-medium">تم الشحن</span>
-    </div>
-    <CollapsibleContent className="flex flex-col gap-2">
-      <div className="rounded-md border px-4 py-2 text-sm">
-        <p className="font-medium">عنوان الشحن</p>
-        <p className="text-muted-foreground">100 Market St, San Francisco</p>
+export const Rtl = meta.story(() => {
+  const [isOpen, setIsOpen] = useState(false)
+
+  return (
+    <Collapsible
+      open={isOpen}
+      onOpenChange={setIsOpen}
+      className="flex w-[350px] flex-col gap-2"
+      dir="rtl"
+    >
+      <div className="flex items-center justify-between gap-4 px-4">
+        <h4 className="text-sm font-semibold">الطلب #4189</h4>
+        <CollapsibleTrigger
+          render={<Button variant="ghost" size="icon" className="size-8" />}
+        >
+          <ChevronsUpDown />
+          <span className="sr-only">Toggle details</span>
+        </CollapsibleTrigger>
       </div>
-      <div className="rounded-md border px-4 py-2 text-sm">
-        <p className="font-medium">العناصر</p>
-        <p className="text-muted-foreground">2x سماعات الاستوديو</p>
+      <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">
+        <span className="text-muted-foreground">الحالة</span>
+        <span className="font-medium">تم الشحن</span>
       </div>
-    </CollapsibleContent>
-  </Collapsible>
-))
+      <CollapsibleContent className="flex flex-col gap-2">
+        <div className="rounded-md border px-4 py-2 text-sm">
+          <p className="font-medium">عنوان الشحن</p>
+          <p className="text-muted-foreground">100 Market St, San Francisco</p>
+        </div>
+        <div className="rounded-md border px-4 py-2 text-sm">
+          <p className="font-medium">العناصر</p>
+          <p className="text-muted-foreground">2x سماعات الاستوديو</p>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+})

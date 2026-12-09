@@ -120,25 +120,25 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-export const H1 = meta.story(() => (
+export const TypographyH1 = meta.story(() => (
   <h1 className="scroll-m-20 text-center text-4xl font-extrabold tracking-tight text-balance">
     Taxing Laughter: The Joke Tax Chronicles
   </h1>
 ))
 
-export const H2 = meta.story(() => (
+export const TypographyH2 = meta.story(() => (
   <h2 className="scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight first:mt-0">
     The People of the Kingdom
   </h2>
 ))
 
-export const H3 = meta.story(() => (
+export const TypographyH3 = meta.story(() => (
   <h3 className="scroll-m-20 text-2xl font-semibold tracking-tight">
     The Joke Tax
   </h3>
 ))
 
-export const H4 = meta.story(() => (
+export const TypographyH4 = meta.story(() => (
   <h4 className="scroll-m-20 text-xl font-semibold tracking-tight">
     People stopped telling jokes
   </h4>
@@ -235,7 +235,7 @@ export const Muted = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div dir="rtl" lang="ar">
+  <div dir="rtl">
     <h1 className="scroll-m-20 text-4xl font-extrabold tracking-tight text-balance">
       فرض الضرائب على الضحك: سجلات ضريبة النكتة
     </h1>

@@ -140,9 +140,8 @@ export const Rtl = meta.story(() => (
   <div
     className="flex w-full max-w-xs flex-col gap-4 [--radius:1rem]"
     dir="rtl"
-    lang="ar"
   >
-    <Item variant="muted">
+    <Item variant="muted" dir="rtl">
       <ItemMedia>
         <Spinner />
       </ItemMedia>

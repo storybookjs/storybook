@@ -82,10 +82,9 @@ export const Handle = meta.story(() => (
 
 export const Rtl = meta.story(() => (
   <ResizablePanelGroup
-    dir="rtl"
-    lang="ar"
     orientation="horizontal"
     className="max-w-sm rounded-lg border"
+    dir="rtl"
   >
     <ResizablePanel defaultSize="50%">
       <div className="flex h-[200px] items-center justify-center p-6">
@@ -94,7 +93,7 @@ export const Rtl = meta.story(() => (
     </ResizablePanel>
     <ResizableHandle withHandle />
     <ResizablePanel defaultSize="50%">
-      <ResizablePanelGroup dir="rtl" orientation="vertical">
+      <ResizablePanelGroup orientation="vertical" dir="rtl">
         <ResizablePanel defaultSize="25%">
           <div className="flex h-full items-center justify-center p-6">
             <span className="font-semibold">اثنان</span>

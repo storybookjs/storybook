@@ -373,9 +373,8 @@ export const CarouselPlugin = meta.story(() => {
 export const Rtl = meta.story(() => (
   <Carousel
     dir="rtl"
-    lang="ar"
-    opts={{ direction: "rtl" }}
     className="w-full max-w-[12rem] sm:max-w-xs"
+    opts={{ direction: "rtl" }}
   >
     <CarouselContent>
       <CarouselItem>

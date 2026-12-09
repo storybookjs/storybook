@@ -30,7 +30,7 @@ import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { useState } from "react"
+import * as React from "react"
 import { toast } from "sonner"
 
 import preview from "#.storybook/preview"
@@ -42,8 +42,8 @@ const meta = preview.meta({ title: "Components/Drawer", component: Drawer })
  * comes from the bottom on a phone, with a swipe handle, and from the right elsewhere.
  */
 export const Demo = meta.story(() => {
-  const [open, setOpen] = useState(false)
-  const [deliveryTime, setDeliveryTime] = useState("Standard delivery")
+  const [open, setOpen] = React.useState(false)
+  const [deliveryTime, setDeliveryTime] = React.useState("asap")
   const isMobile = useIsMobile()
   return (
     <Drawer
@@ -79,7 +79,7 @@ export const Demo = meta.story(() => {
                     25–35 min · Driver assigned now
                   </FieldDescription>
                 </FieldContent>
-                <RadioGroupItem value="Standard delivery" id="delivery-asap" />
+                <RadioGroupItem value="asap" id="delivery-asap" />
               </Field>
             </FieldLabel>
             <FieldLabel htmlFor="delivery-5-00">
@@ -90,7 +90,7 @@ export const Demo = meta.story(() => {
                   </FieldTitle>
                   <FieldDescription>Prep starts at 4:45 PM</FieldDescription>
                 </FieldContent>
-                <RadioGroupItem value="5:00 PM – 5:15 PM" id="delivery-5-00" />
+                <RadioGroupItem value="5-00" id="delivery-5-00" />
               </Field>
             </FieldLabel>
             <FieldLabel htmlFor="delivery-5-30">
@@ -103,7 +103,7 @@ export const Demo = meta.story(() => {
                     Good if you&apos;re heading home
                   </FieldDescription>
                 </FieldContent>
-                <RadioGroupItem value="5:30 PM – 5:45 PM" id="delivery-5-30" />
+                <RadioGroupItem value="5-30" id="delivery-5-30" />
               </Field>
             </FieldLabel>
             <FieldLabel htmlFor="delivery-6-00">
@@ -116,7 +116,7 @@ export const Demo = meta.story(() => {
                     Most popular · High demand
                   </FieldDescription>
                 </FieldContent>
-                <RadioGroupItem value="6:00 PM – 6:15 PM" id="delivery-6-00" />
+                <RadioGroupItem value="6-00" id="delivery-6-00" />
               </Field>
             </FieldLabel>
             <FieldLabel htmlFor="delivery-6-30">
@@ -129,7 +129,7 @@ export const Demo = meta.story(() => {
                     Last slot before kitchen closes
                   </FieldDescription>
                 </FieldContent>
-                <RadioGroupItem value="6:30 PM – 6:45 PM" id="delivery-6-30" />
+                <RadioGroupItem value="6-30" id="delivery-6-30" />
               </Field>
             </FieldLabel>
           </RadioGroup>
@@ -138,7 +138,15 @@ export const Demo = meta.story(() => {
           <Button
             onClick={() => {
               setOpen(false)
-              toast("Delivery time confirmed", { description: deliveryTime })
+              toast("Delivery time confirmed", {
+                description: {
+                  asap: "Standard delivery",
+                  "5-00": "5:00 PM – 5:15 PM",
+                  "5-30": "5:30 PM – 5:45 PM",
+                  "6-00": "6:00 PM – 6:15 PM",
+                  "6-30": "6:30 PM – 6:45 PM",
+                }[deliveryTime],
+              })
             }}
             className="h-[34px]"
           >
@@ -345,7 +353,7 @@ export const SnapPoints = meta.story(() => (
 
 /** A dialog on a large screen, and a drawer on a small one, with the same form. */
 export const DrawerDialog = meta.story(() => {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = React.useState(false)
   const isDesktop = useMediaQuery("(min-width: 768px)")
 
   if (isDesktop) {

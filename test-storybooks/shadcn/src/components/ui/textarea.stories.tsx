@@ -52,13 +52,16 @@ export const TextareaButton = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Field className="w-full max-w-xs" dir="rtl" lang="ar">
-    <FieldLabel htmlFor="feedback">التعليقات</FieldLabel>
+  <Field className="w-full max-w-xs" dir="rtl">
+    <FieldLabel htmlFor="feedback" dir="rtl">
+      التعليقات
+    </FieldLabel>
     <Textarea
       id="feedback"
       placeholder="تعليقاتك تساعدنا على التحسين..."
+      dir="rtl"
       rows={4}
     />
-    <FieldDescription>شاركنا أفكارك حول خدمتنا.</FieldDescription>
+    <FieldDescription dir="rtl">شاركنا أفكارك حول خدمتنا.</FieldDescription>
   </Field>
 ))

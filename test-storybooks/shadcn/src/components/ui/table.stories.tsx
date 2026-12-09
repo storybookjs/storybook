@@ -203,7 +203,7 @@ export const Actions = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Table dir="rtl" lang="ar">
+  <Table dir="rtl">
     <TableCaption>قائمة بفواتيرك الأخيرة.</TableCaption>
     <TableHeader>
       <TableRow>

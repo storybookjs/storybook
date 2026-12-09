@@ -346,8 +346,8 @@ export const Scrollable = meta.story(() => {
 })
 
 export const Rtl = meta.story(() => (
-  <Command dir="rtl" lang="ar" className="max-w-sm rounded-lg border">
-    <CommandInput placeholder="اكتب أمرًا أو ابحث..." />
+  <Command className="max-w-sm rounded-lg border" dir="rtl">
+    <CommandInput placeholder="اكتب أمرًا أو ابحث..." dir="rtl" />
     <CommandList>
       <CommandEmpty>لم يتم العثور على نتائج.</CommandEmpty>
       <CommandGroup heading="اقتراحات">

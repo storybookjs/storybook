@@ -74,7 +74,7 @@ export const List = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div dir="rtl" lang="ar" className="flex max-w-sm flex-col gap-4 text-sm">
+  <div className="flex max-w-sm flex-col gap-4 text-sm" dir="rtl">
     <div className="flex flex-col gap-1.5">
       <div className="leading-none font-medium">shadcn/ui</div>
       <div className="text-muted-foreground">الأساس لنظام التصميم الخاص بك</div>

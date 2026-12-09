@@ -190,9 +190,8 @@ export const Dropdown = meta.story(() => (
 
 export const Rtl = meta.story(() => (
   <div
-    dir="rtl"
-    lang="ar"
     className="flex flex-row flex-wrap items-center gap-6 md:gap-12"
+    dir="rtl"
   >
     <Avatar>
       <AvatarImage

@@ -98,15 +98,15 @@ export const Sizes = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Field orientation="horizontal" className="max-w-sm" dir="rtl" lang="ar">
+  <Field orientation="horizontal" className="max-w-sm" dir="rtl">
     <FieldContent>
-      <FieldLabel htmlFor="switch-focus-mode-rtl">
+      <FieldLabel htmlFor="switch-focus-mode-rtl" dir="rtl">
         المشاركة عبر الأجهزة
       </FieldLabel>
-      <FieldDescription>
+      <FieldDescription dir="rtl">
         يتم مشاركة التركيز عبر الأجهزة، ويتم إيقاف تشغيله عند مغادرة التطبيق.
       </FieldDescription>
     </FieldContent>
-    <Switch id="switch-focus-mode-rtl" />
+    <Switch id="switch-focus-mode-rtl" dir="rtl" />
   </Field>
 ))

@@ -106,46 +106,41 @@ export const Separator = meta.story(() => (
 ))
 
 /** An item can be a dropdown menu of the pages beside it. */
-export const Dropdown = meta.story({
-  render: () => (
-    <Breadcrumb>
-      <BreadcrumbList>
-        <BreadcrumbItem>
-          <BreadcrumbLink render={<Link href="/" />}>Home</BreadcrumbLink>
-        </BreadcrumbItem>
-        <BreadcrumbSeparator>
-          <DotIcon />
-        </BreadcrumbSeparator>
-        <BreadcrumbItem>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<button className="flex items-center gap-1" />}
-            >
-              Components
-              <ChevronDownIcon data-icon="inline-end" className="size-3.5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuGroup>
-                <DropdownMenuItem>Documentation</DropdownMenuItem>
-                <DropdownMenuItem>Themes</DropdownMenuItem>
-                <DropdownMenuItem>GitHub</DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </BreadcrumbItem>
-        <BreadcrumbSeparator>
-          <DotIcon />
-        </BreadcrumbSeparator>
-        <BreadcrumbItem>
-          <BreadcrumbPage>Breadcrumb</BreadcrumbPage>
-        </BreadcrumbItem>
-      </BreadcrumbList>
-    </Breadcrumb>
-  ),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Components" }))
-  },
-})
+export const Dropdown = meta.story(() => (
+  <Breadcrumb>
+    <BreadcrumbList>
+      <BreadcrumbItem>
+        <BreadcrumbLink render={<Link href="/" />}>Home</BreadcrumbLink>
+      </BreadcrumbItem>
+      <BreadcrumbSeparator>
+        <DotIcon />
+      </BreadcrumbSeparator>
+      <BreadcrumbItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<button className="flex items-center gap-1" />}
+          >
+            Components
+            <ChevronDownIcon data-icon="inline-end" className="size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuGroup>
+              <DropdownMenuItem>Documentation</DropdownMenuItem>
+              <DropdownMenuItem>Themes</DropdownMenuItem>
+              <DropdownMenuItem>GitHub</DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </BreadcrumbItem>
+      <BreadcrumbSeparator>
+        <DotIcon />
+      </BreadcrumbSeparator>
+      <BreadcrumbItem>
+        <BreadcrumbPage>Breadcrumb</BreadcrumbPage>
+      </BreadcrumbItem>
+    </BreadcrumbList>
+  </Breadcrumb>
+))
 
 /** `BreadcrumbEllipsis` stands for the items left out of a long path. */
 export const Ellipsis = meta.story(() => (
@@ -196,7 +191,7 @@ export const BreadcrumbLinkDemo = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Breadcrumb dir="rtl" lang="ar">
+  <Breadcrumb dir="rtl">
     <BreadcrumbList>
       <BreadcrumbItem>
         <BreadcrumbLink render={<Link href="/" />}>الرئيسية</BreadcrumbLink>
@@ -212,7 +207,7 @@ export const Rtl = meta.story(() => (
             المكونات
             <ChevronDownIcon data-icon="inline-end" className="size-3.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent dir="rtl" lang="ar" align="end">
+          <DropdownMenuContent align="end" data-lang="ar" dir="rtl">
             <DropdownMenuGroup>
               <DropdownMenuItem>التوثيق</DropdownMenuItem>
               <DropdownMenuItem>السمات</DropdownMenuItem>

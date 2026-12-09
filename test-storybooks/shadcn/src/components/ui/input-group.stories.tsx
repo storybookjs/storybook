@@ -450,7 +450,7 @@ export const Custom = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <div className="grid w-full max-w-sm gap-6" dir="rtl" lang="ar">
+  <div className="grid w-full max-w-sm gap-6">
     <InputGroup className="max-w-xs">
       <InputGroupInput placeholder="بحث..." />
       <InputGroupAddon>

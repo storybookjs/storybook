@@ -6,11 +6,7 @@ import {
   BubbleReactions,
 } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import { Collapsible, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
   Popover,
   PopoverContent,
@@ -25,6 +21,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { CheckIcon, ChevronDownIcon, InfoIcon } from "lucide-react"
+import * as React from "react"
 import { toast } from "sonner"
 
 import preview from "#.storybook/preview"
@@ -266,129 +263,106 @@ export const Reactions = meta.story(() => (
 ))
 
 /** Long content in a Collapsible: the rest of it shows on demand. */
-export const BubbleCollapsible = meta.story(() => (
-  <div className="flex w-full max-w-sm flex-col gap-8 py-12">
-    <Bubble variant="muted">
-      <BubbleContent>How can I help you today?</BubbleContent>
-    </Bubble>
-    <Bubble variant="muted" align="end">
-      <BubbleContent>
-        <Collapsible className="flex flex-col gap-3">
-          <p>
-            The accessibility review found two focus states that were visually
-            too subtle in dark mode.
-          </p>
-          <CollapsibleContent className="flex flex-col gap-3">
-            <p>
-              I checked the dialog, menu, and drawer paths because each one
-              renders focusable controls inside a layered surface.
-            </p>
-            <p>
-              The dialog and drawer are fine. The menu needs the hover and focus
-              tokens split so keyboard focus stays visible when the pointer is
-              not involved.
-            </p>
-            <p>
-              I also recommend keeping the change in the style file instead of
-              the primitive so the other themes can choose their own focus
-              treatment later.
-            </p>
-          </CollapsibleContent>
-          <CollapsibleTrigger
-            render={
-              <Button
-                variant="link"
-                className="gap-1 self-start p-0 text-muted-foreground"
+export const BubbleCollapsible = meta.story(() => {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <div className="flex w-full max-w-sm flex-col gap-8 py-12">
+      <Bubble variant="muted">
+        <BubbleContent>How can I help you today?</BubbleContent>
+      </Bubble>
+
+      <Bubble variant="muted" align="end">
+        <BubbleContent className="whitespace-pre-line">
+          <Collapsible open={open} onOpenChange={setOpen}>
+            <div>
+              {open
+                ? `The accessibility review found two focus states that were visually too subtle in dark mode.
+
+I checked the dialog, menu, and drawer paths because each one renders focusable controls inside a layered surface.
+
+The dialog and drawer are fine. The menu needs the hover and focus tokens split so keyboard focus stays visible when the pointer is not involved.
+
+I also recommend keeping the change in the style file instead of the primitive so the other themes can choose their own focus treatment later.`
+                : `The accessibility review found two focus states that were visually too subtle in dark mode.
+
+I checked the dialog, menu, and drawer paths because each one renders focusable control...`}
+            </div>
+            <CollapsibleTrigger
+              render={
+                <Button
+                  variant="link"
+                  className="gap-1 p-0 text-muted-foreground"
+                />
+              }
+            >
+              {open ? "Show less" : "Show more"}
+              <ChevronDownIcon
+                data-icon="inline-end"
+                className="group-data-panel-open/button:rotate-180"
               />
-            }
-          >
-            <span className="group-data-panel-open/button:hidden">
-              Show more
-            </span>
-            <span className="hidden group-data-panel-open/button:inline">
-              Show less
-            </span>
-            <ChevronDownIcon
-              data-icon="inline-end"
-              className="group-data-panel-open/button:rotate-180"
-            />
-          </CollapsibleTrigger>
-        </Collapsible>
-      </BubbleContent>
+            </CollapsibleTrigger>
+          </Collapsible>
+        </BubbleContent>
+      </Bubble>
+    </div>
+  )
+})
+
+/** A tooltip on the bubble tells when it was read. */
+export const BubbleTooltip = meta.story(() => (
+  <div className="flex w-full max-w-sm flex-col gap-4 py-12">
+    <Bubble variant="secondary">
+      <BubbleContent>Did you remove the stale route?</BubbleContent>
+    </Bubble>
+    <Bubble align="end">
+      <BubbleContent>Yes, removed it from the registry.</BubbleContent>
+      <BubbleReactions>
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-xs" />}>
+            <CheckIcon />
+          </TooltipTrigger>
+          <TooltipContent>Read on Jan 5, 2026 at 4:32 PM</TooltipContent>
+        </Tooltip>
+      </BubbleReactions>
     </Bubble>
   </div>
 ))
 
-/** A tooltip on the bubble tells when it was read. */
-export const BubbleTooltip = meta.story({
-  render: () => (
-    <div className="flex w-full max-w-sm flex-col gap-4 py-12">
-      <Bubble variant="secondary">
-        <BubbleContent>Did you remove the stale route?</BubbleContent>
-      </Bubble>
-      <Bubble align="end">
-        <BubbleContent>Yes, removed it from the registry.</BubbleContent>
-        <BubbleReactions>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button variant="ghost" size="icon-xs" aria-label="Read" />
-              }
-            >
-              <CheckIcon />
-            </TooltipTrigger>
-            <TooltipContent>Read on Jan 5, 2026 at 4:32 PM</TooltipContent>
-          </Tooltip>
-        </BubbleReactions>
-      </Bubble>
-    </div>
-  ),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.hover(canvas.getByRole("button", { name: "Read" }))
-  },
-})
-
 /** A popover holds the whole error of a failed command. */
-export const BubblePopover = meta.story({
-  render: () => (
-    <div className="flex w-full max-w-sm flex-col gap-4 py-12">
-      <Bubble align="end">
-        <BubbleContent>Run the build script.</BubbleContent>
-      </Bubble>
-      <Bubble variant="destructive">
-        <BubbleContent>Failed to run the command.</BubbleContent>
-        <BubbleReactions>
-          <Popover>
-            <PopoverTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Show error details"
-                  className="aria-expanded:text-destructive"
-                />
-              }
-            >
-              <InfoIcon />
-            </PopoverTrigger>
-            <PopoverContent>
-              <PopoverHeader>
-                <PopoverTitle className="text-sm">
-                  Command failed with exit code 1
-                </PopoverTitle>
-                <PopoverDescription className="text-sm">
-                  ENOENT: no such file or directory, open pnpm-lock.yaml
-                </PopoverDescription>
-              </PopoverHeader>
-            </PopoverContent>
-          </Popover>
-        </BubbleReactions>
-      </Bubble>
-    </div>
-  ),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Show error details" })
-    )
-  },
-})
+export const BubblePopover = meta.story(() => (
+  <div className="flex w-full max-w-sm flex-col gap-4 py-12">
+    <Bubble align="end">
+      <BubbleContent>Run the build script.</BubbleContent>
+    </Bubble>
+    <Bubble variant="destructive">
+      <BubbleContent>Failed to run the command.</BubbleContent>
+      <BubbleReactions>
+        <Popover>
+          <PopoverTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Show error details"
+                className="aria-expanded:text-destructive"
+              />
+            }
+          >
+            <InfoIcon />
+          </PopoverTrigger>
+          <PopoverContent>
+            <PopoverHeader>
+              <PopoverTitle className="text-sm">
+                Command failed with exit code 1
+              </PopoverTitle>
+              <PopoverDescription className="text-sm">
+                ENOENT: no such file or directory, open pnpm-lock.yaml
+              </PopoverDescription>
+            </PopoverHeader>
+          </PopoverContent>
+        </Popover>
+      </BubbleReactions>
+    </Bubble>
+  </div>
+))

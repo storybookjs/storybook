@@ -48,16 +48,25 @@ export const Controlled = meta.story(() => {
   )
 })
 
-/** The `locale` writes the value in Arabic numerals. */
 export const Rtl = meta.story(() => (
-  <Progress
-    value={56}
-    locale="ar-EG"
-    className="w-full max-w-sm"
-    dir="rtl"
-    lang="ar"
-  >
+  <Progress value={56} className="w-full max-w-sm" dir="rtl">
     <ProgressLabel>تقدم الرفع</ProgressLabel>
-    <ProgressValue />
+    <ProgressValue>
+      {(value) => (
+        <span className="ms-auto">
+          {parseFloat(value ?? "0")
+            .toString()
+            .split("")
+            .map(
+              (digit) =>
+                ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"][
+                  parseInt(digit, 10)
+                ]
+            )
+            .join("")}
+          %
+        </span>
+      )}
+    </ProgressValue>
   </Progress>
 ))

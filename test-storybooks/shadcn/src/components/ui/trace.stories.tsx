@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/trace"
 import { createChat, getMessageText } from "@/lib/ai"
 import { useChat } from "@ai-sdk/react"
+import { type UIDataTypes, type UIMessage } from "ai"
 import {
   ArrowUpRightIcon,
   BrainIcon,
@@ -60,151 +61,304 @@ import preview from "#.storybook/preview"
 const meta = preview.meta({ title: "Components/Trace", component: Trace })
 
 /** A turn of an agent: what it thought, the commands it ran, the sources it used, and then its answer. */
-export const Demo = meta.story(() => (
-  <div className="flex w-full max-w-sm flex-col gap-4 py-6 text-sm">
-    <Message align="end">
-      <MessageContent>
-        <Bubble align="end" variant="muted">
-          <BubbleContent>Why does pnpm install fail in CI?</BubbleContent>
-        </Bubble>
-      </MessageContent>
-    </Message>
-    <Message>
-      <MessageContent className="gap-4">
-        <Trace>
-          <TraceCollapsible>
-            <TraceCollapsibleTrigger>
-              <TraceLine>
-                <TraceIcon>
-                  <CircleCheckIcon />
-                </TraceIcon>
-                <TraceTitle>Thought for 5s</TraceTitle>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent className="whitespace-pre-wrap">
-              CI installs with a frozen lockfile, so the install stops when
-              package.json and pnpm-lock.yaml disagree. I should check what the
-              last commit changed, then reproduce the install.
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-          <TraceCollapsible>
-            <TraceCollapsibleTrigger>
-              <TraceLine>
-                <TraceIcon>
-                  <CircleCheckIcon />
-                </TraceIcon>
-                <TraceTitle>Ran pnpm --version</TraceTitle>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <CodeBlock size="sm">
-                <CodeBlockContent wrap className="max-h-64">
-                  10.18.0
-                </CodeBlockContent>
-              </CodeBlock>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-          <TraceCollapsible defaultOpen>
-            <TraceCollapsibleTrigger>
-              <TraceLine>
-                <TraceIcon>
-                  <CircleCheckIcon />
-                </TraceIcon>
-                <TraceTitle>
-                  Ran git diff --stat HEAD~1 -- package.json pnpm-lock.yaml
-                </TraceTitle>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <CodeBlock size="sm">
-                <CodeBlockContent wrap className="max-h-64">
-                  {` package.json | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)`}
-                </CodeBlockContent>
-              </CodeBlock>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-          <TraceCollapsible>
-            <TraceCollapsibleTrigger>
-              <TraceLine status="error">
-                <TraceIcon>
-                  <CircleAlertIcon />
-                </TraceIcon>
-                <TraceTitle>
-                  Failed to run pnpm install --frozen-lockfile
-                </TraceTitle>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <CodeBlock size="sm" variant="destructive">
-                <CodeBlockContent wrap className="max-h-64">
-                  ERR_PNPM_OUTDATED_LOCKFILE Cannot install with
-                  "frozen-lockfile" because pnpm-lock.yaml is not up to date
-                  with package.json
-                </CodeBlockContent>
-              </CodeBlock>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-          <TraceCollapsible>
-            <TraceCollapsibleTrigger>
-              <TraceLine>
-                <TraceIcon>
-                  <GlobeIcon />
-                </TraceIcon>
-                <TraceTitle>Used 2 sources</TraceTitle>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <Trace>
-                <a
-                  href="https://pnpm.io/cli/install#--frozen-lockfile"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <TraceLine>
-                    <TraceIcon>
-                      <GlobeIcon />
-                    </TraceIcon>
-                    <TraceTitle>
-                      pnpm install | pnpm.io
-                      <span className="sr-only"> (opens in a new tab)</span>
-                    </TraceTitle>
-                    <TraceIcon>
-                      <ArrowUpRightIcon />
-                    </TraceIcon>
-                  </TraceLine>
-                </a>
-                <a
-                  href="https://pnpm.io/continuous-integration"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <TraceLine>
-                    <TraceIcon>
-                      <GlobeIcon />
-                    </TraceIcon>
-                    <TraceTitle>
-                      Continuous Integration | pnpm.io
-                      <span className="sr-only"> (opens in a new tab)</span>
-                    </TraceTitle>
-                    <TraceIcon>
-                      <ArrowUpRightIcon />
-                    </TraceIcon>
-                  </TraceLine>
-                </a>
-              </Trace>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
-        <p>
-          The last commit bumped a version in package.json without updating
-          pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally
-          and commit the lockfile.
-        </p>
-      </MessageContent>
-    </Message>
-  </div>
-))
+export const Demo = meta.story(() => {
+  const chat = createChat<
+    UIMessage<
+      unknown,
+      UIDataTypes,
+      {
+        runCommand: {
+          input: { command: string }
+          output: { stdout: string }
+        }
+      }
+    >
+  >()
+    .user("Why does pnpm install fail in CI?")
+    .assistant(({ writer }) => {
+      writer.reasoning(
+        "CI installs with a frozen lockfile, so the install stops when package.json and pnpm-lock.yaml disagree. I should check what the last commit changed, then reproduce the install.",
+        { delayMs: 40 }
+      )
+      writer
+        .tool("runCommand", { input: { command: "pnpm --version" } })
+        .sleep(700)
+        .output({ stdout: "10.18.0" })
+      writer
+        .tool("runCommand", {
+          input: {
+            command: "git diff --stat HEAD~1 -- package.json pnpm-lock.yaml",
+          },
+        })
+        .sleep(900)
+        .output({
+          stdout:
+            " package.json | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
+        })
+      writer
+        .tool("runCommand", {
+          input: { command: "pnpm install --frozen-lockfile" },
+        })
+        .sleep(1200)
+        .error(
+          'ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" because pnpm-lock.yaml is not up to date with package.json'
+        )
+      writer.sourceUrl({
+        url: "https://pnpm.io/cli/install#--frozen-lockfile",
+        title: "pnpm install | pnpm.io",
+      })
+      writer.sourceUrl({
+        url: "https://pnpm.io/continuous-integration",
+        title: "Continuous Integration | pnpm.io",
+      })
+      writer.sleep(1000)
+      writer.text(
+        "The last commit bumped a version in package.json without updating pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally and commit the lockfile."
+      )
+    })
+
+  const transcript = chat.get()
+
+  const transport = chat.transport({ delayMs: 20 })
+
+  const { messages, sendMessage, setMessages, status } = useChat({
+    messages: transcript,
+    transport,
+  })
+  const busy = status === "submitted" || status === "streaming"
+  const [open, setOpen] = React.useState<boolean>()
+
+  return (
+    <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
+      {messages.map((message) => {
+        if (message.role === "user") {
+          return (
+            <Message key={message.id} align="end">
+              <MessageContent>
+                <Bubble align="end" variant="muted">
+                  <BubbleContent>{getMessageText(message)}</BubbleContent>
+                </Bubble>
+              </MessageContent>
+            </Message>
+          )
+        }
+
+        const streaming = busy && message === messages.at(-1)
+        const rows = message.parts.filter(
+          (part) => part.type === "reasoning" || part.type === "tool-runCommand"
+        )
+        const sources = message.parts.filter(
+          (part) => part.type === "source-url"
+        )
+        const text = getMessageText(message)
+
+        return (
+          <Message key={message.id}>
+            <MessageContent className="gap-4">
+              {rows.length + sources.length > 0 && (
+                <Trace>
+                  {rows.map((part, index) =>
+                    part.type === "reasoning" ? (
+                      part.text.length === 0 ? (
+                        <TraceLine
+                          key={index}
+                          status={
+                            streaming && part.state === "streaming"
+                              ? "running"
+                              : undefined
+                          }
+                        >
+                          <TraceIcon>
+                            {streaming && part.state === "streaming" ? (
+                              <LoaderCircleIcon className="animate-spin" />
+                            ) : (
+                              <CircleCheckIcon />
+                            )}
+                          </TraceIcon>
+                          <TraceTitle>
+                            {streaming && part.state === "streaming"
+                              ? "Thinking"
+                              : "Thought for 5s"}
+                          </TraceTitle>
+                        </TraceLine>
+                      ) : (
+                        <TraceCollapsible
+                          key={index}
+                          open={
+                            open ?? (streaming && part.state === "streaming")
+                          }
+                          onOpenChange={setOpen}
+                        >
+                          <TraceCollapsibleTrigger>
+                            <TraceLine
+                              status={
+                                streaming && part.state === "streaming"
+                                  ? "running"
+                                  : undefined
+                              }
+                            >
+                              <TraceIcon>
+                                {streaming && part.state === "streaming" ? (
+                                  <LoaderCircleIcon className="animate-spin" />
+                                ) : (
+                                  <CircleCheckIcon />
+                                )}
+                              </TraceIcon>
+                              <TraceTitle>
+                                {streaming && part.state === "streaming"
+                                  ? "Thinking"
+                                  : "Thought for 5s"}
+                              </TraceTitle>
+                            </TraceLine>
+                          </TraceCollapsibleTrigger>
+                          <TraceCollapsibleContent className="whitespace-pre-wrap">
+                            {part.text}
+                          </TraceCollapsibleContent>
+                        </TraceCollapsible>
+                      )
+                    ) : part.type === "tool-runCommand" ? (
+                      part.state === "output-available" ||
+                      part.state === "output-error" ? (
+                        <TraceCollapsible
+                          key={part.toolCallId}
+                          defaultOpen={index === 2}
+                        >
+                          <TraceCollapsibleTrigger>
+                            <TraceLine
+                              status={
+                                part.state === "output-error"
+                                  ? "error"
+                                  : undefined
+                              }
+                            >
+                              <TraceIcon>
+                                {part.state === "output-error" ? (
+                                  <CircleAlertIcon />
+                                ) : (
+                                  <CircleCheckIcon />
+                                )}
+                              </TraceIcon>
+                              <TraceTitle>
+                                {part.state === "output-error"
+                                  ? "Failed to run"
+                                  : "Ran"}{" "}
+                                {part.input?.command}
+                              </TraceTitle>
+                            </TraceLine>
+                          </TraceCollapsibleTrigger>
+                          <TraceCollapsibleContent>
+                            {part.state === "output-error" ? (
+                              <CodeBlock size="sm" variant="destructive">
+                                <CodeBlockContent wrap className="max-h-64">
+                                  {part.errorText}
+                                </CodeBlockContent>
+                              </CodeBlock>
+                            ) : (
+                              <CodeBlock size="sm">
+                                <CodeBlockContent wrap className="max-h-64">
+                                  {part.output.stdout}
+                                </CodeBlockContent>
+                              </CodeBlock>
+                            )}
+                          </TraceCollapsibleContent>
+                        </TraceCollapsible>
+                      ) : (
+                        <TraceLine
+                          key={part.toolCallId}
+                          status={streaming ? "running" : "error"}
+                        >
+                          <TraceIcon>
+                            {streaming ? (
+                              <LoaderCircleIcon className="animate-spin" />
+                            ) : (
+                              <CircleAlertIcon />
+                            )}
+                          </TraceIcon>
+                          <TraceTitle>
+                            {streaming ? "Running" : "Failed to run"}{" "}
+                            {part.input?.command}
+                          </TraceTitle>
+                        </TraceLine>
+                      )
+                    ) : null
+                  )}
+                  {sources.length > 0 && (
+                    <TraceCollapsible>
+                      <TraceCollapsibleTrigger>
+                        <TraceLine
+                          status={
+                            streaming && text.length === 0
+                              ? "running"
+                              : undefined
+                          }
+                        >
+                          <TraceIcon>
+                            {streaming && text.length === 0 ? (
+                              <LoaderCircleIcon className="animate-spin" />
+                            ) : (
+                              <GlobeIcon />
+                            )}
+                          </TraceIcon>
+                          <TraceTitle>
+                            {streaming && text.length === 0 ? "Using" : "Used"}{" "}
+                            {sources.length} sources
+                          </TraceTitle>
+                        </TraceLine>
+                      </TraceCollapsibleTrigger>
+                      <TraceCollapsibleContent>
+                        <Trace>
+                          {sources.map((source) => (
+                            <a
+                              key={source.url}
+                              href={source.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <TraceLine>
+                                <TraceIcon>
+                                  <GlobeIcon />
+                                </TraceIcon>
+                                <TraceTitle>
+                                  {source.title ?? new URL(source.url).hostname}
+                                  <span className="sr-only">
+                                    {" "}
+                                    (opens in a new tab)
+                                  </span>
+                                </TraceTitle>
+                                <TraceIcon>
+                                  <ArrowUpRightIcon />
+                                </TraceIcon>
+                              </TraceLine>
+                            </a>
+                          ))}
+                        </Trace>
+                      </TraceCollapsibleContent>
+                    </TraceCollapsible>
+                  )}
+                </Trace>
+              )}
+              {text && <p>{text}</p>}
+            </MessageContent>
+          </Message>
+        )
+      })}
+      {!busy && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-auto self-start"
+          onClick={() => {
+            setOpen(undefined)
+            setMessages([])
+            sendMessage(chat.get(1)[0])
+          }}
+        >
+          Replay
+        </Button>
+      )}
+    </div>
+  )
+})
 
 /** A line on its own, for a step with no detail to show. */
 export const Static = meta.story(() => (
@@ -868,47 +1022,77 @@ export const Thinking = meta.story(() => {
         "Image optimization is the bottleneck. Key its cache on the lockfile and the image directory instead of the commit hash."
       )
     })
+
+  const initialMessages = chat.get(0)
+
+  const transport = chat.transport({ delayMs: 20 })
+
   const { messages, sendMessage, setMessages, status } = useChat({
-    messages: chat.get(0),
-    transport: chat.transport({ delayMs: 20 }),
+    messages: initialMessages,
+    transport,
   })
-  const [open, setOpen] = React.useState<boolean>()
   const nextMessage = chat.next(messages)
   const busy = status === "submitted" || status === "streaming"
+  const [open, setOpen] = React.useState<boolean>()
 
   return (
     <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
-      {messages.map((message) =>
-        message.role === "user" ? (
-          <Message key={message.id} align="end">
-            <MessageContent>
-              <Bubble align="end" variant="muted">
-                <BubbleContent>{getMessageText(message)}</BubbleContent>
-              </Bubble>
-            </MessageContent>
-          </Message>
-        ) : (
+      {messages.map((message) => {
+        if (message.role === "user") {
+          return (
+            <Message key={message.id} align="end">
+              <MessageContent>
+                <Bubble align="end" variant="muted">
+                  <BubbleContent>{getMessageText(message)}</BubbleContent>
+                </Bubble>
+              </MessageContent>
+            </Message>
+          )
+        }
+
+        const live = status === "streaming" && message === messages.at(-1)
+
+        return (
           <Message key={message.id}>
             <MessageContent className="gap-4">
               {message.parts.map((part, index) =>
                 part.type === "reasoning" ? (
                   <Trace key={index}>
-                    {part.text ? (
+                    {part.text.length === 0 ? (
+                      <TraceLine
+                        status={
+                          live && part.state === "streaming"
+                            ? "running"
+                            : undefined
+                        }
+                      >
+                        <TraceIcon>
+                          <BrainIcon />
+                        </TraceIcon>
+                        <TraceTitle>
+                          {live && part.state === "streaming"
+                            ? "Thinking"
+                            : "Thought"}
+                        </TraceTitle>
+                      </TraceLine>
+                    ) : (
                       <TraceCollapsible
-                        open={open ?? part.state === "streaming"}
+                        open={open ?? (live && part.state === "streaming")}
                         onOpenChange={setOpen}
                       >
                         <TraceCollapsibleTrigger>
                           <TraceLine
                             status={
-                              part.state === "streaming" ? "running" : undefined
+                              live && part.state === "streaming"
+                                ? "running"
+                                : undefined
                             }
                           >
                             <TraceIcon>
                               <BrainIcon />
                             </TraceIcon>
                             <TraceTitle>
-                              {part.state === "streaming"
+                              {live && part.state === "streaming"
                                 ? "Thinking"
                                 : "Thought"}
                             </TraceTitle>
@@ -918,13 +1102,6 @@ export const Thinking = meta.story(() => {
                           {part.text}
                         </TraceCollapsibleContent>
                       </TraceCollapsible>
-                    ) : (
-                      <TraceLine status="running">
-                        <TraceIcon>
-                          <BrainIcon />
-                        </TraceIcon>
-                        <TraceTitle>Thinking</TraceTitle>
-                      </TraceLine>
                     )}
                   </Trace>
                 ) : part.type === "text" ? (
@@ -934,7 +1111,7 @@ export const Thinking = meta.story(() => {
             </MessageContent>
           </Message>
         )
-      )}
+      })}
       {!busy && (
         <Button
           variant="outline"
@@ -945,7 +1122,7 @@ export const Thinking = meta.story(() => {
               sendMessage(nextMessage)
             } else {
               setOpen(undefined)
-              setMessages(chat.get(0))
+              setMessages(initialMessages)
             }
           }}
         >
@@ -984,91 +1161,129 @@ export const ToolCalls = meta.story(() => {
         .error("command not found: pnpm")
       writer.text("Node 24 and npm 11 are installed. pnpm is not.")
     })
+
+  const initialMessages = chat.get(0)
+
+  const transport = chat.transport({ delayMs: 20 })
+
   const { messages, sendMessage, setMessages, status } = useChat({
-    messages: chat.get(0),
-    transport: chat.transport({ delayMs: 20 }),
+    messages: initialMessages,
+    transport,
   })
   const nextMessage = chat.next(messages)
   const busy = status === "submitted" || status === "streaming"
 
   return (
     <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
-      {messages.map((message) =>
-        message.role === "user" ? (
-          <Message key={message.id} align="end">
-            <MessageContent>
-              <Bubble align="end" variant="muted">
-                <BubbleContent>{getMessageText(message)}</BubbleContent>
-              </Bubble>
-            </MessageContent>
-          </Message>
-        ) : (
+      {messages.map((message) => {
+        if (message.role === "user") {
+          return (
+            <Message key={message.id} align="end">
+              <MessageContent>
+                <Bubble align="end" variant="muted">
+                  <BubbleContent>{getMessageText(message)}</BubbleContent>
+                </Bubble>
+              </MessageContent>
+            </Message>
+          )
+        }
+
+        const live = status === "streaming" && message === messages.at(-1)
+
+        return (
           <Message key={message.id}>
             <MessageContent className="gap-4">
-              <Trace>
-                {message.parts.map(
-                  (part) =>
-                    part.type === "dynamic-tool" &&
-                    (part.state === "output-available" ||
-                    part.state === "output-error" ? (
-                      <TraceCollapsible key={part.toolCallId}>
-                        <TraceCollapsibleTrigger>
-                          <TraceLine
-                            status={
-                              part.state === "output-error"
-                                ? "error"
-                                : undefined
+              {message.parts.some((part) => part.type === "dynamic-tool") && (
+                <Trace>
+                  {message.parts.map((part) =>
+                    part.type === "dynamic-tool" ? (
+                      part.state === "output-available" ||
+                      part.state === "output-error" ? (
+                        <TraceCollapsible key={part.toolCallId}>
+                          <TraceCollapsibleTrigger>
+                            <TraceLine
+                              status={
+                                part.state === "output-error"
+                                  ? "error"
+                                  : undefined
+                              }
+                            >
+                              <TraceIcon>
+                                <TerminalIcon />
+                              </TraceIcon>
+                              <TraceTitle>
+                                {part.state === "output-error"
+                                  ? "Failed to run"
+                                  : "Ran"}{" "}
+                                {
+                                  (
+                                    part.input as
+                                      { command?: string } | undefined
+                                  )?.command
+                                }
+                              </TraceTitle>
+                            </TraceLine>
+                          </TraceCollapsibleTrigger>
+                          <TraceCollapsibleContent>
+                            <CodeBlock size="sm">
+                              <CodeBlockContent wrap className="max-h-64">
+                                {part.state === "output-error"
+                                  ? part.errorText
+                                  : (part.output as { stdout: string }).stdout}
+                              </CodeBlockContent>
+                            </CodeBlock>
+                          </TraceCollapsibleContent>
+                        </TraceCollapsible>
+                      ) : part.state === "output-denied" ? (
+                        <TraceLine key={part.toolCallId}>
+                          <TraceIcon>
+                            <TerminalIcon />
+                          </TraceIcon>
+                          <TraceTitle>
+                            Denied{" "}
+                            {
+                              (part.input as { command?: string } | undefined)
+                                ?.command
                             }
-                          >
-                            <TraceIcon>
-                              <TerminalIcon />
-                            </TraceIcon>
-                            <TraceTitle>
-                              {part.state === "output-error"
-                                ? "Failed to run"
-                                : "Ran"}{" "}
-                              {(part.input as { command: string }).command}
-                            </TraceTitle>
-                          </TraceLine>
-                        </TraceCollapsibleTrigger>
-                        <TraceCollapsibleContent>
-                          <CodeBlock size="sm">
-                            <CodeBlockContent wrap className="max-h-64">
-                              {part.state === "output-error"
-                                ? part.errorText
-                                : (part.output as { stdout: string }).stdout}
-                            </CodeBlockContent>
-                          </CodeBlock>
-                        </TraceCollapsibleContent>
-                      </TraceCollapsible>
-                    ) : (
-                      <TraceLine key={part.toolCallId} status="running">
-                        <TraceIcon>
-                          <TerminalIcon />
-                        </TraceIcon>
-                        <TraceTitle>
-                          Running{" "}
-                          {
-                            (part.input as { command?: string } | undefined)
-                              ?.command
-                          }
-                        </TraceTitle>
-                      </TraceLine>
-                    ))
-                )}
-              </Trace>
-              {getMessageText(message) && <p>{getMessageText(message)}</p>}
+                          </TraceTitle>
+                        </TraceLine>
+                      ) : (
+                        <TraceLine
+                          key={part.toolCallId}
+                          status={live ? "running" : "error"}
+                        >
+                          <TraceIcon>
+                            <TerminalIcon />
+                          </TraceIcon>
+                          <TraceTitle>
+                            {live ? "Running" : "Failed to run"}{" "}
+                            {
+                              (part.input as { command?: string } | undefined)
+                                ?.command
+                            }
+                          </TraceTitle>
+                        </TraceLine>
+                      )
+                    ) : null
+                  )}
+                </Trace>
+              )}
+              {message.parts.map((part, index) =>
+                part.type === "text" ? <p key={index}>{part.text}</p> : null
+              )}
             </MessageContent>
           </Message>
         )
-      )}
+      })}
       {!busy && (
         <Button
           variant="outline"
           size="sm"
           className="mt-auto self-start"
           onClick={() =>
-            nextMessage ? sendMessage(nextMessage) : setMessages(chat.get(0))
+            nextMessage
+              ? sendMessage(nextMessage)
+              : setMessages(initialMessages)
           }
         >
           {nextMessage ? "Send message" : "Reset"}

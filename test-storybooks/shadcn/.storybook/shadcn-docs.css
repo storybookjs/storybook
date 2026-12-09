@@ -1,8 +1,0 @@
-/* What the previews take from the stylesheet of shadcn's docs site. */
-
-/* A block such as the sidebar fills the screen. On a docs page of Storybook
-   its screen is the preview box. */
-.sbdocs .preview :is(.min-h-svh, .h-svh) {
-  height: 100%;
-  min-height: 100%;
-}

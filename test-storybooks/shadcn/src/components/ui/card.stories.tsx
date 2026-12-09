@@ -246,7 +246,7 @@ export const CardImage = meta.story(() => (
 ))
 
 export const Rtl = meta.story(() => (
-  <Card className="w-full max-w-sm" dir="rtl" lang="ar">
+  <Card className="w-full max-w-sm" dir="rtl">
     <CardHeader>
       <CardTitle>تسجيل الدخول إلى حسابك</CardTitle>
       <CardDescription>

@@ -17,7 +17,7 @@ import { parseDate } from "chrono-node"
 import { addDays, format } from "date-fns"
 import { arSA } from "date-fns/locale"
 import { CalendarIcon, ChevronDownIcon } from "lucide-react"
-import { useState } from "react"
+import * as React from "react"
 import { type DateRange } from "react-day-picker"
 import { arSA as arSADayPicker } from "react-day-picker/locale"
 
@@ -27,14 +27,14 @@ const meta = preview.meta({ title: "Components/Date Picker" })
 
 /** A `Popover` with a `Calendar` in it, under a button that shows the date. */
 export const Demo = meta.story(() => {
-  const [date, setDate] = useState<Date>()
+  const [date, setDate] = React.useState<Date>()
 
   return (
     <Popover>
       <PopoverTrigger
         render={
           <Button
-            variant="outline"
+            variant={"outline"}
             data-empty={!date}
             className="w-[212px] justify-between text-left font-normal data-[empty=true]:text-muted-foreground"
           />
@@ -56,7 +56,7 @@ export const Demo = meta.story(() => {
 })
 
 export const Basic = meta.story(() => {
-  const [date, setDate] = useState<Date>()
+  const [date, setDate] = React.useState<Date>()
 
   return (
     <Field className="mx-auto w-44">
@@ -88,7 +88,7 @@ export const Basic = meta.story(() => {
 
 /** Picks a range of dates. */
 export const DatePickerRange = meta.story(() => {
-  const [date, setDate] = useState<DateRange | undefined>({
+  const [date, setDate] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 0, 20),
     to: addDays(new Date(new Date().getFullYear(), 0, 20), 20),
   })
@@ -136,8 +136,8 @@ export const DatePickerRange = meta.story(() => {
 
 /** A date of birth: the dropdowns pick the month and year, and picking a day closes the popover. */
 export const Dob = meta.story(() => {
-  const [open, setOpen] = useState(false)
-  const [date, setDate] = useState<Date | undefined>(undefined)
+  const [open, setOpen] = React.useState(false)
+  const [date, setDate] = React.useState<Date | undefined>(undefined)
 
   return (
     <Field className="mx-auto w-44">
@@ -173,10 +173,18 @@ export const Dob = meta.story(() => {
 
 /** The date is typed in the input, or picked in the calendar. */
 export const DatePickerInput = meta.story(() => {
-  const [open, setOpen] = useState(false)
-  const [date, setDate] = useState<Date | undefined>(new Date(2025, 5, 1))
-  const [month, setMonth] = useState<Date | undefined>(date)
-  const [value, setValue] = useState("June 01, 2025")
+  const [open, setOpen] = React.useState(false)
+  const [date, setDate] = React.useState<Date | undefined>(
+    new Date("2025-06-01")
+  )
+  const [month, setMonth] = React.useState<Date | undefined>(date)
+  const [value, setValue] = React.useState(
+    date?.toLocaleDateString("en-US", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    }) ?? ""
+  )
 
   return (
     <Field className="mx-auto w-48">
@@ -249,8 +257,8 @@ export const DatePickerInput = meta.story(() => {
 
 /** A date, and a time in an input next to it. */
 export const Time = meta.story(() => {
-  const [open, setOpen] = useState(false)
-  const [date, setDate] = useState<Date | undefined>(undefined)
+  const [open, setOpen] = React.useState(false)
+  const [date, setDate] = React.useState<Date | undefined>(undefined)
 
   return (
     <FieldGroup className="mx-auto max-w-xs flex-row">
@@ -299,9 +307,9 @@ export const Time = meta.story(() => {
 
 /** `chrono-node` reads the date from words like "In 2 days". */
 export const NaturalLanguage = meta.story(() => {
-  const [open, setOpen] = useState(false)
-  const [value, setValue] = useState("In 2 days")
-  const [date, setDate] = useState<Date | undefined>(
+  const [open, setOpen] = React.useState(false)
+  const [value, setValue] = React.useState("In 2 days")
+  const [date, setDate] = React.useState<Date | undefined>(
     parseDate(value) || undefined
   )
 
@@ -384,18 +392,17 @@ export const NaturalLanguage = meta.story(() => {
 })
 
 export const Rtl = meta.story(() => {
-  const [date, setDate] = useState<Date>()
+  const [date, setDate] = React.useState<Date>()
 
   return (
     <Popover>
       <PopoverTrigger
         render={
           <Button
-            variant="outline"
+            variant={"outline"}
             data-empty={!date}
             className="w-[212px] justify-between text-left font-normal data-[empty=true]:text-muted-foreground"
             dir="rtl"
-            lang="ar"
           />
         }
       >
@@ -406,7 +413,7 @@ export const Rtl = meta.story(() => {
         )}
         <ChevronDownIcon data-icon="inline-end" />
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start" dir="rtl" lang="ar">
+      <PopoverContent className="w-auto p-0" align="start" dir="rtl">
         <Calendar
           mode="single"
           selected={date}

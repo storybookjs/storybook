@@ -1,5 +1,12 @@
 {
-  "argTypes": {},
+  "argTypes": {
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
+      }
+    }
+  },
   "id": "stories-frameworks-angular-vite-core-parameters-bootstrap-options",
   "jsDocTags": {},
   "name": "ComponentWithWhitespace",

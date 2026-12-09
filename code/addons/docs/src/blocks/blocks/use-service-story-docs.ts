@@ -56,14 +56,13 @@ export function useServiceStoryDoc(storyId: string): QueryState<StoryDoc | undef
 }
 
 // One story's markup, with its `args` filled into its template by the story's renderer, or its
-// static markup and warning while it has the args it is written with or no template.
+// static markup while it has the args it is written with or no template.
 function useServiceStoryLiveSnippet(
   story: PreparedStory,
   args: StoryArgs
 ): QueryState<{
   markup?: string;
   narrow?: string;
-  warning?: string;
   live?: boolean;
   partial?: boolean;
 }> {
@@ -85,7 +84,6 @@ function useServiceStoryLiveSnippet(
 const NO_SERVICE = {
   markup: '',
   narrow: undefined,
-  warning: undefined,
   loading: false,
   live: false,
 };
@@ -106,7 +104,6 @@ export function useServiceStorySource(
 ): {
   markup: string;
   narrow: string | undefined;
-  warning: string | undefined;
   loading: boolean;
   live: boolean;
 } {
@@ -128,7 +125,6 @@ export function useServiceStorySource(
   return {
     markup: data?.markup ?? '',
     narrow: data?.narrow,
-    warning: data?.warning,
     loading: isPending,
     live: Boolean(data?.live && !data.partial),
   };

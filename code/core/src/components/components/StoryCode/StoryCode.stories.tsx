@@ -4,8 +4,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import type { StrictArgTypes } from 'storybook/internal/types';
 
-import { AlertIcon } from '@storybook/icons';
-
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import { ThemeProvider, convert, themes } from 'storybook/theming/emotion';
 
@@ -455,17 +453,6 @@ export const WrapsWhereNoFormFits: Story = {
     const scroller = canvasElement.querySelector<HTMLElement>('.cm-scroller')!;
     await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
     await expect(rows([...editor.querySelectorAll('.cm-line')])).toEqual(drawn);
-  },
-};
-
-/** Where its narrow form is narrower, the code shown as it is written scrolls a little. */
-export const WithTools: Story = {
-  args: {
-    tools: (
-      <Button ariaLabel="Incomplete code snippet" variant="ghost" size="small" padding="small">
-        <AlertIcon />
-      </Button>
-    ),
   },
 };
 

@@ -15,7 +15,6 @@ type Transformer =
 export async function emitTransformCode(
   source: string | undefined,
   context: ReducedStoryContext,
-  warning?: string,
   previewOnly = false,
   format?: false
 ) {
@@ -32,7 +31,6 @@ export async function emitTransformCode(
     id,
     source: result,
     args: unmappedArgs,
-    warning,
     previewOnly: previewOnly || Boolean(transform),
     ...(format === false && { format }),
   });

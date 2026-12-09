@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import type { RefObject } from 'react';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { EditorView } from '@codemirror/view';
@@ -119,8 +119,6 @@ export interface StoryCodeProps {
   language?: string;
   /** What assistive technology calls the code. */
   ariaLabel?: string;
-  /** Stands before the copy button in the code's corner. */
-  tools?: ReactNode;
   /** Whether the code's corner has a button that copies it. */
   copyable?: boolean;
   /**
@@ -164,7 +162,6 @@ export const StoryCode = ({
   narrow,
   language,
   ariaLabel = 'Story code',
-  tools,
   copyable = true,
   collapsible = false,
   onChange,
@@ -194,7 +191,6 @@ export const StoryCode = ({
   const toolCount = awaited
     ? 0
     : Number(copyable) +
-      Number(Boolean(tools)) +
       Number(Boolean(onReset)) +
       Number(collapsible && lines(narrow ?? code) > SHOWN_LINES);
   const narrowPlace = useNarrowPlace(place, 2 * CODE_INSET, code, narrow);
@@ -271,7 +267,6 @@ export const StoryCode = ({
       )}
       {toolCount > 0 && (
         <Tools role="group" aria-label="Code tools">
-          {tools}
           {onReset && (
             <Button
               ariaLabel="Reset code"

@@ -67,6 +67,7 @@ function useServiceStoryLiveSnippet(
   narrow?: string;
   warning?: string;
   live?: boolean;
+  partial?: boolean;
 }> {
   // The selector is stable, so an args change fills the template again without a new subscription,
   // which would load the story docs again.
@@ -95,7 +96,7 @@ const NO_SERVICE = {
  * How the story-docs service says a story is drawn with its current args, as `useSourceProps` takes
  * it, and the markup for a place without room for 80 columns, where it differs. The service answers whether the story renders or not, so its code waits for nothing but this
  * answer: `loading` ends when the story docs are loaded, or could not be. `live` says the markup
- * follows the story's args: it is how the story is drawn.
+ * follows the story's args and leaves out nothing the story draws: it is how the story is drawn.
  *
  * Without the docgen server nothing is asked. Which of the two a Storybook has is fixed when it is
  * built, so every render takes the same branch.
@@ -131,7 +132,7 @@ export function useServiceStorySource(
     narrow: data?.narrow,
     warning: data?.warning,
     loading: isPending,
-    live: Boolean(data?.live),
+    live: Boolean(data?.live && !data.partial),
   };
 }
 

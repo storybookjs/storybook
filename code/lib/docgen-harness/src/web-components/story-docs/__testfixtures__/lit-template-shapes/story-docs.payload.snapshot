@@ -5,6 +5,14 @@
   "stories": {
     "webcomponentsstorydocs-lit-template-shapes--aliased": {
       "id": "webcomponentsstorydocs-lit-template-shapes--aliased",
+      "markup": "() => {
+  const { label, count: n } = { label: 'Aliased', count: 7, heading: 'Head' };
+  const heading = 'Head';
+  const tag = html`<b>${label}</b>`;
+  return html`<lit-template-shapes label=${label} count=${n} .heading=${heading}
+    >${tag}</lit-template-shapes
+  >`;
+}",
       "name": "Aliased",
       "snippet": "const Aliased = () => {
   const { label, count: n } = { label: 'Aliased', count: 7, heading: 'Head' };
@@ -99,6 +107,12 @@
     },
     "webcomponentsstorydocs-lit-template-shapes--member-path": {
       "id": "webcomponentsstorydocs-lit-template-shapes--member-path",
+      "markup": "() => {
+  const user = { name: 'Bob', admin: false } as { name: string; admin: boolean };
+  return html`<lit-template-shapes label=${user.name}
+    >${user.admin ? 'admin' : 'guest'}</lit-template-shapes
+  >`;
+}",
       "name": "Member Path",
       "snippet": "const MemberPath = () => {
   const user = { name: 'Bob', admin: false } as { name: string; admin: boolean };

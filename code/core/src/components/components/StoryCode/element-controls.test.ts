@@ -174,6 +174,44 @@ describe('elementRows', () => {
     expect(rows.title).toMatchObject({ name: 'title', control: { type: 'text' } });
   });
 
+  it('keeps a choice for a prop with options, whatever the tag writes', () => {
+    const accordion = controlledElement(jsx, {
+      code: '<Accordion type="single" />',
+      component: 'Accordion',
+      takesArgs: false,
+    });
+    if (typeof accordion !== 'object') {
+      throw new Error('The code has an Accordion');
+    }
+    const { rows } = elementRows({
+      element: accordion,
+      // As a docgen without a type the controls know gives it: its options only.
+      argTypes: { type: { name: 'type', options: ['single', 'multiple'] } },
+      first: ['type'],
+      storyId: 'accordion--default',
+      parameters: undefined,
+      inferRows,
+      content: 'children',
+    });
+    expect(rows.type).toMatchObject({
+      control: { type: 'radio' },
+      options: ['single', 'multiple'],
+    });
+  });
+
+  it('edits a prop of no type it knows as text where the tag does not write it', () => {
+    const { rows } = elementRows({
+      element: button,
+      argTypes: { class: { name: 'class', type: { name: 'other', value: 'unknown' } } },
+      first: [],
+      storyId: 'button--default',
+      parameters: undefined,
+      inferRows,
+      content: 'children',
+    });
+    expect(rows.class).toMatchObject({ control: { type: 'text' } });
+  });
+
   it('gives elements between the tags no control', () => {
     const card = controlledElement(jsx, { code, at: 3, takesArgs: false });
     if (typeof card !== 'object') {

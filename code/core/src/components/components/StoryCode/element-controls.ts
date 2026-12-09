@@ -16,6 +16,9 @@ export { codeLanguage } from '../../../code-element/index.ts';
 export const isEvent = ({ action, table }: InputType) =>
   table?.category === 'events' || Boolean(action);
 
+// The controls that offer a choice of a prop's options.
+const CHOICES = ['radio', 'inline-radio', 'check', 'inline-check', 'select', 'multi-select'];
+
 const PLAIN: Partial<Record<string, 'text' | 'number' | 'boolean'>> = {
   string: 'text',
   number: 'number',
@@ -117,9 +120,16 @@ export function elementRows({
       if (filled || bound || isEvent(row)) {
         return [name, { ...row, control: { disable: true } }];
       }
-      const asJson = !row.control || (row.control as { type?: string }).type === 'object';
-      // Text between the tags is typed as text, whatever the component says its children are.
-      const type = PLAIN[typeof value] ?? (name === content ? 'text' : undefined);
+      const controlType = (row.control as { type?: string } | undefined)?.type;
+      const asJson = !row.control || controlType === 'object';
+      // A prop with options is one of them, whatever the tag writes, as the controls choose it.
+      if (row.options?.length && !CHOICES.includes(controlType ?? '')) {
+        return [name, { ...row, control: { type: row.options.length <= 5 ? 'radio' : 'select' } }];
+      }
+      // Text between the tags is typed as text, whatever the component says its children are, and
+      // so is a prop of no type the controls know that the tag does not write yet.
+      const unknown = value === undefined && row.type?.name === 'other';
+      const type = PLAIN[typeof value] ?? (name === content || unknown ? 'text' : undefined);
       return asJson && type ? [name, { ...row, control: { type } }] : [name, row];
     })
   );

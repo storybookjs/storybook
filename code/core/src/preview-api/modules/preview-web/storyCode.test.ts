@@ -63,7 +63,6 @@ const play = vi.fn();
 const storyExports = (overrides: ModuleExports = {}): ModuleExports => ({
   default: { title: 'Button', decorators: [(storyFn: () => string) => `decorated(${storyFn()})`] },
   Primary: { args: { label: 'Hello' }, play },
-  __moduleScope: () => ({ Button }),
   ...overrides,
 });
 
@@ -112,6 +111,8 @@ async function createPreview({
 }
 
 beforeEach(() => {
+  // What a builder puts beside the story file, as the names it hands out.
+  vi.stubGlobal('__STORYBOOK_MODULE_SCOPES__', { './Button.stories.js': () => ({ Button }) });
   vi.stubGlobal('location', { origin: OWN_ORIGIN, pathname: 'pathname', search: '' });
   vi.stubGlobal('parent', { location: { origin: OWN_ORIGIN } });
   vi.stubGlobal('history', { replaceState: vi.fn() });
@@ -466,7 +467,8 @@ describe('a story whose code cannot be edited', () => {
   });
 
   it('says the file of the story hands out no names', async () => {
-    expect(await readOnly({ exports: storyExports({ __moduleScope: undefined }) })).toEqual({
+    vi.stubGlobal('__STORYBOOK_MODULE_SCOPES__', undefined);
+    expect(await readOnly({})).toEqual({
       storyId,
       readOnly: true,
     });

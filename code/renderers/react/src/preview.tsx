@@ -27,6 +27,7 @@ import type { Simplify } from 'type-fest';
 
 import * as reactAnnotations from './entry-preview.tsx';
 import * as reactArgTypesAnnotations from './entry-preview-argtypes.ts';
+import * as reactCodeAnnotations from './entry-preview-code.ts';
 import * as reactDocsAnnotations from './entry-preview-docs.ts';
 import type { ReactTypes } from './types.ts';
 
@@ -57,6 +58,7 @@ export function __definePreview<Addons extends PreviewAddonEntry[]>(
     addons: [
       reactAnnotations,
       reactArgTypesAnnotations,
+      reactCodeAnnotations,
       reactDocsAnnotations,
       ...(input.addons ?? []),
     ] as PreviewAddon<InferTypes<Addons>>[],

@@ -45,7 +45,7 @@ export async function injectExportOrderPlugin() {
           return undefined;
         }
         const s = new MagicString(code);
-        const orderedExports = exportNames.filter((e) => e !== 'default' && e !== '__moduleScope');
+        const orderedExports = exportNames.filter((e) => e !== 'default');
         s.append(`;export const __namedExportsOrder = ${JSON.stringify(orderedExports)};`);
         return {
           code: s.toString(),

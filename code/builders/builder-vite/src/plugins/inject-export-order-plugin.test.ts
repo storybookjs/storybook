@@ -24,15 +24,6 @@ describe('injectExportOrderPlugin', () => {
     expect(result?.code).toContain(';export const __namedExportsOrder = ["Primary","Secondary"];');
   });
 
-  it('leaves the module scope of a story file out of the order', async () => {
-    const result = await transform(
-      'export const Primary = {};\nexport const __moduleScope = () => ({ Primary });',
-      '/src/Button.stories.js'
-    );
-
-    expect(result?.code).toContain(';export const __namedExportsOrder = ["Primary"];');
-  });
-
   it('returns no source map in a build, since appending moves no code', async () => {
     const code = 'export default {};\nexport const Primary = {};';
     const result = await transform(code, '/src/Button.stories.js', 'build');

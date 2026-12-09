@@ -64,6 +64,7 @@ export function moduleInterceptionPlugin({
             '@storybook/react',
             '@storybook/react/entry-preview',
             '@storybook/react/entry-preview-argtypes',
+            '@storybook/react/entry-preview-code',
             '@storybook/react/entry-preview-docs',
             '@storybook/tanstack-react',
             '@tanstack/react-start',

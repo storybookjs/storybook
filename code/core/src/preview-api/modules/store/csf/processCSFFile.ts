@@ -38,12 +38,9 @@ export function processCSFFile<TRenderer extends Renderer>(
   importPath: Path,
   title: ComponentTitle
 ): CSFFile<TRenderer> {
-  const {
-    default: defaultExport,
-    __namedExportsOrder,
-    __moduleScope: moduleScope,
-    ...namedExports
-  } = moduleExports;
+  const { default: defaultExport, __namedExportsOrder, ...namedExports } = moduleExports;
+  // What the builder handed out of the file's names, which it puts beside the file's exports.
+  const moduleScope = globalThis.__STORYBOOK_MODULE_SCOPES__?.[importPath];
 
   const factoryStory = Object.values(namedExports).find((it) => isStory<TRenderer>(it));
   if (factoryStory) {

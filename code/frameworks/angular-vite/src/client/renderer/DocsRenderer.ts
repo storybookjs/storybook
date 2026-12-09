@@ -35,7 +35,8 @@ export class DocsRenderer extends AbstractRenderer {
       await DocsRenderer.resetApplications();
     });
 
-    await super.render({ ...options, forced: false });
+    // A story keeps its app where only its props changed, as on its own page.
+    await super.render(options);
   }
 
   async beforeFullRender(domNode?: HTMLElement): Promise<void> {

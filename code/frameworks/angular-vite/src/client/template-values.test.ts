@@ -1,0 +1,68 @@
+// @vitest-environment happy-dom
+import '@angular/compiler';
+import { Component, Input } from '@angular/core';
+import { describe, expect, it } from 'vitest';
+
+import { templateValues } from './template-values.ts';
+
+@Component({ selector: 'sb-button', standalone: true, template: '<ng-content />' })
+class ButtonComponent {
+  @Input() label = '';
+  @Input() size = 'medium';
+}
+
+@Component({ selector: 'button[sbAction]', standalone: true, template: '<ng-content />' })
+class ActionComponent {
+  @Input() tone = 'neutral';
+  @Input() sbAction = '';
+}
+
+describe('templateValues', () => {
+  it('reads the literals of bindings, the text between tags and the inputs a tag writes from props', () => {
+    expect(
+      templateValues(
+        `<sb-button [label]="'Save'" size="large" title="Hint">Go</sb-button>\n<p [hidden]="false"> Hi </p>`,
+        [ButtonComponent]
+      )
+    ).toEqual({
+      template: `<sb-button [label]="__sbValue0" [size]="__sbValue1" title="Hint">{{ __sbValue2 }}</sb-button>\n<p [hidden]="__sbValue3"> {{ __sbValue4 }} </p>`,
+      values: {
+        __sbValue0: 'Save',
+        __sbValue1: 'large',
+        __sbValue2: 'Go',
+        __sbValue3: false,
+        __sbValue4: 'Hi',
+      },
+    });
+  });
+
+  it('gives templates that differ in their values only the same template', () => {
+    const one = templateValues(`<sb-button size="small" [label]="'A'">One</sb-button>`, [
+      ButtonComponent,
+    ]);
+    const two = templateValues(`<sb-button size="large" [label]="'B'">Two</sb-button>`, [
+      ButtonComponent,
+    ]);
+
+    expect(two?.template).toBe(one?.template);
+    expect(two?.values).toEqual({ __sbValue0: 'large', __sbValue1: 'B', __sbValue2: 'Two' });
+  });
+
+  it('keeps as written what is code, what a selector matches, and what Angular does not bind', () => {
+    const template = [
+      `<button sbAction="x" tone="danger" (click)="go()">Delete &amp; close</button>`,
+      `<sb-button [label]="name | uppercase" [size]="size" />`,
+      `@for (item of items; track item) {<i>{{ item }}</i>}`,
+      `<pre>  as is </pre><div ngNonBindable>{{ raw }}</div>`,
+    ].join('');
+
+    expect(templateValues(template, [ButtonComponent, ActionComponent])).toEqual({
+      template: template.replace('tone="danger"', '[tone]="__sbValue0"'),
+      values: { __sbValue0: 'danger' },
+    });
+  });
+
+  it('reads nothing of a template Angular cannot read', () => {
+    expect(templateValues(`<sb-button label="`, [ButtonComponent])).toBeUndefined();
+  });
+});

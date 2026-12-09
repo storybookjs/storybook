@@ -1,0 +1,117 @@
+import {
+  ASTWithSource,
+  CssSelector,
+  LiteralPrimitive,
+  SelectorMatcher,
+  type TmplAstBoundAttribute,
+  type TmplAstElement,
+  TmplAstRecursiveVisitor,
+  type TmplAstText,
+  createCssSelectorFromNode,
+  parseTemplate,
+  tmplAstVisitAll,
+} from '@angular/compiler';
+import { type Type, reflectComponentType } from '@angular/core';
+
+// Elements whose content Angular keeps as written, or does not bind.
+const VERBATIM = new Set(['pre', 'textarea', 'script', 'style']);
+
+// What a component an element matches takes: its inputs, by the name a template binds, and the
+// attributes its selector names, which must stay as written for it to match.
+interface Takes {
+  inputs: Set<string>;
+  named: Set<string>;
+}
+
+/**
+ * A template with its literal values read from props, and those values: a literal a binding holds
+ * (`[label]="'Save'"`), text between tags, and the text an attribute gives an input of a component
+ * among `classes` (`size="large"`). Templates that differ in such values only are the same, so
+ * Angular draws an edit of a value into the running app, which keeps what a reader did there.
+ * `undefined` for a template Angular cannot read.
+ */
+export function templateValues(
+  template: string,
+  classes: readonly unknown[]
+): { template: string; values: Record<string, unknown> } | undefined {
+  const { nodes, errors } = parseTemplate(template, '', { preserveWhitespaces: true });
+  if (errors?.length) {
+    return undefined;
+  }
+  const matcher = new SelectorMatcher<Takes>();
+  for (const component of classes) {
+    const mirror =
+      typeof component === 'function' ? reflectComponentType(component as Type<unknown>) : null;
+    if (mirror) {
+      const inputs = new Set(mirror.inputs.map(({ templateName }) => templateName));
+      for (const selector of CssSelector.parse(mirror.selector)) {
+        const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
+        matcher.addSelectables([selector], { inputs, named });
+      }
+    }
+  }
+
+  // Where a value stands, what it is, and how the template reads it from the prop `name`.
+  const edits: [start: number, end: number, value: unknown, read: (name: string) => string][] = [];
+
+  class Values extends TmplAstRecursiveVisitor {
+    override visitElement(element: TmplAstElement) {
+      if (
+        VERBATIM.has(element.name) ||
+        element.i18n ||
+        element.attributes.some(({ name }) => name === 'ngNonBindable')
+      ) {
+        return;
+      }
+      const takes: Takes = { inputs: new Set(), named: new Set() };
+      matcher.match(createCssSelectorFromNode(element), (_, { inputs, named }) => {
+        inputs.forEach((input) => takes.inputs.add(input));
+        named.forEach((name) => takes.named.add(name));
+      });
+      for (const { name, value, sourceSpan, i18n } of element.attributes) {
+        if (takes.inputs.has(name) && !takes.named.has(name) && !i18n) {
+          edits.push([
+            sourceSpan.start.offset,
+            sourceSpan.end.offset,
+            value,
+            (prop) => `[${name}]="${prop}"`,
+          ]);
+        }
+      }
+      element.inputs.forEach(literal);
+      super.visitElement(element);
+    }
+
+    override visitText({ sourceSpan }: TmplAstText) {
+      const written = template.slice(sourceSpan.start.offset, sourceSpan.end.offset);
+      const text = written.trim();
+      // Text with a character reference is read as other text than it is written.
+      if (text && !text.includes('&')) {
+        const start = sourceSpan.start.offset + written.indexOf(text);
+        edits.push([start, start + text.length, text, (prop) => `{{ ${prop} }}`]);
+      }
+    }
+  }
+
+  // A binding that holds a literal, whatever it binds to, binds the same from a prop.
+  const literal = ({ value, valueSpan }: TmplAstBoundAttribute) => {
+    const ast = value instanceof ASTWithSource ? value.ast : value;
+    if (ast instanceof LiteralPrimitive && valueSpan) {
+      edits.push([valueSpan.start.offset, valueSpan.end.offset, ast.value, (prop) => prop]);
+    }
+  };
+
+  tmplAstVisitAll(new Values(), nodes);
+  // Named in the order they are written, so the same template reads the same props.
+  const values: Record<string, unknown> = {};
+  let skeleton = '';
+  let at = 0;
+  edits
+    .sort(([a], [b]) => a - b)
+    .forEach(([start, end, value, read], index) => {
+      values[`__sbValue${index}`] = value;
+      skeleton += template.slice(at, start) + read(`__sbValue${index}`);
+      at = end;
+    });
+  return { template: skeleton + template.slice(at), values };
+}

@@ -58,14 +58,10 @@ export const Demo: Story = {
         >
           <StepperTrigger>
             <StepperIndicator v-slot="{ step }" class="bg-muted">
-              <template v-if="BookUser">
-                <BookUser class="w-4 h-4" />
-              </template>
-              <span v-else>{{ step }}</span>
+              <BookUser class="w-4 h-4" />
             </StepperIndicator>
           </StepperTrigger>
           <StepperSeparator
-
             class="absolute left-[calc(50%+20px)] right-[calc(-50%+10px)] top-5 block h-0.5 shrink-0 rounded-full bg-muted group-data-[state=completed]:bg-primary"
           />
           <div class="flex flex-col items-center">
@@ -83,14 +79,10 @@ export const Demo: Story = {
         >
           <StepperTrigger>
             <StepperIndicator v-slot="{ step }" class="bg-muted">
-              <template v-if="Truck">
-                <Truck class="w-4 h-4" />
-              </template>
-              <span v-else>{{ step }}</span>
+              <Truck class="w-4 h-4" />
             </StepperIndicator>
           </StepperTrigger>
           <StepperSeparator
-
             class="absolute left-[calc(50%+20px)] right-[calc(-50%+10px)] top-5 block h-0.5 shrink-0 rounded-full bg-muted group-data-[state=completed]:bg-primary"
           />
           <div class="flex flex-col items-center">
@@ -108,14 +100,10 @@ export const Demo: Story = {
         >
           <StepperTrigger>
             <StepperIndicator v-slot="{ step }" class="bg-muted">
-              <template v-if="CreditCard">
-                <CreditCard class="w-4 h-4" />
-              </template>
-              <span v-else>{{ step }}</span>
+              <CreditCard class="w-4 h-4" />
             </StepperIndicator>
           </StepperTrigger>
           <StepperSeparator
-
             class="absolute left-[calc(50%+20px)] right-[calc(-50%+10px)] top-5 block h-0.5 shrink-0 rounded-full bg-muted group-data-[state=completed]:bg-primary"
           />
           <div class="flex flex-col items-center">
@@ -133,10 +121,7 @@ export const Demo: Story = {
         >
           <StepperTrigger>
             <StepperIndicator v-slot="{ step }" class="bg-muted">
-              <template v-if="undefined">
-                <component class="w-4 h-4" />
-              </template>
-              <span v-else>{{ step }}</span>
+              <span>{{ step }}</span>
             </StepperIndicator>
           </StepperTrigger>
           <div class="flex flex-col items-center">
@@ -174,7 +159,6 @@ export const Horizontal: Story = {
           :step="1"
         >
           <StepperSeparator
-
             class="absolute left-[calc(50%+20px)] right-[calc(-50%+10px)] top-5 block h-0.5 shrink-0 rounded-full bg-muted group-data-[state=completed]:bg-primary"
           />
 
@@ -212,7 +196,6 @@ export const Horizontal: Story = {
           :step="2"
         >
           <StepperSeparator
-
             class="absolute left-[calc(50%+20px)] right-[calc(-50%+10px)] top-5 block h-0.5 shrink-0 rounded-full bg-muted group-data-[state=completed]:bg-primary"
           />
 
@@ -304,7 +287,6 @@ export const Vertical: Story = {
           :step="1"
         >
           <StepperSeparator
-
             class="absolute left-[18px] top-[38px] block h-[105%] w-0.5 shrink-0 rounded-full bg-muted group-data-[state=completed]:bg-primary"
           />
 
@@ -342,7 +324,6 @@ export const Vertical: Story = {
           :step="2"
         >
           <StepperSeparator
-
             class="absolute left-[18px] top-[38px] block h-[105%] w-0.5 shrink-0 rounded-full bg-muted group-data-[state=completed]:bg-primary"
           />
 
@@ -494,7 +475,6 @@ export const Form: Story = {
                 :step="1"
               >
                 <StepperSeparator
-
                   class="absolute left-[calc(50%+20px)] right-[calc(-50%+10px)] top-5 block h-0.5 shrink-0 rounded-full bg-muted group-data-[state=completed]:bg-primary"
                 />
 
@@ -533,7 +513,6 @@ export const Form: Story = {
                 :step="2"
               >
                 <StepperSeparator
-
                   class="absolute left-[calc(50%+20px)] right-[calc(-50%+10px)] top-5 block h-0.5 shrink-0 rounded-full bg-muted group-data-[state=completed]:bg-primary"
                 />
 

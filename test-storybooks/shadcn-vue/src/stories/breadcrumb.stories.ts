@@ -423,108 +423,82 @@ export const Responsive: Story = {
             </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
-          <template>
-            <BreadcrumbItem>
-              <template v-if="isDesktop">
-                <DropdownMenu v-model:open="open">
-                  <DropdownMenuTrigger
-                    class="flex items-center gap-1"
-                    aria-label="Toggle menu"
-                  >
-                    <BreadcrumbEllipsis class="size-4" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuItem
-                    >
-                      <NuxtLink to="#">
-                        Documentation
-                      </NuxtLink>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                    >
-                      <NuxtLink to="#">
-                        Building Your Application
-                      </NuxtLink>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </template>
-              <template v-else>
-                <Drawer v-model:open="open">
-                  <DrawerTrigger aria-label="Toggle Menu">
-                    <BreadcrumbEllipsis class="h-4 w-4" />
-                  </DrawerTrigger>
-                  <DrawerContent>
-                    <DrawerHeader class="text-left">
-                      <DrawerTitle>Navigate to</DrawerTitle>
-                      <DrawerDescription>
-                        Select a page to navigate to.
-                      </DrawerDescription>
-                    </DrawerHeader>
-                    <div class="grid gap-1 px-4">
-                      <NuxtLink
-                        to="#"
-                        class="py-1 text-sm"
-                      >
-                        Documentation
-                      </NuxtLink>
-                      <NuxtLink
-                        to="#"
-                        class="py-1 text-sm"
-                      >
-                        Building Your Application
-                      </NuxtLink>
-                    </div>
-                    <DrawerFooter class="pt-4">
-                      <DrawerClose as-child>
-                        <Button variant="outline">
-                          Close
-                        </Button>
-                      </DrawerClose>
-                    </DrawerFooter>
-                  </DrawerContent>
-                </Drawer>
-              </template>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-          </template>
-          <BreadcrumbItem
-          >
-            <template v-if="'#'">
-              <BreadcrumbLink
-                as-child
-                class="max-w-20 truncate md:max-w-none"
-              >
-                <NuxtLink to="#">
-                  Data Fetching
-                </NuxtLink>
-              </BreadcrumbLink>
-              <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <template v-if="isDesktop">
+              <DropdownMenu v-model:open="open">
+                <DropdownMenuTrigger
+                  class="flex items-center gap-1"
+                  aria-label="Toggle menu"
+                >
+                  <BreadcrumbEllipsis class="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem>
+                    <NuxtLink to="#">
+                      Documentation
+                    </NuxtLink>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem>
+                    <NuxtLink to="#">
+                      Building Your Application
+                    </NuxtLink>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </template>
             <template v-else>
-              <BreadcrumbPage class="max-w-20 truncate md:max-w-none">
-                Data Fetching
-              </BreadcrumbPage>
+              <Drawer v-model:open="open">
+                <DrawerTrigger aria-label="Toggle Menu">
+                  <BreadcrumbEllipsis class="h-4 w-4" />
+                </DrawerTrigger>
+                <DrawerContent>
+                  <DrawerHeader class="text-left">
+                    <DrawerTitle>Navigate to</DrawerTitle>
+                    <DrawerDescription>
+                      Select a page to navigate to.
+                    </DrawerDescription>
+                  </DrawerHeader>
+                  <div class="grid gap-1 px-4">
+                    <NuxtLink
+                      to="#"
+                      class="py-1 text-sm"
+                    >
+                      Documentation
+                    </NuxtLink>
+                    <NuxtLink
+                      to="#"
+                      class="py-1 text-sm"
+                    >
+                      Building Your Application
+                    </NuxtLink>
+                  </div>
+                  <DrawerFooter class="pt-4">
+                    <DrawerClose as-child>
+                      <Button variant="outline">
+                        Close
+                      </Button>
+                    </DrawerClose>
+                  </DrawerFooter>
+                </DrawerContent>
+              </Drawer>
             </template>
           </BreadcrumbItem>
-          <BreadcrumbItem
-          >
-            <template v-if="undefined">
-              <BreadcrumbLink
-                as-child
-                class="max-w-20 truncate md:max-w-none"
-              >
-                <NuxtLink>
-                  Caching and Revalidating
-                </NuxtLink>
-              </BreadcrumbLink>
-              <BreadcrumbSeparator />
-            </template>
-            <template v-else>
-              <BreadcrumbPage class="max-w-20 truncate md:max-w-none">
-                Caching and Revalidating
-              </BreadcrumbPage>
-            </template>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <BreadcrumbLink
+              as-child
+              class="max-w-20 truncate md:max-w-none"
+            >
+              <NuxtLink to="#">
+                Data Fetching
+              </NuxtLink>
+            </BreadcrumbLink>
+            <BreadcrumbSeparator />
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbPage class="max-w-20 truncate md:max-w-none">
+              Caching and Revalidating
+            </BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>`,

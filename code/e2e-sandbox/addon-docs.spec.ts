@@ -165,7 +165,9 @@ test.describe('addon-docs', () => {
     await sbPage.navigateToStory('example/button', 'primary');
     await sbPage.viewAddonPanel('Controls');
     const panelCode = sbPage.panelContent().getByTestId('story-code');
-    await expect(panelCode).toContainText('Button');
+    // The code names the component as its renderer does: `<Button` in React, `<storybook-button` in
+    // Angular, as its selector.
+    await expect(panelCode).toContainText(/button/i);
 
     await sbPage.panelContent().locator('textarea[name=label]').fill('Live snippet');
     await expect(sbPage.previewRoot()).toContainText('Live snippet');
@@ -174,7 +176,7 @@ test.describe('addon-docs', () => {
     await sbPage.navigateToStory('example/button', 'docs');
     const root = sbPage.previewRoot();
     const primaryCode = root.getByTestId('story-code').first();
-    await expect(primaryCode).toContainText('Button');
+    await expect(primaryCode).toContainText(/button/i);
 
     const labelControl = root.locator('textarea[name=label]');
     await labelControl.fill('Live docs snippet');

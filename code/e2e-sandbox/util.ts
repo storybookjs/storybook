@@ -1,7 +1,7 @@
 /* eslint-disable local-rules/no-uncategorized-errors */
 import { toId } from 'storybook/internal/csf';
 
-import { type Expect, type Locator, type Page, expect } from '@playwright/test';
+import type { Expect, Page } from '@playwright/test';
 
 import { allTemplates } from '../lib/cli-storybook/src/sandbox-templates.ts';
 
@@ -428,15 +428,4 @@ export async function dropPreviewSnippets(page: Page): Promise<void> {
         options as AddEventListenerOptions
       )) as typeof window.addEventListener;
   });
-}
-
-// The editor of a story's `code`, which takes the place of the code once someone clicks in it.
-export async function editorOf(code: Locator, timeout = 30_000): Promise<Locator> {
-  const editor = code.locator('.cm-content');
-  await expect(code.locator('pre[tabindex], .cm-content')).toBeVisible({ timeout });
-  if ((await editor.count()) === 0) {
-    await code.locator('pre[tabindex]').click();
-  }
-  await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout });
-  return editor;
 }

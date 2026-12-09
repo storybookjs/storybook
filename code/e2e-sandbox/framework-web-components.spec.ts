@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import process from 'process';
 
-import { SbPage, editorOf } from './util.ts';
+import { editorOf } from './editor.ts';
+import { SbPage } from './util.ts';
 
 /** A Controls panel interaction, keyed by the Playwright action it performs. */
 type ControlInput =

@@ -24,7 +24,7 @@ describe('the element at a place', () => {
       at: code.indexOf('<sb-toggle-item'),
       props: {
         value: { value: 'left' },
-        disabled: { value: true },
+        disabled: { value: '' },
         size: { value: 2 },
         children: { value: 'Left' },
       },
@@ -165,8 +165,13 @@ describe('a prop that is still to get its value', () => {
   });
 });
 
-describe('the args of a template', () => {
-  it('are not said by it: the render of its story says them', () => {
-    expect(angular.takesArgs('<sb-a [label]="label" />')).toBeUndefined();
+describe('a template', () => {
+  it('says no args, which the render of its story draws it with', () => {
+    expect(angular.takesArgs('<sb-a [label]="label" />')).toBe(false);
+    expect(codeDialect.drawnByRender).toBe(true);
+  });
+
+  it('writes no flag bare, which would give the empty string', () => {
+    expect(angular.flags).toBe(false);
   });
 });

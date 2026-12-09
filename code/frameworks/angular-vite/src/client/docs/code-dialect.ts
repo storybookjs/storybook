@@ -30,7 +30,8 @@ export const codeDialect: CodeDialect = {
     if (bound) {
       return { prop: bound[1], holds: 'code' };
     }
-    return /^[[(*#@]/.test(name) ? { prop: name, holds: 'code' } : { prop: name };
+    // A bare attribute gives an input the empty string, not `true`.
+    return /^[[(*#@]/.test(name) ? { prop: name, holds: 'code' } : { prop: name, alone: "''" };
   },
   // Text that Angular reads as written; any other text only a binding holds.
   printAttribute: (prop, value) => {

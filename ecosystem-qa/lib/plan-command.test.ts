@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 import { join } from 'pathe';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +10,7 @@ import { renderPlan } from './plan-layout.ts';
 import { parsePlan } from './plan-parse.ts';
 import { planHash } from './plan-runs.ts';
 
-const COMMAND = new URL('../plan.ts', import.meta.url).pathname;
+const COMMAND = fileURLToPath(new URL('../plan.ts', import.meta.url));
 const FIXTURE = parsePlan(readFileSync(new URL('./plan.fixture.md', import.meta.url), 'utf8'));
 
 const planOutputs = (text: string, batch: string) => {

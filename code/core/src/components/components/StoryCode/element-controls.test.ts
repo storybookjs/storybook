@@ -345,7 +345,6 @@ describe('elementControls', () => {
         components: undefined,
         update,
         reset,
-        playing: false,
         resetWith: () => () => {},
       },
       story: {
@@ -509,7 +508,6 @@ describe('the controls of a template', () => {
         components: undefined,
         update: vi.fn(),
         reset: vi.fn(),
-        playing: false,
         resetWith: () => () => {},
       },
       story: {
@@ -553,7 +551,6 @@ describe('the controls of a template whose tags call a component by a selector',
         components: undefined,
         update: vi.fn(),
         reset: vi.fn(),
-        playing: false,
         resetWith: () => () => {},
       },
       story: {

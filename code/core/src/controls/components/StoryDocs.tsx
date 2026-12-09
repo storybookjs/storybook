@@ -109,7 +109,7 @@ function useEmittedSnippet(storyId: StoryId, refId: string | undefined): Emitted
 function StoryDocsView({
   story,
   service,
-  storyCode: { said, edited, components, update, reset, playing },
+  storyCode: { said, edited, components, update, reset },
   resets,
 }: StoryDocsProps & { service?: ServiceDocs }) {
   const parameter = useParameter<DocsParameter>(PARAM_KEY, {}) ?? {};
@@ -119,11 +119,12 @@ function StoryDocsView({
   const authored = parameter.source?.code;
   // The service says how the story is drawn a moment after the page stands, and the story's source
   // as written does not stand in for it meanwhile. That is all the code waits for: an emit of the
-  // preview replaces the code when it comes. A story that asks for the snippet shows no source in
-  // its place.
+  // preview replaces the code when it comes.
   const awaited = Boolean(service?.loading) && !shown;
+  // A story that asks for its snippet waits for its renderer to emit it, unless the service reads
+  // how stories are drawn: then the renderer emits none, and the story as written stands in.
   const written =
-    awaited || parameter.source?.type === SourceType.DYNAMIC
+    awaited || (parameter.source?.type === SourceType.DYNAMIC && !service)
       ? undefined
       : parameter.source?.originalSource;
   const code = authored || shown || written || '';
@@ -165,7 +166,8 @@ function StoryDocsView({
           onCaret={onCaret}
           components={components}
           onReset={resets && edited ? reset : undefined}
-          holdsFocus={playing}
+          // The controls stand right under it.
+          collapsible
           error={said?.error?.message}
           // The story's source as written is JavaScript, whatever its markup is written in.
           language={

@@ -8,6 +8,7 @@
       "id": "forms-no-component--primary",
       "name": "Primary",
       "summary": undefined,
+      "warning": "No static snippet: the meta names no `component` for the story to draw.",
     },
   },
 }

@@ -42,7 +42,11 @@ import {
   stripHoles,
   withHoleSpace,
 } from 'storybook/internal/docs-tools';
-import type { StoryDoc, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
+import type {
+  PrintedStoryDoc,
+  StoryDocsPayload,
+  StoryDocsProviderInput,
+} from 'storybook/internal/types';
 import type { DocgenPayload, DocgenService } from 'storybook/open-service';
 
 import {
@@ -55,6 +59,7 @@ import { printH } from './print-h/print-h.ts';
 import { createRenderContext } from '../shared/render-primitives.ts';
 import type { VueHolePlace } from '../../snippet-values.ts';
 import {
+  objectReturnedLast,
   readTemplateRenderConfig,
   transformTemplate,
   type TemplateRenderConfig,
@@ -70,7 +75,8 @@ export interface BuildStoryDocsContext {
 }
 
 interface StorySnippetContext {
-  componentName: string;
+  /** The meta's component, which a story that draws only its own template does without. */
+  componentName: string | undefined;
   componentImportStatement: string | undefined;
   docgenArgInfo: VueDocgenArgInfo;
 }
@@ -95,6 +101,8 @@ const SLOT_UNRESOLVED_WARNING =
   'No static snippet: a slot function could not be resolved statically.';
 const IMPORT_UNRESOLVED_WARNING =
   "No static snippet: the component's import could not be resolved statically.";
+const NO_COMPONENT_WARNING =
+  'No static snippet: the meta names no `component` for the story to draw.';
 const TEMPLATE_UNRESOLVED_WARNING =
   'No static snippet: the story template could not be resolved statically.';
 const UNRENDERED_WARNINGS: Record<Exclude<StaticStoryRenderer, { kind: 'bail' }>['kind'], string> =
@@ -105,7 +113,7 @@ const UNRENDERED_WARNINGS: Record<Exclude<StaticStoryRenderer, { kind: 'bail' }>
   };
 
 type ParsedCsf = ReturnType<ReturnType<typeof loadCsf>['parse']>;
-type ExtractStoriesResult = { stories: Record<string, StoryDoc> };
+type ExtractStoriesResult = { stories: Record<string, PrintedStoryDoc> };
 type StaticStoryRenderer =
   | { kind: 'bail'; warning: string }
   | { kind: 'h'; argsParam?: string; expression: E.Expression }
@@ -115,8 +123,9 @@ type StaticStoryRenderer =
       componentImports: TemplateRenderConfig['componentImports'];
       template: string;
       setup?: ForwardableSetup;
+      incomplete?: string;
     };
-type StorySnippetResult = Pick<Required<StoryDoc>, 'snippet' | 'markupRange'>;
+type StorySnippetResult = Pick<Required<PrintedStoryDoc>, 'snippet' | 'markupRange'>;
 type StaticStoryArgs = {
   classified: ClassifyArgsResult;
   /** Source text of everything reading the args statically could not account for. */
@@ -129,7 +138,7 @@ type StaticStoryArgs = {
 export async function buildStoryDocsPayload(
   input: StoryDocsProviderInput,
   context: BuildStoryDocsContext = {}
-): Promise<StoryDocsPayload | undefined> {
+): Promise<StoryDocsPayload<PrintedStoryDoc> | undefined> {
   const storyFilePath = getStoryImportPathFromEntry(input.entry);
   if (!storyFilePath || !STORY_FILE_TEST_REGEXP.test(storyFilePath)) {
     return undefined;
@@ -173,10 +182,14 @@ export async function buildStoryDocsPayload(
   );
   const docgenArgInfo =
     docgenPayload && !docgenPayload.error ? vueDocgenArgInfo(docgenPayload) : undefined;
+  // A meta without a component has no props to read the args by: a story then shows its own
+  // template, and one drawn by the default render has nothing to show.
   const snippet =
     componentName && docgenArgInfo
       ? { componentName, componentImportStatement: importStatement, docgenArgInfo }
-      : undefined;
+      : namesNoComponent(meta)
+        ? { componentName, componentImportStatement: undefined, docgenArgInfo: NO_ARG_INFO }
+        : undefined;
   const extracted = extractStories(csf, {
     snippet,
     importBindings,
@@ -201,6 +214,14 @@ export async function buildStoryDocsPayload(
     stories: Object.fromEntries(stories),
   };
 }
+
+const NO_ARG_INFO: VueDocgenArgInfo = { props: new Set(), slots: new Set(), events: new Set() };
+
+/** A meta that has no `component`: one it reads, without a spread that may give it one. */
+const namesNoComponent = (meta: E.ObjectExpression | undefined) =>
+  meta !== undefined &&
+  !meta.properties.some((property) => property.type === 'SpreadElement') &&
+  propertyValue(meta, 'component') === undefined;
 
 /** Last title segment matches the fallback used by the existing docgen payload builder. */
 function fallbackTitle(title: string): string {
@@ -276,17 +297,17 @@ function vueDocgenArgInfo(payload: DocgenPayload): VueDocgenArgInfo {
 }
 
 /**
- * Maps every CSF story export to its StoryDoc, enriched with a snippet or error where
+ * Maps every CSF story export to its PrintedStoryDoc, enriched with a snippet or error where
  * possible.
  */
 function extractStories(csf: ParsedCsf, options: StoryDocsContext): ExtractStoriesResult {
   const stories = Object.fromEntries(
-    Object.entries(csf._stories).map(([storyExport, story]): [string, StoryDoc] => {
+    Object.entries(csf._stories).map(([storyExport, story]): [string, PrintedStoryDoc] => {
       const { description, summary } = extractStoryJSDocInfo(
         csf._storyStatements[storyExport],
         csf.editor
       );
-      const storyDoc: StoryDoc = {
+      const storyDoc: PrintedStoryDoc = {
         id: story.id,
         name: story.name ?? storyNameFromExport(storyExport),
         description,
@@ -313,11 +334,11 @@ function extractStories(csf: ParsedCsf, options: StoryDocsContext): ExtractStori
 function enrichStoryDoc(
   csf: ParsedCsf,
   storyExport: string,
-  storyDoc: StoryDoc,
+  storyDoc: PrintedStoryDoc,
   options: StoryDocsContext
-): StoryDoc {
+): PrintedStoryDoc {
   const plain = storyDoc;
-  const withWarning = (warning: string | undefined): StoryDoc =>
+  const withWarning = (warning: string | undefined): PrintedStoryDoc =>
     warning ? { ...storyDoc, warning } : plain;
 
   if (!options.snippet) {
@@ -350,6 +371,9 @@ function enrichStoryDoc(
     return withWarning(renderer.warning);
   }
 
+  if (renderer.kind === 'sfc' && !componentName) {
+    return withWarning(NO_COMPONENT_WARNING);
+  }
   // The SFC renderer needs the component's import statement; without one, the bail below would
   // otherwise blame a slot that was never involved.
   if (renderer.kind === 'sfc' && !componentImportStatement) {
@@ -388,9 +412,17 @@ function enrichStoryDoc(
     ...(holes && {
       template: withHoleSpace(laidOut(holes), (hole) => hole.kind === 'attr'),
     }),
-    ...(unresolved.length > 0 ? { warning: unresolvedWarning(unresolved) } : {}),
+    ...withWarnings(
+      unresolved.length > 0 ? unresolvedWarning(unresolved) : undefined,
+      renderer.kind === 'template' ? renderer.incomplete : undefined
+    ),
   };
 }
+
+const withWarnings = (...warnings: (string | undefined)[]) => {
+  const warning = warnings.filter(Boolean).join(' ');
+  return warning ? { warning } : {};
+};
 
 // The template with each hole laid out on its line. A hole that prints nothing on a line of its
 // own, which the snippet leaves blank, takes that line's indent as its `space`, and a `slots` hole
@@ -430,16 +462,19 @@ function staticRendererForRenderFunction(
   renderFunction: RenderFunction,
   options: StoryDocsContext
 ): StaticStoryRenderer | undefined {
-  const renderObject = resolveReturnedObjectExpression(
+  const returned = resolveReturnedObjectExpression(
     renderFunction,
     options.resolver.ctx.editor.program
   );
+  const madeObject = returned ? undefined : objectReturnedLast(renderFunction);
+  const renderObject = returned ?? madeObject;
   if (renderObject) {
     const resolution = readTemplateRenderConfig(renderObject, options.importBindings, {
       argsParam: argsParameterName(renderFunction),
       componentImportStatement: options.snippet?.componentImportStatement,
       componentName: options.snippet?.componentName,
       source: options.source,
+      madeInRender: madeObject !== undefined,
     });
     if (resolution.kind === 'bail') {
       return { kind: 'bail', warning: resolution.warning };
@@ -448,7 +483,9 @@ function staticRendererForRenderFunction(
       return { kind: 'template', ...resolution.config };
     }
 
-    const setupExpression = setupReturnedRenderExpression(renderObject);
+    // A render that runs statements of its own may change what an `h()` tree reads: only a
+    // template is shown without them.
+    const setupExpression = madeObject ? undefined : setupReturnedRenderExpression(renderObject);
     if (setupExpression) {
       return {
         argsParam: argsParameterName(renderFunction),
@@ -484,7 +521,7 @@ function resolveStaticStoryArgs(
 function renderStaticStorySnippet(
   renderer: Exclude<StaticStoryRenderer, { kind: 'bail' }>,
   classified: ClassifyArgsResult,
-  componentName: string,
+  componentName: string | undefined,
   docgenArgInfo: VueDocgenArgInfo,
   options: StoryDocsContext,
   marks: HoleMarks<VueHolePlace> | undefined
@@ -496,7 +533,7 @@ function renderStaticStorySnippet(
 
   // A story without a render function shows the component receiving the args directly.
   if (renderer.kind === 'sfc') {
-    return componentImportStatement
+    return componentName && componentImportStatement
       ? transformTemplate({
           args,
           componentImports: new Map([[componentName, componentImportStatement]]),

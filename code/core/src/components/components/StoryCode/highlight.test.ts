@@ -4,7 +4,6 @@ import { parser as css } from '@lezer/css';
 import { parser as javascript } from '@lezer/javascript';
 import { parser as json } from '@lezer/json';
 import { parser as markdown } from '@lezer/markdown';
-import { parser as scss } from '@lezer/sass';
 import { describe, expect, it } from 'vitest';
 
 import { highlightLines } from './highlight.ts';
@@ -67,7 +66,6 @@ describe('the languages <Source> colours', () => {
   it.each([
     ['json', json, '{\n  "name": "storybook",\n  "private": true\n}'],
     ['css', css, '.button {\n  color: red; /* brand */\n}'],
-    ['scss', scss, '$brand: red;\n.button { &:hover { color: $brand; } }'],
     [
       'markdown',
       markdown,

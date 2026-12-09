@@ -648,6 +648,38 @@ export const CodeWaitsOnlyForTheService: Story = {
   },
 };
 
+const dynamicContext: any = {
+  ...describedManagerContext,
+  api: {
+    ...describedManagerContext.api,
+    getCurrentParameter: fn((key: string) =>
+      key === 'docs'
+        ? { ...describedDocs, source: { ...describedDocs.source, type: 'dynamic' } }
+        : {}
+    ).mockName('api::getCurrentParameter'),
+  },
+};
+
+/**
+ * A story that asks for its snippet, as every story of a renderer that prints its HTML does, shows
+ * its source as written once the service has no markup of it: the renderer prints nothing where the
+ * service reads how stories are drawn, so the code waits for nothing more.
+ */
+export const CodeOfAStoryThatAsksForItsSnippet: Story = {
+  args: { storyDocsService: answeringService },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={dynamicContext}>{storyFn()}</ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const code = await canvas.findByTestId('story-code');
+    answer();
+    await waitFor(() => expect(code).toHaveTextContent('{ args: { variant: "primary" } }'));
+    await expect(code).not.toHaveAttribute('aria-busy');
+  },
+};
+
 const withoutCodeContext: any = {
   ...describedManagerContext,
   api: {
@@ -791,7 +823,12 @@ const editorOf = (canvasElement: HTMLElement) =>
   waitFor(() => {
     const content = canvasElement.querySelector<HTMLElement>('.cm-content[contenteditable=true]');
     if (!content) {
-      canvasElement.querySelector<HTMLElement>('[data-testid="story-code"] pre[tabindex]')?.click();
+      // A click puts the focus in the code.
+      const shown = canvasElement.querySelector<HTMLElement>(
+        '[data-testid="story-code"] pre[tabindex]'
+      );
+      shown?.focus();
+      shown?.click();
       throw new Error('The editor is not there, or not as it should be');
     }
     return content;
@@ -1058,7 +1095,7 @@ export const CodeAnEventSaysIsNotBelieved: Story = {
 export const CodeThePreviewDoesNotEdit: Story = {
   args: { storyDocsService: liveStoryDocsService },
   decorators: withFramedPreview,
-  beforeEach: previewSays({ readOnly: 'origin' }),
+  beforeEach: previewSays({ readOnly: true }),
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 100));

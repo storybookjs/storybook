@@ -6,7 +6,7 @@
     "forms-recursive-type--props-as-written": {
       "description": undefined,
       "id": "forms-recursive-type--props-as-written",
-      "markup": "<RecursiveTree :node="node" />",
+      "markup": "<RecursiveTree :node="node"⟦props * except=["node"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import RecursiveTree from './RecursiveTree.vue';

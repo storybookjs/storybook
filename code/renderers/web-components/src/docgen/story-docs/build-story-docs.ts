@@ -24,7 +24,11 @@ import {
   unwrapExpression,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
-import type { StoryDoc, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
+import type {
+  PrintedStoryDoc,
+  StoryDocsPayload,
+  StoryDocsProviderInput,
+} from 'storybook/internal/types';
 import { createHoleMarks, withHoleSpace } from 'storybook/internal/docs-tools';
 
 import { resolve } from 'node:path';
@@ -55,7 +59,7 @@ type SnippetResult = {
   // The language of the snippet's code, where this provider printed it.
   language?: CodeLanguageName;
   template?: HtmlSnippetTemplate;
-  markupRange?: StoryDoc['markupRange'];
+  markupRange?: PrintedStoryDoc['markupRange'];
   warning?: string;
   partial?: true;
 };
@@ -69,7 +73,7 @@ const openStoryReferences = createStoryReferenceResolver();
 export async function buildStoryDocsPayload(
   input: StoryDocsProviderInput,
   context: BuildStoryDocsContext
-): Promise<StoryDocsPayload | undefined> {
+): Promise<StoryDocsPayload<PrintedStoryDoc> | undefined> {
   const storyImportPath = getStoryImportPathFromEntry(input.entry);
   if (!storyImportPath) {
     return undefined;
@@ -123,7 +127,7 @@ const buildPayload = async (
   csf: CsfFile,
   snippetFor: (exportName: string) => SnippetResult,
   name: string
-): Promise<StoryDocsPayload> => {
+): Promise<StoryDocsPayload<PrintedStoryDoc>> => {
   const stories = Object.fromEntries(
     await Promise.all(
       Object.entries(csf._stories).map(async ([exportName, story]) => {
@@ -170,7 +174,7 @@ const baseStoryDoc = (
   exportName: string,
   story: CsfFile['_stories'][string],
   result: SnippetResult
-): StoryDoc => {
+): PrintedStoryDoc => {
   const { description, summary } = extractStoryJSDocInfo(
     csf._storyStatements[exportName],
     csf.editor
@@ -198,7 +202,7 @@ const buildStoryDoc = (
   story: CsfFile['_stories'][string],
   csf: CsfFile,
   snippetFor: (exportName: string) => SnippetResult
-): { doc: StoryDoc; language?: CodeLanguageName } => {
+): { doc: PrintedStoryDoc; language?: CodeLanguageName } => {
   try {
     const result = snippetFor(exportName);
     return { doc: baseStoryDoc(csf, exportName, story, result), language: result.language };

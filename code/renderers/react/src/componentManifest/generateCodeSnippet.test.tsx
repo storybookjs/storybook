@@ -9,7 +9,7 @@ import {
   stripHoles,
 } from 'storybook/internal/docs-tools';
 import type { Args } from 'storybook/internal/types';
-import { readMarkup } from 'storybook/open-service';
+import { readMarkup } from 'storybook/internal/common';
 
 import { dedent } from 'ts-dedent';
 

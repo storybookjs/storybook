@@ -12,14 +12,9 @@ export const renderFromCode: RenderFromCode<WebComponentsRenderer> = (code, { sc
   }
 
   const names = Object.keys(scope);
-  // Throws an `EvalError` only where the page's Content Security Policy forbids eval.
-  const run = new Function(...names, `'use strict';\nreturn (\n${code}\n);`);
-  let value: unknown;
-  try {
-    value = run(...names.map((name) => scope[name]));
-  } catch (error) {
-    throw error instanceof EvalError ? new Error(String(error)) : error;
-  }
+  const value: unknown = new Function(...names, `'use strict';\nreturn (\n${code}\n);`)(
+    ...names.map((name) => scope[name])
+  );
 
   return (args, context) => {
     try {

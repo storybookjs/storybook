@@ -20,8 +20,5 @@ export { mount } from './mount.ts';
 
 export const argTypesEnhancers: ArgTypesEnhancer<SvelteRenderer>[] = [enhanceArgTypes];
 
-export const renderFromCode: RenderFromCode<SvelteRenderer> = async (code, options) => {
-  // Throws where a Content Security Policy forbids eval, before the compiler is downloaded.
-  new Function('');
-  return (await import('./renderFromCode.ts')).renderFromCode(code, options);
-};
+export const renderFromCode: RenderFromCode<SvelteRenderer> = async (code, options) =>
+  (await import('./renderFromCode.ts')).renderFromCode(code, options);

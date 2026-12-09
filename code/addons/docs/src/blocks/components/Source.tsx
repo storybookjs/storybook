@@ -45,7 +45,7 @@ export interface SourceCodeProps {
 }
 
 export interface SourceProps extends SourceCodeProps {
-  /** `code` written for a place narrower than 660 pixels; see `StoryCode`. */
+  /** `code` written for a narrow place, shown where it suits the place better; see `StoryCode`. */
   narrow?: string;
   isLoading?: boolean;
   error?: SourceError;

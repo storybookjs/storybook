@@ -231,6 +231,34 @@ describe('convertVueComponentMetaProp', () => {
     ).toEqual({ name: 'enum', value: ['small', 'medium', 'large'], required: true });
   });
 
+  it('should convert a literal union that may also be null to an enum sbType of its literals', () => {
+    expect(
+      convertVueComponentMetaProp({
+        type: '"default" | "outline" | null | undefined',
+        required: false,
+        schema: {
+          kind: 'enum',
+          type: '"default" | "outline" | null | undefined',
+          schema: ['undefined', 'null', '"default"', '"outline"'],
+        },
+      })
+    ).toEqual({ name: 'enum', value: ['default', 'outline'], required: false });
+  });
+
+  it('should convert a boolean that may also be null to a boolean sbType', () => {
+    expect(
+      convertVueComponentMetaProp({
+        type: 'boolean | null | undefined',
+        required: false,
+        schema: {
+          kind: 'enum',
+          type: 'boolean | null | undefined',
+          schema: ['undefined', 'null', 'false', 'true'],
+        },
+      })
+    ).toEqual({ name: 'boolean', required: false });
+  });
+
   it('should convert TS enum members to an enum sbType of their runtime values', () => {
     expect(
       convertVueComponentMetaProp({
@@ -303,6 +331,31 @@ describe('convertVueComponentMetaProp', () => {
 });
 
 describe('extractFromVueComponentMeta', () => {
+  const globalProp = (name: string, type: string) =>
+    ({
+      name,
+      global: true,
+      type,
+      schema: type,
+      required: false,
+      description: '',
+      tags: [],
+    }) as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
+
+  it('keeps a class the component declares, which vue-component-meta calls global', () => {
+    expect(extractFromVueComponentMeta(globalProp('class', 'ClassValue'), 'props')?.name).toBe(
+      'class'
+    );
+  });
+
+  it("leaves out Vue's own global props, a class or style typed unknown among them", () => {
+    expect(extractFromVueComponentMeta(globalProp('class', 'unknown'), 'props')).toBeUndefined();
+    expect(extractFromVueComponentMeta(globalProp('style', 'unknown'), 'props')).toBeUndefined();
+    expect(
+      extractFromVueComponentMeta(globalProp('key', 'PropertyKey | undefined'), 'props')
+    ).toBeUndefined();
+  });
+
   const propInfo = (overrides: Record<string, unknown>) =>
     ({
       name: 'severity',

@@ -5,29 +5,13 @@
   "stories": {
     "storydocs-as-cast--casted": {
       "description": "Args behind an `as const` assertion.",
-      "formatted": {
-        "narrow": [
-          "<sb-as-cast
-  [label]="",
-          {
-            "arg": "label",
-            "kind": "bind",
-            "text": "'Cast'",
-          },
-          ""
-  [tone]="",
-          {
-            "arg": "tone",
-            "kind": "bind",
-            "text": "'warn'",
-          },
-          ""
-/>",
-        ],
-      },
       "id": "storydocs-as-cast--casted",
-      "markup": "<sb-as-cast [label]="'Cast'" [tone]="'warn'" />",
+      "markup": "<sb-as-cast [label]="⟦bind label⟫'Cast'⟧" [tone]="⟦bind tone⟫'warn'⟧" />",
       "name": "Casted",
+      "narrow": "<sb-as-cast
+  [label]="⟦bind label⟫'Cast'⟧"
+  [tone]="⟦bind tone⟫'warn'⟧"
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { AsCastComponent } from './as-cast.component.ts';
 
@@ -49,7 +33,7 @@ export class DemoComponent {}",
     },
     "storydocs-as-cast--satisfied": {
       "id": "storydocs-as-cast--satisfied",
-      "markup": "<sb-as-cast [label]="'Satisfies'" />",
+      "markup": "<sb-as-cast [label]="⟦bind label⟫'Satisfies'⟧"⟦prop tone ~" "⟫⟧ />",
       "name": "Satisfied",
       "snippet": "import { Component } from '@angular/core';
 import { AsCastComponent } from './as-cast.component.ts';

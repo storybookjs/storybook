@@ -131,6 +131,8 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
         components,
         onReset: edited ? reset : undefined,
         error: said?.error?.message,
+        // The primary story's code has the controls right under it.
+        collapsible: Boolean(props.story?.__primary),
       }}
       withToolbar={withToolbar}
       additionalActions={additionalActions}

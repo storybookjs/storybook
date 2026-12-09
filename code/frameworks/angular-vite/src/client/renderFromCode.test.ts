@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ArgsStoryFn, StoryContext } from 'storybook/internal/types';
+import type { ArgsStoryFn, RenderContext, StoryContext } from 'storybook/internal/types';
 
 import {
   Component,
@@ -12,6 +12,7 @@ import {
   ɵresetJitOptions,
 } from '@angular/core';
 
+import { renderToCanvas } from './render.ts';
 import { renderFromCode } from './renderFromCode.ts';
 import { RendererFactory } from './renderer/RendererFactory.ts';
 import type { AngularRenderer } from './types.ts';
@@ -69,6 +70,36 @@ describe('renderFromCode', () => {
     await draw(render({ label: 'x' }, context));
 
     expect(root.textContent).toBe('xaxb');
+  });
+
+  it("draws the story's own render again after typed code, also one without a template", async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args) => ({
+      props: args,
+      moduleMetadata: { imports: [BadgeComponent] },
+    });
+    const drawStory = (render: ArgsStoryFn<AngularRenderer>) =>
+      renderToCanvas(
+        {
+          storyFn: () => render({ label: 'own' }, context),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { component: BadgeComponent, id: 'typed-story', originalStoryFn: render },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+
+    await drawStory(own);
+    expect(root.textContent).toBe('own');
+    await drawStory(
+      renderFromCode('<sb-badge label="typed" />', {
+        scope: {},
+        render: own,
+        onError: vi.fn(),
+      }) as ArgsStoryFn<AngularRenderer>
+    );
+    expect(root.textContent).toBe('typed');
+    await drawStory(own);
+    expect(root.textContent).toBe('own');
   });
 
   it('gives the template the values of the story file that it names', async () => {

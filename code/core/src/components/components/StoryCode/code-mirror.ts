@@ -1,128 +1,39 @@
-import {
-  LRLanguage,
-  type Language,
-  ensureSyntaxTree,
-  syntaxHighlighting,
-  syntaxTree,
-} from '@codemirror/language';
-import { Compartment, EditorState, Transaction } from '@codemirror/state';
+import { syntaxHighlighting, ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { EditorState, Transaction } from '@codemirror/state';
 import { EditorView, runScopeHandlers } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 
+import { codeLanguage } from '../../../code-element/index.ts';
 import { lightDark } from './code-colours.ts';
-import type { CodeComponents } from './code-completion.ts';
-import { type Held, own } from './held-keys.ts';
+import { type CodeComponents, completion } from './code-completion.ts';
+import { editing } from './code-editing.ts';
+import type { Held } from './held-keys.ts';
 import { highlighter } from './highlight.ts';
 
 // The type and the room around the text are those of the code `StoryCode` shows before the editor
 // is there, so nothing moves when the editor takes its place. The colours are that code's too.
 const look = EditorView.theme({
   '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit' },
-  '.cm-content': { padding: 'var(--sb-story-code-top) 0 16px', caretColor: 'auto' },
+  '.cm-content': { padding: '16px 0', caretColor: 'auto' },
   '.cm-line': { padding: '0 16px' },
   '.cm-content ::selection': { backgroundColor: lightDark(['#c8e1ff', '#2f4f6f']) },
 });
 
-// The parser an editor reads code with: that of JSX, or of HTML, which is built the same way.
-export type EditorParser = typeof import('@lezer/javascript').parser;
-
-export const languageOf = (parser: EditorParser): Language => LRLanguage.define({ parser });
-
-// What typing needs loads when an editor first gets the focus, so code that is only read never
-// loads it:
-// - the undo history and the keys that edit;
-// - CodeMirror's own language for JSX or HTML, which knows how its lines indent and what comments
-//   them out, and closes a tag that is typed (it brings CodeMirror's completion along);
-// - with `components`, what can be typed is offered.
-// Keys pressed and text put in while it loads wait for it, in their order, after those pressed
-// before the editor was there (`early`), and then act as every later key does. The browser would
-// move the caret by what is drawn of the code, which is not all of it. Should it load slowly,
-// holding starts in its first second only, and then lasts until it has loaded.
-const editing = new Compartment();
-const read = new Compartment();
-const HOLD_MS = 1000;
-function whileTypedIn(
-  grammar: string,
-  components: () => CodeComponents | undefined,
-  early: Held[]
-) {
-  let loading: Promise<void> | undefined;
-  let held: Held[] | undefined;
-  let holding = false;
-  const load = (view: EditorView) => {
-    if (loading) {
-      return;
-    }
-    held = early.splice(0);
-    holding = true;
-    const late = setTimeout(() => (holding = false), HOLD_MS);
-    loading = Promise.all([
-      import('./code-editing.ts'),
-      ownLanguage(grammar),
-      components() && import('./code-completion.ts'),
-    ])
-      .then(async ([{ editing: tools }, own, completing]) => {
-        const offered = await completing?.completion(components);
-        view.dispatch({
-          effects: [
-            editing.reconfigure([tools, own.autoCloseTags, offered || []]),
-            read.reconfigure(own.language),
-          ],
-        });
-      })
-      // Tried again at the next focus. Until then the code can be typed in, without undo.
-      .catch(() => (loading = undefined))
-      .finally(() => {
-        clearTimeout(late);
-        holding = false;
-        const waited = held ?? [];
-        held = undefined;
-        waited.forEach((one) => press(view, one));
-      });
-  };
-  const hold = (event: Event, what: Held) => {
-    if (!held || (!holding && held.length === 0)) {
-      return false;
-    }
-    event.preventDefault();
-    held.push(what);
-    return true;
-  };
-  return [
-    editing.of([]),
-    EditorView.domEventHandlers({
-      focus: (_, view) => void load(view),
-      keydown: (event) => !own(event) && hold(event, event),
-      // CodeMirror puts a paste in at once, before the keys that wait.
-      paste: (event) => {
-        const text = event.clipboardData?.getData('text/plain');
-        return !!text && hold(event, { text, paste: true });
-      },
-      beforeinput: (event) =>
-        event.cancelable &&
-        event.inputType === 'insertText' &&
-        !!event.data &&
-        hold(event, { text: event.data, paste: false }),
-      // Code is typed or pasted here, never dropped: a drag can start in a page that frames this one.
-      drop: () => true,
-    }),
-  ];
-}
-
-// CodeMirror's own language for the grammar, and what closes a tag that is typed in it. A template's
-// tag such as `<Button />` closes itself, as it does in JSX, and a closing tag whose name has a
-// hyphen, as `</my-card>`, goes back to the indent of its opening one too, as HTML's own rule
-// leaves it where it is.
-async function ownLanguage(grammar: string) {
+// CodeMirror's own language for the grammar, which knows how its lines indent and what comments
+// them out, and what closes a tag that is typed in it. A template's tag such as `<Button />` closes
+// itself, as it does in JSX, and a closing tag whose name has a hyphen, as `</my-card>`, goes back
+// to the indent of its opening one too, as HTML's own rule leaves it where it is.
+async function ownLanguage(grammar: 'jsx' | 'html') {
   if (grammar === 'jsx') {
     const { tsxLanguage, autoCloseTags } = await import('@codemirror/lang-javascript');
-    return { language: tsxLanguage, autoCloseTags };
+    return [tsxLanguage, autoCloseTags];
   }
   const { htmlLanguage, autoCloseTags } = await import('@codemirror/lang-html');
-  return {
-    language: htmlLanguage.configure({ dialect: 'selfClosing' }),
-    autoCloseTags: [autoCloseTags, htmlLanguage.data.of({ indentOnInput: /^\s*<\/[\w.:-]+>$/ })],
-  };
+  return [
+    htmlLanguage.configure({ dialect: 'selfClosing' }),
+    autoCloseTags,
+    htmlLanguage.data.of({ indentOnInput: /^\s*<\/[\w.:-]+>$/ }),
+  ];
 }
 
 // A key or a text as the editor takes it: by its keys, as a character that is typed, or as a
@@ -161,17 +72,23 @@ function press(view: EditorView, held: Held) {
   }
 }
 
-// An editor in `parent` that holds `doc`, coloured as `language` reads its `grammar`. `onChange`
-// hears the code after every change of it. `onCaret` hears it too, with where the caret is when
-// someone put it there: by the pointer, a key, or the focus. `components` is what it offers while
-// it is typed in. It starts with the selection from `anchor` to `head`. With `focus` it takes the
-// focus, and types the keys in `early` first.
+// What typing in `grammar` needs, all of it, so the first key acts as every later one: the undo
+// history and the keys that edit, CodeMirror's own language, and what can be typed offered.
+export async function prepare(grammar: 'jsx' | 'html') {
+  const [language, offered] = await Promise.all([ownLanguage(grammar), codeLanguage()]);
+  return { language, offered };
+}
+
+// An editor in `parent` that holds `doc`, with what `prepare` gave. `onChange` hears the code after
+// every change of it. `onCaret` hears it too, with where the caret is when someone put it there: by
+// the pointer, a key, or the focus. `components` is what it offers while it is typed in. It starts
+// with the selection from `anchor` to `head`. With `focus` it takes the focus, and types `early`, the
+// keys and the text that came before it was there.
 export function mount(
   parent: HTMLElement,
   {
     doc,
-    language,
-    grammar,
+    prepared: { language, offered },
     label,
     onChange,
     onCaret,
@@ -182,8 +99,7 @@ export function mount(
     early = [],
   }: {
     doc: string;
-    language: Language;
-    grammar: string;
+    prepared: Awaited<ReturnType<typeof prepare>>;
     label: string;
     onChange: (doc: string) => void;
     onCaret: (doc: string, at: number | undefined) => void;
@@ -200,7 +116,9 @@ export function mount(
       doc,
       selection: { anchor: Math.min(anchor, doc.length), head: Math.min(head, doc.length) },
       extensions: [
-        whileTypedIn(grammar, components, early),
+        editing,
+        language,
+        completion(offered, components),
         EditorView.updateListener.of((update) => {
           const { doc, selection } = update.state;
           if (update.docChanged) {
@@ -211,7 +129,8 @@ export function mount(
             onCaret(doc.toString(), put ? selection.main.head : undefined);
           }
         }),
-        read.of(language),
+        // Code is typed or pasted here, never dropped: a drag can start in a page that frames this one.
+        EditorView.domEventHandlers({ drop: () => true }),
         syntaxHighlighting(highlighter),
         look,
         EditorView.contentAttributes.of({ 'aria-label': label }),
@@ -220,6 +139,7 @@ export function mount(
   });
   if (focus) {
     view.focus();
+    early.forEach((held) => press(view, held));
   }
   return view;
 }
@@ -269,9 +189,10 @@ export function misnamedTagLine(view: EditorView): number | undefined {
   return at === undefined ? undefined : state.doc.lineAt(at).number;
 }
 
-// Puts `doc` in the editor. Only what differs is changed, so the rest of the code stays as drawn.
-// A change of the code is a step of the editor's history, as one typed in it is, so a value that a
-// control wrote is taken back by undo; the same code in another form is not.
+// Puts `doc` in the editor. Only what differs is changed, so the rest of the code stays as drawn,
+// and the caret in view of the editor, without moving the page: a control writes in the element the
+// caret is in. A change of the code is a step of the editor's history, as one typed in it is, so a
+// value that a control wrote is taken back by undo; the same code in another form is not.
 export function replace(view: EditorView, doc: string, changed: boolean) {
   const held = view.state.doc.toString();
   if (held === doc) {
@@ -292,4 +213,11 @@ export function replace(view: EditorView, doc: string, changed: boolean) {
     // Not joined to what was typed just before, as typing is.
     userEvent: 'set',
   });
+  const { top, bottom } = view.lineBlockAt(view.state.selection.main.head);
+  const scroller = view.scrollDOM;
+  const above = view.documentPadding.top;
+  scroller.scrollTop = Math.min(
+    Math.max(scroller.scrollTop, above + bottom - scroller.clientHeight),
+    above + top
+  );
 }

@@ -4,18 +4,14 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-no-selector--primary": {
-      "formatted": {
-        "narrow": [
-          "<ng-container
+      "id": "storydocs-no-selector--primary",
+      "markup": "<ng-container *ngComponentOutlet="NoSelectorComponent" />",
+      "name": "Primary",
+      "narrow": "<ng-container
   *ngComponentOutlet="
     NoSelectorComponent
   "
 />",
-        ],
-      },
-      "id": "storydocs-no-selector--primary",
-      "markup": "<ng-container *ngComponentOutlet="NoSelectorComponent" />",
-      "name": "Primary",
       "snippet": "import { NgComponentOutlet } from '@angular/common';
 import { Component } from '@angular/core';
 import { NoSelectorComponent } from './no-selector.component.ts';

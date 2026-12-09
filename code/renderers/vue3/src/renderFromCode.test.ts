@@ -19,6 +19,12 @@ const Field = defineComponent({
   emits: ['update:modelValue'],
   template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" />`,
 });
+// A component that holds whether it is open, as a menu or a dialog does.
+const Toggle = defineComponent({
+  setup: () => ({ open: ref(false) }),
+  template: `<button @click="open = !open">{{ open ? 'open' : 'closed' }}</button>`,
+});
+const Card = defineComponent({ template: `<div class="card"><slot /></div>` });
 const Broken = defineComponent({
   render() {
     throw new Error('Broken cannot be drawn');
@@ -30,6 +36,8 @@ const scope = {
   Button,
   Field,
   Broken,
+  Toggle,
+  Card,
   GREETING: 'Hello',
   meta: { component: Button },
   _: {},
@@ -55,9 +63,8 @@ const compile = (code: string, render: Render = defaultRender) =>
 let canvas: HTMLElement;
 let teardown: () => void;
 
-// The preview draws a story afresh where typed code takes over from the file's render, or gives it
-// back, and draws it in place from one edit to the next.
-const draw = async (render: Render, args: Record<string, unknown> = {}, afresh = false) => {
+// Draws the story as the preview does: in place, by the render of its file or of typed code.
+const draw = async (render: Render, args: Record<string, unknown> = {}) => {
   const storyContext = {
     id: 'button--default',
     canvasElement: canvas,
@@ -71,7 +78,7 @@ const draw = async (render: Render, args: Record<string, unknown> = {}, afresh =
       id: storyContext.id,
       storyContext,
       storyFn: () => render(storyContext.args, storyContext),
-      forceRemount: afresh,
+      forceRemount: false,
       showMain: () => {},
       showException,
     } as unknown as RenderContext<VueRenderer>,
@@ -100,12 +107,13 @@ describe('renderFromCode', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('draws in place of a story that its component and args draw', async () => {
+  it('draws in place of a story that its component and args draw, and draws that again', async () => {
     expect(await draw(defaultRender, { label: 'From args' })).toBe('<button>From args</button>');
 
-    expect(await draw(compile('<Button label="Typed" />'), { label: 'From args' }, true)).toBe(
+    expect(await draw(compile('<Button label="Typed" />'), { label: 'From args' })).toBe(
       '<button>Typed</button>'
     );
+    expect(await draw(defaultRender, { label: 'From args' })).toBe('<button>From args</button>');
   });
 
   it('names the args of the story, and writes one a `v-model` binds', async () => {
@@ -165,6 +173,116 @@ describe('renderFromCode', () => {
     expect(await draw(compile('<p>{{ count }}</p>', ownTemplate))).toBe('<p>1</p>');
   });
 
+  it('keeps what the components of the template hold from one edit to the next', async () => {
+    await draw(compile('<div><Toggle /></div>'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<div class="a"><Toggle /></div>'))).toBe(
+      '<div class="a"><button>open</button></div>'
+    );
+    expect(await draw(compile('<div class="b"><p v-if="true">If</p><Toggle /></div>'))).toBe(
+      '<div class="b"><p>If</p><button>open</button></div>'
+    );
+    expect(
+      await draw(compile('<div class="b"><i v-for="n in 2" :key="n">{{ n }}</i><Toggle /></div>'))
+    ).toBe('<div class="b"><i>1</i><i>2</i><button>open</button></div>');
+    // Another element in its place is another element, also to Vue.
+    expect(await draw(compile('<section><Toggle /></section>'))).toBe(
+      '<section><button>closed</button></section>'
+    );
+  });
+
+  it('keeps what a component in a slot holds, and draws what the slot holds besides', async () => {
+    await draw(compile('<Card><b>One</b><Toggle /></Card>'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<Card><i>Two</i><Toggle /></Card>'))).toBe(
+      '<div class="card"><i>Two</i><button>open</button></div>'
+    );
+  });
+
+  it('draws what an edit changes of an element that also binds a value', async () => {
+    await draw(compile('<p class="a" :title="GREETING">One</p>'));
+
+    expect(await draw(compile('<p class="b" :title="GREETING">Two</p>'))).toBe(
+      '<p class="b" title="Hello">Two</p>'
+    );
+  });
+
+  it('draws what an edit changes in a slot', async () => {
+    await draw(compile('<Card><p v-if="GREETING">A</p><b :title="GREETING">B</b></Card>'));
+
+    expect(
+      await draw(compile('<Card><b title="x" :id="GREETING">C</b><p v-if="GREETING">D</p></Card>'))
+    ).toBe('<div class="card"><b title="x" id="Hello">C</b><p>D</p></div>');
+  });
+
+  it('keeps what the components in a `<Suspense>` hold', async () => {
+    await draw(compile('<Suspense><div><p :id="GREETING">A</p><Toggle /></div></Suspense>'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<Suspense><div class="x"><Toggle /></div></Suspense>'))).toBe(
+      '<div class="x"><button>open</button></div>'
+    );
+  });
+
+  it('keeps the drawing and what its components hold where an edit throws while it is drawn', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await draw(compile('<div><Toggle /></div>'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<div><Toggle />{{ GREETING.no.such }}</div>'))).toBe(
+      '<div><button>open</button></div>'
+    );
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
+    expect(await draw(compile('<div class="x"><Toggle /></div>'))).toBe(
+      '<div class="x"><button>open</button></div>'
+    );
+  });
+
+  it('draws an edit on each canvas with a cache of its own', async () => {
+    const edit = compile('<p v-once>{{ label }}</p>');
+    await draw(edit, { label: 'One' });
+    const [first, drawnFirst] = [canvas, teardown];
+    canvas = document.createElement('div');
+
+    expect(await draw(edit, { label: 'Two' })).toBe('<p>Two</p>');
+    expect(first.innerHTML).toBe('<p>One</p>');
+    drawnFirst();
+  });
+
+  it('draws what an edit changes in the fallback of a slot', async () => {
+    const Slotted: Render = () => ({ template: '<div><slot /></div>' });
+    await draw(compile('<div><slot><p class="a" :id="GREETING">A</p></slot></div>', Slotted));
+
+    expect(
+      await draw(compile('<div><slot><p class="b" :id="GREETING">B</p></slot></div>', Slotted))
+    ).toBe('<div><p class="b" id="Hello">B</p></div>');
+  });
+
+  it('draws what an edit puts in a `v-once`', async () => {
+    await draw(compile('<p v-once>One</p>'));
+
+    expect(await draw(compile('<p v-once>Two</p>'))).toBe('<p>Two</p>');
+  });
+
+  it("keeps the data of a story's own component from one edit to the next", async () => {
+    const counter: Render = () => ({
+      data: () => ({ count: 0 }),
+      template: '<button @click="count++">{{ count }}</button>',
+    });
+    await draw(compile('<button @click="count++">{{ count }}</button>', counter));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<p>{{ count }}</p>', counter))).toBe('<p>1</p>');
+  });
+
   it('reports what the edit drawn now throws to that edit', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const before = vi.fn();
@@ -200,17 +318,73 @@ describe('renderFromCode', () => {
     expect(() => compile('<Button :label="1 +" />')).toThrow(SyntaxError);
   });
 
-  it('throws an EvalError where the page forbids eval, also for code that does not compile', () => {
-    vi.stubGlobal(
-      'Function',
-      class {
-        constructor() {
-          throw new EvalError('Refused to evaluate a string as JavaScript');
-        }
-      }
+  it.each([
+    ['<div>\n  <p>{{ GREETING + }}</p>\n</div>', 2],
+    ['<div>\n  <Button label="a" />\n  <Button :label="GREETING +" />\n</div>', 3],
+    ['<div>\n  <p v-for="n in [1, 2" :key="n">{{ n }}</p>\n</div>', 2],
+    ['<div @click="go(); stop()">\n  <p>{{ GREETING. }}</p>\n</div>', 2],
+    ['<div>\n  <p v-if="GREETING ===">a</p>\n</div>', 2],
+    ['<div>\n  <p v-if="GREETING">a</p>\n  <p v-else-if="GREETING ===">b</p>\n</div>', 3],
+    ['<div>\n  <p v-for="(n m) in [1]">{{ n }}</p>\n</div>', 2],
+    ['<div>\n  <p :[GREETING+]="1">a</p>\n</div>', 2],
+    ['<div>\n  <p @click="if (GREETING) go()">a</p>\n</div>', 2],
+    ['<div>\n  <p @click=" ">a</p>\n  <p>{{ GREETING + }}</p>\n</div>', 3],
+    [
+      '<div>\n  <p v-on="{ \'click\': () => { go(); stop() } }">a</p>\n  <p>{{ GREETING + }}</p>\n</div>',
+      3,
+    ],
+  ])('names the line of the expression that is no JavaScript: %s', (code, line) => {
+    expect(() => compile(code)).toThrow(expect.objectContaining({ codeLine: line }));
+  });
+
+  it("reports a component's tag that the story knows no component by, with its line", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await draw(compile('<div>\n  <Button label="a" />\n</div>'));
+    await draw(compile('<div>\n  <Button label="a" />\n  <NoSuchThing />\n</div>'));
+
+    expect(onError).toHaveBeenCalledWith(
+      new Error('`<NoSuchThing>` on line 3 is no component this story knows.')
+    );
+  });
+
+  it('reports a tag with a dot, which a template compiled in a browser reads as one name', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await draw(compile('<div>\n  <Button label="a" />\n</div>'));
+    await draw(compile('<div>\n  <Button label="a" />\n  <GREETING.length />\n</div>'));
+
+    expect(onError).toHaveBeenCalledWith(
+      new Error('`<GREETING.length>` on line 3 is no component this story knows.')
+    );
+  });
+
+  it('knows the components of a mixin of the story, as Vue does', async () => {
+    const html = await draw(
+      compile('<FromMixin label="m" />', () => ({
+        mixins: [{ components: { FromMixin: Button } }],
+        template: '<FromMixin label="own" />',
+      }))
     );
 
-    expect(() => compile('<Button label="a"')).toThrow(EvalError);
+    expect(onError).not.toHaveBeenCalled();
+    expect(html).toBe('<button>m</button>');
+  });
+
+  it('knows the tags of the components the story registers, and leaves a custom element be', async () => {
+    const html = await draw(
+      compile(
+        '<div><OnlyOfTheStory label="a" /><Only-of-the-story label="c" /><my-element /><Transition><b>b</b></Transition><!-- <Nope /> --></div>',
+        ownTemplate
+      )
+    );
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(html).toBe(
+      '<div><button>a</button><button>c</button><my-element></my-element><b>b</b><!-- <Nope /> --></div>'
+    );
   });
 
   it('reports code that throws when it is drawn, in place of showing an exception', async () => {

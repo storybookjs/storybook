@@ -5,31 +5,13 @@
   "stories": {
     "forms-v-model--primary": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<ModelToggle
-  v-model:checked="checked"
-  v-model="modelValue"",
-          {
-            "except": [
-              "modelValue",
-              "checked",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-v-model--primary",
-      "markup": "<ModelToggle v-model:checked="checked" v-model="modelValue" />",
+      "markup": "<ModelToggle v-model:checked="checked" v-model="modelValue"⟦props * except=["modelValue","checked"] separator=" " ~" "⟫⟧ />",
       "name": "Primary",
+      "narrow": "<ModelToggle
+  v-model:checked="checked"
+  v-model="modelValue"⟦props * except=["modelValue","checked"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";
 import ModelToggle from './ModelToggle.vue';

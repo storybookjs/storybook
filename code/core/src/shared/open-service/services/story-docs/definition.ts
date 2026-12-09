@@ -38,7 +38,6 @@ const liveSnippetInputSchema = v.object({
 });
 
 const liveSnippetOutputSchema = v.object({
-  snippet: v.optional(v.string()),
   markup: v.optional(
     v.pipe(
       v.string(),
@@ -58,7 +57,7 @@ const liveSnippetOutputSchema = v.object({
     v.pipe(
       v.literal(true),
       v.description(
-        "Whether the snippet is the story's template with `args` filled in, so it follows them. A story without a template, as every story is without live snippets, has a static snippet only."
+        "Whether `markup` is a template of the story's code with `args` filled in, so it follows them. A story without a template, as every story is without live snippets, has static markup only."
       )
     )
   ),
@@ -66,7 +65,7 @@ const liveSnippetOutputSchema = v.object({
     v.pipe(
       v.literal(true),
       v.description(
-        'Whether the snippet leaves out some of what the story draws, so it is not typed in.'
+        'Whether the markup leaves out some of what the story draws, so it is not typed in.'
       )
     )
   ),
@@ -83,6 +82,9 @@ const snippetTemplateSchema = v.custom<SnippetTemplate>(
   'Expected a snippet template: code and holes'
 );
 
+// A story's code, or a template of it to fill with its args.
+const codeSchema = v.union([v.string(), snippetTemplateSchema]);
+
 // The query output is parsed with these schemas, which drop every key they don't list; the type
 // test next to this file keeps them equal to the hand-written types in `types.ts`.
 const storyDocSchema = v.object({
@@ -93,14 +95,9 @@ const storyDocSchema = v.object({
   summary: v.optional(v.string()),
   warning: v.optional(v.string()),
   error: v.optional(storyDocsErrorSchema),
-  template: v.optional(snippetTemplateSchema),
   partial: v.optional(v.literal(true)),
-  markupRange: v.optional(
-    v.object({ start: v.number(), end: v.number(), templateLiteral: v.optional(v.boolean()) })
-  ),
-  formatted: v.optional(
-    v.object({ wide: v.optional(snippetTemplateSchema), narrow: v.optional(snippetTemplateSchema) })
-  ),
+  markup: v.optional(codeSchema),
+  narrow: v.optional(codeSchema),
 });
 
 const storyDocsPayloadSchema = v.object({
@@ -177,7 +174,7 @@ export const storyDocsServiceDef = defineService({
     },
     liveSnippet: {
       description:
-        "Returns one story's snippet with `args` filled into its template by the renderer's hole printer, or its static snippet, with a warning when that does not follow `args`. `markup` is the part of it that draws the story, as the Storybook UI shows it.",
+        "Returns the code that draws one story, as the Storybook UI shows it, with `args` filled into its template by the renderer's hole printer, or its static code, with a warning when that does not follow `args`.",
       input: liveSnippetInputSchema,
       output: liveSnippetOutputSchema,
       // No load of its own: each new `args` would be a new load key, and a load would extract the

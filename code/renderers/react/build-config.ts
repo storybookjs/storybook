@@ -27,6 +27,11 @@ const config: BuildEntries = {
         dts: false,
       },
       {
+        exportEntries: ['./entry-preview-code'],
+        entryPoint: './src/entry-preview-code.ts',
+        dts: false,
+      },
+      {
         exportEntries: ['./entry-preview-docs'],
         entryPoint: './src/entry-preview-docs.ts',
         dts: false,

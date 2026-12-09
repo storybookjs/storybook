@@ -52,6 +52,8 @@ it.each(['member-expression', 'member-expression-trap', 'member-expression-expor
       // The property value binds the component's default export, not the property name.
       exportName: 'default',
       name: 'Select',
+      // What the markup writes for its tag.
+      codeName: 'Input.Select',
     });
   }
 );
@@ -63,6 +65,7 @@ it('resolves a member expression through a spread that overrides the property', 
     componentPath: join(fixtures, 'svelte-csf/Other.svelte'),
     exportName: 'default',
     name: 'Other',
+    codeName: 'Input.Select',
   });
 });
 
@@ -85,6 +88,7 @@ it('resolves the component of a Svelte CSF file with a member expression of a na
     componentPath: join(fixtures, 'svelte-csf/Button.svelte'),
     exportName: 'default',
     name: 'Button',
+    codeName: 'ns.Button',
   });
 });
 
@@ -95,6 +99,7 @@ it('resolves the component of a Svelte CSF file with a member expression of a na
     componentPath: join(fixtures, 'barrels/Button.svelte'),
     exportName: 'default',
     name: 'Button',
+    codeName: 'UI.Button',
   });
 });
 
@@ -137,6 +142,7 @@ it.each([
     componentPath: join(fixtures, 'barrels/Button.svelte'),
     exportName: 'default',
     name: 'Button',
+    ...(barrel.startsWith('namespace') ? { codeName: 'UI.Button' } : {}),
   });
 });
 

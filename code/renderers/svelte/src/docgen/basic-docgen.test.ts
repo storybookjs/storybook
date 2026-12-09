@@ -81,6 +81,7 @@ const files = {
   'Card.stories.svelte': svelteCsf(`import Card from './Card.svelte';`, 'Card'),
   'Alert.stories.svelte': svelteCsf(`import Alert from './Alert.svelte';`, 'Alert'),
   'Tooltip.stories.ts': csf(`import { Tooltip as Hint } from './barrel';`, 'Hint'),
+  'Kit.stories.svelte': svelteCsf(`import * as Kit from './barrel';`, 'Kit.Tooltip'),
   'Hook.stories.ts': dedent`
     export default { title: 'Hooks/use Thing' };
     export const Primary = {};
@@ -180,4 +181,12 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
     { name: 'The Broken' },
     undefined,
   ]);
+});
+
+it('says what the markup writes for a component of a namespace, so its tag is found', async () => {
+  const entry = entryFor('Kit.stories.svelte');
+  const basic = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
+  const docgen = await createDocgenProvider()(async () => undefined)({ entry });
+
+  expect([basic?.codeName, docgen?.codeName]).toEqual(['Kit.Tooltip', 'Kit.Tooltip']);
 });

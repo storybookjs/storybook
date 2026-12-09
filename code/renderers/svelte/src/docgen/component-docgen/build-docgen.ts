@@ -33,7 +33,12 @@ async function describeStoryComponent(input: DocgenProviderInput) {
   return (
     component && {
       component,
-      docs: { name: component.name, ...(await readDocs(component.componentPath)) },
+      docs: {
+        name: component.name,
+        // The code of a story finds the component's tag by it.
+        ...(component.codeName ? { codeName: component.codeName } : {}),
+        ...(await readDocs(component.componentPath)),
+      },
     }
   );
 }

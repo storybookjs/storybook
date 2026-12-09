@@ -39,6 +39,8 @@ export interface ResolvedSvelteComponent {
   componentPath: string;
   exportName: string;
   name: string;
+  /** What the story file writes for it, where that is not `name`: `Accordion.Root`. */
+  codeName?: string;
 }
 
 const moduleResolver = createModuleResolver({
@@ -148,7 +150,15 @@ function resolveComponentNode(
   const { importId, path, exportName, localName } = resolved.component;
   if (!importId) return undefined;
   if (!path || !isComponent(path, exportName)) throw unresolved(importId, exportName);
-  return { componentPath: path, exportName, name: localName };
+  // The meta's component as markup writes its tag, `Accordion.Root`, where that is not its name.
+  const written = node ? undefined : memberName(expression);
+  const tag = written && startsWithCapital(written.slice(written.lastIndexOf('.') + 1));
+  return {
+    componentPath: path,
+    exportName,
+    name: localName,
+    ...(tag && written !== localName ? { codeName: written } : {}),
+  };
 }
 
 export async function resolveStoryComponent(

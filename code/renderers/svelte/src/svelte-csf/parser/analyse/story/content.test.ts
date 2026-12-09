@@ -233,6 +233,42 @@ describe(getStoryContentRawCode.name, () => {
       expect(rawSource).toBe(`<h1>Static content</h1>`);
     });
 
+    it('keeps the indentation of the lines of a string or an attribute that spans lines', async () => {
+      const code = [
+        '<script module>',
+        '\timport { defineMeta } from "@storybook/svelte";',
+        '\tconst { Story } = defineMeta({});',
+        '</script>',
+        '',
+        '<Story name="Default" asChild>',
+        '\t<div>',
+        '\t\t<Code value={`Error',
+        '    at one',
+        '    at two`} title="A',
+        '  title" label={"x"} />',
+        '\t</div>',
+        '</Story>',
+      ].join('\n');
+      const ast = getSvelteAST({ code });
+      const svelteASTNodes = await extractSvelteASTNodes({ ast });
+      const component = svelteASTNodes.storyComponents[0].component;
+      const rawSource = getStoryContentRawCode({
+        nodes: { component, svelte: svelteASTNodes },
+        originalCode: code,
+      });
+
+      expect(rawSource).toBe(
+        [
+          '<div>',
+          '\t<Code value={`Error',
+          '    at one',
+          '    at two`} title="A',
+          '  title" label={"x"} />',
+          '</div>',
+        ].join('\n')
+      );
+    });
+
     it('wraps the static children in the meta component', async () => {
       const code = `
         <script module>

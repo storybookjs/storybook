@@ -161,7 +161,7 @@ describe('renderFromCode', () => {
   it('hands what drawing throws to onError, and draws nothing of it', async () => {
     const canvas = await draw(compile('<p>Before</p><Unknown />', { Button }));
 
-    expect(onError.mock.lastCall?.[0]).toEqual(new ReferenceError('Unknown is not defined'));
+    expect(onError).toHaveBeenLastCalledWith(new ReferenceError('Unknown is not defined'));
     expect(canvas.querySelector('p')).toBeNull();
   });
 

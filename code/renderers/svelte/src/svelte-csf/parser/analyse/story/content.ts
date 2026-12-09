@@ -72,10 +72,7 @@ export function getStoryContentRawCode(params: Params): string {
   const asChild =
     params.asChild ?? extractStoryAttributesNodes({ component, attributes: ['asChild'] }).asChild;
 
-  const { fragment } = component;
-  const firstNode = fragment.nodes[0];
-  const lastNode = fragment.nodes[fragment.nodes.length - 1];
-  const rawCode = dedent(originalCode.slice(firstNode.start, lastNode.end)).trim();
+  const rawCode = markupOf(originalCode, component.fragment.nodes);
 
   if (asChild) {
     return rawCode;
@@ -101,11 +98,48 @@ export function getStoryContentRawCode(params: Params): string {
 }
 
 function getSnippetBlockBodyRawCode(originalCode: string, node: SvelteAST.SnippetBlock) {
-  const { body } = node;
-  const { nodes } = body;
-  const firstNode = nodes[0];
-  const lastNode = nodes[nodes.length - 1];
-  const rawCode = originalCode.slice(firstNode.start, lastNode.end);
+  return markupOf(originalCode, node.body.nodes);
+}
 
-  return dedent(rawCode).trim();
+type Node = { type?: string; start: number; end: number; value?: unknown };
+
+// The markup of `nodes`, without the indentation its lines share. A line that starts inside a
+// string or the text of an attribute keeps its own: its spaces are part of that value.
+function markupOf(originalCode: string, nodes: SvelteAST.Fragment['nodes']) {
+  const start = nodes[0].start;
+  const code = originalCode.slice(start, nodes[nodes.length - 1].end);
+  const values: Node[] = [];
+  const seen = new Set<object>();
+  const walk = (value: unknown) => {
+    if (!value || typeof value !== 'object' || seen.has(value)) {
+      return;
+    }
+    seen.add(value);
+    const node = value as Node;
+    if (
+      node.type === 'TemplateElement' ||
+      (node.type === 'Literal' && typeof node.value === 'string')
+    ) {
+      values.push(node);
+    } else if (node.type === 'Attribute' && Array.isArray(node.value)) {
+      values.push(...(node.value as Node[]).filter(({ type }) => type === 'Text'));
+    }
+    Object.values(value).forEach(walk);
+  };
+  walk(nodes);
+
+  let at = start;
+  const lines = code.split('\n').map((text) => {
+    const line = { text, inValue: values.some((value) => value.start < at && at < value.end) };
+    at += text.length + 1;
+    return line;
+  });
+  const indents = lines
+    .filter(({ text, inValue }) => !inValue && text.trim())
+    .map(({ text }) => text.length - text.trimStart().length);
+  const indent = indents.length > 0 ? Math.min(...indents) : 0;
+  return lines
+    .map(({ text, inValue }) => (inValue ? text : text.slice(Math.min(indent, text.length))))
+    .join('\n')
+    .trim();
 }

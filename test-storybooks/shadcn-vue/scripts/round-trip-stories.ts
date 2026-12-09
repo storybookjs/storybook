@@ -39,11 +39,11 @@ type Result = {
 }
 
 // What a story draws, without what differs from one render of the same tree to another: the ids
-// Vue's `useId` makes (Reka UI's ids end in one), and the ids Unovis counts.
+// Vue's `useId` makes (Reka UI's ids end in one), and the ids Unovis makes at random.
 const drawn = (preview: Frame) =>
   preview.evaluate(() =>
     (document.querySelector('#storybook-root')?.innerHTML ?? '').replace(
-      /v-\d+(?:-\d+)*|unovis-[a-z-]*\d+/g,
+      /v-\d+(?:-\d+)*|[0-9a-f]{8,}(?:-[0-9a-f]{6,})+/g,
       '_id_'
     )
   )

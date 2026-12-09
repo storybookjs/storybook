@@ -46,6 +46,10 @@ describe('templateValues', () => {
 
     expect(two?.template).toBe(one?.template);
     expect(two?.values).toEqual({ __sbValue0: 'large', __sbValue1: 'B', __sbValue2: 'Two' });
+    // An input as text, as a control writes it, or bound to a literal, as the snippet prints it.
+    expect(templateValues(`<sb-button [size]="'large'" />`, [ButtonComponent])?.template).toBe(
+      templateValues(`<sb-button size="large" />`, [ButtonComponent])?.template
+    );
   });
 
   it('keeps as written what is code, what a selector matches, and what Angular does not bind', () => {

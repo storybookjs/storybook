@@ -31,9 +31,10 @@
 }",
       "name": "Dom Node",
       "narrow": "() => {
-  const el = document.createElement(
-    "fast-attributes",
-  );
+  const el =
+    document.createElement(
+      "fast-attributes",
+    );
   el.setAttribute(
     "label",
     String(⟦code label⟫"Count"⟧),
@@ -43,7 +44,10 @@
     String(⟦code size⟫"large"⟧),
   );
   if (⟦code disabled⟫false⟧) {
-    el.setAttribute("disabled", "");
+    el.setAttribute(
+      "disabled",
+      "",
+    );
   }
   el.setAttribute(
     "max-count",

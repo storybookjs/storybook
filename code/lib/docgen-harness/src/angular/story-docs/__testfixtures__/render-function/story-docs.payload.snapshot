@@ -38,6 +38,9 @@ export class DemoComponent {
       "id": "storydocs-render-function--no-render",
       "markup": "<sb-render-function [label]="⟦bind label⟫'Plain'⟧" />",
       "name": "No Render",
+      "narrow": "<sb-render-function
+  [label]="⟦bind label⟫'Plain'⟧"
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { RenderFunctionComponent } from './render-function.component.ts';
 

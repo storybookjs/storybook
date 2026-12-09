@@ -18,7 +18,8 @@
     .rows=${⟦code rows⟫[]⟧}
     ><span slot="prefix"
       >${⟦code prefix⟫undefined⟧}</span
-    >A simple card</demo-wc-card
+    >A simple
+    card</demo-wc-card
   >
 `",
       "snippet": "html`
@@ -47,7 +48,8 @@
     .rows=${⟦code rows⟫[]⟧}
     ><span slot="prefix"
       >${⟦code prefix⟫undefined⟧}</span
-    >A simple card</demo-wc-card
+    >A simple
+    card</demo-wc-card
   >
 `",
       "snippet": "html`
@@ -76,7 +78,8 @@
     .rows=${⟦code rows⟫[]⟧}
     ><span slot="prefix"
       >${⟦code prefix⟫"prefix:"⟧}</span
-    >A simple card</demo-wc-card
+    >A simple
+    card</demo-wc-card
   >
 `",
       "snippet": "html`

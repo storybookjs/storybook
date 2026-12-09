@@ -29,12 +29,13 @@
 }",
       "name": "Dom Node",
       "narrow": "() => {
-  const el = document.createElement(
-    "lit-property-only",
-  ) as HTMLElement & {
-    config?: unknown;
-    items?: unknown;
-  };
+  const el =
+    document.createElement(
+      "lit-property-only",
+    ) as HTMLElement & {
+      config?: unknown;
+      items?: unknown;
+    };
   el.setAttribute(
     "label",
     String(⟦code label⟫"Configured"⟧),

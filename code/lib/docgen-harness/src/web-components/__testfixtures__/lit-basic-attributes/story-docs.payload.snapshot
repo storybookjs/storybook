@@ -31,19 +31,29 @@
 }",
       "name": "Dom Node",
       "narrow": "() => {
-  const el = document.createElement(
-    "lit-basic-attributes",
-  );
+  const el =
+    document.createElement(
+      "lit-basic-attributes",
+    );
   el.setAttribute(
     "label",
     String(⟦code label⟫"Open panel"⟧),
   );
-  el.setAttribute("count", String(⟦code count⟫7⟧));
+  el.setAttribute(
+    "count",
+    String(⟦code count⟫7⟧),
+  );
   if (⟦code disabled⟫false⟧) {
-    el.setAttribute("disabled", "");
+    el.setAttribute(
+      "disabled",
+      "",
+    );
   }
   if (⟦code isOpen⟫true⟧) {
-    el.setAttribute("is-open", "");
+    el.setAttribute(
+      "is-open",
+      "",
+    );
   }
   return el;
 }",

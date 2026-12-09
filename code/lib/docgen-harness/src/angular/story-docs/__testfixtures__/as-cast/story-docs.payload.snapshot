@@ -35,6 +35,9 @@ export class DemoComponent {}",
       "id": "storydocs-as-cast--satisfied",
       "markup": "<sb-as-cast [label]="⟦bind label⟫'Satisfies'⟧"⟦prop tone ~" "⟫⟧ />",
       "name": "Satisfied",
+      "narrow": "<sb-as-cast
+  [label]="⟦bind label⟫'Satisfies'⟧"⟦prop tone ~"\n  "⟫⟧
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { AsCastComponent } from './as-cast.component.ts';
 

@@ -77,6 +77,57 @@ describe('input transforms', () => {
     expect(argTypes.size.type).toEqual({ name: 'enum', value: checkerOrder(['sm', 'md']) });
   });
 
+  it('reads the variants of cva, which may be null, as an enum and a boolean', () => {
+    const meta = analyze(`
+      import { Component, input } from '@angular/core';
+
+      const variants = {
+        variant: { default: '', outline: '' },
+        inset: { true: '', false: '' },
+      };
+      // As class-variance-authority types them.
+      type StringToBoolean<T> = T extends 'true' | 'false' ? boolean : T;
+      type VariantProps<V> = { [K in keyof V]?: StringToBoolean<keyof V[K]> | null };
+      type ButtonVariants = VariantProps<typeof variants>;
+
+      @Component({ selector: 'sb-button', template: '' })
+      export class ButtonComponent {
+        variant = input<ButtonVariants['variant']>('default');
+        inset = input<ButtonVariants['inset']>(false);
+      }
+    `);
+    const component = soleComponent(meta);
+    const argTypes = extractArgTypesFromData(component, {
+      metadataJson: meta,
+      ...ANALYZER_EXTRACT_OPTIONS,
+    });
+
+    expect(argTypes.variant.type).toEqual({
+      name: 'enum',
+      value: checkerOrder(['default', 'outline']),
+    });
+    expect(argTypes.inset.type).toEqual({ name: 'boolean' });
+  });
+
+  it('offers a boolean for an input that reads a boolean and also takes the text of an attribute', () => {
+    const meta = analyze(`
+      import { Component, booleanAttribute, input } from '@angular/core';
+
+      type BooleanInput = string | boolean | null | undefined;
+
+      @Component({ selector: 'sb-toggle', template: '' })
+      export class ToggleComponent {
+        disabled = input<boolean, BooleanInput>(false, { transform: booleanAttribute });
+      }
+    `);
+    const argTypes = extractArgTypesFromData(soleComponent(meta), {
+      metadataJson: meta,
+      ...ANALYZER_EXTRACT_OPTIONS,
+    });
+
+    expect(argTypes.disabled.type).toEqual({ name: 'boolean' });
+  });
+
   it('keeps the value argument type when the transform accepts unknown', () => {
     const component = componentIn(`
       import { Component, booleanAttribute, input } from '@angular/core';

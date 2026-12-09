@@ -85,8 +85,14 @@ export const buildSignalEntry = (
     writeTypeArgument.kind !== ts.SyntaxKind.AnyKeyword
       ? writeTypeArgument
       : call.typeArguments?.[0];
+  // A type indexed out of another (cva's `ButtonVariants['variant']`) names nothing a reader of the
+  // text can resolve, so it is written as the checker resolves it.
+  const explicitType =
+    explicitTypeArgument && ts.isIndexedAccessTypeNode(explicitTypeArgument)
+      ? ctx.types.renderValueType(ctx.checker.getTypeAtLocation(explicitTypeArgument), member)
+      : explicitTypeArgument && ctx.types.render(explicitTypeArgument);
   const type =
-    (explicitTypeArgument ? ctx.types.render(explicitTypeArgument) : undefined) ??
+    explicitType ??
     signalValueTypeFromChecker(ctx, member) ??
     (valueArgument ? literalTypeName(ctx, valueArgument) : undefined);
   return {

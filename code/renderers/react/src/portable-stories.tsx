@@ -54,7 +54,8 @@ export function setProjectAnnotations(
   ) as NormalizedProjectAnnotations<ReactRenderer>;
 }
 
-// This will not be necessary once we have auto preset loading
+// This will not be necessary once we have auto preset loading. Leave out `entry-preview-code`:
+// Next.js bundles these annotations, and with it would carry a copy of Sucrase.
 export const INTERNAL_DEFAULT_PROJECT_ANNOTATIONS: ProjectAnnotations<ReactRenderer> =
   composeConfigs([
     reactProjectAnnotations,

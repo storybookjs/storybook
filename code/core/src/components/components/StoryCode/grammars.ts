@@ -32,10 +32,6 @@ const GRAMMARS = {
     highlight: () => lezer(import('@lezer/json').then((m) => m.parser)),
   },
   css: { languages: ['css'], highlight: () => lezer(import('@lezer/css').then((m) => m.parser)) },
-  scss: {
-    languages: ['scss'],
-    highlight: () => lezer(import('@lezer/sass').then((m) => m.parser)),
-  },
   markdown: {
     languages: ['md', 'markdown', 'mdx'],
     highlight: () => lezer(import('@lezer/markdown').then((m) => m.parser)),

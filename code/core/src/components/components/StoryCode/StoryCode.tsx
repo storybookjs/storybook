@@ -120,7 +120,7 @@ export interface StoryCodeProps {
   narrow?: string;
   /**
    * What the code is written in: JavaScript and TypeScript, with or without JSX, which it is unless
-   * given, HTML, JSON, CSS, SCSS, Markdown, YAML or shell. Code in another language is plain.
+   * given, HTML, JSON, CSS, Markdown, YAML or shell. Code in another language is plain.
    */
   language?: string;
   /** What assistive technology calls the code. */

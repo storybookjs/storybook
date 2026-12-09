@@ -23,10 +23,12 @@ const jsx = `<ToggleGroup aria-label="Align" defaultValue={['center']}>
 const shownOf = (canvasElement: HTMLElement) =>
   canvasElement.querySelector<HTMLElement>('pre[role="textbox"]')!;
 
-// Someone clicks in the code, and the editor has taken the place of the plain code once its
-// content is in the page.
+// Someone clicks in the code, which puts the focus in it as a click does, and the editor has taken
+// the place of the plain code once its content is in the page.
 const editorOf = (canvasElement: HTMLElement) => {
-  canvasElement.querySelector<HTMLElement>('pre[tabindex]')?.click();
+  const shown = canvasElement.querySelector<HTMLElement>('pre[tabindex]');
+  shown?.focus();
+  shown?.click();
   return waitFor(() => {
     const content = canvasElement.querySelector<HTMLElement>('.cm-content');
     if (!content) {
@@ -101,7 +103,9 @@ export const LoadsTheEditorForSomeoneWhoTypes: Story = {
     await expect(selection.toString()).toBe('Center');
     await expect(args.onCaret).toHaveBeenCalledWith(jsx, undefined);
 
+    // A click puts the focus in the code, and the caret where it points.
     selection.collapse(text, start);
+    shown.focus();
     shown.dispatchEvent(new MouseEvent('click', point));
     const editor = await waitFor(() => {
       const content = canvasElement.querySelector<HTMLElement>('.cm-content');
@@ -132,7 +136,12 @@ export const OpensTheKeyboardAtATap: Story = {
     await expect(typedIn.tagName === 'TEXTAREA' || typedIn.isContentEditable).toBe(true);
     await userEvent.keyboard('x');
 
-    const editor = await editorOf(canvasElement);
+    // A click now would move the caret: the editor comes by itself.
+    const editor = await waitFor(() => {
+      const content = canvasElement.querySelector<HTMLElement>('.cm-content');
+      expect(content).not.toBeNull();
+      return content!;
+    });
     await waitFor(() => expect(editor).toHaveFocus());
     await waitFor(() => expect(editor.innerText).toContain('>xCenter</ToggleGroupItem>'));
     await expect(canvasElement.querySelector('textarea')).toBeNull();
@@ -706,7 +715,6 @@ const languages = {
   json: '{ "name": "storybook", "private": true }',
   yaml: 'name: storybook # the name',
   css: '.button { color: red; }',
-  scss: '$brand: red;\n.button { color: $brand; }',
   md: '# Install\n\nRun `npx storybook`.',
 };
 
@@ -1049,6 +1057,7 @@ export const KeepsItsScrollInTheEditor: Story = {
     const shown = shownOf(canvasElement);
     shown.scrollTop = 200;
     const { point } = wordIn(shown, 'Item 12');
+    shown.focus({ preventScroll: true });
     shown.dispatchEvent(new MouseEvent('click', point));
     const editor = await waitFor(() => {
       const content = canvasElement.querySelector<HTMLElement>('.cm-content');

@@ -83,7 +83,7 @@ export const ErrorCorrection = meta.story(() => `
 export const Image = meta.story(() => `
 <wa-qr-code
   value="https://webawesome.com/"
-  image="/assets/images/logos/wa-avatar4x.png"
+  image="assets/images/logos/wa-avatar4x.png"
 ></wa-qr-code>
 `);
 
@@ -96,17 +96,17 @@ export const ImageCoverage = meta.story(() => `
 <div class="qr-ec-cover">
   <wa-qr-code
     value="https://fontawesome.com/"
-    image="/assets/images/logos/fa-avatar4x.png"
+    image="assets/images/logos/fa-avatar4x.png"
     image-coverage="0.3"
   ></wa-qr-code>
   <wa-qr-code
     value="https://webawesome.com/"
-    image="/assets/images/logos/wa-avatar4x.png"
+    image="assets/images/logos/wa-avatar4x.png"
     image-coverage="0.6"
   ></wa-qr-code>
   <wa-qr-code
     value="https://build.awesome.me/"
-    image="/assets/images/logos/ba-avatar4x.png"
+    image="assets/images/logos/ba-avatar4x.png"
     image-coverage="0.9"
   ></wa-qr-code>
 </div>

@@ -844,7 +844,7 @@ export const CustomIcons = meta.story(() => `
  */
 export const BootstrapIcons = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('bootstrap', {
     resolver: (name, family) => {
@@ -878,7 +878,7 @@ export const BootstrapIcons = meta.story(() => `
  */
 export const Boxicons = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('boxicons', {
     resolver: name => {
@@ -922,7 +922,7 @@ export const Boxicons = meta.story(() => `
  */
 export const Lucide = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('lucide', {
     resolver: name =>
@@ -952,7 +952,7 @@ export const Lucide = meta.story(() => `
  */
 export const Heroicons = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('heroicons', {
     resolver: name =>
@@ -982,7 +982,7 @@ export const Heroicons = meta.story(() => `
  */
 export const Iconoir = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('iconoir', {
     resolver: (name, family) => {
@@ -1013,7 +1013,7 @@ export const Iconoir = meta.story(() => `
  */
 export const Ionicons = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('ionicons', {
     resolver: name =>
@@ -1062,7 +1062,7 @@ export const Ionicons = meta.story(() => `
  */
 export const JamIcons = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('jam', {
     resolver: name =>
@@ -1095,7 +1095,7 @@ export const JamIcons = meta.story(() => `
  */
 export const MaterialIcons = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('material', {
     resolver: name => {
@@ -1137,7 +1137,7 @@ export const MaterialIcons = meta.story(() => `
  */
 export const RemixIcon = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('remixicon', {
     resolver: name => {
@@ -1173,7 +1173,7 @@ export const RemixIcon = meta.story(() => `
  */
 export const TablerIcons = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('tabler', {
     resolver: name =>
@@ -1209,7 +1209,7 @@ export const TablerIcons = meta.story(() => `
  */
 export const Unicons = meta.story(() => `
 <script type="module">
-  import { registerIconLibrary } from '/dist/webawesome.js';
+  import { registerIconLibrary } from './dist/webawesome.js';
 
   registerIconLibrary('unicons', {
     resolver: name => {

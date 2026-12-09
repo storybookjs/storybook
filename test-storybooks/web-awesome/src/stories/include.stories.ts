@@ -16,7 +16,7 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story(() => `
-<wa-include src="/assets/examples/include.html"></wa-include>
+<wa-include src="assets/examples/include.html"></wa-include>
 `);
 
 /**
@@ -25,7 +25,7 @@ export const Default = meta.story(() => `
  * If the file loads but the `id` isn't found, the `wa-include-error` event is emitted.
  */
 export const IncludingPartOfAFile = meta.story(() => `
-<wa-include src="/assets/examples/include.html#callout-fragment"></wa-include>
+<wa-include src="assets/examples/include.html#callout-fragment"></wa-include>
 `);
 
 /**

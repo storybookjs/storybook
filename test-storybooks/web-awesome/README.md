@@ -28,11 +28,13 @@ on install: after a change in `code/`, compile it and run `yarn install` here ag
 
 ## Check it
 
-- `yarn smoke` renders every story of the static build and reports those that fail, with the
-  errors in the console. It always reports seven:
-  - the five examples with a Pro component, whose file the autoloader asks for and does not find;
+- `yarn smoke` renders every story of the static build and reports those that fail: an error of
+  the page or in the console, nothing visible, or a Web Awesome element that is not drawn as a
+  component (its tag undefined, or no shadow root), so a story whose Web Awesome did not load does
+  not pass as unstyled text. It always reports seven:
+  - the five examples with a Pro component, whose tag stays undefined;
   - Code Highlighter's Custom Grammars, which asks for its `haiku` grammar at
-    `/dist/assets/grammars/haiku.js` before its script registers it;
+    `dist/assets/grammars/haiku.js` before its script registers it;
   - Zoomable Frame/Permissions Sandboxing, whose example shows a frame that blocks a script, and the
     browser logs that it did.
 - `yarn type-in-stories [story id filter]` types in the code of every story as a person does: it
@@ -60,13 +62,16 @@ From [shoelace-style/webawesome](https://github.com/shoelace-style/webawesome) a
   the page: 670 stories. The 18 examples marked `anatomy-only` are left out: the docs page does not
   show them, they only feed its anatomy diagram. So is Popup's Sync example, which the page keeps in a
   template comment.
-- `public/assets` holds the docs site's files that examples load, at the paths the examples write:
-  two images, three logos and the page that Include loads. `/assets/images/logo.svg`, which Button's download
-  examples link to, is not in the docs site either.
-- `public/examples/themes/showcase` is the docs site's theme showcase, which Zoomable Frame's
+- `public/assets` holds the docs site's files that examples load: two images, three logos and the
+  page that Include loads. `assets/images/logo.svg`, which Button's download examples link to, is not
+  in the docs site either.
+- `public/examples/themes/showcase.html` is the docs site's theme showcase, which Zoomable Frame's
   examples load, rendered from its template with the themes and palettes the MIT package holds
-  (3 of the docs site's 11 themes). It loads Web Awesome from `/dist`, which `main.ts` serves from
+  (3 of the docs site's 11 themes). It loads Web Awesome from `dist`, which `main.ts` serves from
   the package's build for a browser without a bundler (`dist-cdn`).
+- The docs write these paths from the site's root (`/assets/…`, `/dist/…`). Here they are relative
+  to the preview (`assets/…`, `./dist/…`), and the showcase has a `.html` name, so the built
+  Storybook works under any path and from any static server.
 - `.prettierrc` is Web Awesome's Prettier config, without its import-sorting plugin.
 
 ## What a story is
@@ -82,10 +87,10 @@ template literal, backticks included.
   is how Storybook shows the code under a story. A `<script>` without a type is a module, as the docs
   run it, so the examples on a docs page do not declare the same names twice.
 - The meta names the page's element (`component: 'wa-button'`), and the controls open on it.
-- The preview head loads Web Awesome as its docs site does: its stylesheet and autoloader from
-  `/dist`, one copy that an example importing from `/dist` shares. The autoloader defines each
-  component as its tag appears, so a story can name any free tag. Its classes (`wa-cluster`,
-  `wa-stack`) are the stylesheet's.
+- The preview head loads Web Awesome's stylesheet and loader from `dist`, one copy that an example
+  importing from `./dist` shares, and `main.ts` adds an import of every component after them. So
+  every free tag is defined before a story is first drawn, and a story draws the same DOM the first
+  time as when it is drawn again. Its classes (`wa-cluster`, `wa-stack`) are the stylesheet's.
 - A meta's JSDoc is the element's summary, as the docs page shows it from the Custom Elements
   Manifest, and the page's text above its first heading. A story's JSDoc is the text above its
   example under its heading. A callout of the docs (`:::info`) is a quote. Links to the docs site

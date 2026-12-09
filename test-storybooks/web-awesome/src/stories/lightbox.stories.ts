@@ -406,10 +406,7 @@ export const Video = meta.story(() => `
     width="3840"
     height="2160"
   >
-    <img
-      src="/assets/images/dog-with-glasses.jpg"
-      alt="A dog wearing glasses"
-    />
+    <img src="assets/images/dog-with-glasses.jpg" alt="A dog wearing glasses" />
   </wa-lightbox-item>
   <wa-lightbox-item
     src="https://images.unsplash.com/photo-1426604966848-d7adac402bff?w=1600&h=1067&fit=crop&q=80"

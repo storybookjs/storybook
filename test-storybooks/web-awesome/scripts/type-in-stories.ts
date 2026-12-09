@@ -24,6 +24,8 @@ import { chromium, type Frame, type Page } from 'playwright';
 import sirv from 'sirv';
 import { storyNameFromExport, toId } from 'storybook/internal/csf';
 
+import { undrawn } from './undrawn.ts';
+
 type Written = { html: string; utilities: boolean; files: boolean };
 const written = new Map<string, Written>();
 const storiesDir = path.join(import.meta.dirname, '../src/stories');
@@ -35,7 +37,7 @@ for (const file of fs.readdirSync(storiesDir)) {
     written.set(toId(title, storyNameFromExport(name)), {
       html,
       utilities: /class="[^"]*\bwa-/.test(html),
-      files: /(src|href|image)="\/|from '\/dist\//.test(html),
+      files: /(src|href|image)="(assets|examples)\/|from '\.\/dist\//.test(html),
     });
   }
 }
@@ -90,7 +92,7 @@ const note = (result: { detail?: string }, detail: string) => {
 // A file of this Storybook it could not load is an error of the page: the browser says no more
 // than "Failed to load resource" in the console. The docs site lacks `logo.svg` too.
 const missingFile = (url: string, response: { status: () => number; url: () => string }) =>
-  response.status() >= 400 && response.url().startsWith(url) && !response.url().endsWith('/assets/images/logo.svg');
+  response.status() >= 400 && response.url().startsWith(new URL(url).origin) && !response.url().endsWith('/assets/images/logo.svg');
 const until = async (check: () => Promise<boolean>, timeout: number) => {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -124,7 +126,7 @@ await Promise.all(
     let pageError: string | undefined;
     page.on('pageerror', error => (pageError ??= error.message));
     page.on('response', response => {
-      if (missingFile(url, response)) pageError ??= `${response.status()} ${response.url().slice(url.length)}`;
+      if (missingFile(url, response)) pageError ??= `${response.status()} ${new URL(response.url()).pathname}`;
     });
     page.on('console', message => {
       if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) pageError ??= message.text();
@@ -162,6 +164,11 @@ await Promise.all(
             () => !pageError,
             () => false,
           );
+        // and every Web Awesome element in it is drawn as a component
+        if (result.rendered && !(await until(async () => (await frame.evaluate(undrawn)).length === 0, 5_000))) {
+          result.rendered = false;
+          note(result, `not drawn as a component: ${(await frame.evaluate(undrawn)).join(', ')}`);
+        }
         const shown = page.locator('[data-testid="story-code"] pre[role="textbox"]');
         result.shown = await until(
           async () => !!(await shown.textContent({ timeout: 500 }).catch(() => ''))?.trim(),

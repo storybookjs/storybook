@@ -367,7 +367,7 @@ export const CustomGrammars = meta.story(() => `
 </wa-code-highlighter>
 
 <script type="module">
-  import { registerCodeGrammar } from '/dist/webawesome.js';
+  import { registerCodeGrammar } from './dist/webawesome.js';
 
   registerCodeGrammar('haiku', {
     scopeName: 'source.haiku',

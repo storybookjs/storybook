@@ -9,7 +9,7 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story(() => `
-<wa-zoomable-frame src="/examples/themes/showcase" zoom="0.5">
+<wa-zoomable-frame src="examples/themes/showcase.html" zoom="0.5">
 </wa-zoomable-frame>
 `);
 
@@ -20,7 +20,7 @@ export const Default = meta.story(() => `
  */
 export const Zoom = meta.story(() => `
 <wa-zoomable-frame
-  src="/examples/themes/showcase"
+  src="examples/themes/showcase.html"
   zoom="0.5"
   zoom-levels="50% 0.75 100%"
 >
@@ -29,7 +29,11 @@ export const Zoom = meta.story(() => `
 
 /** Add the `without-controls` attribute to hide the zoom control interface from the frame. */
 export const ZoomControls = meta.story(() => `
-<wa-zoomable-frame src="/examples/themes/showcase" without-controls zoom="0.5">
+<wa-zoomable-frame
+  src="examples/themes/showcase.html"
+  without-controls
+  zoom="0.5"
+>
 </wa-zoomable-frame>
 `);
 
@@ -38,7 +42,7 @@ export const ZoomControls = meta.story(() => `
  */
 export const UserInteraction = meta.story(() => `
 <wa-zoomable-frame
-  src="/examples/themes/showcase"
+  src="examples/themes/showcase.html"
   zoom="0.5"
   without-interaction
 >
@@ -79,6 +83,10 @@ export const PermissionsSandboxing = meta.story(() => `
  * By default, the frame does not sync theme classes into the iframe. Add the `with-theme-sync` attribute to mirror the host page's light/dark mode and [theme selector classes](https://webawesome.com/docs/theming-overview) (such as `wa-theme-*`, `wa-brand-*`, and `wa-palette-*`) into the iframe document. This is useful when the iframe renders Web Awesome styles that should match the host page's theme.
  */
 export const ThemeSync = meta.story(() => `
-<wa-zoomable-frame src="/examples/themes/showcase" zoom="0.5" with-theme-sync>
+<wa-zoomable-frame
+  src="examples/themes/showcase.html"
+  zoom="0.5"
+  with-theme-sync
+>
 </wa-zoomable-frame>
 `);

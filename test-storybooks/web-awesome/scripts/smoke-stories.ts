@@ -1,6 +1,6 @@
 // Renders every story of the built Storybook once and reports the ones that fail: an error of the
-// page, an error in the console (a component logs its own there, and what a story's script throws)
-// or nothing visible.
+// page, an error in the console (a component logs its own there, and what a story's script throws),
+// nothing visible, or a Web Awesome element that is not drawn as a component (see `undrawn.ts`).
 //
 // Usage: yarn smoke [story id filter]   (after `yarn build-storybook`, or with STORYBOOK_URL of a
 // running one)
@@ -10,6 +10,8 @@ import path from 'node:path';
 
 import { chromium } from 'playwright';
 import sirv from 'sirv';
+
+import { undrawn } from './undrawn.ts';
 
 // A running Storybook at STORYBOOK_URL, or else the static build, served here.
 const server = process.env.STORYBOOK_URL
@@ -38,10 +40,10 @@ await Promise.all(
     page.on('response', response => {
       if (
         response.status() >= 400 &&
-        response.url().startsWith(url) &&
+        response.url().startsWith(new URL(url).origin) &&
         !response.url().endsWith('/assets/images/logo.svg')
       )
-        pageError ??= `${response.status()} ${response.url().slice(url.length)}`;
+        pageError ??= `${response.status()} ${new URL(response.url()).pathname}`;
     });
     page.on('console', message => {
       // any error a component or a story's script logs
@@ -70,16 +72,30 @@ await Promise.all(
         )
         .then(handle => handle.jsonValue())
         .catch(() => 'timeout');
-      // An error a component logs while it draws comes a moment later.
+      // An error a component logs while it draws comes a moment later, as does a component its
+      // module defines.
       await page.waitForTimeout(300);
-      if (outcome !== 'rendered' || pageError) {
+      const notDrawn =
+        outcome === 'rendered'
+          ? await page
+              .waitForFunction(`(${undrawn})().length === 0`, undefined, { timeout: 5_000 })
+              .then(
+                () => [],
+                () => page.evaluate(undrawn),
+              )
+          : [];
+      if (outcome !== 'rendered' || pageError || notDrawn.length) {
         const shown = await page
           .locator('#error-message')
           .innerText()
           .catch(() => '');
         failures.push({
           id,
-          error: pageError ?? (shown || (outcome === 'timeout' ? 'nothing visible' : String(outcome))),
+          error:
+            pageError ??
+            (notDrawn.length
+              ? `not drawn as a component: ${notDrawn.join(', ')}`
+              : shown || (outcome === 'timeout' ? 'nothing visible' : String(outcome))),
         });
       }
     }

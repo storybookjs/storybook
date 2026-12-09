@@ -69,7 +69,7 @@ export const AnimationsEasings = meta.story(() => `
 </div>
 
 <script type="module">
-  import { getAnimationNames, getEasingNames } from '/dist/webawesome.js';
+  import { getAnimationNames, getEasingNames } from './dist/webawesome.js';
 
   const container = document.querySelector('.animation-sandbox');
   const animation = container.querySelector('wa-animation');

@@ -178,7 +178,7 @@ export const LinkItems = meta.story(() => `
 
   <wa-divider></wa-divider>
 
-  <wa-dropdown-item href="/assets/images/awesome.svg" download="awesome.svg">
+  <wa-dropdown-item href="assets/images/awesome.svg" download="awesome.svg">
     <wa-icon slot="icon" name="download"></wa-icon>
     Download logo
   </wa-dropdown-item>

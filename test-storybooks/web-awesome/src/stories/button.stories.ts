@@ -102,7 +102,7 @@ export const LinkButton = meta.story(() => `
 <div class="wa-cluster wa-gap-2xs">
   <wa-button href="https://example.com/">Link</wa-button>
   <wa-button href="https://example.com/" target="_blank">New Window</wa-button>
-  <wa-button href="/assets/images/logo.svg" download="shoelace.svg"
+  <wa-button href="assets/images/logo.svg" download="shoelace.svg"
     >Download</wa-button
   >
 </div>
@@ -190,7 +190,7 @@ export const Disabled = meta.story(() => `
     <wa-button href="https://example.com/" target="_blank" disabled
       >New Window</wa-button
     >
-    <wa-button href="/assets/images/logo.svg" download="shoelace.svg" disabled
+    <wa-button href="assets/images/logo.svg" download="shoelace.svg" disabled
       >Download</wa-button
     >
   </div>

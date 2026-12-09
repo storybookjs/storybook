@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Frame, type Locator, type Page } from '@playwright/test';
 import process from 'process';
 
 import {
@@ -482,20 +482,31 @@ test.describe('story-docs open service', () => {
       await expect(panel.locator('textarea[name=label]')).toHaveValue('Without transform');
     });
 
-    test('a control of an element writes into the code, which draws the story', async ({
+    test('a control sets the arg until the code is touched, then writes into the code', async ({
       page,
     }) => {
       await gotoStory(page, withoutTransformStoryPath);
       const panel = page.locator('#storybook-panel-root');
-      await expect(panel.locator('thead th:first-of-type code')).toHaveText(/^<[\w.]+>$/, {
-        timeout: PREVIEW_STORY_TIMEOUT,
-      });
+      const label = panel.locator('textarea[name=label]');
+      await expect(label).toHaveValue('Without transform', { timeout: PREVIEW_STORY_TIMEOUT });
+      await expect(panel.locator('thead th').first()).toHaveText('Name');
 
-      await panel.locator('textarea[name=label]').fill('Set here');
+      await label.fill('Set as arg');
+
+      await expectPreviewButtonLabel(page, 'Set as arg');
+      await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="Set as arg" \/>$/);
+      await expect.poll(() => page.url()).toContain('args=label:Set');
+
+      // A caret in the code: from then on its controls are of the element it is in.
+      await storyCode(page).getByText('label').first().click();
+      await expect(storyCode(page).locator('.cm-editor')).toBeVisible();
+      await storyCode(page).getByText('label').first().click();
+      await expect(panel.locator('thead th:first-of-type code')).toHaveText(/^<[\w.]+>$/);
+
+      await label.fill('Set here');
 
       await expectPreviewButtonLabel(page, 'Set here');
       await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="Set here" \/>$/);
-      expect(page.url()).not.toContain('args=');
     });
 
     test('the controls of a docs page are of an element too, and write into its code', async ({
@@ -587,6 +598,110 @@ test.describe('story-docs open service', () => {
       await page.waitForTimeout(500);
 
       await expect(storyCode(page).getByRole('textbox')).toHaveAttribute('aria-readonly', 'true');
+    });
+  });
+
+  test.describe('the controls of a docs page', () => {
+    // Without a user's action the rows of the table drawn first are the rows that stay: a table
+    // that grows under the page moves what someone scrolled to.
+    for (const [kind, docsPath] of [
+      ['a story with args, drawn by its default render', '/docs/example-button--docs'],
+      ['a story without args, its code an element', '/docs/components-card--docs'],
+    ]) {
+      test(`draw their rows once, for ${kind}`, async ({ page }) => {
+        await page.addInitScript(() => {
+          const record = window as unknown as { firstRows?: string; changedRows: string[] };
+          record.changedRows = [];
+          const rowsNow = () =>
+            [...document.querySelectorAll('table.docblock-argstable tbody tr > :first-child')]
+              .map((cell) => cell.textContent?.trim())
+              .join('|');
+          new MutationObserver(() => {
+            const rows = rowsNow();
+            if (!rows) {
+              return;
+            }
+            record.firstRows ??= rows;
+            if (rows !== record.firstRows && !record.changedRows.includes(rows)) {
+              record.changedRows.push(rows);
+            }
+          }).observe(document, { childList: true, subtree: true, characterData: true });
+        });
+        await page.goto(`${storybookUrl}/?path=${docsPath}`);
+        const docs = previewFrame(page);
+        await expect(docs.locator('table.docblock-argstable').first()).toBeVisible({
+          timeout: PREVIEW_STORY_TIMEOUT,
+        });
+        // Long enough for the reader of the code, and the story's code, to have come.
+        await page.waitForTimeout(3000);
+
+        const frame = page.frames().find((candidate) => candidate.url().includes('iframe.html'))!;
+        const changedRows = await frame.evaluate(
+          () => (window as unknown as { changedRows: string[] }).changedRows
+        );
+        expect(changedRows).toStrictEqual([]);
+      });
+    }
+  });
+
+  // The table of the element the caret is in changes once when the caret goes to another: its rows
+  // stay until those of the next element are read, so nothing under it jumps.
+  test.describe('the controls of the element the caret is in', () => {
+    type Sample = { rows: number; height: number };
+    const startSampling = (target: Page | Frame, selector: string) =>
+      target.evaluate((sel) => {
+        const record = window as unknown as { samples: Sample[]; sampling: number };
+        record.samples = [];
+        const tick = () => {
+          const table = document.querySelector(sel);
+          record.samples.push({
+            rows: table ? table.querySelectorAll('tbody tr').length : 0,
+            height: table ? Math.round(table.getBoundingClientRect().height) : 0,
+          });
+          record.sampling = requestAnimationFrame(tick);
+        };
+        tick();
+      }, selector);
+    const stopSampling = (target: Page | Frame) =>
+      target.evaluate(() => {
+        const record = window as unknown as { samples: Sample[]; sampling: number };
+        cancelAnimationFrame(record.sampling);
+        return record.samples;
+      });
+    const walk = async (page: Page, target: Page | Frame, code: Locator, selector: string) => {
+      for (const name of ['Contents', 'Card', 'Contents']) {
+        await startSampling(target, selector);
+        await code.getByText(name, { exact: true }).first().click();
+        await page.waitForTimeout(1500);
+        const samples = await stopSampling(target);
+        const floor = Math.min(samples[0].height, samples.at(-1)!.height);
+        expect(samples.filter((sample) => sample.rows === 0)).toStrictEqual([]);
+        expect(samples.filter((sample) => sample.height < floor)).toStrictEqual([]);
+      }
+    };
+
+    test('on a docs page', async ({ page }) => {
+      await gotoStory(page, '/docs/components-card--docs');
+      const docs = previewFrame(page);
+      await expect(docs.locator('thead th:first-of-type code').first()).toHaveText('<Card>', {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+      const frame = page.frames().find((candidate) => candidate.url().includes('iframe.html'))!;
+      await walk(
+        page,
+        frame,
+        docs.getByTestId('story-code').first(),
+        '.docblock-argstable-card table'
+      );
+    });
+
+    test('in the Controls panel', async ({ page }) => {
+      await gotoStory(page, '/story/components-card--default');
+      const panel = page.locator('#storybook-panel-root');
+      await expect(panel.locator('thead th:first-of-type code')).toHaveText('<Card>', {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+      await walk(page, page, storyCode(page), '#storybook-panel-root table.docblock-argstable');
     });
   });
 

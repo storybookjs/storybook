@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 
 import type { ArgTypes, StoryId } from 'storybook/internal/types';
 
@@ -140,7 +140,8 @@ export function useElementControls(
   const touched = said?.code !== undefined || page?.caret !== undefined;
   const ofArgs = Boolean(story?.parameters?.__isArgsStory) && !touched;
   // Typed code has its elements wherever its story's controls are, also where no place shows it.
-  const code = story && !ofArgs ? (place?.held ?? said?.code ?? place?.fresh[0]) : undefined;
+  const code =
+    story && !ofArgs ? (place?.held ?? said?.code ?? place?.fresh[0] ?? story.code) : undefined;
 
   // Once it is there, controls that come later have it from their first paint.
   const [tools, setTools] = useState(loaded);
@@ -207,6 +208,20 @@ export function useElementControls(
 
   const other = 'other' in controls ? controls.other : undefined;
   const otherKey = other === undefined ? undefined : componentKeys?.[other];
+  // The props of another component the caret went into are still asked for: its names, or its
+  // props. Until they come, the rows of the element the caret left stay, so the table changes once.
+  const reading =
+    'name' in controls &&
+    !controls.own &&
+    Boolean(components) &&
+    (componentKeys === undefined ||
+      (otherKey !== undefined && !(fetched?.id === componentId && fetched.name === other)));
+  const settled = useRef<typeof controls>(undefined);
+  useLayoutEffect(() => {
+    if (!reading) {
+      settled.current = controls;
+    }
+  });
   useEffect(
     () =>
       components && other !== undefined && otherKey !== undefined
@@ -218,5 +233,5 @@ export function useElementControls(
         : undefined,
     [components, componentId, other, otherKey]
   );
-  return controls;
+  return reading && settled.current ? settled.current : controls;
 }

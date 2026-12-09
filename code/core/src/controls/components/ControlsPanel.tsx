@@ -111,19 +111,23 @@ function ControlsPanelTable({
   const api = useStorybookApi();
   const storyData = api.getCurrentStoryData();
 
-  // Code is asked of the preview only where it is live, the only code that can be typed in.
-  const [liveStoryId, setLiveStoryId] = useState<StoryId>();
+  // Code is asked of the preview only where it is live, the only code that can be typed in. What
+  // the service answered for another story says nothing of this one.
+  const [heard, setHeard] = useState<{ storyId: StoryId; markup?: string }>();
   const onLive = useCallback(
-    (live: boolean) => setLiveStoryId(live ? storyData.id : undefined),
+    (live: boolean, markup: string | undefined) =>
+      setHeard({ storyId: storyData.id, ...(live && { markup }) }),
     [storyData.id]
   );
+  const answered = heard?.storyId === storyData.id;
+  const liveCode = answered ? heard.markup : undefined;
   // A story of a composed Storybook has its code in that Storybook's preview, and may share an id
   // with a story of this one.
   const storyCode = useStoryCode(
     storyData.id,
     framedPreview,
     api,
-    liveStoryId === storyData.id && !storyData.refId,
+    liveCode !== undefined && !storyData.refId,
     storyComponentsService
   );
   const controls = useElementControls(
@@ -135,6 +139,7 @@ function ControlsPanelTable({
           component:
             componentName === undefined ? undefined : { name: componentName, argTypes: rows },
           parameters: storyData.parameters,
+          code: storyData.refId ? undefined : liveCode,
           components: storyComponentsService,
           inferRows: mergeServiceArgTypes,
         }
@@ -184,8 +189,17 @@ function ControlsPanelTable({
           inAddonPanel
           // What the tag writes comes first, in the order it writes it.
           sort={element ? 'none' : sort}
-          // The controls of an element are drawn once they are read, so no other rows come first.
-          isLoading={isLoading || ('loading' in controls && controls.loading)}
+          // The controls of an element are drawn once they are read, so no other rows come first:
+          // a story without args has them from the start, once the service gave its code.
+          isLoading={
+            isLoading ||
+            ('loading' in controls && controls.loading) ||
+            (Boolean(storyDocsService) &&
+              storyData.type === 'story' &&
+              !storyData.refId &&
+              !storyData.parameters?.__isArgsStory &&
+              !answered)
+          }
         />
       )}
       {showSaveFromUI && <SaveStory {...{ resetArgs, saveStory, createStory }} />}

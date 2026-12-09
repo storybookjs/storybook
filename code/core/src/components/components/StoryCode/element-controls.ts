@@ -135,6 +135,8 @@ export interface ControlledStory {
   components?: StoryComponentsService;
   /** What makes the rows of the story's args, which makes those of an element too. */
   inferRows: typeof mergeServiceArgTypes;
+  /** The story's code as the page has it, before a place that shows it is there. */
+  code?: string;
 }
 
 /**

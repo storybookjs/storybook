@@ -193,7 +193,8 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
   const { parameters, argTypes } = story;
   const filterProps = getControlsFilterProps(story, props);
   // Code is typed only where the story's code is live.
-  const { live } = useServiceStorySource(story, context);
+  const service = useServiceStorySource(story, context);
+  const { live } = service;
   const interactiveState = useControlsInteractiveState(story, context, live);
   const { rows: serviceRows, isInitialLoading } = useDocgenServiceRows({
     componentId: story.id.split('--')[0],
@@ -213,10 +214,16 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
     parameters,
     components: getService('core/story-components', { internal: true }),
     inferRows: mergeServiceArgTypes,
+    code: live ? service.markup : undefined,
   });
 
-  // The controls of an element are drawn once they are read, so no other rows come first.
-  if (isInitialLoading || ('loading' in controls && controls.loading)) {
+  // The controls of an element are drawn once they are read, so no other rows come first. A story
+  // without args has them from its code, which the service says.
+  if (
+    isInitialLoading ||
+    (service.loading && !parameters?.__isArgsStory) ||
+    ('loading' in controls && controls.loading)
+  ) {
     return <PureArgsTable isLoading />;
   }
 

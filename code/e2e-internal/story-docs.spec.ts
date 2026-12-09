@@ -299,7 +299,7 @@ test.describe('story-docs open service', () => {
 
     test.describe('args no snippet can show', () => {
       const storyPath = '/story/addons-docs-examples-live-snippet-args--primary';
-      const staticSnippet = "tags={new Set(['apple', 'pear'])}";
+      const staticSnippet = 'tags={new Set(["apple", "pear"])}';
 
       for (const [button, arg] of [
         ['Add a tag', 'tags'],
@@ -335,7 +335,7 @@ test.describe('story-docs open service', () => {
       await page.goto(`${storybookUrl}/?path=${liveSourceDocsPath}`);
       await expectDocgenServer(page);
       await waitForPreviewReady(page);
-      const source = previewFrame(page).locator('pre.prismjs');
+      const source = previewFrame(page).getByRole('textbox', { name: 'Story code' });
       await expect(source).toContainText(E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE, {
         timeout: PREVIEW_STORY_TIMEOUT,
       });
@@ -396,7 +396,7 @@ test.describe('story-docs open service', () => {
       expect(await code.boundingBox()).toStrictEqual(box);
     });
 
-    test('a docs page without code does not load the editor', async ({ page }) => {
+    test('a docs page without the code of a story does not load the editor', async ({ page }) => {
       const editorRequests: string[] = [];
       page.on('request', (request) => {
         if (EDITOR_FILE.test(request.url())) {
@@ -411,7 +411,8 @@ test.describe('story-docs open service', () => {
       });
       await page.waitForLoadState('load');
 
-      await expect(previewFrame(page).getByTestId('story-code')).toHaveCount(0);
+      // Its `Source` blocks are shown in the colours of the editor, without it.
+      await expect(previewFrame(page).locator('.cm-editor')).toHaveCount(0);
       expect(editorRequests).toStrictEqual([]);
     });
   });
@@ -510,7 +511,7 @@ test.describe('story-docs open service', () => {
       await gotoStory(page, withoutTransformStoryPath);
       await typeCode(page, storyCode(page), '<button>Half typed');
 
-      await expect(storyCode(page).getByRole('status')).toContainText('SyntaxError');
+      await expect(storyCode(page).getByRole('alert')).toHaveText('This does not compile.');
       await expectPreviewButtonLabel(page, 'Without transform');
     });
 
@@ -534,9 +535,7 @@ test.describe('story-docs open service', () => {
     test('the code of a story the preview cannot edit is only shown', async ({ page }) => {
       const mountStoryId = 'addons-docs-examples-docspage-with-a-mount-primary-story--with-mount';
       await gotoStory(page, `/story/${mountStoryId}`);
-      await expect(storyCode(page).locator('.cm-content')).toBeVisible({
-        timeout: PREVIEW_STORY_TIMEOUT,
-      });
+      await expect(storyCode(page)).toBeVisible({ timeout: PREVIEW_STORY_TIMEOUT });
       await expect
         .poll(() =>
           page.evaluate(async (storyId) => {
@@ -549,10 +548,7 @@ test.describe('story-docs open service', () => {
       // Long enough for the panel to have heard the same answer.
       await page.waitForTimeout(500);
 
-      await expect(storyCode(page).locator('.cm-content')).toHaveAttribute(
-        'contenteditable',
-        'false'
-      );
+      await expect(storyCode(page).locator('.cm-content')).toHaveCount(0);
     });
   });
 

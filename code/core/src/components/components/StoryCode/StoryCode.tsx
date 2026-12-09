@@ -367,6 +367,8 @@ export const StoryCode = ({
         typing.current = setTimeout(() => {
           held.current = doc;
           latest.current.onChange?.(doc);
+          // What the keys gave on is what is drawn, also where a control wrote in between.
+          latest.current.onCaret?.(doc, undefined);
         }, TYPING_MS);
       }
     };

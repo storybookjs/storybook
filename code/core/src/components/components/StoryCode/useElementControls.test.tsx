@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { useLayoutEffect } from 'react';
+
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -99,6 +101,38 @@ describe('useElementControls', () => {
     act(() => elementOf(rendered).updateArgs({ title: 'Two' }));
 
     expect(storyCode.update).toHaveBeenCalledWith(narrow.replace('One', 'Two'));
+  });
+
+  it('hears what an editor holds when it says so before its place is there', async () => {
+    const narrow = code.replace('><Button', '>\n  <Button');
+    const storyCode = storyCodeOf();
+    const rendered = renderHook(() => {
+      const onCaret = useCodeCaret('card--mounted', code, narrow);
+      // An editor that mounts in the same commit says what it holds in a layout effect.
+      useLayoutEffect(() => onCaret(narrow, undefined), [onCaret]);
+      return { carets: [onCaret], controls: useElementControls('card--mounted', storyCode, story) };
+    });
+    await named(rendered, 'Card');
+
+    act(() => elementOf(rendered).updateArgs({ title: 'Two' }));
+
+    expect(storyCode.update).toHaveBeenCalledWith(narrow.replace('One', 'Two'));
+  });
+
+  it("filters the props of the story's own component only", async () => {
+    const filtered = { ...story, parameters: { controls: { include: ['title'] } } };
+    const rendered = renderHook(() => {
+      const onCaret = useCodeCaret('card--include', code);
+      return {
+        carets: [onCaret],
+        controls: useElementControls('card--include', storyCodeOf(), filtered),
+      };
+    });
+    await named(rendered, 'Card');
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+
+    expect(Object.keys(elementOf(rendered).rows)).toContain('size');
   });
 
   it('shows what a control wrote at once, and writes the next one into that', async () => {

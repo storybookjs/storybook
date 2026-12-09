@@ -138,7 +138,7 @@ function StoryDocsView({
   const onCaret = useCodeCaret(
     story.id,
     editable && showsCode(parameter) ? drawn : undefined,
-    narrow
+    !authored && fromService ? service?.narrow : undefined
   );
 
   return (

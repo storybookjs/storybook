@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import type { ArgTypes, StoryId } from 'storybook/internal/types';
 
@@ -43,11 +43,13 @@ function change(storyId: StoryId, set: (story: Shown) => void) {
  */
 export function useCodeCaret(storyId: StoryId, code: string | undefined, narrow?: string) {
   const [key] = useState({});
+  // The editor says what it holds as it mounts, which can be before this says the place is there.
+  const held = useRef<string>(undefined);
   const show = useCallback(
     (fresh: string[] | undefined) =>
       change(storyId, (story) => {
         if (fresh) {
-          story.places.set(key, { ...story.places.get(key), fresh });
+          story.places.set(key, { fresh, held: held.current });
         } else if (story.places.delete(key) && story.caret?.place === key) {
           delete story.caret;
         }
@@ -60,11 +62,12 @@ export function useCodeCaret(storyId: StoryId, code: string | undefined, narrow?
   );
   useEffect(() => () => show(undefined), [show]);
   return useCallback(
-    (held: string, at: number | undefined) =>
+    (holds: string, at: number | undefined) =>
       change(storyId, (story) => {
+        held.current = holds;
         const place = story.places.get(key);
         if (place) {
-          place.held = held;
+          place.held = holds;
           // The caret is where someone last put it, in whichever editor of the story.
           if (at !== undefined) {
             story.caret = { place: key, at };
@@ -80,9 +83,10 @@ type Tools = Reader & { language: Awaited<ReturnType<Reader['codeLanguage']>> };
 
 // The reader of code, asked for when a story first shows code its controls can be of.
 let loading: Promise<Tools> | undefined;
+let loaded: Tools | undefined;
 const load = () =>
   (loading ??= import('./element-controls.ts')
-    .then(async (tools) => ({ ...tools, language: await tools.codeLanguage() }))
+    .then(async (tools) => (loaded = { ...tools, language: await tools.codeLanguage() }))
     .catch((error) => {
       loading = undefined;
       throw error;
@@ -126,7 +130,8 @@ export function useElementControls(
   // Typed code has its elements wherever its story's controls are, also where no place shows it.
   const code = story && (place?.held ?? said?.code ?? place?.fresh[0]);
 
-  const [tools, setTools] = useState<Tools>();
+  // Once it is there, controls that come later have it from their first paint.
+  const [tools, setTools] = useState(loaded);
   const wanted = code !== undefined && !tools;
   useEffect(() => {
     if (!wanted) {
@@ -134,7 +139,7 @@ export function useElementControls(
     }
     let left = false;
     load().then(
-      (loaded) => !left && setTools(loaded),
+      (reader) => !left && setTools(reader),
       () => {}
     );
     return () => {

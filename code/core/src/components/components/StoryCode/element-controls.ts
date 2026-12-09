@@ -194,7 +194,13 @@ export function elementControls(
           : undefined,
       first,
       storyId,
-      parameters: story.parameters,
+      // The story's `include` and `exclude` name props of its own component.
+      parameters: own
+        ? story.parameters
+        : {
+            ...story.parameters,
+            controls: { ...story.parameters?.controls, include: undefined, exclude: undefined },
+          },
       inferRows: story.inferRows,
     }),
     updateArgs: (args) => {

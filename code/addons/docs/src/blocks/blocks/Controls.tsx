@@ -226,11 +226,14 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
         storyId={story.id}
         {...tableState}
         rows={
-          filterArgTypes(
-            controls.rows as StrictArgTypes,
-            filterProps.include,
-            filterProps.exclude
-          ) as any
+          // The block's `include` and `exclude` name props of the story's own component.
+          controls.name === serviceRows.serviceComponentName
+            ? (filterArgTypes(
+                controls.rows as StrictArgTypes,
+                filterProps.include,
+                filterProps.exclude
+              ) as any)
+            : controls.rows
         }
         args={controls.args}
         updateArgs={controls.updateArgs}

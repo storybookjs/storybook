@@ -342,10 +342,42 @@ describe('extractFromVueComponentMeta', () => {
       tags: [],
     }) as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
 
-  it('keeps a class the component declares, which vue-component-meta calls global', () => {
-    expect(extractFromVueComponentMeta(globalProp('class', 'ClassValue'), 'props')?.name).toBe(
-      'class'
-    );
+  // `ClassValue` as vue-component-meta gives it: a union, which Controls offers as an object.
+  const classValue = {
+    ...globalProp('class', 'ClassValue'),
+    schema: {
+      kind: 'enum',
+      type: 'ClassValue',
+      schema: [
+        'undefined',
+        'string',
+        'number',
+        'false',
+        'true',
+        { kind: 'array', type: 'ClassValue[]', schema: [] },
+        { kind: 'object', type: 'Record<string, any>', schema: {} },
+      ],
+    },
+  } as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
+
+  it('keeps a class the component declares, which vue-component-meta calls global, as text', () => {
+    expect(extractFromVueComponentMeta(classValue, 'props')).toMatchObject({
+      name: 'class',
+      type: { name: 'string' },
+      table: { type: { summary: 'ClassValue' } },
+    });
+  });
+
+  it('offers a class of a set of names as the set', () => {
+    const names = {
+      ...globalProp('class', '"compact" | "wide"'),
+      schema: { kind: 'enum', type: '"compact" | "wide"', schema: ['"compact"', '"wide"'] },
+    } as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
+
+    expect(extractFromVueComponentMeta(names, 'props')?.type).toMatchObject({
+      name: 'enum',
+      value: ['compact', 'wide'],
+    });
   });
 
   it("leaves out Vue's own global props, a class or style typed unknown among them", () => {
@@ -365,6 +397,66 @@ describe('extractFromVueComponentMeta', () => {
       required: true,
       ...overrides,
     }) as any;
+
+  it('lists the values of a prop that may also be null without null, as they are offered', () => {
+    const argType = extractFromVueComponentMeta(
+      propInfo({
+        name: 'variant',
+        required: false,
+        type: '"default" | "outline" | null | undefined',
+        schema: {
+          kind: 'enum',
+          type: '"default" | "outline" | null | undefined',
+          schema: ['undefined', 'null', '"default"', '"outline"'],
+        },
+      }),
+      'props'
+    );
+
+    expect(argType).toMatchObject({
+      type: { name: 'enum', value: ['default', 'outline'] },
+      table: { type: { summary: '"default" | "outline"' } },
+    });
+  });
+
+  it('lists a boolean that may also be null as a boolean', () => {
+    const argType = extractFromVueComponentMeta(
+      propInfo({
+        name: 'open',
+        required: false,
+        type: 'boolean | null | undefined',
+        schema: {
+          kind: 'enum',
+          type: 'boolean | null | undefined',
+          schema: ['undefined', 'null', 'false', 'true'],
+        },
+      }),
+      'props'
+    );
+
+    expect(argType).toMatchObject({
+      type: { name: 'boolean' },
+      table: { type: { summary: 'boolean' } },
+    });
+  });
+
+  it('keeps null in the type of a prop whose control cannot leave it out', () => {
+    const argType = extractFromVueComponentMeta(
+      propInfo({
+        name: 'count',
+        required: false,
+        type: 'number | null | undefined',
+        schema: {
+          kind: 'enum',
+          type: 'number | null | undefined',
+          schema: ['undefined', 'null', 'number'],
+        },
+      }),
+      'props'
+    );
+
+    expect(argType?.table?.type?.summary).toBe('number | null');
+  });
 
   it('should label TS enum options with the member names they are written as', () => {
     const argType = extractFromVueComponentMeta(

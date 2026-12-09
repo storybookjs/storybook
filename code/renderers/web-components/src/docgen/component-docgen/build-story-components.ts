@@ -21,10 +21,19 @@ function namedTags(code: string, metaTag: string | undefined): string[] {
   return [...new Set([...(metaTag ? [metaTag] : []), ...written])].sort();
 }
 
-const toStoryComponent = (declaration: ManifestDeclaration): StoryComponent => ({
-  description: extractComponentDescription(undefined, declaration.description).description,
-  argTypes: mapArgTypes(declaration),
-});
+// By declaration, which a manifest keeps while it is unchanged: every story file names them all.
+const mapped = new WeakMap<ManifestDeclaration, StoryComponent>();
+const toStoryComponent = (declaration: ManifestDeclaration): StoryComponent => {
+  let component = mapped.get(declaration);
+  if (!component) {
+    component = {
+      description: extractComponentDescription(undefined, declaration.description).description,
+      argTypes: mapArgTypes(declaration),
+    };
+    mapped.set(declaration, component);
+  }
+  return component;
+};
 
 export interface BuildStoryComponentsContext extends BuildDocgenContext {
   // For the tags a story file names besides the one of its meta, which `resolver` resolves.

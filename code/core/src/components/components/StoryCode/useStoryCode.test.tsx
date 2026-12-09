@@ -173,7 +173,12 @@ describe('useStoryCode', () => {
     });
 
     it('names every custom element the service knows, which no code needs to hand out', async () => {
-      const { components } = setup({ 'sl-button': 'key-of-sl-button', Unused: 'key-of-unused' });
+      const { components } = setup({
+        'sl-button': 'key-of-sl-button',
+        // An Angular selector that is no tag.
+        'button[mat-button]': 'key-of-mat-button',
+        Unused: 'key-of-unused',
+      });
 
       expect(await components().names()).toEqual(['sl-button']);
     });

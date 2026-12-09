@@ -281,7 +281,7 @@ test.describe('Web Components docgen server', () => {
       const offered = await options.allInnerTexts();
       // Slots, CSS parts and properties without an attribute are given another way.
       expect(offered).not.toContain('badges');
-      expect(offered).not.toContain('value');
+      expect(offered).not.toContain('value-part');
     });
 
     test('typed lit code draws the story, and code that throws keeps it as it was', async ({

@@ -159,6 +159,9 @@ export async function formatCode(
       printWidth,
       // Shown in the browser, which reads lines by `\n`, as code by itself.
       endOfLine: 'lf',
+      // An object an Angular template writes over more lines keeps no comma after its last
+      // property, which the template does not have.
+      ...(parser === 'angular' && { trailingComma: 'none' }),
       insertPragma: false,
       // The plugin as the project installed it, whether its config names it or not, in its place:
       // of the plugins that read a language, Prettier takes the last.

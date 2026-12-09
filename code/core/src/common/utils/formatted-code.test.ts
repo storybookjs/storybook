@@ -54,6 +54,23 @@ describe('withFormattedCode', () => {
     ]);
   });
 
+  it('writes no trailing comma into an Angular expression, which the template does not have', async () => {
+    const code = `<button [hlmDropdownMenuTriggerData]="{ $implicit: { data: 'Context Window Full', more: 'and more' } }">Open</button>`;
+    const story = {
+      id: 'menu--context',
+      name: 'Context',
+      snippet: code,
+      markupRange: { start: 0, end: code.length },
+      template: [code],
+    };
+
+    const { markup, narrow } = await withFormattedCode(story, storyFile(), 'angular');
+
+    expect(String(markup)).toContain('\n');
+    expect(String(markup)).not.toMatch(/,\s*}/);
+    expect(String(narrow)).not.toMatch(/,\s*}/);
+  });
+
   it('writes markup that stands on lines of its own without their indent, and fills as it reads', async () => {
     const snippet = 'const Primary = () => (\n  <Button\n    label="hi"\n  />\n);';
     const hole = { kind: 'attr', arg: 'label', text: '\n    label="hi"', space: '\n    ' };

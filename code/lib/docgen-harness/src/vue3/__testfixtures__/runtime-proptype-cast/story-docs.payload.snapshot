@@ -30,7 +30,8 @@
               "measure",
             ],
             "kind": "props",
-            "separator": " ",
+            "separator": "
+  ",
             "space": "
   ",
             "spread": true,

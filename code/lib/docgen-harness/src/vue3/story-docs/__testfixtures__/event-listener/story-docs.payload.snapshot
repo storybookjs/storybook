@@ -27,7 +27,8 @@
               "onSubmit",
             ],
             "kind": "props",
-            "separator": " ",
+            "separator": "
+  ",
             "space": "
   ",
             "spread": true,

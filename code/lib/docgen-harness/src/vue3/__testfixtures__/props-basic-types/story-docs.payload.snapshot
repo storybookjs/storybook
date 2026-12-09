@@ -39,7 +39,8 @@
               "enabled",
             ],
             "kind": "props",
-            "separator": " ",
+            "separator": "
+  ",
             "space": "
   ",
             "spread": true,

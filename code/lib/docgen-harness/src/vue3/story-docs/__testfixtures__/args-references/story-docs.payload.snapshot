@@ -21,7 +21,8 @@
               "label",
             ],
             "kind": "props",
-            "separator": " ",
+            "separator": "
+  ",
             "space": "
   ",
             "spread": true,
@@ -61,7 +62,8 @@ import ArgsReferencesButton from './ArgsReferencesButton.vue';
               "options",
             ],
             "kind": "props",
-            "separator": " ",
+            "separator": "
+  ",
             "space": "
   ",
             "spread": true,

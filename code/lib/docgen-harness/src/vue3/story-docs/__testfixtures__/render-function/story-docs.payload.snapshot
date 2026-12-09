@@ -74,7 +74,8 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
               "label",
             ],
             "kind": "props",
-            "separator": " ",
+            "separator": "
+  ",
             "space": "
   ",
             "spread": true,
@@ -96,7 +97,8 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
               "label",
             ],
             "kind": "props",
-            "separator": " ",
+            "separator": "
+    ",
             "space": "
     ",
             "spread": true,
@@ -152,7 +154,8 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
               "label",
             ],
             "kind": "props",
-            "separator": " ",
+            "separator": "
+    ",
             "space": "
     ",
             "spread": true,
@@ -264,7 +267,8 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
               "label",
             ],
             "kind": "props",
-            "separator": " ",
+            "separator": "
+  ",
             "space": "
   ",
             "spread": true,

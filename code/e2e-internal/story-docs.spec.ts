@@ -568,7 +568,8 @@ test.describe('story-docs open service', () => {
       await expect(offered).toHaveText(['Button', 'TextFlip']);
     });
 
-    // Its code is the service's and live, so the page asks the preview, which says why not.
+    // Its code is the service's and live, so the page asks the preview, which says it cannot: the
+    // story mounts itself.
     test('the code of a story the preview cannot edit is only shown', async ({ page }) => {
       const mountStoryId = 'addons-docs-examples-docspage-with-a-mount-primary-story--with-mount';
       await gotoStory(page, `/story/${mountStoryId}`);
@@ -581,7 +582,7 @@ test.describe('story-docs open service', () => {
             return (await preview?.storyCode({ storyId }))?.readOnly;
           }, mountStoryId)
         )
-        .toBe('mount');
+        .toBe(true);
       // Long enough for the panel to have heard the same answer.
       await page.waitForTimeout(500);
 
@@ -607,7 +608,7 @@ test.describe('story-docs open service', () => {
           string,
           {
             id: string;
-            stories: Record<string, { snippet?: string; template?: unknown[] }>;
+            stories: Record<string, { snippet?: string; markup?: string | unknown[] }>;
           }
         >;
       };
@@ -619,7 +620,7 @@ test.describe('story-docs open service', () => {
         story.snippet?.includes(E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE)
       );
       expect(defaultStory?.snippet).toContain(E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE);
-      expect(defaultStory?.template).toContainEqual({
+      expect(defaultStory?.markup).toContainEqual({
         kind: 'attr',
         arg: 'label',
         text: ` label="${E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE}"`,

@@ -24,7 +24,7 @@ import {
 } from 'storybook/internal/csf-tools';
 
 import { logger } from 'storybook/internal/node-logger';
-import type { StoryDoc } from 'storybook/internal/types';
+import type { PrintedStoryDoc } from 'storybook/internal/types';
 
 import { getCodeSnippet, markupRangeOf } from './generateCodeSnippet.ts';
 import {
@@ -367,7 +367,7 @@ export async function resolvePrimaryComponent(options: {
 
 /** Every story's snippet, plus the imports they need beyond the components in the file. */
 export interface ExtractedStorySnippets {
-  stories: StoryDoc[];
+  stories: PrintedStoryDoc[];
   imports: ImportRef[];
 }
 
@@ -392,7 +392,7 @@ export function extractStorySnippets(
   const resolver = createStoryArgsResolver(csf, references);
   const stories = Object.entries(csf._stories)
     .filter(([, story]) => !filterStoryIds || filterStoryIds.has(story.id))
-    .map(([storyExport, story]): StoryDoc => {
+    .map(([storyExport, story]): PrintedStoryDoc => {
       const name = story.name ?? storyNameFromExport(storyExport);
       try {
         const { description, summary } = extractStoryJSDocInfo(

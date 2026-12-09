@@ -5,46 +5,18 @@
   "stories": {
     "forms-event-listener--primary": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<EventListenerForm
-  :formatter="formatter"",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  label="Send"",
-          },
-          "
-  @submit="onSubmit"",
-          {
-            "except": [
-              "label",
-              "default",
-              "formatter",
-              "onSubmit",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
->
-  Submit now
-</EventListenerForm>",
-        ],
-      },
       "id": "forms-event-listener--primary",
-      "markup": "<EventListenerForm :formatter="formatter" label="Send" @submit="onSubmit">
+      "markup": "<EventListenerForm :formatter="formatter"⟦attr label ~" "⟫ label="Send"⟧ @submit="onSubmit"⟦props * except=["label","default","formatter","onSubmit"] separator=" " ~" "⟫⟧>
   Submit now
 </EventListenerForm>",
       "name": "Primary",
+      "narrow": "<EventListenerForm
+  :formatter="formatter"⟦attr label ~"\n  "⟫
+  label="Send"⟧
+  @submit="onSubmit"⟦props * except=["label","default","formatter","onSubmit"] separator="\n  " ~"\n  "⟫⟧
+>
+  Submit now
+</EventListenerForm>",
       "snippet": "<script lang="ts" setup>
 import EventListenerForm from './EventListenerForm.vue';
 

@@ -5,33 +5,13 @@
   "stories": {
     "forms-h-args-expression--primary": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<HArgsExpression
-  :count="",
-          {
-            "arg": "count",
-            "in": "attribute",
-            "kind": "value",
-            "quote": """,
-            "text": "2",
-          },
-          " + 1"
-  :label="`${",
-          {
-            "arg": "count",
-            "in": "attribute",
-            "kind": "value",
-            "quote": """,
-            "text": "2",
-          },
-          "} items`"
-/>",
-        ],
-      },
       "id": "forms-h-args-expression--primary",
-      "markup": "<HArgsExpression :count="2 + 1" :label="`${2} items`" />",
+      "markup": "<HArgsExpression :count="⟦value count in="attribute" quote="\""⟫2⟧ + 1" :label="`${⟦value count in="attribute" quote="\""⟫2⟧} items`" />",
       "name": "Primary",
+      "narrow": "<HArgsExpression
+  :count="⟦value count in="attribute" quote="\""⟫2⟧ + 1"
+  :label="`${⟦value count in="attribute" quote="\""⟫2⟧} items`"
+/>",
       "snippet": "<script lang="ts" setup>
 import HArgsExpression from './HArgsExpression.vue';
 </script>

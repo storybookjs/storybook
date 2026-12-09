@@ -8,7 +8,6 @@ import {
   type AngularHolePlace,
   angularText,
   escapeAttributeExpression,
-  escapeTemplateLiteral,
   inputBinding,
   printExpressionValue,
   textValue,
@@ -16,7 +15,8 @@ import {
 
 // Fills a hole of a story's template with an arg a control changed, printed as the build prints
 // the story's own args there: every value prints with `snippet-values.ts`. `AngularHolePlace`
-// names each place.
+// names each place. The holes are those of the template as it reads, out of the template literal
+// of the snippet, so nothing is escaped for one.
 export const printHole: PrintHole<AngularHolePlace> = (hole, value) => {
   const arg = hole.arg ?? '';
   const unprintable = (): never => {
@@ -25,16 +25,16 @@ export const printHole: PrintHole<AngularHolePlace> = (hole, value) => {
   const expression = () => escapeAttributeExpression(printExpressionValue(value, unprintable));
   switch (hole.kind) {
     case 'bind':
-      return escapeTemplateLiteral(expression());
+      return expression();
     case 'prop':
       // `argsToTemplate` binds no input for an unset arg, and a function as an output instead.
       return value === undefined || typeof value === 'function'
         ? ''
-        : escapeTemplateLiteral(inputBinding(arg, expression()));
+        : inputBinding(arg, expression());
     case 'field':
       return printExpressionValue(value, unprintable);
     case 'text':
-      return escapeTemplateLiteral(text(value) ?? unprintable());
+      return text(value) ?? unprintable();
     default:
       return unknownHoleKind(hole.kind);
   }

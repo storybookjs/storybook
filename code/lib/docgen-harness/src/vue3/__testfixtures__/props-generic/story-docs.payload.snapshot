@@ -5,38 +5,13 @@
   "stories": {
     "forms-props-generic--props-as-written": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<PropsGeneric
-  :items="items"",
-          {
-            "arg": "selected",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  selected="alpha"",
-          },
-          {
-            "except": [
-              "items",
-              "selected",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-props-generic--props-as-written",
-      "markup": "<PropsGeneric :items="items" selected="alpha" />",
+      "markup": "<PropsGeneric :items="items"⟦attr selected ~" "⟫ selected="alpha"⟧⟦props * except=["items","selected"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<PropsGeneric
+  :items="items"⟦attr selected ~"\n  "⟫
+  selected="alpha"⟧⟦props * except=["items","selected"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import PropsGeneric from './PropsGeneric.vue';
 

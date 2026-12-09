@@ -15,12 +15,7 @@ import { emitTransformCode, getService } from 'storybook/preview-api';
 
 import { type StoryDocsService, storyDocsServiceDef } from './definition.ts';
 import { argsReachManager, selectLiveSnippetForStory } from './live-snippet.ts';
-import {
-  prependImportToSnippet,
-  selectMarkupForStory,
-  selectSnippetForStory,
-  selectWarningForStory,
-} from './snippet.ts';
+import { prependImportToSnippet, selectSnippetForStory, selectWarningForStory } from './snippet.ts';
 import {
   shouldSkipStoryDocsEmit,
   storyDocsSourceBeforeEach,
@@ -52,7 +47,7 @@ const payload: StoryDocsPayload = {
       id: storyId,
       name: 'Primary',
       snippet: '<Button label="hi" />',
-      template,
+      markup: template,
     },
   },
 };
@@ -64,10 +59,9 @@ const payloadWithWarning: StoryDocsPayload = {
 };
 const serviceSnippet = 'import { Button } from \'./Button\';\n\n<Button label="hi" />';
 const serviceMarkup = '<Button label="hi" />';
-const { template: _, ...storyWithoutTemplate } = payloadWithWarning.stories[storyId]!;
 const payloadWithoutTemplate: StoryDocsPayload = {
   ...payloadWithWarning,
-  stories: { [storyId]: storyWithoutTemplate },
+  stories: { [storyId]: { ...payloadWithWarning.stories[storyId]!, markup: serviceMarkup } },
 };
 const printHole = (_: unknown, value: unknown) => `label="${String(value)}"`;
 // The story's `label` changed to `Go` from the `hi` it is written with.
@@ -124,109 +118,42 @@ describe('snippet helpers', () => {
 });
 
 describe('the markup of a story', () => {
-  // `const Primary = () => (`, the JSX on lines of its own, and `);`.
-  const declaration: SnippetTemplate = [
-    'const Primary = () => (\n  <Button',
-    { kind: 'attr', arg: 'label', text: '\n    label="hi"', space: '\n    ' },
-    '\n  />\n);',
-  ];
-  const snippet = 'const Primary = () => (\n  <Button\n    label="hi"\n  />\n);';
-  const markupRange = { start: snippet.indexOf('<Button'), end: snippet.indexOf('\n);') };
-  const declared: StoryDocsPayload = {
-    ...payload,
-    stories: {
-      [storyId]: { id: storyId, name: 'Primary', snippet, template: declaration, markupRange },
-    },
-  };
-
   beforeEach(() => {
     vi.stubGlobal('FEATURES', { experimentalLiveServerSnippets: true });
   });
 
-  it('is all of a snippet without a markup range, without the import block of its file', () => {
-    expect(selectMarkupForStory(payload, storyId)).toBe(serviceMarkup);
-  });
-
-  it('is the part of the snippet in its markup range, without the indent of the line it starts on', () => {
-    expect(selectMarkupForStory(declared, storyId)).toBe('<Button\n  label="hi"\n/>');
-  });
-
-  const markupOf = (code: string, markup: string, templateLiteral?: boolean) => {
-    const start = code.indexOf(markup);
-    const markupRange = {
-      start,
-      end: start + markup.length,
-      ...(templateLiteral && { templateLiteral }),
-    };
-    const stories = { [storyId]: { id: storyId, name: 'Primary', snippet: code, markupRange } };
-    return selectMarkupForStory({ ...payload, stories }, storyId);
-  };
-
-  it('keeps the lines of a string that starts on the line of the declaration', () => {
-    const jsx = '<Button>{`line one\n  line two`}</Button>';
-    expect(markupOf(`const Primary = () => ${jsx};`, jsx)).toBe(jsx);
-  });
-
-  it('takes off no more than the indent a line has', () => {
-    const template = '<a>\n    <b />\n\n </a>';
-    expect(markupOf(`<template>\n  ${template}\n</template>`, template)).toBe(
-      '<a>\n  <b />\n\n</a>'
+  it('is all of a snippet without markup, without the import block of its file', () => {
+    const { markup: _, ...story } = payload.stories[storyId]!;
+    const stories = { [storyId]: story };
+    expect(selectLiveSnippetForStory({ ...payload, stories }, storyId, changed, printHole)).toEqual(
+      {
+        markup: serviceMarkup,
+        warning: 'The snippet does not follow the changed args.',
+      }
     );
-  });
-
-  it('is the text a template literal holds, for markup that stands in one', () => {
-    const template = '<input pattern="\\\\d{3}" [label]="\\`x\\`" hint="\\${y}" />';
-    expect(markupOf(`  template: \`${template}\`,`, template, true)).toBe(
-      '<input pattern="\\d{3}" [label]="`x`" hint="${y}" />'
-    );
-  });
-
-  it('follows the args in its formatted forms as it reads, for markup that stands in a template literal', () => {
-    const code = '  template: `<x />`,';
-    const hole = { kind: 'attr', arg: 'label', text: '', space: ' ' };
-    const template: SnippetTemplate = ['  template: `<x', hole, ' />`,'];
-    const form: SnippetTemplate = ['<x', hole, ' />'];
-    const stories = {
-      [storyId]: {
-        id: storyId,
-        name: 'Primary',
-        snippet: code,
-        template,
-        markupRange: { start: 13, end: 18, templateLiteral: true as const },
-        formatted: { wide: form, narrow: form },
-      },
-    };
-    // The renderer escapes a value for the template literal it prints it into.
-    const escaping = (_: unknown, value: unknown) => `label="${String(value).replace('`', '\\`')}"`;
-
-    const live = selectLiveSnippetForStory(
-      { ...payload, stories },
-      storyId,
-      { args: { label: 'a`b' } },
-      escaping
-    );
-
-    expect(code.slice(13, 18)).toBe('<x />');
-    expect([live.markup, live.narrow]).toEqual(['<x label="a`b" />', '<x label="a`b" />']);
   });
 
   it('is undefined for a story without a snippet', () => {
-    expect(selectMarkupForStory(declared, 'button--missing')).toBeUndefined();
+    expect(selectLiveSnippetForStory(payload, 'button--missing', changed, printHole)).toEqual({
+      markup: undefined,
+      warning: undefined,
+    });
   });
 
-  it('follows the args, with the indent of the static markup taken off', () => {
-    const { markup } = selectLiveSnippetForStory(declared, storyId, changed, printHole);
-    expect(markup).toBe('<Button\n  label="Go"\n/>');
-  });
-
-  it('keeps its other lines in place when an arg that stood on a line of its own is cleared', () => {
-    const cleared = selectLiveSnippetForStory(
-      declared,
-      storyId,
-      { args: {}, unset: ['label'] },
-      () => ''
+  it('fills its narrow form with the args too', () => {
+    const narrow: SnippetTemplate = [
+      '<Button\n  ',
+      { kind: 'attr', arg: 'label', text: 'label="hi"' },
+      '\n/>',
+    ];
+    const stories = { [storyId]: { ...payload.stories[storyId]!, narrow } };
+    expect(selectLiveSnippetForStory({ ...payload, stories }, storyId, changed, printHole)).toEqual(
+      {
+        markup: '<Button label="Go" />',
+        narrow: '<Button\n  label="Go"\n/>',
+        live: true,
+      }
     );
-    expect(cleared.markup).toBe('<Button\n/>');
   });
 });
 
@@ -240,7 +167,6 @@ describe('selectLiveSnippetForStory', () => {
 
   it('fills the template with the args, with the warning', () => {
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, changed, printHole)).toEqual({
-      snippet: 'import { Button } from \'./Button\';\n\n<Button label="Go" />',
       markup: '<Button label="Go" />',
       warning,
       live: true,
@@ -265,12 +191,10 @@ describe('selectLiveSnippetForStory', () => {
   it('selects the static snippet with a warning that it does not follow without a hole printer or a template', () => {
     const stale = `${warning} The snippet does not follow the changed args.`;
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, changed, undefined)).toEqual({
-      snippet: serviceSnippet,
       markup: serviceMarkup,
       warning: stale,
     });
     expect(selectLiveSnippetForStory(payloadWithoutTemplate, storyId, changed, printHole)).toEqual({
-      snippet: serviceSnippet,
       markup: serviceMarkup,
       warning: stale,
     });
@@ -284,7 +208,6 @@ describe('selectLiveSnippetForStory', () => {
     for (const label of ['Go', 'Stop']) {
       const args = { args: { label } };
       expect(selectLiveSnippetForStory(payloadWithWarning, storyId, args, throwing)).toEqual({
-        snippet: serviceSnippet,
         markup: serviceMarkup,
         warning: `${warning} The snippet does not follow the changed args.`,
       });
@@ -301,14 +224,12 @@ describe('selectLiveSnippetForStory', () => {
       throw new UnprintableArgError('label');
     };
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, changed, unprintable)).toEqual({
-      snippet: serviceSnippet,
       markup: serviceMarkup,
       warning: `${warning} The snippet cannot show the current value of the \`label\` arg.`,
     });
     expect(
       selectLiveSnippetForStory(payloadWithoutTemplate, storyId, changed, unprintable)
     ).toEqual({
-      snippet: serviceSnippet,
       markup: serviceMarkup,
       warning: `${warning} The snippet does not follow the changed args.`,
     });
@@ -347,7 +268,6 @@ describe('selectLiveSnippetForStory', () => {
   it('selects the static snippet while the story has the args it is written with', () => {
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, { args: {} }, printHole)).toEqual(
       {
-        snippet: serviceSnippet,
         markup: serviceMarkup,
         warning,
         live: true,
@@ -430,7 +350,6 @@ describe('selectLiveSnippetForStory without experimentalLiveServerSnippets', () 
   it('selects the static snippet with its own warning, as before live snippets', () => {
     vi.stubGlobal('FEATURES', {});
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, changed, printHole)).toEqual({
-      snippet: selectSnippetForStory(payloadWithWarning, storyId),
       markup: serviceMarkup,
       warning,
     });

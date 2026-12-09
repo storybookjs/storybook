@@ -5,76 +5,19 @@
   "stories": {
     "forms-template-args-expression--collapsed": {
       "description": undefined,
-      "formatted": {
-        "wide": [
-          "<div
-  :style="{
-    '--sidebar-width-collapsed': '52px',
-    width: ",
-          {
-            "arg": "isCollapsed",
-            "in": "attribute",
-            "kind": "value",
-            "quote": """,
-            "text": "true",
-          },
-          " ? '52px' : '176px',
-    overflow: 'hidden',
-  }"
->
-  <TemplateArgsExpression",
-          {
-            "arg": "isCollapsed",
-            "kind": "attr",
-            "space": "
-    ",
-            "text": "
-    isCollapsed",
-          },
-          "
-    :release="release"
-    :status="status"",
-          {
-            "arg": "updateProgressInfo",
-            "kind": "attr",
-            "space": "
-    ",
-            "text": "
-    :updateProgressInfo="null"",
-          },
-          {
-            "except": [
-              "status",
-              "release",
-              "updateProgressInfo",
-              "isCollapsed",
-            ],
-            "kind": "props",
-            "separator": "
-    ",
-            "space": "
-    ",
-            "spread": true,
-            "text": "",
-          },
-          "
-  />
-</div>",
-        ],
-      },
       "id": "forms-template-args-expression--collapsed",
       "markup": "<div
   :style="{
     '--sidebar-width-collapsed': '52px',
-    width: true ? '52px' : '176px',
+    width: ⟦value isCollapsed in="attribute" quote="\""⟫true⟧ ? '52px' : '176px',
     overflow: 'hidden',
   }"
 >
-  <TemplateArgsExpression
-    isCollapsed
+  <TemplateArgsExpression⟦attr isCollapsed ~"\n    "⟫
+    isCollapsed⟧
     :release="release"
-    :status="status"
-    :updateProgressInfo="null"
+    :status="status"⟦attr updateProgressInfo ~"\n    "⟫
+    :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] separator="\n    " ~"\n    "⟫⟧
   />
 </div>",
       "name": "Collapsed",
@@ -130,76 +73,19 @@ const status = ⟦value status in="script"⟫{ state: 'available', version: '1.2
     },
     "forms-template-args-expression--primary": {
       "description": undefined,
-      "formatted": {
-        "wide": [
-          "<div
-  :style="{
-    '--sidebar-width-collapsed': '52px',
-    width: ",
-          {
-            "arg": "isCollapsed",
-            "in": "attribute",
-            "kind": "value",
-            "quote": """,
-            "text": "false",
-          },
-          " ? '52px' : '176px',
-    overflow: 'hidden',
-  }"
->
-  <TemplateArgsExpression",
-          {
-            "arg": "isCollapsed",
-            "kind": "attr",
-            "space": "
-    ",
-            "text": "
-    :isCollapsed="false"",
-          },
-          "
-    :release="release"
-    :status="status"",
-          {
-            "arg": "updateProgressInfo",
-            "kind": "attr",
-            "space": "
-    ",
-            "text": "
-    :updateProgressInfo="null"",
-          },
-          {
-            "except": [
-              "status",
-              "release",
-              "updateProgressInfo",
-              "isCollapsed",
-            ],
-            "kind": "props",
-            "separator": "
-    ",
-            "space": "
-    ",
-            "spread": true,
-            "text": "",
-          },
-          "
-  />
-</div>",
-        ],
-      },
       "id": "forms-template-args-expression--primary",
       "markup": "<div
   :style="{
     '--sidebar-width-collapsed': '52px',
-    width: false ? '52px' : '176px',
+    width: ⟦value isCollapsed in="attribute" quote="\""⟫false⟧ ? '52px' : '176px',
     overflow: 'hidden',
   }"
 >
-  <TemplateArgsExpression
-    :isCollapsed="false"
+  <TemplateArgsExpression⟦attr isCollapsed ~"\n    "⟫
+    :isCollapsed="false"⟧
     :release="release"
-    :status="status"
-    :updateProgressInfo="null"
+    :status="status"⟦attr updateProgressInfo ~"\n    "⟫
+    :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] separator="\n    " ~"\n    "⟫⟧
   />
 </div>",
       "name": "Primary",

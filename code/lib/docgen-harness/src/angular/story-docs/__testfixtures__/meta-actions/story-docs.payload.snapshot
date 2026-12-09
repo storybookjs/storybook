@@ -4,31 +4,13 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-meta-actions--imported-label": {
-      "formatted": {
-        "narrow": [
-          "<sb-meta-actions
-  [label]="",
-          {
-            "arg": "label",
-            "kind": "bind",
-            "text": "SHARED_LABEL",
-          },
-          """,
-          {
-            "arg": "primary",
-            "kind": "prop",
-            "space": "
-  ",
-            "text": "",
-          },
-          "
+      "id": "storydocs-meta-actions--imported-label",
+      "markup": "<sb-meta-actions [label]="⟦bind label⟫SHARED_LABEL⟧"⟦prop primary ~" "⟫⟧ (onClick)="onClick($event)" />",
+      "name": "Imported Label",
+      "narrow": "<sb-meta-actions
+  [label]="⟦bind label⟫SHARED_LABEL⟧"⟦prop primary ~"\n  "⟫⟧
   (onClick)="onClick($event)"
 />",
-        ],
-      },
-      "id": "storydocs-meta-actions--imported-label",
-      "markup": "<sb-meta-actions [label]="SHARED_LABEL" (onClick)="onClick($event)" />",
-      "name": "Imported Label",
       "snippet": "import { Component } from '@angular/core';
 import { MetaActionsComponent } from './meta-actions.component.ts';
 
@@ -56,8 +38,8 @@ export class DemoComponent {
     "storydocs-meta-actions--primary": {
       "id": "storydocs-meta-actions--primary",
       "markup": "<sb-meta-actions
-  [primary]="true"
-  [label]="'Button'"
+  [primary]="⟦bind primary⟫true⟧"
+  [label]="⟦bind label⟫'Button'⟧"
   (onClick)="onClick($event)"
 />",
       "name": "Primary",

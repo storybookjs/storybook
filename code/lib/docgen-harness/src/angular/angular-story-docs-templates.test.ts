@@ -9,6 +9,7 @@ import ts from 'typescript';
 
 import { loadCsf } from 'storybook/internal/csf-tools';
 import {
+  type PrintHole,
   type SnippetTemplate,
   UnprintableArgError,
   argChanges,
@@ -21,7 +22,10 @@ import { printHole } from '../../../../frameworks/angular-vite/src/client/docs/p
 import { buildStoryDocsPayload } from '../../../../frameworks/angular-vite/src/docgen/story-docs-build.ts';
 import { extractHostComponentTemplate } from '../../../../frameworks/angular-vite/src/docgen/story-docs-snippet.ts';
 import { analyzeStoryTemplate } from '../../../../frameworks/angular-vite/src/docgen/story-docs-template-analysis.ts';
-import type { AngularHolePlace } from '../../../../frameworks/angular-vite/src/snippet-values.ts';
+import {
+  type AngularHolePlace,
+  escapeTemplateLiteral,
+} from '../../../../frameworks/angular-vite/src/snippet-values.ts';
 import { createFixtureDocgen } from './docgen-fixture.ts';
 import { listFixtureCases } from './snippet-recorder.ts';
 
@@ -76,6 +80,11 @@ const expectCompiles = (filled: string, label: string) => {
   expect(parseTemplate(markup, 'filled.html').errors ?? [], `${label}\n${markup}`).toEqual([]);
 };
 
+// The renderer prints a value as the story's template reads. In the snippet that template stands in
+// a template literal, which escapes it; a field stands outside of it.
+const printInSnippet: PrintHole<AngularHolePlace> = (hole, value) =>
+  hole.kind === 'field' ? printHole(hole, value) : escapeTemplateLiteral(printHole(hole, value));
+
 // The template filled once a control changed the story's args to `args`.
 const fillOrSkip = (
   template: SnippetTemplate<AngularHolePlace>,
@@ -83,7 +92,7 @@ const fillOrSkip = (
   unmappedArgs: Record<string, unknown>
 ) => {
   try {
-    return fillTemplate(template, argChanges({ initialArgs, unmappedArgs }), printHole);
+    return fillTemplate(template, argChanges({ initialArgs, unmappedArgs }), printInSnippet);
   } catch (error) {
     if (error instanceof UnprintableArgError) {
       return undefined;

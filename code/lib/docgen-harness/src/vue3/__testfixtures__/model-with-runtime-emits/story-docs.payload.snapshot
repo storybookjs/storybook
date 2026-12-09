@@ -5,29 +5,12 @@
   "stories": {
     "forms-model-with-runtime-emits--bound": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<ModelWithRuntimeEmits
-  v-model="modelValue"",
-          {
-            "except": [
-              "modelValue",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-model-with-runtime-emits--bound",
-      "markup": "<ModelWithRuntimeEmits v-model="modelValue" />",
+      "markup": "<ModelWithRuntimeEmits v-model="modelValue"⟦props * except=["modelValue"] separator=" " ~" "⟫⟧ />",
       "name": "Bound",
+      "narrow": "<ModelWithRuntimeEmits
+  v-model="modelValue"⟦props * except=["modelValue"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";
 import ModelWithRuntimeEmits from './ModelWithRuntimeEmits.vue';

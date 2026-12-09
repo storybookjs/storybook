@@ -919,6 +919,35 @@ export const ControlsOfTheElementAtTheCaret: Story = {
 };
 
 /**
+ * A control writes into the code as it is now, also one that sets its first value with a button,
+ * such as "Set number", after another control wrote into the code.
+ */
+export const ControlsWriteIntoTheCodeAsItIsNow: Story = {
+  args: ControlsOfTheElementAtTheCaret.args,
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvas, canvasElement }) => {
+    describedChannel.emit(STORY_FINISHED, { storyId });
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
+    await waitFor(() =>
+      expect(canvasElement.querySelector('caption')).toHaveTextContent('Props of <Icon>')
+    );
+
+    await userEvent.type(canvasElement.querySelector('textarea[name=name]')!, 'ed');
+    await userEvent.click(await canvas.findByRole('button', { name: 'Set number' }));
+
+    await waitFor(() =>
+      expect(framedPreview.updateStoryCode).toHaveBeenLastCalledWith({
+        storyId,
+        code: '<Button variant="primary"><Icon name="added" size={0} /></Button>',
+      })
+    );
+  },
+};
+
+/**
  * Code that was typed has the controls of its elements too. The code has no reset of its own
  * here: the one of the controls puts back the code with the args, and says so.
  */

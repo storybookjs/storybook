@@ -43,7 +43,7 @@ export const TextControl: FC<TextProps> = ({
   const onForceVisible = useCallback(() => {
     onChange('');
     setForceVisible(true);
-  }, [setForceVisible]);
+  }, [onChange]);
 
   if (value === undefined) {
     return (

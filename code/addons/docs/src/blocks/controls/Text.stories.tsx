@@ -1,6 +1,8 @@
+import React, { useEffect, useState } from 'react';
+
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { fn } from 'storybook/test';
+import { expect, fn, userEvent } from 'storybook/test';
 
 import { TextControl } from './Text';
 
@@ -62,5 +64,22 @@ export const UndefinedReadonly: Story = {
         readonly: true,
       },
     },
+  },
+};
+
+/**
+ * "Set string" sets the value with the `onChange` the control has when it is pressed, which the
+ * controls of an element of a story's code change after each write.
+ */
+export const SetsWithTheOnChangeItHasNow: Story = {
+  args: { value: undefined },
+  render: function Render(args) {
+    const [now, setNow] = useState(false);
+    useEffect(() => setNow(true), []);
+    return <TextControl {...args} onChange={now ? args.onChange : () => {}} />;
+  },
+  play: async ({ args, canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Set string' }));
+    await expect(args.onChange).toHaveBeenCalledWith('');
   },
 };

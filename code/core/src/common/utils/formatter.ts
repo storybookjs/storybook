@@ -157,6 +157,9 @@ export async function formatCode(
       ...config,
       parser,
       printWidth,
+      // The code is drawn as it is shown, so whitespace that Prettier may move under `ignore` would
+      // draw another story: the default keeps it where CSS shows it.
+      ...(config?.htmlWhitespaceSensitivity === 'ignore' && { htmlWhitespaceSensitivity: 'css' }),
       // Shown in the browser, which reads lines by `\n`, as code by itself.
       endOfLine: 'lf',
       insertPragma: false,

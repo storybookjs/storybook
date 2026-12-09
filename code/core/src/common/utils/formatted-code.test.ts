@@ -29,6 +29,24 @@ const storyFile = () => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('withFormattedCode', () => {
+  it("keeps the whitespace of markup where CSS shows it, also where the project's config ignores it", async () => {
+    const file = storyFile();
+    writeFileSync(join(root, '.prettierrc'), '{ "htmlWhitespaceSensitivity": "ignore" }');
+    const code = '<p>Read <a href="/terms">the terms of the service</a> first.</p>';
+    const story = {
+      id: 'terms--read',
+      name: 'Read',
+      snippet: code,
+      markupRange: { start: 0, end: code.length },
+    };
+
+    const { narrow } = await withFormattedCode(story, file, 'angular');
+
+    // Under `ignore`, the link's text would stand on lines of its own: a space before and after it.
+    // Here a line breaks only where the text has a space.
+    expect(narrow).toMatch(/>the terms of the\s+service<\/a/);
+  });
+
   it('writes the code of a template with the holes the controls fill', async () => {
     const head = "import { ButtonComponent } from './button';\n\n";
     const code = `<div><sb-button label="Save" [primary]="true" size="large"></sb-button></div>`;

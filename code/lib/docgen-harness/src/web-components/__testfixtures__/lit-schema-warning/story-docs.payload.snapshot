@@ -4,33 +4,13 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-lit-schema-warning--args-default-render": {
-      "formatted": {
-        "narrow": [
-          "<lit-schema-warning",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "
-  label="Hello"",
-          },
-          {
-            "arg": "count",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "
-  count="2"",
-          },
-          "
-></lit-schema-warning>",
-        ],
-      },
       "id": "webcomponentsfixtures-lit-schema-warning--args-default-render",
+      "markup": "<lit-schema-warning⟦attr label mode="field" ~" "⟫ label="Hello"⟧⟦attr count mode="field" ~" "⟫ count="2"⟧></lit-schema-warning>",
       "name": "Args Default Render",
+      "narrow": "<lit-schema-warning⟦attr label mode="field" ~"\n  "⟫
+  label="Hello"⟧⟦attr count mode="field" ~"\n  "⟫
+  count="2"⟧
+></lit-schema-warning>",
       "snippet": "<lit-schema-warning label="Hello" count="2"></lit-schema-warning>",
       "template": "<lit-schema-warning⟦attr label mode="field" ~" "⟫ label="Hello"⟧⟦attr count mode="field" ~" "⟫ count="2"⟧></lit-schema-warning>",
     },

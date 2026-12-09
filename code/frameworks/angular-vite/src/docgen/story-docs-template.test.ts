@@ -1,4 +1,4 @@
-import type { IndexEntry, StoryDoc } from 'storybook/internal/types';
+import type { IndexEntry, PrintedStoryDoc } from 'storybook/internal/types';
 
 import { readFileSync } from 'node:fs';
 import { join } from 'pathe';
@@ -10,6 +10,7 @@ import { dedent } from 'ts-dedent';
 import { vol } from 'memfs';
 
 import {
+  type PrintHole,
   type SnippetTemplate,
   argChanges,
   fillTemplate,
@@ -18,7 +19,7 @@ import {
 } from 'storybook/internal/docs-tools';
 
 import { printHole } from '../client/docs/print-hole.ts';
-import type { AngularHolePlace } from '../snippet-values.ts';
+import { type AngularHolePlace, escapeTemplateLiteral } from '../snippet-values.ts';
 import type { AngularDocgenPayload } from './build-docgen.ts';
 import { buildStoryDocsPayload } from './story-docs-build.ts';
 
@@ -60,18 +61,23 @@ const docgen = async (): Promise<AngularDocgenPayload> => ({
   },
 });
 
-const storyDocs = async (source: string): Promise<StoryDoc[]> => {
+const storyDocs = async (source: string): Promise<PrintedStoryDoc[]> => {
   vol.fromNestedJSON({ [STORY_PATH]: dedent(source) });
   const payload = await buildStoryDocsPayload({ entry }, { getDocgenPayload: docgen });
   return Object.values(payload!.stories);
 };
 
-const fill = (story: StoryDoc, initialArgs: Record<string, unknown>, args = initialArgs) => {
+const fill = (story: PrintedStoryDoc, initialArgs: Record<string, unknown>, args = initialArgs) => {
   expect(stripHoles(story.template!)).toBe(story.snippet);
   // The build writes Angular's places, which the payload type leaves to the renderer.
   const template = story.template as SnippetTemplate<AngularHolePlace>;
-  return fillTemplate(template, argChanges({ initialArgs, unmappedArgs: args }), printHole);
+  return fillTemplate(template, argChanges({ initialArgs, unmappedArgs: args }), printInSnippet);
 };
+
+// The renderer prints a value as the story's template reads. In the snippet that template stands in
+// a template literal, which escapes it; a field stands outside of it.
+const printInSnippet: PrintHole<AngularHolePlace> = (hole, value) =>
+  hole.kind === 'field' ? printHole(hole, value) : escapeTemplateLiteral(printHole(hole, value));
 
 const IMPORTS = dedent`
   import { argsToTemplate } from '@storybook/angular-vite';
@@ -311,6 +317,14 @@ describe('story-docs templates', () => {
     expect(fill(go!, { label: '`x`', size: 'B' }, { label: '`y`', size: 'B' })).toBe(
       written!.snippet
     );
+    // The markup is the template as it reads, out of the template literal, and fills as it reads.
+    const changes = argChanges({
+      initialArgs: { label: '`x`', size: 'B' },
+      unmappedArgs: { label: '`y`', size: 'B' },
+    });
+    const markup = go!.markup as SnippetTemplate<AngularHolePlace>;
+    expect(fillTemplate(markup, changes, printHole)).toBe('<p>`y`B</p>');
+    expect(stripHoles(written!.markup as SnippetTemplate)).toBe('<p>`y`B</p>');
   });
 
   it('fills an argsToTemplate call of a story that sets no arg', async () => {

@@ -34,7 +34,7 @@ import {
   stripHoles,
   withHoleSpace,
 } from 'storybook/internal/docs-tools';
-import { readMarkup } from 'storybook/open-service';
+import { readMarkup } from 'storybook/internal/common';
 
 import {
   type JsxValue,

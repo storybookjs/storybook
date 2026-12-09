@@ -4,124 +4,42 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-lit-inheritance-mixin--args-default-render": {
-      "formatted": {
-        "wide": [
-          "<lit-inheritance-mixin",
-          {
-            "arg": "baseLabel",
-            "kind": "attr",
-            "mode": "field",
-            "name": "base-label",
-            "space": "
-  ",
-            "text": "
-  base-label="Default base"",
-          },
-          {
-            "arg": "mixedActive",
-            "kind": "attr",
-            "mode": "field",
-            "name": "mixed-active",
-            "space": "
-  ",
-            "text": "
-  mixed-active",
-          },
-          {
-            "arg": "count",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "
-  count="2"",
-          },
-          "
-></lit-inheritance-mixin>",
-        ],
-      },
       "id": "webcomponentsfixtures-lit-inheritance-mixin--args-default-render",
+      "markup": "<lit-inheritance-mixin⟦attr baseLabel name="base-label" mode="field" ~"\n  "⟫
+  base-label="Default base"⟧⟦attr mixedActive name="mixed-active" mode="field" ~"\n  "⟫
+  mixed-active⟧⟦attr count mode="field" ~"\n  "⟫
+  count="2"⟧
+></lit-inheritance-mixin>",
       "name": "Args Default Render",
       "snippet": "<lit-inheritance-mixin base-label="Default base" mixed-active count="2"></lit-inheritance-mixin>",
       "template": "<lit-inheritance-mixin⟦attr baseLabel name="base-label" mode="field" ~" "⟫ base-label="Default base"⟧⟦attr mixedActive name="mixed-active" mode="field" ~" "⟫ mixed-active⟧⟦attr count mode="field" ~" "⟫ count="2"⟧></lit-inheritance-mixin>",
     },
     "webcomponentsfixtures-lit-inheritance-mixin--dom-node": {
-      "formatted": {
-        "narrow": [
-          "() => {
+      "id": "webcomponentsfixtures-lit-inheritance-mixin--dom-node",
+      "markup": "() => {
+  const el = document.createElement("lit-inheritance-mixin");
+  el.setAttribute("base-label", String(⟦code baseLabel⟫"Inherited"⟧));
+  if (⟦code mixedActive⟫true⟧) {
+    el.setAttribute("mixed-active", "");
+  }
+  el.setAttribute("count", String(⟦code count⟫5⟧));
+  return el;
+}",
+      "name": "Dom Node",
+      "narrow": "() => {
   const el = document.createElement(
     "lit-inheritance-mixin",
   );
   el.setAttribute(
     "base-label",
-    String(",
-          {
-            "arg": "baseLabel",
-            "kind": "code",
-            "text": ""Inherited"",
-          },
-          "),
+    String(⟦code baseLabel⟫"Inherited"⟧),
   );
-  if (",
-          {
-            "arg": "mixedActive",
-            "kind": "code",
-            "text": "true",
-          },
-          ") {
+  if (⟦code mixedActive⟫true⟧) {
     el.setAttribute("mixed-active", "");
   }
-  el.setAttribute("count", String(",
-          {
-            "arg": "count",
-            "kind": "code",
-            "text": "5",
-          },
-          "));
+  el.setAttribute("count", String(⟦code count⟫5⟧));
   return el;
 }",
-        ],
-        "wide": [
-          "() => {
-  const el = document.createElement("lit-inheritance-mixin");
-  el.setAttribute("base-label", String(",
-          {
-            "arg": "baseLabel",
-            "kind": "code",
-            "text": ""Inherited"",
-          },
-          "));
-  if (",
-          {
-            "arg": "mixedActive",
-            "kind": "code",
-            "text": "true",
-          },
-          ") {
-    el.setAttribute("mixed-active", "");
-  }
-  el.setAttribute("count", String(",
-          {
-            "arg": "count",
-            "kind": "code",
-            "text": "5",
-          },
-          "));
-  return el;
-}",
-        ],
-      },
-      "id": "webcomponentsfixtures-lit-inheritance-mixin--dom-node",
-      "markup": "() => {
-  const el = document.createElement("lit-inheritance-mixin");
-  el.setAttribute("base-label", String("Inherited"));
-  if (true) {
-    el.setAttribute("mixed-active", "");
-  }
-  el.setAttribute("count", String(5));
-  return el;
-}",
-      "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('lit-inheritance-mixin');
   el.setAttribute('base-label', String('Inherited'));
@@ -142,34 +60,12 @@
 };",
     },
     "webcomponentsfixtures-lit-inheritance-mixin--lit-template": {
-      "formatted": {
-        "wide": [
-          "html`<lit-inheritance-mixin
-  base-label=${",
-          {
-            "arg": "baseLabel",
-            "kind": "code",
-            "text": ""Inherited"",
-          },
-          "}
-  ?mixed-active=${",
-          {
-            "arg": "mixedActive",
-            "kind": "code",
-            "text": "true",
-          },
-          "}
-  count=${",
-          {
-            "arg": "count",
-            "kind": "code",
-            "text": "5",
-          },
-          "}
-></lit-inheritance-mixin>`",
-        ],
-      },
       "id": "webcomponentsfixtures-lit-inheritance-mixin--lit-template",
+      "markup": "html`<lit-inheritance-mixin
+  base-label=${⟦code baseLabel⟫"Inherited"⟧}
+  ?mixed-active=${⟦code mixedActive⟫true⟧}
+  count=${⟦code count⟫5⟧}
+></lit-inheritance-mixin>`",
       "name": "Lit Template",
       "snippet": "html`<lit-inheritance-mixin
   base-label=${'Inherited'}

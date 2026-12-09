@@ -87,7 +87,7 @@ function storyCodeComponents(
 
 /**
  * The code typed for a story in this tab, which the story's preview holds. `said` is what that
- * preview says of it: the code, why it does not draw the story, and why it cannot be edited. It is
+ * preview says of it: the code, why it does not draw the story, and whether it can be edited. It is
  * `undefined` while the preview has not answered or is not there, and it is asked only while
  * `asked`.
  *

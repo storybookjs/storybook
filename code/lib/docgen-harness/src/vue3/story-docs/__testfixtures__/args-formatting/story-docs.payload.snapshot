@@ -6,14 +6,14 @@
     "forms-args-formatting--primary": {
       "description": undefined,
       "id": "forms-args-formatting--primary",
-      "markup": "<ArgsFormattingButton
-  :count="3"
-  :disabled="false"
-  enabled
-  :items="items"
-  label="Formatted"
+      "markup": "<ArgsFormattingButton⟦attr count ~"\n  "⟫
+  :count="3"⟧⟦attr disabled ~"\n  "⟫
+  :disabled="false"⟧⟦attr enabled ~"\n  "⟫
+  enabled⟧
+  :items="items"⟦attr label ~"\n  "⟫
+  label="Formatted"⟧
   :options="options"
-  :quotationLabel="quotationLabel"
+  :quotationLabel="quotationLabel"⟦props * except=["label","quotationLabel","enabled","disabled","count","options","items"] separator="\n  " ~"\n  "⟫⟧
 />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
@@ -63,7 +63,7 @@ const quotationLabel = ⟦value quotationLabel in="script"⟫'She said "hi" and 
     "forms-args-formatting--unset-arg": {
       "description": undefined,
       "id": "forms-args-formatting--unset-arg",
-      "markup": "<ArgsFormattingButton :count="3" />",
+      "markup": "<ArgsFormattingButton⟦attr count ~" "⟫ :count="3"⟧⟦props * except=["count"] separator=" " ~" "⟫⟧ />",
       "name": "Unset Arg",
       "snippet": "<script lang="ts" setup>
 import ArgsFormattingButton from './ArgsFormattingButton.vue';

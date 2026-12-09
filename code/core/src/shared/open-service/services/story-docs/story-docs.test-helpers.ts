@@ -1,6 +1,6 @@
 import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
 import { Tag } from '../../../constants/tags.ts';
-import type { StoryDocsPayload } from './types.ts';
+import type { PrintedStoryDoc, StoryDocsPayload } from './types.ts';
 
 export function makeStoryEntry(id: string, title = 'Comp'): IndexEntry {
   return {
@@ -14,7 +14,9 @@ export function makeStoryEntry(id: string, title = 'Comp'): IndexEntry {
   };
 }
 
-export function makeStoryDocsPayload(overrides: Partial<StoryDocsPayload> = {}): StoryDocsPayload {
+export function makeStoryDocsPayload(
+  overrides: Partial<StoryDocsPayload<PrintedStoryDoc>> = {}
+): StoryDocsPayload<PrintedStoryDoc> {
   return {
     id: 'button',
     name: 'Button',

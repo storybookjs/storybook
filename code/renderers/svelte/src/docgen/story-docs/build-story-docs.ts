@@ -27,7 +27,11 @@ import {
   unwrapExpression,
 } from 'storybook/internal/csf-tools';
 import { prependToTemplate } from 'storybook/internal/docs-tools';
-import type { StoryDoc, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
+import type {
+  PrintedStoryDoc,
+  StoryDocsPayload,
+  StoryDocsProviderInput,
+} from 'storybook/internal/types';
 
 import { parseSvelteSource } from '../../svelte-csf/indexer/parser.ts';
 import { extractComponentComment } from '../component-docgen/component-comment.ts';
@@ -42,7 +46,7 @@ const RENDER_WARNING = 'The render function is not reflected in this snippet.';
 
 export async function buildStoryDocsPayload(
   input: StoryDocsProviderInput
-): Promise<StoryDocsPayload | undefined> {
+): Promise<StoryDocsPayload<PrintedStoryDoc> | undefined> {
   const path = getStoryImportPathFromEntry(input.entry);
   if (!path) return undefined;
   const filename = resolve(path);
@@ -82,13 +86,13 @@ export async function buildStoryDocsPayload(
   };
   const resolver = createStoryArgsResolver(csf, { filePath: filename, ...openStoryReferences() });
 
-  const stories: Record<string, StoryDoc> = {};
+  const stories: Record<string, PrintedStoryDoc> = {};
   for (const [exportName, story] of Object.entries(csf._stories)) {
     const id = svelte
       ? toId(csf.meta.id ?? csf.meta.title ?? input.entry.title, storyNameFromExport(exportName))
       : story.id;
     const markup = file.stories.get(exportName);
-    const doc: StoryDoc = {
+    const doc: PrintedStoryDoc = {
       id,
       name: story.name ?? storyNameFromExport(exportName),
       ...(markup
@@ -139,7 +143,7 @@ function storySnippet(
   exportName: string,
   resolved: ResolvedStoryArgs,
   { file, bindings, importOverride, componentName }: StoryContext
-): Pick<StoryDoc, 'snippet' | 'warning' | 'template' | 'markupRange'> {
+): Pick<PrintedStoryDoc, 'snippet' | 'warning' | 'template' | 'markupRange'> {
   const story = file.stories.get(exportName);
   const template =
     story?.template ?? (componentName ? `<${componentName} {...args} />` : undefined);

@@ -100,10 +100,11 @@ test.describe('Vue 3', () => {
     const panel = sbPage.panelContent();
     const code = panel.getByTestId('story-code');
     const editor = code.locator('.cm-content');
-    await expect(panel.locator('caption')).toHaveText('Props of <BaseLayout>');
+    const head = panel.locator('thead th:first-of-type');
+    await expect(head).toHaveText('<BaseLayout>');
 
     await code.locator('pre[tabindex]').getByText('<status-badge').click();
-    await expect(panel.locator('caption')).toHaveText('Props of <status-badge>');
+    await expect(head).toHaveText('<status-badge>');
     await panel.getByRole('radio', { name: 'warning' }).click();
     await expect(editor).toContainText('<status-badge label="New" tone="warning" />');
     await expect(sbPage.previewRoot().locator('.status-badge--warning')).toContainText('New');

@@ -247,7 +247,9 @@ test.describe('Web Components docgen server', () => {
       await expect(value).toHaveText('3 clicks');
     });
 
-    test('a control writes an attribute into the html, and sets a property on the story', async ({
+    // A story drawn by its args has their controls until someone puts the caret in its code; then
+    // a control writes an attribute into the html, and a property the html cannot write has none.
+    test('a control sets the arg until the html is touched, then writes an attribute into it', async ({
       page,
     }) => {
       const sbPage = new SbPage(page, expect);
@@ -255,17 +257,20 @@ test.describe('Web Components docgen server', () => {
       await sbPage.viewAddonPanel('Controls');
       const panel = sbPage.panelContent();
       const code = panel.getByTestId('story-code');
+      const head = panel.locator('thead th:first-of-type');
       const counter = sbPage.previewRoot().locator('demo-wc-counter');
-      await expect(panel.getByText('Props of')).toContainText('<demo-wc-counter>');
-      // `count="3"` is text in html, and the number `count` takes.
+      await expect(head).toHaveText('Name');
       await expect(panel.locator('#control-count')).toHaveValue('3');
 
-      // `badges` is a property without an attribute: its control sets the arg, as before there was
-      // code, and the html says it in a script.
+      // `badges` is a property without an attribute: its control sets the arg, and the html says it
+      // in a script.
       await panel.locator('select#control-badges').selectOption(['hot']);
       await expect(counter.locator('[part="badge"]')).toHaveText('hot');
       await expect(code).toContainText(".badges = ['hot']");
 
+      await editorOf(code);
+      await expect(head).toHaveText('<demo-wc-counter>');
+      // `count="3"` is text in html, and the number `count` takes.
       await panel.locator('#control-count').fill('7');
       await expect(code).toContainText('count="7"');
       await expect(counter.locator('[part="value"]')).toHaveText('7 clicks');

@@ -96,10 +96,8 @@ export interface TransformTemplateInput {
   setup?: ForwardableSetup;
 }
 
-export interface TransformTemplateResult {
-  /** Vue SFC snippet for the docs payload. */
-  snippet: string;
-}
+/** The Vue SFC snippet for the docs payload, and where it holds what is inside its `<template>`. */
+export type TransformTemplateResult = ReturnType<typeof renderPreparedSfcSnippet>;
 
 interface Edit {
   start: number;
@@ -263,12 +261,10 @@ export function transformTemplate(
     return undefined;
   }
 
-  return {
-    snippet: renderPreparedSfcSnippet({
-      templateCode: applyEdits(template, state.edits),
-      ctx: state.ctx,
-    }),
-  };
+  return renderPreparedSfcSnippet({
+    templateCode: applyEdits(template, state.edits),
+    ctx: state.ctx,
+  });
 }
 
 /** Reserve setup names and route forwarded imports before any hoist can collide with them. */

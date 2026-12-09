@@ -181,15 +181,36 @@ const TablePositionWrapper = styled.div({
   position: 'relative',
 });
 
-const ButtonPositionWrapper = styled.div({
+const ButtonPositionWrapper = styled.div<{ belowTitle?: boolean }>(({ belowTitle }) => ({
   position: 'absolute',
   right: 22,
-  top: 10,
-});
+  top: belowTitle ? 10 + TITLE_HEIGHT : 10,
+}));
 
 const StyledButton = styled(Button)({
   margin: '-4px -12px -4px 0',
 });
+
+const TITLE_HEIGHT = 36;
+
+const Title = styled.caption<{ inAddonPanel?: boolean }>(({ theme, inAddonPanel }) => ({
+  boxSizing: 'border-box',
+  height: TITLE_HEIGHT,
+  padding: '8px 20px',
+  borderBottom: inAddonPanel ? `1px solid ${theme.appBorderColor}` : 'none',
+  color: theme.textMutedColor,
+  lineHeight: '20px',
+  textAlign: 'start',
+  whiteSpace: 'nowrap',
+  code: {
+    padding: '1px 5px',
+    border: `1px solid ${theme.appBorderColor}`,
+    borderRadius: 3,
+    color: theme.color.defaultText,
+    fontFamily: theme.typography.fonts.mono,
+    fontSize: 12,
+  },
+}));
 
 const CodeEditedNote = styled.td(({ theme }) => ({
   color: theme.textMutedColor,
@@ -216,11 +237,15 @@ export interface ArgsTableOptionProps {
   children?: React.ReactNode;
   updateArgs?: (args: Args) => void;
   resetArgs?: (argNames?: string[]) => void;
-  /**
-   * The story is drawn by code typed for it, which takes no args: the controls are read-only and
-   * the table says so.
-   */
+  /** The story's code was typed in, which the reset puts back with the args, and says so. */
   codeEdited?: boolean;
+  /**
+   * The story is drawn by code typed for it that takes no args and has no element to set: the
+   * controls are read-only and the table says so.
+   */
+  off?: boolean;
+  /** The element of the story's code that the rows are the props of, which the table names. */
+  element?: string;
   compact?: boolean;
   inAddonPanel?: boolean;
   inTabPanel?: boolean;
@@ -348,6 +373,8 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
     updateArgs,
     resetArgs,
     codeEdited,
+    off,
+    element,
     compact,
     inAddonPanel,
     inTabPanel,
@@ -403,7 +430,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
     (row) => !row?.table?.disable && safeIncludeConditionalArg(row, args || {}, globals || {})
   );
   const groups: Sections = groupRows(
-    codeEdited
+    off
       ? Object.fromEntries(
           Object.entries(shown).map(([key, row]) => [
             key,
@@ -419,8 +446,36 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
   const hasNoSections = Object.entries(groups.sections).length === 0;
   const hasNoUngroupedSubsections = Object.entries(groups.ungroupedSubsections).length === 0;
 
+  const reset = updateArgs && !isLoading && resetArgs && (
+    <StyledButton
+      variant="ghost"
+      padding="small"
+      onClick={handleResetClick}
+      disabled={isResetting}
+      ariaLabel={
+        isResetting
+          ? 'Resetting controls...'
+          : codeEdited
+            ? 'Reset code and controls'
+            : 'Reset controls'
+      }
+      lang="en"
+    >
+      <UndoIcon />
+    </StyledButton>
+  );
+
   if (hasNoUngrouped && hasNoSections && hasNoUngroupedSubsections) {
-    return <Empty inAddonPanel={inAddonPanel} />;
+    const empty = <Empty inAddonPanel={inAddonPanel} />;
+    // A story without controls can still have code to put back.
+    return codeEdited && reset ? (
+      <TablePositionWrapper>
+        <ButtonPositionWrapper>{reset}</ButtonPositionWrapper>
+        {empty}
+      </TablePositionWrapper>
+    ) : (
+      empty
+    );
   }
 
   let colSpan = 1;
@@ -446,19 +501,8 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
   return (
     <ResetWrapper>
       <TablePositionWrapper>
-        {updateArgs && !isLoading && resetArgs && (
-          <ButtonPositionWrapper>
-            <StyledButton
-              variant="ghost"
-              padding="small"
-              onClick={handleResetClick}
-              disabled={isResetting}
-              ariaLabel={isResetting ? 'Resetting controls...' : 'Reset controls'}
-              lang="en"
-            >
-              <UndoIcon />
-            </StyledButton>
-          </ButtonPositionWrapper>
+        {reset && (
+          <ButtonPositionWrapper belowTitle={Boolean(element)}>{reset}</ButtonPositionWrapper>
         )}
 
         <TableWrapper
@@ -466,6 +510,11 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
           className="docblock-argstable sb-unstyled"
           lang="en"
         >
+          {element && (
+            <Title inAddonPanel={inAddonPanel}>
+              Props of <code>{`<${element}>`}</code>
+            </Title>
+          )}
           <thead className="docblock-argstable-head">
             <tr>
               <th>
@@ -489,7 +538,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
             </tr>
           </thead>
           <tbody className="docblock-argstable-body">
-            {codeEdited && updateArgs && Object.values(shown).some((row) => row?.control) && (
+            {off && updateArgs && Object.values(shown).some((row) => row?.control) && (
               <tr>
                 <CodeEditedNote colSpan={colSpan}>
                   The edited code sets the props now. Reset to use the controls again.

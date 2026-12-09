@@ -209,3 +209,10 @@ describe('the code with a prop written', () => {
     expect(jsx.elementAt(code, 0)?.props.children).toEqual({ value });
   });
 });
+
+describe('a prop that is still to get its value', () => {
+  it('is opened with quotes for text and with braces for code', () => {
+    expect(jsx.openProp('label', false)).toEqual(['label="', '"']);
+    expect(jsx.openProp('onClick', true)).toEqual(['onClick={', '}']);
+  });
+});

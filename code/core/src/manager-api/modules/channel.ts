@@ -1,4 +1,4 @@
-import type { Listener } from 'storybook/internal/channels';
+import { type Listener, REF_FRAME_ID_PREFIX } from 'storybook/internal/channels';
 import type { API_Provider } from 'storybook/internal/types';
 
 import type { ModuleFn } from '../lib/types.tsx';
@@ -63,11 +63,11 @@ export const init: ModuleFn<SubAPI, SubState> = ({ provider }) => {
       if (
         data?.options?.target &&
         data.options.target !== 'storybook-preview-iframe' &&
-        !data.options.target.startsWith('storybook-ref-')
+        !data.options.target.startsWith(REF_FRAME_ID_PREFIX)
       ) {
         data.options.target =
           data.options.target !== 'storybook_internal'
-            ? `storybook-ref-${data.options.target}`
+            ? `${REF_FRAME_ID_PREFIX}${data.options.target}`
             : 'storybook-preview-iframe';
       }
       provider.channel?.emit(type, data, ...args);

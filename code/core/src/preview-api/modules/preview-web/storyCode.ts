@@ -40,8 +40,12 @@ export function storyCodeReadOnly<TRenderer extends Renderer>({
   if (onDocsPage && !story.parameters.docs?.story?.inline) {
     return 'iframe';
   }
-  // The window that frames this page speaks on its channel, so it can write the story docs whose
-  // code a reader starts typing from. On another origin it is not this Storybook.
+  // A window that may speak on this page's channel can write the story docs whose code a reader
+  // starts typing from. With `security.insecureIframeMessaging` that is any window.
+  if (globalThis.INSECURE_IFRAME_MESSAGING === true) {
+    return 'insecure-iframe-messaging';
+  }
+  // The window that frames this page always may. On another origin it is not this Storybook.
   if (!isFramedByOwnOrigin()) {
     return 'origin';
   }

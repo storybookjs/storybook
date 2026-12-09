@@ -6,6 +6,7 @@
     "forms-import-override-render--primary": {
       "description": undefined,
       "id": "forms-import-override-render--primary",
+      "markup": "<ImportOverrideRenderButton label="Override" />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import { OverrideButton as ImportOverrideRenderButton } from 'my-design-system';

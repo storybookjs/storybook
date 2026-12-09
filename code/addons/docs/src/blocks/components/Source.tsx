@@ -1,17 +1,11 @@
 import type { ComponentProps, FunctionComponent } from 'react';
-import React, { useMemo } from 'react';
+import React from 'react';
 
 import type { SupportedLanguage, SyntaxHighlighterProps } from 'storybook/internal/components';
-import { SyntaxHighlighter } from 'storybook/internal/components';
+import { StoryCode, SyntaxHighlighter } from 'storybook/internal/components';
 
-import {
-  ThemeProvider,
-  convert,
-  ignoreSsrWarning,
-  styled,
-  themes,
-  useTheme,
-} from 'storybook/theming/emotion';
+import { ignoreSsrWarning, styled } from 'storybook/theming/emotion';
+import { dedent } from 'ts-dedent';
 
 import { EmptyBlock } from './EmptyBlock';
 import { SnippetWarning } from './SnippetWarning';
@@ -51,26 +45,22 @@ export interface SourceCodeProps {
 }
 
 export interface SourceProps extends SourceCodeProps {
+  /** `code` written for a place narrower than 660 pixels; see `StoryCode`. */
+  narrow?: string;
   isLoading?: boolean;
   error?: SourceError;
   /** Why the snippet is an incomplete example, when it is one; see `StoryDoc.warning`. */
   warning?: string;
 }
 
-/**
- * Top-right rather than bottom-right: the copy action bar already owns the bottom-right corner of a
- * copyable block.
- */
-const PositionedSnippetWarning = styled(SnippetWarning)({
-  position: 'absolute',
-  top: 4,
-  right: 4,
-  zIndex: 1,
-});
-
-const SourceWrapper = styled.div({
-  position: 'relative',
-});
+// As the code under a story: its palette, in light and dark, and its copy button.
+const Code = styled(StoryCode)<{ dark?: boolean }>(({ theme, dark }) => ({
+  margin: '25px 0 40px',
+  border: `1px solid ${theme.appBorderColor}`,
+  borderRadius: theme.appBorderRadius,
+  overflow: 'hidden',
+  ...(dark && { colorScheme: 'dark' }),
+}));
 
 const SourceSkeletonWrapper = styled.div(({ theme }) => ({
   background: theme.background.content,
@@ -108,57 +98,32 @@ const Source: FunctionComponent<SourceProps> = ({
   isLoading,
   error,
   language,
-  code,
+  code = '',
+  narrow,
   dark,
   format = true,
   copyable = true,
   warning,
-  ...rest
 }) => {
-  const { typography } = useTheme();
-  // A theme object made on every render would re-render the whole highlighter through the theme
-  // context.
-  const snippetTheme = useMemo(
-    () =>
-      convert({
-        ...(dark ? themes.dark : themes.light),
-        fontCode: typography.fonts.mono,
-        fontBase: typography.fonts.base,
-      }),
-    [dark, typography.fonts.base, typography.fonts.mono]
-  );
   if (isLoading) {
     return <SourceSkeleton />;
   }
   if (error) {
     return <EmptyBlock>{error}</EmptyBlock>;
   }
-
-  const highlighter = (
-    <StyledSyntaxHighlighter
-      bordered
+  // The class of its language, as Prism's had it, for styles that pick a language.
+  const lang = language ?? 'jsx';
+  return (
+    <Code
+      className={`docblock-source sb-unstyled language-${lang}`}
+      code={format === false ? code : dedent(code)}
+      narrow={narrow}
+      language={lang}
+      dark={dark}
       copyable={copyable}
-      format={format}
-      language={language ?? 'jsx'}
-      className="docblock-source sb-unstyled"
-      {...rest}
-    >
-      {code}
-    </StyledSyntaxHighlighter>
+      tools={warning?.trim() && <SnippetWarning warning={warning} />}
+    />
   );
-
-  const syntaxHighlighter = warning ? (
-    <SourceWrapper>
-      {highlighter}
-      <PositionedSnippetWarning warning={warning} />
-    </SourceWrapper>
-  ) : (
-    highlighter
-  );
-  if (typeof dark === 'undefined') {
-    return syntaxHighlighter;
-  }
-  return <ThemeProvider theme={snippetTheme}>{syntaxHighlighter}</ThemeProvider>;
 };
 
 export { Source, StyledSyntaxHighlighter };

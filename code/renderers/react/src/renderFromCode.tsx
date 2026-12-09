@@ -4,6 +4,7 @@ import React, { Component } from 'react';
 import type { ArgsStoryFn, RenderFromCode } from 'storybook/internal/types';
 
 import { applyHooks } from 'storybook/preview-api';
+import { isMockFunction } from 'storybook/test';
 import { transform } from 'sucrase';
 
 import type { ReactRenderer, StoryContext } from './types.ts';
@@ -66,6 +67,22 @@ class TypedCode extends Component<TypedCodeProps, TypedCodeState> {
   }
 }
 
+// A spy that typed code gives a prop, `onClick={fn()}`, is named after the prop, as the spy of an
+// arg is named after the arg, so the Actions panel logs its calls. A spy with a name keeps it.
+const createElement = (
+  type: Parameters<typeof React.createElement>[0],
+  props: Record<string, unknown> | null,
+  ...children: ReactNode[]
+) => {
+  for (const [prop, value] of Object.entries(props ?? {})) {
+    if (isMockFunction(value) && value.getMockName() === 'vi.fn()') {
+      value.mockName(prop);
+    }
+  }
+  return React.createElement(type, props, ...children);
+};
+const typedReact = { createElement, Fragment: React.Fragment };
+
 let edits = 0;
 
 export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope, onError }) => {
@@ -81,26 +98,25 @@ export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope, onE
       production: true,
     }));
   } catch (error) {
-    const { message, loc } = error as Error & { loc?: { line: number; column: number } };
-    const lines = code.split('\n');
-    // A position after the code is in the parenthesis that closes it, so the code ended too soon.
-    const position =
-      loc && loc.line - 1 <= lines.length
-        ? `${loc.line - 1}:${loc.column}`
-        : `${lines.length}:${lines[lines.length - 1].length + 1}`;
-    throw new SyntaxError(message.replace(/ \(\d+:\d+\)$/, ` (${position})`));
+    throw new SyntaxError((error as Error).message);
   }
 
   const names = Object.keys(scope);
+  // The stub in `entry-preview` has run code already, so an `EvalError` is not the Content Security
+  // Policy. A `SyntaxError` the code throws as it runs is no reason it does not compile.
+  const thrown = (error: unknown) =>
+    error instanceof EvalError || error instanceof SyntaxError ? new Error(String(error)) : error;
+  let run: (...values: unknown[]) => unknown;
+  try {
+    run = new Function('__react', ...names, `'use strict';\nreturn ${compiled}`) as typeof run;
+  } catch (error) {
+    throw error instanceof EvalError ? thrown(error) : error;
+  }
   let value: unknown;
   try {
-    value = new Function('__react', ...names, `'use strict';\nreturn ${compiled}`)(
-      React,
-      ...names.map((name) => scope[name])
-    );
+    value = run(typedReact, ...names.map((name) => scope[name]));
   } catch (error) {
-    // The stub in `entry-preview` has run code already, so this is not the Content Security Policy.
-    throw error instanceof EvalError ? new Error(String(error)) : error;
+    throw thrown(error);
   }
 
   const edit = ++edits;

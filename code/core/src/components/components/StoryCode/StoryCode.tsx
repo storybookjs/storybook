@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react';
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 
+import type { StreamParser } from '@codemirror/streamparser';
 import type { EditorView } from '@codemirror/view';
+import type { Parser } from '@lezer/common';
 import { CheckIcon, CopyIcon, UndoIcon } from '@storybook/icons';
+
+import { STORY_CODE_DOES_NOT_COMPILE } from 'storybook/internal/core-events';
 
 import { styled } from 'storybook/theming/emotion';
 
@@ -16,29 +20,32 @@ import {
   kindClass,
   lightDark,
 } from './code-colours.ts';
-import type { CodeParser, Piece } from './highlight.ts';
+import type { CodeComponents } from './code-completion.ts';
+import type { EditorParser } from './code-mirror.ts';
+import type { Piece } from './highlight.ts';
 
-type Grammar = 'jsx' | 'html';
+type Highlight = (code: string) => Piece[][];
+// Code is typed in as JSX or HTML, as a story's code is written.
+type TypedGrammar = 'jsx' | 'html';
 
 interface Editor {
   mount: (
     parent: HTMLElement,
     doc: string,
     label: string,
-    onChange: (doc: string) => void
+    onChange: (doc: string) => void,
+    onCaret: (doc: string, at: number | undefined) => void,
+    components: () => CodeComponents | undefined
   ) => EditorView;
-  replace: (view: EditorView, doc: string) => void;
-  setEditable: (view: EditorView, editable: boolean) => void;
+  replace: (view: EditorView, doc: string, changed: boolean) => void;
+  mistakeLine: (view: EditorView) => number | undefined;
+  misnamedTagLine: (view: EditorView) => number | undefined;
 }
 
-// What has loaded of each grammar: what tells the kinds of its code apart, and its editor.
-const highlights = new Map<Grammar, (code: string) => Piece[][]>();
-const editors = new Map<Grammar, Editor>();
-
 // A load that failed is tried again by the next one that asks.
-const once = <Value,>(load: (grammar: Grammar) => Promise<Value>) => {
-  const loads = new Map<Grammar, Promise<Value>>();
-  return (grammar: Grammar) => {
+const once = <Key extends string, Value>(load: (grammar: Key) => Promise<Value>) => {
+  const loads = new Map<Key, Promise<Value>>();
+  return (grammar: Key) => {
     let started = loads.get(grammar);
     if (!started) {
       started = load(grammar);
@@ -49,40 +56,95 @@ const once = <Value,>(load: (grammar: Grammar) => Promise<Value>) => {
   };
 };
 
-// A grammar brings its own parser, so a Storybook of JSX never loads the one of HTML. The editor
-// reads code with the parser that coloured it before the editor was there.
-const loadParser = once(async (grammar): Promise<CodeParser> =>
+// The editor reads code with the parser that coloured it before the editor was there.
+const loadParser = once(async (grammar: TypedGrammar): Promise<EditorParser> =>
   grammar === 'jsx'
     ? (await import('@lezer/javascript')).parser.configure({ dialect: 'jsx ts' })
     : (await import('./html-grammar.ts')).parser
 );
 
-const loadHighlight = once(async (grammar) => {
-  const [{ highlightLines }, parser] = await Promise.all([
-    import('./highlight.ts'),
-    loadParser(grammar),
-  ]);
-  highlights.set(grammar, (code) => highlightLines(parser, code));
+const lezer = async (parser: Promise<Parser>): Promise<Highlight> => {
+  const [{ highlightLines }, loaded] = await Promise.all([import('./highlight.ts'), parser]);
+  return (code) => highlightLines(loaded, code);
+};
+
+const mode = async <State,>(parser: Promise<StreamParser<State>>): Promise<Highlight> => {
+  const [{ modeLines }, loaded] = await Promise.all([import('./legacy-mode.ts'), parser]);
+  return (code) => modeLines(loaded, code);
+};
+
+// Each grammar: the languages it reads, by the names code is given with, and how it tells the kinds
+// of their code apart. A grammar is loaded only for code written in it. Code in another language is
+// plain text.
+const GRAMMARS = {
+  jsx: {
+    languages: ['js', 'jsx', 'ts', 'tsx', 'javascript', 'typescript', 'jsextra'],
+    highlight: () => lezer(loadParser('jsx')),
+  },
+  html: {
+    languages: ['html', 'markup', 'xml', 'svg', 'vue', 'svelte'],
+    highlight: () => lezer(loadParser('html')),
+  },
+  json: {
+    languages: ['json'],
+    highlight: () => lezer(import('@lezer/json').then((m) => m.parser)),
+  },
+  css: { languages: ['css'], highlight: () => lezer(import('@lezer/css').then((m) => m.parser)) },
+  scss: {
+    languages: ['scss'],
+    highlight: () => lezer(import('@lezer/sass').then((m) => m.parser)),
+  },
+  markdown: {
+    languages: ['md', 'markdown', 'mdx'],
+    highlight: () => lezer(import('@lezer/markdown').then((m) => m.parser)),
+  },
+  yaml: {
+    languages: ['yml', 'yaml'],
+    highlight: () => mode(import('@codemirror/legacy-modes/mode/yaml').then((m) => m.yaml)),
+  },
+  shell: {
+    languages: ['bash', 'sh', 'shell', 'zsh'],
+    highlight: () => mode(import('@codemirror/legacy-modes/mode/shell').then((m) => m.shell)),
+  },
+} satisfies Record<string, { languages: string[]; highlight: () => Promise<Highlight> }>;
+type Grammar = keyof typeof GRAMMARS;
+
+const grammarByLanguage = new Map(
+  Object.entries(GRAMMARS).flatMap(([grammar, { languages }]) =>
+    languages.map((language) => [language, grammar as Grammar] as const)
+  )
+);
+const grammarOf = (language: string | undefined): Grammar | undefined =>
+  language === undefined ? 'jsx' : grammarByLanguage.get(language.toLowerCase());
+const typedIn = (grammar: Grammar | undefined): grammar is TypedGrammar =>
+  grammar === 'jsx' || grammar === 'html';
+
+// What has loaded of each grammar: what tells the kinds of its code apart, and its editor.
+const highlights = new Map<Grammar, Highlight>();
+const editors = new Map<TypedGrammar, Editor>();
+
+const loadHighlight = once(async (grammar: Grammar) => {
+  highlights.set(grammar, await GRAMMARS[grammar].highlight());
 });
 
-const loadEditor = once(async (grammar) => {
-  const [{ languageOf, mount, replace, setEditable }, parser] = await Promise.all([
+const loadEditor = once(async (grammar: TypedGrammar) => {
+  const [{ languageOf, mount, replace, mistakeLine, misnamedTagLine }, parser] = await Promise.all([
     import('./code-mirror.ts'),
     loadParser(grammar),
   ]);
   const language = languageOf(parser);
   editors.set(grammar, {
-    mount: (parent, doc, label, onChange) => mount(parent, { doc, language, label, onChange }),
+    mount: (parent, doc, label, onChange, onCaret, components) =>
+      mount(parent, { doc, language, grammar, label, onChange, onCaret, components }),
     replace,
-    setEditable,
+    mistakeLine,
+    misnamedTagLine,
   });
 });
 
-const grammarOf = (language: string | undefined): Grammar =>
-  language === undefined || /^(jsx?|tsx?|javascript|typescript|jsextra)$/.test(language)
-    ? 'jsx'
-    : 'html';
-
+// Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
+// shown.
+const NARROW_PX = 660;
 const TOOL_SIZE = 28;
 const TOOLS_INSET = 12;
 const COPIED_MS = 2000;
@@ -100,11 +162,7 @@ const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
   textAlign: 'left',
   // As wide as the editor draws a tab.
   tabSize: 4,
-  // As a form field of the manager shows that it has the focus.
-  '.cm-editor.cm-focused': {
-    outline: 'none',
-    boxShadow: `${theme.color.secondary} 0 0 0 1px inset`,
-  },
+  '.cm-editor.cm-focused': { outline: 'none' },
   // The first line ends before the tools that stand over the code's corner.
   '--sb-story-code-tools': `${TOOLS_INSET * 2 + tools * TOOL_SIZE}px`,
   // One colour a kind, for the editor and for the code that stands there before it.
@@ -123,10 +181,8 @@ const Lines = styled.pre({
   font: 'inherit',
   color: 'inherit',
   background: 'none',
-  whiteSpace: 'break-spaces',
-  wordBreak: 'break-word',
-  overflowWrap: 'anywhere',
-  '> span': { display: 'block', padding: '0 16px', minHeight: 22 },
+  overflowX: 'auto',
+  '> span': { display: 'block', width: 'fit-content', padding: '0 16px', minHeight: 22 },
   '> span:first-of-type': { paddingRight: 'var(--sb-story-code-tools)' },
 });
 
@@ -157,61 +213,97 @@ export interface StoryCodeProps {
    */
   code: string;
   /**
-   * What the code is written in. JavaScript and TypeScript, with or without JSX, are coloured as
-   * TSX, and everything else as HTML.
+   * `code` written for a place narrower than 660 pixels, which shows it in its place while it is
+   * not typed in. `code` is what is copied.
+   */
+  narrow?: string;
+  /**
+   * What the code is written in: JavaScript and TypeScript, with or without JSX, which it is unless
+   * given, HTML, JSON, CSS, SCSS, Markdown, YAML or shell. Code in another language is plain.
    */
   language?: string;
   /** What assistive technology calls the code. */
   ariaLabel?: string;
   /** Stands before the copy button in the code's corner. */
   tools?: ReactNode;
+  /** Whether the code's corner has a button that copies it. */
+  copyable?: boolean;
   /**
-   * Makes the code something to type in, and hears what was typed once the keys are still. `code`
-   * is then where the editor starts, and what it follows when `code` changes to anything else than
-   * what was typed in it.
+   * Makes code in JSX or HTML something to type in, and hears what was typed once the keys are
+   * still. `code` is then where the editor starts, and what it follows when `code` changes to
+   * anything else than what was typed in it.
    */
   onChange?: (code: string) => void;
+  /**
+   * Hears the code the editor holds, from when it is there and whenever it changes, with where the
+   * caret is when someone put it there: by the pointer, a key, or the focus.
+   */
+  onCaret?: (code: string, at: number | undefined) => void;
+  /** What the code can name, which the editor offers while it is typed in and with Ctrl+Space. */
+  components?: CodeComponents;
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
-  /** Why the code as it was typed does not draw the story. Stands under the code. */
+  /**
+   * Whether the story's play function runs in the frame the story is drawn in, as it does again
+   * once typed code draws the story afresh. It may take the focus to open what the story shows,
+   * and the editor takes it back meanwhile.
+   */
+  holdsFocus?: boolean;
+  /**
+   * Why the code as it was typed does not draw the story. Stands under the code, with the line
+   * its editor cannot read for code of more than one line that does not compile.
+   */
   error?: string;
   className?: string;
 }
 
 /**
- * A story's code, in a CodeMirror editor that is as tall as the code, with a button in its corner
- * that copies it. The editor is read-only unless it is given an `onChange`. The editor of each code
- * loads once that code comes near the viewport. Until then the same text stands there, in the
- * editor's colours as soon as its grammar has loaded, so nobody waits for the editor to read it.
+ * A story's code, as tall as it is, with a button in its corner that copies it. Code given an
+ * `onChange` is a CodeMirror editor, which loads once that code comes near the viewport. Until then
+ * the same text stands there, in the editor's colours as soon as its grammar has loaded, so nobody
+ * waits for the editor to read it.
  */
 export const StoryCode = ({
   code,
+  narrow,
   language,
   ariaLabel = 'Story code',
   tools,
+  copyable = true,
   onChange,
+  onCaret,
+  components,
   onReset,
+  holdsFocus = false,
   error,
   className,
 }: StoryCodeProps) => {
   const grammar = grammarOf(language);
   const [near, setNear] = useState(false);
-  const highlight = highlights.get(grammar);
-  const editor = near ? editors.get(grammar) : undefined;
+  const editable = Boolean(onChange);
+  const highlight = grammar && highlights.get(grammar);
+  const editor = near && editable && typedIn(grammar) ? editors.get(grammar) : undefined;
   const [, drawAgain] = useReducer((count: number) => count + 1, 0);
+  const place = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | undefined>(undefined);
   const [copied, setCopied] = useState(false);
-  const editable = Boolean(onChange);
+  const [narrowPlace, setNarrowPlace] = useState(false);
+  const shown = narrow !== undefined && narrowPlace ? narrow : code;
   // Code that is typed in can be empty, and is still there.
   const awaited = code === '' && !editable && !onReset;
-  // What this editor took from `code` or gave to `onChange` last: `code` saying anything else is
-  // news to it, from another editor of the story or a reset.
-  const held = useRef(code);
+  // What this editor took from `shown` or gave to `onChange` last: `shown` saying anything else is
+  // news to it, from another editor of the story, a reset, or a place that changed width.
+  const held = useRef(shown);
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const latestOnChange = useRef(onChange);
+  // The line of an element the code it holds closes by another name than it opened with.
+  const [misnamed, setMisnamed] = useState<number>();
+  const latest = useRef({ onChange, onCaret, components });
+  // While the story's play function runs, the editor takes back the focus it takes into its frame.
+  const holding = useRef(holdsFocus);
   useLayoutEffect(() => {
-    latestOnChange.current = onChange;
+    latest.current = { onChange, onCaret, components };
+    holding.current = holdsFocus;
   });
 
   useEffect(() => {
@@ -229,64 +321,118 @@ export const StoryCode = ({
     return () => observer.disconnect();
   }, []);
 
-  // Asked for when the code comes near, so code nobody scrolls to loads nothing of the editor.
+  // Which form the width of the place asks for. Code typed in keeps the form it was typed in: the
+  // place is measured only while the editor holds the code it is given.
+  const measure = useRef(() => {});
+  useLayoutEffect(() => {
+    measure.current = () => {
+      if ((view.current?.state.doc.toString() ?? shown) === shown) {
+        setNarrowPlace(place.current!.clientWidth < NARROW_PX);
+      }
+    };
+  });
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => measure.current());
+    observer.observe(place.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  // The colours are a small part of the editor, and are asked for at once, so the code is coloured
+  // as soon as possible after it comes.
   useEffect(() => {
-    if (!near || editor) {
+    if (highlight || !grammar) {
       return undefined;
     }
     let left = false;
-    const draw = () => !left && drawAgain();
-    // Without one of the two the code stays as it stands: readable.
-    const stay = () => {};
-    // The colours are a small part of the editor, and are there before it.
-    loadHighlight(grammar).then(draw, stay);
-    loadEditor(grammar).then(draw, stay);
+    // Without them the code stays as it stands: readable.
+    loadHighlight(grammar).then(
+      () => !left && drawAgain(),
+      () => {}
+    );
     return () => {
       left = true;
     };
-  }, [near, editor, grammar]);
+  }, [highlight, grammar]);
+
+  // Asked for when code to type in comes near, so code nobody types in or scrolls to loads nothing
+  // of the editor.
+  useEffect(() => {
+    if (!near || !editable || !typedIn(grammar) || editor) {
+      return undefined;
+    }
+    let left = false;
+    loadEditor(grammar).then(
+      () => !left && drawAgain(),
+      () => {}
+    );
+    return () => {
+      left = true;
+    };
+  }, [near, editable, editor, grammar]);
 
   // In a layout effect, so the editor takes the place of the code that stood there in one paint.
   useLayoutEffect(() => {
     if (!editor) {
       return undefined;
     }
-    held.current = code;
+    held.current = shown;
     const typed = (doc: string) => {
       clearTimeout(typing.current);
       if (doc !== held.current) {
         typing.current = setTimeout(() => {
           held.current = doc;
-          latestOnChange.current?.(doc);
+          // Sucrase draws such an element as it was opened, so it is not given on.
+          const line = view.current && editor.misnamedTagLine(view.current);
+          setMisnamed(line || undefined);
+          if (!line) {
+            latest.current.onChange?.(doc);
+            // What the keys gave on is what is drawn, also where a control wrote in between.
+            latest.current.onCaret?.(doc, undefined);
+          }
         }, TYPING_MS);
       }
     };
-    const mounted = editor.mount(host.current!, code, ariaLabel, typed);
+    const mounted = editor.mount(
+      host.current!,
+      shown,
+      ariaLabel,
+      typed,
+      (doc, at) => latest.current.onCaret?.(doc, at),
+      () => latest.current.components
+    );
+    latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
+    const takeBack = () =>
+      setTimeout(() => {
+        if (holding.current && document.activeElement?.tagName === 'IFRAME') {
+          mounted.focus();
+        }
+      });
+    mounted.contentDOM.addEventListener('blur', takeBack);
     return () => {
+      mounted.contentDOM.removeEventListener('blur', takeBack);
       clearTimeout(typing.current);
       mounted.destroy();
       view.current = undefined;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the effect below follows `code`
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the effect below follows `shown`
   }, [editor, ariaLabel]);
 
-  // Also after the editor was mounted again, which mounts it read-only.
+  // Code that changed elsewhere, by a reset, a control or another editor of the story, or that has
+  // another form for the width of its place, wins over keys that are still to be given on.
   useLayoutEffect(() => {
-    if (view.current) {
-      editor?.setEditable(view.current, editable);
-    }
-  }, [editor, ariaLabel, editable]);
-
-  // Code that changed elsewhere, by a reset or in another editor of the story, wins over keys that
-  // are still to be given on. Code that can no longer be typed in is the code it is given.
-  useLayoutEffect(() => {
-    if (view.current && (code !== held.current || !editable)) {
+    if (view.current && shown !== held.current) {
       clearTimeout(typing.current);
-      held.current = code;
-      editor?.replace(view.current, code);
+      setMisnamed(undefined);
+      // The code is another, and not the same code in its form for another width.
+      const changed = held.current !== code && held.current !== narrow;
+      held.current = shown;
+      editor?.replace(view.current, shown, changed);
     }
-  }, [editor, code, editable]);
+  }, [editor, shown, code, narrow]);
+
+  // In a layout effect, so the form for the width of the place is the one first painted.
+  useLayoutEffect(() => measure.current(), [shown]);
 
   useEffect(() => {
     if (!copied) {
@@ -300,26 +446,44 @@ export const StoryCode = ({
     () =>
       editor
         ? []
-        : (highlight?.(code) ?? code.split('\n').map((text): Piece[] => [{ text, kind: '' }])),
-    [editor, highlight, code]
+        : (highlight?.(shown) ?? shown.split('\n').map((text): Piece[] => [{ text, kind: '' }])),
+    [editor, highlight, shown]
   );
 
-  const copy = () =>
-    createCopyToClipboardFunction()(view.current?.state.doc.toString() ?? code).then(
+  // Code of more than one line that does not compile says on which line, as its editor reads it.
+  // An element closed by another name than it was opened with does not compile either.
+  const doesNotCompile = misnamed !== undefined || error === STORY_CODE_DOES_NOT_COMPILE;
+  const mistake =
+    doesNotCompile &&
+    view.current &&
+    view.current.state.doc.lines > 1 &&
+    (misnamed ?? editor?.mistakeLine(view.current));
+  const said = mistake
+    ? `This does not compile: see line ${mistake}.`
+    : misnamed !== undefined
+      ? STORY_CODE_DOES_NOT_COMPILE
+      : error;
+
+  // The narrow form is copied as the code is written where there is room for it.
+  const copy = () => {
+    const text = view.current?.state.doc.toString() ?? shown;
+    return createCopyToClipboardFunction()(text === narrow ? code : text).then(
       () => setCopied(true),
       // A page that is not served securely has no clipboard to copy to.
       () => {}
     );
+  };
 
   return (
     <Wrapper
+      ref={place}
       className={className}
-      tools={1 + Number(Boolean(tools)) + Number(Boolean(onReset))}
+      tools={Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset))}
       aria-busy={awaited || undefined}
       data-testid="story-code"
     >
       {!editor && (
-        <Lines>
+        <Lines role="textbox" aria-readonly aria-multiline aria-label={ariaLabel}>
           {lines.map((line, index) => (
             <span key={index}>
               {line.map(({ text, kind }, piece) =>
@@ -350,18 +514,20 @@ export const StoryCode = ({
               <UndoIcon />
             </Button>
           )}
-          <Button
-            ariaLabel={copied ? 'Copied' : 'Copy code'}
-            variant="ghost"
-            size="small"
-            padding="small"
-            onClick={copy}
-          >
-            {copied ? <CheckIcon /> : <CopyIcon />}
-          </Button>
+          {copyable && (
+            <Button
+              ariaLabel={copied ? 'Copied' : 'Copy code'}
+              variant="ghost"
+              size="small"
+              padding="small"
+              onClick={copy}
+            >
+              {copied ? <CheckIcon /> : <CopyIcon />}
+            </Button>
+          )}
         </Tools>
       )}
-      {error && <CodeError role="status">{error}</CodeError>}
+      {said && <CodeError role="alert">{said}</CodeError>}
     </Wrapper>
   );
 };

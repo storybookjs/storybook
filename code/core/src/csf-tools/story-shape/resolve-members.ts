@@ -802,7 +802,8 @@ const factoryCall = (
   }
   const [argument] = node.arguments;
   const config = argument && unwrapExpression(argument);
-  if (argument !== undefined && config?.type !== 'ObjectExpression') {
+  // A story that is the function itself has no members: `meta.story(() => <Button />)`.
+  if (config && config.type !== 'ObjectExpression' && !isFunction(config)) {
     return undefined;
   }
   return {

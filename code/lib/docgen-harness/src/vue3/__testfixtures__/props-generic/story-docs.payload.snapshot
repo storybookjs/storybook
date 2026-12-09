@@ -6,6 +6,7 @@
     "forms-props-generic--props-as-written": {
       "description": undefined,
       "id": "forms-props-generic--props-as-written",
+      "markup": "<PropsGeneric :items="items" selected="alpha" />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import PropsGeneric from './PropsGeneric.vue';

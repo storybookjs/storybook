@@ -59,6 +59,8 @@ export interface BuildDocgenContext {
   getChecker: (componentFilePath: string) => ComponentMetaChecker;
   resolvePath?: (importPath: string) => string;
   typescript: typeof ts;
+  // Reads what a file exports, in place of `collectComponentMetaSources`.
+  collectMetaSources?: typeof collectComponentMetaSources;
 }
 
 export type DescribeContext = Pick<BuildDocgenContext, 'resolvePath'>;
@@ -128,7 +130,7 @@ type ExtractedVueComponentDocgen =
  * throwing when the module has no metadata for the export, so each caller decides how the failure
  * surfaces.
  */
-async function extractVueComponentDocgen(
+export async function extractVueComponentDocgen(
   context: BuildDocgenContext,
   resolvedComponent: { path: string; exportName: string },
   errorContext = ''
@@ -142,7 +144,8 @@ async function extractVueComponentDocgen(
     path: resolvedComponent.path,
     exportName: resolvedComponent.exportName,
   };
-  const metaSources = await collectComponentMetaSources(checker, declaredExport.path);
+  const collectMetaSources = context.collectMetaSources ?? collectComponentMetaSources;
+  const metaSources = await collectMetaSources(checker, declaredExport.path);
   const componentMeta = metaSources.find((meta) => meta.exportName === declaredExport.exportName);
   if (!componentMeta) {
     return {
@@ -242,13 +245,8 @@ type DescribedStoryComponent = {
   | { csf: CsfFile; storyPath: string; storyFilePath: string; component: ResolvedVueComponent }
 );
 
-// The part of docgen that needs no type checker: what the source says of the component a story
-// file documents, and which component the props are to be extracted from, or why there is none.
-// `undefined` when the story file is gone.
-export async function describeStoryComponent(
-  input: DocgenProviderInput,
-  context: DescribeContext = {}
-): Promise<DescribedStoryComponent | undefined> {
+// The story file of an entry, as it is on disk. `undefined` when the entry has none or it is gone.
+export async function readStoryFile(input: DocgenProviderInput, context: DescribeContext = {}) {
   const storyFilePath = getStoryImportPathFromEntry(input.entry);
   if (!storyFilePath) {
     return undefined;
@@ -259,9 +257,8 @@ export async function describeStoryComponent(
     context.resolvePath ?? ((importPath: string) => join(process.cwd(), importPath));
   const storyPath = resolvePath(storyFilePath);
 
-  let storyFile: string;
   try {
-    storyFile = await readFile(storyPath, 'utf8');
+    return { storyFilePath, storyPath, storyFile: await readFile(storyPath, 'utf8') };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       // The file backing an indexed entry is gone. Nothing to document, so fall through.
@@ -269,6 +266,20 @@ export async function describeStoryComponent(
     }
     throw error;
   }
+}
+
+// The part of docgen that needs no type checker: what the source says of the component a story
+// file documents, and which component the props are to be extracted from, or why there is none.
+// `undefined` when the story file is gone.
+export async function describeStoryComponent(
+  input: DocgenProviderInput,
+  context: DescribeContext = {}
+): Promise<DescribedStoryComponent | undefined> {
+  const read = await readStoryFile(input, context);
+  if (!read) {
+    return undefined;
+  }
+  const { storyFilePath, storyPath, storyFile } = read;
 
   // IF the story has no meta.component
   const fallbackName = componentNameFromTitle(input.entry.title);

@@ -3,17 +3,19 @@ import React, { useContext } from 'react';
 
 import { useId } from 'react-aria/useId';
 
-import { pagePreview, useStoryCode } from 'storybook/internal/components';
+import { pagePreview, useElementControls, useStoryCode } from 'storybook/internal/components';
 import type { Args, Globals, Renderer, StrictArgTypes } from 'storybook/internal/csf';
+import { mergeServiceArgTypes } from 'storybook/internal/docs-tools';
 import type { DocsContextProps, ModuleExports, PreparedStory } from 'storybook/internal/types';
 
 import type { PropDescriptor } from 'storybook/preview-api';
-import { filterArgTypes } from 'storybook/preview-api';
+import { filterArgTypes, getService } from 'storybook/preview-api';
 
 import type { SortType } from '../components';
 import { ArgsTable as PureArgsTable, TabbedArgsTable } from '../components';
 import { extractSubcomponentArgTypes, useDocgenServiceRows } from './argTypesShared';
 import { DocsContext } from './DocsContext';
+import { useServiceStorySource } from './use-service-story-docs';
 import { useArgs } from './useArgs';
 import { useGlobals } from './useGlobals';
 import { usePrimaryStory } from './usePrimaryStory';
@@ -41,7 +43,7 @@ type ControlsInteractiveState = {
   globals: Globals;
   updateArgs: ReturnType<typeof useArgs>[1];
   resetArgs: ReturnType<typeof useArgs>[2];
-  codeEdited: boolean;
+  storyCode: ReturnType<typeof useStoryCode>;
 };
 
 type ControlsTablesProps = ControlsInteractiveState & {
@@ -53,6 +55,7 @@ type ControlsTablesProps = ControlsInteractiveState & {
   sort?: SortType;
   storyId: string;
   docsLang?: string;
+  off?: boolean;
 };
 
 function getControlsFilterProps(story: PreparedStory, props: ControlsProps): ControlsParameters {
@@ -65,8 +68,7 @@ function getControlsFilterProps(story: PreparedStory, props: ControlsProps): Con
   };
 }
 
-// `codeTyped`: whether code can be typed for the story, which only the story docs of the docgen
-// server print.
+// `codeTyped`: whether code can be typed for the story: where the docgen server prints its code live.
 function useControlsInteractiveState(
   story: PreparedStory,
   context: DocsContextProps,
@@ -86,7 +88,7 @@ function useControlsInteractiveState(
     globals,
     updateArgs,
     resetArgs: storyCode.resetWith(resetArgs),
-    codeEdited: storyCode.edited,
+    storyCode,
   };
 }
 
@@ -103,9 +105,11 @@ const ControlsTables: FC<ControlsTablesProps> = ({
   globals,
   updateArgs,
   resetArgs,
-  codeEdited,
+  storyCode,
   docsLang,
+  off,
 }) => {
+  const codeEdited = storyCode.edited;
   const filteredMainRows = filterArgTypes(mainRows, include, exclude);
 
   if (Object.keys(subcomponentRows).length === 0) {
@@ -124,6 +128,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
         updateArgs={updateArgs}
         resetArgs={resetArgs}
         codeEdited={codeEdited}
+        off={off}
         docsLang={docsLang}
       />
     );
@@ -151,6 +156,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
       updateArgs={updateArgs}
       resetArgs={resetArgs}
       codeEdited={codeEdited}
+      off={off}
       storyId={storyId}
       controlsId={controlsId}
       docsLang={docsLang}
@@ -183,13 +189,27 @@ const LegacyControls: FC<ControlsStoryProps> = ({ story, context, ...props }) =>
 const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...props }) => {
   const { parameters, argTypes } = story;
   const filterProps = getControlsFilterProps(story, props);
-  const interactiveState = useControlsInteractiveState(story, context, true);
+  // Code is typed only where the story's code is live.
+  const { live } = useServiceStorySource(story, context);
+  const interactiveState = useControlsInteractiveState(story, context, live);
   const { rows: serviceRows, isInitialLoading } = useDocgenServiceRows({
     componentId: story.id.split('--')[0],
     storyId: story.id,
     parameters,
     initialArgs: story.initialArgs,
     customArgTypes: argTypes,
+  });
+  const { storyCode, ...tableState } = interactiveState;
+  const controls = useElementControls(story.id, storyCode, {
+    component: serviceRows
+      ? {
+          name: serviceRows.serviceComponentName,
+          argTypes: serviceRows.mainRows,
+        }
+      : undefined,
+    parameters,
+    components: getService('core/story-components', { internal: true }),
+    inferRows: mergeServiceArgTypes,
   });
 
   if (isInitialLoading) {
@@ -200,6 +220,30 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
     return null;
   }
 
+  if ('name' in controls) {
+    return (
+      <PureArgsTable
+        storyId={story.id}
+        {...tableState}
+        rows={
+          // The block's `include` and `exclude` name props of the story's own component.
+          controls.name === serviceRows.serviceComponentName
+            ? (filterArgTypes(
+                controls.rows as StrictArgTypes,
+                filterProps.include,
+                filterProps.exclude
+              ) as any)
+            : controls.rows
+        }
+        args={controls.args}
+        updateArgs={controls.updateArgs}
+        codeEdited={storyCode.edited}
+        element={controls.name}
+        docsLang={parameters?.docs?.lang}
+      />
+    );
+  }
+
   return (
     <ControlsTables
       mainName={serviceRows.serviceComponentName}
@@ -208,6 +252,7 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
       {...filterProps}
       storyId={story.id}
       {...interactiveState}
+      off={controls.off}
       docsLang={parameters?.docs?.lang}
     />
   );

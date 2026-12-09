@@ -6,6 +6,7 @@
     "forms-define-slots-with-props--props-as-written": {
       "description": undefined,
       "id": "forms-define-slots-with-props--props-as-written",
+      "markup": "<DefineSlotsWithProps disabled label="Save" />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import DefineSlotsWithProps from './DefineSlotsWithProps.vue';

@@ -115,7 +115,7 @@ type StaticStoryRenderer =
       template: string;
       setup?: ForwardableSetup;
     };
-type StorySnippetResult = { snippet: string };
+type StorySnippetResult = Pick<Required<StoryDoc>, 'snippet' | 'markupRange'>;
 type StaticStoryArgs = {
   classified: ClassifyArgsResult;
   /** Source text of everything reading the args statically could not account for. */
@@ -375,6 +375,7 @@ function enrichStoryDoc(
   return {
     ...storyDoc,
     snippet: rendered.snippet,
+    markupRange: rendered.markupRange,
     // An attribute a control clears leaves no gap.
     ...(holes && {
       template: withHoleSpace(laidOut(holes), (hole) => hole.kind === 'attr'),

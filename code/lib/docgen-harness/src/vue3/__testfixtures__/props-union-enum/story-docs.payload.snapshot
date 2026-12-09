@@ -6,6 +6,7 @@
     "forms-props-union-enum--props-as-written": {
       "description": undefined,
       "id": "forms-props-union-enum--props-as-written",
+      "markup": "<PropsUnionEnum size="medium" status="ok" />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import PropsUnionEnum from './PropsUnionEnum.vue';

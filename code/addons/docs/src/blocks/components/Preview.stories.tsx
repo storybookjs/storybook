@@ -65,14 +65,6 @@ export const WithoutCode = () => (
   </Preview>
 );
 
-export const IncompleteSnippet = () => (
-  <Preview inline withSource={sourceStories.IncompleteSnippet.args}>
-    <Button ariaLabel={false} variant="outline">
-      Button 1
-    </Button>
-  </Preview>
-);
-
 export const CodeOnMobile = {
   render: () => (
     <Preview inline withSource={sourceStories.JSX.args}>

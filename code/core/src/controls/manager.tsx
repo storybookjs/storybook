@@ -140,6 +140,11 @@ export default addons.register(ADDON_ID, (api) => {
                   ? getService('core/story-docs', { internal: true })
                   : undefined
               }
+              storyComponentsService={
+                globalThis.FEATURES?.docgenServer
+                  ? getService('core/story-components', { internal: true })
+                  : undefined
+              }
             />
           </AddonPanel>
         );

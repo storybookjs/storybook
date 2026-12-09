@@ -37,6 +37,33 @@ const mustache = await codeLanguage({ grammar: 'html', code: ['{{', '}}'], ...di
 // `|` marks the place in the code that is read or written.
 const at = (code: string) => [code.replace('|', ''), code.indexOf('|')] as const;
 
+describe('code that takes args', () => {
+  it.each([
+    'args => <A {...args} />',
+    '(args) => <A {...args} />',
+    '({ on, ...args }) => {\n  return <A {...args} />;\n}',
+    'async (args: Props) => <A />',
+    'function (args) { return <A />; }',
+    'function Story(args) { return <A />; }',
+  ])('%s is a function with a parameter', (code) => {
+    expect(jsx.takesArgs(code)).toBe(true);
+  });
+
+  it.each([
+    '<A onClick={(event) => {}} />',
+    '() => <A />',
+    '(/* none */) => <A />',
+    'function () { return <A />; }',
+    '',
+  ])('%s takes nothing', (code) => {
+    expect(jsx.takesArgs(code)).toBe(false);
+  });
+
+  it('is never markup', () => {
+    expect(template.takesArgs('<A let:item>{item}</A>')).toBe(false);
+  });
+});
+
 describe('an expression', () => {
   const read = (expression: string) => jsx.elementAt(`<A a={${expression}} />`, 1)?.props.a;
 
@@ -312,6 +339,96 @@ describe('code in markup', () => {
       'a'
     );
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('the place that is being written', () => {
+  const written = (language: typeof jsx, code: string) => {
+    const place = language.placeAt(...at(code));
+    return place && { ...place, ...('element' in place && { element: place.element.name }) };
+  };
+
+  it.each([
+    ['<|', { writes: 'tag', from: 1 }],
+    ['<Card>\n  <|\n</Card>', { writes: 'tag', from: 10 }],
+    ['<Card><Bu|', { writes: 'tag', from: 7 }],
+    ['<Menu.It| />', { writes: 'tag', from: 1 }],
+    ['<Button |', { writes: 'prop', from: 8, element: 'Button', prop: '' }],
+    ['<Button disabled |', { writes: 'prop', from: 17, element: 'Button', prop: '' }],
+    ['<Button label="a"\n  | />', { writes: 'prop', from: 20, element: 'Button', prop: '' }],
+    [
+      '<Card><Button var|iant /></Card>',
+      { writes: 'prop', from: 14, element: 'Button', prop: 'variant' },
+    ],
+    ['<Button variant="|" />', { writes: 'text', from: 17, element: 'Button', prop: 'variant' }],
+    [`<Button variant='pri|' />`, { writes: 'text', from: 17, element: 'Button', prop: 'variant' }],
+  ])('of JSX at %s', (code, place) => {
+    expect(written(jsx, code)).toEqual(place);
+  });
+
+  it.each([
+    ['<|', { writes: 'tag', from: 1 }],
+    ['<my-card><my-bu|', { writes: 'tag', from: 10 }],
+    ['<Button |', { writes: 'prop', from: 8, element: 'Button', prop: '' }],
+    ['<my-button la| />', { writes: 'prop', from: 11, element: 'my-button', prop: 'la' }],
+    ['<my-button label="|">', { writes: 'text', from: 18, element: 'my-button', prop: 'label' }],
+    [
+      '<Button on={() => a > b} label="|" />',
+      { writes: 'text', from: 32, element: 'Button', prop: 'label' },
+    ],
+  ])('of a template at %s', (code, place) => {
+    expect(written(template, code)).toEqual(place);
+  });
+
+  it.each([
+    'a <|',
+    '</|',
+    '<Card>|</Card>',
+    '<Card>a|</Card>',
+    '<Card></Ca|',
+    '<Button label="a"| />',
+    '<Button label=|"a" />',
+    '<Button onClick={fo|} />',
+    '<Button {...pr|} />',
+    '<Card title={<b>a|</b>} />',
+  ])('is none of JSX at %s', (code) => {
+    expect(written(jsx, code)).toBeUndefined();
+  });
+
+  it.each([
+    '<my-a>|</my-a>',
+    '<my-a b="c"|>',
+    '<A :cou| />',
+    '<A :count="|" />',
+    '<A @click="|" />',
+    '<A b=c|>',
+    '<A b="c {d|} e" />',
+  ])('is none of a template at %s', (code) => {
+    expect(written(template, code)).toBeUndefined();
+  });
+
+  it('names the element with the props its tag writes', () => {
+    expect(jsx.placeAt(...at('<Button size="sm" disabled |>Save</Button>'))).toMatchObject({
+      element: {
+        name: 'Button',
+        at: 0,
+        props: { size: { value: 'sm' }, disabled: { value: true }, children: { value: 'Save' } },
+      },
+    });
+  });
+});
+
+describe('a prop that is still to get its value', () => {
+  it('is written around the place of its value, as text or as its dialect opens code', async () => {
+    const braces = await codeLanguage({
+      grammar: 'jsx',
+      ...dialect,
+      openAttribute: (prop) => [`${prop}={`, '}'],
+    });
+
+    expect(braces.openProp('label', false)).toEqual(['label="', '"']);
+    expect(braces.openProp('count', true)).toEqual(['count={', '}']);
+    expect(html.openProp('count', true)).toEqual(['count="', '"']);
   });
 });
 

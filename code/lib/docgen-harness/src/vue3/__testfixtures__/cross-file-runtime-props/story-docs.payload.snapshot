@@ -6,6 +6,7 @@
     "forms-cross-file-runtime-props--props-as-written": {
       "description": undefined,
       "id": "forms-cross-file-runtime-props--props-as-written",
+      "markup": "<CrossFileRuntimeProps :count="3" label="Imported" />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import CrossFileRuntimeProps from './CrossFileRuntimeProps.vue';

@@ -11,7 +11,6 @@ import type { SourceProps } from '.';
 import { DocsContext } from '../blocks/DocsContext';
 import { getStoryId } from '../blocks/Story';
 import { getBlockBackgroundStyle } from './BlockBackgroundStyles';
-import { SnippetWarning } from './SnippetWarning';
 import { StorySkeleton } from './Story';
 import { Toolbar } from './Toolbar';
 import { ZoomContext } from './ZoomContext';
@@ -28,7 +27,10 @@ export type PreviewProps = PropsWithChildren<{
    * the story, shown in place of the code of `withSource`, and absent while nothing is typed.
    */
   codeEditing?: Partial<
-    Pick<ComponentProps<typeof StoryCode>, 'code' | 'onChange' | 'onReset' | 'error'>
+    Pick<
+      ComponentProps<typeof StoryCode>,
+      'code' | 'narrow' | 'ariaLabel' | 'onChange' | 'onCaret' | 'components' | 'onReset' | 'error'
+    >
   >;
   withToolbar?: boolean;
   className?: string;
@@ -203,7 +205,6 @@ export const Preview: FC<PreviewProps> = ({
                   : dedent(withSource.code ?? ''))
               }
               language={withSource.language}
-              tools={withSource.warning?.trim() && <SnippetWarning warning={withSource.warning} />}
               {...codeEditing}
             />
           )}

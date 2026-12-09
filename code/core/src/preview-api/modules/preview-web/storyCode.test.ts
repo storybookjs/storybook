@@ -3,8 +3,10 @@ import { type MockInstance, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Channel, type ChannelEvent } from 'storybook/internal/channels';
 import {
+  PLAY_FUNCTION_THREW_EXCEPTION,
   SET_CURRENT_STORY,
   STORY_CODE_UPDATED,
+  STORY_RENDER_PHASE_CHANGED,
   STORY_FINISHED,
   STORY_THREW_EXCEPTION,
   UPDATE_STORY_ARGS,
@@ -136,8 +138,19 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({ storyId, code: '<Button />' });
     expect(renderFromCode).toHaveBeenCalledWith('<Button />', {
       scope: { Button },
+      render: expect.any(Function),
       onError: expect.any(Function),
     });
+  });
+
+  it("hands every edit the render of the story's file, not the render of the edit before", async () => {
+    const preview = await createPreview();
+
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await preview.updateStoryCode({ storyId, code: '<Button primary />' });
+
+    const renders = renderFromCode.mock.calls.map(([, { render: file }]) => file);
+    expect(renders).toEqual([render, render]);
   });
 
   it('says only which story has other code, never the code', async () => {
@@ -260,14 +273,114 @@ describe('code typed for a story', () => {
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button second />, Hello))');
   });
 
-  it('does not run the play function again', async () => {
+  // A play function may open what the story shows, such as a menu: drawn afresh, the story is
+  // opened again.
+  it('plays the story again when typed code first draws it and when it is reset, not between', async () => {
     const preview = await createPreview();
     expect(play).toHaveBeenCalledTimes(1);
 
     await preview.updateStoryCode({ storyId, code: '<Button />' });
     await settled();
+    expect(play).toHaveBeenCalledTimes(2);
 
-    expect(play).toHaveBeenCalledTimes(1);
+    await preview.updateStoryCode({ storyId, code: '<Button second />' });
+    await settled();
+    expect(play).toHaveBeenCalledTimes(2);
+
+    await preview.resetStoryCode({ storyId });
+    await settled();
+    expect(play).toHaveBeenCalledTimes(3);
+  });
+
+  // So the manager knows that renders still under way are replaced.
+  it('says when a render draws the story afresh', async () => {
+    const preview = await createPreview();
+    const from = emit.mock.calls.length;
+    const loading = () =>
+      emit.mock.calls
+        .slice(from)
+        .filter(
+          ([type, payload]) =>
+            type === STORY_RENDER_PHASE_CHANGED && (payload as any).newPhase === 'loading'
+        )
+        .map(([, payload]) => (payload as any).remount);
+
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await settled();
+    await preview.updateStoryCode({ storyId, code: '<Button second />' });
+    await settled();
+
+    expect(loading()).toEqual([true, undefined]);
+  });
+
+  // A play cannot be stopped: the one before runs to its end, but says nothing into the new run.
+  it('lets a play still running report nothing once the story is drawn afresh again', async () => {
+    const preview = await createPreview();
+    const gate = () => {
+      let open = () => {};
+      play.mockImplementationOnce(() => new Promise<void>((resolve) => (open = resolve)));
+      return () => open();
+    };
+    const releaseFirst = gate();
+    const updating = preview.updateStoryCode({ storyId, code: '<Button />' });
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    const releaseSecond = gate();
+    const resetting = preview.resetStoryCode({ storyId });
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    emit.mockClear();
+    const phases = () =>
+      emit.mock.calls
+        .filter(([type]) => type === STORY_RENDER_PHASE_CHANGED)
+        .map(([, payload]) => (payload as any).newPhase);
+
+    releaseFirst();
+    await updating;
+    expect(phases()).toEqual([]);
+
+    releaseSecond();
+    await resetting;
+    await vi.waitFor(() => expect(phases()).toContain('finished'));
+    expect(phases().filter((phase) => phase === 'played')).toHaveLength(1);
+    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
+  });
+
+  it('lets a play that fails once the story was drawn afresh again say nothing', async () => {
+    const parameters = { throwPlayFunctionExceptions: true };
+    const preview = await createPreview({
+      exports: storyExports({ Primary: { args: { label: 'Hello' }, play, parameters } }),
+    });
+    let fail = () => {};
+    play.mockImplementationOnce(
+      () => new Promise<void>((_, reject) => (fail = () => reject(new Error('Gone'))))
+    );
+    const updating = preview.updateStoryCode({ storyId, code: '<Button />' });
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    await preview.resetStoryCode({ storyId });
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    emit.mockClear();
+
+    fail();
+    await updating;
+
+    expect(emit).not.toHaveBeenCalledWith(PLAY_FUNCTION_THREW_EXCEPTION, expect.anything());
+    expect(emit).not.toHaveBeenCalledWith(STORY_THREW_EXCEPTION, expect.anything());
+    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
+  });
+
+  it('keeps the story drawn from typed code when its play function then fails', async () => {
+    const parameters = { throwPlayFunctionExceptions: true };
+    const preview = await createPreview({
+      exports: storyExports({ Primary: { args: { label: 'Hello' }, play, parameters } }),
+    });
+    play.mockRejectedValueOnce(new Error('Unable to find a menu button'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await settled();
+
+    expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
+    expect(emit).toHaveBeenCalledWith(PLAY_FUNCTION_THREW_EXCEPTION, expect.anything());
+    expect(emit).not.toHaveBeenCalledWith(STORY_THREW_EXCEPTION, expect.anything());
   });
 
   it('reports code that does not compile, and leaves the story as it last was', async () => {
@@ -281,7 +394,7 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({
       storyId,
       code: '<Button',
-      error: { message: 'SyntaxError: Unexpected token' },
+      error: { message: 'This does not compile.' },
     });
     expect(storyCodeEvents()).toHaveLength(2);
     expect(renderToCanvas).toHaveBeenCalledTimes(draws);
@@ -306,10 +419,33 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({
       storyId,
       code: '<Button size={1} />',
-      error: { message: 'TypeError: size is not a string' },
+      error: { message: 'This does not render: size is not a string' },
     });
     // The first code, the second code, and once that the second threw.
     expect(storyCodeEvents()).toHaveLength(3);
+  });
+
+  it('draws the story as it was before two edits that throw a moment after they are drawn', async () => {
+    const preview = await createPreview();
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    const throwsLater: RenderFromCode<Renderer> =
+      async (code, { onError }) =>
+      () => {
+        setTimeout(() => onError(new TypeError(`${code} threw`)), 20);
+        return 'nothing';
+      };
+    renderFromCode.mockImplementationOnce(throwsLater).mockImplementationOnce(throwsLater);
+
+    const first = preview.updateStoryCode({ storyId, code: '<Button size={1} />' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await preview.updateStoryCode({ storyId, code: '<Button size={2} />' });
+    await first;
+
+    await vi.waitFor(() =>
+      expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))')
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
   });
 
   it('draws the story as its file has it when the first code typed for it throws', async () => {
@@ -333,7 +469,31 @@ describe('code typed for a story', () => {
 
     expect(await preview.storyCode({ storyId })).toEqual({ storyId });
     expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
-    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  // Only where a project has play functions throw: by default they fail in the Interactions panel.
+  it('shows a play function that fails on the render of the file again, also after a reset', async () => {
+    const parameters = { throwPlayFunctionExceptions: true };
+    const preview = await createPreview({
+      exports: storyExports({ Primary: { args: { label: 'Hello' }, play, parameters } }),
+    });
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await settled();
+    play.mockRejectedValueOnce(new Error('Unable to find a menu button'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await preview.resetStoryCode({ storyId });
+
+    await vi.waitFor(() =>
+      expect(emit).toHaveBeenCalledWith(STORY_THREW_EXCEPTION, expect.anything())
+    );
+  });
+
+  it('says the names the file of a story hands out, and none for a story it does not have', async () => {
+    const preview = await createPreview();
+
+    expect(await preview.storyCodeNames({ storyId })).toEqual(['Button']);
+    expect(await preview.storyCodeNames({ storyId: 'button--of-another-storybook' })).toEqual([]);
   });
 
   it('says and does nothing for a story it does not have', async () => {
@@ -412,6 +572,11 @@ describe('a story whose code cannot be edited', () => {
       },
     });
     expect(await readOnly({})).toEqual({ storyId, readOnly: 'origin' });
+  });
+
+  it('says any window may speak on its channel, and draws nothing it is given', async () => {
+    vi.stubGlobal('INSECURE_IFRAME_MESSAGING', true);
+    expect(await readOnly({})).toEqual({ storyId, readOnly: 'insecure-iframe-messaging' });
   });
 
   it('says the Content Security Policy forbids typed code, from the first try on', async () => {

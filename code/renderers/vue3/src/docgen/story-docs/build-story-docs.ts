@@ -419,8 +419,16 @@ function enrichStoryDoc(
   };
 }
 
+// The warnings of an incomplete snippet, each of which says so, say it once.
 const withWarnings = (...warnings: (string | undefined)[]) => {
-  const warning = warnings.filter(Boolean).join(' ');
+  const warning = warnings
+    .filter(Boolean)
+    .map((reason, index) =>
+      index > 0
+        ? reason!.replace(/^Incomplete snippet: (.)/, (_, first: string) => first.toUpperCase())
+        : reason
+    )
+    .join(' ');
   return warning ? { warning } : {};
 };
 

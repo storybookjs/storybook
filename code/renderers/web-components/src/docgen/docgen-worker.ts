@@ -22,14 +22,12 @@ export const createDocgenProvider = ({
   createLazyDocgenMiddleware({
     createManager: async (): Promise<BuildStoryComponentsContext | undefined> => {
       const sources = await loadSourceManager(previewFilePath, tsconfig, manifestPaths.length > 0);
-      const [first, ...rest] = [
-        ...(manifestPaths.length > 0 ? [new CemManager(manifestPaths)] : []),
-        ...(sources ? [sources] : []),
-      ];
+      const manifest = manifestPaths.length > 0 ? new CemManager(manifestPaths) : undefined;
+      const [first, ...rest] = [...(manifest ? [manifest] : []), ...(sources ? [sources] : [])];
       // With a manifest, a tag it lacks is often an element of a package, and searching the sources
       // for it analyzes what the story file imports: only the tag of a meta is worth that.
       return first
-        ? { resolver: firstMatch([first, ...rest]), namedTagResolver: first }
+        ? { resolver: firstMatch([first, ...rest]), namedTagResolver: first, manifest }
         : undefined;
     },
     extract: async (context, input) =>

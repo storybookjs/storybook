@@ -495,6 +495,7 @@ jobs:
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.job_minutes) }}
     permissions:
       attestations: read # verify the provenance of the pulled image
+      packages: read # pull the private sandbox image
     # The agent keys live in this environment. The app key for the push tokens lives in
     # ecosystem-qa-file, which only the file job enters, so no job that runs the agent can read it.
     environment: ecosystem-qa
@@ -553,8 +554,8 @@ jobs:
         shell: pwsh
         run: Get-PSDrive -PSProvider FileSystem
 
-      # Without a login, as this job has no package permission: until the package is public the pull
-      # fails and the next step builds the image.
+      # The package is private, so the step logs in with the job token, and logs out before the agent
+      # of this job runs any project's code. A failed pull leaves the next step to build the image.
       - name: Pull the sandbox image
         id: pull
         if: ${{ matrix.sandbox == 'docker' && needs.image.outputs.image != '' }}
@@ -564,6 +565,8 @@ jobs:
           QA_IMAGE: ${{ needs.image.outputs.image }}
         # Sandcastle refuses an image of another uid only after the clone, when no build can follow.
         run: |
+          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           bash ecosystem-qa/tools/sandbox-image.sh verify "$QA_IMAGE"
           docker pull "$QA_IMAGE"
           user="$(docker image inspect --format '{{.Config.User}}' "$QA_IMAGE")"

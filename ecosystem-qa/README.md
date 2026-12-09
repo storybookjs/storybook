@@ -409,7 +409,7 @@ It names the sandbox image by a hash of the Dockerfile and the build arguments, 
 It builds only when the registry answers that the tag does not exist; any other error of the registry ends the `image` job red, so that no error can overwrite the tag.
 It uses a tag that exists only when a GitHub attestation says that this workflow built its digest on `next` or `qa/plans`, and otherwise builds and pushes the image again, so a tag that anyone else pushed is replaced by the next sweep and never handed on.
 After a push it attests the provenance of the new digest with `actions/attest-build-provenance`, which stores the attestation in the registry as well.
-It prints the image with its digest, and each Linux runner checks the attestation again with `gh attestation verify`, pulls that digest without a login and tags it `sb-ecosystem-qa`.
+It prints the image with its digest, and each Linux runner logs in to the registry with its job token, checks the attestation again with `gh attestation verify`, pulls that digest, tags it `sb-ecosystem-qa` and logs out before its agent starts.
 So an image reaches a runner only with an attestation from a run of this workflow on `next` or `qa/plans`.
 When the check or the pull fails, or the `image` job failed, the runner builds the image itself as before, so a registry outage only costs time.
 The package is private when the first push creates it, and the pull fails until a person makes it public, as [Set up by hand](#set-up-by-hand) says.
@@ -623,8 +623,8 @@ That is how a pull request against `qa/plans` that adds a plan gets its red or g
 
 ### Set up by hand
 
-The package `ecosystem-qa-sandbox` of `storybookjs` must be public, so the runners pull it without a login, and only an admin of the org can make it so.
-The first push of the `image` job creates it as private, and until then every runner builds the image.
+The package `ecosystem-qa-sandbox` of `storybookjs` stays private.
+The first push of the `image` job creates it and links it to this repository, so the workflows of this repository read it with their job token.
 Whoever can write the package can push under its tags, but no runner uses an image without an attestation from a run of this workflow on `next` or `qa/plans`, and the next sweep there replaces such a tag.
 
 ## Where results land

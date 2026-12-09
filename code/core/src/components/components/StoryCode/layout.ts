@@ -13,11 +13,14 @@ export const columns = (code: string) =>
 
 /**
  * How a line that wraps hangs: the rows after its first stand two columns in from where its text
- * starts, so the code still reads by its indent. A tab is as wide as it is drawn.
+ * starts, so the code still reads by its indent. An indent of tabs hangs to the next tab stop, as
+ * a tab moves from where the row starts.
  */
 export const hanging = (line: string) => {
-  const indent = /^[ \t]*/.exec(line)![0].replaceAll('\t', '    ').length + 2;
-  return { paddingLeft: `calc(${CODE_INSET}px + ${indent}ch)`, textIndent: `-${indent}ch` };
+  const indent = /^[ \t]*/.exec(line)![0];
+  const lead = indent.replaceAll('\t', '    ').length + 2;
+  const hang = indent.includes('\t') ? Math.ceil(lead / 4) * 4 : lead;
+  return { paddingLeft: `calc(${CODE_INSET}px + ${hang}ch)`, textIndent: `-${hang}ch` };
 };
 
 /** At most `SHOWN_LINES` lines tall where the code is `capped`; longer code scrolls in it. */

@@ -97,19 +97,20 @@ function useLoaded<Key, Value>(
   return value;
 }
 
-const Lines = styled.pre<{ capped: boolean; wrapped: boolean }>(({ capped, wrapped: wrap }) => ({
+const Lines = styled.pre<{ capped: boolean; wrapped: boolean }>(({ capped, wrapped }) => ({
   margin: 0,
   padding: `${CODE_INSET}px 0`,
   font: 'inherit',
   color: 'inherit',
   background: 'none',
-  // A line that does not fit scrolls, also on a page whose own style wraps a `pre`, unless it wraps.
-  whiteSpace: wrap ? 'pre-wrap' : 'pre',
-  overflowWrap: wrap ? 'anywhere' : 'normal',
-  overflowX: wrap ? 'hidden' : 'auto',
+  // A line that does not fit scrolls, also on a page whose own style wraps a `pre`, and where
+  // `wrapped`, wraps as the editor's lines wrap, hanging under its indent.
+  whiteSpace: wrapped ? 'break-spaces' : 'pre',
+  ...(wrapped && { wordBreak: 'break-word' as const, overflowWrap: 'anywhere' as const }),
+  overflowX: wrapped ? 'hidden' : 'auto',
   '> span': {
     display: 'block',
-    width: wrap ? 'auto' : 'fit-content',
+    width: wrapped ? 'auto' : 'fit-content',
     padding: `0 ${CODE_INSET}px`,
     minHeight: LINE_HEIGHT,
   },

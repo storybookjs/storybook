@@ -411,12 +411,15 @@ const unbroken = `<Accordion>
   <AccordionItem value="shipping">
     What are your shipping options?
   </AccordionItem>
+  <AccordionItem value="returns" className="aaaaaaaaaaaaaa bb">
+    xx aaaaaaaaaaaaaaaaa bbb cccc ddddd eeeeee fffffff
+  </AccordionItem>
 </Accordion>`;
 
 /**
  * Where no form of the code fits its place, as on a phone, where Prettier keeps an element with
  * one attribute on one line, a line that is too long wraps, hanging under its indent, before the
- * editor and in it. Nothing runs out of the place sideways.
+ * editor and in it alike. Nothing runs out of the place sideways.
  */
 export const WrapsWhereNoFormFits: Story = {
   args: { code: unbroken, onChange: fn() },
@@ -424,15 +427,15 @@ export const WrapsWhereNoFormFits: Story = {
   play: async ({ canvas, canvasElement }) => {
     const code = canvas.getByRole('textbox');
     await expect(code.scrollWidth).toBeLessThanOrEqual(code.clientWidth);
-    const { height } = code.children[1].getBoundingClientRect();
-    await expect(height).toBeGreaterThan(30);
+    const heights = (lines: Element[]) => lines.map((line) => line.getBoundingClientRect().height);
+    const drawn = heights([...code.children]);
+    await expect(drawn[1]).toBeGreaterThan(30);
 
     const editor = await editorOf(canvasElement);
     await expect(editor.innerText).toBe(unbroken);
     const scroller = canvasElement.querySelector<HTMLElement>('.cm-scroller')!;
     await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
-    const line = editor.querySelectorAll<HTMLElement>('.cm-line')[1];
-    await expect(line.getBoundingClientRect().height).toBe(height);
+    await expect(heights([...editor.querySelectorAll('.cm-line')])).toEqual(drawn);
   },
 };
 

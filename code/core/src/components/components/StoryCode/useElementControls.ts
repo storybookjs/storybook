@@ -146,7 +146,8 @@ export function useElementControls(
   // Once it is there, controls that come later have it from their first paint. Without it, the
   // controls are the story's args, as where the code is not read.
   const [tools, setTools] = useState(loaded);
-  const [unread, setUnread] = useState(false);
+  const [unreadOf, setUnreadOf] = useState<StoryId>();
+  const unread = unreadOf === storyId;
   const wanted = code !== undefined && !tools && !unread;
   useEffect(() => {
     if (!wanted) {
@@ -155,12 +156,12 @@ export function useElementControls(
     let left = false;
     load().then(
       (reader) => !left && setTools(reader),
-      () => !left && setUnread(true)
+      () => !left && setUnreadOf(storyId)
     );
     return () => {
       left = true;
     };
-  }, [wanted]);
+  }, [wanted, storyId]);
 
   const componentId = storyId.split('--')[0];
   const components = story?.components;
@@ -173,9 +174,9 @@ export function useElementControls(
       asking
         ? components!.queries.storyComponents.subscribe(
             { id: componentId },
-            ({ data, isError }) => {
-              // Names that cannot be had are none: the tag's own props are its rows.
-              if (data || isError) {
+            ({ data, isPending }) => {
+              // Once answered, names that are not there are none: the tag's own props are its rows.
+              if (!isPending) {
                 setNamed({ id: componentId, keys: data?.components ?? {} });
               }
             }
@@ -234,9 +235,9 @@ export function useElementControls(
   useEffect(
     () =>
       components && other !== undefined && otherKey !== undefined
-        ? components.queries.storyComponent.subscribe({ key: otherKey }, ({ data, isError }) => {
-            // Props that cannot be had are none: the tag's own props are its rows.
-            if (data || isError) {
+        ? components.queries.storyComponent.subscribe({ key: otherKey }, ({ data, isPending }) => {
+            // Once answered, props that are not there are none: the tag's own props are its rows.
+            if (!isPending) {
               setFetched({ id: componentId, name: other, argTypes: data?.argTypes ?? {} });
             }
           })

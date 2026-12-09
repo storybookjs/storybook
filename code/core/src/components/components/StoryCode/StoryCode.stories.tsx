@@ -438,9 +438,7 @@ export const WrapsWhereNoFormFits: Story = {
   args: { code: unbroken, onChange: fn() },
   decorators: [
     (Story) => (
-      <div style={{ width: 'calc(24ch + 32px)', fontFamily: mono, fontSize: 13 }}>
-        {Story()}
-      </div>
+      <div style={{ width: 'calc(24ch + 32px)', fontFamily: mono, fontSize: 13 }}>{Story()}</div>
     ),
   ],
   play: async ({ canvas, canvasElement }) => {

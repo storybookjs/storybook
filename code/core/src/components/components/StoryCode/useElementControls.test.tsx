@@ -43,6 +43,7 @@ const page = (
     }),
     { initialProps: { shown: places } }
   );
+type Controlled = NonNullable<Parameters<typeof useElementControls>[2]>;
 const withArgs = { ...story, parameters: { __isArgsStory: true } };
 const named = async (rendered: ReturnType<typeof page>, name: string) =>
   waitFor(() => expect(rendered.result.current.controls).toMatchObject({ name }));
@@ -167,7 +168,7 @@ describe('useElementControls', () => {
   });
 
   it('has the props of the component the caret is in, by the key its name has now', async () => {
-    type Listener = (result: { data?: unknown }) => void;
+    type Listener = (result: { data?: unknown; isPending?: boolean }) => void;
     const names = new Set<Listener>();
     const keys = new Map<string, Listener>();
     const service = {
@@ -212,14 +213,14 @@ describe('useElementControls', () => {
 
     say({ Card: 'card', Button: 'two' });
     expect([...keys.keys()]).toEqual(['two']);
-    act(() => keys.get('two')!({ data: undefined }));
+    act(() => keys.get('two')!({ data: undefined, isPending: true }));
     expect(Object.keys(elementOf(rendered).rows)).toContain('kind');
     act(() => keys.get('two')!({ data: { argTypes: { tone: { name: 'tone' } } } }));
     expect(Object.keys(elementOf(rendered).rows)).toContain('tone');
   });
 
   it('keeps the rows of the element the caret left until the props of the next one are there', async () => {
-    type Listener = (result: { data?: unknown }) => void;
+    type Listener = (result: { data?: unknown; isPending?: boolean }) => void;
     let names: Listener | undefined;
     let props: Listener | undefined;
     const service = {
@@ -269,9 +270,7 @@ describe('useElementControls', () => {
       {
         initialProps: {
           storyId: 'card--args',
-          controlled: { ...withArgs, components: service as never } as typeof story & {
-            code?: string;
-          },
+          controlled: { ...withArgs, components: service as never } as Controlled,
         },
       }
     );
@@ -295,6 +294,35 @@ describe('useElementControls', () => {
       },
     });
     await waitFor(() => expect(rendered.result.current).toMatchObject({ name: 'Popover' }));
+  });
+
+  it('has the tag props of a component whose names a server answered without', async () => {
+    type Listener = (result: { data?: unknown; isPending: boolean }) => void;
+    const service = {
+      queries: {
+        storyComponents: {
+          subscribe: (_: unknown, listener: Listener) => {
+            listener({ data: undefined, isPending: false });
+            return () => {};
+          },
+        },
+        storyComponent: { subscribe: () => () => {} },
+      },
+    };
+    const rendered = renderHook(() => {
+      const onCaret = useCodeCaret('card--unnamed', code);
+      return {
+        carets: [onCaret],
+        controls: useElementControls('card--unnamed', storyCodeOf(), {
+          ...story,
+          components: service as never,
+        }),
+      };
+    });
+    await named(rendered, 'Card');
+
+    act(() => rendered.result.current.carets[0](code, inButton));
+    await named(rendered, 'Button');
   });
 
   it('draws no rows of the args of a story without args whose code comes after its first draw', async () => {

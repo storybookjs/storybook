@@ -22,7 +22,8 @@
             ],
             "kind": "props",
             "separator": " ",
-            "space": " ",
+            "space": "
+  ",
             "spread": true,
             "text": "",
           },
@@ -71,7 +72,8 @@ import TemplateStringButton from './TemplateStringButton.vue';
             ],
             "kind": "props",
             "separator": " ",
-            "space": " ",
+            "space": "
+    ",
             "spread": true,
             "text": "",
           },

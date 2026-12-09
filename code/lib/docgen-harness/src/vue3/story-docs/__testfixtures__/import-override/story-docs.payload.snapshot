@@ -22,7 +22,8 @@
             ],
             "kind": "props",
             "separator": " ",
-            "space": " ",
+            "space": "
+  ",
             "spread": true,
             "text": "",
           },

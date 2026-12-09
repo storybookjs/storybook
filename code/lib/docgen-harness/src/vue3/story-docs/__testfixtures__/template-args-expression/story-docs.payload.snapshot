@@ -53,7 +53,7 @@
             "separator": "
       ",
             "space": "
-      ",
+    ",
             "spread": true,
             "text": "",
           },
@@ -178,7 +178,7 @@ const status = ⟦value status in="script"⟫{ state: 'available', version: '1.2
             "separator": "
       ",
             "space": "
-      ",
+    ",
             "spread": true,
             "text": "",
           },

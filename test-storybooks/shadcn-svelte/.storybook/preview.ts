@@ -3,20 +3,18 @@ import { definePreview } from "@storybook/svelte-vite";
 import { themes } from "storybook/theming";
 
 import "../src/app.css";
-import WithToaster from "./with-toaster.svelte";
-
-// The stories follow the light or dark mode of the system, as the manager does; a docs page takes
-// the mode the system has when it loads.
-const dark = window.matchMedia("(prefers-color-scheme: dark)");
-const followScheme = () => document.documentElement.classList.toggle("dark", dark.matches);
-followScheme();
-dark.addEventListener("change", followScheme);
+import AppLayout from "./app-layout.svelte";
 
 export default definePreview({
 	addons: [addonDocs()],
 	tags: ["autodocs"],
-	decorators: [() => ({ Component: WithToaster })],
+	decorators: [() => ({ Component: AppLayout })],
 	parameters: {
-		docs: { toc: true, theme: dark.matches ? themes.dark : themes.light },
+		docs: {
+			toc: true,
+			// The stories follow the system's mode, as shadcn-svelte's docs do; the docs page follows
+			// the mode the system has when it loads.
+			theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? themes.dark : themes.light,
+		},
 	},
 });

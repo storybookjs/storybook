@@ -1,4 +1,4 @@
-import type { ArgsStoryFn, RenderContext } from 'storybook/internal/types';
+import type { Args, ArgsStoryFn, Globals, RenderContext } from 'storybook/internal/types';
 
 import '@angular/compiler';
 import { CommonModule } from '@angular/common';
@@ -12,23 +12,28 @@ export const rendererFactory = new RendererFactory();
 
 export const render: ArgsStoryFn<AngularRenderer> = (props) => ({ props });
 
-// Whether a typed template draws each canvas. A story without a template of its own keeps the one
-// drawn before, so a swap between the story's own render and typed code draws it afresh.
-const drawnTyped = new WeakMap<HTMLElement, boolean>();
+// The render, args and globals each canvas was drawn with. A story without a template of its own keeps
+// the one drawn before, so a swap between the story's own render and typed code draws it afresh.
+const drawnBy = new WeakMap<HTMLElement, { render: unknown; args: Args; globals: Globals }>();
+
+const changed = (before: Args | undefined, after: Args) =>
+  !before ||
+  Object.keys({ ...before, ...after }).some((name) => !Object.is(before[name], after[name]));
 
 export async function renderToCanvas(
   {
     storyFn,
     showMain,
     forceRemount,
-    storyContext: { component, id: storyId, originalStoryFn },
+    storyContext: { component, id: storyId, originalStoryFn, args = {}, globals = {} },
   }: RenderContext<AngularRenderer>,
   element: HTMLElement
 ) {
   showMain();
   const typed = typedRenders.has(originalStoryFn);
-  const swapped = typed !== (drawnTyped.get(element) ?? false);
-  drawnTyped.set(element, typed);
+  const drawn = drawnBy.get(element);
+  const swapped = typed !== typedRenders.has(drawn?.render as object);
+  drawnBy.set(element, { render: originalStoryFn, args, globals });
 
   const renderer = await rendererFactory.getRendererInstance(element);
 
@@ -47,6 +52,17 @@ export async function renderToCanvas(
           ...imports.flat(Infinity),
         ])
       : undefined;
+  // An app it keeps keeps the props the story made, which a reader may have changed (an open
+  // panel, a model), and is given only the values of the typed template, where an edit of the code
+  // drew it: every edit makes a render of its own. A change of args, globals or loaded data, which
+  // draws the same render again, or comes in one draw with an edit, gives the app all the props.
+  const keptProps =
+    valued &&
+    drawn?.render !== originalStoryFn &&
+    !changed(drawn?.args, args) &&
+    !changed(drawn?.globals, globals)
+      ? valued.values
+      : undefined;
   await renderer
     .render({
       storyId,
@@ -54,6 +70,7 @@ export async function renderToCanvas(
         ? { ...story, template: valued.template, props: { ...story.props, ...valued.values } }
         : story,
       skeleton: valued?.skeleton,
+      keptProps,
       component,
       forced: !forceRemount && !swapped,
       typed,

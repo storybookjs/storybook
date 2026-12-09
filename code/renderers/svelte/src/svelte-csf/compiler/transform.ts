@@ -60,14 +60,29 @@ export async function transformSvelteCsf(params: TransformSvelteCsfParams) {
   });
 
   // A compiled component has the imports of both scripts and what the module script declares at
-  // its top. What the instance script declares belongs to the component.
-  const authored = [
-    ...(svelteAST.module ? [svelteAST.module.content] : []),
-    ...(svelteAST.instance?.content.body.filter(({ type }) => type === 'ImportDeclaration') ?? []),
-  ].map((node) => {
+  // its top. What the instance script declares belongs to the component, so typed markup is given
+  // the rest of the instance script itself, as `__instanceScript`, to compile as its own.
+  const source = (node: object) => {
     const { start, end } = span(node);
     return rawCode.slice(start, end);
-  });
+  };
+  const { instance } = svelteAST;
+  const imports = instance?.content.body.filter(({ type }) => type === 'ImportDeclaration') ?? [];
+  const authored = [...(svelteAST.module ? [svelteAST.module.content] : []), ...imports].map(
+    source
+  );
+  // Cut from the script's text, as a statement of the AST without TypeScript can have no positions.
+  let script = '';
+  if (instance) {
+    const text = new MagicString(rawCode);
+    imports.forEach((node) => text.remove(span(node).start, span(node).end));
+    script = text.slice(span(instance.content).start, span(instance.content).end).trim();
+  }
+  if (script) {
+    const declaration = `const __instanceScript = ${JSON.stringify(script)};`;
+    magicCompiledCode.append(`\n${declaration}`);
+    authored.push(declaration);
+  }
   // The story index knows the file by its path from where Storybook runs, as the builders do: Vite
   // knows it by its real path, so the folder it runs from is taken as real too.
   const moduleScope = moduleScopeRegistration(

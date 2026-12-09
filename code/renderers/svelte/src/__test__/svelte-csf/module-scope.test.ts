@@ -4,7 +4,7 @@ import Button from './button.svelte';
 import Example from './example.svelte';
 import * as Stories from './module-scope.stories.svelte';
 
-it('hands out the imports of both scripts and what the module script declares', () => {
+it('hands out the imports of both scripts, what the module script declares, and the rest of the instance script', () => {
   // Under the path of the file from where the tests run, beside its exports and not among them.
   const [, moduleScope] =
     Object.entries(
@@ -18,5 +18,6 @@ it('hands out the imports of both scripts and what the module script declares', 
     Example,
     Story: expect.any(Function),
     Button,
+    __instanceScript: 'let count = $state(0);',
   });
 });

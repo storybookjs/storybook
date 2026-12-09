@@ -534,7 +534,7 @@ describe('code that reads whole', () => {
     ['JSX', jsx, '<Card label="H" />', 5],
     ['a template', slotted, '<my-card label="H"></my-card>', 8],
   ] as const)(
-    'reads %s whole at every key of an attribute, but while its quote is open',
+    'reads %s whole at every key of an attribute, except while its quote is open',
     (_, language, code, at) => {
       for (let length = 1; length <= typed.length; length++) {
         const text = code.slice(0, at) + typed.slice(0, length) + code.slice(at);
@@ -578,6 +578,7 @@ describe('code of each kind that reads whole', () => {
       '{#if shown}<Button bind:value={value} onclick={() => go()}>Go</Button>{/if}',
     ],
     ['a mustache template', mustache, '<p class="{{tone}}">{{label}}</p>'],
+    ['JSX with comments', jsx, '<Button>\n  {/* a note */}\n  {// a line\n  }\n  {}Go\n</Button>'],
   ] as const)('reads valid %s whole', (_, language, code) => {
     expect(language.reads(code)).toBe(true);
   });

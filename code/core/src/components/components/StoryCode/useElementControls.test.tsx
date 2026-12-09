@@ -335,6 +335,18 @@ describe('useElementControls', () => {
     expect(elementOf(rendered).args).toMatchObject({ label: 'hi', size: 'sm' });
   });
 
+  it('writes nothing from the controls of code that does not read whole when it is first read', async () => {
+    const half = '<Button label=" size={"sm"}>Go</Button>';
+    const storyCode = storyCodeOf(half);
+    const rendered = page('button--half', [{ code: half }], storyCode, {
+      ...story,
+      component: { name: 'Button', argTypes: {} },
+    });
+    await named(rendered, 'Button');
+    act(() => elementOf(rendered).updateArgs({ size: 'lg' }));
+    expect(storyCode.update).not.toHaveBeenCalled();
+  });
+
   it('keeps no rows of the story it was of before', async () => {
     const service = {
       queries: {

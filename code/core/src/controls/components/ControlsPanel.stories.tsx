@@ -7,6 +7,7 @@ import {
   type StoryCodeState,
 } from 'storybook/internal/core-events';
 
+import { forgetCaret } from 'storybook/internal/components';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { ManagerContext } from 'storybook/manager-api';
@@ -177,6 +178,8 @@ const docgenService: any = { queries: { docgen: serviceGetDocgen } };
 const meta = {
   component: ControlsPanel,
   args: { saveStory: fn(), createStory: fn() },
+  // A caret put in a story's code is the page's, and the stories share one; each starts untouched.
+  beforeEach: () => forgetCaret(serviceStoryData.id),
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={managerContext}>{storyFn()}</ManagerContext.Provider>
@@ -880,9 +883,9 @@ const tableTitle = (canvasElement: HTMLElement) =>
   );
 
 /**
- * The controls of code that takes no args are of one of its elements: before a caret is in one,
- * the first that is the story's component. A control shows what the tag says, and setting it
- * writes into the code, through the preview's frame. It sets no arg.
+ * A story drawn by its args has their controls until someone puts the caret in its code. Then they
+ * are of one of its elements, the first that is the story's component. A control shows what the
+ * tag says, and setting it writes into the code, through the preview's frame. It sets no arg.
  */
 export const ControlsOfAnElement: Story = {
   args: { storyDocsService: liveStoryDocsService, docgenService },
@@ -896,6 +899,11 @@ export const ControlsOfAnElement: Story = {
     describedChannel.emit(STORY_FINISHED, { storyId });
     describedChannel.emit.mockClear();
 
+    // The story's args have the controls until someone puts the caret in its code.
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
+    await expect(canvasElement.querySelector('thead th:first-of-type')).toHaveTextContent('Name');
+
+    await editorOf(canvasElement);
     await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
     await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
 

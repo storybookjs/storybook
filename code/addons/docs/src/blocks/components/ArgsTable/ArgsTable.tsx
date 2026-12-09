@@ -194,15 +194,19 @@ const Card = styled(TablePositionWrapper)(({ theme }) => ({
   boxShadow:
     theme.base === 'light' ? '0px 1px 3px rgba(0, 0, 0, 0.10)' : '0px 1px 3px rgba(0, 0, 0, 0.20)',
   containerType: 'inline-size',
-  // On a phone the name and its control are what stay; the description and default give way. A
-  // control is as wide as its column, and a long name breaks, so neither leaves the card.
+  // On a phone the name and its control are what stay; the description and default give way. The
+  // columns have the card's width between them: a control is as wide as its column, and a name too
+  // long for its column breaks, so neither leaves the card.
   '@container (max-width: 599px)': {
     'th:nth-of-type(2), td:nth-of-type(2), th:nth-of-type(3), td:nth-of-type(3)': {
       display: 'none',
     },
-    'th:first-of-type, td:first-of-type, th:first-of-type *, td:first-of-type *': {
+    table: { tableLayout: 'fixed' },
+    'table thead th:first-of-type, table td:first-of-type': {
+      width: '40%',
       overflowWrap: 'anywhere',
     },
+    'table thead th:last-of-type, table td:last-of-type': { width: '60%' },
     'td :is(input, textarea, select)': {
       width: '100%',
       minWidth: 0,

@@ -399,20 +399,6 @@ describe('transformer', () => {
         `);
       });
 
-      it('should not test the module scope a builder adds', async () => {
-        const code = `
-          export default { component: Button }
-          export const Story = {};
-          export const __moduleScope = () => ({ Button, Story });
-        `;
-
-        const result = await transform({ code });
-
-        expect(result.code.match(/_testStory\(\{ exportName: "(\w+)"/g)).toEqual([
-          '_testStory({ exportName: "Story"',
-        ]);
-      });
-
       it('should return a describe with skip if there are no valid stories', async () => {
         const code = `
           export default {

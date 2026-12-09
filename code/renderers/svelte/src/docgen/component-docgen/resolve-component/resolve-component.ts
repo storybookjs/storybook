@@ -39,8 +39,6 @@ export interface ResolvedSvelteComponent {
   componentPath: string;
   exportName: string;
   name: string;
-  /** What the story file writes for it, where that is not `name`: `Accordion.Root`. */
-  codeName?: string;
 }
 
 const moduleResolver = createModuleResolver({
@@ -150,15 +148,11 @@ function resolveComponentNode(
   const { importId, path, exportName, localName } = resolved.component;
   if (!importId) return undefined;
   if (!path || !isComponent(path, exportName)) throw unresolved(importId, exportName);
-  // The meta's component as markup writes its tag, `Accordion.Root`, where that is not its name.
+  // The meta's component is named as the story file writes it, `Accordion.Root`, as markup writes
+  // its tag, and as the other renderers name it.
   const written = node ? undefined : memberName(expression);
   const tag = written && startsWithCapital(written.slice(written.lastIndexOf('.') + 1));
-  return {
-    componentPath: path,
-    exportName,
-    name: localName,
-    ...(tag && written !== localName ? { codeName: written } : {}),
-  };
+  return { componentPath: path, exportName, name: tag ? written : localName };
 }
 
 export async function resolveStoryComponent(
@@ -197,8 +191,11 @@ export async function resolveStorySubcomponents(
   return resolved;
 }
 
-// `UI.Button` as written, when a node is such a chain of names.
+// `UI.Button` as written, when a node is such a chain of names, also as `UI.Button as any`.
 function memberName(node: ESTreeNode): string | undefined {
+  if (/^TS(As|Satisfies|NonNull|Instantiation)Expression$/.test(node.type)) {
+    return memberName((node as { expression: ESTreeNode }).expression);
+  }
   if (node.type === 'Identifier') return node.name;
   if (node.type !== 'MemberExpression' || node.computed || node.property.type !== 'Identifier') {
     return undefined;

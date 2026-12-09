@@ -2,8 +2,8 @@
   "ArgsDefaultRender": "html`<lit-toolkit-shapes
   size="small &amp; &lt;changed>"
   level="4"
-  label="Default render &amp; &lt;changed>"
   .tags=${['b & <changed>']}
+  label="Default render &amp; &lt;changed>"
   .onToolkitResize=${() => {}}
 ></lit-toolkit-shapes>`",
   "DomNode": "const DomNode = () => {

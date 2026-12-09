@@ -1,7 +1,7 @@
 html`<lit-toolkit-shapes
   size="small"
   level="3"
-  label="Default render"
   .tags=${['b']}
+  label="Default render"
   .onToolkitResize=${() => {}}
 ></lit-toolkit-shapes>`

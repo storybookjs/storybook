@@ -9,15 +9,15 @@
       "snippet": "html`<lit-toolkit-shapes
   size="small"
   level="3"
-  label="Default render"
   .tags=${['b']}
+  label="Default render"
   .onToolkitResize=${() => {}}
 ></lit-toolkit-shapes>`",
       "template": "html`⟦style base-part selector="lit-toolkit-shapes::part(base)"⟫⟧⟦style active-state selector="lit-toolkit-shapes:state(active)"⟫⟧<lit-toolkit-shapes⟦attr size mode="field" ~"\n  "⟫
   size="small"⟧⟦attr level mode="field" ~"\n  "⟫
-  level="3"⟧⟦attr label mode="field" ~"\n  "⟫
-  label="Default render"⟧⟦prop tags ~"\n  "⟫
-  .tags=${['b']}⟧⟦prop onToolkitResize ~"\n  "⟫
+  level="3"⟧⟦attr tags mode="field" ~"\n  "⟫
+  .tags=${['b']}⟧⟦attr label mode="field" ~"\n  "⟫
+  label="Default render"⟧⟦prop onToolkitResize ~"\n  "⟫
   .onToolkitResize=${() => {}}⟧⟦attr oldSize name="old-size" mode="field" ~"\n  "⟫⟧⟦attr target mode="field" ~"\n  "⟫⟧⟦attr when mode="field" ~"\n  "⟫⟧⟦cssattr * properties=[{"arg":"--toolkit-color","property":"--toolkit-color"},{"arg":"--toolkit-scale","property":"--toolkit-scale"},{"arg":"--toolkit-font","property":"--toolkit-font"},{"arg":"--toolkit-gap","property":"--toolkit-gap"}] ~"\n  "⟫⟧⟦prop computed ~"\n  "⟫⟧⟦prop version ~"\n  "⟫⟧⟦prop pressed ~"\n  "⟫⟧⟦prop onSelect ~"\n  "⟫⟧
 >⟦slot default-slot name="default"⟫⟧⟦slot label-slot name="label"⟫⟧</lit-toolkit-shapes>`",
     },

@@ -519,6 +519,19 @@ describe('buildStoryDocsPayload', () => {
       },
     },
     {
+      name: 'array literal holding code for an attribute without a field as its property',
+      source: `
+        import { extra } from './data';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { variant: [{ a: 1 }, extra] } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element .variant=${[{ a: 1 }, extra]}></test-element>`',
+      },
+    },
+    {
       name: 'object for a field-backed attribute as its property',
       source: `
         export default { title: 'Example/TestElement', component: 'test-element' };
@@ -531,7 +544,7 @@ describe('buildStoryDocsPayload', () => {
       },
     },
     {
-      name: 'code the snippet prints leaves nothing in it unresolved',
+      name: 'code reading a story-file local keeps its warning',
       source: `
         const local = ['a'];
         export default { title: 'Example/TestElement', component: 'test-element' };
@@ -541,6 +554,7 @@ describe('buildStoryDocsPayload', () => {
         id: 'example-testelement--primary',
         name: 'Primary',
         snippet: 'html`<test-element .items=${local.map((item) => item)}></test-element>`',
+        warning: 'Incomplete snippet: `local` could not be resolved statically.',
       },
     },
     {
@@ -565,7 +579,20 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: 'html`<test-element>${unsafeHTML(html`<em>Hi</em>`)}</test-element>`',
+        snippet: 'html`<test-element>${unsafeHTML(String(html`<em>Hi</em>`))}</test-element>`',
+      },
+    },
+    {
+      name: 'slot code that is not a string, as text',
+      source: `
+        import { count } from './data';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { 'default-slot': count } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element>${unsafeHTML(String(count))}</test-element>`',
       },
     },
     {
@@ -606,10 +633,10 @@ describe('buildStoryDocsPayload', () => {
         name: 'Primary',
         snippet: `html\`<test-element>
   <span slot="actions">
-    \${unsafeHTML([
+    \${unsafeHTML(String([
       first,
       second,
-    ].join(''))}
+    ].join('')))}
   </span>
 </test-element>\``,
       },
@@ -941,8 +968,8 @@ describe('buildStoryDocsPayload', () => {
       name: 'default true',
       args: `{ active: false }`,
       expected: {
-        snippet: 'html`<test-element></test-element>`',
-        warning: 'Incomplete snippet: false values an attribute cannot express: `active`.',
+        snippet: 'html`<test-element .active=${false}></test-element>`',
+        warning: undefined,
       },
     },
     {
@@ -954,7 +981,7 @@ describe('buildStoryDocsPayload', () => {
       },
     },
   ])(
-    'warns only for false boolean args whose default is true: $name',
+    'sets false as a property only where a field defaults to true: $name',
     async ({ args, expected }) => {
       const story = await firstStory(`
       export default { title: 'Example/TestElement', component: 'test-element' };
@@ -990,6 +1017,17 @@ describe('the template', () => {
     );
     expect(fill(template, initialArgs, { label: 'a `b` ${c} \\d' })).toBe(
       'html`<test-element label="a \\`b\\` \\${c} \\\\d" count="2" disabled>Hi</test-element>`'
+    );
+  });
+
+  it('binds an object for an attribute as an attribute once a control sets a string', async () => {
+    const { snippet, template } = await firstTemplate(`
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = { args: { variant: { a: 1 } } };
+    `);
+    expect(snippet).toBe('html`<test-element .variant=${{ a: 1 }}></test-element>`');
+    expect(fill(template, { variant: { a: 1 } }, { variant: 'primary' })).toBe(
+      'html`<test-element variant="primary"></test-element>`'
     );
   });
 

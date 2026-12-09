@@ -1,25 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { litExpression, litTemplate } from './lit-template.ts';
+import { escapeTemplateText } from './lit-template.ts';
 
-describe('litTemplate', () => {
+describe('escapeTemplateText', () => {
   it.each([
+    { name: 'plain text', input: '<x-el label="Go"></x-el>', expected: '<x-el label="Go"></x-el>' },
     {
-      name: 'markup',
-      input: '<x-el label="Go"></x-el>',
-      expected: 'html`<x-el label="Go"></x-el>`',
+      name: 'template literal syntax',
+      input: 'a `b` ${c} \\d',
+      expected: 'a \\`b\\` \\${c} \\\\d',
     },
-    {
-      name: 'template literal syntax in text',
-      input: '<x-el label="a `b` ${c} \\d"></x-el>',
-      expected: 'html`<x-el label="a \\`b\\` \\${c} \\\\d"></x-el>`',
-    },
-    {
-      name: 'expressions, left as code',
-      input: `<x-el .items=${litExpression("['`a`']")}>${litExpression('html`<b>${x}</b>`')}</x-el>`,
-      expected: "html`<x-el .items=${['`a`']}>${html`<b>${x}</b>`}</x-el>`",
-    },
+    { name: 'a dollar sign alone', input: 'Costs $5 {each}', expected: 'Costs $5 {each}' },
   ])('$name', ({ input, expected }) => {
-    expect(litTemplate(input)).toBe(expected);
+    expect(escapeTemplateText(input)).toBe(expected);
   });
 });

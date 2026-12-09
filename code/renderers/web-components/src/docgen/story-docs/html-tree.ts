@@ -12,7 +12,6 @@ import {
   type HtmlNode,
   VOID_ELEMENTS,
 } from '../../html-parse.ts';
-import { litExpression } from '../../lit-template.ts';
 import type { HtmlHole, HtmlHolePlace } from '../../snippet-holes.ts';
 import { escapeAttribute, inlineText, quotedAttribute } from '../../snippet-values.ts';
 
@@ -34,6 +33,8 @@ interface HoleTag {
   first: boolean;
   last: boolean;
 }
+
+const litExpression = (code: string): string => `\${${code}}`;
 
 // Html laid out in 80 columns. With `marks`, the template of the same html: each `hole` node and
 // attribute marks what it prints as its hole. A value that prints nothing goes at the end of the

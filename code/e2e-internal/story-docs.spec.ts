@@ -708,7 +708,7 @@ test.describe('story-docs open service', () => {
         page,
         '/story/addons-docs-components-argstable-argstable--sections-on-a-phone'
       );
-      const titles = previewFrame(page).locator('tbody > tr > td[colspan="1"]');
+      const titles = previewFrame(page).locator('tbody > tr[title] > td:first-child');
       await expect(titles).toHaveCount(3, { timeout: PREVIEW_STORY_TIMEOUT });
       const broken = await titles.evaluateAll((cells) =>
         cells.flatMap((cell) =>
@@ -730,6 +730,25 @@ test.describe('story-docs open service', () => {
         )
       );
       expect(broken).toStrictEqual([]);
+    });
+  });
+
+  // A table without a card, as the ArgTypes block's, has its sections in its own width: the page
+  // does not scroll sideways.
+  test.describe('a table of sections without a card', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test('stays within the page', async ({ page }) => {
+      await gotoStory(page, '/docs/addons-docs-blocks-argtypes--docs');
+      const sections = previewFrame(page).locator('tbody > tr[title] > td:first-child');
+      await expect(sections.first()).toBeVisible({ timeout: PREVIEW_STORY_TIMEOUT });
+      const overflow = await previewFrame(page)
+        .locator('body')
+        .evaluate(() => {
+          const root = document.scrollingElement!;
+          return root.scrollWidth - root.clientWidth;
+        });
+      expect(overflow).toBe(0);
     });
   });
 

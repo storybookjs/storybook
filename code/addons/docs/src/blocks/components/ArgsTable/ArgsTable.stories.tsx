@@ -103,8 +103,8 @@ export const SubsectionsOnly = {
 };
 
 /**
- * On a phone a section's title is as wide as its band, not its name column: no word of it breaks,
- * and a folded subsection says how many rows it holds after its title.
+ * On a phone a section's title is as wide as its band, not its name column, so no word of it breaks.
+ * `e2e-internal/story-docs.spec.ts` checks each word.
  */
 export const SectionsOnAPhone: Story = {
   args: {
@@ -129,25 +129,6 @@ export const SectionsOnAPhone: Story = {
       </div>
     ),
   ],
-  play: async ({ canvasElement }) => {
-    const titles = [...canvasElement.querySelectorAll('tbody > tr > td[colspan="1"]')];
-    await expect(titles).toHaveLength(3);
-    const broken = titles.flatMap((cell) => {
-      const text = [...cell.querySelectorAll('span')].flatMap((span) =>
-        [...span.childNodes].filter((node): node is Text => node instanceof Text)
-      );
-      return text.flatMap((node) =>
-        [...node.data.matchAll(/\S+/g)].filter((word) => {
-          const range = document.createRange();
-          range.setStart(node, word.index);
-          range.setEnd(node, word.index + word[0].length);
-          const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
-          return lines.size > 1;
-        })
-      );
-    });
-    await expect(broken.map(([word]) => word)).toStrictEqual([]);
-  },
 };
 
 export const AllControls = {

@@ -58,11 +58,19 @@ describe('templateValues', () => {
       `<sb-button [label]="name | uppercase" [size]="size" />`,
       `@for (item of items; track item) {<i>{{ item }}</i>}`,
       `<pre>  as is </pre><div ngNonBindable>{{ raw }}</div>`,
+      `<ng-template i18n>Translated</ng-template><span i18n>Translated</span>`,
     ].join('');
 
     expect(templateValues(template, [ButtonComponent, ActionComponent])).toEqual({
       template: template.replace('tone="danger"', '[tone]="__sbValue0"'),
       values: { __sbValue0: 'danger' },
+    });
+  });
+
+  it('reads text with its whitespace collapsed, as Angular draws it', () => {
+    expect(templateValues(`<p>\n  Save\n  and   close\u00a0now\n</p>`, [])).toEqual({
+      template: `<p>\n  {{ __sbValue0 }}\n</p>`,
+      values: { __sbValue0: 'Save and close\u00a0now' },
     });
   });
 

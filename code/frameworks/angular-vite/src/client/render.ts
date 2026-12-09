@@ -12,7 +12,7 @@ export const rendererFactory = new RendererFactory();
 export const render: ArgsStoryFn<AngularRenderer> = (props) => ({ props });
 
 // Whether a typed template draws each canvas. A story without a template of its own keeps the one
-// drawn before, so a swap to it from typed code draws it afresh.
+// drawn before, so a swap between the story's own render and typed code draws it afresh.
 const drawnTyped = new WeakMap<HTMLElement, boolean>();
 
 export async function renderToCanvas(
@@ -31,14 +31,14 @@ export async function renderToCanvas(
 
   const renderer = await rendererFactory.getRendererInstance(element);
 
-  // A template is drawn with its values read from props, so that an edit of a value, typed or
-  // written by a control, is drawn into the running app with what a reader did there.
+  // Typed code is drawn with its literal values read from props, so that an edit of a value, typed
+  // or written by a control, is drawn into the running app with what a reader did there.
   const story = storyFn();
   const { declarations = [], imports = [] } = story.moduleMetadata ?? {};
   const valued =
-    story.template === undefined
-      ? undefined
-      : templateValues(story.template, [component, ...declarations.flat(), ...imports.flat()]);
+    typed && typeof story.template === 'string'
+      ? templateValues(story.template, [component, ...declarations.flat(), ...imports.flat()])
+      : undefined;
 
   await renderer
     .render({
@@ -47,7 +47,7 @@ export async function renderToCanvas(
         ? { ...story, template: valued.template, props: { ...story.props, ...valued.values } }
         : story,
       component,
-      forced: !forceRemount && !(swapped && story.template === undefined),
+      forced: !forceRemount && !swapped,
       targetDOMNode: element,
     })
     // Angular rejects the bootstrap with what it handed the ErrorHandler of a typed template.

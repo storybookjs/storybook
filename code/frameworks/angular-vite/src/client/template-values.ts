@@ -6,6 +6,7 @@ import {
   type TmplAstBoundAttribute,
   type TmplAstElement,
   TmplAstRecursiveVisitor,
+  type TmplAstTemplate,
   type TmplAstText,
   createCssSelectorFromNode,
   parseTemplate,
@@ -15,6 +16,9 @@ import { type Type, reflectComponentType } from '@angular/core';
 
 // Elements whose content Angular keeps as written, or does not bind.
 const VERBATIM = new Set(['pre', 'textarea', 'script', 'style']);
+
+// The whitespace Angular collapses in text; a no-break space is not among it.
+const WHITESPACE = /[ \f\n\r\t\v\u1680\u180e\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
 
 // What a component an element matches takes: its inputs, by the name a template binds, and the
 // attributes its selector names, which must stay as written for it to match.
@@ -82,13 +86,20 @@ export function templateValues(
       super.visitElement(element);
     }
 
+    override visitTemplate(template: TmplAstTemplate) {
+      if (!template.i18n) {
+        super.visitTemplate(template);
+      }
+    }
+
     override visitText({ sourceSpan }: TmplAstText) {
       const written = template.slice(sourceSpan.start.offset, sourceSpan.end.offset);
       const text = written.trim();
       // Text with a character reference is read as other text than it is written.
       if (text && !text.includes('&')) {
         const start = sourceSpan.start.offset + written.indexOf(text);
-        edits.push([start, start + text.length, text, (prop) => `{{ ${prop} }}`]);
+        const value = text.replace(WHITESPACE, ' ');
+        edits.push([start, start + text.length, value, (prop) => `{{ ${prop} }}`]);
       }
     }
   }

@@ -197,7 +197,7 @@ test.describe('Svelte', () => {
       await expect(root.getByRole('button', { name: 'Second: 0' })).toBeVisible();
     });
 
-    test('two stories of a docs page each keep their own values', async ({ page }) => {
+    test('two stories of a docs page each keep their own values and state', async ({ page }) => {
       const sbPage = new SbPage(page, expect);
       await sbPage.navigateToStory('stories/renderers/svelte/decorators', 'docs');
       const root = sbPage.previewRoot();
@@ -207,10 +207,11 @@ test.describe('Svelte', () => {
       const story = (id: string) =>
         root.locator(`#story--stories-renderers-svelte-decorators--${id}-inner`);
       await typeCode(page, codes.nth(2), '<Button text="One" />');
+      await story('with-bare-blue-border').getByRole('button', { name: 'One: 0' }).click();
       await typeCode(page, codes.nth(3), '<Button text="Two" />');
       await typeCode(page, codes.nth(2), '<Button text="Uno" />');
 
-      await expect(story('with-bare-blue-border').getByRole('button')).toHaveText('Uno: 0');
+      await expect(story('with-bare-blue-border').getByRole('button')).toHaveText('Uno: 1');
       await expect(story('with-prepared-blue-border').getByRole('button')).toHaveText('Two: 0');
     });
   });

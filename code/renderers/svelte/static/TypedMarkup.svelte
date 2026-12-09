@@ -1,11 +1,9 @@
 <script module>
   // A value of the markup, in a signal of its own: an edit re-runs only what reads a value it
   // changed, so a child keeps what it made of the others, such as the item it opened itself.
+  // The props a component is given as values have a signal each, and one for which there are.
   class Hole {
     value = $state.raw();
-  }
-  // The props a component is given as values, a signal each, and one for which there are.
-  class Props {
     record = $state({});
   }
 </script>
@@ -22,21 +20,25 @@
       holes.forEach((value, index) => {
         const cell = (cells[index] ??= new Hole());
         if (spreads.includes(index)) {
-          const { record } = (cell.props ??= new Props());
+          const { record } = cell;
           for (const key of Object.keys(record)) {
             if (!(key in value)) {
               delete record[key];
             }
           }
           for (const [key, prop] of Object.entries(value)) {
-            if (record[key] !== prop) {
+            if (!Object.is(record[key], prop)) {
               record[key] = prop;
             }
           }
           if (cell.value !== record) {
             cell.value = record;
           }
-        } else if (JSON.stringify(value) !== JSON.stringify(cell.value)) {
+        } else if (
+          typeof value === 'object' && value
+            ? JSON.stringify(value) !== JSON.stringify(cell.value)
+            : !Object.is(value, cell.value)
+        ) {
           cell.value = value;
         }
       })

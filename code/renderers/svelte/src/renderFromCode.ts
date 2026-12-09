@@ -140,11 +140,15 @@ function holesOf(code: string) {
     const spread = attributes.findLastIndex((attribute) => attribute.type !== 'Attribute');
     const props: Record<string, unknown> = {};
     attributes.forEach((attribute, index) => {
-      // Svelte wants some attributes written out, such as an input's `type` when it binds a value.
+      // Svelte wants some attributes written out, such as an input's `type` when it binds a value,
+      // and says so of others, such as `onclick="…"`. An element writes `value`, `checked` and
+      // `selected` out as its default, which a written `min` or `max` of a range comes before.
       if (
         attribute.type !== 'Attribute' ||
         /^(slot|this)$/.test(attribute.name) ||
-        (node.type === 'RegularElement' && /^(type|contenteditable|xmlns)$/.test(attribute.name))
+        (node.name.startsWith('svelte:') && node.name !== 'svelte:element') ||
+        (node.type === 'RegularElement' &&
+          /^(type|contenteditable|xmlns|value|checked|selected|on.*)$/.test(attribute.name))
       ) {
         return;
       }
@@ -250,9 +254,9 @@ const same = (a: unknown, b: unknown) =>
     Object.keys(a as object).length === Object.keys(b as object).length &&
     Object.entries(a as object).every(([key, value]) => (b as any)[key] === value));
 
-// The components drawn last, by what the markup compiles to and the names it reads. Markup that
+// The components drawn last, by what the markup compiles to and the names it reads, and the values of those. Markup that
 // differs only where Svelte reads no difference, such as the spaces between attributes, is one.
-const compiled = new Map<string, { scope: unknown[]; Markup: SvelteRenderer['component'] }>();
+const compiled = new Map<string, { scope: unknown[]; Markup: SvelteRenderer['component'] }[]>();
 
 export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope }, onError }) => {
   // The markup is compiled with the instance script of its file, so it reads and binds what that
@@ -266,9 +270,15 @@ export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope
   const componentOf = (markup: string) => {
     const { code: js } = compileMarkup(markup, script);
     const key = [js, ...names].join('\0');
-    const known = compiled.get(key);
-    if (known?.scope.every((value, index) => same(value, given[index]))) {
-      return known.Markup;
+    // Stories of two files, side by side on a page, can have the same markup.
+    const known = compiled.get(key) ?? [];
+    compiled.delete(key);
+    compiled.set(key, known);
+    const drawn = known.find(({ scope }) =>
+      scope.every((value, index) => same(value, given[index]))
+    );
+    if (drawn) {
+      return drawn.Markup;
     }
     // The compiled module is run as a function: its `$` has to be the runtime the preview's own
     // components run on, and no module in the browser can import that by name.
@@ -287,9 +297,9 @@ export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope
           : given[index]
       )
     );
-    compiled.delete(key);
-    compiled.set(key, { scope: given, Markup });
-    if (compiled.size > 20) {
+    known.push({ scope: given, Markup });
+    // Each key typed makes one, so a story on the page edited a while ago keeps its own.
+    if (compiled.size > 100) {
       compiled.delete(compiled.keys().next().value!);
     }
     return Markup;

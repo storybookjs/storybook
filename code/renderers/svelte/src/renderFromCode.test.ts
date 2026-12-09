@@ -403,5 +403,19 @@ describe('renderFromCode', () => {
       );
       expect(canvas.querySelector('input')?.value).toBe('-1');
     });
+
+    it('draws the value of an input as its default, after the range it is in', async () => {
+      const canvas = await draw(compile('<input type="range" value="150" max="200" />', {}));
+      const input = canvas.querySelector('input')!;
+
+      expect([input.value, input.getAttribute('value')]).toEqual(['150', '150']);
+    });
+
+    it('says a mistake that Svelte finds only in a value', () => {
+      expect(() => compile('<button onclick="alert(1)">Click</button>', {})).toThrow(SyntaxError);
+      expect(() => compile('<svelte:boundary onerror="x">Text</svelte:boundary>', {})).toThrow(
+        SyntaxError
+      );
+    });
   });
 });

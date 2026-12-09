@@ -59,7 +59,7 @@ export abstract class AbstractRenderer {
     });
   }
 
-  protected previousStoryRenderInfo = new Map<HTMLElement, StoryRenderInfo>();
+  protected previousStoryRenderInfo = new WeakMap<HTMLElement, StoryRenderInfo>();
 
   // Observables to change the properties of each canvas dynamically without reloading angular
   // module&component
@@ -107,9 +107,9 @@ export abstract class AbstractRenderer {
       forced,
     });
     const storyProps$ = this.storyProps$.get(targetDOMNode);
-    // The app can be gone, as a docs page destroys its apps when it is drawn again.
-    const app = applicationRefs.get(targetDOMNode);
-    if (storyProps$ && app && !app.destroyed && !fullRendererRequired) {
+    // Props go only to an app this canvas still has: a docs page destroys its apps when it is drawn
+    // again, and a bootstrap can fail.
+    if (storyProps$ && applicationRefs.has(targetDOMNode) && !fullRendererRequired) {
       storyProps$.next(storyFnAngular.props);
 
       return;

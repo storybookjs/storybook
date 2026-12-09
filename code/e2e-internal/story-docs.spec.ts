@@ -456,7 +456,7 @@ test.describe('story-docs open service', () => {
 
       await expectPreviewButtonLabel(page, 'Typed here');
       const panel = page.locator('#storybook-panel-root');
-      await expect(panel.locator('caption')).toHaveText('Props of <button>');
+      await expect(panel.locator('thead th:first-of-type code')).toHaveText('<button>');
       await expect(panel.locator('textarea[name=children]')).toHaveValue('Typed here');
 
       await openInSidebar(page, 'addons-docs-codepanel--docs');
@@ -487,7 +487,7 @@ test.describe('story-docs open service', () => {
     }) => {
       await gotoStory(page, withoutTransformStoryPath);
       const panel = page.locator('#storybook-panel-root');
-      await expect(panel.locator('caption')).toHaveText(/^Props of <[\w.]+>$/, {
+      await expect(panel.locator('thead th:first-of-type code')).toHaveText(/^<[\w.]+>$/, {
         timeout: PREVIEW_STORY_TIMEOUT,
       });
 
@@ -503,7 +503,7 @@ test.describe('story-docs open service', () => {
     }) => {
       await gotoStory(page, '/docs/components-card--docs');
       const docs = previewFrame(page);
-      await expect(docs.locator('caption').first()).toHaveText('Props of <Card>', {
+      await expect(docs.locator('thead th:first-of-type code').first()).toHaveText('<Card>', {
         timeout: PREVIEW_STORY_TIMEOUT,
       });
 

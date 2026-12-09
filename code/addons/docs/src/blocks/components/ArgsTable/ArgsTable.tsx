@@ -183,18 +183,10 @@ const TablePositionWrapper = styled.div({
   position: 'relative',
 });
 
-// EXPERIMENT (not to land as is): which layout of the element controls to draw, 'A' or 'B'.
-const LAYOUT = (() => {
-  try {
-    return globalThis.localStorage?.getItem('sb-controls-layout') ?? 'B';
-  } catch {
-    return 'B';
-  }
-})();
-
 // The controls of an element are the last part of the card of the story and its code above them.
 const Card = styled(TablePositionWrapper)(({ theme }) => ({
-  // Over the margin under the story's card and its rounded corners, so the two are one.
+  // WIP: a stand-in join, over the margin under the story's card and its rounded corners. To be
+  // decided where Primary and Controls are placed, once the Canvas rewrite has landed.
   margin: `${-(40 + theme.appBorderRadius + 1)}px 0 40px`,
   border: `1px solid ${theme.appBorderColor}`,
   borderRadius: `0 0 ${theme.appBorderRadius}px ${theme.appBorderRadius}px`,
@@ -205,38 +197,15 @@ const Card = styled(TablePositionWrapper)(({ theme }) => ({
     theme.base === 'light' ? '0px 1px 3px rgba(0, 0, 0, 0.10)' : '0px 1px 3px rgba(0, 0, 0, 0.20)',
 }));
 
-const ButtonPositionWrapper = styled.div<{ belowTitle?: boolean }>(({ belowTitle }) => ({
+const ButtonPositionWrapper = styled.div({
   position: 'absolute',
   right: 22,
-  top: belowTitle ? 10 + TITLE_HEIGHT : 10,
-}));
+  top: 10,
+});
 
 const StyledButton = styled(Button)({
   margin: '-4px -12px -4px 0',
 });
-
-const TITLE_HEIGHT = 36;
-
-const Title = styled.caption(({ theme }) => ({
-  boxSizing: 'border-box',
-  height: TITLE_HEIGHT,
-  padding: '8px 20px',
-  borderBottom: `1px solid ${theme.appBorderColor}`,
-  // Lighter than the head under it.
-  background: `color-mix(in srgb, ${theme.background.app} 40%, ${theme.background.content})`,
-  color: theme.textMutedColor,
-  lineHeight: '20px',
-  textAlign: 'start',
-  whiteSpace: 'nowrap',
-  code: {
-    padding: '1px 5px',
-    border: `1px solid ${theme.appBorderColor}`,
-    borderRadius: 3,
-    color: theme.color.defaultText,
-    fontFamily: theme.typography.fonts.mono,
-    fontSize: 12,
-  },
-}));
 
 const ElementName = styled.code(({ theme }) => ({
   color: theme.color.defaultText,
@@ -536,11 +505,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
   return (
     <ResetWrapper>
       <Position>
-        {reset && (
-          <ButtonPositionWrapper belowTitle={Boolean(element) && LAYOUT === 'B'}>
-            {reset}
-          </ButtonPositionWrapper>
-        )}
+        {reset && <ButtonPositionWrapper>{reset}</ButtonPositionWrapper>}
 
         <TableWrapper
           {...{ compact, inTabPanel }}
@@ -550,19 +515,11 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
           className="docblock-argstable sb-unstyled"
           lang="en"
         >
-          {element && LAYOUT === 'B' && (
-            <Title>
-              Props of <code>{`<${element}>`}</code>
-            </Title>
-          )}
           <thead className="docblock-argstable-head">
             <tr>
               <th>
-                {element && LAYOUT === 'A' ? (
-                  <ElementName>{`<${element}>`}</ElementName>
-                ) : (
-                  <span>Name</span>
-                )}
+                {/* The rows are the props of the element, which the head names. */}
+                {element ? <ElementName>{`<${element}>`}</ElementName> : <span>Name</span>}
               </th>
               {compact ? null : (
                 <th>

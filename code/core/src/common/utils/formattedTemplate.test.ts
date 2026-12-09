@@ -35,6 +35,18 @@ describe('formattedTemplate', () => {
     expect(formattedTemplate(template, '<x [label]="a" (click)="b()" />')).toEqual(template);
   });
 
+  it('puts each arg of a spread hole that prints nothing yet on a line of its own', () => {
+    const spread = { ...attrs, text: '', space: ' ', separator: ' ' };
+    const template: SnippetTemplate = ['<Button', { ...label, text: ' label="Go"' }, spread, ' />'];
+
+    expect(formattedTemplate(template, '<Button\n  label="Go"\n/>')).toEqual([
+      '<Button\n  ',
+      { ...label, text: 'label="Go"' },
+      { ...spread, space: '\n  ', separator: '\n  ' },
+      '\n/>',
+    ]);
+  });
+
   it('keeps a hole whose code the formatter wrote over several lines', () => {
     const template: SnippetTemplate = [
       '<Card ',

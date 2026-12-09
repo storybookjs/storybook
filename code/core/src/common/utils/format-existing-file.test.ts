@@ -171,6 +171,16 @@ describe('formatCode', () => {
     await expect(
       formatCode(file, '<A :title="`one\n    two`" label="x" />', 40, 'vue')
     ).resolves.toBeUndefined();
+    await expect(
+      formatCode(file, '<A label="one\n    two" />', 40, 'vue')
+    ).resolves.toBeUndefined();
+    await expect(
+      formatCode(file, '<p>{{ `one\n    two` }}</p>', 40, 'vue')
+    ).resolves.toBeUndefined();
+    // A template string on one line is written as any other code.
+    await expect(formatCode(file, '<A :title="`Hi`"\n   label="x" />', 80, 'vue')).resolves.toBe(
+      '<A :title="`Hi`" label="x" />'
+    );
   });
 
   // A plugin that writes what it reads after `<prefix>:`.
@@ -201,6 +211,22 @@ describe('formatCode', () => {
     mkdirSync(join(root, 'node_modules', 'prettier-plugin-svelte'));
     stubPlugin(join(root, 'node_modules', 'prettier-plugin-svelte', 'index.js'), 'svelte');
     stubPlugin(join(root, 'after.cjs'), 'after');
+
+    await expect(formatCode(file, '<Button label="Go" />', 80, 'svelte')).resolves.toBe(
+      'after:<Button label="Go" />'
+    );
+  });
+
+  it('keeps the plugin of Svelte in its place where the config gives it by its path', async () => {
+    const file = createProject({});
+    const installed = join(root, 'node_modules', 'prettier-plugin-svelte', 'index.js');
+    mkdirSync(join(root, 'node_modules', 'prettier-plugin-svelte'));
+    stubPlugin(installed, 'svelte');
+    stubPlugin(join(root, 'after.cjs'), 'after');
+    writeFileSync(
+      join(root, '.prettierrc'),
+      JSON.stringify({ plugins: [installed, './after.cjs'] })
+    );
 
     await expect(formatCode(file, '<Button label="Go" />', 80, 'svelte')).resolves.toBe(
       'after:<Button label="Go" />'

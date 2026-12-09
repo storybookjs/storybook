@@ -704,7 +704,10 @@ test.describe('story-docs open service', () => {
     // A section's title is as wide as its band, not the name column it starts in: no word of it
     // breaks across two lines, as "properties" and "HTMLInputElement" would in that column.
     test('keep each word of a section title on one line', async ({ page }) => {
-      await gotoStory(page, '/story/components-argstable-argstable--sections-on-a-phone');
+      await gotoStory(
+        page,
+        '/story/addons-docs-components-argstable-argstable--sections-on-a-phone'
+      );
       const titles = previewFrame(page).locator('tbody > tr > td[colspan="1"]');
       await expect(titles).toHaveCount(3, { timeout: PREVIEW_STORY_TIMEOUT });
       const broken = await titles.evaluateAll((cells) =>

@@ -108,6 +108,7 @@ export const SubsectionsOnly = {
  */
 export const SectionsOnAPhone: Story = {
   args: {
+    card: true,
     rows: {
       a: {
         ...stringType,
@@ -123,7 +124,7 @@ export const SectionsOnAPhone: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: 360 }}>
+      <div style={{ width: 320 }}>
         <Story />
       </div>
     ),

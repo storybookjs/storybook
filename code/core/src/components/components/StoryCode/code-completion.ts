@@ -93,7 +93,9 @@ export const completions =
     return {
       from,
       options: Object.entries(await argTypes())
-        .filter(([, argType]) => !notAnAttribute(language, argType))
+        .filter(
+          ([name, argType]) => !notAnAttribute(language, argType) && language.gives(name, argType)
+        )
         .filter(([name]) => name === prop || !Object.hasOwn(element.props, name))
         .map(([name, argType]) => propCompletion(language, name, argType)),
       validFor: /^[\w-]*$/,

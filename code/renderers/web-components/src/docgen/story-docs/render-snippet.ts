@@ -8,6 +8,8 @@ import {
 } from 'storybook/internal/csf-tools';
 import { createHoleMarks, printValue } from 'storybook/internal/docs-tools';
 
+import type { MarkupRange } from 'storybook/internal/types';
+
 import type { HtmlHole, HtmlHolePlace, HtmlSnippetTemplate } from '../../snippet-holes.ts';
 import { evaluateArgValue } from './arg-values.ts';
 
@@ -23,7 +25,9 @@ export function renderSnippet(
   render: RenderFunction,
   exportName: string,
   args: Record<string, Node>
-): { snippet: string; template: HtmlSnippetTemplate | undefined } | undefined {
+):
+  | { snippet: string; template: HtmlSnippetTemplate | undefined; markupRange?: MarkupRange }
+  | undefined {
   const body = render.body!;
   const reads = argReads(render);
   if (!reads) {
@@ -35,6 +39,7 @@ export function renderSnippet(
   const indent = /\n([ \t]*)[^\n]*$/.exec(code)?.[1] ?? '';
   const dedent = (text: string) => (indent ? text.replaceAll(`\n${indent}`, '\n') : text);
 
+  const declaration = `const ${exportName} = `;
   const print = (mark?: (hole: HtmlHole, text: string) => string) => {
     let text = '';
     let cursor = 0;
@@ -46,16 +51,21 @@ export function renderSnippet(
     }
     text += dedent(code.slice(cursor));
     return body.type === 'BlockStatement'
-      ? `const ${exportName} = ${render.async ? 'async ' : ''}() => ${text};`
+      ? `${declaration}${render.async ? 'async ' : ''}() => ${text};`
       : text;
   };
 
   const snippet = print();
+  // The function of a block body is how the story is drawn, without the name it is declared as.
+  const markupRange =
+    body.type === 'BlockStatement'
+      ? { start: declaration.length, end: snippet.length - 1 }
+      : undefined;
   if (reads.some((read) => read.arg === undefined)) {
-    return { snippet, template: undefined };
+    return { snippet, template: undefined, markupRange };
   }
   const marks = createHoleMarks<HtmlHolePlace>([snippet]);
-  return { snippet, template: marks.toTemplate(print(marks.mark)) };
+  return { snippet, template: marks.toTemplate(print(marks.mark)), markupRange };
 }
 
 // A place the body reads `arg`, or the args as a whole but those in `rest`, as `node`. `shorthand`

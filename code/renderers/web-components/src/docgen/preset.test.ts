@@ -73,6 +73,7 @@ describe('experimental_docgenProvider', () => {
         options: {
           manifestPaths: [resolve('/workspace/dist/custom-elements.json')],
         },
+        storyComponents: true,
       },
     ]);
   });
@@ -93,6 +94,7 @@ describe('experimental_docgenProvider', () => {
         options: {
           manifestPaths: [resolve('/workspace/.storybook/custom-elements.json')],
         },
+        storyComponents: true,
       },
     ]);
   });
@@ -107,6 +109,7 @@ describe('experimental_docgenProvider', () => {
           manifestPaths: [],
           previewFilePath: resolve('/workspace/.storybook/preview.ts'),
         },
+        storyComponents: true,
       },
     ]);
   });

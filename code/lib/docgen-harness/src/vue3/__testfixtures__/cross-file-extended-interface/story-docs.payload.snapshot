@@ -5,54 +5,14 @@
   "stories": {
     "forms-cross-file-extended-interface--props-as-written": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<ExtendedInterfaceProps",
-          {
-            "arg": "extra",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  extra",
-          },
-          {
-            "arg": "id",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  :id="7"",
-          },
-          {
-            "arg": "name",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  name="Chained"",
-          },
-          {
-            "except": [
-              "id",
-              "name",
-              "extra",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-cross-file-extended-interface--props-as-written",
-      "markup": "<ExtendedInterfaceProps extra :id="7" name="Chained" />",
+      "markup": "<ExtendedInterfaceProps⟦attr extra ~" "⟫ extra⟧⟦attr id ~" "⟫ :id="7"⟧⟦attr name ~" "⟫ name="Chained"⟧⟦props * except=["id","name","extra"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<ExtendedInterfaceProps⟦attr extra ~"\n  "⟫
+  extra⟧⟦attr id ~"\n  "⟫
+  :id="7"⟧⟦attr name ~"\n  "⟫
+  name="Chained"⟧⟦props * except=["id","name","extra"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import ExtendedInterfaceProps from './ExtendedInterfaceProps.vue';
 </script>

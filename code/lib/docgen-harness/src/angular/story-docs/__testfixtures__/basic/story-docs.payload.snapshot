@@ -5,30 +5,14 @@
   "stories": {
     "storydocs-basic--primary": {
       "description": "The default state.",
-      "formatted": {
-        "narrow": [
-          "<sb-basic
-  [label]="",
-          {
-            "arg": "label",
-            "kind": "bind",
-            "text": "'Base'",
-          },
-          ""
-  [count]="",
-          {
-            "arg": "count",
-            "kind": "bind",
-            "text": "3",
-          },
-          ""
+      "id": "storydocs-basic--primary",
+      "markup": "<sb-basic [label]="⟦bind label⟫'Base'⟧" [count]="⟦bind count⟫3⟧" (pressed)="pressed($event)" />",
+      "name": "Primary",
+      "narrow": "<sb-basic
+  [label]="⟦bind label⟫'Base'⟧"
+  [count]="⟦bind count⟫3⟧"
   (pressed)="pressed($event)"
 />",
-        ],
-      },
-      "id": "storydocs-basic--primary",
-      "markup": "<sb-basic [label]="'Base'" [count]="3" (pressed)="pressed($event)" />",
-      "name": "Primary",
       "snippet": "import { Component } from '@angular/core';
 import { BasicComponent } from './basic.component.ts';
 
@@ -55,31 +39,13 @@ export class DemoComponent {
     },
     "storydocs-basic--renamed": {
       "description": "Named through the `name` annotation.",
-      "formatted": {
-        "narrow": [
-          "<sb-basic
-  [label]="",
-          {
-            "arg": "label",
-            "kind": "bind",
-            "text": "'Override'",
-          },
-          """,
-          {
-            "arg": "count",
-            "kind": "prop",
-            "space": "
-  ",
-            "text": "",
-          },
-          "
+      "id": "storydocs-basic--renamed",
+      "markup": "<sb-basic [label]="⟦bind label⟫'Override'⟧"⟦prop count ~" "⟫⟧ (pressed)="pressed($event)" />",
+      "name": "Custom name",
+      "narrow": "<sb-basic
+  [label]="⟦bind label⟫'Override'⟧"⟦prop count ~"\n  "⟫⟧
   (pressed)="pressed($event)"
 />",
-        ],
-      },
-      "id": "storydocs-basic--renamed",
-      "markup": "<sb-basic [label]="'Override'" (pressed)="pressed($event)" />",
-      "name": "Custom name",
       "snippet": "import { Component } from '@angular/core';
 import { BasicComponent } from './basic.component.ts';
 

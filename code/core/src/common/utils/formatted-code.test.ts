@@ -5,7 +5,12 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { withFormattedCode } from './formatted-code.ts';
+import {
+  type PrintHole,
+  type SnippetTemplate,
+  fillTemplate,
+} from '../../docs-tools/snippetTemplate.ts';
+import { readMarkup, withFormattedCode } from './formatted-code.ts';
 
 let root: string;
 
@@ -38,19 +43,94 @@ describe('withFormattedCode', () => {
       template: [head + code.slice(0, at), hole, code.slice(at + hole.text.length)],
     };
 
-    const { formatted } = await withFormattedCode(story, storyFile(), 'angular');
+    const { markup, narrow } = await withFormattedCode(story, storyFile(), 'angular');
 
     // As wide as 80 columns the code stays as it is printed.
-    expect(formatted?.wide).toBeUndefined();
-    expect(formatted?.narrow).toEqual([
+    expect(markup).toEqual([code.slice(0, at), hole, code.slice(at + hole.text.length)]);
+    expect(narrow).toEqual([
       '<div>\n  <sb-button\n    label="Save"\n    [primary]="true"',
       { ...hole, text: '\n    size="large"', space: '\n    ' },
       '\n  ></sb-button>\n</div>',
     ]);
   });
 
-  it('leaves a story as it is printed where Prettier cannot read its code', async () => {
+  it('writes markup that stands on lines of its own without their indent, and fills as it reads', async () => {
+    const snippet = 'const Primary = () => (\n  <Button\n    label="hi"\n  />\n);';
+    const hole = { kind: 'attr', arg: 'label', text: '\n    label="hi"', space: '\n    ' };
+    const story = {
+      id: 'button--primary',
+      name: 'Primary',
+      snippet,
+      markupRange: { start: snippet.indexOf('<Button'), end: snippet.indexOf('\n);') },
+      template: ['const Primary = () => (\n  <Button', hole, '\n  />\n);'],
+    };
+
+    const { markup, narrow } = await withFormattedCode(story, storyFile(), 'tsx');
+
+    const print: PrintHole = (_, value) => (value === undefined ? '' : `label="${value}"`);
+    expect(fillTemplate(markup as SnippetTemplate, { args: { label: 'Go' } }, print)).toBe(
+      '<Button label="Go" />'
+    );
+    expect(fillTemplate(markup as SnippetTemplate, { args: {}, unset: ['label'] }, print)).toBe(
+      '<Button />'
+    );
+    expect(narrow).toBeUndefined();
+  });
+
+  it('writes code that follows no args for a template that does not print the snippet', async () => {
+    const story = {
+      id: 'button--primary',
+      name: 'Primary',
+      snippet: '<Button label="hi" />',
+      template: ['<Button ', { kind: 'attr', arg: 'label', text: 'label="hey"' }, ' />'],
+    };
+    const { markup } = await withFormattedCode(story, storyFile(), 'tsx');
+    expect(markup).toBe('<Button label="hi" />');
+  });
+
+  it('shows the code of a story as it is printed where Prettier cannot read it', async () => {
     const story = { id: 'button--broken', name: 'Broken', snippet: '<div><span></div>' };
-    await expect(withFormattedCode(story, storyFile(), 'angular')).resolves.toBe(story);
+    await expect(withFormattedCode(story, storyFile(), 'angular')).resolves.toEqual({
+      ...story,
+      markup: '<div><span></div>',
+    });
+  });
+});
+
+describe('readMarkup', () => {
+  const markupOf = (code: string, markup: string, templateLiteral?: boolean) => {
+    const start = code.indexOf(markup);
+    const range = {
+      start,
+      end: start + markup.length,
+      ...(templateLiteral && { templateLiteral }),
+    };
+    return readMarkup(markup, code, range);
+  };
+
+  it('takes the indent of the line it starts on off every other line', () => {
+    const jsx = '<Button\n    label="hi"\n  />';
+    expect(markupOf(`const Primary = () => (\n  ${jsx}\n);`, jsx)).toBe(
+      '<Button\n  label="hi"\n/>'
+    );
+  });
+
+  it('keeps the lines of a string that starts on the line of the declaration', () => {
+    const jsx = '<Button>{`line one\n  line two`}</Button>';
+    expect(markupOf(`const Primary = () => ${jsx};`, jsx)).toBe(jsx);
+  });
+
+  it('takes off no more than the indent a line has', () => {
+    const template = '<a>\n    <b />\n\n </a>';
+    expect(markupOf(`<template>\n  ${template}\n</template>`, template)).toBe(
+      '<a>\n  <b />\n\n</a>'
+    );
+  });
+
+  it('is the text a template literal holds, for markup that stands in one', () => {
+    const template = '<input pattern="\\\\d{3}" [label]="\\`x\\`" hint="\\${y}" />';
+    expect(markupOf(`  template: \`${template}\`,`, template, true)).toBe(
+      '<input pattern="\\d{3}" [label]="`x`" hint="${y}" />'
+    );
   });
 });

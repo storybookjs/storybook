@@ -132,8 +132,13 @@ const firstStory = async (
     }
   );
   expect(result).toBeDefined();
-  // The template is next's snippet with holes; these cases are about the snippet.
-  const { template: _template, ...story } = Object.values(result!.stories)[0];
+  // The template and the markup are the snippet with holes; these cases are about the snippet.
+  const {
+    template: _template,
+    markup: _markup,
+    narrow: _narrow,
+    ...story
+  } = Object.values(result!.stories)[0];
   return story;
 };
 

@@ -33,6 +33,7 @@ export type {
 } from '../../shared/open-service/services/docgen/types.ts';
 export type {
   MarkupRange,
+  PrintedStoryDoc,
   StoryDoc,
   StoryDocsById,
   StoryDocsError,

@@ -16,10 +16,10 @@
   :namespaced="namespaced"
   :partialed="partialed"
   :picked="picked"
-  :prefs="prefs"
-  scalarAlias="abc-123"
-  shapes="circle"
-  :user="user"
+  :prefs="prefs"⟦attr scalarAlias ~"\n  "⟫
+  scalarAlias="abc-123"⟧⟦attr shapes ~"\n  "⟫
+  shapes="circle"⟧
+  :user="user"⟦props * except=["user","scalarAlias","shapes","cyclic","big","builtin","inlined","namespaced","dict","prefs","localDate","picked","partialed"] separator="\n  " ~"\n  "⟫⟧
 />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>

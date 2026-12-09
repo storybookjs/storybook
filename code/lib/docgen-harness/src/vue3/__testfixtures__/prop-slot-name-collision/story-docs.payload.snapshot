@@ -5,48 +5,12 @@
   "stories": {
     "forms-prop-slot-name-collision--icon-prop-as-written": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<PropSlotNameCollision",
-          {
-            "arg": "icon",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  icon="pi pi-check"",
-          },
-          {
-            "except": [
-              "icon",
-              "default",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-",
-          {
-            "closing": " />",
-            "indent": "    ",
-            "kind": "slots",
-            "slots": [
-              "default",
-            ],
-            "spread": true,
-            "tag": "PropSlotNameCollision",
-            "text": "/>",
-          },
-        ],
-      },
       "id": "forms-prop-slot-name-collision--icon-prop-as-written",
-      "markup": "<PropSlotNameCollision icon="pi pi-check" />",
+      "markup": "<PropSlotNameCollision⟦attr icon ~" "⟫ icon="pi pi-check"⟧⟦props * except=["icon","default"] separator=" " ~" "⟫⟧ ⟦slots * slots=["default"] indent="    " tag="PropSlotNameCollision" closing=" />"⟫/>⟧",
       "name": "Icon Prop As Written",
+      "narrow": "<PropSlotNameCollision⟦attr icon ~"\n  "⟫
+  icon="pi pi-check"⟧⟦props * except=["icon","default"] separator="\n  " ~"\n  "⟫⟧
+⟦slots * slots=["default"] indent="    " tag="PropSlotNameCollision" closing=" />"⟫/>⟧",
       "snippet": "<script lang="ts" setup>
 import PropSlotNameCollision from './PropSlotNameCollision.vue';
 </script>

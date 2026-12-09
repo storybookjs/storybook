@@ -4,23 +4,13 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-non-standalone-module--primary": {
-      "formatted": {
-        "narrow": [
-          "<sb-legacy-button
-  [label]="",
-          {
-            "arg": "label",
-            "kind": "bind",
-            "text": "'Legacy'",
-          },
-          ""
+      "id": "storydocs-non-standalone-module--primary",
+      "markup": "<sb-legacy-button [label]="⟦bind label⟫'Legacy'⟧" (pressed)="pressed($event)" />",
+      "name": "Primary",
+      "narrow": "<sb-legacy-button
+  [label]="⟦bind label⟫'Legacy'⟧"
   (pressed)="pressed($event)"
 />",
-        ],
-      },
-      "id": "storydocs-non-standalone-module--primary",
-      "markup": "<sb-legacy-button [label]="'Legacy'" (pressed)="pressed($event)" />",
-      "name": "Primary",
       "snippet": "import { Component } from '@angular/core';
 import { LegacyButtonModule } from './non-standalone-module.component.ts';
 

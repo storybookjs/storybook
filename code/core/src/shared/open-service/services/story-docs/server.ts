@@ -11,14 +11,15 @@ import {
   toExtractionError,
 } from '../extraction-service.server.ts';
 import { type StoryDocsServiceState, storyDocsServiceDef } from './definition.ts';
-import {
-  isSnippetTemplate,
-  prependToTemplate,
-  sliceTemplate,
-  stripHoles,
-} from '../../../../docs-tools/snippetTemplate.ts';
+import { isSnippetTemplate, stripHoles } from '../../../../docs-tools/snippetTemplate.ts';
 import { importPrefix } from './snippet.ts';
-import type { StoryDoc, StoryDocsById, StoryDocsPayload, StoryDocsProvider } from './types.ts';
+import type {
+  PrintedStoryDoc,
+  StoryDoc,
+  StoryDocsById,
+  StoryDocsPayload,
+  StoryDocsProvider,
+} from './types.ts';
 
 export type RegisterStoryDocsServiceOptions = {
   /**
@@ -32,63 +33,44 @@ export type RegisterStoryDocsServiceOptions = {
    */
   storyDocsProvider: StoryDocsProvider['extract'];
   /**
-   * `features.experimentalLiveServerSnippets`. Without it the story docs carry no templates, so
-   * agents and the components manifest read what they read before live snippets.
+   * `features.experimentalLiveServerSnippets`. Without it the story docs carry no templates: a
+   * story's code follows no args.
    */
   liveSnippets?: boolean;
 };
 
 type FileResult = PromiseSettledResult<StoryDocsPayload | undefined>;
 
-// Drops a template the preview cannot fill: one without a template's shape, or one that does not
-// print the story's snippet while no arg changes. Without live snippets, drops every template, and
-// the holes of the formatted markup with it. Formatted markup without a template's shape is dropped.
-function withoutUnfillableTemplate(story: StoryDoc, liveSnippets: boolean): StoryDoc {
-  const { template, formatted, ...doc } = story;
-  const fillable =
-    template === undefined ||
-    (liveSnippets && isSnippetTemplate(template) && stripHoles(template) === story.snippet);
-  const forms =
-    formatted && Object.values(formatted).every(isSnippetTemplate) ? formatted : undefined;
-  return {
-    ...doc,
-    ...(fillable && template && { template }),
-    ...(forms && {
-      formatted: fillable
-        ? forms
-        : Object.fromEntries(
-            Object.entries(forms).map(([width, form]) => [width, [stripHoles(form)]])
-          ),
-    }),
-  };
+// A story as the Storybook UI reads it: its `markup` and `narrow` as code, or as a template it fills
+// with the args. A provider's `template` and `markupRange` are how it printed them, and stay with it.
+// Without live snippets every template is its code, so the story's code follows no args; nor does
+// one without a template's shape.
+function withReadableCode(story: PrintedStoryDoc, liveSnippets: boolean): StoryDoc {
+  const { template: _template, markupRange: _markupRange, markup, narrow, ...doc } = story;
+  const code = (form: unknown) =>
+    typeof form === 'string'
+      ? form
+      : !isSnippetTemplate(form)
+        ? undefined
+        : liveSnippets
+          ? form
+          : stripHoles(form);
+  const [shown, narrowShown] = [code(markup), code(narrow)];
+  return shown === undefined
+    ? doc
+    : { ...doc, markup: shown, ...(narrowShown !== undefined && { narrow: narrowShown }) };
 }
 
-// Drops a markup range that is no part of the story's snippet, or that its template cannot print
-// by itself because it cuts through a hole, and the formatted markup of that range.
-function withoutUnreadableMarkupRange(story: StoryDoc): StoryDoc {
-  const { markupRange, formatted: _formatted, ...doc } = story;
-  if (markupRange === undefined) {
-    return story;
-  }
-  const { start, end } = markupRange;
-  const readable =
-    story.snippet !== undefined &&
-    Number.isInteger(start) &&
-    Number.isInteger(end) &&
-    0 <= start &&
-    start <= end &&
-    end <= story.snippet.length &&
-    (story.template === undefined || sliceTemplate(story.template, start, end) !== undefined);
-  return readable ? story : doc;
-}
-
-const withoutUnfillableTemplates = (payload: StoryDocsPayload | undefined, liveSnippets: boolean) =>
+const withReadableStoryCode = (
+  payload: StoryDocsPayload<PrintedStoryDoc> | undefined,
+  liveSnippets: boolean
+): StoryDocsPayload | undefined =>
   payload && {
     ...payload,
     stories: Object.fromEntries(
       Object.entries(payload.stories).map(([id, story]) => [
         id,
-        withoutUnreadableMarkupRange(withoutUnfillableTemplate(story, liveSnippets)),
+        withReadableCode(story, liveSnippets),
       ])
     ),
   };
@@ -98,20 +80,11 @@ function storyDocFromFile(entry: IndexEntry, result: FileResult): StoryDoc | und
     return { id: entry.id, name: entry.name, error: toExtractionError(result.reason) };
   }
   const story = result.value?.stories[entry.id];
-  if (story?.snippet === undefined) {
-    return story;
-  }
   const prefix = importPrefix(result.value?.import);
-  if (!prefix) {
-    return story;
-  }
-  const { start, end } = story.markupRange ?? { start: 0, end: story.snippet.length };
-  return {
-    ...story,
-    snippet: prefix + story.snippet,
-    ...(story.template !== undefined && { template: prependToTemplate(prefix, story.template) }),
-    markupRange: { start: start + prefix.length, end: end + prefix.length },
-  };
+  // The markup of a story stays without the import block of its file.
+  return story?.snippet !== undefined && prefix
+    ? { ...story, snippet: prefix + story.snippet, markup: story.markup ?? story.snippet }
+    : story;
 }
 
 // CSF files that share a title share a component id, but `entry` stands for only one of them.
@@ -121,12 +94,12 @@ function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSn
       ...new Map(storyEntries.map((storyEntry) => [storyEntry.importPath, storyEntry])).values(),
     ];
     if (fileEntries.length < 2) {
-      return withoutUnfillableTemplates(await provider({ entry }), liveSnippets);
+      return withReadableStoryCode(await provider({ entry }), liveSnippets);
     }
 
     const results = await Promise.allSettled(
       fileEntries.map(async (fileEntry) =>
-        withoutUnfillableTemplates(await provider({ entry: fileEntry }), liveSnippets)
+        withReadableStoryCode(await provider({ entry: fileEntry }), liveSnippets)
       )
     );
     const resultByFile = Object.fromEntries(

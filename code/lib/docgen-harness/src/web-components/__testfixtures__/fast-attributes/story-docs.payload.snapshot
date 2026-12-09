@@ -4,69 +4,12 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-fast-attributes--args-default-render": {
-      "formatted": {
-        "wide": [
-          "<fast-attributes",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "
-  label="Default count"",
-          },
-          {
-            "arg": "size",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "
-  size="large"",
-          },
-          {
-            "arg": "maxCount",
-            "kind": "attr",
-            "mode": "field",
-            "name": "max-count",
-            "space": "
-  ",
-            "text": "
-  max-count="2"",
-          },
-          {
-            "arg": "disabled",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "",
-          },
-          "
-></fast-attributes>",
-          {
-            "kind": "props",
-            "properties": [
-              {
-                "arg": "items",
-                "name": "items",
-                "tag": "fast-attributes",
-              },
-              {
-                "arg": "count",
-                "name": "count",
-                "tag": "fast-attributes",
-              },
-            ],
-            "space": "
-",
-            "spread": true,
-            "text": "",
-          },
-        ],
-      },
       "id": "webcomponentsfixtures-fast-attributes--args-default-render",
+      "markup": "<fast-attributes⟦attr label mode="field" ~"\n  "⟫
+  label="Default count"⟧⟦attr size mode="field" ~"\n  "⟫
+  size="large"⟧⟦attr maxCount name="max-count" mode="field" ~"\n  "⟫
+  max-count="2"⟧⟦attr disabled mode="field" ~"\n  "⟫⟧
+></fast-attributes>⟦props * properties=[{"arg":"items","name":"items","tag":"fast-attributes"},{"arg":"count","name":"count","tag":"fast-attributes"}] ~"\n"⟫⟧",
       "name": "Args Default Render",
       "partial": true,
       "snippet": "<fast-attributes label="Default count" size="large" max-count="2"></fast-attributes>",
@@ -74,122 +17,45 @@
       "warning": "Incomplete snippet: properties without an attribute: `items`.",
     },
     "webcomponentsfixtures-fast-attributes--dom-node": {
-      "formatted": {
-        "narrow": [
-          "() => {
+      "id": "webcomponentsfixtures-fast-attributes--dom-node",
+      "markup": "() => {
+  const el = document.createElement("fast-attributes");
+  el.setAttribute("label", String(⟦code label⟫"Count"⟧));
+  el.setAttribute("size", String(⟦code size⟫"large"⟧));
+  if (⟦code disabled⟫false⟧) {
+    el.setAttribute("disabled", "");
+  }
+  el.setAttribute("max-count", String(⟦code maxCount⟫5⟧));
+  (el as HTMLElement & { items: string[] }).items = ⟦code items⟫["a"]⟧ as string[];
+  return el;
+}",
+      "name": "Dom Node",
+      "narrow": "() => {
   const el = document.createElement(
     "fast-attributes",
   );
   el.setAttribute(
     "label",
-    String(",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Count"",
-          },
-          "),
+    String(⟦code label⟫"Count"⟧),
   );
   el.setAttribute(
     "size",
-    String(",
-          {
-            "arg": "size",
-            "kind": "code",
-            "text": ""large"",
-          },
-          "),
+    String(⟦code size⟫"large"⟧),
   );
-  if (",
-          {
-            "arg": "disabled",
-            "kind": "code",
-            "text": "false",
-          },
-          ") {
+  if (⟦code disabled⟫false⟧) {
     el.setAttribute("disabled", "");
   }
   el.setAttribute(
     "max-count",
-    String(",
-          {
-            "arg": "maxCount",
-            "kind": "code",
-            "text": "5",
-          },
-          "),
+    String(⟦code maxCount⟫5⟧),
   );
   (
     el as HTMLElement & {
       items: string[];
     }
-  ).items = ",
-          {
-            "arg": "items",
-            "kind": "code",
-            "text": "["a"]",
-          },
-          " as string[];
+  ).items = ⟦code items⟫["a"]⟧ as string[];
   return el;
 }",
-        ],
-        "wide": [
-          "() => {
-  const el = document.createElement("fast-attributes");
-  el.setAttribute("label", String(",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Count"",
-          },
-          "));
-  el.setAttribute("size", String(",
-          {
-            "arg": "size",
-            "kind": "code",
-            "text": ""large"",
-          },
-          "));
-  if (",
-          {
-            "arg": "disabled",
-            "kind": "code",
-            "text": "false",
-          },
-          ") {
-    el.setAttribute("disabled", "");
-  }
-  el.setAttribute("max-count", String(",
-          {
-            "arg": "maxCount",
-            "kind": "code",
-            "text": "5",
-          },
-          "));
-  (el as HTMLElement & { items: string[] }).items = ",
-          {
-            "arg": "items",
-            "kind": "code",
-            "text": "["a"]",
-          },
-          " as string[];
-  return el;
-}",
-        ],
-      },
-      "id": "webcomponentsfixtures-fast-attributes--dom-node",
-      "markup": "() => {
-  const el = document.createElement("fast-attributes");
-  el.setAttribute("label", String("Count"));
-  el.setAttribute("size", String("large"));
-  if (false) {
-    el.setAttribute("disabled", "");
-  }
-  el.setAttribute("max-count", String(5));
-  (el as HTMLElement & { items: string[] }).items = ["a"] as string[];
-  return el;
-}",
-      "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('fast-attributes');
   el.setAttribute('label', String('Count'));
@@ -214,48 +80,14 @@
 };",
     },
     "webcomponentsfixtures-fast-attributes--lit-template": {
-      "formatted": {
-        "wide": [
-          "html`<fast-attributes
-  label=${",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Count"",
-          },
-          "}
-  size=${",
-          {
-            "arg": "size",
-            "kind": "code",
-            "text": ""large"",
-          },
-          "}
-  ?disabled=${",
-          {
-            "arg": "disabled",
-            "kind": "code",
-            "text": "false",
-          },
-          "}
-  max-count=${",
-          {
-            "arg": "maxCount",
-            "kind": "code",
-            "text": "5",
-          },
-          "}
-  .items=${",
-          {
-            "arg": "items",
-            "kind": "code",
-            "text": "["a"]",
-          },
-          "}
-></fast-attributes>`",
-        ],
-      },
       "id": "webcomponentsfixtures-fast-attributes--lit-template",
+      "markup": "html`<fast-attributes
+  label=${⟦code label⟫"Count"⟧}
+  size=${⟦code size⟫"large"⟧}
+  ?disabled=${⟦code disabled⟫false⟧}
+  max-count=${⟦code maxCount⟫5⟧}
+  .items=${⟦code items⟫["a"]⟧}
+></fast-attributes>`",
       "name": "Lit Template",
       "snippet": "html`<fast-attributes
   label=${'Count'}

@@ -6,7 +6,7 @@
     "forms-template-inherit-attrs--primary": {
       "description": undefined,
       "id": "forms-template-inherit-attrs--primary",
-      "markup": "<InheritAttrsPanel label="Panel" />",
+      "markup": "<InheritAttrsPanel⟦attr label ~" "⟫ label="Panel"⟧ />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import InheritAttrsPanel from './InheritAttrsPanel.vue';

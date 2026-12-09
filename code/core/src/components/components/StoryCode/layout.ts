@@ -13,13 +13,12 @@ export const columns = (code: string) =>
 
 /**
  * How a line that wraps hangs: the rows after its first stand two columns in from where its text
- * starts, so the code still reads by its indent. An indent of tabs hangs to the next tab stop, as
- * a tab moves from where the row starts.
+ * starts, so the code still reads by its indent. A line with a tab hangs by whole tab stops, as a
+ * tab moves from where the row starts, so its tabs stand where they stand unwrapped.
  */
 export const hanging = (line: string) => {
-  const indent = /^[ \t]*/.exec(line)![0];
-  const lead = indent.replaceAll('\t', '    ').length + 2;
-  const hang = indent.includes('\t') ? Math.ceil(lead / 4) * 4 : lead;
+  const lead = /^[ \t]*/.exec(line)![0].replaceAll('\t', '    ').length + 2;
+  const hang = line.includes('\t') ? Math.ceil(lead / 4) * 4 : lead;
   return { paddingLeft: `calc(${CODE_INSET}px + ${hang}ch)`, textIndent: `-${hang}ch` };
 };
 

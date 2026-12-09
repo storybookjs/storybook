@@ -414,31 +414,41 @@ const unbroken = `<Accordion>
   <AccordionItem value="returns" className="aaaaaaaaaaaaaa bb">
     xx aaaaaaaaaaaaaaaaa bbb cccc ddddd eeeeee fffffff
   </AccordionItem>
-</Accordion>`;
+</Accordion>
+\ta\tb`;
 
 /**
  * Where no form of the code fits its place, as on a phone, where Prettier keeps an element with
  * one attribute on one line, a line that is too long wraps, hanging under its indent, before the
- * editor and in it alike. Nothing runs out of the place sideways.
+ * editor and in it alike. Nothing runs out of the place sideways. The place is 24 columns wide.
  */
 export const WrapsWhereNoFormFits: Story = {
   args: { code: unbroken, onChange: fn() },
-  decorators: [(Story) => <div style={{ width: 260 }}>{Story()}</div>],
+  decorators: [
+    (Story) => (
+      <div style={{ width: 'calc(24ch + 72px)', fontFamily: 'monospace', fontSize: 13 }}>
+        {Story()}
+      </div>
+    ),
+  ],
   play: async ({ canvas, canvasElement }) => {
     const code = canvas.getByRole('textbox');
     await expect(code.scrollWidth).toBeLessThanOrEqual(code.clientWidth);
-    const heights = (lines: Element[]) => lines.map((line) => line.getBoundingClientRect().height);
-    const drawn = heights([...code.children]);
-    await expect(drawn[1]).toBeGreaterThan(30);
+    const rows = (lines: Element[]) =>
+      lines.map((line) => Math.round(line.getBoundingClientRect().height / 22));
+    const drawn = rows([...code.children]);
+    // An element with one attribute, and a word that ends where the row ends.
+    await expect(drawn).toEqual([1, 2, 2, 1, 3, 3, 1, 1, 1]);
 
     const editor = await editorOf(canvasElement);
     await expect(editor.innerText).toBe(unbroken);
     const scroller = canvasElement.querySelector<HTMLElement>('.cm-scroller')!;
     await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
-    await expect(heights([...editor.querySelectorAll('.cm-line')])).toEqual(drawn);
+    await expect(rows([...editor.querySelectorAll('.cm-line')])).toEqual(drawn);
   },
 };
 
+/** Where its narrow form is narrower, the code shown as it is written scrolls a little. */
 export const WithTools: Story = {
   args: {
     tools: (

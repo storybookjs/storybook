@@ -403,7 +403,7 @@ describe('code typed for a story', () => {
 
   it('says the line a renderer names where code of more than one line does not compile', async () => {
     const preview = await createPreview();
-    const error = Object.assign(new SyntaxError('Unexpected token'), { line: 2 });
+    const error = Object.assign(new SyntaxError('Unexpected token'), { codeLine: 2 });
     renderFromCode.mockRejectedValueOnce(error).mockRejectedValueOnce(error);
 
     await preview.updateStoryCode({ storyId, code: '<div>\n  <Button' });

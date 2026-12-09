@@ -566,12 +566,13 @@ export class Preview<TRenderer extends Renderer> {
       });
     } catch (error) {
       if (error instanceof SyntaxError) {
-        // A renderer that knows the line says it; else the editor of the code finds it.
-        const { line } = error as SyntaxError & { line?: number };
+        // A renderer that knows the line says it; else the editor of the code finds it. Not `line`,
+        // which Safari gives every error: the line of the script that made it.
+        const { codeLine } = error as SyntaxError & { codeLine?: number };
         return onError(
           error,
-          line && code.includes('\n')
-            ? `This does not compile: see line ${line}.`
+          codeLine && code.includes('\n')
+            ? `This does not compile: see line ${codeLine}.`
             : STORY_CODE_DOES_NOT_COMPILE
         );
       }

@@ -18,8 +18,11 @@ import type { SvelteRenderer } from './types.ts';
 // keeps it.
 const namingSpies =
   (component: (...args: unknown[]) => unknown) =>
-  (anchor: unknown, props: object = {}, ...rest: unknown[]) => {
-    for (const [prop, { value }] of Object.entries(Object.getOwnPropertyDescriptors(props))) {
+  (anchor: unknown, props: unknown, ...rest: unknown[]) => {
+    // A getter, as Svelte writes a prop of reactive code, is not read: it can give another value.
+    for (const [prop, { value }] of Object.entries(
+      Object.getOwnPropertyDescriptors(props && typeof props === 'object' ? props : {})
+    )) {
       if (isMockFunction(value) && value.getMockName() === 'vi.fn()') {
         value.mockName(prop);
       }
@@ -46,8 +49,8 @@ export const renderFromCode = ((code, { scope, onError }) => {
   } catch (error) {
     const { message, start } = error as Error & { start?: { line: number } };
     // A line after the code is in the script that follows it, so the code ended too soon.
-    const line = start && Math.min(start.line, code.split('\n').length);
-    throw Object.assign(new SyntaxError(message.split('\n')[0]), { line });
+    const codeLine = start && Math.min(start.line, code.split('\n').length);
+    throw Object.assign(new SyntaxError(message.split('\n')[0]), { codeLine });
   }
   // The compiled module is run as a function: its `$` has to be the runtime the preview's own
   // components run on, and no module in the browser can import that by name.

@@ -133,12 +133,12 @@ describe('renderFromCode', () => {
 
   it('throws with the line of the markup when it does not compile', () => {
     expect(() => compile('<Button label="Typed" />\n<p>{#if}</p>', { Button })).toThrow(
-      expect.objectContaining({ name: 'SyntaxError', message: 'Expected whitespace', line: 2 })
+      expect.objectContaining({ name: 'SyntaxError', message: 'Expected whitespace', codeLine: 2 })
     );
   });
 
   it('names the last line where the code ended too soon', () => {
-    expect(() => compile('<p>\n{name', {})).toThrow(expect.objectContaining({ line: 2 }));
+    expect(() => compile('<p>\n{name', {})).toThrow(expect.objectContaining({ codeLine: 2 }));
   });
 
   it('throws for markup that brings a script of its own', () => {
@@ -176,6 +176,13 @@ describe('renderFromCode', () => {
     );
 
     expect([spy.getMockName(), named.getMockName()]).toEqual(['clicked', 'named']);
+  });
+
+  it('names a spy given beside spread args', async () => {
+    const spy = fn();
+    await draw(compile('<Button {...args} clicked={spy} />', { Button, spy }), { label: 'A' });
+
+    expect(spy.getMockName()).toBe('clicked');
   });
 
   it('hands what drawing throws to onError when the args change', async () => {

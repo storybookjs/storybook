@@ -44,9 +44,17 @@ export interface CodeLanguage {
   placeAt(code: string, at: number): CodePlace | undefined;
   /**
    * A prop as a tag first writes it, as what stands before and after the place its value is typed:
-   * `['label="', '"']`, and for a value that is `code`, what the dialect opens such a prop with.
+   * `['label="', '"']`, and for a prop that `holds` code or listens to an event, what the dialect
+   * opens such a prop with.
    */
-  openProp(prop: string, code: boolean): readonly [before: string, after: string];
+  openProp(
+    prop: string,
+    holds: 'text' | 'code' | 'event'
+  ): readonly [before: string, after: string];
+  /** The prop that what stands between an element's tags gives: `children`, or the dialect's. */
+  readonly content: string;
+  /** Of `names`, the one a tag written as `tag` names, as the language finds a tag's component. */
+  component(tag: string, names: readonly string[]): string | undefined;
 }
 
 /**
@@ -96,11 +104,15 @@ export type CodeDialect = (
    */
   printAttribute(prop: string, value: unknown): string;
   /**
-   * The attribute that gives `prop` code that is still to be typed, as what stands before and after
-   * that code: `['count={', '}']` in JSX. Without it such a prop is written as one that holds text,
-   * `count=""`.
+   * The attribute that gives `prop` code that is still to be typed, or for an `event`, that listens
+   * to it, as what stands before and after that code: `['count={', '}']` in JSX. Without it such a
+   * prop is written as one that holds text, `count=""`.
    */
-  openAttribute?(prop: string): readonly [before: string, after: string];
+  openAttribute?(prop: string, holds: 'code' | 'event'): readonly [before: string, after: string];
+  /** The prop that what stands between an element's tags gives, where it is not `children`. */
+  content?: string;
+  /** The names a tag finds its component by, in the order it tries them, where that is not the tag. */
+  names?(tag: string): readonly string[];
   /**
    * A value as it stands between an element's tags.
    *

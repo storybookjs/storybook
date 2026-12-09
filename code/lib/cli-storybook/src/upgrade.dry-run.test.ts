@@ -97,7 +97,7 @@ beforeEach(() => {
   vi.mocked(getProjects).mockResolvedValue({
     allProjects: [project],
     selectedProjects: [project],
-    unreadProjects: 0,
+    unreadConfigDirs: [],
   });
   vi.mocked(runAutomigrations).mockResolvedValue({
     automigrationResults: {},

@@ -6,7 +6,8 @@
  * - An example: what stands under the heading that the example is under, up to the next heading.
  *   The example that opens a page has no heading, and so no text of its own.
  *
- * Everything is kept as written, Markdown and all, except the docs site's own components:
+ * Everything is kept as written, Markdown and all, except what the page comments out (outside its
+ * code samples) and the docs site's own components:
  * a `::component-preview` (the example itself) and a `::vue-school-link` (a video advert) are left
  * out, and of any other (`::callout`, `::step`, ...) only the lines that open and close it go.
  */
@@ -36,8 +37,7 @@ function docsPage(file: string, source: string): Page {
   const [, frontMatter, body] = source.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)!
   const field = (name: string) =>
     frontMatter.match(new RegExp(`^${name}: (.*)$`, 'm'))?.[1].replace(/^'(.*)'$/, '$1')
-  // A commented-out example is not on the page.
-  const lines = body.replace(/<!--[\s\S]*?-->/g, '').split('\n')
+  const lines = withoutComments(body).split('\n')
 
   const sections: { heading?: string; lines: string[] }[] = [{ lines: [] }]
   for (const line of lines) {
@@ -68,6 +68,38 @@ function docsPage(file: string, source: string): Page {
     metaLeft: intro.left,
     examples,
   }
+}
+
+/**
+ * The page without what it comments out, such as an example it does not show. A comment in a code
+ * sample is part of the sample.
+ */
+function withoutComments(body: string) {
+  const out: string[] = []
+  let inFence = false
+  let inComment = false
+  for (let line of body.split('\n')) {
+    if (inComment) {
+      const close = line.indexOf('-->')
+      if (close < 0) continue
+      inComment = false
+      line = line.slice(close + 3)
+      if (!line.trim()) continue
+    } else if (/^[ \t]*```/.test(line)) {
+      inFence = !inFence
+    }
+    if (!inFence) {
+      line = line.replace(/<!--[\s\S]*?-->/g, '')
+      const open = line.indexOf('<!--')
+      if (open >= 0) {
+        inComment = true
+        line = line.slice(0, open)
+        if (!line.trim()) continue
+      }
+    }
+    out.push(line)
+  }
+  return out.join('\n')
 }
 
 /** The names of the examples a section shows. */

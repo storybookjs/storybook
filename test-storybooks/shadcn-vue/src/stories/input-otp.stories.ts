@@ -55,7 +55,7 @@ export const Demo: Story = {
  *   >
  *     <InputOTPGroup>
  *       <InputOTPSlot :index="0" />
- *       
+ *       <!-- ... -->
  *     </InputOTPGroup>
  *   </InputOTP>
  * </template>

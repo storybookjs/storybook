@@ -260,11 +260,11 @@ export const Dropdown: Story = {
  * <template>
  *   <Breadcrumb>
  *     <BreadcrumbList>
- *       
+ *       <!-- ... -->
  *       <BreadcrumbItem>
  *         <BreadcrumbEllipsis />
  *       </BreadcrumbItem>
- *     
+ *     <!-- ... -->
  *     </BreadcrumbList>
  *   </Breadcrumb>
  * </template>

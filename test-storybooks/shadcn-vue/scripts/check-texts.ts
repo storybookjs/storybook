@@ -44,6 +44,8 @@ function readStories(source: string) {
 
 let compared = 0
 let matching = 0
+// Stories that are not named as their example's heading, or pages with another number of stories.
+let misplaced = 0
 const exceptions: string[] = []
 
 /** Compares a JSDoc with the docs' text; a JSDoc writes `*\/` for the `*` `/` that would end it. */
@@ -77,6 +79,7 @@ for (const page of docsPages(docsDir)) {
   const { meta, stories } = readStories(fs.readFileSync(file, 'utf8'))
   compare(`${slug} (meta)`, meta, page.meta, page.metaLeft)
   if (stories.length !== page.examples.length) {
+    misplaced++
     exceptions.push(`${slug}: ${stories.length} stories for ${page.examples.length} examples`)
   }
   page.examples.forEach((example, index) => {
@@ -84,8 +87,12 @@ for (const page of docsPages(docsDir)) {
     if (!story) return
     const where = `${slug}/${story.exportName}`
     if (example.heading === undefined) {
-      if (story.name !== 'Demo') exceptions.push(`${where}: named ${story.name}, not Demo`)
+      if (story.name !== 'Demo') {
+        misplaced++
+        exceptions.push(`${where}: named ${story.name}, not Demo`)
+      }
     } else if (story.name !== example.heading) {
+      misplaced++
       exceptions.push(
         `${where}: named ${JSON.stringify(story.name)}, the heading is ${JSON.stringify(example.heading)}`
       )
@@ -95,5 +102,6 @@ for (const page of docsPages(docsDir)) {
 }
 
 console.log(`${matching}/${compared} texts match the docs (the meta of each page and every story)`)
+if (misplaced) console.log(`${misplaced} stories are not where the docs have them`)
 for (const exception of exceptions) console.log(`- ${exception}`)
-process.exitCode = matching === compared ? 0 : 1
+process.exitCode = matching === compared && misplaced === 0 ? 0 : 1

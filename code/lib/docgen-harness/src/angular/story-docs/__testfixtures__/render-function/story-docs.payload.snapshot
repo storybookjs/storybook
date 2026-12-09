@@ -5,6 +5,13 @@
   "stories": {
     "storydocs-render-function--custom-render": {
       "description": "Renders a hand-written template.",
+      "formatted": {
+        "narrow": [
+          "<sb-render-function
+  [label]="label"
+></sb-render-function>",
+        ],
+      },
       "id": "storydocs-render-function--custom-render",
       "markup": "<sb-render-function [label]="label"></sb-render-function>",
       "name": "Custom Render",

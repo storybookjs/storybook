@@ -5,6 +5,26 @@
   "stories": {
     "storydocs-as-cast--casted": {
       "description": "Args behind an `as const` assertion.",
+      "formatted": {
+        "narrow": [
+          "<sb-as-cast
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "'Cast'",
+          },
+          ""
+  [tone]="",
+          {
+            "arg": "tone",
+            "kind": "bind",
+            "text": "'warn'",
+          },
+          ""
+/>",
+        ],
+      },
       "id": "storydocs-as-cast--casted",
       "markup": "<sb-as-cast [label]="'Cast'" [tone]="'warn'" />",
       "name": "Casted",

@@ -4,6 +4,19 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-import-alias--primary": {
+      "formatted": {
+        "narrow": [
+          "<sb-import-alias
+  [heading]="",
+          {
+            "arg": "heading",
+            "kind": "bind",
+            "text": "'Aliased'",
+          },
+          ""
+/>",
+        ],
+      },
       "id": "storydocs-import-alias--primary",
       "markup": "<sb-import-alias [heading]="'Aliased'" />",
       "name": "Primary",

@@ -14,7 +14,11 @@ type Render = ArgsStoryFn<WebComponentsRenderer>;
 const scope = { html, GREETING: 'Hello' };
 const onError = vi.fn();
 const showError = vi.fn();
-const compile = (code: string) => renderFromCode(code, { scope, onError }) as Render;
+// Typed code is the whole render, so the render of the story's file is not drawn.
+const render: Render = () => {
+  throw new Error('The render of the story file is not drawn');
+};
+const compile = (code: string) => renderFromCode(code, { scope, render, onError }) as Render;
 
 let canvas: HTMLElement;
 

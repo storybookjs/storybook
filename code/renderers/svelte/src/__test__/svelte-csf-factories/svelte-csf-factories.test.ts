@@ -41,7 +41,7 @@ describe.each(Object.entries(files))('%s', (_name, file) => {
 });
 
 it('exports the stories of the Story components from meta.type<>()', () => {
-  expect(Object.keys(MetaTypeStories).filter((key) => key !== '__namedExportsOrder')).toEqual([
+  expect(Object.keys(MetaTypeStories).filter((key) => !key.startsWith('__'))).toEqual([
     'Primary',
     'Icon',
   ]);

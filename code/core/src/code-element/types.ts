@@ -30,6 +30,8 @@ export interface CodeLanguage {
   elementAt(code: string, at: number): CodeElement | undefined;
   /** The first element of the code, or with a `name`, the first that draws that component. */
   firstElement(code: string, name?: string): CodeElement | undefined;
+  /** The names the tags of the code open with, each once. */
+  tagNames(code: string): string[];
   /**
    * The code with `value` for `prop` of the element at `at`, or without the prop for `undefined`.
    * Nothing else of the code changes. `undefined` when the code stays as it is: no element at `at`
@@ -61,6 +63,8 @@ export interface CodeLanguage {
   component(element: CodeElement, names: readonly string[]): string | undefined;
   /** Whether a tag gives `prop`, which its component documents as `argType`; see `CodeDialect`. */
   gives(prop: string, argType: InputType): boolean;
+  /** Whether an attribute holds a number as its text; see `CodeDialect`. */
+  readonly textNumbers: boolean;
 }
 
 /**
@@ -146,6 +150,11 @@ export type CodeDialect = (
    * (`StoryCodeState.drawnWithArgs`), and the args then keep their controls.
    */
   drawnByRender?: true;
+  /**
+   * An attribute holds text, also for a prop that takes a number: `count="3"` gives the number 3,
+   * as html gives an element its attributes.
+   */
+  textNumbers?: true;
   /**
    * A value as it stands between an element's tags.
    *

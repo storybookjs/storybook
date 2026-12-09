@@ -5,6 +5,42 @@
   "stories": {
     "forms-cross-file-runtime-props--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<CrossFileRuntimeProps",
+          {
+            "arg": "count",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  :count="3"",
+          },
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Imported"",
+          },
+          {
+            "except": [
+              "label",
+              "count",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-cross-file-runtime-props--props-as-written",
       "markup": "<CrossFileRuntimeProps :count="3" label="Imported" />",
       "name": "Props As Written",

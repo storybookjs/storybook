@@ -5,6 +5,42 @@
   "stories": {
     "forms-prop-slot-collision--primary": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<PropSlotCollision",
+          {
+            "arg": "default",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  default="fallback text"",
+          },
+          {
+            "arg": "icon",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  icon="pi pi-check"",
+          },
+          {
+            "except": [
+              "icon",
+              "default",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-prop-slot-collision--primary",
       "markup": "<PropSlotCollision default="fallback text" icon="pi pi-check" />",
       "name": "Primary",

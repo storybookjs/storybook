@@ -4,6 +4,317 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-lit-toolkit-shapes--args-default-render": {
+      "formatted": {
+        "narrow": [
+          {
+            "arg": "base-part",
+            "kind": "style",
+            "selector": "lit-toolkit-shapes::part(base)",
+            "text": "",
+          },
+          {
+            "arg": "active-state",
+            "kind": "style",
+            "selector": "lit-toolkit-shapes:state(active)",
+            "text": "",
+          },
+          "<lit-toolkit-shapes",
+          {
+            "arg": "size",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  size="small"",
+          },
+          {
+            "arg": "level",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  level="3"",
+          },
+          {
+            "arg": "tags",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  tags='["b"",
+          },
+          "]'",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  label="Default render"",
+          },
+          {
+            "arg": "oldSize",
+            "kind": "attr",
+            "mode": "field",
+            "name": "old-size",
+            "space": "
+  ",
+            "text": "",
+          },
+          {
+            "arg": "target",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "",
+          },
+          {
+            "arg": "when",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "",
+          },
+          {
+            "kind": "cssattr",
+            "properties": [
+              {
+                "arg": "--toolkit-color",
+                "property": "--toolkit-color",
+              },
+              {
+                "arg": "--toolkit-scale",
+                "property": "--toolkit-scale",
+              },
+              {
+                "arg": "--toolkit-font",
+                "property": "--toolkit-font",
+              },
+              {
+                "arg": "--toolkit-gap",
+                "property": "--toolkit-gap",
+              },
+            ],
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+>",
+          {
+            "arg": "default-slot",
+            "kind": "slot",
+            "name": "default",
+            "text": "",
+          },
+          {
+            "arg": "label-slot",
+            "kind": "slot",
+            "name": "label",
+            "text": "",
+          },
+          "</lit-toolkit-shapes>
+<script>
+  {
+    const host =
+      document.currentScript
+        .previousElementSibling;
+    host.addEventListener(
+      "toolkit-resize",
+      () => {},
+    );
+  }
+</script>",
+          {
+            "kind": "props",
+            "properties": [
+              {
+                "arg": "computed",
+                "name": "computed",
+                "tag": "lit-toolkit-shapes",
+              },
+              {
+                "arg": "version",
+                "name": "version",
+                "tag": "lit-toolkit-shapes",
+              },
+              {
+                "arg": "pressed",
+                "name": "pressed",
+                "tag": "lit-toolkit-shapes",
+              },
+              {
+                "arg": "onSelect",
+                "name": "onSelect",
+                "tag": "lit-toolkit-shapes",
+              },
+            ],
+            "space": "
+",
+            "spread": true,
+            "text": "",
+          },
+        ],
+        "wide": [
+          {
+            "arg": "base-part",
+            "kind": "style",
+            "selector": "lit-toolkit-shapes::part(base)",
+            "text": "",
+          },
+          {
+            "arg": "active-state",
+            "kind": "style",
+            "selector": "lit-toolkit-shapes:state(active)",
+            "text": "",
+          },
+          "<lit-toolkit-shapes",
+          {
+            "arg": "size",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  size="small"",
+          },
+          {
+            "arg": "level",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  level="3"",
+          },
+          {
+            "arg": "tags",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  tags='["b"",
+          },
+          "]'",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  label="Default render"",
+          },
+          {
+            "arg": "oldSize",
+            "kind": "attr",
+            "mode": "field",
+            "name": "old-size",
+            "space": "
+  ",
+            "text": "",
+          },
+          {
+            "arg": "target",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "",
+          },
+          {
+            "arg": "when",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "",
+          },
+          {
+            "kind": "cssattr",
+            "properties": [
+              {
+                "arg": "--toolkit-color",
+                "property": "--toolkit-color",
+              },
+              {
+                "arg": "--toolkit-scale",
+                "property": "--toolkit-scale",
+              },
+              {
+                "arg": "--toolkit-font",
+                "property": "--toolkit-font",
+              },
+              {
+                "arg": "--toolkit-gap",
+                "property": "--toolkit-gap",
+              },
+            ],
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+>",
+          {
+            "arg": "default-slot",
+            "kind": "slot",
+            "name": "default",
+            "text": "",
+          },
+          {
+            "arg": "label-slot",
+            "kind": "slot",
+            "name": "label",
+            "text": "",
+          },
+          "</lit-toolkit-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.addEventListener("toolkit-resize", () => {});
+  }
+</script>",
+          {
+            "kind": "props",
+            "properties": [
+              {
+                "arg": "computed",
+                "name": "computed",
+                "tag": "lit-toolkit-shapes",
+              },
+              {
+                "arg": "version",
+                "name": "version",
+                "tag": "lit-toolkit-shapes",
+              },
+              {
+                "arg": "pressed",
+                "name": "pressed",
+                "tag": "lit-toolkit-shapes",
+              },
+              {
+                "arg": "onSelect",
+                "name": "onSelect",
+                "tag": "lit-toolkit-shapes",
+              },
+            ],
+            "space": "
+",
+            "spread": true,
+            "text": "",
+          },
+        ],
+      },
       "id": "webcomponentsfixtures-lit-toolkit-shapes--args-default-render",
       "name": "Args Default Render",
       "snippet": "<lit-toolkit-shapes
@@ -63,6 +374,47 @@
 };",
     },
     "webcomponentsfixtures-lit-toolkit-shapes--lit-template": {
+      "formatted": {
+        "wide": [
+          "html`<lit-toolkit-shapes
+  size=${",
+          {
+            "arg": "size",
+            "kind": "code",
+            "text": ""large"",
+          },
+          "}
+  level=${",
+          {
+            "arg": "level",
+            "kind": "code",
+            "text": "2",
+          },
+          "}
+  .tags=${",
+          {
+            "arg": "tags",
+            "kind": "code",
+            "text": "["b"]",
+          },
+          "}
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Shaped"",
+          },
+          "}
+  @toolkit-resize=${",
+          {
+            "arg": "onToolkitResize",
+            "kind": "code",
+            "text": "() => {}",
+          },
+          "}
+></lit-toolkit-shapes>`",
+        ],
+      },
       "id": "webcomponentsfixtures-lit-toolkit-shapes--lit-template",
       "name": "Lit Template",
       "snippet": "html`<lit-toolkit-shapes

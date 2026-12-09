@@ -5,6 +5,33 @@
   "stories": {
     "forms-import-override-render--primary": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<ImportOverrideRenderButton",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Override"",
+          },
+          {
+            "except": [
+              "label",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-import-override-render--primary",
       "markup": "<ImportOverrideRenderButton label="Override" />",
       "name": "Primary",

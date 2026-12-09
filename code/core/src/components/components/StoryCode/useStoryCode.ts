@@ -39,12 +39,12 @@ export const framedPreview = (): Preview => {
   }
 };
 
-// Of the components the service knows for the story's file, the ones the story's preview hands out
-// to typed code: the service also names an import the file never reads, which no code can draw. A
-// custom element's tag is no name of code a file could hand out: a template writes it without an
-// import, and the provider names it as an element of the project. Where the dialect says what a
-// tag opens with (`opens`), that is offered for every name, which its service gives only for what
-// the code can draw.
+// Of the components the service knows for the story's file, and of the tags the code already
+// renders, the ones the story's preview hands out to typed code. The service also names an import
+// the file never reads, and knows no component of a package, such as an icon. A tag the code
+// renders counts by the names it finds its component by: Vue's `arrow-up-icon` is `ArrowUpIcon`. A
+// custom element the service knows needs no handing out: a template writes it without an import.
+// Where the dialect says what a tag opens with (`opens`), that is offered for every name.
 function storyCodeComponents(
   storyId: StoryId,
   preview: () => Preview,
@@ -56,8 +56,9 @@ function storyCodeComponents(
     (storyComponents.get({ id }) ?? (await storyComponents.loaded({ id }).catch(() => undefined)))
       ?.components ?? {};
   return {
-    names: async () => {
-      const opens = getCodeDialect()?.opens;
+    names: async (rendered) => {
+      const dialect = getCodeDialect();
+      const opens = dialect?.opens;
       if (opens) {
         return [...new Set(Object.keys(await named()).flatMap((name) => opens(name) ?? []))];
       }
@@ -68,9 +69,13 @@ function storyCodeComponents(
           ?.storyCodeNames({ storyId })
           .catch(() => []),
       ]);
-      return Object.keys(components).filter(
-        (name) => CUSTOM_ELEMENT.test(name) || handedOut.includes(name.split('.')[0])
-      );
+      const handed = (name: string) => handedOut.includes(name.split('.')[0]);
+      return [
+        ...new Set([
+          ...Object.keys(components).filter((name) => CUSTOM_ELEMENT.test(name) || handed(name)),
+          ...rendered.filter((tag) => (dialect?.names?.(tag) ?? [tag]).some(handed)),
+        ]),
+      ];
     },
     // By the key the name has now: a component gets another key whenever one of its props changes.
     props: async (element) => {

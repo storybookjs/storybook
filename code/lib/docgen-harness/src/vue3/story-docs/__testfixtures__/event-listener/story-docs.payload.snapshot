@@ -5,6 +5,41 @@
   "stories": {
     "forms-event-listener--primary": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<EventListenerForm
+  :formatter="formatter"",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Send"",
+          },
+          "
+  @submit="onSubmit"",
+          {
+            "except": [
+              "label",
+              "default",
+              "formatter",
+              "onSubmit",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+>
+  Submit now
+</EventListenerForm>",
+        ],
+      },
       "id": "forms-event-listener--primary",
       "markup": "<EventListenerForm :formatter="formatter" label="Send" @submit="onSubmit">
   Submit now

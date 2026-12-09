@@ -5,6 +5,38 @@
   "stories": {
     "forms-events-jsdoc--with-handlers": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<EventsJsdoc",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Save"",
+          },
+          "
+  @cancel="onCancel"
+  @save="onSave"",
+          {
+            "except": [
+              "label",
+              "onSave",
+              "onCancel",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-events-jsdoc--with-handlers",
       "markup": "<EventsJsdoc label="Save" @cancel="onCancel" @save="onSave" />",
       "name": "With Handlers",

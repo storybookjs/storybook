@@ -226,13 +226,14 @@ function selectionIn(lines: HTMLElement) {
 // Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
 // shown.
 const NARROW_PX = 660;
+const CODE_INSET = 16;
 const TOOL_SIZE = 28;
 const TOOLS_INSET = 12;
 const COPIED_MS = 2000;
 // Half-typed code is an error most of the time, so it is not given on before the keys are still.
 const TYPING_MS = 200;
 
-const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
+const Wrapper = styled.div<{ crowded: boolean }>(({ theme, crowded }) => ({
   position: 'relative',
   colorScheme: theme.base,
   color: lightDark(CODE_COLOUR),
@@ -244,8 +245,8 @@ const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
   // As wide as the editor draws a tab.
   tabSize: 4,
   '.cm-editor.cm-focused': { outline: 'none' },
-  // The first line ends before the tools that stand over the code's corner.
-  '--sb-story-code-tools': `${TOOLS_INSET * 2 + tools * TOOL_SIZE}px`,
+  // Code whose first line would reach under the tools in its corner starts below them.
+  '--sb-story-code-top': crowded ? `${TOOLS_INSET * 2 + TOOL_SIZE}px` : `${CODE_INSET}px`,
   // One colour a kind, for the editor and for the code that stands there before it.
   ...Object.fromEntries(
     (Object.keys(KIND_COLOURS) as CodeKind[]).map((kind) => [
@@ -258,13 +259,12 @@ const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
 // The lines of the editor before it is there: a block a line, with the same room around the text.
 const Lines = styled.pre({
   margin: 0,
-  padding: '16px 0',
+  padding: `var(--sb-story-code-top) 0 ${CODE_INSET}px`,
   font: 'inherit',
   color: 'inherit',
   background: 'none',
   overflowX: 'auto',
-  '> span': { display: 'block', width: 'fit-content', padding: '0 16px', minHeight: 22 },
-  '> span:first-of-type': { paddingRight: 'var(--sb-story-code-tools)' },
+  '> span': { display: 'block', width: 'fit-content', padding: `0 ${CODE_INSET}px`, minHeight: 22 },
 });
 
 const CodeError = styled.p(({ theme }) => ({
@@ -393,19 +393,48 @@ export const StoryCode = ({
   });
 
   // Which form the width of the place asks for. Code typed in keeps the form it was typed in: the
-  // place is measured only while the editor holds the code it is given.
+  // place is measured only while the editor holds the code it is given. And whether the first line
+  // reaches under the tools, wherever the code scrolls to. A first line that is not drawn, as the
+  // editor leaves out lines far from the viewport, is as wide as its characters. While the code is
+  // typed in, it only ever moves down once, never back under the caret.
   const measure = useRef(() => {});
+  const toolsBox = useRef<HTMLDivElement>(null);
+  const [crowded, setCrowded] = useState(false);
   useLayoutEffect(() => {
     measure.current = () => {
+      // A place that is hidden has no width to fit the code in.
+      if (!place.current!.clientWidth) {
+        return;
+      }
       if ((view.current?.state.doc.toString() ?? shown) === shown) {
         setNarrowPlace(place.current!.clientWidth < NARROW_PX);
       }
+      const editing = view.current;
+      const line = editing
+        ? editing.viewport.from === 0 && editing.contentDOM.querySelector('.cm-line')
+        : shownLines.current?.firstElementChild;
+      const range = document.createRange();
+      if (line) {
+        range.selectNodeContents(line);
+      }
+      const reach = line
+        ? range.getBoundingClientRect().width
+        : editing!.state.doc.line(1).length * editing!.defaultCharacterWidth;
+      const box = toolsBox.current;
+      const room = box?.offsetWidth ? box.offsetLeft - TOOLS_INSET : Infinity;
+      setCrowded((was) => (editing && was) || CODE_INSET + reach > room);
     };
   });
   useLayoutEffect(() => {
+    let left = false;
     const observer = new ResizeObserver(() => measure.current());
     observer.observe(place.current!);
-    return () => observer.disconnect();
+    // A web font that loads later draws the code at another width.
+    document.fonts?.ready.then(() => !left && measure.current());
+    return () => {
+      left = true;
+      observer.disconnect();
+    };
   }, []);
 
   // The colours are a small part of the editor, and are asked for at once, so the code is coloured
@@ -484,6 +513,7 @@ export const StoryCode = ({
     }
     held.current = shown;
     const typed = (doc: string) => {
+      measure.current();
       clearTimeout(typing.current);
       if (doc !== held.current) {
         typing.current = setTimeout(() => {
@@ -554,7 +584,8 @@ export const StoryCode = ({
   }, [editor, shown]);
 
   // In a layout effect, so the form for the width of the place is the one first painted.
-  useLayoutEffect(() => measure.current(), [shown]);
+  const toolCount = Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset));
+  useLayoutEffect(() => measure.current(), [shown, toolCount, editor]);
 
   useEffect(() => {
     if (!copied) {
@@ -657,7 +688,7 @@ export const StoryCode = ({
     <Wrapper
       ref={place}
       className={className}
-      tools={Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset))}
+      crowded={crowded}
       aria-busy={awaited || undefined}
       data-testid="story-code"
     >
@@ -687,7 +718,7 @@ export const StoryCode = ({
       )}
       <div ref={host} />
       {!awaited && (
-        <Tools role="group" aria-label="Code tools">
+        <Tools ref={toolsBox} role="group" aria-label="Code tools">
           {tools}
           {onReset && (
             <Button

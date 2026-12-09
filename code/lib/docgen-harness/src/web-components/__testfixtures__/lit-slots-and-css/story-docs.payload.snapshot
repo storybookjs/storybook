@@ -22,15 +22,63 @@
 </lit-slots-and-css>",
     },
     "webcomponentsfixtures-lit-slots-and-css--dom-node": {
+      "formatted": {
+        "narrow": [
+          "() => {
+  const el = document.createElement(
+    "lit-slots-and-css",
+  );
+  el.setAttribute(
+    "heading",
+    String(",
+          {
+            "arg": "heading",
+            "kind": "code",
+            "text": ""Projected"",
+          },
+          "),
+  );
+  const body =
+    document.createElement("p");
+  body.textContent =
+    "Default slot content";
+  const action =
+    document.createElement("button");
+  action.slot = "actions";
+  action.textContent = "Confirm";
+  el.append(body, action);
+  return el;
+}",
+        ],
+        "wide": [
+          "() => {
+  const el = document.createElement("lit-slots-and-css");
+  el.setAttribute("heading", String(",
+          {
+            "arg": "heading",
+            "kind": "code",
+            "text": ""Projected"",
+          },
+          "));
+  const body = document.createElement("p");
+  body.textContent = "Default slot content";
+  const action = document.createElement("button");
+  action.slot = "actions";
+  action.textContent = "Confirm";
+  el.append(body, action);
+  return el;
+}",
+        ],
+      },
       "id": "webcomponentsfixtures-lit-slots-and-css--dom-node",
       "markup": "() => {
-  const el = document.createElement('lit-slots-and-css');
-  el.setAttribute('heading', String('Projected'));
-  const body = document.createElement('p');
-  body.textContent = 'Default slot content';
-  const action = document.createElement('button');
-  action.slot = 'actions';
-  action.textContent = 'Confirm';
+  const el = document.createElement("lit-slots-and-css");
+  el.setAttribute("heading", String("Projected"));
+  const body = document.createElement("p");
+  body.textContent = "Default slot content";
+  const action = document.createElement("button");
+  action.slot = "actions";
+  action.textContent = "Confirm";
   el.append(body, action);
   return el;
 }",
@@ -59,6 +107,36 @@
 };",
     },
     "webcomponentsfixtures-lit-slots-and-css--lit-template": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-slots-and-css
+  heading=${",
+          {
+            "arg": "heading",
+            "kind": "code",
+            "text": ""Projected"",
+          },
+          "}
+>
+  <p>Default slot content</p>
+  <button slot="actions">
+    Confirm
+  </button>
+</lit-slots-and-css>`",
+        ],
+        "wide": [
+          "html`<lit-slots-and-css heading=${",
+          {
+            "arg": "heading",
+            "kind": "code",
+            "text": ""Projected"",
+          },
+          "}>
+  <p>Default slot content</p>
+  <button slot="actions">Confirm</button>
+</lit-slots-and-css>`",
+        ],
+      },
       "id": "webcomponentsfixtures-lit-slots-and-css--lit-template",
       "name": "Lit Template",
       "snippet": "html`<lit-slots-and-css heading=${'Projected'}>

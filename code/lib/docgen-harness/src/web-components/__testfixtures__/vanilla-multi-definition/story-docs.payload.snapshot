@@ -12,10 +12,43 @@
       "warning": "Incomplete snippet: properties without an attribute: `betaLabel`.",
     },
     "webcomponentsfixtures-vanilla-multi-definition--dom-node": {
+      "formatted": {
+        "narrow": [
+          "() => {
+  const el = document.createElement(
+    "multi-beta",
+  );
+  el.setAttribute(
+    "beta-label",
+    String(",
+          {
+            "arg": "betaLabel",
+            "kind": "code",
+            "text": ""Beta"",
+          },
+          "),
+  );
+  return el;
+}",
+        ],
+        "wide": [
+          "() => {
+  const el = document.createElement("multi-beta");
+  el.setAttribute("beta-label", String(",
+          {
+            "arg": "betaLabel",
+            "kind": "code",
+            "text": ""Beta"",
+          },
+          "));
+  return el;
+}",
+        ],
+      },
       "id": "webcomponentsfixtures-vanilla-multi-definition--dom-node",
       "markup": "() => {
-  const el = document.createElement('multi-beta');
-  el.setAttribute('beta-label', String('Beta'));
+  const el = document.createElement("multi-beta");
+  el.setAttribute("beta-label", String("Beta"));
   return el;
 }",
       "name": "Dom Node",
@@ -31,6 +64,28 @@
 };",
     },
     "webcomponentsfixtures-vanilla-multi-definition--lit-template": {
+      "formatted": {
+        "narrow": [
+          "html`<multi-beta
+  beta-label=${",
+          {
+            "arg": "betaLabel",
+            "kind": "code",
+            "text": ""Beta"",
+          },
+          "}
+></multi-beta>`",
+        ],
+        "wide": [
+          "html`<multi-beta beta-label=${",
+          {
+            "arg": "betaLabel",
+            "kind": "code",
+            "text": ""Beta"",
+          },
+          "}></multi-beta>`",
+        ],
+      },
       "id": "webcomponentsfixtures-vanilla-multi-definition--lit-template",
       "name": "Lit Template",
       "snippet": "html`<multi-beta beta-label=${'Beta'}></multi-beta>`",

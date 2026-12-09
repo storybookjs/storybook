@@ -12,12 +12,114 @@
     },
     "forms-slots-options-api--string-child": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<OptionsApiSlots",
+          {
+            "arg": "heading",
+            "kind": "attr",
+            "space": " ",
+            "text": " heading="Entries"",
+          },
+          {
+            "except": [
+              "heading",
+              "default",
+              "header",
+              "item",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          ">
+  ",
+          {
+            "arg": "default",
+            "kind": "text",
+            "slot": true,
+            "text": "Plain text content",
+          },
+          "
+  <template #header>
+    ",
+          {
+            "arg": "header",
+            "kind": "text",
+            "slot": true,
+            "text": "Header text",
+          },
+          "
+  </template>",
+          {
+            "indent": "    ",
+            "kind": "slots",
+            "slots": [
+              "item",
+            ],
+            "spread": true,
+            "text": "",
+          },
+          "
+</OptionsApiSlots>",
+        ],
+        "wide": [
+          "<OptionsApiSlots",
+          {
+            "arg": "heading",
+            "kind": "attr",
+            "space": " ",
+            "text": " heading="Entries"",
+          },
+          {
+            "except": [
+              "heading",
+              "default",
+              "header",
+              "item",
+            ],
+            "kind": "props",
+            "separator": " ",
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          ">
+  ",
+          {
+            "arg": "default",
+            "kind": "text",
+            "slot": true,
+            "text": "Plain text content",
+          },
+          "
+  <template #header> ",
+          {
+            "arg": "header",
+            "kind": "text",
+            "slot": true,
+            "text": "Header text",
+          },
+          " </template>",
+          {
+            "indent": "    ",
+            "kind": "slots",
+            "slots": [
+              "item",
+            ],
+            "spread": true,
+            "text": "",
+          },
+          "
+</OptionsApiSlots>",
+        ],
+      },
       "id": "forms-slots-options-api--string-child",
       "markup": "<OptionsApiSlots heading="Entries">
   Plain text content
-  <template #header>
-    Header text
-  </template>
+  <template #header> Header text </template>
 </OptionsApiSlots>",
       "name": "String Child",
       "snippet": "<script lang="ts" setup>

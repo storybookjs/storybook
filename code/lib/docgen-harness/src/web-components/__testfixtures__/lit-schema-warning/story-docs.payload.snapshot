@@ -4,6 +4,31 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-lit-schema-warning--args-default-render": {
+      "formatted": {
+        "narrow": [
+          "<lit-schema-warning",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  label="Hello"",
+          },
+          {
+            "arg": "count",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  count="2"",
+          },
+          "
+></lit-schema-warning>",
+        ],
+      },
       "id": "webcomponentsfixtures-lit-schema-warning--args-default-render",
       "name": "Args Default Render",
       "snippet": "<lit-schema-warning label="Hello" count="2"></lit-schema-warning>",

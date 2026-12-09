@@ -1,4 +1,8 @@
-import { getComponentIdFromEntry, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import {
+  getComponentIdFromEntry,
+  getStoryImportPathFromEntry,
+  withFormattedCode,
+} from 'storybook/internal/common';
 import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
 import type {
   CsfFile,
@@ -111,10 +115,14 @@ export const buildStoryDocsPayload = async (
 
   const stories = Object.fromEntries(
     await Promise.all(
-      Object.entries(csf._stories).map(
-        async ([exportName, story]) =>
-          [story.id, await buildStoryDoc(exportName, story, deps)] as const
-      )
+      Object.entries(csf._stories).map(async ([exportName, story]) => {
+        const doc = await buildStoryDoc(exportName, story, deps);
+        // The code of a story is the template of the component its snippet prints.
+        return [
+          story.id,
+          doc.markupRange ? await withFormattedCode(doc, storyFilePath, 'angular') : doc,
+        ] as const;
+      })
     )
   );
 

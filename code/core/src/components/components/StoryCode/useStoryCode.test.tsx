@@ -156,7 +156,7 @@ describe('useStoryCode', () => {
       };
       const preview = {
         storyCode: vi.fn(async () => undefined),
-        storyCodeNames: vi.fn(async () => ['Button', 'Menu', 'helper']),
+        storyCodeNames: vi.fn(async () => ['Button', 'Menu', 'MenuItem', 'helper']),
       } as unknown as Preview;
       const { result } = renderHook(() =>
         useStoryCode(storyId, () => preview, new Channel({}), true, service as never)
@@ -171,8 +171,37 @@ describe('useStoryCode', () => {
         Unused: 'key-of-unused',
       });
 
-      expect(await components().names()).toEqual(['Button', 'Menu.Item']);
+      expect(await components().names([])).toEqual(['Button', 'Menu.Item']);
       expect(preview.storyCodeNames).toHaveBeenCalledWith({ storyId });
+    });
+
+    it('names what the code renders that the preview hands out, which the service may not know', async () => {
+      const { components } = setup({ Button: 'key-of-button' });
+
+      // `Menu` is an icon of a package; `div` and `Missing` are handed out by no file.
+      expect(await components().names(['Menu', 'div', 'Missing', 'my-element'])).toEqual([
+        'Button',
+        'Menu',
+      ]);
+    });
+
+    it('names a rendered tag by the names it finds its component by, as Vue does', async () => {
+      vi.stubGlobal(Symbol.for('storybook/code-element/dialect') as unknown as string, {
+        grammar: 'html',
+        attribute: (prop) => ({ prop }),
+        printAttribute: (prop, value) => `${prop}="${value}"`,
+        printChildren: String,
+        // `<menu-item>` finds `MenuItem` too; a tag of one word is an element of HTML.
+        names: (tag) =>
+          tag.includes('-')
+            ? [tag, tag.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase())]
+            : [],
+      } satisfies CodeDialect);
+      const { components } = setup({});
+
+      expect(await components().names(['menu-item', 'menu', 'div', 'my-element'])).toEqual([
+        'menu-item',
+      ]);
     });
 
     it('names every custom element the service knows, which no code needs to hand out', async () => {
@@ -183,7 +212,7 @@ describe('useStoryCode', () => {
         Unused: 'key-of-unused',
       });
 
-      expect(await components().names()).toEqual(['sl-button']);
+      expect(await components().names([])).toEqual(['sl-button']);
     });
 
     it('names what a tag opens with, where the dialect calls components by something else', async () => {
@@ -202,7 +231,7 @@ describe('useStoryCode', () => {
         '[tooltip]': 'key-of-tooltip',
       });
 
-      expect(await components().names()).toEqual(['button']);
+      expect(await components().names([])).toEqual(['button']);
       expect(preview.storyCodeNames).not.toHaveBeenCalled();
       const primary = { name: 'button', at: 0, props: { primary: { value: true } } };
       expect(await components().props(primary)).toBe(argTypes);

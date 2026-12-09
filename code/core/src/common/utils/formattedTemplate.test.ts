@@ -18,7 +18,31 @@ describe('formattedTemplate', () => {
     expect(formattedTemplate(template, '<Button\n  label="Go"\n/>')).toEqual([
       '<Button',
       { ...label, text: '\n  label="Go"', space: '\n  ' },
-      { ...attrs, text: '', space: ' ' },
+      { ...attrs, text: '', space: '\n  ' },
+      '\n/>',
+    ]);
+  });
+
+  it('starts a line of its own for a hole that prints nothing yet where the formatter broke the line', () => {
+    const size = { kind: 'prop', arg: 'size', text: '', space: ' ' };
+    const template: SnippetTemplate = ['<x', size, ' [label]="a" (click)="b()" />'];
+
+    expect(formattedTemplate(template, '<x\n  [label]="a"\n  (click)="b()"\n/>')).toEqual([
+      '<x',
+      { ...size, space: '\n  ' },
+      '\n  [label]="a"\n  (click)="b()"\n/>',
+    ]);
+    expect(formattedTemplate(template, '<x [label]="a" (click)="b()" />')).toEqual(template);
+  });
+
+  it('puts each arg of a spread hole that prints nothing yet on a line of its own', () => {
+    const spread = { ...attrs, text: '', space: ' ', separator: ' ' };
+    const template: SnippetTemplate = ['<Button', { ...label, text: ' label="Go"' }, spread, ' />'];
+
+    expect(formattedTemplate(template, '<Button\n  label="Go"\n/>')).toEqual([
+      '<Button\n  ',
+      { ...label, text: 'label="Go"' },
+      { ...spread, space: '\n  ', separator: '\n  ' },
       '\n/>',
     ]);
   });

@@ -4,6 +4,55 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-lit-events--args-default-render": {
+      "formatted": {
+        "narrow": [
+          "<lit-events",
+          {
+            "arg": "value",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  value="default event"",
+          },
+          "
+></lit-events>
+<script>
+  {
+    const host =
+      document.currentScript
+        .previousElementSibling;
+    host.addEventListener(
+      "my-change",
+      () => {},
+    );
+    host.addEventListener(
+      "my-close",
+      () => {},
+    );
+  }
+</script>",
+        ],
+        "wide": [
+          "<lit-events",
+          {
+            "arg": "value",
+            "kind": "attr",
+            "mode": "field",
+            "space": " ",
+            "text": " value="default event"",
+          },
+          "></lit-events>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.addEventListener("my-change", () => {});
+    host.addEventListener("my-close", () => {});
+  }
+</script>",
+        ],
+      },
       "id": "webcomponentsfixtures-lit-events--args-default-render",
       "name": "Args Default Render",
       "snippet": "<lit-events value="default event"></lit-events>
@@ -49,6 +98,33 @@
 };",
     },
     "webcomponentsfixtures-lit-events--lit-template": {
+      "formatted": {
+        "wide": [
+          "html`<lit-events
+  value=${",
+          {
+            "arg": "value",
+            "kind": "code",
+            "text": ""changed"",
+          },
+          "}
+  @my-change=${",
+          {
+            "arg": "my-change-event",
+            "kind": "code",
+            "text": "() => {}",
+          },
+          "}
+  @my-close=${",
+          {
+            "arg": "my-close-event",
+            "kind": "code",
+            "text": "() => {}",
+          },
+          "}
+></lit-events>`",
+        ],
+      },
       "id": "webcomponentsfixtures-lit-events--lit-template",
       "name": "Lit Template",
       "snippet": "html`<lit-events

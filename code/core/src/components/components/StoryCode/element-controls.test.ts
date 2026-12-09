@@ -199,19 +199,6 @@ describe('elementRows', () => {
     });
   });
 
-  it('edits a prop of no type it knows as text where the tag does not write it', () => {
-    const { rows } = elementRows({
-      element: button,
-      argTypes: { class: { name: 'class', type: { name: 'other', value: 'unknown' } } },
-      first: [],
-      storyId: 'button--default',
-      parameters: undefined,
-      inferRows,
-      content: 'children',
-    });
-    expect(rows.class).toMatchObject({ control: { type: 'text' } });
-  });
-
   it('gives elements between the tags no control', () => {
     const card = controlledElement(jsx, { code, at: 3, takesArgs: false });
     if (typeof card !== 'object') {

@@ -126,10 +126,8 @@ export function elementRows({
       if (row.options?.length && !CHOICES.includes(controlType ?? '')) {
         return [name, { ...row, control: { type: row.options.length <= 5 ? 'radio' : 'select' } }];
       }
-      // Text between the tags is typed as text, whatever the component says its children are, and
-      // so is a prop of no type the controls know that the tag does not write yet.
-      const unknown = value === undefined && row.type?.name === 'other';
-      const type = PLAIN[typeof value] ?? (name === content || unknown ? 'text' : undefined);
+      // Text between the tags is typed as text, whatever the component says its children are.
+      const type = PLAIN[typeof value] ?? (name === content ? 'text' : undefined);
       return asJson && type ? [name, { ...row, control: { type } }] : [name, row];
     })
   );

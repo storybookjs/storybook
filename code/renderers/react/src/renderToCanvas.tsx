@@ -23,7 +23,8 @@ type ErrorBoundaryState = {
   hasError: boolean;
   render: unknown;
   mount: number;
-  afresh?: unknown;
+  // Whether the render was drawn afresh once since it took over.
+  retried: boolean;
 };
 
 class ErrorBoundary extends ReactComponent<ErrorBoundaryProps, ErrorBoundaryState> {
@@ -31,6 +32,7 @@ class ErrorBoundary extends ReactComponent<ErrorBoundaryProps, ErrorBoundaryStat
     hasError: false,
     render: this.props.render,
     mount: 0,
+    retried: false,
   };
 
   // What was drawn last, and by which render.
@@ -42,7 +44,7 @@ class ErrorBoundary extends ReactComponent<ErrorBoundaryProps, ErrorBoundaryStat
 
   // Another render, of code typed for the story or its file's again, is drawn.
   static getDerivedStateFromProps({ render }: ErrorBoundaryProps, state: ErrorBoundaryState) {
-    return render === state.render ? null : { render, hasError: false };
+    return render === state.render ? null : { render, hasError: false, retried: false };
   }
 
   componentDidMount() {
@@ -60,12 +62,11 @@ class ErrorBoundary extends ReactComponent<ErrorBoundaryProps, ErrorBoundaryStat
 
   componentDidCatch(err: Error) {
     const { render, showException } = this.props;
-    const { afresh } = this.state;
+    const { retried } = this.state;
     // Another render is drawn in place of the one before, as an edit of its file is, and keeps
     // what stays the same. One that calls other hooks cannot be: it is drawn afresh once.
-    const before = this.drawn?.render;
-    if (before && before !== render && afresh !== render) {
-      this.setState(({ mount }) => ({ hasError: false, mount: mount + 1, afresh: render }));
+    if (this.drawn && this.drawn.render !== render && !retried) {
+      this.setState(({ mount }) => ({ hasError: false, mount: mount + 1, retried: true }));
       return;
     }
     const onError = typedRenders.get(render as object);

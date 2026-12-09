@@ -373,7 +373,10 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             this.channel.emit(PLAY_FUNCTION_THREW_EXCEPTION, serializeError(error));
           });
 
-          if (this.story.parameters.throwPlayFunctionExceptions !== false) {
+          // Played on typed code, as after a remount, it fails in the Interactions panel and leaves
+          // the story drawn: the code may no longer have what it plays with.
+          const drawnByFile = context.originalStoryFn === story.originalStoryFn;
+          if (this.story.parameters.throwPlayFunctionExceptions !== false && drawnByFile) {
             throw error;
           }
           console.error(error);

@@ -3,6 +3,7 @@ import { type MockInstance, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Channel, type ChannelEvent } from 'storybook/internal/channels';
 import {
+  PLAY_FUNCTION_THREW_EXCEPTION,
   SET_CURRENT_STORY,
   STORY_CODE_UPDATED,
   STORY_FINISHED,
@@ -271,6 +272,24 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({ storyId, code: '<Button second />' });
     expect(storyCodeEvents()).toHaveLength(1);
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button second />, Hello))');
+  });
+
+  it('keeps the story drawn from typed code when its play function fails after a remount', async () => {
+    const parameters = { throwPlayFunctionExceptions: true };
+    const preview = await createPreview({
+      exports: storyExports({ Primary: { args: { label: 'Hello' }, play, parameters } }),
+    });
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await settled();
+    play.mockRejectedValueOnce(new Error('Unable to find a menu button'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await preview.storyRenders[0]!.remount();
+    await settled();
+
+    expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
+    expect(emit).toHaveBeenCalledWith(PLAY_FUNCTION_THREW_EXCEPTION, expect.anything());
+    expect(emit).not.toHaveBeenCalledWith(STORY_THREW_EXCEPTION, expect.anything());
   });
 
   it('reports code that does not compile, and leaves the story as it last was', async () => {

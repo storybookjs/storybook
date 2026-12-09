@@ -46,8 +46,8 @@ export interface StoryCodeState {
   /** Why the story's code cannot be edited. Absent when it can. */
   readOnly?: StoryCodeReadOnly;
   /**
-   * The story has a render of its own that takes its args, which markup it returns cannot say as a
-   * render function does.
+   * Typed code is drawn with the story's args by the story's own render, which markup it returns
+   * cannot say as a render function does: see `CodeDialect.drawnByRender`.
    */
-  ownRenderTakesArgs?: true;
+  drawnWithArgs?: true;
 }

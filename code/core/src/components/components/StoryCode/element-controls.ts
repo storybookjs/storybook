@@ -1,4 +1,4 @@
-import type { ArgTypes, Args, Parameters, StoryId } from 'storybook/internal/types';
+import type { ArgTypes, Args, InputType, Parameters, StoryId } from 'storybook/internal/types';
 
 import type { CodeElement, CodeLanguage } from '../../../code-element/index.ts';
 import type { mergeServiceArgTypes } from '../../../docs-tools/argTypes/docgenServiceArgTypes.ts';
@@ -8,6 +8,13 @@ import type { useStoryCode } from './useStoryCode.ts';
 export { codeLanguage } from '../../../code-element/index.ts';
 
 // The control of a value that code writes out as what it is.
+/**
+ * Whether a prop is an event, which code is bound to: one in the category `events`, as Vue's docgen
+ * writes it, or with an `action`, as an Angular output has.
+ */
+export const isEvent = ({ action, table }: InputType) =>
+  table?.category === 'events' || Boolean(action);
+
 const PLAIN: Partial<Record<string, 'text' | 'number' | 'boolean'>> = {
   string: 'text',
   number: 'number',
@@ -27,7 +34,7 @@ export function controlledElement(
     drawnWithArgs,
   }: { code: string; at?: number; component?: string; takesArgs: boolean; drawnWithArgs?: boolean }
 ): CodeElement | 'args' | undefined {
-  if (takesArgs && (language.takesArgs(code) ?? drawnWithArgs)) {
+  if (takesArgs && (language.takesArgs(code) || drawnWithArgs)) {
     return 'args';
   }
   return (
@@ -88,7 +95,7 @@ export function elementRows({
       // the row of what stands there writes.
       const filled = row.table?.category === 'slots' && name !== content;
       const bound = Object.hasOwn(element.props, name) && !Object.hasOwn(args, name);
-      if (filled || bound || row.action) {
+      if (filled || bound || isEvent(row)) {
         return [name, { ...row, control: { disable: true } }];
       }
       const asJson = !row.control || (row.control as { type?: string }).type === 'object';
@@ -159,7 +166,7 @@ export function elementControls(
     at,
     component: story.component?.name,
     takesArgs: Boolean(story.parameters?.__isArgsStory),
-    drawnWithArgs: said?.ownRenderTakesArgs,
+    drawnWithArgs: said?.drawnWithArgs,
   });
   if (typeof element !== 'object') {
     // Typed code that does not draw the story leaves it drawn with its args.

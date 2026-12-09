@@ -37,10 +37,11 @@ export interface CodeLanguage {
   withProp(code: string, at: number, prop: string, value: unknown): string | undefined;
   /**
    * Whether the code is a function that takes something, as a render that takes the story's args
-   * does. Code that takes nothing has all it draws written in it. `undefined` for markup that the
-   * story's own render draws (`CodeDialect.drawnByRender`), which cannot say.
+   * does. Code that takes nothing has all it draws written in it. Markup never does.
    */
-  takesArgs(code: string): boolean | undefined;
+  takesArgs(code: string): boolean;
+  /** Whether a bare attribute gives its prop `true`, so that a tag writes a flag as `disabled`. */
+  readonly flags: boolean;
   /** What is being written at `at`, where that is something an editor can complete. */
   placeAt(code: string, at: number): CodePlace | undefined;
   /**
@@ -62,7 +63,7 @@ export interface CodeLanguage {
  * The prop an attribute gives. What it `holds` when that is not what it looks like: an
  * `'expression'` between its quotes, as in Vue's `:count="3"`, or `'code'` that is no value at all,
  * such as a listener or a directive. `alone` is the code it stands for without a value of its own,
- * where that is not `true`: `label` for Svelte's `{label}`.
+ * where that is not `true`: `label` for Svelte's `{label}`, `''` for a bare attribute in Angular.
  */
 export interface AttributeReading {
   prop: string;
@@ -131,8 +132,8 @@ export type CodeDialect = (
   opens?(name: string): string | undefined;
   /**
    * Typed code is markup that the story's own render returns and draws with the args it takes,
-   * which markup cannot say: an Angular template. Where that render takes args, they keep their
-   * controls.
+   * which markup cannot say: an Angular template. The preview says when it does
+   * (`StoryCodeState.drawnWithArgs`), and the args then keep their controls.
    */
   drawnByRender?: true;
   /**

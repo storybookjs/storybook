@@ -13,6 +13,7 @@ import { type CodeElement, type CodeLanguage, codeLanguage } from '../../../code
 import { typography } from 'storybook/theming/emotion';
 
 import { lightDark } from './code-colours.ts';
+import { isEvent } from './element-controls.ts';
 
 /** What the code of a story can name, for its editor to offer while it is typed in. */
 export interface CodeComponents {
@@ -34,16 +35,18 @@ function textsOf({ options, type }: StrictInputType): string[] | undefined {
 }
 
 // A prop is put in as it is most often written, with the caret where its value goes: `disabled`,
-// `label=""`, `onClick={}`, and an event as the dialect listens to one: a prop in the category
-// `events`, or with an `action`, as an Angular output. One that lists its values is an `enum`, and
-// those are offered at once.
+// `label=""`, `onClick={}`, and an event as the dialect listens to one; a flag as code where a bare
+// attribute is no `true`, as in Angular. One that lists its values is an `enum`, and those are
+// offered at once.
 function propCompletion(language: CodeLanguage, name: string, argType: StrictInputType) {
   const texts = textsOf(argType);
   const kind = argType.type?.name;
-  const event = argType.table?.category === 'events' || Boolean(argType.action);
+  const event = isEvent(argType);
   const holds = event ? 'event' : texts || kind === 'string' ? 'text' : 'code';
   return snippetCompletion(
-    kind === 'boolean' && !event ? name : language.openProp(name, holds).join('${}'),
+    kind === 'boolean' && !event && language.flags
+      ? name
+      : language.openProp(name, holds).join('${}'),
     {
       label: name,
       type: texts ? 'enum' : 'property',

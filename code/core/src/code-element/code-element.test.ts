@@ -70,10 +70,24 @@ describe('code that takes args', () => {
     expect(jsx.takesArgs(code)).toBe(false);
   });
 
-  it("is never markup, and not said by markup that the story's own render draws", async () => {
+  it('is never markup', () => {
     expect(template.takesArgs('<A let:item>{item}</A>')).toBe(false);
-    const ofRender = await codeLanguage({ grammar: 'html', ...dialect, drawnByRender: true });
-    expect(ofRender.takesArgs('<A [label]="label" />')).toBeUndefined();
+  });
+});
+
+describe('a bare attribute', () => {
+  it('gives true, or what its dialect says it stands for', async () => {
+    expect([template.flags, template.elementAt('<A on />', 1)?.props.on]).toEqual([
+      true,
+      { value: true },
+    ]);
+    // As Angular's: a bare attribute gives its input the empty string.
+    const empty = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      attribute: (name) => ({ prop: name, alone: "''" }),
+    });
+    expect([empty.flags, empty.elementAt('<A on />', 1)?.props.on]).toEqual([false, { value: '' }]);
   });
 });
 

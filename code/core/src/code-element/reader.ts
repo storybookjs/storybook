@@ -7,7 +7,7 @@ import type {
   CodeLanguage,
   CodeValue,
 } from './types.ts';
-import { componentOf } from './dialect.ts';
+import { componentOf } from './component.ts';
 import { childrenOf, decodeEntities, readExpression } from './values.ts';
 
 type Range = { from: number; to: number };
@@ -49,8 +49,11 @@ const inline = (text: string) =>
 // What an attribute gives: the value its code writes out, and else its code.
 function given({ holds, alone }: AttributeReading, held: Held | undefined): CodeValue {
   if (!held) {
-    // A name alone says yes, unless it binds code.
-    return alone === undefined && !holds ? { value: true } : { code: alone ?? '' };
+    // A name alone says yes, unless it binds code or the dialect says what else it stands for.
+    if (alone !== undefined) {
+      return readExpression(alone);
+    }
+    return holds ? { code: '' } : { value: true };
   }
   if ('expression' in held) {
     return holds === 'code' ? { code: held.expression.trim() } : readExpression(held.expression);
@@ -66,6 +69,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
   const [open, close] = syntax.brackets;
   const between = dialect.content ?? 'children';
   const namesOf = (tag: string) => dialect.names?.(tag) ?? [tag];
+  const { draws } = dialect;
 
   const isTag = (node: SyntaxNode) => syntax.tags.includes(node.name);
 
@@ -228,14 +232,16 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       const cursor = syntax.parse(code).cursor();
       do {
         const tag = syntax.tags.includes(cursor.name) ? nameOf(cursor.node, code) : undefined;
-        if (
-          tag !== undefined &&
-          (name === undefined || dialect.draws || namesOf(tag).includes(name))
-        ) {
-          const element = elementOf(cursor.node, code);
-          if (name === undefined || componentOf(element, [name], dialect) !== undefined) {
-            return element;
-          }
+        if (tag === undefined) {
+          continue;
+        }
+        // Where a tag alone says which component it draws, nothing else of the element is read.
+        if (name === undefined || (!draws && namesOf(tag).includes(name))) {
+          return elementOf(cursor.node, code);
+        }
+        const element = draws && elementOf(cursor.node, code);
+        if (element && draws(element, name)) {
+          return element;
         }
       } while (cursor.next());
       return undefined;
@@ -258,12 +264,8 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       // A prop that is taken out is out wherever the tag has it.
       return value === undefined ? (this.withProp(written, at, prop, value) ?? written) : written;
     },
-    takesArgs: (code) =>
-      syntax.takesArgs
-        ? syntax.takesArgs(syntax.parse(code))
-        : dialect.drawnByRender
-          ? undefined
-          : false,
+    takesArgs: (code) => Boolean(syntax.takesArgs?.(syntax.parse(code))),
+    flags: dialect.attribute('flag')?.alone === undefined,
     placeAt(code, at) {
       const node = syntax.parse(code).resolveInner(at, -1);
       if (syntax.start.includes(node.name) && code.slice(node.from, at) === '<') {

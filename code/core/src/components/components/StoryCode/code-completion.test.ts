@@ -121,3 +121,43 @@ describe('completions in a template', () => {
     expect(offered?.options.map(({ label }) => label)).toEqual(['default']);
   });
 });
+
+describe('completions in a template of selectors and outputs', () => {
+  it('opens a flag as code where a bare attribute is no true, and an output as an event', async () => {
+    // As Angular's: a bare attribute gives the empty string, and an output has an `action`.
+    const angular = await codeLanguage({
+      grammar: 'html',
+      components: true,
+      attribute: (name) => ({ prop: name, alone: "''" }),
+      printAttribute: (prop, value) => `${prop}="${String(value)}"`,
+      printChildren: (value) => String(value),
+      openAttribute: (prop, holds) =>
+        holds === 'event' ? [`(${prop})="`, '"'] : [`[${prop}]="`, '"'],
+    });
+    const outputs = {
+      primary: { name: 'primary', type: { name: 'boolean' as const } },
+      clicked: {
+        name: 'clicked',
+        type: { name: 'other' as const, value: 'EventEmitter' },
+        action: 'clicked',
+      },
+    };
+    const doc = '<sb-button ';
+    const state = EditorState.create({ doc });
+    const result = await completions(angular, () => ({
+      names: async () => ['sb-button'],
+      props: async () => outputs,
+    }))(new CompletionContext(state, doc.length, true));
+    const written = (label: string) => {
+      const option = result!.options.find((it) => it.label === label)!;
+      const view = new EditorView({ state });
+      if (typeof option.apply === 'function') {
+        option.apply(view, option, result!.from, doc.length);
+      }
+      return view.state.doc.toString();
+    };
+
+    expect(written('primary')).toBe('<sb-button [primary]=""');
+    expect(written('clicked')).toBe('<sb-button (clicked)=""');
+  });
+});

@@ -96,13 +96,7 @@ export function renderSnippet<Place extends HolePlace = never>(
         { start: declaration.length, end: snippet.length - 1 }
       : body.type === 'TemplateLiteral' &&
           body.expressions.every((expression) =>
-            edits.some(
-              (each) =>
-                each.read.node === expression &&
-                each.read.literal &&
-                each.hole !== undefined &&
-                each.hole.kind !== 'code'
-            )
+            edits.some((each) => each.read.node === expression && each.inLiteral)
           )
         ? markupOfLiteral(snippet)
         : undefined;
@@ -299,6 +293,8 @@ function edit<Place extends HolePlace>(
   after: string;
   hole?: HoleRef<Place | CodeHolePlace | ArgsHolePlace>;
   space?: string;
+  // The renderer printed the read in place of its `${…}`.
+  inLiteral?: true;
 } {
   const span = { read, start: read.node.start, end: read.node.end };
   const before = `${read.shorthand ? `${read.shorthand}: ` : ''}${read.wrap ? '(' : ''}`;
@@ -346,6 +342,7 @@ function edit<Place extends HolePlace>(
         after: '',
         hole: { ...printed.place, arg: read.arg },
         ...(printed.space && { space: printed.space }),
+        inLiteral: true,
       };
     }
   }

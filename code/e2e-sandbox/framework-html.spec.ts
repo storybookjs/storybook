@@ -49,7 +49,9 @@ test.describe("typing in an html story's code", () => {
     await expect(sbPage.previewRoot().getByRole('button', { name: 'Built' })).toBeVisible();
   });
 
-  test('the code of a render that reads the args as a whole is only shown', async ({ page }) => {
+  test('the args a render reads as a whole follow the controls, and typed code draws what it builds', async ({
+    page,
+  }) => {
     const sbPage = new SbPage(page, expect);
     await sbPage.navigateToStory('example/button', 'primary');
     await sbPage.viewAddonPanel('Controls');
@@ -57,7 +59,12 @@ test.describe("typing in an html story's code", () => {
     await expect(code).toContainText(
       "createButton({ onClick: fn(), primary: true, label: 'Button' })"
     );
-    await code.click();
-    await expect(code.locator('[contenteditable="true"]')).toHaveCount(0);
+
+    await sbPage.panelContent().locator('textarea[name=label]').fill('Followed');
+    await expect(code).toContainText("label: 'Followed'");
+
+    await typeCode(page, "createButton({ onClick: fn(), label: 'Typed' })");
+    const button = sbPage.previewRoot().getByRole('button', { name: 'Typed' });
+    await expect(button).toBeVisible();
   });
 });

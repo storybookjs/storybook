@@ -98,6 +98,14 @@ describe('buildStoryDocsPayload', () => {
     );
   });
 
+  it('shows the code of a template literal that holds the args as a whole', async () => {
+    const story = await firstStory(`
+      export default { render: (args) => \`<pre>\${args}</pre>\` };
+      export const Primary = { args: { label: 'Go' } };
+    `);
+    expect(fill(story.markup, { label: 'Go' }, {})).toBe("`<pre>${{ label: 'Go' }}</pre>`");
+  });
+
   it('shows the args a render reads as a whole as an object, which follows them', async () => {
     const story = await firstStory(`
       import { fn } from 'storybook/test';

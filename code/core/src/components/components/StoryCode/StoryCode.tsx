@@ -3,6 +3,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useStat
 
 import type { StreamParser } from '@codemirror/streamparser';
 import type { EditorView } from '@codemirror/view';
+import type { Parser } from '@lezer/common';
 import { CheckIcon, CopyIcon, UndoIcon } from '@storybook/icons';
 
 import { STORY_CODE_DOES_NOT_COMPILE } from 'storybook/internal/core-events';
@@ -19,10 +20,10 @@ import {
   kindClass,
   lightDark,
 } from './code-colours.ts';
-import type { CodeParser, Piece } from './highlight.ts';
+import type { EditorParser } from './code-mirror.ts';
+import type { Piece } from './highlight.ts';
 
-type Lines = (code: string) => Piece[][];
-type EditorParser = typeof import('@lezer/javascript').parser;
+type Highlight = (code: string) => Piece[][];
 // Code is typed in as JSX or HTML, as a story's code is written.
 type TypedGrammar = 'jsx' | 'html';
 
@@ -58,12 +59,12 @@ const loadParser = once(async (grammar: TypedGrammar): Promise<EditorParser> =>
     : (await import('./html-grammar.ts')).parser
 );
 
-const lezer = async (parser: Promise<CodeParser>): Promise<Lines> => {
+const lezer = async (parser: Promise<Parser>): Promise<Highlight> => {
   const [{ highlightLines }, loaded] = await Promise.all([import('./highlight.ts'), parser]);
   return (code) => highlightLines(loaded, code);
 };
 
-const mode = async <State,>(parser: Promise<StreamParser<State>>): Promise<Lines> => {
+const mode = async <State,>(parser: Promise<StreamParser<State>>): Promise<Highlight> => {
   const [{ modeLines }, loaded] = await Promise.all([import('./legacy-mode.ts'), parser]);
   return (code) => modeLines(loaded, code);
 };
@@ -95,7 +96,7 @@ const GRAMMARS = {
     languages: ['bash', 'sh', 'shell', 'zsh'],
     lines: () => mode(import('@codemirror/legacy-modes/mode/shell').then((m) => m.shell)),
   },
-} satisfies Record<string, { languages: string[]; lines: () => Promise<Lines> }>;
+} satisfies Record<string, { languages: string[]; lines: () => Promise<Highlight> }>;
 type Grammar = keyof typeof GRAMMARS;
 
 const grammarByLanguage = new Map(
@@ -109,7 +110,7 @@ const typedIn = (grammar: Grammar | undefined): grammar is TypedGrammar =>
   grammar === 'jsx' || grammar === 'html';
 
 // What has loaded of each grammar: what tells the kinds of its code apart, and its editor.
-const highlights = new Map<Grammar, Lines>();
+const highlights = new Map<Grammar, Highlight>();
 const editors = new Map<TypedGrammar, Editor>();
 
 const loadHighlight = once(async (grammar: Grammar) => {

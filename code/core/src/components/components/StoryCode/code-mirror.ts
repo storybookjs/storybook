@@ -19,8 +19,10 @@ const look = EditorView.theme({
   '.cm-line:first-child': { paddingRight: 'var(--sb-story-code-tools)' },
 });
 
-export const languageOf = (parser: typeof import('@lezer/javascript').parser): Language =>
-  LRLanguage.define({ parser });
+// The parser an editor reads code with: that of JSX, or of HTML, which is built the same way.
+export type EditorParser = typeof import('@lezer/javascript').parser;
+
+export const languageOf = (parser: EditorParser): Language => LRLanguage.define({ parser });
 
 // The undo history and the keys that edit load with the first editor that gets the focus, so code
 // that is only read never loads them.

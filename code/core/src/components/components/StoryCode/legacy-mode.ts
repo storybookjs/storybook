@@ -5,22 +5,17 @@ import type { Piece } from './highlight.ts';
 
 const INDENT = 2;
 
-// The kind of each style a mode gives a token, as `StreamLanguage` reads those styles.
+// The palette kind of each style the shell and yaml modes give a token. Other styles, such as the
+// shell's `quote` for `$(…)`, are plain.
 const KINDS = new Map<string, CodeKind>([
   ['keyword', 'keyword'],
-  ['header', 'keyword'],
   ['atom', 'static'],
   ['number', 'static'],
   ['def', 'definition'],
   ['builtin', 'definition'],
-  ['property', 'property'],
   ['attribute', 'property'],
   ['string', 'string'],
-  ['string-2', 'string'],
-  ['link', 'string'],
-  ['tag', 'tag'],
   ['comment', 'comment'],
-  ['quote', 'comment'],
 ]);
 
 // The lines of `code` as the pieces a mode of `@codemirror/legacy-modes` tells apart, read as

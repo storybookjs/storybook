@@ -678,7 +678,7 @@ The `Source` doc block shows its code in the same view and colours as the code u
 
 - It follows the theme of the docs page. Before, a `Source` block without `dark` was always light, so on a dark docs theme every such block is now dark. `dark={false}` no longer forces light: to keep a block light, wrap it in a `ThemeProvider` with a light theme.
 - JavaScript, TypeScript, JSX, HTML, JSON, CSS, SCSS, Markdown, YAML and shell code are coloured. GraphQL is shown as plain text, and so is a language registered with `SyntaxHighlighter.registerLanguage`: that registration no longer reaches the `Source` block.
-- The block keeps its `docblock-source` and `language-<language>` classes, but no longer holds Prism's `.token` elements, so styles that target them no longer apply.
+- The block keeps its `docblock-source` class. Its `language-<language>` class is now on the block itself instead of on an inner `pre` and `code`, and Prism's `pre.prismjs` and `.token` elements are gone, so styles that target them no longer apply.
 
 ### A preview only hears the window that frames it
 

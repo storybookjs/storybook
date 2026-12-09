@@ -80,6 +80,10 @@ describe('the languages <Source> colours', () => {
     expect(kinds(lines).flat()).not.toEqual([]);
   });
 
+  it('leaves a command substitution plain, not grey as a comment', () => {
+    expect(kinds(modeLines(shell, 'cd $(pwd)'))).toEqual([['sb-code-definition: cd']]);
+  });
+
   it('reads a shell variable after another, and a heredoc, as StreamLanguage does', () => {
     expect(kinds(modeLines(shell, 'echo "$A$B"\ncat <<EOF\nhi\nEOF'))).toEqual([
       [

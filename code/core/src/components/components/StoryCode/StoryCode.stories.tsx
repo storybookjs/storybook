@@ -400,7 +400,7 @@ const languages = {
   md: '# Install\n\nRun `npx storybook`.',
 };
 
-/** The code of each language `<Source>` shows is coloured, with the grammar of that language only. */
+/** The code of each language `<Source>` shows is coloured. */
 export const OtherLanguages: Story = {
   render: () => (
     <>

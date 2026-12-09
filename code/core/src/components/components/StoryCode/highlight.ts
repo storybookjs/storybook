@@ -3,8 +3,6 @@ import { highlightCode, tagHighlighter, tags } from '@lezer/highlight';
 
 import { kindClass } from './code-colours.ts';
 
-export type CodeParser = Parser;
-
 // Which kind a token is. The editor and the code that stands there before it read the kinds from
 // here, and `StoryCode` colours their classes, so the two draw every token alike.
 export const highlighter = tagHighlighter([
@@ -32,7 +30,7 @@ export interface Piece {
 }
 
 // The lines of `code` as the pieces `parser` tells apart.
-export function highlightLines(parser: CodeParser, code: string): Piece[][] {
+export function highlightLines(parser: Parser, code: string): Piece[][] {
   const lines: Piece[][] = [[]];
   highlightCode(
     code,

@@ -5,41 +5,14 @@
   "stories": {
     "forms-events-jsdoc--with-handlers": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<EventsJsdoc",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  label="Save"",
-          },
-          "
-  @cancel="onCancel"
-  @save="onSave"",
-          {
-            "except": [
-              "label",
-              "onSave",
-              "onCancel",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-events-jsdoc--with-handlers",
-      "markup": "<EventsJsdoc label="Save" @cancel="onCancel" @save="onSave" />",
+      "markup": "<EventsJsdoc⟦attr label ~" "⟫ label="Save"⟧ @cancel="onCancel" @save="onSave"⟦props * except=["label","onSave","onCancel"] separator=" " ~" "⟫⟧ />",
       "name": "With Handlers",
+      "narrow": "<EventsJsdoc⟦attr label ~"\n  "⟫
+  label="Save"⟧
+  @cancel="onCancel"
+  @save="onSave"⟦props * except=["label","onSave","onCancel"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import EventsJsdoc from './EventsJsdoc.vue';
 

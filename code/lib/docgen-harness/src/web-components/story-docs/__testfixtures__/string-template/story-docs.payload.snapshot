@@ -4,52 +4,25 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsstorydocs-string-template--default": {
-      "formatted": {
-        "narrow": [
-          "<string-template",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "
-  label="Default"",
-          },
-          "
-></string-template>",
-        ],
-      },
       "id": "webcomponentsstorydocs-string-template--default",
+      "markup": "<string-template⟦attr label mode="field" ~" "⟫ label="Default"⟧></string-template>",
       "name": "Default",
+      "narrow": "<string-template⟦attr label mode="field" ~"\n  "⟫
+  label="Default"⟧
+></string-template>",
       "snippet": "<string-template label="Default"></string-template>",
       "template": "<string-template⟦attr label mode="field" ~" "⟫ label="Default"⟧></string-template>",
     },
     "webcomponentsstorydocs-string-template--plain-string": {
       "id": "webcomponentsstorydocs-string-template--plain-string",
+      "markup": "'<string-template label="static"></string-template>'",
       "name": "Plain String",
       "snippet": "'<string-template label="static"></string-template>'",
       "template": "'<string-template label="static"></string-template>'",
     },
     "webcomponentsstorydocs-string-template--untagged": {
-      "formatted": {
-        "wide": [
-          "`<string-template label="${",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Untagged"",
-          },
-          "}" ?fake=${",
-          {
-            "arg": "flag",
-            "kind": "code",
-            "text": "true",
-          },
-          "}></string-template>`",
-        ],
-      },
       "id": "webcomponentsstorydocs-string-template--untagged",
+      "markup": "`<string-template label="${⟦code label⟫"Untagged"⟧}" ?fake=${⟦code flag⟫true⟧}></string-template>`",
       "name": "Untagged",
       "snippet": "`<string-template label="${'Untagged'}" ?fake=${true}></string-template>`",
       "template": "`<string-template label="${⟦code label⟫'Untagged'⟧}" ?fake=${⟦code flag⟫true⟧}></string-template>`",

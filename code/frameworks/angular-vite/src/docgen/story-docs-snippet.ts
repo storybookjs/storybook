@@ -32,7 +32,7 @@ export interface HostComponentSnippetInput {
 
 export interface HostComponentSnippet {
   snippet: string;
-  /** Where the snippet holds the story's template; see `StoryDoc.markupRange`. */
+  /** Where the snippet holds the story's template; see `PrintedStoryDoc.markupRange`. */
   markupRange?: MarkupRange;
   /** Why the snippet does not compile as written; see `StoryDoc.warning`. */
   warning?: string;

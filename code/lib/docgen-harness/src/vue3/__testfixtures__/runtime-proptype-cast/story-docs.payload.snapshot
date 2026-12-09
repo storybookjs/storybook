@@ -5,45 +5,13 @@
   "stories": {
     "forms-runtime-proptype-cast--props-as-written": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<RuntimePropTypeCast",
-          {
-            "arg": "kind",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  kind="secondary"",
-          },
-          {
-            "arg": "measure",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  :measure="42"",
-          },
-          {
-            "except": [
-              "kind",
-              "measure",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-runtime-proptype-cast--props-as-written",
-      "markup": "<RuntimePropTypeCast kind="secondary" :measure="42" />",
+      "markup": "<RuntimePropTypeCast⟦attr kind ~" "⟫ kind="secondary"⟧⟦attr measure ~" "⟫ :measure="42"⟧⟦props * except=["kind","measure"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<RuntimePropTypeCast⟦attr kind ~"\n  "⟫
+  kind="secondary"⟧⟦attr measure ~"\n  "⟫
+  :measure="42"⟧⟦props * except=["kind","measure"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import RuntimePropTypeCast from './RuntimePropTypeCast.vue';
 </script>

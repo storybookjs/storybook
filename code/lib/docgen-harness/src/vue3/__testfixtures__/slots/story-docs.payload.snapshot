@@ -12,93 +12,12 @@
     },
     "forms-slots--string-child": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<SlotsShowcase",
-          {
-            "arg": "heading",
-            "kind": "attr",
-            "space": " ",
-            "text": " heading="Plain"",
-          },
-          {
-            "except": [
-              "heading",
-              "default",
-              "header",
-              "item",
-            ],
-            "kind": "props",
-            "separator": " ",
-            "space": " ",
-            "spread": true,
-            "text": "",
-          },
-          ">
-  ",
-          {
-            "arg": "default",
-            "kind": "text",
-            "slot": true,
-            "text": "Plain text content",
-          },
-          {
-            "indent": "    ",
-            "kind": "slots",
-            "slots": [
-              "header",
-              "item",
-            ],
-            "spread": true,
-            "text": "",
-          },
-          "
-</SlotsShowcase>",
-        ],
-        "wide": [
-          "<SlotsShowcase",
-          {
-            "arg": "heading",
-            "kind": "attr",
-            "space": " ",
-            "text": " heading="Plain"",
-          },
-          {
-            "except": [
-              "heading",
-              "default",
-              "header",
-              "item",
-            ],
-            "kind": "props",
-            "separator": " ",
-            "space": " ",
-            "spread": true,
-            "text": "",
-          },
-          "> ",
-          {
-            "arg": "default",
-            "kind": "text",
-            "slot": true,
-            "text": "Plain text content",
-          },
-          {
-            "indent": "    ",
-            "kind": "slots",
-            "slots": [
-              "header",
-              "item",
-            ],
-            "spread": true,
-            "text": "",
-          },
-          " </SlotsShowcase>",
-        ],
-      },
       "id": "forms-slots--string-child",
-      "markup": "<SlotsShowcase heading="Plain"> Plain text content </SlotsShowcase>",
+      "markup": "<SlotsShowcase⟦attr heading ~" "⟫ heading="Plain"⟧⟦props * except=["heading","default","header","item"] separator=" " ~" "⟫⟧> ⟦text default slot=true⟫Plain text content⟧⟦slots * slots=["header","item"] indent="    "⟫⟧ </SlotsShowcase>",
       "name": "String Child",
+      "narrow": "<SlotsShowcase⟦attr heading ~" "⟫ heading="Plain"⟧⟦props * except=["heading","default","header","item"] separator=" " ~" "⟫⟧>
+  ⟦text default slot=true⟫Plain text content⟧⟦slots * slots=["header","item"] indent="    "⟫⟧
+</SlotsShowcase>",
       "snippet": "<script lang="ts" setup>
 import SlotsShowcase from './SlotsShowcase.vue';
 </script>
@@ -122,11 +41,11 @@ import SlotsShowcase from './SlotsShowcase.vue';
     "forms-slots--v-node-child": {
       "description": undefined,
       "id": "forms-slots--v-node-child",
-      "markup": "<SlotsShowcase heading="Structured">
+      "markup": "<SlotsShowcase⟦attr heading ~" "⟫ heading="Structured"⟧⟦props * except=["heading","header","default","item"] separator=" " ~" "⟫⟧>
   <p class="body">Body content</p>
   <template #header>
     <strong>Header content</strong>
-  </template>
+  </template>⟦slots * slots=["item"] indent="    "⟫⟧
 </SlotsShowcase>",
       "name": "V Node Child",
       "snippet": "<script lang="ts" setup>

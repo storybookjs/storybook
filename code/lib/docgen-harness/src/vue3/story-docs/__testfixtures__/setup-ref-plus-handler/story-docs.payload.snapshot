@@ -5,26 +5,14 @@
   "stories": {
     "forms-setup-ref-plus-handler--primary": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<SetupRefPlusHandler",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  label="Count"",
-          },
-          "
+      "id": "forms-setup-ref-plus-handler--primary",
+      "markup": "<SetupRefPlusHandler⟦attr label ~" "⟫ label="Count"⟧ :count="count" @increment="increment" />",
+      "name": "Primary",
+      "narrow": "<SetupRefPlusHandler⟦attr label ~"\n  "⟫
+  label="Count"⟧
   :count="count"
   @increment="increment"
 />",
-        ],
-      },
-      "id": "forms-setup-ref-plus-handler--primary",
-      "markup": "<SetupRefPlusHandler label="Count" :count="count" @increment="increment" />",
-      "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";
 import SetupRefPlusHandler from './SetupRefPlusHandler.vue';

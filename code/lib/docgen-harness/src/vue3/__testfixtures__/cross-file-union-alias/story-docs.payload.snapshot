@@ -5,57 +5,13 @@
   "stories": {
     "forms-cross-file-union-alias--props-as-written": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<CrossFileUnionAlias",
-          {
-            "arg": "size",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  size="small"",
-          },
-          {
-            "arg": "variant",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  variant="danger"",
-          },
-          {
-            "except": [
-              "variant",
-              "size",
-              "default",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-",
-          {
-            "closing": " />",
-            "indent": "    ",
-            "kind": "slots",
-            "slots": [
-              "default",
-            ],
-            "spread": true,
-            "tag": "CrossFileUnionAlias",
-            "text": "/>",
-          },
-        ],
-      },
       "id": "forms-cross-file-union-alias--props-as-written",
-      "markup": "<CrossFileUnionAlias size="small" variant="danger" />",
+      "markup": "<CrossFileUnionAlias⟦attr size ~" "⟫ size="small"⟧⟦attr variant ~" "⟫ variant="danger"⟧⟦props * except=["variant","size","default"] separator=" " ~" "⟫⟧ ⟦slots * slots=["default"] indent="    " tag="CrossFileUnionAlias" closing=" />"⟫/>⟧",
       "name": "Props As Written",
+      "narrow": "<CrossFileUnionAlias⟦attr size ~"\n  "⟫
+  size="small"⟧⟦attr variant ~"\n  "⟫
+  variant="danger"⟧⟦props * except=["variant","size","default"] separator="\n  " ~"\n  "⟫⟧
+⟦slots * slots=["default"] indent="    " tag="CrossFileUnionAlias" closing=" />"⟫/>⟧",
       "snippet": "<script lang="ts" setup>
 import CrossFileUnionAlias from './CrossFileUnionAlias.vue';
 </script>

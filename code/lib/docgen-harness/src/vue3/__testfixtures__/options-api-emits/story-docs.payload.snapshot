@@ -6,7 +6,7 @@
     "forms-options-api-emits--stepper": {
       "description": undefined,
       "id": "forms-options-api-emits--stepper",
-      "markup": "<OptionsApiEmits :step="2" />",
+      "markup": "<OptionsApiEmits⟦attr step ~" "⟫ :step="2"⟧⟦props * except=["step"] separator=" " ~" "⟫⟧ />",
       "name": "Stepper",
       "snippet": "<script lang="ts" setup>
 import OptionsApiEmits from './OptionsApiEmits.vue';

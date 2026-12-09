@@ -1,4 +1,3 @@
-import type { StoryCodeReadOnly } from 'storybook/internal/core-events';
 import type { CSFFile, PreparedStory, RenderFromCode, Renderer } from 'storybook/internal/types';
 
 // Whether the window that frames this page, if any, is on this page's origin. Reading a property
@@ -11,7 +10,7 @@ const isFramedByOwnOrigin = () => {
   }
 };
 
-// Why the code of `story` cannot be edited in this preview, or `undefined` when it can.
+// Whether the code of `story` cannot be edited in this preview.
 export function storyCodeReadOnly<TRenderer extends Renderer>({
   story,
   csfFile,
@@ -24,30 +23,24 @@ export function storyCodeReadOnly<TRenderer extends Renderer>({
   renderFromCode: RenderFromCode<TRenderer> | undefined;
   onDocsPage: boolean;
   blockedByCsp: boolean;
-}): StoryCodeReadOnly | undefined {
-  if (!renderFromCode) {
-    return 'renderer';
-  }
-  if (!csfFile.moduleScope) {
-    return 'module-scope';
-  }
-  if (story.usesMount) {
-    return 'mount';
-  }
-  if (typeof story.parameters.docs?.source?.transform === 'function') {
-    return 'source-transform';
-  }
-  if (onDocsPage && !story.parameters.docs?.story?.inline) {
-    return 'iframe';
-  }
-  // A window that may speak on this page's channel can write the story docs whose code a reader
-  // starts typing from. With `security.insecureIframeMessaging` that is any window.
-  if (globalThis.INSECURE_IFRAME_MESSAGING === true) {
-    return 'insecure-iframe-messaging';
-  }
-  // The window that frames this page always may. On another origin it is not this Storybook.
-  if (!isFramedByOwnOrigin()) {
-    return 'origin';
-  }
-  return blockedByCsp ? 'csp' : undefined;
+}): boolean {
+  return (
+    // The renderer brings nothing that draws a story from typed code.
+    !renderFromCode ||
+    // The story's file hands out no names for typed code to use.
+    !csfFile.moduleScope ||
+    // The story's play function mounts the story itself.
+    !!story.usesMount ||
+    // `docs.source.transform` rewrites the code that is shown.
+    typeof story.parameters.docs?.source?.transform === 'function' ||
+    // The docs page draws the story in an iframe of its own.
+    (onDocsPage && !story.parameters.docs?.story?.inline) ||
+    // A window that may speak on this page's channel can write the story docs whose code a reader
+    // starts typing from. With `security.insecureIframeMessaging` that is any window.
+    globalThis.INSECURE_IFRAME_MESSAGING === true ||
+    // The window that frames this page always may. On another origin it is not this Storybook.
+    !isFramedByOwnOrigin() ||
+    // The page's Content Security Policy forbids running typed code.
+    blockedByCsp
+  );
 }

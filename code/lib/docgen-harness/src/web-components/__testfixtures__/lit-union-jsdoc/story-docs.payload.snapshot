@@ -4,123 +4,44 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-lit-union-jsdoc--args-default-render": {
-      "formatted": {
-        "wide": [
-          "<lit-union-jsdoc",
-          {
-            "arg": "variant",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "
-  variant="ghost"",
-          },
-          {
-            "arg": "oldLabel",
-            "kind": "attr",
-            "mode": "field",
-            "name": "old-label",
-            "space": "
-  ",
-            "text": "
-  old-label="Legacy"",
-          },
-          {
-            "arg": "label",
-            "kind": "attr",
-            "mode": "field",
-            "space": "
-  ",
-            "text": "
-  label="Default render"",
-          },
-          "
-></lit-union-jsdoc>",
-        ],
-      },
       "id": "webcomponentsfixtures-lit-union-jsdoc--args-default-render",
+      "markup": "<lit-union-jsdoc⟦attr variant mode="field" ~"\n  "⟫
+  variant="ghost"⟧⟦attr oldLabel name="old-label" mode="field" ~"\n  "⟫
+  old-label="Legacy"⟧⟦attr label mode="field" ~"\n  "⟫
+  label="Default render"⟧
+></lit-union-jsdoc>",
       "name": "Args Default Render",
       "snippet": "<lit-union-jsdoc variant="ghost" old-label="Legacy" label="Default render"></lit-union-jsdoc>",
       "template": "<lit-union-jsdoc⟦attr variant mode="field" ~" "⟫ variant="ghost"⟧⟦attr oldLabel name="old-label" mode="field" ~" "⟫ old-label="Legacy"⟧⟦attr label mode="field" ~" "⟫ label="Default render"⟧></lit-union-jsdoc>",
     },
     "webcomponentsfixtures-lit-union-jsdoc--dom-node": {
-      "formatted": {
-        "narrow": [
-          "() => {
+      "id": "webcomponentsfixtures-lit-union-jsdoc--dom-node",
+      "markup": "() => {
+  const el = document.createElement("lit-union-jsdoc");
+  el.setAttribute("variant", String(⟦code variant⟫"secondary"⟧));
+  el.setAttribute("old-label", String(⟦code oldLabel⟫"Old"⟧));
+  el.setAttribute("label", String(⟦code label⟫"Current"⟧));
+  return el;
+}",
+      "name": "Dom Node",
+      "narrow": "() => {
   const el = document.createElement(
     "lit-union-jsdoc",
   );
   el.setAttribute(
     "variant",
-    String(",
-          {
-            "arg": "variant",
-            "kind": "code",
-            "text": ""secondary"",
-          },
-          "),
+    String(⟦code variant⟫"secondary"⟧),
   );
   el.setAttribute(
     "old-label",
-    String(",
-          {
-            "arg": "oldLabel",
-            "kind": "code",
-            "text": ""Old"",
-          },
-          "),
+    String(⟦code oldLabel⟫"Old"⟧),
   );
   el.setAttribute(
     "label",
-    String(",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Current"",
-          },
-          "),
+    String(⟦code label⟫"Current"⟧),
   );
   return el;
 }",
-        ],
-        "wide": [
-          "() => {
-  const el = document.createElement("lit-union-jsdoc");
-  el.setAttribute("variant", String(",
-          {
-            "arg": "variant",
-            "kind": "code",
-            "text": ""secondary"",
-          },
-          "));
-  el.setAttribute("old-label", String(",
-          {
-            "arg": "oldLabel",
-            "kind": "code",
-            "text": ""Old"",
-          },
-          "));
-  el.setAttribute("label", String(",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Current"",
-          },
-          "));
-  return el;
-}",
-        ],
-      },
-      "id": "webcomponentsfixtures-lit-union-jsdoc--dom-node",
-      "markup": "() => {
-  const el = document.createElement("lit-union-jsdoc");
-  el.setAttribute("variant", String("secondary"));
-  el.setAttribute("old-label", String("Old"));
-  el.setAttribute("label", String("Current"));
-  return el;
-}",
-      "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('lit-union-jsdoc');
   el.setAttribute('variant', String('secondary'));
@@ -137,34 +58,12 @@
 };",
     },
     "webcomponentsfixtures-lit-union-jsdoc--lit-template": {
-      "formatted": {
-        "wide": [
-          "html`<lit-union-jsdoc
-  variant=${",
-          {
-            "arg": "variant",
-            "kind": "code",
-            "text": ""secondary"",
-          },
-          "}
-  old-label=${",
-          {
-            "arg": "oldLabel",
-            "kind": "code",
-            "text": ""Old"",
-          },
-          "}
-  label=${",
-          {
-            "arg": "label",
-            "kind": "code",
-            "text": ""Current"",
-          },
-          "}
-></lit-union-jsdoc>`",
-        ],
-      },
       "id": "webcomponentsfixtures-lit-union-jsdoc--lit-template",
+      "markup": "html`<lit-union-jsdoc
+  variant=${⟦code variant⟫"secondary"⟧}
+  old-label=${⟦code oldLabel⟫"Old"⟧}
+  label=${⟦code label⟫"Current"⟧}
+></lit-union-jsdoc>`",
       "name": "Lit Template",
       "snippet": "html`<lit-union-jsdoc
   variant=${'secondary'}

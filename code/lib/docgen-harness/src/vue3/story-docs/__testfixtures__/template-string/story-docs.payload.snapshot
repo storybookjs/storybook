@@ -5,36 +5,12 @@
   "stories": {
     "forms-template-string--assigned-args": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<TemplateStringButton",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  label="Assigned template"",
-          },
-          {
-            "except": [
-              "label",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-template-string--assigned-args",
-      "markup": "<TemplateStringButton label="Assigned template" />",
+      "markup": "<TemplateStringButton⟦attr label ~" "⟫ label="Assigned template"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Assigned Args",
+      "narrow": "<TemplateStringButton⟦attr label ~"\n  "⟫
+  label="Assigned template"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import TemplateStringButton from './TemplateStringButton.vue';
 </script>
@@ -53,64 +29,18 @@ import TemplateStringButton from './TemplateStringButton.vue';
     },
     "forms-template-string--primary": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<div class="wrap">
-  <TemplateStringBadge
-    text="New"
-  /><TemplateStringButton",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": "
-    ",
-            "text": "
-    label="Template"",
-          },
-          {
-            "except": [
-              "label",
-            ],
-            "kind": "props",
-            "separator": "
-    ",
-            "space": "
-    ",
-            "spread": true,
-            "text": "",
-          },
-          "
-  />
-</div>",
-        ],
-        "wide": [
-          "<div class="wrap">
-  <TemplateStringBadge text="New" /><TemplateStringButton",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": " ",
-            "text": " label="Template"",
-          },
-          {
-            "except": [
-              "label",
-            ],
-            "kind": "props",
-            "separator": " ",
-            "space": " ",
-            "spread": true,
-            "text": "",
-          },
-          " />
-</div>",
-        ],
-      },
       "id": "forms-template-string--primary",
       "markup": "<div class="wrap">
-  <TemplateStringBadge text="New" /><TemplateStringButton label="Template" />
+  <TemplateStringBadge text="New" /><TemplateStringButton⟦attr label ~" "⟫ label="Template"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />
 </div>",
       "name": "Primary",
+      "narrow": "<div class="wrap">
+  <TemplateStringBadge
+    text="New"
+  /><TemplateStringButton⟦attr label ~"\n    "⟫
+    label="Template"⟧⟦props * except=["label"] separator="\n    " ~"\n    "⟫⟧
+  />
+</div>",
       "snippet": "<script lang="ts" setup>
 import TemplateStringBadge from './TemplateStringBadge.vue';
 import TemplateStringButton from './TemplateStringButton.vue';

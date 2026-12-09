@@ -1,8 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { toTypedSchema } from '@vee-validate/zod';
-import { useForm } from 'vee-validate';
-import { z } from 'zod';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { toTypedSchema } from '@vee-validate/zod'
+import { useForm } from 'vee-validate'
+import { z } from 'zod'
+import { Button } from '@/components/ui/button'
 import {
   FormControl,
   FormDescription,
@@ -10,8 +10,8 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
+} from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 
 /**
  * Building forms with VeeValidate and Zod.
@@ -33,11 +33,11 @@ import { Input } from '@/components/ui/input';
 const meta = {
   title: 'Components/Form',
   component: FormItem,
-} satisfies Meta<typeof FormItem>;
+} satisfies Meta<typeof FormItem>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 /**
  * That's it. You now have a fully accessible form that is type-safe with client-side validation.
@@ -61,17 +61,17 @@ export const Done: Story = {
             message: 'Username must be at least 2 characters.',
           }),
         })
-      );
+      )
 
       const form = useForm({
         validationSchema: formSchema,
-      });
+      })
 
       const onSubmit = form.handleSubmit((values) => {
-        console.log('Form submitted!', values);
-      });
+        console.log('Form submitted!', values)
+      })
 
-      return { onSubmit };
+      return { onSubmit }
     },
     template: `
       <form class="w-2/3 space-y-6" @submit="onSubmit">
@@ -92,4 +92,4 @@ export const Done: Story = {
         </Button>
       </form>`,
   }),
-};
+}

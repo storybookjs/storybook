@@ -1,15 +1,15 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 
 /** An image element with a fallback for representing the user. */
 const meta = {
   title: 'Components/Avatar',
   component: Avatar,
-} satisfies Meta<typeof Avatar>;
+} satisfies Meta<typeof Avatar>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -43,4 +43,4 @@ export const Demo: Story = {
         </div>
       </div>`,
   }),
-};
+}

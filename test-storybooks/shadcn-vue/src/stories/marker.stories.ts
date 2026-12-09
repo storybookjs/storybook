@@ -1,8 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { BookOpenCheck, FileTextIcon, GitBranchIcon, RotateCcwIcon, SearchIcon } from '@lucide/vue';
-import { toast } from 'vue-sonner';
-import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
-import { Spinner } from '@/components/ui/spinner';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { BookOpenCheck, FileTextIcon, GitBranchIcon, RotateCcwIcon, SearchIcon } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker'
+import { Spinner } from '@/components/ui/spinner'
 
 /**
  * Displays an inline status, system note, bordered row, or labeled separator in a conversation.
@@ -10,11 +10,11 @@ import { Spinner } from '@/components/ui/spinner';
 const meta = {
   title: 'Components/Marker',
   component: Marker,
-} satisfies Meta<typeof Marker>;
+} satisfies Meta<typeof Marker>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -46,7 +46,7 @@ export const Demo: Story = {
         </Marker>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `variant` to switch between an inline marker, bordered row, and labeled separator.
@@ -73,7 +73,7 @@ export const Variants: Story = {
         </Marker>
       </div>`,
   }),
-};
+}
 
 /**
  * Set `role="status"` and include a [`Spinner`](/docs/components/spinner) for streaming or in-progress markers so updates are announced.
@@ -97,7 +97,7 @@ export const Status: Story = {
         </Marker>
       </div>`,
   }),
-};
+}
 
 /**
  * Add the [`shimmer`](/docs/utilities/shimmer) utility class to `MarkerContent` for an animated streaming-text effect. The utility ships with the `shadcn-vue` package — see the shimmer docs for installation.
@@ -119,7 +119,7 @@ export const Shimmer: Story = {
         </Marker>
       </div>`,
   }),
-};
+}
 
 /**
  * Use the `separator` variant for labeled dividers, such as dates or section breaks, in a conversation. A [Checkpoint](/docs/ai-elements/checkpoint) is a separator with a button that restores the thread to that point.
@@ -140,7 +140,7 @@ export const Separator: Story = {
         </Marker>
       </div>`,
   }),
-};
+}
 
 /**
  * Use the `border` variant for status rows that should keep the default marker alignment while separating the next row.
@@ -170,7 +170,7 @@ export const Border: Story = {
         </Marker>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `MarkerIcon` to render an icon alongside the content. Use `flex-col` to stack the icon above the content.
@@ -200,7 +200,7 @@ export const WithIcon: Story = {
         </Marker>
       </div>`,
   }),
-};
+}
 
 /**
  * Turn a marker into a link or button with the `render` prop on `Marker`.
@@ -225,7 +225,7 @@ export const LinksAndButtons: Story = {
   render: () => ({
     components: { GitBranchIcon, RotateCcwIcon, Marker, MarkerContent, MarkerIcon },
     setup() {
-      return { toast };
+      return { toast }
     },
     template: `
       <div class="flex w-full max-w-sm flex-col gap-8 py-12">
@@ -251,4 +251,4 @@ export const LinksAndButtons: Story = {
         </Marker>
       </div>`,
   }),
-};
+}

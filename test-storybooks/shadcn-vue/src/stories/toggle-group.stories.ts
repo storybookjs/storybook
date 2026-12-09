@@ -1,16 +1,16 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Bold, Italic, Underline } from '@lucide/vue';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Bold, Italic, Underline } from '@lucide/vue'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 /** A set of two-state buttons that can be toggled on or off. */
 const meta = {
   title: 'Components/Toggle Group',
   component: ToggleGroup,
-} satisfies Meta<typeof ToggleGroup>;
+} satisfies Meta<typeof ToggleGroup>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -28,7 +28,7 @@ export const Demo: Story = {
         </ToggleGroupItem>
       </ToggleGroup>`,
   }),
-};
+}
 
 export const Default: Story = {
   render: () => ({
@@ -46,7 +46,7 @@ export const Default: Story = {
         </ToggleGroupItem>
       </ToggleGroup>`,
   }),
-};
+}
 
 export const Outline: Story = {
   render: () => ({
@@ -64,7 +64,7 @@ export const Outline: Story = {
         </ToggleGroupItem>
       </ToggleGroup>`,
   }),
-};
+}
 
 export const Single: Story = {
   render: () => ({
@@ -82,7 +82,7 @@ export const Single: Story = {
         </ToggleGroupItem>
       </ToggleGroup>`,
   }),
-};
+}
 
 export const Small: Story = {
   render: () => ({
@@ -100,7 +100,7 @@ export const Small: Story = {
         </ToggleGroupItem>
       </ToggleGroup>`,
   }),
-};
+}
 
 export const Large: Story = {
   render: () => ({
@@ -118,7 +118,7 @@ export const Large: Story = {
         </ToggleGroupItem>
       </ToggleGroup>`,
   }),
-};
+}
 
 export const Disabled: Story = {
   render: () => ({
@@ -136,4 +136,4 @@ export const Disabled: Story = {
         </ToggleGroupItem>
       </ToggleGroup>`,
   }),
-};
+}

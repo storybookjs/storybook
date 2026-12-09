@@ -1,15 +1,15 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Skeleton } from '@/components/ui/skeleton';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Skeleton } from '@/components/ui/skeleton'
 
 /** Use to show a placeholder while content is loading. */
 const meta = {
   title: 'Components/Skeleton',
   component: Skeleton,
-} satisfies Meta<typeof Skeleton>;
+} satisfies Meta<typeof Skeleton>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -23,4 +23,4 @@ export const Demo: Story = {
         </div>
       </div>`,
   }),
-};
+}

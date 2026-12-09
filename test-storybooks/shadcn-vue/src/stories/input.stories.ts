@@ -1,17 +1,17 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
 /** Displays a form input field or a component that looks like an input field. */
 const meta = {
   title: 'Components/Input',
   component: Input,
-} satisfies Meta<typeof Input>;
+} satisfies Meta<typeof Input>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -19,7 +19,7 @@ export const Demo: Story = {
     template: `
       <Input type="email" placeholder="Email" />`,
   }),
-};
+}
 
 export const Default: Story = {
   render: () => ({
@@ -27,7 +27,7 @@ export const Default: Story = {
     template: `
       <Input type="email" placeholder="Email" />`,
   }),
-};
+}
 
 export const File: Story = {
   render: () => ({
@@ -38,7 +38,7 @@ export const File: Story = {
         <Input id="picture" type="file" />
       </div>`,
   }),
-};
+}
 
 export const Disabled: Story = {
   render: () => ({
@@ -46,7 +46,7 @@ export const Disabled: Story = {
     template: `
       <Input disabled type="email" placeholder="Email" />`,
   }),
-};
+}
 
 export const WithLabel: Story = {
   render: () => ({
@@ -57,7 +57,7 @@ export const WithLabel: Story = {
         <Input id="email" type="email" placeholder="Email" />
       </div>`,
   }),
-};
+}
 
 export const WithButton: Story = {
   render: () => ({
@@ -70,4 +70,4 @@ export const WithButton: Story = {
         </Button>
       </div>`,
   }),
-};
+}

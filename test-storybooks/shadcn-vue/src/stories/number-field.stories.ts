@@ -1,19 +1,19 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { toTypedSchema } from '@vee-validate/zod';
-import { useForm, Field as VeeField } from 'vee-validate';
-import { h } from 'vue';
-import { toast } from 'vue-sonner';
-import * as z from 'zod';
-import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
-import { Label } from '@/components/ui/label';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { toTypedSchema } from '@vee-validate/zod'
+import { useForm, Field as VeeField } from 'vee-validate'
+import { h } from 'vue'
+import { toast } from 'vue-sonner'
+import * as z from 'zod'
+import { Button } from '@/components/ui/button'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
+import { Label } from '@/components/ui/label'
 import {
   NumberField,
   NumberFieldContent,
   NumberFieldDecrement,
   NumberFieldIncrement,
   NumberFieldInput,
-} from '@/components/ui/number-field';
+} from '@/components/ui/number-field'
 
 /**
  * A number field allows a user to enter a number and increment or decrement the value using stepper buttons.
@@ -21,11 +21,11 @@ import {
 const meta = {
   title: 'Components/Number Field',
   component: NumberField,
-} satisfies Meta<typeof NumberField>;
+} satisfies Meta<typeof NumberField>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -47,7 +47,7 @@ export const Demo: Story = {
         </NumberFieldContent>
       </NumberField>`,
   }),
-};
+}
 
 export const Disabled: Story = {
   render: () => ({
@@ -69,7 +69,7 @@ export const Disabled: Story = {
         </NumberFieldContent>
       </NumberField>`,
   }),
-};
+}
 
 export const Decimal: Story = {
   render: () => ({
@@ -98,7 +98,7 @@ export const Decimal: Story = {
         </NumberFieldContent>
       </NumberField>`,
   }),
-};
+}
 
 export const Percentage: Story = {
   render: () => ({
@@ -127,7 +127,7 @@ export const Percentage: Story = {
         </NumberFieldContent>
       </NumberField>`,
   }),
-};
+}
 
 export const Currency: Story = {
   render: () => ({
@@ -158,7 +158,7 @@ export const Currency: Story = {
         </NumberFieldContent>
       </NumberField>`,
   }),
-};
+}
 
 export const Form: Story = {
   render: () => ({
@@ -183,14 +183,14 @@ export const Form: Story = {
             .min(10, 'Min 10 euros to send payment')
             .max(5000, 'Max 5000 euros to send payment'),
         })
-      );
+      )
 
       const { handleSubmit, setFieldValue } = useForm({
         validationSchema: formSchema,
         initialValues: {
           payment: 10,
         },
-      });
+      })
 
       const onSubmit = handleSubmit((values) => {
         toast('You submitted the following values:', {
@@ -199,10 +199,10 @@ export const Form: Story = {
             { class: 'mt-2 w-[320px] rounded-md bg-neutral-950 p-4' },
             h('code', { class: 'text-white' }, JSON.stringify(values, null, 2))
           ),
-        });
-      });
+        })
+      })
 
-      return { setFieldValue, onSubmit };
+      return { setFieldValue, onSubmit }
     },
     template: `
       <form class="w-2/3 space-y-6" @submit="onSubmit">
@@ -247,4 +247,4 @@ export const Form: Story = {
         </Button>
       </form>`,
   }),
-};
+}

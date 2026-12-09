@@ -1,20 +1,20 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { SearchIcon } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
-import { Kbd, KbdGroup } from '@/components/ui/kbd';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { SearchIcon } from '@lucide/vue'
+import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 /** Used to display textual user input from keyboard. */
 const meta = {
   title: 'Components/Kbd',
   component: Kbd,
-} satisfies Meta<typeof Kbd>;
+} satisfies Meta<typeof Kbd>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -35,7 +35,7 @@ export const Demo: Story = {
         </KbdGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Use the `KbdGroup` component to group keyboard keys together.
@@ -55,7 +55,7 @@ export const Group: Story = {
         </p>
       </div>`,
   }),
-};
+}
 
 /**
  * Use the `Kbd` component inside a `Button` component to display a keyboard key inside a button.
@@ -74,7 +74,7 @@ export const ButtonExample: Story = {
         </Button>
       </div>`,
   }),
-};
+}
 
 /**
  * You can use the `Kbd` component inside a `Tooltip` component to display a tooltip with a keyboard key.
@@ -130,7 +130,7 @@ export const TooltipExample: Story = {
         </ButtonGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * You can use the `Kbd` component inside a `InputGroupAddon` component to display a keyboard key inside an input group.
@@ -153,4 +153,4 @@ export const InputGroupExample: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}

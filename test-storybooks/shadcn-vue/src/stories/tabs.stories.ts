@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Button } from '@/components/ui/button'
 import {
   Card,
   CardContent,
@@ -7,20 +7,20 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-} from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+} from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 /** A set of layered sections of content—known as tab panels—that are displayed one at a time. */
 const meta = {
   title: 'Components/Tabs',
   component: Tabs,
-} satisfies Meta<typeof Tabs>;
+} satisfies Meta<typeof Tabs>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -101,4 +101,4 @@ export const Demo: Story = {
         </Tabs>
       </div>`,
   }),
-};
+}

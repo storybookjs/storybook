@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Calendar, Home, Inbox, Search, Settings } from '@lucide/vue';
-import AppSidebar from '@/blocks/sidebar-07/components/AppSidebar.vue';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Calendar, Home, Inbox, Search, Settings } from '@lucide/vue'
+import AppSidebar from '@/blocks/sidebar-07/components/AppSidebar.vue'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -8,8 +8,8 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from '@/components/ui/breadcrumb';
-import { Separator } from '@/components/ui/separator';
+} from '@/components/ui/breadcrumb'
+import { Separator } from '@/components/ui/separator'
 import {
   Sidebar,
   SidebarContent,
@@ -22,7 +22,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
-} from '@/components/ui/sidebar';
+} from '@/components/ui/sidebar'
 
 /**
  * A composable, themeable and customizable sidebar component.
@@ -41,11 +41,11 @@ import {
 const meta = {
   title: 'Components/Sidebar',
   component: Sidebar,
-} satisfies Meta<typeof Sidebar>;
+} satisfies Meta<typeof Sidebar>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -99,7 +99,7 @@ export const Demo: Story = {
         </SidebarInset>
       </SidebarProvider>`,
   }),
-};
+}
 
 /**
  * Let's start with the most basic sidebar A collapsible sidebar with a menu.
@@ -242,7 +242,7 @@ export const YourFirstSidebar: Story = {
     setup() {
       // Menu items.
 
-      return {};
+      return {}
     },
     template: `
       <SidebarProvider>
@@ -304,4 +304,4 @@ export const YourFirstSidebar: Story = {
         </SidebarInset>
       </SidebarProvider>`,
   }),
-};
+}

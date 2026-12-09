@@ -1,8 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ArrowUpIcon, LoaderIcon } from '@lucide/vue';
-import { cn } from 'cn';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { ArrowUpIcon, LoaderIcon } from '@lucide/vue'
+import { cn } from 'cn'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   Empty,
   EmptyContent,
@@ -10,14 +10,14 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from '@/components/ui/empty';
+} from '@/components/ui/empty'
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
   InputGroupTextarea,
-} from '@/components/ui/input-group';
+} from '@/components/ui/input-group'
 import {
   Item,
   ItemActions,
@@ -26,19 +26,19 @@ import {
   ItemFooter,
   ItemMedia,
   ItemTitle,
-} from '@/components/ui/item';
-import { Progress } from '@/components/ui/progress';
-import { Spinner } from '@/components/ui/spinner';
+} from '@/components/ui/item'
+import { Progress } from '@/components/ui/progress'
+import { Spinner } from '@/components/ui/spinner'
 
 /** An indicator that can be used to show a loading state. */
 const meta = {
   title: 'Components/Spinner',
   component: Spinner,
-} satisfies Meta<typeof Spinner>;
+} satisfies Meta<typeof Spinner>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -49,7 +49,7 @@ export const Demo: Story = {
         Processing Payment
       </Button>`,
   }),
-};
+}
 
 /**
  * You can replace the default spinner icon with any other icon by editing the `Spinner` component.
@@ -58,7 +58,7 @@ export const Customization: Story = {
   render: () => ({
     components: { LoaderIcon },
     setup(props: { class?: HTMLAttributes['class'] }) {
-      return { props, cn };
+      return { props, cn }
     },
     template: `
       <LoaderIcon
@@ -67,7 +67,7 @@ export const Customization: Story = {
         :class="cn('size-4 animate-spin', props.class)"
       />`,
   }),
-};
+}
 
 /**
  * Use the `size-*` utility class to change the size of the spinner.
@@ -83,7 +83,7 @@ export const Size: Story = {
         <Spinner class="size-8" />
       </div>`,
   }),
-};
+}
 
 /**
  * Use the `text-*` utility class to change the color of the spinner.
@@ -100,7 +100,7 @@ export const Color: Story = {
         <Spinner class="size-6 text-purple-500" />
       </div>`,
   }),
-};
+}
 
 /**
  * Add a spinner to a button to indicate a loading state. The `<Button />` will handle the spacing between the spinner and the text.
@@ -125,7 +125,7 @@ export const ButtonExample: Story = {
         </Button>
       </div>`,
   }),
-};
+}
 
 /**
  * You can also use a spinner inside a badge.
@@ -150,7 +150,7 @@ export const BadgeExample: Story = {
         </Badge>
       </div>`,
   }),
-};
+}
 
 /**
  * Input Group can have spinners inside `<InputGroupAddon>`.
@@ -187,7 +187,7 @@ export const InputGroupExample: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * You can place a spinner inside an empty state.
@@ -223,7 +223,7 @@ export const EmptyExample: Story = {
         </EmptyContent>
       </Empty>`,
   }),
-};
+}
 
 /**
  * Use the spinner inside `<ItemMedia>` to indicate a loading state.
@@ -264,4 +264,4 @@ export const ItemExample: Story = {
         </Item>
       </div>`,
   }),
-};
+}

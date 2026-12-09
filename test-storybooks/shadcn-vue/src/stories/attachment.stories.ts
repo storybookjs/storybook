@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   CheckIcon,
   ClockIcon,
@@ -11,7 +11,7 @@ import {
   RefreshCwIcon,
   TableIcon,
   XIcon,
-} from '@lucide/vue';
+} from '@lucide/vue'
 import {
   Attachment,
   AttachmentAction,
@@ -22,7 +22,7 @@ import {
   AttachmentMedia,
   AttachmentTitle,
   AttachmentTrigger,
-} from '@/components/ui/attachment';
+} from '@/components/ui/attachment'
 import {
   Dialog,
   DialogContent,
@@ -30,8 +30,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
-import { Spinner } from '@/components/ui/spinner';
+} from '@/components/ui/dialog'
+import { Spinner } from '@/components/ui/spinner'
 
 /**
  * Displays a file or image attachment with media, metadata, upload state, and actions.
@@ -41,11 +41,11 @@ import { Spinner } from '@/components/ui/spinner';
 const meta = {
   title: 'Components/Attachment',
   component: Attachment,
-} satisfies Meta<typeof Attachment>;
+} satisfies Meta<typeof Attachment>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -123,7 +123,7 @@ export const Demo: Story = {
         </Attachment>
       </div>`,
   }),
-};
+}
 
 /**
  * Set `variant="image"` on `AttachmentMedia` and render an `<img>` inside it. Use `orientation="vertical"` to stack the media above the content.
@@ -220,7 +220,7 @@ export const Image: Story = {
         </AttachmentGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Set `state` to reflect the upload lifecycle. `uploading` and `processing` shimmer the title, and `error` switches to a destructive treatment.
@@ -322,7 +322,7 @@ export const States: Story = {
         </Attachment>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `size` to switch between `default`, `sm`, and `xs`.
@@ -367,7 +367,7 @@ export const Sizes: Story = {
         </Attachment>
       </div>`,
   }),
-};
+}
 
 /**
  * Wrap attachments in `AttachmentGroup` to lay them out in a horizontally scrollable, snapping row with an edge fade.
@@ -390,13 +390,13 @@ export const Group: Story = {
     },
     setup() {
       interface Item {
-        name: string;
-        meta: string;
-        icon?: LucideIcon;
-        src?: string;
+        name: string
+        meta: string
+        icon?: LucideIcon
+        src?: string
       }
 
-      return {};
+      return {}
     },
     template: `
       <div class="mx-auto w-full max-w-sm py-12">
@@ -468,7 +468,7 @@ export const Group: Story = {
         </AttachmentGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fills the card behind the actions, so the actions stay clickable.
@@ -546,4 +546,4 @@ export const Trigger: Story = {
         </Dialog>
       </div>`,
   }),
-};
+}

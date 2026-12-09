@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 
 /**
  * A set of checkable buttons—known as radio buttons—where no more than one of the buttons can be checked at a time.
@@ -8,11 +8,11 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 const meta = {
   title: 'Components/Radio Group',
   component: RadioGroup,
-} satisfies Meta<typeof RadioGroup>;
+} satisfies Meta<typeof RadioGroup>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -33,4 +33,4 @@ export const Demo: Story = {
         </div>
       </RadioGroup>`,
   }),
-};
+}

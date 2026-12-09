@@ -1,16 +1,16 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 
 /** Renders an accessible label associated with controls. */
 const meta = {
   title: 'Components/Label',
   component: Label,
-} satisfies Meta<typeof Label>;
+} satisfies Meta<typeof Label>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -21,4 +21,4 @@ export const Demo: Story = {
         <Label for="terms">Accept terms and conditions</Label>
       </div>`,
   }),
-};
+}

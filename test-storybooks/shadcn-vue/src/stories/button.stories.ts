@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   ArchiveIcon,
   ArrowLeftIcon,
@@ -13,10 +13,10 @@ import {
   MoreHorizontalIcon,
   TagIcon,
   Trash2Icon,
-} from '@lucide/vue';
-import { ref } from 'vue';
-import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
+} from '@lucide/vue'
+import { ref } from 'vue'
+import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,18 +29,18 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Spinner } from '@/components/ui/spinner';
+} from '@/components/ui/dropdown-menu'
+import { Spinner } from '@/components/ui/spinner'
 
 /** Displays a button or a component that looks like a button. */
 const meta = {
   title: 'Components/Button',
   component: Button,
-} satisfies Meta<typeof Button>;
+} satisfies Meta<typeof Button>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -55,7 +55,7 @@ export const Demo: Story = {
         </Button>
       </div>`,
   }),
-};
+}
 
 export const Size: Story = {
   render: () => ({
@@ -88,7 +88,7 @@ export const Size: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 export const Default: Story = {
   render: () => ({
@@ -98,7 +98,7 @@ export const Default: Story = {
         Default
       </Button>`,
   }),
-};
+}
 
 export const Outline: Story = {
   render: () => ({
@@ -108,7 +108,7 @@ export const Outline: Story = {
         Outline
       </Button>`,
   }),
-};
+}
 
 export const Secondary: Story = {
   render: () => ({
@@ -118,7 +118,7 @@ export const Secondary: Story = {
         Secondary
       </Button>`,
   }),
-};
+}
 
 export const Ghost: Story = {
   render: () => ({
@@ -128,7 +128,7 @@ export const Ghost: Story = {
         Ghost
       </Button>`,
   }),
-};
+}
 
 export const Destructive: Story = {
   render: () => ({
@@ -138,7 +138,7 @@ export const Destructive: Story = {
         Destructive
       </Button>`,
   }),
-};
+}
 
 export const Link: Story = {
   render: () => ({
@@ -148,7 +148,7 @@ export const Link: Story = {
         Link
       </Button>`,
   }),
-};
+}
 
 /**
  * ```vue showLineNumbers
@@ -167,7 +167,7 @@ export const Icon: Story = {
         <CircleFadingArrowUpIcon />
       </Button>`,
   }),
-};
+}
 
 /**
  * The spacing between the icon and the text is automatically adjusted based on the size of the button. You do not need any margin on the icon.
@@ -181,7 +181,7 @@ export const WithIcon: Story = {
         New Branch
       </Button>`,
   }),
-};
+}
 
 /**
  * Use the `rounded-full` class to make the button rounded.
@@ -196,7 +196,7 @@ export const Rounded: Story = {
         </Button>
       </div>`,
   }),
-};
+}
 
 export const SpinnerExample: Story = {
   name: 'Spinner',
@@ -208,7 +208,7 @@ export const SpinnerExample: Story = {
         Submit
       </Button>`,
   }),
-};
+}
 
 /**
  * To create a button group, use the `ButtonGroup` component. See the [Button Group](/docs/components/button-group) documentation for more details.
@@ -241,9 +241,9 @@ export const ButtonGroupExample: Story = {
       DropdownMenuTrigger,
     },
     setup() {
-      const label = ref('personal');
+      const label = ref('personal')
 
-      return { label };
+      return { label }
     },
     template: `
       <ButtonGroup>
@@ -327,4 +327,4 @@ export const ButtonGroupExample: Story = {
         </ButtonGroup>
       </ButtonGroup>`,
   }),
-};
+}

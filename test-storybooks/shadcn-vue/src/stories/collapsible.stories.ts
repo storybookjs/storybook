@@ -1,26 +1,26 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ChevronsUpDown } from '@lucide/vue';
-import { ref } from 'vue';
-import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { ChevronsUpDown } from '@lucide/vue'
+import { ref } from 'vue'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 
 /** An interactive component which expands/collapses a panel. */
 const meta = {
   title: 'Components/Collapsible',
   component: Collapsible,
-} satisfies Meta<typeof Collapsible>;
+} satisfies Meta<typeof Collapsible>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
     components: { ChevronsUpDown, Button, Collapsible, CollapsibleContent, CollapsibleTrigger },
     setup() {
-      const isOpen = ref(false);
+      const isOpen = ref(false)
 
-      return { isOpen };
+      return { isOpen }
     },
     template: `
       <Collapsible
@@ -51,4 +51,4 @@ export const Demo: Story = {
         </CollapsibleContent>
       </Collapsible>`,
   }),
-};
+}

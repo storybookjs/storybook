@@ -1,13 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { BookUser, Check, Circle, CreditCard, Dot, Truck } from '@lucide/vue';
-import { toTypedSchema } from '@vee-validate/zod';
-import { Field as VeeField, Form as VeeForm } from 'vee-validate';
-import { h, ref } from 'vue';
-import { toast } from 'vue-sonner';
-import * as z from 'zod';
-import { Button } from '@/components/ui/button';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { BookUser, Check, Circle, CreditCard, Dot, Truck } from '@lucide/vue'
+import { toTypedSchema } from '@vee-validate/zod'
+import { Field as VeeField, Form as VeeForm } from 'vee-validate'
+import { h, ref } from 'vue'
+import { toast } from 'vue-sonner'
+import * as z from 'zod'
+import { Button } from '@/components/ui/button'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -15,7 +15,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@/components/ui/select'
 import {
   Stepper,
   StepperDescription,
@@ -24,17 +24,17 @@ import {
   StepperSeparator,
   StepperTitle,
   StepperTrigger,
-} from '@/components/ui/stepper';
+} from '@/components/ui/stepper'
 
 /** A set of steps that are used to indicate progress through a multi-step process. */
 const meta = {
   title: 'Components/Stepper',
   component: Stepper,
-} satisfies Meta<typeof Stepper>;
+} satisfies Meta<typeof Stepper>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -135,7 +135,7 @@ export const Demo: Story = {
         </StepperItem>
       </Stepper>`,
   }),
-};
+}
 
 export const Horizontal: Story = {
   render: () => ({
@@ -263,7 +263,7 @@ export const Horizontal: Story = {
         </StepperItem>
       </Stepper>`,
   }),
-};
+}
 
 export const Vertical: Story = {
   render: () => ({
@@ -391,7 +391,7 @@ export const Vertical: Story = {
         </StepperItem>
       </Stepper>`,
   }),
-};
+}
 
 export const Form: Story = {
   render: () => ({
@@ -433,7 +433,7 @@ export const Form: Story = {
           })
           .refine(
             (values) => {
-              return values.password === values.confirmPassword;
+              return values.password === values.confirmPassword
             },
             {
               message: 'Passwords must match!',
@@ -443,9 +443,9 @@ export const Form: Story = {
         z.object({
           favoriteDrink: z.union([z.literal('coffee'), z.literal('tea'), z.literal('soda')]),
         }),
-      ];
+      ]
 
-      const stepIndex = ref(1);
+      const stepIndex = ref(1)
 
       function onSubmit(values: any) {
         toast('You submitted the following values:', {
@@ -454,10 +454,10 @@ export const Form: Story = {
             { class: 'mt-2 w-[320px] rounded-md bg-neutral-950 p-4' },
             h('code', { class: 'text-white' }, JSON.stringify(values, null, 2))
           ),
-        });
+        })
       }
 
-      return { formSchema, stepIndex, onSubmit, toTypedSchema };
+      return { formSchema, stepIndex, onSubmit, toTypedSchema }
     },
     template: `
       <VeeForm
@@ -700,4 +700,4 @@ export const Form: Story = {
         </Stepper>
       </VeeForm>`,
   }),
-};
+}

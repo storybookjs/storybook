@@ -1,16 +1,16 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { AlertCircleIcon, CheckCircle2Icon, PopcornIcon } from '@lucide/vue';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { AlertCircleIcon, CheckCircle2Icon, PopcornIcon } from '@lucide/vue'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 
 /** Displays a callout for user attention. */
 const meta = {
   title: 'Components/Alert',
   component: Alert,
-} satisfies Meta<typeof Alert>;
+} satisfies Meta<typeof Alert>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -51,4 +51,4 @@ export const Demo: Story = {
         </Alert>
       </div>`,
   }),
-};
+}

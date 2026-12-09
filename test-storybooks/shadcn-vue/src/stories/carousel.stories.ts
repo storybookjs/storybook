@@ -1,8 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { watchOnce } from '@vueuse/core';
-import Autoplay from 'embla-carousel-autoplay';
-import { ref } from 'vue';
-import { Card, CardContent } from '@/components/ui/card';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { watchOnce } from '@vueuse/core'
+import Autoplay from 'embla-carousel-autoplay'
+import { ref } from 'vue'
+import { Card, CardContent } from '@/components/ui/card'
 import {
   Carousel,
   type CarouselApi,
@@ -10,17 +10,17 @@ import {
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
-} from '@/components/ui/carousel';
+} from '@/components/ui/carousel'
 
 /** A carousel with motion and swipe built using Embla. */
 const meta = {
   title: 'Components/Carousel',
   component: Carousel,
-} satisfies Meta<typeof Carousel>;
+} satisfies Meta<typeof Carousel>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -86,7 +86,7 @@ export const Demo: Story = {
         <CarouselNext />
       </Carousel>`,
   }),
-};
+}
 
 /**
  * To set the size of the items, you can use the `basis` utility class on the `<CarouselItem />`.
@@ -198,7 +198,7 @@ export const Sizes: Story = {
         <CarouselNext />
       </Carousel>`,
   }),
-};
+}
 
 /**
  * To set the spacing between the items, we use a `pl-[VALUE]` utility on the `<CarouselItem />` and a negative `-ml-[VALUE]` on the `<CarouselContent />`.
@@ -315,7 +315,7 @@ export const Spacing: Story = {
         <CarouselNext />
       </Carousel>`,
   }),
-};
+}
 
 /**
  * Use the `orientation` prop to set the orientation of the carousel.
@@ -396,7 +396,7 @@ export const Orientation: Story = {
         <CarouselNext />
       </Carousel>`,
   }),
-};
+}
 
 /**
  * Use the `@init-api` emit method on `<Carousel />` component to set the instance of the API.
@@ -413,26 +413,26 @@ export const Method1: Story = {
       CarouselPrevious,
     },
     setup() {
-      const api = ref<CarouselApi>();
-      const totalCount = ref(0);
-      const current = ref(0);
+      const api = ref<CarouselApi>()
+      const totalCount = ref(0)
+      const current = ref(0)
 
       function setApi(val: CarouselApi) {
-        api.value = val;
+        api.value = val
       }
 
       watchOnce(api, (api) => {
-        if (!api) return;
+        if (!api) return
 
-        totalCount.value = api.scrollSnapList().length;
-        current.value = api.selectedScrollSnap() + 1;
+        totalCount.value = api.scrollSnapList().length
+        current.value = api.selectedScrollSnap() + 1
 
         api.on('select', () => {
-          current.value = api.selectedScrollSnap() + 1;
-        });
-      });
+          current.value = api.selectedScrollSnap() + 1
+        })
+      })
 
-      return { totalCount, current, setApi };
+      return { totalCount, current, setApi }
     },
     template: `
       <div class="w-full sm:w-auto">
@@ -493,7 +493,7 @@ export const Method1: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 /**
  * You can use the `plugins` prop to add plugins to the carousel.
@@ -537,9 +537,9 @@ export const Plugins: Story = {
         delay: 2000,
         stopOnMouseEnter: true,
         stopOnInteraction: false,
-      });
+      })
 
-      return { plugin };
+      return { plugin }
     },
     template: `
       <Carousel
@@ -599,4 +599,4 @@ export const Plugins: Story = {
         <CarouselNext />
       </Carousel>`,
   }),
-};
+}

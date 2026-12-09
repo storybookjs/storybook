@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { CircleCheckIcon, CircleHelpIcon, CircleIcon } from '@lucide/vue';
-import ListItem from '@/components/demo/NavigationMenuItem.vue';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { CircleCheckIcon, CircleHelpIcon, CircleIcon } from '@lucide/vue'
+import ListItem from '@/components/demo/NavigationMenuItem.vue'
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -9,17 +9,17 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
   navigationMenuTriggerStyle,
-} from '@/components/ui/navigation-menu';
+} from '@/components/ui/navigation-menu'
 
 /** A collection of links for navigating websites. */
 const meta = {
   title: 'Components/Navigation Menu',
   component: NavigationMenu,
-} satisfies Meta<typeof NavigationMenu>;
+} satisfies Meta<typeof NavigationMenu>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -38,7 +38,7 @@ export const Demo: Story = {
     setup() {
       // eslint-disable-next-line import/no-named-default
 
-      return { navigationMenuTriggerStyle };
+      return { navigationMenuTriggerStyle }
     },
     template: `
       <NavigationMenu :viewport="false">
@@ -203,4 +203,4 @@ export const Demo: Story = {
         </NavigationMenuList>
       </NavigationMenu>`,
   }),
-};
+}

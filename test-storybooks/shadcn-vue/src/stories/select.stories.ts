@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   Select,
   SelectContent,
@@ -7,17 +7,17 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@/components/ui/select'
 
 /** Displays a list of options for the user to pick from—triggered by a button. */
 const meta = {
   title: 'Components/Select',
   component: Select,
-} satisfies Meta<typeof Select>;
+} satisfies Meta<typeof Select>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -57,7 +57,7 @@ export const Demo: Story = {
         </SelectContent>
       </Select>`,
   }),
-};
+}
 
 export const Scrollable: Story = {
   render: () => ({
@@ -179,7 +179,7 @@ export const Scrollable: Story = {
         </SelectContent>
       </Select>`,
   }),
-};
+}
 
 export const Multiple: Story = {
   render: () => ({
@@ -219,4 +219,4 @@ export const Multiple: Story = {
         </SelectContent>
       </Select>`,
   }),
-};
+}

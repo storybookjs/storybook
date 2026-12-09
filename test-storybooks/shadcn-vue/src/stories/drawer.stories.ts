@@ -1,8 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Minus, Plus } from '@lucide/vue';
-import { useMediaQuery } from '@vueuse/core';
-import { computed, ref } from 'vue';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Minus, Plus } from '@lucide/vue'
+import { useMediaQuery } from '@vueuse/core'
+import { computed, ref } from 'vue'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogClose,
@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
+} from '@/components/ui/dialog'
 import {
   Drawer,
   DrawerClose,
@@ -22,19 +22,19 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
-} from '@/components/ui/drawer';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+} from '@/components/ui/drawer'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
 /** A drawer component for mobile devices. */
 const meta = {
   title: 'Components/Drawer',
   component: Drawer,
-} satisfies Meta<typeof Drawer>;
+} satisfies Meta<typeof Drawer>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -52,9 +52,9 @@ export const Demo: Story = {
       DrawerTrigger,
     },
     setup() {
-      const goal = ref(350);
+      const goal = ref(350)
 
-      return { goal };
+      return { goal }
     },
     template: `
       <Drawer>
@@ -128,7 +128,7 @@ export const Demo: Story = {
         </DrawerContent>
       </Drawer>`,
   }),
-};
+}
 
 /**
  * Keep actions visible while the content scrolls.
@@ -262,7 +262,7 @@ export const ScrollableContent: Story = {
         </DrawerContent>
       </Drawer>`,
   }),
-};
+}
 
 /**
  * Use the `swipe-direction` prop to set the direction the drawer swipes toward to dismiss. The drawer is anchored to the edge it dismisses toward, so `up` opens a drawer along the top edge and `down` opens one along the bottom edge. Available options are `up`, `right`, `down`, and `left`.
@@ -284,7 +284,7 @@ export const Sides: Story = {
       // The drawer sits at the edge it dismisses toward: a drawer on the
       // `top` edge swipes `up` to close, one on the `bottom` edge swipes `down`.
 
-      return {};
+      return {}
     },
     template: `
       <div class="flex flex-wrap gap-2">
@@ -762,7 +762,7 @@ export const Sides: Story = {
         </Drawer>
       </div>`,
   }),
-};
+}
 
 /**
  * Use a `Drawer` component for smaller viewport sizes and a `Dialog` component otherwise. This can be further made reusable by using slots for various parts of the modal.
@@ -772,7 +772,7 @@ export const ResponsiveModalDialogDrawer: Story = {
   render: () => ({
     components: { Button, Input, Label },
     setup() {
-      const isDesktop = useMediaQuery('(min-width: 640px)');
+      const isDesktop = useMediaQuery('(min-width: 640px)')
 
       const Modal = computed(() => ({
         Root: isDesktop.value ? Dialog : Drawer,
@@ -783,11 +783,11 @@ export const ResponsiveModalDialogDrawer: Story = {
         Description: isDesktop.value ? DialogDescription : DrawerDescription,
         Footer: isDesktop.value ? DialogFooter : DrawerFooter,
         Close: isDesktop.value ? DialogClose : DrawerClose,
-      }));
+      }))
 
-      const open = ref(false);
+      const open = ref(false)
 
-      return { isDesktop, Modal, open };
+      return { isDesktop, Modal, open }
     },
     template: `
       <component :is="Modal.Root" v-model:open="open">
@@ -834,4 +834,4 @@ export const ResponsiveModalDialogDrawer: Story = {
         </component>
       </component>`,
   }),
-};
+}

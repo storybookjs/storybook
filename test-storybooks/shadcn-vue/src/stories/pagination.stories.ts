@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   Pagination,
   PaginationContent,
@@ -6,17 +6,17 @@ import {
   PaginationItem,
   PaginationNext,
   PaginationPrevious,
-} from '@/components/ui/pagination';
+} from '@/components/ui/pagination'
 
 /** Pagination with page navigation, next and previous links. */
 const meta = {
   title: 'Components/Pagination',
   component: Pagination,
-} satisfies Meta<typeof Pagination>;
+} satisfies Meta<typeof Pagination>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -51,4 +51,4 @@ export const Demo: Story = {
         </Pagination>
       </div>`,
   }),
-};
+}

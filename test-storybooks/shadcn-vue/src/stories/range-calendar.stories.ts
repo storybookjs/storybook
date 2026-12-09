@@ -1,32 +1,32 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { getLocalTimeZone, today } from '@internationalized/date';
-import type { DateRange } from 'reka-ui';
-import { ref } from 'vue';
-import { RangeCalendar } from '@/components/ui/range-calendar';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { getLocalTimeZone, today } from '@internationalized/date'
+import type { DateRange } from 'reka-ui'
+import { ref } from 'vue'
+import { RangeCalendar } from '@/components/ui/range-calendar'
 
 /** Presents a calendar view tailored for selecting date ranges. */
 const meta = {
   title: 'Components/Range Calendar',
   component: RangeCalendar,
-} satisfies Meta<typeof RangeCalendar>;
+} satisfies Meta<typeof RangeCalendar>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
     components: { RangeCalendar },
     setup() {
-      const start = today(getLocalTimeZone());
-      const end = start.add({ days: 7 });
+      const start = today(getLocalTimeZone())
+      const end = start.add({ days: 7 })
 
       const dateRange = ref({
         start,
         end,
-      }) as Ref<DateRange>;
+      }) as Ref<DateRange>
 
-      return { dateRange };
+      return { dateRange }
     },
     template: `
       <RangeCalendar
@@ -36,4 +36,4 @@ export const Demo: Story = {
         disable-days-outside-current-view
       />`,
   }),
-};
+}

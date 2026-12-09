@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { toTypedSchema } from '@vee-validate/zod';
-import { useMediaQuery } from '@vueuse/core';
-import { Form, Field as VeeField } from 'vee-validate';
-import { computed, h, ref } from 'vue';
-import { toast } from 'vue-sonner';
-import * as z from 'zod';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { toTypedSchema } from '@vee-validate/zod'
+import { useMediaQuery } from '@vueuse/core'
+import { Form, Field as VeeField } from 'vee-validate'
+import { computed, h, ref } from 'vue'
+import { toast } from 'vue-sonner'
+import * as z from 'zod'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogClose,
@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
+} from '@/components/ui/dialog'
 import {
   Drawer,
   DrawerClose,
@@ -25,10 +25,10 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
-} from '@/components/ui/drawer';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+} from '@/components/ui/drawer'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
 /**
  * A window overlaid on either the primary window or another dialog window, rendering the content underneath inert.
@@ -36,11 +36,11 @@ import { Label } from '@/components/ui/label';
 const meta = {
   title: 'Components/Dialog',
   component: Dialog,
-} satisfies Meta<typeof Dialog>;
+} satisfies Meta<typeof Dialog>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -97,7 +97,7 @@ export const Demo: Story = {
         </form>
       </Dialog>`,
   }),
-};
+}
 
 export const CustomCloseButton: Story = {
   name: 'Custom close button',
@@ -151,7 +151,7 @@ export const CustomCloseButton: Story = {
         </DialogContent>
       </Dialog>`,
   }),
-};
+}
 
 /**
  * To keep field value after `Dialog` unmounts
@@ -182,7 +182,7 @@ export const DialogWithForm: Story = {
         z.object({
           username: z.string().min(2).max(50),
         })
-      );
+      )
 
       function onSubmit(values: any) {
         toast('You submitted the following values:', {
@@ -191,10 +191,10 @@ export const DialogWithForm: Story = {
             { class: 'mt-2 w-[320px] rounded-md bg-neutral-950 p-4' },
             h('code', { class: 'text-white' }, JSON.stringify(values, null, 2))
           ),
-        });
+        })
       }
 
-      return { formSchema, onSubmit };
+      return { formSchema, onSubmit }
     },
     template: `
       <Form v-slot="{ handleSubmit }" as="" keep-values :validation-schema="formSchema">
@@ -238,7 +238,7 @@ export const DialogWithForm: Story = {
         </Dialog>
       </Form>`,
   }),
-};
+}
 
 /**
  * Use a `Drawer` component for smaller viewport sizes and a `Dialog` component otherwise. This can be further made reusable by using slots for various parts of the modal.
@@ -248,7 +248,7 @@ export const ResponsiveModalDialogDrawer: Story = {
   render: () => ({
     components: { Button, Input, Label },
     setup() {
-      const isDesktop = useMediaQuery('(min-width: 640px)');
+      const isDesktop = useMediaQuery('(min-width: 640px)')
 
       const Modal = computed(() => ({
         Root: isDesktop.value ? Dialog : Drawer,
@@ -259,11 +259,11 @@ export const ResponsiveModalDialogDrawer: Story = {
         Description: isDesktop.value ? DialogDescription : DrawerDescription,
         Footer: isDesktop.value ? DialogFooter : DrawerFooter,
         Close: isDesktop.value ? DialogClose : DrawerClose,
-      }));
+      }))
 
-      const open = ref(false);
+      const open = ref(false)
 
-      return { isDesktop, Modal, open };
+      return { isDesktop, Modal, open }
     },
     template: `
       <component :is="Modal.Root" v-model:open="open">
@@ -310,4 +310,4 @@ export const ResponsiveModalDialogDrawer: Story = {
         </component>
       </component>`,
   }),
-};
+}

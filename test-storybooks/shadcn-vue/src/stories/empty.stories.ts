@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   ArrowUpRightIcon,
   Bell,
@@ -7,9 +7,9 @@ import {
   Plus,
   RefreshCcw,
   SearchIcon,
-} from '@lucide/vue';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
+} from '@lucide/vue'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
 import {
   Empty,
   EmptyContent,
@@ -17,19 +17,19 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from '@/components/ui/empty';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
-import { Kbd } from '@/components/ui/kbd';
+} from '@/components/ui/empty'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { Kbd } from '@/components/ui/kbd'
 
 /** Use the Empty component to display an empty state. */
 const meta = {
   title: 'Components/Empty',
   component: Empty,
-} satisfies Meta<typeof Empty>;
+} satisfies Meta<typeof Empty>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -71,7 +71,7 @@ export const Demo: Story = {
         </Button>
       </Empty>`,
   }),
-};
+}
 
 /**
  * Use the `border` utility class to create an outline empty state.
@@ -106,7 +106,7 @@ export const Outline: Story = {
         </EmptyContent>
       </Empty>`,
   }),
-};
+}
 
 /**
  * Use the `bg-*` and `bg-gradient-*` utilities to add a background to the empty state.
@@ -143,7 +143,7 @@ export const Background: Story = {
         </EmptyContent>
       </Empty>`,
   }),
-};
+}
 
 /**
  * Use the `EmptyMedia` component to display an avatar in the empty state.
@@ -188,7 +188,7 @@ export const AvatarExample: Story = {
         </EmptyContent>
       </Empty>`,
   }),
-};
+}
 
 /**
  * Use the `EmptyMedia` component to display an avatar group in the empty state.
@@ -249,7 +249,7 @@ export const AvatarGroup: Story = {
         </EmptyContent>
       </Empty>`,
   }),
-};
+}
 
 /**
  * You can add an `InputGroup` component to the `EmptyContent` component.
@@ -294,4 +294,4 @@ export const InputGroupExample: Story = {
         </EmptyContent>
       </Empty>`,
   }),
-};
+}

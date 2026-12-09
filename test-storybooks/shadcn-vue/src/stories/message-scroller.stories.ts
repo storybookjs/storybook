@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   ArrowUpIcon,
   GlobeIcon,
@@ -8,11 +8,11 @@ import {
   PlusIcon,
   RotateCwIcon,
   TelescopeIcon,
-} from '@lucide/vue';
-import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { toast } from 'vue-sonner';
-import { Bubble, BubbleContent } from '@/components/ui/bubble';
-import { Button } from '@/components/ui/button';
+} from '@lucide/vue'
+import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { toast } from 'vue-sonner'
+import { Bubble, BubbleContent } from '@/components/ui/bubble'
+import { Button } from '@/components/ui/button'
 import {
   Card,
   CardAction,
@@ -21,7 +21,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-} from '@/components/ui/card';
+} from '@/components/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,18 +30,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@/components/ui/empty';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import { InputGroup, InputGroupAddon, InputGroupButton } from '@/components/ui/input-group';
-import { Marker, MarkerContent } from '@/components/ui/marker';
-import { Message, MessageContent, MessageHeader } from '@/components/ui/message';
+} from '@/components/ui/dropdown-menu'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { InputGroup, InputGroupAddon, InputGroupButton } from '@/components/ui/input-group'
+import { Marker, MarkerContent } from '@/components/ui/marker'
+import { Message, MessageContent, MessageHeader } from '@/components/ui/message'
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -52,7 +46,7 @@ import {
   useMessageScroller,
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
-} from '@/components/ui/message-scroller';
+} from '@/components/ui/message-scroller'
 import {
   Select,
   SelectContent,
@@ -60,11 +54,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+} from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   createDemoChat,
   type DemoMessage,
@@ -72,7 +66,7 @@ import {
   MESSAGE_ANIMATION_PRESETS,
   type MessageAnimationId,
   useDemoChat,
-} from '@/lib/message-scroller-demo';
+} from '@/lib/message-scroller-demo'
 
 /**
  * A scroll container for chat transcripts that anchors turns, follows streamed replies, restores prepended history, and jumps to messages.
@@ -80,11 +74,11 @@ import {
 const meta = {
   title: 'Components/Message Scroller',
   component: MessageScroller,
-} satisfies Meta<typeof MessageScroller>;
+} satisfies Meta<typeof MessageScroller>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -150,20 +144,20 @@ export const Demo: Story = {
         .user('Last one — does this work with assistive tech?')
         .assistant(
           '`MessageScrollerContent` sets `role="log"` and `aria-relevant="additions"` by default, so screen readers announce new messages as they stream in.\n\nThe scroll button is a real `<button>` with an sr-only label, and it\'s removed from the tab order when you\'re already at the bottom — no ghost focus stops.'
-        );
+        )
 
       const { messages, status, nextMessage, send, reset } = useDemoChat(chat, {
         chunkDelayMs: 20,
-      });
+      })
 
-      const isBusy = computed(() => status.value === 'streaming');
+      const isBusy = computed(() => status.value === 'streaming')
 
       function onSubmit() {
-        if (!nextMessage.value || isBusy.value) return;
-        send();
+        if (!nextMessage.value || isBusy.value) return
+        send()
       }
 
-      return { messages, status, nextMessage, reset, isBusy, onSubmit };
+      return { messages, status, nextMessage, reset, isBusy, onSubmit }
     },
     template: `
       <MessageScrollerProvider>
@@ -284,7 +278,7 @@ export const Demo: Story = {
         </div>
       </MessageScrollerProvider>`,
   }),
-};
+}
 
 /**
  * A turn is the part of the conversation that starts a new exchange — usually the user's message and the assistant reply that follows. An *anchor* is the row the viewport should treat as the start of that turn. Mark that row with `scrollAnchor`. When a new anchor is appended, the viewport moves it near the top and keeps a peek of the previous item above it, so the new turn does not feel detached from its context.
@@ -359,37 +353,37 @@ export const AnchoringTurns: Story = {
           role: 'assistant',
           text: 'Yes. The next appended message with the selected role becomes the anchor, so you can compare user and assistant anchoring without resetting the demo.',
         },
-      ];
+      ]
 
-      const anchorRole = ref<DemoRole>('user');
-      const messages = ref<DemoMessage[]>([]);
-      const messageIndex = ref(0);
+      const anchorRole = ref<DemoRole>('user')
+      const messages = ref<DemoMessage[]>([])
+      const messageIndex = ref(0)
       const nextMessage = computed<DemoMessage | null>(
         () => scriptedMessages[messageIndex.value] ?? null
-      );
+      )
 
       function reset() {
-        messages.value = [];
-        messageIndex.value = 0;
+        messages.value = []
+        messageIndex.value = 0
       }
 
       function onValueChange(value: unknown) {
-        const nextValue = Array.isArray(value) ? value[0] : value;
+        const nextValue = Array.isArray(value) ? value[0] : value
 
         if (nextValue === 'user' || nextValue === 'assistant') {
-          anchorRole.value = nextValue;
-          reset();
+          anchorRole.value = nextValue
+          reset()
         }
       }
 
       function send() {
-        if (!nextMessage.value) return;
+        if (!nextMessage.value) return
 
-        messages.value = [...messages.value, nextMessage.value];
-        messageIndex.value += 1;
+        messages.value = [...messages.value, nextMessage.value]
+        messageIndex.value += 1
       }
 
-      return { anchorRole, messages, nextMessage, reset, onValueChange, send };
+      return { anchorRole, messages, nextMessage, reset, onValueChange, send }
     },
     template: `
       <div class="relative flex flex-col gap-4">
@@ -474,7 +468,7 @@ export const AnchoringTurns: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 /**
  * In a group chat, the turn boundary is often the message that asks the model to respond, or a marker like "Marcus joined the chat". Typing indicators and history controls usually should not anchor. Because anchoring is role-independent, you can anchor a marker just as easily as a message.
@@ -511,21 +505,21 @@ export const GroupChat: Story = {
     setup() {
       type GroupChatItem =
         | {
-            id: string;
-            type: 'event';
-            text: string;
-            scrollAnchor?: boolean;
+            id: string
+            type: 'event'
+            text: string
+            scrollAnchor?: boolean
           }
         | {
-            id: string;
-            type: 'message';
-            sender: string;
-            role: 'assistant' | 'participant';
-            text: string;
-            scrollAnchor?: boolean;
-          };
+            id: string
+            type: 'message'
+            sender: string
+            role: 'assistant' | 'participant'
+            text: string
+            scrollAnchor?: boolean
+          }
 
-      const currentUser = 'Grace';
+      const currentUser = 'Grace'
 
       const initialItems: GroupChatItem[] = [
         {
@@ -550,14 +544,14 @@ export const GroupChat: Story = {
           text: 'ping @rocky',
           scrollAnchor: true,
         },
-      ];
+      ]
 
       const rockyMarker: GroupChatItem = {
         id: 'group-4',
         type: 'event',
         text: 'Rocky has joined the chat',
         scrollAnchor: true,
-      };
+      }
 
       const rockyMessage: GroupChatItem = {
         id: 'group-5',
@@ -565,36 +559,36 @@ export const GroupChat: Story = {
         sender: 'Rocky',
         role: 'participant',
         text: 'Amaze. Astrophage eats light, makes heat, goes to carbon dioxide. Rocky has fuel model. Grace is smart.',
-      };
+      }
 
-      const demoKey = ref(0);
-      const rockyTurn = ref<'idle' | 'marker' | 'message'>('idle');
+      const demoKey = ref(0)
+      const rockyTurn = ref<'idle' | 'marker' | 'message'>('idle')
 
       const items = computed(() => {
-        if (rockyTurn.value === 'message') return [...initialItems, rockyMarker, rockyMessage];
-        if (rockyTurn.value === 'marker') return [...initialItems, rockyMarker];
-        return initialItems;
-      });
+        if (rockyTurn.value === 'message') return [...initialItems, rockyMarker, rockyMessage]
+        if (rockyTurn.value === 'marker') return [...initialItems, rockyMarker]
+        return initialItems
+      })
       const buttonLabel = computed(() =>
         rockyTurn.value === 'idle' ? 'Add Rocky' : 'Send Message as Rocky'
-      );
-      const isComplete = computed(() => rockyTurn.value === 'message');
+      )
+      const isComplete = computed(() => rockyTurn.value === 'message')
 
       function advance() {
-        rockyTurn.value = rockyTurn.value === 'idle' ? 'marker' : 'message';
+        rockyTurn.value = rockyTurn.value === 'idle' ? 'marker' : 'message'
       }
 
       function reset() {
-        rockyTurn.value = 'idle';
-        demoKey.value += 1;
+        rockyTurn.value = 'idle'
+        demoKey.value += 1
       }
 
       function messageVariant(item: Extract<GroupChatItem, { type: 'message' }>) {
-        if (item.sender === currentUser) return 'muted';
-        return item.role === 'assistant' ? 'ghost' : 'tinted';
+        if (item.sender === currentUser) return 'muted'
+        return item.role === 'assistant' ? 'ghost' : 'tinted'
       }
 
-      return { demoKey, rockyTurn, items, buttonLabel, isComplete, advance, reset, messageVariant };
+      return { demoKey, rockyTurn, items, buttonLabel, isComplete, advance, reset, messageVariant }
     },
     template: `
       <MessageScrollerProvider>
@@ -687,7 +681,7 @@ export const GroupChat: Story = {
         </div>
       </MessageScrollerProvider>`,
   }),
-};
+}
 
 /**
  * When a new turn starts, it should still feel like part of the same continuous thread. `scrollPreviousItemPeek` keeps a slice of the previous item visible above the anchor, so the reader keeps their context instead of feeling like the conversation restarted on a blank page.
@@ -729,7 +723,7 @@ export const KeepingContextVisible: Story = {
       TooltipTrigger,
     },
     setup() {
-      const DEFAULT_PEEK = 64;
+      const DEFAULT_PEEK = 64
 
       const chat = createDemoChat()
         .user(
@@ -753,32 +747,32 @@ export const KeepingContextVisible: Story = {
         .user('Last one — does this work with assistive tech?')
         .assistant(
           '`MessageScrollerContent` sets `role="log"` and `aria-relevant="additions"` by default, so screen readers announce new messages as they stream in.\n\nThe scroll button is a real `<button>` with an sr-only label, and it\'s removed from the tab order when you\'re already at the bottom — no ghost focus stops.'
-        );
+        )
 
       const { messages, status, nextMessage, send, reset } = useDemoChat(chat, {
         initialCount: 2,
         chunkDelayMs: 35,
-      });
+      })
 
-      const demoKey = ref(0);
-      const peek = ref(DEFAULT_PEEK);
+      const demoKey = ref(0)
+      const peek = ref(DEFAULT_PEEK)
 
-      const isBusy = computed(() => status.value === 'streaming');
+      const isBusy = computed(() => status.value === 'streaming')
 
       function onSubmit() {
-        if (!nextMessage.value || isBusy.value) return;
-        send();
+        if (!nextMessage.value || isBusy.value) return
+        send()
       }
 
       function onReset() {
-        reset();
-        peek.value = DEFAULT_PEEK;
-        demoKey.value += 1;
+        reset()
+        peek.value = DEFAULT_PEEK
+        demoKey.value += 1
       }
 
       function onPeekChange(value: number[] | undefined) {
-        const nextValue = Array.isArray(value) ? value[0] : value;
-        peek.value = nextValue ?? DEFAULT_PEEK;
+        const nextValue = Array.isArray(value) ? value[0] : value
+        peek.value = nextValue ?? DEFAULT_PEEK
       }
 
       return {
@@ -791,7 +785,7 @@ export const KeepingContextVisible: Story = {
         onSubmit,
         onReset,
         onPeekChange,
-      };
+      }
     },
     template: `
       <MessageScrollerProvider
@@ -921,7 +915,7 @@ export const KeepingContextVisible: Story = {
         </div>
       </MessageScrollerProvider>`,
   }),
-};
+}
 
 /**
  * When the reader is at the live edge, `autoScroll` keeps streamed replies in view as they grow. Scrolling away from the live edge — by wheel, touch, keyboard, or dragging the scrollbar — releases the view, so new chunks arrive without moving the reader. `autoScroll` composes with turn anchoring: when a new turn anchors near the top, the view stays put while the reply streams into the room below it.
@@ -991,20 +985,20 @@ export const FollowingTheLiveEdge: Story = {
         .user('Last one — does this work with assistive tech?')
         .assistant(
           '`MessageScrollerContent` sets `role="log"` and `aria-relevant="additions"` by default, so screen readers announce new messages as they stream in.\n\nThe scroll button is a real `<button>` with an sr-only label, and it\'s removed from the tab order when you\'re already at the bottom — no ghost focus stops.'
-        );
+        )
 
       const { messages, status, nextMessage, send, reset } = useDemoChat(chat, {
         chunkDelayMs: 20,
-      });
+      })
 
-      const isBusy = computed(() => status.value === 'streaming');
+      const isBusy = computed(() => status.value === 'streaming')
 
       function onSubmit() {
-        if (!nextMessage.value || isBusy.value) return;
-        send();
+        if (!nextMessage.value || isBusy.value) return
+        send()
       }
 
-      return { messages, status, nextMessage, reset, isBusy, onSubmit };
+      return { messages, status, nextMessage, reset, isBusy, onSubmit }
     },
     template: `
       <MessageScrollerProvider auto-scroll>
@@ -1127,7 +1121,7 @@ export const FollowingTheLiveEdge: Story = {
         </div>
       </MessageScrollerProvider>`,
   }),
-};
+}
 
 /**
  * Reopening a saved thread at the absolute end often drops the reader in without enough context. A better default is `"last-anchor"`: show the last meaningful turn, like the user's latest message, with the reply below it.
@@ -1151,7 +1145,7 @@ export const OpeningSavedThreads: Story = {
       TabsTrigger,
     },
     setup() {
-      type Position = 'start' | 'end' | 'last-anchor';
+      type Position = 'start' | 'end' | 'last-anchor'
 
       const messages: DemoMessage[] = [
         {
@@ -1174,15 +1168,15 @@ export const OpeningSavedThreads: Story = {
           role: 'assistant',
           text: 'Start with the invite step. Teams are creating workspaces but waiting to add collaborators.\n\nRecommended follow-up:\n\n1. Compare invite drop-off by account size.\n2. Check whether users who skip invites still return within 24 hours.\n3. Review the empty-state copy on the first project screen.\n4. Segment activation by template, since template users may not need invites right away.\n\nIf that pattern holds, the next experiment should make collaboration useful earlier instead of prompting for invites harder.',
         },
-      ];
+      ]
 
-      const position = ref<Position>('last-anchor');
-      const positionKey = ref(0);
+      const position = ref<Position>('last-anchor')
+      const positionKey = ref(0)
 
       function onValueChange(value: unknown) {
         if (value === 'start' || value === 'end' || value === 'last-anchor') {
-          position.value = value;
-          positionKey.value += 1;
+          position.value = value
+          positionKey.value += 1
         }
       }
 
@@ -1196,39 +1190,39 @@ export const OpeningSavedThreads: Story = {
           positionKey: { type: Number, required: true },
         },
         setup(props, { slots }) {
-          const { scrollToEnd, scrollToMessage, scrollToStart } = useMessageScroller();
+          const { scrollToEnd, scrollToMessage, scrollToStart } = useMessageScroller()
 
           // Scroll positioning is client-only, so drive it from onMounted (which does
           // not run during SSR) plus a watch for later changes.
-          let frame = 0;
+          let frame = 0
           function applyPosition() {
-            cancelAnimationFrame(frame);
+            cancelAnimationFrame(frame)
             frame = requestAnimationFrame(() => {
               if (props.position === 'start') {
-                scrollToStart({ behavior: 'auto' });
-                return;
+                scrollToStart({ behavior: 'auto' })
+                return
               }
               if (props.position === 'end') {
-                scrollToEnd({ behavior: 'auto' });
-                return;
+                scrollToEnd({ behavior: 'auto' })
+                return
               }
               scrollToMessage('open-3', {
                 align: 'start',
                 behavior: 'auto',
                 scrollMargin: 64,
-              });
-            });
+              })
+            })
           }
 
-          onMounted(applyPosition);
-          watch(() => [props.position, props.positionKey], applyPosition);
-          onBeforeUnmount(() => cancelAnimationFrame(frame));
+          onMounted(applyPosition)
+          watch(() => [props.position, props.positionKey], applyPosition)
+          onBeforeUnmount(() => cancelAnimationFrame(frame))
 
-          return () => slots.default?.();
+          return () => slots.default?.()
         },
-      });
+      })
 
-      return { messages, position, positionKey, onValueChange };
+      return { messages, position, positionKey, onValueChange }
     },
     template: `
       <div class="relative flex flex-col gap-4">
@@ -1292,7 +1286,7 @@ export const OpeningSavedThreads: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 /**
  * Loading earlier messages should not move the conversation the reader is already looking at. When older rows are prepended above the current transcript, `MessageScrollerViewport` preserves the visible row so the reader stays in the same place while history loads above them. This is enabled by default through `preserveScrollOnPrepend`.
@@ -1342,37 +1336,37 @@ export const LoadingEarlierMessages: Story = {
         .user('Keep watching for customer-visible issues.')
         .assistant(
           'I will watch the queue and support tags for another 15 minutes. I am tracking export failures, delayed download requests, and any support thread that mentions missing reports.\n\nIf those stay quiet through the next batch window, we can close this as an internal degradation.'
-        );
+        )
 
       const history: DemoMessage[] = chat.turns.map((turn, index) => ({
         id: `history-${index}`,
         role: turn.role,
         text: turn.text,
-      }));
-      const INITIAL_VISIBLE_COUNT = 5;
+      }))
+      const INITIAL_VISIBLE_COUNT = 5
 
-      const demoKey = ref(0);
-      const messages = ref<DemoMessage[]>(history.slice(-INITIAL_VISIBLE_COUNT));
+      const demoKey = ref(0)
+      const messages = ref<DemoMessage[]>(history.slice(-INITIAL_VISIBLE_COUNT))
 
-      const canLoadHistory = computed(() => messages.value.length < history.length);
-      const canReset = computed(() => messages.value.length > INITIAL_VISIBLE_COUNT);
+      const canLoadHistory = computed(() => messages.value.length < history.length)
+      const canReset = computed(() => messages.value.length > INITIAL_VISIBLE_COUNT)
 
       function loadHistory() {
         // Prepend the earlier messages to the top; preserveScrollOnPrepend keeps
         // the viewport anchored so the reader's place does not jump.
-        const remaining = history.slice(0, history.length - messages.value.length);
-        messages.value.unshift(...remaining);
+        const remaining = history.slice(0, history.length - messages.value.length)
+        messages.value.unshift(...remaining)
         toast('History loaded', {
           description: 'Scroll up to see earlier messages.',
-        });
+        })
       }
 
       function reset() {
-        messages.value = history.slice(-INITIAL_VISIBLE_COUNT);
-        demoKey.value += 1;
+        messages.value = history.slice(-INITIAL_VISIBLE_COUNT)
+        demoKey.value += 1
       }
 
-      return { demoKey, messages, canLoadHistory, canReset, loadHistory, reset };
+      return { demoKey, messages, canLoadHistory, canReset, loadHistory, reset }
     },
     template: `
       <MessageScrollerProvider>
@@ -1446,7 +1440,7 @@ export const LoadingEarlierMessages: Story = {
         </div>
       </MessageScrollerProvider>`,
   }),
-};
+}
 
 /**
  * A common chat pattern is to animate the user's message when it is sent, then let the assistant reply stream into a regular row below it. Keep `messageId` and `scrollAnchor` on the animated item and use transform and opacity for the entrance — avoid animating height, margin, or padding, which can fight the scroller's positioning.
@@ -1498,21 +1492,21 @@ export const AnimatingNewMessages: Story = {
         .sleep(1000)
         .assistant(
           'Yes. Keep the conversation in place while you change the preset, then send the next message to compare the new entrance against the same context.\n\nThat makes it easier to judge the difference between a subtle fade, a snappy pop, and a more dramatic 3D tilt without rebuilding the scenario each time.'
-        );
+        )
 
       const { messages, status, nextMessage, send, reset } = useDemoChat(chat, {
         chunkDelayMs: 15,
-      });
+      })
 
-      const presetId = ref<MessageAnimationId>('fade');
-      const isBusy = computed(() => status.value === 'streaming');
+      const presetId = ref<MessageAnimationId>('fade')
+      const isBusy = computed(() => status.value === 'streaming')
       const presetName = computed(
         () => MESSAGE_ANIMATION_PRESETS.find((preset) => preset.id === presetId.value)?.name
-      );
+      )
 
       function onSend() {
-        if (!nextMessage.value || isBusy.value) return;
-        send();
+        if (!nextMessage.value || isBusy.value) return
+        send()
       }
 
       return {
@@ -1524,7 +1518,7 @@ export const AnimatingNewMessages: Story = {
         presetName,
         onSend,
         MESSAGE_ANIMATION_PRESETS,
-      };
+      }
     },
     template: `
       <div class="relative flex flex-col gap-4">
@@ -1612,7 +1606,7 @@ export const AnimatingNewMessages: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 /**
  * Search results, permalinks, outline items, and toolbar buttons often need to drive the transcript from outside the message list. Use `useMessageScroller` for those controls — the composables read from `MessageScrollerProvider`, so they work in any component inside the provider.
@@ -1683,13 +1677,13 @@ export const JumpingToMessages: Story = {
           role: 'assistant',
           text: 'The main risk is reducing team creation for accounts that already know who they want to invite.\n\nTo protect that path, keep the invite action visible in the header and only change the primary empty-state guidance. That gives confident teams a direct route without forcing uncertain users through the invite step too early.',
         },
-      ];
+      ]
 
-      const userMessages = messages.filter((message) => message.role === 'user');
+      const userMessages = messages.filter((message) => message.role === 'user')
 
       function getTrimmedMessageText(message: DemoMessage) {
-        const text = message.text;
-        return text.length > 42 ? `${text.slice(0, 39)}...` : text;
+        const text = message.text
+        return text.length > 42 ? `${text.slice(0, 39)}...` : text
       }
 
       // The menu drives the transcript via `scrollToMessage`, so it must be rendered
@@ -1697,7 +1691,7 @@ export const JumpingToMessages: Story = {
       const CommandMenu = defineComponent({
         name: 'CommandMenu',
         setup() {
-          const { scrollToMessage } = useMessageScroller();
+          const { scrollToMessage } = useMessageScroller()
           return () =>
             h(DropdownMenu, null, () => [
               h(DropdownMenuTrigger, { asChild: true }, () =>
@@ -1723,11 +1717,11 @@ export const JumpingToMessages: Story = {
                   ),
                 ])
               ),
-            ]);
+            ])
         },
-      });
+      })
 
-      return { messages };
+      return { messages }
     },
     template: `
       <MessageScrollerProvider default-scroll-position="end">
@@ -1766,7 +1760,7 @@ export const JumpingToMessages: Story = {
         </div>
       </MessageScrollerProvider>`,
   }),
-};
+}
 
 /**
  * Use `useMessageScrollerVisibility` to track the reader's position — a table-of-contents or jump menu that highlights the current anchored turn. `currentAnchorId` answers "where am I" and stays set after that anchor scrolls above the viewport; `visibleMessageIds` answers "what is on screen", in document order.
@@ -1828,13 +1822,13 @@ export const TrackingTheReadersPosition: Story = {
           role: 'assistant',
           text: 'After that, compare the queue recovery graph with the deploy timeline so the handoff shows exactly when processing returned to baseline. That makes it easier for support and engineering to answer the same customer questions without re-reading the whole incident thread.\n\nI would also add a short owner note beside each follow-up item. The checklist is small, but ownership keeps the retry-window decision, alert tuning, and support macro from drifting into separate follow-up conversations.\n\nKeep the retry window enabled until the next deploy, then add a queue-depth alert as the long-term fix.\n\nThe alert should fire on sustained queue growth, not a single short spike.',
         },
-      ];
+      ]
 
-      const userMessages = messages.filter((message) => message.role === 'user');
+      const userMessages = messages.filter((message) => message.role === 'user')
 
       function getTrimmedMessageText(message: DemoMessage) {
-        const text = message.text;
-        return text.length > 42 ? `${text.slice(0, 39)}...` : text;
+        const text = message.text
+        return text.length > 42 ? `${text.slice(0, 39)}...` : text
       }
 
       // The outline reads visibility state and scrolls the viewport, so it must live
@@ -1843,11 +1837,11 @@ export const TrackingTheReadersPosition: Story = {
       const TranscriptOutline = defineComponent({
         name: 'TranscriptOutline',
         setup() {
-          const { scrollToMessage } = useMessageScroller();
-          const visibility = useMessageScrollerVisibility();
+          const { scrollToMessage } = useMessageScroller()
+          const visibility = useMessageScrollerVisibility()
 
           return () => {
-            const currentAnchorId = visibility.value.currentAnchorId;
+            const currentAnchorId = visibility.value.currentAnchorId
 
             return h(HoverCard, null, {
               default: () => [
@@ -1910,12 +1904,12 @@ export const TrackingTheReadersPosition: Story = {
                   }
                 ),
               ],
-            });
-          };
+            })
+          }
         },
-      });
+      })
 
-      return { messages };
+      return { messages }
     },
     template: `
       <MessageScrollerProvider :scroll-margin="12">
@@ -1956,7 +1950,7 @@ export const TrackingTheReadersPosition: Story = {
         </div>
       </MessageScrollerProvider>`,
   }),
-};
+}
 
 /**
  * Use `useMessageScrollerScrollable` when you need scroll state in JavaScript, such as a status indicator or a custom "jump to latest" control. It reports which edges the viewport can still scroll toward.
@@ -1983,30 +1977,30 @@ export const ReadingScrollState: Story = {
           index % 2 === 0
             ? `Review scroll checkpoint ${index + 1}.`
             : `Checkpoint ${index + 1} is synced. The scrollable hook updates as the viewport moves.\n\nWhen the reader is at the first message, the footer should only point them down. Once they move into the middle of the transcript, it should explain that both directions are available.\n\nAt the latest message, the footer should switch again and only point them back up.`,
-      }));
+      }))
 
       function getScrollStatus({ start, end }: { start: boolean; end: boolean }) {
-        if (start && end) return 'You can scroll both ways.';
-        if (end) return 'You are at the top. You can only scroll down.';
-        if (start) return 'You are at the bottom. You can only scroll up.';
-        return 'All messages fit in the viewport.';
+        if (start && end) return 'You can scroll both ways.'
+        if (end) return 'You are at the top. You can only scroll down.'
+        if (start) return 'You are at the bottom. You can only scroll up.'
+        return 'All messages fit in the viewport.'
       }
 
       // The footer reads the scrollable state, so it must live inside the provider.
       const ScrollStateFooter = defineComponent({
         name: 'ScrollStateFooter',
         setup() {
-          const scrollable = useMessageScrollerScrollable();
+          const scrollable = useMessageScrollerScrollable()
           return () =>
             h(
               CardFooter,
               { class: 'justify-center border-t text-center text-sm text-muted-foreground' },
               () => getScrollStatus(scrollable.value)
-            );
+            )
         },
-      });
+      })
 
-      return { messages };
+      return { messages }
     },
     template: `
       <div class="mx-auto flex w-full max-w-sm flex-col gap-4">
@@ -2043,4 +2037,4 @@ export const ReadingScrollState: Story = {
         </div>
       </div>`,
   }),
-};
+}

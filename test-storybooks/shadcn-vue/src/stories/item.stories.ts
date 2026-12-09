@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   BadgeCheckIcon,
   ChevronDownIcon,
@@ -6,15 +6,15 @@ import {
   ExternalLinkIcon,
   Plus,
   ShieldAlertIcon,
-} from '@lucide/vue';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
+} from '@lucide/vue'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/dropdown-menu'
 import {
   Item,
   ItemActions,
@@ -25,7 +25,7 @@ import {
   ItemMedia,
   ItemSeparator,
   ItemTitle,
-} from '@/components/ui/item';
+} from '@/components/ui/item'
 
 /**
  * A versatile component that you can use to display any content.
@@ -37,11 +37,11 @@ import {
 const meta = {
   title: 'Components/Item',
   component: Item,
-} satisfies Meta<typeof Item>;
+} satisfies Meta<typeof Item>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -86,7 +86,7 @@ export const Demo: Story = {
         </Item>
       </div>`,
   }),
-};
+}
 
 export const Variants: Story = {
   render: () => ({
@@ -134,7 +134,7 @@ export const Variants: Story = {
         </Item>
       </div>`,
   }),
-};
+}
 
 /**
  * The `Item` component has different sizes for different use cases. For example, you can use the `sm` size for a compact item or the `default` size for a standard item.
@@ -182,7 +182,7 @@ export const Size: Story = {
         </Item>
       </div>`,
   }),
-};
+}
 
 export const Icon: Story = {
   render: () => ({
@@ -216,7 +216,7 @@ export const Icon: Story = {
         </Item>
       </div>`,
   }),
-};
+}
 
 export const AvatarExample: Story = {
   name: 'Avatar',
@@ -295,7 +295,7 @@ export const AvatarExample: Story = {
         </Item>
       </div>`,
   }),
-};
+}
 
 export const Image: Story = {
   render: () => ({
@@ -384,7 +384,7 @@ export const Image: Story = {
         </ItemGroup>
       </div>`,
   }),
-};
+}
 
 export const Group: Story = {
   render: () => ({
@@ -462,7 +462,7 @@ export const Group: Story = {
         </ItemGroup>
       </div>`,
   }),
-};
+}
 
 export const Header: Story = {
   render: () => ({
@@ -536,7 +536,7 @@ export const Header: Story = {
         </ItemGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * To render an item as a link, use the `as-child` prop. The hover and focus states will be applied to the anchor element.
@@ -582,7 +582,7 @@ export const Link: Story = {
         </Item>
       </div>`,
   }),
-};
+}
 
 export const Dropdown: Story = {
   render: () => ({
@@ -657,4 +657,4 @@ export const Dropdown: Story = {
         </DropdownMenu>
       </div>`,
   }),
-};
+}

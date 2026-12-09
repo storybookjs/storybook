@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, PlusCircleIcon } from '@lucide/vue';
-import { cn } from 'cn';
-import { computed, ref } from 'vue';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, PlusCircleIcon } from '@lucide/vue'
+import { cn } from 'cn'
+import { computed, ref } from 'vue'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
 import {
   Combobox,
   ComboboxAnchor,
@@ -16,7 +16,7 @@ import {
   ComboboxSeparator,
   ComboboxTrigger,
   ComboboxViewport,
-} from '@/components/ui/combobox';
+} from '@/components/ui/combobox'
 import {
   Command,
   CommandEmpty,
@@ -24,8 +24,8 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from '@/components/ui/command';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+} from '@/components/ui/command'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 /**
  * Autocomplete input and command palette with a list of suggestions.
@@ -38,11 +38,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 const meta = {
   title: 'Components/Combobox',
   component: Combobox,
-} satisfies Meta<typeof Combobox>;
+} satisfies Meta<typeof Combobox>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -82,11 +82,11 @@ export const Demo: Story = {
           value: 'astro',
           label: 'Astro',
         },
-      ];
+      ]
 
-      const selectedFramework = ref<(typeof frameworks)[number]>();
+      const selectedFramework = ref<(typeof frameworks)[number]>()
 
-      return { selectedFramework };
+      return { selectedFramework }
     },
     template: `
       <Combobox v-model="selectedFramework" by="label">
@@ -150,7 +150,7 @@ export const Demo: Story = {
         </ComboboxList>
       </Combobox>`,
   }),
-};
+}
 
 /**
  * A combobox with custom item rendering and an action item.
@@ -190,11 +190,11 @@ export const User: Story = {
           id: '3',
           username: 'evilrabbit',
         },
-      ];
+      ]
 
-      const selectedUser = ref<(typeof users)[number]>();
+      const selectedUser = ref<(typeof users)[number]>()
 
-      return { selectedUser };
+      return { selectedUser }
     },
     template: `
       <Combobox v-model="selectedUser" by="username">
@@ -272,7 +272,7 @@ export const User: Story = {
         </ComboboxList>
       </Combobox>`,
   }),
-};
+}
 
 /**
  * A combobox with grouped items and a scrollable viewport.
@@ -331,19 +331,19 @@ export const Timezone: Story = {
             { value: 'Asia/Seoul', label: '(GMT+9) Seoul' },
           ],
         },
-      ];
+      ]
 
       const selectedTimezone = ref<(typeof timezones)[number]['timezones'][number]>(
         timezones[0].timezones[0]
-      );
+      )
 
       const selectedGroup = computed(() =>
         timezones.find((group) =>
           group.timezones.find((tz) => tz.value === selectedTimezone.value?.value)
         )
-      );
+      )
 
-      return { selectedTimezone, selectedGroup };
+      return { selectedTimezone, selectedGroup }
     },
     template: `
       <Combobox v-model="selectedTimezone" by="label">
@@ -540,7 +540,7 @@ export const Timezone: Story = {
         </ComboboxList>
       </Combobox>`,
   }),
-};
+}
 
 /**
  * A combobox with multiple selection.
@@ -582,11 +582,11 @@ export const Multiple: Story = {
           value: 'astro',
           label: 'Astro',
         },
-      ];
+      ]
 
-      const selectedFrameworks = ref<typeof frameworks>([]);
+      const selectedFrameworks = ref<typeof frameworks>([])
 
-      return { frameworks, selectedFrameworks };
+      return { frameworks, selectedFrameworks }
     },
     template: `
       <Combobox v-model="selectedFrameworks" multiple by="label">
@@ -671,7 +671,7 @@ export const Multiple: Story = {
         </ComboboxList>
       </Combobox>`,
   }),
-};
+}
 
 /**
  * A combobox built with the `Popover` and the `Command` components.
@@ -714,21 +714,21 @@ export const WithListbox: Story = {
           value: 'astro',
           label: 'Astro',
         },
-      ];
+      ]
 
-      const open = ref(false);
-      const value = ref('');
+      const open = ref(false)
+      const value = ref('')
 
       const selectedFramework = computed(() =>
         frameworks.find((framework) => framework.value === value.value)
-      );
+      )
 
       function selectFramework(selectedValue: string) {
-        value.value = selectedValue === value.value ? '' : selectedValue;
-        open.value = false;
+        value.value = selectedValue === value.value ? '' : selectedValue
+        open.value = false
       }
 
-      return { open, value, selectedFramework, selectFramework, cn };
+      return { open, value, selectedFramework, selectFramework, cn }
     },
     template: `
       <Popover v-model:open="open">
@@ -800,4 +800,4 @@ export const WithListbox: Story = {
         </PopoverContent>
       </Popover>`,
   }),
-};
+}

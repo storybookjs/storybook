@@ -1,20 +1,20 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
-} from '@/components/ui/accordion';
+} from '@/components/ui/accordion'
 
 /** A vertically stacked set of interactive headings that each reveal a section of content. */
 const meta = {
   title: 'Components/Accordion',
   component: Accordion,
-} satisfies Meta<typeof Accordion>;
+} satisfies Meta<typeof Accordion>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -66,4 +66,4 @@ export const Demo: Story = {
         </AccordionItem>
       </Accordion>`,
   }),
-};
+}

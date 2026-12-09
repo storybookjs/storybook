@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { type ElementNode, Markdown } from '@comark/vue';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { type ElementNode, Markdown } from '@comark/vue'
 import {
   ChevronDownIcon,
   DownloadIcon,
@@ -7,8 +7,8 @@ import {
   RotateCcwIcon,
   TerminalIcon,
   WrapTextIcon,
-} from '@lucide/vue';
-import { useIntervalFn, useToggle } from '@vueuse/core';
+} from '@lucide/vue'
+import { useIntervalFn, useToggle } from '@vueuse/core'
 import {
   computed,
   defineComponent,
@@ -17,9 +17,9 @@ import {
   type PropType,
   ref,
   useId,
-} from 'vue';
-import { Bubble, BubbleContent } from '@/components/ui/bubble';
-import { Button } from '@/components/ui/button';
+} from 'vue'
+import { Bubble, BubbleContent } from '@/components/ui/bubble'
+import { Button } from '@/components/ui/button'
 import {
   CodeBlock,
   CodeBlockActions,
@@ -31,9 +31,9 @@ import {
   CodeBlockTitle,
   CodeBlockToken,
   useHighlightedCode,
-} from '@/components/ui/code-block';
-import { Message, MessageContent } from '@/components/ui/message';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+} from '@/components/ui/code-block'
+import { Message, MessageContent } from '@/components/ui/message'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Trace,
   TraceCollapsible,
@@ -42,7 +42,7 @@ import {
   TraceIcon,
   TraceLine,
   TraceTitle,
-} from '@/components/ui/trace';
+} from '@/components/ui/trace'
 
 /**
  * Displays code, terminal output and diffs with an optional header, line numbers and a copy button.
@@ -54,11 +54,11 @@ import {
 const meta = {
   title: 'Components/Code Block',
   component: CodeBlock,
-} satisfies Meta<typeof CodeBlock>;
+} satisfies Meta<typeof CodeBlock>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -89,21 +89,21 @@ export default defineEventHandler(async (event) => {
   })
 
   return result.toUIMessageStreamResponse()
-})`;
+})`
 
-      const [wrap, toggleWrap] = useToggle(false);
-      const lines = useHighlightedCode(code, 'ts');
+      const [wrap, toggleWrap] = useToggle(false)
+      const lines = useHighlightedCode(code, 'ts')
 
       function download(value: string, filename: string) {
-        const url = URL.createObjectURL(new Blob([value], { type: 'text/plain' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename;
-        link.click();
-        URL.revokeObjectURL(url);
+        const url = URL.createObjectURL(new Blob([value], { type: 'text/plain' }))
+        const link = document.createElement('a')
+        link.href = url
+        link.download = filename
+        link.click()
+        URL.revokeObjectURL(url)
       }
 
-      return { code, wrap, toggleWrap, lines, download };
+      return { code, wrap, toggleWrap, lines, download }
     },
     template: `
       <div class="w-full max-w-lg">
@@ -147,7 +147,7 @@ export default defineEventHandler(async (event) => {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Put plain text in `CodeBlockContent`. It renders as one text node, so it stays cheap while output streams.
@@ -165,9 +165,9 @@ export const Basic: Story = {
 Route                      Size  Gzip
 ┌ ○ /                    1.9 kB  0.9 kB
 ├ ○ /about               993 B   0.5 kB
-└ ƒ /api/chat            141 B   0.1 kB`;
+└ ƒ /api/chat            141 B   0.1 kB`
 
-      return { output };
+      return { output }
     },
     template: `
       <div class="w-full max-w-md">
@@ -176,7 +176,7 @@ Route                      Size  Gzip
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * `CodeBlockHeader` holds a `CodeBlockTitle` and `CodeBlockActions`. `CodeBlockCopyButton` copies its `value`.
@@ -205,14 +205,14 @@ export const Header: Story = {
       CodeBlockTitle,
     },
     setup() {
-      const command = 'pnpm add ai @ai-sdk/vue zod';
+      const command = 'pnpm add ai @ai-sdk/vue zod'
 
       const output = `$ ${command}
 Packages: +14
 Progress: resolved 412, reused 398, downloaded 14, added 14, done
-Done in 2.8s using pnpm v10.18.0`;
+Done in 2.8s using pnpm v10.18.0`
 
-      return { output };
+      return { output }
     },
     template: `
       <div class="w-full max-w-md">
@@ -230,7 +230,7 @@ Done in 2.8s using pnpm v10.18.0`;
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * `CodeBlockActions` holds any number of buttons. For a wrap toggle, keep the state yourself and pass it to `wrap`.
@@ -282,20 +282,20 @@ app/components/MessageList.vue
   18:22  error    'messages' is possibly 'undefined'. Add a guard before calling map  ts/no-unsafe-call
   42:7   warning  'scrollToBottom' is assigned a value but never used  unused-imports/no-unused-vars
 
-✖ 2 problems (1 error, 1 warning)`;
+✖ 2 problems (1 error, 1 warning)`
 
-      const [wrap, toggleWrap] = useToggle(true);
+      const [wrap, toggleWrap] = useToggle(true)
 
       function download(value: string, filename: string) {
-        const url = URL.createObjectURL(new Blob([value], { type: 'text/plain' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename;
-        link.click();
-        URL.revokeObjectURL(url);
+        const url = URL.createObjectURL(new Blob([value], { type: 'text/plain' }))
+        const link = document.createElement('a')
+        link.href = url
+        link.download = filename
+        link.click()
+        URL.revokeObjectURL(url)
       }
 
-      return { output, wrap, toggleWrap, download };
+      return { output, wrap, toggleWrap, download }
     },
     template: `
       <div class="w-full max-w-md">
@@ -333,7 +333,7 @@ app/components/MessageList.vue
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Without a header, put `CodeBlockActions` directly inside `CodeBlock`. The actions float at the top end and stay hidden until the block is hovered or focused. They always show on touch screens.
@@ -348,9 +348,9 @@ dependencies:
 + @ai-sdk/vue 3.0.12
 + ai 6.0.12
 + zod 4.1.12
-Done in 2.8s using pnpm v10.18.0`;
+Done in 2.8s using pnpm v10.18.0`
 
-      return { output };
+      return { output }
     },
     template: `
       <div class="w-full max-w-md">
@@ -362,7 +362,7 @@ Done in 2.8s using pnpm v10.18.0`;
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Add `line-numbers` to `CodeBlockContent`. Plain text in the slot is split into lines, and the numbers are not copied with a selection.
@@ -378,9 +378,9 @@ export const LineNumbers: Story = {
     "dev": "nuxt dev",
     "build": "nuxt build"
   }
-}`;
+}`
 
-      return { code };
+      return { code }
     },
     template: `
       <div class="w-full max-w-md">
@@ -391,7 +391,7 @@ export const LineNumbers: Story = {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Set `start-line` to number lines from a given line, for a snippet from the middle of a file. The gutter grows to fit the widest number.
@@ -417,11 +417,11 @@ export const StartLine: Story = {
   })
 
   return projects
-})`;
+})`
 
-      const lines = useHighlightedCode(code, 'ts');
+      const lines = useHighlightedCode(code, 'ts')
 
-      return { lines };
+      return { lines }
     },
     template: `
       <div class="w-full max-w-md">
@@ -437,7 +437,7 @@ export const StartLine: Story = {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Long lines scroll by default. Add `wrap` to wrap them, which suits tool output and error messages. To let the reader toggle it, see [Actions](#actions).
@@ -457,7 +457,7 @@ export const Wrap: Story = {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Render each line as a `CodeBlockLine` and set `variant="highlighted"` on the lines to call out.
@@ -474,9 +474,9 @@ export const HighlightedLines: Story = {
   image: {
     domains: ["avatars.githubusercontent.com"],
   },
-})`;
+})`
 
-      return { code };
+      return { code }
     },
     template: `
       <div class="w-full max-w-md">
@@ -493,7 +493,7 @@ export const HighlightedLines: Story = {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Set `variant="added"` or `variant="removed"` on a `CodeBlockLine`. Each one adds a `+` or `−` marker.
@@ -515,17 +515,17 @@ export const Diff: Story = {
 +  <p class="text-sm text-muted-foreground">
 +    Hello, {{ name }}!
 +  </p>
- </template>`;
+ </template>`
 
       function getVariant(line: string) {
-        if (line.startsWith('+')) return 'added';
+        if (line.startsWith('+')) return 'added'
 
-        if (line.startsWith('-')) return 'removed';
+        if (line.startsWith('-')) return 'removed'
 
-        return 'default';
+        return 'default'
       }
 
-      return { patch, getVariant };
+      return { patch, getVariant }
     },
     template: `
       <div class="w-full max-w-md">
@@ -548,7 +548,7 @@ export const Diff: Story = {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Cap the height with a `max-h-*` class on `CodeBlockContent`. The content scrolls inside the block.
@@ -570,9 +570,9 @@ export const Height: Story = {
         { length: 40 },
         (_, index) =>
           `[${String(index + 1).padStart(2, '0')}] GET /api/chat 200 in ${12 + ((index * 7) % 40)}ms`
-      ).join('\n');
+      ).join('\n')
 
-      return { logs };
+      return { logs }
     },
     template: `
       <div class="w-full max-w-md">
@@ -589,7 +589,7 @@ export const Height: Story = {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * `CodeBlockFooter` is a slot below the content. For Show More, cap the content while it is collapsed and put a ghost `xs` `Button` in the footer.
@@ -672,13 +672,13 @@ function onSubmit() {
       </Button>
     </form>
   </div>
-</template>`;
+</template>`
 
-      const [expanded, toggleExpanded] = useToggle(false);
-      const lines = useHighlightedCode(code, 'vue');
-      const id = useId();
+      const [expanded, toggleExpanded] = useToggle(false)
+      const lines = useHighlightedCode(code, 'vue')
+      const id = useId()
 
-      return { code, expanded, toggleExpanded, lines, id };
+      return { code, expanded, toggleExpanded, lines, id }
     },
     template: `
       <div class="w-full max-w-md">
@@ -713,7 +713,7 @@ function onSubmit() {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * To keep a long block from taking over the page, raise the cap instead of removing it. The expanded content scrolls, and the edges fade as you scroll.
@@ -766,13 +766,13 @@ function onSubmit() {
       </Button>
     </form>
   </div>
-</template>`;
+</template>`
 
-      const [expanded, toggleExpanded] = useToggle(false);
-      const lines = useHighlightedCode(code, 'vue');
-      const id = useId();
+      const [expanded, toggleExpanded] = useToggle(false)
+      const lines = useHighlightedCode(code, 'vue')
+      const id = useId()
 
-      return { code, expanded, toggleExpanded, lines, id };
+      return { code, expanded, toggleExpanded, lines, id }
     },
     template: `
       <div class="w-full max-w-md">
@@ -807,7 +807,7 @@ function onSubmit() {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `size="sm"` for tool and [Trace](#trace) output. It has tighter padding and `text-xs` text.
@@ -826,9 +826,9 @@ export const Size: Story = {
     setup() {
       const output = `$ pnpm add ai @ai-sdk/vue zod
 Progress: resolved 412, reused 398, downloaded 14, added 14, done
-Done in 2.8s using pnpm v10.18.0`;
+Done in 2.8s using pnpm v10.18.0`
 
-      return { output };
+      return { output }
     },
     template: `
       <div class="flex w-full max-w-md flex-col gap-4">
@@ -862,7 +862,7 @@ Done in 2.8s using pnpm v10.18.0`;
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `variant="destructive"` for errors and failed output.
@@ -880,9 +880,9 @@ export const Destructive: Story = {
     setup() {
       const error = `TypeError: Cannot read properties of undefined (reading 'map')
     at setup (components/MessageList.vue:18:22)
-    at callWithErrorHandling (runtime-core.esm-bundler.js:199:19)`;
+    at callWithErrorHandling (runtime-core.esm-bundler.js:199:19)`
 
-      return { error };
+      return { error }
     },
     template: `
       <div class="w-full max-w-md">
@@ -899,7 +899,7 @@ export const Destructive: Story = {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Put a `CodeBlock` with `size="sm"` in `TraceCollapsibleContent` for tool and terminal output. Add `wrap` and a `max-h-64` class to `CodeBlockContent` so long output wraps and scrolls inside the trace. The block sets its own text color, so `TraceCollapsibleContent` does not mute it.
@@ -921,13 +921,13 @@ export const TraceExample: Story = {
     },
     setup() {
       const output = `$ node --version
-v24.18.0`;
+v24.18.0`
 
       const error = `$ pnpm dev
 Error: listen EADDRINUSE: address already in use :::3000
-    at Server.setupListenHandle [as _listen2] (node:net:1908:16)`;
+    at Server.setupListenHandle [as _listen2] (node:net:1908:16)`
 
-      return { output, error };
+      return { output, error }
     },
     template: `
       <div class="w-full max-w-md">
@@ -969,7 +969,7 @@ Error: listen EADDRINUSE: address already in use :::3000
         </Trace>
       </div>`,
   }),
-};
+}
 
 /**
  * Show several files with [Tabs](/docs/components/tabs), one `CodeBlock` in each `TabsContent`.
@@ -1026,11 +1026,11 @@ const chat = new Chat({})
           language: 'bash',
           code: 'AI_GATEWAY_API_KEY=your-api-key',
         },
-      ];
+      ]
 
-      const highlighted = files.map((file) => useHighlightedCode(file.code, file.language));
+      const highlighted = files.map((file) => useHighlightedCode(file.code, file.language))
 
-      return { files, highlighted };
+      return { files, highlighted }
     },
     template: `
       <Tabs default-value="route" class="w-full max-w-md">
@@ -1056,7 +1056,7 @@ const chat = new Chat({})
         </TabsContent>
       </Tabs>`,
   }),
-};
+}
 
 /**
  * Put a `CodeBlock` between paragraphs inside a [Message](/docs/components/message).
@@ -1090,11 +1090,11 @@ export default defineEventHandler(async (event) => {
   })
 
   return result.toUIMessageStreamResponse()
-})`;
+})`
 
-      const lines = useHighlightedCode(code, 'ts');
+      const lines = useHighlightedCode(code, 'ts')
 
-      return { code, lines };
+      return { code, lines }
     },
     template: `
       <div class="flex w-full max-w-md flex-col gap-4 text-sm">
@@ -1126,7 +1126,7 @@ export default defineEventHandler(async (event) => {
         </Message>
       </div>`,
   }),
-};
+}
 
 /**
  * A `CodeBlock` inside a [`typeset`](/docs/typeset) container keeps its own styles and gets the same space above as a paragraph.
@@ -1152,11 +1152,11 @@ export default defineEventHandler(async (event) => {
   const result = streamText({ model: "anthropic/claude-sonnet-4.5", messages })
 
   return result.toUIMessageStreamResponse()
-})`;
+})`
 
-      const lines = useHighlightedCode(code, 'ts');
+      const lines = useHighlightedCode(code, 'ts')
 
-      return { code, lines };
+      return { code, lines }
     },
     template: `
       <div class="typeset w-full max-w-md">
@@ -1187,7 +1187,7 @@ export default defineEventHandler(async (event) => {
         </p>
       </div>`,
   }),
-};
+}
 
 /**
  * To enable RTL support in shadcn-vue, see the [RTL configuration guide](/docs/rtl). Code always reads left to right. The header follows the page direction.
@@ -1207,11 +1207,11 @@ export const RTL: Story = {
     },
     setup() {
       const code = `pnpm add ai @ai-sdk/vue zod
-pnpm dev`;
+pnpm dev`
 
-      const lines = useHighlightedCode(code, 'bash');
+      const lines = useHighlightedCode(code, 'bash')
 
-      return { code, lines };
+      return { code, lines }
     },
     template: `
       <div class="flex w-full max-w-md flex-col gap-3 text-sm" dir="rtl">
@@ -1234,7 +1234,7 @@ pnpm dev`;
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * `useHighlightedCode` highlights with [Shiki](https://shiki.style) and returns a computed list of lines. Each line is a list of tokens, which you render with `CodeBlockToken` inside a `CodeBlockLine`.
@@ -1289,11 +1289,11 @@ export const SyntaxHighlighting: Story = {
   "temperature": 18,
   "unit": "celsius",
   "conditions": ["fog", "wind"]
-}`;
+}`
 
-      const lines = useHighlightedCode(code, 'json');
+      const lines = useHighlightedCode(code, 'json')
 
-      return { lines };
+      return { lines }
     },
     template: `
       <div class="w-full max-w-md">
@@ -1309,7 +1309,7 @@ export const SyntaxHighlighting: Story = {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Each language loads the first time it is used. Edit the list in `highlighter.ts`. A language that is not in the list renders as plain text.
@@ -1348,11 +1348,11 @@ export const Languages: Story = {
           title: 'notes.txt',
           code: 'A language that is not in the list renders as plain text.',
         },
-      ];
+      ]
 
-      const highlighted = samples.map((sample) => useHighlightedCode(sample.code, sample.language));
+      const highlighted = samples.map((sample) => useHighlightedCode(sample.code, sample.language))
 
-      return { samples, highlighted };
+      return { samples, highlighted }
     },
     template: `
       <div class="flex w-full max-w-md flex-col gap-4">
@@ -1368,7 +1368,7 @@ export const Languages: Story = {
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * Pass `"ansi"` as the language to render the colors in terminal output. Without it, escape codes show as text.
@@ -1396,14 +1396,14 @@ export const TerminalOutput: Story = {
 
 \x1B[31mAssertionError: expected 'hello' to be 'hello world'\x1B[39m
 
-Tests  \x1B[31m1 failed\x1B[39m | \x1B[32m13 passed\x1B[39m (14)`;
+Tests  \x1B[31m1 failed\x1B[39m | \x1B[32m13 passed\x1B[39m (14)`
 
       // eslint-disable-next-line no-control-regex
-      const plain = output.replace(/\x1B\[[\d;]*m/g, '');
+      const plain = output.replace(/\x1B\[[\d;]*m/g, '')
 
-      const lines = useHighlightedCode(output, 'ansi');
+      const lines = useHighlightedCode(output, 'ansi')
 
-      return { plain, lines };
+      return { plain, lines }
     },
     template: `
       <div class="w-full max-w-md">
@@ -1425,7 +1425,7 @@ Tests  \x1B[31m1 failed\x1B[39m | \x1B[32m13 passed\x1B[39m (14)`;
         </CodeBlock>
       </div>`,
   }),
-};
+}
 
 /**
  * While the code streams, the composable tokenizes only the new lines, starting where the last line left off. Lines that did not change keep the same tokens, so Vue skips them.
@@ -1446,12 +1446,12 @@ export const Streaming: Story = {
     },
     setup() {
       const blocks: {
-        title?: string;
-        language: string;
-        code: string;
-        lineNumbers?: boolean;
-        highlight?: number[];
-        diff?: boolean;
+        title?: string
+        language: string
+        code: string
+        lineNumbers?: boolean
+        highlight?: number[]
+        diff?: boolean
       }[] = [
         {
           title: 'composables/useDebounce.ts',
@@ -1511,56 +1511,56 @@ export default defineEventHandler(async (event) => {
           language: 'bash',
           code: 'AI_GATEWAY_API_KEY=your-api-key',
         },
-      ];
+      ]
 
       // Where each block starts in the stream.
       const offsets = blocks.map((_, index) =>
         blocks.slice(0, index).reduce((total, block) => total + block.code.length, 0)
-      );
-      const total = blocks.reduce((sum, block) => sum + block.code.length, 0);
+      )
+      const total = blocks.reduce((sum, block) => sum + block.code.length, 0)
 
-      const length = ref(total);
+      const length = ref(total)
 
       const streamed = blocks.map((block, index) => {
         const code = computed(() =>
           block.code.slice(0, Math.max(0, length.value - offsets[index]!))
-        );
-        const rows = computed(() => code.value.split('\n'));
+        )
+        const rows = computed(() => code.value.split('\n'))
         // A diff row starts with +, - or a space. The marker is not part of the code.
         const source = computed(() =>
           block.diff ? rows.value.map((row) => row.slice(1)).join('\n') : code.value
-        );
-        const lines = useHighlightedCode(source, block.language);
+        )
+        const lines = useHighlightedCode(source, block.language)
 
-        return { block, code, rows, source, lines };
-      });
+        return { block, code, rows, source, lines }
+      })
 
       function getVariant(item: (typeof streamed)[number], index: number) {
         if (item.block.diff) {
-          const row = item.rows.value[index];
-          if (row?.startsWith('+')) return 'added';
-          if (row?.startsWith('-')) return 'removed';
-          return 'default';
+          const row = item.rows.value[index]
+          if (row?.startsWith('+')) return 'added'
+          if (row?.startsWith('-')) return 'removed'
+          return 'default'
         }
 
-        return item.block.highlight?.includes(index) ? 'highlighted' : 'default';
+        return item.block.highlight?.includes(index) ? 'highlighted' : 'default'
       }
 
       const { pause, resume } = useIntervalFn(
         () => {
-          length.value += 3;
-          if (length.value >= total) pause();
+          length.value += 3
+          if (length.value >= total) pause()
         },
         16,
         { immediate: false }
-      );
+      )
 
       function replay() {
-        length.value = 0;
-        resume();
+        length.value = 0
+        resume()
       }
 
-      return { offsets, total, length, streamed, getVariant, replay };
+      return { offsets, total, length, streamed, getVariant, replay }
     },
     template: `
       <div class="flex w-full max-w-md flex-col gap-4">
@@ -1598,7 +1598,7 @@ export default defineEventHandler(async (event) => {
         </Button>
       </div>`,
   }),
-};
+}
 
 /**
  * Render the message with [Comark](https://comark.dev) (`@comark/vue`) and route fenced code to a `CodeBlock` with a custom `pre` component. Comark does not run components inside `pre`, so a `code` component only matches inline code, and inline code stays inline.
@@ -1681,7 +1681,7 @@ export const MarkdownExample: Story = {
   render: () => ({
     components: { Markdown, Bubble, BubbleContent, Button, Message, MessageContent },
     setup() {
-      const question = 'How do I debounce a search input in Vue?';
+      const question = 'How do I debounce a search input in Vue?'
 
       const response = `Wrap the value in a \`useDebounce\` composable. It returns the latest value once it stops changing for \`delay\` milliseconds.
 
@@ -1698,24 +1698,24 @@ export function useDebounce<T>(value: Ref<T>, delay = 300) {
 }
 \`\`\`
 
-Pass the debounced value to your fetch instead of the raw input.`;
+Pass the debounced value to your fetch instead of the raw input.`
 
       interface ChatMessage {
-        id: string;
-        role: 'user' | 'assistant';
-        text: string;
+        id: string
+        role: 'user' | 'assistant'
+        text: string
       }
 
       const transcript: ChatMessage[] = [
         { id: 'question', role: 'user', text: question },
         { id: 'answer', role: 'assistant', text: response },
-      ];
+      ]
 
-      const messages = ref<ChatMessage[]>(transcript);
+      const messages = ref<ChatMessage[]>(transcript)
 
       // Stream the answer a word at a time.
-      const chunks = response.split(/(?<=\s)/);
-      let index = 0;
+      const chunks = response.split(/(?<=\s)/)
+      let index = 0
 
       const {
         pause,
@@ -1724,36 +1724,36 @@ Pass the debounced value to your fetch instead of the raw input.`;
       } = useIntervalFn(
         () => {
           if (index >= chunks.length) {
-            pause();
-            return;
+            pause()
+            return
           }
 
           messages.value = [
             messages.value[0]!,
             { id: 'answer', role: 'assistant', text: chunks.slice(0, ++index).join('') },
-          ];
+          ]
         },
         30,
         { immediate: false }
-      );
+      )
 
       function replay() {
-        index = 0;
-        messages.value = [{ id: 'question', role: 'user', text: question }];
-        resume();
+        index = 0
+        messages.value = [{ id: 'question', role: 'user', text: question }]
+        resume()
       }
 
       // Comark closes an unfinished fence while streaming. The trailing fence is
       // still open when an odd number of lines start with ```.
       const openFence = computed(() => {
-        const message = messages.value.at(-1);
-        if (!busy.value || message?.role !== 'assistant') return null;
+        const message = messages.value.at(-1)
+        if (!busy.value || message?.role !== 'assistant') return null
 
-        const lines = message.text.trim().split('\n');
-        const fences = lines.flatMap((line, i) => (line.startsWith('```') ? [i] : []));
+        const lines = message.text.trim().split('\n')
+        const fences = lines.flatMap((line, i) => (line.startsWith('```') ? [i] : []))
 
-        return fences.length % 2 ? lines.slice(fences.at(-1)! + 1).join('\n') : null;
-      });
+        return fences.length % 2 ? lines.slice(fences.at(-1)! + 1).join('\n') : null
+      })
 
       const MarkdownCodeBlock = defineComponent({
         props: {
@@ -1764,12 +1764,12 @@ Pass the debounced value to your fetch instead of the raw input.`;
         },
         setup(props) {
           const code = computed(() => {
-            const child = props.__node?.[2];
-            return Array.isArray(child) && typeof child[2] === 'string' ? child[2] : '';
-          });
+            const child = props.__node?.[2]
+            return Array.isArray(child) && typeof child[2] === 'string' ? child[2] : ''
+          })
           // True while the closing fence has not arrived yet.
-          const incomplete = computed(() => openFence.value?.trimEnd() === code.value.trimEnd());
-          const lines = useHighlightedCode(code, () => props.language);
+          const incomplete = computed(() => openFence.value?.trimEnd() === code.value.trimEnd())
+          const lines = useHighlightedCode(code, () => props.language)
 
           return () =>
             h(CodeBlock, null, () => [
@@ -1786,9 +1786,9 @@ Pass the debounced value to your fetch instead of the raw input.`;
                   )
                 )
               ),
-            ]);
+            ])
         },
-      });
+      })
 
       // Comark does not run components inside `pre`, so this is inline code only.
       const MarkdownCode: FunctionalComponent = (_, { slots }) =>
@@ -1796,11 +1796,11 @@ Pass the debounced value to your fetch instead of the raw input.`;
           'code',
           { class: 'rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]' },
           slots.default?.()
-        );
+        )
 
-      const components = { pre: MarkdownCodeBlock, code: MarkdownCode };
+      const components = { pre: MarkdownCodeBlock, code: MarkdownCode }
 
-      return { messages, busy, replay, components };
+      return { messages, busy, replay, components }
     },
     template: `
       <div class="flex min-h-112 w-full max-w-md flex-col gap-4 py-6 text-sm">
@@ -1834,4 +1834,4 @@ Pass the debounced value to your fetch instead of the raw input.`;
         </Button>
       </div>`,
   }),
-};
+}

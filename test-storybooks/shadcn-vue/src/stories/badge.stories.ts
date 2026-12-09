@@ -1,16 +1,16 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { BadgeCheckIcon } from '@lucide/vue';
-import { Badge } from '@/components/ui/badge';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { BadgeCheckIcon } from '@lucide/vue'
+import { Badge } from '@/components/ui/badge'
 
 /** Displays a badge or a component that looks like a badge. */
 const meta = {
   title: 'Components/Badge',
   component: Badge,
-} satisfies Meta<typeof Badge>;
+} satisfies Meta<typeof Badge>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -55,4 +55,4 @@ export const Demo: Story = {
         </div>
       </div>`,
   }),
-};
+}

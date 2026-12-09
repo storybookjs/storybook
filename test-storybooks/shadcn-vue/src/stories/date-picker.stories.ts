@@ -1,34 +1,34 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { DateFormatter, type DateValue, getLocalTimeZone, today } from '@internationalized/date';
-import { CalendarIcon } from '@lucide/vue';
-import { cn } from 'cn';
-import { ref } from 'vue';
-import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { DateFormatter, type DateValue, getLocalTimeZone, today } from '@internationalized/date'
+import { CalendarIcon } from '@lucide/vue'
+import { cn } from 'cn'
+import { ref } from 'vue'
+import { Button } from '@/components/ui/button'
+import { Calendar } from '@/components/ui/calendar'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 /** A date picker component with range and presets. */
 const meta = {
   title: 'Components/Date Picker',
   component: Calendar,
-} satisfies Meta<typeof Calendar>;
+} satisfies Meta<typeof Calendar>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
     components: { CalendarIcon, Button, Calendar, Popover, PopoverContent, PopoverTrigger },
     setup() {
-      const defaultPlaceholder = today(getLocalTimeZone());
-      const date = ref() as Ref<DateValue>;
+      const defaultPlaceholder = today(getLocalTimeZone())
+      const date = ref() as Ref<DateValue>
 
       const df = new DateFormatter('en-US', {
         dateStyle: 'long',
-      });
+      })
 
-      return { defaultPlaceholder, date, df, getLocalTimeZone, cn };
+      return { defaultPlaceholder, date, df, getLocalTimeZone, cn }
     },
     template: `
       <Popover v-slot="{ close }">
@@ -52,4 +52,4 @@ export const Demo: Story = {
         </PopoverContent>
       </Popover>`,
   }),
-};
+}

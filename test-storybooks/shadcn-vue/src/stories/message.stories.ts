@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { CopyIcon, RefreshCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from '@lucide/vue';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Bubble, BubbleContent, BubbleGroup, BubbleReactions } from '@/components/ui/bubble';
-import { Button } from '@/components/ui/button';
-import { Marker, MarkerContent } from '@/components/ui/marker';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { CopyIcon, RefreshCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from '@lucide/vue'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Bubble, BubbleContent, BubbleGroup, BubbleReactions } from '@/components/ui/bubble'
+import { Button } from '@/components/ui/button'
+import { Marker, MarkerContent } from '@/components/ui/marker'
 import {
   Message,
   MessageAvatar,
@@ -11,7 +11,7 @@ import {
   MessageFooter,
   MessageGroup,
   MessageHeader,
-} from '@/components/ui/message';
+} from '@/components/ui/message'
 
 /**
  * Displays a message in a conversation, with optional avatar, header, footer, and alignment.
@@ -23,11 +23,11 @@ import {
 const meta = {
   title: 'Components/Message',
   component: Message,
-} satisfies Meta<typeof Message>;
+} satisfies Meta<typeof Message>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -118,7 +118,7 @@ export const Demo: Story = {
         </Marker>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `MessageAvatar` to render an avatar next to the message. Set `align="end"` on the message to align the avatar to the end of the message.
@@ -195,7 +195,7 @@ export const AvatarExample: Story = {
         </Message>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `MessageGroup` to stack consecutive messages from the same sender. Render an empty `MessageAvatar` on the earlier messages to keep them aligned with the avatar on the last one.
@@ -242,7 +242,7 @@ export const Group: Story = {
         </MessageGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `MessageHeader` for a sender name and `MessageFooter` for metadata such as a delivery or read status.
@@ -277,7 +277,7 @@ export const HeaderAndFooter: Story = {
         </Message>
       </div>`,
   }),
-};
+}
 
 /**
  * Place message-level actions in `MessageFooter`, such as copy, retry, or feedback buttons.
@@ -343,4 +343,4 @@ export const Actions: Story = {
         </Message>
       </div>`,
   }),
-};
+}

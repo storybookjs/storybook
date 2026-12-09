@@ -1,16 +1,16 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
 
 /** Augments native scroll functionality for custom, cross-browser styling. */
 const meta = {
   title: 'Components/Scroll Area',
   component: ScrollArea,
-} satisfies Meta<typeof ScrollArea>;
+} satisfies Meta<typeof ScrollArea>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -224,4 +224,4 @@ export const Demo: Story = {
         </div>
       </ScrollArea>`,
   }),
-};
+}

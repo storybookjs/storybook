@@ -1,28 +1,23 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { toTypedSchema } from '@vee-validate/zod';
-import { useForm, Field as VeeField } from 'vee-validate';
-import { h, ref } from 'vue';
-import { REGEXP_ONLY_DIGITS_AND_CHARS } from 'vue-input-otp';
-import { toast } from 'vue-sonner';
-import { z } from 'zod';
-import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSeparator,
-  InputOTPSlot,
-} from '@/components/ui/input-otp';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { toTypedSchema } from '@vee-validate/zod'
+import { useForm, Field as VeeField } from 'vee-validate'
+import { h, ref } from 'vue'
+import { REGEXP_ONLY_DIGITS_AND_CHARS } from 'vue-input-otp'
+import { toast } from 'vue-sonner'
+import { z } from 'zod'
+import { Button } from '@/components/ui/button'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/components/ui/input-otp'
 
 /** Accessible one-time password component with copy paste functionality. */
 const meta = {
   title: 'Components/Input OTP',
   component: InputOTP,
-} satisfies Meta<typeof InputOTP>;
+} satisfies Meta<typeof InputOTP>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -42,7 +37,7 @@ export const Demo: Story = {
         </InputOTPGroup>
       </InputOTP>`,
   }),
-};
+}
 
 /**
  * Use the `pattern` prop to define a custom pattern for the OTP input.
@@ -70,7 +65,7 @@ export const Pattern: Story = {
   render: () => ({
     components: { InputOTP, InputOTPGroup, InputOTPSlot },
     setup() {
-      return { REGEXP_ONLY_DIGITS_AND_CHARS };
+      return { REGEXP_ONLY_DIGITS_AND_CHARS }
     },
     template: `
       <InputOTP :maxlength="6" :pattern="REGEXP_ONLY_DIGITS_AND_CHARS">
@@ -84,7 +79,7 @@ export const Pattern: Story = {
         </InputOTPGroup>
       </InputOTP>`,
   }),
-};
+}
 
 /**
  * You can use the `<InputOTPSeparator />` component to add a separator between the input groups.
@@ -136,7 +131,7 @@ export const Separator: Story = {
         </InputOTPGroup>
       </InputOTP>`,
   }),
-};
+}
 
 /**
  * You can use the `v-model` directive to control the input value.
@@ -145,9 +140,9 @@ export const Controlled: Story = {
   render: () => ({
     components: { InputOTP, InputOTPGroup, InputOTPSlot },
     setup() {
-      const value = ref('');
+      const value = ref('')
 
-      return { value };
+      return { value }
     },
     template: `
       <div class="space-y-2">
@@ -174,7 +169,7 @@ export const Controlled: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 /**
  * You can use the InputOTP component within a form, for example with VeeValidate.
@@ -200,14 +195,14 @@ export const Form: Story = {
             message: 'Your one-time password must be 6 characters.',
           }),
         })
-      );
+      )
 
       const { handleSubmit, submitCount } = useForm({
         validationSchema: formSchema,
         initialValues: {
           pin: '',
         },
-      });
+      })
 
       const onSubmit = handleSubmit((data) => {
         toast('You submitted the following values:', {
@@ -216,10 +211,10 @@ export const Form: Story = {
             { class: 'mt-2 w-[320px] rounded-md bg-neutral-950 p-4' },
             h('code', { class: 'text-white' }, JSON.stringify(data, null, 2))
           ),
-        });
-      });
+        })
+      })
 
-      return { submitCount, onSubmit };
+      return { submitCount, onSubmit }
     },
     template: `
       <form id="form-otp-demo" class="space-y-6 w-sm" @submit="onSubmit">
@@ -256,4 +251,4 @@ export const Form: Story = {
         </Button>
       </form>`,
   }),
-};
+}

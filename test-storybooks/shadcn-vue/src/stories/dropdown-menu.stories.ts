@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ref } from 'vue';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { ref } from 'vue'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +14,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/dropdown-menu'
 
 /**
  * Displays a menu to the user — such as a set of actions or functions — triggered by a button.
@@ -22,11 +22,11 @@ import {
 const meta = {
   title: 'Components/Dropdown Menu',
   component: DropdownMenu,
-} satisfies Meta<typeof DropdownMenu>;
+} satisfies Meta<typeof DropdownMenu>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -46,13 +46,13 @@ export const Demo: Story = {
       DropdownMenuTrigger,
     },
     setup() {
-      const showStatusBar = ref(true);
-      const showActivityBar = ref(false);
-      const showPanel = ref(false);
+      const showStatusBar = ref(true)
+      const showActivityBar = ref(false)
+      const showPanel = ref(false)
 
-      const position = ref('bottom');
+      const position = ref('bottom')
 
-      return {};
+      return {}
     },
     template: `
       <DropdownMenu>
@@ -114,4 +114,4 @@ export const Demo: Story = {
         </DropdownMenuContent>
       </DropdownMenu>`,
   }),
-};
+}

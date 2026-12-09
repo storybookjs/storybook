@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ArrowUpDown, ChevronDown, MoreHorizontal } from '@lucide/vue';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { ArrowUpDown, ChevronDown, MoreHorizontal } from '@lucide/vue'
 import {
   columnFilteringFeature,
   columnVisibilityFeature,
@@ -19,11 +19,11 @@ import {
   sortFn_text,
   tableFeatures,
   useTable,
-} from '@tanstack/vue-table';
-import { createReusableTemplate } from '@vueuse/core';
-import { h, ref } from 'vue';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+} from '@tanstack/vue-table'
+import { createReusableTemplate } from '@vueuse/core'
+import { h, ref } from 'vue'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -32,8 +32,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
+} from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -41,26 +41,26 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table';
+} from '@/components/ui/table'
 
 /** Powerful table and datagrids built using TanStack Table. */
 const meta = {
   title: 'Components/Data Table',
   component: Table,
-} satisfies Meta<typeof Table>;
+} satisfies Meta<typeof Table>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => {
     const [DefineTemplate, ReuseTemplate] = createReusableTemplate<{
       payment: {
-        id: string;
-      };
-      onExpand: () => void;
-    }>();
+        id: string
+      }
+      onExpand: () => void
+    }>()
 
     return {
       components: {
@@ -87,10 +87,10 @@ export const Demo: Story = {
       },
       setup() {
         interface Payment {
-          id: string;
-          amount: number;
-          status: 'pending' | 'processing' | 'success' | 'failed';
-          email: string;
+          id: string
+          amount: number
+          status: 'pending' | 'processing' | 'success' | 'failed'
+          email: string
         }
 
         const data: Payment[] = [
@@ -124,7 +124,7 @@ export const Demo: Story = {
             status: 'failed',
             email: 'carmella@hotmail.com',
           },
-        ];
+        ]
 
         // New in v9: declare the features this table uses — anything you don't
         // register is tree-shaken out of the bundle.
@@ -141,9 +141,9 @@ export const Demo: Story = {
           sortedRowModel: createSortedRowModel(),
           filterFns: { includesString: filterFn_includesString },
           sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
-        });
+        })
 
-        const columnHelper = createColumnHelper<typeof features, Payment>();
+        const columnHelper = createColumnHelper<typeof features, Payment>()
 
         const columns = columnHelper.columns([
           columnHelper.display({
@@ -180,40 +180,40 @@ export const Demo: Story = {
                   onClick: () => column.toggleSorting(column.getIsSorted() === 'asc'),
                 },
                 () => ['Email', h(ArrowUpDown, { class: 'ml-2 h-4 w-4' })]
-              );
+              )
             },
             cell: ({ row }) => h('div', { class: 'lowercase' }, row.getValue('email')),
           }),
           columnHelper.accessor('amount', {
             header: () => h('div', { class: 'text-right' }, 'Amount'),
             cell: ({ row }) => {
-              const amount = Number.parseFloat(row.getValue('amount'));
+              const amount = Number.parseFloat(row.getValue('amount'))
 
               // Format the amount as a dollar amount
               const formatted = new Intl.NumberFormat('en-US', {
                 style: 'currency',
                 currency: 'USD',
-              }).format(amount);
+              }).format(amount)
 
-              return h('div', { class: 'text-right font-medium' }, formatted);
+              return h('div', { class: 'text-right font-medium' }, formatted)
             },
           }),
           columnHelper.display({
             id: 'actions',
             enableHiding: false,
             cell: ({ row }) => {
-              const payment = row.original;
+              const payment = row.original
 
               return h(ReuseTemplate, {
                 payment,
                 onExpand: () => row.toggleExpanded(),
-              });
+              })
             },
           }),
-        ]);
+        ])
 
         // Keep row selection outside the table so the rest of the app can read or update it.
-        const rowSelection = ref<RowSelectionState>({});
+        const rowSelection = ref<RowSelectionState>({})
 
         const table = useTable({
           features,
@@ -221,20 +221,20 @@ export const Demo: Story = {
           columns,
           state: {
             get rowSelection() {
-              return rowSelection.value;
+              return rowSelection.value
             },
           },
           onRowSelectionChange: (updater) => {
             rowSelection.value =
-              typeof updater === 'function' ? updater(rowSelection.value) : updater;
+              typeof updater === 'function' ? updater(rowSelection.value) : updater
           },
-        });
+        })
 
         function copy(id: string) {
-          navigator.clipboard.writeText(id);
+          navigator.clipboard.writeText(id)
         }
 
-        return { columns, table, copy };
+        return { columns, table, copy }
       },
       template: `
       <DefineTemplate v-slot="{ payment }">
@@ -347,6 +347,6 @@ export const Demo: Story = {
           </div>
         </div>
       </div>`,
-    };
+    }
   },
-};
+}

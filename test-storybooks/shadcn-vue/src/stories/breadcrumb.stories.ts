@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ChevronDownIcon, SlashIcon } from '@lucide/vue';
-import { useMediaQuery } from '@vueuse/core';
-import { ref } from 'vue';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { ChevronDownIcon, SlashIcon } from '@lucide/vue'
+import { useMediaQuery } from '@vueuse/core'
+import { ref } from 'vue'
 import {
   Breadcrumb,
   BreadcrumbEllipsis,
@@ -10,8 +10,8 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from '@/components/ui/breadcrumb';
-import { Button } from '@/components/ui/button';
+} from '@/components/ui/breadcrumb'
+import { Button } from '@/components/ui/button'
 import {
   Drawer,
   DrawerClose,
@@ -21,24 +21,24 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
-} from '@/components/ui/drawer';
+} from '@/components/ui/drawer'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { NuxtLink } from '@/lib/nuxt-components';
+} from '@/components/ui/dropdown-menu'
+import { NuxtLink } from '@/lib/nuxt-components'
 
 /** Displays the path to the current resource using a hierarchy of links. */
 const meta = {
   title: 'Components/Breadcrumb',
   component: Breadcrumb,
-} satisfies Meta<typeof Breadcrumb>;
+} satisfies Meta<typeof Breadcrumb>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -90,7 +90,7 @@ export const Demo: Story = {
         </BreadcrumbList>
       </Breadcrumb>`,
   }),
-};
+}
 
 /**
  * Use a custom component as `children` for `<BreadcrumbSeparator />` to create a custom separator.
@@ -161,7 +161,7 @@ export const CustomSeparator: Story = {
         </BreadcrumbList>
       </Breadcrumb>`,
   }),
-};
+}
 
 /**
  * You can compose `<BreadcrumbItem />` with a `<DropdownMenu />` to create a dropdown in the breadcrumb.
@@ -246,7 +246,7 @@ export const Dropdown: Story = {
         </BreadcrumbList>
       </Breadcrumb>`,
   }),
-};
+}
 
 /**
  * We provide a `<BreadcrumbEllipsis />` component to show a collapsed state when the breadcrumb is too long.
@@ -308,7 +308,7 @@ export const Collapsed: Story = {
         </BreadcrumbList>
       </Breadcrumb>`,
   }),
-};
+}
 
 /**
  * To use a custom link component from your routing library, you can use the `as-child` prop on `<BreadcrumbLink />`.
@@ -374,7 +374,7 @@ export const LinkComponent: Story = {
         </BreadcrumbList>
       </Breadcrumb>`,
   }),
-};
+}
 
 /**
  * Here's an example of a responsive breadcrumb that composes `<BreadcrumbItem />` with `<BreadcrumbEllipsis />`, ` <DropdownMenu />`, and `<Drawer />`.
@@ -407,10 +407,10 @@ export const Responsive: Story = {
       DropdownMenuTrigger,
     },
     setup() {
-      const open = ref(false);
-      const isDesktop = useMediaQuery('(min-width: 768px)');
+      const open = ref(false)
+      const isDesktop = useMediaQuery('(min-width: 768px)')
 
-      return { open, isDesktop };
+      return { open, isDesktop }
     },
     template: `
       <Breadcrumb>
@@ -503,4 +503,4 @@ export const Responsive: Story = {
         </BreadcrumbList>
       </Breadcrumb>`,
   }),
-};
+}

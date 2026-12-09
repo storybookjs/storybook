@@ -5,19 +5,19 @@
  *
  * Usage: yarn check-texts <shadcn-vue>/apps/v4/content/docs/components
  */
-import fs from 'node:fs';
-import path from 'node:path';
+import fs from 'node:fs'
+import path from 'node:path'
 
-import { storyNameFromExport } from 'storybook/internal/csf';
+import { storyNameFromExport } from 'storybook/internal/csf'
 
-import { docsPages } from './docs-texts.ts';
+import { docsPages } from './docs-texts.ts'
 
-const docsDir = process.argv[2];
+const docsDir = process.argv[2]
 if (!docsDir) {
-  console.error('Usage: yarn check-texts <shadcn-vue>/apps/v4/content/docs/components');
-  process.exit(2);
+  console.error('Usage: yarn check-texts <shadcn-vue>/apps/v4/content/docs/components')
+  process.exit(2)
 }
-const storiesDir = path.join(import.meta.dirname, '../src/stories');
+const storiesDir = path.join(import.meta.dirname, '../src/stories')
 
 /** A docblock's text, as Storybook reads it. */
 const docText = (block: string | undefined) =>
@@ -25,11 +25,11 @@ const docText = (block: string | undefined) =>
     ?.split('\n')
     .map((line) => line.replace(/^(\s+)?(\*+)?(\s)?/, ''))
     .join('\n')
-    .trim();
+    .trim()
 
 /** The meta's docblock, then each story's export name, name and docblock, in file order. */
 function readStories(source: string) {
-  const meta = source.match(/\/\*\*([\s\S]*?)\*\/\nconst meta = /)?.[1];
+  const meta = source.match(/\/\*\*([\s\S]*?)\*\/\nconst meta = /)?.[1]
   const stories = [
     ...source.matchAll(
       /(?:\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\n)?export const (\w+): Story = \{\n(?:  name: (['"])((?:(?!\3)[^\\]|\\.)*)\3,\n)?/g
@@ -38,13 +38,13 @@ function readStories(source: string) {
     exportName,
     name: name?.replace(/\\(.)/g, '$1') ?? storyNameFromExport(exportName),
     text: docText(block),
-  }));
-  return { meta: docText(meta), stories };
+  }))
+  return { meta: docText(meta), stories }
 }
 
-let compared = 0;
-let matching = 0;
-const exceptions: string[] = [];
+let compared = 0
+let matching = 0
+const exceptions: string[] = []
 
 /** Compares a JSDoc with the docs' text; a JSDoc writes `*\/` for the `*` `/` that would end it. */
 function compare(
@@ -53,51 +53,47 @@ function compare(
   docs: string | undefined,
   left: string[]
 ) {
-  compared++;
+  compared++
   if ((jsdoc ?? '') === (docs ?? '')) {
-    matching++;
+    matching++
   } else if (jsdoc?.replaceAll('*\\/', '*/') === docs) {
-    matching++;
-    exceptions.push(
-      `${where}: matches, with \`*/\` written as \`*\\/\`, which would end the JSDoc`
-    );
+    matching++
+    exceptions.push(`${where}: matches, with \`*/\` written as \`*\\/\`, which would end the JSDoc`)
   } else {
     exceptions.push(
       `${where}: DIFFERS\n  docs:  ${JSON.stringify(docs)}\n  jsdoc: ${JSON.stringify(jsdoc)}`
-    );
+    )
   }
-  for (const what of left) exceptions.push(`${where}: leaves out ${what}`);
+  for (const what of left) exceptions.push(`${where}: leaves out ${what}`)
 }
 
 for (const page of docsPages(docsDir)) {
-  const slug = page.file.replace(/\.md$/, '');
-  const file = path.join(storiesDir, `${slug}.stories.ts`);
+  const slug = page.file.replace(/\.md$/, '')
+  const file = path.join(storiesDir, `${slug}.stories.ts`)
   if (!page.examples.length) {
-    exceptions.push(
-      `${slug}: no story file, as the page shows no example (a deprecated component)`
-    );
-    continue;
+    exceptions.push(`${slug}: no story file, as the page shows no example (a deprecated component)`)
+    continue
   }
-  const { meta, stories } = readStories(fs.readFileSync(file, 'utf8'));
-  compare(`${slug} (meta)`, meta, page.meta, page.metaLeft);
+  const { meta, stories } = readStories(fs.readFileSync(file, 'utf8'))
+  compare(`${slug} (meta)`, meta, page.meta, page.metaLeft)
   if (stories.length !== page.examples.length) {
-    exceptions.push(`${slug}: ${stories.length} stories for ${page.examples.length} examples`);
+    exceptions.push(`${slug}: ${stories.length} stories for ${page.examples.length} examples`)
   }
   page.examples.forEach((example, index) => {
-    const story = stories[index];
-    if (!story) return;
-    const where = `${slug}/${story.exportName}`;
+    const story = stories[index]
+    if (!story) return
+    const where = `${slug}/${story.exportName}`
     if (example.heading === undefined) {
-      if (story.name !== 'Demo') exceptions.push(`${where}: named ${story.name}, not Demo`);
+      if (story.name !== 'Demo') exceptions.push(`${where}: named ${story.name}, not Demo`)
     } else if (story.name !== example.heading) {
       exceptions.push(
         `${where}: named ${JSON.stringify(story.name)}, the heading is ${JSON.stringify(example.heading)}`
-      );
+      )
     }
-    compare(where, story.text, example.text, example.left);
-  });
+    compare(where, story.text, example.text, example.left)
+  })
 }
 
-console.log(`${matching}/${compared} texts match the docs (the meta of each page and every story)`);
-for (const exception of exceptions) console.log(`- ${exception}`);
-process.exitCode = matching === compared ? 0 : 1;
+console.log(`${matching}/${compared} texts match the docs (the meta of each page and every story)`)
+for (const exception of exceptions) console.log(`- ${exception}`)
+process.exitCode = matching === compared ? 0 : 1

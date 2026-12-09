@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   AlertTriangleIcon,
   ArchiveIcon,
@@ -23,10 +23,10 @@ import {
   TrashIcon,
   UserRoundXIcon,
   VolumeOffIcon,
-} from '@lucide/vue';
-import { ref } from 'vue';
-import { Button } from '@/components/ui/button';
-import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group';
+} from '@lucide/vue'
+import { ref } from 'vue'
+import { Button } from '@/components/ui/button'
+import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,29 +39,29 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
+} from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from '@/components/ui/input-group';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+} from '@/components/ui/input-group'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
+import { Textarea } from '@/components/ui/textarea'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 /** A container that groups related buttons together with consistent styling. */
 const meta = {
   title: 'Components/Button Group',
   component: ButtonGroup,
-} satisfies Meta<typeof ButtonGroup>;
+} satisfies Meta<typeof ButtonGroup>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -90,9 +90,9 @@ export const Demo: Story = {
       DropdownMenuTrigger,
     },
     setup() {
-      const label = ref('personal');
+      const label = ref('personal')
 
-      return { label };
+      return { label }
     },
     template: `
       <ButtonGroup>
@@ -176,7 +176,7 @@ export const Demo: Story = {
         </ButtonGroup>
       </ButtonGroup>`,
   }),
-};
+}
 
 /**
  * Set the `orientation` prop to change the button group layout.
@@ -198,7 +198,7 @@ export const Orientation: Story = {
         </Button>
       </ButtonGroup>`,
   }),
-};
+}
 
 /**
  * Control the size of buttons using the `size` prop on individual buttons.
@@ -252,7 +252,7 @@ export const Size: Story = {
         </ButtonGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * `<ButtonGroup>` components to create button groups with spacing.
@@ -289,7 +289,7 @@ export const Nested: Story = {
         </ButtonGroup>
       </ButtonGroup>`,
   }),
-};
+}
 
 /**
  * The `ButtonGroupSeparator` component visually divides buttons within a group.
@@ -311,7 +311,7 @@ export const SeparatorExample: Story = {
         </Button>
       </ButtonGroup>`,
   }),
-};
+}
 
 /**
  * Create a split button group by adding two buttons separated by a `ButtonGroupSeparator`.
@@ -330,7 +330,7 @@ export const Split: Story = {
         </Button>
       </ButtonGroup>`,
   }),
-};
+}
 
 /**
  * Wrap an `Input` component with buttons.
@@ -347,7 +347,7 @@ export const InputExample: Story = {
         </Button>
       </ButtonGroup>`,
   }),
-};
+}
 
 /**
  * Wrap an `InputGroup` component to create complex input layouts.
@@ -370,9 +370,9 @@ export const InputGroupExample: Story = {
       TooltipTrigger,
     },
     setup() {
-      const voiceEnabled = ref(false);
+      const voiceEnabled = ref(false)
 
-      return { voiceEnabled };
+      return { voiceEnabled }
     },
     template: `
       <ButtonGroup class="[--radius:9999rem]">
@@ -410,7 +410,7 @@ export const InputGroupExample: Story = {
         </ButtonGroup>
       </ButtonGroup>`,
   }),
-};
+}
 
 /**
  * Create a split button group with a `DropdownMenu` component.
@@ -485,7 +485,7 @@ export const DropdownMenuExample: Story = {
         </DropdownMenu>
       </ButtonGroup>`,
   }),
-};
+}
 
 /**
  * Pair with a `Select` component.
@@ -504,9 +504,9 @@ export const SelectExample: Story = {
       SelectTrigger,
     },
     setup() {
-      const currency = ref('$');
+      const currency = ref('$')
 
-      return { currency };
+      return { currency }
     },
     template: `
       <ButtonGroup>
@@ -539,7 +539,7 @@ export const SelectExample: Story = {
         </ButtonGroup>
       </ButtonGroup>`,
   }),
-};
+}
 
 /**
  * Use with a `Popover` component.
@@ -593,4 +593,4 @@ export const PopoverExample: Story = {
         </Popover>
       </ButtonGroup>`,
   }),
-};
+}

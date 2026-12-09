@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   ArrowUpIcon,
   BracesIcon,
@@ -18,16 +18,16 @@ import {
   Search,
   SearchIcon,
   StarIcon,
-} from '@lucide/vue';
-import { useClipboard } from '@vueuse/core';
-import { ref } from 'vue';
-import { ButtonGroup, ButtonGroupText } from '@/components/ui/button-group';
+} from '@lucide/vue'
+import { useClipboard } from '@vueuse/core'
+import { ref } from 'vue'
+import { ButtonGroup, ButtonGroupText } from '@/components/ui/button-group'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/dropdown-menu'
 import {
   InputGroup,
   InputGroupAddon,
@@ -35,22 +35,22 @@ import {
   InputGroupInput,
   InputGroupText,
   InputGroupTextarea,
-} from '@/components/ui/input-group';
-import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Separator } from '@/components/ui/separator';
-import { Spinner } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+} from '@/components/ui/input-group'
+import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Separator } from '@/components/ui/separator'
+import { Spinner } from '@/components/ui/spinner'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 /** Display additional information or actions to an input or textarea. */
 const meta = {
   title: 'Components/Input Group',
   component: InputGroup,
-} satisfies Meta<typeof InputGroup>;
+} satisfies Meta<typeof InputGroup>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -156,7 +156,7 @@ export const Demo: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 export const Icon: Story = {
   render: () => ({
@@ -203,7 +203,7 @@ export const Icon: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Display additional text information alongside inputs.
@@ -253,7 +253,7 @@ export const Text: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Add buttons to perform actions within the input group.
@@ -274,11 +274,11 @@ export const Button: Story = {
       PopoverTrigger,
     },
     setup() {
-      const isFavorite = ref(false);
-      const source = ref('hello');
-      const { text, copy, copied, isSupported } = useClipboard({ source });
+      const isFavorite = ref(false)
+      const source = ref('hello')
+      const { text, copy, copied, isSupported } = useClipboard({ source })
 
-      return { isFavorite, copy, copied };
+      return { isFavorite, copy, copied }
     },
     template: `
       <div class="grid w-full max-w-sm gap-6">
@@ -341,7 +341,7 @@ export const Button: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Add tooltips to provide additional context or help.
@@ -428,7 +428,7 @@ export const TooltipExample: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Input groups also work with textarea components. Use `block-start` or `block-end` for alignment.
@@ -475,7 +475,7 @@ export const Textarea: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Show loading indicators while processing input.
@@ -525,7 +525,7 @@ export const SpinnerExample: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Add labels within input groups to improve accessibility.
@@ -580,7 +580,7 @@ export const LabelExample: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Pair input groups with dropdown menus for complex interactions.
@@ -641,7 +641,7 @@ export const Dropdown: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Wrap input groups with button groups to create prefixes and suffixes.
@@ -674,7 +674,7 @@ export const ButtonGroupExample: Story = {
         </ButtonGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Add the `data-slot="input-group-control"` attribute to your custom input for automatic behavior and focus state handling.
@@ -723,4 +723,4 @@ export const CustomInput: Story = {
         </InputGroup>
       </div>`,
   }),
-};
+}

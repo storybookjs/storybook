@@ -1,15 +1,15 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 
 /** Accessible resizable panel groups and layouts with keyboard support. */
 const meta = {
   title: 'Components/Resizable',
   component: ResizablePanelGroup,
-} satisfies Meta<typeof ResizablePanelGroup>;
+} satisfies Meta<typeof ResizablePanelGroup>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -42,4 +42,4 @@ export const Demo: Story = {
         </ResizablePanel>
       </ResizablePanelGroup>`,
   }),
-};
+}

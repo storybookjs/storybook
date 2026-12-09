@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   ArrowUpRightIcon,
   BrainIcon,
@@ -16,13 +16,13 @@ import {
   LoaderCircleIcon,
   SearchIcon,
   TerminalIcon,
-} from '@lucide/vue';
-import { createReusableTemplate, promiseTimeout, tryOnScopeDispose, useToggle } from '@vueuse/core';
-import { computed, ref } from 'vue';
-import { Badge } from '@/components/ui/badge';
-import { Bubble, BubbleContent } from '@/components/ui/bubble';
-import { Button } from '@/components/ui/button';
-import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
+} from '@lucide/vue'
+import { createReusableTemplate, promiseTimeout, tryOnScopeDispose, useToggle } from '@vueuse/core'
+import { computed, ref } from 'vue'
+import { Badge } from '@/components/ui/badge'
+import { Bubble, BubbleContent } from '@/components/ui/bubble'
+import { Button } from '@/components/ui/button'
+import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block'
 import {
   Dialog,
   DialogContent,
@@ -30,8 +30,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
-import { Message, MessageContent } from '@/components/ui/message';
+} from '@/components/ui/dialog'
+import { Message, MessageContent } from '@/components/ui/message'
 import {
   Sheet,
   SheetContent,
@@ -39,7 +39,7 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from '@/components/ui/sheet';
+} from '@/components/ui/sheet'
 import {
   Trace,
   TraceCollapsible,
@@ -49,7 +49,7 @@ import {
   TraceIcon,
   TraceLine,
   TraceTitle,
-} from '@/components/ui/trace';
+} from '@/components/ui/trace'
 
 /**
  * The building block for reasoning, tool calls, sources and more.
@@ -63,15 +63,15 @@ import {
 const meta = {
   title: 'Components/Trace',
   component: Trace,
-} satisfies Meta<typeof Trace>;
+} satisfies Meta<typeof Trace>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => {
-    const [DefineThinkingLine, ThinkingLine] = createReusableTemplate<{ running: boolean }>();
+    const [DefineThinkingLine, ThinkingLine] = createReusableTemplate<{ running: boolean }>()
 
     return {
       components: {
@@ -99,42 +99,42 @@ export const Demo: Story = {
       },
       setup() {
         interface TextPart {
-          type: 'text';
-          text: string;
+          type: 'text'
+          text: string
         }
 
         interface ReasoningPart {
-          type: 'reasoning';
-          text: string;
-          state: 'streaming' | 'done';
+          type: 'reasoning'
+          text: string
+          state: 'streaming' | 'done'
         }
 
         interface ToolPart {
-          type: 'tool-runCommand';
-          toolCallId: string;
-          input: { command: string };
-          state: 'input-available' | 'output-available' | 'output-error';
-          output?: { stdout: string };
-          errorText?: string;
+          type: 'tool-runCommand'
+          toolCallId: string
+          input: { command: string }
+          state: 'input-available' | 'output-available' | 'output-error'
+          output?: { stdout: string }
+          errorText?: string
         }
 
         interface SourcePart {
-          type: 'source-url';
-          url: string;
-          title?: string;
+          type: 'source-url'
+          url: string
+          title?: string
         }
 
-        type Part = TextPart | ReasoningPart | ToolPart | SourcePart;
+        type Part = TextPart | ReasoningPart | ToolPart | SourcePart
 
         interface ChatMessage {
-          id: string;
-          role: 'user' | 'assistant';
-          parts: Part[];
+          id: string
+          role: 'user' | 'assistant'
+          parts: Part[]
         }
 
-        const question = 'Why does pnpm install fail in CI?';
+        const question = 'Why does pnpm install fail in CI?'
         const reasoning =
-          'CI installs with a frozen lockfile, so the install stops when package.json and pnpm-lock.yaml disagree. I should check what the last commit changed, then reproduce the install.';
+          'CI installs with a frozen lockfile, so the install stops when package.json and pnpm-lock.yaml disagree. I should check what the last commit changed, then reproduce the install.'
         const tools = [
           { command: 'pnpm --version', delayMs: 700, stdout: '10.18.0' },
           {
@@ -148,7 +148,7 @@ export const Demo: Story = {
             error:
               'ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" because pnpm-lock.yaml is not up to date with package.json',
           },
-        ];
+        ]
         const sources = [
           {
             url: 'https://pnpm.io/cli/install#--frozen-lockfile',
@@ -158,9 +158,9 @@ export const Demo: Story = {
             url: 'https://pnpm.io/continuous-integration',
             title: 'Continuous Integration | pnpm.io',
           },
-        ];
+        ]
         const answer =
-          'The last commit bumped a version in package.json without updating pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally and commit the lockfile.';
+          'The last commit bumped a version in package.json without updating pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally and commit the lockfile.'
 
         // The finished conversation, shown before the first replay.
         const transcript: ChatMessage[] = [
@@ -184,21 +184,21 @@ export const Demo: Story = {
               { type: 'text', text: answer },
             ],
           },
-        ];
+        ]
 
-        const messages = ref<ChatMessage[]>(transcript);
-        const status = ref<'ready' | 'streaming'>('ready');
-        const open = ref<Record<string, boolean | undefined>>({});
+        const messages = ref<ChatMessage[]>(transcript)
+        const status = ref<'ready' | 'streaming'>('ready')
+        const open = ref<Record<string, boolean | undefined>>({})
 
-        const busy = computed(() => status.value === 'streaming');
+        const busy = computed(() => status.value === 'streaming')
 
         // Simulated streaming. Swap for `new Chat()` from `@ai-sdk/vue` in your app.
-        let runId = 0;
+        let runId = 0
 
         // Invalidate the running script on unmount so pending steps bail out.
         tryOnScopeDispose(() => {
-          runId++;
-        });
+          runId++
+        })
 
         async function stream(
           part: TextPart | ReasoningPart,
@@ -207,27 +207,27 @@ export const Demo: Story = {
           id: number
         ) {
           for (const chunk of text.split(/(?<= )/)) {
-            await promiseTimeout(delayMs);
-            if (id !== runId) return false;
-            part.text += chunk;
+            await promiseTimeout(delayMs)
+            if (id !== runId) return false
+            part.text += chunk
           }
-          return true;
+          return true
         }
 
         async function replay() {
-          const id = ++runId;
-          open.value = {};
+          const id = ++runId
+          open.value = {}
           messages.value = [
             { id: `user-${id}`, role: 'user', parts: [{ type: 'text', text: question }] },
             { id: `assistant-${id}`, role: 'assistant', parts: [] },
-          ];
-          const message = messages.value.at(-1)!;
-          status.value = 'streaming';
+          ]
+          const message = messages.value.at(-1)!
+          status.value = 'streaming'
 
-          message.parts.push({ type: 'reasoning', text: '', state: 'streaming' });
-          const thinking = message.parts.at(-1) as ReasoningPart;
-          if (!(await stream(thinking, reasoning, 40, id))) return;
-          thinking.state = 'done';
+          message.parts.push({ type: 'reasoning', text: '', state: 'streaming' })
+          const thinking = message.parts.at(-1) as ReasoningPart
+          if (!(await stream(thinking, reasoning, 40, id))) return
+          thinking.state = 'done'
 
           for (const [index, tool] of tools.entries()) {
             message.parts.push({
@@ -235,51 +235,51 @@ export const Demo: Story = {
               toolCallId: `call-${id}-${index}`,
               input: { command: tool.command },
               state: 'input-available',
-            });
-            const part = message.parts.at(-1) as ToolPart;
-            await promiseTimeout(tool.delayMs);
-            if (id !== runId) return;
+            })
+            const part = message.parts.at(-1) as ToolPart
+            await promiseTimeout(tool.delayMs)
+            if (id !== runId) return
             if (tool.error) {
-              part.state = 'output-error';
-              part.errorText = tool.error;
+              part.state = 'output-error'
+              part.errorText = tool.error
             } else {
-              part.state = 'output-available';
-              part.output = { stdout: tool.stdout! };
+              part.state = 'output-available'
+              part.output = { stdout: tool.stdout! }
             }
           }
 
-          for (const source of sources) message.parts.push({ type: 'source-url', ...source });
+          for (const source of sources) message.parts.push({ type: 'source-url', ...source })
 
-          await promiseTimeout(1000);
-          if (id !== runId) return;
+          await promiseTimeout(1000)
+          if (id !== runId) return
 
-          message.parts.push({ type: 'text', text: '' });
-          if (!(await stream(message.parts.at(-1) as TextPart, answer, 20, id))) return;
+          message.parts.push({ type: 'text', text: '' })
+          if (!(await stream(message.parts.at(-1) as TextPart, answer, 20, id))) return
 
-          status.value = 'ready';
+          status.value = 'ready'
         }
 
         function getMessageText(message: ChatMessage) {
-          return message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
+          return message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
         }
 
         function getRows(message: ChatMessage) {
           return message.parts.filter(
             (part): part is ReasoningPart | ToolPart =>
               part.type === 'reasoning' || part.type === 'tool-runCommand'
-          );
+          )
         }
 
         function getSources(message: ChatMessage) {
-          return message.parts.filter((part): part is SourcePart => part.type === 'source-url');
+          return message.parts.filter((part): part is SourcePart => part.type === 'source-url')
         }
 
         function getHostname(url: string) {
-          return new URL(url).hostname;
+          return new URL(url).hostname
         }
 
         function isStreaming(message: ChatMessage) {
-          return busy.value && message === messages.value.at(-1);
+          return busy.value && message === messages.value.at(-1)
         }
 
         return {
@@ -292,7 +292,7 @@ export const Demo: Story = {
           getSources,
           getHostname,
           isStreaming,
-        };
+        }
       },
       template: `
       <DefineThinkingLine v-slot="{ running }">
@@ -439,9 +439,9 @@ export const Demo: Story = {
           Replay
         </Button>
       </div>`,
-    };
+    }
   },
-};
+}
 
 /**
  * Use a `TraceLine` on its own for a step with no detail to show. It reads as plain text.
@@ -460,7 +460,7 @@ export const TraceLineExample: Story = {
         </TraceLine>
       </Trace>`,
   }),
-};
+}
 
 /**
  * Set `status` on `TraceLine` when a step is running, has failed or hasn't started yet.
@@ -512,7 +512,7 @@ export const Status: Story = {
         </TraceLine>
       </Trace>`,
   }),
-};
+}
 
 /**
  * Put secondary text such as a diff stat, a duration or a count in a `TraceDescription` after the `TraceTitle`. It does not truncate.
@@ -558,7 +558,7 @@ export const Description: Story = {
         </TraceLine>
       </Trace>`,
   }),
-};
+}
 
 /**
  * Wrap the line in a `TraceCollapsible` to show more detail when it expands. Put the `TraceLine` inside `TraceCollapsibleTrigger` and the detail in `TraceCollapsibleContent`.
@@ -597,7 +597,7 @@ export const Collapsible: Story = {
         </TraceCollapsible>
       </div>`,
   }),
-};
+}
 
 /**
  * Rows start closed. Use `default-open` on `TraceCollapsible` to start open, or `v-model:open` to control a row.
@@ -643,9 +643,9 @@ export const OpenState: Story = {
       TraceTitle,
     },
     setup() {
-      const [open, toggleOpen] = useToggle(false);
+      const [open, toggleOpen] = useToggle(false)
 
-      return { open, toggleOpen };
+      return { open, toggleOpen }
     },
     template: `
       <div class="flex w-full max-w-sm flex-col items-start gap-4">
@@ -688,7 +688,7 @@ export const OpenState: Story = {
         </Button>
       </div>`,
   }),
-};
+}
 
 /**
  * Wrap the `TraceLine` in an anchor. For a new tab, use an arrow-up-right icon and sr-only "(opens in a new tab)".
@@ -754,7 +754,7 @@ export const Link: Story = {
         </a>
       </Trace>`,
   }),
-};
+}
 
 /**
  * Wrap the `TraceLine` in the dialog's trigger. The dialog owns its open state, Escape and focus return.
@@ -878,7 +878,7 @@ export const DialogExample: Story = {
         </Dialog>
       </Trace>`,
   }),
-};
+}
 
 /**
  * The same shape as the dialog. Drawer and Popover work the same way.
@@ -933,7 +933,7 @@ export const SheetExample: Story = {
         </Sheet>
       </Trace>`,
   }),
-};
+}
 
 /**
  * Put rows that sit next to each other in a `Trace`. It also styles any trigger or link that wraps a `TraceLine`.
@@ -963,7 +963,7 @@ export const Group: Story = {
         </TraceLine>
       </Trace>`,
   }),
-};
+}
 
 /**
  * A collapsible row whose detail is a `Trace` of link rows.
@@ -1055,7 +1055,7 @@ export const Sources: Story = {
         </TraceCollapsible>
       </div>`,
   }),
-};
+}
 
 /**
  * A chain of thought is a collapsible row with step rows inside. Set the parent's status and title from its children.
@@ -1141,7 +1141,7 @@ export const ChainOfThought: Story = {
         </TraceCollapsible>
       </div>`,
   }),
-};
+}
 
 /**
  * A commit is a collapsible row with a line for each changed file. Say what changed in the title, Added, Edited or Deleted, and put the line counts in the description. Each file opens its diff in a [Sheet](#sheet).
@@ -1202,11 +1202,11 @@ export const Commit: Story = {
 +  return next
 +}`,
         },
-      ];
+      ]
 
       function diffLines(diff: string) {
         return diff.split('\n').map((line) => {
-          if (line.startsWith('@@')) return { hunk: true, variant: 'default' as const, text: line };
+          if (line.startsWith('@@')) return { hunk: true, variant: 'default' as const, text: line }
 
           return {
             hunk: false,
@@ -1216,11 +1216,11 @@ export const Commit: Story = {
                 ? ('removed' as const)
                 : ('default' as const),
             text: line.slice(1),
-          };
-        });
+          }
+        })
       }
 
-      return { files, diffLines };
+      return { files, diffLines }
     },
     template: `
       <Trace class="max-w-sm">
@@ -1283,7 +1283,7 @@ export const Commit: Story = {
         </TraceCollapsible>
       </Trace>`,
   }),
-};
+}
 
 /**
  * Three levels: the turn, a summary, and the rows. Text between steps sits between two `Trace` lists.
@@ -1387,7 +1387,7 @@ export const WholeTurn: Story = {
         </TraceCollapsible>
       </div>`,
   }),
-};
+}
 
 /**
  * Render a `reasoning` part from the AI SDK. The row is a `TraceLine` until the first text arrives. See [Open State](#open-state).
@@ -1396,7 +1396,7 @@ export const WholeTurn: Story = {
  */
 export const Reasoning: Story = {
   render: () => {
-    const [DefineThinkingLine, ThinkingLine] = createReusableTemplate<{ running: boolean }>();
+    const [DefineThinkingLine, ThinkingLine] = createReusableTemplate<{ running: boolean }>()
 
     return {
       components: {
@@ -1418,102 +1418,102 @@ export const Reasoning: Story = {
       },
       setup() {
         interface Part {
-          type: 'reasoning' | 'text';
-          text: string;
-          state: 'streaming' | 'done';
+          type: 'reasoning' | 'text'
+          text: string
+          state: 'streaming' | 'done'
         }
 
         interface ChatMessage {
-          id: string;
-          role: 'user' | 'assistant';
-          parts: Part[];
+          id: string
+          role: 'user' | 'assistant'
+          parts: Part[]
         }
 
-        const question = 'Why is the checkout deploy so slow?';
+        const question = 'Why is the checkout deploy so slow?'
         const reasoning =
-          'The build log shows install and compile finish in under a minute. Image optimization takes almost four, and it reruns on every deploy because the cache key includes the commit hash.';
+          'The build log shows install and compile finish in under a minute. Image optimization takes almost four, and it reruns on every deploy because the cache key includes the commit hash.'
         const answer =
-          'Image optimization is the bottleneck. Key its cache on the lockfile and the image directory instead of the commit hash.';
+          'Image optimization is the bottleneck. Key its cache on the lockfile and the image directory instead of the commit hash.'
 
-        const messages = ref<ChatMessage[]>([]);
-        const status = ref<'ready' | 'streaming'>('ready');
-        const open = ref<Record<string, boolean | undefined>>({});
+        const messages = ref<ChatMessage[]>([])
+        const status = ref<'ready' | 'streaming'>('ready')
+        const open = ref<Record<string, boolean | undefined>>({})
 
-        const busy = computed(() => status.value === 'streaming');
-        const nextMessage = computed(() => (messages.value.length === 0 ? question : undefined));
+        const busy = computed(() => status.value === 'streaming')
+        const nextMessage = computed(() => (messages.value.length === 0 ? question : undefined))
 
         // Simulated streaming. Swap for `new Chat()` from `@ai-sdk/vue` in your app.
-        let runId = 0;
+        let runId = 0
 
         // Invalidate the running script on unmount so pending steps bail out.
         tryOnScopeDispose(() => {
-          runId++;
-        });
+          runId++
+        })
 
         async function stream(part: Part, text: string, delayMs: number, id: number) {
           for (const chunk of text.split(/(?<= )/)) {
-            await promiseTimeout(delayMs);
-            if (id !== runId) return false;
-            part.text += chunk;
+            await promiseTimeout(delayMs)
+            if (id !== runId) return false
+            part.text += chunk
           }
-          part.state = 'done';
-          return true;
+          part.state = 'done'
+          return true
         }
 
         async function sendMessage(text: string) {
-          const id = ++runId;
+          const id = ++runId
           messages.value.push({
             id: `user-${id}`,
             role: 'user',
             parts: [{ type: 'text', text, state: 'done' }],
-          });
-          messages.value.push({ id: `assistant-${id}`, role: 'assistant', parts: [] });
-          const message = messages.value.at(-1)!;
-          status.value = 'streaming';
+          })
+          messages.value.push({ id: `assistant-${id}`, role: 'assistant', parts: [] })
+          const message = messages.value.at(-1)!
+          status.value = 'streaming'
 
-          message.parts.push({ type: 'reasoning', text: '', state: 'streaming' });
-          if (!(await stream(message.parts.at(-1)!, reasoning, 60, id))) return;
-          await promiseTimeout(400);
-          if (id !== runId) return;
-          message.parts.push({ type: 'text', text: '', state: 'streaming' });
-          if (!(await stream(message.parts.at(-1)!, answer, 20, id))) return;
+          message.parts.push({ type: 'reasoning', text: '', state: 'streaming' })
+          if (!(await stream(message.parts.at(-1)!, reasoning, 60, id))) return
+          await promiseTimeout(400)
+          if (id !== runId) return
+          message.parts.push({ type: 'text', text: '', state: 'streaming' })
+          if (!(await stream(message.parts.at(-1)!, answer, 20, id))) return
 
-          status.value = 'ready';
+          status.value = 'ready'
         }
 
         function reset() {
-          runId++;
-          messages.value = [];
-          open.value = {};
-          status.value = 'ready';
+          runId++
+          messages.value = []
+          open.value = {}
+          status.value = 'ready'
         }
 
         function getMessageText(message: ChatMessage) {
           return message.parts
             .filter((part) => part.type === 'text')
             .map((part) => part.text)
-            .join('');
+            .join('')
         }
 
         function groupParts(parts: Part[]) {
-          const runs: { trace: boolean; parts: Part[] }[] = [];
+          const runs: { trace: boolean; parts: Part[] }[] = []
 
           for (const part of parts) {
-            const trace = part.type === 'reasoning';
+            const trace = part.type === 'reasoning'
 
-            if (!trace && part.type !== 'text') continue;
+            if (!trace && part.type !== 'text') continue
 
-            const last = runs.at(-1);
+            const last = runs.at(-1)
 
-            if (last?.trace === trace) last.parts.push(part);
-            else runs.push({ trace, parts: [part] });
+            if (last?.trace === trace) last.parts.push(part)
+            else runs.push({ trace, parts: [part] })
           }
 
-          return runs;
+          return runs
         }
 
         function isLive(message: ChatMessage) {
-          return status.value === 'streaming' && message === messages.value.at(-1);
+          return status.value === 'streaming' && message === messages.value.at(-1)
         }
 
         return {
@@ -1526,7 +1526,7 @@ export const Reasoning: Story = {
           getMessageText,
           groupParts,
           isLive,
-        };
+        }
       },
       template: `
       <DefineThinkingLine v-slot="{ running }">
@@ -1592,9 +1592,9 @@ export const Reasoning: Story = {
           {{ nextMessage ? 'Send message' : 'Reset' }}
         </Button>
       </div>`,
-    };
+    }
   },
-};
+}
 
 /**
  * Render tool parts from the AI SDK. Map the tool part as in [Tool](/docs/ai-elements/tool#states).
@@ -1622,59 +1622,59 @@ export const Tool: Story = {
     },
     setup() {
       interface TextPart {
-        type: 'text';
-        text: string;
+        type: 'text'
+        text: string
       }
 
       interface ToolPart {
-        type: 'dynamic-tool';
-        toolCallId: string;
-        input: { command: string };
-        state: 'input-available' | 'output-available' | 'output-error' | 'output-denied';
-        output?: { stdout: string };
-        errorText?: string;
+        type: 'dynamic-tool'
+        toolCallId: string
+        input: { command: string }
+        state: 'input-available' | 'output-available' | 'output-error' | 'output-denied'
+        output?: { stdout: string }
+        errorText?: string
       }
 
-      type Part = TextPart | ToolPart;
+      type Part = TextPart | ToolPart
 
       interface ChatMessage {
-        id: string;
-        role: 'user' | 'assistant';
-        parts: Part[];
+        id: string
+        role: 'user' | 'assistant'
+        parts: Part[]
       }
 
-      const question = 'Which package managers are installed?';
+      const question = 'Which package managers are installed?'
       const tools = [
         { command: 'node --version', stdout: 'v24.18.0' },
         { command: 'npm --version', stdout: '11.6.2' },
         { command: 'pnpm --version', error: 'command not found: pnpm' },
-      ];
-      const answer = 'Node 24 and npm 11 are installed. pnpm is not.';
+      ]
+      const answer = 'Node 24 and npm 11 are installed. pnpm is not.'
 
-      const messages = ref<ChatMessage[]>([]);
-      const status = ref<'ready' | 'streaming'>('ready');
+      const messages = ref<ChatMessage[]>([])
+      const status = ref<'ready' | 'streaming'>('ready')
 
-      const busy = computed(() => status.value === 'streaming');
-      const nextMessage = computed(() => (messages.value.length === 0 ? question : undefined));
+      const busy = computed(() => status.value === 'streaming')
+      const nextMessage = computed(() => (messages.value.length === 0 ? question : undefined))
 
       // Simulated streaming. Swap for `new Chat()` from `@ai-sdk/vue` in your app.
-      let runId = 0;
+      let runId = 0
 
       // Invalidate the running script on unmount so pending steps bail out.
       tryOnScopeDispose(() => {
-        runId++;
-      });
+        runId++
+      })
 
       async function sendMessage(text: string) {
-        const id = ++runId;
+        const id = ++runId
         messages.value.push({
           id: `user-${id}`,
           role: 'user',
           parts: [{ type: 'text', text }],
-        });
-        messages.value.push({ id: `assistant-${id}`, role: 'assistant', parts: [] });
-        const message = messages.value.at(-1)!;
-        status.value = 'streaming';
+        })
+        messages.value.push({ id: `assistant-${id}`, role: 'assistant', parts: [] })
+        const message = messages.value.at(-1)!
+        status.value = 'streaming'
 
         for (const [index, tool] of tools.entries()) {
           message.parts.push({
@@ -1682,59 +1682,59 @@ export const Tool: Story = {
             toolCallId: `call-${id}-${index}`,
             input: { command: tool.command },
             state: 'input-available',
-          });
-          const part = message.parts.at(-1) as ToolPart;
-          await promiseTimeout(900);
-          if (id !== runId) return;
+          })
+          const part = message.parts.at(-1) as ToolPart
+          await promiseTimeout(900)
+          if (id !== runId) return
           if (tool.error) {
-            part.state = 'output-error';
-            part.errorText = tool.error;
+            part.state = 'output-error'
+            part.errorText = tool.error
           } else {
-            part.state = 'output-available';
-            part.output = { stdout: tool.stdout! };
+            part.state = 'output-available'
+            part.output = { stdout: tool.stdout! }
           }
         }
 
-        message.parts.push({ type: 'text', text: '' });
-        const part = message.parts.at(-1) as TextPart;
+        message.parts.push({ type: 'text', text: '' })
+        const part = message.parts.at(-1) as TextPart
         for (const chunk of answer.split(/(?<= )/)) {
-          await promiseTimeout(20);
-          if (id !== runId) return;
-          part.text += chunk;
+          await promiseTimeout(20)
+          if (id !== runId) return
+          part.text += chunk
         }
 
-        status.value = 'ready';
+        status.value = 'ready'
       }
 
       function reset() {
-        runId++;
-        messages.value = [];
-        status.value = 'ready';
+        runId++
+        messages.value = []
+        status.value = 'ready'
       }
 
       function getMessageText(message: ChatMessage) {
-        return message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
+        return message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
       }
 
       function groupParts(parts: Part[]) {
-        const runs: { trace: boolean; parts: Part[] }[] = [];
+        const runs: { trace: boolean; parts: Part[] }[] = []
 
         for (const part of parts) {
-          const trace = part.type === 'dynamic-tool';
+          const trace = part.type === 'dynamic-tool'
 
-          if (!trace && part.type !== 'text') continue;
+          if (!trace && part.type !== 'text') continue
 
-          const last = runs.at(-1);
+          const last = runs.at(-1)
 
-          if (last?.trace === trace) last.parts.push(part);
-          else runs.push({ trace, parts: [part] });
+          if (last?.trace === trace) last.parts.push(part)
+          else runs.push({ trace, parts: [part] })
         }
 
-        return runs;
+        return runs
       }
 
       function isLive(message: ChatMessage) {
-        return status.value === 'streaming' && message === messages.value.at(-1);
+        return status.value === 'streaming' && message === messages.value.at(-1)
       }
 
       return {
@@ -1746,7 +1746,7 @@ export const Tool: Story = {
         getMessageText,
         groupParts,
         isLive,
-      };
+      }
     },
     template: `
       <div class="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
@@ -1824,4 +1824,4 @@ export const Tool: Story = {
         </Button>
       </div>`,
   }),
-};
+}

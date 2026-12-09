@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   CalendarDate,
   type CalendarIdentifier,
@@ -9,17 +9,17 @@ import {
   PersianCalendar,
   toCalendar,
   today,
-} from '@internationalized/date';
-import { CalendarIcon, ChevronDownIcon, ChevronLeft, ChevronRight } from '@lucide/vue';
-import { parseDate } from 'chrono-node';
-import { useDateFormatter } from 'reka-ui';
-import { toDate } from 'reka-ui/date';
-import { computed, ref } from 'vue';
-import { Button } from '@/components/ui/button';
-import { Calendar, type LayoutTypes } from '@/components/ui/calendar';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+} from '@internationalized/date'
+import { CalendarIcon, ChevronDownIcon, ChevronLeft, ChevronRight } from '@lucide/vue'
+import { parseDate } from 'chrono-node'
+import { useDateFormatter } from 'reka-ui'
+import { toDate } from 'reka-ui/date'
+import { computed, ref } from 'vue'
+import { Button } from '@/components/ui/button'
+import { Calendar, type LayoutTypes } from '@/components/ui/calendar'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Select,
   SelectContent,
@@ -29,36 +29,36 @@ import {
   SelectSeparator,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@/components/ui/select'
 
 function formatDate(date: Date | undefined) {
   if (!date) {
-    return '';
+    return ''
   }
   return date.toLocaleDateString('en-US', {
     day: '2-digit',
     month: 'long',
     year: 'numeric',
-  });
+  })
 }
 
 /** A date field component that allows users to enter and edit date. */
 const meta = {
   title: 'Components/Calendar',
   component: Calendar,
-} satisfies Meta<typeof Calendar>;
+} satisfies Meta<typeof Calendar>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
     components: { Calendar },
     setup() {
-      const date = ref(fromDate(new Date(), getLocalTimeZone())) as Ref<DateValue>;
+      const date = ref(fromDate(new Date(), getLocalTimeZone())) as Ref<DateValue>
 
-      return { date, CalendarDate };
+      return { date, CalendarDate }
     },
     template: `
       <Calendar
@@ -69,7 +69,7 @@ export const Demo: Story = {
         :max-value="new CalendarDate(2035, 1, 1)"
       />`,
   }),
-};
+}
 
 /**
  * [@internationalized/date](https://react-spectrum.adobe.com/internationalized/date/index.html) Supports 13 calendar systems
@@ -155,16 +155,16 @@ export const CalendarSystemsPersianHijriJalaliForExample: Story = {
   render: () => ({
     components: { ChevronLeft, ChevronRight, Calendar },
     setup() {
-      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>;
+      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>
       const placeholder = ref(
         toCalendar(today(getLocalTimeZone()), new PersianCalendar())
-      ) as Ref<DateValue>;
+      ) as Ref<DateValue>
       // or
-      const defaultPlaceholder = toCalendar(today(getLocalTimeZone()), new PersianCalendar());
+      const defaultPlaceholder = toCalendar(today(getLocalTimeZone()), new PersianCalendar())
 
-      const formatter = useDateFormatter('fa');
+      const formatter = useDateFormatter('fa')
 
-      return { date, placeholder, formatter, getLocalTimeZone, toDate };
+      return { date, placeholder, formatter, getLocalTimeZone, toDate }
     },
     template: `
       <div class="**:data-[slot=native-select-icon]:right-[unset] **:data-[slot=native-select-icon]:left-3.5">
@@ -201,7 +201,7 @@ export const CalendarSystemsPersianHijriJalaliForExample: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 /**
  * importing `createCalendar` into your project will result in all available calendars being included in your bundle. If you wish to limit the supported calendars to reduce bundle sizes, you can create your own implementation that only imports the desired classes. This way, your bundler can tree-shake the unused calendar implementations.
@@ -238,7 +238,7 @@ export const CalendarSystems: Story = {
       SelectValue,
     },
     setup() {
-      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>;
+      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>
 
       const preferences = [
         { locale: 'en-US', label: 'Default', ordering: 'gregory' },
@@ -309,7 +309,7 @@ export const CalendarSystems: Story = {
           territories: 'TW',
           ordering: 'gregory roc chinese',
         },
-      ];
+      ]
 
       const calendars = [
         { key: 'gregory', name: 'Gregorian' },
@@ -325,12 +325,12 @@ export const CalendarSystems: Story = {
         { key: 'coptic', name: 'Coptic' },
         { key: 'ethiopic', name: 'Ethiopic' },
         { key: 'ethioaa', name: 'Ethiopic (Amete Alem)' },
-      ];
+      ]
 
-      const locale = ref(preferences[0]?.locale);
-      const calendar = ref(calendars[0]?.key) as Ref<CalendarIdentifier>;
+      const locale = ref(preferences[0]?.locale)
+      const calendar = ref(calendars[0]?.key) as Ref<CalendarIdentifier>
 
-      const pref = computed(() => preferences.find((p) => p.locale === locale.value));
+      const pref = computed(() => preferences.find((p) => p.locale === locale.value))
       const preferredCalendars = computed(() =>
         pref.value
           ? pref.value.ordering
@@ -338,19 +338,19 @@ export const CalendarSystems: Story = {
               .map((p) => calendars.find((c) => c.key === p))
               .filter(Boolean)
           : [calendars[0]]
-      );
+      )
       const otherCalendars = computed(() =>
         calendars.filter((c) => !preferredCalendars.value.some((p) => p!.key === c.key))
-      );
+      )
 
       function updateLocale(newLocale: any) {
-        locale.value = newLocale;
-        calendar.value = pref.value!.ordering.split(' ')[0] as any;
+        locale.value = newLocale
+        calendar.value = pref.value!.ordering.split(' ')[0] as any
       }
 
       const placeholder = computed(() =>
         toCalendar(today(getLocalTimeZone()), createCalendar(calendar.value))
-      );
+      )
 
       return {
         date,
@@ -360,7 +360,7 @@ export const CalendarSystems: Story = {
         otherCalendars,
         updateLocale,
         placeholder,
-      };
+      }
     },
     template: `
       <div class="flex flex-col gap-4">
@@ -496,7 +496,7 @@ export const CalendarSystems: Story = {
         />
       </div>`,
   }),
-};
+}
 
 /**
  * Make sure to pass either the `placeholder` or `defaultPlaceholder` prop when using this feature.
@@ -506,11 +506,11 @@ export const MonthAndYearSelector: Story = {
   render: () => ({
     components: { Calendar, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue },
     setup() {
-      const defaultPlaceholder = today(getLocalTimeZone());
-      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>;
-      const layout = ref<LayoutTypes>('month-and-year');
+      const defaultPlaceholder = today(getLocalTimeZone())
+      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>
+      const layout = ref<LayoutTypes>('month-and-year')
 
-      return { defaultPlaceholder, date, layout };
+      return { defaultPlaceholder, date, layout }
     },
     template: `
       <div class="flex flex-col gap-4">
@@ -550,7 +550,7 @@ export const MonthAndYearSelector: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 export const DateOfBirthPicker: Story = {
   name: 'Date of Birth Picker',
@@ -565,9 +565,9 @@ export const DateOfBirthPicker: Story = {
       PopoverTrigger,
     },
     setup() {
-      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>;
+      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>
 
-      return { date, getLocalTimeZone };
+      return { date, getLocalTimeZone }
     },
     template: `
       <div class="flex flex-col gap-3">
@@ -600,7 +600,7 @@ export const DateOfBirthPicker: Story = {
         </Popover>
       </div>`,
   }),
-};
+}
 
 export const DateAndTimePicker: Story = {
   name: 'Date and Time Picker',
@@ -616,10 +616,10 @@ export const DateAndTimePicker: Story = {
       PopoverTrigger,
     },
     setup() {
-      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>;
-      const open = ref(false);
+      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>
+      const open = ref(false)
 
-      return { date, open, getLocalTimeZone };
+      return { date, open, getLocalTimeZone }
     },
     template: `
       <div class="flex gap-4">
@@ -665,7 +665,7 @@ export const DateAndTimePicker: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 /**
  * This component uses the `chrono-node` library to parse natural language dates.
@@ -683,13 +683,13 @@ export const NaturalLanguagePicker: Story = {
       PopoverTrigger,
     },
     setup() {
-      const inputValue = ref('In 2 days');
+      const inputValue = ref('In 2 days')
       const nativeDate = computed(() => {
-        return parseDate(inputValue.value);
-      });
-      const open = ref(false);
+        return parseDate(inputValue.value)
+      })
+      const open = ref(false)
 
-      return { inputValue, nativeDate, open, formatDate, fromDate, getLocalTimeZone, parseDate };
+      return { inputValue, nativeDate, open, formatDate, fromDate, getLocalTimeZone, parseDate }
     },
     template: `
       <div class="flex flex-col gap-3">
@@ -740,17 +740,17 @@ export const NaturalLanguagePicker: Story = {
         </div>
       </div>`,
   }),
-};
+}
 
 export const CustomHeadingAndCellSize: Story = {
   name: 'Custom Heading and Cell Size',
   render: () => ({
     components: { Calendar },
     setup() {
-      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>;
-      const defaultPlaceholder = today(getLocalTimeZone());
+      const date = ref(today(getLocalTimeZone())) as Ref<DateValue>
+      const defaultPlaceholder = today(getLocalTimeZone())
 
-      return { date, defaultPlaceholder };
+      return { date, defaultPlaceholder }
     },
     template: `
       <Calendar
@@ -769,4 +769,4 @@ export const CustomHeadingAndCellSize: Story = {
         </template>
       </Calendar>`,
   }),
-};
+}

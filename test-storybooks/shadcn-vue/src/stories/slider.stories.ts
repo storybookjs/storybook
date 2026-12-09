@@ -1,15 +1,15 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Slider } from '@/components/ui/slider';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Slider } from '@/components/ui/slider'
 
 /** An input where the user selects a value from within a given range. */
 const meta = {
   title: 'Components/Slider',
   component: Slider,
-} satisfies Meta<typeof Slider>;
+} satisfies Meta<typeof Slider>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -22,4 +22,4 @@ export const Demo: Story = {
         class="w-[60%]"
       />`,
   }),
-};
+}

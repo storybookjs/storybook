@@ -1,15 +1,15 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Separator } from '@/components/ui/separator';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Separator } from '@/components/ui/separator'
 
 /** Visually or semantically separates content. */
 const meta = {
   title: 'Components/Separator',
   component: Separator,
-} satisfies Meta<typeof Separator>;
+} satisfies Meta<typeof Separator>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -34,4 +34,4 @@ export const Demo: Story = {
         </div>
       </div>`,
   }),
-};
+}

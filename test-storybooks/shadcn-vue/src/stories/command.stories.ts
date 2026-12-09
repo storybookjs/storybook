@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Calculator, Calendar, CreditCard, Settings, Smile, User } from '@lucide/vue';
-import { useMagicKeys, whenever } from '@vueuse/core';
-import { ref } from 'vue';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Calculator, Calendar, CreditCard, Settings, Smile, User } from '@lucide/vue'
+import { useMagicKeys, whenever } from '@vueuse/core'
+import { ref } from 'vue'
 import {
   Command,
   CommandEmpty,
@@ -11,17 +11,17 @@ import {
   CommandList,
   CommandSeparator,
   CommandShortcut,
-} from '@/components/ui/command';
+} from '@/components/ui/command'
 
 /** Fast, composable, unstyled command menu for Vue. */
 const meta = {
   title: 'Components/Command',
   component: Command,
-} satisfies Meta<typeof Command>;
+} satisfies Meta<typeof Command>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -42,15 +42,15 @@ export const Demo: Story = {
       CommandShortcut,
     },
     setup() {
-      const open = ref(false);
+      const open = ref(false)
 
-      const { meta_j } = useMagicKeys();
+      const { meta_j } = useMagicKeys()
 
       whenever(meta_j!, () => {
-        open.value = true;
-      });
+        open.value = true
+      })
 
-      return {};
+      return {}
     },
     template: `
       <Command class="rounded-lg border shadow-md md:min-w-[450px]">
@@ -92,4 +92,4 @@ export const Demo: Story = {
         </CommandList>
       </Command>`,
   }),
-};
+}

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Code2Icon, PlusIcon, TrashIcon } from '@lucide/vue';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Code2Icon, PlusIcon, TrashIcon } from '@lucide/vue'
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -14,7 +14,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
-} from '@/components/ui/context-menu';
+} from '@/components/ui/context-menu'
 
 /**
  * Displays a menu to the user — such as a set of actions or functions — triggered by a right click.
@@ -22,11 +22,11 @@ import {
 const meta = {
   title: 'Components/Context Menu',
   component: ContextMenu,
-} satisfies Meta<typeof ContextMenu>;
+} satisfies Meta<typeof ContextMenu>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -115,4 +115,4 @@ export const Demo: Story = {
         </ContextMenuContent>
       </ContextMenu>`,
   }),
-};
+}

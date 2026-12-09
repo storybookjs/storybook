@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { CheckIcon, ChevronDown } from '@lucide/vue';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { CheckIcon, ChevronDown } from '@lucide/vue'
 import {
   ListboxContent,
   ListboxFilter,
@@ -7,27 +7,27 @@ import {
   ListboxItemIndicator,
   ListboxRoot,
   useFilter,
-} from 'reka-ui';
-import { computed, ref, watch } from 'vue';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+} from 'reka-ui'
+import { computed, ref, watch } from 'vue'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   TagsInput,
   TagsInputInput,
   TagsInputItem,
   TagsInputItemDelete,
   TagsInputItemText,
-} from '@/components/ui/tags-input';
+} from '@/components/ui/tags-input'
 
 /** Tag inputs render tags inside an input, followed by an actual text input. */
 const meta = {
   title: 'Components/Tags Input',
   component: TagsInput,
-} satisfies Meta<typeof TagsInput>;
+} satisfies Meta<typeof TagsInput>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -39,9 +39,9 @@ export const Demo: Story = {
       TagsInputItemText,
     },
     setup() {
-      const modelValue = ref(['Apple', 'Banana']);
+      const modelValue = ref(['Apple', 'Banana'])
 
-      return { modelValue };
+      return { modelValue }
     },
     template: `
       <TagsInput v-model="modelValue" class="w-[300px]">
@@ -53,7 +53,7 @@ export const Demo: Story = {
         <TagsInputInput placeholder="Fruits..." />
       </TagsInput>`,
   }),
-};
+}
 
 export const TagsWithListbox: Story = {
   name: 'Tags with Listbox',
@@ -84,27 +84,27 @@ export const TagsWithListbox: Story = {
         { value: 'nuxt', label: 'Nuxt' },
         { value: 'remix', label: 'Remix' },
         { value: 'astro', label: 'Astro' },
-      ];
+      ]
 
-      const searchTerm = ref('');
-      const frameworksRef = ref(['Nuxt', 'Remix']);
-      const open = ref(false);
+      const searchTerm = ref('')
+      const frameworksRef = ref(['Nuxt', 'Remix'])
+      const open = ref(false)
 
-      const { contains } = useFilter({ sensitivity: 'base' });
+      const { contains } = useFilter({ sensitivity: 'base' })
 
       const filteredFrameworks = computed(() =>
         searchTerm.value === ''
           ? frameworks
           : frameworks.filter((option) => contains(option.label, searchTerm.value))
-      );
+      )
 
       watch(searchTerm, (f) => {
         if (f) {
-          open.value = true;
+          open.value = true
         }
-      });
+      })
 
-      return { searchTerm, frameworksRef, open, filteredFrameworks };
+      return { searchTerm, frameworksRef, open, filteredFrameworks }
     },
     template: `
       <Popover v-model:open="open">
@@ -156,4 +156,4 @@ export const TagsWithListbox: Story = {
         </ListboxRoot>
       </Popover>`,
   }),
-};
+}

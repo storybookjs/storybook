@@ -1,16 +1,16 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Bold, Italic, Underline } from '@lucide/vue';
-import { Toggle } from '@/components/ui/toggle';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Bold, Italic, Underline } from '@lucide/vue'
+import { Toggle } from '@/components/ui/toggle'
 
 /** A two-state button that can be either on or off. */
 const meta = {
   title: 'Components/Toggle',
   component: Toggle,
-} satisfies Meta<typeof Toggle>;
+} satisfies Meta<typeof Toggle>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -20,7 +20,7 @@ export const Demo: Story = {
         <Bold class="h-4 w-4" />
       </Toggle>`,
   }),
-};
+}
 
 export const Default: Story = {
   render: () => ({
@@ -30,7 +30,7 @@ export const Default: Story = {
         <Bold class="h-4 w-4" />
       </Toggle>`,
   }),
-};
+}
 
 export const Outline: Story = {
   render: () => ({
@@ -40,7 +40,7 @@ export const Outline: Story = {
         <Bold />
       </Toggle>`,
   }),
-};
+}
 
 export const WithText: Story = {
   render: () => ({
@@ -51,7 +51,7 @@ export const WithText: Story = {
         Italic
       </Toggle>`,
   }),
-};
+}
 
 export const Small: Story = {
   render: () => ({
@@ -61,7 +61,7 @@ export const Small: Story = {
         <Italic />
       </Toggle>`,
   }),
-};
+}
 
 export const Large: Story = {
   render: () => ({
@@ -71,7 +71,7 @@ export const Large: Story = {
         <Italic />
       </Toggle>`,
   }),
-};
+}
 
 export const Disabled: Story = {
   render: () => ({
@@ -81,4 +81,4 @@ export const Disabled: Story = {
         <Underline class="h-4 w-4" />
       </Toggle>`,
   }),
-};
+}

@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { VisAxis, VisGroupedBar, VisXYContainer } from '@unovis/vue';
-import { computed, ref } from 'vue';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { VisAxis, VisGroupedBar, VisXYContainer } from '@unovis/vue'
+import { computed, ref } from 'vue'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   ChartContainer,
   ChartCrosshair,
@@ -9,7 +9,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
   componentToString,
-} from '@/components/ui/chart';
+} from '@/components/ui/chart'
 
 /**
  * Beautiful charts. Built using Unovis. Copy and paste into your apps.
@@ -23,11 +23,11 @@ import {
 const meta = {
   title: 'Components/Chart',
   component: ChartContainer,
-} satisfies Meta<typeof ChartContainer>;
+} satisfies Meta<typeof ChartContainer>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -137,17 +137,17 @@ export const Demo: Story = {
         { date: new Date('2024-06-28'), desktop: 149, mobile: 200 },
         { date: new Date('2024-06-29'), desktop: 103, mobile: 160 },
         { date: new Date('2024-06-30'), desktop: 446, mobile: 400 },
-      ];
+      ]
 
-      type Data = (typeof chartData)[number];
+      type Data = (typeof chartData)[number]
 
-      const activeChart = ref('desktop');
+      const activeChart = ref('desktop')
       const total = computed(() => ({
         desktop: chartData.reduce((acc, curr) => acc + curr.desktop, 0),
         mobile: chartData.reduce((acc, curr) => acc + curr.mobile, 0),
-      }));
+      }))
 
-      return { chartData, activeChart, total, ChartTooltipContent, componentToString };
+      return { chartData, activeChart, total, ChartTooltipContent, componentToString }
     },
     template: `
       <Card class="py-4 sm:py-0">
@@ -227,7 +227,7 @@ export const Demo: Story = {
         </CardContent>
       </Card>`,
   }),
-};
+}
 
 /**
  * Let's build your first chart. We'll build a bar chart, add a grid, axis, tooltip and legend.
@@ -281,11 +281,11 @@ export const YourFirstChart: Story = {
         { date: new Date('2024-04-01'), desktop: 73, mobile: 190 },
         { date: new Date('2024-05-01'), desktop: 209, mobile: 130 },
         { date: new Date('2024-06-01'), desktop: 214, mobile: 140 },
-      ];
+      ]
 
-      type Data = (typeof chartData)[number];
+      type Data = (typeof chartData)[number]
 
-      return { chartData };
+      return { chartData }
     },
     template: `
       <ChartContainer :config="{
@@ -304,7 +304,7 @@ export const YourFirstChart: Story = {
         </VisXYContainer>
       </ChartContainer>`,
   }),
-};
+}
 
 /**
  * To add axes to the chart, we use the `VisAxis` component.
@@ -355,11 +355,11 @@ export const AddAnAxis: Story = {
         { date: new Date('2024-04-01'), desktop: 73, mobile: 190 },
         { date: new Date('2024-05-01'), desktop: 209, mobile: 130 },
         { date: new Date('2024-06-01'), desktop: 214, mobile: 140 },
-      ];
+      ]
 
-      type Data = (typeof chartData)[number];
+      type Data = (typeof chartData)[number]
 
-      return { chartData };
+      return { chartData }
     },
     template: `
       <ChartContainer :config="{
@@ -394,7 +394,7 @@ export const AddAnAxis: Story = {
         </VisXYContainer>
       </ChartContainer>`,
   }),
-};
+}
 
 /**
  * To add a tooltip, we'll use the custom `ChartTooltip` and `ChartTooltipContent` components from `chart`.
@@ -433,11 +433,11 @@ export const AddTooltip: Story = {
         { date: new Date('2024-04-01'), desktop: 73, mobile: 190 },
         { date: new Date('2024-05-01'), desktop: 209, mobile: 130 },
         { date: new Date('2024-06-01'), desktop: 214, mobile: 140 },
-      ];
+      ]
 
-      type Data = (typeof chartData)[number];
+      type Data = (typeof chartData)[number]
 
-      return { chartData, ChartTooltipContent, componentToString };
+      return { chartData, ChartTooltipContent, componentToString }
     },
     template: `
       <ChartContainer :config="{
@@ -477,7 +477,7 @@ export const AddTooltip: Story = {
         </VisXYContainer>
       </ChartContainer>`,
   }),
-};
+}
 
 /**
  * We'll do the same for the legend. We'll use the `ChartLegend` and `ChartLegendContent` components from `chart`.
@@ -524,11 +524,11 @@ export const AddLegend: Story = {
         { date: new Date('2024-04-01'), desktop: 73, mobile: 190 },
         { date: new Date('2024-05-01'), desktop: 209, mobile: 130 },
         { date: new Date('2024-06-01'), desktop: 214, mobile: 140 },
-      ];
+      ]
 
-      type Data = (typeof chartData)[number];
+      type Data = (typeof chartData)[number]
 
-      return { chartData, ChartTooltipContent, componentToString };
+      return { chartData, ChartTooltipContent, componentToString }
     },
     template: `
       <ChartContainer :config="{
@@ -570,4 +570,4 @@ export const AddLegend: Story = {
         <ChartLegendContent />
       </ChartContainer>`,
   }),
-};
+}

@@ -1,8 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { computed, ref } from 'vue';
-import { toast } from 'vue-sonner';
-import { z } from 'zod';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { computed, ref } from 'vue'
+import { toast } from 'vue-sonner'
+import { z } from 'zod'
+import { Button } from '@/components/ui/button'
 import {
   Card,
   CardAction,
@@ -11,7 +11,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-} from '@/components/ui/card';
+} from '@/components/ui/card'
 import {
   Dialog,
   DialogClose,
@@ -21,8 +21,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+} from '@/components/ui/dialog'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
   Questionnaire,
   QuestionnaireActions,
@@ -40,7 +40,7 @@ import {
   QuestionnaireSkip,
   QuestionnaireSubmit,
   QuestionnaireTitle,
-} from '@/components/ui/questionnaire';
+} from '@/components/ui/questionnaire'
 
 /**
  * A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.
@@ -48,11 +48,11 @@ import {
 const meta = {
   title: 'Components/Questionnaire',
   component: Questionnaire,
-} satisfies Meta<typeof Questionnaire>;
+} satisfies Meta<typeof Questionnaire>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -74,17 +74,17 @@ export const Demo: Story = {
     },
     setup() {
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
-        const signals = formData.getAll('signals');
+        const formData = new FormData(event.target as HTMLFormElement)
+        const signals = formData.getAll('signals')
 
         toast('Agent plan saved', {
           description: `Direction: ${formData.get('direction') ?? 'None'} · Progress signals: ${signals.join(', ') || 'None'} · Timing: ${formData.get('timing') ?? 'None'}`,
-        });
+        })
       }
 
-      return { handleSubmit };
+      return { handleSubmit }
     },
     template: `
       <Questionnaire
@@ -207,7 +207,7 @@ export const Demo: Story = {
         </QuestionnaireActions>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Use `multiple` for an item that accepts more than one fixed answer.
@@ -227,16 +227,16 @@ export const MultipleSelection: Story = {
     },
     setup() {
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const context = new FormData(event.target as HTMLFormElement).getAll('context');
+        const context = new FormData(event.target as HTMLFormElement).getAll('context')
 
         toast('Context selected', {
           description: `Context: ${context.join(', ') || 'None'}`,
-        });
+        })
       }
 
-      return { handleSubmit };
+      return { handleSubmit }
     },
     template: `
       <Questionnaire
@@ -287,7 +287,7 @@ export const MultipleSelection: Story = {
         </QuestionnaireActions>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Compose `QuestionnaireInput` with fixed choices when the user can provide another answer.
@@ -308,16 +308,16 @@ export const FreeformAnswer: Story = {
     },
     setup() {
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const approach = new FormData(event.target as HTMLFormElement).get('approach');
+        const approach = new FormData(event.target as HTMLFormElement).get('approach')
 
         toast('Approach selected', {
           description: `Approach: ${approach ?? 'None'}`,
-        });
+        })
       }
 
-      return { handleSubmit };
+      return { handleSubmit }
     },
     template: `
       <Questionnaire
@@ -364,7 +364,7 @@ export const FreeformAnswer: Story = {
         </QuestionnaireActions>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Add `QuestionnaireSkip` when an optional item may be intentionally left unanswered.
@@ -388,23 +388,21 @@ export const ExplicitSkip: Story = {
       QuestionnaireTitle,
     },
     setup() {
-      const constraintStatus = ref<QuestionnaireItemStatus>('unanswered');
+      const constraintStatus = ref<QuestionnaireItemStatus>('unanswered')
 
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
+        const formData = new FormData(event.target as HTMLFormElement)
         const constraints =
-          constraintStatus.value === 'skipped'
-            ? 'Skipped'
-            : (formData.get('constraints') ?? 'None');
+          constraintStatus.value === 'skipped' ? 'Skipped' : (formData.get('constraints') ?? 'None')
 
         toast('Agent brief submitted', {
           description: `Task: ${formData.get('task') ?? 'None'} · Constraints: ${constraints} · Review: ${formData.get('review') ?? 'None'}`,
-        });
+        })
       }
 
-      return { constraintStatus, handleSubmit };
+      return { constraintStatus, handleSubmit }
     },
     template: `
       <Questionnaire
@@ -497,7 +495,7 @@ export const ExplicitSkip: Story = {
         </QuestionnaireActions>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Assign a letter or number key to each answer with `shortcuts`. Declare `choices` on `items` so the keys stay stable regardless of the render order.
@@ -518,23 +516,23 @@ export const Shortcuts: Story = {
       QuestionnaireTitle,
     },
     setup() {
-      const mode = ref<'letters' | 'numbers' | 'none'>('letters');
+      const mode = ref<'letters' | 'numbers' | 'none'>('letters')
 
       const shortcuts = computed<QuestionnaireShortcutMode | undefined>(() =>
         mode.value === 'none' ? undefined : mode.value
-      );
+      )
 
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const action = new FormData(event.target as HTMLFormElement).get('action');
+        const action = new FormData(event.target as HTMLFormElement).get('action')
 
         toast('Next action selected', {
           description: `Action: ${action ?? 'None'} · Shortcuts: ${shortcuts.value ?? 'none'}`,
-        });
+        })
       }
 
-      return { mode, shortcuts, handleSubmit };
+      return { mode, shortcuts, handleSubmit }
     },
     template: `
       <div class="relative mx-auto flex h-full w-full max-w-md flex-col">
@@ -591,7 +589,7 @@ export const Shortcuts: Story = {
         </Questionnaire>
       </div>`,
   }),
-};
+}
 
 /**
  * Combine controlled navigation with an external schema such as Zod to return to an invalid item and present its error.
@@ -628,7 +626,7 @@ export const CustomValidation: Story = {
       QuestionnaireTitle,
     },
     setup() {
-      type ItemName = 'detail' | 'audience';
+      type ItemName = 'detail' | 'audience'
 
       const questionnaireSchema = z
         .object({
@@ -641,53 +639,53 @@ export const CustomValidation: Story = {
               code: z.ZodIssueCode.custom,
               message: 'Public answers need enough context. Choose a complete answer.',
               path: ['detail'],
-            });
+            })
           }
-        });
+        })
 
-      const item = ref<string>('detail');
-      const errors = ref<Partial<Record<ItemName, string>>>({});
+      const item = ref<string>('detail')
+      const errors = ref<Partial<Record<ItemName, string>>>({})
 
       function clearError(name: ItemName) {
         if (errors.value[name]) {
-          delete errors.value[name];
+          delete errors.value[name]
         }
       }
 
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
-        const result = questionnaireSchema.safeParse(Object.fromEntries(formData));
+        const formData = new FormData(event.target as HTMLFormElement)
+        const result = questionnaireSchema.safeParse(Object.fromEntries(formData))
 
         if (result.success) {
-          errors.value = {};
+          errors.value = {}
           toast('Agent response configured', {
             description: `Detail: ${result.data.detail} · Audience: ${result.data.audience}`,
-          });
-          return;
+          })
+          return
         }
 
-        const nextErrors: Partial<Record<ItemName, string>> = {};
+        const nextErrors: Partial<Record<ItemName, string>> = {}
 
         for (const issue of result.error.issues) {
-          const name = issue.path[0];
+          const name = issue.path[0]
 
           if ((name === 'detail' || name === 'audience') && !nextErrors[name]) {
-            nextErrors[name] = issue.message;
+            nextErrors[name] = issue.message
           }
         }
 
-        const firstInvalidItem = result.error.issues[0]?.path[0];
+        const firstInvalidItem = result.error.issues[0]?.path[0]
 
-        errors.value = nextErrors;
+        errors.value = nextErrors
 
         if (firstInvalidItem === 'detail' || firstInvalidItem === 'audience') {
-          item.value = firstInvalidItem;
+          item.value = firstInvalidItem
         }
       }
 
-      return { item, errors, clearError, handleSubmit };
+      return { item, errors, clearError, handleSubmit }
     },
     template: `
       <Questionnaire
@@ -773,7 +771,7 @@ export const CustomValidation: Story = {
         </Card>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Control the active item from host state, such as returning to an invalid step. Use `v-model:item`.
@@ -799,22 +797,22 @@ export const Controlled: Story = {
         scope: 'Change scope',
         checks: 'Verification',
         output: 'Final output',
-      };
+      }
 
-      const item = ref('scope');
-      const label = computed(() => itemLabels[item.value]);
+      const item = ref('scope')
+      const label = computed(() => itemLabels[item.value])
 
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
+        const formData = new FormData(event.target as HTMLFormElement)
 
         toast('Agent workflow configured', {
           description: `Scope: ${formData.get('scope') ?? 'None'} · Verification: ${formData.get('checks') ?? 'None'} · Output: ${formData.get('output') ?? 'None'}`,
-        });
+        })
       }
 
-      return { item, label, handleSubmit };
+      return { item, label, handleSubmit }
     },
     template: `
       <div class="relative mx-auto flex h-full w-full max-w-md flex-col">
@@ -903,7 +901,7 @@ export const Controlled: Story = {
         </Questionnaire>
       </div>`,
   }),
-};
+}
 
 /**
  * Restore a saved active item and default answers, then reset changes back to that saved state.
@@ -928,17 +926,17 @@ export const Resume: Story = {
     },
     setup() {
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
-        const verification = formData.getAll('verification');
+        const formData = new FormData(event.target as HTMLFormElement)
+        const verification = formData.getAll('verification')
 
         toast('Draft updated', {
           description: `Migration: ${formData.get('change') ?? 'None'} · Verification: ${verification.join(', ') || 'None'} · Notes: ${formData.get('notes') || 'None'}`,
-        });
+        })
       }
 
-      return { handleSubmit, toast };
+      return { handleSubmit, toast }
     },
     template: `
       <Questionnaire
@@ -1020,7 +1018,7 @@ export const Resume: Story = {
         </QuestionnaireActions>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Disable items that do not apply to the user's earlier answers.
@@ -1042,25 +1040,25 @@ export const ConditionalItems: Story = {
       QuestionnaireTitle,
     },
     setup() {
-      const runtime = ref('local');
+      const runtime = ref('local')
 
       const items = computed(() => [
         { name: 'runtime', required: true },
         { disabled: runtime.value !== 'cloud', name: 'environment', required: true },
         { name: 'approval', required: true },
-      ]);
+      ])
 
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
+        const formData = new FormData(event.target as HTMLFormElement)
 
         toast('Execution plan saved', {
           description: `Runtime: ${formData.get('runtime') ?? 'None'} · Environment: ${formData.get('environment') ?? 'Not applicable'} · Approval: ${formData.get('approval') ?? 'None'}`,
-        });
+        })
       }
 
-      return { runtime, items, handleSubmit };
+      return { runtime, items, handleSubmit }
     },
     template: `
       <Questionnaire
@@ -1148,7 +1146,7 @@ export const ConditionalItems: Story = {
         </QuestionnaireActions>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Read item status to opt into disabled navigation and custom action styling. Listen to `@update:status` on the items you want to track.
@@ -1170,31 +1168,31 @@ export const NavigationState: Story = {
       QuestionnaireTitle,
     },
     setup() {
-      type ItemName = 'permission' | 'verification';
+      type ItemName = 'permission' | 'verification'
 
-      const item = ref<ItemName>('permission');
+      const item = ref<ItemName>('permission')
       const statuses = ref<Record<ItemName, QuestionnaireItemStatus>>({
         permission: 'unanswered',
         verification: 'unanswered',
-      });
+      })
 
-      const unanswered = computed(() => statuses.value[item.value] === 'unanswered');
+      const unanswered = computed(() => statuses.value[item.value] === 'unanswered')
 
       function setStatus(name: ItemName, status: QuestionnaireItemStatus) {
-        statuses.value = { ...statuses.value, [name]: status };
+        statuses.value = { ...statuses.value, [name]: status }
       }
 
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
+        const formData = new FormData(event.target as HTMLFormElement)
 
         toast('Permissions saved', {
           description: `Permission: ${formData.get('permission') ?? 'None'} · Verification: ${formData.get('verification') ?? 'None'}`,
-        });
+        })
       }
 
-      return { item, unanswered, setStatus, handleSubmit };
+      return { item, unanswered, setStatus, handleSubmit }
     },
     template: `
       <Questionnaire
@@ -1268,7 +1266,7 @@ export const NavigationState: Story = {
         </QuestionnaireActions>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Use the progress slot state to build a custom progress indicator. `QuestionnaireProgress` exposes `current`, `total`, `first`, and `last`.
@@ -1290,16 +1288,16 @@ export const CustomProgress: Story = {
     },
     setup() {
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
+        const formData = new FormData(event.target as HTMLFormElement)
 
         toast('Pull request plan ready', {
           description: `Scope: ${formData.get('scope') ?? 'None'} · Commits: ${formData.get('strategy') ?? 'None'} · Tests: ${formData.get('tests') ?? 'None'} · Delivery: ${formData.get('delivery') ?? 'None'}`,
-        });
+        })
       }
 
-      return { handleSubmit };
+      return { handleSubmit }
     },
     template: `
       <Questionnaire
@@ -1406,7 +1404,7 @@ export const CustomProgress: Story = {
         </QuestionnaireActions>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Animate the active item while keeping progress and navigation stationary. The active item is marked with `data-active`.
@@ -1429,16 +1427,16 @@ export const AnimatedItems: Story = {
     },
     setup() {
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
+        const formData = new FormData(event.target as HTMLFormElement)
 
         toast('Agent workflow saved', {
           description: `Task: ${formData.get('task') ?? 'None'} · Review: ${formData.get('review') ?? 'None'} · Delivery: ${formData.get('delivery') ?? 'None'}`,
-        });
+        })
       }
 
-      return { handleSubmit };
+      return { handleSubmit }
     },
     template: `
       <Questionnaire
@@ -1527,7 +1525,7 @@ export const AnimatedItems: Story = {
         </QuestionnaireActions>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Compose Questionnaire with Card slots while keeping the question title and description semantic. Use `as-child` to render a part as another component:
@@ -1566,16 +1564,16 @@ export const CardExample: Story = {
     },
     setup() {
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
+        const formData = new FormData(event.target as HTMLFormElement)
 
         toast('Agent task created', {
           description: `Task: ${formData.get('task') ?? 'None'} · Handoff: ${formData.get('output') ?? 'None'}`,
-        });
+        })
       }
 
-      return { handleSubmit };
+      return { handleSubmit }
     },
     template: `
       <Questionnaire
@@ -1671,7 +1669,7 @@ export const CardExample: Story = {
         </Card>
       </Questionnaire>`,
   }),
-};
+}
 
 /**
  * Compose Questionnaire inside a Dialog while keeping cancellation and dismissal host-owned.
@@ -1703,20 +1701,20 @@ export const DialogExample: Story = {
       QuestionnaireTitle,
     },
     setup() {
-      const open = ref(false);
+      const open = ref(false)
 
       function handleSubmit(event: Event) {
-        event.preventDefault();
+        event.preventDefault()
 
-        const formData = new FormData(event.target as HTMLFormElement);
+        const formData = new FormData(event.target as HTMLFormElement)
 
-        open.value = false;
+        open.value = false
         toast('Clarification sent', {
           description: `Scope: ${formData.get('scope') ?? 'None'} · Verification: ${formData.get('tests') ?? 'None'}`,
-        });
+        })
       }
 
-      return { open, handleSubmit };
+      return { open, handleSubmit }
     },
     template: `
       <Dialog v-model:open="open">
@@ -1799,4 +1797,4 @@ export const DialogExample: Story = {
         </DialogContent>
       </Dialog>`,
   }),
-};
+}

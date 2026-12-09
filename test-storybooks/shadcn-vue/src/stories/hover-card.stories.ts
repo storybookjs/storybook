@@ -1,18 +1,18 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { CalendarDaysIcon } from '@lucide/vue';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { CalendarDaysIcon } from '@lucide/vue'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 
 /** For sighted users to preview content available behind a link. */
 const meta = {
   title: 'Components/Hover Card',
   component: HoverCard,
-} satisfies Meta<typeof HoverCard>;
+} satisfies Meta<typeof HoverCard>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -57,4 +57,4 @@ export const Demo: Story = {
         </HoverCardContent>
       </HoverCard>`,
   }),
-};
+}

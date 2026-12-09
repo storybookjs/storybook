@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { CheckIcon, ChevronDownIcon, InfoIcon } from '@lucide/vue';
-import { computed, ref } from 'vue';
-import { toast } from 'vue-sonner';
-import { Bubble, BubbleContent, BubbleGroup, BubbleReactions } from '@/components/ui/bubble';
-import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { CheckIcon, ChevronDownIcon, InfoIcon } from '@lucide/vue'
+import { computed, ref } from 'vue'
+import { toast } from 'vue-sonner'
+import { Bubble, BubbleContent, BubbleGroup, BubbleReactions } from '@/components/ui/bubble'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /**
  * Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.
@@ -18,11 +18,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 const meta = {
   title: 'Components/Bubble',
   component: Bubble,
-} satisfies Meta<typeof Bubble>;
+} satisfies Meta<typeof Bubble>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -66,7 +66,7 @@ export const Demo: Story = {
         </Bubble>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `variant` to change the visual treatment of the bubble.
@@ -128,7 +128,7 @@ export const Variants: Story = {
         </Bubble>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `align` on `Bubble` to align the bubble to the start or end of the conversation.
@@ -157,7 +157,7 @@ export const Alignment: Story = {
         </Bubble>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `BubbleGroup` to group consecutive bubbles from the same sender. Note the `align` prop should be set on the `Bubble` component itself, not the `BubbleGroup` component.
@@ -201,7 +201,7 @@ export const BubbleGroupExample: Story = {
         </Bubble>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `as-child` to merge `BubbleContent` styling and attributes onto a link or button passed through its default slot.
@@ -225,7 +225,7 @@ export const LinksAndButtons: Story = {
   render: () => ({
     components: { Bubble, BubbleContent, BubbleGroup },
     setup() {
-      return { toast };
+      return { toast }
     },
     template: `
       <div class="flex w-full max-w-sm flex-col gap-8 py-12">
@@ -261,7 +261,7 @@ export const LinksAndButtons: Story = {
         </BubbleGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Use `BubbleReactions` for bubble reactions. You can use it to display reactions or quick action buttons. Use `side` and `align` to position the row — `side="top"` anchors it to the upper edge. Reactions overlap the bubble edge, so leave vertical space between rows — the examples below use a larger `gap` for this reason.
@@ -270,7 +270,7 @@ export const Reactions: Story = {
   render: () => ({
     components: { Bubble, BubbleContent, BubbleReactions, Button },
     setup() {
-      return { toast };
+      return { toast }
     },
     template: `
       <div class="flex w-full max-w-sm flex-col gap-12 py-12">
@@ -329,7 +329,7 @@ export const Reactions: Story = {
         </Bubble>
       </div>`,
   }),
-};
+}
 
 /**
  * Long bubble content can be composed with [`Collapsible`](/docs/components/collapsible) to allow for a show more or show less interaction. Use the `CollapsibleTrigger` component to trigger the collapsible content.
@@ -345,14 +345,14 @@ I checked the dialog, menu, and drawer paths because each one renders focusable 
 
 The dialog and drawer are fine. The menu needs the hover and focus tokens split so keyboard focus stays visible when the pointer is not involved.
 
-I also recommend keeping the change in the style file instead of the primitive so the other themes can choose their own focus treatment later.`;
+I also recommend keeping the change in the style file instead of the primitive so the other themes can choose their own focus treatment later.`
 
-      const previewLength = 180;
-      const open = ref(false);
-      const preview = computed(() => `${text.slice(0, previewLength)}...`);
-      const isLong = computed(() => text.length > previewLength);
+      const previewLength = 180
+      const open = ref(false)
+      const preview = computed(() => `${text.slice(0, previewLength)}...`)
+      const isLong = computed(() => text.length > previewLength)
 
-      return { text, open, preview, isLong };
+      return { text, open, preview, isLong }
     },
     template: `
       <div class="flex w-full max-w-sm flex-col gap-8 py-12">
@@ -380,7 +380,7 @@ I also recommend keeping the change in the style file instead of the primitive s
         </Bubble>
       </div>`,
   }),
-};
+}
 
 /**
  * Wrap a bubble in a [`Tooltip`](/docs/components/tooltip) to reveal metadata on hover, such as when a message was read.
@@ -418,7 +418,7 @@ export const TooltipExample: Story = {
         </Bubble>
       </div>`,
   }),
-};
+}
 
 /**
  * Pair a bubble with a [`Popover`](/docs/components/popover) to surface more information on demand, such as the full error message for a failed action.
@@ -465,4 +465,4 @@ export const PopoverExample: Story = {
         </Bubble>
       </div>`,
   }),
-};
+}

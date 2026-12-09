@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
 /**
  * Styles for headings, paragraphs, lists...etc
@@ -7,11 +7,11 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
  */
 const meta = {
   title: 'Components/Typography',
-} satisfies Meta;
+} satisfies Meta
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -129,7 +129,7 @@ export const Demo: Story = {
         </p>
       </div>`,
   }),
-};
+}
 
 export const H1: Story = {
   name: 'h1',
@@ -139,7 +139,7 @@ export const H1: Story = {
         Taxing Laughter: The Joke Tax Chronicles
       </h1>`,
   }),
-};
+}
 
 export const H2: Story = {
   name: 'h2',
@@ -151,7 +151,7 @@ export const H2: Story = {
         The People of the Kingdom
       </h2>`,
   }),
-};
+}
 
 export const H3: Story = {
   name: 'h3',
@@ -161,7 +161,7 @@ export const H3: Story = {
         The Joke Tax
       </h3>`,
   }),
-};
+}
 
 export const H4: Story = {
   name: 'h4',
@@ -171,7 +171,7 @@ export const H4: Story = {
         People stopped telling jokes
       </h4>`,
   }),
-};
+}
 
 export const P: Story = {
   name: 'p',
@@ -182,7 +182,7 @@ export const P: Story = {
         his ways and repealed the joke tax.
       </p>`,
   }),
-};
+}
 
 export const Blockquote: Story = {
   name: 'blockquote',
@@ -193,7 +193,7 @@ export const Blockquote: Story = {
         it's only fair that they should pay for the privilege."
       </blockquote>`,
   }),
-};
+}
 
 export const Table: Story = {
   name: 'table',
@@ -256,7 +256,7 @@ export const Table: Story = {
         </table>
       </div>`,
   }),
-};
+}
 
 export const List: Story = {
   name: 'list',
@@ -268,7 +268,7 @@ export const List: Story = {
         <li>3rd level of one-liners : 20 gold coins</li>
       </ul>`,
   }),
-};
+}
 
 export const InlineCode: Story = {
   name: 'Inline code',
@@ -280,7 +280,7 @@ export const InlineCode: Story = {
         reka-ui
       </code>`,
   }),
-};
+}
 
 export const Lead: Story = {
   render: () => ({
@@ -290,7 +290,7 @@ export const Lead: Story = {
         response.
       </p>`,
   }),
-};
+}
 
 export const Large: Story = {
   render: () => ({
@@ -299,7 +299,7 @@ export const Large: Story = {
         Are you absolutely sure?
       </div>`,
   }),
-};
+}
 
 export const Small: Story = {
   render: () => ({
@@ -308,7 +308,7 @@ export const Small: Story = {
         Email address
       </small>`,
   }),
-};
+}
 
 export const Muted: Story = {
   render: () => ({
@@ -317,4 +317,4 @@ export const Muted: Story = {
         Enter your email address.
       </p>`,
   }),
-};
+}

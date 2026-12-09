@@ -1,15 +1,15 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { AspectRatio } from '@/components/ui/aspect-ratio';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { AspectRatio } from '@/components/ui/aspect-ratio'
 
 /** Displays content within a desired ratio. */
 const meta = {
   title: 'Components/Aspect Ratio',
   component: AspectRatio,
-} satisfies Meta<typeof AspectRatio>;
+} satisfies Meta<typeof AspectRatio>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -24,4 +24,4 @@ export const Demo: Story = {
         >
       </AspectRatio>`,
   }),
-};
+}

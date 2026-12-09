@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { Toaster } from '@/components/ui/sonner';
-import { toast } from 'vue-sonner';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { Toaster } from '@/components/ui/sonner'
+import { toast } from 'vue-sonner'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -9,23 +9,23 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
+} from '@/components/ui/dialog'
 
 /** An opinionated toast component for Vue. */
 const meta = {
   title: 'Components/Sonner',
   component: Toaster,
-} satisfies Meta<typeof Toaster>;
+} satisfies Meta<typeof Toaster>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
     components: { Button },
     setup() {
-      return { toast };
+      return { toast }
     },
     template: `
       <Button
@@ -43,7 +43,7 @@ export const Demo: Story = {
         Show Toast
       </Button>`,
   }),
-};
+}
 
 export const Types: Story = {
   render: () => ({
@@ -57,10 +57,10 @@ export const Types: Story = {
             success: (data: { name: string }) => `${data.name} has been created`,
             error: 'Error',
           }
-        );
+        )
       }
 
-      return { handlePromiseClick, toast };
+      return { handlePromiseClick, toast }
     },
     template: `
       <div class="flex flex-wrap gap-2">
@@ -103,7 +103,7 @@ export const Types: Story = {
         </Button>
       </div>`,
   }),
-};
+}
 
 export const WithDialog: Story = {
   render: () => ({
@@ -117,7 +117,7 @@ export const WithDialog: Story = {
       DialogTrigger,
     },
     setup() {
-      return { toast };
+      return { toast }
     },
     template: `
       <Dialog>
@@ -156,4 +156,4 @@ export const WithDialog: Story = {
         </DialogContent>
       </Dialog>`,
   }),
-};
+}

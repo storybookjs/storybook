@@ -1,16 +1,16 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { toTypedSchema } from '@vee-validate/zod';
-import { useForm, Field as VeeField } from 'vee-validate';
-import { h } from 'vue';
-import { toast } from 'vue-sonner';
-import { z } from 'zod';
-import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { toTypedSchema } from '@vee-validate/zod'
+import { useForm, Field as VeeField } from 'vee-validate'
+import { h } from 'vue'
+import { toast } from 'vue-sonner'
+import { z } from 'zod'
+import { Button } from '@/components/ui/button'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import {
   NativeSelect,
   NativeSelectOptGroup,
   NativeSelectOption,
-} from '@/components/ui/native-select';
+} from '@/components/ui/native-select'
 
 /**
  * A styled native HTML select element with consistent design system integration.
@@ -20,11 +20,11 @@ import {
 const meta = {
   title: 'Components/Native Select',
   component: NativeSelect,
-} satisfies Meta<typeof NativeSelect>;
+} satisfies Meta<typeof NativeSelect>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -48,7 +48,7 @@ export const Demo: Story = {
         </NativeSelectOption>
       </NativeSelect>`,
   }),
-};
+}
 
 /**
  * Organize options using `NativeSelectOptGroup` for better categorization.
@@ -128,7 +128,7 @@ export const WithGroups: Story = {
         </NativeSelectOptGroup>
       </NativeSelect>`,
   }),
-};
+}
 
 /**
  * Disable individual options or the entire select component.
@@ -155,7 +155,7 @@ export const DisabledState: Story = {
         </NativeSelectOption>
       </NativeSelect>`,
   }),
-};
+}
 
 /**
  * Show validation errors with the `aria-invalid` attribute and error styling.
@@ -201,7 +201,7 @@ export const InvalidState: Story = {
         </NativeSelectOption>
       </NativeSelect>`,
   }),
-};
+}
 
 /**
  * Use with form libraries like VeeValidate for controlled components.
@@ -226,24 +226,24 @@ export const FormIntegration: Story = {
             message: 'Select a country.',
           }),
         })
-      );
+      )
 
       const form = useForm({
         validationSchema: formSchema,
-      });
+      })
 
       const onSubmit = form.handleSubmit((values) => {
-        console.log('Form submitted!', values);
+        console.log('Form submitted!', values)
         toast('You submitted the following values:', {
           description: h(
             'pre',
             { class: 'mt-2 rounded-md bg-neutral-900 p-4 w-full' },
             h('code', { class: 'text-code-foreground' }, JSON.stringify(values, null, 2))
           ),
-        });
-      });
+        })
+      })
 
-      return { onSubmit };
+      return { onSubmit }
     },
     template: `
       <form class="w-full max-w-sm" @submit="onSubmit">
@@ -286,4 +286,4 @@ export const FormIntegration: Story = {
         </FieldGroup>
       </form>`,
   }),
-};
+}

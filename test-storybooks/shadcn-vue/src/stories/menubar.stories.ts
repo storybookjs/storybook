@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -13,7 +13,7 @@ import {
   MenubarSubContent,
   MenubarSubTrigger,
   MenubarTrigger,
-} from '@/components/ui/menubar';
+} from '@/components/ui/menubar'
 
 /**
  * A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.
@@ -21,11 +21,11 @@ import {
 const meta = {
   title: 'Components/Menubar',
   component: Menubar,
-} satisfies Meta<typeof Menubar>;
+} satisfies Meta<typeof Menubar>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -149,4 +149,4 @@ export const Demo: Story = {
         </MenubarMenu>
       </Menubar>`,
   }),
-};
+}

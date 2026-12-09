@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ref } from 'vue';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { ref } from 'vue'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Field,
   FieldContent,
@@ -12,19 +12,19 @@ import {
   FieldSeparator,
   FieldSet,
   FieldTitle,
-} from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+} from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
-import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
+} from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 
 /**
  * Combine labels, controls, and help text to compose accessible form fields and grouped inputs.
@@ -32,11 +32,11 @@ import { Textarea } from '@/components/ui/textarea';
 const meta = {
   title: 'Components/Field',
   component: Field,
-} satisfies Meta<typeof Field>;
+} satisfies Meta<typeof Field>
 
-export default meta;
+export default meta
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<typeof meta>
 
 export const Demo: Story = {
   render: () => ({
@@ -226,7 +226,7 @@ export const Demo: Story = {
         </form>
       </div>`,
   }),
-};
+}
 
 export const InputExample: Story = {
   name: 'Input',
@@ -258,7 +258,7 @@ export const InputExample: Story = {
         </FieldSet>
       </div>`,
   }),
-};
+}
 
 export const TextareaExample: Story = {
   name: 'Textarea',
@@ -285,7 +285,7 @@ export const TextareaExample: Story = {
         </FieldSet>
       </div>`,
   }),
-};
+}
 
 export const SelectExample: Story = {
   name: 'Select',
@@ -341,16 +341,16 @@ export const SelectExample: Story = {
         </Field>
       </div>`,
   }),
-};
+}
 
 export const SliderExample: Story = {
   name: 'Slider',
   render: () => ({
     components: { Field, FieldDescription, FieldTitle, Slider },
     setup() {
-      const value = ref([200, 800]);
+      const value = ref([200, 800])
 
-      return { value };
+      return { value }
     },
     template: `
       <div class="w-full max-w-md">
@@ -372,7 +372,7 @@ export const SliderExample: Story = {
         </Field>
       </div>`,
   }),
-};
+}
 
 export const Fieldset: Story = {
   render: () => ({
@@ -409,7 +409,7 @@ export const Fieldset: Story = {
         </FieldSet>
       </div>`,
   }),
-};
+}
 
 export const CheckboxExample: Story = {
   name: 'Checkbox',
@@ -491,7 +491,7 @@ export const CheckboxExample: Story = {
         </FieldGroup>
       </div>`,
   }),
-};
+}
 
 export const Radio: Story = {
   render: () => ({
@@ -526,7 +526,7 @@ export const Radio: Story = {
         </FieldSet>
       </div>`,
   }),
-};
+}
 
 export const SwitchExample: Story = {
   name: 'Switch',
@@ -548,7 +548,7 @@ export const SwitchExample: Story = {
         </Field>
       </div>`,
   }),
-};
+}
 
 /**
  * Wrap `Field` components inside `FieldLabel` to create selectable field groups. This works with `RadioItem`, `Checkbox` and `Switch` components.
@@ -604,7 +604,7 @@ export const ChoiceCard: Story = {
         </FieldGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * Stack `Field` components with `FieldGroup`. Add `FieldSeparator` to divide them.
@@ -664,7 +664,7 @@ export const FieldGroupExample: Story = {
         </FieldGroup>
       </div>`,
   }),
-};
+}
 
 /**
  * If you are in tailwindcss v3 you need to install [`@tailwindcss/container-queries`](https://github.com/tailwindlabs/tailwindcss-container-queries)
@@ -739,4 +739,4 @@ export const ResponsiveLayout: Story = {
         </form>
       </div>`,
   }),
-};
+}

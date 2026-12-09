@@ -778,17 +778,18 @@ function serializeType(
     const nonNullishTypes = nonUndefinedTypes.filter(
       (t) => !(t.getFlags() & typescript.TypeFlags.Null)
     );
-    // Where a prop may be left out, `null` is no value either: cva's `VariantProps` types a
-    // variant `"sm" | "lg" | null | undefined`. Where it must be given, `null` is one of its values.
-    const values = isRequired ? nonUndefinedTypes : nonNullishTypes;
+    // An optional prop's `null` means what leaving it out means, as in cva's `VariantProps`
+    // (`"sm" | "lg" | null | undefined`), so it is no option of an enum or a boolean. A required
+    // prop's `null` is.
+    const optionTypes = isRequired ? nonUndefinedTypes : nonNullishTypes;
 
     // `boolean` is modeled as the union `true | false`. For optional props the implicit
     // `| undefined` keeps this a union, so `typeToString` would yield `boolean | undefined`
     // (mapped to `other` downstream). Collapse the boolean-literal pair back to `boolean`.
-    const booleanLiterals = values.filter(
+    const booleanLiterals = optionTypes.filter(
       (t) => t.getFlags() & typescript.TypeFlags.BooleanLiteral
     );
-    if (booleanLiterals.length === 2 && booleanLiterals.length === values.length) {
+    if (booleanLiterals.length === 2 && booleanLiterals.length === optionTypes.length) {
       return { name: 'boolean' };
     }
 
@@ -799,7 +800,7 @@ function serializeType(
       const index = declaredLiterals.indexOf(member.value as string | number);
       return index === -1 ? declaredLiterals.length : index;
     };
-    const literalMembers = values
+    const literalMembers = optionTypes
       .filter(isLiteralType)
       .toSorted(
         (a, b) =>
@@ -808,8 +809,12 @@ function serializeType(
           compareNumericOrByCodeUnit(a.value, b.value)
       );
 
-    if (literalMembers.length > 0 && literalMembers.length === values.length) {
+    if (literalMembers.length > 0 && literalMembers.length === optionTypes.length) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
+      // The type as written still says that `null` is accepted.
+      if (optionTypes.length < nonUndefinedTypes.length) {
+        rawParts.push('null');
+      }
       return {
         name: 'enum',
         raw: rawParts.join(' | '),

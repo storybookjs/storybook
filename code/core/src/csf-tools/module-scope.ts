@@ -1,56 +1,47 @@
 import { type Node, parseModule, walk } from './estree/ast.ts';
 import { analyzeScopes } from './estree/scope.ts';
 
-const isModuleSyntax = (statement: Node) =>
-  statement.type === 'ImportDeclaration' ||
-  statement.type === 'ExportNamedDeclaration' ||
-  statement.type === 'ExportDefaultDeclaration' ||
-  statement.type === 'ExportAllDeclaration';
-
 const scopesOf = (code: string, fileName?: string) => {
   const { program } = parseModule(code, fileName);
   return { program, scopes: analyzeScopes(program) };
 };
 
 /**
- * The `__moduleScope` export to append to a story file: a function that returns the values the file
- * has at its top, what it imports and what it declares, by the names its author wrote.
+ * The statement to append to a story file that hands its names to the preview: a function that
+ * returns the values the file has at its top, what it imports and what it declares, by the names
+ * its author wrote. It is put in `globalThis.__STORYBOOK_MODULE_SCOPES__` under the file's
+ * `importPath`, where the preview reads it, and is no export: code that goes through a story
+ * file's exports, such as a story that draws the stories of another file, meets only the author's.
  *
  * `source` is the file as its author wrote it, and `code` is that file once it is JavaScript. A name
  * is handed out when the author wrote it and `code` still gives it a value: the types of `source`
  * have none, and a compiler adds names of its own to `code`. An import is handed out only when
- * `code` uses it, so a build treats the file's imports as it did without the export.
+ * `code` uses it, so a build treats the file's imports as it did without the statement.
  *
- * Returns `undefined` when the names cannot be had: `code` is not an ES module, either does not
- * parse, or the file already uses the name.
+ * Returns `undefined` when either does not parse.
  *
  * @example
  *
  * ```ts
- * moduleScopeExport(
+ * moduleScopeRegistration(
  *   `import { jsx } from 'react/jsx-runtime';\nimport { Button } from './Button';\nexport default { component: Button };`,
- *   `import { Button, type Props } from './Button';\nexport default { component: Button };`
+ *   `import { Button, type Props } from './Button';\nexport default { component: Button };`,
+ *   './src/Button.stories.tsx'
  * );
- * // 'export const __moduleScope = () => ({ Button });'
+ * // '(globalThis.__STORYBOOK_MODULE_SCOPES__ ||= {})["./src/Button.stories.tsx"] = () => ({ Button });'
  * ```
  */
-export function moduleScopeExport(
+export function moduleScopeRegistration(
   code: string,
   source: string,
-  fileName?: string
+  importPath: string,
+  fileName = importPath
 ): string | undefined {
-  if (code.includes('__moduleScope')) {
-    return undefined;
-  }
   let compiled, authored;
   try {
     compiled = scopesOf(code);
     authored = scopesOf(source, fileName).scopes;
   } catch {
-    return undefined;
-  }
-  // An `export` appended to a CommonJS file would make it an ES module, in which `exports` throws.
-  if (!compiled.program.body.some(isModuleSyntax)) {
     return undefined;
   }
 
@@ -82,5 +73,5 @@ export function moduleScopeExport(
         : binding.name;
     });
 
-  return `export const __moduleScope = () => ({ ${entries.join(', ')} });`;
+  return `(globalThis.__STORYBOOK_MODULE_SCOPES__ ||= {})[${JSON.stringify(importPath)}] = () => ({ ${entries.join(', ')} });`;
 }

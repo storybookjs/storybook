@@ -530,19 +530,6 @@ describe('composeStories', () => {
   });
 
   describe('non-story exports', () => {
-    it('should not compose the module scope a builder adds', () => {
-      const result = composeStories(
-        {
-          default: { title: 'Some/Component' },
-          LegitimateStory: () => 'hello world',
-          __moduleScope: () => ({}),
-        } as StoriesModule,
-        defaultAnnotations,
-        composeStoryFn
-      );
-      expect(Object.keys(result)).toEqual(['LegitimateStory']);
-    });
-
     it('should filter non-story exports with excludeStories', () => {
       const StoryModuleWithNonStoryExports: StoriesModule = {
         default: {

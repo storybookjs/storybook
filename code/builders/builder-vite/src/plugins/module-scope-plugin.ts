@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 
-import { storiesMatcher } from 'storybook/internal/common';
+import { storiesMatcher, storyImportPath } from 'storybook/internal/common';
 import type { StoryIndexGenerator } from 'storybook/internal/core-server';
-import { moduleScopeExport } from 'storybook/internal/csf-tools';
+import { moduleScopeRegistration } from 'storybook/internal/csf-tools';
 import type { Options } from 'storybook/internal/types';
 
 import MagicString from 'magic-string';
@@ -19,11 +19,13 @@ export function moduleScopePlugin(options: Options) {
       filter: { id: /\.[cm]?[jt]sx?$/ },
       async handler(code: string, id: string) {
         const { specifiers, options: indexOptions } = await storyIndexGenerator;
-        if (!storiesMatcher(specifiers, indexOptions.workingDir)(id)) {
+        const { workingDir } = indexOptions;
+        if (!storiesMatcher(specifiers, workingDir)(id)) {
           return undefined;
         }
         const source = await readFile(id, 'utf8').catch(() => undefined);
-        const moduleScope = source && moduleScopeExport(code, source, id);
+        const moduleScope =
+          source && moduleScopeRegistration(code, source, storyImportPath(workingDir, id), id);
         if (!moduleScope) {
           return undefined;
         }

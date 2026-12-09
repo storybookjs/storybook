@@ -218,6 +218,7 @@ export default async (
               loader: fileURLToPath(
                 import.meta.resolve('@storybook/builder-webpack5/loaders/module-scope-loader')
               ),
+              options: { workingDir },
             },
           ],
         },

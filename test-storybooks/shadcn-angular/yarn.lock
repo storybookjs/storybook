@@ -1292,7 +1292,7 @@ __metadata:
 
 "@storybook/angular-vite@file:../../code/frameworks/angular-vite::locator=%40storybook%2Ftest-storybook-shadcn-angular%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "@storybook/angular-vite@file:../../code/frameworks/angular-vite#../../code/frameworks/angular-vite::hash=9757e1&locator=%40storybook%2Ftest-storybook-shadcn-angular%40workspace%3A."
+  resolution: "@storybook/angular-vite@file:../../code/frameworks/angular-vite#../../code/frameworks/angular-vite::hash=8e63e2&locator=%40storybook%2Ftest-storybook-shadcn-angular%40workspace%3A."
   dependencies:
     "@storybook/builder-vite": "workspace:*"
     telejson: "npm:8.0.0"
@@ -1328,7 +1328,7 @@ __metadata:
       optional: true
     zone.js:
       optional: true
-  checksum: 10c0/d02f27c7961c16ec642e42152737dbe7f6cdaa5818306756e71c9de4cd4e08863a895ab3a564e8c7a2f74d18f34c13de10a66ee355ef1719e721d9db66d38b04
+  checksum: 10c0/31d2d3fbff862d95dc90f00240d989ebd12a8cd3a4208ffcda70d7128d43fa6bb5ecf9e20eeb308336ce528236dd3cba2e768ae7bfcd7cfffa29e81dd7942b18
   languageName: node
   linkType: hard
 
@@ -3219,7 +3219,7 @@ __metadata:
 
 "storybook@file:../../code/core::locator=%40storybook%2Ftest-storybook-shadcn-angular%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "storybook@file:../../code/core#../../code/core::hash=8bde16&locator=%40storybook%2Ftest-storybook-shadcn-angular%40workspace%3A."
+  resolution: "storybook@file:../../code/core#../../code/core::hash=fedbc9&locator=%40storybook%2Ftest-storybook-shadcn-angular%40workspace%3A."
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     "@storybook/icons": "npm:^2.0.2"
@@ -3236,7 +3236,7 @@ __metadata:
       optional: true
   bin:
     storybook: ./dist/bin/dispatcher.js
-  checksum: 10c0/e3d69e4eb1136fb597392788a409918af5d0dce4fddfc76b62cc3f847de68e3d27f723d25d615fe80d467422ee62efb6d357133220ba3f5557c2798fb4e3db4e
+  checksum: 10c0/9fd46afd116548c38a8b05792072c783e72e1f379fded00a745f4c12b436cdd551ad09374f555757eaef9f2de64be8d7365114525d256893c5c91621e00ba739
   languageName: node
   linkType: hard
 

@@ -320,8 +320,11 @@ const argsSnippet = (
   const falseValues = falseDefaultAttributes(snippet);
   const allUnresolved = [...unresolvedArgs, ...unresolved];
   // Html that leaves out a value the element draws draws the story without it, so it is shown and
-  // not typed in. A listener and an arg the element does not declare change nothing it draws.
-  const partial = properties.length + falseValues.length + allUnresolved.length > 0;
+  // not typed in. A listener draws nothing, and of the args the element does not declare, the render
+  // draws those whose key names a category, such as a custom property or a slot.
+  const drawnUnknown = unknown.filter((key) => parseArgKey(key));
+  const partial =
+    properties.length + falseValues.length + allUnresolved.length + drawnUnknown.length > 0;
   const warnings = [
     incompleteList(listeners, 'listeners the HTML snippet cannot express'),
     incompleteList(properties, 'properties without an attribute'),

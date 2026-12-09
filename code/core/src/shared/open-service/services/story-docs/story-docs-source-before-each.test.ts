@@ -396,13 +396,7 @@ describe('storyDocsSourceBeforeEach', () => {
   it('emits the markup of a story with a transform, with the warning', async () => {
     const context = withLabel('hi', transformed());
     await render(context);
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      serviceMarkup,
-      context,
-      warning,
-      false,
-      false
-    );
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceMarkup, context, false, false);
   });
 
   it('fills the template once the args change, loading the story docs once', async () => {
@@ -415,7 +409,6 @@ describe('storyDocsSourceBeforeEach', () => {
       expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(
         `<Button label="${label}" />`,
         context,
-        warning,
         false,
         false
       );
@@ -433,13 +426,7 @@ describe('storyDocsSourceBeforeEach', () => {
 
     await render(context);
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      serviceMarkup,
-      context,
-      warning,
-      true,
-      false
-    );
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceMarkup, context, true, false);
   });
 
   it('takes its emit back once the manager reads the args again', async () => {
@@ -519,7 +506,6 @@ describe('storyDocsSourceBeforeEach', () => {
     expect(mockedEmitTransformCode).toHaveBeenCalledWith(
       '<Button label="Go" />',
       context,
-      warning,
       false,
       false
     );
@@ -546,7 +532,6 @@ describe('storyDocsSourceBeforeEach', () => {
     expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(
       `<Button label="Wait" />`,
       expect.anything(),
-      warning,
       false,
       false
     );

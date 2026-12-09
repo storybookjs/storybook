@@ -203,6 +203,10 @@ const analyzeWith = (
   return analyzeSourceFile(typescript, sourceFile(entry), checker);
 };
 
+// Compile `files`, for a test of what reads more than one of them.
+export const compileInline = (files: Record<string, string>): Compiled =>
+  compile(files, BASE_OPTIONS);
+
 /**
  * Analyze `source` with its live analyzer context, for argTypes tests that resolve named types: the
  * returned `context` is the one `analyzeSourceFile` ran under, so extraction sees the same checker

@@ -60,6 +60,11 @@ export interface StoryDoc {
 export interface MarkupRange {
   start: number;
   end: number;
+  /**
+   * The part stands in a template literal of the snippet, as an Angular template does. What is
+   * shown is the text the literal holds: without the `\` before a backtick, a `\` or a `${`.
+   */
+  templateLiteral?: boolean;
 }
 
 /** Story docs keyed by story id for O(1) lookup and fine-grained open-service subscriptions. */

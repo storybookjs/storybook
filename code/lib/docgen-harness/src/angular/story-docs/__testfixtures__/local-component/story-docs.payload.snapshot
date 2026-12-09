@@ -5,6 +5,7 @@
   "stories": {
     "storydocs-local-component--primary": {
       "id": "storydocs-local-component--primary",
+      "markup": "<sb-local-component [heading]="'Declared here'" />",
       "name": "Primary",
       "snippet": "import { Component } from '@angular/core';
 

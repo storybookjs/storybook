@@ -318,6 +318,24 @@ test.describe('Web Components docgen server', () => {
       );
       await expect(card).toHaveAttribute('header', 'Typed in lit');
     });
+
+    test('code that leaves a quote open keeps the story as it was, and says on which line', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory('stories/renderers/web-components/demo-wc-card', 'front');
+      await sbPage.viewAddonPanel('Controls');
+      const card = sbPage.previewRoot().locator('demo-wc-card');
+
+      await typeCode(page, 'html`<demo-wc-card header="Typed"></demo-wc-card>`');
+      await expect(card).toHaveAttribute('header', 'Typed');
+
+      await typeCode(page, 'html`<demo-wc-card header="Half></demo-wc-card>`');
+      await expect(sbPage.panelContent().getByTestId('story-code').getByRole('alert')).toHaveText(
+        'This does not compile.'
+      );
+      await expect(card).toHaveAttribute('header', 'Typed');
+    });
   });
 
   for (const { row, expected } of DOCS_ROWS) {

@@ -59,6 +59,22 @@ describe('renderFromCode', () => {
       expect(draw(compile('\n  <p>a</p>'))).toBe('\n  <p>a</p>');
     });
 
+    it.each([
+      ['a tag', '<x-card label="Save">\n  <p\n</x-card>', 2],
+      ['the quote of an attribute', '<x-card\n  label="Sa>Go</x-card>', 2],
+      ['a comment', '<p>a</p>\n<!-- note', 2],
+    ])('does not compile while it leaves %s open, and says on which line', (_, code, line) => {
+      expect(() => compile(code)).toThrow(
+        expect.objectContaining({ name: 'SyntaxError', codeLine: line })
+      );
+    });
+
+    it('reads no markup in a comment or the text of a script', () => {
+      expect(() =>
+        compile("<p>it's</p><!-- it's > done --><script>if (a<b) {}</script><style>a{}</style>")
+      ).not.toThrow();
+    });
+
     it('draws a new copy of the html for each render', () => {
       const render = compile('<p>a</p>');
 
@@ -95,6 +111,22 @@ describe('renderFromCode', () => {
 
     it('throws what the code throws when it is compiled', () => {
       expect(() => compile('html`<p>${missing}</p>`')).toThrow(ReferenceError);
+    });
+
+    it('does not compile a lit template that leaves a tag or a quote open', () => {
+      expect(() => compile('html`<p>\n  <x-card label="${GREETING}>Go</x-card>`')).toThrow(
+        expect.objectContaining({ name: 'SyntaxError', codeLine: 2 })
+      );
+      expect(() => compile('html`<p class=${GREETING}>a</p>`')).not.toThrow();
+    });
+
+    it('hands a template a render function leaves open to onError and keeps what the canvas shows', () => {
+      draw(compile('html`<p>Before</p>`'));
+
+      expect(draw(compile('() => html`<p title="a>Go</p>`'))).toBe(
+        '<div id="root-inner"><p>Before</p></div>'
+      );
+      expect(onError).toHaveBeenCalledWith(expect.any(SyntaxError));
     });
 
     it('hands what a render function throws to onError and keeps what the canvas shows', () => {

@@ -204,11 +204,7 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
     component: serviceRows
       ? {
           name: serviceRows.serviceComponentName,
-          argTypes: filterArgTypes(
-            serviceRows.mainRows,
-            filterProps.include,
-            filterProps.exclude
-          ) as StrictArgTypes,
+          argTypes: serviceRows.mainRows,
         }
       : undefined,
     parameters,
@@ -229,7 +225,13 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
       <PureArgsTable
         storyId={story.id}
         {...tableState}
-        rows={controls.rows as any}
+        rows={
+          filterArgTypes(
+            controls.rows as StrictArgTypes,
+            filterProps.include,
+            filterProps.exclude
+          ) as any
+        }
         args={controls.args}
         updateArgs={controls.updateArgs}
         codeEdited={storyCode.edited}

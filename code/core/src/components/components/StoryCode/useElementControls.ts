@@ -5,13 +5,18 @@ import type { ArgTypes, StoryId } from 'storybook/internal/types';
 import type { ControlledStory, ElementControls } from './element-controls.ts';
 import type { useStoryCode } from './useStoryCode.ts';
 
-// What a page shows of a story's code where it can be typed in: the code as nobody typed in it,
-// with the form a narrow place shows of it, by each place that shows it, and where someone last
-// put the caret, in the code the editor of one of those places held. `first` are the props a
-// control's write keeps first.
+// A place of a page that shows a story's code where it can be typed in: the code as nobody typed
+// in it, with the form a narrow place shows of it, and what its editor holds once it is there.
+interface Place {
+  fresh: string[];
+  held?: string;
+}
+
+// The places that show one story's code, and where someone last put the caret, in the editor of
+// one of them. `first` are the props a control's write keeps first.
 interface Shown {
-  hosts: Map<object, string[]>;
-  caret?: { host: object; code: string; at: number; first?: string[] };
+  places: Map<object, Place>;
+  caret?: { place: object; at: number; first?: string[] };
 }
 
 const shown = new Map<StoryId, Shown>();
@@ -19,10 +24,9 @@ const watching = new Set<(storyId: StoryId) => void>();
 let changes = 0;
 
 function change(storyId: StoryId, set: (story: Shown) => void) {
-  const story = shown.get(storyId) ?? { hosts: new Map() };
+  const story = shown.get(storyId) ?? { places: new Map() };
   set(story);
-  // Without a place that shows the code there is no caret in it either.
-  if (story.hosts.size > 0) {
+  if (story.places.size > 0) {
     shown.set(storyId, story);
   } else {
     shown.delete(storyId);
@@ -38,17 +42,17 @@ function change(storyId: StoryId, set: (story: Shown) => void) {
  * the element the caret is in.
  */
 export function useCodeCaret(storyId: StoryId, code: string | undefined, narrow?: string) {
-  const [host] = useState({});
+  const [key] = useState({});
   const show = useCallback(
-    (forms: string[] | undefined) =>
+    (fresh: string[] | undefined) =>
       change(storyId, (story) => {
-        if (forms) {
-          story.hosts.set(host, forms);
-        } else if (story.hosts.delete(host) && story.caret?.host === host) {
+        if (fresh) {
+          story.places.set(key, { ...story.places.get(key), fresh });
+        } else if (story.places.delete(key) && story.caret?.place === key) {
           delete story.caret;
         }
       }),
-    [storyId, host]
+    [storyId, key]
   );
   useEffect(
     () => show(code === undefined ? undefined : narrow === undefined ? [code] : [code, narrow]),
@@ -56,13 +60,18 @@ export function useCodeCaret(storyId: StoryId, code: string | undefined, narrow?
   );
   useEffect(() => () => show(undefined), [show]);
   return useCallback(
-    (doc: string, at: number) =>
+    (held: string, at: number | undefined) =>
       change(storyId, (story) => {
-        if (story.hosts.has(host)) {
-          story.caret = { host, code: doc, at };
+        const place = story.places.get(key);
+        if (place) {
+          place.held = held;
+          // The caret is where someone last put it, in whichever editor of the story.
+          if (at !== undefined) {
+            story.caret = { place: key, at };
+          }
         }
       }),
-    [storyId, host]
+    [storyId, key]
   );
 }
 
@@ -88,12 +97,13 @@ const load = () =>
  *
  * Without a `name` the controls are the story's args: for code that is not shown, or that is a
  * function of the args. `off` then says the args go nowhere: the story is drawn by typed code that
- * takes none, and has no element either.
+ * takes none, and has no element either. Without a `story` nothing is read: its controls are not
+ * shown.
  */
 export function useElementControls(
   storyId: StoryId,
   storyCode: ReturnType<typeof useStoryCode>,
-  story: ControlledStory
+  story: ControlledStory | undefined
 ): ElementControls | { off: boolean } {
   // As `useSyncExternalStore`, which the React 16 and 17 that docs blocks run on do not have.
   const [, drawAgain] = useReducer((count: number) => count + 1, 0);
@@ -109,22 +119,12 @@ export function useElementControls(
   }, [storyId]);
 
   const page = shown.get(storyId);
-  const fresh = page ? [...page.hosts.values()].at(-1)! : [];
+  // The place the caret is in, and before a caret is anywhere the first that shows the code.
+  const key = page && (page.caret?.place ?? page.places.keys().next().value);
+  const place = key && page.places.get(key);
   const { said } = storyCode;
-  const known = said?.code ?? fresh.at(0);
-  const narrow = said?.code === undefined ? fresh.at(1) : undefined;
-  // The caret stays where it was put when the code changes by anything else than keys: a control,
-  // a reset, the story's args.
-  useEffect(() => {
-    const caret = shown.get(storyId)?.caret;
-    if (caret && known !== undefined && caret.code !== known && caret.code !== narrow) {
-      change(storyId, (shownStory) => {
-        shownStory.caret = { host: caret.host, code: known, at: caret.at };
-      });
-    }
-  }, [storyId, known, narrow]);
-  // What is typed is in the editor before it is the story's code.
-  const code = page?.caret?.code ?? known;
+  // Typed code has its elements wherever its story's controls are, also where no place shows it.
+  const code = story && (place?.held ?? said?.code ?? place?.fresh[0]);
 
   const [tools, setTools] = useState<Tools>();
   const wanted = code !== undefined && !tools;
@@ -145,28 +145,31 @@ export function useElementControls(
   const componentId = storyId.split('--')[0];
   const [fetched, setFetched] = useState<{ id: string; name: string; argTypes: ArgTypes }>();
   const controls =
-    tools?.language && code !== undefined
+    story && tools?.language && code !== undefined
       ? tools.elementControls(tools.language, {
           storyId,
           code,
-          fresh,
-          caret: page?.caret,
+          fresh: place?.fresh ?? [],
+          at: page?.caret?.at,
+          first: page?.caret?.first,
           storyCode,
           story,
           fetched: fetched?.id === componentId ? fetched : undefined,
-          onWrite: (caret) =>
+          // Said at once, so the table answers before the preview and the editor do.
+          onWrite: (held, at, first) =>
             change(storyId, (shownStory) => {
-              const host = shownStory.caret?.host ?? [...shownStory.hosts.keys()].at(-1);
-              if (host) {
-                shownStory.caret = { host, ...caret };
+              const written = key && shownStory.places.get(key);
+              if (written) {
+                written.held = held;
+                shownStory.caret = { place: key, at, first };
               }
             }),
         })
       : // Without the reader nothing says that typed code still takes the args.
-        { off: said?.code !== undefined && !said.error };
+        { off: Boolean(story) && said?.code !== undefined && !said.error };
 
   const other = 'other' in controls ? controls.other : undefined;
-  const { components } = story;
+  const components = story?.components;
   useEffect(
     () =>
       tools && components && other !== undefined

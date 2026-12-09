@@ -135,7 +135,11 @@ function StoryDocsView({
   // Code that is how the story is drawn can be typed in, where the story's preview says so.
   const editable = !authored && fromService && Boolean(service?.live) && said && !said.readOnly;
   const narrow = !authored && fromService && said?.code === undefined ? service?.narrow : undefined;
-  const onCaret = useCodeCaret(story.id, editable ? drawn : undefined, narrow);
+  const onCaret = useCodeCaret(
+    story.id,
+    editable && showsCode(parameter) ? drawn : undefined,
+    narrow
+  );
 
   return (
     <>

@@ -312,7 +312,7 @@ test.describe('story-docs open service', () => {
 
           await previewFrame(page).getByRole('button', { name: button }).click();
 
-          await expect(panel.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
+          await expect(panel.locator('.cm-content')).toHaveCount(0);
           await expect(panel).toContainText(staticSnippet);
         });
       }
@@ -326,7 +326,7 @@ test.describe('story-docs open service', () => {
 
         await docs.getByRole('button', { name: 'Add a tag' }).first().click();
 
-        await expect(source.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
+        await expect(source.locator('.cm-content')).toHaveCount(0);
         await expect(source).toContainText(staticSnippet);
       });
     });

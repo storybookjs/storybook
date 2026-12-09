@@ -122,12 +122,19 @@ function ControlsPanelTable({
     api,
     liveStoryId === storyData.id && !storyData.refId
   );
-  const controls = useElementControls(storyData.id, storyCode, {
-    component: componentName === undefined ? undefined : { name: componentName, argTypes: rows },
-    parameters: storyData.parameters,
-    components: storyComponentsService,
-    inferRows: mergeServiceArgTypes,
-  });
+  const controls = useElementControls(
+    storyData.id,
+    storyCode,
+    disable
+      ? undefined
+      : {
+          component:
+            componentName === undefined ? undefined : { name: componentName, argTypes: rows },
+          parameters: storyData.parameters,
+          components: storyComponentsService,
+          inferRows: mergeServiceArgTypes,
+        }
+  );
   const element = 'name' in controls ? controls : undefined;
   const shownRows = element?.rows ?? rows;
   const hasControls = hasAnyControl(shownRows);

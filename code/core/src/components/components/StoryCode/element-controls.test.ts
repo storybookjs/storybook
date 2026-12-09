@@ -166,7 +166,8 @@ describe('elementControls', () => {
     code?: string;
     typed?: string;
     error?: { message: string };
-    caret?: { code: string; at: number; first?: string[] };
+    at?: number;
+    first?: string[];
     takesArgs?: boolean;
   }) => {
     const update = vi.fn();
@@ -176,7 +177,8 @@ describe('elementControls', () => {
       storyId: 'button--default',
       code: input.code ?? input.typed ?? fresh,
       fresh: [fresh],
-      caret: input.caret,
+      at: input.at,
+      first: input.first,
       storyCode: {
         said: { storyId: 'button--default', code: input.typed, error: input.error },
         edited: input.typed !== undefined,
@@ -233,25 +235,21 @@ describe('elementControls', () => {
   it('says what it wrote, where its element starts, and the order its rows had', () => {
     const { controls, onWrite } = read({});
     element(controls).updateArgs({ disabled: true });
-    expect(onWrite).toHaveBeenCalledWith({
-      code: '<Button size={"sm"} disabled={true}>Go</Button>',
-      at: 0,
-      first: ['size', 'children'],
-    });
+    expect(onWrite).toHaveBeenCalledWith('<Button size={"sm"} disabled={true}>Go</Button>', 0, [
+      'size',
+      'children',
+    ]);
   });
 
   it('keeps the order of the rows a write had, while the caret stays where the write left it', () => {
     const written = '<Button size={"sm"} disabled={true}>Go</Button>';
-    const { controls } = read({
-      typed: written,
-      caret: { code: written, at: 0, first: ['size', 'children'] },
-    });
+    const { controls } = read({ typed: written, at: 0, first: ['size', 'children'] });
     expect(Object.keys(element(controls).rows)).toEqual(['size', 'children', 'disabled']);
   });
 
   it('asks for the props of another component only once a caret is in one', () => {
     const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
-    expect(read({ typed: nested, caret: { code: nested, at: 1 } }).controls).toMatchObject({
+    expect(read({ typed: nested, at: 1 }).controls).toMatchObject({
       name: 'Card',
       other: 'Card',
     });

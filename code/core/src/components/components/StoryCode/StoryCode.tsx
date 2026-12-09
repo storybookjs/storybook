@@ -33,7 +33,7 @@ interface Editor {
     doc: string,
     label: string,
     onChange: (doc: string) => void,
-    onCaret: (doc: string, at: number) => void
+    onCaret: (doc: string, at: number | undefined) => void
   ) => EditorView;
   replace: (view: EditorView, doc: string) => void;
   mistakeLine: (view: EditorView) => number | undefined;
@@ -235,10 +235,10 @@ export interface StoryCodeProps {
    */
   onChange?: (code: string) => void;
   /**
-   * Hears the code the editor holds and where the caret is in it whenever someone puts it
-   * somewhere: by the pointer, a key, or the focus.
+   * Hears the code the editor holds, from when it is there and whenever it changes, with where the
+   * caret is when someone put it there: by the pointer, a key, or the focus.
    */
-  onCaret?: (code: string, at: number) => void;
+  onCaret?: (code: string, at: number | undefined) => void;
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
   /**
@@ -373,6 +373,7 @@ export const StoryCode = ({
     const mounted = editor.mount(host.current!, shown, ariaLabel, typed, (doc, at) =>
       latest.current.onCaret?.(doc, at)
     );
+    latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
     return () => {
       clearTimeout(typing.current);

@@ -42,8 +42,8 @@ const whileTypedIn = EditorView.domEventHandlers({
 });
 
 // An editor in `parent` that holds `doc`, coloured as `language` reads it. `onChange` hears the
-// code after every change of it. `onCaret` hears the code and where the caret is in it whenever
-// someone puts it somewhere: by the pointer, a key, or the focus.
+// code after every change of it. `onCaret` hears it too, with where the caret is when someone put
+// it there: by the pointer, a key, or the focus.
 export function mount(
   parent: HTMLElement,
   {
@@ -57,7 +57,7 @@ export function mount(
     language: Language;
     label: string;
     onChange: (doc: string) => void;
-    onCaret: (doc: string, at: number) => void;
+    onCaret: (doc: string, at: number | undefined) => void;
   }
 ) {
   return new EditorView({
@@ -72,8 +72,9 @@ export function mount(
           if (update.docChanged) {
             onChange(doc.toString());
           }
-          if (update.selectionSet || (update.focusChanged && update.view.hasFocus)) {
-            onCaret(doc.toString(), selection.main.head);
+          const put = update.selectionSet || (update.focusChanged && update.view.hasFocus);
+          if (update.docChanged || put) {
+            onCaret(doc.toString(), put ? selection.main.head : undefined);
           }
         }),
         language,

@@ -140,18 +140,18 @@ export interface ElementControls {
   updateArgs: (args: Args) => void;
 }
 
-type Caret = { code: string; at: number; first?: string[] };
-
-// The controls of `code`, which is one of the forms of `fresh` while nobody typed in it. `other`
-// names the component whose props the rows still need, which `fetched` brings. `onWrite` hears
-// what a control wrote.
+// The controls of `code`, which is one of the forms of `fresh` while nobody typed in it, with the
+// caret `at` a place of it. `first` are the props a control's write keeps first. `other` names the
+// component whose props the rows still need, which `fetched` brings. `onWrite` hears what a control
+// wrote, where its element starts, and the order its rows had.
 export function elementControls(
   language: CodeLanguage,
   {
     storyId,
     code,
     fresh,
-    caret,
+    at,
+    first: kept,
     storyCode: { said, update, reset },
     story,
     fetched,
@@ -160,16 +160,17 @@ export function elementControls(
     storyId: StoryId;
     code: string;
     fresh: string[];
-    caret: Caret | undefined;
+    at: number | undefined;
+    first: string[] | undefined;
     storyCode: ReturnType<typeof useStoryCode>;
     story: ControlledStory;
     fetched: { name: string; argTypes: ArgTypes } | undefined;
-    onWrite: (caret: Caret) => void;
+    onWrite: (code: string, at: number, first: string[]) => void;
   }
 ): (ElementControls & { other?: string }) | { off: boolean } {
   const element = controlledElement(language, {
     code,
-    at: caret?.at,
+    at,
     component: story.component?.name,
     takesArgs: Boolean(story.parameters?.__isArgsStory),
   });
@@ -179,11 +180,11 @@ export function elementControls(
   }
   const own = element.name === story.component?.name;
   // A control that writes another prop does not move its row from under the hand that sets it.
-  const first = caret?.first ?? Object.keys(element.props);
+  const first = kept ?? Object.keys(element.props);
   return {
     name: element.name,
-    // Asked for once someone put the caret in such an element.
-    other: own || !caret ? undefined : element.name,
+    // Asked for once someone put the caret in such an element, or set one of its controls.
+    other: own || at === undefined ? undefined : element.name,
     ...elementRows({
       element,
       argTypes: own
@@ -204,7 +205,7 @@ export function elementControls(
       if (written === code) {
         return;
       }
-      onWrite({ code: written, at: element.at, first });
+      onWrite(written, element.at, first);
       // Code that says what the story's file says is no edit.
       if (fresh.includes(written)) {
         reset();

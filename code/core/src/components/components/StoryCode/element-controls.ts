@@ -70,7 +70,9 @@ export function watchComponent(
 // The rows of an element and the value its tag gives each: the props of its component (`argTypes`)
 // and what its tag writes, those named in `first` before the others. `inferRows` is what makes the
 // rows of a story's args. `content` is the prop the content between its tags is given as. A prop its
-// tag cannot give, as `gives` says, has a row without a control.
+// tag cannot give, as `gives` says, has a row without a control. With the story's `storyArgs`, such a
+// row of `argTypes`, and one its tag writes as code, keeps the control of that arg, which it names in
+// `kept`: what a control cannot write into the code it sets on the story, as before there was code.
 export function elementRows({
   element,
   argTypes,
@@ -80,6 +82,7 @@ export function elementRows({
   inferRows,
   content,
   gives = () => true,
+  storyArgs,
 }: {
   element: CodeElement;
   argTypes: ArgTypes | undefined;
@@ -89,7 +92,8 @@ export function elementRows({
   inferRows: typeof mergeServiceArgTypes;
   content: string;
   gives?: CodeLanguage['gives'];
-}): { rows: ArgTypes; args: Args } {
+  storyArgs?: Args;
+}): { rows: ArgTypes; args: Args; kept: string[] } {
   const args: Args = {};
   for (const [prop, given] of Object.entries(element.props)) {
     if ('value' in given) {
@@ -109,6 +113,7 @@ export function elementRows({
     },
   });
   const names = Object.keys(inferred);
+  const kept: string[] = [];
   const rows = Object.fromEntries(
     [
       ...first.filter((name) => names.includes(name)),
@@ -121,7 +126,14 @@ export function elementRows({
       // prop the dialect says no tag gives is given another way.
       const filled = (row.table?.category === 'slots' || !gives(name, row)) && name !== content;
       if (filled || (Object.hasOwn(element.props, name) && !Object.hasOwn(args, name))) {
-        return [name, { ...row, control: { disable: true } }];
+        if (!storyArgs || !argTypes || !Object.hasOwn(argTypes, name)) {
+          return [name, { ...row, control: { disable: true } }];
+        }
+        kept.push(name);
+        if (Object.hasOwn(storyArgs, name)) {
+          args[name] = storyArgs[name];
+        }
+        return [name, row];
       }
       const asJson = !row.control || (row.control as { type?: string }).type === 'object';
       // Text between the tags is typed as text, whatever the component says its children are.
@@ -129,7 +141,7 @@ export function elementRows({
       return asJson && type ? [name, { ...row, control: { type } }] : [name, row];
     })
   );
-  return { rows, args };
+  return { rows, args, kept };
 }
 
 /** The story whose controls are asked for, as whoever shows its controls knows it. */
@@ -141,6 +153,9 @@ export interface ControlledStory {
   components?: StoryComponentsService;
   /** What makes the rows of the story's args, which makes those of an element too. */
   inferRows: typeof mergeServiceArgTypes;
+  /** The story's args, and how to set them, for what a control cannot write into the code. */
+  args?: Args;
+  updateArgs?: (args: Args) => void;
 }
 
 /** The controls of the element `name`, to give the table in place of the story's own. */
@@ -163,7 +178,7 @@ export function elementControls(
     fresh,
     at,
     first: kept,
-    storyCode: { said, update, reset },
+    storyCode: { said, edited, update, reset },
     story,
     fetched,
     onWrite,
@@ -194,35 +209,45 @@ export function elementControls(
     language.component(element.name, [story.component.name]) !== undefined;
   // A control that writes another prop does not move its row from under the hand that sets it.
   const first = kept ?? Object.keys(element.props);
+  // Until the code is edited the story is drawn by its file, with its args.
+  const setsArgs = own && !edited && story.updateArgs;
+  const { kept: onStory, ...shown } = elementRows({
+    element,
+    argTypes: own
+      ? story.component?.argTypes
+      : fetched?.name === element.name
+        ? fetched.argTypes
+        : undefined,
+    first,
+    storyId,
+    // The story's `include` and `exclude` name props of its own component.
+    parameters: own
+      ? story.parameters
+      : {
+          ...story.parameters,
+          controls: { ...story.parameters?.controls, include: undefined, exclude: undefined },
+        },
+    inferRows: story.inferRows,
+    content: language.content,
+    gives: language.gives,
+    storyArgs: setsArgs ? (story.args ?? {}) : undefined,
+  });
   return {
     name: element.name,
     // Asked for once someone put the caret in such an element, or set one of its controls.
     other: own || at === undefined ? undefined : element.name,
-    ...elementRows({
-      element,
-      argTypes: own
-        ? story.component?.argTypes
-        : fetched?.name === element.name
-          ? fetched.argTypes
-          : undefined,
-      first,
-      storyId,
-      // The story's `include` and `exclude` name props of its own component.
-      parameters: own
-        ? story.parameters
-        : {
-            ...story.parameters,
-            controls: { ...story.parameters?.controls, include: undefined, exclude: undefined },
-          },
-      inferRows: story.inferRows,
-      content: language.content,
-      gives: language.gives,
-    }),
+    ...shown,
     updateArgs: (args) => {
-      const written = Object.entries(args).reduce(
-        (text, [prop, value]) => language.withProp(text, element.at, prop, value) ?? text,
-        code
-      );
+      const toStory = Object.entries(args).filter(([prop]) => onStory.includes(prop));
+      if (toStory.length > 0 && setsArgs) {
+        setsArgs(Object.fromEntries(toStory));
+      }
+      const written = Object.entries(args)
+        .filter(([prop]) => !onStory.includes(prop))
+        .reduce(
+          (text, [prop, value]) => language.withProp(text, element.at, prop, value) ?? text,
+          code
+        );
       if (written === code) {
         return;
       }

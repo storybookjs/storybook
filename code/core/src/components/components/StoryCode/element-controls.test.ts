@@ -177,6 +177,34 @@ describe('elementRows', () => {
     expect(rows.children).toMatchObject({ control: { type: 'text' } });
   });
 
+  it("keeps the story's arg control of a prop of its component that it cannot write", () => {
+    const card = controlledElement(jsx, { code, at: 3, takesArgs: false });
+    if (typeof card !== 'object') {
+      throw new Error('The code has a Card');
+    }
+    const { rows, args, kept } = elementRows({
+      element: { ...card, props: { ...card.props, icon: { code: '<Star />' } } },
+      argTypes: {
+        title: { name: 'title', type: { name: 'string' } },
+        icon: { name: 'icon', type: { name: 'other', value: 'ReactNode' } },
+        footer: { name: 'footer', type: { name: 'string' } },
+      },
+      first: [],
+      storyId: 'card--default',
+      parameters: {},
+      inferRows,
+      content: 'children',
+      gives: (prop) => prop !== 'footer',
+      storyArgs: { icon: 'star', footer: 'Fine print' },
+    });
+    // One the tag writes as code, and one no tag gives.
+    expect(kept).toEqual(['icon', 'footer']);
+    expect(args).toMatchObject({ title: 'One', icon: 'star', footer: 'Fine print' });
+    expect(rows.footer.control).not.toEqual({ disable: true });
+    // Elements between the tags are no arg of the story.
+    expect(rows.children.control).toEqual({ disable: true });
+  });
+
   it('gives a control to a story that takes no args', () => {
     expect(
       elementRows({
@@ -235,11 +263,14 @@ describe('elementControls', () => {
     at?: number;
     first?: string[];
     takesArgs?: boolean;
+    argTypes?: Record<string, { name: string }>;
+    language?: typeof jsx;
   }) => {
     const update = vi.fn();
+    const updateArgs = vi.fn();
     const reset = vi.fn();
     const onWrite = vi.fn();
-    const controls = elementControls(jsx, {
+    const controls = elementControls(input.language ?? jsx, {
       storyId: 'button--default',
       code: input.code ?? input.typed ?? fresh,
       fresh: [fresh],
@@ -255,14 +286,16 @@ describe('elementControls', () => {
         resetWith: () => () => {},
       },
       story: {
-        component: { name: 'Button', argTypes: {} },
+        component: { name: 'Button', argTypes: input.argTypes ?? {} },
         parameters: { __isArgsStory: input.takesArgs ?? false },
         inferRows,
+        args: { tooltip: 'Help' },
+        updateArgs,
       },
       fetched: undefined,
       onWrite,
     });
-    return { controls, update, reset, onWrite };
+    return { controls, update, reset, onWrite, updateArgs };
   };
   const element = (controls: ReturnType<typeof read>['controls']) => {
     if (!('name' in controls)) {
@@ -276,6 +309,19 @@ describe('elementControls', () => {
     element(controls).updateArgs({ size: 'lg' });
     expect(update).toHaveBeenCalledWith('<Button size={"lg"}>Go</Button>');
     expect(reset).not.toHaveBeenCalled();
+  });
+
+  it('sets on the story what no tag gives, until the code is edited', () => {
+    const argTypes = { tooltip: { name: 'tooltip' } };
+    const language = { ...jsx, gives: (prop: string) => prop !== 'tooltip' };
+    const { controls, update, updateArgs } = read({ argTypes, language });
+    expect(element(controls).args.tooltip).toBe('Help');
+    element(controls).updateArgs({ tooltip: 'More', size: 'lg' });
+    expect(updateArgs).toHaveBeenCalledExactlyOnceWith({ tooltip: 'More' });
+    expect(update).toHaveBeenCalledWith('<Button size={"lg"}>Go</Button>');
+
+    const typed = read({ argTypes, language, typed: fresh });
+    expect(element(typed.controls).rows.tooltip.control).toEqual({ disable: true });
   });
 
   it('writes every prop of one change into the code at once', () => {

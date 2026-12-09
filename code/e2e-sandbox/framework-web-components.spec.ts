@@ -245,23 +245,29 @@ test.describe('Web Components docgen server', () => {
       await expect(value).toHaveText('3 clicks');
     });
 
-    test('a control writes an attribute into the html, and has none for a property', async ({
+    test('a control writes an attribute into the html, and sets a property on the story', async ({
       page,
     }) => {
       const sbPage = new SbPage(page, expect);
       await sbPage.navigateToStory(COUNTER_TITLE, 'attributes');
       await sbPage.viewAddonPanel('Controls');
       const panel = sbPage.panelContent();
-      const value = sbPage.previewRoot().locator('demo-wc-counter [part="value"]');
+      const code = panel.getByTestId('story-code');
+      const counter = sbPage.previewRoot().locator('demo-wc-counter');
       await expect(panel.getByText('Props of')).toContainText('<demo-wc-counter>');
 
+      // `badges` is a property without an attribute: its control sets the arg, as before there was
+      // code, and the html says it in a script.
+      await panel.locator('select#control-badges').selectOption(['hot']);
+      await expect(counter.locator('[part="badge"]')).toHaveText('hot');
+      await expect(code).toContainText(".badges = ['hot']");
+
       await panel.locator('#control-count').fill('7');
-      await expect(panel.getByTestId('story-code')).toContainText('count="7"');
-      await expect(value).toHaveText('7 clicks');
-      // `badges` is a property without an attribute, which the tag cannot give.
-      await expect(
-        panel.getByRole('row', { name: /^badges/ }).locator('input, select, textarea')
-      ).toHaveCount(0);
+      await expect(code).toContainText('count="7"');
+      await expect(counter.locator('[part="value"]')).toHaveText('7 clicks');
+      await expect(counter.locator('[part="badge"]')).toHaveText('hot');
+      // The code draws the story now, so an arg would go nowhere.
+      await expect(panel.locator('select#control-badges')).toBeDisabled();
     });
 
     test('the editor offers every custom element of the project, and the attributes of one', async ({

@@ -268,7 +268,7 @@ test.describe('Web Components docgen server', () => {
       await expect(counter.locator('[part="badge"]')).toHaveText('hot');
       await expect(code).toContainText(".badges = ['hot']");
 
-      await editorOf(code);
+      await code.locator('pre[tabindex]').getByText('<demo-wc-counter').first().click();
       await expect(head).toHaveText('<demo-wc-counter>');
       // `count="3"` is text in html, and the number `count` takes.
       await panel.locator('#control-count').fill('7');

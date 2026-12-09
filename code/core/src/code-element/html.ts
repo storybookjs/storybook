@@ -95,6 +95,7 @@ export function html(dialect: HtmlDialect): CodeLanguage {
     {
       parse: (code) => markup.parse(mask(code)),
       tags: ['OpenTag', 'SelfClosingTag'],
+      start: ['StartTag', 'IncompleteTag'],
       names: ['TagName'],
       attribute: 'Attribute',
       end: 'EndTag',

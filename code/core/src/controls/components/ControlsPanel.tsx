@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { framedPreview, useStoryCode } from 'storybook/internal/components';
+import { framedPreview, useElementControls, useStoryCode } from 'storybook/internal/components';
 import { STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
 import type { ArgTypes, DocgenPayload, StoryId } from 'storybook/internal/types';
 
@@ -16,7 +16,11 @@ import {
   useStorybookApi,
   useStorybookState,
 } from 'storybook/manager-api';
-import type { DocgenService, StoryDocsService } from 'storybook/open-service';
+import type {
+  DocgenService,
+  StoryComponentsService,
+  StoryDocsService,
+} from 'storybook/open-service';
 import { styled } from 'storybook/theming/emotion';
 
 import {
@@ -66,6 +70,7 @@ interface ControlsPanelProps {
   createStory: (storyName: string) => Promise<unknown>;
   docgenService?: DocgenService;
   storyDocsService?: StoryDocsService;
+  storyComponentsService?: StoryComponentsService;
 }
 
 function applyPresetColors(rows: ArgTypes, presetColors: PresetColor[] | undefined) {
@@ -83,13 +88,16 @@ function applyPresetColors(rows: ArgTypes, presetColors: PresetColor[] | undefin
   return withPresetColors;
 }
 
+// `componentName` is what the story's code calls the component that `rows` are the props of.
 function ControlsPanelTable({
   rows,
+  componentName,
   isLoading,
   saveStory,
   createStory,
   storyDocsService,
-}: ControlsPanelProps & { rows: ArgTypes; isLoading: boolean }) {
+  storyComponentsService,
+}: ControlsPanelProps & { rows: ArgTypes; componentName?: string; isLoading: boolean }) {
   const [args, updateArgs, resetArgs, initialArgs] = useArgs();
   const [globals] = useGlobals();
   const {
@@ -103,15 +111,37 @@ function ControlsPanelTable({
   const api = useStorybookApi();
   const storyData = api.getCurrentStoryData();
 
-  const hasControls = hasAnyControl(rows);
-  const withPresetColors = applyPresetColors(rows, presetColors);
-  // A story of a composed Storybook has its code in that Storybook's preview.
+  // Code is asked of the preview only where it is live, the only code that can be typed in.
+  const [liveStoryId, setLiveStoryId] = useState<StoryId>();
+  const onLive = useCallback(
+    (live: boolean) => setLiveStoryId(live ? storyData.id : undefined),
+    [storyData.id]
+  );
+  // A story of a composed Storybook has its code in that Storybook's preview, and may share an id
+  // with a story of this one.
   const storyCode = useStoryCode(
     storyData.id,
     framedPreview,
     api,
-    Boolean(storyDocsService) && storyData.type === 'story' && !storyData.refId
+    liveStoryId === storyData.id && !storyData.refId,
+    storyComponentsService
   );
+  const controls = useElementControls(
+    storyData.id,
+    storyCode,
+    disable
+      ? undefined
+      : {
+          component:
+            componentName === undefined ? undefined : { name: componentName, argTypes: rows },
+          parameters: storyData.parameters,
+          components: storyComponentsService,
+          inferRows: mergeServiceArgTypes,
+        }
+  );
+  const element = 'name' in controls ? controls : undefined;
+  const shownRows = element?.rows ?? rows;
+  const hasControls = hasAnyControl(shownRows);
 
   const hasUpdatedArgs = useMemo(
     () => !!args && !!initialArgs && !deepEqual(clean(args), clean(initialArgs)),
@@ -135,20 +165,25 @@ function ControlsPanelTable({
           story={storyData}
           service={storyDocsService}
           storyCode={storyCode}
+          onLive={onLive}
+          resets={disable}
         />
       )}
       {!disable && (
         <ArgsTable
           key={path} // resets state when switching stories
           compact={!expanded && hasControls}
-          rows={withPresetColors}
-          args={args}
+          rows={applyPresetColors(shownRows, presetColors)}
+          args={element?.args ?? args}
           globals={globals}
-          updateArgs={updateArgs}
+          updateArgs={element?.updateArgs ?? updateArgs}
           resetArgs={storyCode.resetWith(resetArgs)}
           codeEdited={storyCode.edited}
+          off={'off' in controls && controls.off}
+          element={element?.name}
           inAddonPanel
-          sort={sort}
+          // What the tag writes comes first, in the order it writes it.
+          sort={element ? 'none' : sort}
           isLoading={isLoading}
         />
       )}
@@ -300,6 +335,7 @@ function ServiceControlsPanel({
       <ControlsPanelTable
         {...props}
         rows={rows}
+        componentName={docgenPayload?.name}
         isLoading={!isStoryPrepared || (isDocgenLoading && !hasAnyControl(rows))}
       />
     </>

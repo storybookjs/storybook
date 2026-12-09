@@ -15,6 +15,7 @@ import {
   type ResponseData,
   SET_GLOBALS,
   STORY_ARGS_UPDATED,
+  STORY_CODE_DOES_NOT_COMPILE,
   STORY_CODE_UPDATED,
   STORY_HOT_UPDATED,
   STORY_INDEX_INVALIDATED,
@@ -71,6 +72,8 @@ type StoryCode<TRenderer extends Renderer> = {
   // file's.
   renderBefore?: ArgsStoryFn<TRenderer>;
 };
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class Preview<TRenderer extends Renderer> {
   protected storyStoreValue?: StoryStore<TRenderer>;
@@ -495,6 +498,12 @@ export class Preview<TRenderer extends Renderer> {
     );
   }
 
+  /** The names a story's file hands out, which is all of the file that typed code can name. */
+  async storyCodeNames({ storyId }: StoryCodePayload): Promise<string[]> {
+    const loaded = await this.loadStoryForCode(storyId);
+    return Object.keys(loaded?.csfFile.moduleScope?.() ?? {});
+  }
+
   // Only that it changed: typed code is not for whoever hears the channel.
   private emitStoryCodeUpdated(storyId: StoryId) {
     this.channel.emit(STORY_CODE_UPDATED, { storyId } satisfies StoryCodePayload);
@@ -533,22 +542,32 @@ export class Preview<TRenderer extends Renderer> {
     const isLastTyped = () => this.storyCodes.get(storyId) === typed;
 
     let render: ArgsStoryFn<TRenderer> | undefined;
-    const onError = (error: unknown) => {
+    const onError = (error: unknown, said = `This does not render: ${messageOf(error)}`) => {
+      const lastTyped = this.storyCodes.get(storyId);
       if (render && store.getRenderFromCode(story) === render) {
-        const lastTyped = this.storyCodes.get(storyId);
         store.setRenderFromCode(story, lastTyped?.renderBefore);
         delete lastTyped?.renderBefore;
         this.rerenderStory(storyId);
+      } else if (render && lastTyped?.renderBefore === render) {
+        // Code typed while this was drawn would go back to it.
+        lastTyped.renderBefore = typed.renderBefore;
       }
       if (isLastTyped() && !typed.error) {
-        typed.error = { message: String(error) };
+        typed.error = { message: said };
         this.emitStoryCodeUpdated(storyId);
       }
     };
 
     try {
-      render = await renderFromCode(code, { scope: csfFile.moduleScope(), onError });
+      render = await renderFromCode(code, {
+        scope: csfFile.moduleScope(),
+        render: story.originalStoryFn,
+        onError,
+      });
     } catch (error) {
+      if (error instanceof SyntaxError) {
+        return onError(error, STORY_CODE_DOES_NOT_COMPILE);
+      }
       if (!(error instanceof EvalError)) {
         return onError(error);
       }

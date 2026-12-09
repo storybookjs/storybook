@@ -78,39 +78,65 @@ export class HelloComponent {
 }));
 
 export const Basic = meta.story(() => ({
-	template: `
-		<div class="w-full max-w-md">
-			<hlm-code-block>
-				<pre hlmCodeBlockContent>{{ '$ pnpm build\\n> ng build\\n\\n✔ Browser application bundle generation complete.\\n\\nInitial chunk files | Names     |  Raw size\\npolyfills.js        | polyfills |  34.52 kB\\nmain.js             | main      | 210.45 kB\\n\\nOutput location: dist/app' }}</pre>
-			</hlm-code-block>
-		</div>
-	`,
-}));
-
-export const Header = meta.story(() => ({
 	props: {
-		_command: 'pnpm add -D @spartan-ng/cli',
+		_output: `$ pnpm build
+> ng build
+
+✔ Browser application bundle generation complete.
+
+Initial chunk files | Names     |  Raw size
+polyfills.js        | polyfills |  34.52 kB
+main.js             | main      | 210.45 kB
+
+Output location: dist/app`,
 	},
 	template: `
 		<div class="w-full max-w-md">
 			<hlm-code-block>
-				<hlm-code-block-header>
-					<hlm-code-block-title>
-						<ng-icon name="lucideTerminal" />
-						Terminal
-					</hlm-code-block-title>
-					<hlm-code-block-actions>
-						<button hlmCodeBlockCopyButton [value]="_command"></button>
-					</hlm-code-block-actions>
-				</hlm-code-block-header>
-				<pre hlmCodeBlockContent>{{ '$ undefined\\nPackages: +14\\nProgress: resolved 412, reused 398, downloaded 14, added 14, done\\nDone in 2.8s using pnpm v10.18.0' }}</pre>
+				<pre hlmCodeBlockContent>{{ _output }}</pre>
 			</hlm-code-block>
 		</div>
 	`,
 }));
 
+export const Header = meta.story(() => {
+	const _command = 'pnpm add -D @spartan-ng/cli';
+	const _output = `$ ${_command}
+Packages: +14
+Progress: resolved 412, reused 398, downloaded 14, added 14, done
+Done in 2.8s using pnpm v10.18.0`;
+	return {
+		props: {
+			_command,
+			_output,
+		},
+		template: `
+			<div class="w-full max-w-md">
+				<hlm-code-block>
+					<hlm-code-block-header>
+						<hlm-code-block-title>
+							<ng-icon name="lucideTerminal" />
+							Terminal
+						</hlm-code-block-title>
+						<hlm-code-block-actions>
+							<button hlmCodeBlockCopyButton [value]="_command"></button>
+						</hlm-code-block-actions>
+					</hlm-code-block-header>
+					<pre hlmCodeBlockContent>{{ _output }}</pre>
+				</hlm-code-block>
+			</div>
+		`,
+	};
+});
+
 export const Actions = meta.story(() => ({
 	props: {
+		_output: `$ pnpm lint
+apps/web/src/app/message-list.component.ts
+  18:22  error    Unsafe call of an \`any\` typed value  @typescript-eslint/no-unsafe-call
+  42:7   warning  'scrollToBottom' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+✖ 2 problems (1 error, 1 warning)`,
 		_wrap: signal(false),
 		_download(value: string, filename: string): void {
 			const url = URL.createObjectURL(new Blob([value], { type: 'text/plain' }));
@@ -145,102 +171,90 @@ export const Actions = meta.story(() => ({
 							variant="ghost"
 							size="icon-xs"
 							aria-label="Download"
-							(click)="_download('$ pnpm lint\\napps/web/src/app/message-list.component.ts\\n  18:22  error    Unsafe call of an \`any\` typed value  @typescript-eslint/no-unsafe-call\\n  42:7   warning  \\'scrollToBottom\\' is assigned a value but never used  @typescript-eslint/no-unused-vars\\n\\n✖ 2 problems (1 error, 1 warning)', 'lint.log')"
+							(click)="_download(_output, 'lint.log')"
 						>
 							<ng-icon name="lucideDownload" />
 						</button>
-						<button hlmCodeBlockCopyButton value="$ pnpm lint
-		apps/web/src/app/message-list.component.ts
-		  18:22  error    Unsafe call of an \`any\` typed value  @typescript-eslint/no-unsafe-call
-		  42:7   warning  'scrollToBottom' is assigned a value but never used  @typescript-eslint/no-unused-vars
-
-		✖ 2 problems (1 error, 1 warning)"></button>
+						<button hlmCodeBlockCopyButton [value]="_output"></button>
 					</hlm-code-block-actions>
 				</hlm-code-block-header>
-				<pre hlmCodeBlockContent code="$ pnpm lint
-		apps/web/src/app/message-list.component.ts
-		  18:22  error    Unsafe call of an \`any\` typed value  @typescript-eslint/no-unsafe-call
-		  42:7   warning  'scrollToBottom' is assigned a value but never used  @typescript-eslint/no-unused-vars
-
-		✖ 2 problems (1 error, 1 warning)" [wrap]="_wrap()"></pre>
+				<pre hlmCodeBlockContent [code]="_output" [wrap]="_wrap()"></pre>
 			</hlm-code-block>
 		</div>
 	`,
 }));
 
 export const FloatingActions = meta.story(() => ({
+	props: {
+		_output: `$ pnpm add @spartan-ng/brain
+Progress: resolved 412, reused 398, downloaded 14, added 14, done
+dependencies:
++ @angular/cdk 20.2.0
++ @spartan-ng/brain 1.0.0
++ @spartan-ng/helm 1.0.0
+Done in 2.8s using pnpm v10.18.0`,
+	},
 	template: `
 		<div class="w-full max-w-md">
 			<hlm-code-block>
 				<hlm-code-block-actions>
-					<button hlmCodeBlockCopyButton value="$ pnpm add @spartan-ng/brain
-		Progress: resolved 412, reused 398, downloaded 14, added 14, done
-		dependencies:
-		+ @angular/cdk 20.2.0
-		+ @spartan-ng/brain 1.0.0
-		+ @spartan-ng/helm 1.0.0
-		Done in 2.8s using pnpm v10.18.0"></button>
+					<button hlmCodeBlockCopyButton [value]="_output"></button>
 				</hlm-code-block-actions>
-				<pre hlmCodeBlockContent code="$ pnpm add @spartan-ng/brain
-		Progress: resolved 412, reused 398, downloaded 14, added 14, done
-		dependencies:
-		+ @angular/cdk 20.2.0
-		+ @spartan-ng/brain 1.0.0
-		+ @spartan-ng/helm 1.0.0
-		Done in 2.8s using pnpm v10.18.0"></pre>
+				<pre hlmCodeBlockContent [code]="_output"></pre>
 			</hlm-code-block>
 		</div>
 	`,
 }));
 
 export const LineNumbers = meta.story(() => ({
+	props: {
+		_code: `{
+  "name": "chat",
+  "private": true,
+  "scripts": {
+    "start": "ng serve",
+    "build": "ng build"
+  }
+}`,
+	},
 	template: `
 		<div class="w-full max-w-md">
 			<hlm-code-block>
-				<pre hlmCodeBlockContent code="{
-		  &quot;name&quot;: &quot;chat&quot;,
-		  &quot;private&quot;: true,
-		  &quot;scripts&quot;: {
-		    &quot;start&quot;: &quot;ng serve&quot;,
-		    &quot;build&quot;: &quot;ng build&quot;
-		  }
-		}" lineNumbers></pre>
+				<pre hlmCodeBlockContent [code]="_code" lineNumbers></pre>
 			</hlm-code-block>
 		</div>
 	`,
 }));
 
-export const StartLine = meta.story(() => ({
-	template: `
-		<div class="w-full max-w-md">
-			<hlm-code-block>
-				<hlm-code-block-header>
-					<hlm-code-block-title>app/dashboard/dashboard.component.ts</hlm-code-block-title>
-					<hlm-code-block-actions>
-						<button hlmCodeBlockCopyButton value="  if (!this._session) {
-		    this._router.navigate(['/login']);
-		  }
+export const StartLine = meta.story(() => {
+	const _code = `  if (!_session) {
+    _router.navigate(['/login']);
+  }
 
-		  return this._db.project.findMany({
-		    where: { ownerId: this._session.userId },
-		    orderBy: { updatedAt: 'desc' },
-		  });
-		}"></button>
-					</hlm-code-block-actions>
-				</hlm-code-block-header>
-				<pre hlmCodeBlockContent code="  if (!this._session) {
-		    this._router.navigate(['/login']);
-		  }
-
-		  return this._db.project.findMany({
-		    where: { ownerId: this._session.userId },
-		    orderBy: { updatedAt: 'desc' },
-		  });
-		}" lineNumbers [startLine]="10"></pre>
-			</hlm-code-block>
-		</div>
-	`,
-}));
+  return _db.project.findMany({
+    where: { ownerId: _session.userId },
+    orderBy: { updatedAt: 'desc' },
+  });
+}`;
+	return {
+		props: {
+			_code,
+		},
+		template: `
+			<div class="w-full max-w-md">
+				<hlm-code-block>
+					<hlm-code-block-header>
+						<hlm-code-block-title>app/dashboard/dashboard.component.ts</hlm-code-block-title>
+						<hlm-code-block-actions>
+							<button hlmCodeBlockCopyButton [value]="_code"></button>
+						</hlm-code-block-actions>
+					</hlm-code-block-header>
+					<pre hlmCodeBlockContent [code]="_code" lineNumbers [startLine]="10"></pre>
+				</hlm-code-block>
+			</div>
+		`,
+	};
+});
 
 export const Wrap = meta.story(() => ({
 	template: `
@@ -319,100 +333,34 @@ export const Diff = meta.story(() => {
 });
 
 export const Height = meta.story(() => ({
+	props: {
+		_logs: Array.from(
+				{ length: 40 },
+				(_, index) =>
+					`[${String(index + 1).padStart(2, '0')}] GET /api/health 200 in ${12 + Math.floor(index / 6) * 2 + (index % 6) * 7}ms`,
+			).join('\n'),
+	},
 	template: `
 		<div class="w-full max-w-md">
 			<hlm-code-block>
 				<hlm-code-block-header>
 					<hlm-code-block-title>Logs</hlm-code-block-title>
 					<hlm-code-block-actions>
-						<button hlmCodeBlockCopyButton value="[01] GET /api/health 200 in 12ms
-		[02] GET /api/health 200 in 19ms
-		[03] GET /api/health 200 in 26ms
-		[04] GET /api/health 200 in 33ms
-		[05] GET /api/health 200 in 40ms
-		[06] GET /api/health 200 in 47ms
-		[07] GET /api/health 200 in 14ms
-		[08] GET /api/health 200 in 21ms
-		[09] GET /api/health 200 in 28ms
-		[10] GET /api/health 200 in 35ms
-		[11] GET /api/health 200 in 42ms
-		[12] GET /api/health 200 in 49ms
-		[13] GET /api/health 200 in 16ms
-		[14] GET /api/health 200 in 23ms
-		[15] GET /api/health 200 in 30ms
-		[16] GET /api/health 200 in 37ms
-		[17] GET /api/health 200 in 44ms
-		[18] GET /api/health 200 in 51ms
-		[19] GET /api/health 200 in 18ms
-		[20] GET /api/health 200 in 25ms
-		[21] GET /api/health 200 in 32ms
-		[22] GET /api/health 200 in 39ms
-		[23] GET /api/health 200 in 46ms
-		[24] GET /api/health 200 in 53ms
-		[25] GET /api/health 200 in 20ms
-		[26] GET /api/health 200 in 27ms
-		[27] GET /api/health 200 in 34ms
-		[28] GET /api/health 200 in 41ms
-		[29] GET /api/health 200 in 48ms
-		[30] GET /api/health 200 in 55ms
-		[31] GET /api/health 200 in 22ms
-		[32] GET /api/health 200 in 29ms
-		[33] GET /api/health 200 in 36ms
-		[34] GET /api/health 200 in 43ms
-		[35] GET /api/health 200 in 50ms
-		[36] GET /api/health 200 in 57ms
-		[37] GET /api/health 200 in 24ms
-		[38] GET /api/health 200 in 31ms
-		[39] GET /api/health 200 in 38ms
-		[40] GET /api/health 200 in 45ms"></button>
+						<button hlmCodeBlockCopyButton [value]="_logs"></button>
 					</hlm-code-block-actions>
 				</hlm-code-block-header>
-				<pre hlmCodeBlockContent code="[01] GET /api/health 200 in 12ms
-		[02] GET /api/health 200 in 19ms
-		[03] GET /api/health 200 in 26ms
-		[04] GET /api/health 200 in 33ms
-		[05] GET /api/health 200 in 40ms
-		[06] GET /api/health 200 in 47ms
-		[07] GET /api/health 200 in 14ms
-		[08] GET /api/health 200 in 21ms
-		[09] GET /api/health 200 in 28ms
-		[10] GET /api/health 200 in 35ms
-		[11] GET /api/health 200 in 42ms
-		[12] GET /api/health 200 in 49ms
-		[13] GET /api/health 200 in 16ms
-		[14] GET /api/health 200 in 23ms
-		[15] GET /api/health 200 in 30ms
-		[16] GET /api/health 200 in 37ms
-		[17] GET /api/health 200 in 44ms
-		[18] GET /api/health 200 in 51ms
-		[19] GET /api/health 200 in 18ms
-		[20] GET /api/health 200 in 25ms
-		[21] GET /api/health 200 in 32ms
-		[22] GET /api/health 200 in 39ms
-		[23] GET /api/health 200 in 46ms
-		[24] GET /api/health 200 in 53ms
-		[25] GET /api/health 200 in 20ms
-		[26] GET /api/health 200 in 27ms
-		[27] GET /api/health 200 in 34ms
-		[28] GET /api/health 200 in 41ms
-		[29] GET /api/health 200 in 48ms
-		[30] GET /api/health 200 in 55ms
-		[31] GET /api/health 200 in 22ms
-		[32] GET /api/health 200 in 29ms
-		[33] GET /api/health 200 in 36ms
-		[34] GET /api/health 200 in 43ms
-		[35] GET /api/health 200 in 50ms
-		[36] GET /api/health 200 in 57ms
-		[37] GET /api/health 200 in 24ms
-		[38] GET /api/health 200 in 31ms
-		[39] GET /api/health 200 in 38ms
-		[40] GET /api/health 200 in 45ms" class="scroll-fade-y max-h-64"></pre>
+				<pre hlmCodeBlockContent [code]="_logs" class="scroll-fade-y max-h-64"></pre>
 			</hlm-code-block>
 		</div>
 	`,
 }));
 
 export const Size = meta.story(() => ({
+	props: {
+		_output: `$ pnpm add @spartan-ng/brain
+Progress: resolved 412, reused 398, downloaded 14, added 14, done
+Done in 2.8s using pnpm v10.18.0`,
+	},
 	template: `
 		<div class="grid w-full max-w-md gap-4">
 			<hlm-code-block>
@@ -422,14 +370,10 @@ export const Size = meta.story(() => ({
 						Terminal
 					</hlm-code-block-title>
 					<hlm-code-block-actions>
-						<button hlmCodeBlockCopyButton value="$ pnpm add @spartan-ng/brain
-		Progress: resolved 412, reused 398, downloaded 14, added 14, done
-		Done in 2.8s using pnpm v10.18.0"></button>
+						<button hlmCodeBlockCopyButton [value]="_output"></button>
 					</hlm-code-block-actions>
 				</hlm-code-block-header>
-				<pre hlmCodeBlockContent code="$ pnpm add @spartan-ng/brain
-		Progress: resolved 412, reused 398, downloaded 14, added 14, done
-		Done in 2.8s using pnpm v10.18.0"></pre>
+				<pre hlmCodeBlockContent [code]="_output"></pre>
 			</hlm-code-block>
 			<hlm-code-block size="sm">
 				<hlm-code-block-header>
@@ -438,34 +382,31 @@ export const Size = meta.story(() => ({
 						Terminal
 					</hlm-code-block-title>
 					<hlm-code-block-actions>
-						<button hlmCodeBlockCopyButton value="$ pnpm add @spartan-ng/brain
-		Progress: resolved 412, reused 398, downloaded 14, added 14, done
-		Done in 2.8s using pnpm v10.18.0"></button>
+						<button hlmCodeBlockCopyButton [value]="_output"></button>
 					</hlm-code-block-actions>
 				</hlm-code-block-header>
-				<pre hlmCodeBlockContent code="$ pnpm add @spartan-ng/brain
-		Progress: resolved 412, reused 398, downloaded 14, added 14, done
-		Done in 2.8s using pnpm v10.18.0" wrap></pre>
+				<pre hlmCodeBlockContent [code]="_output" wrap></pre>
 			</hlm-code-block>
 		</div>
 	`,
 }));
 
 export const Destructive = meta.story(() => ({
+	props: {
+		_error: `TypeError: Cannot read properties of undefined (reading 'pipe')
+    at MessageListComponent.ngOnInit (app/message-list.component.ts:18:22)
+    at callHook (core.mjs:16305:18)`,
+	},
 	template: `
 		<div class="w-full max-w-md">
 			<hlm-code-block variant="destructive">
 				<hlm-code-block-header>
 					<hlm-code-block-title>Error</hlm-code-block-title>
 					<hlm-code-block-actions>
-						<button hlmCodeBlockCopyButton value="TypeError: Cannot read properties of undefined (reading 'pipe')
-		    at MessageListComponent.ngOnInit (app/message-list.component.ts:18:22)
-		    at callHook (core.mjs:16305:18)"></button>
+						<button hlmCodeBlockCopyButton [value]="_error"></button>
 					</hlm-code-block-actions>
 				</hlm-code-block-header>
-				<pre hlmCodeBlockContent code="TypeError: Cannot read properties of undefined (reading 'pipe')
-		    at MessageListComponent.ngOnInit (app/message-list.component.ts:18:22)
-		    at callHook (core.mjs:16305:18)" wrap></pre>
+				<pre hlmCodeBlockContent [code]="_error" wrap></pre>
 			</hlm-code-block>
 		</div>
 	`,

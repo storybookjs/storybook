@@ -72,6 +72,10 @@ const meta = preview.meta({
 });
 
 export const Demo = meta.story(() => ({
+	props: {
+		_diff: ` package.json | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)`,
+	},
 	template: `
 		<div class="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
 			<hlm-message align="end">
@@ -118,8 +122,7 @@ export const Demo = meta.story(() => ({
 							</button>
 							<hlm-trace-collapsible-content>
 								<hlm-code-block size="sm">
-									<pre hlmCodeBlockContent code=" package.json | 2 +-
-		 1 file changed, 1 insertion(+), 1 deletion(-)"></pre>
+									<pre hlmCodeBlockContent [code]="_diff"></pre>
 								</hlm-code-block>
 							</hlm-trace-collapsible-content>
 						</hlm-trace-collapsible>
@@ -253,6 +256,10 @@ export const Description = meta.story(() => ({
 }));
 
 export const Collapsible = meta.story(() => ({
+	props: {
+		_output: `$ node --version
+v24.18.0`,
+	},
 	template: `
 		<div class="w-full max-w-sm">
 			<hlm-trace-collapsible>
@@ -266,8 +273,7 @@ export const Collapsible = meta.story(() => ({
 				</button>
 				<hlm-trace-collapsible-content>
 					<hlm-code-block size="sm">
-						<pre hlmCodeBlockContent wrap code="$ node --version
-		v24.18.0" class="max-h-64"></pre>
+						<pre hlmCodeBlockContent wrap [code]="_output" class="max-h-64"></pre>
 					</hlm-code-block>
 				</hlm-trace-collapsible-content>
 			</hlm-trace-collapsible>
@@ -277,6 +283,10 @@ export const Collapsible = meta.story(() => ({
 
 export const OpenStatus = meta.story(() => ({
 	props: {
+		_nodeOutput: `$ node --version
+v24.18.0`,
+		_pnpmOutput: `$ pnpm --version
+10.33.4`,
 		_open: signal(false),
 	},
 	template: `
@@ -292,8 +302,7 @@ export const OpenStatus = meta.story(() => ({
 				</button>
 				<hlm-trace-collapsible-content>
 					<hlm-code-block size="sm">
-						<pre hlmCodeBlockContent wrap code="$ node --version
-		v24.18.0" class="max-h-64"></pre>
+						<pre hlmCodeBlockContent wrap [code]="_nodeOutput" class="max-h-64"></pre>
 					</hlm-code-block>
 				</hlm-trace-collapsible-content>
 			</hlm-trace-collapsible>
@@ -308,8 +317,7 @@ export const OpenStatus = meta.story(() => ({
 				</button>
 				<hlm-trace-collapsible-content>
 					<hlm-code-block size="sm">
-						<pre hlmCodeBlockContent wrap code="$ pnpm --version
-		10.33.4" class="max-h-64"></pre>
+						<pre hlmCodeBlockContent wrap [code]="_pnpmOutput" class="max-h-64"></pre>
 					</hlm-code-block>
 				</hlm-trace-collapsible-content>
 			</hlm-trace-collapsible>
@@ -581,6 +589,27 @@ export const ChainOfThought = meta.story(() => ({
 }));
 
 export const Commit = meta.story(() => ({
+	props: {
+		_files: [
+				{
+					icon: 'lucideFilePen',
+					label: 'Edited',
+					path: 'app/login/page.tsx',
+					stat: '+2 -2',
+					diff: `- redirect('/dashboard')
++ redirect('/projects')`,
+				},
+				{
+					icon: 'lucideFilePlus',
+					label: 'Added',
+					path: 'lib/auth/redirect.ts',
+					stat: '+7 -0',
+					diff: `+ export function redirect(to: string) {
++   return { to };
++ }`,
+				},
+			],
+	},
 	template: `
 		<hlm-trace class="max-w-sm">
 			<hlm-trace-collapsible [expanded]="true">
@@ -594,42 +623,26 @@ export const Commit = meta.story(() => ({
 				</button>
 				<hlm-trace-collapsible-content>
 					<hlm-trace>
-						<hlm-sheet>
-							<button hlmSheetTrigger side="right" hlmTraceLine>
-								<hlm-trace-icon>
-									<ng-icon name="lucideFilePen" />
-								</hlm-trace-icon>
-								<hlm-trace-title>Edited app/login/page.tsx</hlm-trace-title>
-								<hlm-trace-description class="font-mono">+2 -2</hlm-trace-description>
-							</button>
-							<hlm-sheet-content *hlmSheetPortal="let ctx" class="sm:w-7xl">
-								<hlm-sheet-header>
-									<h3 hlmSheetTitle>app/login/page.tsx</h3>
-									<p hlmSheetDescription>Edited · +2 -2</p>
-								</hlm-sheet-header>
-								<pre
-									class="bg-muted text-foreground mx-6 overflow-x-auto rounded-md p-3 font-mono text-xs"
-								><code>{{ '- redirect(\\'/dashboard\\')\\n+ redirect(\\'/projects\\')' }}</code></pre>
-							</hlm-sheet-content>
-						</hlm-sheet>
-						<hlm-sheet>
-							<button hlmSheetTrigger side="right" hlmTraceLine>
-								<hlm-trace-icon>
-									<ng-icon name="lucideFilePlus" />
-								</hlm-trace-icon>
-								<hlm-trace-title>Added lib/auth/redirect.ts</hlm-trace-title>
-								<hlm-trace-description class="font-mono">+7 -0</hlm-trace-description>
-							</button>
-							<hlm-sheet-content *hlmSheetPortal="let ctx" class="sm:w-7xl">
-								<hlm-sheet-header>
-									<h3 hlmSheetTitle>lib/auth/redirect.ts</h3>
-									<p hlmSheetDescription>Added · +7 -0</p>
-								</hlm-sheet-header>
-								<pre
-									class="bg-muted text-foreground mx-6 overflow-x-auto rounded-md p-3 font-mono text-xs"
-								><code>{{ '+ export function redirect(to: string) {\\n+   return { to };\\n+ }' }}</code></pre>
-							</hlm-sheet-content>
-						</hlm-sheet>
+						@for (file of _files; track file.path) {
+							<hlm-sheet>
+								<button hlmSheetTrigger side="right" hlmTraceLine>
+									<hlm-trace-icon>
+										<ng-icon [name]="file.icon" />
+									</hlm-trace-icon>
+									<hlm-trace-title>{{ file.label }} {{ file.path }}</hlm-trace-title>
+									<hlm-trace-description class="font-mono">{{ file.stat }}</hlm-trace-description>
+								</button>
+								<hlm-sheet-content *hlmSheetPortal="let ctx" class="sm:w-7xl">
+									<hlm-sheet-header>
+										<h3 hlmSheetTitle>{{ file.path }}</h3>
+										<p hlmSheetDescription>{{ file.label }} · {{ file.stat }}</p>
+									</hlm-sheet-header>
+									<pre
+										class="bg-muted text-foreground mx-6 overflow-x-auto rounded-md p-3 font-mono text-xs"
+									><code>{{ file.diff }}</code></pre>
+								</hlm-sheet-content>
+							</hlm-sheet>
+						}
 					</hlm-trace>
 				</hlm-trace-collapsible-content>
 			</hlm-trace-collapsible>

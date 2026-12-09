@@ -12,16 +12,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { storyNameFromExport } from 'storybook/internal/csf';
 import ts from 'typescript';
 
 const pagesDir = process.argv[2];
 if (!pagesDir) throw new Error('Usage: yarn check-texts <spartan>/apps/app/src/app/pages/(components)/components');
 const storiesDir = path.join(import.meta.dirname, '../src/stories');
 
-// Text as a reader sees it: entities decoded, markdown marks gone, whitespace as one space.
+// Text as a reader sees it, with where its links lead: entities decoded, markdown marks gone,
+// whitespace as one space.
 const plain = (text: string) =>
 	text
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/\[([^\]]*)\]\(([^)]*)\)/g, '$1 ($2)')
 		.replace(/[`*]/g, '')
 		.replace(/&#64;/g, '@')
 		.replace(/&lbrace;/g, '{')
@@ -47,32 +49,47 @@ function readPage(file: string) {
 	const sections: DocsSection[] = [];
 	const intro: string[] = [];
 	let current: DocsSection | undefined;
+	const pending: string[] = [];
 	const tokens = template.matchAll(
 		/<(h3|h4|spartan-section-sub-heading)\b[^>]*>([\s\S]*?)<\/\1>|<spartan-header-rtl\s*\/>|<(p|li)\b[^>]*>([\s\S]*?)<\/\3>|<div[^>]*\b(?:firstTab|spartanCodePreview|spartanRtlCodePreview)\b[^>]*>|<spartan-sidebar-preview\b[^>]*\bcaption=/g,
 	);
 	for (const token of tokens) {
 		const [all, headingTag, headingText, blockTag, blockText] = token;
 		if (headingTag && (headingTag !== 'h3' && headingTag !== 'h4' ? true : /spartanH\d/.test(all))) {
+			if (current) current.text.push(...pending.splice(0));
 			current = { heading: plain(headingText.replace(/<[^>]+>/g, ' ')), text: [], previews: 0 };
 			sections.push(current);
 		} else if (all.startsWith('<spartan-header-rtl')) {
+			if (current) current.text.push(...pending.splice(0));
 			current = { heading: 'RTL', text: [], previews: 0 };
 			sections.push(current);
 		} else if (blockTag) {
-			// a list inside a paragraph is not; a paragraph's text is its words without tags
-			const text = plain(blockText.replace(/<[^>]+>/g, ' '));
+			// a paragraph's text is its words without tags, and a link of the docs app leads to
+			// spartan's site
+			const linked = blockText.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/g, (_all, attributes: string, inner: string) => {
+				const read = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1];
+				let target = read('href') ?? read('routerLink');
+				if (target === '.') target = `/components/${path.basename(path.dirname(file)).slice(1, -1)}`;
+				if (target?.startsWith('/')) target = `https://www.spartan.ng${target}`;
+				if (target && read('fragment')) target += `#${read('fragment')}`;
+				return target ? `[${inner}](${target})` : inner;
+			});
+			const text = plain(linked.replace(/<[^>]+>/g, ' '));
 			if (!text) continue;
-			// the text above the page's first heading is the component's
-			if (sections.some((section) => section.heading)) current!.text.push(text);
-			else intro.push(text);
+			// the text above the page's first heading is the component's; text after an example is
+			// the next example's under the same heading, or else the heading's
+			if (!sections.some((section) => section.heading)) intro.push(text);
+			else if (current!.previews) pending.push(text);
+			else current!.text.push(text);
 		} else {
 			if (!current || current.previews) {
-				current = { text: [], previews: 0 };
+				current = { text: pending.splice(0), previews: 0 };
 				sections.push(current);
 			}
 			current.previews++;
 		}
 	}
+	if (current) current.text.push(...pending.splice(0));
 	return { name, lead: plain(lead), intro, sections: sections.filter((s) => s.previews) };
 }
 
@@ -94,7 +111,7 @@ function readStories(file: string) {
 		if (name === 'meta') metaDoc = docOf(statement);
 		else if (statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
 			// a story is the function itself, so Storybook names it by its export
-			const shown = name.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
+			const shown = storyNameFromExport(name);
 			stories.push({ name: shown, doc: docOf(statement) });
 		}
 	}
@@ -143,6 +160,11 @@ for (const dir of fs.readdirSync(pagesDir).filter((d) => d.startsWith('(')).sort
 	if (at !== stories.length) exceptions.push(`${slug}: ${stories.length - at} stories more than the page shows`);
 }
 
+// What the README says differs on purpose.
+const known: Record<string, string> = {
+	'avatar: the story Ng Optimized Image Example stands where the docs say NgOptimizedImage':
+		'an export cannot have the name of the directive its file imports',
+};
 console.log(`${matched}/${total} texts match the docs`);
-for (const exception of exceptions) console.log(`✗ ${exception}`);
-process.exitCode = exceptions.length ? 1 : 0;
+for (const exception of exceptions) console.log(known[exception] ? `· ${exception} (${known[exception]})` : `✗ ${exception}`);
+process.exitCode = exceptions.some((exception) => !known[exception]) ? 1 : 0;

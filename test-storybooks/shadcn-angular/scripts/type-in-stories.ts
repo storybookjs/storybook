@@ -74,61 +74,78 @@ for (const file of fs.readdirSync(storiesDir)) {
 	}
 }
 
-// The names a template reads from outside it: a read whose name the template does not declare.
+// The names a template reads from outside it: a read whose name no scope around it declares. A
+// template reference, a `let-` variable, a `@for` item, an `@if` alias, a `@let` and an arrow
+// function's parameter each declare a name for what they enclose.
 function outsideNames(template: string) {
 	const reads = new Set<string>();
 	const pipes = new Set<string>();
 	const parsed = ng.parseTemplate(template, 'story.html');
-	const declared = new Set<string>();
-	const visitExpression = (ast: ng.AST | undefined) => {
-		if (!ast) return;
-		if (ast instanceof ng.ASTWithSource) return visitExpression(ast.ast);
-		if ((ast instanceof ng.PropertyRead || ast instanceof ng.Call) && 'receiver' in ast) {
-			const receiver = (ast as ng.PropertyRead).receiver;
-			if (ast instanceof ng.PropertyRead && receiver instanceof ng.ImplicitReceiver && !(receiver instanceof ng.ThisReceiver))
-				reads.add(ast.name);
-		}
+	const visitExpression = (ast: unknown, scope: Set<string>) => {
+		if (!(ast instanceof ng.AST)) return;
+		if (ast instanceof ng.ASTWithSource) return visitExpression(ast.ast, scope);
+		if (ast instanceof ng.PropertyRead && ast.receiver instanceof ng.ImplicitReceiver && !(ast.receiver instanceof ng.ThisReceiver))
+			if (!scope.has(ast.name) && !ast.name.startsWith('$')) reads.add(ast.name);
 		if (ast instanceof ng.BindingPipe) pipes.add(ast.name);
+		const parameters = (ast as any).parameters as { name: string }[] | undefined;
+		const inner = Array.isArray(parameters) ? new Set([...scope, ...parameters.map((p) => p.name)]) : scope;
 		for (const key of Object.keys(ast)) {
 			const child = (ast as any)[key];
-			if (child instanceof ng.AST) visitExpression(child);
-			else if (Array.isArray(child)) for (const c of child) if (c instanceof ng.AST) visitExpression(c);
+			if (Array.isArray(child)) child.forEach((c) => visitExpression(c, inner));
+			else visitExpression(child, inner);
 		}
 	};
-	const visit = (node: any) => {
-		if (!node) return;
-		if (node instanceof ng.TmplAstBoundText) visitExpression(node.value);
+	// the names nodes declare for each other: a `#ref` and a `@let` reach their siblings too
+	const visitNodes = (nodes: any[], outer: Set<string>) => {
+		const scope = new Set(outer);
+		const collect = (n: any) => {
+			for (const ref of n.references ?? []) scope.add(ref.name);
+			if (n instanceof ng.TmplAstLetDeclaration) scope.add(n.name);
+			if (n instanceof ng.TmplAstElement) n.children.forEach(collect);
+		};
+		nodes.forEach(collect);
+		for (const node of nodes) visit(node, scope);
+	};
+	const visit = (node: any, scope: Set<string>) => {
+		if (node instanceof ng.TmplAstBoundText) visitExpression(node.value, scope);
+		if (node instanceof ng.TmplAstLetDeclaration) visitExpression(node.value, scope);
 		if (node instanceof ng.TmplAstElement || node instanceof ng.TmplAstTemplate) {
-			for (const input of node.inputs) visitExpression(input.value);
-			for (const output of node.outputs) visitExpression(output.handler);
-			for (const ref of node.references) declared.add(ref.name);
+			const inner = new Set(scope);
 			if (node instanceof ng.TmplAstTemplate) {
-				for (const v of node.variables) declared.add(v.name);
-				for (const a of node.templateAttrs) if ('value' in a && a.value instanceof ng.AST) visitExpression(a.value);
+				for (const v of node.variables) inner.add(v.name);
+				for (const ref of node.references) inner.add(ref.name);
+				for (const a of node.templateAttrs) if ('value' in a) visitExpression(a.value, inner);
 			}
+			for (const input of node.inputs) visitExpression(input.value, scope);
+			for (const output of node.outputs) visitExpression(output.handler, scope);
+			visitNodes(node.children, inner);
+			return;
 		}
 		if (node instanceof ng.TmplAstForLoopBlock) {
-			visitExpression(node.expression);
-			declared.add(node.item.name);
-			for (const v of node.contextVariables) declared.add(v.name);
+			visitExpression(node.expression, scope);
+			visitNodes(node.children, new Set([...scope, node.item.name, ...node.contextVariables.map((v) => v.name)]));
+			if (node.empty) visitNodes(node.empty.children, scope);
+			return;
 		}
-		if (node instanceof ng.TmplAstIfBlock) for (const b of node.branches) {
-			visitExpression(b.expression ?? undefined);
-			if (b.expressionAlias) declared.add(b.expressionAlias.name);
+		if (node instanceof ng.TmplAstIfBlock) {
+			for (const branch of node.branches) {
+				visitExpression(branch.expression, scope);
+				visitNodes(branch.children, branch.expressionAlias ? new Set([...scope, branch.expressionAlias.name]) : scope);
+			}
+			return;
 		}
 		if (node instanceof ng.TmplAstSwitchBlock) {
-			visitExpression(node.expression);
-			for (const c of node.cases) visitExpression(c.expression ?? undefined);
+			visitExpression(node.expression, scope);
+			for (const c of node.cases) {
+				visitExpression(c.expression, scope);
+				visitNodes(c.children, scope);
+			}
+			return;
 		}
-		if (node instanceof ng.TmplAstLetDeclaration) {
-			declared.add(node.name);
-			visitExpression(node.value);
-		}
-		for (const key of ['children', 'branches', 'cases']) for (const child of node[key] ?? []) visit(child);
-		if (node.empty) visit(node.empty);
+		if (Array.isArray(node?.children)) visitNodes(node.children, scope);
 	};
-	parsed.nodes.forEach(visit);
-	return { reads: [...reads].filter((r) => !declared.has(r) && !r.startsWith('$')), pipes: [...pipes] };
+	visitNodes(parsed.nodes, new Set());
+	return { reads: [...reads], pipes: [...pipes] };
 }
 
 // ---- the browser ----------------------------------------------------------------------------------
@@ -183,9 +200,11 @@ type Result = {
 	own?: boolean;
 	redraws?: boolean;
 	same?: boolean;
+	sameUpToSpace?: boolean;
 	table?: string;
 	helper: boolean;
 	outside: string[];
+	unknown: string[];
 	pipes: string[];
 	icons: boolean;
 	detail?: string;
@@ -197,8 +216,12 @@ const queue = [...storyIds];
 await Promise.all(
 	Array.from({ length: 6 }, async () => {
 		const page = await browser.newPage({ viewport: { width: 1400, height: 1100 } });
+		// an error of the page, or one Angular logs: what a story draws is not right after either
 		let pageError: string | undefined;
 		page.on('pageerror', (error) => (pageError ??= error.message));
+		page.on('console', (message) => {
+			if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) pageError ??= message.text();
+		});
 		for (let id = queue.shift(); id; id = queue.shift()) {
 			pageError = undefined;
 			const story = written.get(id);
@@ -210,6 +233,8 @@ await Promise.all(
 				readOnly: false,
 				helper: story?.helper ?? false,
 				outside: names.reads,
+				// a name the template reads that the story's props do not hold
+				unknown: names.reads.filter((name) => !story?.props.includes(name)),
 				pipes: names.pipes,
 				icons: !!story?.icons && /<ng-icon\b/.test(story.template),
 			};
@@ -256,18 +281,36 @@ await Promise.all(
 				const before = await drawn(frame);
 				await page.keyboard.press('ControlOrMeta+End');
 				await page.keyboard.type(' zq', { delay: 40 });
-				result.redraws = await until(async () => (await text(frame)).includes('zq'), 8_000);
+				pageError = undefined;
+				result.redraws = await until(async () => (await text(frame)).includes('zq') || !!(await codeError(page)), 8_000);
+				// an error under the code can come a moment after the drawing
+				await page.waitForTimeout(1_000);
 				const error = await codeError(page);
 				if (error || pageError) {
 					result.redraws = false;
 					result.detail = (error ?? pageError)!.split('\n')[0];
-				} else if (!result.redraws) result.detail = 'the story did not draw what was typed';
+				} else if (!(await text(frame)).includes('zq')) {
+					result.redraws = false;
+					result.detail = 'the story did not draw what was typed';
+				}
+				if (!result.redraws) continue;
+				// Deleting `zq` and not the space before it leaves the code one space longer than the shown
+				// code, so the story is drawn from the typed code (typed back to the shown code exactly,
+				// Storybook draws the story file again), and Angular drops a space between tags.
 				await page.keyboard.press('Escape');
-				for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
+				for (let i = 0; i < 2; i++) await page.keyboard.press('Backspace');
+				const typed = await content.evaluate((element) => (element as any).cmTile?.view?.state.doc.toString() ?? element.innerText);
+				if (typed !== `${code} `) {
+					result.detail = 'the typed code is not the shown code and a space';
+					continue;
+				}
 				await until(async () => !(await text(frame)).includes('zq'), 8_000);
 				await page.waitForTimeout(800);
 				const after = await drawn(frame);
-				result.same = before === after;
+				result.same = before === after && !(await codeError(page)) && !pageError;
+				// the shown code is Prettier's, which can move a tag's text onto lines of its own
+				const edges = (html: string) => html.replace(/>\s+/g, '>').replace(/\s+</g, '<').replace(/\s+/g, ' ');
+				result.sameUpToSpace = edges(before) === edges(after) && !(await codeError(page)) && !pageError;
 				if (!result.same && !result.detail) {
 					let at = 0;
 					while (before[at] === after[at]) at++;
@@ -290,18 +333,23 @@ console.log(`${results.length} stories`);
 console.log(`  render: ${count((r) => r.rendered)}`);
 console.log(`  show code: ${count((r) => r.shown)}, read-only: ${count((r) => r.shown && r.readOnly)}`);
 console.log(`  editable (own template, typed, redrawn, no error): ${count(editable)}, of which helper tags: ${count((r) => !!editable(r) && r.helper)}`);
-console.log(`  same DOM from their own code: ${count((r) => r.same)}`);
+console.log(
+	`  same DOM from their own code, typed (of those that redraw): ${count((r) => r.same)}` +
+		`, and up to the spaces at the edges of a tag's text: ${count((r) => r.sameUpToSpace)}`,
+);
 console.log(
 	`  read names nothing on screen explains: ${count((r) => r.outside.length > 0 || r.pipes.length > 0 || r.icons)}` +
 		` (props: ${count((r) => r.outside.length > 0)}, pipes: ${count((r) => r.pipes.length > 0)}, icon providers: ${count((r) => r.icons)})`,
 );
+console.log(`  read a name their props do not hold: ${count((r) => r.unknown.length > 0)}`);
 for (const r of results.sort((a, b) => a.id.localeCompare(b.id))) {
 	const flags = [
 		!r.rendered && 'not rendered',
 		r.shown ? (r.readOnly ? 'read-only' : '') : 'no code',
 		r.own === false && 'not its own template',
 		r.redraws === false && 'no redraw',
-		r.same === false && 'other DOM',
+		r.same === false && (r.sameUpToSpace ? 'other spaces at the edges of a text' : 'other DOM'),
+		r.unknown.length > 0 && `reads ${r.unknown.join(', ')}, which no prop holds`,
 	].filter(Boolean);
 	if (flags.length) console.log(`✗ ${r.id}: ${flags.join(', ')}${r.detail ? ` — ${r.detail.slice(0, 200)}` : ''}`);
 }

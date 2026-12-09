@@ -115,6 +115,20 @@ export const Demo = meta.story(() => {
 });
 
 export const Groups = meta.story(() => ({
+	props: {
+		fruits: [
+				{ label: 'Apple', value: 'apple' },
+				{ label: 'Banana', value: 'banana' },
+				{ label: 'Blueberry', value: 'blueberry' },
+				{ label: 'Grapes', value: 'grapes' },
+				{ label: 'Pineapple', value: 'pineapple' },
+			],
+		vegetables: [
+				{ label: 'Carrot', value: 'carrot' },
+				{ label: 'Broccoli', value: 'broccoli' },
+				{ label: 'Spinach', value: 'spinach' },
+			],
+	},
 	template: `
 		<hlm-select>
 			<hlm-select-trigger class="w-56">
@@ -123,18 +137,16 @@ export const Groups = meta.story(() => ({
 			<hlm-select-content *hlmSelectPortal>
 				<hlm-select-group>
 					<hlm-select-label>Fruits</hlm-select-label>
-					<hlm-select-item [value]="fruit">Apple</hlm-select-item>
-					<hlm-select-item [value]="fruit">Banana</hlm-select-item>
-					<hlm-select-item [value]="fruit">Blueberry</hlm-select-item>
-					<hlm-select-item [value]="fruit">Grapes</hlm-select-item>
-					<hlm-select-item [value]="fruit">Pineapple</hlm-select-item>
+					@for (fruit of fruits; track fruit.value) {
+						<hlm-select-item [value]="fruit">{{ fruit.label }}</hlm-select-item>
+					}
 				</hlm-select-group>
 				<hlm-select-separator />
 				<hlm-select-group>
 					<hlm-select-label>Vegetables</hlm-select-label>
-					<hlm-select-item [value]="vegetable">Carrot</hlm-select-item>
-					<hlm-select-item [value]="vegetable">Broccoli</hlm-select-item>
-					<hlm-select-item [value]="vegetable">Spinach</hlm-select-item>
+					@for (vegetable of vegetables; track vegetable.value) {
+						<hlm-select-item [value]="vegetable">{{ vegetable.label }}</hlm-select-item>
+					}
 				</hlm-select-group>
 			</hlm-select-content>
 		</hlm-select>
@@ -142,6 +154,15 @@ export const Groups = meta.story(() => ({
 }));
 
 export const Multiple = meta.story(() => ({
+	props: {
+		items: [
+				{ label: 'Apple', value: 'apple' },
+				{ label: 'Banana', value: 'banana' },
+				{ label: 'Blueberry', value: 'blueberry' },
+				{ label: 'Grapes', value: 'grapes' },
+				{ label: 'Pineapple', value: 'pineapple' },
+			],
+	},
 	template: `
 		<hlm-select-multiple>
 			<hlm-select-trigger class="w-56">
@@ -158,11 +179,9 @@ export const Multiple = meta.story(() => ({
 			<hlm-select-content *hlmSelectPortal>
 				<hlm-select-group>
 					<hlm-select-label>Fruits</hlm-select-label>
-					<hlm-select-item [value]="item">Apple</hlm-select-item>
-					<hlm-select-item [value]="item">Banana</hlm-select-item>
-					<hlm-select-item [value]="item">Blueberry</hlm-select-item>
-					<hlm-select-item [value]="item">Grapes</hlm-select-item>
-					<hlm-select-item [value]="item">Pineapple</hlm-select-item>
+					@for (item of items; track item.value) {
+						<hlm-select-item [value]="item">{{ item.label }}</hlm-select-item>
+					}
 				</hlm-select-group>
 			</hlm-select-content>
 		</hlm-select-multiple>
@@ -296,6 +315,28 @@ export const Invalid = meta.story(() => ({
 }));
 
 export const ObjectValues = meta.story(() => ({
+	props: {
+		shippingMethods: [
+				{
+					id: 'standard',
+					name: 'Standard',
+					duration: 'Delivers in 4-6 business days',
+					price: '$4.99',
+				},
+				{
+					id: 'express',
+					name: 'Express',
+					duration: 'Delivers in 2-3 business days',
+					price: '$9.99',
+				},
+				{
+					id: 'overnight',
+					name: 'Overnight',
+					duration: 'Delivers next business day',
+					price: '$19.99',
+				},
+			],
+	},
 	template: `
 		<hlm-select>
 			<hlm-select-trigger class="w-72">
@@ -309,33 +350,17 @@ export const ObjectValues = meta.story(() => ({
 			</hlm-select-trigger>
 			<hlm-select-content *hlmSelectPortal>
 				<hlm-select-group>
-					<hlm-select-item [value]="method">
-						<div class="flex flex-col gap-0.5">
-							<div class="flex items-baseline gap-0.5">
-								<span>Standard</span>
-								<span class="text-muted-foreground text-xs">($4.99)</span>
+					@for (method of shippingMethods; track method.id) {
+						<hlm-select-item [value]="method">
+							<div class="flex flex-col gap-0.5">
+								<div class="flex items-baseline gap-0.5">
+									<span>{{ method.name }}</span>
+									<span class="text-muted-foreground text-xs">({{ method.price }})</span>
+								</div>
+								<span class="text-muted-foreground text-xs">{{ method.duration }}</span>
 							</div>
-							<span class="text-muted-foreground text-xs">Delivers in 4-6 business days</span>
-						</div>
-					</hlm-select-item>
-					<hlm-select-item [value]="method">
-						<div class="flex flex-col gap-0.5">
-							<div class="flex items-baseline gap-0.5">
-								<span>Express</span>
-								<span class="text-muted-foreground text-xs">($9.99)</span>
-							</div>
-							<span class="text-muted-foreground text-xs">Delivers in 2-3 business days</span>
-						</div>
-					</hlm-select-item>
-					<hlm-select-item [value]="method">
-						<div class="flex flex-col gap-0.5">
-							<div class="flex items-baseline gap-0.5">
-								<span>Overnight</span>
-								<span class="text-muted-foreground text-xs">($19.99)</span>
-							</div>
-							<span class="text-muted-foreground text-xs">Delivers next business day</span>
-						</div>
-					</hlm-select-item>
+						</hlm-select-item>
+					}
 				</hlm-select-group>
 			</hlm-select-content>
 		</hlm-select>
@@ -348,6 +373,15 @@ export const ObjectValues = meta.story(() => ({
  * `hlm-select-value` .
  */
 export const Placeholder = meta.story(() => ({
+	props: {
+		fruits: [
+				{ label: 'Apple', value: 'apple' },
+				{ label: 'Banana', value: 'banana' },
+				{ label: 'Blueberry', value: 'blueberry' },
+				{ label: 'Grapes', value: 'grapes' },
+				{ label: 'Pineapple', value: 'pineapple' },
+			],
+	},
 	template: `
 		<hlm-select>
 			<hlm-select-trigger class="w-56">
@@ -360,11 +394,9 @@ export const Placeholder = meta.story(() => ({
 			<hlm-select-content *hlmSelectPortal>
 				<hlm-select-group>
 					<hlm-select-label>Fruits</hlm-select-label>
-					<hlm-select-item [value]="fruit">Apple</hlm-select-item>
-					<hlm-select-item [value]="fruit">Banana</hlm-select-item>
-					<hlm-select-item [value]="fruit">Blueberry</hlm-select-item>
-					<hlm-select-item [value]="fruit">Grapes</hlm-select-item>
-					<hlm-select-item [value]="fruit">Pineapple</hlm-select-item>
+					@for (fruit of fruits; track fruit.value) {
+						<hlm-select-item [value]="fruit">{{ fruit.label }}</hlm-select-item>
+					}
 				</hlm-select-group>
 			</hlm-select-content>
 		</hlm-select>

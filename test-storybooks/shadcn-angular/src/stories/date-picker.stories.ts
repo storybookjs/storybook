@@ -245,8 +245,8 @@ class DatePickerFormRangeExample {
 /**
  * A date picker component.
  *
- * The Date Picker component is built with the [Popover](undefined) and the [Calendar](undefined)
- * components.
+ * The Date Picker component is built with the [Popover](https://www.spartan.ng/components/popover)
+ * and the [Calendar](https://www.spartan.ng/components/calendar) components.
  */
 const meta = preview.meta({
 	title: 'Components/Date Picker',

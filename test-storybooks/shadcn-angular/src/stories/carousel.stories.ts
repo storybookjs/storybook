@@ -15,9 +15,6 @@ const meta = preview.meta({
 });
 
 export const Demo = meta.story(() => ({
-	props: {
-		items: Array.from({ length: 5 }, (_, i) => i + 1),
-	},
 	template: `
 		<div class="flex w-full items-center justify-center p-4">
 			<hlm-carousel class="w-full max-w-48 sm:max-w-xs">
@@ -79,9 +76,6 @@ export const Demo = meta.story(() => ({
  * The size of the items can be set by using the `basis` utility class on the `hlm-carousel-item` .
  */
 export const Sizes = meta.story(() => ({
-	props: {
-		items: Array.from({ length: 5 }, (_, i) => i + 1),
-	},
 	template: `
 		<div class="flex w-full items-center justify-center p-4">
 			<hlm-carousel class="w-full max-w-48 sm:max-w-xs md:max-w-sm">
@@ -144,9 +138,6 @@ export const Sizes = meta.story(() => ({
  * `hlm-carousel-item` and a negative `-ml-[VALUE]` on the `hlm-carousel-content` .
  */
 export const Spacing = meta.story(() => ({
-	props: {
-		items: Array.from({ length: 5 }, (_, i) => i + 1),
-	},
 	template: `
 		<div class="flex w-full items-center justify-center p-4">
 			<hlm-carousel class="w-full max-w-48 sm:max-w-xs md:max-w-sm">
@@ -206,9 +197,6 @@ export const Spacing = meta.story(() => ({
 
 /** The `orientation` prop can be used to set the orientation of the carousel. */
 export const Orientation = meta.story(() => ({
-	props: {
-		items: Array.from({ length: 5 }, (_, i) => i + 1),
-	},
 	template: `
 		<div class="flex w-full items-center justify-center p-4">
 			<hlm-carousel class="w-full max-w-xs" orientation="vertical">
@@ -268,9 +256,6 @@ export const Orientation = meta.story(() => ({
 
 /** Use `hlm-carousel-slide-display` to display the current and total slides. */
 export const SlideCount = meta.story(() => ({
-	props: {
-		items: Array.from({ length: 5 }, (_, i) => i + 1),
-	},
 	template: `
 		<div class="flex w-full items-center justify-center p-4">
 			<hlm-carousel class="w-full max-w-48 sm:max-w-xs">
@@ -337,7 +322,6 @@ export const SlideCount = meta.story(() => ({
  */
 export const Plugins = meta.story(() => ({
 	props: {
-		items: Array.from({ length: 5 }, (_, i) => i + 1),
 		plugins: [Autoplay({ delay: 3000 })],
 	},
 	template: `

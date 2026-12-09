@@ -24,13 +24,15 @@ on install: after a change in `code/`, compile it and run `yarn install` here ag
 ## Check it
 
 - `yarn smoke` renders every story of the static build and reports those that fail, with the
-  Angular errors in the console.
+  errors in the console.
 - `yarn type-in-stories [story id filter]` types in the code of every story as a person does: it
-  clicks in the code under the story, types ` zq` at its end, waits for the story to draw it, deletes
-  it again and compares what the story draws with what it drew at first. It reports the stories
-  whose code is read-only, is not their own template, does not redraw or draws another DOM, which
-  element the controls are for as the page loads, and the names a template reads that its code does
-  not show. The results go to `type-in-stories.json`.
+  clicks in the code under the story, types ` zq` at its end and waits for the story to draw it,
+  then deletes `zq` and compares what the story draws from that code with what it drew at first. The
+  space it leaves keeps the code an edit (typed back to the shown code exactly, Storybook draws the
+  story file again), and Angular drops it. It reports the stories whose code is read-only, is not
+  their own template, does not redraw or draws another DOM, which element the controls are for as
+  the page loads, the names a template reads that its code does not show, and those that no prop
+  holds. The results go to `type-in-stories.json`.
 - `yarn check-texts <spartan>/apps/app/src/app/pages/(components)/components` compares the JSDoc
   of every meta and story with spartan's docs pages, in a clone of spartan at the commit below, and
   reports the count that match and every exception. It reads the pages by cutting their templates
@@ -63,25 +65,26 @@ A story is the function that returns its example as a render object, `{ props, t
 - Storybook names a story by its export, so a story's name is its heading in capitals, and 31
   stories show another name than their heading: the headings with brackets or punctuation
   (`Object (custom label)` is Object Custom Label; 19 in autocomplete, combobox, bubble, message
-  scroller and pagination), the sidebar's class names (`HlmSidebarHeader` is Hlm Sidebar Header;
-  11), and avatar's `NgOptimizedImage`, Ng Optimized Image Example, as an export cannot have the
+  scroller and pagination), the sidebar's headings (`HlmSidebarHeader` is Hlm Sidebar Header; 10
+  class names and "You've created your first sidebar."), and avatar's `NgOptimizedImage`, Ng Optimized Image Example, as an export cannot have the
   name of the directive its file imports.
-
 - The template is the example's template. The class of the example around it is the host
   element's classes, which a `<div>` around the template carries.
 - What the class holds becomes the story's `props` under the same names: signals, computed values
   and methods. A value of the class that the template only reads is written into it: a `@for` over
   a constant list becomes its items, an `@if` on a constant takes its branch, and a read that comes
-  to a text, a number or a boolean becomes that value. A constant that is an object a component
-  takes whole (a chart's data, a table's rows) or a text of more than one line (a code sample) stays
-  in `props`. When the class's values read each other, they are consts of the render. `model()` is
+  to a text, a number or a boolean becomes that value. A list whose items stay objects (a select's
+  options, which its items take whole), any other object (a chart's data, a table's rows) and a text
+  of more than one line (a code sample) stay in `props`. A story holds only what its template, or a
+  method it holds, reads. When the class's values read each other, they are consts of the render. `model()` is
   `signal()`: a story's props are no component's inputs, and a signal binds the same way.
 - Every file's meta imports, in `moduleMetadata`, what its examples import, and provides the icons
   they draw with `provideIcons`. Its `component` is the helm class named after the page when the
   first story draws it, and else the first helm element of the page's library in the first story:
   the controls open on the first element that is that component.
 - The meta's JSDoc is the page's lead and the text above its first heading; a story's JSDoc is the
-  text under its example's heading.
+  text under its example's heading, and the text between two examples under one heading is the
+  second's. A link of the docs app leads to the page on spartan's site.
 
 52 examples stay the component they are in spartan's docs, at the top of their story file, where
 the meta imports them, and the story draws their tag, because a story's props are made outside an

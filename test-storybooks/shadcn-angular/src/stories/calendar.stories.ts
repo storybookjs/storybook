@@ -97,7 +97,8 @@ export const RangeSelection = meta.story(() => {
  * through 10 years in the future. Override `years` with `provideBrnCalendarI18n` if you need a
  * different range.
  *
- * See the [Internationalization](/components/calendar#i18n) section for configuration examples.
+ * See the [Internationalization](https://www.spartan.ng/components/calendar#i18n) section for
+ * configuration examples.
  */
 export const MonthAndYearSelector = meta.story(() => {
 	const _captionLayout = signal<'dropdown' | 'label' | 'dropdown-months' | 'dropdown-years'>('dropdown');
@@ -110,7 +111,6 @@ export const MonthAndYearSelector = meta.story(() => {
 	return {
 		props: {
 			_captionLayout,
-			options,
 			itemToString,
 		},
 		template: `

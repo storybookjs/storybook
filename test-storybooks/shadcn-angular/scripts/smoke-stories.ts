@@ -1,6 +1,7 @@
 /**
- * Renders every story of the built Storybook once and reports the ones that fail: an error, an
- * Angular error in the console (a tag or an attribute no component answers), or nothing visible.
+ * Renders every story of the built Storybook once and reports the ones that fail: an error of the
+ * page, an error in the console (Angular logs its own there, and what a story's code throws while
+ * Angular draws it), or nothing visible.
  *
  * Usage: yarn smoke [story id filter]   (after `yarn build-storybook`, or with STORYBOOK_URL of a
  * running one)
@@ -35,7 +36,8 @@ await Promise.all(
 		let pageError: string | undefined;
 		page.on('pageerror', (error) => (pageError ??= error.message));
 		page.on('console', (message) => {
-			if (message.type() === 'error' && /NG0\d+/.test(message.text())) pageError ??= message.text();
+			// any error Angular logs, not only its own codes: a story's code can throw too
+			if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) pageError ??= message.text();
 		});
 		for (let id = queue.shift(); id; id = queue.shift()) {
 			pageError = undefined;

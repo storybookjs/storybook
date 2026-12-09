@@ -631,18 +631,43 @@ const meta = preview.meta({
 });
 
 export const Demo = meta.story(() => ({
+	props: {
+		frameworks: [
+				{
+					label: 'AnalogJs',
+					value: 'analogjs',
+				},
+				{
+					label: 'Angular',
+					value: 'angular',
+				},
+				{
+					label: 'Vue',
+					value: 'vue',
+				},
+				{
+					label: 'Nuxt',
+					value: 'nuxt',
+				},
+				{
+					label: 'React',
+					value: 'react',
+				},
+				{
+					label: 'NextJs',
+					value: 'nextjs',
+				},
+			],
+	},
 	template: `
 		<hlm-combobox>
 			<hlm-combobox-input placeholder="Select a framework" />
 			<hlm-combobox-content *hlmComboboxPortal>
 				<hlm-combobox-empty>No items found.</hlm-combobox-empty>
 				<div hlmComboboxList>
-					<hlm-combobox-item [value]="framework">AnalogJs</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">Angular</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">Vue</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">Nuxt</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">React</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">NextJs</hlm-combobox-item>
+					@for (framework of frameworks; track $index) {
+						<hlm-combobox-item [value]="framework">{{ framework.label }}</hlm-combobox-item>
+					}
 				</div>
 			</hlm-combobox-content>
 		</hlm-combobox>
@@ -762,18 +787,43 @@ export const DisabledMultiple = meta.story(() => ({
 }));
 
 export const AutoHighlightSingle = meta.story(() => ({
+	props: {
+		frameworks: [
+				{
+					label: 'AnalogJs',
+					value: 'analogjs',
+				},
+				{
+					label: 'Angular',
+					value: 'angular',
+				},
+				{
+					label: 'Vue',
+					value: 'vue',
+				},
+				{
+					label: 'Nuxt',
+					value: 'nuxt',
+				},
+				{
+					label: 'React',
+					value: 'react',
+				},
+				{
+					label: 'NextJs',
+					value: 'nextjs',
+				},
+			],
+	},
 	template: `
 		<hlm-combobox autoHighlight>
 			<hlm-combobox-input placeholder="Select a framework" />
 			<hlm-combobox-content *hlmComboboxPortal>
 				<hlm-combobox-empty>No items found.</hlm-combobox-empty>
 				<div hlmComboboxList>
-					<hlm-combobox-item [value]="framework">AnalogJs</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">Angular</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">Vue</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">Nuxt</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">React</hlm-combobox-item>
-					<hlm-combobox-item [value]="framework">NextJs</hlm-combobox-item>
+					@for (framework of frameworks; track $index) {
+						<hlm-combobox-item [value]="framework">{{ framework.label }}</hlm-combobox-item>
+					}
 				</div>
 			</hlm-combobox-content>
 		</hlm-combobox>
@@ -943,7 +993,6 @@ export const WithIconAddon = meta.story(() => ({
 
 export const Invalid = meta.story(() => ({
 	props: {
-		frameworks: ['Analog', 'Angular', 'Next.js', 'SvelteKit', 'Nuxt.js', 'Remix', 'Astro'],
 		values: signal<string[]>(['Angular']),
 	},
 	template: `
@@ -1445,193 +1494,9 @@ export const Popup = meta.story(() => ({
 					<hlm-combobox-input showTrigger="false" placeholder="Search" showClear />
 					<hlm-combobox-empty>No items found.</hlm-combobox-empty>
 					<div hlmComboboxList>
-						<hlm-combobox-item [value]="country">Afghanistan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Albania</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Algeria</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Andorra</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Angola</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Argentina</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Armenia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Australia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Austria</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Azerbaijan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Bahamas</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Bahrain</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Bangladesh</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Barbados</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Belarus</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Belgium</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Belize</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Benin</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Bhutan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Bolivia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Bosnia and Herzegovina</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Botswana</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Brazil</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Brunei</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Bulgaria</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Burkina Faso</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Burundi</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Cambodia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Cameroon</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Canada</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Cape Verde</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Central African Republic</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Chad</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Chile</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">China</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Colombia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Comoros</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Congo</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Costa Rica</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Croatia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Cuba</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Cyprus</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Czech Republic</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Denmark</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Djibouti</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Dominica</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Dominican Republic</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Ecuador</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Egypt</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">El Salvador</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Equatorial Guinea</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Eritrea</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Estonia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Ethiopia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Fiji</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Finland</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">France</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Gabon</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Gambia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Georgia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Germany</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Ghana</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Greece</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Grenada</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Guatemala</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Guinea</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Guinea-Bissau</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Guyana</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Haiti</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Honduras</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Hungary</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Iceland</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">India</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Indonesia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Iran</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Iraq</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Ireland</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Israel</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Italy</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Jamaica</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Japan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Jordan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Kazakhstan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Kenya</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Kuwait</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Kyrgyzstan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Laos</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Latvia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Lebanon</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Lesotho</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Liberia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Libya</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Liechtenstein</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Lithuania</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Luxembourg</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Madagascar</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Malawi</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Malaysia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Maldives</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Mali</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Malta</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Marshall Islands</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Mauritania</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Mauritius</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Mexico</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Micronesia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Moldova</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Monaco</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Mongolia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Montenegro</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Morocco</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Mozambique</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Myanmar</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Namibia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Nauru</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Nepal</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Netherlands</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">New Zealand</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Nicaragua</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Niger</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Nigeria</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">North Korea</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">North Macedonia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Norway</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Oman</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Pakistan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Palau</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Palestine</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Panama</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Papua New Guinea</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Paraguay</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Peru</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Philippines</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Poland</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Portugal</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Qatar</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Romania</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Russia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Rwanda</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Samoa</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">San Marino</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Saudi Arabia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Senegal</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Serbia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Seychelles</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Sierra Leone</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Singapore</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Slovakia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Slovenia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Solomon Islands</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Somalia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">South Africa</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">South Korea</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">South Sudan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Spain</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Sri Lanka</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Sudan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Suriname</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Sweden</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Switzerland</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Syria</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Taiwan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Tajikistan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Tanzania</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Thailand</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Timor-Leste</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Togo</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Tonga</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Trinidad and Tobago</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Tunisia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Turkey</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Turkmenistan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Tuvalu</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Uganda</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Ukraine</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">United Arab Emirates</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">United Kingdom</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">United States</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Uruguay</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Uzbekistan</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Vanuatu</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Vatican City</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Venezuela</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Vietnam</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Yemen</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Zambia</hlm-combobox-item>
-						<hlm-combobox-item [value]="country">Zimbabwe</hlm-combobox-item>
+						@for (country of countries; track country.code) {
+							<hlm-combobox-item [value]="country">{{ country.label }}</hlm-combobox-item>
+						}
 					</div>
 				</hlm-combobox-content>
 			</hlm-combobox>
@@ -1640,6 +1505,129 @@ export const Popup = meta.story(() => ({
 }));
 
 export const PopupCustom = meta.story(() => ({
+	props: {
+		countries: [
+				{ code: 'af', value: 'afghanistan', label: 'Afghanistan', continent: 'Asia', flag: '🇦🇫' },
+				{ code: 'al', value: 'albania', label: 'Albania', continent: 'Europe', flag: '🇦🇱' },
+				{ code: 'dz', value: 'algeria', label: 'Algeria', continent: 'Africa', flag: '🇩🇿' },
+				{ code: 'ad', value: 'andorra', label: 'Andorra', continent: 'Europe', flag: '🇦🇩' },
+				{ code: 'ao', value: 'angola', label: 'Angola', continent: 'Africa', flag: '🇦🇴' },
+				{
+					code: 'ar',
+					value: 'argentina',
+					label: 'Argentina',
+					continent: 'South America',
+					flag: '🇦🇷',
+				},
+				{ code: 'am', value: 'armenia', label: 'Armenia', continent: 'Asia', flag: '🇦🇲' },
+				{ code: 'au', value: 'australia', label: 'Australia', continent: 'Oceania', flag: '🇦🇺' },
+				{ code: 'at', value: 'austria', label: 'Austria', continent: 'Europe', flag: '🇦🇹' },
+				{ code: 'az', value: 'azerbaijan', label: 'Azerbaijan', continent: 'Asia', flag: '🇦🇿' },
+				{
+					code: 'bs',
+					value: 'bahamas',
+					label: 'Bahamas',
+					continent: 'North America',
+					flag: '🇧🇸',
+				},
+				{ code: 'bh', value: 'bahrain', label: 'Bahrain', continent: 'Asia', flag: '🇧🇭' },
+				{ code: 'bd', value: 'bangladesh', label: 'Bangladesh', continent: 'Asia', flag: '🇧🇩' },
+				{
+					code: 'bb',
+					value: 'barbados',
+					label: 'Barbados',
+					continent: 'North America',
+					flag: '🇧🇧',
+				},
+				{ code: 'by', value: 'belarus', label: 'Belarus', continent: 'Europe', flag: '🇧🇾' },
+				{ code: 'be', value: 'belgium', label: 'Belgium', continent: 'Europe', flag: '🇧🇪' },
+				{ code: 'bz', value: 'belize', label: 'Belize', continent: 'North America', flag: '🇧🇿' },
+				{ code: 'bj', value: 'benin', label: 'Benin', continent: 'Africa', flag: '🇧🇯' },
+				{ code: 'bt', value: 'bhutan', label: 'Bhutan', continent: 'Asia', flag: '🇧🇹' },
+				{
+					code: 'bo',
+					value: 'bolivia',
+					label: 'Bolivia',
+					continent: 'South America',
+					flag: '🇧🇴',
+				},
+				{
+					code: 'ba',
+					value: 'bosnia-and-herzegovina',
+					label: 'Bosnia and Herzegovina',
+					continent: 'Europe',
+					flag: '🇧🇦',
+				},
+				{ code: 'bw', value: 'botswana', label: 'Botswana', continent: 'Africa', flag: '🇧🇼' },
+				{ code: 'br', value: 'brazil', label: 'Brazil', continent: 'South America', flag: '🇧🇷' },
+				{ code: 'bn', value: 'brunei', label: 'Brunei', continent: 'Asia', flag: '🇧🇳' },
+				{ code: 'bg', value: 'bulgaria', label: 'Bulgaria', continent: 'Europe', flag: '🇧🇬' },
+				{
+					code: 'bf',
+					value: 'burkina-faso',
+					label: 'Burkina Faso',
+					continent: 'Africa',
+					flag: '🇧🇫',
+				},
+				{ code: 'bi', value: 'burundi', label: 'Burundi', continent: 'Africa', flag: '🇧🇮' },
+				{ code: 'kh', value: 'cambodia', label: 'Cambodia', continent: 'Asia', flag: '🇰🇭' },
+				{ code: 'cm', value: 'cameroon', label: 'Cameroon', continent: 'Africa', flag: '🇨🇲' },
+				{ code: 'ca', value: 'canada', label: 'Canada', continent: 'North America', flag: '🇨🇦' },
+				{ code: 'cv', value: 'cape-verde', label: 'Cape Verde', continent: 'Africa', flag: '🇨🇻' },
+				{
+					code: 'cf',
+					value: 'central-african-republic',
+					label: 'Central African Republic',
+					continent: 'Africa',
+					flag: '🇨🇫',
+				},
+				{ code: 'td', value: 'chad', label: 'Chad', continent: 'Africa', flag: '🇹🇩' },
+				{ code: 'cl', value: 'chile', label: 'Chile', continent: 'South America', flag: '🇨🇱' },
+				{ code: 'cn', value: 'china', label: 'China', continent: 'Asia', flag: '🇨🇳' },
+				{
+					code: 'co',
+					value: 'colombia',
+					label: 'Colombia',
+					continent: 'South America',
+					flag: '🇨🇴',
+				},
+				{ code: 'km', value: 'comoros', label: 'Comoros', continent: 'Africa', flag: '🇰🇲' },
+				{ code: 'cg', value: 'congo', label: 'Congo', continent: 'Africa', flag: '🇨🇬' },
+				{
+					code: 'cr',
+					value: 'costa-rica',
+					label: 'Costa Rica',
+					continent: 'North America',
+					flag: '🇨🇷',
+				},
+				{ code: 'hr', value: 'croatia', label: 'Croatia', continent: 'Europe', flag: '🇭🇷' },
+				{ code: 'cu', value: 'cuba', label: 'Cuba', continent: 'North America', flag: '🇨🇺' },
+				{ code: 'cy', value: 'cyprus', label: 'Cyprus', continent: 'Asia', flag: '🇨🇾' },
+				{
+					code: 'cz',
+					value: 'czech-republic',
+					label: 'Czech Republic',
+					continent: 'Europe',
+					flag: '🇨🇿',
+				},
+				{ code: 'dk', value: 'denmark', label: 'Denmark', continent: 'Europe', flag: '🇩🇰' },
+				{ code: 'dj', value: 'djibouti', label: 'Djibouti', continent: 'Africa', flag: '🇩🇯' },
+				{
+					code: 'dm',
+					value: 'dominica',
+					label: 'Dominica',
+					continent: 'North America',
+					flag: '🇩🇲',
+				},
+				{
+					code: 'do',
+					value: 'dominican-republic',
+					label: 'Dominican Republic',
+					continent: 'North America',
+					flag: '🇩🇴',
+				},
+			],
+	},
 	template: `
 		<hlm-combobox>
 			<hlm-combobox-trigger class="w-64 justify-between font-normal">
@@ -1655,53 +1643,9 @@ export const PopupCustom = meta.story(() => ({
 				<hlm-combobox-input showTrigger="false" placeholder="Search" showClear />
 				<hlm-combobox-empty>No items found.</hlm-combobox-empty>
 				<div hlmComboboxList>
-					<hlm-combobox-item [value]="country">🇦🇫 Afghanistan</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇦🇱 Albania</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇩🇿 Algeria</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇦🇩 Andorra</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇦🇴 Angola</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇦🇷 Argentina</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇦🇲 Armenia</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇦🇺 Australia</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇦🇹 Austria</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇦🇿 Azerbaijan</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇸 Bahamas</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇭 Bahrain</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇩 Bangladesh</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇧 Barbados</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇾 Belarus</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇪 Belgium</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇿 Belize</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇯 Benin</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇹 Bhutan</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇴 Bolivia</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇦 Bosnia and Herzegovina</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇼 Botswana</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇷 Brazil</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇳 Brunei</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇬 Bulgaria</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇫 Burkina Faso</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇧🇮 Burundi</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇰🇭 Cambodia</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇲 Cameroon</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇦 Canada</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇻 Cape Verde</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇫 Central African Republic</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇹🇩 Chad</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇱 Chile</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇳 China</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇴 Colombia</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇰🇲 Comoros</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇬 Congo</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇷 Costa Rica</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇭🇷 Croatia</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇺 Cuba</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇾 Cyprus</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇨🇿 Czech Republic</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇩🇰 Denmark</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇩🇯 Djibouti</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇩🇲 Dominica</hlm-combobox-item>
-					<hlm-combobox-item [value]="country">🇩🇴 Dominican Republic</hlm-combobox-item>
+					@for (country of countries; track country.code) {
+						<hlm-combobox-item [value]="country">{{ country.flag }} {{ country.label }}</hlm-combobox-item>
+					}
 				</div>
 			</hlm-combobox-content>
 		</hlm-combobox>

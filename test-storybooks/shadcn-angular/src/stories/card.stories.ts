@@ -94,10 +94,6 @@ export const Size = meta.story(() => ({
 /**
  * In addition to the `size` prop, you can use the `--card-spacing` CSS variable to control the
  * spacing between sections and the inset of card parts.
- *
- * Use negative margins with `-mx-(--card-spacing)` to make content go edge to edge while keeping
- * it aligned with the card inset. When the edge-to-edge content sits above a footer, use
- * `-mb-(--card-spacing)` on `hlmCardContent` to remove the section gap.
  */
 export const Spacing = meta.story(() => {
 	const spacing = signal('4');
@@ -183,6 +179,11 @@ export const Spacing = meta.story(() => {
 	};
 });
 
+/**
+ * Use negative margins with `-mx-(--card-spacing)` to make content go edge to edge while keeping
+ * it aligned with the card inset. When the edge-to-edge content sits above a footer, use
+ * `-mb-(--card-spacing)` on `hlmCardContent` to remove the section gap.
+ */
 export const CardEdgeToEdge = meta.story(() => ({
 	template: `
 		<div class="w-full max-w-md">

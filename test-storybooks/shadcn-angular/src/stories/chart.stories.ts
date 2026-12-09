@@ -53,6 +53,7 @@ export const Demo = meta.story(() => {
 		{ date: '2024-04-29', desktop: 315, mobile: 240 },
 		{ date: '2024-04-30', desktop: 454, mobile: 380 },
 	] as const;
+	const chartKeys = ['desktop', 'mobile'] as const;
 	const chartConfig = {
 		desktop: { label: 'Desktop', color: 'var(--chart-2)' },
 		mobile: { label: 'Mobile', color: 'var(--chart-1)' },
@@ -109,22 +110,22 @@ export const Demo = meta.story(() => {
 			height: 250,
 		};
 	});
+	function tooltipContent(points: readonly ChartPoint<ChartDatum, string, number>[]): ChartTooltipContent {
+		const point = points[0];
+		return {
+			title: point ? formatDate(point.xValue, longDate) : undefined,
+			rows: points.map((point) => ({
+				label: 'Page views',
+				value: point.yValue.toLocaleString(),
+				color: point.color,
+			})),
+		};
+	}
 	return {
 		props: {
 			_totals: totals,
 			_activeChart,
 			_chartOptions,
-			tooltipContent(points: readonly ChartPoint<ChartDatum, string, number>[]): ChartTooltipContent {
-				const point = points[0];
-				return {
-					title: point ? formatDate(point.xValue, longDate) : undefined,
-					rows: points.map((point) => ({
-						label: 'Page views',
-						value: point.yValue.toLocaleString(),
-						color: point.color,
-					})),
-				};
-			},
 		},
 		template: `
 			<div class="block w-full max-w-3xl">

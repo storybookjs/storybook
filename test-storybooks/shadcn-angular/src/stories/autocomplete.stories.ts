@@ -459,7 +459,6 @@ export const Demo = meta.story(() => {
 	);
 	return {
 		props: {
-			_components,
 			search,
 			filteredOptions,
 		},
@@ -523,7 +522,6 @@ export const WithClearButton = meta.story(() => {
 	);
 	return {
 		props: {
-			_options,
 			search,
 			filteredOptions,
 		},
@@ -587,7 +585,6 @@ export const Disabled = meta.story(() => {
 	);
 	return {
 		props: {
-			_options,
 			search,
 			filteredOptions,
 		},
@@ -651,7 +648,6 @@ export const Invalid = meta.story(() => {
 	);
 	return {
 		props: {
-			_options,
 			search,
 			filteredOptions,
 		},
@@ -721,7 +717,6 @@ export const AutoHighlight = meta.story(() => {
 	);
 	return {
 		props: {
-			_components,
 			search,
 			filteredOptions,
 		},
@@ -792,7 +787,6 @@ export const AutoHighlightSearch = meta.story(() => {
 	);
 	return {
 		props: {
-			_tags,
 			value,
 			search,
 			filteredOptions,
@@ -858,17 +852,16 @@ export const WithGroups = meta.story(() => {
 	];
 	const search = signal('');
 	const filteredTimezones = computed(() => {
-		const search = search().toLowerCase();
+		const searchValue = search().toLowerCase();
 		return _timezones
 			.map((timezoneGroup) => ({
 				...timezoneGroup,
-				items: timezoneGroup.items.filter((timezone) => timezone.toLowerCase().includes(search)),
+				items: timezoneGroup.items.filter((timezone) => timezone.toLowerCase().includes(searchValue)),
 			}))
 			.filter((timezoneGroup) => timezoneGroup.items.length > 0);
 	});
 	return {
 		props: {
-			_timezones,
 			search,
 			filteredTimezones,
 		},
@@ -931,17 +924,16 @@ export const WithGroupAndSeparators = meta.story(() => {
 	];
 	const search = signal('');
 	const filteredTimezones = computed(() => {
-		const search = search().toLowerCase();
+		const searchValue = search().toLowerCase();
 		return _timezones
 			.map((timezoneGroup) => ({
 				...timezoneGroup,
-				items: timezoneGroup.items.filter((timezone) => timezone.toLowerCase().includes(search)),
+				items: timezoneGroup.items.filter((timezone) => timezone.toLowerCase().includes(searchValue)),
 			}))
 			.filter((timezoneGroup) => timezoneGroup.items.length > 0);
 	});
 	return {
 		props: {
-			_timezones,
 			search,
 			filteredTimezones,
 		},
@@ -1013,7 +1005,6 @@ export const ObjectCustomLabel = meta.story(() => {
 	);
 	return {
 		props: {
-			_countries,
 			search,
 			itemToString,
 			filteredCountries,
@@ -1059,7 +1050,6 @@ export const ObjectIdValue = meta.story(() => {
 	});
 	return {
 		props: {
-			_assignees,
 			search,
 			itemToString,
 			filteredOptions,
@@ -1135,7 +1125,6 @@ export const FreeFormText = meta.story(() => {
 	);
 	return {
 		props: {
-			_tags,
 			value,
 			search,
 			filteredOptions,

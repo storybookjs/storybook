@@ -1,5 +1,6 @@
 import {
   ASTWithSource,
+  BindingType,
   CssSelector,
   LiteralPrimitive,
   SelectorMatcher,
@@ -68,17 +69,19 @@ interface Takes {
 }
 
 /**
- * A template with its literal values read from props, and those values: a literal a binding holds
+ * A template that reads its literal values from props, and those values: a literal a binding holds
  * (`[label]="'Save'"`), text between tags, and the text an attribute gives an input of a component
- * or directive among `classes` (`size="large"`). Templates that differ in such values only are the
- * same, so Angular draws an edit of a value into the running app, which keeps what a reader did
- * there.
+ * or directive among `classes` (`size="large"`). Such an attribute stays as written, so the
+ * template draws what the template it is read from draws, and is bound beside it. The skeleton
+ * leaves it out: templates that differ in their values only have the same skeleton, and a template
+ * drawn before draws the values of the other, so Angular draws an edit of a value into the running
+ * app, which keeps what a reader did there.
  * `undefined` for a template Angular cannot read.
  */
 export function templateValues(
   template: string,
   classes: readonly unknown[]
-): { template: string; values: Record<string, unknown> } | undefined {
+): { template: string; skeleton: string; values: Record<string, unknown> } | undefined {
   const { nodes, errors } = parseTemplate(template, '', { preserveWhitespaces: true });
   if (errors?.length) {
     return undefined;
@@ -95,8 +98,15 @@ export function templateValues(
     }
   }
 
-  // Where a value stands, what it is, and how the template reads it from the prop `name`.
-  const edits: [start: number, end: number, value: unknown, read: (name: string) => string][] = [];
+  // Where a value stands, what it is, how the template reads it from the prop `name`, and whether
+  // the template keeps it as written before that.
+  const edits: [
+    start: number,
+    end: number,
+    value: unknown,
+    read: (name: string) => string,
+    kept?: boolean,
+  ][] = [];
 
   class Values extends TmplAstRecursiveVisitor {
     override visitElement(element: TmplAstElement) {
@@ -112,22 +122,39 @@ export function templateValues(
         inputs.forEach((input) => takes.inputs.add(input));
         named.forEach((name) => takes.named.add(name));
       });
+      // Angular binds no attribute named as an event handler (`only`), so such an input stays too.
+      const gives = (name: string) =>
+        takes.inputs.has(name) &&
+        !takes.named.has(name) &&
+        !ofElement(element.name, name) &&
+        !/^on/i.test(name);
+      // An input given as text is also an attribute of the element, and one bound to a literal is
+      // not: both read the attribute from a prop, which holds nothing for the binding, so the one
+      // form written over the other has the same skeleton. A container has no attributes.
+      const attribute = (name: string, end: number, value: string | null) => {
+        if (element.name !== 'ng-container') {
+          edits.push([end, end, value, (prop) => ` [attr.${name}]="${prop}"`]);
+        }
+      };
       for (const { name, value, sourceSpan, i18n } of element.attributes) {
-        if (
-          takes.inputs.has(name) &&
-          !takes.named.has(name) &&
-          !ofElement(element.name, name) &&
-          !i18n
-        ) {
-          edits.push([
-            sourceSpan.start.offset,
-            sourceSpan.end.offset,
-            value,
-            (prop) => `[${name}]="${prop}"`,
-          ]);
+        if (gives(name) && !i18n) {
+          const end = sourceSpan.end.offset;
+          edits.push([sourceSpan.start.offset, end, value, (prop) => `[${name}]="${prop}"`, true]);
+          attribute(name, end, value);
         }
       }
-      element.inputs.forEach(literal);
+      // An input given as text too keeps its attribute, which the binding wins only as an input.
+      const written = new Set(element.attributes.map(({ name }) => name));
+      for (const input of element.inputs) {
+        if (
+          literal(input) &&
+          input.type === BindingType.Property &&
+          gives(input.name) &&
+          !written.has(input.name)
+        ) {
+          attribute(input.name, input.sourceSpan.end.offset, null);
+        }
+      }
       super.visitElement(element);
     }
 
@@ -154,20 +181,23 @@ export function templateValues(
     const ast = value instanceof ASTWithSource ? value.ast : value;
     if (ast instanceof LiteralPrimitive && valueSpan) {
       edits.push([valueSpan.start.offset, valueSpan.end.offset, ast.value, (prop) => prop]);
+      return true;
     }
+    return false;
   };
 
   tmplAstVisitAll(new Values(), nodes);
   // Named in the order they are written, so the same template reads the same props.
   const values: Record<string, unknown> = {};
-  let skeleton = '';
-  let at = 0;
+  let [drawn, skeleton, at] = ['', '', 0];
   edits
     .sort(([a], [b]) => a - b)
-    .forEach(([start, end, value, read], index) => {
+    .forEach(([start, end, value, read, kept], index) => {
+      const before = template.slice(at, start);
       values[`__sbValue${index}`] = value;
-      skeleton += template.slice(at, start) + read(`__sbValue${index}`);
+      drawn += before + (kept ? `${template.slice(start, end)} ` : '') + read(`__sbValue${index}`);
+      skeleton += before + read(`__sbValue${index}`);
       at = end;
     });
-  return { template: skeleton + template.slice(at), values };
+  return { template: drawn + template.slice(at), skeleton: skeleton + template.slice(at), values };
 }

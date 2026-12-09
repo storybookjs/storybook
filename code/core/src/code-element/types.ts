@@ -63,6 +63,8 @@ export interface CodeLanguage {
   readonly content: string;
   /** Of `names`, the one the component `element` draws is called, as the language finds it. */
   component(element: CodeElement, names: readonly string[]): string | undefined;
+  /** How a head names `element`, which draws the component the code calls `name`; see `CodeDialect`. */
+  head(element: CodeElement, name: string | undefined): string;
   /** Whether a tag gives `prop`, which its component documents as `argType`; see `CodeDialect`. */
   gives(prop: string, argType: InputType): boolean;
   /** Whether an attribute holds a number as its text; see `CodeDialect`. */
@@ -146,6 +148,12 @@ export type CodeDialect = (
    * `name`, which is then a name of the story's file.
    */
   opens?(name: string): string | undefined;
+  /**
+   * How a head names `element`, which draws the component the code calls `name`, where its tag
+   * alone does not say what it draws: `button hlmBtn` for Angular's `button[hlmBtn]`. Without it, or
+   * for `undefined`, a head names the tag.
+   */
+  head?(element: CodeElement, name: string): string | undefined;
   /**
    * Typed code is markup that the story's own render returns and draws with the args it takes,
    * which markup cannot say: an Angular template. Where the story has a render of its own

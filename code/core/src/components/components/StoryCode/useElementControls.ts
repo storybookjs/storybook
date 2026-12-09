@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 
 import type { ArgTypes, StoryId } from 'storybook/internal/types';
 
+import { getCodeDialect } from '../../../code-element/dialect.ts';
+
 import type { ControlledStory, ElementControls } from './element-controls.ts';
 import type { useStoryCode } from './useStoryCode.ts';
 
@@ -176,7 +178,8 @@ export function useElementControls(
             { id: componentId },
             ({ data, isPending }) => {
               // Once answered, names that are not there are none: the tag's own props are its rows.
-              if (!isPending) {
+              // Names answered before stand while they are asked again.
+              if (!isPending || data !== undefined) {
                 setNamed({ id: componentId, keys: data?.components ?? {} });
               }
             }
@@ -216,11 +219,12 @@ export function useElementControls(
   const other = 'other' in controls ? controls.other : undefined;
   const otherKey = other === undefined ? undefined : componentKeys?.[other];
   // The reader of the code, or the props of another component the caret went into, are still
-  // asked for. Until they come, the rows drawn last stay, so the table changes once.
+  // asked for, or the names of the story files, where a tag can draw more than one component, as
+  // Angular's directives do. Until they come, the rows drawn last stay, so the table changes once.
   const reading =
     ('loading' in controls && Boolean(controls.loading)) ||
     ('name' in controls &&
-      !controls.own &&
+      (!controls.own || Boolean(getCodeDialect()?.draws)) &&
       Boolean(components) &&
       ((asking && componentKeys === undefined) ||
         (otherKey !== undefined && !(fetched?.id === componentId && fetched.name === other))));
@@ -250,12 +254,11 @@ export function useElementControls(
   // The table comes once, whole: until the props of its element are read, it holds what it drew
   // last, or before that waits as it does for the code.
   const kept = settled.current?.storyId === storyId ? settled.current.controls : undefined;
+  const waiting = { off: said?.code !== undefined && !said.error, loading: true };
   if (broken) {
     // Its controls write nothing until the code reads whole again, so no half-typed code is lost.
-    const held = kept && 'name' in kept ? kept : controls;
+    const held = kept && 'name' in kept ? kept : reading ? waiting : controls;
     return 'updateArgs' in held ? { ...held, updateArgs: () => {} } : held;
   }
-  return reading
-    ? (kept ?? { off: said?.code !== undefined && !said.error, loading: true })
-    : controls;
+  return reading ? (kept ?? waiting) : controls;
 }

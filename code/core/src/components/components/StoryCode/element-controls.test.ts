@@ -449,6 +449,66 @@ describe('elementControls', () => {
     });
   });
 
+  it('names the element as its language does, by the component it draws', () => {
+    const language = {
+      ...jsx,
+      head: (tag: { name: string }, name?: string) => `${tag.name}:${name}`,
+    };
+    const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
+    expect(element(read({ language }).controls).name).toBe('Button:Button');
+    expect(element(read({ language, typed: nested, at: 1, names: ['Card'] }).controls).name).toBe(
+      'Card:Card'
+    );
+    expect(element(read({ language, typed: nested, at: 1 }).controls).name).toBe('Card:undefined');
+    expect(element(read({ typed: nested, at: 1, names: ['Card'] }).controls).name).toBe('Card');
+  });
+
+  it('has only the props of the component it names, where its tag draws another component too', async () => {
+    // As Angular calls a directive by an attribute its selector names.
+    const directives = await codeLanguage({
+      grammar: 'html',
+      components: true,
+      attribute: (name) => ({ prop: name }),
+      printAttribute: (prop, value) => `${prop}="${String(value)}"`,
+      printChildren: String,
+      draws: (tag, name) => Object.hasOwn(tag.props, name),
+    });
+    const code = '<button Button Tooltip="Hi" variant="outline" class="big">Go</button>';
+    const rows = (names: string[]) =>
+      Object.keys(
+        element(
+          read({
+            language: directives,
+            code,
+            fresh: code,
+            names,
+            argTypes: { Button: { name: 'Button' }, size: { name: 'size' } },
+          }).controls
+        ).rows
+      );
+
+    expect(rows(['Button', 'Tooltip']).sort()).toEqual(['Button', 'children', 'size']);
+    const shared = element(
+      read({ language: directives, code, fresh: code, names: ['Button', 'Tooltip'] }).controls
+    );
+    expect(shared.args.children).toBe('Go');
+    expect(shared.rows.children.control).not.toMatchObject({ disable: true });
+    // A tag that draws one component has a row for each prop it writes, as a story has for an arg.
+    expect(rows(['Button']).sort()).toEqual(
+      ['Button', 'Tooltip', 'children', 'class', 'size', 'variant'].sort()
+    );
+    // Also the element of another component than the story's.
+    const card = '<div Card class="big">Go</div>';
+    const fetched = { name: 'Card', argTypes: { tone: { name: 'tone' } } };
+    expect(
+      Object.keys(
+        element(
+          read({ language: directives, code: card, fresh: card, names: ['Card'], fetched }).controls
+        ).rows
+      ).sort()
+    ).toEqual(['Card', 'children', 'class', 'tone']);
+  });
+
   it('has the props fetched for the name the element draws, and no others', () => {
     const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
     const fetched = { name: 'Card', argTypes: { tone: { name: 'tone' } } };

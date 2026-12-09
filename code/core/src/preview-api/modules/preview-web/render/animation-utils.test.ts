@@ -278,6 +278,13 @@ describe('pauseAnimations', () => {
     document.body.appendChild(document.createElement('div'));
     await vi.waitFor(() => expect(started.finish).toHaveBeenCalledTimes(1));
 
+    const text = document.body.appendChild(document.createTextNode(''));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const fromText = new TestCSSAnimation();
+    animations.push(fromText);
+    text.data = 'Loaded';
+    await vi.waitFor(() => expect(fromText.finish).toHaveBeenCalledTimes(1));
+
     restore();
     restore = () => {};
     const late = new TestCSSAnimation();

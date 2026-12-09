@@ -155,8 +155,8 @@ export const AnimationAfterPlay: Story = {
     }
     const box = canvasElement.querySelector<HTMLElement>('[hidden]')!;
     box.hidden = false;
-    // Yield like an async check (e.g. axe) would, but without letting a frame render.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Let the observer run without allowing a frame to render.
+    await Promise.resolve();
     expect(getComputedStyle(box).opacity).toBe('1');
   },
 };

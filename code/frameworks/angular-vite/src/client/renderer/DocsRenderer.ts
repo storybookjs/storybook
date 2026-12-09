@@ -1,7 +1,7 @@
 import { DOCS_RENDERED, STORY_CHANGED } from 'storybook/internal/core-events';
 import { addons } from 'storybook/preview-api';
 
-import type { Parameters, StoryFnAngularReturnType } from '../types.ts';
+import type { ICollection, Parameters, StoryFnAngularReturnType } from '../types.ts';
 import { AbstractRenderer, STORY_UID_ATTRIBUTE } from './AbstractRenderer.ts';
 import { getNextStoryUID } from './utils/StoryUID.ts';
 
@@ -12,6 +12,7 @@ export class DocsRenderer extends AbstractRenderer {
     forced: boolean;
     typed?: boolean;
     skeleton?: string;
+    keptProps?: ICollection;
     component: any;
     parameters: Parameters;
     targetDOMNode: HTMLElement;

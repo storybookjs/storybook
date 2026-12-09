@@ -143,6 +143,40 @@ describe('renderFromCode', () => {
     expect(root.querySelector('sb-badge')).not.toBe(drawn);
   });
 
+  it("keeps what a reader did to the story's props through an edit of a value, and takes a new arg", async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args) => ({
+      props: { ...args, open: false, items: ['a'], since: new Date(0) },
+    });
+    const drawCode = (code: string, args = { label: 'one' }) => {
+      const render = renderFromCode(code, { scope: {}, render: own, onError: vi.fn() });
+      return renderToCanvas(
+        {
+          storyFn: () => (render as ArgsStoryFn<AngularRenderer>)(args, context),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { id: 'typed-story', originalStoryFn: render, args },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+    };
+    const template = (text: string) =>
+      `<p (click)="open = !open; items.push('b'); since.setTime(1)">{{ open }} {{ items.length }} {{ since.getTime() }} {{ label }}</p><i>${text}</i>`;
+
+    await drawCode(template('Hi'));
+    root.querySelector('p')!.click();
+    // What Angular draws once the click is handled.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await drawCode(template('Hi'));
+    expect(root.textContent).toBe('true 2 1 oneHi');
+
+    await drawCode(template('Bye'));
+    expect(root.textContent).toBe('true 2 1 oneBye');
+
+    // A new arg gives the app all the props the story makes, as before.
+    await drawCode(template('Bye'), { label: 'two' });
+    expect(root.textContent).toBe('false 1 0 twoBye');
+  });
+
   it('keeps on the element an attribute that gives an input, as the file draws it', async () => {
     const own: ArgsStoryFn<AngularRenderer> = (args) => ({
       props: args,

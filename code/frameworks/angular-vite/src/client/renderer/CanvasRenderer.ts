@@ -1,4 +1,4 @@
-import type { Parameters, StoryFnAngularReturnType } from '../types.ts';
+import type { ICollection, Parameters, StoryFnAngularReturnType } from '../types.ts';
 import { AbstractRenderer } from './AbstractRenderer.ts';
 
 export class CanvasRenderer extends AbstractRenderer {
@@ -7,6 +7,7 @@ export class CanvasRenderer extends AbstractRenderer {
     storyFnAngular: StoryFnAngularReturnType;
     forced: boolean;
     skeleton?: string;
+    keptProps?: ICollection;
     parameters: Parameters;
     component: any;
     targetDOMNode: HTMLElement;

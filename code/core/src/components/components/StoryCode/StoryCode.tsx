@@ -391,7 +391,8 @@ export const StoryCode = ({
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
     // What is given on draws the story in a frame, whose play function may take the focus to open
-    // what the story shows: the editor takes it back while it is typed in.
+    // what the story shows, often more than once: the editor takes it back for a moment after it
+    // gives code on, also from a reader who clicks into the story in that moment.
     const takeBack = () =>
       setTimeout(() => {
         if (Date.now() - given < TAKE_BACK_MS && document.activeElement?.tagName === 'IFRAME') {

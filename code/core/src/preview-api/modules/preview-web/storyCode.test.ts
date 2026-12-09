@@ -6,6 +6,7 @@ import {
   PLAY_FUNCTION_THREW_EXCEPTION,
   SET_CURRENT_STORY,
   STORY_CODE_UPDATED,
+  STORY_RENDER_PHASE_CHANGED,
   STORY_FINISHED,
   STORY_THREW_EXCEPTION,
   UPDATE_STORY_ARGS,
@@ -289,6 +290,28 @@ describe('code typed for a story', () => {
     await preview.resetStoryCode({ storyId });
     await settled();
     expect(play).toHaveBeenCalledTimes(3);
+  });
+
+  it('cancels a play still running when the story is drawn afresh again', async () => {
+    const preview = await createPreview();
+    let release = () => {};
+    play.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+    const updating = preview.updateStoryCode({ storyId, code: '<Button />' });
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    emit.mockClear();
+
+    const resetting = preview.resetStoryCode({ storyId });
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+    release();
+    await Promise.all([updating, resetting]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const completed = emit.mock.calls.filter(
+      ([type, payload]) =>
+        type === STORY_RENDER_PHASE_CHANGED && (payload as any).newPhase === 'completed'
+    );
+    expect(completed).toHaveLength(1);
+    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
   });
 
   it('keeps the story drawn from typed code when its play function then fails', async () => {

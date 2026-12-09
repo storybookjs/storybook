@@ -1045,3 +1045,22 @@ export const KeepsTheCaretInView: Story = {
     await expect(caret.bottom).toBeLessThanOrEqual(scroller.bottom);
   },
 };
+
+/** The tools stay beside the code, also with an error under it. */
+export const ToolsBesideAnError: Story = {
+  args: { code: '<Button />', onReset: fn(), error: 'This does not compile.' },
+  play: async ({ canvas, canvasElement }) => {
+    const code = shownOf(canvasElement).getBoundingClientRect();
+    const tools = canvas.getByRole('group', { name: 'Code tools' }).getBoundingClientRect();
+    await expect(tools.left).toBeGreaterThanOrEqual(code.right);
+    await expect(tools.top).toBeLessThan(code.bottom);
+  },
+};
+
+/** Tools that do not fit under one another beside one line stand beside one another. */
+export const OneLineWithItsTools: Story = {
+  args: { code: '<Button />', onReset: fn() },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('story-code').offsetHeight).toBe(16 + 22 + 16);
+  },
+};

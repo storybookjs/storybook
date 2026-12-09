@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { EditorView } from '@codemirror/view';
 import { CheckIcon, CollapseIcon, CopyIcon, UndoIcon, UnfoldIcon } from '@storybook/icons';
@@ -19,7 +19,15 @@ import {
 import type { CodeComponents } from './code-completion.ts';
 import { DrawnCode, type Intent } from './DrawnCode.tsx';
 import { editors, grammarOf, typedIn } from './grammars.ts';
-import { CODE_INSET, CodeError, SHOWN_LINES, TOOL_SIZE, TOOLS_INSET, columns } from './layout.ts';
+import {
+  CODE_INSET,
+  CodeError,
+  LINE_HEIGHT,
+  SHOWN_LINES,
+  TOOL_SIZE,
+  TOOLS_INSET,
+  columns,
+} from './layout.ts';
 
 const COPIED_MS = 2000;
 
@@ -49,11 +57,15 @@ const Wrapper = styled.div(({ theme }) => ({
   ),
 }));
 
-const Tools = styled.div({
+// Under one another where the code is tall enough for them, else beside one another, so the tools
+// never make the code taller.
+const Tools = styled.div<{ stacked: boolean }>(({ stacked }) => ({
+  gridColumn: 2,
+  gridRow: 1,
   display: 'flex',
-  flexDirection: 'column',
+  flexDirection: stacked ? 'column' : 'row',
   padding: `${TOOLS_INSET}px ${TOOLS_INSET}px ${TOOLS_INSET}px 0`,
-});
+}));
 
 /**
  * Whether the narrow form of the code suits its place better than the code as it is written: where
@@ -68,7 +80,11 @@ function useNarrowPlace(
   narrow?: string
 ) {
   const [placeColumns, setPlaceColumns] = useState(Infinity);
+  const forms = narrow !== undefined;
   useLayoutEffect(() => {
+    if (!forms) {
+      return undefined;
+    }
     const element = place.current!;
     const measure = () => {
       // A place that is hidden has no width to fit the code in.
@@ -82,7 +98,7 @@ function useNarrowPlace(
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [place, room]);
+  }, [place, room, forms]);
   if (narrow === undefined) {
     return false;
   }
@@ -177,28 +193,40 @@ export const StoryCode = ({
     setOpened(undefined);
   }
   const editor = opened && typedIn(grammar) ? editors.get(grammar) : undefined;
+  // Code longer than its place shows can be shown whole, and folded back.
+  const [expanded, setExpanded] = useState(false);
+  const lines = (code: string) => code.split('\n').length;
   // Code that is still to come has no tools yet.
-  const tooled = !awaited && (copyable || Boolean(tools) || Boolean(onReset) || collapsible);
+  const toolCount = awaited
+    ? 0
+    : Number(copyable) +
+      Number(Boolean(tools)) +
+      Number(Boolean(onReset)) +
+      Number(collapsible && lines(narrow ?? code) > SHOWN_LINES);
+  const stacked =
+    2 * CODE_INSET + lines(narrow ?? code) * LINE_HEIGHT >= 2 * TOOLS_INSET + toolCount * TOOL_SIZE;
   const narrowPlace = useNarrowPlace(
     place,
-    2 * CODE_INSET + (tooled ? TOOL_SIZE + TOOLS_INSET : 0),
+    2 * CODE_INSET + (toolCount && TOOLS_INSET + (stacked ? 1 : toolCount) * TOOL_SIZE),
     code,
     narrow
   );
   const shown = (opened ? opened.narrow : narrowPlace) && narrow !== undefined ? narrow : code;
-  // Code longer than its place shows can be shown whole, and folded back.
-  const [expanded, setExpanded] = useState(false);
-  const long = collapsible && shown.split('\n').length > SHOWN_LINES;
+  const long = collapsible && lines(shown) > SHOWN_LINES;
 
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   // The narrow form is copied as the code is written where there is room for it.
   const copy = () => {
     const text = view.current?.state.doc.toString() ?? code;
     return createCopyToClipboardFunction()(text === narrow ? code : text).then(
-      () => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), COPIED_MS);
-      },
+      () => setCopied(true),
       // A page that is not served securely has no clipboard to copy to.
       () => {}
     );
@@ -241,8 +269,8 @@ export const StoryCode = ({
           {error && <CodeError role="alert">{error}</CodeError>}
         </>
       )}
-      {tooled && (
-        <Tools role="group" aria-label="Code tools">
+      {toolCount > 0 && (
+        <Tools role="group" aria-label="Code tools" stacked={stacked}>
           {tools}
           {onReset && (
             <Button

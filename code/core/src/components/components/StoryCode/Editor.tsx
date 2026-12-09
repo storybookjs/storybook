@@ -136,6 +136,13 @@ export function Editor({
     }
   }, [view, editor, shown, code, narrow]);
 
+  // Code typed past the lines it shows scrolls, with the caret in view.
+  useLayoutEffect(() => {
+    if (capped && view.current?.hasFocus) {
+      view.current.dispatch({ scrollIntoView: true });
+    }
+  }, [view, capped]);
+
   // Code of more than one line that does not compile says on which line, as its editor reads it.
   // An element closed by another name than it was opened with does not compile either.
   const doesNotCompile = misnamed !== undefined || error === STORY_CODE_DOES_NOT_COMPILE;

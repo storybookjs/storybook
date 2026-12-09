@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import process from 'process';
 
-import { SbPage } from './util.ts';
+import { SbPage, editorOf } from './util.ts';
 
 /** A Controls panel interaction, keyed by the Playwright action it performs. */
 type ControlInput =
@@ -218,14 +218,15 @@ test.describe('Web Components docgen server', () => {
 
   test.describe("typing in a story's code", () => {
     const typeCode = async (page: Page, typed: string) => {
-      const editor = new SbPage(page, expect)
-        .panelContent()
-        .getByTestId('story-code')
-        .locator('.cm-content');
-      await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout: 30_000 });
+      const editor = await editorOf(
+        new SbPage(page, expect).panelContent().getByTestId('story-code')
+      );
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.type(typed);
+      // Put in as a whole, as a key that types `>` has the editor close the tag, but for the last
+      // key, which opens what the editor offers there.
+      await page.keyboard.insertText(typed.slice(0, -1));
+      await page.keyboard.type(typed.slice(-1));
     };
 
     test('typed html draws the story with its scripts, until it is reset', async ({ page }) => {

@@ -5,6 +5,42 @@
   "stories": {
     "forms-define-props-destructured--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<DestructuredProps",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Sized"",
+          },
+          {
+            "arg": "size",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  size="large"",
+          },
+          {
+            "except": [
+              "label",
+              "size",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-define-props-destructured--props-as-written",
       "markup": "<DestructuredProps label="Sized" size="large" />",
       "name": "Props As Written",

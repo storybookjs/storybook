@@ -19,15 +19,22 @@ const jsx = `<ToggleGroup aria-label="Align" defaultValue={['center']}>
   <ToggleGroupItem value="right">Right</ToggleGroupItem>
 </ToggleGroup>`;
 
-// The editor has taken the place of the plain code once its content is in the page.
-const editorOf = (canvasElement: HTMLElement) =>
-  waitFor(() => {
+// The code that stands there before the editor, which someone can put the focus in.
+const shownOf = (canvasElement: HTMLElement) =>
+  canvasElement.querySelector<HTMLElement>('pre[role="textbox"]')!;
+
+// Someone clicks in the code, and the editor has taken the place of the plain code once its
+// content is in the page.
+const editorOf = (canvasElement: HTMLElement) => {
+  canvasElement.querySelector<HTMLElement>('pre[tabindex]')?.click();
+  return waitFor(() => {
     const content = canvasElement.querySelector<HTMLElement>('.cm-content');
     if (!content) {
       throw new Error('The editor has not loaded');
     }
     return content;
   });
+};
 
 /**
  * A story's code as it stands under the story on a docs page and in the Controls panel: only how
@@ -48,6 +55,101 @@ export const JSX: Story = {
     );
     await expect(canvas.getByRole('button', { name: 'Copy code' })).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(canvasElement.querySelector('.cm-content')).toBeNull();
+  },
+};
+
+/**
+ * Code to type in is drawn as the code that cannot be until someone clicks in it, so a page nobody
+ * types on loads nothing of the editor, and text selected and copied stays selected. It says what it
+ * holds meanwhile, as the editor does. The editor then has the focus, with the caret where the
+ * click put it.
+ */
+export const LoadsTheEditorForSomeoneWhoTypes: Story = {
+  args: { onChange: fn(), onCaret: fn() },
+  play: async ({ args, canvasElement }) => {
+    const shown = shownOf(canvasElement);
+    const walker = document.createTreeWalker(shown, NodeFilter.SHOW_TEXT);
+    let text = walker.nextNode() as Text;
+    while (!text.data.includes('Center')) {
+      text = walker.nextNode() as Text;
+    }
+    const start = text.data.indexOf('Center');
+    const selection = document.getSelection()!;
+
+    selection.setBaseAndExtent(text, start, text, start + 'Center'.length);
+    shown.click();
+    for (const key of ['Meta', 'Control', 'c']) {
+      shown.dispatchEvent(
+        new KeyboardEvent('keydown', { key, metaKey: true, bubbles: true, cancelable: true })
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(canvasElement.querySelector('.cm-content')).toBeNull();
+    await expect(selection.toString()).toBe('Center');
+    await expect(args.onCaret).toHaveBeenCalledWith(jsx, undefined);
+
+    selection.collapse(text, start);
+    shown.click();
+    const editor = await editorOf(canvasElement);
+    await waitFor(() => expect(editor).toHaveFocus());
+    await waitFor(() =>
+      expect(args.onCaret).toHaveBeenCalledWith(jsx, jsx.indexOf('Center</ToggleGroupItem>'))
+    );
+  },
+};
+
+/**
+ * A tap puts the focus at once in something that can be typed in, as a phone opens its keyboard
+ * only for that, and the editor then takes the focus with what was typed meanwhile, at the place of
+ * the tap: a tap selects nothing in text that cannot be edited.
+ */
+export const OpensTheKeyboardAtATap: Story = {
+  args: { onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const shown = shownOf(canvasElement);
+    const walker = document.createTreeWalker(shown, NodeFilter.SHOW_TEXT);
+    let text = walker.nextNode() as Text;
+    while (!text.data.includes('Center')) {
+      text = walker.nextNode() as Text;
+    }
+    const letter = document.createRange();
+    letter.setStart(text, text.data.indexOf('Center'));
+    letter.setEnd(text, text.data.indexOf('Center') + 1);
+    const { left, top, height } = letter.getBoundingClientRect();
+    const tap = { clientX: left + 1, clientY: top + height / 2, bubbles: true };
+
+    shown.dispatchEvent(new PointerEvent('pointerdown', { ...tap, pointerType: 'touch' }));
+    shown.dispatchEvent(new MouseEvent('click', tap));
+    const typedIn = document.activeElement as HTMLElement;
+    await expect(typedIn.tagName === 'TEXTAREA' || typedIn.isContentEditable).toBe(true);
+    await userEvent.keyboard('x');
+
+    const editor = await editorOf(canvasElement);
+    await waitFor(() => expect(editor).toHaveFocus());
+    await waitFor(() => expect(editor.innerText).toContain('>xCenter</ToggleGroupItem>'));
+    await expect(canvasElement.querySelector('textarea')).toBeNull();
+  },
+};
+
+/**
+ * Until its editor is there, code to type in says what it holds whenever that changes, as its
+ * editor does: the controls of a story read the code from there.
+ */
+export const SaysWhatItHoldsBeforeItsEditor: Story = {
+  args: { onChange: fn(), onCaret: fn() },
+  render: function Render(args) {
+    const [code, setCode] = React.useState(args.code);
+    return (
+      <>
+        <StoryCode {...args} code={code} />
+        <button onClick={() => setCode('<Button />')}>Change the code</button>
+      </>
+    );
+  },
+  play: async ({ args, canvas, canvasElement }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Change the code' }));
+    await waitFor(() => expect(args.onCaret).toHaveBeenLastCalledWith('<Button />', undefined));
     await expect(canvasElement.querySelector('.cm-content')).toBeNull();
   },
 };
@@ -678,16 +780,17 @@ export const OffersNothingAtAKeyThatTypesNoCharacter: Story = {
 };
 
 /**
- * Keys pressed while what typing needs still loads act as every later key does: the browser would
- * move the caret by what is drawn of the code, and type without the editor's keys.
+ * Keys pressed after the focus, before the editor is there and while what typing needs still
+ * loads, act as every later key does: the browser would move the caret by what is drawn of the
+ * code, and type without the editor's keys.
  */
 export const KeysWhileItLoads: Story = {
   args: { code: '<Card>\n  <Button />\n</Card>', onChange: fn() },
   play: async ({ canvasElement }) => {
-    const editor = await editorOf(canvasElement);
+    const shown = shownOf(canvasElement);
     const mac = /Mac/.test(navigator.platform);
     const press = (key: string, mod = false) =>
-      editor.dispatchEvent(
+      document.activeElement!.dispatchEvent(
         new KeyboardEvent('keydown', {
           key,
           ctrlKey: mod && !mac,
@@ -696,36 +799,47 @@ export const KeysWhileItLoads: Story = {
           cancelable: true,
         })
       );
-    // In the moment after the focus, before anything has loaded.
-    editor.focus();
+    shown.focus();
     press('End', true);
     press('Enter');
     press('x');
+    const editor = await editorOf(canvasElement);
     await waitFor(() => expect(editor.innerText).toBe('<Card>\n  <Button />\n</Card>\nx'));
   },
 };
 
 /**
- * Text put in while what typing needs loads waits behind the keys pressed before it: a paste, a
- * character AltGr gives, and text that comes as input.
+ * Text put in while the editor loads waits behind the keys pressed before it: a paste and a
+ * character AltGr gives before the editor is there, and text that comes as input to the editor
+ * while what typing needs still loads.
  */
 export const TextWhileItLoads: Story = {
   args: { code: '<Card />', onChange: fn() },
   play: async ({ canvasElement }) => {
-    const editor = await editorOf(canvasElement);
+    const shown = shownOf(canvasElement);
     const mac = /Mac/.test(navigator.platform);
     const clipboardData = new DataTransfer();
     clipboardData.setData('text/plain', '<Button />');
     const init = { bubbles: true, cancelable: true };
-    editor.focus();
+    const observer = new MutationObserver(() => {
+      const content = canvasElement.querySelector('.cm-content');
+      if (content) {
+        observer.disconnect();
+        content.dispatchEvent(
+          new InputEvent('beforeinput', { ...init, inputType: 'insertText', data: 'x' })
+        );
+      }
+    });
+    observer.observe(canvasElement, { childList: true, subtree: true });
+    shown.focus();
     for (const event of [
       new KeyboardEvent('keydown', { ...init, key: 'a', ctrlKey: !mac, metaKey: mac }),
       new ClipboardEvent('paste', { ...init, clipboardData }),
       new KeyboardEvent('keydown', { ...init, key: '{', ctrlKey: true, altKey: true }),
-      new InputEvent('beforeinput', { ...init, inputType: 'insertText', data: 'x' }),
     ]) {
-      editor.dispatchEvent(event);
+      document.activeElement!.dispatchEvent(event);
     }
+    const editor = await editorOf(canvasElement);
     await waitFor(() => expect(editor.innerText).toBe('<Button />{x'));
   },
 };
@@ -742,5 +856,37 @@ export const CommentsOutALine: Story = {
     const mod = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
     await userEvent.keyboard(`{${mod}>}/{/${mod}}`);
     await expect(editor).toHaveTextContent('{/* <Button /> */}');
+  },
+};
+
+/**
+ * Once the editor has the focus, a template is read as CodeMirror's HTML: a tag that is typed is
+ * closed, also one in a dialect's own syntax, and Enter between two tags indents.
+ */
+export const ClosesATagOfATemplate: Story = {
+  args: { language: 'html', code: '<my-card>\n</my-card>', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    await userEvent.keyboard('{ArrowUp}{End}{Enter}<b @click="go(a > b)">');
+    await waitFor(() =>
+      expect(editor.innerText).toBe('<my-card>\n  <b @click="go(a > b)"></b>\n</my-card>')
+    );
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(editor.innerText).toBe('<my-card>\n  <b @click="go(a > b)">\n    \n  </b>\n</my-card>')
+    );
+  },
+};
+
+/** `</` closes the tag it is in, at the indent of its opening tag, also a tag with a hyphen. */
+export const ClosesATagOfATemplateAtItsIndent: Story = {
+  args: { language: 'html', code: '<my-card>\n  Hi', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    const mod = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+    await userEvent.keyboard(`{${mod}>}{End}{/${mod}}{Enter}</`);
+    await waitFor(() => expect(editor.innerText).toBe('<my-card>\n  Hi\n</my-card>'));
   },
 };

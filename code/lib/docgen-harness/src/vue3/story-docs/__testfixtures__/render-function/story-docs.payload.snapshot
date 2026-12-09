@@ -5,6 +5,23 @@
   "stories": {
     "forms-render-function--args-member": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<div>
+  <RenderFunctionButton",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+    ",
+            "text": "
+    label="From args"",
+          },
+          "
+  />
+</div>",
+        ],
+      },
       "id": "forms-render-function--args-member",
       "markup": "<div>
   <RenderFunctionButton label="From args" />
@@ -32,6 +49,66 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     },
     "forms-render-function--args-on-wrapper-and-component": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<section",
+          {
+            "arg": "class",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  class="toolbar"",
+          },
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Confirm"",
+          },
+          {
+            "except": [
+              "class",
+              "label",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+>
+  <RenderFunctionButton",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+    ",
+            "text": "
+    label="Confirm"",
+          },
+          {
+            "except": [
+              "label",
+            ],
+            "kind": "props",
+            "separator": "
+    ",
+            "space": "
+    ",
+            "spread": true,
+            "text": "",
+          },
+          "
+  />
+</section>",
+        ],
+      },
       "id": "forms-render-function--args-on-wrapper-and-component",
       "markup": "<section class="toolbar" label="Confirm">
   <RenderFunctionButton label="Confirm" />
@@ -59,6 +136,39 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     },
     "forms-render-function--nested": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<section class="toolbar">
+  <h2>Actions</h2>
+  <RenderFunctionButton",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+    ",
+            "text": "
+    label="Confirm"",
+          },
+          {
+            "except": [
+              "label",
+            ],
+            "kind": "props",
+            "separator": "
+    ",
+            "space": "
+    ",
+            "spread": true,
+            "text": "",
+          },
+          "
+  />
+  <RenderFunctionButton
+    label="Cancel"
+  />
+</section>",
+        ],
+      },
       "id": "forms-render-function--nested",
       "markup": "<section class="toolbar">
   <h2>Actions</h2>
@@ -149,6 +259,26 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     },
     "forms-render-function--spread-override": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<RenderFunctionButton",
+          {
+            "except": [
+              "label",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+  label="Overridden"
+/>",
+        ],
+      },
       "id": "forms-render-function--spread-override",
       "markup": "<RenderFunctionButton label="Overridden" />",
       "name": "Spread Override",

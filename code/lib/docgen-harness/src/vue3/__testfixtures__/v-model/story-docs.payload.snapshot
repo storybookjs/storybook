@@ -5,6 +5,28 @@
   "stories": {
     "forms-v-model--v-model-binding": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<VModelInput
+  v-model:checked="checked"
+  v-model="modelValue"",
+          {
+            "except": [
+              "modelValue",
+              "checked",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-v-model--v-model-binding",
       "markup": "<VModelInput v-model:checked="checked" v-model="modelValue" />",
       "name": "V Model Binding",

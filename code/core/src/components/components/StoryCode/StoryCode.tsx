@@ -22,11 +22,23 @@ import {
 } from './code-colours.ts';
 import type { CodeComponents } from './code-completion.ts';
 import type { EditorParser } from './code-mirror.ts';
+import { type Held, own } from './held-keys.ts';
 import type { Piece } from './highlight.ts';
 
 type Highlight = (code: string) => Piece[][];
 // Code is typed in as JSX or HTML, as a story's code is written.
 type TypedGrammar = 'jsx' | 'html';
+
+// What someone did that asked for the editor: the selection they made in the code, whether the
+// code still has the focus, and the keys pressed since.
+interface Intent {
+  anchor?: number;
+  head?: number;
+  focus: boolean;
+  early: Held[];
+  // After a tap, what holds the focus and what is typed until the editor is there.
+  stand?: HTMLTextAreaElement;
+}
 
 interface Editor {
   mount: (
@@ -35,7 +47,8 @@ interface Editor {
     label: string,
     onChange: (doc: string) => void,
     onCaret: (doc: string, at: number | undefined) => void,
-    components: () => CodeComponents | undefined
+    components: () => CodeComponents | undefined,
+    intent: Intent | undefined
   ) => EditorView;
   replace: (view: EditorView, doc: string, changed: boolean) => void;
   mistakeLine: (view: EditorView) => number | undefined;
@@ -134,13 +147,81 @@ const loadEditor = once(async (grammar: TypedGrammar) => {
   ]);
   const language = languageOf(parser);
   editors.set(grammar, {
-    mount: (parent, doc, label, onChange, onCaret, components) =>
-      mount(parent, { doc, language, grammar, label, onChange, onCaret, components }),
+    mount: (parent, doc, label, onChange, onCaret, components, intent) =>
+      mount(parent, { doc, language, grammar, label, onChange, onCaret, components, ...intent }),
     replace,
     mistakeLine,
     misnamedTagLine,
   });
 });
+
+// The place in the code of a point in the `lines` that show it, or nothing for a point elsewhere.
+function placeIn(lines: HTMLElement, node: Node | null, offset: number) {
+  let line = node;
+  while (line && line.parentNode !== lines) {
+    line = line.parentNode;
+  }
+  if (!node || !line) {
+    return undefined;
+  }
+  const before = document.createRange();
+  before.setStart(lines, 0);
+  before.setEnd(node, offset);
+  // A range's text has no break between the line blocks: one per line above. A break of `\r\n` is
+  // one place, as in the editor.
+  return (
+    before.toString().replace(/\r/g, '').length + Array.prototype.indexOf.call(lines.children, line)
+  );
+}
+
+// The place of the caret a tap at `x` and `y` puts in the `lines`. A tap selects nothing in text that
+// cannot be edited.
+function tappedIn(lines: HTMLElement, x: number, y: number) {
+  const position = document.caretPositionFromPoint(x, y);
+  const at = position ? placeIn(lines, position.offsetNode, position.offset) : undefined;
+  return { anchor: at, head: at };
+}
+
+// A phone opens its keyboard only for something editable that gets the focus during the tap, and
+// the editor comes after it. This takes the focus in its place and holds what is typed until the
+// editor is there. Its type is too large for the phone to zoom in.
+function standIn(place: HTMLElement, label: string) {
+  const stand = document.createElement('textarea');
+  Object.assign(stand.style, {
+    position: 'absolute',
+    width: '1px',
+    height: '1px',
+    padding: '0',
+    border: '0',
+    opacity: '0',
+    fontSize: '16px',
+    resize: 'none',
+    pointerEvents: 'none',
+  });
+  for (const name of ['autocapitalize', 'autocomplete', 'autocorrect']) {
+    stand.setAttribute(name, 'off');
+  }
+  stand.spellcheck = false;
+  stand.setAttribute('aria-label', label);
+  place.append(stand);
+  return stand;
+}
+
+// Puts the stand-in at the tap, so nothing scrolls, with the focus.
+function standAt(stand: HTMLTextAreaElement, x: number, y: number) {
+  const box = stand.parentElement!.getBoundingClientRect();
+  Object.assign(stand.style, { left: `${x - box.left}px`, top: `${y - box.top}px` });
+  stand.focus({ preventScroll: true });
+  return stand;
+}
+
+function selectionIn(lines: HTMLElement) {
+  const selection = document.getSelection();
+  return {
+    anchor: placeIn(lines, selection?.anchorNode ?? null, selection?.anchorOffset ?? 0),
+    head: placeIn(lines, selection?.focusNode ?? null, selection?.focusOffset ?? 0),
+  };
+}
 
 // Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
 // shown.
@@ -235,8 +316,9 @@ export interface StoryCodeProps {
    */
   onChange?: (code: string) => void;
   /**
-   * Hears the code the editor holds, from when it is there and whenever it changes, with where the
-   * caret is when someone put it there: by the pointer, a key, or the focus.
+   * Hears the code as it stands there or as its editor holds it, from when it is there and whenever
+   * it changes, with where the caret is when someone put it there: by the pointer, a key, or the
+   * focus.
    */
   onCaret?: (code: string, at: number | undefined) => void;
   /** What the code can name, which the editor offers while it is typed in and with Ctrl+Space. */
@@ -259,9 +341,9 @@ export interface StoryCodeProps {
 
 /**
  * A story's code, as tall as it is, with a button in its corner that copies it. Code given an
- * `onChange` is a CodeMirror editor, which loads once that code comes near the viewport. Until then
- * the same text stands there, in the editor's colours as soon as its grammar has loaded, so nobody
- * waits for the editor to read it.
+ * `onChange` becomes a CodeMirror editor once someone clicks in it, types in it, or reaches it by
+ * Tab, so a page nobody types on loads nothing of the editor. Until then the same text stands
+ * there, in the editor's colours, and keys pressed while the editor loads wait for it.
  */
 export const StoryCode = ({
   code,
@@ -279,13 +361,17 @@ export const StoryCode = ({
   className,
 }: StoryCodeProps) => {
   const grammar = grammarOf(language);
-  const [near, setNear] = useState(false);
   const editable = Boolean(onChange);
+  const typable = editable && typedIn(grammar);
+  const [wanted, setWanted] = useState(false);
   const highlight = grammar && highlights.get(grammar);
-  const editor = near && editable && typedIn(grammar) ? editors.get(grammar) : undefined;
+  const editor = wanted && typable ? editors.get(grammar) : undefined;
   const [, drawAgain] = useReducer((count: number) => count + 1, 0);
   const place = useRef<HTMLDivElement>(null);
+  const shownLines = useRef<HTMLPreElement>(null);
   const host = useRef<HTMLDivElement>(null);
+  const intent = useRef<Intent>(undefined);
+  const tapping = useRef(false);
   const view = useRef<EditorView | undefined>(undefined);
   const [copied, setCopied] = useState(false);
   const [narrowPlace, setNarrowPlace] = useState(false);
@@ -305,21 +391,6 @@ export const StoryCode = ({
     latest.current = { onChange, onCaret, components };
     holding.current = holdsFocus;
   });
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          observer.disconnect();
-          setNear(true);
-        }
-      },
-      // `scrollMargin` is the same room in a panel that scrolls; a browser without it ignores it.
-      { rootMargin: '600px', scrollMargin: '600px' } as IntersectionObserverInit
-    );
-    observer.observe(host.current!.parentElement!);
-    return () => observer.disconnect();
-  }, []);
 
   // Which form the width of the place asks for. Code typed in keeps the form it was typed in: the
   // place is measured only while the editor holds the code it is given.
@@ -354,21 +425,57 @@ export const StoryCode = ({
     };
   }, [highlight, grammar]);
 
-  // Asked for when code to type in comes near, so code nobody types in or scrolls to loads nothing
-  // of the editor.
+  // Asked for when someone clicks in code to type in, puts the focus in it by a key, or types, and
+  // not before. Once it has loaded it takes the focus only from the code it stands in for, and
+  // types the keys that waited for it only then. Should it not load, the code stops holding keys,
+  // and the next click asks again.
   useEffect(() => {
-    if (!near || !editable || !typedIn(grammar) || editor) {
+    if (!wanted || !typedIn(grammar) || editor) {
       return undefined;
     }
     let left = false;
     loadEditor(grammar).then(
-      () => !left && drawAgain(),
-      () => {}
+      () => {
+        if (!left) {
+          // What the browser selected meanwhile, as a second click of a double-click does.
+          const lines = shownLines.current;
+          const asked = intent.current;
+          const active = document.activeElement;
+          intent.current =
+            !asked || !lines
+              ? undefined
+              : active === asked.stand
+                ? asked
+                : active === lines
+                  ? { ...asked, ...selectionIn(lines) }
+                  : undefined;
+          if (!intent.current) {
+            asked?.stand?.remove();
+          }
+          drawAgain();
+        }
+      },
+      () => {
+        if (!left) {
+          intent.current?.stand?.remove();
+          intent.current = undefined;
+          setWanted(false);
+        }
+      }
     );
     return () => {
       left = true;
     };
-  }, [near, editable, editor, grammar]);
+  }, [wanted, editor, grammar]);
+
+  // Code that can no longer be typed in forgets that someone asked to type in it.
+  useEffect(() => {
+    if (!typable) {
+      intent.current?.stand?.remove();
+      intent.current = undefined;
+      setWanted(false);
+    }
+  }, [typable]);
 
   // In a layout effect, so the editor takes the place of the code that stood there in one paint.
   useLayoutEffect(() => {
@@ -392,14 +499,22 @@ export const StoryCode = ({
         }, TYPING_MS);
       }
     };
+    const stand = intent.current?.stand;
+    if (stand?.value) {
+      intent.current!.early.unshift({ text: stand.value, paste: false });
+    }
     const mounted = editor.mount(
       host.current!,
       shown,
       ariaLabel,
       typed,
       (doc, at) => latest.current.onCaret?.(doc, at),
-      () => latest.current.components
+      () => latest.current.components,
+      intent.current
     );
+    // Once the editor has the focus, so the phone keeps its keyboard.
+    stand?.remove();
+    intent.current = undefined;
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
     const takeBack = () =>
@@ -430,6 +545,13 @@ export const StoryCode = ({
       editor?.replace(view.current, shown, changed);
     }
   }, [editor, shown, code, narrow]);
+
+  // Until the editor is there, the code holds what it is given, and says so, as the editor would.
+  useLayoutEffect(() => {
+    if (!editor) {
+      latest.current.onCaret?.(shown, undefined);
+    }
+  }, [editor, shown]);
 
   // In a layout effect, so the form for the width of the place is the one first painted.
   useLayoutEffect(() => measure.current(), [shown]);
@@ -464,6 +586,63 @@ export const StoryCode = ({
       ? STORY_CODE_DOES_NOT_COMPILE
       : error;
 
+  // The editor starts with the selection the browser made in the code it stands in for.
+  const want = (tap?: { x: number; y: number }) => {
+    const lines = shownLines.current!;
+    // A tap while the editor loads moves the stand-in and the caret to it, with the keyboard.
+    if (tap && intent.current?.stand) {
+      Object.assign(intent.current, tappedIn(lines, tap.x, tap.y));
+      standAt(intent.current.stand, tap.x, tap.y);
+      return;
+    }
+    if (!typable || wanted || intent.current) {
+      return;
+    }
+    intent.current = tap
+      ? {
+          ...tappedIn(lines, tap.x, tap.y),
+          focus: true,
+          early: [],
+          stand: standAt(standIn(place.current!, ariaLabel), tap.x, tap.y),
+        }
+      : { ...selectionIn(lines), focus: true, early: [] };
+    setWanted(true);
+  };
+  const hold = (event: React.SyntheticEvent, what: Held) => {
+    want();
+    if (intent.current) {
+      event.preventDefault();
+      intent.current.early.push(what);
+    }
+  };
+  // Text selected to be copied asks for nothing.
+  const asks = typable && {
+    tabIndex: 0,
+    // A finger selects nothing where it taps; a mouse and a pen drag to select.
+    onPointerDown: (event: React.PointerEvent) => {
+      tapping.current = event.pointerType === 'touch';
+    },
+    onClick: (event: React.MouseEvent<HTMLElement>) => {
+      const tap = tapping.current;
+      tapping.current = false;
+      const selection = document.getSelection();
+      if (!selection?.isCollapsed && event.currentTarget.contains(selection?.anchorNode ?? null)) {
+        return;
+      }
+      want(tap ? { x: event.clientX, y: event.clientY } : undefined);
+    },
+    onFocus: (event: React.FocusEvent<HTMLElement>) =>
+      event.currentTarget.matches(':focus-visible') && want(),
+    onKeyDown: (event: React.KeyboardEvent) =>
+      !own(event.nativeEvent) && hold(event, event.nativeEvent),
+    onPaste: (event: React.ClipboardEvent) => {
+      const text = event.clipboardData.getData('text/plain');
+      if (text) {
+        hold(event, { text, paste: true });
+      }
+    },
+  };
+
   // The narrow form is copied as the code is written where there is room for it.
   const copy = () => {
     const text = view.current?.state.doc.toString() ?? shown;
@@ -483,7 +662,14 @@ export const StoryCode = ({
       data-testid="story-code"
     >
       {!editor && (
-        <Lines role="textbox" aria-readonly aria-multiline aria-label={ariaLabel}>
+        <Lines
+          ref={shownLines}
+          role="textbox"
+          aria-readonly={!typable}
+          aria-multiline
+          aria-label={ariaLabel}
+          {...asks}
+        >
           {lines.map((line, index) => (
             <span key={index}>
               {line.map(({ text, kind }, piece) =>

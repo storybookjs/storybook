@@ -4,6 +4,19 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-local-component--primary": {
+      "formatted": {
+        "narrow": [
+          "<sb-local-component
+  [heading]="",
+          {
+            "arg": "heading",
+            "kind": "bind",
+            "text": "'Declared here'",
+          },
+          ""
+/>",
+        ],
+      },
       "id": "storydocs-local-component--primary",
       "markup": "<sb-local-component [heading]="'Declared here'" />",
       "name": "Primary",

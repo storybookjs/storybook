@@ -4,24 +4,96 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsstorydocs-meta-render--csf-2-function": {
+      "formatted": {
+        "narrow": [
+          "html`<meta-render
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""csf2"",
+          },
+          "}
+></meta-render>`",
+        ],
+        "wide": [
+          "html`<meta-render label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""csf2"",
+          },
+          "}></meta-render>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-meta-render--csf-2-function",
       "name": "Csf 2 Function",
       "snippet": "html`<meta-render label=${'csf2'}></meta-render>`",
       "template": "html`<meta-render label=${⟦code label⟫'csf2'⟧}></meta-render>`",
     },
     "webcomponentsstorydocs-meta-render--dom-override": {
+      "formatted": {
+        "wide": [
+          "document.createElement("meta-render")",
+        ],
+      },
       "id": "webcomponentsstorydocs-meta-render--dom-override",
       "name": "Dom Override",
       "snippet": "document.createElement('meta-render')",
       "template": "document.createElement('meta-render')",
     },
     "webcomponentsstorydocs-meta-render--from-meta": {
+      "formatted": {
+        "narrow": [
+          "html`<meta-render
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""from-meta"",
+          },
+          "}
+></meta-render>`",
+        ],
+        "wide": [
+          "html`<meta-render label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""from-meta"",
+          },
+          "}></meta-render>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-meta-render--from-meta",
       "name": "From Meta",
       "snippet": "html`<meta-render label=${'from-meta'}></meta-render>`",
       "template": "html`<meta-render label=${⟦code label⟫'from-meta'⟧}></meta-render>`",
     },
     "webcomponentsstorydocs-meta-render--override": {
+      "formatted": {
+        "narrow": [
+          "html`<meta-render
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""override"",
+          },
+          "}
+  class="override"
+></meta-render>`",
+        ],
+        "wide": [
+          "html`<meta-render label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""override"",
+          },
+          "} class="override"></meta-render>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-meta-render--override",
       "name": "Override",
       "snippet": "html`<meta-render label=${'override'} class="override"></meta-render>`",

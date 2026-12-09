@@ -4,10 +4,39 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsstorydocs-lit-template-shapes--aliased": {
+      "formatted": {
+        "narrow": [
+          "() => {
+  const { label, count: n } = {
+    label: "Aliased",
+    count: 7,
+    heading: "Head",
+  };
+  const heading = "Head";
+  const tag = html`<b>${label}</b>`;
+  return html`<lit-template-shapes
+    label=${label}
+    count=${n}
+    .heading=${heading}
+    >${tag}</lit-template-shapes
+  >`;
+}",
+        ],
+        "wide": [
+          "() => {
+  const { label, count: n } = { label: "Aliased", count: 7, heading: "Head" };
+  const heading = "Head";
+  const tag = html`<b>${label}</b>`;
+  return html`<lit-template-shapes label=${label} count=${n} .heading=${heading}
+    >${tag}</lit-template-shapes
+  >`;
+}",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--aliased",
       "markup": "() => {
-  const { label, count: n } = { label: 'Aliased', count: 7, heading: 'Head' };
-  const heading = 'Head';
+  const { label, count: n } = { label: "Aliased", count: 7, heading: "Head" };
+  const heading = "Head";
   const tag = html`<b>${label}</b>`;
   return html`<lit-template-shapes label=${label} count=${n} .heading=${heading}
     >${tag}</lit-template-shapes
@@ -24,6 +53,33 @@
 };",
     },
     "webcomponentsstorydocs-lit-template-shapes--attributes": {
+      "formatted": {
+        "wide": [
+          "html`<lit-template-shapes
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Alpha"",
+          },
+          "}
+  count=${",
+          {
+            "arg": "count",
+            "kind": "code",
+            "text": "2",
+          },
+          "}
+  ?disabled=${",
+          {
+            "arg": "disabled",
+            "kind": "code",
+            "text": "true",
+          },
+          "}
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--attributes",
       "name": "Attributes",
       "snippet": "html`<lit-template-shapes
@@ -38,6 +94,21 @@
 ></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--class-map": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-template-shapes
+  class=${classMap({
+    active: Boolean(",
+          {
+            "arg": "active",
+            "kind": "code",
+            "text": "true",
+          },
+          "),
+  })}
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--class-map",
       "name": "Class Map",
       "snippet": "html`<lit-template-shapes
@@ -48,6 +119,32 @@
 ></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--class-map-call": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-template-shapes
+  class=${classMap({
+    large: isLarge(",
+          {
+            "arg": "size",
+            "kind": "code",
+            "text": ""large"",
+          },
+          "),
+  })}
+></lit-template-shapes>`",
+        ],
+        "wide": [
+          "html`<lit-template-shapes
+  class=${classMap({ large: isLarge(",
+          {
+            "arg": "size",
+            "kind": "code",
+            "text": ""large"",
+          },
+          ") })}
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--class-map-call",
       "name": "Class Map Call",
       "snippet": "html`<lit-template-shapes
@@ -58,6 +155,29 @@
 ></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--class-map-keys": {
+      "formatted": {
+        "wide": [
+          "html`<lit-template-shapes
+  class="card ${classMap({
+    active: ",
+          {
+            "arg": "active",
+            "kind": "code",
+            "text": "false",
+          },
+          " as boolean,
+    muted: !",
+          {
+            "arg": "enabled",
+            "kind": "code",
+            "text": "false",
+          },
+          ",
+    round: true,
+  })}"
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--class-map-keys",
       "name": "Class Map Keys",
       "snippet": "html`<lit-template-shapes
@@ -68,12 +188,59 @@
 ></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--destructured": {
+      "formatted": {
+        "wide": [
+          "html`<lit-template-shapes
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Destructured"",
+          },
+          "}
+  count=${",
+          {
+            "arg": "count",
+            "kind": "code",
+            "text": "6",
+          },
+          "}
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--destructured",
       "name": "Destructured",
       "snippet": "html`<lit-template-shapes label=${'Destructured'} count=${6}></lit-template-shapes>`",
       "template": "html`<lit-template-shapes label=${⟦code label⟫'Destructured'⟧} count=${⟦code count⟫6⟧}></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--disabled-false": {
+      "formatted": {
+        "wide": [
+          "html`<lit-template-shapes
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Beta"",
+          },
+          "}
+  count=${",
+          {
+            "arg": "count",
+            "kind": "code",
+            "text": "3",
+          },
+          "}
+  ?disabled=${",
+          {
+            "arg": "disabled",
+            "kind": "code",
+            "text": "false",
+          },
+          "}
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--disabled-false",
       "name": "Disabled False",
       "snippet": "html`<lit-template-shapes
@@ -100,17 +267,72 @@
 ></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--listener": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-template-shapes
+  @shape-change=${",
+          {
+            "arg": "onShapeChange",
+            "kind": "code",
+            "text": "() => {}",
+          },
+          "}
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--listener",
       "name": "Listener",
       "snippet": "html`<lit-template-shapes @shape-change=${() => {}}></lit-template-shapes>`",
       "template": "html`<lit-template-shapes @shape-change=${⟦code onShapeChange⟫() => {}⟧}></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--member-path": {
+      "formatted": {
+        "narrow": [
+          "() => {
+  const user = ",
+          {
+            "arg": "user",
+            "kind": "code",
+            "text": "{
+    name: "Bob",
+    admin: false,
+  }",
+          },
+          " as { name: string; admin: boolean };
+  return html`<lit-template-shapes
+    label=${user.name}
+    >${user.admin
+      ? "admin"
+      : "guest"}</lit-template-shapes
+  >`;
+}",
+        ],
+        "wide": [
+          "() => {
+  const user = ",
+          {
+            "arg": "user",
+            "kind": "code",
+            "text": "{ name: "Bob", admin: false }",
+          },
+          " as {
+    name: string;
+    admin: boolean;
+  };
+  return html`<lit-template-shapes label=${user.name}
+    >${user.admin ? "admin" : "guest"}</lit-template-shapes
+  >`;
+}",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--member-path",
       "markup": "() => {
-  const user = { name: 'Bob', admin: false } as { name: string; admin: boolean };
+  const user = { name: "Bob", admin: false } as {
+    name: string;
+    admin: boolean;
+  };
   return html`<lit-template-shapes label=${user.name}
-    >${user.admin ? 'admin' : 'guest'}</lit-template-shapes
+    >${user.admin ? "admin" : "guest"}</lit-template-shapes
   >`;
 }",
       "name": "Member Path",
@@ -128,12 +350,60 @@
 };",
     },
     "webcomponentsstorydocs-lit-template-shapes--nested": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-template-shapes
+  >${html`<span
+    >${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Nested"",
+          },
+          "}</span
+  >`}</lit-template-shapes
+>`",
+        ],
+        "wide": [
+          "html`<lit-template-shapes
+  >${html`<span>${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Nested"",
+          },
+          "}</span>`}</lit-template-shapes
+>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--nested",
       "name": "Nested",
       "snippet": "html`<lit-template-shapes>${html`<span>${'Nested'}</span>`}</lit-template-shapes>`",
       "template": "html`<lit-template-shapes>${html`<span>${⟦code label⟫'Nested'⟧}</span>`}</lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--nested-listener": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-template-shapes
+  @shape-change=${",
+          {
+            "arg": "onShapeChange",
+            "kind": "code",
+            "text": "() => {}",
+          },
+          "}
+  >${html`<button @click=${",
+          {
+            "arg": "onInnerClick",
+            "kind": "code",
+            "text": "() => {}",
+          },
+          "}>
+    Go
+  </button>`}</lit-template-shapes
+>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--nested-listener",
       "name": "Nested Listener",
       "snippet": "html`<lit-template-shapes @shape-change=${() => {}}
@@ -144,6 +414,57 @@
 >`",
     },
     "webcomponentsstorydocs-lit-template-shapes--nothing": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-template-shapes
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Set"",
+          },
+          " ? ",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Set"",
+          },
+          " : nothing}
+  >${",
+          {
+            "arg": "show",
+            "kind": "code",
+            "text": "false",
+          },
+          "
+    ? html`<b>shown</b>`
+    : nothing}</lit-template-shapes
+>`",
+        ],
+        "wide": [
+          "html`<lit-template-shapes label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Set"",
+          },
+          " ? ",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Set"",
+          },
+          " : nothing}
+  >${",
+          {
+            "arg": "show",
+            "kind": "code",
+            "text": "false",
+          },
+          " ? html`<b>shown</b>` : nothing}</lit-template-shapes
+>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--nothing",
       "name": "Nothing",
       "snippet": "html`<lit-template-shapes label=${'Set' ? 'Set' : nothing}
@@ -154,30 +475,140 @@
 >`",
     },
     "webcomponentsstorydocs-lit-template-shapes--prefixed-class": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-template-shapes
+  class="btn-${",
+          {
+            "arg": "size",
+            "kind": "code",
+            "text": ""large"",
+          },
+          "}"
+></lit-template-shapes>`",
+        ],
+        "wide": [
+          "html`<lit-template-shapes class="btn-${",
+          {
+            "arg": "size",
+            "kind": "code",
+            "text": ""large"",
+          },
+          "}"></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--prefixed-class",
       "name": "Prefixed Class",
       "snippet": "html`<lit-template-shapes class="btn-${'large'}"></lit-template-shapes>`",
       "template": "html`<lit-template-shapes class="btn-${⟦code size⟫'large'⟧}"></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--property-only": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-template-shapes
+  .items=${",
+          {
+            "arg": "items",
+            "kind": "code",
+            "text": "[{ name: "Alpha" }]",
+          },
+          "}
+></lit-template-shapes>`",
+        ],
+        "wide": [
+          "html`<lit-template-shapes .items=${",
+          {
+            "arg": "items",
+            "kind": "code",
+            "text": "[{ name: "Alpha" }]",
+          },
+          "}></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--property-only",
       "name": "Property Only",
       "snippet": "html`<lit-template-shapes .items=${[{ name: 'Alpha' }]}></lit-template-shapes>`",
       "template": "html`<lit-template-shapes .items=${⟦code items⟫[{ name: 'Alpha' }]⟧}></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--property-paired": {
+      "formatted": {
+        "wide": [
+          "html`<lit-template-shapes
+  .heading=${",
+          {
+            "arg": "heading",
+            "kind": "code",
+            "text": ""Heading"",
+          },
+          "}
+  .open=${",
+          {
+            "arg": "open",
+            "kind": "code",
+            "text": "true",
+          },
+          "}
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--property-paired",
       "name": "Property Paired",
       "snippet": "html`<lit-template-shapes .heading=${'Heading'} .open=${true}></lit-template-shapes>`",
       "template": "html`<lit-template-shapes .heading=${⟦code heading⟫'Heading'⟧} .open=${⟦code open⟫true⟧}></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--property-paired-false": {
+      "formatted": {
+        "wide": [
+          "html`<lit-template-shapes
+  .heading=${",
+          {
+            "arg": "heading",
+            "kind": "code",
+            "text": ""Closed"",
+          },
+          "}
+  .open=${",
+          {
+            "arg": "open",
+            "kind": "code",
+            "text": "false",
+          },
+          "}
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--property-paired-false",
       "name": "Property Paired False",
       "snippet": "html`<lit-template-shapes .heading=${'Closed'} .open=${false}></lit-template-shapes>`",
       "template": "html`<lit-template-shapes .heading=${⟦code heading⟫'Closed'⟧} .open=${⟦code open⟫false⟧}></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--quoted-and-multi-hole": {
+      "formatted": {
+        "wide": [
+          "html`<lit-template-shapes
+  class="card ${",
+          {
+            "arg": "tone",
+            "kind": "code",
+            "text": ""warm"",
+          },
+          "} ${",
+          {
+            "arg": "size",
+            "kind": "code",
+            "text": ""large"",
+          },
+          "}"
+  label="${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Quoted"",
+          },
+          "}"
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--quoted-and-multi-hole",
       "name": "Quoted And Multi Hole",
       "snippet": "html`<lit-template-shapes
@@ -190,6 +621,29 @@
 ></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--style-map": {
+      "formatted": {
+        "wide": [
+          "html`<lit-template-shapes
+  style=${styleMap({
+    color: ",
+          {
+            "arg": "color",
+            "kind": "code",
+            "text": ""red"",
+          },
+          " as string,
+    fontSize: ",
+          {
+            "arg": "fontSize",
+            "kind": "code",
+            "text": """",
+          },
+          " as string,
+    "--gap": "4px",
+  })}
+></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--style-map",
       "name": "Style Map",
       "snippet": "html`<lit-template-shapes
@@ -200,6 +654,28 @@
 ></lit-template-shapes>`",
     },
     "webcomponentsstorydocs-lit-template-shapes--unbound-arg": {
+      "formatted": {
+        "narrow": [
+          "html`<lit-template-shapes
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Bound"",
+          },
+          "}
+></lit-template-shapes>`",
+        ],
+        "wide": [
+          "html`<lit-template-shapes label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Bound"",
+          },
+          "}></lit-template-shapes>`",
+        ],
+      },
       "id": "webcomponentsstorydocs-lit-template-shapes--unbound-arg",
       "name": "Unbound Arg",
       "snippet": "html`<lit-template-shapes label=${'Bound'}></lit-template-shapes>`",

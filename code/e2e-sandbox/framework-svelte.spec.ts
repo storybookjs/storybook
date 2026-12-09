@@ -1,7 +1,7 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import process from 'process';
 
-import { SbPage } from './util.ts';
+import { SbPage, editorOf } from './util.ts';
 
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
 const templateName = process.env.STORYBOOK_TEMPLATE_NAME;
@@ -25,11 +25,11 @@ test.describe('Svelte', () => {
 
   test.describe('Typing in the markup of a story', () => {
     const typeCode = async (page: Page, code: Locator, typed: string) => {
-      const editor = code.locator('.cm-content');
-      await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout: 30000 });
+      const editor = await editorOf(code);
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.type(typed);
+      // Put in as a whole: a key that types `>` has the editor close the tag.
+      await page.keyboard.insertText(typed);
     };
 
     test('draws a story of a .stories.svelte file, and says what does not compile', async ({
@@ -76,7 +76,7 @@ test.describe('Svelte', () => {
       await expect(sbPage.previewRoot().getByRole('button', { name: 'Set here: 0' })).toBeVisible();
       await expect(code).toHaveText('<Button text="Set here" />', { useInnerText: true });
 
-      await code.locator('.cm-content').click();
+      await (await editorOf(code)).click();
       await page.keyboard.press('ControlOrMeta+End');
       await page.keyboard.press('Enter');
       await page.keyboard.type('<');
@@ -94,7 +94,7 @@ test.describe('Svelte', () => {
     });
   });
 
-  test('State passed to Svelte CSF args updates the story until the controls change or reset', async ({
+  test('State passed to Svelte CSF args updates the story until a control writes into its code, and again after a reset', async ({
     page,
   }) => {
     const sbPage = new SbPage(page, expect);
@@ -112,19 +112,28 @@ test.describe('Svelte', () => {
     await expect(count).toHaveText('Count: 1');
 
     await sbPage.viewAddonPanel('Controls');
-    const countControl = sbPage.panelContent().locator('#control-count');
+    const panel = sbPage.panelContent();
+    const code = panel.getByTestId('story-code');
+    const countControl = panel.locator('#control-count');
+    await expect(panel.locator('caption')).toHaveText('Props of <Counter>', { timeout: 30000 });
     await expect(countControl).toHaveValue('1');
 
     await countControl.fill('10');
     await expect(count).toHaveText('Count: 10');
+    await expect(code).toHaveText('<Counter count={10} onIncrement={onIncrement} />', {
+      useInnerText: true,
+    });
 
     await increment.click();
-    await expect(count).toHaveText('Count: 2');
-    await expect(countControl).toHaveValue('2');
+    await expect(count).toHaveText('Count: 10');
 
-    await sbPage.panelContent().locator('[aria-label="Reset controls"]').click();
-    await expect(count).toHaveText('Count: 0');
-    await expect(countControl).toHaveValue('0');
+    await panel.getByRole('button', { name: 'Reset code and controls' }).click();
+    await expect(panel.getByRole('button', { name: 'Reset controls', exact: true })).toBeVisible();
+    await expect(count).not.toHaveText('Count: 10');
+
+    await increment.click();
+    await expect(count).toHaveText('Count: 3');
+    await expect(countControl).toHaveValue('3');
   });
 
   test.describe('SvelteKit', () => {

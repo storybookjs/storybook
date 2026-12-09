@@ -4,19 +4,125 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-vanilla-basic--args-default-render": {
+      "formatted": {
+        "narrow": [
+          "<vanilla-basic",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "mode": "render",
+            "space": "
+  ",
+            "text": "
+  label="Default vanilla"",
+          },
+          {
+            "arg": "count",
+            "kind": "attr",
+            "mode": "render",
+            "space": "
+  ",
+            "text": "
+  count="1"",
+          },
+          {
+            "arg": "disabled",
+            "kind": "attr",
+            "mode": "render",
+            "space": "
+  ",
+            "text": "",
+          },
+          {
+            "arg": "legacy-label",
+            "kind": "attr",
+            "mode": "render",
+            "space": "
+  ",
+            "text": "",
+          },
+          "
+></vanilla-basic>",
+        ],
+      },
       "id": "webcomponentsfixtures-vanilla-basic--args-default-render",
       "name": "Args Default Render",
       "snippet": "<vanilla-basic label="Default vanilla" count="1"></vanilla-basic>",
       "template": "<vanilla-basic⟦attr label mode="render" ~" "⟫ label="Default vanilla"⟧⟦attr count mode="render" ~" "⟫ count="1"⟧⟦attr disabled mode="render" ~" "⟫⟧⟦attr legacy-label mode="render" ~" "⟫⟧></vanilla-basic>",
     },
     "webcomponentsfixtures-vanilla-basic--dom-node": {
+      "formatted": {
+        "narrow": [
+          "() => {
+  const el = document.createElement(
+    "vanilla-basic",
+  );
+  el.setAttribute(
+    "label",
+    String(",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Vanilla"",
+          },
+          "),
+  );
+  el.setAttribute("count", String(",
+          {
+            "arg": "count",
+            "kind": "code",
+            "text": "4",
+          },
+          "));
+  if (",
+          {
+            "arg": "disabled",
+            "kind": "code",
+            "text": "true",
+          },
+          ") {
+    el.setAttribute("disabled", "");
+  }
+  return el;
+}",
+        ],
+        "wide": [
+          "() => {
+  const el = document.createElement("vanilla-basic");
+  el.setAttribute("label", String(",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Vanilla"",
+          },
+          "));
+  el.setAttribute("count", String(",
+          {
+            "arg": "count",
+            "kind": "code",
+            "text": "4",
+          },
+          "));
+  if (",
+          {
+            "arg": "disabled",
+            "kind": "code",
+            "text": "true",
+          },
+          ") {
+    el.setAttribute("disabled", "");
+  }
+  return el;
+}",
+        ],
+      },
       "id": "webcomponentsfixtures-vanilla-basic--dom-node",
       "markup": "() => {
-  const el = document.createElement('vanilla-basic');
-  el.setAttribute('label', String('Vanilla'));
-  el.setAttribute('count', String(4));
+  const el = document.createElement("vanilla-basic");
+  el.setAttribute("label", String("Vanilla"));
+  el.setAttribute("count", String(4));
   if (true) {
-    el.setAttribute('disabled', '');
+    el.setAttribute("disabled", "");
   }
   return el;
 }",
@@ -41,6 +147,33 @@
 };",
     },
     "webcomponentsfixtures-vanilla-basic--lit-template": {
+      "formatted": {
+        "wide": [
+          "html`<vanilla-basic
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Vanilla"",
+          },
+          "}
+  count=${",
+          {
+            "arg": "count",
+            "kind": "code",
+            "text": "4",
+          },
+          "}
+  ?disabled=${",
+          {
+            "arg": "disabled",
+            "kind": "code",
+            "text": "true",
+          },
+          "}
+></vanilla-basic>`",
+        ],
+      },
       "id": "webcomponentsfixtures-vanilla-basic--lit-template",
       "name": "Lit Template",
       "snippet": "html`<vanilla-basic

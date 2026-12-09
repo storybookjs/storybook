@@ -120,6 +120,13 @@ export function elementRows({
       ...names.filter((n) => !first.includes(n)),
     ].map((name): [string, ArgTypes[string]] => {
       const row = inferred[name];
+      // Html gives an attribute as text: `count="3"` is the number its prop takes.
+      if (row.type?.name === 'number' && typeof args[name] === 'string' && args[name].trim()) {
+        const number = Number(args[name]);
+        if (Number.isFinite(number)) {
+          args[name] = number;
+        }
+      }
       const value = args[name];
       // A value the code says another way, such as a call, a function or JSX, has no control.
       // A slot is filled between the tags, which only the row of what stands there writes, and a

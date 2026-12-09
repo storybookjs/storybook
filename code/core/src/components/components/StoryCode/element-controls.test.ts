@@ -205,6 +205,23 @@ describe('elementRows', () => {
     expect(rows.children.control).toEqual({ disable: true });
   });
 
+  it('reads the text of an attribute as the number its prop takes', () => {
+    const { args } = elementRows({
+      element: {
+        name: 'my-counter',
+        at: 0,
+        props: { count: { value: '3' }, label: { value: '3' } },
+      },
+      argTypes: { count: { name: 'count', type: { name: 'number' } } },
+      first: [],
+      storyId: 'counter--default',
+      parameters: {},
+      inferRows,
+      content: 'children',
+    });
+    expect(args).toEqual({ count: 3, label: '3' });
+  });
+
   it('gives a control to a story that takes no args', () => {
     expect(
       elementRows({

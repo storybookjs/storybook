@@ -255,6 +255,8 @@ test.describe('Web Components docgen server', () => {
       const code = panel.getByTestId('story-code');
       const counter = sbPage.previewRoot().locator('demo-wc-counter');
       await expect(panel.getByText('Props of')).toContainText('<demo-wc-counter>');
+      // `count="3"` is text in html, and the number `count` takes.
+      await expect(panel.locator('#control-count')).toHaveValue('3');
 
       // `badges` is a property without an attribute: its control sets the arg, as before there was
       // code, and the html says it in a script.
@@ -267,7 +269,9 @@ test.describe('Web Components docgen server', () => {
       await expect(counter.locator('[part="value"]')).toHaveText('7 clicks');
       await expect(counter.locator('[part="badge"]')).toHaveText('hot');
       // The code draws the story now, so an arg would go nowhere.
-      await expect(panel.locator('select#control-badges')).toBeDisabled();
+      await expect(
+        panel.getByRole('row', { name: /^badges/ }).locator('input, select, textarea')
+      ).toHaveCount(0);
     });
 
     test('the editor offers every custom element of the project, and the attributes of one', async ({

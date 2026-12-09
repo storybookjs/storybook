@@ -160,3 +160,32 @@ export const AnimationAfterPlay: Story = {
     expect(getComputedStyle(box).opacity).toBe('1');
   },
 };
+
+const FadingButton = styled.button({
+  background: 'mediumblue',
+  color: 'white',
+  padding: '10px 20px',
+  border: 'none',
+  transition: 'opacity 150ms linear',
+  '&:disabled': {
+    opacity: 0.5,
+  },
+});
+
+/** A button leaving its disabled state after the play function must not be checked mid-transition. */
+export const TransitionAfterPlay: Story = {
+  args: {
+    children: <FadingButton disabled>Save</FadingButton>,
+  },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+  },
+  afterEach: async ({ canvasElement }) => {
+    if (!isVitestBrowser()) {
+      return;
+    }
+    const button = canvasElement.querySelector('button')!;
+    button.disabled = false;
+    expect(getComputedStyle(button).opacity).toBe('1');
+  },
+};

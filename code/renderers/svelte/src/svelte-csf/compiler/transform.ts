@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { moduleScopeExport } from 'storybook/internal/csf-tools';
+import { storyImportPath } from 'storybook/internal/common';
+import { moduleScopeRegistration } from 'storybook/internal/csf-tools';
 
 import MagicString from 'magic-string';
 import { preprocess as preprocessSvelte, type PreprocessorGroup } from 'svelte/compiler';
@@ -67,9 +68,12 @@ export async function transformSvelteCsf(params: TransformSvelteCsfParams) {
     const { start, end } = span(node);
     return rawCode.slice(start, end);
   });
-  const moduleScope = moduleScopeExport(
+  // The story index knows the file by its path from where Storybook runs, as the builders do: Vite
+  // knows it by its real path, so the folder it runs from is taken as real too.
+  const moduleScope = moduleScopeRegistration(
     magicCompiledCode.toString(),
     authored.join('\n'),
+    storyImportPath(fs.realpathSync.native(process.cwd()), filename),
     `${filename}.ts`
   );
   if (moduleScope) {

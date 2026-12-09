@@ -64,11 +64,11 @@ describe('what a tag gives', () => {
     });
   });
 
-  it('is code under the name it is written with for anything but an input', () => {
+  it('is code for an output and a binding both ways, and else under the name it is written with', () => {
     const code = `<sb-a| (pressed)="pressed($event)" [(value)]="name" *ngIf="on" #ref [class.active]="on" [attr.role]="'tab'" />`;
     expect(element(code)?.props).toEqual({
-      '(pressed)': { code: 'pressed($event)' },
-      '[(value)]': { code: 'name' },
+      pressed: { code: 'pressed($event)' },
+      value: { code: 'name' },
       '*ngIf': { code: 'on' },
       '#ref': { code: '' },
       '[class.active]': { code: 'on' },
@@ -97,17 +97,19 @@ describe('what a tag gives', () => {
 });
 
 describe('the template with a prop written', () => {
-  it('writes a prop as an input binding', () => {
-    expect(set('<sb-a| />', 'size', 'sm')).toBe(`<sb-a [size]="'sm'" />`);
+  it('writes text as an attribute, and any other value as an input binding', () => {
+    expect(set('<sb-a| />', 'size', 'sm')).toBe('<sb-a size="sm" />');
+    expect(set('<sb-a| />', 'label', 'say "hi"')).toBe(`<sb-a [label]="'say &quot;hi&quot;'" />`);
+    expect(set('<sb-a| />', 'label', '{{ x }}')).toBe(`<sb-a [label]="'{{ x }}'" />`);
     expect(set('<sb-a| />', 'disabled', true)).toBe('<sb-a [disabled]="true" />');
     expect(set('<sb-a| />', 'count', 3)).toBe('<sb-a [count]="3" />');
     expect(set('<sb-a| />', 'value', ['a', { b: 1 }])).toBe(`<sb-a [value]="['a', {b: 1}]" />`);
-    expect(set('<sb-a|></sb-a>', 'size', 'sm')).toBe(`<sb-a [size]="'sm'"></sb-a>`);
+    expect(set('<sb-a|></sb-a>', 'size', 'sm')).toBe('<sb-a size="sm"></sb-a>');
   });
 
   it('writes a prop the tag has in its place, whether it is bound or not', () => {
     expect(set('<sb-a| [count]="3" wide />', 'count', 4)).toBe('<sb-a [count]="4" wide />');
-    expect(set('<sb-a| size="sm" />', 'size', 'lg')).toBe(`<sb-a [size]="'lg'" />`);
+    expect(set(`<sb-a| [size]="'sm'" />`, 'size', 'lg')).toBe('<sb-a size="lg" />');
     expect(set('<sb-a| size="sm" wide />', 'size', undefined)).toBe('<sb-a wide />');
   });
 

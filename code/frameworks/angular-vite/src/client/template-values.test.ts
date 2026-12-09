@@ -11,7 +11,22 @@ class ButtonComponent {
   @Input() size = 'medium';
 }
 
-@Component({ selector: 'button[sbAction]', standalone: true, template: '<ng-content />' })
+@Component({ selector: 'input[sbInput]', standalone: true, template: '' })
+class InputComponent {
+  @Input() type = 'text';
+}
+
+@Component({ selector: 'sb-card', standalone: true, template: '<ng-content />' })
+class CardComponent {
+  @Input() id = '';
+  @Input() class = '';
+}
+
+@Component({
+  selector: 'button[sbAction], circle[sbAction]',
+  standalone: true,
+  template: '<ng-content />',
+})
 class ActionComponent {
   @Input() tone = 'neutral';
   @Input() sbAction = '';
@@ -59,9 +74,13 @@ describe('templateValues', () => {
       `@for (item of items; track item) {<i>{{ item }}</i>}`,
       `<pre>  as is </pre><div ngNonBindable>{{ raw }}</div>`,
       `<ng-template i18n>Translated</ng-template><span i18n>Translated</span>`,
+      `<input sbInput type="checkbox"><sb-card id="main" class="wide" />`,
+      `<svg><circle sbAction tone="x" /></svg>`,
+      `<div ngPreserveWhitespaces>a   b</div><template> a  b </template>`,
     ].join('');
 
-    expect(templateValues(template, [ButtonComponent, ActionComponent])).toEqual({
+    const classes = [ButtonComponent, ActionComponent, InputComponent, CardComponent];
+    expect(templateValues(template, classes)).toEqual({
       template: template.replace('tone="danger"', '[tone]="__sbValue0"'),
       values: { __sbValue0: 'danger' },
     });

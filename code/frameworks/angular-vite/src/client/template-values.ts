@@ -14,8 +14,16 @@ import {
 } from '@angular/compiler';
 import { type Type, reflectComponentType } from '@angular/core';
 
-// Elements whose content Angular keeps as written, or does not bind.
-const VERBATIM = new Set(['pre', 'textarea', 'script', 'style']);
+// Elements whose text Angular keeps as written, and attributes that keep an element's content as
+// written or unbound.
+const VERBATIM = new Set(['pre', 'textarea', 'template']);
+const KEEPING = new Set(['ngNonBindable', 'ngPreserveWhitespaces']);
+
+// Whether the browser gives an attribute a meaning on an element of `tag`, as `type` on an input,
+// or `id`, `title` and `slot` on any: a binding of an input by that name leaves it off the element.
+// Angular names an element of another namespace, as SVG, `:svg:circle`; all of those count.
+const ofElement = (tag: string, name: string) =>
+  name === 'class' || tag.startsWith(':') || name in document.createElement(tag);
 
 // The whitespace Angular collapses in text; a no-break space is not among it.
 const WHITESPACE = /[ \f\n\r\t\v\u1680\u180e\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
@@ -63,7 +71,7 @@ export function templateValues(
       if (
         VERBATIM.has(element.name) ||
         element.i18n ||
-        element.attributes.some(({ name }) => name === 'ngNonBindable')
+        element.attributes.some(({ name }) => KEEPING.has(name))
       ) {
         return;
       }
@@ -73,7 +81,12 @@ export function templateValues(
         named.forEach((name) => takes.named.add(name));
       });
       for (const { name, value, sourceSpan, i18n } of element.attributes) {
-        if (takes.inputs.has(name) && !takes.named.has(name) && !i18n) {
+        if (
+          takes.inputs.has(name) &&
+          !takes.named.has(name) &&
+          !ofElement(element.name, name) &&
+          !i18n
+        ) {
           edits.push([
             sourceSpan.start.offset,
             sourceSpan.end.offset,

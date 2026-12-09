@@ -234,7 +234,7 @@ await Promise.all(
         await until(async () => !(await text(frame)).includes('zq'), 8_000);
         await page.waitForTimeout(800);
         const after = await drawn(frame);
-        const drawError = (await codeError(page)) ?? pageError;
+        const drawError = (await codeError(page)) || pageError;
         const clean = !drawError;
         result.same = before.raw === after.raw && clean;
         // an element can set the same attributes in another order when it draws again

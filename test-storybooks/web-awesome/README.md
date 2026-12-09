@@ -6,9 +6,12 @@ examples of its docs as stories, on this monorepo's own Storybook packages
 story's code on: a story writes out its example's html, with no args.
 
 Only the free, MIT-licensed package `@awesome.me/webawesome` is used. Web Awesome Pro's components,
-themes and palettes are not in it. One example draws more with a Pro kit: Icon's Duotone example
-uses Font Awesome Pro's duotone icons, which need a Font Awesome kit code, so its icons stay empty
-here, as the docs page's callout says.
+themes and palettes are not in it. Six examples draw less without Pro:
+
+- Popup's Default, Placement, Arrows and Border use `wa-combobox`, and Number Ticker's Stat Cards
+  uses `wa-sparkline`. Those are Pro components, so those tags stay undefined here.
+- Icon's Duotone uses Font Awesome Pro's duotone icons. They need a Font Awesome kit code, so the
+  icons stay empty here, as the docs page's callout says.
 
 ## Run it
 
@@ -26,8 +29,12 @@ on install: after a change in `code/`, compile it and run `yarn install` here ag
 ## Check it
 
 - `yarn smoke` renders every story of the static build and reports those that fail, with the
-  errors in the console. Zoomable Frame/Permissions Sandboxing always reports one: its example shows
-  a frame that blocks a script, and the browser logs that it did.
+  errors in the console. It always reports seven:
+  - the five examples with a Pro component, whose file the autoloader asks for and does not find;
+  - Code Highlighter's Custom Grammars, which asks for its `haiku` grammar at
+    `/dist/assets/grammars/haiku.js` before its script registers it;
+  - Zoomable Frame/Permissions Sandboxing, whose example shows a frame that blocks a script, and the
+    browser logs that it did.
 - `yarn type-in-stories [story id filter]` types in the code of every story as a person does: it
   clicks in the code under the story, types ` zq` at its end and waits for the story to draw it,
   then deletes `zq` and compares what the story draws from that code with what it drew at first. The
@@ -67,14 +74,18 @@ From [shoelace-style/webawesome](https://github.com/shoelace-style/webawesome) a
 A story is a function that returns its example's html as a string:
 ``export const Variant = meta.story(() => `<wa-button variant="brand">Brand</wa-button>`)``.
 Storybook's Web Components renderer draws a string as html. Storybook shows the html the string
-holds as the story's code, without the backticks, and draws what is typed in it.
+holds as the story's code, without the backticks, and draws what is typed in it. Where the html
+starts with text instead of a tag (the three Localization examples), it shows the string as a
+template literal, backticks included.
 
 - The html is the example's, as Prettier writes it 80 columns wide with Web Awesome's config, which
   is how Storybook shows the code under a story. A `<script>` without a type is a module, as the docs
   run it, so the examples on a docs page do not declare the same names twice.
-- The meta names the page's element (`component: 'wa-button'`), and the controls open on it. The
-  preview imports every component and Web Awesome's stylesheet, as a page that uses them does, so a
-  story can name any tag, and its classes (`wa-cluster`, `wa-stack`) are the stylesheet's.
+- The meta names the page's element (`component: 'wa-button'`), and the controls open on it.
+- The preview head loads Web Awesome as its docs site does: its stylesheet and autoloader from
+  `/dist`, one copy that an example importing from `/dist` shares. The autoloader defines each
+  component as its tag appears, so a story can name any free tag. Its classes (`wa-cluster`,
+  `wa-stack`) are the stylesheet's.
 - A meta's JSDoc is the element's summary, as the docs page shows it from the Custom Elements
   Manifest, and the page's text above its first heading. A story's JSDoc is the text above its
   example under its heading. A callout of the docs (`:::info`) is a quote. Links to the docs site

@@ -287,9 +287,9 @@ export interface StoryCodeProps {
 
 /**
  * A story's code, as tall as it is, with a button in its corner that copies it. Code given an
- * `onChange` becomes a CodeMirror editor once someone puts the focus or the pointer in it, so a page
- * nobody types on loads nothing of the editor. Until then the same text stands there, in the
- * editor's colours, and keys pressed while the editor loads wait for it.
+ * `onChange` becomes a CodeMirror editor once someone clicks in it, types in it, or reaches it by
+ * Tab, so a page nobody types on loads nothing of the editor. Until then the same text stands
+ * there, in the editor's colours, and keys pressed while the editor loads wait for it.
  */
 export const StoryCode = ({
   code,

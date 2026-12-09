@@ -78,17 +78,18 @@ describe('input transforms', () => {
   });
 
   it('reads the variants of cva as an enum and a boolean, also for a decorator input', () => {
-    const meta = analyze(`
+    const meta = analyze(
+      `
       import { Component, Input, input } from '@angular/core';
+      import { cva, type VariantProps } from './cva';
 
-      const variants = {
-        variant: { default: '', outline: '' },
-        inset: { true: '', false: '' },
-      };
-      // As class-variance-authority types them.
-      type StringToBoolean<T> = T extends 'true' | 'false' ? boolean : T;
-      type VariantProps<V> = { [K in keyof V]?: StringToBoolean<keyof V[K]> | null };
-      type ButtonVariants = VariantProps<typeof variants>;
+      const buttonVariants = cva('', {
+        variants: {
+          variant: { default: '', outline: '' },
+          inset: { true: '', false: '' },
+        },
+      });
+      type ButtonVariants = VariantProps<typeof buttonVariants>;
 
       @Component({ selector: 'sb-button', template: '' })
       export class ButtonComponent {
@@ -96,9 +97,24 @@ describe('input transforms', () => {
         inset = input<ButtonVariants['inset']>(false);
         @Input() tone: ButtonVariants['variant'] = 'default';
       }
-    `);
-    const component = soleComponent(meta);
-    const argTypes = extractArgTypesFromData(component, {
+    `,
+      {
+        // class-variance-authority's own declarations, with `ClassValue` for clsx's.
+        'cva.d.ts': `
+          type ClassValue = string | null | undefined;
+          type ClassProp = { class: ClassValue; className?: never } | { class?: never; className: ClassValue } | { class?: never; className?: never };
+          type OmitUndefined<T> = T extends undefined ? never : T;
+          type StringToBoolean<T> = T extends "true" | "false" ? boolean : T;
+          export type VariantProps<Component extends (...args: any) => any> = Omit<OmitUndefined<Parameters<Component>[0]>, "class" | "className">;
+          type ConfigSchema = Record<string, Record<string, ClassValue>>;
+          type ConfigVariants<T extends ConfigSchema> = { [Variant in keyof T]?: StringToBoolean<keyof T[Variant]> | null | undefined };
+          type Config<T> = T extends ConfigSchema ? { variants?: T; defaultVariants?: ConfigVariants<T> } : never;
+          type Props<T> = T extends ConfigSchema ? ConfigVariants<T> & ClassProp : ClassProp;
+          export declare const cva: <T>(base?: ClassValue, config?: Config<T>) => (props?: Props<T>) => string;
+        `,
+      }
+    );
+    const argTypes = extractArgTypesFromData(soleComponent(meta), {
       metadataJson: meta,
       ...ANALYZER_EXTRACT_OPTIONS,
     });
@@ -109,6 +125,43 @@ describe('input transforms', () => {
     });
     expect(argTypes.inset.type).toEqual({ name: 'boolean' });
     expect(argTypes.tone.type).toEqual(argTypes.variant.type);
+  });
+
+  it('writes a union out within the brackets the source needs, and leaves what it cannot resolve', () => {
+    const meta = analyze(
+      `
+      import { Component, Input } from '@angular/core';
+      import { BooleanInput, Variant, Tones } from './types';
+
+      type Sizes = { size: 'sm' | 'lg' };
+
+      @Component({ selector: 'sb-list', template: '' })
+      export class ListComponent {
+        @Input() flags: BooleanInput[] = [];
+        @Input() sizes: Sizes['size'][] = [];
+        @Input() unknown: Missing['x'];
+        @Input() variant: Variant = 'primary';
+        @Input() tones: Tones = undefined;
+      }
+    `,
+      {
+        'types.d.ts': `
+          export type BooleanInput = string | boolean;
+          export declare const Variant: { readonly Primary: 'primary'; readonly Ghost: 'ghost' };
+          export type Variant = (typeof Variant)[keyof typeof Variant];
+          declare enum Tone { Warm = 'warm', Cold = 'cold' }
+          export type Tones = Tone.Warm | Tone.Cold | undefined;
+        `,
+      }
+    );
+    const summary = (name: string) =>
+      soleComponent(meta).inputsClass.find((input) => input.name === name)?.type;
+
+    expect(summary('flags')).toMatch(/^\((string \| boolean|boolean \| string)\)\[\]$/);
+    expect(summary('sizes')).toMatch(/^\("sm" \| "lg"|"lg" \| "sm"\)\[\]$/);
+    expect(summary('unknown')).toBe('Missing["x"]');
+    expect(summary('variant')).toMatch(/^("primary" \| "ghost"|"ghost" \| "primary")$/);
+    expect(summary('tones')).toBe('Tones');
   });
 
   it("offers a boolean and a number for inputs that take cdk's coercion types", () => {

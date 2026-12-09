@@ -245,6 +245,20 @@ describe('convertVueComponentMetaProp', () => {
     ).toEqual({ name: 'enum', value: ['default', 'outline'], required: false });
   });
 
+  it('should convert a boolean that may also be null to a boolean sbType', () => {
+    expect(
+      convertVueComponentMetaProp({
+        type: 'boolean | null | undefined',
+        required: false,
+        schema: {
+          kind: 'enum',
+          type: 'boolean | null | undefined',
+          schema: ['undefined', 'null', 'false', 'true'],
+        },
+      })
+    ).toEqual({ name: 'boolean', required: false });
+  });
+
   it('should convert TS enum members to an enum sbType of their runtime values', () => {
     expect(
       convertVueComponentMetaProp({

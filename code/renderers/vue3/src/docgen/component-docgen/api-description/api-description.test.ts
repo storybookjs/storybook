@@ -323,6 +323,16 @@ describe('buildApiDescription', () => {
     expect(result).toBeUndefined();
   });
 
+  it('keeps a class the component declares, which Vue reports as global', () => {
+    const result = buildApiDescription(
+      source({
+        props: [prop({ name: 'class', type: 'HTMLAttributes["class"]', global: true })],
+      })
+    );
+
+    expect(result).toContain('class');
+  });
+
   it('returns undefined for an empty surface', () => {
     expect(buildApiDescription(source({}))).toBeUndefined();
   });

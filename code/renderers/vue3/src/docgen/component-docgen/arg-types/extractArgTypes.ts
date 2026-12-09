@@ -223,23 +223,17 @@ export const convertVueComponentMetaProp = (
       // filter out empty or "undefined" for optional props
       let definedSchemas = schema.schema?.filter((item) => item !== 'undefined') ?? [];
 
-      if (isBooleanSchema(definedSchemas)) {
+      // `null` with values is a prop's way to say it may be left out, as cva's `VariantProps`
+      // writes every variant: `"default" | "outline" | null`. Its values are still the others.
+      const notNull = definedSchemas.filter((item) => item !== 'null');
+      const offered = notNull.length > 0 ? notNull : definedSchemas;
+
+      if (isBooleanSchema(offered)) {
         return { name: 'boolean', required };
       }
 
-      if (isSelectableUnionSchema(definedSchemas)) {
-        return { name: 'enum', value: definedSchemas.map(selectableValue), required };
-      }
-
-      // `null` with literals is a prop's way to say it may be left out, as cva's `VariantProps`
-      // writes every variant: `"default" | "outline" | null`. Its values are still the literals.
-      const notNull = definedSchemas.filter((item) => item !== 'null');
-      if (
-        notNull.length > 0 &&
-        notNull.length < definedSchemas.length &&
-        isSelectableUnionSchema(notNull)
-      ) {
-        return { name: 'enum', value: notNull.map(selectableValue), required };
+      if (isSelectableUnionSchema(offered)) {
+        return { name: 'enum', value: offered.map(selectableValue), required };
       }
 
       // Some unresolved type references stringify with a dot ("typeof Config.alpha") without
@@ -372,13 +366,17 @@ const isQuotedLiteral = (schema: PropertyMetaSchema): schema is `"${string}"` =>
 type SelectableSchema = `"${string}"` | LiteralSchema;
 
 /**
+ * Whether a component declares `class` or `style` as a prop of its own, which Vue otherwise gives
+ * every component as a global attribute that no control offers.
+ */
+export const declaresAttribute = ({ name, type }: { name: string; type: string }) =>
+  (name === 'class' || name === 'style') && type !== 'unknown';
+
+/**
  * Checks whether every schema stands for one concrete value, which is what makes the union
  * offerable as a set of Controls options. Both string literals and TS enum members qualify, and
  * they can mix (`Severity | "custom"`).
  */
-const declaresAttribute = ({ name, type }: { name: string; type: string }) =>
-  (name === 'class' || name === 'style') && type !== 'unknown';
-
 const isSelectableUnionSchema = (schemas: PropertyMetaSchema[]): schemas is SelectableSchema[] =>
   schemas.every((schema) => isQuotedLiteral(schema) || isLiteralSchema(schema));
 

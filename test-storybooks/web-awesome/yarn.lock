@@ -1855,7 +1855,7 @@ __metadata:
 
 "storybook@file:../../code/core::locator=%40storybook%2Ftest-storybook-web-awesome%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "storybook@file:../../code/core#../../code/core::hash=8dec47&locator=%40storybook%2Ftest-storybook-web-awesome%40workspace%3A."
+  resolution: "storybook@file:../../code/core#../../code/core::hash=972e87&locator=%40storybook%2Ftest-storybook-web-awesome%40workspace%3A."
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     "@storybook/icons": "npm:^2.0.2"
@@ -1872,7 +1872,7 @@ __metadata:
       optional: true
   bin:
     storybook: ./dist/bin/dispatcher.js
-  checksum: 10c0/6902cae4dd4020e522bcb6181f742eeef4af7bb69a0ff1ac3d52a961637550f7e5db580db932fa438715326a1586f3396289e6596b555d18580db0514a25327b
+  checksum: 10c0/0c12930c671afa7600387d27c9dcf6b9bc765b7581325b9b01abb388dc09d8c8fbc6befd42e2ae3f75cdf8ba5b58f44d3c91f6827544f3b1fe596df9675a6711
   languageName: node
   linkType: hard
 

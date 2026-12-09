@@ -289,6 +289,44 @@ const recordProjectVersion = (configDir: string, projectVersion: string) =>
     () => updateProjectRecord(configDir, { projectVersion: projectVersion as SemVer })
   );
 
+// A Storybook that this run does not upgrade, because it was not selected or could not be read,
+// can share a package.json with one that it upgrades. When that package.json changes, the skipped
+// project records the version it starts from, as an upgraded project does.
+const getSkippedProjects = async (
+  unselectedProjects: {
+    configDir: string;
+    packageManager: JsPackageManager;
+    beforeVersion: string;
+  }[],
+  unreadConfigDirs: string[]
+) => {
+  const candidates = [
+    ...unselectedProjects,
+    ...(await Promise.all(
+      unreadConfigDirs.map(async (configDir) => {
+        try {
+          const packageManager = JsPackageManagerFactory.getPackageManager({ configDir });
+          const beforeVersion = (await packageManager.getModulePackageJSON('storybook'))?.version;
+          return beforeVersion ? [{ configDir, packageManager, beforeVersion }] : [];
+        } catch {
+          return [];
+        }
+      })
+    ).then((results) => results.flat())),
+  ];
+  const skipped = [];
+  for (const { configDir, packageManager, beforeVersion } of candidates) {
+    if ((await readRecordState(configDir)).knownVersion === undefined) {
+      const packageJsons = packageManager.packageJsonPaths.map((path) => ({
+        path,
+        content: effects.readFileSync(path),
+      }));
+      skipped.push({ configDir, beforeVersion, packageJsons });
+    }
+  }
+  return skipped;
+};
+
 interface MultiUpgradeTelemetryOptions {
   allProjects: CollectProjectsSuccessResult[];
   selectedProjects: CollectProjectsSuccessResult[];
@@ -356,7 +394,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     return;
   }
 
-  const { allProjects, selectedProjects: storybookProjects, unreadProjects } = projectsResult;
+  const { allProjects, selectedProjects: storybookProjects, unreadConfigDirs } = projectsResult;
 
   if (storybookProjects.length > 1) {
     logger.info(`Upgrading the following projects:
@@ -458,6 +496,11 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       }
     }
 
+    const skippedProjects = await getSkippedProjects(
+      allProjects.filter((project) => !storybookProjects.includes(project)),
+      unreadConfigDirs
+    );
+
     const task = prompt.taskLog({
       id: 'upgrade-dependencies',
       title: `Fetching versions to update package.json files..`,
@@ -487,6 +530,14 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       task.success(`Updated package versions in package.json files`);
     } catch (err) {
       task.error(`Failed to upgrade dependencies: ${String(err)}`);
+    }
+
+    for (const project of skippedProjects) {
+      if (
+        project.packageJsons.some(({ path, content }) => effects.readFileSync(path) !== content)
+      ) {
+        await recordProjectVersion(project.configDir, project.beforeVersion);
+      }
     }
 
     // Read before the automigrations, so skills that the skills automigration installs are not
@@ -581,7 +632,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         storybookProjects.some(({ configDir }) =>
           automigrationResults[configDir]?.addonsToPostinstall?.includes('@storybook/addon-vitest')
         ),
-      sawEveryStorybook: !options.configDir?.length && unreadProjects === 0,
+      sawEveryStorybook: !options.configDir?.length && unreadConfigDirs.length === 0,
     };
     const skills = hadSkills
       ? await installSkills({

@@ -39,8 +39,8 @@ export const framedPreview = (): Preview => {
 
 // Of the components the service knows for the story's file, the ones the story's preview hands out
 // to typed code: the service also names an import the file never reads, which no code can draw. A
-// custom element's tag is no name of code a file could hand out: the provider names only tags the
-// page defines, which a template writes without an import.
+// custom element's tag is no name of code a file could hand out: a template writes it without an
+// import, and the provider names it as an element of the project.
 function storyCodeComponents(
   storyId: StoryId,
   preview: () => Preview,

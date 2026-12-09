@@ -210,9 +210,15 @@ describe('web-components story-docs server snippets', () => {
     const withSnippet = stories.filter((story) => story.snippet !== undefined);
     // A story gets a template where its snippet fills in the args it reads. A snippet the story
     // writes itself, as `parameters.docs.source.code`, reads no arg, and a render that reads the
-    // args as a whole, as `Card(args)`, prints args no hole could follow.
+    // args as a whole, as `Card(args)`, prints args no hole could follow. Html that leaves out an
+    // arg the story sets, such as a property without an attribute, is not the story's code.
     expect(withSnippet.filter((story) => story.template === undefined).map((s) => s.id)).toEqual([
+      'webcomponentsfixtures-fast-attributes--args-default-render',
+      'webcomponentsfixtures-lit-property-only--args-default-render',
+      'webcomponentsfixtures-vanilla-multi-definition--args-default-render',
       'webcomponentsstorydocs-csf-shapes--authored-code',
+      'webcomponentsstorydocs-csf-shapes--imported-items',
+      'webcomponentsstorydocs-csf-shapes--unknown-arg',
       'webcomponentsstorydocs-lit-helper-shapes--helper-call',
       'webcomponentsstorydocs-lit-helper-shapes--helper-defaults',
       'webcomponentsstorydocs-lit-helper-shapes--helper-in-html',

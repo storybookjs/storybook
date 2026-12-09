@@ -50,8 +50,8 @@ describe('the element at a place', () => {
       at: code.indexOf('<my-button'),
       props: {
         label: { code: 'label' },
-        '.items': { value: [1, 2] },
-        '?disabled': { code: 'a > b' },
+        items: { code: '[1, 2]' },
+        disabled: { code: 'a > b' },
         '@click': { code: '() => go()' },
         count: { value: 3 },
         class: { code: 'a ${b}' },
@@ -109,6 +109,16 @@ describe('the html with an attribute written', () => {
     expect(set(code, 'label', 'C:\\new')).toContain('label="C:&#92;new"');
     expect(set(code, '.items', [2])).toBeUndefined();
     expect(set(code, '?disabled', false)).toBeUndefined();
+  });
+
+  it('gives a tag the attributes of its element, and nothing it gives another way', () => {
+    const category = (name?: string) => ({ table: name ? { category: name } : {} });
+    expect(html.writes(category('attributes'))).toBe(true);
+    // A prop the tag writes that its element does not document, such as `class`.
+    expect(html.writes(category())).toBe(true);
+    for (const other of ['properties', 'slots', 'css shadow parts', 'css custom properties']) {
+      expect(html.writes(category(other))).toBe(false);
+    }
   });
 
   it('writes nothing for a value html has no text for', () => {

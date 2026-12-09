@@ -14,8 +14,17 @@ const inTemplate = (html: string) =>
 export const codeDialect: CodeDialect = {
   grammar: 'html',
   code: ['${', '}'],
-  // `<my-el ${ref(el)}>` binds the element, and gives no prop.
-  attribute: (name) => (name.startsWith('${') ? undefined : { prop: name }),
+  // `<my-el ${ref(el)}>` binds the element, and gives no prop. `.items` and `?disabled` bind the
+  // prop to code; `@click` is a listener.
+  attribute: (name) =>
+    name.startsWith('${')
+      ? undefined
+      : /^[.?]/.test(name)
+        ? { prop: name.slice(1), holds: 'code' }
+        : { prop: name, ...(name.startsWith('@') && { holds: 'code' }) },
+  // An attribute is all a tag gives: a slot, a CSS part or a property without an attribute is
+  // given another way, and a prop that only the story's own docgen knows is given as one.
+  writes: ({ table }) => !table?.category || table.category === 'attributes',
   printAttribute: (prop, value) => {
     // `.items`, `?disabled` and `@click` of lit take code, which an attribute of html is not.
     if (/^[.?@]/.test(prop)) {

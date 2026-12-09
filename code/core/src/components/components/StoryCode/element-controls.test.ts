@@ -146,6 +146,20 @@ describe('elementRows', () => {
     expect(rows.children.control).toEqual({ disable: true });
   });
 
+  it('gives no control to a prop the tag does not give, as the language says', () => {
+    const { rows } = elementRows({
+      element: button,
+      argTypes,
+      first: [],
+      storyId: 'card--default',
+      parameters: {},
+      inferRows,
+      writes: ({ name }) => name !== 'variant',
+    });
+    expect(rows.variant.control).toEqual({ disable: true });
+    expect(rows.size).toMatchObject({ control: { type: 'radio' } });
+  });
+
   it('gives a control to a story that takes no args', () => {
     expect(
       elementRows({

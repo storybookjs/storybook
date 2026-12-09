@@ -66,7 +66,7 @@ export function watchComponent(
 
 // The rows of an element and the value its tag gives each: the props of its component (`argTypes`)
 // and what its tag writes, those named in `first` before the others. `inferRows` is what makes the
-// rows of a story's args.
+// rows of a story's args. A prop its tag cannot give, as `writes` says, has a row without a control.
 export function elementRows({
   element,
   argTypes,
@@ -74,6 +74,7 @@ export function elementRows({
   storyId,
   parameters,
   inferRows,
+  writes = () => true,
 }: {
   element: CodeElement;
   argTypes: ArgTypes | undefined;
@@ -81,6 +82,7 @@ export function elementRows({
   storyId: StoryId;
   parameters: Parameters | undefined;
   inferRows: typeof mergeServiceArgTypes;
+  writes?: CodeLanguage['writes'];
 }): { rows: ArgTypes; args: Args } {
   const args: Args = {};
   for (const [prop, given] of Object.entries(element.props)) {
@@ -109,7 +111,7 @@ export function elementRows({
       const row = inferred[name];
       const value = args[name];
       // A value the code says another way, such as a call, a function or JSX, has no control.
-      if (Object.hasOwn(element.props, name) && !Object.hasOwn(args, name)) {
+      if ((Object.hasOwn(element.props, name) && !Object.hasOwn(args, name)) || !writes(row)) {
         return [name, { ...row, control: { disable: true } }];
       }
       const asJson = !row.control || (row.control as { type?: string }).type === 'object';
@@ -202,6 +204,7 @@ export function elementControls(
             controls: { ...story.parameters?.controls, include: undefined, exclude: undefined },
           },
       inferRows: story.inferRows,
+      writes: language.writes,
     }),
     updateArgs: (args) => {
       const written = Object.entries(args).reduce(

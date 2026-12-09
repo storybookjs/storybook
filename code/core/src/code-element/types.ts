@@ -1,3 +1,5 @@
+import type { InputType } from 'storybook/internal/types';
+
 /** What a tag gives a prop: the value the code writes out, or the code where it says it another way. */
 export type CodeValue = { value: unknown } | { code: string };
 
@@ -47,6 +49,8 @@ export interface CodeLanguage {
    * `['label="', '"']`, and for a value that is `code`, what the dialect opens such a prop with.
    */
   openProp(prop: string, code: boolean): readonly [before: string, after: string];
+  /** Whether a tag gives the prop its component documents as `argType`; see `CodeDialect`. */
+  writes(argType: InputType): boolean;
 }
 
 /**
@@ -101,6 +105,12 @@ export type CodeDialect = (
    * `count=""`.
    */
   openAttribute?(prop: string): readonly [before: string, after: string];
+  /**
+   * Whether a tag gives the prop its component documents as `argType`. Without it a tag gives every
+   * prop. A custom element documents what no attribute gives, such as a slot or a CSS part, and an
+   * editor neither offers nor controls those in its tag.
+   */
+  writes?(argType: InputType): boolean;
   /**
    * A value as it stands between an element's tags.
    *

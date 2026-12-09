@@ -816,27 +816,30 @@ describe('the template', () => {
     );
   });
 
-  it('shows an arg the server cannot read once a control changes it', async () => {
-    const { snippet, template } = await firstTemplate(`
-      export default { title: 'Example/TestElement', component: 'test-element' };
-      export const Primary = { args: { label: makeLabel(), count: 2 } };
-    `);
-    expect(snippet).toBe('<test-element count="2"></test-element>');
-    const initialArgs = { label: 'Made', count: 2 };
-    expect(fill(template, initialArgs, {})).toBe(snippet);
-    expect(fill(template, initialArgs, { label: 'Changed' })).toBe(
-      '<test-element count="2" label="Changed"></test-element>'
-    );
+  it('has none for html that leaves out an arg the story sets', async () => {
+    for (const args of [
+      // A value the server cannot read, a property without an attribute, and an undeclared arg.
+      `{ label: makeLabel(), count: 2 }`,
+      `{ label: 'Go', items: ['a'] }`,
+      `{ label: 'Go', '--undeclared': 'red' }`,
+    ]) {
+      const { snippet, template } = await firstTemplate(`
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: ${args} };
+      `);
+      expect(snippet).toMatch(/^<test-element/);
+      expect(template).toBeUndefined();
+    }
   });
 
   it('sets a property without an attribute a control changes in a script', async () => {
     const { snippet, template } = await firstTemplate(`
       export default { title: 'Example/TestElement', component: 'test-element' };
-      export const Primary = { args: { label: 'Go', items: ['a'] } };
+      export const Primary = { args: { label: 'Go' } };
     `);
     expect(snippet).toBe('<test-element label="Go"></test-element>');
-    expect(fill(template, { label: 'Go', items: ['a'] }, {})).toBe(snippet);
-    expect(fill(template, { label: 'Go', items: ['a'] }, { items: ['a', '</script>'] })).toBe(
+    expect(fill(template, { label: 'Go' }, {})).toBe(snippet);
+    expect(fill(template, { label: 'Go' }, { items: ['a', '</script>'] })).toBe(
       [
         '<test-element label="Go"></test-element>',
         '<script>',
@@ -844,7 +847,7 @@ describe('the template', () => {
         '</script>',
       ].join('\n')
     );
-    expect(fill(template, { label: 'Go', items: ['a'] }, { items: undefined })).toBe(snippet);
+    expect(fill(template, { label: 'Go' }, { items: undefined })).toBe(snippet);
   });
 
   it("prints the render's lit code with the args it reads filled in", async () => {
@@ -923,16 +926,6 @@ describe('the template', () => {
         '};',
       ].join('\n')
     );
-  });
-
-  it('cannot follow an undeclared arg whose key names a category', async () => {
-    const { template } = await firstTemplate(`
-      export default { title: 'Example/TestElement', component: 'test-element' };
-      export const Primary = { args: { label: 'Go', '--undeclared': 'red' } };
-    `);
-    expect(() =>
-      fill(template, { label: 'Go', '--undeclared': 'red' }, { '--undeclared': 'blue' })
-    ).toThrow('The snippet cannot show the current value of the `--undeclared` arg.');
   });
 
   it('wraps a value an arrow returns or a minus reads in parentheses, so any value keeps its meaning', async () => {

@@ -322,6 +322,9 @@ const argsSnippet = (
     incompleteList(falseDefaultAttributes(snippet), 'false values that HTML cannot express'),
   ];
   const allUnresolved = [...unresolvedArgs, ...unresolved];
+  // Html that leaves out an arg the story sets draws the story without it, so it is not the code
+  // of the story: it is shown, and neither typed in nor written by a control.
+  const whole = warnings.every((warning) => warning === undefined) && allUnresolved.length === 0;
   const printed = hasSnippetContent(snippet) || allUnresolved.length === 0;
   warnings.push(printed ? unresolvedWarning(allUnresolved) : noSnippetWarning(allUnresolved));
 
@@ -331,7 +334,9 @@ const argsSnippet = (
   const html = printElementSnippet(snippet);
   return {
     snippet: html,
-    template: elementTemplate(html, snippet, args, argTypes, declaration, customRender),
+    ...(whole && {
+      template: elementTemplate(html, snippet, args, argTypes, declaration, customRender),
+    }),
     ...joinWarnings(warnings),
   };
 };

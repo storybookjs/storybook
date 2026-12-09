@@ -1804,6 +1804,52 @@ describe('buildStoryDocsPayload', () => {
       expect(templates.get('Body')).toBe(`<div>\n  <sb-button label="Body"></sb-button>\n</div>`);
     });
 
+    it('reads the args a factory story that is the function takes into its template', async () => {
+      const stories = await storiesOf(`
+        import preview from '../.storybook/preview';
+        import { ButtonComponent } from './button.component';
+        const meta = preview.meta({ component: ButtonComponent, args: { label: 'Hi' } });
+        export const Named = meta.story(({ label }) => ({
+          template: \`<sb-button label="\${label}"></sb-button>\`,
+        }));
+        const Exported = meta.story(() => ({ template: '<sb-button label="Exported"></sb-button>' }));
+        export { Exported };
+      `);
+      const named = stories.get('Named')!;
+      expect(extractHostComponentTemplate(named.snippet!)).toBe(
+        `<sb-button label="Hi"></sb-button>`
+      );
+      expect(named.template).toContainEqual(expect.objectContaining({ arg: 'label' }));
+      const aliased = await templatesOf(`
+        import { ButtonComponent } from './button.component';
+        export default { component: ButtonComponent };
+        const Impl = () => ({ template: '<sb-button label="Alias"></sb-button>' });
+        export const Alias = Impl;
+      `);
+      expect(aliased.get('Alias')).toBe(`<sb-button label="Alias"></sb-button>`);
+      expect(extractHostComponentTemplate(stories.get('Exported')!.snippet!)).toBe(
+        `<sb-button label="Exported"></sb-button>`
+      );
+    });
+
+    it('says so for a factory story that is a function whose template it cannot read', async () => {
+      const warnings = await warningsOf(`
+        import preview from '../.storybook/preview';
+        import { ButtonComponent } from './button.component';
+        const meta = preview.meta({
+          component: ButtonComponent,
+          render: () => ({ template: '<sb-button from-meta></sb-button>' }),
+        });
+        export const Branches = meta.story(() => {
+          if (Math.random() > 0.5) {
+            return { template: '<a></a>' };
+          }
+          return { template: '<b></b>' };
+        });
+      `);
+      expect(warnings.get('Branches')).toContain('could not be resolved statically');
+    });
+
     it('merges the parent chain of a factory `extend` story the way the runtime does', async () => {
       const templates = await templatesOf(`
         import preview from '../.storybook/preview';

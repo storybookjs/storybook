@@ -241,8 +241,27 @@ test.describe('Web Components docgen server', () => {
       );
       await expect(value).toHaveText('7 goals');
 
-      await page.getByRole('button', { name: 'Reset controls' }).click();
+      await page.getByRole('button', { name: 'Reset code and controls' }).click();
       await expect(value).toHaveText('3 clicks');
+    });
+
+    test('a control writes an attribute into the html, and has none for a property', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory(COUNTER_TITLE, 'attributes');
+      await sbPage.viewAddonPanel('Controls');
+      const panel = sbPage.panelContent();
+      const value = sbPage.previewRoot().locator('demo-wc-counter [part="value"]');
+      await expect(panel.getByText('Props of')).toContainText('<demo-wc-counter>');
+
+      await panel.locator('#control-count').fill('7');
+      await expect(panel.getByTestId('story-code')).toContainText('count="7"');
+      await expect(value).toHaveText('7 clicks');
+      // `badges` is a property without an attribute, which the tag cannot give.
+      await expect(
+        panel.getByRole('row', { name: /^badges/ }).locator('input, select, textarea')
+      ).toHaveCount(0);
     });
 
     test('typed lit code draws the story, and code that throws keeps it as it was', async ({

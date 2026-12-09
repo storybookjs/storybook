@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 
 import { h } from 'vue';
@@ -197,8 +196,8 @@ describe('the component of a tag', () => {
     expect(vue.component('my-page', ['Page'])).toBeUndefined();
   });
 
-  it('is none for a tag of HTML, which Vue draws as that element', () => {
+  it('is none for a tag of one lowercase word, which Vue draws as an element of HTML or SVG', () => {
     expect(vue.component('button', ['Button', 'button'])).toBeUndefined();
-    expect(vue.component('card', ['Card'])).toBe('Card');
+    expect(vue.component('switch', ['Switch'])).toBeUndefined();
   });
 });

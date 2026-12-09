@@ -49,7 +49,7 @@ export function useCodeCaret(storyId: StoryId, code: string | undefined, narrow?
     (fresh: string[] | undefined) =>
       change(storyId, (story) => {
         if (fresh) {
-          story.places.set(key, { fresh, held: held.current });
+          story.places.set(key, { fresh, held: story.places.get(key)?.held ?? held.current });
         } else if (story.places.delete(key) && story.caret?.place === key) {
           delete story.caret;
         }

@@ -412,6 +412,7 @@ test.describe('story-docs open service', () => {
       await page.waitForLoadState('load');
 
       // Its `Source` blocks are shown in the colours of the editor, without it.
+      await expect(previewFrame(page).getByTestId('story-code').first()).toBeVisible();
       await expect(previewFrame(page).locator('.cm-editor')).toHaveCount(0);
       expect(editorRequests).toStrictEqual([]);
     });

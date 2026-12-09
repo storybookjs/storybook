@@ -129,6 +129,7 @@ describe('useElementControls', () => {
       };
     });
     await named(rendered, 'Card');
+    expect(Object.keys(elementOf(rendered).rows)).toEqual(['title']);
 
     act(() => rendered.result.current.carets[0](code, inButton));
 

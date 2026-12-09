@@ -108,7 +108,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     let closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile]);
     let changed = this.files.ensureFresh(closure);
     // After the edits, retry imports that failed but find a file now. A created file can bring more
-    // files into reach, so retry twice.
+    // files into reach, so look up to three times.
     for (let pass = 0; pass < 3 && (changed || this.retryCreated(program, closure)); pass++) {
       program = this.service.getProgram();
       sourceFile = program?.getSourceFile(fileName);
@@ -145,6 +145,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
             undefined,
             program.getModeForUsageLocation(file, specifier)
           ).resolvedModule?.resolvedFileName,
+        inProgram: (fileName) => !!this.service.getProgram()?.getSourceFile(fileName),
         program: () => this.service.getProgram(),
         retry: (importers) => this.files.invalidateResolutions(importers),
         refused: this.refusedImports,

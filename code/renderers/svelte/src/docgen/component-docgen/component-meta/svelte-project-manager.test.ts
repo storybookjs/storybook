@@ -213,8 +213,8 @@ describe('SvelteComponentMetaManager', () => {
   });
 });
 
-// No file events here: every request has to find the changes on disk by itself. `shared` is outside
-// the tsconfig's `include`, so its files are in the program only because a component imports them.
+// `shared` is outside the tsconfig's `include`, so its files are in the program only because a
+// component imports them.
 describe('SvelteComponentMetaManager checks the files a component imports on each request', () => {
   const importing = (specifier: string) =>
     `<script lang="ts">\n  import type { Props } from '${specifier}';\n  let { ...rest }: Props = $props();\n</script>\n`;
@@ -259,6 +259,21 @@ describe('SvelteComponentMetaManager checks the files a component imports on eac
 
     write(join(root, 'shared/props.ts'), edited);
 
+    expect(propNames(manager, button)).toEqual(['label', 'size']);
+  });
+
+  it('sees an edit to a type file that the program of another tsconfig read first', () => {
+    const { root, manager, button } = setUp({
+      'other/tsconfig.json': TSCONFIG,
+      'other/src/Card.svelte': importing('../../shared/types'),
+    });
+    const card = join(root, 'other/src/Card.svelte');
+    expect(propNames(manager, button)).toEqual(['label']);
+    expect(propNames(manager, card)).toEqual(['label']);
+
+    write(join(root, 'shared/types.ts'), edited);
+
+    expect(propNames(manager, card)).toEqual(['label', 'size']);
     expect(propNames(manager, button)).toEqual(['label', 'size']);
   });
 

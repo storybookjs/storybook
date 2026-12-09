@@ -1,4 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +10,7 @@ import type { IndexEntry } from 'storybook/internal/types';
 
 import ts from 'typescript';
 import { type ComponentMetaChecker, createChecker } from 'vue-component-meta';
+import { createCompilerDocgenTypeScript } from '@storybook/component-meta-typescript';
 
 import { buildDocgenPayload } from '../build-docgen.ts';
 import { VueComponentMetaManager, VueComponentMetaProject } from './vue-project-manager.ts';
@@ -296,7 +299,11 @@ describe('VueComponentMetaManager', () => {
     } satisfies ts.ParsedCommandLine;
     const getCommandLine = vi.fn(() => refreshedCommandLine);
     const project = new VueComponentMetaProject(
-      checker,
+      {
+        typescript: ts,
+        docgenTypeScript: createCompilerDocgenTypeScript(ts),
+        createChecker: () => checker,
+      },
       { options: {}, fileNames: [], errors: [] },
       join(fixturesDir, 'tsconfig.json'),
       getCommandLine
@@ -324,17 +331,16 @@ describe('VueComponentMetaManager', () => {
   });
 });
 
-// No file events here: every request has to find the changes on disk by itself.
 describe('VueComponentMetaManager checks the files a component imports on each request', () => {
   let dir: string;
   let manager: VueComponentMetaManager;
   let tick = 0;
-  // Distinct mtimes, so that the edits register within one second.
+  // Distinct mtimes in the past, as a file read before the program was built has.
   const write = (name: string, content: string) => {
     const path = join(dir, name);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content);
-    const time = new Date(Date.now() + ++tick * 1000);
+    const time = new Date(Date.now() - 1_000_000 + ++tick * 1000);
     utimesSync(path, time, time);
     return path.replace(/\\/g, '/');
   };
@@ -351,9 +357,15 @@ describe('VueComponentMetaManager checks the files a component imports on each r
   const edited = 'export interface Props { label: string; size: string }\n';
 
   beforeEach(() => {
-    // Inside the package, so that `vue` resolves. `shared` is outside the tsconfig's `include`, so
-    // its files are in the program only because the component imports them.
-    dir = mkdtempSync(join(fixturesDir, '.fresh-'));
+    // `shared` is outside the tsconfig's `include`, so its files are in the program only because the
+    // component imports them.
+    dir = mkdtempSync(join(tmpdir(), 'vue-component-meta-'));
+    mkdirSync(join(dir, 'node_modules'));
+    symlinkSync(
+      dirname(createRequire(import.meta.url).resolve('vue/package.json')),
+      join(dir, 'node_modules', 'vue'),
+      'junction'
+    );
     write(
       'tsconfig.json',
       JSON.stringify({
@@ -427,6 +439,8 @@ describe('VueComponentMetaManager checks the files a component imports on each r
   it('sees a .vue file that holds the props deleted, then created again', () => {
     const base = (props: string) =>
       `<script lang="ts">\nexport interface Props { ${props} }\n</script>\n<template><i /></template>\n`;
+    // A wildcard declaration, as many Vue projects have, answers the import while the file is gone.
+    write('src/shims.d.ts', "declare module '*.vue' { export interface Props {} }\n");
     write('shared/Base.vue', base('label: string'));
     const button = write('src/Button.vue', buttonFrom('../shared/Base.vue'));
     expect(propNames(button)).toEqual(['label']);

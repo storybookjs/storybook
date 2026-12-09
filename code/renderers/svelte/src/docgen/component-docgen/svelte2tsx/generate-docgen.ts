@@ -467,12 +467,12 @@ export function generateDocgen(
   return extractDocgen(program, program.getTypeChecker(), targetFileName, options);
 }
 
-/** Whether `fileName` is on disk, counting a virtual `.svelte.tsx` file as its `.svelte` file. */
+// Whether `fileName` is on disk, counting a virtual `.svelte.tsx` file as its `.svelte` file.
 export function svelteFileExists(fileName: string): boolean {
   return ts.sys.fileExists(fileName) || ts.sys.fileExists(diskFileName(fileName));
 }
 
-/** The file on disk behind a program file: a virtual `.svelte.tsx` file is its `.svelte` file. */
+// The file on disk behind a program file: a virtual `.svelte.tsx` file is its `.svelte` file.
 export function diskFileName(fileName: string): string {
   return /\.svelte\.[jt]sx$/.test(fileName) ? fileName.slice(0, -4) : fileName;
 }

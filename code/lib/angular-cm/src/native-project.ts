@@ -29,7 +29,7 @@ export class NativeAngularComponentMetaProject extends NativeProject {
     let closure = importClosure(this.typescript, this.getChecker(), [sourceFile]);
     let changed = this.ensureFresh(closure);
     // After the edits, retry imports that failed but find a file now. A created file can bring more
-    // files into reach, so retry twice.
+    // files into reach, so look up to three times.
     for (let pass = 0; pass < 3 && (changed || this.retryCreated(closure)); pass++) {
       sourceFile = this.getSourceFile(fileName);
       if (!sourceFile) {
@@ -51,6 +51,7 @@ export class NativeAngularComponentMetaProject extends NativeProject {
       closure.flatMap((fileName) => this.getSourceFile(fileName) ?? []),
       {
         resolve: (specifier, file) => this.resolveModuleOnDisk(specifier.text, file.fileName),
+        inProgram: (fileName) => this.hasSourceFile(fileName),
         program: () => ({
           getSourceFile: (fileName) => this.getSourceFile(fileName),
           getTypeChecker: () => this.getChecker(),

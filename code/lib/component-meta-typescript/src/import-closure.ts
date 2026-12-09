@@ -44,9 +44,8 @@ export const importClosure = (
 };
 
 /**
- * Retry the imports of `files` that found no module but would find a file on disk now: a created
- * file, or one the program holds by now while the import's failed lookup is still cached. An import
- * that still finds no module after the retry goes into `refused`, and stays there.
+ * Retry the imports of `files` that found no file but find one on disk the program lacks now. An
+ * import that still finds no file after the retry goes into `refused`, and stays there.
  */
 export const retryImportsOfCreatedFiles = (
   typescript: DocgenTypeScript,
@@ -54,8 +53,9 @@ export const retryImportsOfCreatedFiles = (
   files: readonly ts.SourceFile[],
   options: {
     resolve: (specifier: ts.StringLiteral, file: ts.SourceFile) => string | undefined;
+    inProgram: (fileName: string) => boolean;
     retry: (importers: string[], found: string[]) => void;
-    /** The program the retry left. */
+    /** The program after the retry. */
     program: () => RetriedProgram | undefined;
     refused: Set<string>;
   }
@@ -66,17 +66,25 @@ export const retryImportsOfCreatedFiles = (
         typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)
           ? statement.moduleSpecifier
           : undefined;
-      return specifier &&
-        typescript.isStringLiteral(specifier) &&
-        !fileChecker.getSymbolAtLocation(specifier)
-        ? [specifier]
+      // A wildcard such as `declare module '*.vue'` answers an import whose file is missing.
+      const declarations =
+        specifier && typescript.isStringLiteral(specifier)
+          ? (fileChecker.getSymbolAtLocation(specifier)?.declarations ?? [])
+          : undefined;
+      return declarations &&
+        !declarations.some((declaration) => typescript.isSourceFile(declaration))
+        ? [specifier as ts.StringLiteral]
         : [];
     });
   const found = files.flatMap((file) =>
     failedImports(file, checker).flatMap((specifier) => {
       const resolved = options.resolve(specifier, file);
       const key = `${file.fileName}\n${specifier.text}\n${resolved}`;
-      return resolved && !options.refused.has(key)
+      // `node_modules` is the boundary, as in `importClosure`: an untyped package stays untyped.
+      return resolved &&
+        !isInNodeModules(resolved) &&
+        !options.inProgram(resolved) &&
+        !options.refused.has(key)
         ? [{ importer: file.fileName, specifier: specifier.text, resolved, key }]
         : [];
     })
@@ -92,8 +100,9 @@ export const retryImportsOfCreatedFiles = (
   for (const { importer, specifier, key } of found) {
     const file = program?.getSourceFile(importer);
     if (
+      !program ||
       !file ||
-      failedImports(file, program!.getTypeChecker()).some(({ text }) => text === specifier)
+      failedImports(file, program.getTypeChecker()).some(({ text }) => text === specifier)
     ) {
       options.refused.add(key);
     }

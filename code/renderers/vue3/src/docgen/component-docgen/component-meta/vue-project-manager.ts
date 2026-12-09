@@ -55,23 +55,24 @@ const INFERRED_COMPILER_OPTIONS = {
 
 /** One `vue-component-meta` checker per matched tsconfig. */
 export class VueComponentMetaProject implements ComponentMetaProjectBase {
-  /**
-   * Modification time of the text the checker holds, per file its programs have held. A file is
-   * recorded when it first shows up in a program; one modified while that program was built counts
-   * as unknown, so the next request reads it again.
-   */
+  // Modification time of the text the checker holds, per file its programs have held. A file is
+  // recorded when it first shows up in a program; one modified while that program was built counts
+  // as unknown (NaN), so the next request reads it again.
   private readonly mtimes = new Map<string, number | undefined>();
   private readonly pendingCreatedFiles = new Set<string>();
   private readonly refusedImports = new Set<string>();
   private lastProgram: ts.Program | undefined;
 
+  public checker: ComponentMetaChecker;
+
   constructor(
-    public checker: ComponentMetaChecker,
+    private readonly factory: CheckerFactory,
     private commandLine: ts.ParsedCommandLine,
     public readonly configFileName: string | undefined,
-    private getCommandLineFn?: () => ts.ParsedCommandLine,
-    private readonly factory?: CheckerFactory
-  ) {}
+    private getCommandLineFn?: () => ts.ParsedCommandLine
+  ) {
+    this.checker = factory.createChecker();
+  }
 
   getCommandLine(): ts.ParsedCommandLine {
     this.replayPendingCreatedFiles();
@@ -137,16 +138,10 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     }
   }
 
-  /**
-   * Compare the files `componentPath` imports, directly or through each other, with the disk, so no
-   * file event has to arrive first. An edit goes to the checker as text. A deleted file, or a file
-   * created for an import that failed, needs a new checker: the old one keeps the text of every
-   * file it read and every import it could not resolve.
-   */
+  // Compares the files `componentPath` imports, directly or through each other, with the disk. An
+  // edit goes to the checker as text. A deleted file, or an import that failed but finds a file now,
+  // needs a new checker: the old one keeps every file it read and every import it could not resolve.
   ensureFresh(componentPath: string): void {
-    if (!this.factory) {
-      return;
-    }
     const { docgenTypeScript } = this.factory;
     const fileName = slash(componentPath);
     // A file created for an import that failed can bring more files into reach, so look three times.
@@ -186,7 +181,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 
   private retryCreated(program: ts.Program, closure: string[], componentPath: string): boolean {
-    const { typescript, docgenTypeScript } = this.factory!;
+    const { typescript, docgenTypeScript } = this.factory;
     return retryImportsOfCreatedFiles(
       docgenTypeScript,
       program.getTypeChecker(),
@@ -194,6 +189,11 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       {
         resolve: (specifier, file) =>
           resolveOnDisk(typescript, specifier.text, file.fileName, program.getCompilerOptions()),
+        // A module the import cannot see counts as missing: the checker keeps the failed lookup.
+        inProgram: (fileName) => {
+          const file = this.program()?.getSourceFile(fileName);
+          return !!file && !typescript.isExternalModule(file);
+        },
         program: () => this.program(),
         retry: () => this.recreate(componentPath),
         refused: this.refusedImports,
@@ -202,7 +202,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 
   private recreate(componentPath: string): void {
-    this.checker = this.factory!.createChecker();
+    this.checker = this.factory.createChecker();
     this.mtimes.clear();
     this.lastProgram = undefined;
     this.ensureFiles([componentPath]);
@@ -223,13 +223,15 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       if (type === 'changed') {
         // Only refresh files this program actually holds — bumping the checker's projectVersion
         // for unrelated files would rebuild the program for nothing.
-        if (!this.hasSourceFile(fileName)) {
+        // A request may have read the edit already.
+        const mtime = statMtime(fileName);
+        if (!this.hasSourceFile(fileName) || mtime === this.mtimes.get(fileName)) {
           continue;
         }
         const text = tryReadFile(fileName);
         if (text !== undefined) {
           this.checker.updateFile(fileName, text);
-          this.mtimes.set(fileName, statMtime(fileName) ?? Date.now());
+          this.mtimes.set(fileName, mtime);
         }
         continue;
       }
@@ -258,8 +260,8 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 }
 
-/** What a project needs to check its files against the disk and start over with a new checker. */
-interface CheckerFactory {
+// What a project needs to build its checker, and to build a new one when the old one cannot forget.
+export interface CheckerFactory {
   typescript: typeof ts;
   docgenTypeScript: DocgenTypeScript;
   createChecker: () => ComponentMetaChecker;
@@ -320,19 +322,16 @@ function createVueProjectFactory(
     },
     createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
       new VueComponentMetaProject(
-        createChecker(tsconfig, CHECKER_OPTIONS),
+        factoryOf(() => createChecker(tsconfig, CHECKER_OPTIONS)),
         commandLine,
         tsconfig,
-        getCommandLine,
-        factoryOf(() => createChecker(tsconfig, CHECKER_OPTIONS))
+        getCommandLine
       ),
     createInferredProject: () =>
       new VueComponentMetaProject(
-        createInferredChecker(),
+        factoryOf(createInferredChecker),
         { options: {}, fileNames: [], errors: [] },
-        undefined,
-        undefined,
-        factoryOf(createInferredChecker)
+        undefined
       ),
   };
 }
@@ -375,17 +374,15 @@ function tryReadFile(fileName: string): string | undefined {
   }
 }
 
-/**
- * Resolve an import against the disk as it is now. TypeScript looks for `./Button.vue` as
- * `./Button.d.vue.ts`, which the checker maps to the `.vue` file itself.
- */
+// Resolves an import against the disk as it is now. TypeScript looks for `./Button.vue` as
+// `./Button.d.vue.ts`, which the checker maps to the `.vue` file itself.
 function resolveOnDisk(
   typescript: typeof ts,
   specifier: string,
   fromFile: string,
   options: ts.CompilerOptions
 ): string | undefined {
-  const sourceOf = (fileName: string) => fileName.replace(/\.d(\.[^./]+)\.ts$/, '$1');
+  const sourceOf = (fileName: string) => fileName.replace(/\.d\.vue\.ts$/, '.vue');
   const host = {
     fileExists: (fileName: string) =>
       typescript.sys.fileExists(fileName) || typescript.sys.fileExists(sourceOf(fileName)),

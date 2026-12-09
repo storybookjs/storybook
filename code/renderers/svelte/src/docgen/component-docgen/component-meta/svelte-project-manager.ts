@@ -134,11 +134,14 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     return extractDocgen(program, program.getTypeChecker(), fileName, options);
   }
 
-  // Compares the files on disk with what the program read, so no file event has to arrive first.
+  // The cache is shared by the projects, so a file another project read again counts as changed.
   private ensureFresh(fileNames: string[]): boolean {
     for (const fileName of fileNames) {
       const cached = this.cache.filenameToModifiedTime[fileName];
-      if (cached?.getTime() !== statMtime(diskFileName(fileName))) {
+      if (
+        cached?.getTime() !== statMtime(diskFileName(fileName)) ||
+        this.program?.getSourceFile(fileName) !== this.cache.filenameToSourceFile[fileName]
+      ) {
         this.stale = true;
       }
     }
@@ -161,6 +164,7 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
             undefined,
             program.getModeForUsageLocation(file, specifier)
           ).resolvedModule?.resolvedFileName,
+        inProgram: (fileName) => !!this.getProgram().getSourceFile(fileName),
         program: () => this.getProgram(),
         // The old program would keep the import that failed.
         retry: () => {

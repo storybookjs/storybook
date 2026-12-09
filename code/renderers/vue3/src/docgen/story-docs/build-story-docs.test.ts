@@ -659,3 +659,31 @@ function renderSnippet(code: string) {
     })
   );
 }
+
+describe('a listener whose value the snippet does not print', () => {
+  const EVENTS = { ...DOCGEN_CATEGORIES, click: 'events' };
+
+  it('listens with the arg by its name, which code typed for the story is given', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = { args: { label: 'Hi', onClick: fn() } };`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet).toContain('<MyButton label="Hi" @click="onClick" />');
+    expect(story?.warning).toContain('`onClick: fn()`');
+  });
+
+  it('keeps a listener the template writes next to the args, as Vue runs both', async () => {
+    const story = await primaryStory(
+      `import { fn } from 'storybook/test';
+export const Primary = {
+  args: { label: 'Hi', onClick: fn() },
+  render: (args) => ({ components: { MyButton }, setup: () => ({ args }), template: '<MyButton v-bind="args" @click="console.log" />' }),
+};`,
+      undefined,
+      EVENTS
+    );
+    expect(story?.snippet).toContain('@click="console.log"');
+  });
+});

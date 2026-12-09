@@ -134,9 +134,9 @@ describe('classifyArgs', () => {
     });
   });
 
-  it('names a declared event arg whose value is not a function expression', () => {
+  it('listens with a declared event arg whose value is not a function expression, and names it', () => {
     expect(classify(`{ label: 'ok', onSubmit: fn() }`, { events: ['submit'] })).toEqual({
-      args: [`label: 'ok' -> prop (inline)`],
+      args: [`label: 'ok' -> prop (inline)`, 'onSubmit: fn() -> event:submit (hoist)'],
       unresolved: ['onSubmit: fn()'],
     });
   });

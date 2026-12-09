@@ -23,7 +23,7 @@ import {
   slotOrder,
   wrapSlotContent,
 } from '../../snippet-values.ts';
-import { printValue, snippetValueOf } from './classify-value.ts';
+import { isFunctionExpression, printValue, snippetValueOf } from './classify-value.ts';
 
 export interface RenderSfcMarkupInput {
   /** Rendered Vue template markup without the wrapping `<template>` block. */
@@ -196,8 +196,15 @@ function renderModelArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string 
   return `${directive}="${bindingName}"`;
 }
 
-/** Listeners hoist their handler, because inline handlers would bloat the tag. */
+/**
+ * Listeners hoist their handler, because inline handlers would bloat the tag. One the snippet does
+ * not print listens with the arg by its name.
+ */
 export function renderEventArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string {
+  if (!isFunctionExpression(arg.value)) {
+    ctx.bindings.add(arg.name);
+    return `@${arg.eventName ?? arg.name}="${arg.name}"`;
+  }
   const bindingName = allocateBindingName(arg.name, ctx);
   ctx.variables.set(bindingName, scriptValue(arg.name, arg.value, ctx));
   return `@${arg.eventName ?? arg.name}="${bindingName}"`;

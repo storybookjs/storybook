@@ -66,7 +66,8 @@ export type ClassifiedArg = ClassifiedPropLikeArg | ClassifiedSlotArg;
  * differently: the first is silent, the second is named in `unresolved`.
  */
 export type ArgClassification =
-  | { kind: 'classified'; arg: ClassifiedArg }
+  // `unresolved`: a value the snippet does not print, which it still names.
+  | { kind: 'classified'; arg: ClassifiedArg; unresolved?: true }
   | { kind: 'omit' }
   | { kind: 'unset' }
   | { kind: 'unrepresentable' };
@@ -110,6 +111,9 @@ export function classifyArgs(
 
     if (result.kind === 'classified') {
       classified.push(result.arg);
+      if (result.unresolved) {
+        unresolved.push(`${name}: ${printValue(value)}`);
+      }
     } else if (result.kind === 'unset') {
       unset.add(name);
     } else if (result.kind === 'unrepresentable') {
@@ -166,6 +170,16 @@ export function classifyArg(
           arg: { name, value, role: 'event', eventName, plan: { kind: 'hoist' } },
         }
       : { kind: 'unrepresentable' };
+  }
+  // A listener whose value is no code the snippet can print, such as the spy `fn()`, listens with
+  // the arg by its name, which code typed for the story is given: a click still reaches the story's
+  // own spy once a control has written the story's code.
+  if (eventName !== undefined && classifyValue(value).kind !== 'unset') {
+    return {
+      kind: 'classified',
+      arg: { name, value, role: 'event', eventName, plan: { kind: 'hoist' } },
+      unresolved: true,
+    };
   }
 
   if (isFunctionExpression(value)) {

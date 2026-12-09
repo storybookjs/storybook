@@ -36,7 +36,8 @@ export const languageOf = (parser: EditorParser): Language => LRLanguage.define(
 // - with `components`, what can be typed is offered.
 // Keys pressed and text put in while it loads wait for it, in their order, and then act as every
 // later key does. The browser would move the caret by what is drawn of the code, which is not all
-// of it. Should it load slowly, what comes after the first second is not held.
+// of it. Should it load slowly, holding starts in its first second only, and then lasts until it
+// has loaded.
 const editing = new Compartment();
 const read = new Compartment();
 const HOLD_MS = 1000;
@@ -76,7 +77,7 @@ function whileTypedIn(grammar: string, components: () => CodeComponents | undefi
       });
   };
   const hold = (event: Event, what: Held) => {
-    if (!holding || !held) {
+    if (!held || (!holding && held.length === 0)) {
       return false;
     }
     event.preventDefault();
@@ -116,7 +117,8 @@ const own = (event: KeyboardEvent) =>
   ['Dead', 'Unidentified', 'Tab', 'Escape', 'Insert'].includes(event.key) ||
   /^F\d+$/.test(event.key) ||
   (event.shiftKey && event.key === 'Delete') ||
-  ((event.ctrlKey || event.metaKey) && ['KeyC', 'KeyV', 'KeyX'].includes(event.code));
+  ((event.ctrlKey || event.metaKey) &&
+    (/^[cvx]$/i.test(event.key) || ['KeyC', 'KeyV', 'KeyX'].includes(event.code)));
 
 // A key or a text as the editor takes it: by its keys, as a character that is typed, or as a
 // paste, which CodeMirror's own handler puts in. A character can come with Ctrl and Alt both, as
@@ -125,9 +127,7 @@ function press(view: EditorView, held: Held) {
   if (!(held instanceof KeyboardEvent) && held.paste) {
     const clipboardData = new DataTransfer();
     clipboardData.setData('text/plain', held.text);
-    view.contentDOM.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
-    );
+    view.contentDOM.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
     return;
   }
   const typed =

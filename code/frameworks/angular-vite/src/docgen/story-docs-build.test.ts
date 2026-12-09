@@ -1790,6 +1790,20 @@ describe('buildStoryDocsPayload', () => {
       );
     });
 
+    it('reads the template of a factory story that is the function itself', async () => {
+      const templates = await templatesOf(`
+        import preview from '../.storybook/preview';
+        import { ButtonComponent } from './button.component';
+        const meta = preview.meta({ title: 'Example/Button', component: ButtonComponent });
+        export const Arrow = meta.story(() => ({ template: '<sb-button label="Arrow"></sb-button>' }));
+        export const Body = meta.story(function () {
+          return { template: '<div><sb-button label="Body"></sb-button></div>' };
+        });
+      `);
+      expect(templates.get('Arrow')).toBe(`<sb-button label="Arrow"></sb-button>`);
+      expect(templates.get('Body')).toBe(`<div>\n  <sb-button label="Body"></sb-button>\n</div>`);
+    });
+
     it('merges the parent chain of a factory `extend` story the way the runtime does', async () => {
       const templates = await templatesOf(`
         import preview from '../.storybook/preview';

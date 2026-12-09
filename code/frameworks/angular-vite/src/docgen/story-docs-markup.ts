@@ -11,6 +11,7 @@ import {
   importedName,
   isCanonicalCsf2BindCall,
   isStringLiteral,
+  normalizeStoryDeclaration,
   oneLineTextOf,
   staticKey,
   templateParts,
@@ -149,7 +150,8 @@ export const userTemplate = (
     return own;
   }
 
-  // CSF2: the story is the function, and Angular's idiom is to return `{ template }`.
+  // The story is the function, as CSF2 writes it and `meta.story(() => ...)`, and Angular's idiom
+  // is to return `{ template }`.
   const csf2 = csf2Shape(shape);
   if (csf2) {
     const templateProperty = resolvedProperty(csf2.returned, 'template');
@@ -545,6 +547,16 @@ const csf2Shape = (shape: StoryShape): { fn: Node; returned: E.ObjectExpression 
       : // `export { S }` records no declarator; the statement is the initializer it resolved to.
         [declared, shape.csf._storyStatements[shape.exportName]];
 
+  // As the other renderers read it: through aliases, `Template.bind({})` and a CSF factory.
+  try {
+    const normalized = normalizeStoryDeclaration(declared, shape.csf.editor);
+    const returned = normalized.type === 'fn' ? returnedObject(normalized.node) : undefined;
+    if (returned) {
+      return { fn: normalized.node, returned };
+    }
+  } catch {
+    // A declaration it cannot read is looked at as written below.
+  }
   for (const candidate of candidates) {
     let fn = candidate ? unwrapExpression(candidate) : undefined;
     // `Template.bind({})` renders Template; the bound copy shares its body.

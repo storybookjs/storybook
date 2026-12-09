@@ -156,21 +156,54 @@ describe('formatCode', () => {
     ).resolves.toBe('<my-button label="Save" primary></my-button>');
   });
 
+  it("writes a template with the project's options for files of its language", async () => {
+    const file = createProject({
+      '.prettierrc': '{ "overrides": [{ "files": "*.vue", "options": { "tabWidth": 4 } }] }',
+    });
+    await expect(
+      formatCode(file, '<A :b="b" :c="c" :d="d" :e="e" :f="f" />', 30, 'vue')
+    ).resolves.toBe('<A\n    :b="b"\n    :c="c"\n    :d="d"\n    :e="e"\n    :f="f"\n/>');
+  });
+
+  it('writes no Vue template whose lines Prettier keeps as they are', async () => {
+    const file = createProject({ '.prettierrc': '{}' });
+    await expect(formatCode(file, '<pre>  a\n    b</pre>', 40, 'vue')).resolves.toBeUndefined();
+    await expect(
+      formatCode(file, '<A :title="`one\n    two`" label="x" />', 40, 'vue')
+    ).resolves.toBeUndefined();
+  });
+
+  // A plugin that writes what it reads after `<prefix>:`.
+  const stubPlugin = (file: string, prefix: string) =>
+    writeFileSync(
+      file,
+      `module.exports = {
+        parsers: { svelte: { parse: (text) => ({ text }), astFormat: '${prefix}', locStart: () => 0, locEnd: () => 0 } },
+        printers: { ${prefix}: { print: (path) => '${prefix}:' + path.node.text } },
+      };`
+    );
+
   it("writes Svelte markup only with the project's plugin of Svelte", async () => {
     const file = createProject({ '.prettierrc': '{}' });
     await expect(formatCode(file, '<Button label="Go" />', 80, 'svelte')).resolves.toBeUndefined();
 
-    // A plugin that writes what it reads after `svelte:`, as the project installed it.
     mkdirSync(join(root, 'node_modules', 'prettier-plugin-svelte'));
-    writeFileSync(
-      join(root, 'node_modules', 'prettier-plugin-svelte', 'index.js'),
-      `module.exports = {
-        parsers: { svelte: { parse: (text) => ({ text }), astFormat: 'stub', locStart: () => 0, locEnd: () => 0 } },
-        printers: { stub: { print: (path) => 'svelte:' + path.node.text } },
-      };`
-    );
+    stubPlugin(join(root, 'node_modules', 'prettier-plugin-svelte', 'index.js'), 'svelte');
     await expect(formatCode(file, '<Button label="Go" />', 80, 'svelte')).resolves.toBe(
       'svelte:<Button label="Go" />'
+    );
+  });
+
+  it('keeps the plugin of Svelte in the place the config names it, as Prettier takes the last', async () => {
+    const file = createProject({
+      '.prettierrc': '{ "plugins": ["prettier-plugin-svelte", "./after.cjs"] }',
+    });
+    mkdirSync(join(root, 'node_modules', 'prettier-plugin-svelte'));
+    stubPlugin(join(root, 'node_modules', 'prettier-plugin-svelte', 'index.js'), 'svelte');
+    stubPlugin(join(root, 'after.cjs'), 'after');
+
+    await expect(formatCode(file, '<Button label="Go" />', 80, 'svelte')).resolves.toBe(
+      'after:<Button label="Go" />'
     );
   });
 

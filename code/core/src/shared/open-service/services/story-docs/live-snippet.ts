@@ -17,6 +17,7 @@ import {
   selectMarkupForStory,
   selectSnippetForStory,
   selectWarningForStory,
+  unescapeTemplateLiteral,
 } from './snippet.ts';
 import type { StoryDocsPayload } from './types.ts';
 
@@ -130,17 +131,23 @@ export function selectLiveSnippetForStory(
     return staticSnippet(NOT_FOLLOWING);
   }
   const restored = { ...changes, args: restoreSentInstances(changes.args) as Args };
-  const fill = (part: SnippetTemplate) => fillTemplate(part, restored, printHole);
+  const fill = (part: SnippetTemplate, print: PrintHole = printHole) =>
+    fillTemplate(part, restored, print);
+  // The formatted forms are the markup as it reads, out of its template literal: so are the values
+  // written into them.
+  const printRead: PrintHole = markupRange?.templateLiteral
+    ? (hole, value) => unescapeTemplateLiteral(printHole(hole, value))
+    : printHole;
   try {
     const snippet = fill(template);
     return {
       snippet: prependImportToSnippet(payload?.import, snippet),
       markup: formatted?.wide
-        ? fill(formatted.wide)
+        ? fill(formatted.wide, printRead)
         : markupRange
           ? readMarkup(fill(markupTemplate), written, markupRange)
           : snippet,
-      ...(narrow && { narrow: fill(narrow) }),
+      ...(narrow && { narrow: fill(narrow, printRead) }),
       warning: story.warning,
       ...LIVE,
       ...(story.partial && PARTIAL),

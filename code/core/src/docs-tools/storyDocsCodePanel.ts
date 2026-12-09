@@ -38,10 +38,3 @@ export function shouldSkipStoryDocsEmit(parameters?: StoryDocsCodePanelParameter
 
   return sourceParams?.code !== undefined || sourceParams?.type === SourceType.CODE;
 }
-
-/**
- * The warning of a story the service has no markup of, as it stands with the story's source as
- * written, which the docs page and the story page show in its place.
- */
-export const sourceInsteadWarning = (warning: string | undefined): string | undefined =>
-  warning && `${warning} Showing the story source instead.`;

@@ -8,7 +8,6 @@ import { ignoreSsrWarning, styled } from 'storybook/theming/emotion';
 import { dedent } from 'ts-dedent';
 
 import { EmptyBlock } from './EmptyBlock';
-import { SnippetWarning } from './SnippetWarning';
 
 const StyledSyntaxHighlighter: React.FunctionComponent<SyntaxHighlighterProps> = styled(
   SyntaxHighlighter
@@ -49,8 +48,6 @@ export interface SourceProps extends SourceCodeProps {
   narrow?: string;
   isLoading?: boolean;
   error?: SourceError;
-  /** Why the snippet is an incomplete example, when it is one; see `StoryDoc.warning`. */
-  warning?: string;
 }
 
 // As the code under a story: its palette, in light and dark, and its copy button.
@@ -103,7 +100,6 @@ const Source: FunctionComponent<SourceProps> = ({
   dark,
   format = true,
   copyable = true,
-  warning,
 }) => {
   if (isLoading) {
     return <SourceSkeleton />;
@@ -121,7 +117,6 @@ const Source: FunctionComponent<SourceProps> = ({
       language={lang}
       dark={dark}
       copyable={copyable}
-      tools={warning?.trim() && <SnippetWarning warning={warning} />}
     />
   );
 };

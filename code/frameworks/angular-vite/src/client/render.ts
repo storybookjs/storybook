@@ -1,4 +1,4 @@
-import type { Args, ArgsStoryFn, RenderContext } from 'storybook/internal/types';
+import type { Args, ArgsStoryFn, Globals, RenderContext } from 'storybook/internal/types';
 
 import '@angular/compiler';
 
@@ -11,9 +11,9 @@ export const rendererFactory = new RendererFactory();
 
 export const render: ArgsStoryFn<AngularRenderer> = (props) => ({ props });
 
-// The render and the args each canvas was drawn with. A story without a template of its own keeps
+// The render, args and globals each canvas was drawn with. A story without a template of its own keeps
 // the one drawn before, so a swap between the story's own render and typed code draws it afresh.
-const drawnBy = new WeakMap<HTMLElement, { render: unknown; args: Args }>();
+const drawnBy = new WeakMap<HTMLElement, { render: unknown; args: Args; globals: Globals }>();
 
 const changed = (before: Args | undefined, after: Args) =>
   !before ||
@@ -24,7 +24,7 @@ export async function renderToCanvas(
     storyFn,
     showMain,
     forceRemount,
-    storyContext: { component, id: storyId, originalStoryFn, args = {} },
+    storyContext: { component, id: storyId, originalStoryFn, args = {}, globals = {} },
   }: RenderContext<AngularRenderer>,
   element: HTMLElement
 ) {
@@ -32,7 +32,7 @@ export async function renderToCanvas(
   const typed = typedRenders.has(originalStoryFn);
   const drawn = drawnBy.get(element);
   const swapped = typed !== typedRenders.has(drawn?.render as object);
-  drawnBy.set(element, { render: originalStoryFn, args });
+  drawnBy.set(element, { render: originalStoryFn, args, globals });
 
   const renderer = await rendererFactory.getRendererInstance(element);
 
@@ -52,9 +52,12 @@ export async function renderToCanvas(
   // An app it keeps keeps the props the story made, which a reader may have changed (an open
   // panel, a model), and is given only the values of the typed template, where an edit of the code
   // drew it: every edit makes a render of its own. A change of args, globals or loaded data, which
-  // draws the same render again, gives the app all the props.
+  // draws the same render again, or comes in one draw with an edit, gives the app all the props.
   const keptProps =
-    valued && drawn?.render !== originalStoryFn && !changed(drawn?.args, args)
+    valued &&
+    drawn?.render !== originalStoryFn &&
+    !changed(drawn?.args, args) &&
+    !changed(drawn?.globals, globals)
       ? valued.values
       : undefined;
   await renderer

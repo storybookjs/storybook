@@ -172,7 +172,6 @@ describe('renderFromCode', () => {
     await drawCode(template('Bye'));
     expect(root.textContent).toBe('true 2 1 oneBye');
 
-    // A new arg gives the app all the props the story makes, as before.
     await drawCode(template('Bye'), { label: 'two' });
     expect(root.textContent).toBe('false 1 0 twoBye');
   });
@@ -193,15 +192,36 @@ describe('renderFromCode', () => {
           storyFn: () => render(args, { ...context, globals: { theme } }),
           showMain: () => {},
           forceRemount: false,
-          storyContext: { id: 'typed-story', originalStoryFn: render, args },
+          storyContext: { id: 'typed-story', originalStoryFn: render, args, globals: { theme } },
         } as unknown as RenderContext<AngularRenderer>,
         root
       );
 
     await draw('light');
     await draw('dark');
-
     expect(root.textContent).toBe('darkHi');
+
+    // An edit and a change of globals in one draw.
+    const edited = renderFromCode('<p>{{ theme }}</p><i>Bye</i>', {
+      scope: {},
+      render: own,
+      onError: vi.fn(),
+    }) as ArgsStoryFn<AngularRenderer>;
+    await renderToCanvas(
+      {
+        storyFn: () => edited(args, { ...context, globals: { theme: 'light' } }),
+        showMain: () => {},
+        forceRemount: false,
+        storyContext: {
+          id: 'typed-story',
+          originalStoryFn: edited,
+          args,
+          globals: { theme: 'light' },
+        },
+      } as unknown as RenderContext<AngularRenderer>,
+      root
+    );
+    expect(root.textContent).toBe('lightBye');
   });
 
   it('keeps on the element an attribute that gives an input, as the file draws it', async () => {

@@ -2,9 +2,12 @@ import { logger } from 'storybook/internal/client-logger';
 import type { ArgsStoryFn, RenderFromCode } from 'storybook/internal/types';
 
 import {
+  type Component,
   type ComponentOptions,
   type InjectionKey,
   type ShallowRef,
+  type VNode,
+  Fragment,
   compile,
   h,
   inject,
@@ -26,7 +29,7 @@ type Edit = {
   cache: unknown[];
   // The tags of the edit that only a component can answer to, with their line.
   tags: Tag[];
-  onError: (error: unknown) => void;
+  onError: Parameters<RenderFromCode<VueRenderer>>[1]['onError'];
 };
 
 // The edit each canvas is drawn by. A story that typed code draws already takes the next edit in
@@ -74,7 +77,7 @@ type TemplateNode = {
   type: number;
   tag?: string;
   tagType?: number;
-  loc: { start: { line: number }; end: { offset: number }; source: string };
+  loc: { start: { line: number; offset: number }; end: { offset: number }; source: string };
   children?: TemplateNode[];
   content?: Expression;
   props?: {
@@ -83,7 +86,7 @@ type TemplateNode = {
     rawName?: string;
     exp?: Expression;
     arg?: Expression;
-    loc: { start: { line: number } };
+    loc: { start: { line: number; offset: number } };
   }[];
   condition?: Expression;
   source?: Expression;
@@ -144,19 +147,29 @@ const readTemplate =
     if (type === 1 && tagType === 1 && /^[A-Z]/.test(tag) && !BUILT_IN.has(tag)) {
       read.tags.push({ name: tag, line: loc.start.line });
     }
-    // The end of a template inside a tag or a comment, which the build leaves out.
+    // A tag or a comment left open, which the build leaves out, and of which it may draw the rest
+    // as text: what of the template no node holds, but for whitespace and comments.
     if (type === 0) {
-      const end = children.at(-1)?.loc.end.offset ?? 0;
-      const rest = template.slice(end).replace(/<!--[\s\S]*?-->/g, '');
-      if (rest.trim()) {
-        const at = end + rest.search(/\S/);
-        mistake(
-          'The code ends inside a tag or a comment.',
-          template.slice(0, at).split('\n').length
-        );
+      const ends = [0, ...children.map((child) => child.loc.end.offset)];
+      const starts = [...children.map((child) => child.loc.start.offset), template.length];
+      for (const [index, from] of ends.entries()) {
+        const gap = template
+          .slice(from, starts[index])
+          .replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/\S/g, ' '));
+        if (gap.trim()) {
+          const at = from + gap.search(/\S/);
+          mistake('A tag or a comment is left open.', template.slice(0, at).split('\n').length);
+        }
       }
     }
-    for (const prop of type === 1 ? props : []) {
+    for (const [index, prop] of (type === 1 ? props : []).entries()) {
+      // An attribute that follows the one before it without a space, as Vue says in development.
+      if (index > 0 && !/\s/.test(template[prop.loc.start.offset - 1] ?? ' ')) {
+        mistake(
+          `\`${prop.rawName ?? prop.name}\` follows the attribute before it without a space.`,
+          prop.loc.start.line
+        );
+      }
       // A listener that is an array, which a bundled Vue takes for the name of a handler and
       // evaluates as it draws: it is statements, as Vue's compiler of single-file components reads
       // it, and as Prettier writes `[a(), b()];` without its `;`.
@@ -323,13 +336,17 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
                 `\`<${unknown.name}>\` on line ${unknown.line} is no component this story knows.`
               );
             }
-            last = bail(shown.value!.draw(context, shown.value!.cache));
+            // Under one fragment, which a template of more than one root also is, so that typing
+            // a second root after the first draws the first in place.
+            const vnode = shown.value!.draw(context, shown.value!.cache);
+            const roots = isVNode(vnode) && vnode.type === Fragment ? vnode.children : [vnode];
+            last = bail(h(Fragment, null, roots as VNode[]));
           } catch (error) {
-            if (last === undefined) {
-              throw error;
-            }
+            // The first edit that throws draws the story as its file draws it, so that the edits
+            // after it draw in place, as after one that does not compile.
+            last ??= isVNode(story) ? story : h(story as Component);
             logger.error(error);
-            shown.value!.onError(error);
+            shown.value!.onError(error, { drawing: true });
           }
           return last;
         },

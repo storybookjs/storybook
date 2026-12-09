@@ -10,6 +10,7 @@ import { createHoleMarks, printValue } from 'storybook/internal/docs-tools';
 
 import type { MarkupRange } from 'storybook/internal/types';
 
+import { openAt } from '../../open-markup.ts';
 import type { HtmlHole, HtmlHolePlace, HtmlSnippetTemplate } from '../../snippet-holes.ts';
 import { printBinding } from '../../snippet-values.ts';
 import { evaluateArgValue } from './arg-values.ts';
@@ -289,9 +290,9 @@ function edit(
     const value = node ? evaluateArgValue(node) : { kind: 'unset' as const };
     const text = printBinding(binding.name, value.kind === 'unset' ? undefined : code);
     // A binding left out takes the whitespace before it along.
-    const space = binding.name !== undefined && text === '' ? binding.space : undefined;
+    const space = text === '' ? binding.space : '';
     return {
-      start: binding.start - (space?.length ?? 0),
+      start: binding.start - space.length,
       end: binding.end,
       before: '',
       value: text,
@@ -305,7 +306,7 @@ function edit(
 
 // Where a read is all the `${}` of an `html` or `svg` template holds, as an attribute, a property or
 // a listener `name` binds it without quotes, or as a child outside any tag: the span of the
-// `name=${…}`, or of the `${…}`, and the `space` before the name.
+// `name=${…}`, or of the `${…}`, and the `space` before it.
 function litBinding(
   { node: literal, index, tag }: NonNullable<Read['literal']>,
   read: Node,
@@ -315,38 +316,35 @@ function litBinding(
     return undefined;
   }
   const { quasis } = literal;
-  // The text before the `${`, each `${}` before it written as `0`, and the text after its `}`.
+  const { raw } = quasis[index].value;
+  // The markup before the `${`, each `${}` before it written as `0`, and the text after its `}`.
   const before = quasis
     .slice(0, index + 1)
     .map((quasi) => quasi.value.raw)
     .join('0');
   const after = quasis[index + 1].value.raw;
-  const [, space = '', name] = /(\s+)([.?@]?[^\s"'<>/=]+)=$/.exec(before) ?? [];
-  if (name === undefined ? inTag(before) : !inTag(before) || !/^(\s|\/?>)/.test(after)) {
+  const [, space, name] = /(\s*)(?:(?<=\s)([.?@]?[^\s"'<>/=]+)=)?$/.exec(raw)!;
+  const inTag = openAt(before) !== -1;
+  if (name === undefined ? inTag : !inTag || !/^(\s|\/?>)/.test(after)) {
     return undefined;
   }
   // The `${` right after the text before the read, which may or may not span the backtick or the
-  // `}` before it, and the `}` after the read.
-  const { raw } = quasis[index].value;
+  // `}` before it, and the `}` after the read, past whitespace and comments.
   const lead = source(quasis[index].start, read.start);
   const open = lead.indexOf('${', lead.startsWith(raw) ? raw.length : raw.length + 1);
-  const close = source(read.end, quasis[index + 1].end).indexOf('}');
-  if (open === -1 || close === -1) {
+  const close = /^(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*\}/.exec(
+    source(read.end, quasis[index + 1].end)
+  );
+  if (open === -1 || !close) {
     return undefined;
   }
   return {
     start: quasis[index].start + open - (name === undefined ? 0 : name.length + 1),
-    end: read.end + close + 1,
+    end: read.end + close[0].length,
     ...(name !== undefined && { name }),
     space,
   };
 }
-
-// Whether markup ends in a tag, or in the quote of one of its attributes.
-const inTag = (markup: string) =>
-  /<[a-z/](?:"[^"]*"|'[^']*'|[^>"'])*(?:"[^"]*|'[^']*)?$/i.test(
-    markup.replace(/<!--[\s\S]*?(?:-->|$)/g, '')
-  );
 
 // An arg's value as code, as `printHole` prints it, or as the story writes it where the server
 // cannot read it.

@@ -992,6 +992,38 @@ describe('the template', () => {
     );
   });
 
+  it('takes the whitespace before a child it leaves out along, and gives it back once set', async () => {
+    const { snippet, template } = await firstTemplate(`
+      import { html } from 'lit';
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = {
+        args: { label: 'Go' },
+        render: ({ label, content }) => html\`<test-element>
+  \${label} \${content}
+</test-element>\`,
+      };
+    `);
+    expect(snippet).toBe("html`<test-element>\n  ${'Go'}\n</test-element>`");
+    expect(fill(template, { label: 'Go' }, { content: 'Body' })).toBe(
+      "html`<test-element>\n  ${'Go'} ${'Body'}\n</test-element>`"
+    );
+  });
+
+  it('keeps the code of a binding next to a comment, or of an attribute name a binding writes', async () => {
+    const { snippet } = await firstTemplate(`
+      import { html } from 'lit';
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = {
+        args: { label: 'Go', tone: 'b' },
+        render: ({ label, tone, size }) =>
+          html\`<test-element .label=\${label /* } */} data-\${size}=\${tone}></test-element>\`,
+      };
+    `);
+    expect(snippet).toBe(
+      "html`<test-element .label=${'Go'} data-${undefined}=${'b'}></test-element>`"
+    );
+  });
+
   it('prints a block body as the story, and a string template with its text', async () => {
     const { snippet, template } = await firstTemplate(`
       export default { title: 'Example/TestElement', component: 'test-element' };

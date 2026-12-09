@@ -39,6 +39,7 @@ export function Editor({
   narrow,
   label,
   capped,
+  wrap,
   onChange,
   onCaret,
   components,
@@ -52,6 +53,7 @@ export function Editor({
   narrow: string | undefined;
   label: string;
   capped: boolean;
+  wrap: boolean;
   onChange: (code: string) => void;
   onCaret?: (code: string, at: number | undefined) => void;
   components?: CodeComponents;
@@ -69,6 +71,7 @@ export function Editor({
   // The line of an element the code closes by another name than it opened it with.
   const [misnamed, setMisnamed] = useState<number>();
   const starting = useRef(intent);
+  const wrapping = useRef(wrap);
 
   // In a layout effect, so the editor takes the place of the code that stood there in one paint.
   useLayoutEffect(() => {
@@ -101,6 +104,7 @@ export function Editor({
       onChange: typed,
       onCaret: (doc, at) => latest.current.onCaret?.(doc, at),
       components: () => latest.current.components,
+      wrap: wrapping.current,
       ...asked,
       early: [...(stood ? [{ text: stood, paste: false }] : []), ...(asked?.early ?? [])],
     });
@@ -135,6 +139,14 @@ export function Editor({
       editor.replace(view.current, shown, changed);
     }
   }, [view, editor, shown, code, narrow]);
+
+  // Its lines wrap where its place is too narrow for them, also when the place changes.
+  useLayoutEffect(() => {
+    if (view.current && wrap !== wrapping.current) {
+      wrapping.current = wrap;
+      editor.wrap(view.current, wrap);
+    }
+  }, [view, editor, wrap]);
 
   // Code typed past the lines it shows scrolls, with the caret in view.
   useLayoutEffect(() => {

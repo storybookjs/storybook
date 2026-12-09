@@ -1,6 +1,13 @@
 import { syntaxHighlighting, ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { EditorState, Transaction } from '@codemirror/state';
-import { EditorView, runScopeHandlers } from '@codemirror/view';
+import { Compartment, EditorState, RangeSetBuilder, Transaction } from '@codemirror/state';
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+  runScopeHandlers,
+} from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 
 import { codeLanguage } from '../../../code-element/index.ts';
@@ -9,6 +16,7 @@ import { type CodeComponents, completion } from './code-completion.ts';
 import { editing } from './code-editing.ts';
 import type { Held } from './held-keys.ts';
 import { highlighter } from './highlight.ts';
+import { hanging } from './layout.ts';
 
 // The type and the room around the text are those of the code `StoryCode` shows before the editor
 // is there, so nothing moves when the editor takes its place. The colours are that code's too.
@@ -18,6 +26,47 @@ const look = EditorView.theme({
   '.cm-line': { padding: '0 16px' },
   '.cm-content ::selection': { backgroundColor: lightDark(['#c8e1ff', '#2f4f6f']) },
 });
+
+// The lines in view, each hanging as the code that stands before the editor hangs it.
+const hangingLines = (view: EditorView) => {
+  const lines = new RangeSetBuilder<Decoration>();
+  for (const { from, to } of view.visibleRanges) {
+    for (let at = from; at <= to;) {
+      const line = view.state.doc.lineAt(at);
+      const { paddingLeft, textIndent } = hanging(line.text);
+      lines.add(
+        line.from,
+        line.from,
+        Decoration.line({
+          attributes: { style: `padding-left: ${paddingLeft}; text-indent: ${textIndent}` },
+        })
+      );
+      at = line.to + 1;
+    }
+  }
+  return lines.finish();
+};
+const hangs = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = hangingLines(view);
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.viewportChanged) {
+        this.decorations = hangingLines(update.view);
+      }
+    }
+  },
+  { decorations: (plugin) => plugin.decorations }
+);
+const wrapping = new Compartment();
+const wrapped = (wrap: boolean) => (wrap ? [EditorView.lineWrapping, hangs] : []);
+
+/** Whether the lines of the editor wrap, as the code that stands before it does in a narrow place. */
+export function wrap(view: EditorView, wrap: boolean) {
+  view.dispatch({ effects: wrapping.reconfigure(wrapped(wrap)) });
+}
 
 // CodeMirror's own language for the grammar, which knows how its lines indent and what comments
 // them out, and what closes a tag that is typed in it. A template's tag such as `<Button />` closes
@@ -97,6 +146,7 @@ export function mount(
     head = anchor,
     focus,
     early = [],
+    wrap = false,
   }: {
     doc: string;
     prepared: Awaited<ReturnType<typeof prepare>>;
@@ -108,6 +158,7 @@ export function mount(
     head?: number;
     focus?: boolean;
     early?: Held[];
+    wrap?: boolean;
   }
 ) {
   const view = new EditorView({
@@ -133,6 +184,7 @@ export function mount(
         EditorView.domEventHandlers({ drop: () => true }),
         syntaxHighlighting(highlighter),
         look,
+        wrapping.of(wrapped(wrap)),
         EditorView.contentAttributes.of({ 'aria-label': label }),
       ],
     }),

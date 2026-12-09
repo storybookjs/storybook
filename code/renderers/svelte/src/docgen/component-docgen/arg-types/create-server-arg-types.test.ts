@@ -22,6 +22,7 @@ it('gives no control to a prop that holds an element of the page, and an object 
           ],
         },
       },
+      { name: 'form', type: { type: 'array', text: 'HTMLFormElement' } },
       { name: 'user', type: { type: 'object', text: '{ name: string; }' } },
       { name: 'row', type: { type: 'object', text: 'TableElement' } },
     ],
@@ -29,6 +30,7 @@ it('gives no control to a prop that holds an element of the page, and an object 
 
   expect(argTypes.ref.control).toBe(false);
   expect(argTypes.anchor.control).toBe(false);
+  expect(argTypes.form.control).toBe(false);
   expect(argTypes.user.control).toEqual({ type: 'object' });
   expect(argTypes.row.control).toEqual({ type: 'object' });
 });

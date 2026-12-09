@@ -55,9 +55,11 @@ function withoutNullish(type: Type | undefined): Type | undefined {
   return members.length === 1 ? members[0] : { ...type, types: members };
 }
 
-// An element of the page, such as the `ref` a component binds its root element to.
+// An element of the page, such as the `ref` a component binds its root element to. A `<form>` or a
+// `<select>` has an index of its items, which makes it an array here.
 const isElement = (type: Type): boolean =>
-  (type.type === 'object' && /^(?:HTML\w*|SVG\w*|MathML)?Element$/.test(type.text)) ||
+  ((type.type === 'object' || type.type === 'array') &&
+    /^(?:HTML\w*|SVG\w*|MathML)?Element$/.test(type.text)) ||
   (type.type === 'union' && type.types.every(isElement));
 
 export function createServerArgTypes(docgen: Docgen): StrictArgTypes {

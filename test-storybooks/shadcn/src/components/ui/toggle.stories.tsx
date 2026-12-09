@@ -27,7 +27,7 @@ export const Outline = meta.story(() => (
   </div>
 ))
 
-export const ToggleText = meta.story(() => (
+export const Text = meta.story(() => (
   <Toggle aria-label="Toggle italic">
     <ItalicIcon />
     Italic

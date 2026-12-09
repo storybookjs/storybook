@@ -88,7 +88,7 @@ export const Basic = meta.story(() => {
 })
 
 /** A date picker component for selecting a range of dates. */
-export const DatePickerRange = meta.story(() => {
+export const Range = meta.story(() => {
   const [date, setDate] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 0, 20),
     to: addDays(new Date(new Date().getFullYear(), 0, 20), 20),

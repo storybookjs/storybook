@@ -239,7 +239,14 @@ function CalendarHijriCalendarDayButton({
   )
 }
 
-/** To use the Persian calendar, edit `components/ui/calendar.tsx` and replace `react-day-picker` with `react-day-picker/persian`. */
+/**
+ * To use the Persian calendar, edit `components/ui/calendar.tsx` and replace `react-day-picker` with `react-day-picker/persian`.
+ *
+ * ```diff
+ * - import { DayPicker } from "react-day-picker"
+ * + import { DayPicker } from "react-day-picker/persian"
+ * ```
+ */
 export const Hijri = meta.story(() => {
   const vazirmatn = Vazirmatn({ subsets: ["arabic"] })
 
@@ -266,7 +273,7 @@ export const Basic = meta.story(() => (
 ))
 
 /** Use the `mode="range"` prop to enable range selection. */
-export const CalendarRange = meta.story(() => {
+export const Range = meta.story(() => {
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 0, 12),
     to: addDays(new Date(new Date().getFullYear(), 0, 12), 30),
@@ -475,6 +482,29 @@ export const BookedDates = meta.story(() => {
   )
 })
 
+/**
+ * You can customize the size of calendar cells using the `--cell-size` CSS variable. You can also make it responsive by using breakpoint-specific values:
+ *
+ * ```tsx showLineNumbers
+ * <Calendar
+ *   mode="single"
+ *   selected={date}
+ *   onSelect={setDate}
+ *   className="rounded-lg border [--cell-size:--spacing(11)] md:[--cell-size:--spacing(12)]"
+ * />
+ * ```
+ *
+ * Or use fixed values:
+ *
+ * ```tsx showLineNumbers
+ * <Calendar
+ *   mode="single"
+ *   selected={date}
+ *   onSelect={setDate}
+ *   className="rounded-lg border [--cell-size:2.75rem] md:[--cell-size:3rem]"
+ * />
+ * ```
+ */
 export const CustomDays = meta.story(() => {
   const [range, setRange] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 11, 8),
@@ -541,6 +571,20 @@ export const WeekNumbers = meta.story(() => {
  * To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl).
  *
  * See also the [Hijri Guide](#persian--hijri--jalali-calendar) for enabling the Persian / Hijri / Jalali calendar.
+ *
+ * When using RTL, import the locale from `react-day-picker/locale` and pass both the `locale` and `dir` props to the Calendar component:
+ *
+ * ```tsx showLineNumbers
+ * import { arSA } from "react-day-picker/locale"
+ *
+ * ;<Calendar
+ *   mode="single"
+ *   selected={date}
+ *   onSelect={setDate}
+ *   locale={arSA}
+ *   dir="rtl"
+ * />
+ * ```
  */
 export const Rtl = meta.story(() => {
   const [date, setDate] = React.useState<Date | undefined>(new Date())

@@ -58,7 +58,15 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
-/** The building block for reasoning, tool calls, sources and more. */
+/**
+ * The building block for reasoning, tool calls, sources and more.
+ *
+ * `Trace` is a list of lines. Each line has an icon, a title, and an optional description and status. A line can expand to show more detail, link to a page, or open a dialog or sheet.
+ *
+ * Every line has the same shape, so reasoning, tool calls, sources and plans built from `Trace` look and behave the same.
+ *
+ * Use `Trace` for the steps an agent takes, like calling a tool, running a subagent or editing a file. Use [Message](/docs/components/base/message) for its reply, and [Marker](/docs/components/base/marker) for notes and dividers between turns.
+ */
 const meta = preview.meta({ title: "Components/Trace", component: Trace })
 
 export const Demo = meta.story(() => {
@@ -372,7 +380,16 @@ export const Static = meta.story(() => (
   </Trace>
 ))
 
-/** Set `status` on `TraceLine` when a step is running, has failed or hasn't started yet. */
+/**
+ * Set `status` on `TraceLine` when a step is running, has failed or hasn't started yet.
+ *
+ * | Status      | Use for                                                                       |
+ * | ----------- | ----------------------------------------------------------------------------- |
+ * | none        | Work that is done: "Ran pnpm install".                                        |
+ * | `"error"`   | Work that failed. Say so in the title: "Failed to run pnpm lint".             |
+ * | `"running"` | Work in progress. Write the title in the present tense: "Running pnpm build". |
+ * | `"pending"` | Work that has not started, such as a plan step: "Run pnpm test".              |
+ */
 export const Status = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceLine>
@@ -454,7 +471,25 @@ export const Collapsible = meta.story(() => (
   </div>
 ))
 
-/** Rows start closed. Use `defaultOpen` on `TraceCollapsible` to start open, or `open` with `onOpenChange` to control a row. */
+/**
+ * Rows start closed. Use `defaultOpen` on `TraceCollapsible` to start open, or `open` with `onOpenChange` to control a row.
+ *
+ * To open a row while it streams and let the reader's click win, pass `open ?? running`.
+ *
+ * ```tsx showLineNumbers
+ * const [open, setOpen] = React.useState<boolean>()
+ *
+ * <TraceCollapsible
+ *   open={open ?? running}
+ *   onOpenChange={setOpen}
+ * >
+ *   <TraceCollapsibleTrigger>
+ *     <TraceLine status={running ? "running" : undefined}>…</TraceLine>
+ *   </TraceCollapsibleTrigger>
+ *   <TraceCollapsibleContent>{text}</TraceCollapsibleContent>
+ * </TraceCollapsible>
+ * ```
+ */
 export const Open = meta.story(() => {
   const [open, setOpen] = React.useState(false)
 
@@ -501,7 +536,23 @@ export const Open = meta.story(() => {
   )
 })
 
-/** Wrap the `TraceLine` in an anchor. For a new tab, use an arrow-up-right icon and sr-only "(opens in a new tab)". */
+/**
+ * Wrap the `TraceLine` in an anchor. For a new tab, use an arrow-up-right icon and sr-only "(opens in a new tab)".
+ *
+ * ```tsx showLineNumbers
+ * <a href="https://docs.astro.build" target="_blank" rel="noreferrer">
+ *   <TraceLine>
+ *     <TraceTitle>
+ *       Install Astro
+ *       <span className="sr-only"> (opens in a new tab)</span>
+ *     </TraceTitle>
+ *     <TraceIcon>
+ *       <ArrowUpRightIcon />
+ *     </TraceIcon>
+ *   </TraceLine>
+ * </a>
+ * ```
+ */
 export const Link = meta.story(() => (
   <Trace className="max-w-sm">
     <a href="#link">
@@ -536,7 +587,23 @@ export const Link = meta.story(() => (
   </Trace>
 ))
 
-/** Wrap the `TraceLine` in the dialog's trigger. The dialog owns its open state, Escape and focus return. */
+/**
+ * Wrap the `TraceLine` in the dialog's trigger. The dialog owns its open state, Escape and focus return.
+ *
+ * ```tsx showLineNumbers
+ * <Dialog>
+ *   <DialogTrigger>
+ *     <TraceLine>
+ *       <TraceTitle>Searched the web for cache keys</TraceTitle>
+ *       <TraceIcon>
+ *         <ChevronRightIcon />
+ *       </TraceIcon>
+ *     </TraceLine>
+ *   </DialogTrigger>
+ *   <DialogContent>…</DialogContent>
+ * </Dialog>
+ * ```
+ */
 export const TraceDialog = meta.story(() => (
   <Trace className="max-w-sm">
     <Dialog>
@@ -676,7 +743,11 @@ export const Group = meta.story(() => (
   </Trace>
 ))
 
-/** A collapsible row whose detail is a `Trace` of link rows. */
+/**
+ * A collapsible row whose detail is a `Trace` of link rows.
+ *
+ * See [Sources](/docs/ai-elements/base/sources) for more examples.
+ */
 export const Sources = meta.story(() => (
   <div className="w-full max-w-sm">
     <TraceCollapsible defaultOpen>
@@ -750,7 +821,11 @@ export const Sources = meta.story(() => (
   </div>
 ))
 
-/** A chain of thought is a collapsible row with step rows inside. Set the parent's status and title from its children. */
+/**
+ * A chain of thought is a collapsible row with step rows inside. Set the parent's status and title from its children.
+ *
+ * See [Chain of Thought](/docs/ai-elements/base/chain-of-thought) and [Task](/docs/ai-elements/base/task) for more examples.
+ */
 export const Steps = meta.story(() => (
   <div className="w-full max-w-sm">
     <TraceCollapsible defaultOpen>
@@ -1008,7 +1083,11 @@ export const Turn = meta.story(() => (
   </div>
 ))
 
-/** Render a `reasoning` part from the AI SDK. The row is a `TraceLine` until the first text arrives. See [Open State](#open-state). */
+/**
+ * Render a `reasoning` part from the AI SDK. The row is a `TraceLine` until the first text arrives. See [Open State](#open-state).
+ *
+ * See [Reasoning](/docs/ai-elements/base/reasoning) for more examples.
+ */
 export const Thinking = meta.story(() => {
   const chat = createChat()
     .user("Why is the checkout deploy so slow?")
@@ -1133,7 +1212,11 @@ export const Thinking = meta.story(() => {
   )
 })
 
-/** Render tool parts from the AI SDK. Map the tool part as in [Tool](/docs/ai-elements/base/tool#states). */
+/**
+ * Render tool parts from the AI SDK. Map the tool part as in [Tool](/docs/ai-elements/base/tool#states).
+ *
+ * See [Tool](/docs/ai-elements/base/tool) for more examples.
+ */
 export const ToolCalls = meta.story(() => {
   const chat = createChat()
     .user("Which package managers are installed?")

@@ -462,7 +462,23 @@ export const Sides = meta.story(() => (
   </div>
 ))
 
-/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
+/**
+ * To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl).
+ *
+ * Use `side="inline-end"` to place the menu on the logical right side of the trigger.
+ *
+ * ```tsx showLineNumbers
+ * <ContextMenu>
+ *   <ContextMenuTrigger>Right click here</ContextMenuTrigger>
+ *   <ContextMenuContent side="inline-end">
+ *     <ContextMenuItem>Profile</ContextMenuItem>
+ *     <ContextMenuItem>Billing</ContextMenuItem>
+ *     <ContextMenuItem>Team</ContextMenuItem>
+ *     <ContextMenuItem>Subscription</ContextMenuItem>
+ *   </ContextMenuContent>
+ * </ContextMenu>
+ * ```
+ */
 export const Rtl = meta.story(() => {
   const [people, setPeople] = React.useState("pedro")
 

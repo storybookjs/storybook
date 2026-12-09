@@ -10,7 +10,7 @@ export default definePreview({
   addons: [addonDocs()],
   tags: ["autodocs"],
   decorators: [
-    // The toast stories need the toasters an app mounts once in its root layout.
+    // Stories that show a toast need the toasters an app mounts once in its root layout.
     (Story) => (
       <>
         <Story />

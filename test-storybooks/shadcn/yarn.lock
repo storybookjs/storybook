@@ -1815,7 +1815,7 @@ __metadata:
 
 "@storybook/addon-docs@file:../../code/addons/docs::locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "@storybook/addon-docs@file:../../code/addons/docs#../../code/addons/docs::hash=c469ca&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
+  resolution: "@storybook/addon-docs@file:../../code/addons/docs#../../code/addons/docs::hash=ca3320&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
   dependencies:
     "@mdx-js/react": "npm:^3.0.0"
     "@storybook/icons": "npm:^2.0.2"
@@ -1828,7 +1828,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/86683b44ba7e28060294ae7b23af8cde475d709df2c24fdcba9e4c9b102f6bc58b1cdc8a960ababb6ac70c22924149ee4fe4ab4fbbfb2516d9ee621bc40fb974
+  checksum: 10c0/c24680386c1bb32ca2cdb4a7b010b83d67cfb26445b80db74322e02a63baf709bd13072bc280316bbf092c7ff6587a2a0d7bb8fd3926782487c3bbdabdc878d4
   languageName: node
   linkType: hard
 
@@ -1860,7 +1860,7 @@ __metadata:
 
 "@storybook/react-vite@file:../../code/frameworks/react-vite::locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "@storybook/react-vite@file:../../code/frameworks/react-vite#../../code/frameworks/react-vite::hash=49cd0f&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
+  resolution: "@storybook/react-vite@file:../../code/frameworks/react-vite#../../code/frameworks/react-vite::hash=6e9e0a&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
   dependencies:
     "@storybook/builder-vite": "workspace:*"
     "@storybook/react": "workspace:*"
@@ -1880,13 +1880,13 @@ __metadata:
       optional: true
     react-docgen-typescript:
       optional: true
-  checksum: 10c0/7e421808cf3b58d3b75b8ae6750aca9f6e71f47bd34c73c1ef2cc946e96cce2087710ee1b5bb204788e722a3a2b28a7ad5ffed0ac784b155be1a58a4ad9dea50
+  checksum: 10c0/09e8846165b25a44c9bba4e3708d952a28a367c40339dc7c4b18044d51d43dd01571c8b991a0bb1902b70089a534243adfcbcda77a6a563cba74f0bb7f7c976b
   languageName: node
   linkType: hard
 
 "@storybook/react@file:../../code/renderers/react::locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "@storybook/react@file:../../code/renderers/react#../../code/renderers/react::hash=6d20e4&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
+  resolution: "@storybook/react@file:../../code/renderers/react#../../code/renderers/react::hash=16f648&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
   peerDependencies:
     "@types/react": ^18.0.0 || ^19.0.0
     "@types/react-dom": ^18.0.0 || ^19.0.0
@@ -1905,7 +1905,7 @@ __metadata:
       optional: true
     react-docgen-typescript:
       optional: true
-  checksum: 10c0/b55a67a14c72dcdcdc1cde6d006ec379a00618c14410e3ce882c1d6f3cf5c67c907535718aac05f83c404b61f7128e11896b30198819d9dd1cb0b753cd87837b
+  checksum: 10c0/0665a14fc78b3c942c339d6ed6aa46517670df442eb30e940e0c7759ff589cd5a46700682ffb1ec66431e34f4a28d5eb340887860f41b2ee7cac727a80784e32
   languageName: node
   linkType: hard
 
@@ -1920,10 +1920,10 @@ __metadata:
     "@shadcn/react": "npm:^0.3.1"
     "@storybook/addon-docs": "npm:^11.0.0"
     "@storybook/react-vite": "npm:^11.0.0"
-    "@tabler/icons-react": "npm:^3.54.0"
+    "@tabler/icons-react": "npm:3.54.0"
     "@tailwindcss/vite": "npm:^4"
     "@tanstack/react-table": "npm:^9.3.1"
-    "@types/node": "npm:^22.19.1"
+    "@types/node": "npm:^24"
     "@types/react": "npm:^19"
     "@types/react-dom": "npm:^19"
     "@vitejs/plugin-react": "npm:^6"
@@ -1936,7 +1936,7 @@ __metadata:
     embla-carousel-autoplay: "npm:^8.6.0"
     embla-carousel-react: "npm:^8.6.0"
     input-otp: "npm:^1.5.0"
-    lucide-react: "npm:^1.84.0"
+    lucide-react: "npm:1.84.0"
     motion: "npm:^12.43.0"
     playwright: "npm:1.58.2"
     prettier: "npm:^3.10.1"
@@ -1968,21 +1968,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tabler/icons-react@npm:^3.54.0":
-  version: 3.55.0
-  resolution: "@tabler/icons-react@npm:3.55.0"
+"@tabler/icons-react@npm:3.54.0":
+  version: 3.54.0
+  resolution: "@tabler/icons-react@npm:3.54.0"
   dependencies:
-    "@tabler/icons": "npm:3.55.0"
+    "@tabler/icons": "npm:3.54.0"
   peerDependencies:
     react: ">= 16"
-  checksum: 10c0/26ce46aab63b47a891a89c5e46a67872782fc929097b13dd169b0cf8f54bd7f70cebbb691301facebdd54a3841321e5c55384bacebeb0d09be02109d5da92524
+  checksum: 10c0/dec89c08d8a648ebfd376778a3cae3ac6a222a694b29c8b34f3841507a93d67c02a9fc768e6c4a55006168deb57b5094542e67e7625141a57ecfff0867b746d8
   languageName: node
   linkType: hard
 
-"@tabler/icons@npm:3.55.0":
-  version: 3.55.0
-  resolution: "@tabler/icons@npm:3.55.0"
-  checksum: 10c0/c9f2da868d6ba963e8df8da6580dc566ac513468c493e580de876ae7eb0dd449b7158f151a57a57ff1f8017aab160d14005cc187441642c622eafee0accb0bc1
+"@tabler/icons@npm:3.54.0":
+  version: 3.54.0
+  resolution: "@tabler/icons@npm:3.54.0"
+  checksum: 10c0/295cf25cf02524f2a59be3e84fb827f83ea7bae01414bc386c479d36ec018683ebc608649dbd718f72fc4b652025827a689e6ed1c1c3b48c4155aafc5a0185d7
   languageName: node
   linkType: hard
 
@@ -2341,12 +2341,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:^22.19.1":
-  version: 22.20.7
-  resolution: "@types/node@npm:22.20.7"
+"@types/node@npm:^24":
+  version: 24.19.4
+  resolution: "@types/node@npm:24.19.4"
   dependencies:
-    undici-types: "npm:~6.21.0"
-  checksum: 10c0/f8c37287f51bab167d2698cad9ddc0817d42f18daad60a5145b54d83bda14a6916b0cb6528df31b151546140d8982026f587be1efe73f54c7eec2bc92986c05b
+    undici-types: "npm:>=7.24.0 <7.24.7"
+  checksum: 10c0/3fce002ce5d6baa78be1b03f24ef676a12d14ef22a600ad07e78308d10ae62fb10d8ac18a67bcdcdd631a6f1de2129cb9e0c1d2badab85e36fc075d319191d99
   languageName: node
   linkType: hard
 
@@ -4203,16 +4203,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-react@npm:^1.84.0":
-  version: 1.85.0
-  resolution: "lucide-react@npm:1.85.0"
+"lucide-react@npm:1.84.0":
+  version: 1.84.0
+  resolution: "lucide-react@npm:1.84.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/b5fae9dba742d28698a52ed0ef6eecdf60e900668d0bb180bc5e33401176072f7768d505e2727752cc874eabf077a70673ad184c015ef86ba8530ccd3aa67d44
+  checksum: 10c0/b4564cefb281b5746e0e8a46e1f0c32e3d9b264bea8d7c4c590b0b6fef30f1cd4b6f5ba49b26caaeb0a5a09eed78a30ab41c626a1911504c861d9cbc8b76572f
   languageName: node
   linkType: hard
 
@@ -6094,7 +6094,7 @@ __metadata:
 
 "storybook@file:../../code/core::locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "storybook@file:../../code/core#../../code/core::hash=b7967b&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
+  resolution: "storybook@file:../../code/core#../../code/core::hash=c27ea7&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     "@storybook/icons": "npm:^2.0.2"
@@ -6111,7 +6111,7 @@ __metadata:
       optional: true
   bin:
     storybook: ./dist/bin/dispatcher.js
-  checksum: 10c0/b4f961b0b244b789be9fe0f62cc06b6f95bb040a69edbf1566dcf09d1a3979c5901bc5b85f94d62a4e7d5395952d32f12e6796640162af85794f9256b11f6740
+  checksum: 10c0/5787f2e939d8d896c7e637ffef8f08eef8152e352c40df59d592032dfd7bb03c5b73d6387d9001f1c29717973d6598154c31886ae5c14740e234a31c6c51598d
   languageName: node
   linkType: hard
 
@@ -6394,10 +6394,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"undici-types@npm:~6.21.0":
-  version: 6.21.0
-  resolution: "undici-types@npm:6.21.0"
-  checksum: 10c0/c01ed51829b10aa72fc3ce64b747f8e74ae9b60eafa19a7b46ef624403508a54c526ffab06a14a26b3120d055e1104d7abe7c9017e83ced038ea5cf52f8d5e04
+"undici-types@npm:>=7.24.0 <7.24.7":
+  version: 7.24.6
+  resolution: "undici-types@npm:7.24.6"
+  checksum: 10c0/d9cd8befb643ac904615c280a095ba4240531f6bb4a5e75a22a7483630ca8d3f1016d2ab6ace6ceda1f63b3a2db2fe037fafe121d6917a0187573aa548ff78ca
   languageName: node
   linkType: hard
 

@@ -290,6 +290,14 @@ export const Demo = meta.story(() => {
  * it near the top and keeps a peek of the previous item above it, so the new turn
  * does not feel detached from its context.
  *
+ * ```tsx
+ * // This tells the scroller to anchor the user's message for the next turn.
+ * <MessageScrollerItem
+ *   messageId={message.id}
+ *   scrollAnchor={message.role === "user"}
+ * />
+ * ```
+ *
  * Scroll anchors are not tied to message role. You can turn any row into an anchor:
  * a user message, a system marker, a handoff event, or anything else that starts a
  * meaningful turn. `MessageScroller` only needs to know which row should anchor the
@@ -456,6 +464,14 @@ export const Anchoring = meta.story(() => {
  *
  * Because anchoring is role-independent, you can anchor a marker just as easily as
  * a message.
+ *
+ * ```tsx
+ * <MessageScrollerItem messageId="marcus-joined" scrollAnchor>
+ *   <Marker variant="separator">
+ *     <MarkerContent>Marcus joined the chat</MarkerContent>
+ *   </Marker>
+ * </MessageScrollerItem>
+ * ```
  */
 export const GroupChat = meta.story(() => {
   const [demoKey, setDemoKey] = React.useState(0)
@@ -606,6 +622,13 @@ export const GroupChat = meta.story(() => {
  * thread. `scrollPreviousItemPeek` keeps a slice of the previous item visible
  * above the anchor, so the reader keeps their context instead of feeling like the
  * conversation restarted on a blank page.
+ *
+ * ```tsx
+ * // Keep 64px of the previous turn visible above the newly anchored row.
+ * <MessageScrollerProvider scrollPreviousItemPeek={64}>
+ *   <MessageScroller>{/* anchored turns *​/}</MessageScroller>
+ * </MessageScrollerProvider>
+ * ```
  *
  * Adjust the peek amount in the example below to see how it affects the conversation.
  */
@@ -828,6 +851,18 @@ export const PreviousContext = meta.story(() => {
  * top, the view stays put while the reply streams into the room below it. Once
  * the reply fills the viewport, the reader is back at the live edge and
  * follow-output takes over from the anchor.
+ *
+ * ```tsx
+ * <MessageScrollerProvider autoScroll>
+ *   <MessageScroller>{/* streamed turns *​/}</MessageScroller>
+ * </MessageScrollerProvider>
+ * ```
+ *
+ * Calling `scrollToEnd`, or pressing `MessageScrollerButton`, re-engages
+ * follow-output when `autoScroll` is enabled, so a reader who scrolled away can
+ * return to the live edge and keep following. The root and viewport expose
+ * `data-autoscrolling` while that programmatic scroll to the latest message runs,
+ * so you can conditionally apply styles during the transition.
  */
 export const Streaming = meta.story(() => {
   const chat = createChat()
@@ -1028,6 +1063,19 @@ export const Streaming = meta.story(() => {
  * That gives the reader an immediate place in the thread. They can see what they
  * asked, where the answer starts, and continue from there without reconstructing
  * the conversation from the bottom edge.
+ *
+ * ```tsx
+ * <MessageScrollerProvider defaultScrollPosition="last-anchor">
+ *   <MessageScroller>{/* transcript *​/}</MessageScroller>
+ * </MessageScrollerProvider>
+ * ```
+ *
+ * `"last-anchor"` is keyed on `scrollAnchor`, not message role. If no anchor
+ * exists, or the last anchored turn already fits in the viewport, it falls back to
+ * `"end"`.
+ *
+ * Use `"start"` when you want to resume at the beginning of a conversation, or
+ * `"end"` when the absolute latest message is the right place to land.
  */
 export const OpeningPosition = meta.story({
   decorators: [
@@ -1195,6 +1243,10 @@ export const OpeningPosition = meta.story({
  * same place while history loads above them.
  *
  * This is enabled by default through `preserveScrollOnPrepend`.
+ *
+ * Use stable `messageId` values for message rows. That gives the scroller a
+ * specific row to preserve instead of guessing from whichever pixel happens to sit
+ * at the viewport edge.
  */
 export const LoadHistory = meta.story(() => {
   const [demoKey, setDemoKey] = React.useState(0)
@@ -1456,8 +1508,16 @@ export const LoadHistory = meta.story(() => {
  * A common chat pattern is to animate the user's message when it is sent, then let
  * the assistant reply stream into a regular row below it. Start the user row below
  * its final position so it feels like it rises from the live edge of the viewport.
+ *
+ * ```tsx
+ * const MotionMessageScrollerItem = motion.create(MessageScrollerItem)
+ * ```
+ *
+ * Avoid animating height, margin, or padding for row entrances; those changes can
+ * fight the scroller's positioning work. If the reader prefers reduced motion,
+ * skip the entrance animation and keep the scroll behavior the same.
  */
-export const MessageScrollerAnimation = meta.story(() => {
+export const Animation = meta.story(() => {
   const chat = createChat()
     .user("Can user messages pop in like iMessage without breaking anchoring?")
     .sleep(1000)
@@ -1600,6 +1660,23 @@ export const MessageScrollerAnimation = meta.story(() => {
  * those controls. Because the hooks read from `MessageScrollerProvider`, they work
  * in any component inside the provider, including controls rendered outside the
  * `MessageScroller` frame.
+ *
+ * ```tsx
+ * import { useMessageScroller } from "@/components/ui/message-scroller"
+ * ```
+ *
+ * ```tsx
+ * const { scrollToMessage, scrollToEnd, scrollToStart } = useMessageScroller()
+ * ```
+ *
+ * `scrollToMessage` targets the `messageId` on `MessageScrollerItem`, so rows that
+ * need to be addressable should have stable ids. `scrollToMessage` returns `false`
+ * when the target is not mounted and cannot be queued.
+ *
+ * `scrollToMessage` can queue a target before items exist, which covers
+ * client-resolved permalinks while the transcript mounts. After rows have mounted,
+ * a missing id returns `false` instead of starting a guessed retry loop. A `true`
+ * result means the scroll ran or was queued, not that the row is already in view.
  */
 export const Commands = meta.story({
   decorators: [
@@ -1854,6 +1931,22 @@ export const Commands = meta.story({
  * Use `useMessageScrollerVisibility` to track the reader's position in the
  * conversation. A common example is a table-of-contents or a jump menu that
  * highlights the current anchored turn.
+ *
+ * ```tsx
+ * import { useMessageScrollerVisibility } from "@/components/ui/message-scroller"
+ * ```
+ *
+ * ```tsx
+ * const { currentAnchorId, visibleMessageIds } = useMessageScrollerVisibility()
+ * ```
+ *
+ * `currentAnchorId` answers "where am I" by reporting the current anchored turn,
+ * and it stays set after that anchor scrolls above the viewport. `visibleMessageIds`
+ * answers "what is on screen", in document order.
+ *
+ * Visibility is pay-for-what-you-use. Tracking only runs while something
+ * subscribes to `useMessageScrollerVisibility`, and rows need a `messageId` to
+ * participate.
  */
 export const Visibility = meta.story({
   decorators: [
@@ -2148,6 +2241,14 @@ export const Visibility = meta.story({
  * edges the viewport can still scroll toward; "at the start/end" is the negation
  * (`!start` / `!end`), and "scrollable at all" is `start || end`. For styling the
  * scroller itself, prefer the `data-scrollable` attribute.
+ *
+ * ```tsx
+ * import { useMessageScrollerScrollable } from "@/components/ui/message-scroller"
+ * ```
+ *
+ * ```tsx
+ * const { start, end } = useMessageScrollerScrollable()
+ * ```
  */
 export const Scrollable = meta.story({
   decorators: [

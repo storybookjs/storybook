@@ -70,7 +70,19 @@ export const Basic = meta.story(() => (
   </Avatar>
 ))
 
-/** Use the `AvatarBadge` component to add a badge to the avatar. The badge is positioned at the bottom right of the avatar. */
+/**
+ * Use the `AvatarBadge` component to add a badge to the avatar. The badge is positioned at the bottom right of the avatar.
+ *
+ * Use the `className` prop to add custom styles to the badge such as custom colors, sizes, etc.
+ *
+ * ```tsx showLineNumbers
+ * <Avatar>
+ *   <AvatarImage src="https://github.com/shadcn.png" alt="@shadcn" />
+ *   <AvatarFallback>CN</AvatarFallback>
+ *   <AvatarBadge className="bg-green-600 dark:bg-green-800" />
+ * </Avatar>
+ * ```
+ */
 export const Badge = meta.story(() => (
   <Avatar>
     <AvatarImage src="https://github.com/shadcn.png" alt="@shadcn" />

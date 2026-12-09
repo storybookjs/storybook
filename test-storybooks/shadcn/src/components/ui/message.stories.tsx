@@ -35,7 +35,13 @@ import {
 
 import preview from "#.storybook/preview"
 
-/** Displays a message in a conversation, with optional avatar, header, footer, and alignment. */
+/**
+ * Displays a message in a conversation, with optional avatar, header, footer, and alignment.
+ *
+ * The `Message` component lays out a single message in a conversation. It handles the avatar, alignment, header, and footer around the message surface.
+ *
+ * For AI apps, you can render reasoning steps, tool calls and assistant messages using the `Message` component.
+ */
 const meta = preview.meta({ title: "Components/Message", component: Message })
 
 export const Demo = meta.story(() => (
@@ -111,7 +117,14 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** Use `MessageAvatar` to render an avatar next to the message. Set `align="end"` on the message to align the avatar to the end of the message. */
+/**
+ * Use `MessageAvatar` to render an avatar next to the message. Set `align="end"` on the message to align the avatar to the end of the message.
+ *
+ * | align   | Description                                         |
+ * | ------- | --------------------------------------------------- |
+ * | `start` | Align the message to the start of the conversation. |
+ * | `end`   | Align the message to the end of the conversation.   |
+ */
 export const MessageAvatarDemo = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-6 py-12">
     <Message>

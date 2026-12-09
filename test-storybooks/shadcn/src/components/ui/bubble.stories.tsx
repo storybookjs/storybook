@@ -26,7 +26,13 @@ import { toast } from "sonner"
 
 import preview from "#.storybook/preview"
 
-/** Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content. */
+/**
+ * Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.
+ *
+ * The `Bubble` component displays framed conversational content. Use it for chat text, short structured output, quoted replies, suggestions, and reactions.
+ *
+ * For full-featured chat interfaces, use the [`Message`](/docs/components/message) component. `Bubble` is intentionally scoped to the bubble surface. Place avatars, names, timestamps, metadata, and message-level actions in [`Message`](/docs/components/message).
+ */
 const meta = preview.meta({ title: "Components/Bubble", component: Bubble })
 
 export const Demo = meta.story(() => (
@@ -69,7 +75,21 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** Use `variant` to change the visual treatment of the bubble. */
+/**
+ * Use `variant` to change the visual treatment of the bubble.
+ *
+ * | Variant       | Description                                            |
+ * | ------------- | ------------------------------------------------------ |
+ * | `default`     | A strong primary bubble, usually for the current user. |
+ * | `secondary`   | The standard neutral bubble for conversation content.  |
+ * | `muted`       | A lower-emphasis bubble for quiet supporting content.  |
+ * | `tinted`      | A subtle primary-tinted bubble.                        |
+ * | `outline`     | A bordered bubble for secondary or rich content.       |
+ * | `ghost`       | Unframed content for assistant text or rich content.   |
+ * | `destructive` | A destructive bubble for error or failed actions.      |
+ *
+ * A bubble sizes to its content, up to 80% of the container width. The `ghost` variant removes the max-width so assistant text and rich content can span the full row.
+ */
 export const Variants = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-12 py-12">
     <Bubble>
@@ -114,7 +134,16 @@ Ghost bubbles are full width and can take the full width of the container.
   </div>
 ))
 
-/** Use `align` on `Bubble` to align the bubble to the start or end of the conversation. */
+/**
+ * Use `align` on `Bubble` to align the bubble to the start or end of the conversation.
+ *
+ * | align   | Description                                        |
+ * | ------- | -------------------------------------------------- |
+ * | `start` | Align the bubble to the start of the conversation. |
+ * | `end`   | Align the bubble to the end of the conversation.   |
+ *
+ * **Note:** When building chat interfaces, you probably want to use alignment on the `Message` component itself, not the `Bubble` component. You can use the `role` prop on the `Message` component to automatically align the bubble to the start or end of the conversation.
+ */
 export const Alignment = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Bubble variant="muted">
@@ -130,7 +159,17 @@ export const Alignment = meta.story(() => (
   </div>
 ))
 
-/** Use `BubbleGroup` to group consecutive bubbles from the same sender. Note the `align` prop should be set on the `Bubble` component itself, not the `BubbleGroup` component. */
+/**
+ * Use `BubbleGroup` to group consecutive bubbles from the same sender. Note the `align` prop should be set on the `Bubble` component itself, not the `BubbleGroup` component.
+ *
+ * ```text
+ * BubbleGroup
+ * ├── Bubble
+ * │   └── BubbleContent
+ * └── Bubble
+ *     └── BubbleContent
+ * ```
+ */
 export const GroupDemo = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Bubble variant="muted">
@@ -159,7 +198,21 @@ export const GroupDemo = meta.story(() => (
   </div>
 ))
 
-/** You can turn a bubble into a link or button by using the `render` prop on `BubbleContent`. */
+/**
+ * You can turn a bubble into a link or button by using the `render` prop on `BubbleContent`.
+ *
+ * ```tsx showLineNumbers
+ * import { Bubble, BubbleContent } from "@/components/ui/bubble"
+ *
+ * export function BubbleLinkDemo() {
+ *   return (
+ *     <Bubble variant="muted">
+ *       <BubbleContent render={<button />}>Click here</BubbleContent>
+ *     </Bubble>
+ *   )
+ * }
+ * ```
+ */
 export const LinkButton = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Bubble variant="muted">

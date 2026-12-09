@@ -17,7 +17,7 @@ export const Demo = meta.story(() => (
 ))
 
 /** Use an array with two values for a range slider. */
-export const SliderRange = meta.story(() => (
+export const Range = meta.story(() => (
   <Slider
     defaultValue={[25, 50]}
     max={100}

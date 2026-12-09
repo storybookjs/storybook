@@ -38,7 +38,7 @@ export const SkeletonCard = meta.story(() => (
   </Card>
 ))
 
-export const SkeletonText = meta.story(() => (
+export const Text = meta.story(() => (
   <div className="flex w-full max-w-xs flex-col gap-2">
     <Skeleton className="h-4 w-full" />
     <Skeleton className="h-4 w-full" />

@@ -35,7 +35,14 @@ import { toast } from "sonner"
 
 import preview from "#.storybook/preview"
 
-/** A drawer component for React. */
+/**
+ * A drawer component for React.
+ *
+ * The drawer component now uses [Base
+ * UI](https://base-ui.com/react/components/drawer) instead of Vaul. If you
+ * installed the previous version, see the [migration
+ * guide](#migrating-from-vaul).
+ */
 const meta = preview.meta({ title: "Components/Drawer", component: Drawer })
 
 export const Demo = meta.story(() => {

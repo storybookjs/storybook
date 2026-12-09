@@ -223,7 +223,7 @@ export const EdgeToEdge = meta.story(() => (
 ))
 
 /** Add an image before the card header to create a card with an image. */
-export const CardImage = meta.story(() => (
+export const Image = meta.story(() => (
   <Card className="relative mx-auto w-full max-w-sm pt-0">
     <div className="absolute inset-0 z-30 aspect-video bg-black/35" />
     <img

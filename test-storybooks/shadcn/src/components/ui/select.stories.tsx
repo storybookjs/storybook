@@ -252,7 +252,18 @@ export const Disabled = meta.story(() => (
   </Select>
 ))
 
-/** Add the `data-invalid` attribute to the `Field` component and the `aria-invalid` attribute to the `SelectTrigger` component to show an error state. */
+/**
+ * Add the `data-invalid` attribute to the `Field` component and the `aria-invalid` attribute to the `SelectTrigger` component to show an error state.
+ *
+ * ```tsx showLineNumbers /data-invalid/ /aria-invalid/
+ * <Field data-invalid>
+ *   <FieldLabel>Fruit</FieldLabel>
+ *   <SelectTrigger aria-invalid>
+ *     <SelectValue />
+ *   </SelectTrigger>
+ * </Field>
+ * ```
+ */
 export const Invalid = meta.story(() => (
   <Field data-invalid className="w-full max-w-48">
     <FieldLabel>Fruit</FieldLabel>

@@ -11,7 +11,11 @@ import { toast } from "sonner"
 
 import preview from "#.storybook/preview"
 
-/** Displays an inline status, system note, bordered row, or labeled separator in a conversation. */
+/**
+ * Displays an inline status, system note, bordered row, or labeled separator in a conversation.
+ *
+ * The `Marker` component displays inline conversation markers such as status updates, system notes, bordered rows, and labeled separators. Compose it with [`Message`](/docs/components/message) in a conversation thread.
+ */
 const meta = preview.meta({ title: "Components/Marker", component: Marker })
 
 export const Demo = meta.story(() => (
@@ -40,7 +44,15 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** Use `variant` to switch between an inline marker, bordered row, and labeled separator. */
+/**
+ * Use `variant` to switch between an inline marker, bordered row, and labeled separator.
+ *
+ * | Variant     | Description                                          |
+ * | ----------- | ---------------------------------------------------- |
+ * | `default`   | An inline marker for status, notes, and actions.     |
+ * | `border`    | A default marker with a bottom border under the row. |
+ * | `separator` | A centered label with divider lines on each side.    |
+ */
 export const Variants = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Marker>
@@ -148,7 +160,21 @@ export const Icon = meta.story(() => (
   </div>
 ))
 
-/** Turn a marker into a link or button with the `render` prop on `Marker`. */
+/**
+ * Turn a marker into a link or button with the `render` prop on `Marker`.
+ *
+ * ```tsx showLineNumbers
+ * import { Marker, MarkerContent } from "@/components/ui/marker"
+ *
+ * export function MarkerLinkDemo() {
+ *   return (
+ *     <Marker render={<a href="#" />}>
+ *       <MarkerContent>View the pull request</MarkerContent>
+ *     </Marker>
+ *   )
+ * }
+ * ```
+ */
 export const LinkButton = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Marker render={<a href="#links-and-buttons" />}>

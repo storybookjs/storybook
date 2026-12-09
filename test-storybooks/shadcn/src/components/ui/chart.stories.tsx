@@ -21,6 +21,12 @@ import preview from "#.storybook/preview"
  * Beautiful charts. Built using Recharts. Copy and paste into your apps.
  *
  * **Updated:** The `chart` component now uses Recharts v3. If you're upgrading existing chart code, see [Updating to Recharts v3](#updating-to-recharts-v3).
+ *
+ * Introducing **Charts**. A collection of chart components that you can copy and paste into your apps.
+ *
+ * Charts are designed to look great out of the box. They work well with the other components and are fully customizable to fit your project.
+ *
+ * [Browse the Charts Library](/charts).
  */
 const meta = preview.meta({
   title: "Components/Chart",
@@ -161,11 +167,43 @@ export const Demo = meta.story(() => {
 /**
  * Let's build your first chart. We'll build a bar chart, add a grid, axis, tooltip and legend.
  *
+ * Start by defining your data
+ *
  * The following data represents the number of desktop and mobile users for each month.
  *
  * **Note:** Your data can be in any shape. You are not limited to the shape of the data below. Use the `dataKey` prop to map your data to the chart.
  *
+ * ```tsx title="components/example-chart.tsx" showLineNumbers
+ * const chartData = [
+ *   { month: "January", desktop: 186, mobile: 80 },
+ *   { month: "February", desktop: 305, mobile: 200 },
+ *   { month: "March", desktop: 237, mobile: 120 },
+ *   { month: "April", desktop: 73, mobile: 190 },
+ *   { month: "May", desktop: 209, mobile: 130 },
+ *   { month: "June", desktop: 214, mobile: 140 },
+ * ]
+ * ```
+ *
+ * Define your chart config
+ *
  * The chart config holds configuration for the chart. This is where you place human-readable strings, such as labels, icons and color tokens for theming.
+ *
+ * ```tsx title="components/example-chart.tsx" showLineNumbers
+ * import { type ChartConfig } from "@/components/ui/chart"
+ *
+ * const chartConfig = {
+ *   desktop: {
+ *     label: "Desktop",
+ *     color: "#2563eb",
+ *   },
+ *   mobile: {
+ *     label: "Mobile",
+ *     color: "#60a5fa",
+ *   },
+ * } satisfies ChartConfig
+ * ```
+ *
+ * Build your chart
  *
  * You can now build your chart using Recharts components.
  *
@@ -202,7 +240,27 @@ export const Example = meta.story(() => (
   </ChartContainer>
 ))
 
-/** Let's add a grid to the chart. */
+/**
+ * Let's add a grid to the chart.
+ *
+ * Import the `CartesianGrid` component.
+ *
+ * ```tsx /CartesianGrid/
+ * import { Bar, BarChart, CartesianGrid } from "recharts"
+ * ```
+ *
+ * Add the `CartesianGrid` component to your chart.
+ *
+ * ```tsx showLineNumbers {3}
+ * <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
+ *   <BarChart accessibilityLayer data={chartData}>
+ *     <CartesianGrid vertical={false} />
+ *     <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+ *     <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+ *   </BarChart>
+ * </ChartContainer>
+ * ```
+ */
 export const ExampleGrid = meta.story(() => (
   <ChartContainer
     config={{
@@ -235,7 +293,34 @@ export const ExampleGrid = meta.story(() => (
   </ChartContainer>
 ))
 
-/** To add an x-axis to the chart, we'll use the `XAxis` component. */
+/**
+ * To add an x-axis to the chart, we'll use the `XAxis` component.
+ *
+ * Import the `XAxis` component.
+ *
+ * ```tsx /XAxis/
+ * import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
+ * ```
+ *
+ * Add the `XAxis` component to your chart.
+ *
+ * ```tsx showLineNumbers {4-10}
+ * <ChartContainer config={chartConfig} className="h-[200px] w-full">
+ *   <BarChart accessibilityLayer data={chartData}>
+ *     <CartesianGrid vertical={false} />
+ *     <XAxis
+ *       dataKey="month"
+ *       tickLine={false}
+ *       tickMargin={10}
+ *       axisLine={false}
+ *       tickFormatter={(value) => value.slice(0, 3)}
+ *     />
+ *     <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+ *     <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+ *   </BarChart>
+ * </ChartContainer>
+ * ```
+ */
 export const ExampleAxis = meta.story(() => (
   <ChartContainer
     config={{
@@ -279,6 +364,34 @@ export const ExampleAxis = meta.story(() => (
  * So far we've only used components from Recharts. They look great out of the box thanks to some customization in the `chart` component.
  *
  * To add a tooltip, we'll use the custom `ChartTooltip` and `ChartTooltipContent` components from `chart`.
+ *
+ * Import the `ChartTooltip` and `ChartTooltipContent` components.
+ *
+ * ```tsx
+ * import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
+ * ```
+ *
+ * Add the components to your chart.
+ *
+ * ```tsx showLineNumbers {11}
+ * <ChartContainer config={chartConfig} className="h-[200px] w-full">
+ *   <BarChart accessibilityLayer data={chartData}>
+ *     <CartesianGrid vertical={false} />
+ *     <XAxis
+ *       dataKey="month"
+ *       tickLine={false}
+ *       tickMargin={10}
+ *       axisLine={false}
+ *       tickFormatter={(value) => value.slice(0, 3)}
+ *     />
+ *     <ChartTooltip content={<ChartTooltipContent />} />
+ *     <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+ *     <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+ *   </BarChart>
+ * </ChartContainer>
+ * ```
+ *
+ * Hover to see the tooltips. Easy, right? Two components, and we've got a beautiful tooltip.
  */
 export const ExampleTooltip = meta.story(() => (
   <ChartContainer
@@ -320,7 +433,42 @@ export const ExampleTooltip = meta.story(() => (
   </ChartContainer>
 ))
 
-/** We'll do the same for the legend. We'll use the `ChartLegend` and `ChartLegendContent` components from `chart`. */
+/**
+ * We'll do the same for the legend. We'll use the `ChartLegend` and `ChartLegendContent` components from `chart`.
+ *
+ * Import the `ChartLegend` and `ChartLegendContent` components.
+ *
+ * ```tsx
+ * import { ChartLegend, ChartLegendContent } from "@/components/ui/chart"
+ * ```
+ *
+ * Add the components to your chart.
+ *
+ * ```tsx showLineNumbers {12}
+ * <ChartContainer config={chartConfig} className="h-[200px] w-full">
+ *   <BarChart accessibilityLayer data={chartData}>
+ *     <CartesianGrid vertical={false} />
+ *     <XAxis
+ *       dataKey="month"
+ *       tickLine={false}
+ *       tickMargin={10}
+ *       axisLine={false}
+ *       tickFormatter={(value) => value.slice(0, 3)}
+ *     />
+ *     <ChartTooltip content={<ChartTooltipContent />} />
+ *     <ChartLegend content={<ChartLegendContent />} />
+ *     <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+ *     <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+ *   </BarChart>
+ * </ChartContainer>
+ * ```
+ *
+ * Done. You've built your first chart! What's next?
+ *
+ * - [Themes and Colors](/docs/components/chart#theming)
+ * - [Tooltip](/docs/components/chart#tooltip)
+ * - [Legend](/docs/components/chart#legend)
+ */
 export const ExampleLegend = meta.story(() => (
   <ChartContainer
     config={{
@@ -362,7 +510,72 @@ export const ExampleLegend = meta.story(() => (
   </ChartContainer>
 ))
 
-/** A chart tooltip contains a label, name, indicator and value. You can use a combination of these to customize your tooltip. */
+/**
+ * A chart tooltip contains a label, name, indicator and value. You can use a combination of these to customize your tooltip.
+ *
+ * You can turn on/off any of these using the `hideLabel`, `hideIndicator` props and customize the indicator style using the `indicator` prop.
+ *
+ * Use `labelKey` and `nameKey` to use a custom key for the tooltip label and name.
+ *
+ * Chart comes with the `<ChartTooltip>` and `<ChartTooltipContent>` components. You can use these two components to add custom tooltips to your chart.
+ *
+ * ```tsx title="components/example-chart.tsx"
+ * import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
+ * ```
+ *
+ * ```tsx title="components/example-chart.tsx"
+ * <ChartTooltip content={<ChartTooltipContent />} />
+ * ```
+ *
+ * ### Props
+ *
+ * Use the following props to customize the tooltip.
+ *
+ * | Prop            | Type                     | Description                                  |
+ * | :-------------- | :----------------------- | :------------------------------------------- |
+ * | `labelKey`      | string                   | The config or data key to use for the label. |
+ * | `nameKey`       | string                   | The config or data key to use for the name.  |
+ * | `indicator`     | `dot` `line` or `dashed` | The indicator style for the tooltip.         |
+ * | `hideLabel`     | boolean                  | Whether to hide the label.                   |
+ * | `hideIndicator` | boolean                  | Whether to hide the indicator.               |
+ *
+ * ### Colors
+ *
+ * Colors are automatically referenced from the chart config.
+ *
+ * ### Custom
+ *
+ * To use a custom key for tooltip label and names, use the `labelKey` and `nameKey` props.
+ *
+ * ```tsx showLineNumbers /browser/
+ * const chartData = [
+ *   { browser: "chrome", visitors: 187, fill: "var(--color-chrome)" },
+ *   { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+ * ]
+ *
+ * const chartConfig = {
+ *   visitors: {
+ *     label: "Total Visitors",
+ *   },
+ *   chrome: {
+ *     label: "Chrome",
+ *     color: "var(--chart-1)",
+ *   },
+ *   safari: {
+ *     label: "Safari",
+ *     color: "var(--chart-2)",
+ *   },
+ * } satisfies ChartConfig
+ * ```
+ *
+ * ```tsx title="components/example-chart.tsx"
+ * <ChartTooltip
+ *   content={<ChartTooltipContent labelKey="visitors" nameKey="browser" />}
+ * />
+ * ```
+ *
+ * This will use `Total Visitors` for label and `Chrome` and `Safari` for the tooltip names.
+ */
 export const Tooltip = meta.story(() => (
   <div className="grid aspect-video w-full max-w-md justify-center text-foreground md:grid-cols-2 [&>div]:relative [&>div]:flex [&>div]:h-[137px] [&>div]:w-[224px] [&>div]:items-center [&>div]:justify-center [&>div]:p-4">
     <div>

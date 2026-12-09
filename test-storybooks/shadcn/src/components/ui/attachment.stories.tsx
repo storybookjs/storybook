@@ -33,7 +33,11 @@ import {
 
 import preview from "#.storybook/preview"
 
-/** Displays a file or image attachment with media, metadata, upload state, and actions. */
+/**
+ * Displays a file or image attachment with media, metadata, upload state, and actions.
+ *
+ * The `Attachment` component displays a file or image attachment, its media, name, and metadata, with optional actions and upload state. Use it for files and images in chat composers, message threads, and upload lists.
+ */
 const meta = preview.meta({
   title: "Components/Attachment",
   component: Attachment,
@@ -111,7 +115,7 @@ export const Demo = meta.story(() => (
 ))
 
 /** Set `variant="image"` on `AttachmentMedia` and render an `<img>` inside it. Use `orientation="vertical"` to stack the media above the content. */
-export const AttachmentImage = meta.story(() => (
+export const Image = meta.story(() => (
   <div className="mx-auto w-full max-w-sm py-12">
     <AttachmentGroup className="w-full">
       <Attachment orientation="vertical">
@@ -377,7 +381,21 @@ export const Group = meta.story(() => (
   </div>
 ))
 
-/** Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fills the card behind the actions, so the actions stay clickable. */
+/**
+ * Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fills the card behind the actions, so the actions stay clickable.
+ *
+ * ```tsx showLineNumbers
+ * <Dialog>
+ *   <Attachment>
+ *     {/* media, content, actions *​/}
+ *     <DialogTrigger
+ *       render={<AttachmentTrigger aria-label="Preview research-summary.pdf" />}
+ *     />
+ *   </Attachment>
+ *   <DialogContent>{/* ... *​/}</DialogContent>
+ * </Dialog>
+ * ```
+ */
 export const Trigger = meta.story(() => (
   <div className="mx-auto w-full max-w-sm py-12">
     <Dialog>

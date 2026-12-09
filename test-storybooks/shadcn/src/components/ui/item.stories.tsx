@@ -31,7 +31,11 @@ import Image from "next/image"
 
 import preview from "#.storybook/preview"
 
-/** A versatile component for displaying content with media, title, description, and actions. */
+/**
+ * A versatile component for displaying content with media, title, description, and actions.
+ *
+ * The `Item` component is a straightforward flex container that can house nearly any type of content. Use it to display a title, description, and actions. Group it with the `ItemGroup` component to create a list of items.
+ */
 const meta = preview.meta({ title: "Components/Item", component: Item })
 
 export const Demo = meta.story(() => (
@@ -408,7 +412,21 @@ export const Header = meta.story(() => (
   </div>
 ))
 
-/** Use the `render` prop to render the item as a link. The hover and focus states will be applied to the anchor element. */
+/**
+ * Use the `render` prop to render the item as a link. The hover and focus states will be applied to the anchor element.
+ *
+ * ```tsx showLineNumbers
+ * <Item render={<a href="/dashboard" />}>
+ *   <ItemMedia variant="icon">
+ *     <HomeIcon />
+ *   </ItemMedia>
+ *   <ItemContent>
+ *     <ItemTitle>Dashboard</ItemTitle>
+ *     <ItemDescription>Overview of your account and activity.</ItemDescription>
+ *   </ItemContent>
+ * </Item>
+ * ```
+ */
 export const Link = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-4">
     <Item render={<a href="#" />}>

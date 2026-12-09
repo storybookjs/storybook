@@ -41,7 +41,13 @@ import {
 
 import preview from "#.storybook/preview"
 
-/** Displays code, terminal output and diffs with an optional header, line numbers and a copy button. */
+/**
+ * Displays code, terminal output and diffs with an optional header, line numbers and a copy button.
+ *
+ * `CodeBlock` displays code, terminal output, logs and diffs. It has a header with a title and actions, line numbers, wrapping, diff and highlighted lines, and a small size for tool output in a [Trace](/docs/components/base/trace).
+ *
+ * Syntax highlighting is optional and lives in a separate hook, so a block that only shows plain output stays small.
+ */
 const meta = preview.meta({
   title: "Components/Code Block",
   component: CodeBlock,
@@ -139,7 +145,19 @@ Route (app)                Size  First Load JS
   </div>
 ))
 
-/** `CodeBlockHeader` holds a `CodeBlockTitle` and `CodeBlockActions`. `CodeBlockCopyButton` copies its `value`. */
+/**
+ * `CodeBlockHeader` holds a `CodeBlockTitle` and `CodeBlockActions`. `CodeBlockCopyButton` copies its `value`.
+ *
+ * A long title truncates. To link the title to a file, wrap `CodeBlockTitle` in an anchor.
+ *
+ * ```tsx showLineNumbers
+ * <CodeBlockHeader>
+ *   <a href="/files/route.ts">
+ *     <CodeBlockTitle>app/api/chat/route.ts</CodeBlockTitle>
+ *   </a>
+ * </CodeBlockHeader>
+ * ```
+ */
 export const Header = meta.story(() => (
   <div className="w-full max-w-md">
     <CodeBlock>
@@ -162,7 +180,27 @@ Done in 2.8s using pnpm v10.18.0`}
   </div>
 ))
 
-/** `CodeBlockActions` holds any number of buttons. For a wrap toggle, keep the state yourself and pass it to `wrap`. */
+/**
+ * `CodeBlockActions` holds any number of buttons. For a wrap toggle, keep the state yourself and pass it to `wrap`.
+ *
+ * ```tsx showLineNumbers
+ * const [wrap, setWrap] = React.useState(false)
+ *
+ * <CodeBlockActions>
+ *   <Button
+ *     variant="ghost"
+ *     size="icon-xs"
+ *     aria-label="Wrap lines"
+ *     aria-pressed={wrap}
+ *     onClick={() => setWrap(!wrap)}
+ *   >
+ *     <WrapTextIcon />
+ *   </Button>
+ *   <CodeBlockCopyButton value={output} />
+ * </CodeBlockActions>
+ * <CodeBlockContent wrap={wrap}>{output}</CodeBlockContent>
+ * ```
+ */
 export const Actions = meta.story(() => {
   const [wrap, setWrap] = React.useState(true)
 
@@ -387,7 +425,11 @@ export const Diff = meta.story(() => (
   </div>
 ))
 
-/** Cap the height with a `max-h-*` class on `CodeBlockContent`. The content scrolls inside the block. */
+/**
+ * Cap the height with a `max-h-*` class on `CodeBlockContent`. The content scrolls inside the block.
+ *
+ * `CodeBlockContent` fades its edges with [`scroll-fade`](/docs/utils/scroll-fade) as it scrolls: left and right by default, top and bottom when it wraps. Add `scroll-fade-y` to a capped block that does not wrap.
+ */
 export const Height = meta.story(() => {
   return (
     <div className="w-full max-w-md">
@@ -486,7 +528,32 @@ export const Height = meta.story(() => {
   )
 })
 
-/** `CodeBlockFooter` is a slot below the content. For Show More, cap the content while it is collapsed and put a ghost `xs` `Button` in the footer. */
+/**
+ * `CodeBlockFooter` is a slot below the content. For Show More, cap the content while it is collapsed and put a ghost `xs` `Button` in the footer.
+ *
+ * ```tsx showLineNumbers
+ * const [expanded, setExpanded] = React.useState(false)
+ * const id = React.useId()
+ *
+ * <CodeBlockContent
+ *   id={id}
+ *   className={expanded ? undefined : "max-h-64 overflow-y-hidden scroll-fade-y"}
+ * >
+ *   {code}
+ * </CodeBlockContent>
+ * <CodeBlockFooter className="justify-center">
+ *   <Button
+ *     variant="ghost"
+ *     size="xs"
+ *     aria-expanded={expanded}
+ *     aria-controls={id}
+ *     onClick={() => setExpanded(!expanded)}
+ *   >
+ *     {expanded ? "Show less" : "Show more"}
+ *   </Button>
+ * </CodeBlockFooter>
+ * ```
+ */
 export const ShowMore = meta.story(() => {
   const code = `"use client"
 
@@ -958,7 +1025,23 @@ pnpm dev`
   )
 })
 
-/** `useHighlightedCode` highlights with [Shiki](https://shiki.style) and returns one React node per line for `CodeBlockLine`. */
+/**
+ * `useHighlightedCode` highlights with [Shiki](https://shiki.style) and returns one React node per line for `CodeBlockLine`.
+ *
+ * ```tsx showLineNumbers
+ * const lines = useHighlightedCode(code, "json")
+ *
+ * <CodeBlock>
+ *   <CodeBlockContent>
+ *     {lines.map((line, index) => (
+ *       <CodeBlockLine key={index}>{line}</CodeBlockLine>
+ *     ))}
+ *   </CodeBlockContent>
+ * </CodeBlock>
+ * ```
+ *
+ * Shiki uses its JavaScript regex engine, so there is no WASM to load.
+ */
 export const Highlighting = meta.story(() => {
   const code = `{
   "location": "San Francisco",
@@ -985,7 +1068,11 @@ export const Highlighting = meta.story(() => {
   )
 })
 
-/** Each language loads the first time it is used. Edit the list in `lib/highlighter.tsx`. A language that is not in the list renders as plain text. */
+/**
+ * Each language loads the first time it is used. Edit the list in `lib/highlighter.tsx`. A language that is not in the list renders as plain text.
+ *
+ * The list ships with `bash`, `css`, `diff`, `html`, `javascript`, `json`, `jsx`, `markdown`, `python`, `sql`, `tsx`, `typescript` and `yaml`, plus aliases such as `ts`, `js`, `sh` and `yml`.
+ */
 export const Languages = meta.story(() => {
   const css = useHighlightedCode(
     `@import "tailwindcss";
@@ -1041,7 +1128,11 @@ export const Languages = meta.story(() => {
   )
 })
 
-/** Pass `"ansi"` as the language to render the colors in terminal output. Without it, escape codes show as text. */
+/**
+ * Pass `"ansi"` as the language to render the colors in terminal output. Without it, escape codes show as text.
+ *
+ * ANSI colors do not carry from one line to the next.
+ */
 export const Ansi = meta.story(() => {
   const output = `$ pnpm test
 \x1b[32m✓\x1b[39m src/format.test.ts \x1b[2m(4 tests)\x1b[22m
@@ -1321,7 +1412,17 @@ function MarkdownCode({
   )
 }
 
-/** Render the message with [Streamdown](https://streamdown.ai) and route fenced code to a `CodeBlock` with `components.code`. Streamdown sets `data-block` on fenced code only, so inline code stays inline. */
+/**
+ * Render the message with [Streamdown](https://streamdown.ai) and route fenced code to a `CodeBlock` with `components.code`. Streamdown sets `data-block` on fenced code only, so inline code stays inline.
+ *
+ * `useIsCodeFenceIncomplete` returns `true` until the closing fence arrives. Use it to disable the copy button while the code is incomplete. It only works when Streamdown gets `isAnimating`, so pass `isAnimating` while the message streams.
+ *
+ * ```tsx showLineNumbers
+ * <Streamdown components={{ code: MarkdownCode }} isAnimating={isStreaming}>
+ *   {text}
+ * </Streamdown>
+ * ```
+ */
 export const Markdown = meta.story(() => {
   const chat = createChat()
     .user("How do I debounce a search input in React?")

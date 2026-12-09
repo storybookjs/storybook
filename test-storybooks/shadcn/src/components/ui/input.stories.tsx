@@ -105,7 +105,7 @@ export const Invalid = meta.story(() => (
 ))
 
 /** Use the `type="file"` prop to create a file input. */
-export const InputFile = meta.story(() => (
+export const File = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="picture">Picture</FieldLabel>
     <Input id="picture" type="file" />

@@ -39,7 +39,17 @@ export const Demo = meta.story(() => (
   </InputOTP>
 ))
 
-/** Use the `pattern` prop to define a custom pattern for the OTP input. */
+/**
+ * Use the `pattern` prop to define a custom pattern for the OTP input.
+ *
+ * ```tsx showLineNumbers {1,5}
+ * import { REGEXP_ONLY_DIGITS_AND_CHARS } from "input-otp"
+ *
+ * ;<InputOTP maxLength={6} pattern={REGEXP_ONLY_DIGITS_AND_CHARS}>
+ *   ...
+ * </InputOTP>
+ * ```
+ */
 export const Pattern = meta.story(() => (
   <Field className="w-fit">
     <FieldLabel htmlFor="digits-only">Digits Only</FieldLabel>

@@ -62,7 +62,23 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
-/** A composable, themeable and customizable sidebar component. */
+/**
+ * A composable, themeable and customizable sidebar component.
+ *
+ * <figure className="flex flex-col gap-4">
+ * <figcaption className="text-center text-sm text-gray-500">
+ * A sidebar that collapses to icons.
+ * </figcaption>
+ * </figure>
+ *
+ * Sidebars are one of the most complex components to build. They are central
+ * to any application and often contain a lot of moving parts.
+ *
+ * We now have a solid foundation to build on top of. Composable. Themeable.
+ * Customizable.
+ *
+ * [Browse the Blocks Library](/blocks).
+ */
 const meta = preview.meta({ title: "Components/Sidebar", component: Sidebar })
 
 export const Demo = meta.story(() => {

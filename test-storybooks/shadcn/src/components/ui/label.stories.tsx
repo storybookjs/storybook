@@ -3,7 +3,12 @@ import { Label } from "@/components/ui/label"
 
 import preview from "#.storybook/preview"
 
-/** Renders an accessible label associated with controls. */
+/**
+ * Renders an accessible label associated with controls.
+ *
+ * For form fields, use the [Field](/docs/components/base/field) component which
+ * includes built-in label, description, and error handling.
+ */
 const meta = preview.meta({ title: "Components/Label", component: Label })
 
 export const Demo = meta.story(() => (

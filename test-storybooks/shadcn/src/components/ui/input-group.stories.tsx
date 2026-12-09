@@ -204,7 +204,7 @@ export const Icon = meta.story(() => (
   </div>
 ))
 
-export const InputGroupTextDemo = meta.story(() => (
+export const Text = meta.story(() => (
   <div className="grid w-full max-w-sm gap-6">
     <InputGroup>
       <InputGroupAddon>

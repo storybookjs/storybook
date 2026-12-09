@@ -40,7 +40,27 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** You can replace the default spinner icon with any other icon by editing the `Spinner` component. */
+/**
+ * You can replace the default spinner icon with any other icon by editing the `Spinner` component.
+ *
+ * ```tsx showLineNumbers title="components/ui/spinner.tsx"
+ * import { cn } from "cn"
+ * import { LoaderIcon } from "lucide-react"
+ *
+ * function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+ *   return (
+ *     <LoaderIcon
+ *       role="status"
+ *       aria-label="Loading"
+ *       className={cn("size-4 animate-spin", className)}
+ *       {...props}
+ *     />
+ *   )
+ * }
+ *
+ * export { Spinner }
+ * ```
+ */
 export const Custom = meta.story(() => (
   <div className="flex items-center gap-4">
     <LoaderIcon

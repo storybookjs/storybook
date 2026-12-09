@@ -194,25 +194,34 @@ const Card = styled(TablePositionWrapper)(({ theme }) => ({
   boxShadow:
     theme.base === 'light' ? '0px 1px 3px rgba(0, 0, 0, 0.10)' : '0px 1px 3px rgba(0, 0, 0, 0.20)',
   containerType: 'inline-size',
-  // On a phone the name and its control are what stay; the description and default give way. The
+  // On a phone the name and its control are what stay; the description and default give way to
+  // nothing, keeping their columns, so a cell that spans them, as a section's, spans the card. The
   // columns have the card's width between them: a control is as wide as its column, and a name too
   // long for its column breaks, so neither leaves the card.
   '@container (max-width: 599px)': {
-    // A cell that spans columns, as a section's, spans the card.
-    'th:nth-of-type(2), td:nth-of-type(2):not([colspan]), th:nth-of-type(3), td:nth-of-type(3):not([colspan])':
-      { display: 'none' },
-    table: { tableLayout: 'fixed' },
-    'table thead th:first-of-type, table td:first-of-type': {
+    ':is(th, td):is(:nth-of-type(2), :nth-of-type(3)):not([colspan])': {
+      width: 0,
+      padding: 0,
+      border: 0,
+      fontSize: 0,
+      visibility: 'hidden',
+      '> *': { display: 'none' },
+    },
+    'table.docblock-argstable': { tableLayout: 'fixed' },
+    'table.docblock-argstable thead th:first-of-type, table.docblock-argstable td:first-of-type': {
       width: '40%',
       overflowWrap: 'anywhere',
     },
-    'table thead th:last-of-type, table td:last-of-type': { width: '60%' },
+    'table.docblock-argstable thead th:last-of-type': { width: '60%' },
     'td :is(input, textarea, select)': {
       width: '100%',
       minWidth: 0,
     },
-    // What stands beside a control, as the button that edits an object as text, goes under it.
+    // What stands beside a control, as the button that edits an object as text, goes under it, a
+    // tree of an object breaks, and a set of fields is no wider than its column.
     'td:last-of-type > div': { flexWrap: 'wrap' },
+    '.rejt-tree': { minWidth: 0, overflowWrap: 'anywhere' },
+    'td fieldset': { minInlineSize: 0 },
   },
 }));
 

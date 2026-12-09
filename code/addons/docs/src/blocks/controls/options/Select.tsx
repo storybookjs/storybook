@@ -30,6 +30,7 @@ const OptionsSelect = styled.select(styleResets, ({ theme }) => ({
   // The end of the text stays clear of the chevron that stands over it.
   padding: '6px 30px 6px 10px',
   width: '100%',
+  textOverflow: 'ellipsis',
 
   color: theme.input.color || 'inherit',
   background: theme.input.background,

@@ -78,11 +78,11 @@
     },
     "webcomponentsfixtures-stencil-props--lit-template": {
       "id": "webcomponentsfixtures-stencil-props--lit-template",
-      "markup": "html`<stencil-props
-  value=${⟦code value⟫3⟧}
-  max=${⟦code max⟫5⟧}
-  variant=${⟦code variant⟫"compact"⟧}
-  aria-label-text=${⟦code labelText⟫"Rating"⟧}
+      "markup": "html`<stencil-props⟦binding value name="value" ~"\n  "⟫
+  value=${3}⟧⟦binding max name="max" ~"\n  "⟫
+  max=${5}⟧⟦binding variant name="variant" ~"\n  "⟫
+  variant=${"compact"}⟧⟦binding labelText name="aria-label-text" ~"\n  "⟫
+  aria-label-text=${"Rating"}⟧
 ></stencil-props>`",
       "name": "Lit Template",
       "snippet": "html`<stencil-props
@@ -91,11 +91,11 @@
   variant=${'compact'}
   aria-label-text=${'Rating'}
 ></stencil-props>`",
-      "template": "html`<stencil-props
-  value=${⟦code value⟫3⟧}
-  max=${⟦code max⟫5⟧}
-  variant=${⟦code variant⟫'compact'⟧}
-  aria-label-text=${⟦code labelText⟫'Rating'⟧}
+      "template": "html`<stencil-props⟦binding value name="value" ~"\n  "⟫
+  value=${3}⟧⟦binding max name="max" ~"\n  "⟫
+  max=${5}⟧⟦binding variant name="variant" ~"\n  "⟫
+  variant=${'compact'}⟧⟦binding labelText name="aria-label-text" ~"\n  "⟫
+  aria-label-text=${'Rating'}⟧
 ></stencil-props>`",
     },
   },

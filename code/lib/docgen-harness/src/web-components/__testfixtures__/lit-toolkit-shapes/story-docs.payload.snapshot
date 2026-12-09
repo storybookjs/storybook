@@ -93,12 +93,12 @@
     },
     "webcomponentsfixtures-lit-toolkit-shapes--lit-template": {
       "id": "webcomponentsfixtures-lit-toolkit-shapes--lit-template",
-      "markup": "html`<lit-toolkit-shapes
-  size=${⟦code size⟫"large"⟧}
-  level=${⟦code level⟫2⟧}
-  .tags=${⟦code tags⟫["b"]⟧}
-  label=${⟦code label⟫"Shaped"⟧}
-  @toolkit-resize=${⟦code onToolkitResize⟫() => {}⟧}
+      "markup": "html`<lit-toolkit-shapes⟦binding size name="size" ~"\n  "⟫
+  size=${"large"}⟧⟦binding level name="level" ~"\n  "⟫
+  level=${2}⟧⟦binding tags name=".tags" ~"\n  "⟫
+  .tags=${["b"]}⟧⟦binding label name="label" ~"\n  "⟫
+  label=${"Shaped"}⟧⟦binding onToolkitResize name="@toolkit-resize" ~"\n  "⟫
+  @toolkit-resize=${() => {}}⟧
 ></lit-toolkit-shapes>`",
       "name": "Lit Template",
       "snippet": "html`<lit-toolkit-shapes
@@ -108,12 +108,12 @@
   label=${'Shaped'}
   @toolkit-resize=${() => {}}
 ></lit-toolkit-shapes>`",
-      "template": "html`<lit-toolkit-shapes
-  size=${⟦code size⟫'large'⟧}
-  level=${⟦code level⟫2⟧}
-  .tags=${⟦code tags⟫['b']⟧}
-  label=${⟦code label⟫'Shaped'⟧}
-  @toolkit-resize=${⟦code onToolkitResize⟫() => {}⟧}
+      "template": "html`<lit-toolkit-shapes⟦binding size name="size" ~"\n  "⟫
+  size=${'large'}⟧⟦binding level name="level" ~"\n  "⟫
+  level=${2}⟧⟦binding tags name=".tags" ~"\n  "⟫
+  .tags=${['b']}⟧⟦binding label name="label" ~"\n  "⟫
+  label=${'Shaped'}⟧⟦binding onToolkitResize name="@toolkit-resize" ~"\n  "⟫
+  @toolkit-resize=${() => {}}⟧
 ></lit-toolkit-shapes>`",
     },
   },

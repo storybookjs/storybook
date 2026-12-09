@@ -68,10 +68,10 @@
     },
     "webcomponentsfixtures-lit-inheritance-mixin--lit-template": {
       "id": "webcomponentsfixtures-lit-inheritance-mixin--lit-template",
-      "markup": "html`<lit-inheritance-mixin
-  base-label=${⟦code baseLabel⟫"Inherited"⟧}
-  ?mixed-active=${⟦code mixedActive⟫true⟧}
-  count=${⟦code count⟫5⟧}
+      "markup": "html`<lit-inheritance-mixin⟦binding baseLabel name="base-label" ~"\n  "⟫
+  base-label=${"Inherited"}⟧⟦binding mixedActive name="?mixed-active" ~"\n  "⟫
+  ?mixed-active=${true}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${5}⟧
 ></lit-inheritance-mixin>`",
       "name": "Lit Template",
       "snippet": "html`<lit-inheritance-mixin
@@ -79,10 +79,10 @@
   ?mixed-active=${true}
   count=${5}
 ></lit-inheritance-mixin>`",
-      "template": "html`<lit-inheritance-mixin
-  base-label=${⟦code baseLabel⟫'Inherited'⟧}
-  ?mixed-active=${⟦code mixedActive⟫true⟧}
-  count=${⟦code count⟫5⟧}
+      "template": "html`<lit-inheritance-mixin⟦binding baseLabel name="base-label" ~"\n  "⟫
+  base-label=${'Inherited'}⟧⟦binding mixedActive name="?mixed-active" ~"\n  "⟫
+  ?mixed-active=${true}⟧⟦binding count name="count" ~"\n  "⟫
+  count=${5}⟧
 ></lit-inheritance-mixin>`",
     },
   },

@@ -71,11 +71,13 @@ export const getConfigId = (configDir: string): string | undefined => {
 
   let configId: string | undefined;
   try {
-    const remoteUrl = executeCommandSync({
-      command: 'git',
-      args: ['config', '--get', 'remote.origin.url'],
-      timeout: 1000,
-    });
+    const remoteUrl =
+      readOriginUrlFromGitConfig(process.cwd()) ??
+      executeCommandSync({
+        command: 'git',
+        args: ['config', '--get', 'remote.origin.url'],
+        timeout: 1000,
+      });
     const relativeConfigDir = relative(realpathSync(getProjectRoot()), realpathSync(configDir));
     configId = oneWayHash(unhashedProjectId(remoteUrl, relativeConfigDir));
   } catch (_) {

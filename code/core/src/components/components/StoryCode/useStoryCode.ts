@@ -35,7 +35,8 @@ export const framedPreview = (): Preview => {
 };
 
 // Of the components the service knows for the story's file, the ones the story's preview hands out
-// to typed code: the service also names an import the file never reads, which no code can draw.
+// to typed code: the service also names an import the file never reads, which no code can draw. A
+// name with a hyphen is no name of code but a custom element's tag, which the whole page defines.
 function storyCodeComponents(
   storyId: StoryId,
   preview: () => Preview,
@@ -55,7 +56,9 @@ function storyCodeComponents(
           ?.storyCodeNames({ storyId })
           .catch(() => []),
       ]);
-      return Object.keys(components).filter((name) => handedOut.includes(name.split('.')[0]));
+      return Object.keys(components).filter(
+        (name) => name.includes('-') || handedOut.includes(name.split('.')[0])
+      );
     },
     // By the key the name has now: a component gets another key whenever one of its props changes.
     props: async (name) => {

@@ -167,6 +167,27 @@ describe('buildStoryComponentsPayload', () => {
     });
   });
 
+  it('names every element of the manifests too, and the declaration a story file resolves first', async () => {
+    givenStoryFile(`
+      export default { component: 'x-card' };
+      export const Basic = { render: () => '<x-card></x-card>' };
+    `);
+    const card = element('x-card', { description: 'From the sources.' });
+    const { context } = declaring(card);
+    const tags = new Map(
+      [element('x-card'), element('x-badge')].map((declaration) => [
+        declaration.tagName!,
+        { declaration, manifestPath: 'custom-elements.json' },
+      ])
+    );
+    const manifest = { refresh: async () => ({ tags, errors: [], paths: [] }) };
+
+    await expect(storyComponents({ ...context, manifest })).resolves.toEqual({
+      'x-card': { description: 'From the sources.', argTypes: {} },
+      'x-badge': { description: undefined, argTypes: {} },
+    });
+  });
+
   it('answers without elements for a file that names none', async () => {
     givenStoryFile("export default { title: 'Example/Fixture' };");
 

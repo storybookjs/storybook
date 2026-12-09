@@ -172,6 +172,12 @@ describe('useStoryCode', () => {
       expect(preview.storyCodeNames).toHaveBeenCalledWith({ storyId });
     });
 
+    it('names every custom element the service knows, which no code needs to hand out', async () => {
+      const { components } = setup({ 'sl-button': 'key-of-sl-button', Unused: 'key-of-unused' });
+
+      expect(await components().names()).toEqual(['sl-button']);
+    });
+
     it('asks nothing of the service or the preview until something is to be offered', () => {
       const { service, preview } = setup(undefined);
 

@@ -73,8 +73,11 @@ const cssSelectors = (list: unknown[][]) => {
 // The declarables an NgModule exports, transitively, or else the declarable itself.
 const exported = (type: unknown): unknown[] => {
   try {
-    const scopes = (type as { ɵmod?: unknown } | null)?.ɵmod && transitiveScopesFor(type as never);
-    return scopes ? [...scopes.exported.directives, ...scopes.exported.pipes] : [type];
+    if (!(type as { ɵmod?: unknown } | null)?.ɵmod) {
+      return [type];
+    }
+    const scopes = transitiveScopesFor(type as never).exported;
+    return [...scopes.directives, ...scopes.pipes];
   } catch {
     return [type];
   }

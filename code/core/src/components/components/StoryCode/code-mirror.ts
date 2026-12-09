@@ -18,9 +18,8 @@ import { highlighter } from './highlight.ts';
 // is there, so nothing moves when the editor takes its place. The colours are that code's too.
 const look = EditorView.theme({
   '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit' },
-  '.cm-content': { padding: '16px 0', caretColor: 'auto' },
+  '.cm-content': { padding: 'var(--sb-story-code-top) 0 16px', caretColor: 'auto' },
   '.cm-line': { padding: '0 16px' },
-  '.cm-line:first-child': { paddingRight: 'var(--sb-story-code-tools)' },
   '.cm-content ::selection': { backgroundColor: lightDark(['#c8e1ff', '#2f4f6f']) },
 });
 

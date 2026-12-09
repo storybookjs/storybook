@@ -226,13 +226,14 @@ function selectionIn(lines: HTMLElement) {
 // Narrower than this, code has no room for the 80 columns it is written in, and its narrow form is
 // shown.
 const NARROW_PX = 660;
+const CODE_INSET = 16;
 const TOOL_SIZE = 28;
 const TOOLS_INSET = 12;
 const COPIED_MS = 2000;
 // Half-typed code is an error most of the time, so it is not given on before the keys are still.
 const TYPING_MS = 200;
 
-const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
+const Wrapper = styled.div<{ crowded: boolean }>(({ theme, crowded }) => ({
   position: 'relative',
   colorScheme: theme.base,
   color: lightDark(CODE_COLOUR),
@@ -244,8 +245,8 @@ const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
   // As wide as the editor draws a tab.
   tabSize: 4,
   '.cm-editor.cm-focused': { outline: 'none' },
-  // The first line ends before the tools that stand over the code's corner.
-  '--sb-story-code-tools': `${TOOLS_INSET * 2 + tools * TOOL_SIZE}px`,
+  // Code whose first line would reach under the tools in its corner starts below them.
+  '--sb-story-code-top': crowded ? `${TOOLS_INSET * 2 + TOOL_SIZE}px` : `${CODE_INSET}px`,
   // One colour a kind, for the editor and for the code that stands there before it.
   ...Object.fromEntries(
     (Object.keys(KIND_COLOURS) as CodeKind[]).map((kind) => [
@@ -258,13 +259,12 @@ const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
 // The lines of the editor before it is there: a block a line, with the same room around the text.
 const Lines = styled.pre({
   margin: 0,
-  padding: '16px 0',
+  padding: `var(--sb-story-code-top) 0 ${CODE_INSET}px`,
   font: 'inherit',
   color: 'inherit',
   background: 'none',
   overflowX: 'auto',
-  '> span': { display: 'block', width: 'fit-content', padding: '0 16px', minHeight: 22 },
-  '> span:first-of-type': { paddingRight: 'var(--sb-story-code-tools)' },
+  '> span': { display: 'block', width: 'fit-content', padding: `0 ${CODE_INSET}px`, minHeight: 22 },
 });
 
 const CodeError = styled.p(({ theme }) => ({
@@ -393,13 +393,28 @@ export const StoryCode = ({
   });
 
   // Which form the width of the place asks for. Code typed in keeps the form it was typed in: the
-  // place is measured only while the editor holds the code it is given.
+  // place is measured only while the editor holds the code it is given. And whether the first line
+  // reaches under the tools, wherever the code scrolls to: its characters are as wide as those of
+  // the code that stands there before the editor.
   const measure = useRef(() => {});
+  const charWidth = useRef(0);
+  const [crowded, setCrowded] = useState(false);
+  const toolCount = Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset));
   useLayoutEffect(() => {
     measure.current = () => {
+      const width = place.current!.clientWidth;
       if ((view.current?.state.doc.toString() ?? shown) === shown) {
-        setNarrowPlace(place.current!.clientWidth < NARROW_PX);
+        setNarrowPlace(width < NARROW_PX);
       }
+      const drawn = shownLines.current?.firstElementChild;
+      if (drawn?.textContent) {
+        const range = document.createRange();
+        range.selectNodeContents(drawn);
+        charWidth.current = range.getBoundingClientRect().width / drawn.textContent.length;
+      }
+      const first = view.current?.state.doc.line(1).text ?? shown.split('\n')[0];
+      const reach = CODE_INSET + first.length * charWidth.current;
+      setCrowded(toolCount > 0 && reach > width - TOOLS_INSET * 2 - toolCount * TOOL_SIZE);
     };
   });
   useLayoutEffect(() => {
@@ -484,6 +499,7 @@ export const StoryCode = ({
     }
     held.current = shown;
     const typed = (doc: string) => {
+      measure.current();
       clearTimeout(typing.current);
       if (doc !== held.current) {
         typing.current = setTimeout(() => {
@@ -517,6 +533,7 @@ export const StoryCode = ({
     intent.current = undefined;
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
+    measure.current();
     const takeBack = () =>
       setTimeout(() => {
         if (holding.current && document.activeElement?.tagName === 'IFRAME') {
@@ -657,7 +674,7 @@ export const StoryCode = ({
     <Wrapper
       ref={place}
       className={className}
-      tools={Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset))}
+      crowded={crowded}
       aria-busy={awaited || undefined}
       data-testid="story-code"
     >

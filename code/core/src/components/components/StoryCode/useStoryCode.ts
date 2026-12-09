@@ -39,8 +39,10 @@ export const framedPreview = (): Preview => {
   }
 };
 
-// Of the components the service knows for the story's file, the ones the story's preview hands out
-// to typed code: the service also names an import the file never reads, which no code can draw. A
+// Of the components the service knows for the story's file, and of the names the code already
+// renders as a tag, the ones the story's preview hands out to typed code: the service also names an
+// import the file never reads, which no code can draw, and knows no component of a package, such
+// as an icon, that the story renders all the same. A
 // custom element's tag is no name of code a file could hand out: a template writes it without an
 // import, and the provider names it as an element of the project. Where the dialect says what a
 // tag opens with (`opens`), that is offered for every name, which its service gives only for what
@@ -56,7 +58,7 @@ function storyCodeComponents(
     (storyComponents.get({ id }) ?? (await storyComponents.loaded({ id }).catch(() => undefined)))
       ?.components ?? {};
   return {
-    names: async () => {
+    names: async (rendered) => {
       const opens = getCodeDialect()?.opens;
       if (opens) {
         return [...new Set(Object.keys(await named()).flatMap((name) => opens(name) ?? []))];
@@ -68,8 +70,9 @@ function storyCodeComponents(
           ?.storyCodeNames({ storyId })
           .catch(() => []),
       ]);
-      return Object.keys(components).filter(
-        (name) => CUSTOM_ELEMENT.test(name) || handedOut.includes(name.split('.')[0])
+      const known = Object.keys(components);
+      return [...new Set([...known, ...rendered])].filter((name) =>
+        CUSTOM_ELEMENT.test(name) ? known.includes(name) : handedOut.includes(name.split('.')[0])
       );
     },
     // By the key the name has now: a component gets another key whenever one of its props changes.

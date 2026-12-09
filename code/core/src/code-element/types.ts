@@ -30,6 +30,8 @@ export interface CodeLanguage {
   elementAt(code: string, at: number): CodeElement | undefined;
   /** The first element of the code, or with a `name`, the first that draws that component. */
   firstElement(code: string, name?: string): CodeElement | undefined;
+  /** The names the tags of the code open with, each once. */
+  tagNames(code: string): string[];
   /**
    * The code with `value` for `prop` of the element at `at`, or without the prop for `undefined`.
    * Nothing else of the code changes. `undefined` when the code stays as it is: no element at `at`

@@ -171,8 +171,18 @@ describe('useStoryCode', () => {
         Unused: 'key-of-unused',
       });
 
-      expect(await components().names()).toEqual(['Button', 'Menu.Item']);
+      expect(await components().names([])).toEqual(['Button', 'Menu.Item']);
       expect(preview.storyCodeNames).toHaveBeenCalledWith({ storyId });
+    });
+
+    it('names what the code renders that the preview hands out, which the service may not know', async () => {
+      const { components } = setup({ Button: 'key-of-button' });
+
+      // `Menu` is an icon of a package; `div` and `Missing` are handed out by no file.
+      expect(await components().names(['Menu', 'div', 'Missing', 'my-element'])).toEqual([
+        'Button',
+        'Menu',
+      ]);
     });
 
     it('names every custom element the service knows, which no code needs to hand out', async () => {
@@ -183,7 +193,7 @@ describe('useStoryCode', () => {
         Unused: 'key-of-unused',
       });
 
-      expect(await components().names()).toEqual(['sl-button']);
+      expect(await components().names([])).toEqual(['sl-button']);
     });
 
     it('names what a tag opens with, where the dialect calls components by something else', async () => {
@@ -202,7 +212,7 @@ describe('useStoryCode', () => {
         '[tooltip]': 'key-of-tooltip',
       });
 
-      expect(await components().names()).toEqual(['button']);
+      expect(await components().names([])).toEqual(['button']);
       expect(preview.storyCodeNames).not.toHaveBeenCalled();
       const primary = { name: 'button', at: 0, props: { primary: { value: true } } };
       expect(await components().props(primary)).toBe(argTypes);

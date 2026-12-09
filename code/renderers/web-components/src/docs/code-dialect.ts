@@ -15,6 +15,7 @@ const inTemplate = (html: string) =>
 export const codeDialect: CodeDialect = {
   grammar: 'html',
   code: ['${', '}'],
+  script: true,
   textNumbers: true,
   // What stands between the tags fills the default slot, the arg Storybook's render draws there.
   content: toArgKey('slots', DEFAULT_SLOT_NAME),

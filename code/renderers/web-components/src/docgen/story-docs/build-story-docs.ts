@@ -238,8 +238,9 @@ const snippetFactory = (
         const code =
           render.node.body && renderSnippet(render.node, exportName, resolved.args, litBinding);
         if (code) {
-          // A JavaScript expression, whose lit templates Prettier writes as the html they hold.
-          return { ...code, language: 'tsx' };
+          // A JavaScript expression, whose lit templates Prettier writes as the html they hold, or the
+          // html of a template literal.
+          return { ...code, language: code.markupRange?.templateLiteral ? 'html' : 'tsx' };
         }
         warnings.push(unresolvedWarning([oneLineTextOf(render.node)]));
       } else if (render.kind === 'unresolved') {
@@ -254,17 +255,21 @@ const snippetFactory = (
     });
 };
 
-// An arg that is all a `${}` of a lit template holds, where it binds an attribute, a property or a
-// listener without quotes, or is a child, prints as `printBinding` prints it. A binding it leaves
-// out takes the whitespace before it along.
+// An arg that is all a `${}` of a lit template holds, where it is all an attribute, a property or a
+// listener binds without quotes, or is a child, prints as `printBinding` prints it. A binding it
+// leaves out takes the whitespace before it along.
 const litBinding: TemplateRead<Extract<HtmlHolePlace, { kind: 'binding' }>> = ({
   tag,
   before,
+  after,
   value,
   code,
 }) => {
   const [, space, name] = /(\s+)([.?@]?[^\s"'<>/=]+)=$/.exec(before) ?? [];
-  if ((tag !== 'html' && tag !== 'svg') || (name === undefined && openMarkupAt(before) !== -1)) {
+  if (
+    (tag !== 'html' && tag !== 'svg') ||
+    (name === undefined ? openMarkupAt(before) !== -1 : !/^(\s|\/?>)/.test(after))
+  ) {
     return undefined;
   }
   const text = printBinding(name, value.kind === 'unset' ? undefined : code);

@@ -11,13 +11,14 @@ import { detachedTextOf } from '../estree/editor.ts';
 import { type ArgValue, evaluateArgValue } from './arg-values.ts';
 import type { RenderFunction } from './render.ts';
 
-/** The place of an arg the snippet prints as code. */
-export type CodeHolePlace = { kind: 'code' };
+// The place of an arg the snippet prints as code.
+type CodeHolePlace = { kind: 'code' };
 
 /**
  * How a renderer prints an arg that is all a `${}` of a template literal holds, where it does not
- * print it as code: by the `tag` of the literal as written, none for a plain string, and its text
- * `before` the `${`, each `${}` of that text written as `0`. It gives the place of the hole, the
+ * print it as code: by the `tag` of the literal as written, none for a plain string, its text
+ * `before` the `${`, each `${}` of that text written as `0`, and its text `after` the `}` up to the
+ * next `${`. It gives the place of the hole, the
  * `text` that stands in place of the `${…}`, and how many characters before the `${` the hole
  * `takes` in with it, such as the `.label=` of a binding, and where it prints no text, the `space`
  * among those that it prints before a value; see `TemplateHole.space`. `undefined` prints the arg
@@ -26,7 +27,7 @@ export type CodeHolePlace = { kind: 'code' };
 export type TemplateRead<Place extends HolePlace> = (read: {
   tag: string | undefined;
   before: string;
-  arg: string;
+  after: string;
   value: ArgValue;
   code: string;
 }) => { place: Place; text: string; takes?: number; space?: string } | undefined;
@@ -37,8 +38,8 @@ export type TemplateRead<Place extends HolePlace> = (read: {
 // `TemplateRead`. An expression body prints alone; a block body as the story's function. A read of
 // `args` as a whole prints the story's args as an object, in an `args` hole; see `ArgsHolePlace`.
 //
-// An expression body that is a template literal, whose every `${}` the renderer printed, is markup:
-// its range is the text the literal holds.
+// An expression body that is a template literal whose text starts with a tag, and whose every `${}`
+// the renderer printed, is markup: its range is the text the literal holds.
 //
 // `undefined` for a render whose names the snippet cannot fill in: a parameter with a default, a
 // rest or a nested pattern, or a body that binds or assigns a name it reads an arg through.
@@ -80,7 +81,7 @@ export function renderSnippet<Place extends HolePlace = never>(
     let cursor = 0;
     for (const { start, end, before, value, after, hole, space } of edits) {
       text += dedent(code.slice(cursor, start - body.start));
-      text += before + (mark && hole ? mark(hole, value, space) : value) + after;
+      text += before + (mark && hole ? mark(hole, value, space && dedent(space)) : value) + after;
       cursor = end - body.start;
     }
     text += dedent(code.slice(cursor));
@@ -95,6 +96,7 @@ export function renderSnippet<Place extends HolePlace = never>(
       ? // The function of a block body is how the story is drawn, without the name it is declared as.
         { start: declaration.length, end: snippet.length - 1 }
       : body.type === 'TemplateLiteral' &&
+          /^\s*</.test(body.quasis[0].value.raw) &&
           body.expressions.every((expression) =>
             edits.some((each) => each.read.node === expression && each.inLiteral)
           )
@@ -319,8 +321,11 @@ function edit<Place extends HolePlace>(
   if (literal && templateRead) {
     const { quasis } = literal.node;
     const node = args[read.arg];
-    // The `${` and the `}` around the read, which a template element may or may not span.
-    const open = source(quasis[literal.index].start, read.node.start).lastIndexOf('${');
+    // The `${` right after the text of the element before the read, which may or may not span the
+    // backtick or the `}` before it, and the `}` after the read.
+    const { raw } = quasis[literal.index].value;
+    const lead = source(quasis[literal.index].start, read.node.start);
+    const open = lead.indexOf('${', lead.startsWith(raw) ? raw.length : raw.length + 1);
     const close = source(read.node.end, quasis[literal.index + 1].end).indexOf('}');
     const printed = templateRead({
       tag: literal.tag,
@@ -328,7 +333,7 @@ function edit<Place extends HolePlace>(
         .slice(0, literal.index + 1)
         .map((quasi) => quasi.value.raw)
         .join('0'),
-      arg: read.arg,
+      after: quasis[literal.index + 1].value.raw,
       value: node ? evaluateArgValue(node) : { kind: 'unset' },
       code: valueCode(read.arg, node),
     });

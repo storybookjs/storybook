@@ -6,7 +6,7 @@ export {
 } from './import-statements.ts';
 export { authoredSource, type AuthoredSource } from './authored-source.ts';
 export { evaluateArgValue, isFunctionNode, type ArgValue } from './arg-values.ts';
-export { renderSnippet, type CodeHolePlace, type TemplateRead } from './render-snippet.ts';
+export { renderSnippet, type TemplateRead } from './render-snippet.ts';
 export {
   collectImportBindings,
   importedName,

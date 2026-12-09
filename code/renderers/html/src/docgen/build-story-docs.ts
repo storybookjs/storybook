@@ -102,20 +102,29 @@ const storyCode = (
   if (authored.kind === 'disabled') {
     return {};
   }
+  const authoredWarning =
+    authored.kind === 'unresolvable' ? `${unresolvedWarning([authored.source])}\n` : '';
   const render = resolveEffectiveRender(csf, exportName, resolver.ctx);
   if (render.kind !== 'resolved' || !render.node.body) {
-    return { warning: 'No static snippet: the story has no render function of its own.' };
+    return {
+      warning: `${authoredWarning}${
+        render.kind === 'unresolved'
+          ? 'No static snippet: the story file does not define its render function.'
+          : 'No static snippet: the story has no render function of its own.'
+      }`,
+    };
   }
-  // The html of a render that returns a template literal, where each `${}` is an arg it reads, which
-  // prints as the text it is; else the render's code.
-  const markup = renderSnippet(render.node, exportName, resolved.args, asText);
-  if (markup?.markupRange?.templateLiteral) {
+  // The html of a render that returns a template literal that starts with a tag, where each `${}`
+  // is an arg it reads, which prints as the text it is; else the render's code.
+  const literal = render.node.body.type === 'TemplateLiteral';
+  const markup = literal && renderSnippet(render.node, exportName, resolved.args, asText);
+  if (markup && markup.markupRange?.templateLiteral) {
     return { ...markup, language: 'html' };
   }
   const code = renderSnippet(render.node, exportName, resolved.args);
   return code
     ? { ...code, language: 'tsx' }
-    : { warning: unresolvedWarning([oneLineTextOf(render.node)]) };
+    : { warning: `${authoredWarning}${unresolvedWarning([oneLineTextOf(render.node)])}` };
 };
 
 // An arg that is all a `${}` of a plain template literal holds, as the text the literal makes of it,

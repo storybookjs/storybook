@@ -948,6 +948,21 @@ describe('the template', () => {
     );
   });
 
+  it('keeps the code of an arg that is only part of what a binding writes', async () => {
+    const { snippet } = await firstTemplate(`
+      import { html } from 'lit';
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = {
+        args: { size: 'lg' },
+        render: ({ tone, size, path }) =>
+          html\`<test-element class=\${tone}\${size} href=\${path}/x></test-element>\`,
+      };
+    `);
+    expect(snippet).toBe(
+      "html`<test-element class=${undefined}${'lg'} href=${undefined}/x></test-element>`"
+    );
+  });
+
   it('prints a block body as the story, and a string template with its text', async () => {
     const { snippet, template } = await firstTemplate(`
       export default { title: 'Example/TestElement', component: 'test-element' };

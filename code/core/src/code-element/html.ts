@@ -41,6 +41,39 @@ function endOfCode(text: string, from: number): number | undefined {
   return undefined;
 }
 
+// JavaScript, with all but the text of its template literals masked: a comment, a string or other
+// code that writes a tag is no markup. A mask keeps the length and the lines of what it masks.
+function templatesOf(code: string): string {
+  const blank = (from: number, to: number) => code.slice(from, to).replace(/[^\n]/g, '_');
+  let masked = '';
+  let at = 0;
+  while (at < code.length) {
+    let end = at + 1;
+    if (code[at] === '`') {
+      while (end < code.length && code[end] !== '`') {
+        end = code.startsWith('${', end)
+          ? (endOfCode(code, end + 1) ?? code.length)
+          : end + (code[end] === '\\' ? 2 : 1);
+      }
+      masked += `_${code.slice(at + 1, end)}${end < code.length ? '_' : ''}`;
+      at = end + 1;
+      continue;
+    }
+    if (code[at] === "'" || code[at] === '"') {
+      while (end < code.length && code[end] !== code[at] && code[end] !== '\n') {
+        end += code[end] === '\\' ? 2 : 1;
+      }
+      end++;
+    } else if (code.startsWith('//', at) || code.startsWith('/*', at)) {
+      const close = code[at + 1] === '/' ? code.indexOf('\n', at) : code.indexOf('*/', at + 2) + 2;
+      end = close <= 0 ? code.length : close;
+    }
+    masked += blank(at, Math.min(end, code.length));
+    at = end;
+  }
+  return masked;
+}
+
 // The grammar of CodeMirror's `htmlLanguage`, so the reader and the editor agree about markup.
 export function html(dialect: HtmlDialect): CodeLanguage {
   const markup = dialect.components ? parser.configure({ dialect: 'selfClosing' }) : parser;
@@ -78,7 +111,8 @@ export function html(dialect: HtmlDialect): CodeLanguage {
 
   // What the parser must not read as html is masked. A mask keeps the length of what it masks, so
   // every node is where it is in the code.
-  function mask(code: string) {
+  function mask(source: string) {
+    const code = dialect.script && !/^\s*</.test(source) ? templatesOf(source) : source;
     let at = 0;
     const parts: string[] = [];
     for (const { from, to } of codeIn(code)) {

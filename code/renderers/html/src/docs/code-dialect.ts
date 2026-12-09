@@ -15,6 +15,7 @@ const text = (value: string) =>
 export const codeDialect: CodeDialect = {
   grammar: 'html',
   code: ['${', '}'],
+  script: true,
   textNumbers: true,
   attribute: (name) => (name.startsWith('${') ? undefined : { prop: name }),
   printAttribute: (prop, value) => {

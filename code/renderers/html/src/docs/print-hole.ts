@@ -16,9 +16,6 @@ export const printHole: PrintHole<HtmlHolePlace> = (hole, changed) => {
     case 'args':
       return printArgsObject(hole, changed as Record<string, unknown>);
     case 'code':
-      if (typeof changed === 'function' || typeof changed === 'symbol') {
-        throw new UnprintableArgError(arg);
-      }
       return printValue(changed, arg, { quote: "'" });
     case 'text': {
       const text = printText(changed);

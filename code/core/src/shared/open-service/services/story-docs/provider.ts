@@ -15,8 +15,11 @@ import type {
 export interface WorkerGatedStoryDocsProviderOptions {
   /** Name shown in the debug log when a story file cannot be read, such as `Vue`. */
   label: string;
-  /** Absolute path of the docgen worker module that must be registered for this provider to run. */
-  docgenWorker: string;
+  /**
+   * Absolute path of the docgen worker module that must be registered for this provider to run.
+   * Without one, as for a renderer that has no docgen, it always runs.
+   */
+  docgenWorker?: string;
   /** Story files this provider reads. Defaults to CSF story files. */
   storyFileTest?: RegExp;
   /** Reads one story file; `undefined` hands the story to the next provider. */
@@ -26,8 +29,8 @@ export interface WorkerGatedStoryDocsProviderOptions {
 }
 
 /**
- * Create an `experimental_storyDocsProvider` preset that only runs when the renderer's docgen worker
- * is registered, and merges its payload over the next provider's.
+ * Create an `experimental_storyDocsProvider` preset that only runs when the renderer's docgen worker,
+ * where it names one, is registered, and merges its payload over the next provider's.
  *
  * A story file the provider cannot read falls back to the next provider and is logged at debug level.
  */
@@ -43,7 +46,10 @@ export function createWorkerGatedStoryDocsProvider({
       'experimental_docgenProvider',
       []
     );
-    if (!descriptors.some((descriptor) => descriptor.moduleSpecifier === docgenWorker)) {
+    if (
+      docgenWorker !== undefined &&
+      !descriptors.some((descriptor) => descriptor.moduleSpecifier === docgenWorker)
+    ) {
       return nextStoryDocs;
     }
 

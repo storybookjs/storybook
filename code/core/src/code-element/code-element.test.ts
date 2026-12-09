@@ -393,6 +393,31 @@ describe('the names the tags of the code open with', () => {
   });
 });
 
+describe('JavaScript that holds its markup in template literals', () => {
+  it('reads the tags of its literals, and none of its comments or strings', async () => {
+    const script = await codeLanguage({
+      grammar: 'html',
+      code: ['${', '}'],
+      script: true,
+      ...dialect,
+    });
+    const code = [
+      '() => {',
+      '  // return `<div>${label}</div>`;',
+      "  const tag = '<span>';",
+      '  return `<button title="${tag}">Go</button>`;',
+      '}',
+    ].join('\n');
+    expect(script.tagNames(code)).toEqual(['button']);
+    expect(script.firstElement(code)?.props).toEqual({
+      title: { code: '${tag}' },
+      children: { value: 'Go' },
+    });
+    // Markup is read as it is.
+    expect(script.tagNames('<p>// <b>x</b></p>')).toEqual(['p', 'b']);
+  });
+});
+
 describe('the place that is being written', () => {
   const written = (language: typeof jsx, code: string) => {
     const place = language.placeAt(...at(code));

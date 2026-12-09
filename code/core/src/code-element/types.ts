@@ -90,6 +90,8 @@ export interface AttributeReading {
  * - `code` is what opens and closes code in the markup, such as `['{', '}']` in Svelte. Code runs to
  *   the brace that matches its first one, and what it holds is never read as markup.
  * - `blocks` matches what else makes the text between two tags code, such as `@if (on) {` in Angular.
+ * - `script` says code that does not start with a tag is JavaScript, whose markup is the text of its
+ *   template literals, as a lit template's or an html string's: its comments and strings are none.
  */
 export type CodeDialect = (
   | { grammar: 'jsx' }
@@ -98,6 +100,7 @@ export type CodeDialect = (
       components?: boolean;
       code?: readonly [open: string, close: string];
       blocks?: RegExp;
+      script?: true;
     }
 ) & {
   /**

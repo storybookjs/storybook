@@ -25,10 +25,17 @@ export const codeDialect: CodeDialect = {
       : /^[.?]/.test(name)
         ? { prop: name.slice(1), holds: 'code' }
         : { prop: name, ...(name.startsWith('@') && { holds: 'code' }) },
-  // An attribute is all a tag gives. The key of a slot, a CSS part or state, a custom property or an
-  // event says so, as Storybook's render reads it; an attribute that shares the name of a property
-  // has its own key, which is not its name. A property without an attribute is given another way.
-  gives: (prop, { table }) => !parseArgKey(prop) && table?.category !== 'properties',
+  // An attribute is all a tag gives, under its name: one that shares the name of a property has a
+  // key of its own (`value-attr`). Of the other props of the element, the key of a slot, a CSS part
+  // or state, an event or a method says it is given another way, and so does a property's
+  // category. A prop the element does not document is one the tag writes, unless it is a custom
+  // property. A story may regroup a row under a category of its own.
+  gives: (prop, { table }) =>
+    table?.category === 'attributes'
+      ? !prop.endsWith('-attr')
+      : table?.category
+        ? !parseArgKey(prop) && table.category !== 'properties'
+        : !prop.startsWith('--'),
   printAttribute: (prop, value) => {
     // `@click` of lit is a listener, which takes code.
     if (prop.startsWith('@')) {

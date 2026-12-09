@@ -819,9 +819,11 @@ describe('the template', () => {
 
   it('keeps the template of html that leaves out a value the story sets, and says it is partial', async () => {
     for (const args of [
-      // A value the server cannot read, and a property without an attribute.
+      // A value the server cannot read, a property without an attribute, and an undeclared arg
+      // that Storybook's render draws by its key.
       `{ label: makeLabel(), count: 2 }`,
       `{ label: 'Go', items: ['a'] }`,
+      `{ label: 'Go', '--undeclared': 'red' }`,
     ]) {
       const { template, partial } = await firstTemplate(`
         export default { title: 'Example/TestElement', component: 'test-element' };

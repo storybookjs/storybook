@@ -113,13 +113,23 @@ describe('the html with an attribute written', () => {
   it('gives a tag the attributes of its element, and nothing it gives another way', () => {
     const category = (name?: string) => ({ table: name ? { category: name } : {} });
     expect(html.gives('count', category('attributes'))).toBe(true);
+    // A declared attribute whose name ends as a category's key does, and one the tag writes.
+    expect(html.gives('has-slot', category('attributes'))).toBe(true);
+    expect(html.gives('data-state', category())).toBe(true);
     // A category a story names to group its rows, and a prop its element does not document.
     expect(html.gives('count', category('Appearance'))).toBe(true);
     expect(html.gives('class', category())).toBe(true);
     expect(html.gives('items', category('properties'))).toBe(false);
-    for (const key of ['default-slot', 'value-part', 'at-max-state', '--accent', 'change-event']) {
-      expect(html.gives(key, category())).toBe(false);
+    for (const [key, of] of [
+      ['default-slot', 'slots'],
+      ['value-part', 'css shadow parts'],
+      ['at-max-state', 'css states'],
+      ['change-event', 'events'],
+      ['--accent', 'css custom properties'],
+    ]) {
+      expect(html.gives(key, category(of))).toBe(false);
     }
+    expect(html.gives('--accent', category())).toBe(false);
     // The attribute `value` next to a property `value`: the tag says `value`, not its key.
     expect(html.gives('value-attr', category('attributes'))).toBe(false);
   });

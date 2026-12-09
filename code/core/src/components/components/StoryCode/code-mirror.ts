@@ -11,6 +11,7 @@ import type { SyntaxNode } from '@lezer/common';
 
 import { lightDark } from './code-colours.ts';
 import type { CodeComponents } from './code-completion.ts';
+import { type Held, own } from './held-keys.ts';
 import { highlighter } from './highlight.ts';
 
 // The type and the room around the text are those of the code `StoryCode` shows before the editor
@@ -34,14 +35,18 @@ export const languageOf = (parser: EditorParser): Language => LRLanguage.define(
 // - CodeMirror's own language for JSX or HTML, which knows how its lines indent and what comments
 //   them out, and closes a tag that is typed (it brings CodeMirror's completion along);
 // - with `components`, what can be typed is offered.
-// Keys pressed and text put in while it loads wait for it, in their order, and then act as every
-// later key does. The browser would move the caret by what is drawn of the code, which is not all
-// of it. Should it load slowly, holding starts in its first second only, and then lasts until it
-// has loaded.
+// Keys pressed and text put in while it loads wait for it, in their order, after those pressed
+// before the editor was there (`early`), and then act as every later key does. The browser would
+// move the caret by what is drawn of the code, which is not all of it. Should it load slowly,
+// holding starts in its first second only, and then lasts until it has loaded.
 const editing = new Compartment();
 const read = new Compartment();
 const HOLD_MS = 1000;
-function whileTypedIn(grammar: string, components: () => CodeComponents | undefined) {
+function whileTypedIn(
+  grammar: string,
+  components: () => CodeComponents | undefined,
+  early: Held[]
+) {
   let loading: Promise<void> | undefined;
   let held: Held[] | undefined;
   let holding = false;
@@ -49,7 +54,7 @@ function whileTypedIn(grammar: string, components: () => CodeComponents | undefi
     if (loading) {
       return;
     }
-    held = [];
+    held = early.splice(0);
     holding = true;
     const late = setTimeout(() => (holding = false), HOLD_MS);
     loading = Promise.all([
@@ -121,21 +126,6 @@ async function ownLanguage(grammar: string) {
   };
 }
 
-// What waits: a key, or text that was typed or pasted.
-type Held = KeyboardEvent | { text: string; paste: boolean };
-
-// A key the browser or a keyboard does itself: one that composes or is still to be composed, one
-// that leaves the editor, Escape and the function keys, and the clipboard's, whose text comes as a
-// paste, on whatever layout.
-const own = (event: KeyboardEvent) =>
-  event.isComposing ||
-  event.keyCode === 229 ||
-  ['Dead', 'Unidentified', 'Tab', 'Escape', 'Insert'].includes(event.key) ||
-  /^F\d+$/.test(event.key) ||
-  (event.shiftKey && event.key === 'Delete') ||
-  ((event.ctrlKey || event.metaKey) &&
-    (/^[cvx]$/i.test(event.key) || ['KeyC', 'KeyV', 'KeyX'].includes(event.code)));
-
 // A key or a text as the editor takes it: by its keys, as a character that is typed, or as a
 // paste, which CodeMirror's own handler puts in. A character can come with Ctrl and Alt both, as
 // AltGr gives it.
@@ -175,7 +165,8 @@ function press(view: EditorView, held: Held) {
 // An editor in `parent` that holds `doc`, coloured as `language` reads its `grammar`. `onChange`
 // hears the code after every change of it. `onCaret` hears it too, with where the caret is when
 // someone put it there: by the pointer, a key, or the focus. `components` is what it offers while
-// it is typed in.
+// it is typed in. It starts with the selection from `anchor` to `head`. With `focus` it takes the
+// focus, and types the keys in `early` first.
 export function mount(
   parent: HTMLElement,
   {
@@ -186,6 +177,10 @@ export function mount(
     onChange,
     onCaret,
     components,
+    anchor = 0,
+    head = anchor,
+    focus,
+    early = [],
   }: {
     doc: string;
     language: Language;
@@ -194,14 +189,19 @@ export function mount(
     onChange: (doc: string) => void;
     onCaret: (doc: string, at: number | undefined) => void;
     components: () => CodeComponents | undefined;
+    anchor?: number;
+    head?: number;
+    focus?: boolean;
+    early?: Held[];
   }
 ) {
-  return new EditorView({
+  const view = new EditorView({
     parent,
     state: EditorState.create({
       doc,
+      selection: { anchor: Math.min(anchor, doc.length), head: Math.min(head, doc.length) },
       extensions: [
-        whileTypedIn(grammar, components),
+        whileTypedIn(grammar, components, early),
         EditorView.updateListener.of((update) => {
           const { doc, selection } = update.state;
           if (update.docChanged) {
@@ -219,6 +219,10 @@ export function mount(
       ],
     }),
   });
+  if (focus) {
+    view.focus();
+  }
+  return view;
 }
 
 // The line of the first place the editor's parser cannot read, or nothing when it reads all of it.

@@ -552,7 +552,7 @@ describe('the args of typed code', () => {
       Primary: { args: { label: 'Hi' }, render: (args: object) => args },
     });
     const preview = await createPreview({ exports: withArgs });
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId, takesArgs: true });
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, ownRenderTakesArgs: true });
   });
 
   it('are not where the renderer draws the story, or its own render takes none', async () => {

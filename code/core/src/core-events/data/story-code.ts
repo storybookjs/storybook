@@ -46,8 +46,8 @@ export interface StoryCodeState {
   /** Why the story's code cannot be edited. Absent when it can. */
   readOnly?: StoryCodeReadOnly;
   /**
-   * The story's own render takes its args, and draws typed code with them: so does a template, which
-   * cannot say so itself as a render function does.
+   * The story has a render of its own that takes its args, which markup it returns cannot say as a
+   * render function does.
    */
-  takesArgs?: true;
+  ownRenderTakesArgs?: true;
 }

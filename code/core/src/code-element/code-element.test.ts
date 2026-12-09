@@ -59,8 +59,10 @@ describe('code that takes args', () => {
     expect(jsx.takesArgs(code)).toBe(false);
   });
 
-  it('is not said by markup', () => {
-    expect(template.takesArgs('<A let:item>{item}</A>')).toBeUndefined();
+  it("is never markup, and not said by markup that the story's own render draws", async () => {
+    expect(template.takesArgs('<A let:item>{item}</A>')).toBe(false);
+    const ofRender = await codeLanguage({ grammar: 'html', ...dialect, drawnByRender: true });
+    expect(ofRender.takesArgs('<A [label]="label" />')).toBeUndefined();
   });
 });
 
@@ -447,7 +449,8 @@ describe('a prop that is still to get its value', () => {
     const events = await codeLanguage({
       grammar: 'html',
       ...dialect,
-      openAttribute: (prop, event) => (event ? [`(${prop})="`, '"'] : [`[${prop}]="`, '"']),
+      openAttribute: (prop, holds) =>
+        holds === 'event' ? [`(${prop})="`, '"'] : [`[${prop}]="`, '"'],
     });
 
     expect(events.openProp('clicked', 'event')).toEqual(['(clicked)="', '"']);

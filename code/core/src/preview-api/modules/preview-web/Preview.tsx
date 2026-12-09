@@ -477,11 +477,10 @@ export class Preview<TRenderer extends Renderer> {
       onDocsPage: this.showsDocs,
       blockedByCsp: this.storyCodeBlockedByCsp,
     });
-    // The renderer's own render draws the story from its args, not a render of the story's file.
-    const ownRender =
-      story.originalStoryFn !== (csfFile.projectAnnotations ?? store.projectAnnotations).render;
-    const takesArgs = ownRender && Boolean(story.parameters.__isArgsStory);
-    return { store, csfFile, story, renderFromCode, readOnly, takesArgs };
+    // A story without a render of its own is drawn by the project's, which takes its args too.
+    const { render } = csfFile.projectAnnotations ?? store.projectAnnotations;
+    const ownRenderTakesArgs = story.originalStoryFn !== render && !!story.parameters.__isArgsStory;
+    return { store, csfFile, story, renderFromCode, readOnly, ownRenderTakesArgs };
   }
 
   /**
@@ -498,7 +497,7 @@ export class Preview<TRenderer extends Renderer> {
         ...(!loaded.readOnly &&
           typed?.story === loaded.story && { code: typed.code, error: typed.error }),
         readOnly: loaded.readOnly,
-        ...(loaded.takesArgs && { takesArgs: true as const }),
+        ...(loaded.ownRenderTakesArgs && { ownRenderTakesArgs: true as const }),
       }
     );
   }

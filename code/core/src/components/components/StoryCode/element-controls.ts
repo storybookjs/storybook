@@ -37,41 +37,6 @@ export function controlledElement(
   );
 }
 
-// What the component an element draws depends on: its tag, and the attributes it writes.
-export const drawnBy = ({ name, props }: CodeElement) => JSON.stringify([name, Object.keys(props)]);
-
-// Hears the props of the component `element` draws, of those the story files of the component `id`
-// can name, now and when they change: its key changes with its props, and the names then say the
-// new one.
-export function watchComponent(
-  language: CodeLanguage,
-  service: StoryComponentsService,
-  id: string,
-  element: CodeElement,
-  onArgTypes: (argTypes: ArgTypes) => void
-) {
-  let key: string | undefined;
-  let leaveComponent = () => {};
-  const leaveNames = service.queries.storyComponents.subscribe({ id }, ({ data }) => {
-    const name = data && Object.keys(data.components).find((it) => language.draws(element, it));
-    const named = name === undefined ? undefined : data!.components[name];
-    if (named === undefined || named === key) {
-      return;
-    }
-    key = named;
-    leaveComponent();
-    leaveComponent = service.queries.storyComponent.subscribe({ key }, (component) => {
-      if (component.data) {
-        onArgTypes(component.data.argTypes);
-      }
-    });
-  });
-  return () => {
-    leaveNames();
-    leaveComponent();
-  };
-}
-
 // The rows of an element and the value its tag gives each: the props of its component (`argTypes`)
 // and what its tag writes, those named in `first` before the others. `inferRows` is what makes the
 // rows of a story's args.
@@ -155,9 +120,9 @@ export interface ElementControls {
 
 // The controls of `code`, which is one of the forms of `fresh` while nobody typed in it, with the
 // caret `at` a place of it. `first` are the props a control's write keeps first. `other` is the
-// element whose component's props the rows still need, which `fetched` brings for what it is
-// `drawnBy`. `onWrite` hears what a control
-// wrote, where its element starts, and the order its rows had.
+// name, of the `names` the story files can name, of the component whose props the rows still need,
+// which `fetched` brings. `onWrite` hears what a control wrote, where its element starts, and the
+// order its rows had.
 export function elementControls(
   language: CodeLanguage,
   {
@@ -168,6 +133,7 @@ export function elementControls(
     first: kept,
     storyCode: { said, update, reset },
     story,
+    names,
     fetched,
     onWrite,
   }: {
@@ -178,34 +144,37 @@ export function elementControls(
     first: string[] | undefined;
     storyCode: ReturnType<typeof useStoryCode>;
     story: ControlledStory;
-    fetched: { drawnBy: string; argTypes: ArgTypes } | undefined;
+    names: string[] | undefined;
+    fetched: { name: string; argTypes: ArgTypes } | undefined;
     onWrite: (code: string, at: number, first: string[]) => void;
   }
-): (ElementControls & { other?: CodeElement }) | { off: boolean } {
+): (ElementControls & { other?: string }) | { off: boolean } {
   const element = controlledElement(language, {
     code,
     at,
     component: story.component?.name,
     takesArgs: Boolean(story.parameters?.__isArgsStory),
-    drawnWithArgs: said?.takesArgs,
+    drawnWithArgs: said?.ownRenderTakesArgs,
   });
   if (typeof element !== 'object') {
     // Typed code that does not draw the story leaves it drawn with its args.
     return { off: element === undefined && said?.code !== undefined && !said.error };
   }
   const own = story.component !== undefined && language.draws(element, story.component.name);
+  // Asked for once someone put the caret in such an element, or set one of its controls.
+  const other =
+    own || at === undefined ? undefined : names?.find((name) => language.draws(element, name));
   // A control that writes another prop does not move its row from under the hand that sets it.
   const first = kept ?? Object.keys(element.props);
   return {
     name: element.name,
     own,
-    // Asked for once someone put the caret in such an element, or set one of its controls.
-    other: own || at === undefined ? undefined : element,
+    other,
     ...elementRows({
       element,
       argTypes: own
         ? story.component?.argTypes
-        : fetched?.drawnBy === drawnBy(element)
+        : other !== undefined && fetched?.name === other
           ? fetched.argTypes
           : undefined,
       first,

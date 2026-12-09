@@ -22,6 +22,9 @@ export type CodePlace = { from: number } & (
   | { writes: 'prop' | 'text'; element: CodeElement; prop: string }
 );
 
+/** What a prop holds: text, code, or code that is called when something happens. */
+export type PropHolds = 'text' | 'code' | 'event';
+
 /** Reads and writes the elements of code in one language; see `codeLanguage`. */
 export interface CodeLanguage {
   /** The innermost element the place `at` is in, or touches. */
@@ -39,8 +42,8 @@ export interface CodeLanguage {
   withProp(code: string, at: number, prop: string, value: unknown): string | undefined;
   /**
    * Whether the code is a function that takes something, as a render that takes the story's args
-   * does. Code that takes nothing has all it draws written in it. `undefined` for markup, which
-   * cannot say.
+   * does. Code that takes nothing has all it draws written in it. `undefined` for markup that the
+   * story's own render draws (`CodeDialect.drawnByRender`), which cannot say.
    */
   takesArgs(code: string): boolean | undefined;
   /** What is being written at `at`, where that is something an editor can complete. */
@@ -50,10 +53,7 @@ export interface CodeLanguage {
    * `['label="', '"']` for one that `holds` text, and for one that holds code or is an event, what
    * the dialect opens such a prop with.
    */
-  openProp(
-    prop: string,
-    holds: 'text' | 'code' | 'event'
-  ): readonly [before: string, after: string];
+  openProp(prop: string, holds: PropHolds): readonly [before: string, after: string];
 }
 
 /**
@@ -108,7 +108,16 @@ export type CodeDialect = (
    * happens, which a template may bind another way: `(clicked)=""` in Angular. Without it such a
    * prop is written as one that holds text, `count=""`.
    */
-  openAttribute?(prop: string, event: boolean): readonly [before: string, after: string];
+  openAttribute?(
+    prop: string,
+    holds: Exclude<PropHolds, 'text'>
+  ): readonly [before: string, after: string];
+  /**
+   * Typed code is markup that the story's own render returns and draws with the args it takes,
+   * which markup cannot say: an Angular template. Where that render takes args, they keep their
+   * controls.
+   */
+  drawnByRender?: true;
   /**
    * Whether `element` draws the component the code calls `name`, where a tag does not draw it by
    * being opened with `name`: Angular calls a component by its CSS selector, which an element

@@ -224,11 +224,14 @@ export function useElementControls(
       Boolean(components) &&
       ((asking && componentKeys === undefined) ||
         (otherKey !== undefined && !(fetched?.id === componentId && fetched.name === other))));
+  // Code that does not read whole, as with a quote or a tag still open, says nothing of its
+  // elements yet: the rows of the code that last did stay.
+  const broken = code !== undefined && Boolean(tools?.language && !tools.language.reads(code));
   // The rows to keep are this story's, and only those its code decided: rows drawn before the
   // story's code came, of a story whose controls are of its code, are not.
   const settled = useRef<{ storyId: StoryId; controls: typeof controls }>(undefined);
   useLayoutEffect(() => {
-    if (!reading && (ofArgs || code !== undefined)) {
+    if (!reading && !broken && (ofArgs || code !== undefined)) {
       settled.current = { storyId, controls };
     }
   });
@@ -247,6 +250,11 @@ export function useElementControls(
   // The table comes once, whole: until the props of its element are read, it holds what it drew
   // last, or before that waits as it does for the code.
   const kept = settled.current?.storyId === storyId ? settled.current.controls : undefined;
+  if (broken) {
+    // Its controls write nothing until the code reads whole again, so no half-typed code is lost.
+    const held = kept && 'name' in kept ? kept : controls;
+    return 'updateArgs' in held ? { ...held, updateArgs: () => {} } : held;
+  }
   return reading
     ? (kept ?? { off: said?.code !== undefined && !said.error, loading: true })
     : controls;

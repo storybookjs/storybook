@@ -754,3 +754,135 @@ export const Primary = { args: { label: 'Hi', 'onUpdate:label': fn() } };`,
     expect(story?.snippet).not.toContain('onUpdate:label');
   });
 });
+
+describe('a meta without a component', () => {
+  const storyOf = async (story: string) => {
+    vol.fromJSON({
+      [STORY_PATH]: `const meta = { title: 'Example/Typography' };\nexport default meta;\n${story}`,
+    });
+    const payload = await buildStoryDocsPayload(
+      { entry: ENTRY },
+      { readDocgen: async () => undefined }
+    );
+    return payload?.stories[STORY_ID];
+  };
+
+  it("shows a story's own template", async () => {
+    const story = await storyOf(
+      'export const Primary = { render: () => ({ template: \'<h1 class="big">Title</h1>\' }) };'
+    );
+
+    expect(story?.snippet).toContain('<h1 class="big">Title</h1>');
+    expect(story?.markupRange).toBeDefined();
+  });
+
+  it('shows nothing for a story the default render draws, which has no component to draw', async () => {
+    const story = await storyOf("export const Primary = { args: { label: 'Hi' } };");
+
+    expect(story?.snippet).toBeUndefined();
+    expect(story?.warning).toBe(
+      'No static snippet: the meta names no `component` for the story to draw.'
+    );
+  });
+
+  it('shows nothing for a meta whose component is no plain name', async () => {
+    vol.fromJSON({
+      [STORY_PATH]: `import * as UI from './ui';
+const meta = { title: 'Example/Typography', component: UI.Button };
+export default meta;
+export const Primary = { render: () => ({ template: '<h1>Title</h1>' }) };`,
+    });
+    const payload = await buildStoryDocsPayload(
+      { entry: ENTRY },
+      { readDocgen: async () => undefined }
+    );
+
+    expect(payload?.stories[STORY_ID]?.snippet).toBeUndefined();
+  });
+});
+
+describe('a story that makes components of its own', () => {
+  it('shows the template of a render that makes them before it returns, without importing them', async () => {
+    const story = await primaryStory(`
+const make = () => [{}, {}];
+export const Primary = {
+  render: () => {
+    const [DefineLine, Line] = make();
+    function shout() {}
+    shout();
+    return {
+      components: { MyButton, DefineLine, Line },
+      template: '<DefineLine><MyButton label="Hi" /></DefineLine><Line />',
+    };
+  },
+};
+`);
+
+    expect(story?.snippet).toContain('<DefineLine><MyButton label="Hi" /></DefineLine><Line />');
+    expect(story?.snippet).toContain("import MyButton from './MyButton.vue';");
+    expect(story?.markupRange).toBeDefined();
+    expect(story?.warning).toBe(
+      'Incomplete snippet: the `render` function runs statements before it returns its template. ' +
+        'It does not import `DefineLine`, `Line`, which the story makes.'
+    );
+  });
+
+  it('shows nothing for such a render that draws an `h()` tree', async () => {
+    const story = await primaryStory(`
+import { h } from 'vue';
+export const Primary = {
+  args: { label: 'Hi' },
+  render: (args) => {
+    args.label = 'Bye';
+    return { setup: () => () => h(MyButton, args) };
+  },
+};
+`);
+
+    expect(story?.snippet).toBeUndefined();
+  });
+
+  it('shows nothing for a render that may return another object first', async () => {
+    const story = await primaryStory(`
+export const Primary = {
+  render: () => {
+    const Line = {};
+    if (Math.random() > 1) return { template: '<p>Other</p>' };
+    return { components: { MyButton, Line }, template: '<Line />' };
+  },
+};
+`);
+
+    expect(story?.snippet).toBeUndefined();
+  });
+
+  it('shows the template of such a render that hands its args on under another name', async () => {
+    // The code is the template's own text, and the story still runs its setup to give it `p`.
+    const story = await primaryStory(`
+export const Primary = {
+  args: { label: 'Hi' },
+  render: (args) => {
+    const Line = {};
+    return { components: { MyButton, Line }, setup: () => ({ p: args }), template: '<Line v-bind="p" />' };
+  },
+};
+`);
+
+    expect(story?.snippet).toContain('<Line v-bind="p" />');
+    expect(story?.warning).toMatch(/^Incomplete snippet: /);
+  });
+
+  it('shows nothing for such a render whose template names the args', async () => {
+    const story = await primaryStory(`
+export const Primary = {
+  args: { label: 'Hi' },
+  render: (args) => {
+    const Line = {};
+    return { components: { MyButton, Line }, setup: () => ({ args }), template: '<Line v-bind="args" />' };
+  },
+};
+`);
+
+    expect(story?.snippet).toBeUndefined();
+  });
+});

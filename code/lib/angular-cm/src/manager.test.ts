@@ -167,6 +167,27 @@ describe('AngularComponentMetaManager', () => {
     expect(manager.extractComponentMeta(togglePath, { exportName: 'Missing' })).toBeUndefined();
   });
 
+  it('extracts what the module metadata of a story file brings into its templates, as the files are now', async () => {
+    const componentPath = await makeScratchCopy('sb-acm-scope-');
+    const storyPath = normalize(join(dirname(componentPath), 'toggle.stories.ts'));
+    const scope = () =>
+      manager
+        .extractTemplateScope(storyPath)
+        .map(({ entry }) => [entry.selector, entry.rawdescription]);
+
+    expect(scope()).toEqual([
+      ['sb-toggle', 'A toggle switch.'],
+      ['sb-default-card', 'Default export docs.'],
+    ]);
+
+    await editFile(componentPath, "selector: 'sb-toggle'", "selector: 'sb-switch'");
+
+    expect(scope()).toEqual([
+      ['sb-switch', 'A toggle switch.'],
+      ['sb-default-card', 'Default export docs.'],
+    ]);
+  });
+
   it('serves files no tsconfig covers from the inferred project', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'sb-acm-inferred-'));
     scratchDirs.push(dir);

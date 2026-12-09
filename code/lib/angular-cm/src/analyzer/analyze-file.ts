@@ -16,7 +16,7 @@ import {
   resolveReference,
   stringOption,
 } from './decorators.ts';
-import { hasJsDocTag } from './jsdoc.ts';
+import { getJsDocDescription, hasJsDocTag } from './jsdoc.ts';
 import { TypeIndex } from './type-index.ts';
 
 /** A context over one source file; shared between the file's analysis and its argTypes extraction. */
@@ -83,6 +83,7 @@ export function analyzeSourceFile(
         outputsClass: members.outputs,
         propertiesClass: members.properties,
         methodsClass: members.methods,
+        ...getJsDocDescription(ts, statement, false),
         ...common,
       };
       (kind === 'component' ? meta.components : meta.directives).push(record);

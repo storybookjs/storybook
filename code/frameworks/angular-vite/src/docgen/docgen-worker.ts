@@ -12,6 +12,7 @@ import { AngularComponentMetaManager } from '@storybook/angular-cm';
 import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 import type { AngularDocgenOptions } from './build-docgen.ts';
 import { buildBasicDocgen, buildDocgenPayload } from './build-docgen.ts';
+import { buildStoryComponentsPayload } from './story-components.ts';
 
 const workerLogger: ParsingLogger = {
   warn: (message) => logger.warn(`[storybook-angular-vite] ${message}`),
@@ -52,7 +53,9 @@ export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddl
     if (!manager) {
       return undefined;
     }
-    const ours = buildDocgenPayload(input, { manager, options, logger: workerLogger });
+    const ours = input.storyComponents
+      ? buildStoryComponentsPayload(input, { manager, logger: workerLogger })
+      : buildDocgenPayload(input, { manager, options, logger: workerLogger });
     // There is no batch surface to hang this on, so heap pressure is checked once per extraction.
     manager.recycleIfHeapPressured();
     return ours;

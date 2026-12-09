@@ -93,14 +93,8 @@ function readStories(file: string) {
 		const name = (declaration.name as ts.Identifier).text;
 		if (name === 'meta') metaDoc = docOf(statement);
 		else if (statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
-			const call = declaration.initializer as ts.CallExpression;
-			const options = call.arguments[0] as ts.ObjectLiteralExpression;
-			const nameProp = options.properties.find(
-				(p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && (p.name as ts.Identifier).text === 'name',
-			);
-			const shown = nameProp
-				? (nameProp.initializer as ts.StringLiteral).text
-				: name.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
+			// a story is the function itself, so Storybook names it by its export
+			const shown = name.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
 			stories.push({ name: shown, doc: docOf(statement) });
 		}
 	}
@@ -139,7 +133,9 @@ for (const dir of fs.readdirSync(pagesDir).filter((d) => d.startsWith('(')).sort
 				continue;
 			}
 			// the first example under a heading carries its text; a story shows the heading's name
-			if (section.heading && i === 0 && story.name.toLowerCase() !== section.heading.toLowerCase())
+			// the export spells the heading in the letters a name of JavaScript has
+			const letters = (text: string) => text.toLowerCase().replace(/[^a-z\d]/g, '');
+			if (section.heading && i === 0 && letters(story.name) !== letters(section.heading))
 				exceptions.push(`${slug}: the story ${story.name} stands where the docs say ${section.heading}`);
 			check(`${slug} ${story.name}`, plain(story.doc), i === 0 ? section.text.join(' ') : '');
 		}

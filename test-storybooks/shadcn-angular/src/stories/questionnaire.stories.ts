@@ -13,19 +13,7 @@ import { moduleMetadata } from '@storybook/angular-vite';
 
 import preview from '../../.storybook/preview';
 
-/**
- * A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable
- * questions.
- */
-const meta = preview.meta({
-	title: 'Components/Questionnaire',
-	component: HlmQuestionnaire,
-	decorators: [
-		moduleMetadata({ imports: [] }),
-	],
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// Demo. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-questionnaire-preview',
 	imports: [FormRoot, FormField, HlmQuestionnaireImports],
@@ -141,16 +129,7 @@ class QuestionnairePreview {
 	);
 }
 
-export const Demo = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnairePreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// MultipleSelection. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-questionnaire-multiple-preview',
 	imports: [FormRoot, FormField, HlmQuestionnaireImports],
@@ -208,17 +187,7 @@ class QuestionnaireMultiplePreview {
 	);
 }
 
-/** Use `multiple` for an item that accepts more than one fixed answer. */
-export const MultipleSelection = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireMultiplePreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-multiple-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// FreeformAnswer. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-questionnaire-freeform-preview',
 	imports: [FormRoot, FormField, HlmQuestionnaireImports],
@@ -280,19 +249,7 @@ class QuestionnaireFreeformPreview {
 	);
 }
 
-/**
- * Compose `hlmQuestionnaireInput` with fixed choices when the user can provide another answer.
- */
-export const FreeformAnswer = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireFreeformPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-freeform-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// ExplicitSkip. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-questionnaire-skip-preview',
 	imports: [FormRoot, FormField, HlmQuestionnaireImports],
@@ -395,17 +352,7 @@ class QuestionnaireSkipPreview {
 	}
 }
 
-/** Add `hlmQuestionnaireSkip` when an optional item may be intentionally left unanswered. */
-export const ExplicitSkip = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireSkipPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-skip-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// Shortcuts. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 type ShortcutSelectValue = 'none' | 'letters' | 'numbers';
 
 @Component({
@@ -538,17 +485,7 @@ class QuestionnaireShortcutsPreview {
 	}
 }
 
-/** Assign a letter or number key to each answer with `shortcuts` . */
-export const Shortcuts = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireShortcutsPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-shortcuts-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// CustomValidation. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 const items: readonly BrnQuestionnaireItemDefinition[] = [
 	{ name: 'detail', required: true },
 	{ name: 'audience', required: true },
@@ -687,20 +624,7 @@ class QuestionnaireValidationPreview {
 	});
 }
 
-/**
- * Use Signal Forms `required()` and `validate()` to return to an invalid item and present its
- * error.
- */
-export const CustomValidation = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireValidationPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-validation-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// Controlled. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 const itemLabels: Record<string, string> = {
 	scope: 'Change scope',
 	checks: 'Verification',
@@ -799,17 +723,7 @@ class QuestionnaireControlledPreview {
 	);
 }
 
-/** Control the active item from host state with `[(item)]` . */
-export const Controlled = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireControlledPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-controlled-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// Resume. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-questionnaire-resume-preview',
 	imports: [FormRoot, FormField, HlmQuestionnaireImports, HlmButtonImports],
@@ -907,19 +821,7 @@ class QuestionnaireResumePreview {
 	}
 }
 
-/**
- * Restore a saved active item and default answers, then reset changes back to that saved state.
- */
-export const Resume = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireResumePreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-resume-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// ConditionalItems. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-questionnaire-conditional-preview',
 	imports: [FormRoot, FormField, HlmQuestionnaireImports],
@@ -1011,17 +913,7 @@ class QuestionnaireConditionalPreview {
 	);
 }
 
-/** Disable items that do not apply to the user's earlier answers. */
-export const ConditionalItems = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireConditionalPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-conditional-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// NavigationState. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 type ItemName = 'permission' | 'verification';
 
 @Component({
@@ -1127,19 +1019,7 @@ class QuestionnaireNavigationStatePreview {
 	}
 }
 
-/**
- * Read item status from `statusChange` to opt into disabled navigation and custom action styling.
- */
-export const NavigationState = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireNavigationStatePreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-navigation-state-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// CustomProgress. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-questionnaire-progress-preview',
 	imports: [FormRoot, FormField, HlmQuestionnaireImports],
@@ -1245,17 +1125,7 @@ class QuestionnaireProgressPreview {
 	);
 }
 
-/** Use progress state to build a custom progress indicator. */
-export const CustomProgress = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireProgressPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-progress-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// AnimatedItems. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 const itemClassName =
 	'data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none';
 
@@ -1344,17 +1214,7 @@ class QuestionnaireAnimatedPreview {
 	);
 }
 
-/** Animate the active item while keeping progress and navigation stationary. */
-export const AnimatedItems = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireAnimatedPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-animated-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// Card. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-questionnaire-card-preview',
 	imports: [FormRoot, FormField, HlmQuestionnaireImports, HlmCardImports],
@@ -1457,19 +1317,7 @@ class QuestionnaireCardPreview {
 	);
 }
 
-/**
- * Compose Questionnaire with Card slots while keeping the question title and description semantic.
- */
-export const Card = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireCardPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-card-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// Dialog. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-questionnaire-dialog-preview',
 	imports: [FormRoot, FormField, HlmQuestionnaireImports, HlmDialogImports, HlmButtonImports],
@@ -1561,13 +1409,140 @@ class QuestionnaireDialogPreview {
 }
 
 /**
+ * A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable
+ * questions.
+ */
+const meta = preview.meta({
+	title: 'Components/Questionnaire',
+	component: HlmQuestionnaire,
+	decorators: [
+		moduleMetadata({
+			imports: [
+				QuestionnairePreview,
+				QuestionnaireMultiplePreview,
+				QuestionnaireFreeformPreview,
+				QuestionnaireSkipPreview,
+				QuestionnaireShortcutsPreview,
+				QuestionnaireValidationPreview,
+				QuestionnaireControlledPreview,
+				QuestionnaireResumePreview,
+				QuestionnaireConditionalPreview,
+				QuestionnaireNavigationStatePreview,
+				QuestionnaireProgressPreview,
+				QuestionnaireAnimatedPreview,
+				QuestionnaireCardPreview,
+				QuestionnaireDialogPreview,
+			],
+		}),
+	],
+});
+
+export const Demo = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-preview />
+	`,
+}));
+
+/** Use `multiple` for an item that accepts more than one fixed answer. */
+export const MultipleSelection = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-multiple-preview />
+	`,
+}));
+
+/**
+ * Compose `hlmQuestionnaireInput` with fixed choices when the user can provide another answer.
+ */
+export const FreeformAnswer = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-freeform-preview />
+	`,
+}));
+
+/** Add `hlmQuestionnaireSkip` when an optional item may be intentionally left unanswered. */
+export const ExplicitSkip = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-skip-preview />
+	`,
+}));
+
+/** Assign a letter or number key to each answer with `shortcuts` . */
+export const Shortcuts = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-shortcuts-preview />
+	`,
+}));
+
+/**
+ * Use Signal Forms `required()` and `validate()` to return to an invalid item and present its
+ * error.
+ */
+export const CustomValidation = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-validation-preview />
+	`,
+}));
+
+/** Control the active item from host state with `[(item)]` . */
+export const Controlled = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-controlled-preview />
+	`,
+}));
+
+/**
+ * Restore a saved active item and default answers, then reset changes back to that saved state.
+ */
+export const Resume = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-resume-preview />
+	`,
+}));
+
+/** Disable items that do not apply to the user's earlier answers. */
+export const ConditionalItems = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-conditional-preview />
+	`,
+}));
+
+/**
+ * Read item status from `statusChange` to opt into disabled navigation and custom action styling.
+ */
+export const NavigationState = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-navigation-state-preview />
+	`,
+}));
+
+/** Use progress state to build a custom progress indicator. */
+export const CustomProgress = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-progress-preview />
+	`,
+}));
+
+/** Animate the active item while keeping progress and navigation stationary. */
+export const AnimatedItems = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-animated-preview />
+	`,
+}));
+
+/**
+ * Compose Questionnaire with Card slots while keeping the question title and description semantic.
+ */
+export const Card = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-card-preview />
+	`,
+}));
+
+/**
  * Compose Questionnaire inside a Dialog while keeping cancellation and dismissal host-owned.
  */
-export const Dialog = meta.story({
-	decorators: [moduleMetadata({ imports: [QuestionnaireDialogPreview] })],
-	render: () => ({
-		template: `
-			<spartan-questionnaire-dialog-preview />
-		`,
-	}),
-});
+export const Dialog = meta.story(() => ({
+	template: `
+		<spartan-questionnaire-dialog-preview />
+	`,
+}));

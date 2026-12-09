@@ -35,16 +35,7 @@ import {
 
 import preview from '../../.storybook/preview';
 
-/** Powerful table and datagrids built using TanStack Table. */
-const meta = preview.meta({
-	title: 'Components/Data Table',
-	component: HlmTable,
-	decorators: [
-		moduleMetadata({ imports: [] }),
-	],
-});
-
-// It draws components of its own file: the story draws the example as the component it is in spartan's docs.
+// Demo. It draws components of its own file: the story draws the example as the component it is in spartan's docs.
 type Payment = {
 	id: string;
 	amount: number;
@@ -285,11 +276,17 @@ const PAYMENT_DATA: Payment[] = [
 	},
 ];
 
-export const Demo = meta.story({
-	decorators: [moduleMetadata({ imports: [DataTablePreview] })],
-	render: () => ({
-		template: `
-			<spartan-data-table-preview />
-		`,
-	}),
+/** Powerful table and datagrids built using TanStack Table. */
+const meta = preview.meta({
+	title: 'Components/Data Table',
+	component: HlmTable,
+	decorators: [
+		moduleMetadata({ imports: [DataTablePreview] }),
+	],
 });
+
+export const Demo = meta.story(() => ({
+	template: `
+		<spartan-data-table-preview />
+	`,
+}));

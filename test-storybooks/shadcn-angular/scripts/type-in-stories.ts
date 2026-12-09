@@ -36,13 +36,18 @@ for (const file of fs.readdirSync(storiesDir)) {
 	const source = ts.createSourceFile(file, fs.readFileSync(path.join(storiesDir, file), 'utf8'), ts.ScriptTarget.Latest, true);
 	let title = '';
 	let icons = false;
-	const helpers = new Set<string>();
+	const selectors = new Set<string>();
 	for (const statement of source.statements) {
-		if (ts.isClassDeclaration(statement) && statement.name) helpers.add(statement.name.text);
+		if (ts.isClassDeclaration(statement)) {
+			const selector = /selector: '([^']+)'/.exec(statement.getText(source))?.[1];
+			if (selector) selectors.add(selector);
+		}
 		if (!ts.isVariableStatement(statement)) continue;
 		const declaration = statement.declarationList.declarations[0];
 		const name = (declaration.name as ts.Identifier).text;
 		const text = declaration.initializer?.getText(source) ?? '';
+		const exported = statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+		if (name !== 'meta' && !exported) continue;
 		if (name === 'meta') {
 			title = /title: '([^']+)'/.exec(text)![1];
 			icons = text.includes('provideIcons(');
@@ -62,7 +67,9 @@ for (const file of fs.readdirSync(storiesDir)) {
 			ts.forEachChild(node, visit);
 		};
 		visit(declaration);
-		const helper = [...helpers].some((h) => new RegExp(`imports: \\[${h}\\]`).test(text));
+		// an example that stays a component of the file is drawn by its tag alone
+		const tag = /^\s*<([\w-]+)\s*\/>\s*$/.exec(template)?.[1];
+		const helper = !!tag && selectors.has(tag);
 		written.set(toId(title, storyNameFromExport(name)), { template, props, icons, helper });
 	}
 }

@@ -7,81 +7,7 @@ import { moduleMetadata } from '@storybook/angular-vite';
 
 import preview from '../../.storybook/preview';
 
-/** A styled native HTML select element with consistent design system integration. */
-const meta = preview.meta({
-	title: 'Components/Native Select',
-	component: HlmNativeSelect,
-	decorators: [
-		moduleMetadata({ imports: [HlmNativeSelectImports] }),
-	],
-});
-
-export const Demo = meta.story({
-	render: () => ({
-		template: `
-			<hlm-native-select>
-				<option hlmNativeSelectOption value="">Select status</option>
-				<option hlmNativeSelectOption value="todo">Todo</option>
-				<option hlmNativeSelectOption value="in-progress">In Progress</option>
-				<option hlmNativeSelectOption value="done">Done</option>
-				<option hlmNativeSelectOption value="cancelled">Cancelled</option>
-			</hlm-native-select>
-		`,
-	}),
-});
-
-export const Groups = meta.story({
-	render: () => ({
-		template: `
-			<hlm-native-select>
-				<option hlmNativeSelectOption value="">Select department</option>
-				<optgroup hlmNativeSelectOptGroup label="Engineering">
-					<option hlmNativeSelectOption value="frontend">Frontend</option>
-					<option hlmNativeSelectOption value="backend">Backend</option>
-					<option hlmNativeSelectOption value="devops">DevOps</option>
-				</optgroup>
-				<optgroup hlmNativeSelectOptGroup label="Sales">
-					<option hlmNativeSelectOption value="sales-rep">Sales Rep</option>
-					<option hlmNativeSelectOption value="account-manager">Account Manager</option>
-					<option hlmNativeSelectOption value="sales-director">Sales Director</option>
-				</optgroup>
-				<optgroup hlmNativeSelectOptGroup label="Operations">
-					<option hlmNativeSelectOption value="support">Support</option>
-					<option hlmNativeSelectOption value="product-manager">Product Manager</option>
-					<option hlmNativeSelectOption value="ops-manager">Ops Manager</option>
-				</optgroup>
-			</hlm-native-select>
-		`,
-	}),
-});
-
-export const Disabled = meta.story({
-	render: () => ({
-		template: `
-			<hlm-native-select disabled>
-				<option hlmNativeSelectOption value="">Disabled</option>
-				<option hlmNativeSelectOption value="apple">Apple</option>
-				<option hlmNativeSelectOption value="banana">Banana</option>
-				<option hlmNativeSelectOption value="blueberry">Blueberry</option>
-			</hlm-native-select>
-		`,
-	}),
-});
-
-export const Invalid = meta.story({
-	render: () => ({
-		template: `
-			<hlm-native-select forceInvalid="true">
-				<option hlmNativeSelectOption value="">Error state</option>
-				<option hlmNativeSelectOption value="apple">Apple</option>
-				<option hlmNativeSelectOption value="banana">Banana</option>
-				<option hlmNativeSelectOption value="blueberry">Blueberry</option>
-			</hlm-native-select>
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// Form. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-native-select-form-example',
 	imports: [FormRoot, FormField, HlmNativeSelectImports, HlmFieldImports, HlmButtonImports],
@@ -127,11 +53,74 @@ class NativeSelectFormExample {
 	);
 }
 
-export const Form = meta.story({
-	decorators: [moduleMetadata({ imports: [NativeSelectFormExample] })],
-	render: () => ({
-		template: `
-			<spartan-native-select-form-example />
-		`,
-	}),
+/** A styled native HTML select element with consistent design system integration. */
+const meta = preview.meta({
+	title: 'Components/Native Select',
+	component: HlmNativeSelect,
+	decorators: [
+		moduleMetadata({ imports: [HlmNativeSelectImports, NativeSelectFormExample] }),
+	],
 });
+
+export const Demo = meta.story(() => ({
+	template: `
+		<hlm-native-select>
+			<option hlmNativeSelectOption value="">Select status</option>
+			<option hlmNativeSelectOption value="todo">Todo</option>
+			<option hlmNativeSelectOption value="in-progress">In Progress</option>
+			<option hlmNativeSelectOption value="done">Done</option>
+			<option hlmNativeSelectOption value="cancelled">Cancelled</option>
+		</hlm-native-select>
+	`,
+}));
+
+export const Groups = meta.story(() => ({
+	template: `
+		<hlm-native-select>
+			<option hlmNativeSelectOption value="">Select department</option>
+			<optgroup hlmNativeSelectOptGroup label="Engineering">
+				<option hlmNativeSelectOption value="frontend">Frontend</option>
+				<option hlmNativeSelectOption value="backend">Backend</option>
+				<option hlmNativeSelectOption value="devops">DevOps</option>
+			</optgroup>
+			<optgroup hlmNativeSelectOptGroup label="Sales">
+				<option hlmNativeSelectOption value="sales-rep">Sales Rep</option>
+				<option hlmNativeSelectOption value="account-manager">Account Manager</option>
+				<option hlmNativeSelectOption value="sales-director">Sales Director</option>
+			</optgroup>
+			<optgroup hlmNativeSelectOptGroup label="Operations">
+				<option hlmNativeSelectOption value="support">Support</option>
+				<option hlmNativeSelectOption value="product-manager">Product Manager</option>
+				<option hlmNativeSelectOption value="ops-manager">Ops Manager</option>
+			</optgroup>
+		</hlm-native-select>
+	`,
+}));
+
+export const Disabled = meta.story(() => ({
+	template: `
+		<hlm-native-select disabled>
+			<option hlmNativeSelectOption value="">Disabled</option>
+			<option hlmNativeSelectOption value="apple">Apple</option>
+			<option hlmNativeSelectOption value="banana">Banana</option>
+			<option hlmNativeSelectOption value="blueberry">Blueberry</option>
+		</hlm-native-select>
+	`,
+}));
+
+export const Invalid = meta.story(() => ({
+	template: `
+		<hlm-native-select forceInvalid="true">
+			<option hlmNativeSelectOption value="">Error state</option>
+			<option hlmNativeSelectOption value="apple">Apple</option>
+			<option hlmNativeSelectOption value="banana">Banana</option>
+			<option hlmNativeSelectOption value="blueberry">Blueberry</option>
+		</hlm-native-select>
+	`,
+}));
+
+export const Form = meta.story(() => ({
+	template: `
+		<spartan-native-select-form-example />
+	`,
+}));

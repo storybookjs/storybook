@@ -12,45 +12,7 @@ import { map } from 'rxjs/operators';
 
 import preview from '../../.storybook/preview';
 
-/** Pagination with page navigation, next and previous links. */
-const meta = preview.meta({
-	title: 'Components/Pagination',
-	component: HlmPagination,
-	decorators: [
-		moduleMetadata({ imports: [HlmPaginationImports, HlmNumberedPagination] }),
-	],
-});
-
-export const Demo = meta.story({
-	render: () => ({
-		template: `
-			<nav hlmPagination>
-				<ul hlmPaginationContent>
-					<li hlmPaginationItem>
-						<hlm-pagination-previous link="/components/menubar" />
-					</li>
-					<li hlmPaginationItem>
-						<a hlmPaginationLink link="#">1</a>
-					</li>
-					<li hlmPaginationItem>
-						<a hlmPaginationLink link="#" isActive>2</a>
-					</li>
-					<li hlmPaginationItem>
-						<a hlmPaginationLink link="#">3</a>
-					</li>
-					<li hlmPaginationItem>
-						<hlm-pagination-ellipsis />
-					</li>
-					<li hlmPaginationItem>
-						<hlm-pagination-next link="/components/popover" />
-					</li>
-				</ul>
-			</nav>
-		`,
-	}),
-});
-
-// It uses `inject()` and `toSignal()`, which only a component can: the story draws the example as the component it is in spartan's docs.
+// QueryParams. It uses `inject()` and `toSignal()`, which only a component can: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-pagination-query-params',
 	imports: [HlmPaginationImports],
@@ -115,59 +77,7 @@ class PaginationQueryParams {
 	public pages = [1, 2, 3, 4];
 }
 
-export const QueryParams = meta.story({
-	decorators: [moduleMetadata({ imports: [PaginationQueryParams] })],
-	render: () => ({
-		template: `
-			<spartan-pagination-query-params />
-		`,
-	}),
-});
-
-export const IconOnlyPreviousNext = meta.story({
-	name: 'Icon Only (Previous/Next)',
-	render: () => ({
-		template: `
-			<nav hlmPagination>
-				<ul hlmPaginationContent>
-					<li hlmPaginationItem>
-						<hlm-pagination-previous iconOnly="true" link="/components/menubar" />
-					</li>
-					<li hlmPaginationItem>
-						<a hlmPaginationLink link="#">1</a>
-					</li>
-					<li hlmPaginationItem>
-						<a hlmPaginationLink link="#" isActive>2</a>
-					</li>
-					<li hlmPaginationItem>
-						<a hlmPaginationLink link="#">3</a>
-					</li>
-					<li hlmPaginationItem>
-						<hlm-pagination-ellipsis />
-					</li>
-					<li hlmPaginationItem>
-						<hlm-pagination-next iconOnly="true" link="/components/popover" />
-					</li>
-				</ul>
-			</nav>
-		`,
-	}),
-});
-
-export const AdvancedPagination = meta.story({
-	render: () => ({
-		props: {
-			page: signal(1),
-			pageSize: signal(10),
-			totalProducts: signal(100),
-		},
-		template: `
-			<hlm-numbered-pagination [(currentPage)]="page" [(itemsPerPage)]="pageSize" [totalItems]="totalProducts()" />
-		`,
-	}),
-});
-
-// It uses `inject()` and `toSignal()`, which only a component can: the story draws the example as the component it is in spartan's docs.
+// AdvancedPaginationQueryParams. It uses `inject()` and `toSignal()`, which only a component can: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-pagination-advanced-query-params',
 	imports: [HlmNumberedPaginationQueryParams],
@@ -208,16 +118,99 @@ class PaginationAdvancedQuery {
 	public readonly totalProducts = signal(100);
 }
 
+/** Pagination with page navigation, next and previous links. */
+const meta = preview.meta({
+	title: 'Components/Pagination',
+	component: HlmPagination,
+	decorators: [
+		moduleMetadata({
+			imports: [
+				HlmPaginationImports,
+				PaginationQueryParams,
+				HlmNumberedPagination,
+				PaginationAdvancedQuery,
+			],
+		}),
+	],
+});
+
+export const Demo = meta.story(() => ({
+	template: `
+		<nav hlmPagination>
+			<ul hlmPaginationContent>
+				<li hlmPaginationItem>
+					<hlm-pagination-previous link="/components/menubar" />
+				</li>
+				<li hlmPaginationItem>
+					<a hlmPaginationLink link="#">1</a>
+				</li>
+				<li hlmPaginationItem>
+					<a hlmPaginationLink link="#" isActive>2</a>
+				</li>
+				<li hlmPaginationItem>
+					<a hlmPaginationLink link="#">3</a>
+				</li>
+				<li hlmPaginationItem>
+					<hlm-pagination-ellipsis />
+				</li>
+				<li hlmPaginationItem>
+					<hlm-pagination-next link="/components/popover" />
+				</li>
+			</ul>
+		</nav>
+	`,
+}));
+
+export const QueryParams = meta.story(() => ({
+	template: `
+		<spartan-pagination-query-params />
+	`,
+}));
+
+export const IconOnlyPreviousNext = meta.story(() => ({
+	template: `
+		<nav hlmPagination>
+			<ul hlmPaginationContent>
+				<li hlmPaginationItem>
+					<hlm-pagination-previous iconOnly="true" link="/components/menubar" />
+				</li>
+				<li hlmPaginationItem>
+					<a hlmPaginationLink link="#">1</a>
+				</li>
+				<li hlmPaginationItem>
+					<a hlmPaginationLink link="#" isActive>2</a>
+				</li>
+				<li hlmPaginationItem>
+					<a hlmPaginationLink link="#">3</a>
+				</li>
+				<li hlmPaginationItem>
+					<hlm-pagination-ellipsis />
+				</li>
+				<li hlmPaginationItem>
+					<hlm-pagination-next iconOnly="true" link="/components/popover" />
+				</li>
+			</ul>
+		</nav>
+	`,
+}));
+
+export const AdvancedPagination = meta.story(() => ({
+	props: {
+		page: signal(1),
+		pageSize: signal(10),
+		totalProducts: signal(100),
+	},
+	template: `
+		<hlm-numbered-pagination [(currentPage)]="page" [(itemsPerPage)]="pageSize" [totalItems]="totalProducts()" />
+	`,
+}));
+
 /**
  * Use `hlm-numbered-pagination-query-params` instead of `hlm-numbered-pagination` to synchronize
  * pagination state with query params.
  */
-export const AdvancedPaginationQueryParams = meta.story({
-	name: 'Advanced Pagination - Query Params',
-	decorators: [moduleMetadata({ imports: [PaginationAdvancedQuery] })],
-	render: () => ({
-		template: `
-			<spartan-pagination-advanced-query-params />
-		`,
-	}),
-});
+export const AdvancedPaginationQueryParams = meta.story(() => ({
+	template: `
+		<spartan-pagination-advanced-query-params />
+	`,
+}));

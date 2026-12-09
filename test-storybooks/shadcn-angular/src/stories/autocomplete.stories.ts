@@ -8,790 +8,7 @@ import { moduleMetadata } from '@storybook/angular-vite';
 
 import preview from '../../.storybook/preview';
 
-/** Autocomplete input and dropdown selection with filtering options. */
-const meta = preview.meta({
-	title: 'Components/Autocomplete',
-	component: HlmAutocomplete,
-	decorators: [
-		moduleMetadata({ imports: [HlmAutocompleteImports, HlmFieldImports] }),
-	],
-});
-
-export const Demo = meta.story({
-	render: () => {
-		const _components = [
-			{ id: 'accordion', value: 'Accordion' },
-			{ id: 'alert-dialog', value: 'Alert dialog' },
-			{ id: 'autocomplete', value: 'Autocomplete' },
-			{ id: 'avatar', value: 'Avatar' },
-			{ id: 'checkbox', value: 'Checkbox' },
-			{ id: 'collapsible', value: 'Collapsible' },
-			{ id: 'combobox', value: 'Combobox' },
-			{ id: 'command', value: 'Command' },
-			{ id: 'context-menu', value: 'Context menu' },
-			{ id: 'data-table', value: 'Data table' },
-			{ id: 'date-picker', value: 'Date picker' },
-			{ id: 'dialog', value: 'Dialog' },
-			{ id: 'field', value: 'Field' },
-			{ id: 'input', value: 'Input' },
-			{ id: 'menubar', value: 'Menubar' },
-			{ id: 'navigation-menu', value: 'Navigation menu' },
-			{ id: 'popover', value: 'Popover' },
-			{ id: 'progress', value: 'Progress' },
-			{ id: 'radio', value: 'Radio' },
-			{ id: 'scroll-area', value: 'Scroll area' },
-			{ id: 'select', value: 'Select' },
-			{ id: 'separator', value: 'Separator' },
-			{ id: 'skeleton', value: 'Skeleton' },
-			{ id: 'slider', value: 'Slider' },
-			{ id: 'sonner', value: 'Sonner' },
-			{ id: 'spinner', value: 'Spinner' },
-			{ id: 'switch', value: 'Switch' },
-			{ id: 'table', value: 'Table' },
-			{ id: 'tabs', value: 'Tabs' },
-			{ id: 'textarea', value: 'Textarea' },
-			{ id: 'toggle', value: 'Toggle' },
-			{ id: 'toggle-group', value: 'Toggle group' },
-			{ id: 'tooltip', value: 'Tooltip' },
-		];
-		const search = signal('');
-		const filteredOptions = computed(() =>
-			_components.filter((component) => component.value.toLowerCase().includes(search().toLowerCase())),
-		);
-		return {
-			props: {
-				_components,
-				search,
-				filteredOptions,
-			},
-			template: `
-				<hlm-autocomplete [(search)]="search">
-					<hlm-autocomplete-input placeholder="Search components" />
-					<hlm-autocomplete-content *hlmAutocompletePortal>
-						<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
-						<div hlmAutocompleteList>
-							@for (component of filteredOptions(); track $index) {
-								<hlm-autocomplete-item [value]="component.value">
-									{{ component.value }}
-								</hlm-autocomplete-item>
-							}
-						</div>
-					</hlm-autocomplete-content>
-				</hlm-autocomplete>
-			`,
-		};
-	},
-});
-
-export const WithClearButton = meta.story({
-	render: () => {
-		const _options = [
-			'Accordion',
-			'Alert dialog',
-			'Autocomplete',
-			'Avatar',
-			'Checkbox',
-			'Collapsible',
-			'Combobox',
-			'Command',
-			'Context menu',
-			'Data table',
-			'Date picker',
-			'Dialog',
-			'Field',
-			'Input',
-			'Menubar',
-			'Navigation menu',
-			'Popover',
-			'Progress',
-			'Radio',
-			'Scroll area',
-			'Select',
-			'Separator',
-			'Skeleton',
-			'Slider',
-			'Sonner',
-			'Spinner',
-			'Switch',
-			'Table',
-			'Tabs',
-			'Textarea',
-			'Toast',
-			'Toggle',
-			'Tooltip',
-		];
-		const search = signal('');
-		const filteredOptions = computed(() =>
-			_options.filter((option) => option.toLowerCase().includes(search().toLowerCase())),
-		);
-		return {
-			props: {
-				_options,
-				search,
-				filteredOptions,
-			},
-			template: `
-				<hlm-autocomplete [(search)]="search">
-					<hlm-autocomplete-input placeholder="Search components" showClear />
-					<hlm-autocomplete-content *hlmAutocompletePortal>
-						<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
-						<div hlmAutocompleteList>
-							@for (option of filteredOptions(); track $index) {
-								<hlm-autocomplete-item [value]="option">
-									{{ option }}
-								</hlm-autocomplete-item>
-							}
-						</div>
-					</hlm-autocomplete-content>
-				</hlm-autocomplete>
-			`,
-		};
-	},
-});
-
-export const Disabled = meta.story({
-	render: () => {
-		const _options = [
-			'Accordion',
-			'Alert dialog',
-			'Autocomplete',
-			'Avatar',
-			'Checkbox',
-			'Collapsible',
-			'Combobox',
-			'Command',
-			'Context menu',
-			'Data table',
-			'Date picker',
-			'Dialog',
-			'Field',
-			'Input',
-			'Menubar',
-			'Navigation menu',
-			'Popover',
-			'Progress',
-			'Radio',
-			'Scroll area',
-			'Select',
-			'Separator',
-			'Skeleton',
-			'Slider',
-			'Sonner',
-			'Spinner',
-			'Switch',
-			'Table',
-			'Tabs',
-			'Textarea',
-			'Toast',
-			'Toggle',
-			'Tooltip',
-		];
-		const search = signal('');
-		const filteredOptions = computed(() =>
-			_options.filter((option) => option.toLowerCase().includes(search().toLowerCase())),
-		);
-		return {
-			props: {
-				_options,
-				search,
-				filteredOptions,
-			},
-			template: `
-				<hlm-autocomplete [(search)]="search" disabled>
-					<hlm-autocomplete-input placeholder="Search components" />
-					<hlm-autocomplete-content *hlmAutocompletePortal>
-						<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
-						<div hlmAutocompleteList>
-							@for (option of filteredOptions(); track $index) {
-								<hlm-autocomplete-item [value]="option">
-									{{ option }}
-								</hlm-autocomplete-item>
-							}
-						</div>
-					</hlm-autocomplete-content>
-				</hlm-autocomplete>
-			`,
-		};
-	},
-});
-
-export const Invalid = meta.story({
-	render: () => {
-		const _options = [
-			'Accordion',
-			'Alert dialog',
-			'Autocomplete',
-			'Avatar',
-			'Checkbox',
-			'Collapsible',
-			'Combobox',
-			'Command',
-			'Context menu',
-			'Data table',
-			'Date picker',
-			'Dialog',
-			'Field',
-			'Input',
-			'Menubar',
-			'Navigation menu',
-			'Popover',
-			'Progress',
-			'Radio',
-			'Scroll area',
-			'Select',
-			'Separator',
-			'Skeleton',
-			'Slider',
-			'Sonner',
-			'Spinner',
-			'Switch',
-			'Table',
-			'Tabs',
-			'Textarea',
-			'Toast',
-			'Toggle',
-			'Tooltip',
-		];
-		const search = signal('');
-		const filteredOptions = computed(() =>
-			_options.filter((option) => option.toLowerCase().includes(search().toLowerCase())),
-		);
-		return {
-			props: {
-				_options,
-				search,
-				filteredOptions,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<hlm-field forceInvalid>
-						<label hlmFieldLabel>Component</label>
-						<hlm-autocomplete [(search)]="search">
-							<hlm-autocomplete-input forceInvalid placeholder="Search components" />
-							<hlm-autocomplete-content *hlmAutocompletePortal>
-								<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
-								<div hlmAutocompleteList>
-									@for (option of filteredOptions(); track $index) {
-										<hlm-autocomplete-item [value]="option">
-											{{ option }}
-										</hlm-autocomplete-item>
-									}
-								</div>
-							</hlm-autocomplete-content>
-						</hlm-autocomplete>
-						<hlm-field-error>Please select a component.</hlm-field-error>
-					</hlm-field>
-				</div>
-			`,
-		};
-	},
-});
-
-export const AutoHighlight = meta.story({
-	name: 'Auto highlight',
-	render: () => {
-		const _components = [
-			{ id: 'accordion', value: 'Accordion' },
-			{ id: 'alert-dialog', value: 'Alert dialog' },
-			{ id: 'autocomplete', value: 'Autocomplete' },
-			{ id: 'avatar', value: 'Avatar' },
-			{ id: 'checkbox', value: 'Checkbox' },
-			{ id: 'collapsible', value: 'Collapsible' },
-			{ id: 'combobox', value: 'Combobox' },
-			{ id: 'command', value: 'Command' },
-			{ id: 'context-menu', value: 'Context menu' },
-			{ id: 'data-table', value: 'Data table' },
-			{ id: 'date-picker', value: 'Date picker' },
-			{ id: 'dialog', value: 'Dialog' },
-			{ id: 'field', value: 'Field' },
-			{ id: 'input', value: 'Input' },
-			{ id: 'menubar', value: 'Menubar' },
-			{ id: 'navigation-menu', value: 'Navigation menu' },
-			{ id: 'popover', value: 'Popover' },
-			{ id: 'progress', value: 'Progress' },
-			{ id: 'radio', value: 'Radio' },
-			{ id: 'scroll-area', value: 'Scroll area' },
-			{ id: 'select', value: 'Select' },
-			{ id: 'separator', value: 'Separator' },
-			{ id: 'skeleton', value: 'Skeleton' },
-			{ id: 'slider', value: 'Slider' },
-			{ id: 'sonner', value: 'Sonner' },
-			{ id: 'spinner', value: 'Spinner' },
-			{ id: 'switch', value: 'Switch' },
-			{ id: 'table', value: 'Table' },
-			{ id: 'tabs', value: 'Tabs' },
-			{ id: 'textarea', value: 'Textarea' },
-			{ id: 'toggle', value: 'Toggle' },
-			{ id: 'toggle-group', value: 'Toggle group' },
-			{ id: 'tooltip', value: 'Tooltip' },
-		];
-		const search = signal('');
-		const filteredOptions = computed(() =>
-			_components.filter((component) => component.value.toLowerCase().includes(search().toLowerCase())),
-		);
-		return {
-			props: {
-				_components,
-				search,
-				filteredOptions,
-			},
-			template: `
-				<hlm-autocomplete [(search)]="search" autoHighlight>
-					<hlm-autocomplete-input placeholder="Search components" />
-					<hlm-autocomplete-content *hlmAutocompletePortal>
-						<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
-						<div hlmAutocompleteList>
-							@for (component of filteredOptions(); track $index) {
-								<hlm-autocomplete-item [value]="component.value">
-									{{ component.value }}
-								</hlm-autocomplete-item>
-							}
-						</div>
-					</hlm-autocomplete-content>
-				</hlm-autocomplete>
-			`,
-		};
-	},
-});
-
-export const AutoHighlightSearch = meta.story({
-	name: 'Auto highlight (search)',
-	render: () => {
-		const _tags = [
-			{ id: 't1', value: 'feature' },
-			{ id: 't2', value: 'fix' },
-			{ id: 't3', value: 'bug' },
-			{ id: 't4', value: 'docs' },
-			{ id: 't5', value: 'internal' },
-			{ id: 't6', value: 'mobile' },
-			{ id: 'accordion', value: 'Accordion' },
-			{ id: 'alert-dialog', value: 'Alert dialog' },
-			{ id: 'autocomplete', value: 'Autocomplete' },
-			{ id: 'avatar', value: 'Avatar' },
-			{ id: 'checkbox', value: 'Checkbox' },
-			{ id: 'collapsible', value: 'Collapsible' },
-			{ id: 'combobox', value: 'Combobox' },
-			{ id: 'command', value: 'Command' },
-			{ id: 'context-menu', value: 'Context menu' },
-			{ id: 'data-table', value: 'Data table' },
-			{ id: 'date-picker', value: 'Date picker' },
-			{ id: 'dialog', value: 'Dialog' },
-			{ id: 'field', value: 'Field' },
-			{ id: 'input', value: 'Input' },
-			{ id: 'menubar', value: 'Menubar' },
-			{ id: 'navigation-menu', value: 'Navigation menu' },
-			{ id: 'popover', value: 'Popover' },
-			{ id: 'progress', value: 'Progress' },
-			{ id: 'radio', value: 'Radio' },
-			{ id: 'scroll-area', value: 'Scroll area' },
-			{ id: 'select', value: 'Select' },
-			{ id: 'separator', value: 'Separator' },
-			{ id: 'skeleton', value: 'Skeleton' },
-			{ id: 'slider', value: 'Slider' },
-			{ id: 'sonner', value: 'Sonner' },
-			{ id: 'spinner', value: 'Spinner' },
-			{ id: 'switch', value: 'Switch' },
-			{ id: 'table', value: 'Table' },
-			{ id: 'tabs', value: 'Tabs' },
-			{ id: 'textarea', value: 'Textarea' },
-			{ id: 'toggle', value: 'Toggle' },
-			{ id: 'toggle-group', value: 'Toggle group' },
-			{ id: 'tooltip', value: 'Tooltip' },
-		];
-		const value = signal<string | null>(null);
-		const search = signal('');
-		const filteredOptions = computed(() =>
-			_tags.filter((option) => option.value.toLowerCase().includes(search().toLowerCase())),
-		);
-		return {
-			props: {
-				_tags,
-				value,
-				search,
-				filteredOptions,
-			},
-			template: `
-				<p class="mb-4">
-					<span class="font-semibold">Tag:</span>
-					{{ value() }}
-				</p>
-
-				<hlm-autocomplete-search [(value)]="value" [(search)]="search" autoHighlight>
-					<hlm-autocomplete-input placeholder="Search tags" />
-					<hlm-autocomplete-content *hlmAutocompletePortal>
-						<hlm-autocomplete-empty>No tags found.</hlm-autocomplete-empty>
-						<div hlmAutocompleteList>
-							@for (tag of filteredOptions(); track $index) {
-								<hlm-autocomplete-item [value]="tag">
-									{{ tag.value }}
-								</hlm-autocomplete-item>
-							}
-						</div>
-					</hlm-autocomplete-content>
-				</hlm-autocomplete-search>
-			`,
-		};
-	},
-});
-
-export const WithGroups = meta.story({
-	render: () => {
-		const _timezones = [
-			{
-				value: 'Americas',
-				items: [
-					'(GMT-5) New York',
-					'(GMT-8) Los Angeles',
-					'(GMT-6) Chicago',
-					'(GMT-5) Toronto',
-					'(GMT-8) Vancouver',
-					'(GMT-3) São Paulo',
-				],
-			},
-			{
-				value: 'Europe',
-				items: [
-					'(GMT+0) London',
-					'(GMT+1) Paris',
-					'(GMT+1) Berlin',
-					'(GMT+1) Rome',
-					'(GMT+1) Madrid',
-					'(GMT+1) Amsterdam',
-				],
-			},
-			{
-				value: 'Asia/Pacific',
-				items: [
-					'(GMT+9) Tokyo',
-					'(GMT+8) Shanghai',
-					'(GMT+8) Singapore',
-					'(GMT+4) Dubai',
-					'(GMT+11) Sydney',
-					'(GMT+9) Seoul',
-				],
-			},
-		];
-		const search = signal('');
-		const filteredTimezones = computed(() => {
-			const search = search().toLowerCase();
-			return _timezones
-				.map((timezoneGroup) => ({
-					...timezoneGroup,
-					items: timezoneGroup.items.filter((timezone) => timezone.toLowerCase().includes(search)),
-				}))
-				.filter((timezoneGroup) => timezoneGroup.items.length > 0);
-		});
-		return {
-			props: {
-				_timezones,
-				search,
-				filteredTimezones,
-			},
-			template: `
-				<hlm-autocomplete [(search)]="search">
-					<hlm-autocomplete-input placeholder="Select a timezone" />
-					<hlm-autocomplete-content *hlmAutocompletePortal>
-						<hlm-autocomplete-empty>No items found.</hlm-autocomplete-empty>
-						<div hlmAutocompleteList>
-							@for (timezoneGroup of filteredTimezones(); track $index) {
-								<div hlmAutocompleteGroup>
-									<div hlmAutocompleteLabel>{{ timezoneGroup.value }}</div>
-									@for (timezone of timezoneGroup.items; track $index) {
-										<hlm-autocomplete-item [value]="timezone">{{ timezone }}</hlm-autocomplete-item>
-									}
-								</div>
-							}
-						</div>
-					</hlm-autocomplete-content>
-				</hlm-autocomplete>
-			`,
-		};
-	},
-});
-
-export const WithGroupAndSeparators = meta.story({
-	name: 'With Group and Separators',
-	render: () => {
-		const _timezones = [
-			{
-				value: 'Americas',
-				items: [
-					'(GMT-5) New York',
-					'(GMT-8) Los Angeles',
-					'(GMT-6) Chicago',
-					'(GMT-5) Toronto',
-					'(GMT-8) Vancouver',
-					'(GMT-3) São Paulo',
-				],
-			},
-			{
-				value: 'Europe',
-				items: [
-					'(GMT+0) London',
-					'(GMT+1) Paris',
-					'(GMT+1) Berlin',
-					'(GMT+1) Rome',
-					'(GMT+1) Madrid',
-					'(GMT+1) Amsterdam',
-				],
-			},
-			{
-				value: 'Asia/Pacific',
-				items: [
-					'(GMT+9) Tokyo',
-					'(GMT+8) Shanghai',
-					'(GMT+8) Singapore',
-					'(GMT+4) Dubai',
-					'(GMT+11) Sydney',
-					'(GMT+9) Seoul',
-				],
-			},
-		];
-		const search = signal('');
-		const filteredTimezones = computed(() => {
-			const search = search().toLowerCase();
-			return _timezones
-				.map((timezoneGroup) => ({
-					...timezoneGroup,
-					items: timezoneGroup.items.filter((timezone) => timezone.toLowerCase().includes(search)),
-				}))
-				.filter((timezoneGroup) => timezoneGroup.items.length > 0);
-		});
-		return {
-			props: {
-				_timezones,
-				search,
-				filteredTimezones,
-			},
-			template: `
-				<hlm-autocomplete [(search)]="search">
-					<hlm-autocomplete-input placeholder="Select a timezone" />
-					<hlm-autocomplete-content *hlmAutocompletePortal>
-						<hlm-autocomplete-empty>No items found.</hlm-autocomplete-empty>
-						<div hlmAutocompleteList>
-							@for (timezoneGroup of filteredTimezones(); track $index) {
-								<div hlmAutocompleteGroup>
-									<div hlmAutocompleteLabel>{{ timezoneGroup.value }}</div>
-									@for (timezone of timezoneGroup.items; track $index) {
-										<hlm-autocomplete-item [value]="timezone">{{ timezone }}</hlm-autocomplete-item>
-									}
-									<div hlmAutocompleteSeparator></div>
-								</div>
-							}
-						</div>
-					</hlm-autocomplete-content>
-				</hlm-autocomplete>
-			`,
-		};
-	},
-});
-
-/**
- * Customize the selected value for object values by providing a custom `itemToString` function.
- */
-export const ObjectCustomLabel = meta.story({
-	name: 'Object (custom label)',
-	render: () => {
-		type Country = {
-			name: string;
-			code: string;
-			flag: string;
-		};
-		const _countries = [
-			{ name: 'Argentina', code: 'AR', flag: '🇦🇷' },
-			{ name: 'Australia', code: 'AU', flag: '🇦🇺' },
-			{ name: 'Belgium', code: 'BE', flag: '🇧🇪' },
-			{ name: 'Brazil', code: 'BR', flag: '🇧🇷' },
-			{ name: 'Canada', code: 'CA', flag: '🇨🇦' },
-			{ name: 'China', code: 'CN', flag: '🇨🇳' },
-			{ name: 'France', code: 'FR', flag: '🇫🇷' },
-			{ name: 'Germany', code: 'DE', flag: '🇩🇪' },
-			{ name: 'India', code: 'IN', flag: '🇮🇳' },
-			{ name: 'Italy', code: 'IT', flag: '🇮🇹' },
-			{ name: 'Japan', code: 'JP', flag: '🇯🇵' },
-			{ name: 'Mexico', code: 'MX', flag: '🇲🇽' },
-			{ name: 'Netherlands', code: 'NL', flag: '🇳🇱' },
-			{ name: 'Norway', code: 'NO', flag: '🇳🇴' },
-			{ name: 'Russia', code: 'RU', flag: '🇷🇺' },
-			{ name: 'South Africa', code: 'ZA', flag: '🇿🇦' },
-			{ name: 'South Korea', code: 'KR', flag: '🇰🇷' },
-			{ name: 'Spain', code: 'ES', flag: '🇪🇸' },
-			{ name: 'Sweden', code: 'SE', flag: '🇸🇪' },
-			{ name: 'Switzerland', code: 'CH', flag: '🇨🇭' },
-			{ name: 'United Kingdom', code: 'GB', flag: '🇬🇧' },
-			{ name: 'United States', code: 'US', flag: '🇺🇸' },
-		];
-		const search = signal<string>('');
-		const itemToString = (item: Country): string => {
-			return `${item.flag} ${item.name}`;
-		};
-		const filteredCountries = computed(() =>
-			_countries.filter(
-				(country) =>
-					country.name.toLowerCase().includes(search().toLowerCase()) ||
-					`${country.flag} ${country.name}`.toLowerCase().includes(search().toLowerCase()),
-			),
-		);
-		return {
-			props: {
-				_countries,
-				search,
-				itemToString,
-				filteredCountries,
-			},
-			template: `
-				<hlm-autocomplete [(search)]="search" [itemToString]="itemToString">
-					<hlm-autocomplete-input placeholder="Search countries" />
-					<hlm-autocomplete-content *hlmAutocompletePortal>
-						<hlm-autocomplete-empty>No countries found.</hlm-autocomplete-empty>
-						<div hlmAutocompleteList>
-							@for (option of filteredCountries(); track $index) {
-								<hlm-autocomplete-item [value]="option">{{ option.flag }} {{ option.name }}</hlm-autocomplete-item>
-							}
-						</div>
-					</hlm-autocomplete-content>
-				</hlm-autocomplete>
-			`,
-		};
-	},
-});
-
-/** Use `itemToString` to resolve the `id` value as the display string `name` . */
-export const ObjectIdValue = meta.story({
-	name: 'Object (id value)',
-	render: () => {
-		const _assignees = [
-			{ id: '1', name: 'Marty McFly' },
-			{ id: '2', name: 'Doc Brown' },
-			{ id: '3', name: 'Biff Tannen' },
-			{ id: '4', name: 'George McFly' },
-			{ id: '5', name: 'Jennifer Parker' },
-			{ id: '6', name: 'Emmett Brown' },
-			{ id: '7', name: 'Einstein' },
-			{ id: '8', name: 'Clara Clayton' },
-			{ id: '9', name: 'Needles' },
-			{ id: '10', name: 'Goldie Wilson' },
-			{ id: '11', name: 'Marvin Berry' },
-			{ id: '12', name: 'Lorraine Baines' },
-			{ id: '13', name: 'Strickland' },
-		];
-		const search = signal<string>('');
-		const itemToString = (assigneeId: string) =>
-			_assignees.find((assignee) => assignee.id === assigneeId)?.name ?? '';
-		const filteredOptions = computed(() => {
-			return _assignees.filter((assignee) => assignee.name.toLowerCase().includes(search().toLowerCase()));
-		});
-		return {
-			props: {
-				_assignees,
-				search,
-				itemToString,
-				filteredOptions,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<hlm-autocomplete [(search)]="search" [itemToString]="itemToString">
-						<hlm-autocomplete-input placeholder="Search reviewers" />
-						<hlm-autocomplete-content *hlmAutocompletePortal>
-							<hlm-autocomplete-empty>No reviewer found.</hlm-autocomplete-empty>
-							<div hlmAutocompleteList>
-								@for (option of filteredOptions(); track $index) {
-									<hlm-autocomplete-item [value]="option.id">{{ option.name }}</hlm-autocomplete-item>
-								}
-							</div>
-						</hlm-autocomplete-content>
-					</hlm-autocomplete>
-				</div>
-			`,
-		};
-	},
-});
-
-/**
- * Use `hlm-autocomplete-search` to allow free-form text input along with option selection. The
- * selected option is transformed to string via `itemToString` .
- */
-export const FreeFormText = meta.story({
-	name: 'Free-form text',
-	render: () => {
-		const _tags = [
-			{ id: 't1', value: 'feature' },
-			{ id: 't2', value: 'fix' },
-			{ id: 't3', value: 'bug' },
-			{ id: 't4', value: 'docs' },
-			{ id: 't5', value: 'internal' },
-			{ id: 't6', value: 'mobile' },
-			{ id: 'accordion', value: 'Accordion' },
-			{ id: 'alert-dialog', value: 'Alert dialog' },
-			{ id: 'autocomplete', value: 'Autocomplete' },
-			{ id: 'avatar', value: 'Avatar' },
-			{ id: 'checkbox', value: 'Checkbox' },
-			{ id: 'collapsible', value: 'Collapsible' },
-			{ id: 'combobox', value: 'Combobox' },
-			{ id: 'command', value: 'Command' },
-			{ id: 'context-menu', value: 'Context menu' },
-			{ id: 'data-table', value: 'Data table' },
-			{ id: 'date-picker', value: 'Date picker' },
-			{ id: 'dialog', value: 'Dialog' },
-			{ id: 'field', value: 'Field' },
-			{ id: 'input', value: 'Input' },
-			{ id: 'menubar', value: 'Menubar' },
-			{ id: 'navigation-menu', value: 'Navigation menu' },
-			{ id: 'popover', value: 'Popover' },
-			{ id: 'progress', value: 'Progress' },
-			{ id: 'radio', value: 'Radio' },
-			{ id: 'scroll-area', value: 'Scroll area' },
-			{ id: 'select', value: 'Select' },
-			{ id: 'separator', value: 'Separator' },
-			{ id: 'skeleton', value: 'Skeleton' },
-			{ id: 'slider', value: 'Slider' },
-			{ id: 'sonner', value: 'Sonner' },
-			{ id: 'spinner', value: 'Spinner' },
-			{ id: 'switch', value: 'Switch' },
-			{ id: 'table', value: 'Table' },
-			{ id: 'tabs', value: 'Tabs' },
-			{ id: 'textarea', value: 'Textarea' },
-			{ id: 'toggle', value: 'Toggle' },
-			{ id: 'toggle-group', value: 'Toggle group' },
-			{ id: 'tooltip', value: 'Tooltip' },
-		];
-		const value = signal<string | null>(null);
-		const search = signal('');
-		const filteredOptions = computed(() =>
-			_tags.filter((option) => option.value.toLowerCase().includes(search().toLowerCase())),
-		);
-		return {
-			props: {
-				_tags,
-				value,
-				search,
-				filteredOptions,
-			},
-			template: `
-				<p class="mb-4">
-					<span class="font-semibold">Tag:</span>
-					{{ value() }}
-				</p>
-
-				<hlm-autocomplete-search [(value)]="value" [(search)]="search">
-					<hlm-autocomplete-input placeholder="Search tags" />
-					<hlm-autocomplete-content *hlmAutocompletePortal>
-						<hlm-autocomplete-empty>No tags found.</hlm-autocomplete-empty>
-						<div hlmAutocompleteList>
-							@for (tag of filteredOptions(); track $index) {
-								<hlm-autocomplete-item [value]="tag">
-									{{ tag.value }}
-								</hlm-autocomplete-item>
-							}
-						</div>
-					</hlm-autocomplete-content>
-				</hlm-autocomplete-search>
-			`,
-		};
-	},
-});
-
-// It uses `resource()`, which only a component can: the story draws the example as the component it is in spartan's docs.
+// AsyncSearch. It uses `resource()`, which only a component can: the story draws the example as the component it is in spartan's docs.
 interface Movie {
 	id: string;
 	title: string;
@@ -976,17 +193,7 @@ class AutocompleteAsyncPreview {
 	];
 }
 
-export const AsyncSearch = meta.story({
-	name: 'Async search',
-	decorators: [moduleMetadata({ imports: [AutocompleteAsyncPreview] })],
-	render: () => ({
-		template: `
-			<spartan-autocomplete-async-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// Form. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 interface SpartanComponent {
 	id: string;
 	value: string;
@@ -1086,16 +293,7 @@ class AutocompleteFormPreview {
 	);
 }
 
-export const Form = meta.story({
-	decorators: [moduleMetadata({ imports: [AutocompleteFormPreview] })],
-	render: () => ({
-		template: `
-			<spartan-autocomplete-form-preview />
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// FormFreeFormText. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 interface Tag {
 	id: string;
 	value: string;
@@ -1202,12 +400,783 @@ class AutocompleteSearchFormPreview {
 	);
 }
 
-export const FormFreeFormText = meta.story({
-	name: 'Form (Free-form text)',
-	decorators: [moduleMetadata({ imports: [AutocompleteSearchFormPreview] })],
-	render: () => ({
-		template: `
-			<spartan-autocomplete-search-form-preview />
-		`,
-	}),
+/** Autocomplete input and dropdown selection with filtering options. */
+const meta = preview.meta({
+	title: 'Components/Autocomplete',
+	component: HlmAutocomplete,
+	decorators: [
+		moduleMetadata({
+			imports: [
+				HlmAutocompleteImports,
+				HlmFieldImports,
+				AutocompleteAsyncPreview,
+				AutocompleteFormPreview,
+				AutocompleteSearchFormPreview,
+			],
+		}),
+	],
 });
+
+export const Demo = meta.story(() => {
+	const _components = [
+		{ id: 'accordion', value: 'Accordion' },
+		{ id: 'alert-dialog', value: 'Alert dialog' },
+		{ id: 'autocomplete', value: 'Autocomplete' },
+		{ id: 'avatar', value: 'Avatar' },
+		{ id: 'checkbox', value: 'Checkbox' },
+		{ id: 'collapsible', value: 'Collapsible' },
+		{ id: 'combobox', value: 'Combobox' },
+		{ id: 'command', value: 'Command' },
+		{ id: 'context-menu', value: 'Context menu' },
+		{ id: 'data-table', value: 'Data table' },
+		{ id: 'date-picker', value: 'Date picker' },
+		{ id: 'dialog', value: 'Dialog' },
+		{ id: 'field', value: 'Field' },
+		{ id: 'input', value: 'Input' },
+		{ id: 'menubar', value: 'Menubar' },
+		{ id: 'navigation-menu', value: 'Navigation menu' },
+		{ id: 'popover', value: 'Popover' },
+		{ id: 'progress', value: 'Progress' },
+		{ id: 'radio', value: 'Radio' },
+		{ id: 'scroll-area', value: 'Scroll area' },
+		{ id: 'select', value: 'Select' },
+		{ id: 'separator', value: 'Separator' },
+		{ id: 'skeleton', value: 'Skeleton' },
+		{ id: 'slider', value: 'Slider' },
+		{ id: 'sonner', value: 'Sonner' },
+		{ id: 'spinner', value: 'Spinner' },
+		{ id: 'switch', value: 'Switch' },
+		{ id: 'table', value: 'Table' },
+		{ id: 'tabs', value: 'Tabs' },
+		{ id: 'textarea', value: 'Textarea' },
+		{ id: 'toggle', value: 'Toggle' },
+		{ id: 'toggle-group', value: 'Toggle group' },
+		{ id: 'tooltip', value: 'Tooltip' },
+	];
+	const search = signal('');
+	const filteredOptions = computed(() =>
+		_components.filter((component) => component.value.toLowerCase().includes(search().toLowerCase())),
+	);
+	return {
+		props: {
+			_components,
+			search,
+			filteredOptions,
+		},
+		template: `
+			<hlm-autocomplete [(search)]="search">
+				<hlm-autocomplete-input placeholder="Search components" />
+				<hlm-autocomplete-content *hlmAutocompletePortal>
+					<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
+					<div hlmAutocompleteList>
+						@for (component of filteredOptions(); track $index) {
+							<hlm-autocomplete-item [value]="component.value">
+								{{ component.value }}
+							</hlm-autocomplete-item>
+						}
+					</div>
+				</hlm-autocomplete-content>
+			</hlm-autocomplete>
+		`,
+	};
+});
+
+export const WithClearButton = meta.story(() => {
+	const _options = [
+		'Accordion',
+		'Alert dialog',
+		'Autocomplete',
+		'Avatar',
+		'Checkbox',
+		'Collapsible',
+		'Combobox',
+		'Command',
+		'Context menu',
+		'Data table',
+		'Date picker',
+		'Dialog',
+		'Field',
+		'Input',
+		'Menubar',
+		'Navigation menu',
+		'Popover',
+		'Progress',
+		'Radio',
+		'Scroll area',
+		'Select',
+		'Separator',
+		'Skeleton',
+		'Slider',
+		'Sonner',
+		'Spinner',
+		'Switch',
+		'Table',
+		'Tabs',
+		'Textarea',
+		'Toast',
+		'Toggle',
+		'Tooltip',
+	];
+	const search = signal('');
+	const filteredOptions = computed(() =>
+		_options.filter((option) => option.toLowerCase().includes(search().toLowerCase())),
+	);
+	return {
+		props: {
+			_options,
+			search,
+			filteredOptions,
+		},
+		template: `
+			<hlm-autocomplete [(search)]="search">
+				<hlm-autocomplete-input placeholder="Search components" showClear />
+				<hlm-autocomplete-content *hlmAutocompletePortal>
+					<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
+					<div hlmAutocompleteList>
+						@for (option of filteredOptions(); track $index) {
+							<hlm-autocomplete-item [value]="option">
+								{{ option }}
+							</hlm-autocomplete-item>
+						}
+					</div>
+				</hlm-autocomplete-content>
+			</hlm-autocomplete>
+		`,
+	};
+});
+
+export const Disabled = meta.story(() => {
+	const _options = [
+		'Accordion',
+		'Alert dialog',
+		'Autocomplete',
+		'Avatar',
+		'Checkbox',
+		'Collapsible',
+		'Combobox',
+		'Command',
+		'Context menu',
+		'Data table',
+		'Date picker',
+		'Dialog',
+		'Field',
+		'Input',
+		'Menubar',
+		'Navigation menu',
+		'Popover',
+		'Progress',
+		'Radio',
+		'Scroll area',
+		'Select',
+		'Separator',
+		'Skeleton',
+		'Slider',
+		'Sonner',
+		'Spinner',
+		'Switch',
+		'Table',
+		'Tabs',
+		'Textarea',
+		'Toast',
+		'Toggle',
+		'Tooltip',
+	];
+	const search = signal('');
+	const filteredOptions = computed(() =>
+		_options.filter((option) => option.toLowerCase().includes(search().toLowerCase())),
+	);
+	return {
+		props: {
+			_options,
+			search,
+			filteredOptions,
+		},
+		template: `
+			<hlm-autocomplete [(search)]="search" disabled>
+				<hlm-autocomplete-input placeholder="Search components" />
+				<hlm-autocomplete-content *hlmAutocompletePortal>
+					<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
+					<div hlmAutocompleteList>
+						@for (option of filteredOptions(); track $index) {
+							<hlm-autocomplete-item [value]="option">
+								{{ option }}
+							</hlm-autocomplete-item>
+						}
+					</div>
+				</hlm-autocomplete-content>
+			</hlm-autocomplete>
+		`,
+	};
+});
+
+export const Invalid = meta.story(() => {
+	const _options = [
+		'Accordion',
+		'Alert dialog',
+		'Autocomplete',
+		'Avatar',
+		'Checkbox',
+		'Collapsible',
+		'Combobox',
+		'Command',
+		'Context menu',
+		'Data table',
+		'Date picker',
+		'Dialog',
+		'Field',
+		'Input',
+		'Menubar',
+		'Navigation menu',
+		'Popover',
+		'Progress',
+		'Radio',
+		'Scroll area',
+		'Select',
+		'Separator',
+		'Skeleton',
+		'Slider',
+		'Sonner',
+		'Spinner',
+		'Switch',
+		'Table',
+		'Tabs',
+		'Textarea',
+		'Toast',
+		'Toggle',
+		'Tooltip',
+	];
+	const search = signal('');
+	const filteredOptions = computed(() =>
+		_options.filter((option) => option.toLowerCase().includes(search().toLowerCase())),
+	);
+	return {
+		props: {
+			_options,
+			search,
+			filteredOptions,
+		},
+		template: `
+			<div class="w-full max-w-xs">
+				<hlm-field forceInvalid>
+					<label hlmFieldLabel>Component</label>
+					<hlm-autocomplete [(search)]="search">
+						<hlm-autocomplete-input forceInvalid placeholder="Search components" />
+						<hlm-autocomplete-content *hlmAutocompletePortal>
+							<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
+							<div hlmAutocompleteList>
+								@for (option of filteredOptions(); track $index) {
+									<hlm-autocomplete-item [value]="option">
+										{{ option }}
+									</hlm-autocomplete-item>
+								}
+							</div>
+						</hlm-autocomplete-content>
+					</hlm-autocomplete>
+					<hlm-field-error>Please select a component.</hlm-field-error>
+				</hlm-field>
+			</div>
+		`,
+	};
+});
+
+export const AutoHighlight = meta.story(() => {
+	const _components = [
+		{ id: 'accordion', value: 'Accordion' },
+		{ id: 'alert-dialog', value: 'Alert dialog' },
+		{ id: 'autocomplete', value: 'Autocomplete' },
+		{ id: 'avatar', value: 'Avatar' },
+		{ id: 'checkbox', value: 'Checkbox' },
+		{ id: 'collapsible', value: 'Collapsible' },
+		{ id: 'combobox', value: 'Combobox' },
+		{ id: 'command', value: 'Command' },
+		{ id: 'context-menu', value: 'Context menu' },
+		{ id: 'data-table', value: 'Data table' },
+		{ id: 'date-picker', value: 'Date picker' },
+		{ id: 'dialog', value: 'Dialog' },
+		{ id: 'field', value: 'Field' },
+		{ id: 'input', value: 'Input' },
+		{ id: 'menubar', value: 'Menubar' },
+		{ id: 'navigation-menu', value: 'Navigation menu' },
+		{ id: 'popover', value: 'Popover' },
+		{ id: 'progress', value: 'Progress' },
+		{ id: 'radio', value: 'Radio' },
+		{ id: 'scroll-area', value: 'Scroll area' },
+		{ id: 'select', value: 'Select' },
+		{ id: 'separator', value: 'Separator' },
+		{ id: 'skeleton', value: 'Skeleton' },
+		{ id: 'slider', value: 'Slider' },
+		{ id: 'sonner', value: 'Sonner' },
+		{ id: 'spinner', value: 'Spinner' },
+		{ id: 'switch', value: 'Switch' },
+		{ id: 'table', value: 'Table' },
+		{ id: 'tabs', value: 'Tabs' },
+		{ id: 'textarea', value: 'Textarea' },
+		{ id: 'toggle', value: 'Toggle' },
+		{ id: 'toggle-group', value: 'Toggle group' },
+		{ id: 'tooltip', value: 'Tooltip' },
+	];
+	const search = signal('');
+	const filteredOptions = computed(() =>
+		_components.filter((component) => component.value.toLowerCase().includes(search().toLowerCase())),
+	);
+	return {
+		props: {
+			_components,
+			search,
+			filteredOptions,
+		},
+		template: `
+			<hlm-autocomplete [(search)]="search" autoHighlight>
+				<hlm-autocomplete-input placeholder="Search components" />
+				<hlm-autocomplete-content *hlmAutocompletePortal>
+					<hlm-autocomplete-empty>No components found.</hlm-autocomplete-empty>
+					<div hlmAutocompleteList>
+						@for (component of filteredOptions(); track $index) {
+							<hlm-autocomplete-item [value]="component.value">
+								{{ component.value }}
+							</hlm-autocomplete-item>
+						}
+					</div>
+				</hlm-autocomplete-content>
+			</hlm-autocomplete>
+		`,
+	};
+});
+
+export const AutoHighlightSearch = meta.story(() => {
+	const _tags = [
+		{ id: 't1', value: 'feature' },
+		{ id: 't2', value: 'fix' },
+		{ id: 't3', value: 'bug' },
+		{ id: 't4', value: 'docs' },
+		{ id: 't5', value: 'internal' },
+		{ id: 't6', value: 'mobile' },
+		{ id: 'accordion', value: 'Accordion' },
+		{ id: 'alert-dialog', value: 'Alert dialog' },
+		{ id: 'autocomplete', value: 'Autocomplete' },
+		{ id: 'avatar', value: 'Avatar' },
+		{ id: 'checkbox', value: 'Checkbox' },
+		{ id: 'collapsible', value: 'Collapsible' },
+		{ id: 'combobox', value: 'Combobox' },
+		{ id: 'command', value: 'Command' },
+		{ id: 'context-menu', value: 'Context menu' },
+		{ id: 'data-table', value: 'Data table' },
+		{ id: 'date-picker', value: 'Date picker' },
+		{ id: 'dialog', value: 'Dialog' },
+		{ id: 'field', value: 'Field' },
+		{ id: 'input', value: 'Input' },
+		{ id: 'menubar', value: 'Menubar' },
+		{ id: 'navigation-menu', value: 'Navigation menu' },
+		{ id: 'popover', value: 'Popover' },
+		{ id: 'progress', value: 'Progress' },
+		{ id: 'radio', value: 'Radio' },
+		{ id: 'scroll-area', value: 'Scroll area' },
+		{ id: 'select', value: 'Select' },
+		{ id: 'separator', value: 'Separator' },
+		{ id: 'skeleton', value: 'Skeleton' },
+		{ id: 'slider', value: 'Slider' },
+		{ id: 'sonner', value: 'Sonner' },
+		{ id: 'spinner', value: 'Spinner' },
+		{ id: 'switch', value: 'Switch' },
+		{ id: 'table', value: 'Table' },
+		{ id: 'tabs', value: 'Tabs' },
+		{ id: 'textarea', value: 'Textarea' },
+		{ id: 'toggle', value: 'Toggle' },
+		{ id: 'toggle-group', value: 'Toggle group' },
+		{ id: 'tooltip', value: 'Tooltip' },
+	];
+	const value = signal<string | null>(null);
+	const search = signal('');
+	const filteredOptions = computed(() =>
+		_tags.filter((option) => option.value.toLowerCase().includes(search().toLowerCase())),
+	);
+	return {
+		props: {
+			_tags,
+			value,
+			search,
+			filteredOptions,
+		},
+		template: `
+			<p class="mb-4">
+				<span class="font-semibold">Tag:</span>
+				{{ value() }}
+			</p>
+
+			<hlm-autocomplete-search [(value)]="value" [(search)]="search" autoHighlight>
+				<hlm-autocomplete-input placeholder="Search tags" />
+				<hlm-autocomplete-content *hlmAutocompletePortal>
+					<hlm-autocomplete-empty>No tags found.</hlm-autocomplete-empty>
+					<div hlmAutocompleteList>
+						@for (tag of filteredOptions(); track $index) {
+							<hlm-autocomplete-item [value]="tag">
+								{{ tag.value }}
+							</hlm-autocomplete-item>
+						}
+					</div>
+				</hlm-autocomplete-content>
+			</hlm-autocomplete-search>
+		`,
+	};
+});
+
+export const WithGroups = meta.story(() => {
+	const _timezones = [
+		{
+			value: 'Americas',
+			items: [
+				'(GMT-5) New York',
+				'(GMT-8) Los Angeles',
+				'(GMT-6) Chicago',
+				'(GMT-5) Toronto',
+				'(GMT-8) Vancouver',
+				'(GMT-3) São Paulo',
+			],
+		},
+		{
+			value: 'Europe',
+			items: [
+				'(GMT+0) London',
+				'(GMT+1) Paris',
+				'(GMT+1) Berlin',
+				'(GMT+1) Rome',
+				'(GMT+1) Madrid',
+				'(GMT+1) Amsterdam',
+			],
+		},
+		{
+			value: 'Asia/Pacific',
+			items: [
+				'(GMT+9) Tokyo',
+				'(GMT+8) Shanghai',
+				'(GMT+8) Singapore',
+				'(GMT+4) Dubai',
+				'(GMT+11) Sydney',
+				'(GMT+9) Seoul',
+			],
+		},
+	];
+	const search = signal('');
+	const filteredTimezones = computed(() => {
+		const search = search().toLowerCase();
+		return _timezones
+			.map((timezoneGroup) => ({
+				...timezoneGroup,
+				items: timezoneGroup.items.filter((timezone) => timezone.toLowerCase().includes(search)),
+			}))
+			.filter((timezoneGroup) => timezoneGroup.items.length > 0);
+	});
+	return {
+		props: {
+			_timezones,
+			search,
+			filteredTimezones,
+		},
+		template: `
+			<hlm-autocomplete [(search)]="search">
+				<hlm-autocomplete-input placeholder="Select a timezone" />
+				<hlm-autocomplete-content *hlmAutocompletePortal>
+					<hlm-autocomplete-empty>No items found.</hlm-autocomplete-empty>
+					<div hlmAutocompleteList>
+						@for (timezoneGroup of filteredTimezones(); track $index) {
+							<div hlmAutocompleteGroup>
+								<div hlmAutocompleteLabel>{{ timezoneGroup.value }}</div>
+								@for (timezone of timezoneGroup.items; track $index) {
+									<hlm-autocomplete-item [value]="timezone">{{ timezone }}</hlm-autocomplete-item>
+								}
+							</div>
+						}
+					</div>
+				</hlm-autocomplete-content>
+			</hlm-autocomplete>
+		`,
+	};
+});
+
+export const WithGroupAndSeparators = meta.story(() => {
+	const _timezones = [
+		{
+			value: 'Americas',
+			items: [
+				'(GMT-5) New York',
+				'(GMT-8) Los Angeles',
+				'(GMT-6) Chicago',
+				'(GMT-5) Toronto',
+				'(GMT-8) Vancouver',
+				'(GMT-3) São Paulo',
+			],
+		},
+		{
+			value: 'Europe',
+			items: [
+				'(GMT+0) London',
+				'(GMT+1) Paris',
+				'(GMT+1) Berlin',
+				'(GMT+1) Rome',
+				'(GMT+1) Madrid',
+				'(GMT+1) Amsterdam',
+			],
+		},
+		{
+			value: 'Asia/Pacific',
+			items: [
+				'(GMT+9) Tokyo',
+				'(GMT+8) Shanghai',
+				'(GMT+8) Singapore',
+				'(GMT+4) Dubai',
+				'(GMT+11) Sydney',
+				'(GMT+9) Seoul',
+			],
+		},
+	];
+	const search = signal('');
+	const filteredTimezones = computed(() => {
+		const search = search().toLowerCase();
+		return _timezones
+			.map((timezoneGroup) => ({
+				...timezoneGroup,
+				items: timezoneGroup.items.filter((timezone) => timezone.toLowerCase().includes(search)),
+			}))
+			.filter((timezoneGroup) => timezoneGroup.items.length > 0);
+	});
+	return {
+		props: {
+			_timezones,
+			search,
+			filteredTimezones,
+		},
+		template: `
+			<hlm-autocomplete [(search)]="search">
+				<hlm-autocomplete-input placeholder="Select a timezone" />
+				<hlm-autocomplete-content *hlmAutocompletePortal>
+					<hlm-autocomplete-empty>No items found.</hlm-autocomplete-empty>
+					<div hlmAutocompleteList>
+						@for (timezoneGroup of filteredTimezones(); track $index) {
+							<div hlmAutocompleteGroup>
+								<div hlmAutocompleteLabel>{{ timezoneGroup.value }}</div>
+								@for (timezone of timezoneGroup.items; track $index) {
+									<hlm-autocomplete-item [value]="timezone">{{ timezone }}</hlm-autocomplete-item>
+								}
+								<div hlmAutocompleteSeparator></div>
+							</div>
+						}
+					</div>
+				</hlm-autocomplete-content>
+			</hlm-autocomplete>
+		`,
+	};
+});
+
+/**
+ * Customize the selected value for object values by providing a custom `itemToString` function.
+ */
+export const ObjectCustomLabel = meta.story(() => {
+	type Country = {
+		name: string;
+		code: string;
+		flag: string;
+	};
+	const _countries = [
+		{ name: 'Argentina', code: 'AR', flag: '🇦🇷' },
+		{ name: 'Australia', code: 'AU', flag: '🇦🇺' },
+		{ name: 'Belgium', code: 'BE', flag: '🇧🇪' },
+		{ name: 'Brazil', code: 'BR', flag: '🇧🇷' },
+		{ name: 'Canada', code: 'CA', flag: '🇨🇦' },
+		{ name: 'China', code: 'CN', flag: '🇨🇳' },
+		{ name: 'France', code: 'FR', flag: '🇫🇷' },
+		{ name: 'Germany', code: 'DE', flag: '🇩🇪' },
+		{ name: 'India', code: 'IN', flag: '🇮🇳' },
+		{ name: 'Italy', code: 'IT', flag: '🇮🇹' },
+		{ name: 'Japan', code: 'JP', flag: '🇯🇵' },
+		{ name: 'Mexico', code: 'MX', flag: '🇲🇽' },
+		{ name: 'Netherlands', code: 'NL', flag: '🇳🇱' },
+		{ name: 'Norway', code: 'NO', flag: '🇳🇴' },
+		{ name: 'Russia', code: 'RU', flag: '🇷🇺' },
+		{ name: 'South Africa', code: 'ZA', flag: '🇿🇦' },
+		{ name: 'South Korea', code: 'KR', flag: '🇰🇷' },
+		{ name: 'Spain', code: 'ES', flag: '🇪🇸' },
+		{ name: 'Sweden', code: 'SE', flag: '🇸🇪' },
+		{ name: 'Switzerland', code: 'CH', flag: '🇨🇭' },
+		{ name: 'United Kingdom', code: 'GB', flag: '🇬🇧' },
+		{ name: 'United States', code: 'US', flag: '🇺🇸' },
+	];
+	const search = signal<string>('');
+	const itemToString = (item: Country): string => {
+		return `${item.flag} ${item.name}`;
+	};
+	const filteredCountries = computed(() =>
+		_countries.filter(
+			(country) =>
+				country.name.toLowerCase().includes(search().toLowerCase()) ||
+				`${country.flag} ${country.name}`.toLowerCase().includes(search().toLowerCase()),
+		),
+	);
+	return {
+		props: {
+			_countries,
+			search,
+			itemToString,
+			filteredCountries,
+		},
+		template: `
+			<hlm-autocomplete [(search)]="search" [itemToString]="itemToString">
+				<hlm-autocomplete-input placeholder="Search countries" />
+				<hlm-autocomplete-content *hlmAutocompletePortal>
+					<hlm-autocomplete-empty>No countries found.</hlm-autocomplete-empty>
+					<div hlmAutocompleteList>
+						@for (option of filteredCountries(); track $index) {
+							<hlm-autocomplete-item [value]="option">{{ option.flag }} {{ option.name }}</hlm-autocomplete-item>
+						}
+					</div>
+				</hlm-autocomplete-content>
+			</hlm-autocomplete>
+		`,
+	};
+});
+
+/** Use `itemToString` to resolve the `id` value as the display string `name` . */
+export const ObjectIdValue = meta.story(() => {
+	const _assignees = [
+		{ id: '1', name: 'Marty McFly' },
+		{ id: '2', name: 'Doc Brown' },
+		{ id: '3', name: 'Biff Tannen' },
+		{ id: '4', name: 'George McFly' },
+		{ id: '5', name: 'Jennifer Parker' },
+		{ id: '6', name: 'Emmett Brown' },
+		{ id: '7', name: 'Einstein' },
+		{ id: '8', name: 'Clara Clayton' },
+		{ id: '9', name: 'Needles' },
+		{ id: '10', name: 'Goldie Wilson' },
+		{ id: '11', name: 'Marvin Berry' },
+		{ id: '12', name: 'Lorraine Baines' },
+		{ id: '13', name: 'Strickland' },
+	];
+	const search = signal<string>('');
+	const itemToString = (assigneeId: string) =>
+		_assignees.find((assignee) => assignee.id === assigneeId)?.name ?? '';
+	const filteredOptions = computed(() => {
+		return _assignees.filter((assignee) => assignee.name.toLowerCase().includes(search().toLowerCase()));
+	});
+	return {
+		props: {
+			_assignees,
+			search,
+			itemToString,
+			filteredOptions,
+		},
+		template: `
+			<div class="w-full max-w-xs">
+				<hlm-autocomplete [(search)]="search" [itemToString]="itemToString">
+					<hlm-autocomplete-input placeholder="Search reviewers" />
+					<hlm-autocomplete-content *hlmAutocompletePortal>
+						<hlm-autocomplete-empty>No reviewer found.</hlm-autocomplete-empty>
+						<div hlmAutocompleteList>
+							@for (option of filteredOptions(); track $index) {
+								<hlm-autocomplete-item [value]="option.id">{{ option.name }}</hlm-autocomplete-item>
+							}
+						</div>
+					</hlm-autocomplete-content>
+				</hlm-autocomplete>
+			</div>
+		`,
+	};
+});
+
+/**
+ * Use `hlm-autocomplete-search` to allow free-form text input along with option selection. The
+ * selected option is transformed to string via `itemToString` .
+ */
+export const FreeFormText = meta.story(() => {
+	const _tags = [
+		{ id: 't1', value: 'feature' },
+		{ id: 't2', value: 'fix' },
+		{ id: 't3', value: 'bug' },
+		{ id: 't4', value: 'docs' },
+		{ id: 't5', value: 'internal' },
+		{ id: 't6', value: 'mobile' },
+		{ id: 'accordion', value: 'Accordion' },
+		{ id: 'alert-dialog', value: 'Alert dialog' },
+		{ id: 'autocomplete', value: 'Autocomplete' },
+		{ id: 'avatar', value: 'Avatar' },
+		{ id: 'checkbox', value: 'Checkbox' },
+		{ id: 'collapsible', value: 'Collapsible' },
+		{ id: 'combobox', value: 'Combobox' },
+		{ id: 'command', value: 'Command' },
+		{ id: 'context-menu', value: 'Context menu' },
+		{ id: 'data-table', value: 'Data table' },
+		{ id: 'date-picker', value: 'Date picker' },
+		{ id: 'dialog', value: 'Dialog' },
+		{ id: 'field', value: 'Field' },
+		{ id: 'input', value: 'Input' },
+		{ id: 'menubar', value: 'Menubar' },
+		{ id: 'navigation-menu', value: 'Navigation menu' },
+		{ id: 'popover', value: 'Popover' },
+		{ id: 'progress', value: 'Progress' },
+		{ id: 'radio', value: 'Radio' },
+		{ id: 'scroll-area', value: 'Scroll area' },
+		{ id: 'select', value: 'Select' },
+		{ id: 'separator', value: 'Separator' },
+		{ id: 'skeleton', value: 'Skeleton' },
+		{ id: 'slider', value: 'Slider' },
+		{ id: 'sonner', value: 'Sonner' },
+		{ id: 'spinner', value: 'Spinner' },
+		{ id: 'switch', value: 'Switch' },
+		{ id: 'table', value: 'Table' },
+		{ id: 'tabs', value: 'Tabs' },
+		{ id: 'textarea', value: 'Textarea' },
+		{ id: 'toggle', value: 'Toggle' },
+		{ id: 'toggle-group', value: 'Toggle group' },
+		{ id: 'tooltip', value: 'Tooltip' },
+	];
+	const value = signal<string | null>(null);
+	const search = signal('');
+	const filteredOptions = computed(() =>
+		_tags.filter((option) => option.value.toLowerCase().includes(search().toLowerCase())),
+	);
+	return {
+		props: {
+			_tags,
+			value,
+			search,
+			filteredOptions,
+		},
+		template: `
+			<p class="mb-4">
+				<span class="font-semibold">Tag:</span>
+				{{ value() }}
+			</p>
+
+			<hlm-autocomplete-search [(value)]="value" [(search)]="search">
+				<hlm-autocomplete-input placeholder="Search tags" />
+				<hlm-autocomplete-content *hlmAutocompletePortal>
+					<hlm-autocomplete-empty>No tags found.</hlm-autocomplete-empty>
+					<div hlmAutocompleteList>
+						@for (tag of filteredOptions(); track $index) {
+							<hlm-autocomplete-item [value]="tag">
+								{{ tag.value }}
+							</hlm-autocomplete-item>
+						}
+					</div>
+				</hlm-autocomplete-content>
+			</hlm-autocomplete-search>
+		`,
+	};
+});
+
+export const AsyncSearch = meta.story(() => ({
+	template: `
+		<spartan-autocomplete-async-preview />
+	`,
+}));
+
+export const Form = meta.story(() => ({
+	template: `
+		<spartan-autocomplete-form-preview />
+	`,
+}));
+
+export const FormFreeFormText = meta.story(() => ({
+	template: `
+		<spartan-autocomplete-search-form-preview />
+	`,
+}));

@@ -8,84 +8,7 @@ import { moduleMetadata } from '@storybook/angular-vite';
 
 import preview from '../../.storybook/preview';
 
-/** Displays a form textarea or a component that looks like a textarea. */
-const meta = preview.meta({
-	title: 'Components/Textarea',
-	component: HlmTextarea,
-	decorators: [
-		moduleMetadata({ imports: [HlmTextareaImports, HlmFieldImports, HlmButtonImports] }),
-	],
-});
-
-export const Demo = meta.story({
-	render: () => ({
-		template: `
-			<div class="min-w-xs sm:min-w-sm">
-				<textarea hlmTextarea placeholder="Type your message here."></textarea>
-			</div>
-		`,
-	}),
-});
-
-/**
- * Use `hlm-field` , `hlmFieldLabel` , and `hlm-field-description` to create a textarea with a
- * label and description.
- */
-export const Field = meta.story({
-	render: () => ({
-		template: `
-			<div class="min-w-xs sm:min-w-sm">
-				<hlm-field>
-					<label hlmFieldLabel for="textarea-message">Message</label>
-					<hlm-field-description>Enter your message below.</hlm-field-description>
-					<textarea hlmTextarea id="textarea-message" placeholder="Type your message here."></textarea>
-				</hlm-field>
-			</div>
-		`,
-	}),
-});
-
-export const Disabled = meta.story({
-	render: () => ({
-		template: `
-			<div class="min-w-xs sm:min-w-sm">
-				<hlm-field data-disabled="true">
-					<label hlmFieldLabel for="textarea-disabled">Message</label>
-					<textarea hlmTextarea id="textarea-disabled" placeholder="Type your message here." disabled></textarea>
-				</hlm-field>
-			</div>
-		`,
-	}),
-});
-
-export const Invalid = meta.story({
-	render: () => ({
-		template: `
-			<div class="min-w-xs sm:min-w-sm">
-				<hlm-field forceInvalid>
-					<label hlmFieldLabel for="textarea-invalid">Message</label>
-					<textarea hlmTextarea forceInvalid id="textarea-invalid" placeholder="Type your message here."></textarea>
-					<hlm-field-description>Please enter a valid message.</hlm-field-description>
-				</hlm-field>
-			</div>
-		`,
-	}),
-});
-
-export const Button = meta.story({
-	render: () => ({
-		template: `
-			<div class="min-w-xs sm:min-w-sm">
-				<div class="grid w-full gap-2">
-					<textarea hlmTextarea placeholder="Type your message here."></textarea>
-					<button hlmBtn>Send message</button>
-				</div>
-			</div>
-		`,
-	}),
-});
-
-// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+// Form. Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
 @Component({
 	selector: 'spartan-textarea-form',
 	imports: [HlmTextareaImports, HlmLabelImports, HlmButtonImports, HlmFieldImports, FormRoot, FormField],
@@ -137,11 +60,77 @@ class TextareaFormPreview {
 	);
 }
 
-export const Form = meta.story({
-	decorators: [moduleMetadata({ imports: [TextareaFormPreview] })],
-	render: () => ({
-		template: `
-			<spartan-textarea-form />
-		`,
-	}),
+/** Displays a form textarea or a component that looks like a textarea. */
+const meta = preview.meta({
+	title: 'Components/Textarea',
+	component: HlmTextarea,
+	decorators: [
+		moduleMetadata({
+			imports: [HlmTextareaImports, HlmFieldImports, HlmButtonImports, TextareaFormPreview],
+		}),
+	],
 });
+
+export const Demo = meta.story(() => ({
+	template: `
+		<div class="min-w-xs sm:min-w-sm">
+			<textarea hlmTextarea placeholder="Type your message here."></textarea>
+		</div>
+	`,
+}));
+
+/**
+ * Use `hlm-field` , `hlmFieldLabel` , and `hlm-field-description` to create a textarea with a
+ * label and description.
+ */
+export const Field = meta.story(() => ({
+	template: `
+		<div class="min-w-xs sm:min-w-sm">
+			<hlm-field>
+				<label hlmFieldLabel for="textarea-message">Message</label>
+				<hlm-field-description>Enter your message below.</hlm-field-description>
+				<textarea hlmTextarea id="textarea-message" placeholder="Type your message here."></textarea>
+			</hlm-field>
+		</div>
+	`,
+}));
+
+export const Disabled = meta.story(() => ({
+	template: `
+		<div class="min-w-xs sm:min-w-sm">
+			<hlm-field data-disabled="true">
+				<label hlmFieldLabel for="textarea-disabled">Message</label>
+				<textarea hlmTextarea id="textarea-disabled" placeholder="Type your message here." disabled></textarea>
+			</hlm-field>
+		</div>
+	`,
+}));
+
+export const Invalid = meta.story(() => ({
+	template: `
+		<div class="min-w-xs sm:min-w-sm">
+			<hlm-field forceInvalid>
+				<label hlmFieldLabel for="textarea-invalid">Message</label>
+				<textarea hlmTextarea forceInvalid id="textarea-invalid" placeholder="Type your message here."></textarea>
+				<hlm-field-description>Please enter a valid message.</hlm-field-description>
+			</hlm-field>
+		</div>
+	`,
+}));
+
+export const Button = meta.story(() => ({
+	template: `
+		<div class="min-w-xs sm:min-w-sm">
+			<div class="grid w-full gap-2">
+				<textarea hlmTextarea placeholder="Type your message here."></textarea>
+				<button hlmBtn>Send message</button>
+			</div>
+		</div>
+	`,
+}));
+
+export const Form = meta.story(() => ({
+	template: `
+		<spartan-textarea-form />
+	`,
+}));

@@ -13,13 +13,11 @@ const meta = preview.meta({
 	],
 });
 
-export const Demo = meta.story({
-	render: () => ({
-		template: `
-			<div class="flex gap-2">
-				<hlm-checkbox inputId="terms" />
-				<label hlmLabel for="terms">Accept terms and conditions</label>
-			</div>
-		`,
-	}),
-});
+export const Demo = meta.story(() => ({
+	template: `
+		<div class="flex gap-2">
+			<hlm-checkbox inputId="terms" />
+			<label hlmLabel for="terms">Accept terms and conditions</label>
+		</div>
+	`,
+}));

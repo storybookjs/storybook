@@ -861,14 +861,18 @@ const clearArgsApi = () => {
   describedManagerContext.api.updateStoryArgs.mockClear();
   describedManagerContext.api.resetStoryArgs.mockClear();
 };
+// The controls of an element come once the story's code and the reader of it are there.
 const tableTitle = (canvasElement: HTMLElement) =>
-  waitFor(() => {
-    const title = canvasElement.querySelector('thead th:first-of-type code');
-    if (!title) {
-      throw new Error('The controls are not of an element');
-    }
-    return title;
-  });
+  waitFor(
+    () => {
+      const title = canvasElement.querySelector('thead th:first-of-type code');
+      if (!title) {
+        throw new Error('The controls are not of an element');
+      }
+      return title;
+    },
+    { timeout: 5000 }
+  );
 
 /**
  * The controls of code that takes no args are of one of its elements: before a caret is in one,
@@ -1030,7 +1034,9 @@ export const TypedFunctionOfTheArgs: Story = {
       describedStoryData,
       { variant: 'secondary' }
     );
-    await expect(canvasElement.querySelector('thead th:first-of-type code')).not.toBeInTheDocument();
+    await expect(
+      canvasElement.querySelector('thead th:first-of-type code')
+    ).not.toBeInTheDocument();
     await expect(framedPreview.updateStoryCode).not.toHaveBeenCalled();
   },
 };

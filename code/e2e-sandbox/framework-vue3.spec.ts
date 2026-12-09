@@ -73,10 +73,10 @@ test.describe('Vue 3', () => {
     await expect(button).toHaveText('Typed 1');
 
     await typeCode(code.locator('.cm-content'), '<button>Typed {{ count.none.at }}</button>');
-    await expect(code.getByRole('status')).toContainText('TypeError');
+    await expect(code.getByRole('alert')).toContainText('This does not render');
     await expect(button).toHaveText('Typed 0');
 
-    await code.getByRole('button', { name: 'Reset code' }).click();
+    await sbPage.panelContent().getByRole('button', { name: 'Reset code and controls' }).click();
     await expect(button).toHaveText('Clicked 0 times');
 
     await sbPage.navigateToStory(title, 'docs');

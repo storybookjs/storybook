@@ -240,7 +240,7 @@ describe('prop extraction', () => {
       const props = entry.component?.reactComponentMeta?.props;
       expect(props?.variant.type).toEqual({
         name: 'enum',
-        raw: '"default" | "link" | null',
+        raw: '"default" | "link"',
         value: [{ value: '"default"' }, { value: '"link"' }],
       });
       expect(props?.size.type.value).toEqual([{ value: '"lg"' }, { value: '"sm"' }]);

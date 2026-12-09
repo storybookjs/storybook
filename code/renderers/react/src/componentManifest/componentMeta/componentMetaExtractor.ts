@@ -811,10 +811,6 @@ function serializeType(
 
     if (literalMembers.length > 0 && literalMembers.length === optionTypes.length) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
-      // The type as written still says that `null` is accepted.
-      if (optionTypes.length < nonUndefinedTypes.length) {
-        rawParts.push('null');
-      }
       return {
         name: 'enum',
         raw: rawParts.join(' | '),

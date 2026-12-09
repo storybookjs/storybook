@@ -155,10 +155,9 @@ export const extractFromVueComponentMeta = (
   section: (typeof ARG_TYPE_SECTIONS)[number],
   resolveNamedTypeDetail?: NamedTypeDetailResolver
 ): StrictInputType | undefined => {
-  // ignore global props
-
-  // ignore global props
-  if ('global' in docgenInfo && docgenInfo.global) {
+  // ignore global props, but for a `class` or `style` the component declares itself: vue-component-meta
+  // calls those global too, and gives them their declared type where Vue's own are `unknown`
+  if ('global' in docgenInfo && docgenInfo.global && !declaresAttribute(docgenInfo)) {
     return;
   }
 
@@ -230,6 +229,17 @@ export const convertVueComponentMetaProp = (
 
       if (isSelectableUnionSchema(definedSchemas)) {
         return { name: 'enum', value: definedSchemas.map(selectableValue), required };
+      }
+
+      // `null` with literals is a prop's way to say it may be left out, as cva's `VariantProps`
+      // writes every variant: `"default" | "outline" | null`. Its values are still the literals.
+      const notNull = definedSchemas.filter((item) => item !== 'null');
+      if (
+        notNull.length > 0 &&
+        notNull.length < definedSchemas.length &&
+        isSelectableUnionSchema(notNull)
+      ) {
+        return { name: 'enum', value: notNull.map(selectableValue), required };
       }
 
       // Some unresolved type references stringify with a dot ("typeof Config.alpha") without
@@ -366,6 +376,9 @@ type SelectableSchema = `"${string}"` | LiteralSchema;
  * offerable as a set of Controls options. Both string literals and TS enum members qualify, and
  * they can mix (`Severity | "custom"`).
  */
+const declaresAttribute = ({ name, type }: { name: string; type: string }) =>
+  (name === 'class' || name === 'style') && type !== 'unknown';
+
 const isSelectableUnionSchema = (schemas: PropertyMetaSchema[]): schemas is SelectableSchema[] =>
   schemas.every((schema) => isQuotedLiteral(schema) || isLiteralSchema(schema));
 

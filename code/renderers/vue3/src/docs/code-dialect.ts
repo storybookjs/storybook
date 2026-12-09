@@ -8,6 +8,13 @@ const camelize = (name: string) =>
   name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
 const capitalize = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 
+// A tag of HTML, such as `button`, which Vue draws as that element and never as a component. The
+// browser knows them all; without one, any tag may name a component.
+const isHtml = (tag: string) =>
+  /^[a-z][a-z\d]*$/.test(tag) &&
+  typeof document !== 'undefined' &&
+  !(document.createElement(tag) instanceof HTMLUnknownElement);
+
 // A prop under the name its component declares it with, which a template may write with hyphens.
 // What Vue passes on as an attribute keeps its hyphens.
 const propName = (name: string) => (/^(?:aria|data)-/.test(name) ? name : camelize(name));
@@ -19,10 +26,8 @@ export const codeDialect: CodeDialect = {
   components: true,
   code: ['{{', '}}'],
   content: 'default',
-  // The names Vue tries, in its order, to find the component a tag names. A tag of one lowercase
-  // word is HTML's, as Vue asks a component's name to have two words.
-  names: (tag) =>
-    /^[a-z][a-z\d]*$/.test(tag) ? [tag] : [tag, camelize(tag), capitalize(camelize(tag))],
+  // The names Vue tries, in its order, to find the component a tag names.
+  names: (tag) => (isHtml(tag) ? [] : [tag, camelize(tag), capitalize(camelize(tag))]),
   attribute: (name) => {
     const bound = /^(?::|v-bind:)([\w-]+)$/.exec(name);
     if (bound) {

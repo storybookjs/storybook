@@ -69,14 +69,13 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
       },
     };
     return {
-      inheritAttrs: false,
-      setup(_, { attrs }) {
+      setup() {
         onErrorCaptured((error) => {
           logger.error(error);
           shown.value.onError(error);
           return false;
         });
-        return () => h(ownSetup, attrs);
+        return () => h(ownSetup);
       },
     };
   };

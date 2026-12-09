@@ -4,6 +4,13 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-live-args--computed-props": {
+      "formatted": {
+        "narrow": [
+          "<sb-live-args
+  [label]="describe()"
+></sb-live-args>",
+        ],
+      },
       "id": "storydocs-live-args--computed-props",
       "markup": "<sb-live-args [label]="describe()"></sb-live-args>",
       "name": "Computed Props",
@@ -28,6 +35,33 @@ export class DemoComponent {}",
       "warning": "Incomplete snippet: `describe` could not be provided, since the story declares no such arg.",
     },
     "storydocs-live-args--imported-control": {
+      "formatted": {
+        "narrow": [
+          "<sb-live-args
+  [control]="",
+          {
+            "arg": "control",
+            "kind": "bind",
+            "text": "SHARED_CONTROL",
+          },
+          """,
+          {
+            "arg": "formatter",
+            "kind": "prop",
+            "space": " ",
+            "text": "",
+          },
+          {
+            "arg": "label",
+            "kind": "prop",
+            "space": " ",
+            "text": "",
+          },
+          "
+  (pressed)="pressed($event)"
+/>",
+        ],
+      },
       "id": "storydocs-live-args--imported-control",
       "markup": "<sb-live-args [control]="SHARED_CONTROL" (pressed)="pressed($event)" />",
       "name": "Imported Control",
@@ -56,6 +90,34 @@ export class DemoComponent {
       "warning": "Incomplete snippet: `SHARED_CONTROL` could not be resolved statically.",
     },
     "storydocs-live-args--imported-formatter": {
+      "formatted": {
+        "narrow": [
+          "<sb-live-args
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "'Go'",
+          },
+          ""
+  [formatter]="",
+          {
+            "arg": "formatter",
+            "kind": "bind",
+            "text": "shout",
+          },
+          """,
+          {
+            "arg": "control",
+            "kind": "prop",
+            "space": " ",
+            "text": "",
+          },
+          "
+  (pressed)="pressed($event)"
+/>",
+        ],
+      },
       "id": "storydocs-live-args--imported-formatter",
       "markup": "<sb-live-args [label]="'Go'" [formatter]="shout" (pressed)="pressed($event)" />",
       "name": "Imported Formatter",
@@ -84,6 +146,33 @@ export class DemoComponent {
       "warning": "Incomplete snippet: `shout` could not be resolved statically.",
     },
     "storydocs-live-args--null-label": {
+      "formatted": {
+        "narrow": [
+          "<sb-live-args
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "null",
+          },
+          """,
+          {
+            "arg": "control",
+            "kind": "prop",
+            "space": " ",
+            "text": "",
+          },
+          {
+            "arg": "formatter",
+            "kind": "prop",
+            "space": " ",
+            "text": "",
+          },
+          "
+  (pressed)="pressed($event)"
+/>",
+        ],
+      },
       "id": "storydocs-live-args--null-label",
       "markup": "<sb-live-args [label]="null" (pressed)="pressed($event)" />",
       "name": "Null Label",
@@ -111,6 +200,14 @@ export class DemoComponent {
 }",
     },
     "storydocs-live-args--own-markup-function": {
+      "formatted": {
+        "narrow": [
+          "<sb-live-args
+  [label]="label"
+  [formatter]="formatter"
+></sb-live-args>",
+        ],
+      },
       "id": "storydocs-live-args--own-markup-function",
       "markup": "<sb-live-args [label]="label" [formatter]="formatter"></sb-live-args>",
       "name": "Own Markup Function",

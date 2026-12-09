@@ -4,6 +4,20 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-non-standalone--primary": {
+      "formatted": {
+        "narrow": [
+          "<sb-non-standalone
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "'Legacy'",
+          },
+          ""
+  (pressed)="pressed($event)"
+/>",
+        ],
+      },
       "id": "storydocs-non-standalone--primary",
       "markup": "<sb-non-standalone [label]="'Legacy'" (pressed)="pressed($event)" />",
       "name": "Primary",

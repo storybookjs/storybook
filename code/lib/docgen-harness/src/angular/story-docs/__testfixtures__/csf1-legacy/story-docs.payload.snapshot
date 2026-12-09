@@ -5,6 +5,26 @@
   "stories": {
     "storydocs-csf1-legacy--bound": {
       "description": "Bound from a shared template.",
+      "formatted": {
+        "narrow": [
+          "<sb-csf1-legacy
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "'Bound'",
+          },
+          ""
+  [count]="",
+          {
+            "arg": "count",
+            "kind": "bind",
+            "text": "2",
+          },
+          ""
+/>",
+        ],
+      },
       "id": "storydocs-csf1-legacy--bound",
       "markup": "<sb-csf1-legacy [label]="'Bound'" [count]="2" />",
       "name": "Bound",

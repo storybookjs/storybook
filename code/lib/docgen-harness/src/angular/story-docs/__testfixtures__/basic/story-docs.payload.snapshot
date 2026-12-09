@@ -5,6 +5,27 @@
   "stories": {
     "storydocs-basic--primary": {
       "description": "The default state.",
+      "formatted": {
+        "narrow": [
+          "<sb-basic
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "'Base'",
+          },
+          ""
+  [count]="",
+          {
+            "arg": "count",
+            "kind": "bind",
+            "text": "3",
+          },
+          ""
+  (pressed)="pressed($event)"
+/>",
+        ],
+      },
       "id": "storydocs-basic--primary",
       "markup": "<sb-basic [label]="'Base'" [count]="3" (pressed)="pressed($event)" />",
       "name": "Primary",
@@ -34,6 +55,27 @@ export class DemoComponent {
     },
     "storydocs-basic--renamed": {
       "description": "Named through the `name` annotation.",
+      "formatted": {
+        "narrow": [
+          "<sb-basic
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "'Override'",
+          },
+          """,
+          {
+            "arg": "count",
+            "kind": "prop",
+            "space": " ",
+            "text": "",
+          },
+          "
+  (pressed)="pressed($event)"
+/>",
+        ],
+      },
       "id": "storydocs-basic--renamed",
       "markup": "<sb-basic [label]="'Override'" (pressed)="pressed($event)" />",
       "name": "Custom name",

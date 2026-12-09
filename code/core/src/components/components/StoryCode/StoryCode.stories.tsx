@@ -469,19 +469,27 @@ export const SaysTheLineOfWhatIsMissing: Story = {
 
 /**
  * What is given on draws the story in a frame, whose play function may take the focus to open a
- * menu: the editor takes it back, so the next key is typed in the code.
+ * menu: the editor takes it back while the play runs, so the next key is typed in the code. Once
+ * the play is done, a reader who goes into the story keeps the focus there.
  */
-export const TakesBackTheFocusAFrameTakes: Story = {
+export const TakesBackTheFocusWhileThePlayRuns: Story = {
   args: { code: '<Button />', onChange: fn() },
   render: function Render(args) {
     const frame = React.useRef<HTMLIFrameElement>(null);
+    const [playing, setPlaying] = React.useState(false);
+    const button = () => frame.current?.contentDocument?.querySelector('button');
     return (
       <>
         <StoryCode
           {...args}
+          holdsFocus={playing}
           onChange={(code) => {
             args.onChange?.(code);
-            frame.current?.contentDocument?.querySelector('button')?.focus();
+            setPlaying(true);
+            setTimeout(() => {
+              button()?.focus();
+              setTimeout(() => setPlaying(false), 100);
+            }, 20);
           }}
         />
         <iframe ref={frame} title="story" srcDoc="<button>Open</button>" />
@@ -492,10 +500,16 @@ export const TakesBackTheFocusAFrameTakes: Story = {
     const editor = await editorOf(canvasElement);
     await userEvent.type(editor, ' ');
     await waitFor(() => expect(args.onChange).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 200));
 
-    await waitFor(() => expect(document.activeElement).toBe(editor));
+    await expect(document.activeElement).toBe(editor);
     await userEvent.keyboard('x');
     await waitFor(() => expect(editor.textContent).toContain('x'));
+
+    const frame = canvasElement.querySelector('iframe')!;
+    frame.contentDocument!.querySelector('button')!.focus();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect(document.activeElement).toBe(frame);
   },
 };
 

@@ -25,6 +25,7 @@ const storyCodeOf = (typed?: string) => ({
   components: undefined,
   update: vi.fn(),
   reset: vi.fn(),
+  playing: false,
   resetWith: () => () => {},
 });
 const story = { component: { name: 'Card', argTypes: {} }, inferRows };

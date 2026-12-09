@@ -185,6 +185,7 @@ describe('elementControls', () => {
         components: undefined,
         update,
         reset,
+        playing: false,
         resetWith: () => () => {},
       },
       story: {

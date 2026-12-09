@@ -150,8 +150,6 @@ const TOOLS_INSET = 12;
 const COPIED_MS = 2000;
 // Half-typed code is an error most of the time, so it is not given on before the keys are still.
 const TYPING_MS = 200;
-// How long after code is given on the editor takes back the focus from the frame it is drawn in.
-const TAKE_BACK_MS = 3000;
 
 const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
   position: 'relative',
@@ -246,6 +244,12 @@ export interface StoryCodeProps {
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
   /**
+   * Whether the story's play function runs in the frame the story is drawn in, as it does again
+   * once typed code draws the story afresh. It may take the focus to open what the story shows,
+   * and the editor takes it back meanwhile.
+   */
+  holdsFocus?: boolean;
+  /**
    * Why the code as it was typed does not draw the story. Stands under the code, with the line
    * its editor cannot read for code of more than one line that does not compile.
    */
@@ -270,6 +274,7 @@ export const StoryCode = ({
   onCaret,
   components,
   onReset,
+  holdsFocus = false,
   error,
   className,
 }: StoryCodeProps) => {
@@ -294,8 +299,11 @@ export const StoryCode = ({
   // The line of an element the code it holds closes by another name than it opened with.
   const [misnamed, setMisnamed] = useState<number>();
   const latest = useRef({ onChange, onCaret, components });
+  // While the story's play function runs, the editor takes back the focus it takes into its frame.
+  const holding = useRef(holdsFocus);
   useLayoutEffect(() => {
     latest.current = { onChange, onCaret, components };
+    holding.current = holdsFocus;
   });
 
   useEffect(() => {
@@ -368,7 +376,6 @@ export const StoryCode = ({
       return undefined;
     }
     held.current = shown;
-    let given = 0;
     const typed = (doc: string) => {
       clearTimeout(typing.current);
       if (doc !== held.current) {
@@ -378,7 +385,6 @@ export const StoryCode = ({
           const line = view.current && editor.misnamedTagLine(view.current);
           setMisnamed(line || undefined);
           if (!line) {
-            given = Date.now();
             latest.current.onChange?.(doc);
             // What the keys gave on is what is drawn, also where a control wrote in between.
             latest.current.onCaret?.(doc, undefined);
@@ -396,12 +402,9 @@ export const StoryCode = ({
     );
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
-    // What is given on draws the story in a frame, whose play function may take the focus to open
-    // what the story shows, often more than once: the editor takes it back for a moment after it
-    // gives code on, also from a reader who clicks into the story in that moment.
     const takeBack = () =>
       setTimeout(() => {
-        if (Date.now() - given < TAKE_BACK_MS && document.activeElement?.tagName === 'IFRAME') {
+        if (holding.current && document.activeElement?.tagName === 'IFRAME') {
           mounted.focus();
         }
       });

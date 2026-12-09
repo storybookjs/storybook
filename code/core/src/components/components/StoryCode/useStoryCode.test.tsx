@@ -3,7 +3,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Channel } from 'storybook/internal/channels';
-import { STORY_CODE_UPDATED, type StoryCodeState } from 'storybook/internal/core-events';
+import {
+  STORY_CODE_UPDATED,
+  STORY_RENDER_PHASE_CHANGED,
+  type StoryCodeState,
+} from 'storybook/internal/core-events';
 
 import { framedPreview, useStoryCode } from './useStoryCode.ts';
 
@@ -90,6 +94,27 @@ describe('useStoryCode', () => {
 
     expect(result.current.said).toBeUndefined();
     expect(result.current.edited).toBe(false);
+  });
+
+  // What a play opens may take the focus once its animation, which the render waits for, has run.
+  it('says the story plays from its play until its render is done, and only for this story', async () => {
+    const { preview } = slowPreview();
+    const channel = new Channel({});
+    const there = () => preview;
+    const { result } = renderHook(() => useStoryCode(storyId, there, channel, true));
+    const phase = (newPhase: string, id = storyId) =>
+      act(() => channel.emit(STORY_RENDER_PHASE_CHANGED, { storyId: id, newPhase }));
+
+    phase('rendering');
+    expect(result.current.playing).toBe(false);
+    phase('playing');
+    expect(result.current.playing).toBe(true);
+    phase('finished', 'another--story');
+    phase('played');
+    phase('completing');
+    expect(result.current.playing).toBe(true);
+    phase('finished');
+    expect(result.current.playing).toBe(false);
   });
 
   describe('components', () => {

@@ -157,8 +157,7 @@ function holesOf(code: string) {
         attributes.filter(({ name }) => name === attribute.name).length === 1
       ) {
         props[attribute.name] = value;
-        const lines = code.slice(attribute.start, attribute.end).replace(/[^\n]/g, '');
-        return edits.push({ start: attribute.start, end: attribute.end, write: () => lines });
+        return edits.push({ start: attribute.start, end: attribute.end, write: () => '' });
       }
       const { value: written } = attribute;
       if (written === true) {
@@ -205,9 +204,7 @@ function holesOf(code: string) {
   let skeleton = code;
   for (let index = edits.length - 1; index >= 0; index--) {
     const { start, end, write } = edits[index];
-    // The lines a value spans stay, inside the braces, so the compiler's lines are the code's.
-    const lines = code.slice(start, end).replace(/[^\n]/g, '');
-    skeleton = skeleton.slice(0, start) + write(reads[index] + lines) + skeleton.slice(end);
+    skeleton = skeleton.slice(0, start) + write(reads[index]) + skeleton.slice(end);
   }
   return { skeleton, values };
 }

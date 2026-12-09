@@ -52,7 +52,20 @@ await Promise.all(
         )
         .then((handle) => handle.jsonValue())
         .catch(() => 'timeout')
-      if (outcome !== 'rendered' || pageError) {
+      // A tag that no component answers is drawn as an element the browser does not know.
+      const unknown =
+        outcome === 'rendered' && !pageError
+          ? await page.evaluate(() => [
+              ...new Set(
+                [...document.querySelectorAll('#storybook-root *')]
+                  .filter((element) => element instanceof HTMLUnknownElement)
+                  .map((element) => element.localName)
+              ),
+            ])
+          : []
+      if (unknown.length) {
+        failures.push({ id, error: `no component draws <${unknown.join('>, <')}>` })
+      } else if (outcome !== 'rendered' || pageError) {
         const shown = await page
           .locator('#error-message')
           .innerText()

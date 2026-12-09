@@ -1,11 +1,11 @@
 {
-  "ArgsDefaultRender": "<style>
+  "ArgsDefaultRender": "html`<style>
   lit-slots-and-css::part(panel) { color: rebeccapurple; & <changed> }
 </style>
 <lit-slots-and-css heading="Default render &amp; &lt;changed>" style="--slot-panel-color: teal &amp; &lt;changed>;">
   Body <b>text</b> & <changed>
   <span slot="actions"><button>Confirm</button> & <changed></span>
-</lit-slots-and-css>",
+</lit-slots-and-css>`",
   "DomNode": "const DomNode = () => {
   const el = document.createElement('lit-slots-and-css');
   el.setAttribute('heading', String('Projected & <changed>'));

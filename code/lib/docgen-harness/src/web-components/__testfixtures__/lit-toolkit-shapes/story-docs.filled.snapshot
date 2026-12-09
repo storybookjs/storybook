@@ -1,16 +1,11 @@
 {
-  "ArgsDefaultRender": "<lit-toolkit-shapes
+  "ArgsDefaultRender": "html`<lit-toolkit-shapes
   size="small &amp; &lt;changed>"
   level="4"
-  tags="[&quot;b &amp; &lt;changed>&quot;]"
   label="Default render &amp; &lt;changed>"
-></lit-toolkit-shapes>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('toolkit-resize', () => {});
-  }
-</script>",
+  .tags=${['b & <changed>']}
+  .onToolkitResize=${() => {}}
+></lit-toolkit-shapes>`",
   "DomNode": "const DomNode = () => {
   const el = document.createElement('lit-toolkit-shapes');
   el.setAttribute('size', String('large & <changed>'));

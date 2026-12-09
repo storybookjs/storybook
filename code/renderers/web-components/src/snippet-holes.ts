@@ -1,9 +1,9 @@
 import type { HoleRef, SnippetTemplate } from 'storybook/internal/docs-tools/snippets';
 
 // The places a story-docs snippet prints an arg in, which the story-docs build writes holes for and
-// `printHole` prints a changed arg for: in the html of a story without a render, or in the code of a
-// story's render function. An attribute `name` or custom `property` is left out where it is the
-// arg's own name.
+// `printHole` prints a changed arg for: in the Lit template of a story without a render, or in the
+// code of a story's render function. An attribute `name` or custom `property` is left out where it
+// is the arg's own name.
 export type HtmlHolePlace =
   // An attribute, or nothing. `render`: the attribute Storybook's render sets; `field`: as that,
   // but `name=""` while empty.
@@ -19,18 +19,10 @@ export type HtmlHolePlace =
   // break after it.
   | { kind: 'rule'; selector: string }
   | { kind: 'style'; selector: string }
-  // A spread hole after the snippet for the properties without an attribute, which only a script
-  // sets: each one's element, and the arg it is set to.
-  | { kind: 'props'; properties: SnippetProperty[] }
+  // A `.name=${…}` property binding, or nothing.
+  | { kind: 'prop'; name?: string }
   // An arg the template reads where the snippet cannot follow it.
   | { kind: 'guard' };
-
-// A property without an attribute: `tag`'s property `name`, set to the arg `arg`.
-export interface SnippetProperty {
-  arg: string;
-  name: string;
-  tag: string;
-}
 
 export type HtmlHole = HoleRef<HtmlHolePlace>;
 

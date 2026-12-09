@@ -7,6 +7,8 @@ export interface HtmlAttribute {
   name: string;
   quoted?: boolean;
   value: string | undefined;
+  // Code the attribute binds as a Lit expression, printed in place of `value`.
+  expression?: string;
   // The place a template wraps the whole attribute in, as it prints an arg.
   hole?: HtmlHole;
   // The value a template prints, unescaped, with a hole for each part of it that prints an arg.
@@ -26,6 +28,8 @@ export type HtmlNode =
       selfClosing: boolean;
     }
   | { kind: 'malformed'; text: string }
+  // Code a Lit template binds as a `${…}` child, printed as written.
+  | { code: string; kind: 'expression' }
   | { attributes: HtmlAttribute[]; closed: boolean; kind: 'rawText'; name: string; text: string }
   | { kind: 'text'; text: string }
   // The nodes of a value the static snippet prints for an arg, which a template wraps in `hole`.

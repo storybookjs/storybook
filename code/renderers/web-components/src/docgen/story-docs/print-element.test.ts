@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { ElementSnippet } from './print-element.ts';
 import { printElementSnippet } from './print-element.ts';
 
-type ElementSnippetFixture = Omit<ElementSnippet, 'listeners'> & {
+type ElementSnippetFixture = Omit<ElementSnippet, 'listeners' | 'properties'> & {
   listeners?: ListenerFixture[];
+  properties?: ElementSnippet['properties'];
 };
 
 type ListenerFixture = Omit<ElementSnippet['listeners'][number], 'tag'> & { tag?: string };
@@ -15,8 +16,9 @@ interface PrintCase {
   assert: (value: string) => void;
 }
 
-const withListeners = (snippet: ElementSnippetFixture): ElementSnippet => ({
+const withDefaults = (snippet: ElementSnippetFixture): ElementSnippet => ({
   ...snippet,
+  properties: snippet.properties ?? [],
   listeners: (snippet.listeners ?? []).map((listener) => ({
     ...listener,
     tag: listener.tag ?? snippet.tag,
@@ -449,6 +451,6 @@ describe('printElementSnippet', () => {
   ];
 
   it.each(printCases)('$name', ({ snippet, assert }) => {
-    assert(printElementSnippet(withListeners(snippet)));
+    assert(printElementSnippet(withDefaults(snippet)));
   });
 });

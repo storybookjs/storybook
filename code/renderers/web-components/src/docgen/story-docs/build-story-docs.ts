@@ -16,26 +16,31 @@ import {
   resolveEffectiveRender,
   oneLineTextOf,
   reindent,
-  unwrapExpression,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
-import type { StoryDoc, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
-import { createHoleMarks, withHoleSpace } from 'storybook/internal/docs-tools';
+import type {
+  StoryDoc,
+  StoryDocsPayload,
+  StoryDocsProviderInput,
+  StrictArgTypes,
+} from 'storybook/internal/types';
+import { createHoleMarks, printValue, withHoleSpace } from 'storybook/internal/docs-tools';
 
 import { resolve } from 'node:path';
 
 import type { WebComponentsDocgenPayload } from '../component-docgen/build-docgen.ts';
+import { IDENTIFIER } from '../component-docgen/api-description.ts';
 import type { ManifestDeclaration } from '../component-docgen/manifest/types.ts';
 import {
   parseStoryFile,
   resolveStoryComponent,
 } from '../component-docgen/resolve-component/resolve-component.ts';
-import type { HtmlHolePlace, HtmlSnippetTemplate, SnippetProperty } from '../../snippet-holes.ts';
-import { evaluateArgValue, isFunctionNode } from './arg-values.ts';
+import type { HtmlHolePlace, HtmlSnippetTemplate } from '../../snippet-holes.ts';
+import { type ArgValue, evaluateArgValue } from './arg-values.ts';
 import { classifyArg, type ArgBinding } from './classify-args.ts';
 import { parseArgKey } from '../../arg-keys.ts';
 import type { ElementSnippet } from './print-element.ts';
-import { printElementSnippet } from './print-element.ts';
+import { printLitSnippet } from './print-element.ts';
 import { renderSnippet } from './render-snippet.ts';
 
 export interface BuildStoryDocsContext {
@@ -58,6 +63,8 @@ type ResolvedStoryArgs = ReturnType<StoryArgsResolver['resolve']>;
 type AuthoredFallback = (resolved: ResolvedStoryArgs) => SnippetResult;
 
 const NO_COMPONENT_WARNING = 'No static snippet: `meta.component` is not set.';
+// Storybook's render sets these as a property, never as an attribute.
+const OBJECT_TYPES = new Set(['array', 'object']);
 
 const openStoryReferences = createStoryReferenceResolver();
 
@@ -253,7 +260,7 @@ const renderedArgsSnippet = (
     deps.declaration,
     deps.docgenPayload.argTypes ?? {},
     deps.tag,
-    resolved.unresolved,
+    resolved,
     render.kind !== 'missing'
   );
   warnings.push(args.warning);
@@ -280,7 +287,7 @@ const argsSnippet = (
   declaration: ManifestDeclaration,
   argTypes: WebComponentsDocgenPayload['argTypes'],
   tag: string,
-  unresolvedArgs: readonly string[],
+  resolved: Pick<ResolvedStoryArgs, 'unresolved' | 'unresolvedByArg'>,
   customRender: boolean
 ): SnippetResult => {
   const snippet: ElementSnippet = {
@@ -288,13 +295,15 @@ const argsSnippet = (
     attributes: [],
     cssProperties: [],
     listeners: [],
+    properties: [],
     slots: [],
     styleRules: [],
   };
   const unresolved: string[] = [];
-  const listeners: string[] = [];
-  const properties: string[] = [];
+  const unbound: string[] = [];
   const unknown: string[] = [];
+  // Their code is printed, so nothing in it is unresolved.
+  const printedCode = new Set<string>();
 
   for (const [key, node] of Object.entries(args)) {
     const value = evaluateArgValue(node);
@@ -304,27 +313,44 @@ const argsSnippet = (
     const binding = classifyArg(key, value.kind === 'function', argTypes ?? {}, declaration);
     switch (binding.kind) {
       case 'listener':
-        if (binding.event) {
-          snippet.listeners.push({ event: binding.event, handler: listenerHandler(node), tag });
+      case 'unknown': {
+        // Storybook's render listens with a function given to an `-event` key, and sets any
+        // other key as a property.
+        const event = parseArgKey(key);
+        if (event?.category === 'events') {
+          if (value.kind !== 'value') {
+            snippet.listeners.push({ event: event.name, handler: codeText(node), tag });
+            printedCode.add(key);
+          }
+        } else if (bindsAsProperty(key)) {
+          snippet.properties.push({ name: key, expression: argCode(node, value), arg: key });
+          printedCode.add(key);
         } else {
-          listeners.push(key);
+          (binding.kind === 'listener' ? unbound : unknown).push(key);
         }
         break;
+      }
       case 'property':
-        properties.push(key);
+        snippet.properties.push({ name: binding.name, expression: argCode(node, value), arg: key });
+        printedCode.add(key);
         break;
       case 'method':
-        break;
-      case 'unknown':
-        unknown.push(key);
         break;
       case 'attribute':
       case 'cssProperty':
       case 'slot':
       case 'cssPart':
       case 'cssState':
-        if (value.kind === 'value') {
+        if (binding.kind === 'attribute' && isObject(value)) {
+          // Storybook's render sets an object as a property, never as an attribute.
+          snippet.properties.push({ name: key, expression: argCode(node, value), arg: key });
+        } else if (value.kind === 'value') {
           addBoundValue(snippet, binding, key, value.value, tag);
+        } else if (
+          value.kind === 'unresolved' &&
+          addExpression(snippet, binding, key, codeText(node), argTypes?.[key])
+        ) {
+          printedCode.add(key);
         } else if (value.kind === 'unresolved') {
           unresolved.push(value.source);
         }
@@ -337,33 +363,32 @@ const argsSnippet = (
   }
 
   const warnings = [
-    incompleteList(listeners, 'listeners the HTML snippet cannot express'),
-    incompleteList(properties, 'properties without an attribute'),
+    incompleteList(unbound, 'functions a Lit template cannot bind'),
     incompleteList(unknown, `args not declared by \`${tag}\``),
-    incompleteList(falseDefaultAttributes(snippet), 'false values that HTML cannot express'),
+    incompleteList(falseDefaultAttributes(snippet), 'false values an attribute cannot express'),
   ];
-  const allUnresolved = [...unresolvedArgs, ...unresolved];
+  const allUnresolved = [
+    ...withoutArgs(resolved.unresolved, resolved.unresolvedByArg, printedCode),
+    ...unresolved,
+  ];
   const printed = hasSnippetContent(snippet) || allUnresolved.length === 0;
   warnings.push(printed ? unresolvedWarning(allUnresolved) : noSnippetWarning(allUnresolved));
 
   if (!printed) {
     return joinWarnings(warnings);
   }
-  const html = printElementSnippet(snippet);
+  const code = printLitSnippet(snippet);
   return {
-    snippet: html,
-    template: elementTemplate(html, snippet, args, argTypes, declaration, customRender),
+    snippet: code,
+    template: elementTemplate(code, snippet, args, argTypes, declaration, customRender),
     ...joinWarnings(warnings),
   };
 };
 
-// The template of the element, with a hole for each arg the snippet prints no value of where it
-// would print one, and after it a `props` hole for the args Storybook's render sets as properties,
-// which html cannot set. A render of the story's own, which the server cannot read, may set them
-// any other way, as may Storybook's render an undeclared arg whose key names a category, so those
-// get a `guard` hole. Its marks hold no character of `html`, the static snippet.
+// An arg the template cannot follow gets a `guard` hole: one an unreadable custom render reads, or
+// an undeclared category key Storybook's render binds. Marks avoid every character of `code`.
 const elementTemplate = (
-  html: string,
+  code: string,
   snippet: ElementSnippet,
   args: Record<string, Node>,
   argTypes: WebComponentsDocgenPayload['argTypes'],
@@ -377,10 +402,10 @@ const elementTemplate = (
     ...snippet,
     attributes: [...snippet.attributes],
     cssProperties: [...snippet.cssProperties],
+    properties: [...snippet.properties],
     slots: [...snippet.slots],
     styleRules: [...snippet.styleRules],
   };
-  const properties: SnippetProperty[] = [];
   const guarded: string[] = [];
   for (const key of new Set([...Object.keys(args), ...Object.keys(argTypes ?? {})])) {
     const binding = classifyArg(key, kinds.get(key) === 'function', argTypes ?? {}, declaration);
@@ -397,13 +422,17 @@ const elementTemplate = (
         break;
       case 'property':
       case 'unknown':
-        if (customRender || (binding.kind === 'unknown' && parseArgKey(key))) {
+        if (customRender) {
           guarded.push(key);
-        } else {
-          properties.push({
-            arg: key,
+        } else if (binding.kind === 'unknown' && !bindsAsProperty(key)) {
+          if (parseArgKey(key)) {
+            guarded.push(key);
+          }
+        } else if (!template.properties.some((property) => property.arg === key)) {
+          template.properties.push({
             name: binding.kind === 'property' ? binding.name : key,
-            tag: snippet.tag,
+            expression: undefined,
+            arg: key,
           });
         }
         break;
@@ -411,13 +440,79 @@ const elementTemplate = (
         break;
     }
   }
-  const marks = createHoleMarks<HtmlHolePlace>([html]);
+  const marks = createHoleMarks<HtmlHolePlace>([code]);
   const guards = guarded.map((arg) => marks.mark({ kind: 'guard', arg }, '')).join('');
-  const props =
-    properties.length === 0
-      ? ''
-      : marks.mark({ kind: 'props', spread: true, properties }, '', '\n');
-  return marks.toTemplate(guards + printElementSnippet(template, marks) + props);
+  return marks.toTemplate(guards + printLitSnippet(template, marks));
+};
+
+// The code of an arg the snippet binds as a Lit expression: its value, or its source as written.
+// Storybook's render skips a `null` or `undefined` arg, so the snippet binds none.
+const argCode = (node: Node, value: ArgValue): string | undefined =>
+  value.kind === 'value'
+    ? value.value === null
+      ? undefined
+      : printValue(value.value, '', { quote: "'" })
+    : codeText(node);
+
+const isObject = (value: ArgValue): boolean =>
+  value.kind === 'value' && typeof value.value === 'object' && value.value !== null;
+
+// Every category key holds a `-`, so none passes.
+const bindsAsProperty = (key: string): boolean => IDENTIFIER.test(key);
+
+// `unresolved` without one entry of each that an arg in `args` adds.
+const withoutArgs = (
+  unresolved: readonly string[],
+  byArg: Record<string, string[]>,
+  args: Set<string>
+): string[] => {
+  const left = [...unresolved];
+  for (const source of [...args].flatMap((arg) => byArg[arg] ?? [])) {
+    const index = left.indexOf(source);
+    if (index !== -1) {
+      left.splice(index, 1);
+    }
+  }
+  return left;
+};
+
+// `false` where an expression cannot go.
+const addExpression = (
+  snippet: ElementSnippet,
+  binding: Exclude<ArgBinding, { kind: 'listener' | 'property' | 'method' | 'unknown' }>,
+  key: string,
+  code: string,
+  argType: StrictArgTypes[string] | undefined
+): boolean => {
+  switch (binding.kind) {
+    case 'attribute':
+      upsertByName(snippet.attributes, {
+        name: binding.name,
+        value: undefined,
+        expression: code,
+        expressionName:
+          binding.viaField || OBJECT_TYPES.has(argType?.type?.name ?? '')
+            ? `.${key}`
+            : argType?.type?.name === 'boolean'
+              ? `?${binding.name}`
+              : binding.name,
+        viaField: binding.viaField,
+        defaultValue: binding.defaultValue,
+        source: key,
+        arg: key,
+      });
+      return true;
+    case 'slot':
+      upsertByName(snippet.slots, {
+        name: binding.name,
+        html: undefined,
+        expression: code,
+        arg: key,
+      });
+      return true;
+    default:
+      return false;
+  }
 };
 
 // Each value is the arg `source`'s, so the template prints a hole for it. An unset arg is only
@@ -505,16 +600,14 @@ const falseDefaultAttributes = (snippet: ElementSnippet): string[] =>
 const hasSnippetContent = (snippet: ElementSnippet): boolean =>
   snippet.attributes.length > 0 ||
   snippet.cssProperties.length > 0 ||
+  snippet.properties.some(({ expression }) => expression !== undefined) ||
   snippet.listeners.length > 0 ||
   snippet.slots.length > 0 ||
   snippet.styleRules.length > 0;
 
-// A handler runs inside the snippet's `<script>`, so it keeps its lines and comments, re-indented
-// from the story file to the snippet.
-const handlerText = (node: Node): string => reindent(detachedTextOf(node), '', '    ');
-
-const listenerHandler = (node: Node): string =>
-  isFunctionNode(unwrapExpression(node)) ? handlerText(node) : '() => {}';
+// Code the snippet binds keeps its lines and comments, re-indented from the story file to the
+// snippet, where it sits in the element's start tag or content.
+const codeText = (node: Node): string => reindent(detachedTextOf(node), '', '  ');
 
 const incompleteList = (names: string[], suffix: string): string | undefined =>
   names.length === 0

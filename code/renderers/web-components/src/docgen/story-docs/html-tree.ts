@@ -4,6 +4,7 @@ import {
   SNIPPET_PRINT_WIDTH,
   printOpeningTag,
 } from 'storybook/internal/docs-tools';
+import { reindent } from 'storybook/internal/csf-tools';
 
 import {
   type ElementNode,
@@ -11,6 +12,7 @@ import {
   type HtmlNode,
   VOID_ELEMENTS,
 } from '../../html-parse.ts';
+import { litExpression } from '../../lit-template.ts';
 import type { HtmlHole, HtmlHolePlace } from '../../snippet-holes.ts';
 import { escapeAttribute, inlineText, quotedAttribute } from '../../snippet-values.ts';
 
@@ -116,6 +118,9 @@ const printNodeText = (node: HtmlNode, depth: number, marks: Marks): string => {
       return printElement(node, depth, marks);
     case 'malformed':
       return node.text;
+    // The code's lines come indented for depth 1.
+    case 'expression':
+      return `${indent}${litExpression(reindent(node.code, INDENT, indent))}`;
     case 'rawText':
       return printRawTextElement(node, depth, marks);
     case 'text':
@@ -256,6 +261,11 @@ const inlineChildText = (node: HtmlNode, marks: Marks): InlineText | undefined =
       const inline = inlineElementText(node, false, marks);
       return inline ? { hasText: false, text: inline.text } : undefined;
     }
+    // A single-line expression sits inline; one of several lines keeps them, so it is its own line.
+    case 'expression':
+      return node.code.includes('\n')
+        ? undefined
+        : { hasText: true, text: litExpression(node.code) };
     case 'comment':
     case 'malformed':
     case 'rawText':
@@ -339,7 +349,12 @@ const printHtmlAttribute = (attribute: HtmlAttribute, marks: Marks): string => {
       .join('');
     return `${name}="${marked}"`;
   }
-  const printed = value === undefined ? name : quotedAttribute(name, value);
+  const printed =
+    attribute.expression !== undefined
+      ? `${name}=${litExpression(attribute.expression)}`
+      : value === undefined
+        ? name
+        : quotedAttribute(name, value);
   return marks && hole ? marks.mark(hole, printed) : printed;
 };
 

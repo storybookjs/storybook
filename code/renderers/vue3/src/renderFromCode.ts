@@ -43,6 +43,8 @@ const drawn = new WeakMap<HTMLElement, ShallowRef<Edit | undefined>>();
 // `@vue/shared`, which `vue` does not hand out). The vnodes a component draws itself keep their
 // marks. A vnode drawn again, as one of `v-once`, is compared in full already.
 const BAIL = -2;
+// The fragment Vue makes of a template of more than one root (`PatchFlags.STABLE_FRAGMENT`).
+const STABLE_FRAGMENT = 64;
 const bailed = new WeakSet<object>();
 function bail<Node>(node: Node): Node {
   if (Array.isArray(node)) {
@@ -342,13 +344,27 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
             }
             // Under one fragment, which a template of more than one root also is, so that typing
             // a second root after the first draws the first in place.
+            // A root that is a fragment of its own, as one of `v-for`, stays one.
             const vnode = shown.value!.draw(context, shown.value!.cache);
-            const roots = isVNode(vnode) && vnode.type === Fragment ? vnode.children : [vnode];
+            const roots =
+              isVNode(vnode) &&
+              vnode.type === Fragment &&
+              vnode.key == null &&
+              vnode.patchFlag > 0 &&
+              vnode.patchFlag & STABLE_FRAGMENT
+                ? vnode.children
+                : [vnode];
             last = bail(h(Fragment, null, roots as VNode[]));
           } catch (error) {
             // The first edit that throws draws the story as its file draws it, so that the edits
-            // after it draw in place, as after one that does not compile.
-            last ??= isVNode(story) ? story : h(story as Component);
+            // after it draw in place, as after one that does not compile. A template of the
+            // file is drawn with the state of the story's setup, which the edits after it keep.
+            last ??=
+              !own.render && typeof own.template === 'string' && !own.template.startsWith('#')
+                ? h({ ...own, components: template.components, setup: template.setup })
+                : isVNode(story)
+                  ? story
+                  : h(story as Component);
             logger.error(error);
             shown.value!.onError(error, { drawing: true });
           }

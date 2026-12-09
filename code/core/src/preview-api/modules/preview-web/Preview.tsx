@@ -519,7 +519,7 @@ export class Preview<TRenderer extends Renderer> {
    *
    * `STORY_CODE_UPDATED` is emitted once the code compiled. Code that does not compile, or that
    * throws when it is drawn, is kept with its `error`, and the story is drawn as it was before
-   * that code.
+   * that code, or as its renderer says it still draws it.
    */
   async updateStoryCode({ storyId, code }: StoryCodePayload & { code: string }): Promise<void> {
     const loaded = await this.loadStoryForCode(storyId);

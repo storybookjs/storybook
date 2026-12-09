@@ -265,6 +265,20 @@ describe('renderFromCode', () => {
     expect(await draw(compile('<NoSuchThing>y</NoSuchThing>', ownTemplate))).toBe(
       '<button>1</button>'
     );
+    // The state of the story's setup, which the first edit that draws keeps.
+    expect(await draw(compile('<OnlyOfTheStory :label="count" @press="add" />', ownTemplate))).toBe(
+      '<button>1</button>'
+    );
+  });
+
+  it('keeps what the items of a `v-for` root hold when text after it is typed', async () => {
+    await draw(compile('<Toggle v-for="i in 2" :key="i" />'));
+    canvas.querySelectorAll('button').forEach((button) => button.click());
+    await nextTick();
+
+    expect(await draw(compile('<Toggle v-for="i in 2" :key="i" />\nafter'))).toBe(
+      '<button>open</button><button>open</button> after'
+    );
   });
 
   it('draws an edit on each canvas with a cache of its own', async () => {

@@ -314,6 +314,28 @@ describe('templateValues', () => {
     );
   });
 
+  it('keeps as written an input that another selector names in a :not, or a parent projects by', () => {
+    @Directive({ selector: 'sb-button:not([size=large])', standalone: true })
+    class SmallDirective {}
+    @Component({
+      selector: 'sb-slots',
+      standalone: true,
+      template: '<ng-content select="[label=start]" /><ng-content />',
+    })
+    class SlotsComponent {}
+    const template = `<sb-button size="large"></sb-button><sb-slots><sb-button label="start" /></sb-slots>`;
+
+    expect(
+      templateValues(template, [ButtonComponent, SmallDirective, SlotsComponent])?.skeleton
+    ).toBe(template);
+  });
+
+  it("keeps an animation's trigger as written, which takes no expression", () => {
+    const template = `<p @fade=""></p><p [@fade]="'open'"></p>`;
+
+    expect(templateValues(template, [])).toEqual({ template, skeleton: template, values: {} });
+  });
+
   it('keeps as written what Angular checks or refuses, binds already, or projects content by', () => {
     @Component({
       selector: 'sb-slots',

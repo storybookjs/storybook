@@ -44,6 +44,12 @@ const WRITTEN = new Set(['class', 'type', 'ngProjectAs']);
 // Whether Angular sanitizes or refuses an attribute that is bound, as a link, a style, an iframe's
 // `src`, or its `allow`; a written one it trusts.
 const schema = new DomElementSchemaRegistry();
+const BINDS = new Set([
+  BindingType.Property,
+  BindingType.Attribute,
+  BindingType.Class,
+  BindingType.Style,
+]);
 const checked = (tag: string, name: string) =>
   schema.securityContext(tag, name, true) !== core.SecurityContext.NONE;
 
@@ -110,13 +116,6 @@ const exported = (type: unknown): unknown[] => {
   }
 };
 
-// What a component or directive an element matches takes: its inputs, by the name a template
-// binds, and the attributes its selector names, which must stay as written for it to match.
-interface Takes {
-  inputs: Set<string>;
-  named: Set<string>;
-}
-
 /**
  * A template that reads its literal values from props, and those values: a literal a binding holds
  * (`[label]="'Save'"`), text between tags, and the text an attribute gives an input of a component
@@ -131,13 +130,12 @@ export function templateValues(
   template: string,
   classes: readonly unknown[]
 ): { template: string; skeleton: string; values: Record<string, unknown> } | undefined {
-  const { nodes, errors } = parseTemplate(template, '', {
-    preserveWhitespaces: true,
-  });
+  const { nodes, errors } = parseTemplate(template, '', { preserveWhitespaces: true });
   if (errors?.length) {
     return undefined;
   }
-  const matcher = new SelectorMatcher<Takes>();
+  // The inputs of each component or directive, by the name a template binds, by its selectors.
+  const matcher = new SelectorMatcher<string[]>();
   // The attributes any selector names, which decide what directives an element has, and whether
   // every declarable is known, so that an attribute no input takes is surely the element's own.
   const selecting = new Set<string>();
@@ -148,12 +146,8 @@ export function templateValues(
       const selectors = compiled ? cssSelectors(compiled.selectors) : [];
       known &&= selectors.length > 0 || Boolean((declarable as { ɵpipe?: unknown }).ɵpipe);
       for (const selector of selectors) {
-        const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
         attributesOf(selector).forEach((name) => selecting.add(name));
-        matcher.addSelectables([selector], {
-          inputs: new Set(compiled!.inputs),
-          named,
-        });
+        matcher.addSelectables([selector], compiled!.inputs);
       }
       // What a component projects its content by.
       const projecting = (declarable as { ɵcmp?: { ngContentSelectors?: string[] } }).ɵcmp;
@@ -183,15 +177,16 @@ export function templateValues(
       if (element.i18n || element.attributes.some(({ name }) => KEEPING.has(name))) {
         return;
       }
-      const takes: Takes = { inputs: new Set(), named: new Set() };
-      matcher.match(createCssSelectorFromNode(element), (_, { inputs, named }) => {
-        inputs.forEach((input) => takes.inputs.add(input));
-        named.forEach((name) => takes.named.add(name));
-      });
-      // Angular binds no attribute named as an event handler (`only`), so such an input stays too.
+      const inputs = new Set<string>();
+      matcher.match(createCssSelectorFromNode(element), (_, taken) =>
+        taken.forEach((input) => inputs.add(input))
+      );
+      // An input a selector names stays as written, as it decides what directives the element has
+      // and where a parent projects it. Angular binds no attribute named as an event handler
+      // (`only`), so such an input stays too.
       const gives = (name: string) =>
-        takes.inputs.has(name) &&
-        !takes.named.has(name) &&
+        inputs.has(name) &&
+        !selecting.has(name) &&
         !ofElement(element.name, name) &&
         !/^on/i.test(name);
       // An input given as text is also an attribute of the element, and one bound to a literal is
@@ -227,7 +222,7 @@ export function templateValues(
         if (
           known &&
           element.name !== 'ng-container' &&
-          !takes.inputs.has(name) &&
+          !inputs.has(name) &&
           !bound.has(name) &&
           !selecting.has(name) &&
           !WRITTEN.has(name) &&
@@ -263,10 +258,11 @@ export function templateValues(
     }
   }
 
-  // A binding that holds a literal, whatever it binds to, binds the same from a prop.
-  const literal = ({ value, valueSpan }: TmplAstBoundAttribute) => {
+  // A binding of a value that holds a literal, whatever it binds to, binds the same from a prop.
+  // An animation's trigger takes no expression.
+  const literal = ({ type, value, valueSpan }: TmplAstBoundAttribute) => {
     const ast = value instanceof ASTWithSource ? value.ast : value;
-    if (ast instanceof LiteralPrimitive && valueSpan) {
+    if (ast instanceof LiteralPrimitive && valueSpan && BINDS.has(type)) {
       edits.push([valueSpan.start.offset, valueSpan.end.offset, ast.value, (prop) => prop]);
       return true;
     }
@@ -286,9 +282,5 @@ export function templateValues(
       skeleton += before + read(`__sbValue${index}`);
       at = end;
     });
-  return {
-    template: drawn + template.slice(at),
-    skeleton: skeleton + template.slice(at),
-    values,
-  };
+  return { template: drawn + template.slice(at), skeleton: skeleton + template.slice(at), values };
 }

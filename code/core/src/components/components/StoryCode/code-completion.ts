@@ -9,17 +9,17 @@ import { EditorView } from '@codemirror/view';
 
 import type { StrictArgTypes, StrictInputType } from 'storybook/internal/types';
 
-import { type CodeLanguage, codeLanguage } from '../../../code-element/index.ts';
+import { type CodeElement, type CodeLanguage, codeLanguage } from '../../../code-element/index.ts';
 import { typography } from 'storybook/theming/emotion';
 
 import { lightDark } from './code-colours.ts';
 
 /** What the code of a story can name, for its editor to offer while it is typed in. */
 export interface CodeComponents {
-  /** The names a tag of the code can have. */
+  /** What a tag of the code can open with. */
   names: () => Promise<string[]>;
-  /** The props of the component a tag names, or `undefined` for a name that is not known. */
-  props: (name: string) => Promise<StrictArgTypes | undefined>;
+  /** The props of the component an element draws, or `undefined` where it draws none known. */
+  props: (element: CodeElement) => Promise<StrictArgTypes | undefined>;
 }
 
 // The few texts a prop can be, where its options or its type list them. A type that can also be
@@ -68,7 +68,7 @@ const completions =
       return { from, options: named(await known.names(), 'class'), validFor: /^[\w.-]*$/ };
     }
     const { element, prop } = place;
-    const argTypes = async () => (await known.props(element.name)) ?? {};
+    const argTypes = async () => (await known.props(element)) ?? {};
     if (place.writes === 'text') {
       const props = await argTypes();
       const texts = Object.hasOwn(props, prop) ? textsOf(props[prop]) : undefined;

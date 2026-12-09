@@ -148,7 +148,7 @@ export function useElementControls(
   }, [wanted]);
 
   const componentId = storyId.split('--')[0];
-  const [fetched, setFetched] = useState<{ id: string; name: string; argTypes: ArgTypes }>();
+  const [fetched, setFetched] = useState<{ id: string; drawnBy: string; argTypes: ArgTypes }>();
   const controls =
     story && tools?.language && code !== undefined
       ? tools.elementControls(tools.language, {
@@ -174,15 +174,17 @@ export function useElementControls(
         { off: Boolean(story) && said?.code !== undefined && !said.error };
 
   const other = 'other' in controls ? controls.other : undefined;
+  const drawnBy = other && tools?.drawnBy(other);
   const components = story?.components;
   useEffect(
     () =>
-      tools && components && other !== undefined
-        ? tools.watchComponent(components, componentId, other, (argTypes) =>
-            setFetched({ id: componentId, name: other, argTypes })
+      tools?.language && components && other && drawnBy
+        ? tools.watchComponent(tools.language, components, componentId, other, (argTypes) =>
+            setFetched({ id: componentId, drawnBy, argTypes })
           )
         : undefined,
-    [tools, components, componentId, other]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `other` is read again only once what it draws changes
+    [tools, components, componentId, drawnBy]
   );
   return controls;
 }

@@ -210,6 +210,18 @@ describe('the first element', () => {
     });
     expect(html.firstElement(code, 'my-button')).toBeUndefined();
   });
+
+  it('is the first one that draws a component, where the dialect says what does', async () => {
+    // A component called by an attribute its element writes, as an Angular selector can be.
+    const byAttribute = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      draws: (element, name) => Object.hasOwn(element.props, name),
+    });
+    expect(byAttribute.firstElement(code, 'size')?.name).toBe('my-input');
+    expect(byAttribute.draws(byAttribute.firstElement(code)!, 'size')).toBe(false);
+    expect(html.draws(html.firstElement(code, 'my-label')!, 'my-label')).toBe(true);
+  });
 });
 
 describe('code that stays as it is', () => {

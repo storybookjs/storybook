@@ -67,6 +67,11 @@ export interface DocgenPayload {
    * types for structured data.
    */
   apiDescription?: string;
+  /**
+   * What the code of a story calls the component, where that is not `name`: an Angular component's
+   * selector.
+   */
+  codeName?: string;
   /** Renderer id (e.g. `angular`), so a consumer knows which template syntax the component takes. */
   renderer?: string;
   subcomponents?: Record<string, DocgenSubcomponent>;

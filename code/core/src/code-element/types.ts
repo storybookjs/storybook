@@ -26,8 +26,10 @@ export type CodePlace = { from: number } & (
 export interface CodeLanguage {
   /** The innermost element the place `at` is in, or touches. */
   elementAt(code: string, at: number): CodeElement | undefined;
-  /** The first element of the code, or with a `name`, the first one of that name. */
+  /** The first element of the code, or with a `name`, the first one that draws that component. */
   firstElement(code: string, name?: string): CodeElement | undefined;
+  /** Whether `element` draws the component the code calls `name`; see `CodeDialect.draws`. */
+  draws(element: CodeElement, name: string): boolean;
   /**
    * The code with `value` for `prop` of the element at `at`, or without the prop for `undefined`.
    * Nothing else of the code changes. `undefined` when the code stays as it is: no element at `at`
@@ -101,6 +103,18 @@ export type CodeDialect = (
    * `count=""`.
    */
   openAttribute?(prop: string): readonly [before: string, after: string];
+  /**
+   * Whether `element` draws the component the code calls `name`, where a tag does not draw it by
+   * being opened with `name`: Angular calls a component by its CSS selector, which an element
+   * matches by its tag and attributes.
+   */
+  draws?(element: CodeElement, name: string): boolean;
+  /**
+   * What a tag opens with to draw the component the code calls `name`, or `undefined` where no tag
+   * alone draws it: `button sbButton` for Angular's `button[sbButton]`. Without it a tag opens with
+   * `name`, which is then a name of the story's file.
+   */
+  opens?(name: string): string | undefined;
   /**
    * A value as it stands between an element's tags.
    *

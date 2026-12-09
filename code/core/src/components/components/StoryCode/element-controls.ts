@@ -35,18 +35,24 @@ export function controlledElement(
   );
 }
 
-// Hears the props of the component that the story files of the component `id` call `name`, now
-// and when they change: its key changes with its props, and the names then say the new one.
+// What the component an element draws depends on: its tag, and the attributes it writes.
+export const drawnBy = ({ name, props }: CodeElement) => JSON.stringify([name, Object.keys(props)]);
+
+// Hears the props of the component `element` draws, of those the story files of the component `id`
+// can name, now and when they change: its key changes with its props, and the names then say the
+// new one.
 export function watchComponent(
+  language: CodeLanguage,
   service: StoryComponentsService,
   id: string,
-  name: string,
+  element: CodeElement,
   onArgTypes: (argTypes: ArgTypes) => void
 ) {
   let key: string | undefined;
   let leaveComponent = () => {};
   const leaveNames = service.queries.storyComponents.subscribe({ id }, ({ data }) => {
-    const named = data && Object.hasOwn(data.components, name) ? data.components[name] : undefined;
+    const name = data && Object.keys(data.components).find((it) => language.draws(element, it));
+    const named = name === undefined ? undefined : data!.components[name];
     if (named === undefined || named === key) {
       return;
     }
@@ -132,17 +138,22 @@ export interface ControlledStory {
   inferRows: typeof mergeServiceArgTypes;
 }
 
-/** The controls of the element `name`, to give the table in place of the story's own. */
+/**
+ * The controls of the element `name`, to give the table in place of the story's own. `own` says it
+ * draws the story's component.
+ */
 export interface ElementControls {
   name: string;
+  own: boolean;
   rows: ArgTypes;
   args: Args;
   updateArgs: (args: Args) => void;
 }
 
 // The controls of `code`, which is one of the forms of `fresh` while nobody typed in it, with the
-// caret `at` a place of it. `first` are the props a control's write keeps first. `other` names the
-// component whose props the rows still need, which `fetched` brings. `onWrite` hears what a control
+// caret `at` a place of it. `first` are the props a control's write keeps first. `other` is the
+// element whose component's props the rows still need, which `fetched` brings for what it is
+// `drawnBy`. `onWrite` hears what a control
 // wrote, where its element starts, and the order its rows had.
 export function elementControls(
   language: CodeLanguage,
@@ -164,10 +175,10 @@ export function elementControls(
     first: string[] | undefined;
     storyCode: ReturnType<typeof useStoryCode>;
     story: ControlledStory;
-    fetched: { name: string; argTypes: ArgTypes } | undefined;
+    fetched: { drawnBy: string; argTypes: ArgTypes } | undefined;
     onWrite: (code: string, at: number, first: string[]) => void;
   }
-): (ElementControls & { other?: string }) | { off: boolean } {
+): (ElementControls & { other?: CodeElement }) | { off: boolean } {
   const element = controlledElement(language, {
     code,
     at,
@@ -178,18 +189,19 @@ export function elementControls(
     // Typed code that does not draw the story leaves it drawn with its args.
     return { off: element === undefined && said?.code !== undefined && !said.error };
   }
-  const own = element.name === story.component?.name;
+  const own = story.component !== undefined && language.draws(element, story.component.name);
   // A control that writes another prop does not move its row from under the hand that sets it.
   const first = kept ?? Object.keys(element.props);
   return {
     name: element.name,
+    own,
     // Asked for once someone put the caret in such an element, or set one of its controls.
-    other: own || at === undefined ? undefined : element.name,
+    other: own || at === undefined ? undefined : element,
     ...elementRows({
       element,
       argTypes: own
         ? story.component?.argTypes
-        : fetched?.name === element.name
+        : fetched?.drawnBy === drawnBy(element)
           ? fetched.argTypes
           : undefined,
       first,

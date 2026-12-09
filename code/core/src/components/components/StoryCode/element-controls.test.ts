@@ -16,6 +16,8 @@ const jsx = await codeLanguage({
   printChildren: (value) => String(value),
 });
 
+const tag = (name: string) => ({ name, at: 0, props: {} });
+
 const code = `<Card title="One">
   <Button size="sm" onClick={fn()}>Go</Button>
 </Card>`;
@@ -253,7 +255,7 @@ describe('elementControls', () => {
     const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
     expect(read({ typed: nested, at: 1 }).controls).toMatchObject({
       name: 'Card',
-      other: 'Card',
+      other: { name: 'Card', at: 0 },
     });
     const withoutButton = '<Card>Go</Card>';
     expect(read({ typed: withoutButton }).controls).toMatchObject({
@@ -307,7 +309,7 @@ describe('watchComponent', () => {
   it('hears the props of the component the name has, and of the one it has next', () => {
     const { service, say, components, left } = serviceOf();
     const onArgTypes = vi.fn();
-    watchComponent(service, 'card', 'Button', onArgTypes);
+    watchComponent(jsx, service, 'card', tag('Button'), onArgTypes);
 
     say({ id: 'card', components: { Button: 'one' } });
     components.get('one')!({ data: { argTypes: { size: { name: 'size' } } } });
@@ -322,7 +324,7 @@ describe('watchComponent', () => {
   it('keeps the props it heard when the component is gone under its key', () => {
     const { service, say, components } = serviceOf();
     const onArgTypes = vi.fn();
-    watchComponent(service, 'card', 'Button', onArgTypes);
+    watchComponent(jsx, service, 'card', tag('Button'), onArgTypes);
     say({ id: 'card', components: { Button: 'one' } });
     components.get('one')!({ data: { argTypes: {} } });
 
@@ -333,14 +335,14 @@ describe('watchComponent', () => {
 
   it('asks for nothing while the story files do not name the component', () => {
     const { service, say, components } = serviceOf();
-    watchComponent(service, 'card', 'constructor', vi.fn());
+    watchComponent(jsx, service, 'card', tag('constructor'), vi.fn());
     say({ id: 'card', components: { Button: 'one' } });
     expect(components.size).toBe(0);
   });
 
   it('stops listening to the names and to the component', () => {
     const { service, say, left } = serviceOf();
-    const leave = watchComponent(service, 'card', 'Button', vi.fn());
+    const leave = watchComponent(jsx, service, 'card', tag('Button'), vi.fn());
     say({ id: 'card', components: { Button: 'one' } });
 
     leave();

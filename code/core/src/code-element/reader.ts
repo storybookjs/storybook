@@ -7,6 +7,7 @@ import type {
   CodeLanguage,
   CodeValue,
 } from './types.ts';
+import { draws } from './dialect.ts';
 import { childrenOf, decodeEntities, readExpression } from './values.ts';
 
 type Range = { from: number; to: number };
@@ -225,12 +226,16 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       const cursor = syntax.parse(code).cursor();
       do {
         const tag = syntax.tags.includes(cursor.name) ? nameOf(cursor.node, code) : undefined;
-        if (tag !== undefined && (name === undefined || tag === name)) {
-          return elementOf(cursor.node, code);
+        if (tag !== undefined && (name === undefined || dialect.draws || tag === name)) {
+          const element = elementOf(cursor.node, code);
+          if (name === undefined || draws(element, name, dialect)) {
+            return element;
+          }
         }
       } while (cursor.next());
       return undefined;
     },
+    draws: (element, name) => draws(element, name, dialect),
     withProp(code, at, prop, value) {
       const tag = tagAt(code, at);
       // A tag that is still being typed has no `>` yet, and nothing is written into it.

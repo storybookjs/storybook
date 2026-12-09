@@ -335,7 +335,7 @@ function ServiceControlsPanel({
       <ControlsPanelTable
         {...props}
         rows={rows}
-        componentName={docgenPayload?.name}
+        componentName={docgenPayload?.codeName ?? docgenPayload?.name}
         isLoading={!isStoryPrepared || (isDocgenLoading && !hasAnyControl(rows))}
       />
     </>

@@ -10,6 +10,7 @@ import type { StoryId } from 'storybook/internal/types';
 
 import type { StoryComponentsService } from 'storybook/open-service';
 
+import { draws, getCodeDialect } from '../../../code-element/dialect.ts';
 import type { CodeComponents } from './code-completion.ts';
 
 type Preview = typeof __STORYBOOK_PREVIEW__ | undefined;
@@ -35,7 +36,9 @@ export const framedPreview = (): Preview => {
 };
 
 // Of the components the service knows for the story's file, the ones the story's preview hands out
-// to typed code: the service also names an import the file never reads, which no code can draw.
+// to typed code: the service also names an import the file never reads, which no code can draw. A
+// dialect whose tags call a component by something else than a name of the file says what a tag
+// opens with to draw each.
 function storyCodeComponents(
   storyId: StoryId,
   preview: () => Preview,
@@ -48,6 +51,10 @@ function storyCodeComponents(
       ?.components ?? {};
   return {
     names: async () => {
+      const opens = getCodeDialect()?.opens;
+      if (opens) {
+        return [...new Set(Object.keys(await named()).flatMap((name) => opens(name) ?? []))];
+      }
       const [components, handedOut = []] = await Promise.all([
         named(),
         // Nothing, where the preview could not load the story's file.
@@ -58,9 +65,10 @@ function storyCodeComponents(
       return Object.keys(components).filter((name) => handedOut.includes(name.split('.')[0]));
     },
     // By the key the name has now: a component gets another key whenever one of its props changes.
-    props: async (name) => {
+    props: async (element) => {
       const components = await named();
-      const key = Object.hasOwn(components, name) ? components[name] : undefined;
+      const name = Object.keys(components).find((it) => draws(element, it));
+      const key = name === undefined ? undefined : components[name];
       return key === undefined
         ? undefined
         : (await storyComponent.loaded({ key }).catch(() => undefined))?.argTypes;

@@ -12,7 +12,8 @@ import {
   parseTemplate,
   tmplAstVisitAll,
 } from '@angular/compiler';
-import { type Type, reflectComponentType } from '@angular/core';
+
+import { getCompiledSelectorsInputs } from './renderer/utils/NgComponentAnalyzer.ts';
 
 // Elements whose text Angular keeps as written, and attributes that keep an element's content as
 // written or unbound.
@@ -28,7 +29,25 @@ const ofElement = (tag: string, name: string) =>
 // The whitespace Angular collapses in text; a no-break space is not among it.
 const WHITESPACE = /[ \f\n\r\t\v\u1680\u180e\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
 
-// What a component an element matches takes: its inputs, by the name a template binds, and the
+// The selectors of a declarable, from the `CssSelectorList` Angular compiles them to: a tag and
+// pairs of an attribute and its value. A class or a `:not` is written with flags, and a declarable
+// with one is left out, so the attributes of the elements it matches stay as written.
+const cssSelectors = (list: unknown[][]) => {
+  const selectors = list.map(([tag, ...attributes]) => {
+    if (typeof tag !== 'string' || !attributes.every((part) => typeof part === 'string')) {
+      return undefined;
+    }
+    const selector = new CssSelector();
+    selector.setElement(tag || null);
+    for (let index = 0; index < attributes.length; index += 2) {
+      selector.addAttribute(attributes[index] as string, (attributes[index + 1] as string) ?? '');
+    }
+    return selector;
+  });
+  return selectors.every(Boolean) ? (selectors as CssSelector[]) : [];
+};
+
+// What a component or directive an element matches takes: its inputs, by the name a template binds, and the
 // attributes its selector names, which must stay as written for it to match.
 interface Takes {
   inputs: Set<string>;
@@ -38,7 +57,7 @@ interface Takes {
 /**
  * A template with its literal values read from props, and those values: a literal a binding holds
  * (`[label]="'Save'"`), text between tags, and the text an attribute gives an input of a component
- * among `classes` (`size="large"`). Templates that differ in such values only are the same, so
+ * or directive among `classes` (`size="large"`). Templates that differ in such values only are the same, so
  * Angular draws an edit of a value into the running app, which keeps what a reader did there.
  * `undefined` for a template Angular cannot read.
  */
@@ -51,15 +70,11 @@ export function templateValues(
     return undefined;
   }
   const matcher = new SelectorMatcher<Takes>();
-  for (const component of classes) {
-    const mirror =
-      typeof component === 'function' ? reflectComponentType(component as Type<unknown>) : null;
-    if (mirror) {
-      const inputs = new Set(mirror.inputs.map(({ templateName }) => templateName));
-      for (const selector of CssSelector.parse(mirror.selector)) {
-        const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
-        matcher.addSelectables([selector], { inputs, named });
-      }
+  for (const declarable of classes) {
+    const compiled = getCompiledSelectorsInputs(declarable);
+    for (const selector of compiled ? cssSelectors(compiled.selectors) : []) {
+      const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
+      matcher.addSelectables([selector], { inputs: new Set(compiled?.inputs), named });
     }
   }
 

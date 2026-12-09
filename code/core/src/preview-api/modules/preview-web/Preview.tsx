@@ -477,7 +477,11 @@ export class Preview<TRenderer extends Renderer> {
       onDocsPage: this.showsDocs,
       blockedByCsp: this.storyCodeBlockedByCsp,
     });
-    return { store, csfFile, story, renderFromCode, readOnly };
+    // The renderer's own render draws the story from its args, not a render of the story's file.
+    const ownRender =
+      story.originalStoryFn !== (csfFile.projectAnnotations ?? store.projectAnnotations).render;
+    const takesArgs = ownRender && Boolean(story.parameters.__isArgsStory);
+    return { store, csfFile, story, renderFromCode, readOnly, takesArgs };
   }
 
   /**
@@ -494,6 +498,7 @@ export class Preview<TRenderer extends Renderer> {
         ...(!loaded.readOnly &&
           typed?.story === loaded.story && { code: typed.code, error: typed.error }),
         readOnly: loaded.readOnly,
+        ...(loaded.takesArgs && { takesArgs: true as const }),
       }
     );
   }

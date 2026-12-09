@@ -59,8 +59,8 @@ describe('code that takes args', () => {
     expect(jsx.takesArgs(code)).toBe(false);
   });
 
-  it('is never markup', () => {
-    expect(template.takesArgs('<A let:item>{item}</A>')).toBe(false);
+  it('is not said by markup', () => {
+    expect(template.takesArgs('<A let:item>{item}</A>')).toBeUndefined();
   });
 });
 

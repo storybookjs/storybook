@@ -39,9 +39,10 @@ export interface CodeLanguage {
   withProp(code: string, at: number, prop: string, value: unknown): string | undefined;
   /**
    * Whether the code is a function that takes something, as a render that takes the story's args
-   * does. Code that takes nothing has all it draws written in it.
+   * does. Code that takes nothing has all it draws written in it. `undefined` for markup, which
+   * cannot say.
    */
-  takesArgs(code: string): boolean;
+  takesArgs(code: string): boolean | undefined;
   /** What is being written at `at`, where that is something an editor can complete. */
   placeAt(code: string, at: number): CodePlace | undefined;
   /**

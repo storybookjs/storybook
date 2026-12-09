@@ -530,6 +530,24 @@ describe('code typed for a story', () => {
   });
 });
 
+describe('the args of typed code', () => {
+  it('are taken where the story has a render of its own that takes them', async () => {
+    const withArgs = storyExports({
+      Primary: { args: { label: 'Hi' }, render: (args: object) => args },
+    });
+    const preview = await createPreview({ exports: withArgs });
+    expect(await preview.storyCode({ storyId })).toEqual({ storyId, takesArgs: true });
+  });
+
+  it('are not where the renderer draws the story, or its own render takes none', async () => {
+    expect(await (await createPreview()).storyCode({ storyId })).toEqual({ storyId });
+    const without = storyExports({ Primary: { render: () => 'none' } });
+    expect(await (await createPreview({ exports: without })).storyCode({ storyId })).toEqual({
+      storyId,
+    });
+  });
+});
+
 describe('a story whose code cannot be edited', () => {
   const readOnly = async (options: Parameters<typeof createPreview>[0]) => {
     const preview = await createPreview(options);

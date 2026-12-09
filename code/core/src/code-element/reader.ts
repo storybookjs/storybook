@@ -254,7 +254,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       // A prop that is taken out is out wherever the tag has it.
       return value === undefined ? (this.withProp(written, at, prop, value) ?? written) : written;
     },
-    takesArgs: (code) => Boolean(syntax.takesArgs?.(syntax.parse(code))),
+    takesArgs: (code) => syntax.takesArgs?.(syntax.parse(code)),
     placeAt(code, at) {
       const node = syntax.parse(code).resolveInner(at, -1);
       if (syntax.start.includes(node.name) && code.slice(node.from, at) === '<') {

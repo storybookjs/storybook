@@ -15,7 +15,8 @@ const PLAIN: Partial<Record<string, 'text' | 'number' | 'boolean'>> = {
 };
 
 // The element a story's controls are of: the one the caret is in, and else the first that is the
-// story's `component`. `'args'` for a function of the story's args, which has their controls.
+// story's `component`. `'args'` for a function of the story's args, which has their controls, and
+// for markup its story's own render draws with them (`drawnWithArgs`).
 export function controlledElement(
   language: CodeLanguage,
   {
@@ -23,9 +24,10 @@ export function controlledElement(
     at,
     component,
     takesArgs,
-  }: { code: string; at?: number; component?: string; takesArgs: boolean }
+    drawnWithArgs,
+  }: { code: string; at?: number; component?: string; takesArgs: boolean; drawnWithArgs?: boolean }
 ): CodeElement | 'args' | undefined {
-  if (takesArgs && language.takesArgs(code)) {
+  if (takesArgs && (language.takesArgs(code) ?? drawnWithArgs)) {
     return 'args';
   }
   return (
@@ -185,6 +187,7 @@ export function elementControls(
     at,
     component: story.component?.name,
     takesArgs: Boolean(story.parameters?.__isArgsStory),
+    drawnWithArgs: said?.takesArgs,
   });
   if (typeof element !== 'object') {
     // Typed code that does not draw the story leaves it drawn with its args.

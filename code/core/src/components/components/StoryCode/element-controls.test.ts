@@ -67,6 +67,27 @@ describe('controlledElement', () => {
   });
 });
 
+describe('controlledElement of markup', () => {
+  const markup = codeLanguage({
+    grammar: 'html',
+    components: true,
+    attribute: (name) => ({ prop: name }),
+    printAttribute: (prop, value) => `${prop}="${value}"`,
+    printChildren: String,
+  });
+
+  it('is the args where a render of the story draws the markup with them', async () => {
+    const html = await markup;
+    const template = '<Button [label]="label"></Button>';
+    expect(controlledElement(html, { code: template, takesArgs: true, drawnWithArgs: true })).toBe(
+      'args'
+    );
+    expect(controlledElement(html, { code: template, takesArgs: true })).toMatchObject({
+      name: 'Button',
+    });
+  });
+});
+
 describe('elementRows', () => {
   const button = controlledElement(jsx, { code, component: 'Button', takesArgs: false });
   if (typeof button !== 'object') {

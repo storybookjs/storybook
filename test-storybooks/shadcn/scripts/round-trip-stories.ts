@@ -63,7 +63,7 @@ await Promise.all(
       try {
         await page.goto(`${url}/?path=/story/${id}`)
         const preview = page.frameLocator("#storybook-preview-iframe")
-        await preview.locator("#storybook-root > *").first().waitFor()
+        await preview.locator("#storybook-root > :not(noscript)").first().waitFor()
         // The editor loads when someone clicks in the code: click in it as they would.
         // It is typable once the preview says it may be.
         const shown = page.locator('[data-testid="story-code"] pre[role="textbox"]')

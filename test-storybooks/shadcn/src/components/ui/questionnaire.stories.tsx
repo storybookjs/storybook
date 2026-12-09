@@ -744,8 +744,7 @@ export const Controlled = meta.story(() => {
         <QuestionnaireItem name="scope" required>
           <QuestionnaireTitle>What may the agent change?</QuestionnaireTitle>
           <QuestionnaireDescription>
-            The host stores the active checkpoint while Questionnaire
-            navigates.
+            The host stores the active checkpoint while Questionnaire navigates.
           </QuestionnaireDescription>
           <QuestionnaireChoices>
             <QuestionnaireChoice value="component">
@@ -844,7 +843,9 @@ export const Resume = meta.story(() => (
         <QuestionnaireChoice value="incremental" defaultChecked>
           Incremental migration
         </QuestionnaireChoice>
-        <QuestionnaireChoice value="cutover">Single cutover</QuestionnaireChoice>
+        <QuestionnaireChoice value="cutover">
+          Single cutover
+        </QuestionnaireChoice>
       </QuestionnaireChoices>
       <QuestionnaireError />
     </QuestionnaireItem>
@@ -1168,7 +1169,9 @@ export const Progress = meta.story(() => (
     <QuestionnaireItem name="tests" required>
       <QuestionnaireTitle>Which tests should run?</QuestionnaireTitle>
       <QuestionnaireChoices>
-        <QuestionnaireChoice value="targeted">Targeted tests</QuestionnaireChoice>
+        <QuestionnaireChoice value="targeted">
+          Targeted tests
+        </QuestionnaireChoice>
         <QuestionnaireChoice value="package">Package suite</QuestionnaireChoice>
         <QuestionnaireChoice value="workspace">
           Full workspace
@@ -1178,9 +1181,7 @@ export const Progress = meta.story(() => (
     </QuestionnaireItem>
 
     <QuestionnaireItem name="delivery" required>
-      <QuestionnaireTitle>
-        How should the work be delivered?
-      </QuestionnaireTitle>
+      <QuestionnaireTitle>How should the work be delivered?</QuestionnaireTitle>
       <QuestionnaireChoices>
         <QuestionnaireChoice value="patch">Patch only</QuestionnaireChoice>
         <QuestionnaireChoice value="commit">
@@ -1224,7 +1225,7 @@ export const Animated = meta.story(() => (
     <QuestionnaireProgress />
 
     <QuestionnaireItem
-      className="data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none"
+      className="motion-reduce:animate-none data-active:animate-in data-active:duration-300 data-active:fade-in-0 data-active:slide-in-from-bottom-2"
       name="task"
       required
     >
@@ -1247,7 +1248,7 @@ export const Animated = meta.story(() => (
     </QuestionnaireItem>
 
     <QuestionnaireItem
-      className="data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none"
+      className="motion-reduce:animate-none data-active:animate-in data-active:duration-300 data-active:fade-in-0 data-active:slide-in-from-bottom-2"
       name="review"
       required
     >
@@ -1270,7 +1271,7 @@ export const Animated = meta.story(() => (
     </QuestionnaireItem>
 
     <QuestionnaireItem
-      className="data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none"
+      className="motion-reduce:animate-none data-active:animate-in data-active:duration-300 data-active:fade-in-0 data-active:slide-in-from-bottom-2"
       name="delivery"
       required
     >

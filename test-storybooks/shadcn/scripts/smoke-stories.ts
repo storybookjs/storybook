@@ -49,7 +49,7 @@ await Promise.all(
                 // and cannot be seen, even when something inside it, like the
                 // thumb of a slider, still has a size of its own.
                 [
-                    ...document.querySelectorAll("#storybook-root .preview > *"),
+                    ...document.querySelectorAll("#storybook-root > *"),
                   ].some((element) => {
                     const { width, height } = element.getBoundingClientRect()
                     return width > 1 && height > 1

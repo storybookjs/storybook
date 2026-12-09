@@ -29,11 +29,17 @@ Playwright's Chromium: run `yarn playwright install chromium` here if it is miss
 
 ## Where it comes from
 
-The components and the stories' content come from
-[kasperpeulen/shadcn-storybook](https://github.com/kasperpeulen/shadcn-storybook), which imported
-them from shadcn's own docs examples. The stories are written as functions, without constants or
-helpers that their JSX reads; state is held with `useState` in the story, and a play function
-opens an overlay only where it cannot be seen otherwise.
+It is [kasperpeulen/shadcn-storybook](https://github.com/kasperpeulen/shadcn-storybook), unchanged
+except in two ways: its stories are written out as functions, and it has no MDX pages. Its stories
+came from shadcn's own docs examples, and render here what they render there, text for text, in the
+same order under the same names (where a name such as `Card` is taken by an import, under the
+export name there, such as `AccordionCard`). Written out means without constants or helpers that the JSX reads:
+data is inline, and a story holds only the state and hooks it uses itself. There are no play
+functions, as there are none there. The description of each component and story is its JSDoc, the
+prose of that repository's MDX page for it, word for word.
+
+The Storybook setup is Storybook's own: its layout and docs theme, with an outline on each docs page
+(`docs.toc`). The preview only loads the project's CSS and mounts the toasters an app mounts once.
 
 The components are shadcn/ui's, under its MIT licence (`LICENSE.md`).
 

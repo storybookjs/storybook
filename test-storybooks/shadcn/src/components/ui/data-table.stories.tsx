@@ -365,108 +365,112 @@ export const Rtl = meta.story(() => {
 
   const columns = React.useMemo(
     () =>
-columnHelper.columns([
-    columnHelper.display({
-      id: "select",
-      header: ({ table }) => (
-        <Checkbox
-          checked={table.getIsAllPageRowsSelected()}
-          indeterminate={
-            table.getIsSomePageRowsSelected() &&
-            !table.getIsAllPageRowsSelected()
-          }
-          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-          aria-label="تحديد الكل"
-        />
-      ),
-      cell: ({ row }) => (
-        <Checkbox
-          checked={row.getIsSelected()}
-          onCheckedChange={(value) => row.toggleSelected(!!value)}
-          aria-label="تحديد الصف"
-        />
-      ),
-      enableSorting: false,
-      enableHiding: false,
-    }),
-    columnHelper.accessor("status", {
-      header: "الحالة",
-      cell: ({ row }) => {
-        const status = {
-          success: "ناجح",
-          processing: "قيد المعالجة",
-          failed: "فشل",
-          pending: "قيد الانتظار",
-        }[row.original.status]
-        return <div className="capitalize">{status}</div>
-      },
-    }),
-    columnHelper.accessor("email", {
-      header: ({ column }) => {
-        return (
-          <Button
-            variant="ghost"
-            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          >
-            البريد الإلكتروني
-            <ArrowUpDown />
-          </Button>
-        )
-      },
-      cell: ({ row }) => (
-        <div className="lowercase">{row.getValue("email")}</div>
-      ),
-    }),
-    columnHelper.accessor("amount", {
-      header: () => <div className="text-start">المبلغ</div>,
-      cell: ({ row }) => {
-        const amount = parseFloat(row.getValue("amount"))
-        const formatted = new Intl.NumberFormat("ar-SA", {
-          style: "currency",
-          currency: "USD",
-        }).format(amount)
+      columnHelper.columns([
+        columnHelper.display({
+          id: "select",
+          header: ({ table }) => (
+            <Checkbox
+              checked={table.getIsAllPageRowsSelected()}
+              indeterminate={
+                table.getIsSomePageRowsSelected() &&
+                !table.getIsAllPageRowsSelected()
+              }
+              onCheckedChange={(value) =>
+                table.toggleAllPageRowsSelected(!!value)
+              }
+              aria-label="تحديد الكل"
+            />
+          ),
+          cell: ({ row }) => (
+            <Checkbox
+              checked={row.getIsSelected()}
+              onCheckedChange={(value) => row.toggleSelected(!!value)}
+              aria-label="تحديد الصف"
+            />
+          ),
+          enableSorting: false,
+          enableHiding: false,
+        }),
+        columnHelper.accessor("status", {
+          header: "الحالة",
+          cell: ({ row }) => {
+            const status = {
+              success: "ناجح",
+              processing: "قيد المعالجة",
+              failed: "فشل",
+              pending: "قيد الانتظار",
+            }[row.original.status]
+            return <div className="capitalize">{status}</div>
+          },
+        }),
+        columnHelper.accessor("email", {
+          header: ({ column }) => {
+            return (
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  column.toggleSorting(column.getIsSorted() === "asc")
+                }
+              >
+                البريد الإلكتروني
+                <ArrowUpDown />
+              </Button>
+            )
+          },
+          cell: ({ row }) => (
+            <div className="lowercase">{row.getValue("email")}</div>
+          ),
+        }),
+        columnHelper.accessor("amount", {
+          header: () => <div className="text-start">المبلغ</div>,
+          cell: ({ row }) => {
+            const amount = parseFloat(row.getValue("amount"))
+            const formatted = new Intl.NumberFormat("ar-SA", {
+              style: "currency",
+              currency: "USD",
+            }).format(amount)
 
-        return <div className="text-start font-medium">{formatted}</div>
-      },
-    }),
-    columnHelper.display({
-      id: "actions",
-      enableHiding: false,
-      cell: ({ row }) => {
-        const payment = row.original
+            return <div className="text-start font-medium">{formatted}</div>
+          },
+        }),
+        columnHelper.display({
+          id: "actions",
+          enableHiding: false,
+          cell: ({ row }) => {
+            const payment = row.original
 
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-xs" />}
-            >
-              <span className="sr-only">فتح القائمة</span>
-              <MoreHorizontal />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              data-lang="ar"
-              className="w-40"
-            >
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>الإجراءات</DropdownMenuLabel>
-                <DropdownMenuItem
-                  onClick={() => navigator.clipboard.writeText(payment.id)}
+            return (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={<Button variant="ghost" size="icon-xs" />}
                 >
-                  نسخ معرف الدفع
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem>عرض العميل</DropdownMenuItem>
-                <DropdownMenuItem>عرض تفاصيل الدفع</DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )
-      },
-    }),
-  ]),
+                  <span className="sr-only">فتح القائمة</span>
+                  <MoreHorizontal />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  data-lang="ar"
+                  className="w-40"
+                >
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>الإجراءات</DropdownMenuLabel>
+                    <DropdownMenuItem
+                      onClick={() => navigator.clipboard.writeText(payment.id)}
+                    >
+                      نسخ معرف الدفع
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem>عرض العميل</DropdownMenuItem>
+                    <DropdownMenuItem>عرض تفاصيل الدفع</DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
+          },
+        }),
+      ]),
     []
   )
 

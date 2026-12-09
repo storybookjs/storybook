@@ -5,8 +5,8 @@ import {
   syntaxHighlighting,
   syntaxTree,
 } from '@codemirror/language';
-import { Compartment, EditorState, type Extension, Transaction } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
+import { Compartment, EditorState, Transaction } from '@codemirror/state';
+import { EditorView, runScopeHandlers } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 
 import { lightDark } from './code-colours.ts';
@@ -29,23 +29,25 @@ export type EditorParser = typeof import('@lezer/javascript').parser;
 export const languageOf = (parser: EditorParser): Language => LRLanguage.define({ parser });
 
 // What typing needs loads when an editor first gets the focus, so code that is only read never
-// loads it, and the first key acts as every later one: the undo history and the keys that edit,
-// for JSX CodeMirror's own language for it, which knows how its lines indent and what comments
-// them out, and its tags close themselves, and with `components` what can be typed is offered. The
-// JSX package brings CodeMirror's completion along. A typed character and the keys that ask open
-// the list, also one that came while it loaded.
+// loads it:
+// - the undo history and the keys that edit;
+// - for JSX, CodeMirror's own language for it, which knows how its lines indent and what comments
+//   them out, and closes a tag that is typed (it brings CodeMirror's completion along);
+// - with `components`, what can be typed is offered.
+// Keys pressed and text put in while it loads wait for it, in their order, and then act as every
+// later key does. The browser would move the caret by what is drawn of the code, which is not all
+// of it.
 const editing = new Compartment();
-const notEditing: Extension = [];
 const read = new Compartment();
 function whileTypedIn(grammar: string, components: () => CodeComponents | undefined) {
   let loading: Promise<void> | undefined;
-  let asked = false;
-  const load = (view: EditorView, open: boolean) => {
-    if (editing.get(view.state) !== notEditing) {
-      return false;
+  let held: Held[] | undefined;
+  const load = (view: EditorView) => {
+    if (loading) {
+      return;
     }
-    asked ||= open;
-    loading ??= Promise.all([
+    held = [];
+    loading = Promise.all([
       import('./code-editing.ts'),
       grammar === 'jsx' ? import('@codemirror/lang-javascript') : undefined,
       components() && import('./code-completion.ts'),
@@ -58,43 +60,85 @@ function whileTypedIn(grammar: string, components: () => CodeComponents | undefi
             ...(jsx ? [read.reconfigure(jsx.tsxLanguage)] : []),
           ],
         });
-        if (offered && asked && view.hasFocus) {
-          completing?.startCompletion(view);
-        }
       })
-      // Tried again at the next focus or key. Until then the code can be typed in, without undo.
-      .catch(() => {
-        loading = undefined;
-        asked = false;
+      // Tried again at the next focus. Until then the code can be typed in, without undo.
+      .catch(() => (loading = undefined))
+      .finally(() => {
+        const keys = held ?? [];
+        held = undefined;
+        keys.forEach((key) => press(view, key));
       });
-    return Boolean(components());
   };
-  const ask = (view: EditorView) => load(view, true);
+  const hold = (event: Event, what: Held) => {
+    if (!held) {
+      return false;
+    }
+    event.preventDefault();
+    held.push(what);
+    return true;
+  };
   return [
-    editing.of(notEditing),
-    EditorView.domEventObservers({ focus: (_, view) => void load(view, false) }),
-    // Code is typed or pasted here, never dropped: a drag can start in a page that frames this one.
-    EditorView.domEventHandlers({ drop: () => true }),
-    EditorView.updateListener.of(({ view, transactions }) => {
-      if (transactions.some((transaction) => transaction.isUserEvent('input'))) {
-        // A new line is no character, also where the browser typed it before the keys had loaded.
-        const typed = transactions.some((transaction) => {
-          let newLine = false;
-          transaction.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
-            newLine ||= inserted.lines > 1;
-          });
-          return transaction.isUserEvent('input.type') && !newLine;
-        });
-        load(view, typed);
-      }
+    editing.of([]),
+    EditorView.domEventHandlers({
+      focus: (_, view) => void load(view),
+      keydown: (event) => {
+        // Not a key a keyboard on a screen composes with, one that leaves the editor, or one of the
+        // clipboard, whose text comes as input.
+        const own =
+          event.isComposing ||
+          event.key === 'Tab' ||
+          event.key === 'Unidentified' ||
+          ((event.ctrlKey || event.metaKey) && /^[cvx]$/i.test(event.key));
+        return !own && hold(event, event);
+      },
+      beforeinput: (event) => {
+        const put = text(event);
+        return put !== undefined && hold(event, put);
+      },
+      // Code is typed or pasted here, never dropped: a drag can start in a page that frames this one.
+      drop: () => true,
     }),
-    // The keys of CodeMirror's `completionKeymap`, which takes them once it has loaded.
-    keymap.of([
-      { key: 'Ctrl-Space', run: ask },
-      { mac: 'Alt-`', run: ask },
-      { mac: 'Alt-i', run: ask },
-    ]),
   ];
+}
+
+// What waits: a key, or text that was typed or pasted.
+type Held = KeyboardEvent | { text: string; paste: boolean };
+
+// The text an input puts in, where it can wait: typed or pasted, and not composed.
+function text(event: InputEvent) {
+  const paste = event.inputType === 'insertFromPaste';
+  const put = paste ? event.dataTransfer?.getData('text/plain') : event.data;
+  return event.cancelable && (paste || event.inputType === 'insertText') && put
+    ? { text: put, paste }
+    : undefined;
+}
+
+// A key or a text as the editor takes it: by its keys, or as text that is put in.
+function press(view: EditorView, held: Held) {
+  const put =
+    held instanceof KeyboardEvent
+      ? !runScopeHandlers(view, held, 'editor') &&
+        [...held.key].length === 1 &&
+        !held.ctrlKey &&
+        !held.metaKey &&
+        !held.altKey && { text: held.key, paste: false }
+      : held;
+  if (!put) {
+    return;
+  }
+  const { from, to } = view.state.selection.main;
+  const insert = () =>
+    view.state.update(view.state.replaceSelection(put.text), {
+      userEvent: put.paste ? 'input.paste' : 'input.type',
+      scrollIntoView: true,
+    });
+  if (
+    !view.state
+      .facet(EditorView.inputHandler)
+      .some((handler) => handler(view, from, to, put.text, insert))
+  ) {
+    view.dispatch(insert());
+  }
 }
 
 // An editor in `parent` that holds `doc`, coloured as `language` reads its `grammar`. `onChange`
@@ -211,5 +255,7 @@ export function replace(view: EditorView, doc: string, changed: boolean) {
   view.dispatch({
     changes: { from: start, to: held.length - end, insert: doc.slice(start, doc.length - end) },
     annotations: Transaction.addToHistory.of(changed),
+    // Not joined to what was typed just before, as typing is.
+    userEvent: 'set',
   });
 }

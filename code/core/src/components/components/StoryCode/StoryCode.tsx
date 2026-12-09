@@ -420,16 +420,16 @@ export const StoryCode = ({
 
   // Code that changed elsewhere, by a reset, a control or another editor of the story, or that has
   // another form for the width of its place, wins over keys that are still to be given on.
-  const given = useRef(code);
   useLayoutEffect(() => {
     if (view.current && shown !== held.current) {
       clearTimeout(typing.current);
       setMisnamed(undefined);
+      // The code is another, and not the same code in its form for another width.
+      const changed = held.current !== code && held.current !== narrow;
       held.current = shown;
-      editor?.replace(view.current, shown, code !== given.current);
+      editor?.replace(view.current, shown, changed);
     }
-    given.current = code;
-  }, [editor, shown, code]);
+  }, [editor, shown, code, narrow]);
 
   // In a layout effect, so the form for the width of the place is the one first painted.
   useLayoutEffect(() => measure.current(), [shown]);

@@ -677,6 +677,62 @@ export const OffersNothingAtAKeyThatTypesNoCharacter: Story = {
   },
 };
 
+/**
+ * Keys pressed while what typing needs still loads act as every later key does: the browser would
+ * move the caret by what is drawn of the code, and type without the editor's keys.
+ */
+export const KeysWhileItLoads: Story = {
+  args: { code: '<Card>\n  <Button />\n</Card>', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const mac = /Mac/.test(navigator.platform);
+    const press = (key: string, mod = false) =>
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          ctrlKey: mod && !mac,
+          metaKey: mod && mac,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    // In the moment after the focus, before anything has loaded.
+    editor.focus();
+    press('End', true);
+    press('Enter');
+    press('x');
+    await waitFor(() => expect(editor.innerText).toBe('<Card>\n  <Button />\n</Card>\nx'));
+  },
+};
+
+/** Text put in while what typing needs loads waits behind the keys pressed before it. */
+export const TextWhileItLoads: Story = {
+  args: { code: '<Card />', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const mac = /Mac/.test(navigator.platform);
+    editor.focus();
+    editor.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'a',
+        ctrlKey: !mac,
+        metaKey: mac,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    editor.dispatchEvent(
+      new InputEvent('beforeinput', {
+        inputType: 'insertText',
+        data: '<Button />',
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await waitFor(() => expect(editor.innerText).toBe('<Button />'));
+  },
+};
+
 /** Once the editor has the focus, JSX is read as CodeMirror's own language: Mod-/ comments a line out. */
 export const CommentsOutALine: Story = {
   args: { code: '<Card>\n  <Button />\n</Card>', onChange: fn() },

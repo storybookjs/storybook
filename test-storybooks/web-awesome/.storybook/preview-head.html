@@ -1,8 +1,9 @@
 <!--
-  Web Awesome as its docs site loads it: one copy, from `dist` next to the preview, where it finds its
-  own base path for the files it loads later, as a code highlighter's grammars. Relative URLs, so the
-  built Storybook works under any path. An example that imports from `./dist` gets this same copy, and
-  `main.ts` adds every component after this, defined before a story is drawn.
+  Web Awesome as its docs site loads it: one copy, from `dist` next to the preview. Relative URLs, so
+  the built Storybook works under any path. `data-webawesome` gives Web Awesome its base path for the
+  files it loads later, as a code highlighter's grammars, resolved against the page: without it, it
+  takes the loader's `src` as written, and `dist/…` is no URL a module can import. An example that
+  imports from `./dist` gets this same copy, and `main.ts` adds every component after this.
 -->
 <link rel="stylesheet" href="dist/styles/webawesome.css" />
-<script type="module" src="dist/webawesome.ssr-loader.js"></script>
+<script type="module" src="dist/webawesome.ssr-loader.js" data-webawesome="dist"></script>

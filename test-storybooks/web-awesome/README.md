@@ -31,8 +31,10 @@ on install: after a change in `code/`, compile it and run `yarn install` here ag
 - `yarn smoke` renders every story of the static build and reports those that fail: an error of
   the page or in the console, nothing visible, or a Web Awesome element that is not drawn as a
   component (its tag undefined, or no shadow root), so a story whose Web Awesome did not load does
-  not pass as unstyled text. It always reports six:
-  - the five examples with a Pro component, whose tag stays undefined;
+  not pass as unstyled text. It always reports seven:
+  - the five examples with a Pro component, whose file the loader asks for and does not find;
+  - Code Highlighter's Custom Grammars, which asks for its `haiku` grammar at
+    `dist/assets/grammars/haiku.js` before its script registers it;
   - Zoomable Frame/Permissions Sandboxing, whose example shows a frame that blocks a script, and the
     browser logs that it did.
 - `yarn type-in-stories [story id filter]` types in the code of every story as a person does: it
@@ -69,9 +71,10 @@ From [shoelace-style/webawesome](https://github.com/shoelace-style/webawesome) a
   examples load, rendered from its template with the themes and palettes the MIT package holds
   (3 of the docs site's 11 themes). It loads Web Awesome from `dist`, which `main.ts` serves from
   the package's build for a browser without a bundler (`dist-cdn`).
-- The docs write these paths from the site's root (`/assets/…`, `/dist/…`). Here they are relative
-  to the preview (`assets/…`, `./dist/…`), and the showcase has a `.html` name, so the built
-  Storybook works under any path and from any static server.
+- The docs write these paths from the site's root (`/assets/…`, `/dist/…`,
+  `/examples/themes/showcase`). Here they are relative to the preview (`assets/…`, `./dist/…`,
+  `examples/themes/showcase.html`), so every file the built Storybook loads is found under any path
+  and from any static server. Dropdown's link to the docs site (`/docs/`) is left as the docs write it.
 - `.prettierrc` is Web Awesome's Prettier config, without its import-sorting plugin.
 
 ## What a story is
@@ -89,8 +92,9 @@ template literal, backticks included.
 - The meta names the page's element (`component: 'wa-button'`), and the controls open on it.
 - The preview head loads Web Awesome's stylesheet and loader from `dist`, one copy that an example
   importing from `./dist` shares, and `main.ts` adds an import of every component after them. So
-  every free tag is defined before a story is first drawn, and a story draws the same DOM the first
-  time as when it is drawn again. Its classes (`wa-cluster`, `wa-stack`) are the stylesheet's.
+  every free tag is defined before a story is first drawn, and components upgrade in the same order
+  on the first drawing as on a redraw. `data-webawesome` on the loader gives Web Awesome its base
+  path, resolved against the page, for the files it loads later, as a code highlighter's grammars. Its classes (`wa-cluster`, `wa-stack`) are the stylesheet's.
 - A meta's JSDoc is the element's summary, as the docs page shows it from the Custom Elements
   Manifest, and the page's text above its first heading. A story's JSDoc is the text above its
   example under its heading. A callout of the docs (`:::info`) is a quote. Links to the docs site

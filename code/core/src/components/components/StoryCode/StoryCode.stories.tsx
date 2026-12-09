@@ -2,6 +2,8 @@ import React from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
+import type { StrictArgTypes } from 'storybook/internal/types';
+
 import { AlertIcon } from '@storybook/icons';
 
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
@@ -28,7 +30,7 @@ const editorOf = (canvasElement: HTMLElement) =>
 
 /**
  * A story's code as it stands under the story on a docs page and in the Controls panel: only how
- * the story is drawn, in a read-only CodeMirror editor.
+ * the story is drawn. Code that cannot be typed in loads no editor.
  */
 const meta = {
   component: StoryCode,
@@ -40,11 +42,12 @@ type Story = StoryObj<typeof meta>;
 
 export const JSX: Story = {
   play: async ({ canvas, canvasElement }) => {
-    const editor = await editorOf(canvasElement);
-    await expect(editor).toHaveTextContent('<ToggleGroupItem value="left">Left</ToggleGroupItem>');
-    await expect(editor).toHaveAttribute('contenteditable', 'false');
-    await expect(canvasElement.querySelector('.cm-gutters')).toBeNull();
+    await expect(canvas.getByTestId('story-code')).toHaveTextContent(
+      '<ToggleGroupItem value="left">Left</ToggleGroupItem>'
+    );
     await expect(canvas.getByRole('button', { name: 'Copy code' })).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(canvasElement.querySelector('.cm-content')).toBeNull();
   },
 };
 
@@ -53,6 +56,7 @@ export const JSX: Story = {
  * the kinds of the code with the same parser and the same highlighter.
  */
 export const EditorDrawsTheKindsOfTheCodeBeforeIt: Story = {
+  args: { onChange: fn() },
   play: async ({ canvasElement }) => {
     const editor = await editorOf(canvasElement);
     const [{ highlightLines }, { parser }] = await Promise.all([
@@ -124,8 +128,27 @@ export const Function: Story = {
   },
 };
 
-/** The code is as tall as it is, and a line that does not fit goes on on the next one. */
+const narrow = `<ToggleGroup
+  aria-label="Align"
+  defaultValue={['center']}
+>
+  <ToggleGroupItem value="left">
+    Left
+  </ToggleGroupItem>
+</ToggleGroup>`;
+
+/**
+ * Narrower than 660 pixels, the code is shown in its `narrow` form, and is copied as it is written
+ * where there is room for it. The code is as tall as it is, and a line that does not fit scrolls.
+ */
 export const Narrow: Story = {
+  args: {
+    code: `<ToggleGroup aria-label="Align" defaultValue={['center']}>
+  <ToggleGroupItem value="left">Left</ToggleGroupItem>
+</ToggleGroup>`,
+    narrow,
+    onChange: fn(),
+  },
   decorators: [
     (Story) => (
       <div style={{ width: 320 }}>
@@ -133,11 +156,22 @@ export const Narrow: Story = {
       </div>
     ),
   ],
-  play: async ({ canvasElement }) => {
+  beforeEach: () => {
+    const writeText = fn(async (_text: string) => {}).mockName('clipboard.writeText');
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    return () => {
+      delete (navigator as { clipboard?: unknown }).clipboard;
+    };
+  },
+  play: async ({ args, canvas, canvasElement }) => {
     const editor = await editorOf(canvasElement);
-    await expect(editor.scrollWidth).toBeLessThanOrEqual(editor.clientWidth);
+    await expect(editor.innerText).toBe(narrow);
     const scroller = canvasElement.querySelector<HTMLElement>('.cm-scroller')!;
     await expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight);
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Copy code' }));
+    await expect(await canvas.findByRole('button', { name: 'Copied' })).toBeVisible();
+    await expect(navigator.clipboard.writeText).toHaveBeenCalledWith(args.code);
   },
 };
 
@@ -169,6 +203,7 @@ export const Copies: Story = {
 
 /** The editor follows the code it is given, as when a control changes an arg. */
 export const FollowsItsCode: Story = {
+  args: { onChange: fn() },
   render: function Render(args) {
     const [label, setLabel] = React.useState('Left');
     return (
@@ -257,7 +292,8 @@ export const Emptied: Story = {
 
 /**
  * Code that changes elsewhere, as by a reset of the story's controls, wins over keys that were
- * still to be given on, and code that can no longer be typed in is the code it is given.
+ * still to be given on, and code that can no longer be typed in is the code it is given, without
+ * the editor.
  */
 export const FollowsCodeFromElsewhereWhileTyping: Story = {
   args: { code: '<Button />', onChange: fn() },
@@ -287,11 +323,44 @@ export const FollowsCodeFromElsewhereWhileTyping: Story = {
 
     await userEvent.type(editor, '/* typed */ ');
     await userEvent.click(canvas.getByRole('button', { name: 'Lock the code' }));
-    await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'false'));
-    await expect(editor).toHaveTextContent(/^<Button primary \/>$/);
+    await waitFor(() => expect(canvasElement.querySelector('.cm-content')).toBeNull());
+    await expect(canvas.getByTestId('story-code')).toHaveTextContent(/^<Button primary \/>$/);
     await new Promise((resolve) => setTimeout(resolve, 400));
     await expect(args.onChange).not.toHaveBeenCalled();
-    await expect(canvasElement.querySelector('.cm-content')).toBe(editor);
+  },
+};
+
+/**
+ * Code that changed elsewhere, as by a control, is a step of the editor's history: undo in the
+ * editor takes it back, and gives the code that is there again.
+ */
+export const UndoesCodeFromElsewhere: Story = {
+  args: { code: '<Button />', onChange: fn() },
+  render: function Render(args) {
+    const [code, setCode] = React.useState(args.code);
+    return (
+      <>
+        <Button ariaLabel={false} onClick={() => setCode('<Button primary />')}>
+          Change the code
+        </Button>
+        <StoryCode {...args} code={code} />
+      </>
+    );
+  },
+  play: async ({ args, canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    // The history loads with the first focus.
+    await userEvent.click(editor);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Change the code' }));
+    await waitFor(() => expect(editor).toHaveTextContent(/^<Button primary \/>$/));
+
+    await userEvent.click(editor);
+    const mod = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+    await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
+    await expect(editor).toHaveTextContent(/^<Button \/>$/);
+    await waitFor(() => expect(args.onChange).toHaveBeenLastCalledWith('<Button />'));
   },
 };
 
@@ -329,11 +398,348 @@ export const WithError: Story = {
     code: '<Button label= />',
     onChange: fn(),
     onReset: fn(),
-    error: 'SyntaxError: Unexpected token (1:15)',
+    error: 'This does not compile.',
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('status')).toHaveTextContent(
-      'SyntaxError: Unexpected token (1:15)'
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('This does not compile.');
+  },
+};
+
+/** Code of more than one line that its editor cannot read says on which line it does not compile. */
+export const SaysTheLineThatDoesNotCompile: Story = {
+  args: { code: '<div>\n  <Button label= />\n</div>' },
+  render: function Render(args) {
+    const [error, setError] = React.useState<string>();
+    return (
+      <StoryCode {...args} onChange={() => setError('This does not compile.')} error={error} />
     );
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const line = editor.querySelectorAll('.cm-line')[2]!;
+    await userEvent.click(line);
+    getSelection()!.collapse(line, line.childNodes.length);
+    await userEvent.keyboard(' ');
+
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This does not compile: see line 2.'
+    );
+  },
+};
+
+const languages = {
+  bash: 'npx storybook@latest init # set up',
+  json: '{ "name": "storybook", "private": true }',
+  yaml: 'name: storybook # the name',
+  css: '.button { color: red; }',
+  scss: '$brand: red;\n.button { color: $brand; }',
+  md: '# Install\n\nRun `npx storybook`.',
+};
+
+/** The code of each language `<Source>` shows is coloured. */
+export const OtherLanguages: Story = {
+  render: () => (
+    <>
+      {Object.entries(languages).map(([language, code]) => (
+        <StoryCode key={language} code={code} language={language} ariaLabel={language} />
+      ))}
+    </>
+  ),
+  play: async ({ canvas }) => {
+    for (const language of Object.keys(languages)) {
+      const code = canvas.getByRole('textbox', { name: language });
+      await waitFor(() => expect(code.querySelector('[class^="sb-code-"]')).not.toBeNull());
+    }
+  },
+};
+
+/**
+ * An element closed by another name than it was opened with does not compile, though Sucrase would
+ * draw it as it was opened: it is said under the code, and not given on.
+ */
+export const SaysATagClosedByAnotherName: Story = {
+  args: { code: '<div>\n  <Button />\n</div>', onChange: fn() },
+  play: async ({ args, canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const line = editor.querySelectorAll('.cm-line')[2]!;
+    await userEvent.click(line);
+    getSelection()!.collapse(line, line.childNodes.length);
+    await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}dvi>');
+
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This does not compile: see line 3.'
+    );
+    await expect(args.onChange).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}div>');
+
+    await waitFor(() => expect(args.onChange).toHaveBeenCalledWith(args.code));
+    await expect(canvas.queryByRole('alert')).toBeNull();
+  },
+};
+
+/** What is missing at the end of a line is said on that line, not on the line where it shows. */
+export const SaysTheLineOfWhatIsMissing: Story = {
+  args: { code: '<div>\n  <Button>\n    <ArrowUpIcon />\n  </Button>\n</div>' },
+  render: function Render(args) {
+    const [error, setError] = React.useState<string>();
+    return (
+      <StoryCode {...args} onChange={() => setError('This does not compile.')} error={error} />
+    );
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const line = editor.querySelectorAll('.cm-line')[2]!;
+    await userEvent.click(line);
+    getSelection()!.collapse(line, line.childNodes.length);
+    await userEvent.keyboard('{Backspace}{Backspace}{Backspace}');
+
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This does not compile: see line 3.'
+    );
+  },
+};
+
+/**
+ * What is given on draws the story in a frame, whose play function may take the focus to open a
+ * menu: the editor takes it back while the play runs, so the next key is typed in the code. Once
+ * the play is done, a reader who goes into the story keeps the focus there.
+ */
+export const TakesBackTheFocusWhileThePlayRuns: Story = {
+  args: { code: '<Button />', onChange: fn() },
+  render: function Render(args) {
+    const frame = React.useRef<HTMLIFrameElement>(null);
+    const [playing, setPlaying] = React.useState(false);
+    const button = () => frame.current?.contentDocument?.querySelector('button');
+    return (
+      <>
+        <StoryCode
+          {...args}
+          holdsFocus={playing}
+          onChange={(code) => {
+            args.onChange?.(code);
+            setPlaying(true);
+            setTimeout(() => {
+              button()?.focus();
+              setTimeout(() => setPlaying(false), 100);
+            }, 20);
+          }}
+        />
+        <iframe ref={frame} title="story" srcDoc="<button>Open</button>" />
+      </>
+    );
+  },
+  play: async ({ args, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.type(editor, ' ');
+    await waitFor(() => expect(args.onChange).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    await expect(document.activeElement).toBe(editor);
+    await userEvent.keyboard('x');
+    await waitFor(() => expect(editor.textContent).toContain('x'));
+
+    const frame = canvasElement.querySelector('iframe')!;
+    frame.contentDocument!.querySelector('button')!.focus();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect(document.activeElement).toBe(frame);
+  },
+};
+
+const buttonProps = {
+  label: { name: 'label', type: { name: 'string', required: true } },
+  variant: {
+    name: 'variant',
+    description: 'How much the button stands out.',
+    type: { name: 'enum', value: ['primary', 'secondary', null] },
+    table: { type: { summary: '"primary" | "secondary" | null' } },
+  },
+  disabled: { name: 'disabled', type: { name: 'boolean' } },
+  onClick: { name: 'onClick', type: { name: 'function' } },
+} satisfies StrictArgTypes;
+
+const offered = () =>
+  Array.from(
+    document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]'),
+    (option) => option.querySelector('.cm-completionLabel')?.textContent
+  );
+
+// The editor hears of a caret that is set from outside a moment after it is set.
+const caretAtTheEnd = async (editor: HTMLElement) => {
+  await userEvent.click(editor);
+  getSelection()!.selectAllChildren(editor);
+  getSelection()!.collapseToEnd();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+};
+
+// CodeMirror takes no key for a list in the first moment after it opened.
+const offers = async (labels: string[]) => {
+  await waitFor(() => expect(offered()).toEqual(labels));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+};
+
+/**
+ * With `components` the editor offers what the code can name where it is typed: the components
+ * after `<`, the props a tag does not write yet inside it, and between the quotes of a prop that
+ * lists its values, those values. A prop is put in as it is most often written. Nothing is asked
+ * of `components` before a key is typed.
+ */
+export const OffersTagsPropsAndValues: Story = {
+  args: {
+    code: '',
+    onChange: fn(),
+    components: {
+      names: fn(async () => ['Button', 'Card']),
+      props: fn(async (name: string) => (name === 'Button' ? buttonProps : undefined)),
+    },
+  },
+  play: async ({ args, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    await expect(args.components!.names).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('<');
+    await offers(['Button', 'Card']);
+    await userEvent.keyboard('Bu{Enter}');
+    await expect(editor).toHaveTextContent(/^<Button$/);
+
+    await userEvent.keyboard(' ');
+    await offers(['label', 'disabled', 'onClick', 'variant']);
+    await userEvent.keyboard('var{Enter}');
+    await offers(['primary', 'secondary']);
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await expect(editor).toHaveTextContent(/^<Button variant="secondary"$/);
+
+    await userEvent.keyboard('{End} ');
+    await offers(['label', 'disabled', 'onClick']);
+    await userEvent.keyboard('dis{Enter} ');
+    await offers(['label', 'onClick']);
+    await userEvent.keyboard('on{Enter}');
+    await expect(editor).toHaveTextContent(/^<Button variant="secondary" disabled onClick=\{\}$/);
+    await waitFor(() =>
+      expect(args.onChange).toHaveBeenLastCalledWith(
+        '<Button variant="secondary" disabled onClick={}'
+      )
+    );
+  },
+};
+
+/**
+ * Ctrl+Space asks for the list, also in an editor nothing was typed in yet, and again once it was
+ * closed. Nothing is offered where the code holds an expression.
+ */
+export const OffersWhenAsked: Story = {
+  args: { ...OffersTagsPropsAndValues.args, code: '<' },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await caretAtTheEnd(editor);
+    await userEvent.keyboard('{Control>} {/Control}');
+    await offers(['Button', 'Card']);
+    await userEvent.keyboard('{Enter} ');
+    await offers(['label', 'disabled', 'onClick', 'variant']);
+    await userEvent.keyboard('{Escape}');
+    await expect(offered()).toEqual([]);
+
+    await userEvent.keyboard('{Control>} {/Control}');
+    await offers(['label', 'disabled', 'onClick', 'variant']);
+
+    await userEvent.keyboard('{Escape}onClick={{{Control>} {/Control}');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(editor).toHaveTextContent(/^<Button onClick=\{$/);
+    await expect(offered()).toEqual([]);
+  },
+};
+
+/** A key that types no character, such as Enter or a paste, opens no list. */
+export const OffersNothingAtAKeyThatTypesNoCharacter: Story = {
+  args: { ...OffersTagsPropsAndValues.args, code: '<Button ' },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    // Also an Enter pressed in the moment after the focus, which waits for the keys to load.
+    const mac = /Mac/.test(navigator.platform);
+    editor.focus();
+    for (const key of [{ key: 'End', ctrlKey: !mac, metaKey: mac }, { key: 'Enter' }]) {
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true })
+      );
+    }
+    await waitFor(() => expect(editor.innerText).toMatch(/^<Button \n\s*$/));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(offered()).toEqual([]);
+
+    await userEvent.keyboard('{Enter}');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(offered()).toEqual([]);
+
+    await userEvent.keyboard('d');
+    await offers(['disabled']);
+  },
+};
+
+/**
+ * Keys pressed while what typing needs still loads act as every later key does: the browser would
+ * move the caret by what is drawn of the code, and type without the editor's keys.
+ */
+export const KeysWhileItLoads: Story = {
+  args: { code: '<Card>\n  <Button />\n</Card>', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const mac = /Mac/.test(navigator.platform);
+    const press = (key: string, mod = false) =>
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          ctrlKey: mod && !mac,
+          metaKey: mod && mac,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    // In the moment after the focus, before anything has loaded.
+    editor.focus();
+    press('End', true);
+    press('Enter');
+    press('x');
+    await waitFor(() => expect(editor.innerText).toBe('<Card>\n  <Button />\n</Card>\nx'));
+  },
+};
+
+/**
+ * Text put in while what typing needs loads waits behind the keys pressed before it: a paste, a
+ * character AltGr gives, and text that comes as input.
+ */
+export const TextWhileItLoads: Story = {
+  args: { code: '<Card />', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const mac = /Mac/.test(navigator.platform);
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', '<Button />');
+    const init = { bubbles: true, cancelable: true };
+    editor.focus();
+    for (const event of [
+      new KeyboardEvent('keydown', { ...init, key: 'a', ctrlKey: !mac, metaKey: mac }),
+      new ClipboardEvent('paste', { ...init, clipboardData }),
+      new KeyboardEvent('keydown', { ...init, key: '{', ctrlKey: true, altKey: true }),
+      new InputEvent('beforeinput', { ...init, inputType: 'insertText', data: 'x' }),
+    ]) {
+      editor.dispatchEvent(event);
+    }
+    await waitFor(() => expect(editor.innerText).toBe('<Button />{x'));
+  },
+};
+
+/** Once the editor has the focus, JSX is read as CodeMirror's own language: Mod-/ comments a line out. */
+export const CommentsOutALine: Story = {
+  args: { code: '<Card>\n  <Button />\n</Card>', onChange: fn() },
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await userEvent.keyboard('{ArrowDown}');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const mod = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+    await userEvent.keyboard(`{${mod}>}/{/${mod}}`);
+    await expect(editor).toHaveTextContent('{/* <Button /> */}');
   },
 };

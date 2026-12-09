@@ -109,6 +109,25 @@ beforeEach(async () => {
   );
 });
 
+describe('the markup of a story', () => {
+  const markupOf = (story: Awaited<ReturnType<typeof primaryStory>>) =>
+    story?.snippet?.slice(story.markupRange?.start, story.markupRange?.end);
+
+  it('is what is inside the template of the snippet, from the code of its first line', async () => {
+    const story = await primaryStory(`export const Primary = { args: { label: 'Hi' } };`);
+    expect(markupOf(story)).toBe('<MyButton label="Hi" />');
+  });
+
+  it('leaves out the script of a snippet that declares a value', async () => {
+    const story = await primaryStory(
+      `export const Primary = { args: { label: 'Hi', items: [{ id: 1 }, { id: 2 }] } };`
+    );
+    expect(story?.snippet).toContain('<script');
+    expect(markupOf(story)).toMatch(/^<MyButton[^]*\/>$/);
+    expect(markupOf(story)).not.toContain('script');
+  });
+});
+
 describe('static arg resolution', () => {
   it('renders the args a spread of a local const contributes', async () => {
     const story = await primaryStory(`

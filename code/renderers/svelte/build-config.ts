@@ -64,6 +64,7 @@ const config: BuildEntries = {
     './internal/PreviewRender.svelte': './static/PreviewRender.svelte',
     './internal/DecoratorHandler.svelte': './static/DecoratorHandler.svelte',
     './internal/AddStorybookIdDecorator.svelte': './static/AddStorybookIdDecorator.svelte',
+    './internal/TypedMarkup.svelte': './static/TypedMarkup.svelte',
     './internal/createReactiveProps': './static/createReactiveProps.svelte.js',
     './internal/svelte-csf/Story.svelte': './static/svelte-csf/Story.svelte',
     './internal/svelte-csf/StoriesExtractor.svelte': './static/svelte-csf/StoriesExtractor.svelte',

@@ -47,6 +47,13 @@ export interface StoryDoc {
    * only this part; see `selectMarkupForStory`.
    */
   markupRange?: MarkupRange;
+  /**
+   * How the Storybook UI shows the markup: as the project's Prettier writes it, `wide` 80 columns
+   * wide, and `narrow` 40 wide for a place without room for 80. Each is left out where it reads as
+   * the one before it: `wide` as the markup, `narrow` as `wide`. Each holds the `template`'s holes,
+   * so it follows the controls as the snippet does.
+   */
+  formatted?: { wide?: SnippetTemplate; narrow?: SnippetTemplate };
 }
 
 /** A part of a story's `snippet`, from the offset `start` up to the offset `end`. */

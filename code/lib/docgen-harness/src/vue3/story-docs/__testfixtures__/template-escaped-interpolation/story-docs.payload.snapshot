@@ -6,6 +6,7 @@
     "forms-template-escaped-interpolation--primary": {
       "description": undefined,
       "id": "forms-template-escaped-interpolation--primary",
+      "markup": "<TemplateEscapedInterpolation>&lt;em&gt;1 &amp; 2&lt;/em&gt;</TemplateEscapedInterpolation>",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import TemplateEscapedInterpolation from './TemplateEscapedInterpolation.vue';

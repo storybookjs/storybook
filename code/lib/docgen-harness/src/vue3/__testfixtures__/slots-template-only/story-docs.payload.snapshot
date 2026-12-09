@@ -13,6 +13,12 @@
     "forms-slots-template-only--string-child": {
       "description": undefined,
       "id": "forms-slots-template-only--string-child",
+      "markup": "<TemplateOnlySlots>
+  Plain text content
+  <template #header>
+    Header text
+  </template>
+</TemplateOnlySlots>",
       "name": "String Child",
       "snippet": "<script lang="ts" setup>
 import TemplateOnlySlots from './TemplateOnlySlots.vue';

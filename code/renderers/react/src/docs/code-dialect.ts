@@ -8,5 +8,6 @@ export const codeDialect: CodeDialect = {
   grammar: 'jsx',
   attribute: (name) => ({ prop: name }),
   printAttribute: (prop, value) => printHole({ kind: 'attr', arg: prop }, value),
+  openAttribute: (prop) => [`${prop}={`, '}'],
   printChildren: (value) => printHole({ kind: 'text', arg: 'children' }, value),
 };

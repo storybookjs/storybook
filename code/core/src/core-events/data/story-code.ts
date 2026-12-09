@@ -30,6 +30,9 @@ export interface StoryCodePayload {
   storyId: string;
 }
 
+/** What a preview says of code typed for a story that does not compile. */
+export const STORY_CODE_DOES_NOT_COMPILE = 'This does not compile.';
+
 /** What a preview says of the code of one of its stories. */
 export interface StoryCodeState {
   storyId: string;

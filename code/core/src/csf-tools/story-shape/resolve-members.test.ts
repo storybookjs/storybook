@@ -631,6 +631,18 @@ describe('story initializers', () => {
 });
 
 describe('CSF factories', () => {
+  it('reads a story that is the function itself as one without members', () => {
+    const code = dedent`
+      const meta = preview.meta({ component: Button });
+      export const Plain = meta.story(() => <Button>Go</Button>);
+      export const Named = meta.story(function () { return <Button>Go</Button>; });
+    `;
+    const ctx = contextOf({ 'entry.tsx': code }, 'entry.tsx');
+    const none = { properties: {}, shadowed: [], unresolved: [] };
+    expect(resolveBindingMembers(ctx, 'Plain')).toEqual(none);
+    expect(resolveBindingMembers(ctx, 'Named')).toEqual(none);
+  });
+
   it("resolves a spread of a factory story's args", () => {
     const code = dedent`
       import preview from './preview';

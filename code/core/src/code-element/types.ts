@@ -11,6 +11,17 @@ export interface CodeElement {
   props: Record<string, CodeValue>;
 }
 
+/**
+ * What is being written at a place of the code, from `from` on: the name of a `tag`, or in the tag
+ * of `element`, the name of a `prop` or the `text` of one between its quotes. `prop` is the prop
+ * that is written there, and `''` in the room between two props. A name that is more than its
+ * prop, as Vue's `:count`, is no place.
+ */
+export type CodePlace = { from: number } & (
+  | { writes: 'tag' }
+  | { writes: 'prop' | 'text'; element: CodeElement; prop: string }
+);
+
 /** Reads and writes the elements of code in one language; see `codeLanguage`. */
 export interface CodeLanguage {
   /** The innermost element the place `at` is in, or touches. */
@@ -24,6 +35,18 @@ export interface CodeLanguage {
    * more than a value, or a prop that is as asked already.
    */
   withProp(code: string, at: number, prop: string, value: unknown): string | undefined;
+  /**
+   * Whether the code is a function that takes something, as a render that takes the story's args
+   * does. Code that takes nothing has all it draws written in it.
+   */
+  takesArgs(code: string): boolean;
+  /** What is being written at `at`, where that is something an editor can complete. */
+  placeAt(code: string, at: number): CodePlace | undefined;
+  /**
+   * A prop as a tag first writes it, as what stands before and after the place its value is typed:
+   * `['label="', '"']`, and for a value that is `code`, what the dialect opens such a prop with.
+   */
+  openProp(prop: string, code: boolean): readonly [before: string, after: string];
 }
 
 /**
@@ -72,6 +95,12 @@ export type CodeDialect = (
    * @throws {UnprintableArgError} For a value, or a prop, the language has no code for.
    */
   printAttribute(prop: string, value: unknown): string;
+  /**
+   * The attribute that gives `prop` code that is still to be typed, as what stands before and after
+   * that code: `['count={', '}']` in JSX. Without it such a prop is written as one that holds text,
+   * `count=""`.
+   */
+  openAttribute?(prop: string): readonly [before: string, after: string];
   /**
    * A value as it stands between an element's tags.
    *

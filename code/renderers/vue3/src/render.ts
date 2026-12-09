@@ -46,6 +46,7 @@ const map = new Map<
     vueApp: ReturnType<typeof createApp>;
     reactiveArgs: Args;
     reactiveGlobals: Globals;
+    drawnBy: StoryContext<VueRenderer>['originalStoryFn'];
   }
 >();
 
@@ -58,8 +59,11 @@ export async function renderToCanvas(
 
   const existingApp = map.get(canvasElement);
 
+  // Another render, such as one made of code typed for the story, draws another component.
+  const remount = forceRemount || existingApp?.drawnBy !== storyContext.originalStoryFn;
+
   // if the story is already rendered and we are not forcing a remount, we just update the reactive args
-  if (existingApp && !forceRemount) {
+  if (existingApp && !remount) {
     // normally storyFn should be call once only in setup function,but because the nature of react and how storybook rendering the decorators
     // we need to call here to run the decorators again
     // i may wrap each decorator in memoized function to avoid calling it if the args are not changed
@@ -73,7 +77,7 @@ export async function renderToCanvas(
     };
   }
 
-  if (existingApp && forceRemount) {
+  if (existingApp) {
     teardown(existingApp.vueApp, canvasElement);
   }
 
@@ -88,6 +92,7 @@ export async function renderToCanvas(
         vueApp,
         reactiveArgs: reactive(args),
         reactiveGlobals: storyContext.globals,
+        drawnBy: storyContext.originalStoryFn,
       };
       map.set(canvasElement, appState);
       return () => {

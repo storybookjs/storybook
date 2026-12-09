@@ -1,3 +1,4 @@
+import { stripHoles } from '../../../../docs-tools/snippetTemplate.ts';
 import type { MarkupRange, StoryDoc, StoryDocsPayload } from './types.ts';
 
 /** The code a CSF file import block puts before a story snippet: the block and a blank line. */
@@ -33,7 +34,8 @@ export function selectSnippetForStory(
 
 /**
  * How one story is drawn, as the Storybook UI shows it: the part of its snippet its provider names
- * with `markupRange`, or all of the snippet, without the import block of its file.
+ * with `markupRange`, or all of the snippet, without the import block of its file, as `formatted`
+ * writes it where there is room for 80 columns.
  */
 export function selectMarkupForStory(
   payload: StoryDocsPayload | undefined,
@@ -43,7 +45,10 @@ export function selectMarkupForStory(
   if (story?.snippet === undefined) {
     return undefined;
   }
-  const { snippet, markupRange } = story;
+  const { snippet, markupRange, formatted } = story;
+  if (formatted?.wide) {
+    return stripHoles(formatted.wide);
+  }
   return markupRange
     ? readMarkup(snippet.slice(markupRange.start, markupRange.end), snippet, markupRange)
     : snippet;

@@ -61,7 +61,13 @@ export function useServiceStoryDoc(storyId: string): QueryState<StoryDoc | undef
 function useServiceStoryLiveSnippet(
   story: PreparedStory,
   args: StoryArgs
-): QueryState<{ snippet?: string; markup?: string; warning?: string; live?: boolean }> {
+): QueryState<{
+  snippet?: string;
+  markup?: string;
+  narrow?: string;
+  warning?: string;
+  live?: boolean;
+}> {
   // The selector is stable, so an args change fills the template again without a new subscription,
   // which would load the story docs again.
   const state = useServiceStory(story.id, selectStoryPayload);
@@ -77,11 +83,17 @@ function useServiceStoryLiveSnippet(
   return useMemo(() => ({ ...state, data }), [state, data]);
 }
 
-const NO_SERVICE = { markup: '', warning: undefined, loading: false, live: false };
+const NO_SERVICE = {
+  markup: '',
+  narrow: undefined,
+  warning: undefined,
+  loading: false,
+  live: false,
+};
 
 /**
  * How the story-docs service says a story is drawn with its current args, as `useSourceProps` takes
- * it. The service answers whether the story renders or not, so its code waits for nothing but this
+ * it, and the markup for a place without room for 80 columns, where it differs. The service answers whether the story renders or not, so its code waits for nothing but this
  * answer: `loading` ends when the story docs are loaded, or could not be. `live` says the markup
  * follows the story's args: it is how the story is drawn.
  *
@@ -92,7 +104,13 @@ export function useServiceStorySource(
   story: PreparedStory,
   docsContext: DocsContextProps,
   forceInitialArgs = false
-): { markup: string; warning: string | undefined; loading: boolean; live: boolean } {
+): {
+  markup: string;
+  narrow: string | undefined;
+  warning: string | undefined;
+  loading: boolean;
+  live: boolean;
+} {
   if (!globalThis.FEATURES?.docgenServer) {
     return NO_SERVICE;
   }
@@ -110,6 +128,7 @@ export function useServiceStorySource(
   const { data, isPending } = useServiceStoryLiveSnippet(story, args);
   return {
     markup: data?.markup ?? '',
+    narrow: data?.narrow,
     warning: data?.warning,
     loading: isPending,
     live: Boolean(data?.live),

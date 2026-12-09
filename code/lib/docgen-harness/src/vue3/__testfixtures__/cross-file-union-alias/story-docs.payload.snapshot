@@ -6,6 +6,7 @@
     "forms-cross-file-union-alias--props-as-written": {
       "description": undefined,
       "id": "forms-cross-file-union-alias--props-as-written",
+      "markup": "<CrossFileUnionAlias size="small" variant="danger" />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import CrossFileUnionAlias from './CrossFileUnionAlias.vue';

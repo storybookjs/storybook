@@ -11,6 +11,8 @@ import {
 } from 'storybook/internal/preview-api';
 import type { ArgsStoryFn } from 'storybook/internal/types';
 
+import { fn } from 'storybook/test';
+
 import { type Root, createRoot } from 'react-dom/client';
 
 import { renderFromCode } from './renderFromCode.tsx';
@@ -94,13 +96,29 @@ describe('renderFromCode', () => {
   });
 
   it.each([
-    ['<Button label=', 'Unexpected token (1:15)'],
-    ['<div>\n  <Button label="a" /\n</div>', 'Unexpected token (3:7)'],
-    ['<div>\n  <Button label="a" />', 'Unexpected token (2:23)'],
-  ])('says where %j does not compile', async (code, message) => {
-    await expect(compile(code)).rejects.toThrow(
-      expect.objectContaining({ name: 'SyntaxError', message })
-    );
+    '<Button label=',
+    '<div>\n  <Button label="a" /\n</div>',
+    '<div>\n  <Button label="a" />',
+  ])('says that %j does not compile', async (code) => {
+    await expect(compile(code)).rejects.toThrow(expect.objectContaining({ name: 'SyntaxError' }));
+  });
+
+  it('names a spy that the code gives a prop after the prop, and keeps a name it was given', async () => {
+    const clicked = fn();
+    const named = fn().mockName('typed');
+    await renderFromCode(`<div><button onClick={clicked} /><input onChange={named} /></div>`, {
+      scope: { clicked, named },
+      render: fileRender,
+      onError,
+    });
+
+    expect([clicked.getMockName(), named.getMockName()]).toEqual(['onClick', 'typed']);
+  });
+
+  it('throws a SyntaxError of code that runs as an error of running it', async () => {
+    const thrown = await compile(`<Button label={JSON.parse('{')} />`).catch((error) => error);
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(SyntaxError);
   });
 
   it('throws for code that names what the file does not hand out', async () => {

@@ -411,12 +411,12 @@ export const StoryCode = ({
     }
   }, [holdsFocus]);
 
-  // The columns the place has, by the width of a character of a line of plain text as the code
-  // before the editor draws it. Code typed in keeps the form it was typed in: the place is measured
-  // only while the editor holds the code it is given. And whether the first line reaches under the
-  // tools, wherever the code scrolls to. A first line that is not drawn, as the editor leaves out
-  // lines far from the viewport, is as wide as its characters. While the code is typed in, it only
-  // ever moves down once, never back under the caret.
+  // A character's width, from a drawn line of plain ASCII text: CodeMirror's `defaultCharacterWidth`
+  // is a placeholder until it first measures. The place is measured only while the editor holds the
+  // code it is given, so a resize never replaces keys it still holds. And whether the first line
+  // reaches under the tools, wherever the code scrolls to. A first line that is not drawn, as the
+  // editor leaves out lines far from the viewport, is as wide as its characters. While the code is
+  // typed in, it only ever moves down once, never back under the caret.
   const measure = useRef(() => {});
   const toolsBox = useRef<HTMLDivElement>(null);
   const charWidth = useRef(0);

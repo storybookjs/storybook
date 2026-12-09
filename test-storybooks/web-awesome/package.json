@@ -1,0 +1,37 @@
+{
+  "name": "@storybook/test-storybook-web-awesome",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Every Web Awesome component with the examples of its docs as stories, on the monorepo's own Storybook packages",
+  "type": "module",
+  "scripts": {
+    "build-storybook": "storybook build",
+    "check-texts": "node scripts/check-texts.ts",
+    "smoke": "node scripts/smoke-stories.ts",
+    "storybook": "storybook dev --port 6014",
+    "type-in-stories": "node scripts/type-in-stories.ts"
+  },
+  "resolutions": {
+    "@storybook/addon-docs": "file:../../code/addons/docs",
+    "@storybook/builder-vite": "file:../../code/builders/builder-vite",
+    "@storybook/web-components": "file:../../code/renderers/web-components",
+    "@storybook/web-components-vite": "file:../../code/frameworks/web-components-vite",
+    "playwright": "1.58.2",
+    "storybook": "file:../../code/core"
+  },
+  "dependencies": {
+    "@awesome.me/webawesome": "3.15.0",
+    "lit": "^3.3.1"
+  },
+  "devDependencies": {
+    "@storybook/addon-docs": "^11.0.0",
+    "@storybook/web-components-vite": "^11.0.0",
+    "@types/node": "^22.19.1",
+    "playwright": "1.58.2",
+    "prettier": "^3.8.1",
+    "sirv": "^3.0.2",
+    "storybook": "^11.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^8"
+  }
+}

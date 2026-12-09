@@ -1437,6 +1437,7 @@ export const Primary = {
 `);
 
     expect(snippet).toContain('<component :is="Modal.Root" label="Hi" />');
+    expect(snippet).toContain('const Modal = { Root: MyButton };');
   });
 
   it("bails on a dynamic component whose `is` is a component's name", async () => {
@@ -1444,6 +1445,20 @@ export const Primary = {
       await primarySnippet(`
 export const Primary = {
   render: () => ({ components: { MyButton }, template: '<component :is="\\'MyButton\\'" />' }),
+};
+`)
+    ).toBeUndefined();
+  });
+
+  it('bails on a dynamic component whose `is` may give a name', async () => {
+    expect(
+      await primarySnippet(`
+export const Primary = {
+  render: () => ({
+    components: { MyButton },
+    setup: () => ({ wide: true }),
+    template: '<component :is="wide ? \\'MyButton\\' : \\'div\\'" />',
+  }),
 };
 `)
     ).toBeUndefined();

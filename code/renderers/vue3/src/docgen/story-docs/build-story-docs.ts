@@ -100,6 +100,8 @@ const SLOT_UNRESOLVED_WARNING =
   'No static snippet: a slot function could not be resolved statically.';
 const IMPORT_UNRESOLVED_WARNING =
   "No static snippet: the component's import could not be resolved statically.";
+const NO_COMPONENT_WARNING =
+  'No static snippet: the meta names no `component` for the story to draw.';
 const TEMPLATE_UNRESOLVED_WARNING =
   'No static snippet: the story template could not be resolved statically.';
 const UNRENDERED_WARNINGS: Record<Exclude<StaticStoryRenderer, { kind: 'bail' }>['kind'], string> =
@@ -184,9 +186,9 @@ export async function buildStoryDocsPayload(
   const snippet =
     componentName && docgenArgInfo
       ? { componentName, componentImportStatement: importStatement, docgenArgInfo }
-      : componentName
-        ? undefined
-        : { componentName, componentImportStatement: undefined, docgenArgInfo: NO_ARG_INFO };
+      : propertyValue(meta, 'component') === undefined
+        ? { componentName, componentImportStatement: undefined, docgenArgInfo: NO_ARG_INFO }
+        : undefined;
   const extracted = extractStories(csf, {
     snippet,
     importBindings,
@@ -362,6 +364,9 @@ function enrichStoryDoc(
     return withWarning(renderer.warning);
   }
 
+  if (renderer.kind === 'sfc' && !componentName) {
+    return withWarning(NO_COMPONENT_WARNING);
+  }
   // The SFC renderer needs the component's import statement; without one, the bail below would
   // otherwise blame a slot that was never involved.
   if (renderer.kind === 'sfc' && !componentImportStatement) {
@@ -617,12 +622,22 @@ function objectReturnedLast(renderFunction: RenderFunction): E.ObjectExpression 
   if (body?.type !== 'BlockStatement') {
     return undefined;
   }
+  // Only what cannot return comes first: a statement that branches could return another object.
+  const statements = body.body.slice(0, -1);
+  const cannotReturn = new Set([
+    'VariableDeclaration',
+    'FunctionDeclaration',
+    'ClassDeclaration',
+    'ExpressionStatement',
+  ]);
   const last = body.body.at(-1);
   const returned =
     last?.type === 'ReturnStatement' && last.argument && unwrapExpression(last.argument);
-  const returnsOnce =
-    body.body.filter((statement) => statement.type === 'ReturnStatement').length === 1;
-  return returned && returned.type === 'ObjectExpression' && returnsOnce ? returned : undefined;
+  return returned &&
+    returned.type === 'ObjectExpression' &&
+    statements.every((statement) => cannotReturn.has(statement.type))
+    ? returned
+    : undefined;
 }
 
 function isFunction(node: Node): node is RenderFunction {

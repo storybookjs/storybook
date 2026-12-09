@@ -246,17 +246,27 @@ export function readTemplateRenderConfig(
       template,
       componentImports: read.imports,
       setup,
-      ...(incomplete.length > 0 && { incomplete: incomplete.join(' ') }),
+      ...(incomplete.length > 0 && {
+        incomplete: `Incomplete snippet: ${incomplete
+          .map((reason, index) =>
+            reason.replace(/^Incomplete snippet: (.)/, (_, first) =>
+              index === 0 ? first : first.toUpperCase()
+            )
+          )
+          .join(' ')}`,
+      }),
     },
   };
 }
 
-// Whether a template may read the story's args, by their name or the render's parameter.
 const RENDER_STATEMENTS_WARNING =
   'No static snippet: the `render` function runs statements before it returns its template.';
 
+// Whether a template may read the story's args, by their name or the render's parameter.
 const namesArgs = (template: string, argsParam = ARGS_NAME) =>
-  new RegExp(`\\b(?:${ARGS_NAME}|${argsParam})\\b`).test(template);
+  new RegExp(`(?<![\\w$])(?:${ARGS_NAME}|${argsParam.replace(/\$/g, '\\$')})(?![\\w$])`).test(
+    template
+  );
 
 /**
  * Transform Vue template markup into a static SFC snippet.
@@ -1305,7 +1315,8 @@ function staticDirectiveArg(directive: DirectiveNode): string | undefined {
 }
 
 // <component is="x">, <component :is="x">, or the legacy <component v-is="x">
-// Whether an element's `is` may be a component's name: a plain attribute, a string, or the args.
+// Whether an element's `is` may be a component's name: a plain attribute, any expression but a
+// name or a member chain, or the args.
 function isByName(node: ElementNode): boolean {
   return node.props.some((prop) => {
     if (prop.type === NodeTypes.ATTRIBUTE) {
@@ -1314,8 +1325,10 @@ function isByName(node: ElementNode): boolean {
     if (prop.name !== 'is' && !(prop.name === 'bind' && staticDirectiveArg(prop) === 'is')) {
       return false;
     }
+    // Only a name or a member of one gives a component, as `Modal.Root`: anything else may give
+    // the name of one, as `cond ? 'MyButton' : 'div'`.
     const value = prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION ? prop.exp.content.trim() : '';
-    return !value || /^['"`]/.test(value) || valueReferencesArgs(value);
+    return !/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(value) || valueReferencesArgs(value);
   });
 }
 

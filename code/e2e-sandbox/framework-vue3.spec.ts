@@ -58,7 +58,8 @@ test.describe('Vue 3', () => {
       await expect(editor).toHaveAttribute('contenteditable', 'true');
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.type(typed);
+      // Put in as a whole: a key that types `>` has the editor close the tag.
+      await page.keyboard.insertText(typed);
     };
 
     await sbPage.navigateToStory(title, 'with-setup');

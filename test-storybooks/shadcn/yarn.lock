@@ -1815,7 +1815,7 @@ __metadata:
 
 "@storybook/addon-docs@file:../../code/addons/docs::locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "@storybook/addon-docs@file:../../code/addons/docs#../../code/addons/docs::hash=cbc88e&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
+  resolution: "@storybook/addon-docs@file:../../code/addons/docs#../../code/addons/docs::hash=c469ca&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
   dependencies:
     "@mdx-js/react": "npm:^3.0.0"
     "@storybook/icons": "npm:^2.0.2"
@@ -1828,7 +1828,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/0395944738091763cbd881821c3b6010376928d939bb5278cea5ee3d43dc447f478882cbc4aee0525939cd55284c60c338e6744ad01cb86494cd631fb6047c3e
+  checksum: 10c0/86683b44ba7e28060294ae7b23af8cde475d709df2c24fdcba9e4c9b102f6bc58b1cdc8a960ababb6ac70c22924149ee4fe4ab4fbbfb2516d9ee621bc40fb974
   languageName: node
   linkType: hard
 
@@ -1860,7 +1860,7 @@ __metadata:
 
 "@storybook/react-vite@file:../../code/frameworks/react-vite::locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "@storybook/react-vite@file:../../code/frameworks/react-vite#../../code/frameworks/react-vite::hash=e23155&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
+  resolution: "@storybook/react-vite@file:../../code/frameworks/react-vite#../../code/frameworks/react-vite::hash=49cd0f&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
   dependencies:
     "@storybook/builder-vite": "workspace:*"
     "@storybook/react": "workspace:*"
@@ -1880,13 +1880,13 @@ __metadata:
       optional: true
     react-docgen-typescript:
       optional: true
-  checksum: 10c0/6e342fdb1d4318ba18ee49462e97325a9201f02f359add8e10397e5a166db99a927e95221a8f8b3c9afcde7ed4c71a705ad7f58632fd57ce3c2fb791777cfd1c
+  checksum: 10c0/7e421808cf3b58d3b75b8ae6750aca9f6e71f47bd34c73c1ef2cc946e96cce2087710ee1b5bb204788e722a3a2b28a7ad5ffed0ac784b155be1a58a4ad9dea50
   languageName: node
   linkType: hard
 
 "@storybook/react@file:../../code/renderers/react::locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "@storybook/react@file:../../code/renderers/react#../../code/renderers/react::hash=e3dc9d&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
+  resolution: "@storybook/react@file:../../code/renderers/react#../../code/renderers/react::hash=6d20e4&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
   peerDependencies:
     "@types/react": ^18.0.0 || ^19.0.0
     "@types/react-dom": ^18.0.0 || ^19.0.0
@@ -1905,7 +1905,7 @@ __metadata:
       optional: true
     react-docgen-typescript:
       optional: true
-  checksum: 10c0/38ff0f3ee856efdfd84ee880b6267728db532d547cb76940c4ce86eef2ce9b81c8db911f04561489e6d4a36587cb977fe57604b805902bcd3fde23295c3c9b31
+  checksum: 10c0/b55a67a14c72dcdcdc1cde6d006ec379a00618c14410e3ce882c1d6f3cf5c67c907535718aac05f83c404b61f7128e11896b30198819d9dd1cb0b753cd87837b
   languageName: node
   linkType: hard
 
@@ -1939,6 +1939,8 @@ __metadata:
     lucide-react: "npm:^1.84.0"
     motion: "npm:^12.43.0"
     playwright: "npm:1.58.2"
+    prettier: "npm:^3.10.1"
+    prettier-plugin-tailwindcss: "npm:^0.8.1"
     react: "npm:^19.3.1"
     react-day-picker: "npm:^9.14.0"
     react-dom: "npm:^19.3.1"
@@ -5385,6 +5387,73 @@ __metadata:
   languageName: node
   linkType: hard
 
+"prettier-plugin-tailwindcss@npm:^0.8.1":
+  version: 0.8.1
+  resolution: "prettier-plugin-tailwindcss@npm:0.8.1"
+  peerDependencies:
+    "@ianvs/prettier-plugin-sort-imports": "*"
+    "@prettier/plugin-hermes": "*"
+    "@prettier/plugin-oxc": "*"
+    "@prettier/plugin-pug": "*"
+    "@shopify/prettier-plugin-liquid": "*"
+    "@trivago/prettier-plugin-sort-imports": "*"
+    "@zackad/prettier-plugin-twig": "*"
+    prettier: ^3.0
+    prettier-plugin-astro: "*"
+    prettier-plugin-css-order: "*"
+    prettier-plugin-jsdoc: "*"
+    prettier-plugin-marko: "*"
+    prettier-plugin-multiline-arrays: "*"
+    prettier-plugin-organize-attributes: "*"
+    prettier-plugin-organize-imports: "*"
+    prettier-plugin-sort-imports: "*"
+    prettier-plugin-svelte: "*"
+  peerDependenciesMeta:
+    "@ianvs/prettier-plugin-sort-imports":
+      optional: true
+    "@prettier/plugin-hermes":
+      optional: true
+    "@prettier/plugin-oxc":
+      optional: true
+    "@prettier/plugin-pug":
+      optional: true
+    "@shopify/prettier-plugin-liquid":
+      optional: true
+    "@trivago/prettier-plugin-sort-imports":
+      optional: true
+    "@zackad/prettier-plugin-twig":
+      optional: true
+    prettier-plugin-astro:
+      optional: true
+    prettier-plugin-css-order:
+      optional: true
+    prettier-plugin-jsdoc:
+      optional: true
+    prettier-plugin-marko:
+      optional: true
+    prettier-plugin-multiline-arrays:
+      optional: true
+    prettier-plugin-organize-attributes:
+      optional: true
+    prettier-plugin-organize-imports:
+      optional: true
+    prettier-plugin-sort-imports:
+      optional: true
+    prettier-plugin-svelte:
+      optional: true
+  checksum: 10c0/45b8d8686e6b27f06f710063b24c4b5fba4d201aaee7ed85dfdd6cb8e68b6d8f9cea2d8497999c4f72e4c3a8b93b078fb3b6ab35567b3bfaef4bf9ec43482a6f
+  languageName: node
+  linkType: hard
+
+"prettier@npm:^3.10.1":
+  version: 3.10.1
+  resolution: "prettier@npm:3.10.1"
+  bin:
+    prettier: bin/prettier.cjs
+  checksum: 10c0/e8c03ea575a30e15afa75a3700e94609050502980d7c906374aea4cf623eef4dce0816100126207e675cc1ed54b7dfce60f02dbee8d61ec27dc69ce5df6c3723
+  languageName: node
+  linkType: hard
+
 "pretty-ms@npm:^9.2.0":
   version: 9.3.1
   resolution: "pretty-ms@npm:9.3.1"
@@ -6025,7 +6094,7 @@ __metadata:
 
 "storybook@file:../../code/core::locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A.":
   version: 11.1.0-alpha.0
-  resolution: "storybook@file:../../code/core#../../code/core::hash=43fda3&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
+  resolution: "storybook@file:../../code/core#../../code/core::hash=b7967b&locator=%40storybook%2Ftest-storybook-shadcn%40workspace%3A."
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     "@storybook/icons": "npm:^2.0.2"
@@ -6042,7 +6111,7 @@ __metadata:
       optional: true
   bin:
     storybook: ./dist/bin/dispatcher.js
-  checksum: 10c0/4a03f6e60bf75ff08a8a494ad4d597c652bc6d1c380194a3dcb0760d18c327805ad3b5199cdb64f0ec4db240c8434c56da153162ff7cc95a7ef7a873f6ea4fb0
+  checksum: 10c0/b4f961b0b244b789be9fe0f62cc06b6f95bb040a69edbf1566dcf09d1a3979c5901bc5b85f94d62a4e7d5395952d32f12e6796640162af85794f9256b11f6740
   languageName: node
   linkType: hard
 

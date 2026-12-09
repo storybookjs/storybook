@@ -13,6 +13,7 @@
   },
   "scripts": {
     "build-storybook": "storybook build",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\"",
     "round-trip": "node scripts/round-trip-stories.ts",
     "smoke": "node scripts/smoke-stories.ts",
     "storybook": "storybook dev --port 6010"
@@ -66,6 +67,8 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6",
     "playwright": "1.58.2",
+    "prettier": "^3.10.1",
+    "prettier-plugin-tailwindcss": "^0.8.1",
     "sirv": "^3.0.2",
     "storybook": "^11.0.0",
     "tailwindcss": "^4",

@@ -36,3 +36,7 @@ helpers that their JSX reads; state is held with `useState` in the story, and a 
 opens an overlay only where it cannot be seen otherwise.
 
 The components are shadcn/ui's, under its MIT licence (`LICENSE.md`).
+
+The project keeps that repository's Prettier setup (`.prettierrc`, with
+`prettier-plugin-tailwindcss`): the stories are written in it, and Storybook writes a story's shown
+code with the project's own Prettier. `yarn format` formats the files.

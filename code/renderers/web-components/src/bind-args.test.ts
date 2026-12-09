@@ -87,10 +87,10 @@ describe('bindArgs', () => {
       expectedProperties: { open: false },
     },
     {
-      name: 'leaves undefined and null declared properties unset and assigns empty strings',
+      name: 'leaves undefined declared properties unset and assigns null and empty strings',
       args: { name: undefined, items: null, text: '' },
       expected: '<x-demo></x-demo>',
-      expectedProperties: { name: null, items: [], text: '' },
+      expectedProperties: { name: null, items: null, text: '' },
     },
     {
       name: 'omits an empty observed attribute',
@@ -98,9 +98,9 @@ describe('bindArgs', () => {
       expected: '<x-demo></x-demo>',
     },
     {
-      name: 'leaves a null reflecting property unset',
+      name: 'assigns null to a reflecting property, whose setter decides the attribute',
       args: { name: null },
-      expected: '<x-demo></x-demo>',
+      expected: '<x-demo name="null"></x-demo>',
     },
     {
       name: 'assigns a set reflecting property',
@@ -108,10 +108,16 @@ describe('bindArgs', () => {
       expected: '<x-demo name="demo"></x-demo>',
     },
     {
-      name: 'leaves unset unknown keys unassigned',
-      args: { customValue: null },
+      name: 'leaves undefined unknown keys unassigned',
+      args: { customValue: undefined },
       expected: '<x-demo></x-demo>',
       expectedProperties: { customValue: undefined },
+    },
+    {
+      name: 'assigns null to unknown keys',
+      args: { customValue: null },
+      expected: '<x-demo></x-demo>',
+      expectedProperties: { customValue: null },
     },
     {
       name: 'assigns unknown arg keys as properties',

@@ -438,9 +438,20 @@ describe('a prop that is still to get its value', () => {
       openAttribute: (prop) => [`${prop}={`, '}'],
     });
 
-    expect(braces.openProp('label', false)).toEqual(['label="', '"']);
-    expect(braces.openProp('count', true)).toEqual(['count={', '}']);
-    expect(html.openProp('count', true)).toEqual(['count="', '"']);
+    expect(braces.openProp('label', 'text')).toEqual(['label="', '"']);
+    expect(braces.openProp('count', 'code')).toEqual(['count={', '}']);
+    expect(html.openProp('count', 'code')).toEqual(['count="', '"']);
+  });
+
+  it('is an event as its dialect opens one', async () => {
+    const events = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      openAttribute: (prop, event) => (event ? [`(${prop})="`, '"'] : [`[${prop}]="`, '"']),
+    });
+
+    expect(events.openProp('clicked', 'event')).toEqual(['(clicked)="', '"']);
+    expect(events.openProp('count', 'code')).toEqual(['[count]="', '"']);
   });
 });
 

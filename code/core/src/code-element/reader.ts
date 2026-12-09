@@ -298,7 +298,7 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
         ? { writes: 'text', from: node.from + 1, element, prop: reading.prop }
         : undefined;
     },
-    openProp: (prop, holdsCode) =>
-      (holdsCode && dialect.openAttribute?.(prop)) || [`${prop}="`, '"'],
+    openProp: (prop, holds) =>
+      (holds !== 'text' && dialect.openAttribute?.(prop, holds === 'event')) || [`${prop}="`, '"'],
   };
 }

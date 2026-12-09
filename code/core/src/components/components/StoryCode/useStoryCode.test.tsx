@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Channel } from 'storybook/internal/channels';
 import {
@@ -9,7 +9,7 @@ import {
   type StoryCodeState,
 } from 'storybook/internal/core-events';
 
-import { registerCodeDialect } from '../../../code-element/dialect.ts';
+import type { CodeDialect } from '../../../code-element/types.ts';
 import { framedPreview, useStoryCode } from './useStoryCode.ts';
 
 const tag = (name: string) => ({ name, at: 0, props: {} });
@@ -176,20 +176,15 @@ describe('useStoryCode', () => {
     });
 
     it('names what a tag opens with, where the dialect calls components by something else', async () => {
-      // The renderer registers its dialect on `globalThis`, for the rest of the page.
-      onTestFinished(() => {
-        delete (globalThis as Record<symbol, unknown>)[
-          Symbol.for('storybook/code-element/dialect')
-        ];
-      });
-      registerCodeDialect({
+      // The renderer registers its dialect on `globalThis`.
+      vi.stubGlobal(Symbol.for('storybook/code-element/dialect') as unknown as string, {
         grammar: 'html',
         attribute: (prop) => ({ prop }),
         printAttribute: (prop, value) => `${prop}="${value}"`,
         printChildren: String,
         draws: (element, name) => name === `${element.name}[${Object.keys(element.props)[0]}]`,
         opens: (name) => /^\w+/.exec(name)?.[0],
-      });
+      } satisfies CodeDialect);
       const { preview, components } = setup({
         'button[primary]': 'key-of-button',
         'button[ghost]': 'key-of-ghost',

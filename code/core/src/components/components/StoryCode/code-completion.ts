@@ -35,19 +35,18 @@ function textsOf({ options, type }: StrictInputType): string[] | undefined {
 
 // A prop is put in as it is most often written, with the caret where its value goes: `disabled`,
 // `label=""`, `onClick={}`. One that lists its values is an `enum`, and those are offered at once.
+// An `action` is an event.
 function propCompletion(language: CodeLanguage, name: string, argType: StrictInputType) {
   const texts = textsOf(argType);
   const kind = argType.type?.name;
-  return snippetCompletion(
-    kind === 'boolean' ? name : language.openProp(name, !texts && kind !== 'string').join('${}'),
-    {
-      label: name,
-      type: texts ? 'enum' : 'property',
-      detail: argType.table?.type?.summary,
-      info: argType.description || undefined,
-      boost: argType.type?.required ? 1 : 0,
-    }
-  );
+  const holds = argType.action ? 'event' : !texts && kind !== 'string' ? 'code' : 'text';
+  return snippetCompletion(kind === 'boolean' ? name : language.openProp(name, holds).join('${}'), {
+    label: name,
+    type: texts ? 'enum' : 'property',
+    detail: argType.table?.type?.summary,
+    info: argType.description || undefined,
+    boost: argType.type?.required ? 1 : 0,
+  });
 }
 
 const named = (labels: string[], type: string): Completion[] =>

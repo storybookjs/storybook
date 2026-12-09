@@ -101,6 +101,18 @@ describe('elementRows', () => {
     ]);
   });
 
+  it('has no control for an event, also one its component says takes an object', () => {
+    const { rows } = elementRows({
+      element: button,
+      argTypes: { pressed: { name: 'pressed', action: 'pressed', control: { type: 'object' } } },
+      first: [],
+      storyId: 'card--default',
+      parameters: {},
+      inferRows,
+    });
+    expect(rows.pressed.control).toEqual({ disable: true });
+  });
+
   it('gives each row the value the tag writes out', () => {
     expect(read().args).toEqual({ size: 'sm', children: 'Go' });
   });

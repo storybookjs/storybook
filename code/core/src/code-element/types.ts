@@ -46,9 +46,13 @@ export interface CodeLanguage {
   placeAt(code: string, at: number): CodePlace | undefined;
   /**
    * A prop as a tag first writes it, as what stands before and after the place its value is typed:
-   * `['label="', '"']`, and for a value that is `code`, what the dialect opens such a prop with.
+   * `['label="', '"']` for one that `holds` text, and for one that holds code or is an event, what
+   * the dialect opens such a prop with.
    */
-  openProp(prop: string, code: boolean): readonly [before: string, after: string];
+  openProp(
+    prop: string,
+    holds: 'text' | 'code' | 'event'
+  ): readonly [before: string, after: string];
 }
 
 /**
@@ -99,10 +103,11 @@ export type CodeDialect = (
   printAttribute(prop: string, value: unknown): string;
   /**
    * The attribute that gives `prop` code that is still to be typed, as what stands before and after
-   * that code: `['count={', '}']` in JSX. Without it such a prop is written as one that holds text,
-   * `count=""`.
+   * that code: `['count={', '}']` in JSX. An `event` is a prop that is called when something
+   * happens, which a template may bind another way: `(clicked)=""` in Angular. Without it such a
+   * prop is written as one that holds text, `count=""`.
    */
-  openAttribute?(prop: string): readonly [before: string, after: string];
+  openAttribute?(prop: string, event: boolean): readonly [before: string, after: string];
   /**
    * Whether `element` draws the component the code calls `name`, where a tag does not draw it by
    * being opened with `name`: Angular calls a component by its CSS selector, which an element

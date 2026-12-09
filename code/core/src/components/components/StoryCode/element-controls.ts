@@ -114,8 +114,9 @@ export function elementRows({
     ].map((name): [string, ArgTypes[string]] => {
       const row = inferred[name];
       const value = args[name];
-      // A value the code says another way, such as a call, a function or JSX, has no control.
-      if (Object.hasOwn(element.props, name) && !Object.hasOwn(args, name)) {
+      // A value the code says another way, such as a call, a function or JSX, has no control, and
+      // neither has an event, which code is bound to.
+      if ((Object.hasOwn(element.props, name) && !Object.hasOwn(args, name)) || row.action) {
         return [name, { ...row, control: { disable: true } }];
       }
       const asJson = !row.control || (row.control as { type?: string }).type === 'object';

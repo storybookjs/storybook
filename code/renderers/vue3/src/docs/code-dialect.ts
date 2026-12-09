@@ -19,8 +19,10 @@ export const codeDialect: CodeDialect = {
   components: true,
   code: ['{{', '}}'],
   content: 'default',
-  // The names Vue tries, in its order, to find the component a tag names.
-  names: (tag) => [tag, camelize(tag), capitalize(camelize(tag))],
+  // The names Vue tries, in its order, to find the component a tag names. A tag of one lowercase
+  // word is HTML's, as Vue asks a component's name to have two words.
+  names: (tag) =>
+    /^[a-z][a-z\d]*$/.test(tag) ? [tag] : [tag, camelize(tag), capitalize(camelize(tag))],
   attribute: (name) => {
     const bound = /^(?::|v-bind:)([\w-]+)$/.exec(name);
     if (bound) {
@@ -29,11 +31,11 @@ export const codeDialect: CodeDialect = {
       return { prop, holds: 'expression', alone: prop };
     }
     // A listener under the name of its event, as the component's events are named.
-    const event = /^(?:@|v-on:)([\w:-]+)$/.exec(name);
+    const event = /^(?:@|v-on:)([\w:-]+)(?:\.[\w.]+)?$/.exec(name);
     if (event) {
       return { prop: camelize(event[1]), holds: 'code' };
     }
-    const model = /^v-model(?::([\w-]+))?$/.exec(name);
+    const model = /^v-model(?::([\w-]+))?(?:\.[\w.]+)?$/.exec(name);
     if (model) {
       return { prop: model[1] ? propName(model[1]) : 'modelValue', holds: 'code' };
     }

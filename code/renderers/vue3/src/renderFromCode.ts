@@ -1,5 +1,5 @@
 import { logger } from 'storybook/internal/client-logger';
-import type { RenderFromCode, StoryId } from 'storybook/internal/types';
+import type { RenderFromCode } from 'storybook/internal/types';
 
 import {
   type ComponentOptions,
@@ -20,9 +20,9 @@ import type { VueRenderer } from './types.ts';
 
 type Edit = { component: ComponentOptions; onError: (error: unknown) => void };
 
-// The edit each story is drawn by. A story that typed code draws already takes the next edit in
+// The edit each canvas is drawn by. A story that typed code draws already takes the next edit in
 // place: what its setup holds stays, and only its template is drawn anew.
-const drawn = new Map<StoryId, ShallowRef<Edit>>();
+const drawn = new WeakMap<HTMLElement, ShallowRef<Edit>>();
 
 // What the story's setup returned, and its args, for the template of each edit to name.
 const STORY: InjectionKey<object> = Symbol('story');
@@ -54,20 +54,29 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
       setup: () => ({ ...names, ...inject(STORY) }),
       render: draw,
     };
-    const shown = drawn.get(context.id) ?? shallowRef<Edit>({ component, onError });
-    drawn.set(context.id, shown);
+    const shown = drawn.get(context.canvasElement) ?? shallowRef<Edit>({ component, onError });
+    drawn.set(context.canvasElement, shown);
     shown.value = { component, onError };
 
-    return {
+    // The story's own setup runs a level below where its errors are caught, as a hook of it may
+    // throw for what an edit wrote, such as a ref the template no longer gives.
+    const ownSetup: ComponentOptions = {
+      props: own.props,
       setup(props, setupContext) {
         const state = own.setup?.(props, setupContext);
         provide(STORY, { ...toRefs(args), ...(isReactive(state) ? toRefs(state) : state) });
+        return () => h(shown.value.component);
+      },
+    };
+    return {
+      inheritAttrs: false,
+      setup(_, { attrs }) {
         onErrorCaptured((error) => {
           logger.error(error);
           shown.value.onError(error);
           return false;
         });
-        return () => h(shown.value.component);
+        return () => h(ownSetup, attrs);
       },
     };
   };

@@ -77,13 +77,17 @@ describe('what a tag gives', () => {
       modelValue: { code: 'name' },
       checked: { code: 'on' },
     });
+    expect(element(`<A| @click.stop.prevent="go" v-model.trim="name" />`)?.props).toEqual({
+      click: { code: 'go' },
+      modelValue: { code: 'name' },
+    });
   });
 
   it('is code under the name it is written with for a directive and a slot', () => {
-    const code = `<A| v-if="on" @click.prevent="go" #header="{ item }" :[key]="1" v-bind="rest" />`;
+    const code = `<A| v-if="on" @[event]="go" #header="{ item }" :[key]="1" v-bind="rest" />`;
     expect(element(code)?.props).toEqual({
       'v-if': { code: 'on' },
-      '@click.prevent': { code: 'go' },
+      '@[event]': { code: 'go' },
       '#header': { code: '{ item }' },
       ':[key]': { code: '1' },
     });
@@ -190,5 +194,10 @@ describe('the component of a tag', () => {
     expect(vue.component('my-page', ['MyPage', 'myPage'])).toBe('myPage');
     expect(vue.component('MyPage', ['MyPage'])).toBe('MyPage');
     expect(vue.component('my-page', ['Page'])).toBeUndefined();
+  });
+
+  it('is none for a tag of one lowercase word, which is HTML', () => {
+    expect(vue.component('button', ['Button'])).toBeUndefined();
+    expect(vue.component('button', ['button'])).toBe('button');
   });
 });

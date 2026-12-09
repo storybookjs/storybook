@@ -73,7 +73,6 @@ test.describe('Vue 3', () => {
     await button.click();
     await expect(button).toHaveText('Typed 1');
 
-    // From one edit to the next, what the story's setup holds stays.
     await typeCode(
       code.locator('.cm-content'),
       '<button type="button" @click="count++">Count {{ count }}</button>'
@@ -106,7 +105,6 @@ test.describe('Vue 3', () => {
     const editor = panel.getByTestId('story-code').locator('.cm-content');
     await expect(panel.locator('caption')).toHaveText('Props of <BaseLayout>');
 
-    // A tag in kebab case has the props of the component it names in PascalCase.
     await editor.getByText('<status-badge').click();
     await expect(panel.locator('caption')).toHaveText('Props of <status-badge>');
     await panel.getByRole('radio', { name: 'warning' }).click();

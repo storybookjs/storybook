@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ArgsStoryFn, RenderContext, StoryContext } from 'storybook/internal/types';
 
-import { defineComponent, h, nextTick, reactive, ref } from 'vue';
+import { defineComponent, h, nextTick, onMounted, reactive, ref } from 'vue';
 
 import { render as defaultRender, renderToCanvas } from './render.ts';
 import { renderFromCode } from './renderFromCode.ts';
@@ -60,6 +60,7 @@ let teardown: () => void;
 const draw = async (render: Render, args: Record<string, unknown> = {}, afresh = false) => {
   const storyContext = {
     id: 'button--default',
+    canvasElement: canvas,
     component: Button,
     args,
     globals: {},
@@ -220,6 +221,23 @@ describe('renderFromCode', () => {
     expect(html).toBe('<!---->');
     expect(onError).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
     expect(logged).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
+    expect(showException).not.toHaveBeenCalled();
+  });
+
+  it("reports what a hook of the story's own setup throws for what the edit wrote", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const focused: Render = () => ({
+      setup() {
+        const input = ref<HTMLInputElement>();
+        onMounted(() => input.value!.focus());
+        return { input };
+      },
+      template: '<input ref="input" />',
+    });
+
+    await draw(compile('<input />', focused));
+
+    expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
     expect(showException).not.toHaveBeenCalled();
   });
 

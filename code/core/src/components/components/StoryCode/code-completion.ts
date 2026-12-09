@@ -9,7 +9,7 @@ import { EditorView } from '@codemirror/view';
 
 import type { StrictArgTypes, StrictInputType } from 'storybook/internal/types';
 
-import { type CodeElement, type CodeLanguage, codeLanguage } from '../../../code-element/index.ts';
+import type { CodeElement, CodeLanguage } from '../../../code-element/index.ts';
 import { typography } from 'storybook/theming/emotion';
 
 import { lightDark } from './code-colours.ts';
@@ -133,18 +133,19 @@ const look = EditorView.theme({
   },
 });
 
-// Offers `components` while code in the renderer's language is typed, and with Ctrl+Space. Nothing
+// Offers `components` while code in the renderer's `language` is typed, and with Ctrl+Space. Nothing
 // for a renderer that registered no dialect of its language.
-export async function completion(components: () => CodeComponents | undefined) {
-  const language = await codeLanguage();
-  return (
-    language && [
-      autocompletion({
-        override: [completions(language, components)],
-        activateOnCompletion: ({ type }) => type === 'enum',
-        icons: false,
-      }),
-      look,
-    ]
-  );
-}
+export const completion = (
+  language: CodeLanguage | undefined,
+  components: () => CodeComponents | undefined
+) =>
+  language
+    ? [
+        autocompletion({
+          override: [completions(language, components)],
+          activateOnCompletion: ({ type }) => type === 'enum',
+          icons: false,
+        }),
+        look,
+      ]
+    : [];

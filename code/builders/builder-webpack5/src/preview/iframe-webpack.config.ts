@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -85,7 +86,9 @@ export default async (
     configDir: options.configDir,
     workingDir,
   });
-  const isStoryFile = storiesMatcher(stories, workingDir);
+  // webpack knows a file by its real path, as the index does once its own folder is real too.
+  const realWorkingDir = realpathSync.native(workingDir);
+  const isStoryFile = storiesMatcher(stories, realWorkingDir);
 
   const builderOptions = await getBuilderOptions<BuilderOptions>(options);
 
@@ -218,6 +221,7 @@ export default async (
               loader: fileURLToPath(
                 import.meta.resolve('@storybook/builder-webpack5/loaders/module-scope-loader')
               ),
+              options: { workingDir: realWorkingDir },
             },
           ],
         },

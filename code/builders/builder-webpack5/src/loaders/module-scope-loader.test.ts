@@ -15,6 +15,7 @@ const run = (code: string) =>
           ? fail(error ?? new Error('The map was not passed on'))
           : done(result),
       fs,
+      getOptions: () => ({ workingDir: '/project' }),
       resourcePath,
     } as unknown as ThisParameterType<typeof loader>;
     loader.call(context, code, map as never, undefined);
@@ -28,11 +29,11 @@ describe('module scope loader', () => {
     });
   });
 
-  it('adds the names its author wrote to a story file that is an ES module', async () => {
+  it('hands the preview the names its author wrote, under the path the index knows the file by', async () => {
     const code = `import { jsx as _jsx } from 'react/jsx-runtime';\nimport { Button } from './Button';\nexport const Primary = { component: Button };`;
 
     expect(await run(code)).toBe(
-      `${code}\nexport const __moduleScope = () => ({ Button, Primary });`
+      `${code}\n(globalThis.__STORYBOOK_MODULE_SCOPES__ ||= {})["./src/Button.stories.tsx"] = () => ({ Button, Primary });`
     );
   });
 

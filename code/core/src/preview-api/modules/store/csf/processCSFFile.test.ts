@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { hasCoreAnnotations } from '../../../../csf/core-annotations.ts';
 import { definePreview } from '../../../../csf/csf-factories.ts';
@@ -73,16 +73,19 @@ it('ignores __namedExportsOrder', () => {
   ]);
 });
 
-it('hands out __moduleScope as the module scope of the file, not as a story', () => {
-  const __moduleScope = () => ({ Button: 'button' });
+it('hands out the module scope a builder put beside the file, by its import path', () => {
+  vi.stubGlobal('__STORYBOOK_MODULE_SCOPES__', {
+    './path/to/component.js': () => ({ Button: 'button' }),
+  });
   const { stories, moduleScope } = processCSFFile(
-    { default: { title: 'Component' }, x: () => 0, __moduleScope },
+    { default: { title: 'Component' }, x: () => 0 },
     './path/to/component.js',
     'Component'
   );
 
   expect(Object.keys(stories)).toEqual(['component--x']);
   expect(moduleScope?.()).toEqual({ Button: 'button' });
+  vi.unstubAllGlobals();
 });
 
 it('has no module scope for a file that hands none out', () => {

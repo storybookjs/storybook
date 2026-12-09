@@ -5,6 +5,35 @@
   "stories": {
     "forms-props-generic--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<PropsGeneric
+  :items="items"",
+          {
+            "arg": "selected",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  selected="alpha"",
+          },
+          {
+            "except": [
+              "items",
+              "selected",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-props-generic--props-as-written",
       "markup": "<PropsGeneric :items="items" selected="alpha" />",
       "name": "Props As Written",

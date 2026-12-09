@@ -5,6 +5,7 @@ import {
   STORY_FILE_TEST_REGEXP,
   getComponentIdFromEntry,
   getStoryImportPathFromEntry,
+  withFormattedCode,
 } from 'storybook/internal/common';
 import { getService } from 'storybook/internal/core-server';
 import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
@@ -186,11 +187,18 @@ export async function buildStoryDocsPayload(
     source: csf._code,
   });
 
+  // The code of a story is what stands inside the `<template>` of its snippet.
+  const stories = await Promise.all(
+    Object.entries(extracted.stories).map(
+      async ([storyId, doc]) =>
+        [storyId, doc.markupRange ? await withFormattedCode(doc, storyPath, 'vue') : doc] as const
+    )
+  );
   return {
     id,
     name: componentName ?? docgenPayload?.name ?? fallbackTitle(input.entry.title),
     path: storyFilePath,
-    stories: extracted.stories,
+    stories: Object.fromEntries(stories),
   };
 }
 

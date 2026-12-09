@@ -5,6 +5,56 @@
   "stories": {
     "forms-define-slots-with-props--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<DefineSlotsWithProps",
+          {
+            "arg": "disabled",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  disabled",
+          },
+          {
+            "arg": "label",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  label="Save"",
+          },
+          {
+            "except": [
+              "label",
+              "disabled",
+              "default",
+              "icon",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+",
+          {
+            "closing": " />",
+            "indent": "    ",
+            "kind": "slots",
+            "slots": [
+              "default",
+              "icon",
+            ],
+            "spread": true,
+            "tag": "DefineSlotsWithProps",
+            "text": "/>",
+          },
+        ],
+      },
       "id": "forms-define-slots-with-props--props-as-written",
       "markup": "<DefineSlotsWithProps disabled label="Save" />",
       "name": "Props As Written",

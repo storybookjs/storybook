@@ -5,6 +5,30 @@
   "stories": {
     "forms-h-args-expression--primary": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<HArgsExpression
+  :count="",
+          {
+            "arg": "count",
+            "in": "attribute",
+            "kind": "value",
+            "quote": """,
+            "text": "2",
+          },
+          " + 1"
+  :label="`${",
+          {
+            "arg": "count",
+            "in": "attribute",
+            "kind": "value",
+            "quote": """,
+            "text": "2",
+          },
+          "} items`"
+/>",
+        ],
+      },
       "id": "forms-h-args-expression--primary",
       "markup": "<HArgsExpression :count="2 + 1" :label="`${2} items`" />",
       "name": "Primary",

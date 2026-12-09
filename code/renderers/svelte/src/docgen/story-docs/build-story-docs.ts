@@ -1,7 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { getComponentIdFromEntry, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import {
+  getComponentIdFromEntry,
+  getStoryImportPathFromEntry,
+  withFormattedCode,
+} from 'storybook/internal/common';
 import { storyNameFromExport, toId } from 'storybook/internal/csf';
 import {
   type CsfFile,
@@ -98,11 +102,17 @@ export async function buildStoryDocsPayload(
       stories[id] = { ...doc, warning: `No static snippet: ${message}` };
     }
   }
+  // The code of a story is Svelte markup, which the project's Prettier writes with its plugin.
+  const formatted = await Promise.all(
+    Object.entries(stories).map(
+      async ([id, doc]) => [id, await withFormattedCode(doc, filename, 'svelte')] as const
+    )
+  );
   return {
     id: getComponentIdFromEntry(input.entry),
     name: componentName ?? input.entry.title.split('/').at(-1)!,
     path,
-    stories,
+    stories: Object.fromEntries(formatted),
   };
 }
 

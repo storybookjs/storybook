@@ -5,6 +5,42 @@
   "stories": {
     "forms-props-union-enum--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<PropsUnionEnum",
+          {
+            "arg": "size",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  size="medium"",
+          },
+          {
+            "arg": "status",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  status="ok"",
+          },
+          {
+            "except": [
+              "size",
+              "status",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+/>",
+        ],
+      },
       "id": "forms-props-union-enum--props-as-written",
       "markup": "<PropsUnionEnum size="medium" status="ok" />",
       "name": "Props As Written",

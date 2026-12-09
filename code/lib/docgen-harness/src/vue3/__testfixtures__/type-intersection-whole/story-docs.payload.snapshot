@@ -5,6 +5,54 @@
   "stories": {
     "forms-type-intersection-whole--props-as-written": {
       "description": undefined,
+      "formatted": {
+        "narrow": [
+          "<TypeIntersectionWhole",
+          {
+            "arg": "id",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  id="save-button"",
+          },
+          {
+            "arg": "size",
+            "kind": "attr",
+            "space": "
+  ",
+            "text": "
+  size="medium"",
+          },
+          {
+            "except": [
+              "id",
+              "size",
+              "default",
+            ],
+            "kind": "props",
+            "separator": "
+  ",
+            "space": "
+  ",
+            "spread": true,
+            "text": "",
+          },
+          "
+",
+          {
+            "closing": " />",
+            "indent": "    ",
+            "kind": "slots",
+            "slots": [
+              "default",
+            ],
+            "spread": true,
+            "tag": "TypeIntersectionWhole",
+            "text": "/>",
+          },
+        ],
+      },
       "id": "forms-type-intersection-whole--props-as-written",
       "markup": "<TypeIntersectionWhole id="save-button" size="medium" />",
       "name": "Props As Written",

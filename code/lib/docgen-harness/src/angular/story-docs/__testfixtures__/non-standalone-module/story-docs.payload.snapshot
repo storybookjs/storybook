@@ -4,6 +4,20 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-non-standalone-module--primary": {
+      "formatted": {
+        "narrow": [
+          "<sb-legacy-button
+  [label]="",
+          {
+            "arg": "label",
+            "kind": "bind",
+            "text": "'Legacy'",
+          },
+          ""
+  (pressed)="pressed($event)"
+/>",
+        ],
+      },
       "id": "storydocs-non-standalone-module--primary",
       "markup": "<sb-legacy-button [label]="'Legacy'" (pressed)="pressed($event)" />",
       "name": "Primary",

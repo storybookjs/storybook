@@ -4,6 +4,15 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-no-selector--primary": {
+      "formatted": {
+        "narrow": [
+          "<ng-container
+  *ngComponentOutlet="
+    NoSelectorComponent
+  "
+/>",
+        ],
+      },
       "id": "storydocs-no-selector--primary",
       "markup": "<ng-container *ngComponentOutlet="NoSelectorComponent" />",
       "name": "Primary",

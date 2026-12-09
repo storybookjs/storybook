@@ -29,7 +29,8 @@ test.describe('Svelte', () => {
       await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout: 30000 });
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.type(typed);
+      // Put in as a whole: a key that types `>` has the editor close the tag.
+      await page.keyboard.insertText(typed);
     };
 
     test('draws a story of a .stories.svelte file, and says what does not compile', async ({

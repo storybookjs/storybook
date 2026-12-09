@@ -37,13 +37,13 @@ test.describe('Vue 3', () => {
     await sbPage.navigateToStory('example/button', 'primary');
     await sbPage.viewAddonPanel('Controls');
     await expect(sbPage.panelContent().getByTestId('story-code')).toHaveText(
-      '<Button label="Button" primary />',
+      '<Button label="Button" primary @click="onClick" />',
       { useInnerText: true }
     );
 
     await sbPage.navigateToStory('example/button', 'docs');
     await expect(sbPage.previewRoot().getByTestId('story-code').first()).toHaveText(
-      '<Button label="Button" primary />',
+      '<Button label="Button" primary @click="onClick" />',
       { useInnerText: true }
     );
   });
@@ -58,7 +58,8 @@ test.describe('Vue 3', () => {
       await expect(editor).toHaveAttribute('contenteditable', 'true');
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.type(typed);
+      // Put in as a whole: a key that types `>` has the editor close the tag.
+      await page.keyboard.insertText(typed);
     };
 
     await sbPage.navigateToStory(title, 'with-setup');
@@ -115,6 +116,23 @@ test.describe('Vue 3', () => {
     await page.keyboard.press('ControlOrMeta+z');
     await expect(editor).toContainText('<status-badge label="New" tone="info" />');
     await expect(panel.getByRole('radio', { name: 'info' })).toBeChecked();
+  });
+
+  test('a click is logged under its arg after a control wrote the code of a default render', async ({
+    page,
+  }) => {
+    const sbPage = new SbPage(page, expect);
+    await sbPage.navigateToStory('example/button', 'primary');
+    await sbPage.viewAddonPanel('Controls');
+    const panel = sbPage.panelContent();
+    const editor = panel.getByTestId('story-code').locator('.cm-content');
+    await expect(editor).toContainText('@click="onClick"');
+
+    await panel.locator('textarea[name=label]').fill('Set here');
+    await expect(editor).toContainText('label="Set here"');
+    await sbPage.viewAddonPanel('Actions');
+    await sbPage.previewRoot().getByRole('button').click();
+    await expect(sbPage.panelContent().locator('span', { hasText: 'onClick:' })).toBeVisible();
   });
 
   test('the code offers what a tag can write, as a template writes it', async ({ page }) => {

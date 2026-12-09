@@ -6,6 +6,7 @@
     "forms-expose-event-collision--primary": {
       "description": undefined,
       "id": "forms-expose-event-collision--primary",
+      "markup": "<ExposeEventCollision label="Name" />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import ExposeEventCollision from './ExposeEventCollision.vue';

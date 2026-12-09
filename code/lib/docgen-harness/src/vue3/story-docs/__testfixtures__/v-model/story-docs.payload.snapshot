@@ -6,6 +6,7 @@
     "forms-v-model--primary": {
       "description": undefined,
       "id": "forms-v-model--primary",
+      "markup": "<ModelToggle v-model:checked="checked" v-model="modelValue" />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";

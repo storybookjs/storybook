@@ -6,6 +6,7 @@
     "forms-template-string--assigned-args": {
       "description": undefined,
       "id": "forms-template-string--assigned-args",
+      "markup": "<TemplateStringButton label="Assigned template" />",
       "name": "Assigned Args",
       "snippet": "<script lang="ts" setup>
 import TemplateStringButton from './TemplateStringButton.vue';
@@ -26,6 +27,7 @@ import TemplateStringButton from './TemplateStringButton.vue';
     "forms-template-string--primary": {
       "description": undefined,
       "id": "forms-template-string--primary",
+      "markup": "<div class="wrap"><TemplateStringBadge text="New" /><TemplateStringButton label="Template" /></div>",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import TemplateStringBadge from './TemplateStringBadge.vue';

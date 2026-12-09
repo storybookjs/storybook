@@ -6,6 +6,12 @@
     "forms-slots-with-events--string-child": {
       "description": undefined,
       "id": "forms-slots-with-events--string-child",
+      "markup": "<SlotsWithEvents title="Notice">
+  Body text
+  <template #leading>
+    !
+  </template>
+</SlotsWithEvents>",
       "name": "String Child",
       "snippet": "<script lang="ts" setup>
 import SlotsWithEvents from './SlotsWithEvents.vue';

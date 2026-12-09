@@ -6,6 +6,11 @@
     "forms-template-unset-args--primary": {
       "description": undefined,
       "id": "forms-template-unset-args--primary",
+      "markup": "<TemplateUnsetArgs
+  label="Ready"
+  hint="Optional hint"
+  v-model="modelValue"
+/>",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";

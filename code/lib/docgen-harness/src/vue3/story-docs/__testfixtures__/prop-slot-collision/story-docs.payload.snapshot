@@ -6,6 +6,7 @@
     "forms-prop-slot-collision--primary": {
       "description": undefined,
       "id": "forms-prop-slot-collision--primary",
+      "markup": "<PropSlotCollision default="fallback text" icon="pi pi-check" />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import PropSlotCollision from './PropSlotCollision.vue';

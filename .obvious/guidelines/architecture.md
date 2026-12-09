@@ -111,7 +111,7 @@ the fields to change and provide migration-specific error guidance.
 - `core/story-components` answers which components the story files of a component id can name in their code, for an editor of a story's code.
   An answer gives each name the key of a component, and the props of a component are stored once under that key, however many story files name it.
   It extracts only for a component id that is asked for, through the docgen providers whose descriptor sets `storyComponents`, and is registered on the server only when one does.
-  Today those are the React and Svelte renderers.
+  Today those are the React, Vue 3 and Svelte renderers, and `@storybook/angular-vite`.
 - The `docgen-server` automigration only renames `experimentalDocgenServer`; legacy React and Vue extractor settings are not preserved.
   Angular `compodoc: false` controls only the legacy Compodoc run and is not a server opt-out.
 

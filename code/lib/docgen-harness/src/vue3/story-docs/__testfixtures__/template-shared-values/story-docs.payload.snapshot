@@ -6,6 +6,7 @@
     "forms-template-shared-values--for-each-item": {
       "description": undefined,
       "id": "forms-template-shared-values--for-each-item",
+      "markup": "<ul><li v-for="item in items" :key="item.id">{{ item === items[0] ? 'first' : 'other' }}</li></ul>",
       "name": "For Each Item",
       "snippet": "<script lang="ts" setup>
 const items = [{ id: 1 }, { id: 2 }];
@@ -26,6 +27,7 @@ const items = ⟦value items in="script"⟫[{ id: 1 }, { id: 2 }]⟧;
     "forms-template-shared-values--setup-mutation": {
       "description": undefined,
       "id": "forms-template-shared-values--setup-mutation",
+      "markup": "<TemplateSharedValues :items="items" />",
       "name": "Setup Mutation",
       "snippet": "<script lang="ts" setup>
 import TemplateSharedValues from './TemplateSharedValues.vue';
@@ -54,6 +56,7 @@ items?.push('b');
     "forms-template-shared-values--spread-with-class": {
       "description": undefined,
       "id": "forms-template-shared-values--spread-with-class",
+      "markup": "<TemplateSharedValues label="Go" class="own" style="color: red" />",
       "name": "Spread With Class",
       "snippet": "<script lang="ts" setup>
 import TemplateSharedValues from './TemplateSharedValues.vue';

@@ -5,6 +5,7 @@
   "stories": {
     "storydocs-import-override--primary": {
       "id": "storydocs-import-override--primary",
+      "markup": "<sb-import-override [heading]="'Overridden'" />",
       "name": "Primary",
       "snippet": "import { Component } from '@angular/core';
 import { OverrideComponent } from '@design-system/components';

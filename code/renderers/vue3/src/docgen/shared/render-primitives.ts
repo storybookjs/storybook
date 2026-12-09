@@ -6,6 +6,7 @@ import {
 } from 'storybook/internal/csf-tools';
 
 import type { HoleMarks, HoleRef } from 'storybook/internal/docs-tools';
+import type { MarkupRange } from 'storybook/internal/types';
 
 import type {
   ClassifiedArg,
@@ -131,12 +132,25 @@ export function scriptValue(name: string, value: Node, ctx: RenderContext): stri
   );
 }
 
-/** Wrap prepared template markup with the shared SFC block assembly. */
-export function renderPreparedSfcSnippet(input: RenderSfcMarkupInput): string {
-  const template = `<template>\n${indent(normalizeTemplateBlock(input.templateCode))}\n</template>`;
+/**
+ * Wrap prepared template markup with the shared SFC block assembly. `markupRange` is where the
+ * snippet holds what is inside its `<template>`, from the start of its first line's code.
+ */
+export function renderPreparedSfcSnippet(input: RenderSfcMarkupInput): {
+  snippet: string;
+  markupRange: MarkupRange;
+} {
+  const markup = indent(normalizeTemplateBlock(input.templateCode));
   const script = renderScript(input.ctx);
+  const head = `${script ? `${script}\n\n` : ''}<template>\n`;
 
-  return script ? `${script}\n\n${template}` : template;
+  return {
+    snippet: `${head}${markup}\n</template>`,
+    markupRange: {
+      start: head.length + /^\s*/.exec(markup)![0].length,
+      end: head.length + markup.length,
+    },
+  };
 }
 
 /** Render a classified prop or model arg into a Vue template attribute. */

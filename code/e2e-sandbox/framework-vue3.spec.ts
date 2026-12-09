@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type Locator, expect, test } from '@playwright/test';
 import process from 'process';
 
 import { SbPage } from './util.ts';
@@ -29,6 +29,63 @@ test.describe('Vue 3', () => {
     await expect(previewRoot).toContainText('1');
     await button.click();
     await expect(previewRoot).toContainText('2');
+  });
+
+  test('the code of a story is what is inside its template', async ({ page }) => {
+    const sbPage = new SbPage(page, expect);
+
+    await sbPage.navigateToStory('example/button', 'primary');
+    await sbPage.viewAddonPanel('Controls');
+    await expect(sbPage.panelContent().getByTestId('story-code')).toHaveText(
+      '<Button label="Button" primary />',
+      { useInnerText: true }
+    );
+
+    await sbPage.navigateToStory('example/button', 'docs');
+    await expect(sbPage.previewRoot().getByTestId('story-code').first()).toHaveText(
+      '<Button label="Button" primary />',
+      { useInnerText: true }
+    );
+  });
+
+  test('typing in the code of a story draws the story, with the state of its setup', async ({
+    page,
+  }) => {
+    const sbPage = new SbPage(page, expect);
+    const title = 'stories/renderers/vue3_vue3-vite-default-ts/owntemplate';
+    const typeCode = async (editor: Locator, typed: string) => {
+      await expect(editor).toHaveAttribute('contenteditable', 'true');
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type(typed);
+    };
+
+    await sbPage.navigateToStory(title, 'with-setup');
+    await sbPage.viewAddonPanel('Controls');
+    const code = sbPage.panelContent().getByTestId('story-code');
+    const button = sbPage.previewRoot().getByRole('button');
+    await typeCode(
+      code.locator('.cm-content'),
+      '<button type="button" @click="count++">Typed {{ count }}</button>'
+    );
+    await expect(button).toHaveText('Typed 0');
+    await button.click();
+    await expect(button).toHaveText('Typed 1');
+
+    await typeCode(code.locator('.cm-content'), '<button>Typed {{ count.none.at }}</button>');
+    await expect(code.getByRole('alert')).toContainText('This does not render');
+    await expect(button).toHaveText('Typed 0');
+
+    await sbPage.panelContent().getByRole('button', { name: 'Reset code and controls' }).click();
+    await expect(button).toHaveText('Clicked 0 times');
+
+    await sbPage.navigateToStory(title, 'docs');
+    const docs = sbPage.previewRoot();
+    await typeCode(
+      docs.getByTestId('story-code').locator('.cm-content'),
+      '<BaseLayout><template #header>Typed in the docs</template></BaseLayout>'
+    );
+    await expect(docs.getByTestId('header-slot')).toHaveText('Typed in the docs');
   });
 
   test('Decorators can consume reactive globals', async ({ page }) => {

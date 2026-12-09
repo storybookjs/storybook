@@ -86,7 +86,9 @@ const storyDocSchema = v.object({
   warning: v.optional(v.string()),
   error: v.optional(storyDocsErrorSchema),
   template: v.optional(snippetTemplateSchema),
-  markupRange: v.optional(v.object({ start: v.number(), end: v.number() })),
+  markupRange: v.optional(
+    v.object({ start: v.number(), end: v.number(), templateLiteral: v.optional(v.boolean()) })
+  ),
   formatted: v.optional(
     v.object({ wide: v.optional(snippetTemplateSchema), narrow: v.optional(snippetTemplateSchema) })
   ),

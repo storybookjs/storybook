@@ -39,6 +39,12 @@ describe('experimental_docgenProvider', () => {
     expect(result[0].options).toEqual({ propsTable: 'api' });
   });
 
+  it('says that its provider answers which components a story file can name', async () => {
+    const result = await experimental_docgenProvider([], optionsWith({}));
+
+    expect(result[0].storyComponents).toBe(true);
+  });
+
   it('hands the worker the mode the deprecated feature maps onto', async () => {
     const result = await experimental_docgenProvider(
       [],

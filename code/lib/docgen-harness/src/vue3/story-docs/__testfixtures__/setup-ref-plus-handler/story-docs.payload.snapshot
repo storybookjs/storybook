@@ -6,6 +6,7 @@
     "forms-setup-ref-plus-handler--primary": {
       "description": undefined,
       "id": "forms-setup-ref-plus-handler--primary",
+      "markup": "<SetupRefPlusHandler label="Count" :count="count" @increment="increment" />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";

@@ -6,6 +6,7 @@
     "forms-events-jsdoc--with-handlers": {
       "description": undefined,
       "id": "forms-events-jsdoc--with-handlers",
+      "markup": "<EventsJsdoc label="Save" @cancel="onCancel" @save="onSave" />",
       "name": "With Handlers",
       "snippet": "<script lang="ts" setup>
 import EventsJsdoc from './EventsJsdoc.vue';

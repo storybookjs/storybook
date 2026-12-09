@@ -268,6 +268,25 @@ describe('pauseAnimations', () => {
     expect(sheets()).toBe(0);
   });
 
+  test('snaps animations started by DOM changes until cleanup', async () => {
+    const animations: TestCSSAnimation[] = [];
+    stubAnimations(document, animations);
+    restore = pauseAnimations();
+
+    const started = new TestCSSAnimation();
+    animations.push(started);
+    document.body.appendChild(document.createElement('div'));
+    await vi.waitFor(() => expect(started.finish).toHaveBeenCalledTimes(1));
+
+    restore();
+    restore = () => {};
+    const late = new TestCSSAnimation();
+    animations.push(late);
+    document.body.appendChild(document.createElement('div'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(late.finish).not.toHaveBeenCalled();
+  });
+
   test('keeps the sheet of a nested pause until its own cleanup', () => {
     const sheets = () =>
       document.querySelectorAll('style[data-storybook-pause-transitions]').length;

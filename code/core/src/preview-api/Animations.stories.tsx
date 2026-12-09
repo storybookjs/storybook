@@ -2,7 +2,7 @@ import type React from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { within } from 'storybook/test';
+import { expect, within } from 'storybook/test';
 import { keyframes, styled } from 'storybook/theming/emotion';
 
 const fadeIn = keyframes`
@@ -131,5 +131,32 @@ export const Transition: Story = {
     const canvas = within(canvasElement);
     const [button] = await canvas.findAllByRole('button');
     button.focus();
+  },
+};
+
+// Animations are only paused in Vitest browser mode; elsewhere afterEach runs while they play.
+const isVitestBrowser = () => '__vitest_browser__' in globalThis;
+
+const FadeInBox = styled.div({
+  animation: `${fadeIn} 3s linear`,
+});
+
+/** Content revealed after the play function must not be checked mid-animation. */
+export const AnimationAfterPlay: Story = {
+  args: {
+    children: <FadeInBox hidden>Loaded</FadeInBox>,
+  },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+  },
+  afterEach: async ({ canvasElement }) => {
+    if (!isVitestBrowser()) {
+      return;
+    }
+    const box = canvasElement.querySelector<HTMLElement>('[hidden]')!;
+    box.hidden = false;
+    // Yield like an async check (e.g. axe) would, but without letting a frame render.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getComputedStyle(box).opacity).toBe('1');
   },
 };

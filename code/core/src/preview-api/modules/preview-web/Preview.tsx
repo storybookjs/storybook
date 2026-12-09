@@ -53,6 +53,7 @@ import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
 import { StoryRender } from './render/StoryRender.ts';
+import { getCodeDialect } from '../../../code-element/dialect.ts';
 import { storyCodeReadOnly } from './storyCode.ts';
 
 const STORY_INDEX_PATH = './index.json';
@@ -477,7 +478,13 @@ export class Preview<TRenderer extends Renderer> {
       onDocsPage: this.showsDocs,
       blockedByCsp: this.storyCodeBlockedByCsp,
     });
-    return { store, csfFile, story, renderFromCode, readOnly };
+    // A story without a render of its own is drawn by the project's, which takes its args too.
+    const { render } = csfFile.projectAnnotations ?? store.projectAnnotations;
+    const drawnWithArgs =
+      !!getCodeDialect()?.drawnByRender &&
+      story.originalStoryFn !== render &&
+      !!story.parameters.__isArgsStory;
+    return { store, csfFile, story, renderFromCode, readOnly, drawnWithArgs };
   }
 
   /**
@@ -494,6 +501,7 @@ export class Preview<TRenderer extends Renderer> {
         ...(!loaded.readOnly &&
           typed?.story === loaded.story && { code: typed.code, error: typed.error }),
         readOnly: loaded.readOnly,
+        ...(loaded.drawnWithArgs && { drawnWithArgs: true as const }),
       }
     );
   }

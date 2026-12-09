@@ -45,6 +45,7 @@ const slotted = await codeLanguage({
 });
 
 // `|` marks the place in the code that is read or written.
+const tagged = (name: string) => ({ name, at: 0, props: {} });
 const at = (code: string) => [code.replace('|', ''), code.indexOf('|')] as const;
 
 describe('code that takes args', () => {
@@ -71,6 +72,22 @@ describe('code that takes args', () => {
 
   it('is never markup', () => {
     expect(template.takesArgs('<A let:item>{item}</A>')).toBe(false);
+  });
+});
+
+describe('a bare attribute', () => {
+  it('gives true, or what its dialect says it stands for', async () => {
+    expect([template.flags, template.elementAt('<A on />', 1)?.props.on]).toEqual([
+      true,
+      { value: true },
+    ]);
+    // As Angular's: a bare attribute gives its input the empty string.
+    const empty = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      attribute: (name) => ({ prop: name, alone: "''" }),
+    });
+    expect([empty.flags, empty.elementAt('<A on />', 1)?.props.on]).toEqual([false, { value: '' }]);
   });
 });
 
@@ -219,6 +236,18 @@ describe('the first element', () => {
       props: { size: { value: 'sm' } },
     });
     expect(html.firstElement(code, 'my-button')).toBeUndefined();
+  });
+
+  it('is the first one that draws a component, where the dialect says what does', async () => {
+    // A component called by an attribute its element writes, as an Angular selector can be.
+    const byAttribute = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      draws: (element, name) => Object.hasOwn(element.props, name),
+    });
+    expect(byAttribute.firstElement(code, 'size')?.name).toBe('my-input');
+    expect(byAttribute.component(byAttribute.firstElement(code)!, ['size'])).toBeUndefined();
+    expect(html.component(html.firstElement(code, 'my-label')!, ['my-label'])).toBe('my-label');
   });
 });
 
@@ -466,10 +495,10 @@ describe('a dialect that names the content of a tag, and the names a tag finds i
   });
 
   it('finds the component of a tag by the names the dialect tries, in their order', () => {
-    expect(slotted.component('my-card', ['MyCard', 'Card'])).toBe('MyCard');
-    expect(slotted.component('my-card', ['MyCard', 'my-card'])).toBe('my-card');
-    expect(slotted.component('my-card', ['Card'])).toBeUndefined();
-    expect(template.component('my-card', ['MyCard'])).toBeUndefined();
+    expect(slotted.component(tagged('my-card'), ['MyCard', 'Card'])).toBe('MyCard');
+    expect(slotted.component(tagged('my-card'), ['MyCard', 'my-card'])).toBe('my-card');
+    expect(slotted.component(tagged('my-card'), ['Card'])).toBeUndefined();
+    expect(template.component(tagged('my-card'), ['MyCard'])).toBeUndefined();
   });
 
   it('takes the first element of a component by a name its tag finds it by', () => {

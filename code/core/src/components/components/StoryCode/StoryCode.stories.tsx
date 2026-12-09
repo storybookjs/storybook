@@ -9,6 +9,7 @@ import { AlertIcon } from '@storybook/icons';
 import { type Mock, expect, fn, userEvent, waitFor } from 'storybook/test';
 import { ThemeProvider, convert, themes } from 'storybook/theming/emotion';
 
+import type { CodeElement } from '../../../code-element/index.ts';
 import { Button } from '../Button/Button.tsx';
 import { StoryCode } from './StoryCode.tsx';
 
@@ -635,7 +636,7 @@ export const OffersTagsPropsAndValues: Story = {
     onChange: fn(),
     components: {
       names: fn(async () => ['Button', 'Card']),
-      props: fn(async (name: string) => (name === 'Button' ? buttonProps : undefined)),
+      props: fn(async ({ name }: CodeElement) => (name === 'Button' ? buttonProps : undefined)),
     },
   },
   play: async ({ args, canvasElement }) => {

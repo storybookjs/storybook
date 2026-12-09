@@ -264,6 +264,26 @@ test.describe('Web Components docgen server', () => {
       ).toHaveCount(0);
     });
 
+    test('the editor offers every custom element of the project, and the attributes of one', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory('stories/renderers/web-components/demo-wc-card', 'front');
+      await sbPage.viewAddonPanel('Controls');
+      const options = page.locator('.cm-tooltip-autocomplete .cm-completionLabel');
+
+      // The story file of the card never writes the counter.
+      await typeCode(page, 'html`<demo-wc-c');
+      await expect(options).toHaveText(['demo-wc-card', 'demo-wc-counter']);
+
+      await page.keyboard.type('ounter ');
+      await expect(options.getByText('count', { exact: true })).toBeVisible();
+      const offered = await options.allInnerTexts();
+      // Slots, CSS parts and properties without an attribute are given another way.
+      expect(offered).not.toContain('badges');
+      expect(offered).not.toContain('value-part');
+    });
+
     test('typed lit code draws the story, and code that throws keeps it as it was', async ({
       page,
     }) => {

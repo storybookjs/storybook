@@ -28,7 +28,7 @@ export type CodePlace = { from: number } & (
 export interface CodeLanguage {
   /** The innermost element the place `at` is in, or touches. */
   elementAt(code: string, at: number): CodeElement | undefined;
-  /** The first element of the code, or with a `name`, the first whose tag finds that component. */
+  /** The first element of the code, or with a `name`, the first that draws that component. */
   firstElement(code: string, name?: string): CodeElement | undefined;
   /**
    * The code with `value` for `prop` of the element at `at`, or without the prop for `undefined`.
@@ -39,9 +39,11 @@ export interface CodeLanguage {
   withProp(code: string, at: number, prop: string, value: unknown): string | undefined;
   /**
    * Whether the code is a function that takes something, as a render that takes the story's args
-   * does. Code that takes nothing has all it draws written in it.
+   * does. Code that takes nothing has all it draws written in it. Markup never does.
    */
   takesArgs(code: string): boolean;
+  /** Whether a bare attribute gives its prop `true`, so that a tag writes a flag as `disabled`. */
+  readonly flags: boolean;
   /** What is being written at `at`, where that is something an editor can complete. */
   placeAt(code: string, at: number): CodePlace | undefined;
   /**
@@ -55,8 +57,8 @@ export interface CodeLanguage {
   ): readonly [before: string, after: string];
   /** The prop the content between an element's tags is given as: `children`, or the dialect's. */
   readonly content: string;
-  /** Of `names`, the one a tag written as `tag` names, as the language finds a tag's component. */
-  component(tag: string, names: readonly string[]): string | undefined;
+  /** Of `names`, the one the component `element` draws is called, as the language finds it. */
+  component(element: CodeElement, names: readonly string[]): string | undefined;
   /** Whether a tag gives `prop`, which its component documents as `argType`; see `CodeDialect`. */
   gives(prop: string, argType: InputType): boolean;
 }
@@ -65,7 +67,7 @@ export interface CodeLanguage {
  * The prop an attribute gives. What it `holds` when that is not what it looks like: an
  * `'expression'` between its quotes, as in Vue's `:count="3"`, or `'code'` that is no value at all,
  * such as a listener or a directive. `alone` is the code it stands for without a value of its own,
- * where that is not `true`: `label` for Svelte's `{label}`.
+ * where that is not `true`: `label` for Svelte's `{label}`, `''` for a bare attribute in Angular.
  */
 export interface AttributeReading {
   prop: string;
@@ -109,8 +111,8 @@ export type CodeDialect = (
   printAttribute(prop: string, value: unknown): string;
   /**
    * The attribute that gives `prop` code that is still to be typed, or for an `event`, that listens
-   * to it, as what stands before and after that code: `['count={', '}']` in JSX. Without it such a
-   * prop is written as one that holds text, `count=""`.
+   * to it, as what stands before and after that code: `['count={', '}']` in JSX, `(clicked)=""` for
+   * an Angular output. Without it such a prop is written as one that holds text, `count=""`.
    */
   openAttribute?(prop: string, holds: 'code' | 'event'): readonly [before: string, after: string];
   /**
@@ -126,6 +128,24 @@ export type CodeDialect = (
    * and an editor neither offers nor controls those in its tag.
    */
   gives?(prop: string, argType: InputType): boolean;
+  /**
+   * Whether `element` draws the component the code calls `name`, where its tag alone does not say:
+   * Angular calls a component by its CSS selector, which an element matches by its tag and
+   * attributes. It takes the place of `names`.
+   */
+  draws?(element: CodeElement, name: string): boolean;
+  /**
+   * What a tag opens with to draw the component the code calls `name`, or `undefined` where no tag
+   * alone draws it: `button sbButton` for Angular's `button[sbButton]`. Without it a tag opens with
+   * `name`, which is then a name of the story's file.
+   */
+  opens?(name: string): string | undefined;
+  /**
+   * Typed code is markup that the story's own render returns and draws with the args it takes,
+   * which markup cannot say: an Angular template. The preview says when it does
+   * (`StoryCodeState.drawnWithArgs`), and the args then keep their controls.
+   */
+  drawnByRender?: true;
   /**
    * A value as it stands between an element's tags.
    *

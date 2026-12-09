@@ -10,9 +10,14 @@ import type { StoryId } from 'storybook/internal/types';
 
 import type { StoryComponentsService } from 'storybook/open-service';
 
+import { componentOf } from '../../../code-element/component.ts';
+import { getCodeDialect } from '../../../code-element/dialect.ts';
 import type { CodeComponents } from './code-completion.ts';
 
 type Preview = typeof __STORYBOOK_PREVIEW__ | undefined;
+
+// A valid custom element name, as html allows one, in ASCII: a lowercase letter, then a hyphen.
+const CUSTOM_ELEMENT = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
 
 // The phases that end a story's render.
 const DONE = ['finished', 'aborted'];
@@ -35,7 +40,11 @@ export const framedPreview = (): Preview => {
 };
 
 // Of the components the service knows for the story's file, the ones the story's preview hands out
-// to typed code: the service also names an import the file never reads, which no code can draw.
+// to typed code: the service also names an import the file never reads, which no code can draw. A
+// custom element's tag is no name of code a file could hand out: a template writes it without an
+// import, and the provider names it as an element of the project. Where the dialect says what a
+// tag opens with (`opens`), that is offered for every name, which its service gives only for what
+// the code can draw.
 function storyCodeComponents(
   storyId: StoryId,
   preview: () => Preview,
@@ -48,6 +57,10 @@ function storyCodeComponents(
       ?.components ?? {};
   return {
     names: async () => {
+      const opens = getCodeDialect()?.opens;
+      if (opens) {
+        return [...new Set(Object.keys(await named()).flatMap((name) => opens(name) ?? []))];
+      }
       const [components, handedOut = []] = await Promise.all([
         named(),
         // Nothing, where the preview could not load the story's file.
@@ -55,12 +68,15 @@ function storyCodeComponents(
           ?.storyCodeNames({ storyId })
           .catch(() => []),
       ]);
-      return Object.keys(components).filter((name) => handedOut.includes(name.split('.')[0]));
+      return Object.keys(components).filter(
+        (name) => CUSTOM_ELEMENT.test(name) || handedOut.includes(name.split('.')[0])
+      );
     },
     // By the key the name has now: a component gets another key whenever one of its props changes.
-    props: async (name) => {
+    props: async (element) => {
       const components = await named();
-      const key = Object.hasOwn(components, name) ? components[name] : undefined;
+      const name = componentOf(element, Object.keys(components));
+      const key = name === undefined ? undefined : components[name];
       return key === undefined
         ? undefined
         : (await storyComponent.loaded({ key }).catch(() => undefined))?.argTypes;

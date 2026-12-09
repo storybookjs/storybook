@@ -35,6 +35,8 @@ export function extractSubcomponentArgTypes(
 
 export type DocgenServiceRows = {
   serviceComponentName: string;
+  /** What the code of a story calls the component; see `DocgenPayload.codeName`. */
+  serviceCodeName: string;
   mainRows: StrictArgTypes;
   subcomponentRows: Record<string, StrictArgTypes>;
 };
@@ -71,6 +73,7 @@ export function useDocgenServiceRows({
   return {
     rows: {
       serviceComponentName: servicePayload?.name ?? '',
+      serviceCodeName: servicePayload?.codeName ?? servicePayload?.name ?? '',
       mainRows: mergeServiceArgTypes({
         payload: servicePayload,
         storyId: storyId ?? componentId,

@@ -1,10 +1,21 @@
 <script>
-  const { Markup, args, onError } = $props();
+  const { Markup, args, holes, onError } = $props();
+
+  // A boundary that caught an error draws nothing again until it is reset, so the next draw resets it.
+  let reset;
+  $effect.pre(() => {
+    void [Markup, args, holes];
+    const again = reset;
+    reset = undefined;
+    again?.();
+  });
 </script>
 
-<!-- A boundary that caught an error never draws again, so each edit has its own. -->
-{#key Markup}
-  <svelte:boundary onerror={(error) => onError(error)}>
-    <Markup {args} />
-  </svelte:boundary>
-{/key}
+<svelte:boundary
+  onerror={(error, again) => {
+    reset = again;
+    onError(error);
+  }}
+>
+  <Markup {args} __sbHoles={holes} />
+</svelte:boundary>

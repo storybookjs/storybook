@@ -8,7 +8,10 @@ import type { Args, ArgsStoryFn, RenderContext, StoryContext } from 'storybook/i
 import type { Component } from 'svelte';
 
 import Button from './__test__/Button.svelte';
+import Counter from './__test__/Counter.svelte';
+import Disclosure from './__test__/Disclosure.svelte';
 import Layout from './__test__/Layout.svelte';
+import List from './__test__/List.svelte';
 import { renderToCanvas } from './render.ts';
 import { renderFromCode } from './renderFromCode.ts';
 import type { SvelteRenderer } from './types.ts';
@@ -251,5 +254,95 @@ describe('renderFromCode', () => {
     await draw(render, {}, canvas);
 
     expect(onError.mock.lastCall?.[0]).toBeInstanceOf(TypeError);
+  });
+
+  describe('an edit that changes only values', () => {
+    const scope = { Counter, Disclosure, __instanceScript: 'let count = $state(0);' };
+    const story = (
+      label: string,
+      title: string,
+      max = 10
+    ) => `<button id="story" onclick={() => count++}>{count}</button>
+<Counter />
+<Disclosure title="${title}"><p>Inside</p></Disclosure>
+<input id="typed" placeholder="${label}" />
+<input id="slider" type="range" max={${max}} />
+<div id="scroller" style="height: 10px; overflow: auto"><p style="height: 100px">${label}</p></div>`;
+
+    it('keeps the state of the story and of its children, the focus and the scroll', async () => {
+      const canvas = await draw(compile(story('Name', 'More'), scope));
+      document.body.append(canvas);
+      const element = (selector: string) => canvas.querySelector<HTMLInputElement>(selector)!;
+      element('#story').click();
+      element('#story').click();
+      canvas.querySelector<HTMLButtonElement>('button:not(#story):not(.toggle)')!.click();
+      element('.toggle').click();
+      element('#typed').value = 'Ada';
+      element('#slider').value = '7';
+      element('#scroller').scrollTop = 40;
+      element('#typed').focus();
+      flushSync();
+
+      await draw(compile(story('Your name', 'Less', 20), scope), {}, canvas);
+
+      expect.soft(element('#story').textContent).toBe('2');
+      expect.soft(canvas.querySelector('button:not(#story):not(.toggle)')?.textContent).toBe('1');
+      expect.soft(element('.toggle').textContent).toBe('Less');
+      expect.soft(canvas.querySelector('section')?.textContent).toBe('Inside');
+      expect.soft(element('#typed').placeholder).toBe('Your name');
+      expect.soft(element('#typed').value).toBe('Ada');
+      expect.soft(element('#slider').max).toBe('20');
+      expect.soft(element('#slider').value).toBe('7');
+      expect.soft(element('#scroller').scrollTop).toBe(40);
+      expect.soft(element('#scroller').textContent).toBe('Your name');
+      expect.soft(document.activeElement).toBe(element('#typed'));
+      expect.soft(onError).not.toHaveBeenCalled();
+      canvas.remove();
+    });
+
+    it('draws an edit that changes more afresh', async () => {
+      const canvas = await draw(compile(story('Name', 'More'), scope));
+      canvas.querySelector<HTMLButtonElement>('#story')!.click();
+      flushSync();
+
+      await draw(compile(`${story('Name', 'More')}\n<hr />`, scope), {}, canvas);
+
+      expect(canvas.querySelector('#story')?.textContent).toBe('0');
+      expect(canvas.querySelector('hr')).not.toBeNull();
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('gives each story its own values', async () => {
+      const first = await draw(compile('<p title="One">First</p>', {}));
+      const second = await draw(compile('<p title="Two">Second</p>', {}));
+
+      await draw(compile('<p title="Three">Third</p>', {}), {}, first);
+
+      expect(first.innerHTML).toContain('<p title="Three">Third</p>');
+      expect(second.innerHTML).toContain('<p title="Two">Second</p>');
+    });
+
+    it('draws again after a value that threw', async () => {
+      const list = (items: string) =>
+        compile(`<List items={${items}} getLabel={(item) => item.toFixed(1)} />`, { List });
+      const canvas = await draw(list('[1]'));
+
+      await draw(list("['one']"), {}, canvas);
+      expect(onError.mock.lastCall?.[0]).toBeInstanceOf(TypeError);
+
+      await draw(list('[2]'), {}, canvas);
+      expect(canvas.querySelector('li')?.textContent).toBe('2.0');
+    });
+
+    it('draws text, entities and attributes as the markup does', async () => {
+      const markup = `<p class="a {args.b} c">  Hello   <b>you</b>
+        there  </p><p>A &amp; B</p><pre>  kept  </pre><input disabled value={-1} />`;
+      const canvas = await draw(compile(markup, {}), { b: 'b' });
+
+      expect(canvas.innerHTML.replace(/<!---->/g, '')).toBe(
+        '<p class="a b c">Hello <b>you</b> there</p><p>A &amp; B</p><pre>  kept  </pre><input disabled="">'
+      );
+      expect(canvas.querySelector('input')?.value).toBe('-1');
+    });
   });
 });

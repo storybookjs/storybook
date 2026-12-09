@@ -6,7 +6,7 @@ import type { RenderFromCode } from 'storybook/internal/types';
 */
 import TypedMarkup from '@storybook/svelte/internal/TypedMarkup.svelte';
 import { isMockFunction } from 'storybook/test';
-import { compile } from 'svelte/compiler';
+import { compile, parse } from 'svelte/compiler';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore Svelte ships no types for the runtime that its compiler's output calls.
 import * as $ from 'svelte/internal/client';
@@ -29,6 +29,153 @@ const namingSpies = (component: (...args: unknown[]) => unknown) =>
     return component(anchor, props, ...rest);
   }, component);
 
+// Each value the markup writes out, an attribute's or a text's, is read from here, so an edit that
+// changes only values draws the markup it has already drawn with other values (see `holesOf`).
+const HOLES = '__sbHoles';
+
+type Node = { type: string; start: number; end: number; [key: string]: any };
+const NOT_A_VALUE = Symbol('not a value');
+
+// The value of an expression that is a value written out, such as `3`, `false`, `'sm'` or `{ a: 1 }`.
+function valueOf(node: Node): unknown {
+  switch (node.type) {
+    case 'Literal':
+      return node.regex || typeof node.value === 'bigint' ? NOT_A_VALUE : node.value;
+    case 'TemplateLiteral':
+      return node.expressions.length === 0 ? node.quasis[0].value.cooked : NOT_A_VALUE;
+    case 'UnaryExpression': {
+      const value = node.operator === '-' ? valueOf(node.argument) : NOT_A_VALUE;
+      return typeof value === 'number' ? -value : NOT_A_VALUE;
+    }
+    case 'ArrayExpression': {
+      const values = node.elements.map((element: Node | null) =>
+        element ? valueOf(element) : NOT_A_VALUE
+      );
+      return values.includes(NOT_A_VALUE) ? NOT_A_VALUE : values;
+    }
+    case 'ObjectExpression': {
+      const entries = node.properties.map((property: Node) =>
+        property.type === 'Property' &&
+        !property.computed &&
+        property.kind === 'init' &&
+        (property.key.name ?? property.key.value) !== '__proto__'
+          ? [property.key.name ?? property.key.value, valueOf(property.value)]
+          : [undefined, NOT_A_VALUE]
+      );
+      return entries.some(([, value]: [unknown, unknown]) => value === NOT_A_VALUE)
+        ? NOT_A_VALUE
+        : Object.fromEntries(entries);
+    }
+    default:
+      return NOT_A_VALUE;
+  }
+}
+
+/**
+ * The markup with each value it writes out read from a hole instead, and those values. Two edits
+ * that differ only in values have the same skeleton, which is compiled once and drawn on.
+ *
+ * A value is a text, without the whitespace around it that Svelte trims; an attribute's text, or
+ * its bare `true`; or an attribute or `{…}` that is only a value written out. A text that holds an
+ * entity stays in the skeleton.
+ */
+function holesOf(code: string): { skeleton: string; values: unknown[] } | undefined {
+  let root: { fragment: Node };
+  try {
+    root = parse(code, { modern: true }) as unknown as { fragment: Node };
+  } catch {
+    return undefined;
+  }
+  const holes: {
+    start: number;
+    end: number;
+    value: unknown;
+    braces: boolean;
+  }[] = [];
+  const hole = (start: number, end: number, value: unknown, braces = true) =>
+    holes.push({ start, end, value, braces });
+  const text = (node: Node, verbatim: boolean) => {
+    if (node.raw.includes('&') || !node.raw.trim()) {
+      return;
+    }
+    const lead = verbatim ? 0 : node.raw.length - node.raw.replace(/^[ \t\n\r\f]+/, '').length;
+    const trail = verbatim ? 0 : node.raw.length - node.raw.replace(/[ \t\n\r\f]+$/, '').length;
+    hole(node.start + lead, node.end - trail, node.raw.slice(lead, node.raw.length - trail));
+  };
+  const walk = (node: Node | undefined, verbatim = false): void => {
+    if (!node || typeof node !== 'object') {
+      return;
+    }
+    if (node.type === 'Text') {
+      return text(node, verbatim);
+    }
+    if (node.type === 'ExpressionTag') {
+      const value = valueOf(node.expression);
+      return void (
+        value !== NOT_A_VALUE && hole(node.expression.start, node.expression.end, value, false)
+      );
+    }
+    if (/^(script|style|svelte:options)$/.test(node.name)) {
+      return;
+    }
+    for (const attribute of node.attributes ?? []) {
+      // Svelte wants some attributes written out, such as an input's `type` when it binds a value.
+      if (
+        attribute.type !== 'Attribute' ||
+        /^(slot|this)$/.test(attribute.name) ||
+        (node.type === 'RegularElement' && /^(type|contenteditable|xmlns)$/.test(attribute.name))
+      ) {
+        continue;
+      }
+      const { value } = attribute;
+      if (value === true) {
+        const end = attribute.start + attribute.name.length;
+        hole(end, end, true);
+      } else if (!Array.isArray(value)) {
+        walk(value);
+      } else if (value.length === 1 && value[0].type === 'Text') {
+        const [only] = value;
+        const quoted = `'"`.includes(code[only.start - 1] ?? '');
+        hole(only.start - (quoted ? 1 : 0), only.end + (quoted ? 1 : 0), only.data);
+      } else {
+        value.forEach((part: Node) =>
+          part.type === 'Text' ? hole(part.start, part.end, part.data) : walk(part)
+        );
+      }
+    }
+    const inside = verbatim || /^(pre|textarea)$/.test(node.name ?? '');
+    // The markup a node holds, whether an element's, a block's or a branch of it.
+    for (const key of [
+      'nodes',
+      'fragment',
+      'consequent',
+      'alternate',
+      'body',
+      'fallback',
+      'pending',
+      'then',
+      'catch',
+    ]) {
+      (key === 'nodes' ? node.nodes : node[key]?.nodes)?.forEach((child: Node) =>
+        walk(child, inside)
+      );
+    }
+  };
+  walk(root.fragment);
+
+  let skeleton = code;
+  holes.sort((a, b) => a.start - b.start);
+  for (let index = holes.length - 1; index >= 0; index--) {
+    const { start, end, braces } = holes[index];
+    // The lines the value spans stay, inside the braces, so the compiler's lines are the code's.
+    const lines = '\n'.repeat(code.slice(start, end).split('\n').length - 1);
+    const read = `${HOLES}[${index}]${lines}`;
+    const replacement = start === end ? `={${read}}` : braces ? `{${read}}` : read;
+    skeleton = skeleton.slice(0, start) + replacement + skeleton.slice(end);
+  }
+  return { skeleton, values: holes.map(({ value }) => value) };
+}
+
 const COMPILER_IMPORTS = /^(?:import (?:\* as \$ from )?['"]svelte\/internal\/[\w/-]+['"];\n)+/;
 const DEFAULT_EXPORT = /^([\s\S]*\n)export default function (\w+)/;
 
@@ -36,7 +183,7 @@ const DEFAULT_EXPORT = /^([\s\S]*\n)export default function (\w+)/;
 // story's args, and the names the story's file hands out.
 // The script stands after the markup, so the compiler's positions are those of the markup.
 const compileMarkup = (code: string, script: string) =>
-  compile(`${code}\n<script lang="ts">${script}\nlet { args } = $props();</script>`, {
+  compile(`${code}\n<script lang="ts">${script}\nlet { args, ${HOLES} } = $props();</script>`, {
     generate: 'client',
     dev: false,
     runes: true,
@@ -61,41 +208,77 @@ const usable = (script: string) => {
   return usableScripts.get(script)!;
 };
 
+// The components compiled last, by the markup, its script and the names it reads.
+const compiled = new Map<string, { scope: unknown[]; Markup: SvelteRenderer['component'] }>();
+
 export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope }, onError }) => {
-  let js;
-  try {
-    // The markup is compiled with the instance script of its file, so it reads and binds what that
-    // declares, and its state starts afresh at each edit.
-    js = compileMarkup(code, usable(String(__instanceScript)));
-  } catch (error) {
-    const { message, start } = error as Error & { start?: { line: number } };
-    // A line after the code is in the script that follows it, so the code ended too soon.
-    const codeLine = start && Math.min(start.line, code.split('\n').length);
-    throw Object.assign(new SyntaxError(message.split('\n')[0]), { codeLine });
-  }
-  // The compiled module is run as a function: its `$` has to be the runtime the preview's own
-  // components run on, and no module in the browser can import that by name.
-  const [, , componentName] = js.code.match(DEFAULT_EXPORT) ?? [];
-  const body = js.code.replace(DEFAULT_EXPORT, '$1function $2').replace(COMPILER_IMPORTS, '');
+  // The markup is compiled with the instance script of its file, so it reads and binds what that
+  // declares.
+  const script = usable(String(__instanceScript));
   const names = Object.keys(scope).filter((name) => name !== '$');
+  const given = names.map((name) => scope[name]);
   // The names the markup writes as a tag: a component's starts with a capital.
   const tags = new Set(code.match(/(?<=<)[A-Z][\w$]*/g));
-  // The module stands in a block, so what it declares at its top can have a name of the story file.
-  const Markup: SvelteRenderer['component'] = new Function(
-    '$',
-    ...names,
-    `'use strict';\n{\n${body}\nreturn ${componentName};\n}`
-  )(
-    $,
-    ...names.map((name) =>
-      tags.has(name) && typeof scope[name] === 'function'
-        ? namingSpies(scope[name] as (...args: unknown[]) => unknown)
-        : scope[name]
-    )
-  );
+
+  const componentOf = (markup: string) => {
+    const key = [markup, script, ...names].join('\0');
+    const known = compiled.get(key);
+    if (known?.scope.every((value, index) => value === given[index])) {
+      return known.Markup;
+    }
+    const { code: js } = compileMarkup(markup, script);
+    // The compiled module is run as a function: its `$` has to be the runtime the preview's own
+    // components run on, and no module in the browser can import that by name.
+    const [, , componentName] = js.match(DEFAULT_EXPORT) ?? [];
+    const body = js.replace(DEFAULT_EXPORT, '$1function $2').replace(COMPILER_IMPORTS, '');
+    // The module stands in a block, so what it declares at its top can have a name of the story file.
+    const Markup: SvelteRenderer['component'] = new Function(
+      '$',
+      ...names,
+      `'use strict';\n{\n${body}\nreturn ${componentName};\n}`
+    )(
+      $,
+      ...names.map((name, index) =>
+        tags.has(name) && typeof given[index] === 'function'
+          ? namingSpies(given[index] as (...args: unknown[]) => unknown)
+          : given[index]
+      )
+    );
+    compiled.delete(key);
+    compiled.set(key, { scope: given, Markup });
+    if (compiled.size > 20) {
+      compiled.delete(compiled.keys().next().value!);
+    }
+    return Markup;
+  };
+
+  // An edit that changes only values draws the component already drawn, so what it holds stays:
+  // its state, its children's, the focus and where it is scrolled to. Markup that cannot be read
+  // from holes is compiled as it is, and so is every mistake told.
+  const split = holesOf(code);
+  let Markup: SvelteRenderer['component'] | undefined;
+  let holes: unknown[] = [];
+  try {
+    if (split) {
+      Markup = componentOf(split.skeleton);
+      holes = split.values;
+    }
+  } catch {}
+  if (!Markup) {
+    try {
+      Markup = componentOf(code);
+    } catch (error) {
+      const { message, start } = error as Error & { start?: { line: number } };
+      // A line after the code is in the script that follows it, so the code ended too soon.
+      const codeLine = start && Math.min(start.line, code.split('\n').length);
+      throw Object.assign(new SyntaxError(message.split('\n')[0]), {
+        codeLine,
+      });
+    }
+  }
 
   return (args) => ({
     Component: TypedMarkup as SvelteRenderer['component'],
-    props: { Markup, args, onError },
+    props: { Markup, args, holes, onError },
   });
 }) satisfies RenderFromCode<SvelteRenderer>;

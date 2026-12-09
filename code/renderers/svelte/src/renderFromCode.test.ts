@@ -232,6 +232,12 @@ describe('renderFromCode', () => {
     expect(canvas.querySelector('p')?.textContent).toBe('Typed');
   });
 
+  it('says the mistake of the markup against the instance script it is compiled with', () => {
+    expect(() =>
+      compile('<input bind:value />', { __instanceScript: 'const value = 75;' })
+    ).toThrow(/constant/);
+  });
+
   it('hands what drawing throws to onError when the args change', async () => {
     const render = compile("<p>{args.items.join(', ')}</p>", {});
     const canvas = await draw(render, { items: ['First'] });

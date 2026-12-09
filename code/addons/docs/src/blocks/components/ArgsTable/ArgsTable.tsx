@@ -24,7 +24,8 @@ export const TableWrapper = styled.table<{
   inAddonPanel?: boolean;
   inTabPanel?: boolean;
   isLoading?: boolean;
-}>(({ theme, compact, inAddonPanel, inTabPanel }) => ({
+  titled?: boolean;
+}>(({ theme, compact, inAddonPanel, inTabPanel, titled }) => ({
   '&&': {
     // Resets for cascading/system styles
     borderSpacing: 0,
@@ -91,6 +92,7 @@ export const TableWrapper = styled.table<{
       paddingTop: 10,
       paddingBottom: 10,
       paddingInline: 15,
+      ...(titled ? { background: theme.background.app } : null),
     },
 
     td: {
@@ -181,6 +183,28 @@ const TablePositionWrapper = styled.div({
   position: 'relative',
 });
 
+// EXPERIMENT (not to land as is): which layout of the element controls to draw, 'A' or 'B'.
+const LAYOUT = (() => {
+  try {
+    return globalThis.localStorage?.getItem('sb-controls-layout') ?? 'B';
+  } catch {
+    return 'B';
+  }
+})();
+
+// The controls of an element are the last part of the card of the story and its code above them.
+const Card = styled(TablePositionWrapper)(({ theme }) => ({
+  // Over the margin under the story's card and its rounded corners, so the two are one.
+  margin: `${-(40 + theme.appBorderRadius + 1)}px 0 40px`,
+  border: `1px solid ${theme.appBorderColor}`,
+  borderRadius: `0 0 ${theme.appBorderRadius}px ${theme.appBorderRadius}px`,
+  background: theme.background.content,
+  overflowX: 'auto',
+  clipPath: 'inset(0 -8px -8px -8px)',
+  boxShadow:
+    theme.base === 'light' ? '0px 1px 3px rgba(0, 0, 0, 0.10)' : '0px 1px 3px rgba(0, 0, 0, 0.20)',
+}));
+
 const ButtonPositionWrapper = styled.div<{ belowTitle?: boolean }>(({ belowTitle }) => ({
   position: 'absolute',
   right: 22,
@@ -193,11 +217,13 @@ const StyledButton = styled(Button)({
 
 const TITLE_HEIGHT = 36;
 
-const Title = styled.caption<{ inAddonPanel?: boolean }>(({ theme, inAddonPanel }) => ({
+const Title = styled.caption(({ theme }) => ({
   boxSizing: 'border-box',
   height: TITLE_HEIGHT,
   padding: '8px 20px',
-  borderBottom: inAddonPanel ? `1px solid ${theme.appBorderColor}` : 'none',
+  borderBottom: `1px solid ${theme.appBorderColor}`,
+  // Lighter than the head under it.
+  background: `color-mix(in srgb, ${theme.background.app} 40%, ${theme.background.content})`,
   color: theme.textMutedColor,
   lineHeight: '20px',
   textAlign: 'start',
@@ -210,6 +236,13 @@ const Title = styled.caption<{ inAddonPanel?: boolean }>(({ theme, inAddonPanel 
     fontFamily: theme.typography.fonts.mono,
     fontSize: 12,
   },
+}));
+
+const ElementName = styled.code(({ theme }) => ({
+  color: theme.color.defaultText,
+  fontFamily: theme.typography.fonts.mono,
+  fontSize: 12,
+  fontWeight: 'normal',
 }));
 
 const CodeEditedNote = styled.td(({ theme }) => ({
@@ -498,27 +531,38 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
     controlsId,
   };
 
+  // In the addon panel the panel is the card already.
+  const Position = element && !inAddonPanel ? Card : TablePositionWrapper;
   return (
     <ResetWrapper>
-      <TablePositionWrapper>
+      <Position>
         {reset && (
-          <ButtonPositionWrapper belowTitle={Boolean(element)}>{reset}</ButtonPositionWrapper>
+          <ButtonPositionWrapper belowTitle={Boolean(element) && LAYOUT === 'B'}>
+            {reset}
+          </ButtonPositionWrapper>
         )}
 
         <TableWrapper
-          {...{ compact, inAddonPanel, inTabPanel }}
+          {...{ compact, inTabPanel }}
+          // Inside its card, the table draws no card of its own.
+          inAddonPanel={inAddonPanel || Boolean(element)}
+          titled={Boolean(element)}
           className="docblock-argstable sb-unstyled"
           lang="en"
         >
-          {element && (
-            <Title inAddonPanel={inAddonPanel}>
+          {element && LAYOUT === 'B' && (
+            <Title>
               Props of <code>{`<${element}>`}</code>
             </Title>
           )}
           <thead className="docblock-argstable-head">
             <tr>
               <th>
-                <span>Name</span>
+                {element && LAYOUT === 'A' ? (
+                  <ElementName>{`<${element}>`}</ElementName>
+                ) : (
+                  <span>Name</span>
+                )}
               </th>
               {compact ? null : (
                 <th>
@@ -601,7 +645,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
             ))}
           </tbody>
         </TableWrapper>
-      </TablePositionWrapper>
+      </Position>
     </ResetWrapper>
   );
 };

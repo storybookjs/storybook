@@ -103,33 +103,84 @@ async function formatWithEditorConfig(
   });
 }
 
-// JavaScript or TypeScript code with JSX, one expression or declaration, as the Prettier of the
-// project of `filePath` writes it `printWidth` columns wide, with the project's Prettier config or
-// its EditorConfig. `undefined` where the project has no Prettier, or Prettier cannot read the code.
+/**
+ * The languages a story's code is written in, as {@link formatCode} writes them: `tsx` for one
+ * JavaScript or TypeScript expression or declaration with JSX, and the templates of Angular and
+ * Vue, html, and Svelte markup, which needs the project's `prettier-plugin-svelte`.
+ */
+export type CodeLanguageName = 'tsx' | 'angular' | 'vue' | 'html' | 'svelte';
+
+// The parser of each language, and the Prettier plugin it needs beyond Prettier's own.
+const PARSERS: Record<CodeLanguageName, { parser: string; plugin?: string }> = {
+  tsx: { parser: 'babel-ts' },
+  angular: { parser: 'angular' },
+  vue: { parser: 'vue' },
+  html: { parser: 'html' },
+  svelte: { parser: 'svelte', plugin: 'prettier-plugin-svelte' },
+};
+
+// Code in `language`, as the Prettier of the project of `filePath` writes it `printWidth` columns
+// wide, with the project's Prettier config or its EditorConfig. `undefined` where the project has no
+// Prettier, or not the plugin of the language, or Prettier cannot read the code.
 export async function formatCode(
   filePath: string,
   code: string,
-  printWidth: number
+  printWidth: number,
+  language: CodeLanguageName = 'tsx'
 ): Promise<string | undefined> {
   try {
     const prettier = await getProjectPrettier(filePath);
     if (!prettier) {
       return undefined;
     }
+    const { parser, plugin } = PARSERS[language];
     const config = await prettier.resolveConfig(filePath, { editorconfig: true });
-    // Shown in the browser, which reads lines by `\n`, as code by itself.
-    const written = await prettier.format(code, {
+    const options = {
       ...config,
-      parser: 'babel-ts',
+      parser,
       printWidth,
+      // Shown in the browser, which reads lines by `\n`, as code by itself.
       endOfLine: 'lf',
       insertPragma: false,
-    });
+      // The plugin as the project installed it, whether its config names it or not.
+      ...(plugin && {
+        plugins: [
+          ...(config?.plugins ?? []).filter((named: unknown) => named !== plugin),
+          createRequire(resolve(filePath)).resolve(plugin),
+        ],
+      }),
+    };
+    if (language === 'vue') {
+      return await formatVueTemplate(prettier, code, options);
+    }
+    const written = (await prettier.format(code, options)).trim();
     // An expression is written as a statement: with a semicolon after it, or before it.
-    return written.trim().replace(/^;/, '').replace(/;$/, '');
+    return language === 'tsx' ? written.replace(/^;/, '').replace(/;$/, '') : written;
   } catch {
     return undefined;
   }
+}
+
+// What stands inside a Vue `<template>`, which Prettier reads only as a block of a component: it is
+// written in one, one indent wider, and taken out of it again.
+async function formatVueTemplate(
+  prettier: Prettier,
+  code: string,
+  options: { printWidth: number; useTabs?: boolean; tabWidth?: number }
+) {
+  const indent = options.useTabs ? '\t' : ' '.repeat(options.tabWidth ?? 2);
+  const written = await prettier.format(`<template>\n${code}\n</template>\n`, {
+    ...options,
+    printWidth: options.printWidth + indent.length,
+  });
+  const lines = written.trim().split('\n');
+  if (lines[0] !== '<template>' || lines.at(-1) !== '</template>') {
+    return undefined;
+  }
+  return lines
+    .slice(1, -1)
+    .map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line))
+    .join('\n');
 }
 
 /**

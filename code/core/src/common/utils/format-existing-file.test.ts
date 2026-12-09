@@ -138,6 +138,42 @@ describe('formatCode', () => {
     );
   });
 
+  it('writes the templates of Angular and Vue, and html, by their own parsers', async () => {
+    const file = createProject({ '.prettierrc': '{}' });
+    const angular =
+      '<div><sb-button label="Save" [primary]="true" size="large"></sb-button>@if (on) {<b>{{ label }}</b>}</div>';
+    await expect(formatCode(file, angular, 40, 'angular')).resolves.toBe(
+      '<div>\n  <sb-button\n    label="Save"\n    [primary]="true"\n    size="large"\n  ></sb-button>\n  @if (on) {\n    <b>{{ label }}</b>\n  }\n</div>'
+    );
+    // A Vue template is written as what stands inside a `<template>`, as wide as asked.
+    const vue = '<MyButton :count="count" size="large" @click="onClick" />';
+    await expect(formatCode(file, vue, 80, 'vue')).resolves.toBe(vue);
+    await expect(formatCode(file, vue, 40, 'vue')).resolves.toBe(
+      '<MyButton\n  :count="count"\n  size="large"\n  @click="onClick"\n/>'
+    );
+    await expect(
+      formatCode(file, '<my-button label="Save"   primary></my-button>', 80, 'html')
+    ).resolves.toBe('<my-button label="Save" primary></my-button>');
+  });
+
+  it("writes Svelte markup only with the project's plugin of Svelte", async () => {
+    const file = createProject({ '.prettierrc': '{}' });
+    await expect(formatCode(file, '<Button label="Go" />', 80, 'svelte')).resolves.toBeUndefined();
+
+    // A plugin that writes what it reads after `svelte:`, as the project installed it.
+    mkdirSync(join(root, 'node_modules', 'prettier-plugin-svelte'));
+    writeFileSync(
+      join(root, 'node_modules', 'prettier-plugin-svelte', 'index.js'),
+      `module.exports = {
+        parsers: { svelte: { parse: (text) => ({ text }), astFormat: 'stub', locStart: () => 0, locEnd: () => 0 } },
+        printers: { stub: { print: (path) => 'svelte:' + path.node.text } },
+      };`
+    );
+    await expect(formatCode(file, '<Button label="Go" />', 80, 'svelte')).resolves.toBe(
+      'svelte:<Button label="Go" />'
+    );
+  });
+
   it('writes nothing without a Prettier or for code Prettier cannot read', async () => {
     const file = createProject({});
 

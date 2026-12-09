@@ -25,9 +25,10 @@
 }",
       "name": "Dom Node",
       "narrow": "() => {
-  const el = document.createElement(
-    "lit-union-jsdoc",
-  );
+  const el =
+    document.createElement(
+      "lit-union-jsdoc",
+    );
   el.setAttribute(
     "variant",
     String(⟦code variant⟫"secondary"⟧),

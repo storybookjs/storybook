@@ -21,6 +21,23 @@
   />
 </div>",
       "name": "Collapsed",
+      "narrow": "<div
+  :style="{
+    '--sidebar-width-collapsed':
+      '52px',
+    width: ⟦value isCollapsed in="attribute" quote="\""⟫true⟧
+      ? '52px'
+      : '176px',
+    overflow: 'hidden',
+  }"
+>
+  <TemplateArgsExpression⟦attr isCollapsed ~"\n    "⟫
+    isCollapsed⟧
+    :release="release"
+    :status="status"⟦attr updateProgressInfo ~"\n    "⟫
+    :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] separator="\n    " ~"\n    "⟫⟧
+  />
+</div>",
       "snippet": "<script lang="ts" setup>
 import TemplateArgsExpression from './TemplateArgsExpression.vue';
 
@@ -89,6 +106,23 @@ const status = ⟦value status in="script"⟫{ state: 'available', version: '1.2
   />
 </div>",
       "name": "Primary",
+      "narrow": "<div
+  :style="{
+    '--sidebar-width-collapsed':
+      '52px',
+    width: ⟦value isCollapsed in="attribute" quote="\""⟫false⟧
+      ? '52px'
+      : '176px',
+    overflow: 'hidden',
+  }"
+>
+  <TemplateArgsExpression⟦attr isCollapsed ~"\n    "⟫
+    :isCollapsed="false"⟧
+    :release="release"
+    :status="status"⟦attr updateProgressInfo ~"\n    "⟫
+    :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] separator="\n    " ~"\n    "⟫⟧
+  />
+</div>",
       "snippet": "<script lang="ts" setup>
 import TemplateArgsExpression from './TemplateArgsExpression.vue';
 

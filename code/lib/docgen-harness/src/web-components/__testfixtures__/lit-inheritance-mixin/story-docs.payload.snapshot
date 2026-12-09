@@ -27,17 +27,24 @@
 }",
       "name": "Dom Node",
       "narrow": "() => {
-  const el = document.createElement(
-    "lit-inheritance-mixin",
-  );
+  const el =
+    document.createElement(
+      "lit-inheritance-mixin",
+    );
   el.setAttribute(
     "base-label",
     String(⟦code baseLabel⟫"Inherited"⟧),
   );
   if (⟦code mixedActive⟫true⟧) {
-    el.setAttribute("mixed-active", "");
+    el.setAttribute(
+      "mixed-active",
+      "",
+    );
   }
-  el.setAttribute("count", String(⟦code count⟫5⟧));
+  el.setAttribute(
+    "count",
+    String(⟦code count⟫5⟧),
+  );
   return el;
 }",
       "snippet": "const DomNode = () => {

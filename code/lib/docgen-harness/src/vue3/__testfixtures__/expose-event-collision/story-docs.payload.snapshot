@@ -8,6 +8,9 @@
       "id": "forms-expose-event-collision--primary",
       "markup": "<ExposeEventCollision⟦attr label ~" "⟫ label="Name"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Primary",
+      "narrow": "<ExposeEventCollision⟦attr label ~"\n  "⟫
+  label="Name"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import ExposeEventCollision from './ExposeEventCollision.vue';
 </script>

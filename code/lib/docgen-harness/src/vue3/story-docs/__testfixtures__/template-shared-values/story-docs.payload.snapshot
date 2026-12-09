@@ -45,6 +45,9 @@ const items = ⟦value items in="script"⟫[{ id: 1 }, { id: 2 }]⟧;
       "id": "forms-template-shared-values--setup-mutation",
       "markup": "<TemplateSharedValues :items="items" />",
       "name": "Setup Mutation",
+      "narrow": "<TemplateSharedValues
+  :items="items"
+/>",
       "snippet": "<script lang="ts" setup>
 import TemplateSharedValues from './TemplateSharedValues.vue';
 

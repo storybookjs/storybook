@@ -8,6 +8,9 @@
       "id": "forms-type-intersection--props-as-written",
       "markup": "<IntersectionProps :mixed="mixed"⟦props * except=["mixed"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<IntersectionProps
+  :mixed="mixed"⟦props * except=["mixed"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import IntersectionProps from './IntersectionProps.vue';
 

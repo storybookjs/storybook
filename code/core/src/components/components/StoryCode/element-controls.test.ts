@@ -488,10 +488,25 @@ describe('elementControls', () => {
       );
 
     expect(rows(['Button', 'Tooltip']).sort()).toEqual(['Button', 'children', 'size']);
+    const shared = element(
+      read({ language: directives, code, fresh: code, names: ['Button', 'Tooltip'] }).controls
+    );
+    expect(shared.args.children).toBe('Go');
+    expect(shared.rows.children.control).not.toMatchObject({ disable: true });
     // A tag that draws one component has a row for each prop it writes, as a story has for an arg.
     expect(rows(['Button']).sort()).toEqual(
       ['Button', 'Tooltip', 'children', 'class', 'size', 'variant'].sort()
     );
+    // Also the element of another component than the story's.
+    const card = '<div Card class="big">Go</div>';
+    const fetched = { name: 'Card', argTypes: { tone: { name: 'tone' } } };
+    expect(
+      Object.keys(
+        element(
+          read({ language: directives, code: card, fresh: card, names: ['Card'], fetched }).controls
+        ).rows
+      ).sort()
+    ).toEqual(['Card', 'children', 'class', 'tone']);
   });
 
   it('has the props fetched for the name the element draws, and no others', () => {

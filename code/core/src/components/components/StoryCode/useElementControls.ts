@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 
 import type { ArgTypes, StoryId } from 'storybook/internal/types';
 
+import { getCodeDialect } from '../../../code-element/dialect.ts';
+
 import type { ControlledStory, ElementControls } from './element-controls.ts';
 import type { useStoryCode } from './useStoryCode.ts';
 
@@ -216,11 +218,12 @@ export function useElementControls(
   const other = 'other' in controls ? controls.other : undefined;
   const otherKey = other === undefined ? undefined : componentKeys?.[other];
   // The reader of the code, or the props of another component the caret went into, are still
-  // asked for. Until they come, the rows drawn last stay, so the table changes once.
+  // asked for, or the names of the story files, where a tag can draw more than one component, as
+  // Angular's directives do. Until they come, the rows drawn last stay, so the table changes once.
   const reading =
     ('loading' in controls && Boolean(controls.loading)) ||
     ('name' in controls &&
-      !controls.own &&
+      (!controls.own || Boolean(getCodeDialect()?.draws)) &&
       Boolean(components) &&
       ((asking && componentKeys === undefined) ||
         (otherKey !== undefined && !(fetched?.id === componentId && fetched.name === other))));

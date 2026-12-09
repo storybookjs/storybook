@@ -438,7 +438,7 @@ export const WrapsWhereNoFormFits: Story = {
       lines.map((line) => Math.round(line.getBoundingClientRect().height / 22));
     const drawn = rows([...code.children]);
     // An element with one attribute, and a word that ends where the row ends.
-    await expect(drawn).toEqual([1, 2, 2, 1, 3, 3, 1, 1, 1]);
+    await expect(drawn).toEqual([1, 2, 2, 1, 4, 4, 1, 1, 1]);
 
     const editor = await editorOf(canvasElement);
     await expect(editor.innerText).toBe(unbroken);

@@ -47,11 +47,14 @@ await Promise.all(
 					() =>
 						document.body.classList.contains('sb-show-errordisplay')
 							? 'error'
-							: // Something the story draws has a size.
-								[...document.querySelectorAll('#storybook-root *')].some((element) => {
-										const { width, height } = element.getBoundingClientRect();
-										return width > 1 && height > 1;
-									})
+							: // Something the story draws has a size, also inside a shadow root: an element
+								// such as `wa-pagination` draws no box of its own.
+								(function sized(root: ParentNode): boolean {
+										return [...root.querySelectorAll('*')].some((element) => {
+											const { width, height } = element.getBoundingClientRect();
+											return (width > 0 && height > 0) || (!!element.shadowRoot && sized(element.shadowRoot));
+										});
+									})(document.querySelector('#storybook-root')!)
 								? 'rendered'
 								: false,
 					undefined,

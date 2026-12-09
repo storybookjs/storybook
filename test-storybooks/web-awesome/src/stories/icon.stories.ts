@@ -5,6 +5,13 @@ import preview from '../../.storybook/preview';
  * They support Font Awesome and custom icon libraries with animation presets.
  *
  * Web Awesome comes bundled with over 2,000 free icons courtesy of [Font Awesome](https://fontawesome.com/). These icons are part of the `default` icon library. Font Awesome Pro users can unlock additional [icon families](#family-and-variant). Or, if you prefer, you can register your own [custom icon library](#third-party-icon-libraries).
+ *
+ *
+ * <wa-callout variant="brand">
+ *   <wa-icon slot="icon" family="brands" name="font-awesome"></wa-icon>
+ *   Not sure which icon to use?
+ *   <a href="https://fontawesome.com/search?o=r&m=free&f=brands%2Cclassic" target="_blank">Find the perfect icon over at Font Awesome!</a>
+ * </wa-callout>
  */
 const meta = preview.meta({
   title: 'Components/Icon',

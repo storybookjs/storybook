@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Resize observers watch their slotted elements for size changes and emit an event when they occur. Provides a
  * thin, declarative interface to the browser's ResizeObserver API.
+ *
+ * The resize observer will report changes to the dimensions of the elements it wraps through the `wa-resize` event. When emitted, `event.detail.entries` holds a collection of [`ResizeObserverEntry`](https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserverEntry) objects describing the observed elements and their new dimensions.
  */
 const meta = preview.meta({
   title: 'Components/Resize Observer',

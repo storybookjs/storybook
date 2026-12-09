@@ -1,6 +1,13 @@
 import preview from '../../.storybook/preview';
 
-/** Pagination splits long lists of content into pages, letting users navigate between them. */
+/**
+ * Pagination splits long lists of content into pages, letting users navigate between them.
+ *
+ * Set `total` and `page-size` to generate numbered page buttons with previous and next controls. Use the `label` attribute to give the control an accessible name, which is especially helpful when more than one appears on the same page.
+ *
+ * > **Info:** <strong>Pagination is a navigation control, not a form control.</strong><br />
+ * > It tracks the current page and emits events, but it doesn't submit a value with a form. Keep `page` in sync with your data by updating it in response to the [`wa-page-change`](#responding-to-page-changes) event.
+ */
 const meta = preview.meta({
   title: 'Components/Pagination',
   component: 'wa-pagination',

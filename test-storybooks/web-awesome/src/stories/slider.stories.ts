@@ -2,6 +2,8 @@ import preview from '../../.storybook/preview';
 
 /**
  * Sliders let users choose a numeric value within a defined range by dragging a thumb along a track.
+ *
+ * > **Info:** This component works with standard `<form>` elements. See [form controls](https://webawesome.com/docs/form-controls) for form submission and client-side validation.
  */
 const meta = preview.meta({
   title: 'Components/Slider',

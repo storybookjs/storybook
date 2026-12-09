@@ -3,6 +3,11 @@ import preview from '../../.storybook/preview';
 /**
  * Number tickers count up or down to a value when they scroll into view and format it with the
  * Intl.NumberFormat API. Use them for dashboard stats, landing page metrics, and running totals.
+ *
+ * Screen readers read the final value, but not the numbers in between. For a number that doesn't need to count, use [format number](https://webawesome.com/docs/components/format-number) instead.
+ *
+ * > **Info:** <strong>Tickers respect the user's [reduced motion](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion) preference.</strong><br />
+ * > When it's on, the final value shows right away and the ticker still emits the `wa-finish` event.
  */
 const meta = preview.meta({
   title: 'Components/Number Ticker',

@@ -2,6 +2,11 @@ import preview from '../../.storybook/preview';
 
 /**
  * Tooltips display brief contextual information when the user hovers, focuses, or taps a target element.
+ *
+ * Point the `for` attribute at the `id` of the element the tooltip describes, and Web Awesome wires up positioning and accessibility for you.
+ *
+ * > **Warning:** <strong>Keep tooltips to text and presentational content.</strong><br />
+ * > Tooltips can't be reliably focused or operated with a keyboard, so avoid buttons, links, and form controls inside one. Reach for a [popover](https://webawesome.com/docs/components/popover) or [dropdown](https://webawesome.com/docs/components/dropdown) when you need interactive content.
  */
 const meta = preview.meta({
   title: 'Components/Tooltip',

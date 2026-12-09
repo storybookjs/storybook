@@ -5,6 +5,10 @@ import preview from '../../.storybook/preview';
  * scroll-triggered animations, and viewport-aware interactions.
  *
  * This component uses the [IntersectionObserver API](https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver) to track when its direct children enter or leave a designated root element. The `wa-intersect` event fires whenever elements cross the visibility threshold.
+ *
+ *
+ * > **Info:** <strong>Only direct children of the host are monitored.</strong><br />
+ * > Nested elements won't trigger intersection events.
  */
 const meta = preview.meta({
   title: 'Components/Intersection Observer',

@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Ratings display a numeric score as a row of selectable symbols, typically stars. Use them to capture quick
  * feedback or show an average rating for a product or piece of content.
+ *
+ * > **Info:** This component works with standard `<form>` elements. See [form controls](https://webawesome.com/docs/form-controls) for form submission and client-side validation.
  */
 const meta = preview.meta({
   title: 'Components/Rating',

@@ -5,6 +5,12 @@ import preview from '../../.storybook/preview';
  * Powered by the Web Animations API.
  *
  * To animate an element, wrap it in `<wa-animation>` and set the `name` attribute. The animation will not start until you add the `play` attribute. Refer to the [properties table](#attributes-and-properties) for a list of all animation options.
+ *
+ *
+ * > **Info:** The animation will only be applied to the first child element found in `<wa-animation>`.
+ *
+ * > **Warning:** <strong>Respect users who prefer reduced motion.</strong><br />
+ * > `<wa-animation>` plays regardless of the user's motion preferences. Gate decorative animations behind a [`prefers-reduced-motion`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion) media query so they don't play for people who've asked to minimize motion.
  */
 const meta = preview.meta({
   title: 'Components/Animation',

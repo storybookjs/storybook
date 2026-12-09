@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Dropdowns display a list of options triggered by a button or other element. They support keyboard
  * navigation, submenus, and checkable items for building menus and context actions.
+ *
+ * A dropdown pairs a trigger with a panel: activating the trigger opens the panel, and interacting outside it closes the panel. Most dropdowns hold [dropdown items](https://webawesome.com/docs/components/dropdown-item), but the API also gives you direct control over showing, hiding, and positioning the panel for lower-level uses.
  */
 const meta = preview.meta({
   title: 'Components/Dropdown',

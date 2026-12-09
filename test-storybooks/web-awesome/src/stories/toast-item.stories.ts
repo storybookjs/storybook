@@ -1,6 +1,14 @@
 import preview from '../../.storybook/preview';
 
-/** Toast items are individual notifications displayed within a toast container. */
+/**
+ * Toast items are individual notifications displayed within a toast container.
+ *
+ * > **New:** <strong>Now Available in Web Awesome Core</strong><br />
+ * > Toast Item moved over from Pro in [**3.11.0**](https://webawesome.com/docs/resources/changelog#unreleased). On an earlier Core version? Upgrade to use it.
+ *
+ * > **Info:** <strong>Toast items are meant to live inside a `<wa-toast>` container.</strong><br />
+ * > The container manages their lifecycle and positioning. For usage examples showing how to display notifications, see the [Toast documentation](https://webawesome.com/docs/components/toast).
+ */
 const meta = preview.meta({
   title: 'Components/Toast Item',
   component: 'wa-toast-item',

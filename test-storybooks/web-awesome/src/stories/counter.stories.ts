@@ -3,6 +3,9 @@ import preview from '../../.storybook/preview';
 /**
  * Counters count down to a date or up from one, ticking through years, months, days, and smaller units. Use
  * them for launch countdowns, sale timers, and showing how long something has been running.
+ *
+ * > **Info:** <strong>Always use ISO 8601 date strings.</strong><br />
+ * > Ambiguous formats like `03/04/2020` can be read as March 4 or April 3 depending on the user's browser and locale. A valid [ISO 8601 date time string](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse#Date_Time_String_Format) parses the same for every client.
  */
 const meta = preview.meta({
   title: 'Components/Counter',

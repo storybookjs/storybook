@@ -3,6 +3,9 @@ import preview from '../../.storybook/preview';
 /**
  * Copy buttons copy text to the clipboard when the user activates them. They provide built-in success and
  * error feedback so users know the copy worked.
+ *
+ * > **Info:** <strong>Copying requires a secure context.</strong><br />
+ * > Copy buttons use the browser's [`clipboard.writeText()`](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText) method, which requires a [secure context](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts) (HTTPS) in most browsers.
  */
 const meta = preview.meta({
   title: 'Components/Copy Button',

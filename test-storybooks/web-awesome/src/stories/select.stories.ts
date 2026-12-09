@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Selects let users choose one or more values from a dropdown list of predefined options. Use them in forms
  * when a fixed set of choices needs to fit in limited space.
+ *
+ * > **Info:** This component works with standard `<form>` elements. See [form controls](https://webawesome.com/docs/form-controls) for form submission and client-side validation.
  */
 const meta = preview.meta({
   title: 'Components/Select',

@@ -3,6 +3,11 @@ import preview from '../../.storybook/preview';
 /**
  * Mutation observers watch for changes to an element's DOM tree and emit an event when they occur. Provides a
  * thin, declarative interface to the browser's MutationObserver API.
+ *
+ * The mutation observer will report changes to the content it wraps through the `wa-mutation` event. When emitted, `event.detail.mutationList` holds a collection of [MutationRecord](https://developer.mozilla.org/en-US/docs/Web/API/MutationRecord) objects describing how it changed.
+ *
+ * > **Info:** <strong>Specify at least one of `attr`, `child-list`, or `char-data`.</strong><br />
+ * > These attributes tell the observer what changes to watch. Without at least one, no `wa-mutation` events are emitted.
  */
 const meta = preview.meta({
   title: 'Components/Mutation Observer',

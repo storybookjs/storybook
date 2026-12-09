@@ -2,6 +2,8 @@ import preview from '../../.storybook/preview';
 
 /**
  * Accordions are a vertically stacked set of interactive headings that each contain a title, representing a section of content.
+ *
+ * Accordions use [accordion items](https://webawesome.com/docs/components/accordion-item) to create a vertically stacked set of expandable sections.
  */
 const meta = preview.meta({
   title: 'Components/Accordion',

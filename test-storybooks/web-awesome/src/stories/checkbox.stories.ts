@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Checkboxes let users toggle an option on or off, or select multiple items from a list. They also support an
  * indeterminate state for partial selections in groups.
+ *
+ * > **Info:** This component works with standard `<form>` elements. See [form controls](https://webawesome.com/docs/form-controls) for form submission and client-side validation.
  */
 const meta = preview.meta({
   title: 'Components/Checkbox',

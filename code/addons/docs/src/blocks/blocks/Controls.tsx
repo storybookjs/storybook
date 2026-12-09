@@ -210,6 +210,8 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
     parameters,
     components: getService('core/story-components', { internal: true }),
     inferRows: mergeServiceArgTypes,
+    args: tableState.args,
+    updateArgs: tableState.updateArgs,
   });
 
   if (isInitialLoading) {

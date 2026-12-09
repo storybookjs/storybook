@@ -325,5 +325,6 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
     content: between,
     component: (element, names) => componentOf(element, names, dialect),
     gives: (prop, argType) => dialect.gives?.(prop, argType) ?? true,
+    textNumbers: Boolean(dialect.textNumbers),
   };
 }

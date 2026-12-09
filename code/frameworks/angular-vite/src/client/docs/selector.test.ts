@@ -20,6 +20,8 @@ describe('an element that matches a selector', () => {
     ['<input type="checkbox" />', `input[type="checkbox"]`],
     ['<p class="note big"></p>', 'p.note'],
     ['<button sbButton></button>', 'button[sbButton]:not([disabled])'],
+    ['<p id="intro"></p>', 'p#intro'],
+    ['<p class="note"></p>', 'p[class]'],
   ])('%s matches %s', (tag, selector) => {
     expect(matchesSelector(element(tag), selector)).toBe(true);
   });
@@ -35,6 +37,9 @@ describe('an element that matches a selector', () => {
     ['<span *sbTooltip="on"></span>', '[sbTooltip]'],
     ['<span [class.sbTooltip]="on"></span>', '[sbTooltip]'],
     ['<span>sbTooltip</span>', '[children]'],
+    ['<p></p>', 'p[class]'],
+    ['<p></p>', '#intro'],
+    ['<p i18n></p>', '[i18n]'],
   ])('%s does not match %s', (tag, selector) => {
     expect(matchesSelector(element(tag), selector)).toBe(false);
   });

@@ -10,8 +10,9 @@ import {
 import { matchesSelector, openingOf } from './selector.ts';
 
 // How an Angular template writes a tag. An edit of a story's code prints a value with the printers
-// the snippet prints one with, so the template reads the same whichever of the two wrote it. It is
-// the template itself that is written: code that holds it in a template literal escapes it after.
+// the snippet prints one with, except text, which it writes as an author does: `size="lg"`, where
+// the snippet binds `[size]="'lg'"`, as `argsToTemplate` does. It is the template itself that is
+// written: code that holds it in a template literal escapes it after.
 export const codeDialect: CodeDialect = {
   grammar: 'html',
   components: true,
@@ -31,7 +32,7 @@ export const codeDialect: CodeDialect = {
     }
     return /^[[(*#@]/.test(name) ? { prop: name, holds: 'code' } : { prop: name };
   },
-  // Text is written as an author writes it, `size="lg"`, where Angular reads it as that text.
+  // Text that Angular reads as written; any other text only a binding holds.
   printAttribute: (prop, value) => {
     if (typeof value === 'string' && !/["&\n]|\{\{/.test(value)) {
       return `${prop}="${value}"`;
@@ -42,7 +43,9 @@ export const codeDialect: CodeDialect = {
     return inputBinding(prop, escapeAttributeExpression(printExpressionValue(value, unprintable)));
   },
   // A prop that is still to get its code binds it, and an output its event.
-  openAttribute: (prop, event) => (event ? [`(${prop})="`, '"'] : [`[${prop}]="`, '"']),
+  openAttribute: (prop, holds) => (holds === 'event' ? [`(${prop})="`, '"'] : [`[${prop}]="`, '"']),
+  // The story's render returns the template, and draws it with the args that render takes.
+  drawnByRender: true,
   // A component is called by its selector, which an element matches by its tag and attributes.
   draws: matchesSelector,
   opens: openingOf,

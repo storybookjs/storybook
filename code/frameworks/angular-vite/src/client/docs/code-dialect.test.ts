@@ -156,3 +156,17 @@ describe('the template with a prop written', () => {
     expect(angular.elementAt(code, 0)?.props.children).toEqual({ value });
   });
 });
+
+describe('a prop that is still to get its value', () => {
+  it('binds code, and an output its event', () => {
+    expect(angular.openProp('size', 'text')).toEqual(['size="', '"']);
+    expect(angular.openProp('count', 'code')).toEqual(['[count]="', '"']);
+    expect(angular.openProp('pressed', 'event')).toEqual(['(pressed)="', '"']);
+  });
+});
+
+describe('the args of a template', () => {
+  it('are not said by it: the render of its story says them', () => {
+    expect(angular.takesArgs('<sb-a [label]="label" />')).toBeUndefined();
+  });
+});

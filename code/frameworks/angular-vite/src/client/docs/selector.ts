@@ -8,9 +8,9 @@ interface Selector {
 }
 
 // Angular's own grammar of a selector, from `CssSelector.parse` of `@angular/compiler`, which the
-// manager does not load: `:not(`, a tag or a class, an attribute with or without a value, `)` and
-// `,`.
-const PART = /(:not\()|(\.?)([-\w]+)|\[([-.\w*\\$]+)(?:=(["']?)([^\]"']*)\5)?\]|(\))|(\s*,\s*)/g;
+// manager does not load: `:not(`, a tag, a class or an id, an attribute with or without a value, `)`
+// and `,`.
+const PART = /(:not\()|([.#]?)([-\w]+)|\[([-.\w*\\$]+)(?:=(["']?)([^\]"']*)\5)?\]|(\))|(\s*,\s*)/g;
 
 function parse(selectorList: string): Selector[] {
   const selector = (): Selector => ({ attributes: [], not: [] });
@@ -24,7 +24,7 @@ function parse(selectorList: string): Selector[] {
       outer.not.push(current);
     } else if (name) {
       if (dot) {
-        current.attributes.push(['class', name]);
+        current.attributes.push(dot === '.' ? ['class', name] : ['id', name]);
       } else {
         current.tag = name;
       }
@@ -43,11 +43,12 @@ function parse(selectorList: string): Selector[] {
 
 // The attributes an element writes as Angular matches a selector against them, with the text each
 // gives. The dialect reads a binding as the prop it binds, and keeps the name of a reference, a
-// structural directive and a binding of a class, style or attribute, which match nothing.
+// structural directive and a binding of a class, style or attribute, which match nothing, as `i18n`
+// does not either.
 function attributesOf({ props }: CodeElement): Map<string, string> {
   const attributes = new Map<string, string>();
   for (const [prop, given] of Object.entries(props)) {
-    if (/^[-\w$:]+$/.test(prop) && prop !== 'children') {
+    if (/^[-\w$:]+$/.test(prop) && prop !== 'children' && !/^i18n(-|$)/.test(prop)) {
       attributes.set(prop, 'value' in given && typeof given.value === 'string' ? given.value : '');
     }
   }
@@ -60,8 +61,8 @@ function matches(
   attributes: Map<string, string>
 ): boolean {
   const has = ([name, value]: [string, string?]) =>
-    name === 'class'
-      ? value === undefined || (attributes.get('class') ?? '').split(/\s+/).includes(value)
+    name === 'class' && value !== undefined
+      ? (attributes.get('class') ?? '').split(/\s+/).includes(value)
       : attributes.has(name) && (!value || attributes.get(name) === value);
   return (
     (selector.tag === undefined || selector.tag === element.name) &&
@@ -70,16 +71,14 @@ function matches(
   );
 }
 
-/** Whether `element` matches the CSS selector `selectorList`, as Angular matches a directive. */
+// Whether `element` matches the CSS selector `selectorList`, as Angular matches a directive.
 export const matchesSelector = (element: CodeElement, selectorList: string) => {
   const attributes = attributesOf(element);
   return parse(selectorList).some((selector) => matches(selector, element, attributes));
 };
 
-/**
- * What a tag opens with to match `selectorList`: the tag, attributes and classes of its first
- * selector that names a tag. `undefined` for a list of attribute selectors only.
- */
+// What a tag opens with to match `selectorList`: the tag, attributes and classes of its first
+// selector that names a tag. `undefined` for a list of attribute selectors only.
 export function openingOf(selectorList: string): string | undefined {
   const selector = parse(selectorList).find(({ tag }) => tag !== undefined);
   if (!selector) {

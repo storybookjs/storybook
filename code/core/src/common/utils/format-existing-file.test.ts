@@ -177,9 +177,12 @@ describe('formatCode', () => {
     await expect(
       formatCode(file, '<p>{{ `one\n    two` }}</p>', 40, 'vue')
     ).resolves.toBeUndefined();
-    // A template string on one line is written as any other code.
+    // A template string on one line, and an expression over several, are written as any other code.
     await expect(formatCode(file, '<A :title="`Hi`"\n   label="x" />', 80, 'vue')).resolves.toBe(
       '<A :title="`Hi`" label="x" />'
+    );
+    await expect(formatCode(file, '<A :style="{\n  color: c,\n}" />', 80, 'vue')).resolves.toBe(
+      '<A\n  :style="{\n    color: c,\n  }"\n/>'
     );
   });
 

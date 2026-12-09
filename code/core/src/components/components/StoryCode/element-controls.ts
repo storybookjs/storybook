@@ -214,8 +214,10 @@ export function elementControls(
   // A control that writes another prop does not move its row from under the hand that sets it.
   const first = kept ?? Object.keys(element.props);
   // Until the code is edited the story is drawn by its file, with its args, where its render reads
-  // them.
-  const setsArgs = Boolean(own && !edited && story.parameters?.__isArgsStory && story.updateArgs);
+  // them. A control's write the preview has not answered yet is an edit too.
+  const setsArgs = Boolean(
+    own && !edited && fresh.includes(code) && story.parameters?.__isArgsStory && story.updateArgs
+  );
   const { kept: onStory, ...shown } = elementRows({
     element,
     argTypes: own

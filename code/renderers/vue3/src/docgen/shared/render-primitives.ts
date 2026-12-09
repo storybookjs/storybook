@@ -23,7 +23,7 @@ import {
   slotOrder,
   wrapSlotContent,
 } from '../../snippet-values.ts';
-import { isFunctionExpression, printValue, snippetValueOf } from './classify-value.ts';
+import { printValue, snippetValueOf } from './classify-value.ts';
 
 export interface RenderSfcMarkupInput {
   /** Rendered Vue template markup without the wrapping `<template>` block. */
@@ -197,11 +197,14 @@ function renderModelArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string 
 }
 
 /**
- * Listeners hoist their handler, because inline handlers would bloat the tag. One the snippet does
- * not print listens with the arg by its name.
+ * Listeners hoist their handler, because inline handlers would bloat the tag. One that listens with
+ * its arg by name is left out where another name of the template is the arg's name.
  */
-export function renderEventArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string {
-  if (!isFunctionExpression(arg.value)) {
+export function renderEventArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string | undefined {
+  if (arg.byName) {
+    if (ctx.bindings.has(arg.name)) {
+      return undefined;
+    }
     ctx.bindings.add(arg.name);
     return `@${arg.eventName ?? arg.name}="${arg.name}"`;
   }
@@ -344,7 +347,7 @@ export function renderArgsBindingExpansion(
           ctx
         )
   );
-  const events = partitioned.events.map((arg) => renderEventArg(arg, ctx));
+  const events = partitioned.events.flatMap((arg) => renderEventArg(arg, ctx) ?? []);
 
   const slotChildren: string[] = [];
   for (const slot of partitioned.slots) {

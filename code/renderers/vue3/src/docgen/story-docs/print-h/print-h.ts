@@ -375,9 +375,11 @@ function printProps(
       slotChildren.push(wrapSlotContent(arg.name, content));
       continue;
     }
-    attributes.push(
-      arg.role === 'event' ? renderEventArg(arg, options.ctx) : renderPropLikeArg(arg, options.ctx)
-    );
+    const attribute =
+      arg.role === 'event' ? renderEventArg(arg, options.ctx) : renderPropLikeArg(arg, options.ctx);
+    if (attribute !== undefined) {
+      attributes.push(attribute);
+    }
   }
 
   return { attributes, slotChildren };

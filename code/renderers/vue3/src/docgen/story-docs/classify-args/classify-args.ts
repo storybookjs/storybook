@@ -44,6 +44,8 @@ export interface ClassifiedPropLikeArg {
   role: Exclude<ArgRole, 'slot'>;
   /** Vue event name bound in the template, present when role is 'event'. */
   eventName?: string;
+  /** A listener that listens with the arg by its name, as the snippet cannot print its value. */
+  byName?: true;
   plan: RenderableValuePlan;
 }
 
@@ -66,8 +68,7 @@ export type ClassifiedArg = ClassifiedPropLikeArg | ClassifiedSlotArg;
  * differently: the first is silent, the second is named in `unresolved`.
  */
 export type ArgClassification =
-  // `unresolved`: a value the snippet does not print, which it still names.
-  | { kind: 'classified'; arg: ClassifiedArg; unresolved?: true }
+  | { kind: 'classified'; arg: ClassifiedArg }
   | { kind: 'omit' }
   | { kind: 'unset' }
   | { kind: 'unrepresentable' };
@@ -111,13 +112,24 @@ export function classifyArgs(
 
     if (result.kind === 'classified') {
       classified.push(result.arg);
-      if (result.unresolved) {
-        unresolved.push(`${name}: ${printValue(value)}`);
-      }
     } else if (result.kind === 'unset') {
       unset.add(name);
     } else if (result.kind === 'unrepresentable') {
       unresolved.push(`${name}: ${printValue(value)}`);
+      // A listener whose value the snippet cannot print, such as the spy `fn()`, listens with the
+      // arg by its name, which code typed for the story is given: a click still reaches the story's
+      // own handler once a control has written the story's code.
+      const eventName = declaredEventName(name, docgen.events);
+      if (eventName !== undefined) {
+        classified.push({
+          name,
+          value,
+          role: 'event',
+          eventName,
+          plan: { kind: 'hoist' },
+          byName: true,
+        });
+      }
     }
   }
 
@@ -170,16 +182,6 @@ export function classifyArg(
           arg: { name, value, role: 'event', eventName, plan: { kind: 'hoist' } },
         }
       : { kind: 'unrepresentable' };
-  }
-  // A listener whose value is no code the snippet can print, such as the spy `fn()`, listens with
-  // the arg by its name, which code typed for the story is given: a click still reaches the story's
-  // own spy once a control has written the story's code.
-  if (eventName !== undefined && classifyValue(value).kind !== 'unset') {
-    return {
-      kind: 'classified',
-      arg: { name, value, role: 'event', eventName, plan: { kind: 'hoist' } },
-      unresolved: true,
-    };
   }
 
   if (isFunctionExpression(value)) {

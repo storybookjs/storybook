@@ -536,8 +536,8 @@ function planArgsBindingExpansion(
       surviving.push(arg);
       continue;
     }
-    // A listener the snippet names only by its arg gives way to one the template writes.
-    if (arg.role === 'event' && !isFunctionExpression(arg.value)) {
+    // A listener that listens with its arg by name gives way to one the template writes.
+    if (arg.role === 'event' && arg.byName) {
       continue;
     }
     // Vue merges class and style from every source, runs every colliding listener, and pairs a

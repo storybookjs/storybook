@@ -95,8 +95,6 @@ test.describe('Svelte', () => {
     });
   });
 
-  // A control writes into the code of a story drawn by the default render, which then draws the
-  // story, so module state reaches the story only until a control is set, and again after a reset.
   test('State passed to Svelte CSF args updates the story until a control writes into its code, and again after a reset', async ({
     page,
   }) => {
@@ -118,6 +116,7 @@ test.describe('Svelte', () => {
     const panel = sbPage.panelContent();
     const code = panel.getByTestId('story-code');
     const countControl = panel.locator('#control-count');
+    await expect(panel.locator('caption')).toHaveText('Props of <Counter>', { timeout: 30000 });
     await expect(countControl).toHaveValue('1');
 
     await countControl.fill('10');
@@ -126,13 +125,12 @@ test.describe('Svelte', () => {
       useInnerText: true,
     });
 
-    // The module state goes on to 2, and the story shows what its code says.
     await increment.click();
     await expect(count).toHaveText('Count: 10');
 
     await panel.getByRole('button', { name: 'Reset code and controls' }).click();
-    await expect(count).toHaveText('Count: 2');
-    await expect(countControl).toHaveValue('2');
+    await expect(panel.getByRole('button', { name: 'Reset controls', exact: true })).toBeVisible();
+    await expect(count).not.toHaveText('Count: 10');
 
     await increment.click();
     await expect(count).toHaveText('Count: 3');

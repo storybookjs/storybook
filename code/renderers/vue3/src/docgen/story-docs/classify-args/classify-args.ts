@@ -44,6 +44,8 @@ export interface ClassifiedPropLikeArg {
   role: Exclude<ArgRole, 'slot'>;
   /** Vue event name bound in the template, present when role is 'event'. */
   eventName?: string;
+  /** A listener that listens with the arg by its name, as the snippet cannot print its value. */
+  byName?: true;
   plan: RenderableValuePlan;
 }
 
@@ -114,6 +116,20 @@ export function classifyArgs(
       unset.add(name);
     } else if (result.kind === 'unrepresentable') {
       unresolved.push(`${name}: ${printValue(value)}`);
+      // A listener whose value the snippet cannot print, such as the spy `fn()`, listens with the
+      // arg by its name, which code typed for the story is given: a click still reaches the story's
+      // own handler once a control has written the story's code. Only a name a template can say.
+      const eventName = declaredEventName(name, docgen.events);
+      if (eventName !== undefined && /^[A-Za-z_$][\w$]*$/.test(name)) {
+        classified.push({
+          name,
+          value,
+          role: 'event',
+          eventName,
+          plan: { kind: 'hoist' },
+          byName: true,
+        });
+      }
     }
   }
 

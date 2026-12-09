@@ -1135,7 +1135,7 @@ export class CsfFile {
           if (isValidPreviewPath(configParent.source.value)) {
             this._metaIsFactory = true;
             this._metaFactoryCall = node;
-            // The statement of the meta, whose JSDoc describes the component, as `export default`'s.
+            // Its JSDoc is the component's description.
             this._metaStatement = ancestors.find((ancestor) =>
               (this.program.body as Node[]).includes(ancestor)
             );

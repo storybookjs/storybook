@@ -31,6 +31,9 @@ export const Default = meta.story(() => `
  * Use `<wa-button>` or `<button>` elements as popover anchors. Connect the popover to its anchor by setting the `for` attribute to match the anchor's `id`.
  *
  * The popover sets the `aria-haspopup="dialog"` and `aria-expanded` attributes on its anchor and keeps them current, so screen readers announce that the anchor opens a popover and whether it's open.
+ *
+ * > **Warning:** **The anchor must exist in the DOM before the popover connects.**
+ * > Otherwise the popover won't attach and you'll see a console warning.
  */
 export const Anchor = meta.story(() => `
 <wa-button appearance="filled" id="popover__anchor-button"

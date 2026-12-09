@@ -5,7 +5,6 @@ import preview from '../../.storybook/preview';
  *
  * The markdown component turns raw markdown into rendered HTML using the [Marked](https://marked.js.org/) library. Indentation is handled automatically. You can nest your markdown at any depth to match the surrounding HTML structure and the common leading whitespace will be stripped before parsing.
  *
- *
  * > **Info:** **This component isn't suited for SEO-critical content.** Content renders client-side, so crawlers won't see it and it won't appear before JavaScript loads. It's best for prototypes, dashboards, and admin panels — not landing pages or blog posts.
  *
  * > **Warning:** **Do not use this component with unsanitized user input.** Markdown is parsed as-is without sanitization, so rendering untrusted content can lead to XSS vulnerabilities.
@@ -38,6 +37,16 @@ export const Default = meta.story(() => `
  * 4. Removes that common prefix from every line
  *
  * This means you can write markdown at any indentation level and it will render correctly. Even if the content is indented by 8 spaces to match the HTML structure, the output renders as though it had no extra indentation at all.
+ *
+ * For tab-indented source files, adjust the tab stop width with the `tab-size` attribute.
+ *
+ * ```html
+ * <wa-markdown tab-size="2">
+ *   <script type="text/markdown">
+ *     ...
+ *   </script>
+ * </wa-markdown>
+ * ```
  */
 export const WhitespaceNormalization = meta.story(() => `
 <wa-markdown>
@@ -78,6 +87,8 @@ export const FormattingFeatures = meta.story(() => `
 
 /**
  * All `<wa-markdown>` instances share a single [Marked](https://marked.js.org/using_advanced) instance. You can access it through any `<wa-markdown>` element's `marked` property. After making changes, call `WaMarkdown.updateAll()` to re-render every connected instance.
+ *
+ * > **Info:** **The Marked configuration is shared across every instance.** To make all `<wa-markdown>` elements pick up a change, call `WaMarkdown.updateAll()` instead of `renderMarkdown()` on a single element.
  */
 export const ConfiguringMarked = meta.story(() => `
 <wa-markdown id="markdown__config">
@@ -151,6 +162,16 @@ export const WritingACustomMarkedPlugin = meta.story(() => `
 
 /**
  * The component parses and renders automatically when the script element is first slotted in. It does not watch for subsequent changes to the script's content. To re-render after modifying the source, update the script's `textContent` and call `renderMarkdown()`.
+ *
+ * <!-- Demo styles -->
+ * <style>
+ *   wa-markdown {
+ *     h1,
+ *     h2 {
+ *       margin-block-start: 0;
+ *     }
+ *   }
+ * </style>
  */
 export const UpdatingContentDynamically = meta.story(() => `
 <div id="markdown__dynamic">

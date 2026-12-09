@@ -52,7 +52,7 @@ export const Default = meta.story(() => `
  *
  * | Value                                                                              | Selects                              |
  * | ---------------------------------------------------------------------------------- | ------------------------------------ |
- * | `single` <wa-badge appearance="outlined" variant="neutral" pill style="font-size: var(--wa-font-size-2xs);">default</wa-badge> | One item at a time                   |
+ * | `single` default | One item at a time                   |
  * | `multiple`                                                                         | Any number of items                  |
  * | `leaf`                                                                             | One leaf node (a node with no children) |
  * | `leaf-multiple`                                                                    | Any number of leaf nodes             |

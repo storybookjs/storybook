@@ -4,7 +4,7 @@ import preview from '../../.storybook/preview';
  * Avatars represent a person or object with an image, initials, or icon. Use them in lists, comments, and
  * profiles to give users visual context at a glance.
  *
- * By default, a generic icon will be shown. You can personalize avatars by adding [images](#image), [initials](#initials), and [custom icons](#custom-icon). You should always provide a `label` for assistive devices.
+ * By default, a generic icon will be shown. You can personalize avatars by adding [images](https://webawesome.com/docs/components/avatar#image), [initials](https://webawesome.com/docs/components/avatar#initials), and [custom icons](https://webawesome.com/docs/components/avatar#custom-icon). You should always provide a `label` for assistive devices.
  */
 const meta = preview.meta({
   title: 'Components/Avatar',

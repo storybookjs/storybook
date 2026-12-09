@@ -6,7 +6,7 @@ import preview from '../../.storybook/preview';
  *
  * The page component is designed to power full webpages. It is flexible enough to handle most modern designs and includes a simple mechanism for handling desktop and mobile navigation.
  *
- * > **New:** <strong>Now Available in Web Awesome Core</strong><br />
+ * > **New:** **Now Available in Web Awesome Core**
  * > Page moved over from Pro in [**3.5.0**](https://webawesome.com/docs/resources/changelog#wa_350). On an earlier Core version? Upgrade to use it.
  */
 const meta = preview.meta({

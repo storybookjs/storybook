@@ -104,6 +104,9 @@ export const Resize2 = meta.story(() => `
 
 /**
  * Add the `with-count` attribute to show a character count below the textarea. When combined with `maxlength`, the count shows remaining characters instead.
+ *
+ * > **Info:** **The character count is announced to screen readers.**
+ * > It's exposed through a live region so assistive technologies announce updates as the user types.
  */
 export const CharacterCount = meta.story(() => `
 <div class="wa-stack">

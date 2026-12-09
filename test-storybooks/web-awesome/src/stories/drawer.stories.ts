@@ -97,7 +97,7 @@ export const OpeningClosingDeclaratively2 = meta.story(() => `
  *
  * | Placement                                                                       | Slides in from           |
  * | ------------------------------------------------------------------------------- | ------------------------ |
- * | `end` <wa-badge appearance="outlined" variant="neutral" pill style="font-size: var(--wa-font-size-2xs);">default</wa-badge> | The end (right, in LTR)  |
+ * | `end` default | The end (right, in LTR)  |
  * | `start`                                                                         | The start (left, in LTR) |
  * | `top`                                                                           | The top                  |
  * | `bottom`                                                                        | The bottom               |

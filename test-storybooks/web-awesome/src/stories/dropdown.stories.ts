@@ -106,6 +106,8 @@ export const ShowingDetails = meta.story(() => `
 
 /**
  * Set `type="checkbox"` to turn a [dropdown item](https://webawesome.com/docs/components/dropdown-item) into a toggle, and add `checked` to start it on. Selecting a checkable item flips its `checked` state and closes the dropdown; cancel the `wa-select` event to keep it open instead.
+ *
+ * > **Info:** When any item is checkable, every item in the dropdown gains matching padding so labels stay aligned.
  */
 export const CheckableItems = meta.story(() => `
 <div class="dropdown-checkboxes">
@@ -149,6 +151,11 @@ export const CheckableItems = meta.story(() => `
  * Set `href` on a [dropdown item](https://webawesome.com/docs/components/dropdown-item) to navigate when the item is selected. The `target`, `rel`, and `download` attributes work the same as they do on an `<a>` element.
  *
  * Link items still emit `wa-select`, so you can react to them like any other item. Calling `event.preventDefault()` cancels the navigation along with the close. Items that open a submenu ignore `href`, since selecting them opens the submenu instead of navigating.
+ *
+ * Modifier keys work as expected in most browsers, so [[Command]] + clicking a link item opens it in a new tab. Safari is the exception, as it ignores modifier keys on synthetic clicks.
+ *
+ * > **Warning:** **Link items aren't announced as links.**
+ * > A dropdown item keeps its `menuitem` role, so write labels that make the destination clear from context, adding a [visually hidden](https://webawesome.com/docs/utilities/visually-hidden) label when it needs more detail.
  */
 export const LinkItems = meta.story(() => `
 <wa-dropdown>
@@ -213,6 +220,11 @@ export const DestructiveItems = meta.story(() => `
 
 /**
  * To nest a menu, place [dropdown items](https://webawesome.com/docs/components/dropdown-item) inside another item with `slot="submenu"`. Add [dividers](https://webawesome.com/docs/components/divider) between groups as needed.
+ *
+ * > **Info:** An item that opens a submenu won't emit `wa-select` itself. Items inside the submenu do, unless they open a submenu of their own.
+ *
+ * > **Warning:** **Avoid nesting more than one level of submenu.**
+ * > Deeply nested menus are hard to navigate, especially with a pointer. Flatten the structure or move secondary choices into a separate view when you can.
  */
 export const Submenus = meta.story(() => `
 <div class="dropdown-submenus">
@@ -282,7 +294,7 @@ export const Disabled = meta.story(() => `
  *
  * | Placement                                                                                | Opens                                                  |
  * | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ |
- * | `bottom-start` <wa-badge appearance="outlined" variant="neutral" pill>default</wa-badge> | Below the trigger, aligned to its start edge           |
+ * | `bottom-start` default | Below the trigger, aligned to its start edge           |
  * | `bottom`, `bottom-end`                                                                   | Below the trigger, centered or aligned to the end edge |
  * | `top`, `top-start`, `top-end`                                                            | Above the trigger                                      |
  * | `right`, `right-start`, `right-end`                                                      | To the right of the trigger                            |
@@ -361,6 +373,8 @@ export const Customizing = meta.story(() => `
 
 /**
  * When an item is selected, the dropdown emits the `wa-select` event. Inspect `event.detail.item` for the selected [dropdown item](https://webawesome.com/docs/components/dropdown-item); if you set a `value` on each item, read it from `event.detail.item.value`.
+ *
+ * > **Info:** To keep the dropdown open after a selection, call `event.preventDefault()` in the `wa-select` handler.
  */
 export const ReactingToSelections = meta.story(() => `
 <div class="dropdown-zoom-demo">

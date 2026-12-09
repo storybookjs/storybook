@@ -19,6 +19,8 @@ export const Default = meta.story(() => `
 
 /**
  * Use the `value` attribute on the radio group to set the initially selected radio. Match it to the `value` of the radio that should start checked, just like native HTML.
+ *
+ * > **Info:** To target checked radios with CSS, use the `:state(checked)` selector.
  */
 export const InitialValue = meta.story(() => `
 <wa-radio-group label="Coffee roast" name="roast" value="dark">

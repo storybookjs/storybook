@@ -210,6 +210,9 @@ export const WithoutAShadow = meta.story(() => `
 
 /**
  * Use the `without-scrollbar` attribute to hide the scrollbar while maintaining scroll functionality. This creates a cleaner visual appearance but may reduce usability on content that needs a clear scrolling indicator.
+ *
+ * > **Warning:** **Hiding the scrollbar can hurt accessibility.**
+ * > People who rely on a visible scrollbar may not realize the content scrolls, or may struggle to control their position. Weigh that before turning it off.
  */
 export const WithoutAScrollbar = meta.story(() => `
 <wa-scroller without-scrollbar>

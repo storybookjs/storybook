@@ -47,6 +47,15 @@ export const UserInteraction = meta.story(() => `
 
 /**
  * Use the `sandbox` attribute to restrict what the embedded content can do. An empty `sandbox` applies every restriction; add space-separated tokens such as `allow-scripts` or `allow-same-origin` to lift specific ones. Both frames below load the same `srcdoc`, but only the second one is allowed to run its script.
+ *
+ * Use the `allow` attribute to set a [Permissions Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Permissions_Policy) that controls which browser features the embedded content can use. `allow="fullscreen"` is the modern equivalent of the older `allowfullscreen` attribute.
+ *
+ * ```html
+ * <wa-zoomable-frame src="https://example.com/" allow="clipboard-write; fullscreen"> </wa-zoomable-frame>
+ * ```
+ *
+ * > **Info:** **Set `allow` and `sandbox` before the frame loads.**
+ * > The browser applies them when the frame navigates, so changing either one afterwards has no effect until `src` points at a new URL.
  */
 export const PermissionsSandboxing = meta.story(() => `
 <div class="wa-stack">

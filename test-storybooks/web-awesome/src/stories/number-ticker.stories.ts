@@ -6,7 +6,7 @@ import preview from '../../.storybook/preview';
  *
  * Screen readers read the final value, but not the numbers in between. For a number that doesn't need to count, use [format number](https://webawesome.com/docs/components/format-number) instead.
  *
- * > **Info:** <strong>Tickers respect the user's [reduced motion](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion) preference.</strong><br />
+ * > **Info:** **Tickers respect the user's [reduced motion](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion) preference.**
  * > When it's on, the final value shows right away and the ticker still emits the `wa-finish` event.
  */
 const meta = preview.meta({

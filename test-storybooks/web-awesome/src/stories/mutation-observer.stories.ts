@@ -6,7 +6,7 @@ import preview from '../../.storybook/preview';
  *
  * The mutation observer will report changes to the content it wraps through the `wa-mutation` event. When emitted, `event.detail.mutationList` holds a collection of [MutationRecord](https://developer.mozilla.org/en-US/docs/Web/API/MutationRecord) objects describing how it changed.
  *
- * > **Info:** <strong>Specify at least one of `attr`, `child-list`, or `char-data`.</strong><br />
+ * > **Info:** **Specify at least one of `attr`, `child-list`, or `char-data`.**
  * > These attributes tell the observer what changes to watch. Without at least one, no `wa-mutation` events are emitted.
  */
 const meta = preview.meta({

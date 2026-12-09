@@ -161,7 +161,7 @@ export const Appearance = meta.story(() => `
  *
  * | Mode                                                                                 | Behavior                                                                                          |
  * | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
- * | `multiple` <wa-badge appearance="outlined" variant="neutral" pill style="font-size: var(--wa-font-size-2xs);">default</wa-badge> | Any number of items open at once; each toggles independently                                     |
+ * | `multiple` default | Any number of items open at once; each toggles independently                                     |
  * | `single`                                                                             | One item open at a time; opening another collapses it, and clicking the open item keeps it open  |
  * | `single-collapsible`                                                                 | Like `single`, but clicking the open item closes it — so zero open items is a valid state        |
  */

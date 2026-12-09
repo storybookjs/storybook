@@ -45,6 +45,8 @@ export const Placeholder = meta.story(() => `
 
 /**
  * Use the `value` attribute to start with a list of tags. Separate each tag with the delimiter, a comma by default.
+ *
+ * > **Info:** Framework users can bind directly to the `value` property, an array of strings.
  */
 export const InitialValue = meta.story(() => `
 <wa-tag-input
@@ -54,7 +56,7 @@ export const InitialValue = meta.story(() => `
 `);
 
 /**
- * Use the `delimiter` attribute to change which characters turn typed text into a tag. Each character in the string is a separate delimiter, and pasted text is split on the same characters. Set it to an empty string so only <kbd>Enter</kbd> adds a tag.
+ * Use the `delimiter` attribute to change which characters turn typed text into a tag. Each character in the string is a separate delimiter, and pasted text is split on the same characters. Set it to an empty string so only `Enter` adds a tag.
  *
  * Text left in the text box becomes a tag when the tag input loses focus. Text that can't become a tag is discarded.
  */
@@ -268,6 +270,9 @@ export const CustomValidity = meta.story(() => `
 
 /**
  * The `wa-create` event fires before typed text becomes a tag. Call `event.preventDefault()` to reject it, for example to enforce a format.
+ *
+ * > **Warning:** **Tell people why a tag was rejected.**
+ * > Rejecting a tag produces no message of its own. Update the `hint` or call `setCustomValidity()` from your listener so the reason reaches screen readers too.
  */
 export const RejectingTags = meta.story(() => `
 <wa-tag-input
@@ -308,7 +313,9 @@ export const ReactingToChanges = meta.story(() => `
 </script>
 `);
 
-/** Use [CSS parts](#css-parts) to style the tags and the text box. */
+/**
+ * Use [CSS parts](https://webawesome.com/docs/components/tag-input#css-parts) to style the tags and the text box.
+ */
 export const Customizing = meta.story(() => `
 <wa-tag-input
   class="tag-input-styled"

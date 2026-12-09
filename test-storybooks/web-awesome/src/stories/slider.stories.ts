@@ -90,6 +90,9 @@ export const ShowingMarkers = meta.story(() => `
 
 /**
  * Use the `reference` slot to add contextual labels below the slider. References are automatically spaced using `space-between`, making them easy to align with the start, center, and end positions.
+ *
+ * > **Info:** **Show a reference next to a specific marker.**
+ * > Add `position: absolute` to the reference and set `left`, `right`, `top`, or `bottom` to a percentage that matches the marker's position.
  */
 export const AddingReferences = meta.story(() => `
 <wa-slider
@@ -109,6 +112,19 @@ export const AddingReferences = meta.story(() => `
 
 /**
  * Use the `range` attribute to enable dual-thumb selection for choosing a range of values. Set the initial thumb positions with the `min-value` and `max-value` attributes.
+ *
+ * For range sliders, the `minValue` and `maxValue` properties represent the current positions of the thumbs. When the form is submitted, both values will be included as separate entries with the same name.
+ *
+ * ```ts
+ * const slider = document.querySelector('wa-slider[range]');
+ *
+ * // Get the current values
+ * console.log(`Min value: ${slider.minValue}, Max value: ${slider.maxValue}`);
+ *
+ * // Set the values programmatically
+ * slider.minValue = 30;
+ * slider.maxValue = 70;
+ * ```
  */
 export const RangeSelection = meta.story(() => `
 <wa-slider

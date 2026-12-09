@@ -36,6 +36,8 @@ export const Spacing = meta.story(() => `
 
 /**
  * The default orientation for dividers is `horizontal`. Set the `orientation` attribute to `vertical` to draw a vertical divider. The divider will span the full height of its [Flexbox](https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Flexbox) or [CSS Grid](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/grid) container.
+ *
+ * > **Info:** If your container isn't Flexbox or CSS Grid, you may need to set an explicit height for the divider.
  */
 export const Orientation = meta.story(() => `
 <div style="display: flex; align-items: center">
@@ -64,7 +66,12 @@ export const Label = meta.story(() => `
 </div>
 `);
 
-/** Vertical dividers center the label, too. */
+/**
+ * Vertical dividers center the label, too.
+ *
+ * > **Info:** **Rendering on the server? Add the `with-label` attribute.**
+ * > The label is centered once the component hydrates; `with-label` lays it out in the server-rendered markup. See [Server-Side Rendering](https://webawesome.com/docs/components/divider#ssr).
+ */
 export const Label2 = meta.story(() => `
 <div class="wa-cluster wa-flex-nowrap">
   <wa-card class="wa-text-center">
@@ -85,7 +92,7 @@ export const Label2 = meta.story(() => `
  * | Placement                                                                                                                                                                                | Best for                                             |
  * | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
  * | `start`                                                                                                                                                                                  | Section labels that read like a heading on the line. |
- * | <span class="wa-cluster wa-flex-nowrap wa-gap-3xs">`center` <wa-badge appearance="outlined" variant="neutral" pill style="font-size: var(--wa-font-size-2xs);">default</wa-badge></span> | Alternatives, such as "or" between two options.      |
+ * | `center` default | Alternatives, such as "or" between two options.      |
  * | `end`                                                                                                                                                                                    | Markers that trail content, such as a "new" line.    |
  *
  * The `--label-offset` custom property adds a line between the divider's edge and a `start` or `end` label. It's `0` by default, so the label sits `--label-spacing` from the edge.

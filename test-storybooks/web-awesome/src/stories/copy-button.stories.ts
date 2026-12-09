@@ -4,7 +4,7 @@ import preview from '../../.storybook/preview';
  * Copy buttons copy text to the clipboard when the user activates them. They provide built-in success and
  * error feedback so users know the copy worked.
  *
- * > **Info:** <strong>Copying requires a secure context.</strong><br />
+ * > **Info:** **Copying requires a secure context.**
  * > Copy buttons use the browser's [`clipboard.writeText()`](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText) method, which requires a [secure context](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts) (HTTPS) in most browsers.
  */
 const meta = preview.meta({
@@ -79,6 +79,9 @@ export const CustomIcons = meta.story(() => `
 
 /**
  * By default the copy button renders an icon-only button. Slot in any clickable element to use as the trigger instead — a Web Awesome button, a native button, or anything else.
+ *
+ * > **Info:** **Custom triggers get the same feedback with no extra wiring.**
+ * > They receive the same tooltip and copy feedback as the default trigger; the icon swap is the one piece unique to it. Set `tooltip="none"` to opt out of the tooltip, and listen for the `wa-copy` and `wa-error` events or style the `:state(success)` and `:state(error)` custom states for your own feedback.
  */
 export const CustomTrigger = meta.story(() => `
 <div class="wa-stack">
@@ -119,7 +122,7 @@ export const FeedbackDuration = meta.story(() => `
  *
  * | Value                                                                            | Behavior                                                        |
  * | -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
- * | `full` <wa-badge appearance="outlined" variant="neutral" pill>default</wa-badge> | Shows on hover and focus, and reused for copy feedback          |
+ * | `full` default | Shows on hover and focus, and reused for copy feedback          |
  * | `copy`                                                                           | Stays silent on hover and focus; appears only to confirm a copy |
  * | `none`                                                                           | Never shown                                                     |
  */

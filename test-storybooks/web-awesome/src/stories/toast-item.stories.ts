@@ -3,10 +3,10 @@ import preview from '../../.storybook/preview';
 /**
  * Toast items are individual notifications displayed within a toast container.
  *
- * > **New:** <strong>Now Available in Web Awesome Core</strong><br />
+ * > **New:** **Now Available in Web Awesome Core**
  * > Toast Item moved over from Pro in [**3.11.0**](https://webawesome.com/docs/resources/changelog#unreleased). On an earlier Core version? Upgrade to use it.
  *
- * > **Info:** <strong>Toast items are meant to live inside a `<wa-toast>` container.</strong><br />
+ * > **Info:** **Toast items are meant to live inside a `<wa-toast>` container.**
  * > The container manages their lifecycle and positioning. For usage examples showing how to display notifications, see the [Toast documentation](https://webawesome.com/docs/components/toast).
  */
 const meta = preview.meta({
@@ -167,7 +167,18 @@ export const CustomizingTheAccent = meta.story(() => `
 </div>
 `);
 
-/** Use the `--padding` custom property to adjust the internal spacing. */
+/**
+ * Use the `--padding` custom property to adjust the internal spacing.
+ *
+ * <script>
+ *   // Prevent toast items on this page from closing when the close button is clicked
+ *   document.addEventListener('wa-hide', event => {
+ *     if (event.target.localName === 'wa-toast-item') {
+ *       event.preventDefault();
+ *     }
+ *   });
+ * </script>
+ */
 export const CustomizingThePadding = meta.story(() => `
 <div class="wa-stack">
   <wa-toast-item

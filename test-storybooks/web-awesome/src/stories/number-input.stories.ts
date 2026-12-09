@@ -155,7 +155,12 @@ export const MinMaxStep = meta.story(() => `
 ></wa-number-input>
 `);
 
-/** Add the `without-steppers` attribute to remove the increment and decrement buttons. */
+/**
+ * Add the `without-steppers` attribute to remove the increment and decrement buttons.
+ *
+ * > **Info:** **The keyboard still works.**
+ * > With the steppers hidden, the arrow keys can still increment and decrement the value.
+ */
 export const HidingTheSteppers = meta.story(() => `
 <wa-number-input
   label="No steppers"
@@ -190,7 +195,7 @@ export const StartEndDecorations = meta.story(() => `
 `);
 
 /**
- * Use [CSS parts](#css-parts) to customize the way form controls are drawn. This example uses CSS grid to position the label to the left of the control, but the possible orientations are nearly endless. The same technique works for inputs, textareas, radio groups, and similar form controls. The label part is a flex container, so align it with `justify-content` rather than `text-align`.
+ * Use [CSS parts](https://webawesome.com/docs/components/number-input#css-parts) to customize the way form controls are drawn. This example uses CSS grid to position the label to the left of the control, but the possible orientations are nearly endless. The same technique works for inputs, textareas, radio groups, and similar form controls. The label part is a flex container, so align it with `justify-content` rather than `text-align`.
  *
  * > **Info:** **Labels sit at the end of their column so every one is the same distance from its field.**
  * > Start-aligned labels leave a different-sized gap on each row, which makes it harder to see which label belongs to which field.

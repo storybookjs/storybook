@@ -4,7 +4,7 @@ import preview from '../../.storybook/preview';
  * Button groups combine related buttons into a single visual unit. Use them for toolbars, segmented controls,
  * or any set of actions that belong together.
  *
- * > **Warning:** <strong>Give every button group a `label`.</strong><br />
+ * > **Warning:** **Give every button group a `label`.**
  * > It isn't shown on screen, but assistive devices announce it so people know what the grouped buttons control.
  */
 const meta = preview.meta({

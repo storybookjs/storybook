@@ -110,6 +110,9 @@ export const LinkButton = meta.story(() => `
 
 /**
  * When an [icon](https://webawesome.com/docs/components/icon) is the only thing slotted into the label, the button becomes an icon button. Icon buttons work with any appearance or variant.
+ *
+ * > **Warning:** **Give icon-only buttons a label.**
+ * > With no text to announce, a screen reader has nothing to read. Add `label` to the icon (`<wa-icon name="house" label="Home">`) so the button has an accessible name.
  */
 export const IconButton = meta.story(() => `
 <div class="wa-cluster wa-gap-2xs">

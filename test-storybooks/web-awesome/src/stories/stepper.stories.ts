@@ -4,7 +4,7 @@ import preview from '../../.storybook/preview';
  * Steppers visually guide users through a process step by step, breaking content into clear, logical
  * stages. Use them for checkout flows, multi-step setup, onboarding, or just to show the status of a process.
  *
- * Set the `active` attribute to the name of the current [`<wa-step>`](https://webawesome.com/docs/components/step). A stepper is a display, not a form control, and by default its steps aren't directly interactive. Pair it with your own Next/Back buttons (see [Navigating Declaratively](#navigating-declaratively)) or call its methods directly to move between steps as the user progresses. Add the `clickable` attribute (see [Clickable](#clickable)) to let people click a step, or focus it and press Enter/Space, to jump straight to it.
+ * Set the `active` attribute to the name of the current [`<wa-step>`](https://webawesome.com/docs/components/step). A stepper is a display, not a form control, and by default its steps aren't directly interactive. Pair it with your own Next/Back buttons (see [Navigating Declaratively](https://webawesome.com/docs/components/stepper#navigating-declaratively)) or call its methods directly to move between steps as the user progresses. Add the `clickable` attribute (see [Clickable](https://webawesome.com/docs/components/stepper#clickable)) to let people click a step, or focus it and press Enter/Space, to jump straight to it.
  */
 const meta = preview.meta({
   title: 'Components/Stepper',
@@ -31,7 +31,7 @@ export const Clickable = meta.story(() => `
 `);
 
 /**
- * Add the `linear` attribute to require steps to be completed in order. Every step past the first incomplete one renders `locked`, and `next()`/`goTo()` (including a [`data-stepper`](#navigating-declaratively) invoker, or a click/activation when `clickable` is also set) can't reach it until the steps before it are `completed`.
+ * Add the `linear` attribute to require steps to be completed in order. Every step past the first incomplete one renders `locked`, and `next()`/`goTo()` (including a [`data-stepper`](https://webawesome.com/docs/components/stepper#navigating-declaratively) invoker, or a click/activation when `clickable` is also set) can't reach it until the steps before it are `completed`.
  *
  * Combined with `clickable`, this gives the common checkout behavior: users can return to any completed step and advance to the next one, but can't skip ahead.
  */
@@ -104,7 +104,7 @@ export const Variant = meta.story(() => `
 `);
 
 /**
- * To flag a step that failed or needs attention, pair the variant with an icon in the [`icon` slot](#custom-icon) and state the reason in the label or description, so the meaning doesn't depend on color alone.
+ * To flag a step that failed or needs attention, pair the variant with an icon in the [`icon` slot](https://webawesome.com/docs/components/stepper#custom-icon) and state the reason in the label or description, so the meaning doesn't depend on color alone.
  */
 export const Variant2 = meta.story(() => `
 <wa-stepper active="payment">
@@ -183,7 +183,7 @@ export const Size = meta.story(() => `
 `);
 
 /**
- * Set the `attention` attribute on a step to `pulse` or `bounce` to animate its marker, the same options as [`<wa-badge>`](https://webawesome.com/docs/components/badge#drawing-attention). Use it sparingly, for the one step the user should act on next. The pulse color follows the step's accent; set the `--pulse-color` custom property to change it. Both animations are disabled when the user prefers reduced motion.
+ * Set the `attention` attribute on a step to `pulse` or `bounce` to animate its marker, the same options as [``](https://webawesome.com/docs/components/badge#drawing-attention). Use it sparingly, for the one step the user should act on next. The pulse color follows the step's accent; set the `--pulse-color` custom property to change it. Both animations are disabled when the user prefers reduced motion.
  */
 export const DrawingAttention = meta.story(() => `
 <div class="wa-stack">
@@ -428,7 +428,7 @@ export const PreventingAStepChange = meta.story(() => `
 `);
 
 /**
- * Use the exported [CSS parts](#css-parts) and [custom properties](#css-custom-properties) to restyle the stepper. This example gives completed steps the `success` variant, and the connector after each completed step follows it. It sets the inactive connector with the `--connector-color` custom property, enlarges the markers and widens the space between steps with the `--marker-size` and `--gap` custom properties, then squares off the markers and bolds their text via each step's `marker` part. The part belongs to `<wa-step>`, so the selector targets the steps, not the stepper; see the [Step page](https://webawesome.com/docs/components/step#css-parts) for every part a step exposes.
+ * Use the exported [CSS parts](https://webawesome.com/docs/components/stepper#css-parts) and [custom properties](https://webawesome.com/docs/components/stepper#css-custom-properties) to restyle the stepper. This example gives completed steps the `success` variant, and the connector after each completed step follows it. It sets the inactive connector with the `--connector-color` custom property, enlarges the markers and widens the space between steps with the `--marker-size` and `--gap` custom properties, then squares off the markers and bolds their text via each step's `marker` part. The part belongs to `<wa-step>`, so the selector targets the steps, not the stepper; see the [Step page](https://webawesome.com/docs/components/step#css-parts) for every part a step exposes.
  */
 export const Customizing = meta.story(() => `
 <wa-stepper class="custom-stepper" active="shipping">

@@ -40,7 +40,17 @@ export const Length = meta.story(() => `
 </div>
 `);
 
-/** Use the `type` attribute to restrict which characters are accepted. */
+/**
+ * Use the `type` attribute to restrict which characters are accepted.
+ *
+ * | Type                                                                                | Accepts            | Best for                     |
+ * | ----------------------------------------------------------------------------------- | ------------------ | ---------------------------- |
+ * | `numeric` default | Digits 0–9         | SMS and 2FA codes, PINs      |
+ * | `alpha`                                                                             | Letters A–Z        | Letter-only codes            |
+ * | `alphanumeric`                                                                      | Letters and digits | Invite codes, serial numbers |
+ *
+ * The `numeric` type also sets the `inputmode` attribute on the underlying input, so mobile devices show the numeric keyboard.
+ */
 export const Type = meta.story(() => `
 <div class="wa-stack">
   <wa-otp-input label="Numeric" type="numeric"></wa-otp-input>
@@ -175,6 +185,8 @@ export const Pasting = meta.story(() => `
 
 /**
  * Add the `autosubmit` attribute to submit the containing form automatically when the last segment is filled. The `wa-complete` event fires first and is cancelable — call `preventDefault()` to stop the submission.
+ *
+ * To run your own logic on completion instead — verify the code over the network, unlock a button — listen for the `wa-complete` event without setting `autosubmit`.
  */
 export const Autosubmit = meta.story(() => `
 <form class="autosubmit">
@@ -250,7 +262,7 @@ export const CustomValidity = meta.story(() => `
 `);
 
 /**
- * Use the `--segment-size`, `--segment-gap`, and `--segment-border-radius` custom properties along with [CSS parts](#css-parts) to style the segments, including their border and background.
+ * Use the `--segment-size`, `--segment-gap`, and `--segment-border-radius` custom properties along with [CSS parts](https://webawesome.com/docs/components/otp-input#css-parts) to style the segments, including their border and background.
  */
 export const Customizing = meta.story(() => `
 <wa-otp-input id="styled-otp" label="Card PIN" length="4"></wa-otp-input>

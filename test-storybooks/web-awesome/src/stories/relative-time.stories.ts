@@ -8,7 +8,7 @@ import preview from '../../.storybook/preview';
  *
  * The `date` attribute determines when the date/time is calculated from. It must be a string that [`Date.parse()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse) can interpret or a [`Date`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date) object set via JavaScript.
  *
- * > **Info:** <strong>Always use ISO 8601 date strings.</strong><br />
+ * > **Info:** **Always use ISO 8601 date strings.**
  * > Ambiguous formats like `03/04/2020` can be read as March 4 or April 3 depending on the user's browser and locale. A valid [ISO 8601 date time string](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse#Date_Time_String_Format) parses the same for every client.
  */
 const meta = preview.meta({

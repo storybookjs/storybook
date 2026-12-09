@@ -68,6 +68,8 @@ export const InitialValue = meta.story(() => `
 
 /**
  * When the `multiple` attribute is present, add `selected` to each option that should start selected.
+ *
+ * > **Info:** Framework users can bind directly to the `value` property for reactive data binding and form state management.
  */
 export const InitialValue2 = meta.story(() => `
 <wa-select label="Toppings" multiple>
@@ -150,6 +152,9 @@ export const Clearable = meta.story(() => `
 
 /**
  * To let people choose more than one option, add the `multiple` attribute. Pair it with `with-clear` so a long selection is easy to reset.
+ *
+ * > **Info:** **Multiple selections can grow the control vertically.**
+ * > Use the `max-options-visible` attribute to cap how many tags show at once before the rest collapse into a count.
  */
 export const Multiple = meta.story(() => `
 <wa-select label="Notify me about" multiple with-clear>
@@ -204,6 +209,11 @@ export const StartEndDecorations = meta.story(() => `
  * When multiple options can be selected, supply custom tags by passing a function to the `getTag` property. The function runs for each selected option and can return a string of HTML, a [Lit template](https://lit.dev/docs/templates/overview/), or an [`HTMLElement`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement). Its first argument is the `<wa-option>` element and its second is the tag's index.
  *
  * Because custom tags render in a shadow root, style them with the `style` attribute in your template, or add your own [parts](https://webawesome.com/docs/usage/#css-parts) and target them with [`::part()`](https://developer.mozilla.org/en-US/docs/Web/CSS/::part).
+ *
+ * > **Warning:** **Only pass content you trust to `getTag()`.**
+ * > Unsanitized user input rendered into a tag can result in XSS vulnerabilities.
+ *
+ * > **Info:** When using custom tags with `with-remove`, include the `data-value` attribute set to the option's value so the select knows which option to deselect when the tag's remove button is clicked.
  */
 export const CustomTags = meta.story(() => `
 <wa-select placeholder="Select one" multiple with-clear class="custom-tag">
@@ -247,6 +257,8 @@ export const CustomTags = meta.story(() => `
  *
  * - **Empty select with a value:** a `<wa-select>` created without options but given a `value` starts with an empty value. When an option whose value matches is added later, the select updates to match.
  * - **Multiple select with partial options:** a `<wa-select multiple>` with an initial value respects only the options present in the DOM. When the remaining selected options load later — and the user hasn't changed the selection — they're added automatically.
+ *
+ * Throughout, the select prioritizes user interactions and explicit selections over programmatic changes, keeping behavior predictable even with dynamically loaded content.
  */
 export const LazyLoadingOptions = meta.story(() => `
 <form id="lazy-options-example">

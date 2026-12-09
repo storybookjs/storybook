@@ -112,7 +112,7 @@ export const NumberOfItems = meta.story(() => `
  *
  * | Mode                                                                                                                                                                                     | Behavior                                                                        | Best for                           |
  * | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------- |
- * | <span class="wa-cluster wa-flex-nowrap wa-gap-3xs">`unique` <wa-badge appearance="outlined" variant="neutral" pill style="font-size: var(--wa-font-size-2xs);">default</wa-badge></span> | Never repeats the previous selection.                                           | Tip rotators and timed loops.      |
+ * | `unique` default | Never repeats the previous selection.                                           | Tip rotators and timed loops.      |
  * | `random`                                                                                                                                                                                 | Picks at complete random, so the same item can appear twice in a row.           | A one-time shuffle on load.        |
  * | `sequence`                                                                                                                                                                               | Steps through children in DOM order, wrapping at the end (advances by `items`). | Stepping through content in order. |
  */
@@ -171,7 +171,13 @@ export const ChangingTheMode = meta.story(() => `
 </script>
 `);
 
-/** Use the `animation` attribute to play an entrance transition when new content is shown. */
+/**
+ * Use the `animation` attribute to play an entrance transition when new content is shown.
+ *
+ * Directional animations (`fade-up`, `fade-down`, `fade-left`, `fade-right`) rely on CSS `transform`, which has no effect on `display: inline` elements. The component promotes inline children to `inline-block` while a directional animation plays, so they work inline without extra markup.
+ *
+ * Tune the duration, easing, and travel distance with the `--animation-duration`, `--animation-easing`, and `--animation-translate` custom properties. Animations are skipped automatically when the user [prefers reduced motion](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion).
+ */
 export const AnimatingNewContent = meta.story(() => `
 <div class="rc-animation-demo">
   <wa-random-content id="rc-animation" animation="fade-up">
@@ -215,6 +221,9 @@ export const AnimatingNewContent = meta.story(() => `
 
 /**
  * Add the `autoplay` attribute to rotate content on a timer, and set the cadence with `autoplay-interval` (milliseconds). It pauses while the pointer is over the component or focus is inside it, and resumes when the user moves away. It respects reduced motion, too: content still rotates, but the entrance animation is skipped. Each new item is announced to screen readers using its text, so give icon-only content an accessible label (for example `<wa-icon label="…">`).
+ *
+ * > **Warning:** **If you turn on `autoplay`, give people a way to pause it.**
+ * > The built-in hover and focus pausing doesn't help someone using a keyboard when the rotating content isn't focusable, so add a visible pause button like the one above.
  */
 export const Autoplay = meta.story(() => `
 <div class="rc-autoplay-demo">
@@ -301,7 +310,17 @@ export const StylingTheContainer = meta.story(() => `
 </div>
 `);
 
-/** Because the host is transparent, the component also works inline within a sentence. */
+/**
+ * Because the host is transparent, the component also works inline within a sentence.
+ *
+ * Unselected children are hidden with the `hidden` attribute, so you can target whatever is currently shown with `:not([hidden])`:
+ *
+ * ```css
+ * wa-random-content > :not([hidden]) {
+ *   outline: var(--wa-border-width-s) solid var(--wa-color-brand-fill-loud);
+ * }
+ * ```
+ */
 export const StylingTheContainer2 = meta.story(() => `
 <div>
   <p>

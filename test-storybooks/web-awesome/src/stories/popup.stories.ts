@@ -8,10 +8,10 @@ import preview from '../../.storybook/preview';
  *
  * Popup doesn't provide any styles — just positioning! The popup's preferred placement, distance, and skidding (offset) can be configured using attributes. An arrow that points to the anchor can be shown and customized to your liking. Additional positioning options are available and described in more detail below.
  *
- * > **Warning:** <strong>Popup is a low-level positioning utility, not an accessible component.</strong><br />
+ * > **Warning:** **Popup is a low-level positioning utility, not an accessible component.**
  * > Don't use it as a [tooltip](https://webawesome.com/docs/components/tooltip) or similar — it doesn't facilitate an accessible experience. Almost every correct use builds it into another component rather than placing `<wa-popup>` directly in your HTML.
  *
- * > **Info:** <strong>Don't style a popup's anchor with `display: contents`.</strong><br />
+ * > **Info:** **Don't style a popup's anchor with `display: contents`.**
  * > The coordinates won't be eligible for calculation. If the anchor is a `<slot>`, popup uses the first assigned element as the anchor, so components can pass anchors through via composition.
  */
 const meta = preview.meta({

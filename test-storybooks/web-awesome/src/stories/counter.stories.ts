@@ -4,7 +4,7 @@ import preview from '../../.storybook/preview';
  * Counters count down to a date or up from one, ticking through years, months, days, and smaller units. Use
  * them for launch countdowns, sale timers, and showing how long something has been running.
  *
- * > **Info:** <strong>Always use ISO 8601 date strings.</strong><br />
+ * > **Info:** **Always use ISO 8601 date strings.**
  * > Ambiguous formats like `03/04/2020` can be read as March 4 or April 3 depending on the user's browser and locale. A valid [ISO 8601 date time string](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse#Date_Time_String_Format) parses the same for every client.
  */
 const meta = preview.meta({
@@ -23,6 +23,8 @@ export const Default = meta.story(() => `
 
 /**
  * Set the `date` attribute to an ISO 8601 string to count down to that moment. An invalid date shows zeros.
+ *
+ * To count down to a [`Date`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date) object, set the `date` property with JavaScript instead.
  */
 export const Date = meta.story(() => `
 <wa-counter
@@ -34,6 +36,8 @@ export const Date = meta.story(() => `
 
 /**
  * Set the `duration` attribute to a number of milliseconds to count down from the moment the counter is added to the page. Use it for a countdown that isn't tied to a moment in time, such as a quiz timer or a session that's about to expire.
+ *
+ * Changing the duration starts the countdown over. The `date` attribute takes precedence when both are set, and the duration is ignored when counting up.
  */
 export const Duration = meta.story(() => `
 <!-- 25 minutes -->
@@ -46,6 +50,10 @@ export const Duration = meta.story(() => `
 
 /**
  * Use the `largest-unit` and `smallest-unit` attributes to choose which units the counter shows, from `years` to `seconds`. The defaults are `days` and `seconds`.
+ *
+ * Time beyond the largest unit rolls up into it, so two days show as 48 hours when the largest unit is `hours`. Months and years follow the calendar instead of a fixed number of days.
+ *
+ * Units at zero ahead of the first non-zero unit are hidden, so a countdown with less than a day left starts at hours. [Clock-style](https://webawesome.com/docs/components/counter#clock-style) counters keep every unit so the digits hold their place.
  */
 export const Units = meta.story(() => `
 <!-- 53 hours -->
@@ -343,6 +351,9 @@ export const FormattingTheValue = meta.story(() => `
 
 /**
  * Use the `paused` attribute to pause the counter. Removing it continues from the time shown, so a countdown that was paused ends later than its date.
+ *
+ * > **Warning:** **Give people a way to pause a counter that isn't essential.**
+ * > A counter keeps changing. When it's decoration instead of a real deadline, the movement can distract. Add a visible pause control.
  */
 export const Pausing = meta.story(() => `
 <!-- 25 minutes -->

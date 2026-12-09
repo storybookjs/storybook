@@ -4,7 +4,7 @@ import preview from '../../.storybook/preview';
  * Code highlighters display syntax-highlighted code with a copy button. Use them for code samples, install
  * commands, and configuration snippets.
  *
- * > **Warning:** <strong>Highlighting requires the CSS Custom Highlight API.</strong><br />
+ * > **Warning:** **Highlighting requires the CSS Custom Highlight API.**
  * > It's available in Chrome 105+, Safari 17.2+, and Firefox 140+. Older browsers show the code as plain, unstyled text.
  */
 const meta = preview.meta({
@@ -13,19 +13,75 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="html">
-  &lt;wa-button variant="brand"&gt; &lt;wa-icon slot="start"
-  name="rocket"&gt;&lt;/wa-icon&gt; Launch &lt;/wa-button&gt;
+  &lt;wa-button variant="brand"&gt;
+    &lt;wa-icon slot="start" name="rocket"&gt;&lt;/wa-icon&gt;
+    Launch
+  &lt;/wa-button&gt;
 </wa-code-highlighter>
 `);
 
 /**
  * Set the `language` attribute to a grammar name or alias from the supported languages below. Grammars come from [microlighter](https://github.com/davatron5000/microlighter). Leave the `language` attribute empty to display plain text.
+ *
+ * <wa-details summary="View Supported Languages">
+ *
+ * | Language    | Value         | Aliases              | Bundled                                      |
+ * | ----------- | ------------- | -------------------- | -------------------------------------------- |
+ * | Assembly    | `assembly`    |                      |                                              |
+ * | Astro       | `astro`       |                      |                                              |
+ * | Bash        | `bash`        | `sh`, `shell`, `zsh` |                                              |
+ * | C           | `c`           |                      |                                              |
+ * | C++         | `cpp`         |                      |                                              |
+ * | C#          | `csharp`      |                      |                                              |
+ * | CSS         | `css`         |                      | Yes |
+ * | Dart        | `dart`        |                      |                                              |
+ * | Dockerfile  | `dockerfile`  | `docker`             |                                              |
+ * | Elixir      | `elixir`      |                      |                                              |
+ * | Git diff    | `git-diff`    |                      |                                              |
+ * | Go          | `go`          |                      |                                              |
+ * | GraphQL     | `graphql`     | `gql`                |                                              |
+ * | HEEx        | `heex`        |                      |                                              |
+ * | HTML        | `html`        |                      | Yes |
+ * | INI         | `ini`         |                      |                                              |
+ * | Java        | `java`        |                      |                                              |
+ * | JavaScript  | `javascript`  | `js`, `jsx`          | Yes |
+ * | JSON        | `json`        |                      | Yes |
+ * | Kotlin      | `kotlin`      |                      |                                              |
+ * | Lua         | `lua`         |                      |                                              |
+ * | Markdown    | `markdown`    | `md`                 |                                              |
+ * | Nginx       | `nginx`       |                      |                                              |
+ * | Objective-C | `objective-c` |                      |                                              |
+ * | Perl        | `perl`        |                      |                                              |
+ * | PHP         | `php`         |                      |                                              |
+ * | PowerShell  | `powershell`  |                      |                                              |
+ * | Python      | `python`      | `py`                 |                                              |
+ * | R           | `r`           |                      |                                              |
+ * | Ruby        | `ruby`        | `rb`                 |                                              |
+ * | Rust        | `rust`        |                      |                                              |
+ * | SCSS        | `scss`        | `sass`               |                                              |
+ * | SQL         | `sql`         |                      |                                              |
+ * | Svelte      | `svelte`      |                      |                                              |
+ * | Swift       | `swift`       |                      |                                              |
+ * | TOML        | `toml`        |                      |                                              |
+ * | TSX         | `tsx`         |                      |                                              |
+ * | TypeScript  | `typescript`  | `ts`                 | Yes |
+ * | Vue         | `vue`         |                      |                                              |
+ * | YAML        | `yaml`        | `yml`                |                                              |
+ *
+ * </wa-details>
  */
 export const Language = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="rust">
-  fn main() { let crabs = ["Ferris", "Sebastian", "Mr. Krabs"]; for crab in
-  crabs.iter() { println!("Hello, {crab}!"); } }
+  fn main() {
+      let crabs = ["Ferris", "Sebastian", "Mr. Krabs"];
+
+      for crab in crabs.iter() {
+          println!("Hello, {crab}!");
+      }
+  }
 </wa-code-highlighter>
 `);
 
@@ -33,16 +89,21 @@ export const Language = meta.story(() => `
  * Slotted code is parsed as HTML, so escape `<` as `&lt;` and `&` as `&amp;` where they'd be read as markup, such as in tags, generics, and character references. Comparisons and operators like `x < 10` and `a && b` work as written.
  */
 export const EscapingCode = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="ts">
-  function firstOrDefault&lt;T>(items: T[], fallback: T): T { return
-  items.length > 0 && items[0] !== undefined ? items[0] : fallback; }
+  function firstOrDefault&lt;T>(items: T[], fallback: T): T {
+    return items.length > 0 && items[0] !== undefined ? items[0] : fallback;
+  }
 </wa-code-highlighter>
 `);
 
 /**
  * To skip escaping, wrap the code in a `<script type="text/plain">` element. Its content is read exactly as written. Code that contains `</script>` can't go in a script, so escape it or set the `code` property instead.
+ *
+ * HTML formatters and minifiers leave `<pre>` alone, but they may collapse the whitespace inside custom elements. Exclude code highlighters from them, or set the `code` property instead.
  */
 export const EscapingCode2 = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="html">
   <script type="text/plain">
     <p class="menu">Fish &amp; chips</p>
@@ -54,17 +115,18 @@ export const EscapingCode2 = meta.story(() => `
  * Common indentation and surrounding blank lines are removed by default, so slotted code can be indented to match the surrounding markup. Add the `without-dedent` attribute to keep slotted whitespace exactly as written, like a `<pre>` element. A single newline right after the opening tag is ignored.
  */
 export const PreservingIndentation = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="yaml" without-dedent>
-  # This block keeps its four-space indent name: Web Awesome version:
-  3</wa-code-highlighter
->
+    # This block keeps its four-space indent
+    name: Web Awesome
+    version: 3</wa-code-highlighter>
 `);
 
 /** Long lines scroll horizontally by default. Add the `wrap` attribute to wrap them instead. */
 export const WrappingLongLines = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="js" wrap>
-  const message = 'This line is long enough to wrap onto the next line instead
-  of making the code block scroll horizontally.';
+  const message = 'This line is long enough to wrap onto the next line instead of making the code block scroll horizontally.';
 </wa-code-highlighter>
 `);
 
@@ -72,6 +134,7 @@ export const WrappingLongLines = meta.story(() => `
  * The code block is a region with the accessible name "Code". Use the `label` attribute to describe what the code is for.
  */
 export const Label = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="bash" label="Install command">
   npm install @awesome.me/webawesome
 </wa-code-highlighter>
@@ -81,8 +144,11 @@ export const Label = meta.story(() => `
  * A copy button appears when the pointer is over the code block or when it has focus. On touch devices, it's always visible. Add the `without-copy` attribute to remove it.
  */
 export const RemovingTheCopyButton = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="css" without-copy>
-  .catfish { border-radius: 50%; }
+  .catfish {
+    border-radius: 50%;
+  }
 </wa-code-highlighter>
 `);
 
@@ -105,7 +171,7 @@ export const RemovingTheCopyButton = meta.story(() => `
  * | `--inserted-color` | Inserted lines in diffs                                                 | `--wa-color-green-40` / `--wa-color-green-60`   |
  * | `--deleted-color`  | Deleted lines in diffs                                                  | `--wa-color-red-40` / `--wa-color-red-60`       |
  *
- * To recolor every code block on a page, set the custom properties on `wa-code-highlighter` in a stylesheet, like any other [component custom property](https://webawesome.com/docs/customizing#custom-properties). To set them from `:root` or any ancestor instead, use the `--syntax-*` names described in [Using microlighter Themes](#using-microlighter-themes).
+ * To recolor every code block on a page, set the custom properties on `wa-code-highlighter` in a stylesheet, like any other [component custom property](https://webawesome.com/docs/customizing#custom-properties). To set them from `:root` or any ancestor instead, use the `--syntax-*` names described in [Using microlighter Themes](https://webawesome.com/docs/components/code-highlighter#using-microlighter-themes).
  *
  * ```css
  * wa-code-highlighter {
@@ -117,9 +183,11 @@ export const RemovingTheCopyButton = meta.story(() => `
  * To recolor a single block, set the custom properties on that element. Use `light-dark()` to pick a color for each mode.
  */
 export const Customizing = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="js" class="code-highlighter-colors">
-  // Count the fish in the sea const fish = ['catfish', 'swordfish',
-  'pufferfish']; console.log(\`There are \${fish.length} kinds of fish\`);
+  // Count the fish in the sea
+  const fish = ['catfish', 'swordfish', 'pufferfish'];
+  console.log(\`There are \${fish.length} kinds of fish\`);
 </wa-code-highlighter>
 
 <style>
@@ -144,8 +212,11 @@ export const Customizing = meta.story(() => `
  * The default and microlighter theme colors follow the [color scheme](https://webawesome.com/docs/customizing#light-and-dark-mode). To show one code block in dark mode, add `class="wa-dark"` to it.
  */
 export const Customizing2 = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="css" class="wa-dark">
-  .moonwalk { animation: slide-back 2s ease-in-out infinite; }
+  .moonwalk {
+    animation: slide-back 2s ease-in-out infinite;
+  }
 </wa-code-highlighter>
 `);
 
@@ -153,6 +224,7 @@ export const Customizing2 = meta.story(() => `
  * Style the container with the `pre` part and the copy button with the `copy-button__button` part.
  */
 export const Customizing3 = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="html" class="code-highlighter-container">
   &lt;wa-badge variant="success"&gt;Shipped&lt;/wa-badge&gt;
 </wa-code-highlighter>
@@ -190,12 +262,22 @@ export const Customizing3 = meta.story(() => `
  * Each `--syntax-*` custom property becomes the default for the matching token custom property, such as `--syntax-keyword` for `--keyword-color`. The `--syntax-background` and `--syntax-foreground` custom properties color the `pre` part. Custom properties set on the element still win, so one block can override part of a theme.
  *
  * To scope a theme, set the attribute on another element or on one code highlighter. This example sets it on the code highlighter and loads the stylesheet for the selected theme.
+ *
+ * Themes follow Web Awesome's color scheme, not the operating system.
+ *
+ * | Goal                             | How                                                                                          |
+ * | -------------------------------- | -------------------------------------------------------------------------------------------- |
+ * | Dark colors on the whole page    | Add `class="wa-dark"` to the `<html>` element                                                |
+ * | Follow the user's system setting | See [Detecting Color Scheme Preference](https://webawesome.com/docs/customizing#detecting-color-scheme-preference) |
+ * | One block in a different mode    | Add `class="wa-dark"` or `class="wa-light"` to that code highlighter                         |
  */
 export const UsingMicrolighterThemes = meta.story(() => `
 <div id="code-highlighter__microlighter">
+  <!-- prettier-ignore -->
   <wa-code-highlighter language="js">
-    // Count the fish in the sea const fish = ['catfish', 'swordfish',
-    'pufferfish']; console.log(\`There are \${fish.length} kinds of fish\`);
+    // Count the fish in the sea
+    const fish = ['catfish', 'swordfish', 'pufferfish'];
+    console.log(\`There are \${fish.length} kinds of fish\`);
   </wa-code-highlighter>
 
   <wa-divider></wa-divider>
@@ -249,6 +331,7 @@ export const UsingMicrolighterThemes = meta.story(() => `
  */
 export const ProvidingCodeProgrammatically = meta.story(() => `
 <div id="code-highlighter__programmatic">
+  <!-- prettier-ignore -->
   <wa-code-highlighter language="css"></wa-code-highlighter>
   <wa-divider></wa-divider>
   <wa-textarea label="CSS" rows="4"></wa-textarea>
@@ -272,10 +355,15 @@ export const ProvidingCodeProgrammatically = meta.story(() => `
 
 /**
  * Register a [TextMate grammar](https://macromates.com/manual/en/language_grammars) with the `registerCodeGrammar()` function to highlight another language or replace a built-in one. Language names can contain lowercase letters, numbers, hyphens, and underscores. Registered grammars apply immediately, even to code highlighters already on the page.
+ *
+ * Scope names pick the token colors. Most scopes map by their first segment, such as `comment`, `keyword`, or `string`, so the [token custom properties](https://webawesome.com/docs/components/code-highlighter#customizing) apply to custom grammars too.
  */
 export const CustomGrammars = meta.story(() => `
+<!-- prettier-ignore -->
 <wa-code-highlighter language="haiku">
-  # An old silent pond frog jumps into the pond 1 time # Splash! Silence again
+  # An old silent pond
+  frog jumps into the pond 1 time
+  # Splash! Silence again
 </wa-code-highlighter>
 
 <script type="module">

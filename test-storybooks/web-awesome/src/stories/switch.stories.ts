@@ -31,7 +31,12 @@ export const Hint = meta.story(() => `
 >
 `);
 
-/** Use the `checked` attribute to activate the switch. */
+/**
+ * Use the `checked` attribute to activate the switch.
+ *
+ * > **Info:** **`checked` sets the initial value, not the current state.**
+ * > Consistent with native checkboxes, it doesn't reflect later changes. To toggle the checked state with JavaScript, use the `checked` property instead. To target checked switches with CSS, use the `:state(checked)` selector.
+ */
 export const InitialValue = meta.story(() => `
 <wa-switch checked>Remember this device</wa-switch>
 `);

@@ -6,8 +6,7 @@ import preview from '../../.storybook/preview';
  *
  * Compare two pieces of content with a divider users can drag across them. It's most often used for before/after images — for best results, the two sides should share the same dimensions. Any content works, though; see the [theme page](https://webawesome.com/docs/themes) for a full-UI example.
  *
- *
- * > **Info:** <strong>The divider is keyboard accessible.</strong><br />
+ * > **Info:** **The divider is keyboard accessible.**
  * > Focus it and use the arrow keys — shift + arrow moves in larger steps, and home / end jump to either end.
  */
 const meta = preview.meta({

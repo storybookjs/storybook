@@ -118,6 +118,8 @@ export const Swatches = meta.story(() => `
  * ```
  *
  * To offer a fully transparent option, include the `transparent` keyword as a swatch. It renders with a checkerboard pattern, and selecting it sets the value to black with zero alpha, e.g. `#00000000`.
+ *
+ * > **Info:** Transparent swatches require the `opacity` attribute. Without it, the alpha channel is discarded and selecting the swatch yields opaque black.
  */
 export const Swatches2 = meta.story(() => `
 <wa-color-picker

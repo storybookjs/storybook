@@ -45,7 +45,7 @@ export const ActiveTab = meta.story(() => `
  *
  * | Placement                                                                       | Tabs appear                       |
  * | ------------------------------------------------------------------------------- | --------------------------------- |
- * | `top` <wa-badge appearance="outlined" variant="neutral" pill style="font-size: var(--wa-font-size-2xs);">default</wa-badge> | Above the panels, horizontally    |
+ * | `top` default | Above the panels, horizontally    |
  * | `bottom`                                                                        | Below the panels, horizontally    |
  * | `start`                                                                         | Before the panels, stacked vertically |
  * | `end`                                                                           | After the panels, stacked vertically  |

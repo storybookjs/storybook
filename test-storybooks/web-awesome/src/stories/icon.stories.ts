@@ -4,13 +4,12 @@ import preview from '../../.storybook/preview';
  * Icons are scalable vector symbols that represent actions, content, or status throughout your application.
  * They support Font Awesome and custom icon libraries with animation presets.
  *
- * Web Awesome comes bundled with over 2,000 free icons courtesy of [Font Awesome](https://fontawesome.com/). These icons are part of the `default` icon library. Font Awesome Pro users can unlock additional [icon families](#family-and-variant). Or, if you prefer, you can register your own [custom icon library](#third-party-icon-libraries).
- *
+ * Web Awesome comes bundled with over 2,000 free icons courtesy of [Font Awesome](https://fontawesome.com/). These icons are part of the `default` icon library. Font Awesome Pro users can unlock additional [icon families](https://webawesome.com/docs/components/icon#family-and-variant). Or, if you prefer, you can register your own [custom icon library](https://webawesome.com/docs/components/icon#third-party-icon-libraries).
  *
  * <wa-callout variant="brand">
  *   <wa-icon slot="icon" family="brands" name="font-awesome"></wa-icon>
  *   Not sure which icon to use?
- *   <a href="https://fontawesome.com/search?o=r&m=free&f=brands%2Cclassic" target="_blank">Find the perfect icon over at Font Awesome!</a>
+ *   [Find the perfect icon over at Font Awesome!](https://fontawesome.com/search?o=r&m=free&f=brands%2Cclassic)
  * </wa-callout>
  */
 const meta = preview.meta({
@@ -108,65 +107,9 @@ export const Color = meta.story(() => `
 `);
 
 /**
- * The _canvas_ is the box an icon sits in. Choose one of four mutually exclusive modes with the `canvas` attribute (the default is `fixed`). It mirrors [Font Awesome's icon canvas](https://docs.fontawesome.com/web/style/icon-canvas/) and scales with `font-size`, independent of [sizing](#size). The tinted box below shows each canvas's extent.
+ * The _canvas_ is the box an icon sits in. Choose one of four mutually exclusive modes with the `canvas` attribute (the default is `fixed`). It mirrors [Font Awesome's icon canvas](https://docs.fontawesome.com/web/style/icon-canvas/) and scales with `font-size`, independent of [sizing](https://webawesome.com/docs/components/icon#size). The tinted box below shows each canvas's extent.
  *
- * <table>
- *   <thead>
- *     <tr>
- *       <th>Canvas</th>
- *       <th>Box</th>
- *       <th>Best For</th>
- *       <th>Example</th>
- *     </tr>
- *   </thead>
- *   <tbody>
- *     <tr>
- *       <td>
- *         <span class="wa-cluster wa-flex-nowrap wa-gap-3xs">
- *           <code>fixed</code>
- *           <wa-badge appearance="outlined" variant="neutral" pill style="font-size: var(--wa-font-size-2xs);">default</wa-badge>
- *         </span>
- *       </td>
- *       <td><code>1.25 × 1em</code></td>
- *       <td>Aligning icons in lists, menus, and toolbars</td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row" style="font-size: 1.75em; align-items: center; justify-content: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;bookmark&quot;></wa-icon>"><wa-icon name="bookmark" style="background: var(--wa-color-brand-fill-quiet); border: var(--wa-border-width-s) dashed var(--wa-color-brand-border-loud);"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *     <tr>
- *       <td><code>auto</code></td>
- *       <td><code>auto × 1em</code></td>
- *       <td>Matching the icon's natural width</td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row" style="font-size: 1.75em; align-items: center; justify-content: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;bookmark&quot; canvas=&quot;auto&quot;></wa-icon>"><wa-icon name="bookmark" canvas="auto" style="background: var(--wa-color-brand-fill-quiet); border: var(--wa-border-width-s) dashed var(--wa-color-brand-border-loud);"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *     <tr>
- *       <td><code>square</code></td>
- *       <td><code>1.25 × 1.25em</code></td>
- *       <td>Standalone icons on a square footprint</td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row" style="font-size: 1.75em; align-items: center; justify-content: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;bookmark&quot; canvas=&quot;square&quot;></wa-icon>"><wa-icon name="bookmark" canvas="square" style="background: var(--wa-color-brand-fill-quiet); border: var(--wa-border-width-s) dashed var(--wa-color-brand-border-loud);"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *     <tr>
- *       <td><code>roomy</code></td>
- *       <td><code>1.5 × 1.5em</code></td>
- *       <td>Standalone icons that need more breathing room</td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row" style="font-size: 1.75em; align-items: center; justify-content: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;bookmark&quot; canvas=&quot;roomy&quot;></wa-icon>"><wa-icon name="bookmark" canvas="roomy" style="background: var(--wa-color-brand-fill-quiet); border: var(--wa-border-width-s) dashed var(--wa-color-brand-border-loud);"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *   </tbody>
- * </table>
+ * > **Info:** The `auto-width` attribute still works but is deprecated — prefer `canvas="auto"`, which renders the same way.
  */
 export const Canvas = meta.story(() => `
 <div class="canvas-demo">
@@ -267,90 +210,6 @@ export const Canvas = meta.story(() => `
 
 /**
  * Web Awesome supports [Font Awesome's rotation and flip utilities](https://docs.fontawesome.com/web/style/rotate/) for adjusting icon orientation. Use the `rotate` attribute to turn an icon by **any** number of degrees — not just the quarter-turns below — and the `flip` attribute to mirror it across the `x`, `y`, or `both` axes.
- *
- * <table>
- *   <thead>
- *     <tr>
- *       <th>Attribute</th>
- *       <th>Value</th>
- *       <th>Preview</th>
- *     </tr>
- *   </thead>
- *   <tbody>
- *     <tr>
- *       <td><code>rotate</code></td>
- *       <td><code>90</code></td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row wa-gap-s" style="font-size: 1.5em; align-items: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;paper-plane&quot; rotate=&quot;90&quot;></wa-icon>"><wa-icon name="paper-plane" rotate="90"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;car-side&quot; rotate=&quot;90&quot;></wa-icon>"><wa-icon name="car-side" rotate="90"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;fish&quot; rotate=&quot;90&quot;></wa-icon>"><wa-icon name="fish" rotate="90"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;sailboat&quot; rotate=&quot;90&quot;></wa-icon>"><wa-icon name="sailboat" rotate="90"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *     <tr>
- *       <td><code>rotate</code></td>
- *       <td><code>180</code></td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row wa-gap-s" style="font-size: 1.5em; align-items: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;paper-plane&quot; rotate=&quot;180&quot;></wa-icon>"><wa-icon name="paper-plane" rotate="180"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;car-side&quot; rotate=&quot;180&quot;></wa-icon>"><wa-icon name="car-side" rotate="180"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;fish&quot; rotate=&quot;180&quot;></wa-icon>"><wa-icon name="fish" rotate="180"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;sailboat&quot; rotate=&quot;180&quot;></wa-icon>"><wa-icon name="sailboat" rotate="180"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *     <tr>
- *       <td><code>rotate</code></td>
- *       <td><code>270</code></td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row wa-gap-s" style="font-size: 1.5em; align-items: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;paper-plane&quot; rotate=&quot;270&quot;></wa-icon>"><wa-icon name="paper-plane" rotate="270"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;car-side&quot; rotate=&quot;270&quot;></wa-icon>"><wa-icon name="car-side" rotate="270"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;fish&quot; rotate=&quot;270&quot;></wa-icon>"><wa-icon name="fish" rotate="270"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;sailboat&quot; rotate=&quot;270&quot;></wa-icon>"><wa-icon name="sailboat" rotate="270"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *     <tr>
- *       <td><code>flip</code></td>
- *       <td><code>x</code></td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row wa-gap-s" style="font-size: 1.5em; align-items: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;paper-plane&quot; flip=&quot;x&quot;></wa-icon>"><wa-icon name="paper-plane" flip="x"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;car-side&quot; flip=&quot;x&quot;></wa-icon>"><wa-icon name="car-side" flip="x"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;fish&quot; flip=&quot;x&quot;></wa-icon>"><wa-icon name="fish" flip="x"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;sailboat&quot; flip=&quot;x&quot;></wa-icon>"><wa-icon name="sailboat" flip="x"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *     <tr>
- *       <td><code>flip</code></td>
- *       <td><code>y</code></td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row wa-gap-s" style="font-size: 1.5em; align-items: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;paper-plane&quot; flip=&quot;y&quot;></wa-icon>"><wa-icon name="paper-plane" flip="y"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;car-side&quot; flip=&quot;y&quot;></wa-icon>"><wa-icon name="car-side" flip="y"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;fish&quot; flip=&quot;y&quot;></wa-icon>"><wa-icon name="fish" flip="y"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;sailboat&quot; flip=&quot;y&quot;></wa-icon>"><wa-icon name="sailboat" flip="y"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *     <tr>
- *       <td><code>flip</code></td>
- *       <td><code>both</code></td>
- *       <td>
- *         <div class="wa-cluster icon-copy-row wa-gap-s" style="font-size: 1.5em; align-items: center;">
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;paper-plane&quot; flip=&quot;both&quot;></wa-icon>"><wa-icon name="paper-plane" flip="both"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;car-side&quot; flip=&quot;both&quot;></wa-icon>"><wa-icon name="car-side" flip="both"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;fish&quot; flip=&quot;both&quot;></wa-icon>"><wa-icon name="fish" flip="both"></wa-icon></wa-copy-button>
- *           <wa-copy-button copy-label="Copy code" value="<wa-icon name=&quot;sailboat&quot; flip=&quot;both&quot;></wa-icon>"><wa-icon name="sailboat" flip="both"></wa-icon></wa-copy-button>
- *         </div>
- *       </td>
- *     </tr>
- *   </tbody>
- * </table>
  *
  * Rotate by any angle — and combine `rotate` and `flip` on the same icon:
  */
@@ -833,6 +692,12 @@ export const Wag = meta.story(() => `
  * | `--primary-opacity`   | Opacity of the primary layer                             | `1`            |
  * | `--secondary-opacity` | Opacity of the secondary layer                           | `0.4`          |
  * | `swap-opacity`        | Attribute that swaps the primary and secondary opacities | `false`        |
+ *
+ * <wa-callout variant="brand">
+ *   <wa-icon slot="icon" family="brands" name="font-awesome"></wa-icon>
+ *   Duotone icons can be unlocked by
+ *   [providing a valid Font Awesome Kit code](https://webawesome.com/docs/#using-font-awesome-pro-and-pro).
+ * </wa-callout>
  */
 export const Duotone = meta.story(() => `
 <div class="duotone-demo">
@@ -963,7 +828,7 @@ export const SwapDuotoneOpacity = meta.story(() => `
 `);
 
 /**
- * Custom icons can be loaded individually with the `src` attribute. Only SVGs on a local or CORS-enabled endpoint are supported. If you're using more than one custom icon, it might make sense to register a [custom icon library](#third-party-icon-libraries).
+ * Custom icons can be loaded individually with the `src` attribute. Only SVGs on a local or CORS-enabled endpoint are supported. If you're using more than one custom icon, it might make sense to register a [custom icon library](https://webawesome.com/docs/components/icon#third-party-icon-libraries).
  */
 export const CustomIcons = meta.story(() => `
 <wa-icon
@@ -1376,56 +1241,6 @@ export const Unicons = meta.story(() => `
 
 /**
  * Give an icon a `label` when it carries meaning on its own — when it's the only content of a control, or conveys status. Omit it when nearby text already says the same; unlabeled icons are hidden from assistive devices.
- *
- * <table>
- *   <thead>
- *     <tr>
- *       <th>Scenario</th>
- *       <th>Label?</th>
- *       <th>In Context</th>
- *       <th>Why</th>
- *     </tr>
- *   </thead>
- *   <tbody>
- *     <tr>
- *       <td>Icon-only control</td>
- *       <td>Yes</td>
- *       <td style="white-space: nowrap;">
- *         <wa-button appearance="outlined" size="s"><wa-icon name="gear" label="Settings"></wa-icon></wa-button>
- *       </td>
- *       <td><small>The icon is the button's only content, so the <code>label</code> gives it an accessible name.</small></td>
- *     </tr>
- *     <tr>
- *       <td>Status icon</td>
- *       <td>Yes</td>
- *       <td style="white-space: nowrap;">
- *         <wa-badge variant="success"><wa-icon name="circle-check" label="Paid"></wa-icon> Invoice #1042</wa-badge>
- *       </td>
- *       <td><small>The icon conveys status the nearby text doesn't.</small></td>
- *     </tr>
- *     <tr>
- *       <td>Icon beside its own text</td>
- *       <td>No</td>
- *       <td style="white-space: nowrap;">
- *         <wa-button appearance="outlined" size="s">
- *           <wa-icon slot="start" name="arrow-up-from-bracket"></wa-icon> Share
- *         </wa-button>
- *       </td>
- *       <td><small>The visible “Share” text already names the action; a label would be announced twice.</small></td>
- *     </tr>
- *     <tr>
- *       <td>Decorative</td>
- *       <td>No</td>
- *       <td style="white-space: nowrap;">
- *         <wa-callout variant="brand" size="s" style="padding: 0.5em 0.75em;">
- *           <wa-icon slot="icon" name="circle-info"></wa-icon>
- *           Check your inbox
- *         </wa-callout>
- *       </td>
- *       <td><small>It only decorates text that already carries the meaning.</small></td>
- *     </tr>
- *   </tbody>
- * </table>
  *
  * Set the `label` attribute to the text a screen reader should announce:
  */

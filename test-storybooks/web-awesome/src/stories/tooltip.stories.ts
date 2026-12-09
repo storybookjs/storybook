@@ -5,7 +5,7 @@ import preview from '../../.storybook/preview';
  *
  * Point the `for` attribute at the `id` of the element the tooltip describes, and Web Awesome wires up positioning and accessibility for you.
  *
- * > **Warning:** <strong>Keep tooltips to text and presentational content.</strong><br />
+ * > **Warning:** **Keep tooltips to text and presentational content.**
  * > Tooltips can't be reliably focused or operated with a keyboard, so avoid buttons, links, and form controls inside one. Reach for a [popover](https://webawesome.com/docs/components/popover) or [dropdown](https://webawesome.com/docs/components/dropdown) when you need interactive content.
  */
 const meta = preview.meta({
@@ -106,7 +106,7 @@ export const Placement = meta.story(() => `
  * | `click`  | The target is clicked; clicking again dismisses it         |
  * | `manual` | Only when you set `open` yourself — no built-in activation |
  *
- * Open tooltips light dismiss, which means pressing the target, clicking the tooltip, or clicking anywhere else on the page hides them. Pressing <kbd>Escape</kbd> will also hide them. Tooltips with `trigger="manual"` never light dismiss, and calling `preventDefault()` on the `wa-hide` event will keep the tooltip open.
+ * Open tooltips light dismiss, which means pressing the target, clicking the tooltip, or clicking anywhere else on the page hides them. Pressing `Escape` will also hide them. Tooltips with `trigger="manual"` never light dismiss, and calling `preventDefault()` on the `wa-hide` event will keep the tooltip open.
  */
 export const Triggers = meta.story(() => `
 <wa-button appearance="filled" id="toggle-button">Click to Toggle</wa-button>
@@ -136,7 +136,17 @@ export const Customizing = meta.story(() => `
 <wa-button appearance="filled" id="wrapping-tooltip">Hover me</wa-button>
 `);
 
-/** Remove the arrow on a single tooltip with the `without-arrow` attribute. */
+/**
+ * Remove the arrow on a single tooltip with the `without-arrow` attribute.
+ *
+ * Resize the arrow on every tooltip with the `--wa-tooltip-arrow-size` design token. Set it in a `:root` block after the Web Awesome stylesheet loads — `0` removes arrows globally.
+ *
+ * ```css
+ * :root {
+ *   --wa-tooltip-arrow-size: 0;
+ * }
+ * ```
+ */
 export const Customizing2 = meta.story(() => `
 <wa-button appearance="filled" id="no-arrow">No Arrow</wa-button>
 <wa-tooltip for="no-arrow" without-arrow

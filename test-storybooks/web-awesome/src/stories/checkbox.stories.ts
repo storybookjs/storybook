@@ -15,7 +15,12 @@ export const Default = meta.story(() => `
 <wa-checkbox>I agree to the terms and conditions</wa-checkbox>
 `);
 
-/** Use the `checked` attribute to activate the checkbox. */
+/**
+ * Use the `checked` attribute to activate the checkbox.
+ *
+ * > **Info:** **`checked` sets the initial value, not the current state.**
+ * > Consistent with native checkboxes, it doesn't reflect later changes. To toggle the checked state with JavaScript, use the `checked` property instead. To target checked checkboxes with CSS, use the `:state(checked)` selector.
+ */
 export const InitialValue = meta.story(() => `
 <wa-checkbox checked>Remember me</wa-checkbox>
 `);

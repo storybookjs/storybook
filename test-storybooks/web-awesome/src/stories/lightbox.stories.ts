@@ -13,7 +13,7 @@ import preview from '../../.storybook/preview';
  *
  * The lightbox itself is a plain block element, so you can lay out the thumbnails any way you like.
  *
- * > **Info:** <strong>Each thumbnail is a link to its full-size image.</strong><br />
+ * > **Info:** **Each thumbnail is a link to its full-size image.**
  * > Items still work before the component loads, and you can open one in a new tab like any other link.
  */
 const meta = preview.meta({
@@ -273,6 +273,10 @@ export const Loop = meta.story(() => `
  * | `without-counter`    | Hides the "3 of 12" counter.                                                |
  * | `without-zoom`       | Turns off zooming and removes the zoom button.                              |
  * | `without-navigation` | Hides the previous and next buttons. Swiping and the arrow keys still work. |
+ *
+ * > **Warning:** **Keep a way to navigate without swiping.**
+ * > The previous and next buttons are hidden on touch screens, and everywhere when `without-navigation` is set. Add
+ * > `with-thumbnails` so people who can't swipe can still tap their way between items.
  */
 export const HidingControls = meta.story(() => `
 <wa-lightbox
@@ -333,6 +337,10 @@ export const HidingControls = meta.story(() => `
  * zoomed. Without them, the lightbox uses the thumbnail's proportions until the image loads.
  *
  * These square thumbnails open into a tall photo, a wide one, and a standard one.
+ *
+ * > **Info:** **Crop thumbnails with CSS, not in the file.**
+ * > The opening animation is smoothest when the thumbnail file has the same proportions as the full-size image. Use
+ * > `object-fit: cover` to show it at a different shape.
  */
 export const ImageDimensions = meta.story(() => `
 <wa-lightbox class="wa-grid lightbox-dimensions" label="Landscape photos">
@@ -446,6 +454,25 @@ export const Video = meta.story(() => `
  * content can't be zoomed.
  *
  * This example shows a [comparison](https://webawesome.com/docs/components/comparison) in the first slide.
+ *
+ * A video player works the same way. Set the `type` attribute to `video` to add the play button to its thumbnail.
+ *
+ * <wa-callout class="pro wa-brand-orange">
+ *   <wa-icon slot="icon" name="crown" family="duotone" variant="regular" class="duotone-illustrated"></wa-icon>
+ *   The [`&lt;wa-video&gt;`](https://webawesome.com/docs/components/video) component requires
+ *   [Web Awesome Pro](https://webawesome.com/pro).
+ * </wa-callout>
+ *
+ * ```html
+ * <wa-lightbox-item type="video" width="1920" height="1080">
+ *   <img src="poster.jpg" alt="..." />
+ *   <template>
+ *     <wa-video poster="poster.jpg">
+ *       <source src="video.mp4" type="video/mp4" />
+ *     </wa-video>
+ *   </template>
+ * </wa-lightbox-item>
+ * ```
  */
 export const CustomContent = meta.story(() => `
 <wa-lightbox class="wa-grid lightbox-content" label="Photos">
@@ -628,7 +655,7 @@ export const ImagesInAnArticle = meta.story(() => `
  * take it from.
  *
  * This example shows a cover photo with a button that opens the rest. The button uses
- * [declarative opening](#opening-and-closing-declaratively).
+ * [declarative opening](https://webawesome.com/docs/components/lightbox#opening-and-closing-declaratively).
  */
 export const ItemsWithoutThumbnails = meta.story(() => `
 <wa-lightbox
@@ -974,6 +1001,16 @@ export const OpeningProgrammatically = meta.story(() => `
  * The toolbar shows zoom and close buttons by default. Add your own [buttons](https://webawesome.com/docs/components/button) to the `actions`
  * slot. Buttons in the slot are styled to match the lightbox's controls. The
  * `currentItem` property gives you the item that's showing.
+ *
+ * The lightbox styles slotted buttons by setting design tokens on them. To change one, set the token yourself. This
+ * gives a button the brand color while keeping its size and shape.
+ *
+ * ```css
+ * wa-button[slot='actions'] {
+ *   --wa-color-fill-loud: var(--wa-color-brand-fill-loud);
+ *   --wa-color-on-loud: var(--wa-color-brand-on-loud);
+ * }
+ * ```
  */
 export const ToolbarActions = meta.story(() => `
 <wa-lightbox class="wa-grid lightbox-actions" label="Landscape photos">
@@ -1043,7 +1080,7 @@ export const ToolbarActions = meta.story(() => `
  * Check `event.detail.source` to see which element asked to close. This example keeps the lightbox open unless the close
  * button is clicked.
  *
- * > **Warning:** <strong>Always leave a way to close the lightbox.</strong><br />
+ * > **Warning:** **Always leave a way to close the lightbox.**
  * > It covers the whole screen, so a handler that cancels every request leaves people stuck with no way back to the page.
  */
 export const PreventingTheLightboxFromClosing = meta.story(() => `

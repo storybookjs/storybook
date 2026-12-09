@@ -5,8 +5,8 @@ import preview from '../../.storybook/preview';
  *
  * Set `total` and `page-size` to generate numbered page buttons with previous and next controls. Use the `label` attribute to give the control an accessible name, which is especially helpful when more than one appears on the same page.
  *
- * > **Info:** <strong>Pagination is a navigation control, not a form control.</strong><br />
- * > It tracks the current page and emits events, but it doesn't submit a value with a form. Keep `page` in sync with your data by updating it in response to the [`wa-page-change`](#responding-to-page-changes) event.
+ * > **Info:** **Pagination is a navigation control, not a form control.**
+ * > It tracks the current page and emits events, but it doesn't submit a value with a form. Keep `page` in sync with your data by updating it in response to the [`wa-page-change`](https://webawesome.com/docs/components/pagination#responding-to-page-changes) event.
  */
 const meta = preview.meta({
   title: 'Components/Pagination',
@@ -133,6 +133,9 @@ export const Compact2 = meta.story(() => `
 
 /**
  * Use the `previous-icon`, `next-icon`, `first-icon`, and `last-icon` slots to replace the default navigation icons.
+ *
+ * > **Info:** **Replacing an icon doesn't replace its label.**
+ * > The navigation buttons keep their built-in accessible labels, so screen readers still announce them correctly.
  */
 export const CustomIcons = meta.story(() => `
 <wa-pagination total="237" page-size="10" page="5" with-edges>
@@ -292,6 +295,9 @@ export const RenderingLinksInsteadOfButtons = meta.story(() => `
 
 /**
  * In JavaScript, you can also set the `hrefTemplate` property to a function that receives the page number and returns the URL. This is handy when the URL doesn't follow a simple substitution. When server-rendering, set the `href-template` attribute to the closest equivalent as well, so the server and the browser render the same markup.
+ *
+ * > **Info:** **In link mode, the component navigates instead of updating itself.**
+ * > Render it on the server with the correct `page` for each request. Disabled and boundary controls, such as previous on the first page, render as anchors with no `href` and `aria-disabled` set.
  */
 export const RenderingLinksInsteadOfButtons2 = meta.story(() => `
 <wa-pagination
@@ -310,7 +316,7 @@ export const RenderingLinksInsteadOfButtons2 = meta.story(() => `
 `);
 
 /**
- * Use the exported [CSS parts](#css-parts) to customize the pagination's appearance, where the `button` part targets every button at once. The `plain` appearance is a good starting point.
+ * Use the exported [CSS parts](https://webawesome.com/docs/components/pagination#css-parts) to customize the pagination's appearance, where the `button` part targets every button at once. The `plain` appearance is a good starting point.
  *
  * This example turns the control into a row of pill-shaped buttons, gives the navigation arrows a colorful circular treatment, and highlights the current page with a gradient and a soft glow.
  */

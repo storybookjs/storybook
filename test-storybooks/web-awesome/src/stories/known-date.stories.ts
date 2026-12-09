@@ -6,8 +6,7 @@ import preview from '../../.storybook/preview';
  *
  * Known Date collects a date the user already knows — a birthday, a passport issue date, an expiration — through three separate fields for day, month, and year. It follows the [UK Government Design System date input pattern](https://design-system.service.gov.uk/components/date-input/): a labeled `<fieldset>` wraps three plain `<input>` elements, the user types each part themselves, and the host submits a single canonical ISO date.
  *
- *
- * > **Info:** <strong>Need a calendar, ranges, or browsing?</strong><br />
+ * > **Info:** **Need a calendar, ranges, or browsing?**
  * > Use [`<wa-date-input>`](https://webawesome.com/docs/components/date-input) instead. Known Date is intentionally simple: no popup calendar, no auto-advance between fields, and no clever parsing.
  */
 const meta = preview.meta({
@@ -166,7 +165,16 @@ export const Appearance = meta.story(() => `
 </div>
 `);
 
-/** Use the `pill` attribute to give each field rounded edges. */
+/**
+ * Use the `pill` attribute to give each field rounded edges.
+ *
+ * <!-- Demo styles -->
+ * <style>
+ *   wa-known-date {
+ *     max-width: 360px;
+ *   }
+ * </style>
+ */
 export const Pill = meta.story(() => `
 <wa-known-date label="Pill" pill></wa-known-date>
 `);

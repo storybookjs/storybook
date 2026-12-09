@@ -115,14 +115,24 @@ export function useStoryCode(
     // once its animation, which the render waits for, has run. An edit meanwhile starts a render of
     // its own beside it, which is done sooner, so the renders under way are counted.
     let underWay = 0;
-    const phaseChanged = ({ storyId: id, newPhase }: { storyId?: StoryId; newPhase?: string }) => {
+    const phaseChanged = ({
+      storyId: id,
+      newPhase,
+      remount,
+    }: {
+      storyId?: StoryId;
+      newPhase?: string;
+      remount?: boolean;
+    }) => {
       if (id !== storyId) {
         return;
       }
       if (newPhase === 'playing') {
         underWay = 1;
       } else if (underWay > 0 && newPhase === 'loading') {
-        underWay += 1;
+        // A render that draws the story afresh replaces the ones under way, also the one that
+        // played, which then says nothing more.
+        underWay = remount ? 1 : underWay + 1;
       } else if (underWay > 0 && DONE.includes(newPhase ?? '')) {
         underWay -= 1;
       }

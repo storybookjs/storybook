@@ -292,6 +292,27 @@ describe('code typed for a story', () => {
     expect(play).toHaveBeenCalledTimes(3);
   });
 
+  // So the manager knows that renders still under way are replaced.
+  it('says when a render draws the story afresh', async () => {
+    const preview = await createPreview();
+    const from = emit.mock.calls.length;
+    const loading = () =>
+      emit.mock.calls
+        .slice(from)
+        .filter(
+          ([type, payload]) =>
+            type === STORY_RENDER_PHASE_CHANGED && (payload as any).newPhase === 'loading'
+        )
+        .map(([, payload]) => (payload as any).remount);
+
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await settled();
+    await preview.updateStoryCode({ storyId, code: '<Button second />' });
+    await settled();
+
+    expect(loading()).toEqual([true, undefined]);
+  });
+
   // A play cannot be stopped: the one before runs to its end, but says nothing into the new run.
   it('lets a play still running report nothing once the story is drawn afresh again', async () => {
     const preview = await createPreview();

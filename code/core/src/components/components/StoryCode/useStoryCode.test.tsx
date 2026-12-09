@@ -124,6 +124,14 @@ describe('useStoryCode', () => {
     expect(result.current.playing).toBe(true);
     phase('aborted');
     expect(result.current.playing).toBe(false);
+
+    // A render drawn afresh replaces the one that plays, which says nothing more.
+    phase('playing');
+    act(() =>
+      channel.emit(STORY_RENDER_PHASE_CHANGED, { storyId, newPhase: 'loading', remount: true })
+    );
+    phase('finished');
+    expect(result.current.playing).toBe(false);
   });
 
   describe('components', () => {

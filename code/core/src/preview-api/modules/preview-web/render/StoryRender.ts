@@ -106,12 +106,19 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
   }
 
-  private async runPhase(signal: AbortSignal, phase: RenderPhase, phaseFn?: () => Promise<void>) {
+  // `remount` says the render draws the story afresh, in place of the renders under way.
+  private async runPhase(
+    signal: AbortSignal,
+    phase: RenderPhase,
+    phaseFn?: () => Promise<void>,
+    { remount }: { remount?: boolean } = {}
+  ) {
     this.phase = phase;
     this.channel.emit(STORY_RENDER_PHASE_CHANGED, {
       newPhase: this.phase,
       renderId: this.renderId,
       storyId: this.id,
+      ...(remount && { remount }),
     });
     if (phaseFn) {
       await phaseFn();
@@ -309,9 +316,14 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         storyFn: () => unboundStoryFn(context),
         unboundStoryFn,
       };
-      await this.runPhase(abortSignal, 'loading', async () => {
-        context.loaded = await applyLoaders(hookContext);
-      });
+      await this.runPhase(
+        abortSignal,
+        'loading',
+        async () => {
+          context.loaded = await applyLoaders(hookContext);
+        },
+        { remount: remounts }
+      );
 
       if (abortSignal.aborted) {
         return;

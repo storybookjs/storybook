@@ -106,11 +106,11 @@ describe('renderFromCode', () => {
   it('names a spy that the code gives a prop after the prop, and keeps a name it was given', async () => {
     const clicked = fn();
     const named = fn().mockName('typed');
-    const render = await renderFromCode(
-      `<div><button onClick={clicked} /><input onChange={named} /></div>`,
-      { scope: { clicked, named }, render: fileRender, onError }
-    );
-    await draw(render);
+    await renderFromCode(`<div><button onClick={clicked} /><input onChange={named} /></div>`, {
+      scope: { clicked, named },
+      render: fileRender,
+      onError,
+    });
 
     expect([clicked.getMockName(), named.getMockName()]).toEqual(['onClick', 'typed']);
   });

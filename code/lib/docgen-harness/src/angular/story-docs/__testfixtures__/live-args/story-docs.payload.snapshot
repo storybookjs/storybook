@@ -48,13 +48,15 @@ export class DemoComponent {}",
           {
             "arg": "formatter",
             "kind": "prop",
-            "space": " ",
+            "space": "
+  ",
             "text": "",
           },
           {
             "arg": "label",
             "kind": "prop",
-            "space": " ",
+            "space": "
+  ",
             "text": "",
           },
           "
@@ -110,7 +112,8 @@ export class DemoComponent {
           {
             "arg": "control",
             "kind": "prop",
-            "space": " ",
+            "space": "
+  ",
             "text": "",
           },
           "
@@ -159,13 +162,15 @@ export class DemoComponent {
           {
             "arg": "control",
             "kind": "prop",
-            "space": " ",
+            "space": "
+  ",
             "text": "",
           },
           {
             "arg": "formatter",
             "kind": "prop",
-            "space": " ",
+            "space": "
+  ",
             "text": "",
           },
           "

@@ -1,5 +1,11 @@
 {
   "argTypes": {
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
+      }
+    },
     "interval": {
       "name": "interval",
       "table": {
@@ -24,8 +30,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "ngOnInit": {
@@ -38,8 +43,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "time": {

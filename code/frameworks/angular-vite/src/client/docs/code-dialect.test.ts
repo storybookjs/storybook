@@ -185,4 +185,10 @@ describe('what a tag gives', () => {
     expect(angular.gives('classes', of('properties'))).toBe(false);
     expect(angular.gives('focus', of('methods'))).toBe(false);
   });
+
+  it('is nothing its props table hides, which completions do not offer either', () => {
+    const hidden = { name: 'x', table: { disable: true } };
+    expect(angular.gives('children', hidden)).toBe(false);
+    expect(angular.gives('sbAction', hidden)).toBe(false);
+  });
 });

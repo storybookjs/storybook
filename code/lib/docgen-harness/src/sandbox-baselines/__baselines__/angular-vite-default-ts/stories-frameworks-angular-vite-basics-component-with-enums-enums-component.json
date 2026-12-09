@@ -15,6 +15,12 @@
         "value": ["Type Alias 1", "Type Alias 2", "Type Alias 3"]
       }
     },
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
+      }
+    },
     "enumAlias": {
       "description": "Type Aliased Enum Type",
       "name": "enumAlias",

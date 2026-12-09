@@ -1,5 +1,17 @@
 {
   "argTypes": {
+    "baz": {
+      "name": "baz",
+      "table": {
+        "disable": true
+      }
+    },
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
+      }
+    },
     "el": {
       "name": "el",
       "table": {
@@ -12,6 +24,12 @@
       "type": {
         "name": "other",
         "value": "empty-enum"
+      }
+    },
+    "foo": {
+      "name": "foo",
+      "table": {
+        "disable": true
       }
     },
     "generatedTemplate": {

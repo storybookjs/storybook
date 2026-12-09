@@ -254,7 +254,12 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       // A prop that is taken out is out wherever the tag has it.
       return value === undefined ? (this.withProp(written, at, prop, value) ?? written) : written;
     },
-    takesArgs: (code) => syntax.takesArgs?.(syntax.parse(code)),
+    takesArgs: (code) =>
+      syntax.takesArgs
+        ? syntax.takesArgs(syntax.parse(code))
+        : dialect.drawnByRender
+          ? undefined
+          : false,
     placeAt(code, at) {
       const node = syntax.parse(code).resolveInner(at, -1);
       if (syntax.start.includes(node.name) && code.slice(node.from, at) === '<') {
@@ -299,6 +304,6 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
         : undefined;
     },
     openProp: (prop, holds) =>
-      (holds !== 'text' && dialect.openAttribute?.(prop, holds === 'event')) || [`${prop}="`, '"'],
+      (holds !== 'text' && dialect.openAttribute?.(prop, holds)) || [`${prop}="`, '"'],
   };
 }

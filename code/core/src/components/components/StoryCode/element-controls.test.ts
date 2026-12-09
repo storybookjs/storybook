@@ -1,13 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ArgTypes } from 'storybook/internal/types';
+
 import { codeLanguage } from '../../../code-element/index.ts';
 import { mergeServiceArgTypes as inferRows } from '../../../docs-tools/argTypes/docgenServiceArgTypes.ts';
-import {
-  controlledElement,
-  elementControls,
-  elementRows,
-  watchComponent,
-} from './element-controls.ts';
+import { controlledElement, elementControls, elementRows } from './element-controls.ts';
 
 const jsx = await codeLanguage({
   grammar: 'jsx',
@@ -74,6 +71,7 @@ describe('controlledElement of markup', () => {
     attribute: (name) => ({ prop: name }),
     printAttribute: (prop, value) => `${prop}="${value}"`,
     printChildren: String,
+    drawnByRender: true,
   });
 
   it('is the args where a render of the story draws the markup with them', async () => {
@@ -204,6 +202,8 @@ describe('elementControls', () => {
     at?: number;
     first?: string[];
     takesArgs?: boolean;
+    names?: string[];
+    fetched?: { name: string; argTypes: ArgTypes };
   }) => {
     const update = vi.fn();
     const reset = vi.fn();
@@ -228,7 +228,8 @@ describe('elementControls', () => {
         parameters: { __isArgsStory: input.takesArgs ?? false },
         inferRows,
       },
-      fetched: undefined,
+      names: input.names,
+      fetched: input.fetched,
       onWrite,
     });
     return { controls, update, reset, onWrite };
@@ -286,15 +287,29 @@ describe('elementControls', () => {
 
   it('asks for the props of another component only once a caret is in one', () => {
     const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
-    expect(read({ typed: nested, at: 1 }).controls).toMatchObject({
+    const names = ['Card', 'Button'];
+    expect(read({ typed: nested, at: 1, names }).controls).toMatchObject({
       name: 'Card',
-      other: { name: 'Card', at: 0 },
+      other: 'Card',
     });
     const withoutButton = '<Card>Go</Card>';
-    expect(read({ typed: withoutButton }).controls).toMatchObject({
+    expect(read({ typed: withoutButton, names }).controls).toMatchObject({
       name: 'Card',
       other: undefined,
     });
+    expect(read({ typed: nested, at: 1, names: ['Button'] }).controls).toMatchObject({
+      other: undefined,
+    });
+  });
+
+  it('has the props fetched for the name the element draws, and no others', () => {
+    const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
+    const fetched = { name: 'Card', argTypes: { tone: { name: 'tone' } } };
+    const rows = (input: Parameters<typeof read>[0]) =>
+      Object.keys(element(read({ typed: nested, at: 1, ...input }).controls).rows);
+    expect(rows({ names: ['Card'], fetched })).toContain('tone');
+    expect(rows({ names: ['Card'], fetched: { ...fetched, name: 'Menu' } })).not.toContain('tone');
+    expect(rows({ names: undefined, fetched })).not.toContain('tone');
   });
 
   it('leaves the args on for a function that takes them, also once it is typed', () => {
@@ -310,76 +325,5 @@ describe('elementControls', () => {
     expect(read({ typed: `'text`, error: { message: 'Unterminated string' } }).controls).toEqual({
       off: false,
     });
-  });
-});
-
-describe('watchComponent', () => {
-  type Listener = (state: { data?: unknown }) => void;
-  const serviceOf = () => {
-    const names = new Set<Listener>();
-    const components = new Map<string, Listener>();
-    const left: string[] = [];
-    const service = {
-      queries: {
-        storyComponents: {
-          subscribe: (_input: unknown, listener: Listener) => {
-            names.add(listener);
-            return () => left.push('names');
-          },
-        },
-        storyComponent: {
-          subscribe: ({ key }: { key: string }, listener: Listener) => {
-            components.set(key, listener);
-            return () => left.push(key);
-          },
-        },
-      },
-    };
-    const say = (data: unknown) => names.forEach((listener) => listener({ data }));
-    return { service: service as never, say, components, left };
-  };
-
-  it('hears the props of the component the name has, and of the one it has next', () => {
-    const { service, say, components, left } = serviceOf();
-    const onArgTypes = vi.fn();
-    watchComponent(jsx, service, 'card', tag('Button'), onArgTypes);
-
-    say({ id: 'card', components: { Button: 'one' } });
-    components.get('one')!({ data: { argTypes: { size: { name: 'size' } } } });
-    expect(onArgTypes).toHaveBeenLastCalledWith({ size: { name: 'size' } });
-
-    say({ id: 'card', components: { Button: 'two' } });
-    expect(left).toEqual(['one']);
-    components.get('two')!({ data: { argTypes: { kind: { name: 'kind' } } } });
-    expect(onArgTypes).toHaveBeenLastCalledWith({ kind: { name: 'kind' } });
-  });
-
-  it('keeps the props it heard when the component is gone under its key', () => {
-    const { service, say, components } = serviceOf();
-    const onArgTypes = vi.fn();
-    watchComponent(jsx, service, 'card', tag('Button'), onArgTypes);
-    say({ id: 'card', components: { Button: 'one' } });
-    components.get('one')!({ data: { argTypes: {} } });
-
-    components.get('one')!({ data: undefined });
-
-    expect(onArgTypes).toHaveBeenCalledTimes(1);
-  });
-
-  it('asks for nothing while the story files do not name the component', () => {
-    const { service, say, components } = serviceOf();
-    watchComponent(jsx, service, 'card', tag('constructor'), vi.fn());
-    say({ id: 'card', components: { Button: 'one' } });
-    expect(components.size).toBe(0);
-  });
-
-  it('stops listening to the names and to the component', () => {
-    const { service, say, left } = serviceOf();
-    const leave = watchComponent(jsx, service, 'card', tag('Button'), vi.fn());
-    say({ id: 'card', components: { Button: 'one' } });
-
-    leave();
-
-    expect(left).toEqual(['names', 'one']);
   });
 });

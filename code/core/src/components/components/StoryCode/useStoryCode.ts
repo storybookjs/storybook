@@ -38,7 +38,8 @@ export const framedPreview = (): Preview => {
 // Of the components the service knows for the story's file, the ones the story's preview hands out
 // to typed code: the service also names an import the file never reads, which no code can draw. A
 // dialect whose tags call a component by something else than a name of the file says what a tag
-// opens with to draw each.
+// opens with to draw each; its names are no names of the file to keep those by, and its service
+// names only what the code can draw.
 function storyCodeComponents(
   storyId: StoryId,
   preview: () => Preview,

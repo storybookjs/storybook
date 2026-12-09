@@ -120,6 +120,18 @@ describe('renderFromCode', () => {
       expect(() => compile('html`<p class=${GREETING}>a</p>`')).not.toThrow();
     });
 
+    it('updates what typed code drew before where its templates read the same, so the elements stay', () => {
+      draw(compile('html`<p>${GREETING}</p>`'));
+      const drawn = canvas.querySelector('p');
+
+      expect(draw(compile('html`<p>${GREETING + "!"}</p>`'))).toBe(
+        '<div id="root-inner"><p>Hello!</p></div>'
+      );
+      expect(canvas.querySelector('p')).toBe(drawn);
+      draw(compile('html`<p title="x">${GREETING}</p>`'));
+      expect(canvas.querySelector('p')).not.toBe(drawn);
+    });
+
     it('hands a template a render function leaves open to onError and keeps what the canvas shows', () => {
       draw(compile('html`<p>Before</p>`'));
 

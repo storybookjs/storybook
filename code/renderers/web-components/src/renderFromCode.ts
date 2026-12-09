@@ -48,6 +48,21 @@ function stillOpen(code: string, offset: number) {
   });
 }
 
+// The first strings lit was given for each template, by their text. Lit draws a template it has
+// drawn into a place again by updating its values, and knows a template by its strings: typed code
+// evaluated again gives new ones, also where the template reads the same. The last templates only.
+const templates = new Map<string, TemplateStringsArray>();
+function sameStrings(strings: TemplateStringsArray) {
+  const text = strings.raw.join('\u0000');
+  const known = templates.get(text) ?? strings;
+  templates.delete(text);
+  templates.set(text, known);
+  if (templates.size > 100) {
+    templates.delete(templates.keys().next().value!);
+  }
+  return known;
+}
+
 // Code that starts with a tag is html, drawn as a page draws it, scripts included. Other code is
 // JavaScript as a story's render writes it, which runs as typed: lit's `html` needs no compiler.
 // Either is not drawn while it leaves a tag or a quote open: the story stays as it was.
@@ -72,7 +87,7 @@ export const renderFromCode: RenderFromCode<WebComponentsRenderer> = (code, { sc
               const start = Math.max(0, code.indexOf(strings.raw[0]));
               throw stillOpen(code, start + openAt(strings.raw.join('0')));
             }
-            return html(strings, ...values);
+            return html(sameStrings(strings), ...values);
           },
         }
       : scope;

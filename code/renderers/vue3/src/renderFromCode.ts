@@ -5,16 +5,14 @@ import {
   type ComponentOptions,
   type InjectionKey,
   type ShallowRef,
-  camelize,
-  capitalize,
   compile,
-  getCurrentInstance,
   h,
   inject,
   isReactive,
   isVNode,
   onErrorCaptured,
   provide,
+  resolveComponent,
   shallowRef,
   toRefs,
 } from 'vue';
@@ -27,7 +25,7 @@ type Edit = {
   // The cache of `v-once` and `v-memo`, by place in the template: the edit's own, on each canvas.
   cache: unknown[];
   // The tags of the edit that only a component can answer to, with their line.
-  tags: { name: string; line: number }[];
+  tags: Tag[];
   onError: (error: unknown) => void;
 };
 
@@ -88,7 +86,8 @@ type TemplateNode = {
 type Tag = { name: string; line: number };
 
 // The tags of a template that can only be components, as Vue reads them: a custom element's name
-// has no capital, Vue's own components resolve themselves, and a tag with a dot reads the setup.
+// has no capital, and Vue's own components resolve themselves. A template compiled in a browser
+// resolves a tag with a dot by its whole name too, so `<Modal.Root>` finds no `Modal` of the setup.
 const BUILT_IN = new Set([
   'BaseTransition',
   'Component',
@@ -100,28 +99,16 @@ const BUILT_IN = new Set([
 ]);
 const collectTags = (tags: Tag[]) => (node: unknown) => {
   const { type, tag = '', tagType, loc } = node as TemplateNode;
-  if (
-    type === 1 &&
-    tagType === 1 &&
-    /^[A-Z]/.test(tag) &&
-    !tag.includes('.') &&
-    !BUILT_IN.has(tag)
-  ) {
+  if (type === 1 && tagType === 1 && /^[A-Z]/.test(tag) && !BUILT_IN.has(tag)) {
     tags.push({ name: tag, line: loc.start.line });
   }
 };
 // Vue compiles a template it compiled before from its cache, without reading it again.
 const tagsOf = new WeakMap<object, Tag[]>();
 
-// Whether a component is one this story knows, looked up as Vue looks up a tag's component.
-const knows = (components: object, name: string) =>
-  [name, camelize(name), capitalize(camelize(name))].some(
-    (key) => key in components || getCurrentInstance()?.appContext.app.component(key)
-  );
-
 // The line of the first expression of a template that is no JavaScript, read as Vue reads it in
-// development: a value, a listener (its statements when it has a `;`), the names a slot or a
-// `v-for` gives.
+// development: a value, a listener of an event (its statements when it has a `;`), the names a
+// slot or a `v-for` gives.
 function lineOfInvalidExpression(template: string): number | undefined {
   const invalid = (code: string) => {
     try {
@@ -166,7 +153,7 @@ function lineOfInvalidExpression(template: string): number | undefined {
                     exp,
                     name === 'slot'
                       ? areNames
-                      : name === 'on' && exp?.content.includes(';')
+                      : name === 'on' && arg && exp?.content.includes(';')
                         ? areStatements
                         : isValue,
                   ],
@@ -174,7 +161,7 @@ function lineOfInvalidExpression(template: string): number | undefined {
               ),
           ];
           const found = checks.find(
-            ([expression, valid]) => expression?.content && !valid(expression.content)
+            ([expression, valid]) => expression?.content.trim() && !valid(expression.content)
           );
           if (found) {
             line = found[0]!.loc.start.line;
@@ -242,8 +229,9 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
       render: Object.assign(
         (context: object) => {
           try {
+            // Vue gives back the name of a tag that no component answers to.
             const unknown = shown.value!.tags.find(
-              ({ name }) => !knows(template.components!, name)
+              ({ name }) => typeof resolveComponent(name) === 'string'
             );
             if (unknown) {
               throw new Error(

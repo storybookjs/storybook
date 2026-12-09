@@ -16,6 +16,7 @@ import {
 
 import { renderToCanvas } from './render.ts';
 import { renderFromCode } from './renderFromCode.ts';
+import { DocsRenderer } from './renderer/DocsRenderer.ts';
 import { RendererFactory } from './renderer/RendererFactory.ts';
 import type { AngularRenderer } from './types.ts';
 
@@ -175,10 +176,14 @@ describe('renderFromCode', () => {
     expect(root.querySelector('sb-tag')).toBe(drawn);
     expect(drawn?.getAttribute('label')).toBe('three');
 
-    // Drawn afresh, the element is created with the attribute its code gives it.
+    // Drawn afresh, the element is created with the attribute its code gives it, also where the
+    // app is gone and the skeleton is the same.
     await drawCode('<sb-tag label="three" /><i></i>');
     expect(root.querySelector('sb-tag')).not.toBe(drawn);
     expect(root.textContent).toBe('three:three');
+    await DocsRenderer.resetApplications();
+    await drawCode('<sb-tag label="four" /><i></i>');
+    expect(root.textContent).toBe('four:four');
   });
 
   it("draws a story's own template as written", async () => {

@@ -9,6 +9,7 @@ import { templateValues } from './template-values.ts';
 class ButtonComponent {
   @Input() label = '';
   @Input() size = 'medium';
+  @Input() only = false;
 }
 
 @Component({ selector: 'input[sbInput]', standalone: true, template: '' })
@@ -124,6 +125,14 @@ describe('templateValues', () => {
       ),
       skeleton: template.replace('tone="danger"', '[tone]="__sbValue0" [attr.tone]="__sbValue1"'),
       values: { __sbValue0: 'danger', __sbValue1: 'danger' },
+    });
+  });
+
+  it('keeps an input named as an event handler as written, which Angular binds as no attribute', () => {
+    expect(templateValues(`<sb-button only="x" [only]="'y'" />`, [ButtonComponent])).toEqual({
+      template: `<sb-button only="x" [only]="__sbValue0" />`,
+      skeleton: `<sb-button only="x" [only]="__sbValue0" />`,
+      values: { __sbValue0: 'y' },
     });
   });
 

@@ -122,8 +122,12 @@ export function templateValues(
         inputs.forEach((input) => takes.inputs.add(input));
         named.forEach((name) => takes.named.add(name));
       });
+      // Angular binds no attribute named as an event handler (`only`), so such an input stays too.
       const gives = (name: string) =>
-        takes.inputs.has(name) && !takes.named.has(name) && !ofElement(element.name, name);
+        takes.inputs.has(name) &&
+        !takes.named.has(name) &&
+        !ofElement(element.name, name) &&
+        !/^on/i.test(name);
       // An input given as text is also an attribute of the element, and one bound to a literal is
       // not: both read the attribute from a prop, which holds nothing for the binding, so the one
       // form written over the other has the same skeleton. A container has no attributes.

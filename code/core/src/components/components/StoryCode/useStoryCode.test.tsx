@@ -175,6 +175,17 @@ describe('useStoryCode', () => {
       expect(preview.storyCodeNames).toHaveBeenCalledWith({ storyId });
     });
 
+    it('names every custom element the service knows, which no code needs to hand out', async () => {
+      const { components } = setup({
+        'sl-button': 'key-of-sl-button',
+        // An Angular selector that is no tag.
+        'button[mat-button]': 'key-of-mat-button',
+        Unused: 'key-of-unused',
+      });
+
+      expect(await components().names()).toEqual(['sl-button']);
+    });
+
     it('names what a tag opens with, where the dialect calls components by something else', async () => {
       // The renderer registers its dialect on `globalThis`.
       vi.stubGlobal(Symbol.for('storybook/code-element/dialect') as unknown as string, {

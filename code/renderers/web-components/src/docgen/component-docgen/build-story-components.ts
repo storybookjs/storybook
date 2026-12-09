@@ -7,6 +7,7 @@ import { resolve } from 'pathe';
 import { mapArgTypes } from './arg-types/map-arg-types.ts';
 import type { BuildDocgenContext } from './build-docgen.ts';
 import type { TagResolver } from './tag-resolver.ts';
+import type { CemManager } from './manifest/cem-manager.ts';
 import type { ManifestDeclaration } from './manifest/types.ts';
 import { parseStoryFile, resolveStoryComponent } from './resolve-component/resolve-component.ts';
 
@@ -20,18 +21,31 @@ function namedTags(code: string, metaTag: string | undefined): string[] {
   return [...new Set([...(metaTag ? [metaTag] : []), ...written])].sort();
 }
 
-const toStoryComponent = (declaration: ManifestDeclaration): StoryComponent => ({
-  description: extractComponentDescription(undefined, declaration.description).description,
-  argTypes: mapArgTypes(declaration),
-});
+// By declaration, which a manifest keeps while it is unchanged: every story file names them all.
+const mapped = new WeakMap<ManifestDeclaration, StoryComponent>();
+const toStoryComponent = (declaration: ManifestDeclaration): StoryComponent => {
+  let component = mapped.get(declaration);
+  if (!component) {
+    component = {
+      description: extractComponentDescription(undefined, declaration.description).description,
+      argTypes: mapArgTypes(declaration),
+    };
+    mapped.set(declaration, component);
+  }
+  return component;
+};
 
 export interface BuildStoryComponentsContext extends BuildDocgenContext {
   // For the tags a story file names besides the one of its meta, which `resolver` resolves.
   namedTagResolver: TagResolver;
+  // The elements of the project's manifests, where it has any.
+  manifest?: Pick<CemManager, 'refresh'>;
 }
 
 // The answer to an input that asks for `storyComponents`: every custom element the story file names
-// that has a declaration, under its tag name. `undefined` when the file cannot be read or parsed.
+// that has a declaration, and every element of the manifests, under its tag name. A custom element
+// is defined for the whole page, so a story's code can write any of them. `undefined` when the file
+// cannot be read or parsed.
 export async function buildStoryComponentsPayload(
   input: DocgenProviderInput,
   context: BuildStoryComponentsContext
@@ -55,6 +69,9 @@ export async function buildStoryComponentsPayload(
     if ('declaration' in found) {
       storyComponents[tag] = toStoryComponent(found.declaration);
     }
+  }
+  for (const [tag, { declaration }] of (await context.manifest?.refresh())?.tags ?? []) {
+    storyComponents[tag] ??= toStoryComponent(declaration);
   }
 
   return {

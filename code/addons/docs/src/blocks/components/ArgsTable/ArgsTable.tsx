@@ -198,9 +198,9 @@ const Card = styled(TablePositionWrapper)(({ theme }) => ({
   // columns have the card's width between them: a control is as wide as its column, and a name too
   // long for its column breaks, so neither leaves the card.
   '@container (max-width: 599px)': {
-    'th:nth-of-type(2), td:nth-of-type(2), th:nth-of-type(3), td:nth-of-type(3)': {
-      display: 'none',
-    },
+    // A cell that spans columns, as a section's, spans the card.
+    'th:nth-of-type(2), td:nth-of-type(2):not([colspan]), th:nth-of-type(3), td:nth-of-type(3):not([colspan])':
+      { display: 'none' },
     table: { tableLayout: 'fixed' },
     'table thead th:first-of-type, table td:first-of-type': {
       width: '40%',
@@ -211,6 +211,8 @@ const Card = styled(TablePositionWrapper)(({ theme }) => ({
       width: '100%',
       minWidth: 0,
     },
+    // What stands beside a control, as the button that edits an object as text, goes under it.
+    'td:last-of-type > div': { flexWrap: 'wrap' },
   },
 }));
 

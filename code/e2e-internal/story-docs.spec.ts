@@ -657,6 +657,28 @@ test.describe('story-docs open service', () => {
       const overflow = await card.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(overflow).toBe(0);
     });
+
+    // A section's row spans the card, as the rows of its props do.
+    test('have sections as wide as the card', async ({ page }) => {
+      await gotoStory(page, '/docs/addons-docs-blocks-blocks-controls--docs');
+      const section = previewFrame(page)
+        .locator('.docblock-argstable-card tbody tr[title]')
+        .first();
+      await expect(section).toBeVisible({ timeout: PREVIEW_STORY_TIMEOUT });
+      const short = await section.evaluate((first) => {
+        const card = first.closest('.docblock-argstable-card')!;
+        const right = card.querySelector('table')!.getBoundingClientRect().right;
+        return [...card.querySelectorAll('tbody tr[title]')]
+          .filter((row) => {
+            const shown = [...row.children].filter(
+              (cell) => getComputedStyle(cell).display !== 'none'
+            );
+            return Math.max(...shown.map((cell) => cell.getBoundingClientRect().right)) < right - 1;
+          })
+          .map((row) => row.textContent?.trim());
+      });
+      expect(short).toStrictEqual([]);
+    });
   });
 
   // The table of the element the caret is in changes once when the caret goes to another: its rows

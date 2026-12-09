@@ -130,8 +130,19 @@ export type BaseIndexInput = {
    * matched.
    */
   metaId?: MetaId;
-  /** Tags for filtering entries in Storybook and its tools. */
+  /**
+   * Tags for filtering entries in Storybook and its tools. For a story, these are the tags of the
+   * meta followed by the tags of the story. Storybook adds the project tags.
+   */
   tags?: Tag[];
+  /**
+   * The tags of the meta alone, before any story adds or removes tags. Docs entries of the file take
+   * their tags from here. If unspecified, they take the {@link tags} of the file's first entry.
+   *
+   * Optional only for backward compatibility with existing indexers. We strongly recommend that you
+   * set it. A future major version of Storybook will require it.
+   */
+  metaTags?: Tag[];
   /**
    * The id of the entry, auto-generated from {@link title}/{@link metaId} and {@link exportName} if
    * unspecified. If specified, the story in the CSF file _must_ have a matching id set at
@@ -164,16 +175,6 @@ export interface V3CompatIndexEntry extends Omit<StoryIndexEntry, 'type' | 'tags
   kind: ComponentTitle;
   story: StoryName;
   parameters: Parameters;
-}
-
-export interface StoryIndexV2 {
-  v: number;
-  stories: Record<
-    StoryId,
-    Omit<V3CompatIndexEntry, 'title' | 'name' | 'importPath'> & {
-      name?: StoryName;
-    }
-  >;
 }
 
 export interface StoryIndexV3 {

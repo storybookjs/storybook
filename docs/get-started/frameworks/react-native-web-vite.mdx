@@ -28,7 +28,7 @@ You can then get started [writing stories](../whats-a-story.mdx), [running tests
   versions={[
     {
       name: 'React Native',
-      range: '≥ 0.72',
+      range: '≥ 0.74.5',
       icon: '/images/logos/renderers/logo-react.svg',
     },
     {
@@ -38,7 +38,7 @@ You can then get started [writing stories](../whats-a-story.mdx), [running tests
     },
     {
       name: 'Vite',
-      range: '≥ 5',
+      range: '≥ 6.3',
       icon: '/images/logos/builders/vite.svg',
     },
   ]}
@@ -104,6 +104,37 @@ After installation, you'll see instructions for both environments:
 
 However, you can install them separately if one version is installed. You can add a React Native Web Storybook alongside an existing React Native Storybook by running the install command and selecting "React Native Web" in the setup wizard, and vice versa.
 
+## Component documentation
+
+Storybook reads your components' props and JSDoc comments, a step called docgen, to generate [controls](../../essentials/controls.mdx) and [documentation](../../writing-docs/autodocs.mdx), and to improve [skill output](../../ai/skills/component-docs.mdx). New projects need no docgen configuration and no extra packages.
+
+This framework supports three docgen engines:
+
+| Docgen engine             | Runs         | Status                         |
+| ------------------------- | ------------ | ------------------------------ |
+| `react-component-meta`    | Server-side  | Recommended, AI-ready, default |
+| `react-docgen`            | Builder-side | Deprecated                     |
+| `react-docgen-typescript` | Builder-side | Deprecated                     |
+
+<Callout variant="info">
+
+The Storybook 10 builder-based docgen is still available, but it is deprecated. It will be removed in Storybook 12. To use it:
+
+1. Set [`features.docgenServer: false`](../../api/main-config/main-config-features.mdx#docgenserver) in your main config.
+2. Set the package you want to use in [`typescript.reactDocgen`](../../api/main-config/main-config-typescript.mdx#reactdocgen). The default is `'react-docgen'`.
+3. Install the packages for that mode in your devDependencies:
+
+| `typescript.reactDocgen`    | Packages to install                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------- |
+| `'react-docgen'` (default)  | `react-docgen`                                                                          |
+| `'react-docgen-typescript'` | `@joshwooding/vite-plugin-react-docgen-typescript@^0.7.0` and `react-docgen-typescript` |
+
+When a docgen package is missing, Storybook stops and prints the install command. To run without docgen instead, set `typescript.reactDocgen: false`.
+
+Projects on TypeScript 7.0 cannot use server-side docgen. Projects on TypeScript 7.1 or newer can. See [TypeScript 7](../../configure/integration/typescript.mdx#typescript-7).
+
+</Callout>
+
 ## FAQ
 
 ### How do I migrate from the React Native Web addon?
@@ -136,95 +167,35 @@ Finally, remove the addon and similar packages (i.e., `@storybook/react-webpack5
 
 You can pass an options object for additional configuration if needed:
 
-```ts title=".storybook/main.ts"
-import type { StorybookConfig } from '@storybook/react-native-web-vite';
+<CodeSnippets path="react-native-web-vite-framework-options.md" />
 
-const config: StorybookConfig = {
-  framework: {
-    name: '@storybook/react-native-web-vite',
-    options: {
-      modulesToTranspile: ['my-library'], // add libraries that are not transpiled for web by default
+The available options are:
 
-      // You should apply babel plugins and presets here for your project that you want to apply to your code
-      // for example put the reanimated preset here if you are using reanimated
-      // or the nativewind jsxImportSource for example
-      pluginReactOptions: {
-        jsxRuntime: 'automatic' | 'classic', // default: 'automatic'
-        jsxImportSource: string, // default: 'react'
-        babel:{
-          plugins: Array<string | [string, any]>,
-          presets: Array<string | [string, any]>,
-          // ... other compatible babel options
-        }
-        include: Array<string|RegExp>,
-        exclude: Array<string|RegExp>,
-        // ... other compatible @vitejs/plugin-react options
-      }
-    },
-  },
-};
+#### `modulesToTranspile`
 
-export default config;
-```
+Type: `string[]`
 
-#### Example configuration for reanimated
+Add packages that are not transpiled for the web by default (`react-native`, `@react-native`, `expo`, and `@expo` are included automatically).
 
-```ts title=".storybook/main.ts"
-const config: StorybookConfig = {
-  // ... rest of config
+<CodeSnippets path="react-native-web-vite-options-transpile.md" />
 
-  framework: {
-    name: '@storybook/react-native-web-vite',
-    options: {
-      pluginReactOptions: {
-        babel: {
-          plugins: [
-            '@babel/plugin-proposal-export-namespace-from',
-            'react-native-reanimated/plugin',
-          ],
-        },
-      },
-    },
-  },
+#### `pluginReactOptions`
 
-  // ... rest of config
-};
-```
+Type: `Record<string, any>`
 
-#### Example configuration for nativewind
+Options forwarded to `vite-plugin-rnw` / React JSX and Babel transformation, including `jsxRuntime` (`'automatic' | 'classic'`, default `'automatic'`), `jsxImportSource` (default `'react'`), `babel` (`plugins`, `presets`, and other compatible Babel options), `include`, and `exclude`.
 
-```ts title=".storybook/main.ts"
-const config: StorybookConfig = {
-  // ... rest of config
+##### React Native Reanimated configuration
 
-  framework: {
-    name: '@storybook/react-native-web-vite',
-    options: {
-      pluginReactOptions: {
-        jsxImportSource: 'nativewind',
-      },
-    },
-  },
-};
-```
+To enable support for the React Native [Reanimated](https://docs.swmansion.com/react-native-reanimated/) library, add the following configuration to the `pluginReactOptions` option:
 
-#### Example configuration to transpile additional node_modules
+<CodeSnippets path="react-native-web-vite-options-reanimated.md" />
 
-Let's say you need to transpile a library called `my-library` that is not transpiled for web by default.
-You can add it to the `modulesToTranspile` option.
+##### NativeWind configuration
 
-```ts title=".storybook/main.ts"
-const config: StorybookConfig = {
-  // ... rest of config
+If you're using the [NativeWind](https://www.nativewind.dev/) library for styling, you can enable support by adding the following configuration to the `pluginReactOptions` option:
 
-  framework: {
-    name: '@storybook/react-native-web-vite',
-    options: {
-      modulesToTranspile: ['my-library'],
-    },
-  },
-};
-```
+<CodeSnippets path="react-native-web-vite-options-nativewind.md" />
 
 #### `builder`
 

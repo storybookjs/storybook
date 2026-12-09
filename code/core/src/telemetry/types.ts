@@ -26,8 +26,6 @@ export type EventType =
   | 'core-config'
   | 'remove'
   | 'save-story'
-  | 'create-new-story-file'
-  | 'create-new-story-file-search'
   | 'open-in-editor'
   | 'testing-module-watch-mode'
   | 'testing-module-completed-report'
@@ -49,7 +47,6 @@ export type EventType =
   | 'sidebar-filter'
   | 'tools-command'
   | 'skills-get'
-  | 'ai-command'
   | 'ai-init-opt-in'
   | 'ai-prompt-nudge'
   | 'ai-setup'
@@ -148,8 +145,6 @@ export type PnpmNodeLinker = 'isolated' | 'hoisted' | 'pnp';
 export type NodeLinker = 'node_modules' | YarnNodeLinker | PnpmNodeLinker;
 
 export interface Options {
-  retryDelay: number;
-  immediate: boolean;
   configDir?: string;
   enableCrashReports?: boolean;
   stripMetadata?: boolean;

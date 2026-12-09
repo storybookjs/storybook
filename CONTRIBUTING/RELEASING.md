@@ -232,6 +232,8 @@ When either a non-patch release or a patch release branch is merged into `latest
 
 The publish workflow runs in the "release" GitHub environment, which has the npm token required to publish packages to the `@storybook` npm organization. For security reasons, this environment can only be accessed from the four "core" branches: `main`, `next`, `latest-release` and `next-release`.
 
+The git pushes in the publish and prepare workflows use a token of the Storybook bot GitHub App (the same app as in [Syncing the skills](#syncing-the-skills)). Each job creates its token, and the token is revoked when the job ends. A push with `GITHUB_TOKEN` would not start other workflows, and it could not bypass the rulesets on `main` and `next`. The app needs access to `storybookjs/storybook` with **Contents: Read and write** and **Workflows: Read and write**, and it must be a bypass actor in the "Require PR" and "Require status check" rulesets.
+
 #### Syncing the skills
 
 The canonical skills live in [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/). [`storybookjs/skills`](https://github.com/storybookjs/skills) makes them installable without the Claude Code plugin, with Vercel's `skills` CLI, and [skills.sh](https://skills.sh) counts those installs. `storybook init` and `storybook upgrade` install them from there, at the tag of the project's Storybook version. That repository is release output: nobody edits its files directly, and a skill change ships with the next Storybook release. The publish workflow writes to it, and after a failed sync a maintainer runs the same script by hand (see below).
@@ -239,7 +241,7 @@ The canonical skills live in [`code/lib/claude-plugin/skills/`](../code/lib/clau
 Step 8 runs [`scripts/release/sync-skills.ts`](../scripts/release/sync-skills.ts), which:
 
 1. Clones `storybookjs/skills`: `next` for a prerelease, `main` for a release.
-2. Replaces its `skills/` directory with [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/) at the release tag `v<version>` created in step 5.
+2. Replaces its `skills/` directory with [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/) at the release tag `v<version>` created in step 5, without `storybook-init`. That skill adds Storybook to a project that has none, so only the plugins have it: `storybook init` and `storybook upgrade` install every skill of the repository.
 3. Commits only when something changed.
 4. Tags the branch head `v<version>` and pushes branch and tag together.
 

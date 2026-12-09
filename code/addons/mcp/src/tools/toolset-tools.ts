@@ -29,13 +29,8 @@ import { collectTelemetry } from '../telemetry.ts';
 import type { AddonContext } from '../types.ts';
 import { errorToMCPContent } from '../utils/errors.ts';
 import { resolveToolsetOrigin } from './toolset-origin.ts';
-import type { StorybookAiToolCallResult } from './tool-registry.ts';
 
 type Server = McpServer<any, AddonContext>;
-type ToolEnabled = Parameters<Server['tool']>[0]['enabled'];
-
-// The grouping behind the enable gate and the `X-MCP-Toolsets` header; not a telemetry field.
-export type McpToolsetGroup = keyof NonNullable<AddonContext['toolsets']>;
 
 export type ToolsetToolOptions = {
   /** Which toolset method backs this MCP tool. */
@@ -120,12 +115,18 @@ async function reportToolsetTelemetry(
   await collectTelemetry({ event, server, ...payload, toolset, tool });
 }
 
+type ToolCallResult = {
+  content: Array<{ type: 'text'; text: string }>;
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+};
+
 /** Runs one toolset method and unwraps its outcome into an MCP tool result. */
 export async function callToolsetMethod(
   server: Server,
   options: ToolsetToolOptions,
   input: unknown
-): Promise<StorybookAiToolCallResult> {
+): Promise<ToolCallResult> {
   const toolset = resolveToolset(options, server);
   const { methodName } = parseToolsetMethodId(options.method);
   const method = toolset.methods[methodName];
@@ -178,15 +179,11 @@ export function getToolsetToolMetadata(options: ToolsetToolOptions) {
 }
 
 /** Registers one toolset-backed MCP tool. */
-export function registerToolsetTool(
-  server: Server,
-  options: ToolsetToolOptions,
-  enabled: ToolEnabled
-): void {
+export function registerToolsetTool(server: Server, options: ToolsetToolOptions): void {
   // tmcp types the handler from the literal schema generic; toolset schemas resolve at runtime,
   // so both sides step out of that inference.
   server.tool(
-    { ...getToolsetToolMetadata(options), enabled } as never,
+    getToolsetToolMetadata(options) as never,
     ((input: unknown) => callToolsetMethod(server, options, input)) as never
   );
 }

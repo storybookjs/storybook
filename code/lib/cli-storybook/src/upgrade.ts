@@ -1,12 +1,20 @@
-import { hasStorybookSkills, installSkills } from 'storybook/internal/cli';
+import {
+  hasAddonVitest,
+  hasStorybookSkills,
+  installSkills,
+  refreshAgentInstructions,
+} from 'storybook/internal/cli';
 import { PackageManagerName } from 'storybook/internal/common';
 import {
   HandledError,
+  type JsPackageManager,
   JsPackageManagerFactory,
-  isCI,
+  effects,
+  getProjectRelativePath,
   isCorePackage,
+  isNpmPeerResolutionError,
   resolveStorybookVersionSpecifier,
-  getProcessAncestry,
+  runStorybookInstallPrecheck,
 } from 'storybook/internal/common';
 import {
   CLI_COLORS,
@@ -17,7 +25,6 @@ import {
 } from 'storybook/internal/node-logger';
 import type { LogLevel } from 'storybook/internal/node-logger';
 import {
-  MinimumReleaseAgeHandledError,
   UpgradeStorybookToLowerVersionError,
   UpgradeStorybookUnknownCurrentVersionError,
 } from 'storybook/internal/server-errors';
@@ -28,7 +35,8 @@ import picocolors from 'picocolors';
 import semver, { clean, lt } from 'semver';
 import { dedent } from 'ts-dedent';
 
-import { processAutoblockerResults } from './autoblock/utils.ts';
+import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
+import { getFiredBlockers, processAutoblockerResults } from './autoblock/utils.ts';
 import {
   type AutomigrationCheckResult,
   type AutomigrationResult,
@@ -41,7 +49,6 @@ import type { ProjectDoctorData, ProjectDoctorResults } from './doctor/types.ts'
 import {
   type CollectProjectsSuccessResult,
   getProjects,
-  shortenPath,
   upgradeStorybookDependencies,
 } from './util.ts';
 
@@ -66,35 +73,7 @@ export const getStorybookVersion = (line: string) => {
   };
 };
 
-const deprecatedPackages = [
-  {
-    minVersion: '6.0.0-alpha.0',
-    url: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#60-deprecations',
-    deprecations: [
-      '@storybook/addon-notes',
-      '@storybook/addon-info',
-      '@storybook/addon-contexts',
-      '@storybook/addon-options',
-      '@storybook/addon-centered',
-    ],
-  },
-  {
-    minVersion: '11.0.0',
-    url: 'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#nextjs-storybooknextjs-is-deprecated',
-    deprecations: ['@storybook/nextjs'],
-  },
-];
-
 const formatPackage = (pkg: Package) => `${pkg.package}@${pkg.version}`;
-
-const getStorybookVersionSpecifierFromCli = (): string | undefined => {
-  try {
-    return resolveStorybookVersionSpecifier(getProcessAncestry());
-  } catch {
-    // Ignore ancestry lookup failures and fall back to the dispatcher env var or embedded versions.
-    return resolveStorybookVersionSpecifier([]);
-  }
-};
 
 const warnPackages = (pkgs: Package[]) => pkgs.map((pkg) => `- ${formatPackage(pkg)}`).join('\n');
 
@@ -122,19 +101,6 @@ export const checkVersionConsistency = () => {
       ${warnPackages(outdated)}`
     );
   }
-
-  deprecatedPackages.forEach(({ minVersion, url, deprecations }) => {
-    if (semver.gte(latestVersion, minVersion)) {
-      const deprecated = storybookPackages.filter((pkg) => deprecations.includes(pkg.package));
-      if (deprecated.length > 0) {
-        logger.warn(
-          dedent`Found ${deprecated.length} deprecated packages since ${minVersion}
-          See ${url}
-          ${warnPackages(deprecated)}`
-        );
-      }
-    }
-  });
   logger.debug('End of version consistency check');
 };
 
@@ -142,7 +108,6 @@ export type UpgradeOptions = {
   skipCheck: boolean;
   skipAutomigrations?: boolean;
   packageManager?: PackageManagerName;
-  dryRun: boolean;
   yes: boolean;
   features?: string;
   force: boolean;
@@ -159,7 +124,7 @@ function getUpgradeResults(
   doctorResults: Record<string, ProjectDoctorResults>
 ) {
   const successfulProjects: string[] = [];
-  const failedProjects: string[] = [];
+  const failedProjects: { configDir: string; failedFixIds: string[] }[] = [];
   const projectsWithNoFixes: string[] = [];
 
   const allProjects = Object.entries(projectResults).map(([configDir, resultData]) => {
@@ -174,9 +139,13 @@ function getUpgradeResults(
       }
     );
 
-    const hasFailures = automigrationResults.some(
-      (fix) => fix.status === FixStatus.FAILED || fix.status === FixStatus.CHECK_FAILED
-    );
+    const failedFixIds = new Set([
+      ...automigrationResults
+        .filter((fix) => fix.status === FixStatus.FAILED || fix.status === FixStatus.CHECK_FAILED)
+        .map((fix) => fix.fixId),
+      ...resultData.fileFailures.map((failure) => failure.fixId),
+    ]);
+    const hasFailures = failedFixIds.size > 0;
     const hasSuccessfulFixes = automigrationResults.some(
       (fix) => fix.status === FixStatus.SUCCEEDED || fix.status === FixStatus.MANUAL_SUCCEEDED
     );
@@ -190,7 +159,7 @@ function getUpgradeResults(
 
     // Categorize this project
     if (hasFailures) {
-      failedProjects.push(configDir);
+      failedProjects.push({ configDir, failedFixIds: [...failedFixIds] });
     } else if (migratedSuccessfully) {
       successfulProjects.push(configDir);
     } else if (noFixesNeeded) {
@@ -244,18 +213,25 @@ function logUpgradeResults(
     // Display appropriate messages based on results
     if (successfulProjects.length > 0) {
       const successfulProjectsList = successfulProjects
-        .map((dir) => `  • ${shortenPath(dir)}`)
+        .map((dir) => `  • ${getProjectRelativePath(dir)}`)
         .join('\n');
       logger.log(`${CLI_COLORS.success('Successfully upgraded:')}\n${successfulProjectsList}`);
     }
 
-    const failedProjectsList = failedProjects.map((dir) => `  • ${shortenPath(dir)}`).join('\n');
+    const failedProjectsList = failedProjects
+      .map(
+        ({ configDir, failedFixIds }) =>
+          `  • ${getProjectRelativePath(configDir)} (${failedFixIds.join(', ')})`
+      )
+      .join('\n');
     logger.log(
-      `${CLI_COLORS.error('Failed to upgrade:')}\nSome automigrations failed, please check the logs in the log file for more details.\n${failedProjectsList}`
+      `${CLI_COLORS.error('Failed to upgrade:')}\nSome automigrations failed or skipped files. Review the upgrade output for details.\n${failedProjectsList}`
     );
 
     if (projectsWithNoFixes.length > 0) {
-      const projectList = projectsWithNoFixes.map((dir) => `  • ${shortenPath(dir)}`).join('\n');
+      const projectList = projectsWithNoFixes
+        .map((dir) => `  • ${getProjectRelativePath(dir)}`)
+        .join('\n');
       logger.log(`${CLI_COLORS.info('No applicable migrations:')}\n${projectList}`);
     }
   } else {
@@ -352,7 +328,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     throw new HandledError('--features cannot be combined with --skip-automigrations');
   }
 
-  const storybookVersionSpecifier = getStorybookVersionSpecifierFromCli();
+  const storybookVersionSpecifier = resolveStorybookVersionSpecifier();
   const projectsResult = await getProjects(options);
 
   if (projectsResult === undefined || projectsResult.selectedProjects.length === 0) {
@@ -360,11 +336,11 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     return;
   }
 
-  const { allProjects, selectedProjects: storybookProjects } = projectsResult;
+  const { allProjects, selectedProjects: storybookProjects, unreadProjects } = projectsResult;
 
   if (storybookProjects.length > 1) {
     logger.info(`Upgrading the following projects:
-          ${storybookProjects.map((p) => `${picocolors.cyan(shortenPath(p.configDir))}: ${picocolors.bold(p.beforeVersion)} -> ${picocolors.bold(p.currentCLIVersion)}`).join('\n')}`);
+          ${storybookProjects.map((p) => `${picocolors.cyan(getProjectRelativePath(p.configDir))}: ${picocolors.bold(p.beforeVersion)} -> ${picocolors.bold(p.currentCLIVersion)}`).join('\n')}`);
   } else {
     logger.info(
       `Upgrading from ${picocolors.bold(storybookProjects[0].beforeVersion)} to ${picocolors.bold(storybookProjects[0].currentCLIVersion)}`
@@ -399,6 +375,29 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
+      const fired = getFiredBlockers(storybookProjects);
+      const blockers = new Set(fired.map(({ blocker }) => blocker.id));
+      const outdatedDependencies = new Set(
+        fired
+          .filter(({ blocker }) => blocker === dependenciesBlocker)
+          .flatMap(({ result }) => result as Parameters<typeof dependenciesBlocker.log>[0])
+          .map(
+            ({ packageName, installedVersion }) =>
+              `${packageName}@${semver.major(installedVersion)}.${semver.minor(installedVersion)}`
+          )
+      );
+      await telemetry(
+        'exit',
+        {
+          eventType: 'upgrade',
+          reason: 'blockers',
+          blockers: [...blockers],
+          ...(outdatedDependencies.size > 0 && {
+            outdatedDependencies: [...outdatedDependencies],
+          }),
+        },
+        { stripMetadata: true }
+      );
       throw new HandledError('Blockers detected');
     }
 
@@ -417,54 +416,42 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     // Update dependencies in package.jsons for all projects
-    if (!options.dryRun) {
-      for (const project of storybookProjects) {
-        try {
-          await project.packageManager.precheckStorybookPackageInstall({
-            storybookVersion: project.currentCLIVersion,
-            nonInteractive: !!options.yes || !process.stdout.isTTY || !!isCI(),
-            installContext: 'upgrade',
-          });
-        } catch (error) {
-          if (error instanceof MinimumReleaseAgeHandledError) {
-            throw error;
-          }
-
-          logger.debug(
-            `Skipping minimum-release-age precheck for ${project.configDir} after an unexpected failure: ${error}`
-          );
-        }
-      }
-
-      const task = prompt.taskLog({
-        id: 'upgrade-dependencies',
-        title: `Fetching versions to update package.json files..`,
+    for (const project of storybookProjects) {
+      await runStorybookInstallPrecheck(project.packageManager, {
+        storybookVersion: project.currentCLIVersion,
+        installContext: 'upgrade',
+        yes: !!options.yes,
       });
-      try {
-        const loggedPaths: string[] = [];
-        for (const project of storybookProjects) {
-          logger.debug(`Updating dependencies in ${shortenPath(project.configDir)}...`);
-          const packageJsonPaths = project.packageManager.packageJsonPaths.map(shortenPath);
-          const newPaths = packageJsonPaths.filter((path) => !loggedPaths.includes(path));
-          if (newPaths.length > 0) {
-            task.message(newPaths.join('\n'));
-            loggedPaths.push(...newPaths);
-          }
-          await upgradeStorybookDependencies({
-            packageManager: project.packageManager,
-            isCanary: project.isCanary,
-            isCLIOutdated: project.isCLIOutdated,
-            isCLIPrerelease: project.isCLIPrerelease,
-            isCLIExactLatest: project.isCLIExactLatest,
-            isCLIExactPrerelease: project.isCLIExactPrerelease,
-            storybookVersionSpecifier:
-              storybookVersionSpecifier ?? project.storybookVersionSpecifier,
-          });
+    }
+
+    const task = prompt.taskLog({
+      id: 'upgrade-dependencies',
+      title: `Fetching versions to update package.json files..`,
+    });
+    try {
+      const loggedPaths: string[] = [];
+      for (const project of storybookProjects) {
+        logger.debug(`Updating dependencies in ${getProjectRelativePath(project.configDir)}...`);
+        const packageJsonPaths =
+          project.packageManager.packageJsonPaths.map(getProjectRelativePath);
+        const newPaths = packageJsonPaths.filter((path) => !loggedPaths.includes(path));
+        if (newPaths.length > 0) {
+          task.message(newPaths.join('\n'));
+          loggedPaths.push(...newPaths);
         }
-        task.success(`Updated package versions in package.json files`);
-      } catch (err) {
-        task.error(`Failed to upgrade dependencies: ${String(err)}`);
+        await upgradeStorybookDependencies({
+          packageManager: project.packageManager,
+          isCanary: project.isCanary,
+          isCLIOutdated: project.isCLIOutdated,
+          isCLIPrerelease: project.isCLIPrerelease,
+          isCLIExactLatest: project.isCLIExactLatest,
+          isCLIExactPrerelease: project.isCLIExactPrerelease,
+          storybookVersionSpecifier: storybookVersionSpecifier ?? project.storybookVersionSpecifier,
+        });
       }
+      task.success(`Updated package versions in package.json files`);
+    } catch (err) {
+      task.error(`Failed to upgrade dependencies: ${String(err)}`);
     }
 
     // Read before the automigrations, so skills that the skills automigration installs are not
@@ -489,12 +476,9 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         ? JsPackageManagerFactory.getPackageManager({ force: options.packageManager })
         : storybookProjects[0].packageManager;
 
-    if (rootPackageManager.type === 'npm') {
-      // see https://github.com/npm/cli/issues/8059 for more details
-      await rootPackageManager.installDependencies({ force: true });
-    } else {
-      await rootPackageManager.installDependencies();
-    }
+    await withNpmForceFallback(rootPackageManager, (installOptions) =>
+      rootPackageManager.installDependencies(installOptions)
+    );
 
     if (
       rootPackageManager.type !== PackageManagerName.YARN1 &&
@@ -512,12 +496,9 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         }));
 
       if (dedupe) {
-        if (rootPackageManager.type === 'npm') {
-          // see https://github.com/npm/cli/issues/8059 for more details
-          await rootPackageManager.dedupeDependencies({ force: true });
-        } else {
-          await rootPackageManager.dedupeDependencies();
-        }
+        await withNpmForceFallback(rootPackageManager, (dedupeOptions) =>
+          rootPackageManager.dedupeDependencies(dedupeOptions)
+        );
       } else {
         logger.log(
           `If you find any issues running Storybook, you can run ${rootPackageManager.getRunCommand('dedupe')} manually to deduplicate your dependencies and try again.`
@@ -528,18 +509,20 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     // Configure addons that automigrations added but deferred (e.g. addon-vitest from the
     // angular-to-angular-vite migration). Their postinstall hooks can only be resolved now that
     // dependencies have been installed above, mirroring CLI init's install-then-configure ordering.
-    if (!options.dryRun && !options.skipInstall) {
+    if (!options.skipInstall) {
       for (const project of storybookProjects) {
         const addonsToPostinstall = automigrationResults[project.configDir]?.addonsToPostinstall;
         if (addonsToPostinstall?.length) {
-          logger.step(`Configuring addons: ${addonsToPostinstall.join(', ')}..`);
           try {
-            await configureDeferredAddons(addonsToPostinstall, {
-              packageManager: project.packageManager.type,
-              configDir: project.configDir,
-              yes: options.yes,
-              logger,
-              prompt,
+            await effects.runStep(`configure ${addonsToPostinstall.join(', ')}`, async () => {
+              logger.step(`Configuring addons: ${addonsToPostinstall.join(', ')}..`);
+              await configureDeferredAddons(addonsToPostinstall, {
+                packageManager: project.packageManager.type,
+                configDir: project.configDir,
+                yes: options.yes,
+                logger,
+                prompt,
+              });
             });
           } catch (error) {
             logger.warn(
@@ -553,10 +536,30 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       }
     }
 
-    const skills =
-      !options.dryRun && hadSkills
-        ? await installSkills({ packageManager: rootPackageManager, source: 'refresh' })
-        : undefined;
+    // Every Storybook of a monorepo shares the AGENTS.md of the project root, so the section has a
+    // test step when one of them can run story tests. The main configs were read before the
+    // automigrations, so an addon-vitest that one of them added counts too. With `--config-dir`,
+    // or when a Storybook could not be read, a test step that another one put in the section stays.
+    const agentInstructions = {
+      testSupported:
+        allProjects.some(({ mainConfig }) => hasAddonVitest(mainConfig)) ||
+        storybookProjects.some(({ configDir }) =>
+          automigrationResults[configDir]?.addonsToPostinstall?.includes('@storybook/addon-vitest')
+        ),
+      sawEveryStorybook: !options.configDir?.length && unreadProjects === 0,
+    };
+    const skills = hadSkills
+      ? await installSkills({
+          packageManager: rootPackageManager,
+          source: 'refresh',
+          ...agentInstructions,
+        })
+      : undefined;
+    // The skills of a plugin, or installed by hand, come with an AGENTS.md section that promises
+    // the same updates.
+    if (!hadSkills) {
+      await refreshAgentInstructions(agentInstructions);
+    }
 
     // Run doctor for each project
     const doctorProjects: ProjectDoctorData[] = storybookProjects.map((project) => ({
@@ -564,14 +567,22 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       packageManager: project.packageManager,
       storybookVersion: project.currentCLIVersion,
       mainConfig: project.mainConfig,
+      warnedFixIds: automigrationResults[project.configDir]?.warnedFixIds,
     }));
 
-    logger.step('Checking the health of your project(s)..');
-    doctorResults = await runMultiProjectDoctor(doctorProjects);
-    const hasIssues = displayDoctorResults(doctorResults);
-    if (hasIssues) {
-      logTracker.enableLogWriting();
-    }
+    // The doctor checks the installed dependencies, so a dry run, which installs nothing, names it.
+    await effects.runCommand(
+      rootPackageManager.getPackageCommand(['storybook', 'doctor']),
+      async () => {
+        logger.step('Checking the health of your project(s)..');
+        doctorResults = await runMultiProjectDoctor(doctorProjects);
+        const hasIssues = displayDoctorResults(doctorResults);
+        if (hasIssues) {
+          logTracker.enableLogWriting();
+        }
+      },
+      { purpose: 'to verify the upgrade went well' }
+    );
 
     // Display upgrade results summary
     logUpgradeResults(automigrationResults, detectedAutomigrations, doctorResults);
@@ -594,24 +605,12 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         }
       });
       const automigrationFailureCount = Object.keys(resultData.automigrationErrors).length;
-      const automigrationPreCheckFailure =
-        project.autoblockerCheckResults && project.autoblockerCheckResults.length > 0
-          ? project.autoblockerCheckResults
-              ?.map((result) => {
-                if (result.result !== null) {
-                  return result.blocker.id;
-                }
-                return null;
-              })
-              .filter(Boolean)
-          : null;
       await telemetry('upgrade', {
         beforeVersion: project.beforeVersion,
         afterVersion: project.currentCLIVersion,
         automigrationResults: resultData.automigrationStatuses,
         automigrationErrors: resultData.automigrationErrors,
         automigrationFailureCount,
-        automigrationPreCheckFailure,
         doctorResults: doctorResults[project.configDir]?.diagnostics || {},
         doctorFailureCount,
         doctorErrorCount,
@@ -625,9 +624,43 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       projectResults: automigrationResults,
       doctorResults,
     });
+
+    if (getUpgradeResults(automigrationResults, doctorResults).failedProjects.length > 0) {
+      throw new HandledError(
+        'Some automigrations failed or skipped files. Review the upgrade output.'
+      );
+    }
   } finally {
     // Clean up signal handlers
     process.removeListener('SIGINT', handleInterruption);
     process.removeListener('SIGTERM', handleInterruption);
   }
 }
+
+export const withNpmForceFallback = async (
+  packageManager: JsPackageManager,
+  operation: (options?: { force?: boolean; legacyPeerDeps?: boolean }) => Promise<void>
+) => {
+  try {
+    await operation();
+  } catch (error) {
+    if (
+      error instanceof HandledError ||
+      packageManager.type !== PackageManagerName.NPM ||
+      !isNpmPeerResolutionError(error)
+    ) {
+      throw error;
+    }
+    try {
+      // --legacy-peer-deps resolves the conflict without forced resolution, so try it first:
+      // npm/cli#8059 shows --force can spin on large trees, making it only a last resort.
+      logger.warn('Peer dependency conflict detected; retrying with --legacy-peer-deps');
+      await operation({ legacyPeerDeps: true });
+      logger.log('Installing again, as --legacy-peer-deps leaves out peer dependencies');
+      await packageManager.installDependencies();
+    } catch {
+      logger.warn('Retry with --legacy-peer-deps failed; retrying with --force');
+      await operation({ force: true });
+    }
+  }
+};

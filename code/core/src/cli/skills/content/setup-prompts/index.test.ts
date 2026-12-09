@@ -147,3 +147,129 @@ it('uses the detected renderer instead of guessing React from a custom framework
   expect(markdown).toContain('@custom/framework');
   expect(markdown).not.toMatch(/react|jsx|tsx|<Story|SessionProvider/i);
 });
+
+it.each([...new Set(PROMPT_NAMES)])(
+  'names no Glob or Grep tools and no broken Vitest docs link in the %s prompt',
+  async (name) => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', name);
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+
+    expect(markdown).not.toMatch(/\b(Glob|Grep)\b/);
+    expect(markdown).not.toContain('writing-tests/vitest-plugin');
+  }
+);
+
+it('only warns against npx when the project uses another package manager', async () => {
+  vi.stubEnv('EVAL_SETUP_PROMPT', '');
+  const npm = await getSetupMarkdownOutput(projectInfo);
+  const pnpm = await getSetupMarkdownOutput({
+    ...projectInfo,
+    packageManager: JsPackageManagerFactory.getPackageManager({ force: PackageManagerName.PNPM }),
+    packageManagerName: 'pnpm',
+  });
+
+  expect(npm.markdown).not.toContain('Do not use `npx`');
+  expect(pnpm.markdown).toContain('Do not use `npx`');
+});
+
+it('has the agent add the Vitest addon only when the project lacks it', async () => {
+  vi.stubEnv('EVAL_SETUP_PROMPT', '');
+  const without = await getSetupMarkdownOutput(projectInfo);
+  const withAddon = await getSetupMarkdownOutput({
+    ...projectInfo,
+    addons: ['@storybook/addon-vitest'],
+  });
+
+  expect(without.markdown).toContain('npx storybook add @storybook/addon-vitest --yes');
+  expect(without.markdown).not.toContain('storybook build');
+  expect(withAddon.markdown).not.toContain('storybook add @storybook/addon-vitest');
+});
+
+it('only lets the agent delete the examples that storybook init generated', async () => {
+  vi.stubEnv('EVAL_SETUP_PROMPT', '');
+  const { markdown } = await getSetupMarkdownOutput(projectInfo);
+
+  expect(markdown).toContain('`Configure.mdx` next to `Button`, `Header`, and `Page`');
+  expect(markdown).toContain("Don't delete any other stories.");
+  expect(markdown).toContain('Never delete, move, or rewrite the stories');
+  expect(markdown).toContain('add your stories to that file instead of writing a second one');
+});
+
+describe('theme wiring in the default prompt', () => {
+  it('adds the Themes addon without its interactive wizard and imports the decorators by name', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+
+    expect(markdown).toContain(
+      'npx storybook add @storybook/addon-themes --skip-postinstall --yes'
+    );
+    expect(markdown).toContain(
+      "import { withThemeByClassName, withThemeByDataAttribute, withThemeFromJSXProvider } from '@storybook/addon-themes';"
+    );
+    expect(markdown).toContain('decorators` in `.storybook/preview.tsx`');
+  });
+
+  it('skips the add command when the Themes addon is already registered', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput({
+      ...projectInfo,
+      addons: ['@storybook/addon-themes'],
+    });
+
+    expect(markdown).not.toContain('storybook add @storybook/addon-themes');
+    expect(markdown).toContain(
+      'the Themes addon is already registered, so check that the decorator in `.storybook/preview.tsx` matches the switch'
+    );
+  });
+
+  it('maps background options to the theme variables and makes the page background the default', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+
+    expect(markdown).toContain("page: { name: 'bg-page', value: 'var(--bg-page)' }");
+    expect(markdown).toContain("initialGlobals: { backgrounds: { value: 'page' } }");
+    // Themes that set colors literally have no variable to expose; the fallback declares them in
+    // the preview head, and the variables must change per theme or the canvas stays fixed.
+    expect(markdown).toContain('`previewHead` in `.storybook/main.ts`');
+    expect(markdown).toContain('a value under every theme selector');
+    // The step body states the goal; a Done-when line only made agents write probe stories.
+    expect(markdown.split('## Done when')[1]).not.toContain('Themes addon');
+  });
+
+  it('offers the JSX provider decorator only to React projects', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput({
+      ...projectInfo,
+      framework: '@storybook/vue3-vite',
+      rendererPackage: '@storybook/vue3',
+      renderer: SupportedRenderer.VUE3,
+    });
+
+    expect(markdown).toContain('withThemeByClassName({');
+    expect(markdown).toContain('withThemeByDataAttribute({');
+    expect(markdown).not.toContain('withThemeFromJSXProvider');
+    expect(markdown).not.toContain('theme object to a provider');
+    expect(markdown).toContain('decorators` in `.storybook/preview.ts`');
+  });
+
+  it('maps the light theme to no class in the class-name example', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+    // Most apps make light the absence of the dark class; the example and its comment carry that.
+    expect(markdown).toContain(
+      `withThemeByClassName({ themes: { light: '', dark: 'dark' }, defaultTheme: 'light' }) // <html class="dark">`
+    );
+  });
+});
+
+describe('the "Done when" list in the default prompt', () => {
+  // The storybook-setup skill names this list and says it includes passing story tests.
+  it('includes the story test run', async () => {
+    vi.stubEnv('EVAL_SETUP_PROMPT', '');
+    const { markdown } = await getSetupMarkdownOutput(projectInfo);
+
+    expect(markdown.split('## Done when')[1].split('\n## ')[0]).toContain(
+      'vitest --project storybook'
+    );
+  });
+});

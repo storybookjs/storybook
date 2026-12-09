@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname } from 'node:path';
 
 import { logger, prompt } from 'storybook/internal/node-logger';
 import {
@@ -7,19 +6,17 @@ import {
   MinimumReleaseAgeHandledError,
 } from 'storybook/internal/server-errors';
 
-import * as find from 'empathic/find';
 // eslint-disable-next-line depend/ban-dependencies
 import type { ResultPromise } from 'execa';
-import sort from 'semver/functions/sort.js';
 import { dedent } from 'ts-dedent';
 
 import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { executeCommand } from '../utils/command.ts';
-import { getProjectRoot } from '../utils/paths.ts';
 import { JsPackageManager, PackageManagerName } from './JsPackageManager.ts';
 import type { PackageJson } from './PackageJson.ts';
-import type { InstallationMetadata, PackageMetadata } from './types.ts';
+import type { InstallationMetadata } from './types.ts';
 import {
+  findInstallationsInDependencyTree,
   getAgeInMinutes,
   getErrorLogs,
   getLatestStableVersionAdheringToMinimumAgeGate,
@@ -28,10 +25,11 @@ import {
   parsePackageTimeMap,
   parsePositiveIntegerConfigValue,
   parseReleaseTime,
+  unwrapNpmInfoField,
 } from './util.ts';
 
 type NpmDependency = {
-  version: string;
+  version?: string;
   resolved?: string;
   overridden?: boolean;
   dependencies?: NpmDependencies;
@@ -100,21 +98,6 @@ export class NPMProxy extends JsPackageManager {
     return `npm run ${command}`;
   }
 
-  async getModulePackageJSON(packageName: string): Promise<PackageJson | null> {
-    const wantedPath = join('node_modules', packageName, 'package.json');
-    const packageJsonPath = find.up(wantedPath, {
-      cwd: this.primaryPackageJson.operationDir,
-      last: getProjectRoot(),
-    });
-
-    if (!packageJsonPath) {
-      return null;
-    }
-
-    const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
-    return packageJson;
-  }
-
   getInstallArgs(): string[] {
     if (!this.installArgs) {
       this.installArgs = [];
@@ -159,8 +142,8 @@ export class NPMProxy extends JsPackageManager {
   }
 
   public async findInstallations(pattern: string[], { depth = 99 }: { depth?: number } = {}) {
-    const exec = ({ packageDepth }: { packageDepth: number }) => {
-      return executeCommand({
+    const list = async (packageDepth: number) => {
+      const { stdout } = await executeCommand({
         command: 'npm',
         args: ['ls', '--json', `--depth=${packageDepth}`],
         env: {
@@ -168,24 +151,18 @@ export class NPMProxy extends JsPackageManager {
         },
         cwd: this.instanceDir,
         stdio: ['pipe', 'pipe', 'ignore'],
+        // npm exits non-zero on peer dependency problems but still prints the full tree
+        reject: false,
       });
+      return this.mapDependencies(JSON.parse(typeof stdout === 'string' ? stdout : ''), pattern);
     };
 
     try {
-      const childProcess = await exec({ packageDepth: depth });
-      const commandResult = typeof childProcess.stdout === 'string' ? childProcess.stdout : '';
-      const parsedOutput = JSON.parse(commandResult);
-
-      return this.mapDependencies(parsedOutput, pattern);
+      return await list(depth);
     } catch {
-      // when --depth is higher than 0, npm can return a non-zero exit code
-      // in case the user's project has peer dependency issues. So we try again with no depth
+      // A deep tree can exceed execa's output limit and get cut off; the top level is far smaller
       try {
-        const childProcess = await exec({ packageDepth: 0 });
-        const commandResult = typeof childProcess.stdout === 'string' ? childProcess.stdout : '';
-        const parsedOutput = JSON.parse(commandResult);
-
-        return this.mapDependencies(parsedOutput, pattern);
+        return await list(0);
       } catch (e) {
         logger.debug(`Error finding installations for ${pattern.join(', ')}: ${String(e)}`);
         return undefined;
@@ -205,16 +182,25 @@ export class NPMProxy extends JsPackageManager {
     };
   }
 
-  protected runInstall(options?: { force?: boolean }) {
+  protected runInstall(options?: { force?: boolean; legacyPeerDeps?: boolean }) {
+    const packageJsonPath = this.packageJsonPaths[0];
+    const workspacePackageJsonPath =
+      packageJsonPath && this.findWorkspaceRootPackageJsonPath(packageJsonPath);
+
     return executeCommand({
       command: 'npm',
-      args: ['install', ...this.getInstallArgs(), ...(options?.force ? ['--force'] : [])],
-      cwd: this.cwd,
+      args: [
+        'install',
+        ...this.getInstallArgs(),
+        ...(options?.force ? ['--force'] : []),
+        ...(options?.legacyPeerDeps ? ['--legacy-peer-deps'] : []),
+      ],
+      cwd: workspacePackageJsonPath ? dirname(workspacePackageJsonPath) : this.cwd,
       stdio: prompt.getPreferredStdio(),
     });
   }
 
-  async installDependencies(options?: { force?: boolean }) {
+  async installDependencies(options?: { force?: boolean; legacyPeerDeps?: boolean }) {
     try {
       await super.installDependencies(options);
     } catch (error) {
@@ -348,50 +334,28 @@ export class NPMProxy extends JsPackageManager {
     }
   }
 
+  protected async runGetPeerDependencies(
+    packageSpec: string
+  ): Promise<Record<string, string> | undefined> {
+    const result = await executeCommand({
+      command: 'npm',
+      args: ['info', packageSpec, 'peerDependencies', '--json'],
+      cwd: this.cwd,
+      stdio: 'pipe',
+    });
+    // npm prints nothing when the version has no peer dependencies.
+    const output = typeof result.stdout === 'string' ? result.stdout.trim() : '';
+    return output ? (unwrapNpmInfoField(JSON.parse(output)) as Record<string, string>) : undefined;
+  }
+
   /**
    * @param input The output of `npm ls --json`
    * @param pattern A list of package names to filter the result. * can be used as a placeholder
    */
   protected mapDependencies(input: NpmListOutput, pattern: string[]): InstallationMetadata {
-    const acc: Record<string, PackageMetadata[]> = {};
-    const existingVersions: Record<string, string[]> = {};
-    const duplicatedDependencies: Record<string, string[]> = {};
-
-    const recurse = ([name, packageInfo]: [string, NpmDependency]): void => {
-      // transform pattern into regex where `*` is replaced with `.*`
-      if (!name || !pattern.some((p) => new RegExp(`^${p.replace(/\*/g, '.*')}$`).test(name))) {
-        return;
-      }
-
-      const value = {
-        version: packageInfo.version,
-        location: '',
-      };
-
-      if (!existingVersions[name]?.includes(value.version)) {
-        if (acc[name]) {
-          acc[name].push(value);
-        } else {
-          acc[name] = [value];
-        }
-        existingVersions[name] = sort([...(existingVersions[name] || []), value.version]);
-
-        if (existingVersions[name].length > 1) {
-          duplicatedDependencies[name] = existingVersions[name];
-        }
-      }
-
-      if (packageInfo.dependencies) {
-        Object.entries(packageInfo.dependencies).forEach(recurse);
-      }
-    };
-
-    Object.entries(input.dependencies).forEach(recurse);
-
     return {
-      dependencies: acc,
-      duplicatedDependencies,
-      infoCommand: 'npm ls --depth=1',
+      ...findInstallationsInDependencyTree(input.dependencies, pattern),
+      infoCommand: 'npm ls',
       dedupeCommand: 'npm dedupe',
     };
   }

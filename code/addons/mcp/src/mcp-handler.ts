@@ -8,16 +8,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { buffer } from 'node:stream/consumers';
 import { collectTelemetry } from './telemetry.ts';
 import type { DocsAccess } from 'storybook/internal/toolsets-docs';
-import type { AddonContext, AddonOptionsOutput } from './types.ts';
-import { logger } from 'storybook/internal/node-logger';
+import type { AddonContext } from './types.ts';
 import { getEffectiveToolAvailability, getToolAvailability } from 'storybook/internal/core-server';
 import { buildServerInstructions } from 'storybook/internal/skills';
 import type { CompositionAuth } from './auth/index.ts';
-import { DEFAULT_MCP_ENDPOINT, STORYBOOK_MCP_PROXY_HEADER } from './constants.ts';
+import { DEFAULT_MCP_ENDPOINT } from './constants.ts';
 import { registerAddonMcpTools } from './tools/tool-registry.ts';
+import { toBaseUrl } from './utils/base-url.ts';
 
 let transport: HttpTransport<AddonContext> | undefined;
-let origin: string | undefined;
 // Promise that ensures single initialization, even with concurrent requests
 let initialize: Promise<McpServer<any, AddonContext>> | undefined;
 let disableTelemetry: boolean | undefined;
@@ -25,40 +24,31 @@ let a11yEnabled: boolean | undefined;
 
 const initializeMCPServer = async (options: Options, multiSource?: boolean) => {
   const core = await options.presets.apply('core', {});
-  const features = await options.presets.apply('features', {});
   disableTelemetry = core?.disableTelemetry ?? false;
 
   // Determine tool availability before creating server so instructions can be tailored.
   // Shares one source of truth with the browser landing page (core's `getToolAvailability`)
-  // so the registered tools and the page's enabled/disabled badges can't drift. Reuse the
-  // already-resolved `features` so it doesn't re-apply the preset and risk a different snapshot.
-  const rawAvailability = await getToolAvailability(options, { features });
+  // so the registered tools and the page's enabled/disabled badges can't drift.
+  const rawAvailability = await getToolAvailability(options);
   const availability = getEffectiveToolAvailability(rawAvailability, { multiSource });
   a11yEnabled = availability.a11yEnabled;
 
-  // oxlint-disable-next-line prefer-const -- the instructions getter below may run before this is assigned
-  let server: McpServer<any, AddonContext>;
-
   const serverOptions = {
     adapter: new ValibotJsonSchemaAdapter(),
-    get instructions() {
-      return buildServerInstructions({
-        transport: 'mcp',
-        devEnabled: server?.ctx.custom?.toolsets?.dev ?? true,
-        testSupported: (server?.ctx.custom?.toolsets?.test ?? true) && availability.testSupported,
-        docsEnabled: (server?.ctx.custom?.toolsets?.docs ?? true) && availability.docsEnabled,
-        changeDetectionEnabled: availability.changeDetectionEnabled,
-        moduleGraphSupported: availability.moduleGraphSupported,
-        reviewEnabled: availability.reviewEnabled,
-      });
-    },
+    instructions: buildServerInstructions({
+      testSupported: availability.testSupported,
+      docsEnabled: availability.docsEnabled,
+    }),
+    // Storybook sends no list-changed notifications, and the handler below buffers each response
+    // before it sends it, so a stream that waits for them never gets an answer. A client that
+    // opens one because the server announces them (Claude Code) waits out its own time limit.
     capabilities: {
-      tools: { listChanged: true },
-      resources: { listChanged: true },
+      tools: { listChanged: false },
+      resources: { listChanged: false },
     },
   };
 
-  server = new McpServer(
+  const server = new McpServer(
     {
       name: pkgJson.name,
       version: pkgJson.version,
@@ -75,10 +65,8 @@ const initializeMCPServer = async (options: Options, multiSource?: boolean) => {
 
   await registerAddonMcpTools(server, { availability, multiSource });
 
-  transport = new HttpTransport(server, { path: null });
+  transport = new HttpTransport(server, { path: null, allowedOrigins: true });
 
-  origin = `http://localhost:${options.port}`;
-  logger.debug(`MCP server origin: ${origin}`);
   return server;
 };
 
@@ -90,7 +78,10 @@ type McpServerHandlerParams = {
   req: IncomingMessage;
   res: ServerResponse;
   options: Options;
-  addonOptions: AddonOptionsOutput;
+  /** Origin of the local Storybook, e.g. `http://localhost:6006`. */
+  origin: string;
+  /** URL path prefix the local Storybook is served from, `/` or `/seg/`. */
+  basePath: string;
   /**
    * The MCP endpoint path (e.g. `/mcp` or a user-configured override).
    * Used to derive the Storybook root from the incoming request URL inside
@@ -100,6 +91,8 @@ type McpServerHandlerParams = {
   endpoint?: string;
   /** Sources for multi-source mode (when refs are configured) */
   sources?: Source[];
+  /** Whether to register the composition tools; defaults to whether `sources` has a remote one */
+  multiSource?: boolean;
   /** Optional custom manifest provider, receives source as third param in multi-source mode */
   manifestProvider?: (
     request: Request | undefined,
@@ -107,7 +100,7 @@ type McpServerHandlerParams = {
     source?: Source
   ) => Promise<string>;
   /**
-   * Optional in-process single-entry resolver for `experimentalDocgenServer` mode.
+   * Optional in-process single-entry resolver for `docgenServer` mode.
    * Selected (alongside `manifestProvider`) by the caller; the doc tools only consult
    * it for the local source. Undefined on older Storybook versions / when the feature is off.
    */
@@ -120,19 +113,18 @@ export const mcpServerHandler = async ({
   req,
   res,
   options,
-  addonOptions,
+  origin,
+  basePath,
   endpoint = DEFAULT_MCP_ENDPOINT,
   sources,
+  multiSource = sources?.some((s) => s.url),
   manifestProvider,
   localAccess,
   compositionAuth,
 }: McpServerHandlerParams) => {
   // Initialize MCP server and transport on first request, with concurrency safety
   if (!initialize) {
-    initialize = initializeMCPServer(
-      options,
-      sources?.some((s) => s.url)
-    );
+    initialize = initializeMCPServer(options, multiSource);
   }
   await initialize;
 
@@ -142,9 +134,8 @@ export const mcpServerHandler = async ({
   const addonContext: AddonContext = {
     options,
     endpoint,
-    toolsets: getToolsets(webRequest, addonOptions),
-    cliClient: webRequest.headers.get(STORYBOOK_MCP_PROXY_HEADER) === 'true',
-    origin: origin!,
+    origin,
+    basePath,
     disableTelemetry: disableTelemetry!,
     a11yEnabled,
     request: webRequest,
@@ -165,7 +156,7 @@ export const mcpServerHandler = async ({
           status: 401,
           headers: {
             'Content-Type': 'text/plain',
-            'WWW-Authenticate': compositionAuth.buildWwwAuthenticate(origin!),
+            'WWW-Authenticate': compositionAuth.buildWwwAuthenticate(toBaseUrl(origin, basePath)),
           },
         })
       : new Response(body, { status: response.status, headers: response.headers });
@@ -221,35 +212,4 @@ export async function webResponseToServerResponse(
   }
 
   nodeResponse.end();
-}
-
-export function getToolsets(
-  request: Request,
-  addonOptions: AddonOptionsOutput
-): AddonOptionsOutput['toolsets'] {
-  const toolsetHeader = request.headers.get('X-MCP-Toolsets');
-  if (!toolsetHeader || toolsetHeader.trim() === '') {
-    // If no header is present, return the addon options as-is
-    return addonOptions.toolsets;
-  }
-
-  // If the toolsets headers are present, default to everything being disabled
-  // except for the ones explicitly enabled in the header
-  const toolsets: AddonOptionsOutput['toolsets'] = {
-    dev: false,
-    docs: false,
-    test: false,
-  };
-
-  // The format of the header is a comma-separated list of enabled toolsets
-  // e.g., "dev,docs"
-  const enabledToolsets = toolsetHeader.split(',');
-
-  for (const enabledToolset of enabledToolsets) {
-    const trimmedToolset = enabledToolset.trim();
-    if (trimmedToolset in toolsets) {
-      toolsets[trimmedToolset as keyof typeof toolsets] = true;
-    }
-  }
-  return toolsets;
 }

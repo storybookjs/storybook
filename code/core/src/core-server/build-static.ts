@@ -1,5 +1,4 @@
-import { cp, mkdir } from 'node:fs/promises';
-import { rm } from 'node:fs/promises';
+import { cp, mkdir, rm } from 'node:fs/promises';
 
 import { Channel } from 'storybook/internal/channels';
 import {
@@ -12,18 +11,16 @@ import { logger } from 'storybook/internal/node-logger';
 import { getPrecedingUpgrade, telemetry } from 'storybook/internal/telemetry';
 import type { BuilderOptions, CLIOptions, LoadOptions, Options } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
-import { join, relative, resolve } from 'pathe';
+import { basename, join, relative, resolve } from 'pathe';
 import picocolors from 'picocolors';
 
 import {
   getRegisteredServices,
   writeOpenServiceStaticFiles,
 } from '../shared/open-service/server.ts';
-import { applyServicesPresetOnce } from './utils/apply-services-preset-once.ts';
 import { resolvePackageDir } from '../shared/utils/module.ts';
 import type { StoryIndexGenerator } from './utils/StoryIndexGenerator.ts';
+import { applyServicesPresetOnce } from './utils/apply-services-preset-once.ts';
 import { buildOrThrow } from './utils/build-or-throw.ts';
 import { copyAllStaticFilesRelativeToMain } from './utils/copy-all-static-files.ts';
 import { getBuilders } from './utils/get-builders.ts';
@@ -32,12 +29,16 @@ import { writeManifests } from './utils/manifests/manifests.ts';
 import { extractStorybookMetadata } from './utils/metadata.ts';
 import { outputStats } from './utils/output-stats.ts';
 import { summarizeIndex } from './utils/summarizeIndex.ts';
+import { summarizeStoryDocs } from './utils/summarizeStoryDocs.ts';
 
 export type BuildStaticStandaloneOptions = CLIOptions &
   LoadOptions &
   BuilderOptions & { outputDir: string };
 
 export async function buildStaticStandalone(options: BuildStaticStandaloneOptions) {
+  // lets a Vite plugin loaded through vite.config.ts tell a CLI run from an embedded one
+  process.env.STORYBOOK_CLI = 'true';
+
   options.configType = 'PRODUCTION';
 
   if (options.outputDir === '') {
@@ -46,6 +47,8 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
 
   options.outputDir = resolve(options.outputDir);
   options.configDir = resolve(options.configDir);
+  // Static builds are not mounted by a host server, so they have no base path.
+  options.basePath = '/';
 
   logger.step(`Cleaning outputDir: ${picocolors.cyan(relative(process.cwd(), options.outputDir))}`);
   if (options.outputDir === '/') {
@@ -133,7 +136,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
 
   const effects: Promise<void>[] = [];
 
-  global.FEATURES = features;
+  globalThis.FEATURES = features;
   await applyServicesPresetOnce(presets);
 
   if (!options.previewOnly) {
@@ -142,14 +145,18 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     );
   }
 
-  if (staticDirs) {
-    effects.push(
-      copyAllStaticFilesRelativeToMain(staticDirs, options.outputDir, options.configDir)
-    );
-  }
+  const staticFilesCopied = Promise.all([
+    presets.apply<string>('favicon'),
+    staticDirs &&
+      copyAllStaticFilesRelativeToMain(staticDirs, options.outputDir, options.configDir),
+  ]);
 
-  const coreServerPublicDir = join(resolvePackageDir('storybook'), 'assets/browser');
-  effects.push(cp(coreServerPublicDir, options.outputDir, { recursive: true, force: true }));
+  effects.push(
+    // Copy favicon once static files are copied to avoid race conditions
+    staticFilesCopied.then(([favicon]) =>
+      cp(favicon, join(options.outputDir, basename(favicon)), { force: true })
+    )
+  );
 
   const hasRegisteredServices = getRegisteredServices().length > 0;
   const shouldWriteManifests = features?.componentsManifest;
@@ -215,18 +222,24 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   // NOTE: we don't send the 'build' event for test runs as we want to be as fast as possible.
   if (!options.test) {
     try {
-      const generator = await storyIndexGeneratorPromise;
-      const storyIndex = await generator?.getIndex();
-      const payload: any = {
-        precedingUpgrade: await getPrecedingUpgrade(),
-      };
-      if (storyIndex) {
-        Object.assign(payload, {
-          storyIndex: summarizeIndex(storyIndex),
-        });
-      }
-
-      await telemetry('build', payload, { configDir: options.configDir });
+      await telemetry(
+        'build',
+        async () => {
+          const generator = await storyIndexGeneratorPromise;
+          const storyIndex = await generator?.getIndex();
+          const payload: any = {
+            precedingUpgrade: await getPrecedingUpgrade(),
+          };
+          if (storyIndex) {
+            payload.storyIndex = summarizeIndex(storyIndex);
+            if (features?.docgenServer) {
+              payload.storyDocs = await summarizeStoryDocs(storyIndex, options.outputDir);
+            }
+          }
+          return payload;
+        },
+        { configDir: options.configDir }
+      );
     } catch (e) {
       // Telemetry failures should not fail the build process
       logger.debug?.(`Build telemetry failed: ${e instanceof Error ? e.message : String(e)}`);

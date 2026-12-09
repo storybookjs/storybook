@@ -1,15 +1,30 @@
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 
-import { getComponentIdFromEntry, getStoryImportPathFromEntry } from 'storybook/internal/common';
 import {
   extractComponentDescription,
   extractDescription,
   loadCsf,
+  storyShapeError,
 } from 'storybook/internal/csf-tools';
-import type { DocgenPayload, DocgenProviderInput } from 'storybook/internal/types';
+import type { CsfFile } from 'storybook/internal/csf-tools';
+import type {
+  DocgenError,
+  DocgenPayload,
+  DocgenProviderInput,
+  DocgenSubcomponent,
+} from 'storybook/internal/types';
 
+import { relative } from 'pathe';
 import type ts from 'typescript';
+
+import {
+  type DeclaredSubcomponent,
+  componentPathFromStory,
+  extractDeclaredSubcomponents,
+  getComponentIdFromEntry,
+  getStoryImportPathFromEntry,
+} from 'storybook/internal/common';
 
 import { extractArgTypes } from './arg-types/extractArgTypes.ts';
 
@@ -18,8 +33,10 @@ import type { ComponentMetaChecker } from 'vue-component-meta';
 import { buildApiDescription } from './api-description/api-description.ts';
 import { createNamedTypeDetailResolver } from './arg-types/named-type-detail.ts';
 import { type MetaSource, collectComponentMetaSources } from './component-meta/component-meta.ts';
+import { readComponentDocs } from './component-docs.ts';
 import { followReExport } from './resolve-component/follow-re-export.ts';
 import {
+  type ResolvedVueComponent,
   type UnresolvedComponentReason,
   resolveMetaComponent,
 } from './resolve-component/resolve-component.ts';
@@ -44,33 +61,47 @@ export interface BuildDocgenContext {
   typescript: typeof ts;
 }
 
-const UNRESOLVED_COMPONENT_ERRORS: Record<
+export type DescribeContext = Pick<BuildDocgenContext, 'resolvePath'>;
+
+/**
+ * One message factory per resolver reason, parameterized by the declaration the story file names —
+ * `meta.component` for the primary component, the failed `meta.subcomponents.<Key>` entry for a
+ * child. The error names stay stable because consumers match on them.
+ */
+const UNRESOLVED_COMPONENT_MESSAGES: Record<
   UnresolvedComponentReason,
-  { name: string; message: string }
+  (subject: string) => DocgenError
 > = {
-  'no-meta-component': {
+  'no-meta-component': (subject) => ({
     name: 'No component found',
-    message: 'We could not detect the component from your story file. Specify meta.component.',
-  },
-  'no-component-import': {
+    message: `We could not detect the component from ${subject}. Specify meta.component.`,
+  }),
+  'no-component-import': (subject) => ({
     name: 'No component import found',
-    message: 'No component file found for the component declared in meta.component.',
-  },
-  'unreadable-component-expression': {
+    message: `No component file found for the component declared in ${subject}. Import it into the story file.`,
+  }),
+  'missing-export': (subject) => ({
     name: 'No component found',
-    message:
-      'We could not follow meta.component to a component. Storybook follows an imported name, a namespace-import property access, or a chain of property accesses and spreads through modules it can resolve.',
-  },
+    message: `${subject} names an export that its module does not have. Check the name against the module's exports, and any barrel that re-exports it.`,
+  }),
+  'unreadable-component-expression': (subject) => ({
+    name: 'No component found',
+    message: `We could not follow ${subject} to a component. Storybook follows an imported name, a namespace-import property access, or a chain of property accesses and spreads through modules it can resolve.`,
+  }),
 };
+
+function unresolvedComponentError(reason: UnresolvedComponentReason, subject: string): DocgenError {
+  return UNRESOLVED_COMPONENT_MESSAGES[reason](subject);
+}
 
 /**
  * Get last segment of a story title
  */
-function componentNameFromTitle(title: string): string {
+export function componentNameFromTitle(title: string): string {
   return title.split('/').at(-1)!.replace(/\s+/g, '');
 }
 
-function getUsableComponentName(component: string | undefined): string | undefined {
+export function getUsableComponentName(component: string | undefined): string | undefined {
   const name = component?.trim();
   if (!name || NON_COMPONENT_NAMES.has(name.split('.')[0]!) || !META_COMPONENT_NAME.test(name)) {
     return undefined;
@@ -79,12 +110,145 @@ function getUsableComponentName(component: string | undefined): string | undefin
 }
 
 /**
- * Builds a {@link DocgenPayload} for the component one CSF story file documents.
+ * Either the extraction failed with a {@link DocgenError}, or it produced what the type checker
+ * knows of a component — the followed module `path` plus the `vue-component-meta` source and the
+ * props derived from it.
  */
-export async function buildDocgenPayload(
-  input: DocgenProviderInput,
+type ExtractedVueComponentDocgen =
+  | { error: DocgenError }
+  | (Pick<DocgenSubcomponent, 'argTypes' | 'apiDescription'> & {
+      path: string;
+      componentMeta: MetaSource;
+    });
+
+/**
+ * The one extraction chain behind the primary component and each declared subcomponent: follow
+ * re-exports, collect `vue-component-meta` sources for the declaring module, then derive the
+ * argTypes and API description in that module's scope. Returns a {@link DocgenError} instead of
+ * throwing when the module has no metadata for the export, so each caller decides how the failure
+ * surfaces.
+ */
+async function extractVueComponentDocgen(
+  context: BuildDocgenContext,
+  resolvedComponent: { path: string; exportName: string },
+  errorContext = ''
+): Promise<ExtractedVueComponentDocgen> {
+  const checker = context.getChecker(resolvedComponent.path);
+  const declaredExport = followReExport(
+    checker,
+    resolvedComponent.path,
+    resolvedComponent.exportName
+  ) ?? {
+    path: resolvedComponent.path,
+    exportName: resolvedComponent.exportName,
+  };
+  const metaSources = await collectComponentMetaSources(checker, declaredExport.path);
+  const componentMeta = metaSources.find((meta) => meta.exportName === declaredExport.exportName);
+  if (!componentMeta) {
+    return {
+      error: {
+        name: 'No docgen found',
+        message: `vue-component-meta extracted no component metadata for the "${declaredExport.exportName}" export of ${relative(process.cwd(), declaredExport.path)}${errorContext}.`,
+      } satisfies DocgenError,
+    };
+  }
+
+  // Server-only named-type expansion for `table.type.detail`; the legacy Vite-plugin path never
+  // constructs one, keeping its output byte-identical. No-op when the checker has no program.
+  const resolveNamedTypeDetail = createNamedTypeDetailResolver({
+    checker,
+    typescript: context.typescript,
+    componentPath: declaredExport.path,
+  });
+
+  return {
+    path: declaredExport.path,
+    componentMeta,
+    argTypes: extractArgTypes({ __docgenInfo: componentMeta }, resolveNamedTypeDetail) ?? undefined,
+    apiDescription: buildApiDescription(componentMeta),
+  };
+}
+
+/**
+ * Builds one declared subcomponent's docgen entry through the shared extraction chain.
+ *
+ * Every failure — resolution, extraction, anything thrown — is isolated to the entry's `error`, so
+ * one broken child cannot fail the payload that documents the primary component.
+ */
+async function buildSubcomponentDocgen(
+  csf: CsfFile,
+  storyPath: string,
+  storyFilePath: string,
+  declared: DeclaredSubcomponent,
   context: BuildDocgenContext
-): Promise<VueDocgenPayload | undefined> {
+): Promise<DocgenSubcomponent> {
+  const failure = (
+    error: DocgenError,
+    docs: Pick<DocgenSubcomponent, 'description' | 'summary' | 'jsDocTags'> = { jsDocTags: {} }
+  ): DocgenSubcomponent => ({
+    name: declared.componentName,
+    path: storyFilePath,
+    ...docs,
+    error,
+  });
+
+  try {
+    const resolved = resolveMetaComponent(csf, storyPath, declared.node);
+    if ('reason' in resolved) {
+      return failure(
+        unresolvedComponentError(resolved.reason, `meta.subcomponents.${declared.name}`)
+      );
+    }
+
+    const componentDocs = readComponentDocs(resolved.component);
+    const docs = extractComponentDescription(
+      undefined,
+      componentDocs?.description,
+      componentDocs?.tags
+    );
+    const extracted = await extractVueComponentDocgen(
+      context,
+      resolved.component,
+      ` (subcomponent "${declared.name}")`
+    );
+    if ('error' in extracted) {
+      return failure(extracted.error, docs);
+    }
+
+    return {
+      name: declared.componentName,
+      // Written like the story's index path, as in the other renderers, not as a machine path.
+      path: componentPathFromStory(storyFilePath, storyPath, extracted.path),
+      ...docs,
+      argTypes: extracted.argTypes,
+      apiDescription: extracted.apiDescription,
+      renderer: 'vue3',
+    };
+  } catch (error) {
+    return failure({
+      name: 'Subcomponent extraction failed',
+      message: `Extracting docgen for the declared subcomponent "${declared.name}" failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    });
+  }
+}
+
+type DescribedStoryComponent = {
+  // The fields of the payload that the source gives.
+  docs: Pick<VueDocgenPayload, 'id' | 'name' | 'path' | 'jsDocTags' | 'description' | 'summary'>;
+} & (
+  | { error: DocgenError }
+  | { csf: CsfFile; storyPath: string; storyFilePath: string; component: ResolvedVueComponent }
+);
+
+// The part of docgen that needs no type checker: what the source says of the component a story
+// file documents, and which component the props are to be extracted from, or why there is none.
+// `undefined` when the story file is gone.
+export async function describeStoryComponent(
+  input: DocgenProviderInput,
+  context: DescribeContext = {}
+): Promise<DescribedStoryComponent | undefined> {
   const storyFilePath = getStoryImportPathFromEntry(input.entry);
   if (!storyFilePath) {
     return undefined;
@@ -108,21 +272,17 @@ export async function buildDocgenPayload(
 
   // IF the story has no meta.component
   const fallbackName = componentNameFromTitle(input.entry.title);
-
-  const baseFor = (name: string) =>
-    ({
-      id: getComponentIdFromEntry(input.entry),
-      name,
-      path: storyFilePath,
-      jsDocTags: {},
-    }) satisfies Partial<VueDocgenPayload>;
+  const id = getComponentIdFromEntry(input.entry);
 
   let csf;
   try {
-    csf = loadCsf(storyFile, { makeTitle: () => input.entry.title }).parse();
+    csf = loadCsf(storyFile, {
+      makeTitle: () => input.entry.title,
+      fileName: storyPath,
+    }).parse();
   } catch (error) {
     return {
-      ...baseFor(fallbackName),
+      docs: { id, name: fallbackName, path: storyFilePath, jsDocTags: {} },
       error: {
         name: 'Story file could not be parsed',
         message:
@@ -133,66 +293,113 @@ export async function buildDocgenPayload(
   }
 
   const authoredComponentName = getUsableComponentName(csf._meta?.component);
-  const base = baseFor(authoredComponentName ?? fallbackName);
+  const metaJsDoc = extractDescription(csf._metaStatement, csf.editor) || undefined;
 
   const resolved = resolveMetaComponent(csf, storyPath);
   if ('reason' in resolved) {
-    const error = UNRESOLVED_COMPONENT_ERRORS[resolved.reason];
+    // Without meta.component there is no declaration to name — the story file itself is what is
+    // missing; every other reason points at the meta.component reference it could not follow.
+    const error = unresolvedComponentError(
+      resolved.reason,
+      resolved.reason === 'no-meta-component' ? 'your story file' : 'meta.component'
+    );
     return {
-      ...base,
+      docs: {
+        id,
+        name: authoredComponentName ?? fallbackName,
+        path: storyFilePath,
+        ...extractComponentDescription(metaJsDoc, undefined),
+      },
       error: {
         name: error.name,
         message:
-          (csf._metaStatementPath?.buildCodeFrameError(error.message).message ?? error.message) +
-          `\n\n${input.entry.importPath}:\n${storyFile}`,
+          (csf._metaStatement
+            ? storyShapeError(error.message, csf._metaStatement, csf.editor).message
+            : error.message) + `\n\n${input.entry.importPath}:\n${storyFile}`,
       },
     };
   }
 
   const { component } = resolved;
-  const checker = context.getChecker(component.path);
-  // Resolving the barrel first also means the event-description pass reads the declaring SFC rather
-  // than the index file, which has no component in it to read descriptions from.
-  const declared = followReExport(checker, component.path, component.exportName) ?? {
-    path: component.path,
-    exportName: component.exportName,
+  const componentDocs = readComponentDocs(component);
+  // A default export has no name of its own, so its file names it.
+  const exportedName =
+    component.exportName === 'default' ? parse(component.path).name : component.exportName;
+  return {
+    docs: {
+      id,
+      name: (authoredComponentName ?? exportedName) || fallbackName,
+      path: storyFilePath,
+      ...extractComponentDescription(metaJsDoc, componentDocs?.description, componentDocs?.tags),
+    },
+    csf,
+    storyPath,
+    storyFilePath,
+    component,
   };
-  const metaSources = await collectComponentMetaSources(checker, declared.path, context.typescript);
-  const componentMeta = metaSources.find((meta) => meta.exportName === declared.exportName);
+}
 
-  if (!componentMeta) {
-    return {
-      ...base,
-      error: {
-        name: 'No docgen found',
-        message: `vue-component-meta extracted no component metadata for the "${declared.exportName}" export of ${declared.path}.`,
-      },
-    };
+export async function buildBasicDocgen(
+  input: DocgenProviderInput,
+  context: DescribeContext = {}
+): Promise<VueDocgenPayload | undefined> {
+  const described = await describeStoryComponent(input, context);
+  if (!described) {
+    return undefined;
+  }
+  return 'error' in described ? { ...described.docs, error: described.error } : described.docs;
+}
+
+/**
+ * Builds a {@link DocgenPayload} for the component one CSF story file documents.
+ */
+export async function buildDocgenPayload(
+  input: DocgenProviderInput,
+  context: BuildDocgenContext
+): Promise<VueDocgenPayload | undefined> {
+  const described = await describeStoryComponent(input, context);
+  if (!described) {
+    return undefined;
+  }
+  const { docs } = described;
+  if ('error' in described) {
+    return { ...docs, error: described.error };
+  }
+  const { csf, storyPath, storyFilePath, component } = described;
+
+  // The primary and its declared subcomponents share one extraction chain and run concurrently:
+  // the children are independent and every failure stays isolated to its own entry, while
+  // Promise.all keeps the CSF declaration order in the record. The key is omitted entirely when
+  // nothing is declared, so payloads for story files without subcomponents stay byte-identical.
+  const [primaryDocgen, subcomponentEntries] = await Promise.all([
+    extractVueComponentDocgen(context, component),
+    Promise.all(
+      extractDeclaredSubcomponents(csf).map(
+        async (declaredSubcomponent) =>
+          [
+            declaredSubcomponent.name,
+            await buildSubcomponentDocgen(
+              csf,
+              storyPath,
+              storyFilePath,
+              declaredSubcomponent,
+              context
+            ),
+          ] as const
+      )
+    ).then((entries) => Object.fromEntries(entries)),
+  ]);
+
+  if ('error' in primaryDocgen) {
+    return { ...docs, error: primaryDocgen.error };
   }
 
-  const metaJsDoc = extractDescription(csf._metaStatement) || undefined;
-  const { description, summary, jsDocTags } = extractComponentDescription(
-    metaJsDoc,
-    componentMeta.description,
-    componentMeta.jsDocTags
-  );
-
-  // Server-only named-type expansion for `table.type.detail`; the legacy Vite-plugin path never
-  // constructs one, keeping its output byte-identical. No-op when the checker has no program.
-  const resolveNamedTypeDetail = createNamedTypeDetailResolver({
-    checker,
-    typescript: context.typescript,
-    componentPath: declared.path,
-  });
-
   return {
-    ...baseFor((authoredComponentName ?? componentMeta.displayName) || fallbackName),
-    description,
-    summary,
-    jsDocTags,
-    vueComponentMeta: componentMeta,
-    argTypes: extractArgTypes({ __docgenInfo: componentMeta }, resolveNamedTypeDetail) ?? undefined,
-    apiDescription: buildApiDescription(componentMeta),
+    ...docs,
+    vueComponentMeta: primaryDocgen.componentMeta,
+    argTypes: primaryDocgen.argTypes,
+    apiDescription: primaryDocgen.apiDescription,
     renderer: 'vue3',
+    ...(Object.keys(subcomponentEntries).length > 0 ? { subcomponents: subcomponentEntries } : {}),
   };
 }

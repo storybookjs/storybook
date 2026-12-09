@@ -1,4 +1,4 @@
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,7 +20,7 @@ describe('createFixFiles', () => {
     vol.reset();
     vi.mocked(readFile).mockImplementation(fs.promises.readFile as typeof readFile);
     vi.mocked(writeFile).mockImplementation(fs.promises.writeFile as typeof writeFile);
-    vi.mocked(unlink).mockImplementation(fs.promises.unlink as typeof unlink);
+    vi.mocked(rm).mockImplementation(fs.promises.rm as typeof rm);
     vol.fromJSON({
       [main]: "export default { addons: ['a'] };",
       [story]: "import { fn } from '@storybook/test'; export default {};",
@@ -39,10 +39,7 @@ describe('createFixFiles', () => {
     await commit();
     expect(fs.readFileSync(main, 'utf8')).toMatchInlineSnapshot(`
       "// banner
-      export default {
-        addons: ['a'],
-        framework: 'x'
-      };"
+      export default { addons: ['a'], framework: 'x' };"
     `);
     expect(fs.readFileSync(resolve('.storybook/new.ts'), 'utf8')).toBe('export {};');
   });
@@ -63,7 +60,7 @@ describe('createFixFiles', () => {
 
   it('rejects config edits that leave mutation diagnostics', async () => {
     const { files } = createFixFiles();
-    fs.writeFileSync(main, 'export default { ...shared };');
+    fs.writeFileSync(main, "export default { ...shared, addons: ['a'] };");
 
     await expect(files.editConfig(main, (config) => config.remove(['addons']))).rejects.toThrow(
       main
@@ -78,6 +75,19 @@ describe('createFixFiles', () => {
         source.replace('@storybook/test', 'storybook/test')
       )
     ).toEqual([story]);
+  });
+
+  it('reads a CRLF file with LF line endings and writes it back with CRLF', async () => {
+    const { files, commit } = createFixFiles();
+    fs.writeFileSync(main, "export default {\r\n  addons: ['a'],\r\n};\r\n");
+
+    expect(await files.editConfig(main, () => {})).toBe(false);
+    expect(await files.editConfig(main, (config) => config.set(['framework'], 'x'))).toBe(true);
+    await commit();
+
+    expect(fs.readFileSync(main, 'utf8')).toBe(
+      "export default {\r\n  addons: ['a'],\r\n  framework: 'x',\r\n};\r\n"
+    );
   });
 
   it('refuses to overwrite a file another writer changed after it was read', async () => {

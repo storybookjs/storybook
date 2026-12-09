@@ -21,16 +21,22 @@ const CORE_STORYBOOK_EVALS = [
   '811-fix-a11y-violations',
   '812-first-story-empty-project',
   '813-monorepo-leaf-create-component',
+  '814-write-stories-for-fetching-component',
+  '815-write-stories-for-fetching-component-without-msw',
+  '816-edit-component-and-review',
 ] as const;
 
-// The 82x block: lifecycle-skill evals (storybook-init / storybook-upgrade).
-// They only run on the plugin experiments — the MCP experiments require a
-// Storybook already running at :6006/mcp, which these fixtures don't have.
+// The 82x block: lifecycle-skill evals (storybook-init / storybook-upgrade /
+// storybook-setup). They only run on the plugin experiments — the MCP
+// experiments require a Storybook already running at :6006/mcp, which these
+// fixtures don't have.
 const LIFECYCLE_STORYBOOK_EVALS = [
   '820-init-no-storybook',
   '821-upgrade-from-sb9',
   '822-upgrade-from-stable',
   '823-setup-outdated-storybook',
+  '824-setup-themed-app',
+  '825-setup-class-theme-literal-colors',
 ] as const;
 
 // The 9xx line: MCP-only ports from the old /eval system that still cover
@@ -65,7 +71,7 @@ type EvalName =
 const STORYBOOK_LATEST = process.env.EVAL_STORYBOOK_LATEST === '1';
 
 // By default only the first eval of the active line runs, to keep costs low.
-// EVAL_EXTRA_EVALS=1 runs the full line; EVAL_ONLY=<name>[,<name>] narrows
+// EVAL_ALL=1 runs the full line; EVAL_ONLY=<name>[,<name>] narrows
 // the set to specific evals for local debugging.
 function resolveActiveEvals(): { core: EvalName[]; lifecycle: EvalName[] } {
   const only = process.env.EVAL_ONLY;
@@ -80,6 +86,14 @@ function resolveActiveEvals(): { core: EvalName[]; lifecycle: EvalName[] } {
       if (match === undefined) {
         throw new Error(
           `Unknown EVAL_ONLY entry "${name.trim()}". Valid evals: ${knownEvals.join(', ')}`
+        );
+      }
+      if (
+        STORYBOOK_LATEST &&
+        !(PORTED_WORKFLOW_STORYBOOK_EVALS as readonly string[]).includes(match)
+      ) {
+        throw new Error(
+          `EVAL_ONLY entry "${match}" cannot run with EVAL_STORYBOOK_LATEST=1: only the 9xx line supports the stable release.`
         );
       }
       return match;
@@ -100,7 +114,7 @@ function resolveActiveEvals(): { core: EvalName[]; lifecycle: EvalName[] } {
     return partitioned;
   }
 
-  if (process.env.EVAL_EXTRA_EVALS === '1') {
+  if (process.env.EVAL_ALL === '1') {
     return STORYBOOK_LATEST
       ? { core: [...PORTED_WORKFLOW_STORYBOOK_EVALS], lifecycle: [] }
       : {
@@ -126,6 +140,18 @@ export const WORKFLOW_STORYBOOK_EVALS: EvalName[] = ACTIVE_EVALS.core;
 export const PLUGIN_STORYBOOK_EVALS: EvalName[] = STORYBOOK_LATEST
   ? []
   : [...ACTIVE_EVALS.core, ...ACTIVE_EVALS.lifecycle];
+
+// For an experiment outside the default set: its evals run only when the experiment is named on
+// the command line (`agent-eval codex-plugin-gpt-6.1-sol-low`), so a bare `agent-eval`, which is
+// what CI runs, skips it.
+export function onlyWhenNamed(
+  experimentUrl: string,
+  evals: EvalName[],
+  argv: string[] = process.argv
+): EvalName[] {
+  const name = path.basename(fileURLToPath(experimentUrl), '.ts');
+  return argv.some((arg) => path.basename(arg, '.ts') === name) ? evals : [];
+}
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const execFileAsync = promisify(execFile);
@@ -166,8 +192,9 @@ export const DEFAULT_EXPERIMENT_CONFIG = {
   onRunComplete: attachRunMetadata,
   // Keep runs at 1: the runner starts all attempts in parallel (earlyExit only
   // aborts in-flight runs), so runs > 1 spins up extra sandboxes even on a pass.
-  runs: 1,
-  earlyExit: true,
+  // EVAL_RUNS=<n> runs every eval n times to the end, to measure how often it passes.
+  runs: Number(process.env.EVAL_RUNS ?? 1),
+  earlyExit: process.env.EVAL_RUNS === undefined,
   // The runner default of 600s is too tight for opus-high on the plugin
   // path: passing runs have taken up to 458s (2026-07-03 CI runs).
   timeout: 900,

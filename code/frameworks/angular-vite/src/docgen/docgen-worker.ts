@@ -1,23 +1,34 @@
-import { STORY_FILE_TEST_REGEXP, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import { getStoryImportPathFromEntry, STORY_FILE_TEST_REGEXP } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import type { DocgenMiddleware, DocgenProvider } from 'storybook/internal/types';
+import type {
+  DocgenMiddleware,
+  DocgenPayload,
+  DocgenProvider,
+  DocgenProviderInput,
+} from 'storybook/internal/types';
 
 import type { ParsingLogger } from '@storybook/angular-cm';
 import { AngularComponentMetaManager } from '@storybook/angular-cm';
+import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 import type { AngularDocgenOptions } from './build-docgen.ts';
-import { buildDocgenPayload } from './build-docgen.ts';
+import { buildBasicDocgen, buildDocgenPayload } from './build-docgen.ts';
 
 const workerLogger: ParsingLogger = {
   warn: (message) => logger.warn(`[storybook-angular-vite] ${message}`),
   debug: (message) => logger.debug(`[storybook-angular-vite] ${message}`),
 };
 
-const createManager = async (): Promise<AngularComponentMetaManager | undefined> => {
+const createManager = async ({
+  typeScriptSpecifier,
+  tsconfig,
+}: AngularDocgenOptions): Promise<AngularComponentMetaManager | undefined> => {
   try {
     // Imported at first use so the analyzer sees the TypeScript version the project builds with,
     // which this package deliberately does not ship.
-    const typescript = await import('typescript');
-    const manager = new AngularComponentMetaManager(typescript.default ?? typescript);
+    const manager = new AngularComponentMetaManager(
+      await loadDocgenTypeScript(typeScriptSpecifier),
+      tsconfig
+    );
     manager.startWatching();
     return manager;
   } catch (error) {
@@ -36,6 +47,16 @@ const createManager = async (): Promise<AngularComponentMetaManager | undefined>
  */
 export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddleware => {
   let managerPromise: Promise<AngularComponentMetaManager | undefined> | undefined;
+  const extractFull = async (input: DocgenProviderInput): Promise<DocgenPayload | undefined> => {
+    const manager = await (managerPromise ??= createManager(options));
+    if (!manager) {
+      return undefined;
+    }
+    const ours = buildDocgenPayload(input, { manager, options, logger: workerLogger });
+    // There is no batch surface to hang this on, so heap pressure is checked once per extraction.
+    manager.recycleIfHeapPressured();
+    return ours;
+  };
 
   return (nextDocgen: DocgenProvider): DocgenProvider =>
     async (input) => {
@@ -44,15 +65,11 @@ export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddl
         return nextDocgen(input);
       }
 
-      const manager = await (managerPromise ??= createManager());
-      if (!manager) {
-        return nextDocgen(input);
-      }
-
-      const ours = buildDocgenPayload(input, { manager, options, logger: workerLogger });
-      // There is no batch surface to hang this on, so heap pressure is checked once per extraction.
-      manager.recycleIfHeapPressured();
-
+      // Basic docgen comes from source, so it never creates the analyzer.
+      const ours =
+        input.detail === 'basic'
+          ? buildBasicDocgen(input, { logger: workerLogger })
+          : await extractFull(input);
       if (!ours) {
         return nextDocgen(input);
       }

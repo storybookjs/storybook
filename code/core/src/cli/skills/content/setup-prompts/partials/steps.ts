@@ -22,13 +22,13 @@ export function discoveryStepStrict(
   return {
     title: 'Discover the runtime (≤12 reads)',
     body: dedent`
-      Identify, in this order, using Glob/Grep first then targeted Reads:
+      Identify, in this order:
 
     - \`index.html\` — \`<link rel="stylesheet">\` tags, inline \`<style>\` blocks, fonts, and any \`<div id="...">\` mount or portal roots that aren't created by JS
     - ${isReact ? `entry file (\`main.${tsx}\` / \`index.${tsx}\`) — providers wrapping \`<App />\`, root CSS imports` : 'application entry file — framework initialization, shared services or providers, root CSS imports'}
     - ${isReact ? `\`App.${tsx}\` — top-level layout, router usage, providers it consumes` : 'root component — top-level layout, router usage, shared state and services it consumes'}
     - ${isReact ? 'providers / context files — what they expose' : 'shared state / service configuration — what it exposes'}
-    - root CSS — global styles, CSS variables, theme tokens (both JS-imported CSS **and** anything linked from \`index.html\`)
+    - root CSS — global styles, CSS variables, theme tokens (both JS-imported CSS **and** anything linked from \`index.html\`), and how the theme is switched (class or \`data-*\` on \`<html>\`${isReact ? ', provider' : ''})
     - ${isReact ? 'data hooks — `fetch(...)`, `useQuery`, `axios`, etc.' : 'data fetching — network clients, services, and query utilities'} (capture base URL + endpoints actually called during render)
     - browser state actually read at render — \`localStorage\`/\`sessionStorage\`/cookie keys
     - portal targets — ${isReact ? '`createPortal(...)` and the DOM ids it mounts to' : 'content rendered outside the component root and the DOM ids it targets'} (e.g. \`#modal-root\`)
@@ -48,7 +48,7 @@ export function discoveryStepRelaxed(
   return {
     title: 'Discover the runtime (≤40 reads)',
     body: dedent`
-      Identify, in this order, using Glob/Grep first then targeted Reads:
+      Identify, in this order:
 
     - \`index.html\` — \`<link rel="stylesheet">\` tags, inline \`<style>\` blocks, fonts, and any \`<div id="...">\` mount or portal roots that aren't created by JS
     - ${isReact ? `entry file (\`main.${tsx}\` / \`index.${tsx}\`) — providers wrapping \`<App />\`, root CSS imports` : 'application entry file — framework initialization, shared services or providers, root CSS imports'}
@@ -65,6 +65,22 @@ export function discoveryStepRelaxed(
   };
 }
 
+function missingVitestAddonNote(
+  { addons }: ProjectInfo,
+  packageManager: InstructionsContext['packageManager']
+): string {
+  if (addons.includes('@storybook/addon-vitest')) {
+    return '';
+  }
+  const add = packageManager.getPackageCommand([
+    'storybook',
+    'add',
+    '@storybook/addon-vitest',
+    '--yes',
+  ]);
+  return `This project doesn't have \`@storybook/addon-vitest\` yet, which runs stories as tests. Add it first with \`${add}\`; the steps below need it.\n\n`;
+}
+
 export function verifyStep(
   projectInfo: ProjectInfo,
   { packageManager, tsx }: InstructionsContext
@@ -74,7 +90,9 @@ export function verifyStep(
 
   return {
     title: `Verify in one batch, then iterate only on failures`,
-    body: dedent`**Read this rule once before running anything:** the first vitest invocation must run **all** the new stories together. No single-file runs before the batch.
+    body:
+      missingVitestAddonNote(projectInfo, packageManager) +
+      dedent`**Read this rule once before running anything:** the first vitest invocation must run **all** the new stories together. No single-file runs before the batch.
 
     \`\`\`bash
     ${vitestRunAll}
@@ -103,7 +121,9 @@ export function verifyWithAllowedFailureStep(
 
   return {
     title: `Verify in one batch, then iterate only on failures`,
-    body: dedent`**Read this rule once before running anything:** the first vitest invocation must run **all** the new stories together. No single-file runs before the batch.
+    body:
+      missingVitestAddonNote(projectInfo, packageManager) +
+      dedent`**Read this rule once before running anything:** the first vitest invocation must run **all** the new stories together. No single-file runs before the batch.
 
     \`\`\`bash
     ${vitestRunAll}
@@ -129,7 +149,7 @@ export function cleanupStep(
 ): { title: string; body: string } {
   const onboardingInstructions = needsUserOnboarding
     ? 'You must preserve the components, CSS, stories and MDX docs initially created by Storybook, as they are required for user onboarding in the UI.'
-    : 'Delete the components, CSS, stories and MDX docs initially created by Storybook only if you managed to write successful stories.';
+    : "If you managed to write successful stories, delete the examples that `storybook init` generated (a `stories/` folder with `Configure.mdx` next to `Button`, `Header`, and `Page`). Don't delete any other stories.";
 
   return {
     title: `Clean up`,
@@ -243,6 +263,66 @@ ${csfNextNote}
   };
 }
 
+export function themesStep(
+  projectInfo: ProjectInfo,
+  { configDir, packageManager, ts, tsx }: InstructionsContext
+): { title: string; body: string } {
+  const isReact = isReactProject(projectInfo);
+  const themesAddonAdd = packageManager.getPackageCommand([
+    'storybook',
+    'add',
+    '@storybook/addon-themes',
+    '--skip-postinstall',
+    '--yes',
+  ]);
+  const previewPath = `${configDir}/preview.${tsx}`;
+  const registerAddon = projectInfo.addons.includes('@storybook/addon-themes')
+    ? `the Themes addon is already registered, so check that the decorator in \`${previewPath}\` matches the switch and add it to \`decorators\` if it is missing:`
+    : `run \`${themesAddonAdd}\` (\`--skip-postinstall\` avoids a wizard), then add the one decorator that matches the switch to \`decorators\` in \`${previewPath}\`:`;
+  // Apps that theme only through a framework plugin (Vuetify, Angular Material, ...) get no
+  // decorator: the JSX provider decorator is React-only, and the step skips them.
+  const decorators = [
+    `withThemeByClassName({ themes: { light: '', dark: 'dark' }, defaultTheme: 'light' }) // <html class="dark">`,
+    `withThemeByDataAttribute({ themes: { light: 'light', dark: 'dark' }, defaultTheme: 'light', attributeName: 'data-theme' }) // <html data-theme="dark">`,
+    ...(isReact
+      ? [
+          `withThemeFromJSXProvider({ themes: { light: lightTheme, dark: darkTheme }, defaultTheme: 'light', Provider: ThemeProvider }) // the app's own theme objects and provider`,
+        ]
+      : []),
+  ].join('\n');
+
+  return {
+    title: 'Wire themes and backgrounds',
+    body: dedent`
+    Skip this step when discovery found neither a theme switch nor CSS variables for background colors.
+
+    **Themes.** If the root CSS switches themes with a class or a data attribute on \`<html>\`${isReact ? ', or the app passes a theme object to a provider' : ''}, ${registerAddon}
+
+    \`\`\`${ts}
+    import { withThemeByClassName, withThemeByDataAttribute${isReact ? ', withThemeFromJSXProvider' : ''} } from '@storybook/addon-themes';
+
+    ${decorators}
+    \`\`\`
+
+    **Backgrounds.** Expose the theme's background variables as backgrounds, so the canvas follows the selected theme. Pick the 2–5 variables the CSS uses for page and surface backgrounds (page, card, sunken, inverse; not accent colors), name each option after its variable, and default to the page background:
+
+    \`\`\`${ts}
+    parameters: {
+      backgrounds: {
+        options: {
+          page: { name: 'bg-page', value: 'var(--bg-page)' },
+          card: { name: 'bg-card', value: 'var(--bg-card)' },
+        },
+      },
+    },
+    initialGlobals: { backgrounds: { value: 'page' } },
+    \`\`\`
+
+    If the themes set background colors literally instead of through variables, declare the background variables yourself through \`previewHead\` in \`${configDir}/main.${ts}\`, giving each one a value under every theme selector, and reference those.
+    `,
+  };
+}
+
 export function writeStoriesStep(
   projectInfo: ProjectInfo,
   { tsx }: InstructionsContext
@@ -260,7 +340,7 @@ export function writeStoriesStep(
 
     **Substep a — pick targets and write the files.** Pick ~10 meaningful targets from the real codebase (low-level reusable → page components). Skip subcomponents, hooks, contexts, helpers, and \`App\` itself when real page components exist.
 
-    Each story file: ~3 exports for typical components, up to ~10 when warranted by real usage. Copy ${isReact ? 'JSX' : 'component usage'} patterns from real pages/routes/tests.
+    Each story file: ~3 exports for typical components, up to ~10 when warranted by real usage. Copy ${isReact ? 'JSX' : 'component usage'} patterns from real pages/routes/tests. If a component already has a story file, add your stories to that file instead of writing a second one.
 
     **Tag every new story file with \`['ai-generated', 'needs-work']\` from the start.** You will remove \`'needs-work'\` only after vitest confirms the file passes. This way, anything not yet verified — including stories you ran out of time to fix — stays correctly marked.
 
@@ -311,7 +391,7 @@ export function writeStoriesWithAllowedFailuresStep(
 
     **Substep a — pick targets and write the files.** Pick ~10 meaningful targets from the real codebase (low-level reusable → page components). Skip subcomponents, hooks, contexts, helpers, and \`App\` itself when real page components exist.
 
-    Each story file: ~3 exports for typical components, up to ~10 when warranted by real usage. Copy ${isReact ? 'JSX' : 'component usage'} patterns from real pages/routes/tests.
+    Each story file: ~3 exports for typical components, up to ~10 when warranted by real usage. Copy ${isReact ? 'JSX' : 'component usage'} patterns from real pages/routes/tests. If a component already has a story file, add your stories to that file instead of writing a second one.
 
     **Tag every new story file with \`['ai-generated', 'needs-work']\` from the start.** You will remove \`'needs-work'\` only after vitest confirms the file passes, and you will leave the tag if the file is not fully functional at the end of your self-healing loop.
 

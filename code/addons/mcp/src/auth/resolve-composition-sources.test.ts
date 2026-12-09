@@ -1,6 +1,6 @@
 import { logger } from 'storybook/internal/node-logger';
 import type { Options } from 'storybook/internal/types';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveCompositionSources } from './resolve-composition-sources.ts';
 
@@ -15,10 +15,6 @@ describe('resolveCompositionSources', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(logger, 'warn').mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
   });
 
   it('strips a trailing slash from ref URLs before probing and in the resolved source', async () => {
@@ -39,11 +35,41 @@ describe('resolveCompositionSources', () => {
       'https://ds.example.com/manifests/components.json',
       expect.any(Object)
     );
-    expect(result.sources).toEqual([
+    expect(result.compositionAuth.buildSources()).toEqual([
       { id: 'local', title: 'Local' },
       { id: 'design-system', title: 'Design System', url: 'https://ds.example.com' },
     ]);
     expect(result.multiSource).toBe(true);
+  });
+
+  it('probes every ref at once and keeps the sources in config order', async () => {
+    const manifest = { ok: true, status: 200, text: () => Promise.resolve(VALID_MANIFEST) };
+    let releaseFirst!: (value: typeof manifest) => void;
+    const mockFetch = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseFirst = resolve)))
+      .mockResolvedValue(manifest);
+    vi.stubGlobal('fetch', mockFetch);
+
+    const pending = resolveCompositionSources(
+      optionsWithRefs({
+        first: { title: 'First', url: 'https://first.example.com' },
+        second: { title: 'Second', url: 'https://second.example.com' },
+      })
+    );
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    releaseFirst(manifest);
+
+    const result = await pending;
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://first.example.com/manifests/components.json',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(result.compositionAuth.buildSources().map((source) => source.id)).toEqual([
+      'local',
+      'first',
+      'second',
+    ]);
   });
 
   it('excludes refs with disable: true, matching the UI', async () => {
@@ -65,7 +91,10 @@ describe('resolveCompositionSources', () => {
       'https://disabled.example.com/manifests/components.json',
       expect.any(Object)
     );
-    expect(result.sources?.map((source) => source.id)).toEqual(['local', 'enabled']);
+    expect(result.compositionAuth.buildSources().map((source) => source.id)).toEqual([
+      'local',
+      'enabled',
+    ]);
   });
 
   it('skips a ref whose manifest probe 404s and warns that the manifest was not found', async () => {
@@ -83,7 +112,7 @@ describe('resolveCompositionSources', () => {
       optionsWithRefs({ ds: { title: 'Design System', url: 'https://ds.example.com' } })
     );
 
-    expect(result.sources?.map((source) => source.id)).toEqual(['local']);
+    expect(result.compositionAuth.buildSources().map((source) => source.id)).toEqual(['local']);
     expect(result.multiSource).toBe(false);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
@@ -110,7 +139,7 @@ describe('resolveCompositionSources', () => {
       optionsWithRefs({ ds: { title: 'Design System', url: 'https://ds.example.com' } })
     );
 
-    expect(result.sources?.map((source) => source.id)).toEqual(['local']);
+    expect(result.compositionAuth.buildSources().map((source) => source.id)).toEqual(['local']);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringMatching(/"Design System".*manifest.*not found/s)
@@ -137,24 +166,28 @@ describe('resolveCompositionSources', () => {
       optionsWithRefs({ ds: { title: 'Design System', url: 'https://ds.example.com' } })
     );
 
-    expect(result.sources?.map((source) => source.id)).toEqual(['local']);
+    expect(result.compositionAuth.buildSources().map((source) => source.id)).toEqual(['local']);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringMatching(/"Design System".*failed validation.*version mismatch/s)
     );
   });
 
-  it('skips an unreachable ref and warns with the network error and a restart hint', async () => {
+  it('keeps an unreachable ref and warns with the network error and that it is checked again', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
 
     const result = await resolveCompositionSources(
       optionsWithRefs({ ds: { title: 'Design System', url: 'https://ds.example.com' } })
     );
 
-    expect(result.sources?.map((source) => source.id)).toEqual(['local']);
+    expect(result.compositionAuth.buildSources().map((source) => source.id)).toEqual([
+      'local',
+      'ds',
+    ]);
+    expect(result.multiSource).toBe(true);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringMatching(/"Design System".*could not be reached.*ECONNREFUSED.*restart/s)
+      expect.stringMatching(/"Design System".*could not be reached.*ECONNREFUSED.*checked again/s)
     );
   });
 
@@ -172,7 +205,10 @@ describe('resolveCompositionSources', () => {
       optionsWithRefs({ ds: { title: 'Design System', url: 'https://ds.example.com' } })
     );
 
-    expect(result.sources?.map((source) => source.id)).toEqual(['local', 'ds']);
+    expect(result.compositionAuth.buildSources().map((source) => source.id)).toEqual([
+      'local',
+      'ds',
+    ]);
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
@@ -215,7 +251,10 @@ describe('resolveCompositionSources', () => {
       optionsWithRefs({ private: { title: 'Private', url: 'https://private.example.com/' } })
     );
 
-    expect(result.sources?.map((source) => source.id)).toEqual(['local', 'private']);
+    expect(result.compositionAuth.buildSources().map((source) => source.id)).toEqual([
+      'local',
+      'private',
+    ]);
     expect(result.compositionAuth.requiresAuth).toBe(true);
     expect(result.compositionAuth.authUrls).toEqual(['https://private.example.com']);
     expect(logger.warn).not.toHaveBeenCalled();

@@ -65,6 +65,16 @@ function given({ holds, alone }: AttributeReading, held: Held | undefined): Code
   return holds === 'expression' ? readExpression(text) : { value: text };
 }
 
+// A JSX escape with nothing but comments in it, as `{/* a note */}`, compiles to nothing, where the
+// parser reads an empty expression in it as an error. The parser ends the escape before its `}`.
+const emptyEscape = (code: string, node: SyntaxNode | null) => {
+  const text = node?.name === 'JSXEscape' ? code.slice(node.from, node.to) : '';
+  return (
+    /^\{(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*\}?$/.test(text) &&
+    (text.endsWith('}') || code[node!.to] === '}')
+  );
+};
+
 export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLanguage {
   const [open, close] = syntax.brackets;
   const between = dialect.content ?? 'children';
@@ -276,6 +286,16 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       return value === undefined ? (this.withProp(written, at, prop, value) ?? written) : written;
     },
     takesArgs: (code) => Boolean(syntax.takesArgs?.(syntax.parse(code))),
+    reads(code) {
+      let whole = true;
+      syntax.parse(code).iterate({
+        enter: (node) => {
+          whole &&= !node.type.isError || emptyEscape(code, node.node.parent);
+          return whole;
+        },
+      });
+      return whole;
+    },
     flags: dialect.attribute('flag')?.alone === undefined,
     placeAt(code, at) {
       const node = syntax.parse(code).resolveInner(at, -1);

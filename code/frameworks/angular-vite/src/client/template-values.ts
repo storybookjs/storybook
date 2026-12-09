@@ -1,0 +1,173 @@
+import {
+  ASTWithSource,
+  CssSelector,
+  LiteralPrimitive,
+  SelectorMatcher,
+  type TmplAstBoundAttribute,
+  type TmplAstElement,
+  TmplAstRecursiveVisitor,
+  type TmplAstTemplate,
+  type TmplAstText,
+  createCssSelectorFromNode,
+  parseTemplate,
+  tmplAstVisitAll,
+} from '@angular/compiler';
+
+import { getCompiledSelectorsInputs } from './renderer/utils/NgComponentAnalyzer.ts';
+
+// Elements whose text Angular keeps as written, and attributes that keep an element's content as
+// written or unbound.
+const VERBATIM = new Set(['pre', 'textarea', 'template']);
+const KEEPING = new Set(['ngNonBindable', 'ngPreserveWhitespaces']);
+
+// Whether the browser gives an attribute a meaning on an element of `tag`, as `type` on an input,
+// or `id`, `title` and `slot` on any: a binding of an input by that name leaves it off the element.
+// Angular names an element of another namespace, as SVG, `:svg:circle`; all of those count.
+const ofElement = (tag: string, name: string) =>
+  name === 'class' || tag.startsWith(':') || name in document.createElement(tag);
+
+// The whitespace Angular collapses in text; a no-break space is not among it.
+const WHITESPACE = /[ \f\n\r\t\v\u1680\u180e\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
+
+// Angular's flags in a `CssSelectorList`: what follows a flag is under `:not`, or is classes.
+const NOT = 1;
+const CLASS = 8;
+
+// The selectors of a declarable, from the `CssSelectorList` Angular compiles them to: a tag, pairs
+// of an attribute and its value, and after a flag, classes. A declarable with a `:not`, or a list
+// of another shape, is left out, so the attributes of the elements it matches stay as written.
+const cssSelectors = (list: unknown[][]) => {
+  const selectors = list.map(([tag, ...parts]) => {
+    const selector = new CssSelector();
+    selector.setElement(typeof tag === 'string' ? tag || null : undefined);
+    let flags = 0;
+    for (let index = 0; index < parts.length; index += 1) {
+      const part = parts[index];
+      if (typeof part === 'number' && !(part & NOT)) {
+        flags = part;
+      } else if (typeof part !== 'string' || typeof tag !== 'string') {
+        return undefined;
+      } else if (flags & CLASS) {
+        selector.addClassName(part);
+      } else if (typeof parts[index + 1] === 'string') {
+        selector.addAttribute(part, parts[(index += 1)] as string);
+      } else {
+        return undefined;
+      }
+    }
+    return selector;
+  });
+  return selectors.every(Boolean) ? (selectors as CssSelector[]) : [];
+};
+
+// What a component or directive an element matches takes: its inputs, by the name a template
+// binds, and the attributes its selector names, which must stay as written for it to match.
+interface Takes {
+  inputs: Set<string>;
+  named: Set<string>;
+}
+
+/**
+ * A template with its literal values read from props, and those values: a literal a binding holds
+ * (`[label]="'Save'"`), text between tags, and the text an attribute gives an input of a component
+ * or directive among `classes` (`size="large"`). Templates that differ in such values only are the
+ * same, so Angular draws an edit of a value into the running app, which keeps what a reader did
+ * there.
+ * `undefined` for a template Angular cannot read.
+ */
+export function templateValues(
+  template: string,
+  classes: readonly unknown[]
+): { template: string; values: Record<string, unknown> } | undefined {
+  const { nodes, errors } = parseTemplate(template, '', { preserveWhitespaces: true });
+  if (errors?.length) {
+    return undefined;
+  }
+  const matcher = new SelectorMatcher<Takes>();
+  for (const declarable of classes) {
+    const compiled = getCompiledSelectorsInputs(declarable);
+    if (compiled) {
+      const inputs = new Set(compiled.inputs);
+      for (const selector of cssSelectors(compiled.selectors)) {
+        const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
+        matcher.addSelectables([selector], { inputs, named });
+      }
+    }
+  }
+
+  // Where a value stands, what it is, and how the template reads it from the prop `name`.
+  const edits: [start: number, end: number, value: unknown, read: (name: string) => string][] = [];
+
+  class Values extends TmplAstRecursiveVisitor {
+    override visitElement(element: TmplAstElement) {
+      if (
+        VERBATIM.has(element.name) ||
+        element.i18n ||
+        element.attributes.some(({ name }) => KEEPING.has(name))
+      ) {
+        return;
+      }
+      const takes: Takes = { inputs: new Set(), named: new Set() };
+      matcher.match(createCssSelectorFromNode(element), (_, { inputs, named }) => {
+        inputs.forEach((input) => takes.inputs.add(input));
+        named.forEach((name) => takes.named.add(name));
+      });
+      for (const { name, value, sourceSpan, i18n } of element.attributes) {
+        if (
+          takes.inputs.has(name) &&
+          !takes.named.has(name) &&
+          !ofElement(element.name, name) &&
+          !i18n
+        ) {
+          edits.push([
+            sourceSpan.start.offset,
+            sourceSpan.end.offset,
+            value,
+            (prop) => `[${name}]="${prop}"`,
+          ]);
+        }
+      }
+      element.inputs.forEach(literal);
+      super.visitElement(element);
+    }
+
+    override visitTemplate(template: TmplAstTemplate) {
+      if (!template.i18n) {
+        super.visitTemplate(template);
+      }
+    }
+
+    override visitText({ sourceSpan }: TmplAstText) {
+      const written = template.slice(sourceSpan.start.offset, sourceSpan.end.offset);
+      const text = written.trim();
+      // Text with a character reference is read as other text than it is written.
+      if (text && !text.includes('&')) {
+        const start = sourceSpan.start.offset + written.indexOf(text);
+        const value = text.replace(WHITESPACE, ' ');
+        edits.push([start, start + text.length, value, (prop) => `{{ ${prop} }}`]);
+      }
+    }
+  }
+
+  // A binding that holds a literal, whatever it binds to, binds the same from a prop.
+  const literal = ({ value, valueSpan }: TmplAstBoundAttribute) => {
+    const ast = value instanceof ASTWithSource ? value.ast : value;
+    if (ast instanceof LiteralPrimitive && valueSpan) {
+      edits.push([valueSpan.start.offset, valueSpan.end.offset, ast.value, (prop) => prop]);
+    }
+  };
+
+  tmplAstVisitAll(new Values(), nodes);
+  // Named in the order they are written, so the same template reads the same props.
+  const values: Record<string, unknown> = {};
+  let skeleton = '';
+  let at = 0;
+  edits
+    .sort(([a], [b]) => a - b)
+    .forEach(([start, end, value, read], index) => {
+      values[`__sbValue${index}`] = value;
+      skeleton += template.slice(at, start) + read(`__sbValue${index}`);
+      at = end;
+    });
+  return { template: skeleton + template.slice(at), values };
+}

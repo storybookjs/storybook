@@ -26,6 +26,8 @@ export type CodePlace = { from: number } & (
 
 /** Reads and writes the elements of code in one language; see `codeLanguage`. */
 export interface CodeLanguage {
+  /** Whether the code reads whole: nothing in it is half typed, as an open quote or tag. */
+  reads(code: string): boolean;
   /** The innermost element the place `at` is in, or touches. */
   elementAt(code: string, at: number): CodeElement | undefined;
   /** The first element of the code, or with a `name`, the first that draws that component. */

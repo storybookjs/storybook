@@ -120,6 +120,11 @@ test.describe('Vue 3', () => {
       [`${typed}\n<span title=" />`, 'This does not compile: see line 2.'],
       [`<div>\n  ${typed}\n  <\n</div>`, 'This does not compile: see line 3.'],
       [`${typed}\n<Modal.Root />`, '`<Modal.Root>` on line 2 is no component this story knows.'],
+      // A tag left open after the last one, of which the build draws the `/` as text.
+      [`${typed}\n<Foo.Bar /`, 'This does not compile: see line 2.'],
+      [`${typed}\nafter <Foo.Bar /`, 'This does not compile: see line 2.'],
+      // An attribute typed against the one before it.
+      [typed.replace('" @click', '"@click'), 'This does not compile.'],
     ]) {
       await typeCode(edit);
       await expect(code.getByRole('alert')).toContainText(said);
@@ -127,6 +132,37 @@ test.describe('Vue 3', () => {
       await typeCode(typed);
       await expect(code.getByRole('alert')).toHaveCount(0);
     }
+
+    // Text after the one root makes the template a fragment, and the button is still the one.
+    await typeCode(`${typed}\nafter`);
+    await expect(sbPage.previewRoot()).toContainText('after');
+    await expect(button).toHaveText('Typed 1');
+  });
+
+  test('a first edit that does not draw keeps the story as its file draws it, for the edits after it', async ({
+    page,
+  }) => {
+    const sbPage = new SbPage(page, expect);
+    await sbPage.navigateToStory(title, 'with-setup');
+    await sbPage.viewAddonPanel('Controls');
+    const code = sbPage.panelContent().getByTestId('story-code');
+    const button = sbPage.previewRoot().getByRole('button');
+    const typeCode = async (text: string) => {
+      const editor = await editorOf(code);
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.insertText(text);
+    };
+
+    await typeCode('<NoSuchThing />');
+    await expect(code.getByRole('alert')).toContainText('`<NoSuchThing>` on line 1');
+    await expect(button).toHaveText('Clicked 0 times');
+    await button.click();
+    await expect(button).toHaveText('Clicked 1 times');
+
+    await typeCode('<NoSuchOther />');
+    await expect(code.getByRole('alert')).toContainText('`<NoSuchOther>` on line 1');
+    await expect(button).toHaveText('Clicked 1 times');
   });
 
   test('a listener that is an array runs at the event, as a single-file component runs it', async ({

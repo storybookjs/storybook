@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import process from 'process';
 
-import { PREVIEW_STORY_TIMEOUT, dropPreviewSnippets, waitForPreviewReady } from './helpers.ts';
+import {
+  PREVIEW_STORY_TIMEOUT,
+  dropPreviewSnippets,
+  editorOf,
+  waitForPreviewReady,
+} from './helpers.ts';
 
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
 const runsAgainstDevServer = !['build', 'static'].includes(process.env.STORYBOOK_TYPE || 'dev');
@@ -200,7 +205,7 @@ test.describe('story-docs open service', () => {
 
       // One element, with no import before it and no declaration around it.
       await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="e2eStoryDocsBefore" \/>$/);
-      await expect(storyCode(page).locator('.cm-content')).toBeVisible();
+      await editorOf(storyCode(page));
       await expect(storyCode(page).locator('.cm-gutters')).toHaveCount(0);
     });
 
@@ -299,32 +304,25 @@ test.describe('story-docs open service', () => {
 
     test.describe('args no snippet can show', () => {
       const storyPath = '/story/addons-docs-examples-live-snippet-args--primary';
-      const staticSnippet = "tags={new Set(['apple', 'pear'])}";
-      const warningFor = (arg: string) =>
-        `The snippet cannot show the current value of the \`${arg}\` arg.`;
+      const staticSnippet = 'tags={new Set(["apple", "pear"])}';
 
       for (const [button, arg] of [
         ['Add a tag', 'tags'],
         ['Change onSelect', 'onSelect'],
       ]) {
-        test(`the story page warns about ${arg} and keeps the static snippet`, async ({ page }) => {
+        test(`the story page keeps the static snippet for ${arg}, read-only`, async ({ page }) => {
           await gotoStory(page, storyPath);
-          // A tooltip opens on hover only once the pointer was used in the manager.
-          await page.getByRole('tab', { name: 'Controls' }).click();
           const panel = storyCode(page);
           await expect(panel).toContainText(staticSnippet, { timeout: PREVIEW_STORY_TIMEOUT });
-          const warning = panel.getByRole('button', { name: 'Incomplete code snippet' });
-          await expect(warning).toHaveCount(0);
 
           await previewFrame(page).getByRole('button', { name: button }).click();
 
-          await warning.hover();
-          await expect(page.getByText(warningFor(arg))).toBeVisible();
+          await expect(panel.getByRole('textbox')).toHaveAttribute('aria-readonly', 'true');
           await expect(panel).toContainText(staticSnippet);
         });
       }
 
-      test('autodocs warns about a Set and keeps the static snippet', async ({ page }) => {
+      test('autodocs keeps the static snippet for a Set, read-only', async ({ page }) => {
         await gotoStory(page, '/docs/addons-docs-examples-live-snippet-args--docs');
         // The primary story comes first on the page.
         const docs = previewFrame(page);
@@ -333,8 +331,7 @@ test.describe('story-docs open service', () => {
 
         await docs.getByRole('button', { name: 'Add a tag' }).first().click();
 
-        await docs.getByRole('button', { name: 'Incomplete code snippet' }).first().hover();
-        await expect(docs.getByText(warningFor('tags'))).toBeVisible();
+        await expect(source.getByRole('textbox')).toHaveAttribute('aria-readonly', 'true');
         await expect(source).toContainText(staticSnippet);
       });
     });
@@ -343,7 +340,7 @@ test.describe('story-docs open service', () => {
       await page.goto(`${storybookUrl}/?path=${liveSourceDocsPath}`);
       await expectDocgenServer(page);
       await waitForPreviewReady(page);
-      const source = previewFrame(page).locator('pre.prismjs');
+      const source = previewFrame(page).getByRole('textbox', { name: 'Story code' });
       await expect(source).toContainText(E2E_STORY_DOCS_HOT_UPDATE_LABEL_BEFORE, {
         timeout: PREVIEW_STORY_TIMEOUT,
       });
@@ -373,6 +370,8 @@ test.describe('story-docs open service', () => {
         timeout: STATIC_LOAD_TIMEOUT,
       });
       await expect(code.locator('.sb-code-property', { hasText: 'label' })).toBeVisible();
+      await code.locator('pre[tabindex]').click();
+      await expect(code.locator('.sb-code-property', { hasText: 'label' })).toBeVisible();
       await expect(code.locator('.cm-editor')).toHaveCount(0);
     });
 
@@ -397,6 +396,7 @@ test.describe('story-docs open service', () => {
       const before = await colours();
       const box = await code.boundingBox();
 
+      await code.locator('pre[tabindex]').click();
       release();
       await expect(code.locator('.cm-editor')).toBeVisible();
 
@@ -404,7 +404,7 @@ test.describe('story-docs open service', () => {
       expect(await code.boundingBox()).toStrictEqual(box);
     });
 
-    test('a docs page without code does not load the editor', async ({ page }) => {
+    test('a docs page without the code of a story does not load the editor', async ({ page }) => {
       const editorRequests: string[] = [];
       page.on('request', (request) => {
         if (EDITOR_FILE.test(request.url())) {
@@ -419,7 +419,9 @@ test.describe('story-docs open service', () => {
       });
       await page.waitForLoadState('load');
 
-      await expect(previewFrame(page).getByTestId('story-code')).toHaveCount(0);
+      // Its `Source` blocks are shown in the colours of the editor, without it.
+      await expect(previewFrame(page).getByTestId('story-code').first()).toBeVisible();
+      await expect(previewFrame(page).locator('.cm-editor')).toHaveCount(0);
       expect(editorRequests).toStrictEqual([]);
     });
   });
@@ -430,13 +432,13 @@ test.describe('story-docs open service', () => {
     const TYPED = '<button>Typed here</button>';
 
     const typeCode = async (page: Page, code: Locator, typed: string) => {
-      const editor = code.locator('.cm-content');
-      await expect(editor).toHaveAttribute('contenteditable', 'true', {
-        timeout: PREVIEW_STORY_TIMEOUT,
-      });
+      const editor = await editorOf(code);
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.type(typed);
+      // Put in at once, as a paste is: a tag typed key by key closes itself, once the first key
+      // has loaded what typing brings.
+      await page.keyboard.insertText(typed);
+      await expect(editor).toHaveText(typed);
     };
     // Within the tab: loading the page again would drop what was typed.
     const openInSidebar = (page: Page, id: string) =>
@@ -453,9 +455,9 @@ test.describe('story-docs open service', () => {
       await typeCode(page, storyCode(page), TYPED);
 
       await expectPreviewButtonLabel(page, 'Typed here');
-      const label = page.locator('#storybook-panel-root textarea[name=label]');
-      await expect(label).toBeDisabled();
-      await expect(page.getByText('The edited code sets the props now.')).toBeVisible();
+      const panel = page.locator('#storybook-panel-root');
+      await expect(panel.locator('caption')).toHaveText('Props of <button>');
+      await expect(panel.locator('textarea[name=children]')).toHaveValue('Typed here');
 
       await openInSidebar(page, 'addons-docs-codepanel--docs');
       await expect(docsBlock(page).getByTestId('story-code')).toHaveText(TYPED, {
@@ -474,19 +476,51 @@ test.describe('story-docs open service', () => {
       await expectPreviewButtonLabel(page, 'Typed again');
       await expect(storyCode(page)).toHaveText('<button>Typed again</button>');
 
-      await page.getByRole('button', { name: 'Reset controls' }).click();
+      await page.getByRole('button', { name: 'Reset code and controls' }).click();
       await expectPreviewButtonLabel(page, 'Without transform');
       await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="Without transform" \/>$/);
-      await expect(label).toBeEnabled();
+      await expect(panel.locator('textarea[name=label]')).toHaveValue('Without transform');
+    });
+
+    test('a control of an element writes into the code, which draws the story', async ({
+      page,
+    }) => {
+      await gotoStory(page, withoutTransformStoryPath);
+      const panel = page.locator('#storybook-panel-root');
+      await expect(panel.locator('caption')).toHaveText(/^Props of <[\w.]+>$/, {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+
+      await panel.locator('textarea[name=label]').fill('Set here');
+
+      await expectPreviewButtonLabel(page, 'Set here');
+      await expect(storyCode(page)).toHaveText(/^<[\w.]+ label="Set here" \/>$/);
+      expect(page.url()).not.toContain('args=');
+    });
+
+    test('the controls of a docs page are of an element too, and write into its code', async ({
+      page,
+    }) => {
+      await gotoStory(page, '/docs/components-card--docs');
+      const docs = previewFrame(page);
+      await expect(docs.locator('caption').first()).toHaveText('Props of <Card>', {
+        timeout: PREVIEW_STORY_TIMEOUT,
+      });
+
+      await docs.locator('label', { hasText: 'rainbow' }).first().click();
+
+      await expect(docs.getByTestId('story-code').first()).toContainText(
+        '<Card outlineAnimation="rainbow">'
+      );
     });
 
     test('code that does not compile is said under the code, and the story stays as it was', async ({
       page,
     }) => {
       await gotoStory(page, withoutTransformStoryPath);
-      await typeCode(page, storyCode(page), '<button>Half typed');
+      await typeCode(page, storyCode(page), '<button label=');
 
-      await expect(storyCode(page).getByRole('status')).toContainText('SyntaxError');
+      await expect(storyCode(page).getByRole('alert')).toHaveText('This does not compile.');
       await expectPreviewButtonLabel(page, 'Without transform');
     });
 
@@ -506,13 +540,39 @@ test.describe('story-docs open service', () => {
       });
     });
 
+    test('the editor offers the components of the story file, their props and their values', async ({
+      page,
+    }) => {
+      await gotoStory(page, '/story/manager-components-textflip--default');
+      const editor = await editorOf(storyCode(page));
+      const offered = page.locator('.cm-tooltip-autocomplete .cm-completionLabel');
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+Home');
+      await page.keyboard.press('End');
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.type(' var');
+      // CodeMirror takes no key for a list in the first moment after it opened.
+      const pick = async () => {
+        await page.waitForTimeout(150);
+        await page.keyboard.press('Enter');
+      };
+      await expect(offered).toHaveText(['variant'], { timeout: PREVIEW_STORY_TIMEOUT });
+      await pick();
+      await expect(offered).toHaveText(['ghost', 'outline', 'solid']);
+      await pick();
+      await expect(editor).toContainText('<Button ariaLabel="Example value" variant="ghost">');
+
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.type('<');
+      await expect(offered).toHaveText(['Button', 'TextFlip']);
+    });
+
     // Its code is the service's and live, so the page asks the preview, which says why not.
     test('the code of a story the preview cannot edit is only shown', async ({ page }) => {
       const mountStoryId = 'addons-docs-examples-docspage-with-a-mount-primary-story--with-mount';
       await gotoStory(page, `/story/${mountStoryId}`);
-      await expect(storyCode(page).locator('.cm-content')).toBeVisible({
-        timeout: PREVIEW_STORY_TIMEOUT,
-      });
+      await expect(storyCode(page)).toBeVisible({ timeout: PREVIEW_STORY_TIMEOUT });
       await expect
         .poll(() =>
           page.evaluate(async (storyId) => {
@@ -525,10 +585,7 @@ test.describe('story-docs open service', () => {
       // Long enough for the panel to have heard the same answer.
       await page.waitForTimeout(500);
 
-      await expect(storyCode(page).locator('.cm-content')).toHaveAttribute(
-        'contenteditable',
-        'false'
-      );
+      await expect(storyCode(page).getByRole('textbox')).toHaveAttribute('aria-readonly', 'true');
     });
   });
 

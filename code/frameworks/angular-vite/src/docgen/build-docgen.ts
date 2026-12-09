@@ -414,9 +414,12 @@ export const buildDocgenPayload = (
     ])
   );
 
+  const { selector } = docgen.angularComponentMeta;
   return {
     ...docs,
     ...docgen,
+    // A template calls the component by its selector.
+    ...(selector ? { codeName: selector } : {}),
     renderer: 'angular',
     ...(subcomponents.length > 0 ? { subcomponents: subcomponentEntries } : {}),
   };

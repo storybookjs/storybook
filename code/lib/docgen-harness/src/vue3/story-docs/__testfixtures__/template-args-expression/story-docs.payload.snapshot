@@ -6,6 +6,20 @@
     "forms-template-args-expression--collapsed": {
       "description": undefined,
       "id": "forms-template-args-expression--collapsed",
+      "markup": "<div
+  :style="{
+    '--sidebar-width-collapsed': '52px',
+    width: true ? '52px' : '176px',
+    overflow: 'hidden'
+  }"
+>
+  <TemplateArgsExpression
+    isCollapsed
+    :release="release"
+    :status="status"
+    :updateProgressInfo="null"
+  />
+</div>",
       "name": "Collapsed",
       "snippet": "<script lang="ts" setup>
 import TemplateArgsExpression from './TemplateArgsExpression.vue';
@@ -60,6 +74,20 @@ const status = ⟦value status in="script"⟫{ state: 'available', version: '1.2
     "forms-template-args-expression--primary": {
       "description": undefined,
       "id": "forms-template-args-expression--primary",
+      "markup": "<div
+  :style="{
+    '--sidebar-width-collapsed': '52px',
+    width: false ? '52px' : '176px',
+    overflow: 'hidden'
+  }"
+>
+  <TemplateArgsExpression
+    :isCollapsed="false"
+    :release="release"
+    :status="status"
+    :updateProgressInfo="null"
+  />
+</div>",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import TemplateArgsExpression from './TemplateArgsExpression.vue';

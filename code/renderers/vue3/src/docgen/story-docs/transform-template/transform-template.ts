@@ -96,10 +96,10 @@ export interface TransformTemplateInput {
   setup?: ForwardableSetup;
 }
 
-export interface TransformTemplateResult {
-  /** Vue SFC snippet for the docs payload. */
-  snippet: string;
-}
+/** The Vue SFC snippet for the docs payload, and where it holds what is inside its `<template>`. */
+export type TransformTemplateResult = ReturnType<typeof renderPreparedSfcSnippet>;
+
+const isListenedByName = (arg: ClassifiedArg) => arg.role === 'event' && arg.byName === true;
 
 interface Edit {
   start: number;
@@ -109,6 +109,9 @@ interface Edit {
 
 interface TransformState {
   argsByName: Map<string, ClassifiedArg>;
+  // Listeners that listen with their arg by name, which only `v-bind="args"` gives: a template that
+  // names such an arg itself reads a value the snippet cannot print.
+  listenedByName: ClassifiedArg[];
   unsetArgs: ReadonlySet<string>;
   ctx: RenderContext;
   edits: Edit[];
@@ -234,7 +237,10 @@ export function transformTemplate(
   }
 
   const state: TransformState = {
-    argsByName: new Map(input.args.map((arg) => [arg.name, arg])),
+    argsByName: new Map(
+      input.args.filter((arg) => !isListenedByName(arg)).map((arg) => [arg.name, arg])
+    ),
+    listenedByName: input.args.filter(isListenedByName),
     unsetArgs: input.unsetArgs,
     ctx: input.ctx ?? createRenderContext(),
     edits: [],
@@ -263,12 +269,10 @@ export function transformTemplate(
     return undefined;
   }
 
-  return {
-    snippet: renderPreparedSfcSnippet({
-      templateCode: applyEdits(template, state.edits),
-      ctx: state.ctx,
-    }),
-  };
+  return renderPreparedSfcSnippet({
+    templateCode: applyEdits(template, state.edits),
+    ctx: state.ctx,
+  });
 }
 
 /** Reserve setup names and route forwarded imports before any hoist can collide with them. */
@@ -533,11 +537,15 @@ function planArgsBindingExpansion(
   const removed = new Set<ElementProp>();
   const surviving: ClassifiedArg[] = [];
 
-  for (const arg of state.argsByName.values()) {
+  for (const arg of [...state.argsByName.values(), ...state.listenedByName]) {
     const attributeName = arg.role === 'event' ? (arg.eventName ?? arg.name) : arg.name;
     const competitors = attributesByName.get(attributeName) ?? [];
     if (competitors.length === 0) {
       surviving.push(arg);
+      continue;
+    }
+    // A listener that listens with its arg by name gives way to one the template writes.
+    if (isListenedByName(arg)) {
       continue;
     }
     // Vue merges class and style from every source, runs every colliding listener, and pairs a

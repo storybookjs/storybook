@@ -184,6 +184,7 @@ const buildStoryDoc = async (
       id: story.id,
       name,
       ...(rendered === undefined ? {} : { snippet: rendered.snippet }),
+      ...(rendered?.markupRange === undefined ? {} : { markupRange: rendered.markupRange }),
       ...(rendered?.warning === undefined ? {} : { warning: rendered.warning }),
       ...(rendered?.template === undefined ? {} : { template: rendered.template }),
       ...(description ? { description } : {}),
@@ -429,7 +430,7 @@ const withWarnings = (
   const warning = [...new Set([rendered.warning, ...parts])]
     .filter((part) => part !== undefined)
     .join('\n');
-  return warning === '' ? rendered : { snippet: rendered.snippet, warning };
+  return warning === '' ? rendered : { ...rendered, warning };
 };
 
 const templateAnalysisWarning = (analysis: StoryTemplateAnalysis): string | undefined =>

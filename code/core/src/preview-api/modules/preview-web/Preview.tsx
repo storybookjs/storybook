@@ -53,6 +53,7 @@ import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
 import { StoryRender } from './render/StoryRender.ts';
+import { getCodeDialect } from '../../../code-element/dialect.ts';
 import { storyCodeReadOnly } from './storyCode.ts';
 
 const STORY_INDEX_PATH = './index.json';
@@ -477,7 +478,13 @@ export class Preview<TRenderer extends Renderer> {
       onDocsPage: this.showsDocs,
       blockedByCsp: this.storyCodeBlockedByCsp,
     });
-    return { store, csfFile, story, renderFromCode, readOnly };
+    // A story without a render of its own is drawn by the project's, which takes its args too.
+    const { render } = csfFile.projectAnnotations ?? store.projectAnnotations;
+    const drawnWithArgs =
+      !!getCodeDialect()?.drawnByRender &&
+      story.originalStoryFn !== render &&
+      !!story.parameters.__isArgsStory;
+    return { store, csfFile, story, renderFromCode, readOnly, drawnWithArgs };
   }
 
   /**
@@ -494,8 +501,15 @@ export class Preview<TRenderer extends Renderer> {
         ...(!loaded.readOnly &&
           typed?.story === loaded.story && { code: typed.code, error: typed.error }),
         readOnly: loaded.readOnly,
+        ...(loaded.drawnWithArgs && { drawnWithArgs: true as const }),
       }
     );
+  }
+
+  /** The names a story's file hands out, which is all of the file that typed code can name. */
+  async storyCodeNames({ storyId }: StoryCodePayload): Promise<string[]> {
+    const loaded = await this.loadStoryForCode(storyId);
+    return Object.keys(loaded?.csfFile.moduleScope?.() ?? {});
   }
 
   // Only that it changed: typed code is not for whoever hears the channel.
@@ -560,7 +574,15 @@ export class Preview<TRenderer extends Renderer> {
       });
     } catch (error) {
       if (error instanceof SyntaxError) {
-        return onError(error, STORY_CODE_DOES_NOT_COMPILE);
+        // A renderer that knows the line says it; else the editor of the code finds it. Not `line`,
+        // which Safari gives every error: the line of the script that made it.
+        const { codeLine } = error as SyntaxError & { codeLine?: number };
+        return onError(
+          error,
+          codeLine && code.includes('\n')
+            ? `This does not compile: see line ${codeLine}.`
+            : STORY_CODE_DOES_NOT_COMPILE
+        );
       }
       if (!(error instanceof EvalError)) {
         return onError(error);

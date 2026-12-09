@@ -6,6 +6,7 @@ import {
 } from 'storybook/internal/csf-tools';
 
 import type { HoleMarks, HoleRef } from 'storybook/internal/docs-tools';
+import type { MarkupRange } from 'storybook/internal/types';
 
 import type {
   ClassifiedArg,
@@ -46,6 +47,8 @@ export interface RenderContext {
   variables: Map<string, string>;
   /** Value-identical arg hoists already declared in `<script setup>`. */
   hoistedArgs: Map<string, { binding: string; source: string }>;
+  /** Args a listener already listens with by name, which another element may listen with too. */
+  listenedByName: Set<string>;
   /** Import statements for components the rendered markup references. */
   componentImports: Set<string>;
   /** Setup statements forwarded into `<script setup>`, printed after the hoisted consts. */
@@ -100,6 +103,7 @@ export function createRenderContext(marks?: HoleMarks<VueHolePlace>): RenderCont
     bindings: new Set(['ref']),
     variables: new Map(),
     hoistedArgs: new Map(),
+    listenedByName: new Set(),
     componentImports: new Set(),
     statements: [],
     mark: marks?.mark,
@@ -131,12 +135,25 @@ export function scriptValue(name: string, value: Node, ctx: RenderContext): stri
   );
 }
 
-/** Wrap prepared template markup with the shared SFC block assembly. */
-export function renderPreparedSfcSnippet(input: RenderSfcMarkupInput): string {
-  const template = `<template>\n${indent(normalizeTemplateBlock(input.templateCode))}\n</template>`;
+/**
+ * Wrap prepared template markup with the shared SFC block assembly. `markupRange` is where the
+ * snippet holds what is inside its `<template>`, from the start of its first line's code.
+ */
+export function renderPreparedSfcSnippet(input: RenderSfcMarkupInput): {
+  snippet: string;
+  markupRange: MarkupRange;
+} {
+  const markup = indent(normalizeTemplateBlock(input.templateCode));
   const script = renderScript(input.ctx);
+  const head = `${script ? `${script}\n\n` : ''}<template>\n`;
 
-  return script ? `${script}\n\n${template}` : template;
+  return {
+    snippet: `${head}${markup}\n</template>`,
+    markupRange: {
+      start: head.length + /^\s*/.exec(markup)![0].length,
+      end: head.length + markup.length,
+    },
+  };
 }
 
 /** Render a classified prop or model arg into a Vue template attribute. */
@@ -182,8 +199,19 @@ function renderModelArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string 
   return `${directive}="${bindingName}"`;
 }
 
-/** Listeners hoist their handler, because inline handlers would bloat the tag. */
-export function renderEventArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string {
+/**
+ * Listeners hoist their handler, because inline handlers would bloat the tag. One that listens with
+ * its arg by name is left out where another name of the template is the arg's name.
+ */
+export function renderEventArg(arg: ClassifiedPropLikeArg, ctx: RenderContext): string | undefined {
+  if (arg.byName) {
+    if (ctx.bindings.has(arg.name) && !ctx.listenedByName.has(arg.name)) {
+      return undefined;
+    }
+    ctx.bindings.add(arg.name);
+    ctx.listenedByName.add(arg.name);
+    return `@${arg.eventName ?? arg.name}="${arg.name}"`;
+  }
   const bindingName = allocateBindingName(arg.name, ctx);
   ctx.variables.set(bindingName, scriptValue(arg.name, arg.value, ctx));
   return `@${arg.eventName ?? arg.name}="${bindingName}"`;
@@ -323,7 +351,7 @@ export function renderArgsBindingExpansion(
           ctx
         )
   );
-  const events = partitioned.events.map((arg) => renderEventArg(arg, ctx));
+  const events = partitioned.events.flatMap((arg) => renderEventArg(arg, ctx) ?? []);
 
   const slotChildren: string[] = [];
   for (const slot of partitioned.slots) {

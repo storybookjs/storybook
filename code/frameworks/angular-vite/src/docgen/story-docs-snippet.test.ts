@@ -13,6 +13,22 @@ const build = (overrides: Partial<Parameters<typeof buildHostComponentSnippet>[0
     ...overrides,
   });
 
+describe('the markup of a host component snippet', () => {
+  const markupOf = ({ snippet, markupRange }: ReturnType<typeof build>) =>
+    snippet.slice(markupRange?.start, markupRange?.end);
+
+  it('is the template the host component renders', () => {
+    expect(markupOf(build())).toBe('<sb-button></sb-button>');
+  });
+
+  it('starts at the code of the first line of a template on lines of its own', () => {
+    const template = '<sb-button\n  [label]="label"\n></sb-button>';
+    expect(markupOf(build({ template }))).toBe(
+      '<sb-button\n      [label]="label"\n    ></sb-button>'
+    );
+  });
+});
+
 describe('buildHostComponentSnippet', () => {
   it('declares the component and gives every output a handler', () => {
     const { snippet, warning } = build({ outputs: ['pressed', 'valueChange'] });

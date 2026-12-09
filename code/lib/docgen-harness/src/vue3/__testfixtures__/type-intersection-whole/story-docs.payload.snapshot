@@ -6,6 +6,7 @@
     "forms-type-intersection-whole--props-as-written": {
       "description": undefined,
       "id": "forms-type-intersection-whole--props-as-written",
+      "markup": "<TypeIntersectionWhole id="save-button" size="medium" />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import TypeIntersectionWhole from './TypeIntersectionWhole.vue';

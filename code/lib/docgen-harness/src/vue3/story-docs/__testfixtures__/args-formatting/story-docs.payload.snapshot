@@ -6,6 +6,15 @@
     "forms-args-formatting--primary": {
       "description": undefined,
       "id": "forms-args-formatting--primary",
+      "markup": "<ArgsFormattingButton
+  :count="3"
+  :disabled="false"
+  enabled
+  :items="items"
+  label="Formatted"
+  :options="options"
+  :quotationLabel="quotationLabel"
+/>",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import ArgsFormattingButton from './ArgsFormattingButton.vue';
@@ -54,6 +63,7 @@ const quotationLabel = ⟦value quotationLabel in="script"⟫'She said "hi" and 
     "forms-args-formatting--unset-arg": {
       "description": undefined,
       "id": "forms-args-formatting--unset-arg",
+      "markup": "<ArgsFormattingButton :count="3" />",
       "name": "Unset Arg",
       "snippet": "<script lang="ts" setup>
 import ArgsFormattingButton from './ArgsFormattingButton.vue';

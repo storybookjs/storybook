@@ -33,9 +33,63 @@ const template = await codeLanguage({
 });
 const jsx = await codeLanguage({ grammar: 'jsx', ...dialect });
 const mustache = await codeLanguage({ grammar: 'html', code: ['{{', '}}'], ...dialect });
+const pascal = (tag: string) =>
+  tag.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase());
+// As Vue's: the content of a tag is its default slot, and `<my-card>` names `MyCard` too.
+const slotted = await codeLanguage({
+  grammar: 'html',
+  components: true,
+  ...dialect,
+  content: 'default',
+  names: (tag) => [tag, pascal(tag)],
+});
 
 // `|` marks the place in the code that is read or written.
+const tagged = (name: string) => ({ name, at: 0, props: {} });
 const at = (code: string) => [code.replace('|', ''), code.indexOf('|')] as const;
+
+describe('code that takes args', () => {
+  it.each([
+    'args => <A {...args} />',
+    '(args) => <A {...args} />',
+    '({ on, ...args }) => {\n  return <A {...args} />;\n}',
+    'async (args: Props) => <A />',
+    'function (args) { return <A />; }',
+    'function Story(args) { return <A />; }',
+  ])('%s is a function with a parameter', (code) => {
+    expect(jsx.takesArgs(code)).toBe(true);
+  });
+
+  it.each([
+    '<A onClick={(event) => {}} />',
+    '() => <A />',
+    '(/* none */) => <A />',
+    'function () { return <A />; }',
+    '',
+  ])('%s takes nothing', (code) => {
+    expect(jsx.takesArgs(code)).toBe(false);
+  });
+
+  it('is never markup', () => {
+    expect(template.takesArgs('<A let:item>{item}</A>')).toBe(false);
+  });
+});
+
+describe('a bare attribute', () => {
+  it('gives true, or what its dialect says it stands for', async () => {
+    expect([template.flags, template.elementAt('<A on />', 1)?.props.on]).toEqual([
+      true,
+      { value: true },
+    ]);
+    // As Angular's: a bare attribute gives its input the empty string.
+    const empty = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      attribute: (name) => ({ prop: name, alone: "''" }),
+    });
+    expect([empty.flags, empty.elementAt('<A on />', 1)?.props.on]).toEqual([false, { value: '' }]);
+  });
+});
 
 describe('an expression', () => {
   const read = (expression: string) => jsx.elementAt(`<A a={${expression}} />`, 1)?.props.a;
@@ -183,6 +237,18 @@ describe('the first element', () => {
     });
     expect(html.firstElement(code, 'my-button')).toBeUndefined();
   });
+
+  it('is the first one that draws a component, where the dialect says what does', async () => {
+    // A component called by an attribute its element writes, as an Angular selector can be.
+    const byAttribute = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      draws: (element, name) => Object.hasOwn(element.props, name),
+    });
+    expect(byAttribute.firstElement(code, 'size')?.name).toBe('my-input');
+    expect(byAttribute.component(byAttribute.firstElement(code)!, ['size'])).toBeUndefined();
+    expect(html.component(html.firstElement(code, 'my-label')!, ['my-label'])).toBe('my-label');
+  });
 });
 
 describe('code that stays as it is', () => {
@@ -312,6 +378,131 @@ describe('code in markup', () => {
       'a'
     );
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('the place that is being written', () => {
+  const written = (language: typeof jsx, code: string) => {
+    const place = language.placeAt(...at(code));
+    return place && { ...place, ...('element' in place && { element: place.element.name }) };
+  };
+
+  it.each([
+    ['<|', { writes: 'tag', from: 1 }],
+    ['<Card>\n  <|\n</Card>', { writes: 'tag', from: 10 }],
+    ['<Card><Bu|', { writes: 'tag', from: 7 }],
+    ['<Menu.It| />', { writes: 'tag', from: 1 }],
+    ['<Button |', { writes: 'prop', from: 8, element: 'Button', prop: '' }],
+    ['<Button disabled |', { writes: 'prop', from: 17, element: 'Button', prop: '' }],
+    ['<Button label="a"\n  | />', { writes: 'prop', from: 20, element: 'Button', prop: '' }],
+    [
+      '<Card><Button var|iant /></Card>',
+      { writes: 'prop', from: 14, element: 'Button', prop: 'variant' },
+    ],
+    ['<Button variant="|" />', { writes: 'text', from: 17, element: 'Button', prop: 'variant' }],
+    [`<Button variant='pri|' />`, { writes: 'text', from: 17, element: 'Button', prop: 'variant' }],
+  ])('of JSX at %s', (code, place) => {
+    expect(written(jsx, code)).toEqual(place);
+  });
+
+  it.each([
+    ['<|', { writes: 'tag', from: 1 }],
+    ['<my-card><my-bu|', { writes: 'tag', from: 10 }],
+    ['<Button |', { writes: 'prop', from: 8, element: 'Button', prop: '' }],
+    ['<my-button la| />', { writes: 'prop', from: 11, element: 'my-button', prop: 'la' }],
+    ['<my-button label="|">', { writes: 'text', from: 18, element: 'my-button', prop: 'label' }],
+    [
+      '<Button on={() => a > b} label="|" />',
+      { writes: 'text', from: 32, element: 'Button', prop: 'label' },
+    ],
+  ])('of a template at %s', (code, place) => {
+    expect(written(template, code)).toEqual(place);
+  });
+
+  it.each([
+    'a <|',
+    '</|',
+    '<Card>|</Card>',
+    '<Card>a|</Card>',
+    '<Card></Ca|',
+    '<Button label="a"| />',
+    '<Button label=|"a" />',
+    '<Button onClick={fo|} />',
+    '<Button {...pr|} />',
+    '<Card title={<b>a|</b>} />',
+  ])('is none of JSX at %s', (code) => {
+    expect(written(jsx, code)).toBeUndefined();
+  });
+
+  it.each([
+    '<my-a>|</my-a>',
+    '<my-a b="c"|>',
+    '<A :cou| />',
+    '<A :count="|" />',
+    '<A @click="|" />',
+    '<A b=c|>',
+    '<A b="c {d|} e" />',
+  ])('is none of a template at %s', (code) => {
+    expect(written(template, code)).toBeUndefined();
+  });
+
+  it('names the element with the props its tag writes', () => {
+    expect(jsx.placeAt(...at('<Button size="sm" disabled |>Save</Button>'))).toMatchObject({
+      element: {
+        name: 'Button',
+        at: 0,
+        props: { size: { value: 'sm' }, disabled: { value: true }, children: { value: 'Save' } },
+      },
+    });
+  });
+});
+
+describe('a prop that is still to get its value', () => {
+  it('is written around the place of its value, as text or as its dialect opens code', async () => {
+    const braces = await codeLanguage({
+      grammar: 'jsx',
+      ...dialect,
+      openAttribute: (prop) => [`${prop}={`, '}'],
+    });
+
+    expect(braces.openProp('label', 'text')).toEqual(['label="', '"']);
+    expect(braces.openProp('count', 'code')).toEqual(['count={', '}']);
+    expect(html.openProp('count', 'code')).toEqual(['count="', '"']);
+  });
+
+  it('is written for an event as its dialect listens to one', async () => {
+    const bound = await codeLanguage({
+      grammar: 'html',
+      ...dialect,
+      openAttribute: (prop, holds) => [`${holds === 'event' ? '@' : ':'}${prop}="`, '"'],
+    });
+
+    expect(bound.openProp('click', 'event')).toEqual(['@click="', '"']);
+    expect(bound.openProp('count', 'code')).toEqual([':count="', '"']);
+    expect(bound.openProp('label', 'text')).toEqual(['label="', '"']);
+  });
+});
+
+describe('a dialect that names the content of a tag, and the names a tag finds its component by', () => {
+  it('gives and writes what stands between the tags under its name', () => {
+    expect(slotted.elementAt(...at('<my-card>|Hi</my-card>'))?.props).toEqual({
+      default: { value: 'Hi' },
+    });
+    expect(slotted.withProp('<my-card>Hi</my-card>', 0, 'default', 'Bye')).toBe(
+      '<my-card>Bye</my-card>'
+    );
+    expect([slotted.content, template.content]).toEqual(['default', 'children']);
+  });
+
+  it('finds the component of a tag by the names the dialect tries, in their order', () => {
+    expect(slotted.component(tagged('my-card'), ['MyCard', 'Card'])).toBe('MyCard');
+    expect(slotted.component(tagged('my-card'), ['MyCard', 'my-card'])).toBe('my-card');
+    expect(slotted.component(tagged('my-card'), ['Card'])).toBeUndefined();
+    expect(template.component(tagged('my-card'), ['MyCard'])).toBeUndefined();
+  });
+
+  it('takes the first element of a component by a name its tag finds it by', () => {
+    expect(slotted.firstElement('<p /><my-card />', 'MyCard')?.name).toBe('my-card');
   });
 });
 

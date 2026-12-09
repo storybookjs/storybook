@@ -14,7 +14,12 @@ import {
   importClosure,
 } from '@storybook/component-meta-typescript';
 
-import { type ComponentNames, debugExtraction, extractComponent } from './extract-component.ts';
+import {
+  type ComponentNames,
+  debugExtraction,
+  extractComponent,
+  extractTemplateScope,
+} from './extract-component.ts';
 import type { AngularComponentMetaResult } from './types.ts';
 
 export type FsFileSnapshots = FileSnapshotCache<ts.IScriptSnapshot>;
@@ -78,7 +83,27 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
   }
 
   extract(componentPath: string, names: ComponentNames): AngularComponentMetaResult | undefined {
-    const fileName = slash(componentPath);
+    return this.withSourceFile(componentPath, (checker, sourceFile) =>
+      extractComponent(this.docgenTypeScript, checker, sourceFile, names, (message) =>
+        this.debug(message)
+      )
+    );
+  }
+
+  extractTemplateScope(filePath: string): AngularComponentMetaResult[] {
+    return (
+      this.withSourceFile(filePath, (checker, sourceFile) =>
+        extractTemplateScope(this.docgenTypeScript, checker, sourceFile)
+      ) ?? []
+    );
+  }
+
+  // Runs `run` on a file of the program, read from disk as it and the files it imports are now.
+  private withSourceFile<T>(
+    filePath: string,
+    run: (checker: ts.TypeChecker, sourceFile: ts.SourceFile) => T
+  ): T | undefined {
+    const fileName = slash(filePath);
 
     // Extractions can land inside the watcher's debounce window, or with no watcher at all.
     this.files.ensureFresh([fileName]);
@@ -110,13 +135,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       }
     }
 
-    return extractComponent(
-      this.docgenTypeScript,
-      program.getTypeChecker(),
-      sourceFile,
-      names,
-      (message) => this.debug(message)
-    );
+    return run(program.getTypeChecker(), sourceFile);
   }
 
   private debug(message: string): void {

@@ -13,6 +13,12 @@
     "forms-slots-options-api--string-child": {
       "description": undefined,
       "id": "forms-slots-options-api--string-child",
+      "markup": "<OptionsApiSlots heading="Entries">
+  Plain text content
+  <template #header>
+    Header text
+  </template>
+</OptionsApiSlots>",
       "name": "String Child",
       "snippet": "<script lang="ts" setup>
 import OptionsApiSlots from './OptionsApiSlots.vue';

@@ -6,6 +6,9 @@
     "forms-render-function--args-member": {
       "description": undefined,
       "id": "forms-render-function--args-member",
+      "markup": "<div>
+  <RenderFunctionButton label="From args" />
+</div>",
       "name": "Args Member",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
@@ -30,6 +33,9 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--args-on-wrapper-and-component": {
       "description": undefined,
       "id": "forms-render-function--args-on-wrapper-and-component",
+      "markup": "<section class="toolbar" label="Confirm">
+  <RenderFunctionButton label="Confirm" />
+</section>",
       "name": "Args On Wrapper And Component",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
@@ -54,6 +60,11 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--nested": {
       "description": undefined,
       "id": "forms-render-function--nested",
+      "markup": "<section class="toolbar">
+  <h2>Actions</h2>
+  <RenderFunctionButton label="Confirm" />
+  <RenderFunctionButton label="Cancel" />
+</section>",
       "name": "Nested",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
@@ -82,6 +93,7 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--primary": {
       "description": undefined,
       "id": "forms-render-function--primary",
+      "markup": "<RenderFunctionButton label="Render" />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
@@ -102,6 +114,12 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--slot-children": {
       "description": undefined,
       "id": "forms-render-function--slot-children",
+      "markup": "<RenderFunctionButton label="Confirm">
+  <span>Extra</span>
+  <template #footer>
+    <strong>Note</strong>
+  </template>
+</RenderFunctionButton>",
       "name": "Slot Children",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
@@ -132,6 +150,7 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--spread-override": {
       "description": undefined,
       "id": "forms-render-function--spread-override",
+      "markup": "<RenderFunctionButton label="Overridden" />",
       "name": "Spread Override",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';

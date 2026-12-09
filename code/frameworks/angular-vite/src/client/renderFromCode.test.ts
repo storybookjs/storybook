@@ -1,0 +1,135 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ArgsStoryFn, StoryContext } from 'storybook/internal/types';
+
+import {
+  Component,
+  ErrorHandler,
+  Input,
+  Pipe,
+  provideBrowserGlobalErrorListeners,
+  ɵresetJitOptions,
+} from '@angular/core';
+
+import { renderFromCode } from './renderFromCode.ts';
+import { RendererFactory } from './renderer/RendererFactory.ts';
+import type { AngularRenderer } from './types.ts';
+
+@Component({ selector: 'sb-badge', template: '{{ label }}' })
+class BadgeComponent {
+  @Input() label = '';
+}
+
+@Pipe({ name: 'shout' })
+class ShoutPipe {
+  transform = (value: string) => value.toUpperCase();
+}
+
+const context = {} as StoryContext<AngularRenderer>;
+const fileRender: ArgsStoryFn<AngularRenderer> = (args) => ({
+  props: { ...args, items: ['a', 'b'] },
+  moduleMetadata: { imports: [BadgeComponent, ShoutPipe] },
+  template: '<sb-badge label="file"></sb-badge>',
+});
+
+const typed = (code: string, scope = {}, onError = vi.fn()) =>
+  renderFromCode(code, { scope, render: fileRender, onError }) as ArgsStoryFn<AngularRenderer>;
+
+const errorHandlerOf = (story: AngularRenderer['storyResult']) =>
+  story.applicationConfig?.providers?.find(
+    (provider) => (provider as { provide?: unknown }).provide === ErrorHandler
+  ) as { useValue: ErrorHandler };
+
+let root: HTMLElement;
+const draw = async (story: AngularRenderer['storyResult']) => {
+  const renderer = await new RendererFactory().getRendererInstance(root);
+  await renderer.render({
+    storyFnAngular: story,
+    forced: false,
+    targetDOMNode: root,
+    storyId: 'typed-story',
+  });
+};
+
+beforeEach(() => {
+  document.body.innerHTML = '<div id="storybook-root"></div>';
+  root = document.getElementById('storybook-root')!;
+  vi.stubGlobal('STORYBOOK_ANGULAR_OPTIONS', { zoneless: false });
+});
+
+afterEach(() => {
+  ɵresetJitOptions();
+});
+
+describe('renderFromCode', () => {
+  it('draws the typed template with what the render of the file returns around it', async () => {
+    const render = typed('@for (item of items; track item) {<sb-badge [label]="label + item" />}');
+
+    await draw(render({ label: 'x' }, context));
+
+    expect(root.textContent).toBe('xaxb');
+  });
+
+  it('gives the template the values of the story file that it names', async () => {
+    const render = typed('<sb-badge [label]="greeting | shout" />', {
+      greeting: 'hi',
+      unnamed: 'not given',
+    });
+
+    const story = render({}, context);
+    await draw(story);
+
+    expect(root.textContent).toBe('HI');
+    expect(story.props).not.toHaveProperty('unnamed');
+  });
+
+  it('lets an arg of the story stand before a value of its file by the same name', () => {
+    const story = typed('{{ label }}', { label: 'file' })({ label: 'arg' }, context);
+
+    expect(story.props?.label).toBe('arg');
+  });
+
+  it.each([
+    ['<div><span></div>', 'Unexpected closing tag "div".', '1:12'],
+    ['<sb-badge\n  [label]="label +" />', 'Parser Error: Unexpected end of expression', '2:12'],
+    ['@if (label) {', 'Unclosed block "if"', '1:1'],
+  ])(
+    'throws a SyntaxError at the place of a template that does not parse: %s',
+    (code, said, at) => {
+      expect(() => typed(code)).toThrow(SyntaxError);
+      expect(() => typed(code)).toThrow(said);
+      expect(() => typed(code)).toThrow(`(${at})`);
+      expect(() => typed(code)).toThrow(
+        expect.objectContaining({ codeLine: Number(at.split(':')[0]) })
+      );
+    }
+  );
+
+  it('hands what its ErrorHandler gets before the template is drawn to onError, and logs it', () => {
+    const onError = vi.fn();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const story = typed('{{ label }}', {}, onError)({}, context);
+    const error = new Error('NG0302');
+
+    errorHandlerOf(story).useValue.handleError(error);
+
+    expect(onError).toHaveBeenCalledWith(error);
+    expect(console.error).toHaveBeenCalledWith('ERROR', error);
+  });
+
+  it('leaves what is thrown once the template is drawn to Angular, also from the rest of the page', async () => {
+    const onError = vi.fn();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const render = typed('<sb-badge [label]="label" />', {}, onError);
+    const story = render({ label: 'drawn' }, context);
+    story.applicationConfig?.providers?.push(provideBrowserGlobalErrorListeners());
+
+    await draw(story);
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('elsewhere') }));
+
+    expect(root.textContent).toBe('drawn');
+    expect(onError).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith('ERROR', new Error('elsewhere'));
+  });
+});

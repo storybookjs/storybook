@@ -151,9 +151,13 @@ describe('the markup of a story', () => {
     expect(selectMarkupForStory(declared, storyId)).toBe('<Button\n  label="hi"\n/>');
   });
 
-  const markupOf = (code: string, markup: string) => {
+  const markupOf = (code: string, markup: string, templateLiteral?: boolean) => {
     const start = code.indexOf(markup);
-    const markupRange = { start, end: start + markup.length };
+    const markupRange = {
+      start,
+      end: start + markup.length,
+      ...(templateLiteral && { templateLiteral }),
+    };
     const stories = { [storyId]: { id: storyId, name: 'Primary', snippet: code, markupRange } };
     return selectMarkupForStory({ ...payload, stories }, storyId);
   };
@@ -167,6 +171,13 @@ describe('the markup of a story', () => {
     const template = '<a>\n    <b />\n\n </a>';
     expect(markupOf(`<template>\n  ${template}\n</template>`, template)).toBe(
       '<a>\n  <b />\n\n</a>'
+    );
+  });
+
+  it('is the text a template literal holds, for markup that stands in one', () => {
+    const template = '<input pattern="\\\\d{3}" [label]="\\`x\\`" hint="\\${y}" />';
+    expect(markupOf(`  template: \`${template}\`,`, template, true)).toBe(
+      '<input pattern="\\d{3}" [label]="`x`" hint="${y}" />'
     );
   });
 
@@ -204,6 +215,21 @@ describe('selectLiveSnippetForStory', () => {
       markup: '<Button label="Go" />',
       warning,
       live: true,
+    });
+  });
+
+  it('says that a partial snippet is partial, whether it follows the args or not yet', () => {
+    const partial: StoryDocsPayload = {
+      ...payloadWithWarning,
+      stories: { [storyId]: { ...payloadWithWarning.stories[storyId]!, partial: true } },
+    };
+    expect(selectLiveSnippetForStory(partial, storyId, changed, printHole)).toMatchObject({
+      live: true,
+      partial: true,
+    });
+    expect(selectLiveSnippetForStory(partial, storyId, { args: {} }, printHole)).toMatchObject({
+      live: true,
+      partial: true,
     });
   });
 

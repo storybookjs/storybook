@@ -2,10 +2,12 @@
 import React, { useCallback, useContext } from 'react';
 import type { FC } from 'react';
 
-import { pagePreview, useStoryCode } from 'storybook/internal/components';
+import { pagePreview, useCodeCaret, useStoryCode } from 'storybook/internal/components';
 import { FORCE_REMOUNT } from 'storybook/internal/core-events';
 import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
 import type { ModuleExport, ModuleExports } from 'storybook/internal/types';
+
+import { getService } from 'storybook/preview-api';
 
 import type { Layout, PreviewProps as PurePreviewProps } from '../components';
 import { Preview as PurePreview } from '../components';
@@ -84,19 +86,24 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
     service.loading
   );
   // Code that is how the story is drawn can be typed in, where the preview says so.
-  const { said, edited, update, reset } = useStoryCode(
+  const asked = service.live && sourceProps.code === service.markup;
+  const { said, edited, components, update, reset } = useStoryCode(
     story.id,
     pagePreview,
     docsContext.channel,
-    service.live && sourceProps.code === service.markup
+    asked,
+    asked ? getService('core/story-components', { internal: true }) : undefined
   );
+
+  const sourceState = props.sourceState ?? story.parameters.docs?.canvas?.sourceState;
+  const editable = said && !said.readOnly && sourceState !== 'none';
+  const onCaret = useCodeCaret(story.id, editable ? service.markup : undefined, service.narrow);
 
   const layout =
     props.layout ?? story.parameters.layout ?? story.parameters.docs?.canvas?.layout ?? 'padded';
   const withToolbar = props.withToolbar ?? story.parameters.docs?.canvas?.withToolbar ?? false;
   const additionalActions =
     props.additionalActions ?? story.parameters.docs?.canvas?.additionalActions;
-  const sourceState = props.sourceState ?? story.parameters.docs?.canvas?.sourceState;
   const className = props.className ?? story.parameters.docs?.canvas?.className;
   // By default, stories will be iframed, but most frameworks support inline rendering and override that in a docs entry file
   const inline = props.story?.inline ?? story.parameters?.docs?.story?.inline ?? false;
@@ -116,11 +123,12 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
             : undefined,
         ariaLabel: `Code of ${story.name}`,
         // Code typed back to how the story is drawn is no edit.
-        onChange:
-          said && !said.readOnly
-            ? (typed) =>
-                typed === service.markup || typed === service.narrow ? reset() : update(typed)
-            : undefined,
+        onChange: editable
+          ? (typed) =>
+              typed === service.markup || typed === service.narrow ? reset() : update(typed)
+          : undefined,
+        onCaret,
+        components,
         onReset: edited ? reset : undefined,
         error: said?.error?.message,
       }}

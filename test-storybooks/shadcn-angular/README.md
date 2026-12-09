@@ -57,8 +57,15 @@ MIT licence (`LICENSE.md`):
 
 ## What a story is
 
-A story is its example's component as a render object, `{ props, template }`, in the form of
-Storybook's Angular docs (`meta.story({ render: () => ({ ... }) })`):
+A story is the function that returns its example as a render object, `{ props, template }`:
+``export const Demo = meta.story(() => ({ template: `...` }))``.
+
+- Storybook names a story by its export, so a story's name is its heading in capitals, and 31
+  stories show another name than their heading: the headings with brackets or punctuation
+  (`Object (custom label)` is Object Custom Label; 19 in autocomplete, combobox, bubble, message
+  scroller and pagination), the sidebar's class names (`HlmSidebarHeader` is Hlm Sidebar Header;
+  11), and avatar's `NgOptimizedImage`, Ng Optimized Image Example, as an export cannot have the
+  name of the directive its file imports.
 
 - The template is the example's template. The class of the example around it is the host
   element's classes, which a `<div>` around the template carries.
@@ -76,10 +83,12 @@ Storybook's Angular docs (`meta.story({ render: () => ({ ... }) })`):
 - The meta's JSDoc is the page's lead and the text above its first heading; a story's JSDoc is the
   text under its example's heading.
 
-52 examples stay the component they are in spartan's docs, in their story file, and the story
-draws their tag, because a story's props are made outside an injection context: 33 hold a signal
-form (`form()`), 11 use `inject()`, `viewChild()`, `resource()`, `toSignal()` or `ngOnInit`, and 8
-draw components of their own file. A comment above each says why.
+52 examples stay the component they are in spartan's docs, at the top of their story file, where
+the meta imports them, and the story draws their tag, because a story's props are made outside an
+injection context: 33 hold a signal form (`form()`), 11 use `inject()`, `viewChild()`,
+`resource()`, `toSignal()` or `ngOnInit`, and 8 draw components of their own file. A comment above
+each says why. The 12 sidebar examples are pages of their own in spartan's docs, shown in a frame;
+their stories are full-screen, and a docs page shows them in a frame too.
 
 What the docs app gives every example is the preview's one decorator: a router, for `routerLink`
 and the examples that read query parameters.

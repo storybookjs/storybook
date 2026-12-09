@@ -46,28 +46,46 @@ describe('controlledElement', () => {
 
   it('is the element the caret is in', () => {
     expect(
-      controlledElement(jsx, { code, at: 3, component: 'Button', takesArgs: false })
+      controlledElement(jsx, {
+        code,
+        at: 3,
+        component: 'Button',
+        takesArgs: false,
+      })
     ).toMatchObject({ name: 'Card' });
   });
 
   it('is the story component again with the caret in no element', () => {
     const body = `() => {\n  const on = true;\n  return <Button />;\n}`;
     expect(
-      controlledElement(jsx, { code: body, at: 12, component: 'Button', takesArgs: false })
+      controlledElement(jsx, {
+        code: body,
+        at: 12,
+        component: 'Button',
+        takesArgs: false,
+      })
     ).toMatchObject({ name: 'Button' });
   });
 
   it('is the args for a function that takes them', () => {
     const render = '(args) => <Button {...args} />';
-    expect(controlledElement(jsx, { code: render, component: 'Button', takesArgs: true })).toBe(
-      'args'
-    );
+    expect(
+      controlledElement(jsx, {
+        code: render,
+        component: 'Button',
+        takesArgs: true,
+      })
+    ).toBe('args');
   });
 
   it('is an element of a function with parameters in a story that takes no args', () => {
     const render = '(args) => <Button {...args} />';
     expect(
-      controlledElement(jsx, { code: render, component: 'Button', takesArgs: false })
+      controlledElement(jsx, {
+        code: render,
+        component: 'Button',
+        takesArgs: false,
+      })
     ).toMatchObject({ name: 'Button' });
   });
 
@@ -77,14 +95,27 @@ describe('controlledElement', () => {
 });
 
 describe('elementRows', () => {
-  const button = controlledElement(jsx, { code, component: 'Button', takesArgs: false });
+  const button = controlledElement(jsx, {
+    code,
+    component: 'Button',
+    takesArgs: false,
+  });
   if (typeof button !== 'object') {
     throw new Error('The code has a Button');
   }
   const argTypes = {
-    variant: { name: 'variant', type: { name: 'enum' as const, value: ['solid', 'ghost'] } },
-    size: { name: 'size', type: { name: 'enum' as const, value: ['sm', 'lg'] } },
-    children: { name: 'children', type: { name: 'other' as const, value: 'ReactNode' } },
+    variant: {
+      name: 'variant',
+      type: { name: 'enum' as const, value: ['solid', 'ghost'] },
+    },
+    size: {
+      name: 'size',
+      type: { name: 'enum' as const, value: ['sm', 'lg'] },
+    },
+    children: {
+      name: 'children',
+      type: { name: 'other' as const, value: 'ReactNode' },
+    },
     onClick: { name: 'onClick', type: { name: 'function' as const } },
   };
   const read = (first = Object.keys(button.props)) =>
@@ -95,6 +126,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: {},
       inferRows,
+      content: 'children',
     });
 
   it('puts what the tag writes first, in the order it writes it', () => {
@@ -116,7 +148,10 @@ describe('elementRows', () => {
 
   it('edits a prop as its component says, and text between the tags as text', () => {
     const { rows } = read();
-    expect(rows.size).toMatchObject({ control: { type: 'radio' }, options: ['sm', 'lg'] });
+    expect(rows.size).toMatchObject({
+      control: { type: 'radio' },
+      options: ['sm', 'lg'],
+    });
     expect(rows.variant).toMatchObject({ control: { type: 'radio' } });
     expect(rows.children).toMatchObject({ control: { type: 'text' } });
   });
@@ -137,8 +172,12 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: undefined,
       inferRows,
+      content: 'children',
     });
-    expect(rows.title).toMatchObject({ name: 'title', control: { type: 'text' } });
+    expect(rows.title).toMatchObject({
+      name: 'title',
+      control: { type: 'text' },
+    });
   });
 
   it('gives elements between the tags no control', () => {
@@ -153,6 +192,7 @@ describe('elementRows', () => {
       storyId: 'card--default',
       parameters: undefined,
       inferRows,
+      content: 'children',
     });
     expect(rows.children.control).toEqual({ disable: true });
   });
@@ -166,6 +206,7 @@ describe('elementRows', () => {
         storyId: 'card--default',
         parameters: { __isArgsStory: false },
         inferRows,
+        content: 'children',
       }).rows.variant
     ).toMatchObject({ control: { type: 'radio' } });
   });
@@ -225,7 +266,11 @@ describe('elementControls', () => {
       at: input.at,
       first: input.first,
       storyCode: {
-        said: { storyId: 'button--default', code: input.typed, error: input.error },
+        said: {
+          storyId: 'button--default',
+          code: input.typed,
+          error: input.error,
+        },
         edited: input.typed !== undefined,
         components: undefined,
         update,
@@ -290,7 +335,11 @@ describe('elementControls', () => {
 
   it('keeps the order of the rows a write had, while the caret stays where the write left it', () => {
     const written = '<Button size={"sm"} disabled={true}>Go</Button>';
-    const { controls } = read({ typed: written, at: 0, first: ['size', 'children'] });
+    const { controls } = read({
+      typed: written,
+      at: 0,
+      first: ['size', 'children'],
+    });
     expect(Object.keys(element(controls).rows)).toEqual(['size', 'children', 'disabled']);
   });
 

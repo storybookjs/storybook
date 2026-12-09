@@ -7,7 +7,7 @@ export interface CodeElement {
   name: string;
   /** Where its tag starts in the code. Writing one of its props leaves that where it is. */
   at: number;
-  /** What its tag gives, by prop. What stands between its tags is `children`. */
+  /** What its tag gives, by prop. What stands between its tags is under its language's `content`. */
   props: Record<string, CodeValue>;
 }
 
@@ -26,7 +26,7 @@ export type CodePlace = { from: number } & (
 export interface CodeLanguage {
   /** The innermost element the place `at` is in, or touches. */
   elementAt(code: string, at: number): CodeElement | undefined;
-  /** The first element of the code, or with a `name`, the first one of that name. */
+  /** The first element of the code, or with a `name`, the first whose tag finds that component. */
   firstElement(code: string, name?: string): CodeElement | undefined;
   /**
    * The code with `value` for `prop` of the element at `at`, or without the prop for `undefined`.
@@ -51,7 +51,7 @@ export interface CodeLanguage {
     prop: string,
     holds: 'text' | 'code' | 'event'
   ): readonly [before: string, after: string];
-  /** The prop that what stands between an element's tags gives: `children`, or the dialect's. */
+  /** The prop the content between an element's tags is given as: `children`, or the dialect's. */
   readonly content: string;
   /** Of `names`, the one a tag written as `tag` names, as the language finds a tag's component. */
   component(tag: string, names: readonly string[]): string | undefined;
@@ -109,7 +109,10 @@ export type CodeDialect = (
    * prop is written as one that holds text, `count=""`.
    */
   openAttribute?(prop: string, holds: 'code' | 'event'): readonly [before: string, after: string];
-  /** The prop that what stands between an element's tags gives, where it is not `children`. */
+  /**
+   * The slot the content between an element's tags fills, where the language fills its slots
+   * between the tags, as Vue's `default`. Without it the content is the prop `children`.
+   */
   content?: string;
   /** The names a tag finds its component by, in the order it tries them, where that is not the tag. */
   names?(tag: string): readonly string[];

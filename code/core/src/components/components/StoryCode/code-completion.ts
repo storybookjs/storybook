@@ -53,6 +53,11 @@ function propCompletion(language: CodeLanguage, name: string, argType: StrictInp
   );
 }
 
+// What no attribute of a tag gives: a member the component exposes, and a slot in a language that
+// fills its slots between the tags, as it does its content.
+const notAnAttribute = (language: CodeLanguage, { table }: StrictInputType) =>
+  table?.category === 'exposed' || (table?.category === 'slots' && language.content !== 'children');
+
 const named = (labels: string[], type: string): Completion[] =>
   labels.map((label) => ({ label, type }));
 
@@ -68,7 +73,11 @@ export const completions =
     }
     const { from } = place;
     if (place.writes === 'tag') {
-      return { from, options: named(await known.names(), 'class'), validFor: /^[\w.-]*$/ };
+      return {
+        from,
+        options: named(await known.names(), 'class'),
+        validFor: /^[\w.-]*$/,
+      };
     }
     const { element, prop } = place;
     const argTypes = async () =>
@@ -86,8 +95,7 @@ export const completions =
     return {
       from,
       options: Object.entries(await argTypes())
-        // A slot is filled between the tags, not by an attribute.
-        .filter(([, argType]) => argType.table?.category !== 'slots')
+        .filter(([, argType]) => !notAnAttribute(language, argType))
         .filter(([name]) => name === prop || !Object.hasOwn(element.props, name))
         .map(([name, argType]) => propCompletion(language, name, argType)),
       validFor: /^[\w-]*$/,
@@ -110,12 +118,18 @@ const look = EditorView.theme({
     fontSize: '12px',
     maxHeight: '14em',
   },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '3px 8px', lineHeight: '20px' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
+    padding: '3px 8px',
+    lineHeight: '20px',
+  },
   '.cm-tooltip-autocomplete ul li[aria-selected]': {
     color: 'inherit',
     backgroundColor: lightDark(['#dbecff', '#233952']),
   },
-  '.cm-completionDetail': { color: lightDark(['#5c6570', '#95999d']), fontStyle: 'normal' },
+  '.cm-completionDetail': {
+    color: lightDark(['#5c6570', '#95999d']),
+    fontStyle: 'normal',
+  },
   '.cm-tooltip.cm-completionInfo': {
     padding: '6px 10px',
     maxWidth: '320px',

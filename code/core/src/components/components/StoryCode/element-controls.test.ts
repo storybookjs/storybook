@@ -80,7 +80,6 @@ describe('controlledElement of markup', () => {
     attribute: (name) => ({ prop: name }),
     printAttribute: (prop, value) => `${prop}="${value}"`,
     printChildren: String,
-    drawnByRender: true,
   });
 
   it('is the args where a render of the story draws the markup with them', async () => {
@@ -407,6 +406,47 @@ describe('the controls of a template', () => {
     });
 
     expect(controls).toMatchObject({ name: 'my-card', other: undefined });
+    expect(controls).toHaveProperty('rows.size');
+  });
+});
+
+describe('the controls of a template whose tags call a component by a selector', () => {
+  it("are of the first element that draws the story's component, with its props", async () => {
+    const selectors = await codeLanguage({
+      grammar: 'html',
+      components: true,
+      attribute: (name) => ({ prop: name }),
+      printAttribute: (prop, value) => `${prop}="${String(value)}"`,
+      printChildren: String,
+      draws: (element, name) => name === `${element.name}[${Object.keys(element.props)[0]}]`,
+    });
+    const code = '<div><button primary>Go</button></div>';
+    const controls = elementControls(selectors, {
+      storyId: 'button--default',
+      code,
+      fresh: [code],
+      at: undefined,
+      first: undefined,
+      storyCode: {
+        said: { storyId: 'button--default' },
+        edited: false,
+        components: undefined,
+        update: vi.fn(),
+        reset: vi.fn(),
+        playing: false,
+        resetWith: () => () => {},
+      },
+      story: {
+        component: { name: 'button[primary]', argTypes: { size: { name: 'size' } } },
+        parameters: {},
+        inferRows,
+      },
+      names: undefined,
+      fetched: undefined,
+      onWrite: vi.fn(),
+    });
+
+    expect(controls).toMatchObject({ name: 'button', own: true });
     expect(controls).toHaveProperty('rows.size');
   });
 });

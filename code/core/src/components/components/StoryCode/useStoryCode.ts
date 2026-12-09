@@ -10,7 +10,8 @@ import type { StoryId } from 'storybook/internal/types';
 
 import type { StoryComponentsService } from 'storybook/open-service';
 
-import { componentOf, getCodeDialect } from '../../../code-element/dialect.ts';
+import { componentOf } from '../../../code-element/component.ts';
+import { getCodeDialect } from '../../../code-element/dialect.ts';
 import type { CodeComponents } from './code-completion.ts';
 
 type Preview = typeof __STORYBOOK_PREVIEW__ | undefined;
@@ -36,10 +37,9 @@ export const framedPreview = (): Preview => {
 };
 
 // Of the components the service knows for the story's file, the ones the story's preview hands out
-// to typed code: the service also names an import the file never reads, which no code can draw. A
-// dialect whose tags call a component by something else than a name of the file says what a tag
-// opens with to draw each; its names are no names of the file to keep those by, and its service
-// names only what the code can draw.
+// to typed code: the service also names an import the file never reads, which no code can draw.
+// Where the dialect says what a tag opens with (`opens`), that is offered for every name, which
+// its service gives only for what the code can draw.
 function storyCodeComponents(
   storyId: StoryId,
   preview: () => Preview,

@@ -42,7 +42,9 @@ describe('moduleScopePlugin', () => {
   it('adds the names its author wrote to a file the stories field of the main config takes in', async () => {
     const result = await transform('src/Button.story.tsx');
 
-    expect(result?.code).toBe(`${code}\nexport const __moduleScope = () => ({ Button, Primary });`);
+    expect(result?.code).toBe(
+      `${code}\n(globalThis.__STORYBOOK_MODULE_SCOPES__ ||= {})["./src/Button.story.tsx"] = () => ({ Button, Primary });`
+    );
     expect(result?.map).toBeNull();
   });
 

@@ -1153,19 +1153,6 @@ describe('CsfFile', () => {
       expect(stories.map(({ name }) => name)).toEqual(['Local', 'Empty Name', 'Remote Story']);
     });
 
-    it('does not index a __moduleScope export as a story', () => {
-      const { stories } = loadCsf(
-        dedent`
-          export default { title: 'foo/bar' };
-          export const A = {};
-          export const __moduleScope = () => ({ A });
-        `,
-        { makeTitle }
-      ).parse();
-
-      expect(stories.map(({ name }) => name)).toEqual(['A']);
-    });
-
     it('named exports order', () => {
       expect(
         parse(

@@ -643,7 +643,6 @@ const languages = {
   json: '{ "name": "storybook", "private": true }',
   yaml: 'name: storybook # the name',
   css: '.button { color: red; }',
-  scss: '$brand: red;\n.button { color: $brand; }',
   md: '# Install\n\nRun `npx storybook`.',
 };
 

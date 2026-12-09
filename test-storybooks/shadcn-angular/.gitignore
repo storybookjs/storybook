@@ -1,3 +1,4 @@
 node_modules
 storybook-static
 .yarn
+type-in-stories.json

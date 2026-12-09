@@ -28,13 +28,13 @@ export const Demo = meta.story({
 			_wrap: signal(false),
 			_code: `import { Component, input } from '@angular/core';
 
-			@Component({
-			  selector: 'app-hello',
-			  template: \`<p>Hello, {{ name() }}!</p>\`,
-			})
-			export class HelloComponent {
-			  readonly name = input('Angular');
-			}`,
+@Component({
+  selector: 'app-hello',
+  template: \`<p>Hello, {{ name() }}!</p>\`,
+})
+export class HelloComponent {
+  readonly name = input('Angular');
+}`,
 			_download(value: string, filename: string): void {
 				const url = URL.createObjectURL(new Blob([value], { type: 'text/plain' }));
 				const link = document.createElement('a');
@@ -93,6 +93,9 @@ export const Basic = meta.story({
 
 export const Header = meta.story({
 	render: () => ({
+		props: {
+			_command: 'pnpm add -D @spartan-ng/cli',
+		},
 		template: `
 			<div class="w-full max-w-md">
 				<hlm-code-block>
@@ -102,7 +105,7 @@ export const Header = meta.story({
 							Terminal
 						</hlm-code-block-title>
 						<hlm-code-block-actions>
-							<button hlmCodeBlockCopyButton value="pnpm add -D @spartan-ng/cli"></button>
+							<button hlmCodeBlockCopyButton [value]="_command"></button>
 						</hlm-code-block-actions>
 					</hlm-code-block-header>
 					<pre hlmCodeBlockContent>{{ '$ undefined\\nPackages: +14\\nProgress: resolved 412, reused 398, downloaded 14, added 14, done\\nDone in 2.8s using pnpm v10.18.0' }}</pre>
@@ -274,21 +277,21 @@ export const HighlightedLines = meta.story({
 			<div class="w-full max-w-md">
 				<hlm-code-block>
 					<pre hlmCodeBlockContent lineNumbers>
-						<span hlmCodeBlockLine variant="default">{{ '{' {{ '}' }}{{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">  "projects": {{ '{' {{ '}' }}{{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">    "app": {{ '{' {{ '}' }}{{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">      "architect": {{ '{' {{ '}' }}{{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">        "build": {{ '{' {{ '}' }}{{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">          "options": {{ '{' {{ '}' }}{{ '}' }}</span>
+						<span hlmCodeBlockLine variant="default">&#123;</span>
+						<span hlmCodeBlockLine variant="default">  "projects": &#123;</span>
+						<span hlmCodeBlockLine variant="default">    "app": &#123;</span>
+						<span hlmCodeBlockLine variant="default">      "architect": &#123;</span>
+						<span hlmCodeBlockLine variant="default">        "build": &#123;</span>
+						<span hlmCodeBlockLine variant="default">          "options": &#123;</span>
 						<span hlmCodeBlockLine variant="highlighted">            "outputPath": "dist/app",</span>
 						<span hlmCodeBlockLine variant="default">            "index": "src/index.html",</span>
 						<span hlmCodeBlockLine variant="highlighted">            "browser": "src/main.ts"</span>
-						<span hlmCodeBlockLine variant="default">          {{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">        {{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">      {{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">    {{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">  {{ '}' }}</span>
-						<span hlmCodeBlockLine variant="default">{{ '}' }}</span>
+						<span hlmCodeBlockLine variant="default">          &#125;</span>
+						<span hlmCodeBlockLine variant="default">        &#125;</span>
+						<span hlmCodeBlockLine variant="default">      &#125;</span>
+						<span hlmCodeBlockLine variant="default">    &#125;</span>
+						<span hlmCodeBlockLine variant="default">  &#125;</span>
+						<span hlmCodeBlockLine variant="default">&#125;</span>
 					</pre>
 				</hlm-code-block>
 			</div>
@@ -299,15 +302,15 @@ export const HighlightedLines = meta.story({
 export const Diff = meta.story({
 	render: () => {
 		const _lines = [
-				{ text: 'export class GreetingComponent {', variant: 'default' },
-				{ text: '  protected readonly greeting = "Hello, " + name;', variant: 'removed' },
-				{
-					text: '  protected readonly greeting = computed(() => `Hello, ${name()}! Welcome back.`);',
-					variant: 'added',
-				},
-				{ text: "  readonly name = input('Angular');", variant: 'default' },
-				{ text: '}', variant: 'default' },
-			];
+			{ text: 'export class GreetingComponent {', variant: 'default' },
+			{ text: '  protected readonly greeting = "Hello, " + name;', variant: 'removed' },
+			{
+				text: '  protected readonly greeting = computed(() => `Hello, ${name()}! Welcome back.`);',
+				variant: 'added',
+			},
+			{ text: "  readonly name = input('Angular');", variant: 'default' },
+			{ text: '}', variant: 'default' },
+		];
 		const _code = _lines.map((line) => line.text).join('\n');
 		return {
 			props: {

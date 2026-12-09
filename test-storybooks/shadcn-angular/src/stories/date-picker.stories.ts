@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { FormField, FormRoot, form, minLength, required } from '@angular/forms/signals';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDatePicker, HlmDatePickerImports } from '@spartan-ng/helm/date-picker';
@@ -19,16 +19,7 @@ const meta = preview.meta({
 	title: 'Components/Date Picker',
 	component: HlmDatePicker,
 	decorators: [
-		moduleMetadata({
-			imports: [
-				HlmDatePickerImports,
-				HlmFieldImports,
-				HlmInputImports,
-				FormRoot,
-				FormField,
-				HlmButtonImports,
-			],
-		}),
+		moduleMetadata({ imports: [HlmDatePickerImports, HlmFieldImports, HlmInputImports] }),
 	],
 });
 
@@ -159,13 +150,13 @@ export const InputPicker = meta.story({
 	render: () => ({
 		props: {
 			maxDate: new Date(),
+			defaultFocusedDate: DateTime.now().minus({ years: 18 }).toJSDate(),
 			formatDate: (date: Date): string => DateTime.fromJSDate(date).toFormat('dd MMM yyyy'),
 			formatInputDate: (date: Date): string => DateTime.fromJSDate(date).toFormat('dd.MM.yyyy'),
 			parseDate: (value: string): Date | null => {
-					const dt = DateTime.fromFormat(value, 'dd.MM.yyyy');
-					return dt.isValid ? dt.toJSDate() : null;
-				},
-			defaultFocusedDate: DateTime.now().minus({ years: 18 }).toJSDate(),
+				const dt = DateTime.fromFormat(value, 'dd.MM.yyyy');
+				return dt.isValid ? dt.toJSDate() : null;
+			},
 		},
 		template: `
 			<hlm-field>
@@ -239,58 +230,139 @@ export const MonthYearPicker = meta.story({
 	}),
 });
 
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-date-picker-form',
+	imports: [HlmDatePickerImports, FormRoot, FormField, HlmButtonImports, HlmFieldImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: {
+		class: 'w-full max-w-xs',
+	},
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label for="date-birthday" hlmFieldLabel>Date of birth</label>
+					<hlm-date-picker
+						[minDate]="minDate"
+						[maxDate]="maxDate"
+						captionLayout="dropdown"
+						[formField]="form.birthday"
+						[autoCloseOnSelect]="true"
+					>
+						<hlm-date-picker-trigger buttonId="date-birthday">Pick a date</hlm-date-picker-trigger>
+					</hlm-date-picker>
+					<hlm-field-description>Your date of birth is used to calculate your age.</hlm-field-description>
+				</hlm-field>
+				<hlm-field orientation="horizontal">
+					<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class DatePickerFormExample {
+	protected readonly _model = signal<{ birthday: Date | null }>({ birthday: null });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.birthday, { message: 'Please select a date' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
+				},
+			},
+		},
+	);
+
+	/** The minimum date */
+	public minDate = new Date(2023, 0, 1);
+
+	/** The maximum date */
+	public maxDate = new Date(2030, 11, 31);
+}
+
 /** Sync the date to a form by adding `formControlName` to `hlm-date-picker` . */
 export const Form = meta.story({
-	render: () => {
-		const _model = signal<{ birthday: Date | null }>({ birthday: null });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.birthday, { message: 'Please select a date' });
-				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				minDate: new Date(2023, 0, 1),
-				maxDate: new Date(2030, 11, 31),
-				_model,
-				form,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label for="date-birthday" hlmFieldLabel>Date of birth</label>
-								<hlm-date-picker
-									[minDate]="minDate"
-									[maxDate]="maxDate"
-									captionLayout="dropdown"
-									[formField]="form.birthday"
-									[autoCloseOnSelect]="true"
-								>
-									<hlm-date-picker-trigger buttonId="date-birthday">Pick a date</hlm-date-picker-trigger>
-								</hlm-date-picker>
-								<hlm-field-description>Your date of birth is used to calculate your age.</hlm-field-description>
-							</hlm-field>
-							<hlm-field orientation="horizontal">
-								<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+	decorators: [moduleMetadata({ imports: [DatePickerFormExample] })],
+	render: () => ({
+		template: `
+			<spartan-date-picker-form />
+		`,
+	}),
 });
+
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-date-picker-form-input',
+	imports: [FormRoot, FormField, HlmDatePickerImports, HlmButtonImports, HlmFieldImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { class: 'w-full max-w-xs' },
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label for="date-birthday-input" hlmFieldLabel>Date of birth</label>
+					<hlm-date-picker
+						captionLayout="dropdown"
+						[formField]="form.birthday"
+						[maxDate]="maxDate"
+						[defaultFocusedDate]="defaultFocusedDate"
+						[formatDate]="formatDate"
+					>
+						<hlm-date-picker-input
+							inputId="date-birthday-input"
+							placeholder="dd.MM.yyyy"
+							showClear
+							[parseDate]="parseDate"
+						/>
+					</hlm-date-picker>
+					<hlm-field-description>Type a date (dd.MM.yyyy) or pick one from the calendar.</hlm-field-description>
+				</hlm-field>
+				<hlm-field orientation="horizontal">
+					<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class DatePickerFormInputExample {
+	protected readonly _model = signal<{ birthday: Date | null }>({ birthday: null });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.birthday, { message: 'Please select a date' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
+				},
+			},
+		},
+	);
+
+	/** The maximum date */
+	public maxDate = new Date();
+
+	/** Open the calendar at "today minus 18 years" - a reasonable anchor for a date-of-birth picker. */
+	public defaultFocusedDate = DateTime.now().minus({ years: 18 }).toJSDate();
+
+	/** Format dates as `dd.MM.yyyy` (e.g. `01.07.2026`). */
+	public formatDate = (date: Date): string => DateTime.fromJSDate(date).toFormat('dd.MM.yyyy');
+
+	/** Parse `dd.MM.yyyy` strings back into `Date` instances. */
+	public parseDate = (value: string): Date | null => {
+		const dt = DateTime.fromFormat(value, 'dd.MM.yyyy');
+		return dt.isValid ? dt.toJSDate() : null;
+	};
+}
 
 /**
  * Combine `formControlName` with `hlm-date-picker-input` to let users type a date or pick one from
@@ -298,171 +370,139 @@ export const Form = meta.story({
  */
 export const FormWithInputPicker = meta.story({
 	name: 'Form with Input Picker',
-	render: () => {
-		const _model = signal<{ birthday: Date | null }>({ birthday: null });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.birthday, { message: 'Please select a date' });
-				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		const defaultFocusedDate = DateTime.now().minus({ years: 18 }).toJSDate();
-		return {
-			props: {
-				maxDate: new Date(),
-				formatDate: (date: Date): string => DateTime.fromJSDate(date).toFormat('dd.MM.yyyy'),
-				parseDate: (value: string): Date | null => {
-						const dt = DateTime.fromFormat(value, 'dd.MM.yyyy');
-						return dt.isValid ? dt.toJSDate() : null;
-					},
-				_model,
-				form,
-				defaultFocusedDate,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label for="date-birthday-input" hlmFieldLabel>Date of birth</label>
-								<hlm-date-picker
-									captionLayout="dropdown"
-									[formField]="form.birthday"
-									[maxDate]="maxDate"
-									[defaultFocusedDate]="defaultFocusedDate"
-									[formatDate]="formatDate"
-								>
-									<hlm-date-picker-input
-										inputId="date-birthday-input"
-										placeholder="dd.MM.yyyy"
-										showClear
-										[parseDate]="parseDate"
-									/>
-								</hlm-date-picker>
-								<hlm-field-description>Type a date (dd.MM.yyyy) or pick one from the calendar.</hlm-field-description>
-							</hlm-field>
-							<hlm-field orientation="horizontal">
-								<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+	decorators: [moduleMetadata({ imports: [DatePickerFormInputExample] })],
+	render: () => ({
+		template: `
+			<spartan-date-picker-form-input />
+		`,
+	}),
 });
+
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-date-picker-form-multiple',
+	imports: [FormRoot, FormField, HlmDatePickerImports, HlmButtonImports, HlmFieldImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { class: 'w-full max-w-xs' },
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label hlmFieldLabel for="date-available-dates">Available dates</label>
+					<hlm-date-picker-multi
+						[minDate]="minDate"
+						[maxDate]="maxDate"
+						[formField]="form.availableDates"
+						[autoCloseOnMaxSelection]="true"
+						[minSelection]="2"
+						[maxSelection]="4"
+					>
+						<hlm-date-picker-trigger buttonId="date-available-dates">Pick dates</hlm-date-picker-trigger>
+					</hlm-date-picker-multi>
+				</hlm-field>
+
+				<hlm-field orientation="horizontal">
+					<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class DatePickerFormMultipleExample {
+	protected readonly _model = signal<{ availableDates: Date[] }>({ availableDates: [] });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.availableDates, { message: 'Please select a date' });
+			minLength(schemaPath.availableDates, 1, { message: 'Select at least one date' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
+				},
+			},
+		},
+	);
+
+	/** The minimum date */
+	public minDate = new Date(2023, 0, 1);
+
+	/** The maximum date */
+	public maxDate = new Date(2030, 11, 31);
+}
 
 /** Sync the dates to a form by adding `formControlName` to `hlm-date-picker-multi` . */
 export const FormMultipleSelection = meta.story({
-	render: () => {
-		const _model = signal<{ availableDates: Date[] }>({ availableDates: [] });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.availableDates, { message: 'Please select a date' });
-					minLength(schemaPath.availableDates, 1, { message: 'Select at least one date' });
-				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				minDate: new Date(2023, 0, 1),
-				maxDate: new Date(2030, 11, 31),
-				_model,
-				form,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label hlmFieldLabel for="date-available-dates">Available dates</label>
-								<hlm-date-picker-multi
-									[minDate]="minDate"
-									[maxDate]="maxDate"
-									[formField]="form.availableDates"
-									[autoCloseOnMaxSelection]="true"
-									[minSelection]="2"
-									[maxSelection]="4"
-								>
-									<hlm-date-picker-trigger buttonId="date-available-dates">Pick dates</hlm-date-picker-trigger>
-								</hlm-date-picker-multi>
-							</hlm-field>
-
-							<hlm-field orientation="horizontal">
-								<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+	decorators: [moduleMetadata({ imports: [DatePickerFormMultipleExample] })],
+	render: () => ({
+		template: `
+			<spartan-date-picker-form-multiple />
+		`,
+	}),
 });
+
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-date-picker-form-range',
+	imports: [FormRoot, FormField, HlmButtonImports, HlmDatePickerImports, HlmFieldImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { class: 'w-full max-w-xs' },
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label hlmFieldLabel for="date-range-form">Enter a date range</label>
+					<hlm-date-range-picker
+						[minDate]="minDate"
+						[maxDate]="maxDate"
+						[formField]="form.range"
+						[autoCloseOnEndSelection]="true"
+					>
+						<hlm-date-picker-trigger buttonId="date-range-form">Pick date range</hlm-date-picker-trigger>
+					</hlm-date-range-picker>
+				</hlm-field>
+
+				<hlm-field orientation="horizontal">
+					<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class DatePickerFormRangeExample {
+	protected readonly _model = signal<{ range: [Date, Date] | null }>({ range: null });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.range, { message: 'Please select a date' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
+				},
+			},
+		},
+	);
+
+	/** The minimum date */
+	public minDate = new Date(2023, 0, 1);
+
+	/** The maximum date */
+	public maxDate = new Date(2030, 11, 31);
+}
 
 /** Sync the dates to a form by adding `formControlName` to `hlm-date-range-picker` . */
 export const FormRangePicker = meta.story({
-	render: () => {
-		const _model = signal<{ range: [Date, Date] | null }>({ range: null });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.range, { message: 'Please select a date' });
-				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				minDate: new Date(2023, 0, 1),
-				maxDate: new Date(2030, 11, 31),
-				_model,
-				form,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label hlmFieldLabel for="date-range-form">Enter a date range</label>
-								<hlm-date-range-picker
-									[minDate]="minDate"
-									[maxDate]="maxDate"
-									[formField]="form.range"
-									[autoCloseOnEndSelection]="true"
-								>
-									<hlm-date-picker-trigger buttonId="date-range-form">Pick date range</hlm-date-picker-trigger>
-								</hlm-date-range-picker>
-							</hlm-field>
-
-							<hlm-field orientation="horizontal">
-								<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+	decorators: [moduleMetadata({ imports: [DatePickerFormRangeExample] })],
+	render: () => ({
+		template: `
+			<spartan-date-picker-form-range />
+		`,
+	}),
 });

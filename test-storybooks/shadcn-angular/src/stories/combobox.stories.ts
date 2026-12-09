@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, resource, signal } from '@angular/core';
 import { FormField, FormRoot, form, minLength, required } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideEarth, lucideGlobe } from '@ng-icons/lucide';
@@ -6,6 +6,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCombobox, HlmComboboxImports } from '@spartan-ng/helm/combobox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputGroupAddon } from '@spartan-ng/helm/input-group';
+import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { moduleMetadata } from '@storybook/angular-vite';
 
 import preview from '../../.storybook/preview';
@@ -16,15 +17,7 @@ const meta = preview.meta({
 	component: HlmCombobox,
 	decorators: [
 		moduleMetadata({
-			imports: [
-				HlmComboboxImports,
-				FormRoot,
-				FormField,
-				HlmButton,
-				HlmFieldImports,
-				HlmInputGroupAddon,
-				NgIcon,
-			],
+			imports: [HlmComboboxImports, HlmInputGroupAddon, NgIcon, HlmFieldImports],
 			providers: [provideIcons({ lucideEarth, lucideGlobe })],
 		}),
 	],
@@ -85,68 +78,97 @@ export const MultipleSelect = meta.story({
 	}),
 });
 
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+type Assignee = {
+	id: string;
+	name: string;
+};
+
+@Component({
+	selector: 'spartan-combobox-item-to-string-preview',
+	imports: [HlmComboboxImports, FormRoot, FormField, HlmButton, HlmFieldImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { class: 'w-full max-w-xs' },
+	template: `
+		<form [formRoot]="form">
+			<div hlmFieldGroup>
+				<div hlmField>
+					<label hlmFieldLabel>Assign reviewer</label>
+					<hlm-combobox [(search)]="search" [formField]="form.assignee" [itemToString]="itemToString">
+						<hlm-combobox-input placeholder="e.g. Einstein" />
+						<hlm-combobox-content *hlmComboboxPortal>
+							<hlm-combobox-empty>No items found.</hlm-combobox-empty>
+							<div hlmComboboxList>
+								@for (assignee of filteredOptions(); track $index) {
+									<hlm-combobox-item [value]="assignee.id">{{ assignee.name }}</hlm-combobox-item>
+								}
+							</div>
+						</hlm-combobox-content>
+					</hlm-combobox>
+				</div>
+				<div hlmField orientation="horizontal">
+					<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
+				</div>
+			</div>
+		</form>
+	`,
+})
+class ComboboxItemToStringPreview {
+	public search = signal('');
+
+	protected readonly _model = signal<{ assignee: string }>({ assignee: '8' });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.assignee, { message: 'Please select an assignee' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
+				},
+			},
+		},
+	);
+
+	public itemToString = (assigneeId: string) =>
+		this._assignees.find((assignee) => assignee.id === assigneeId)?.name ?? '';
+
+	private readonly _assignees: Assignee[] = [
+		{ id: '1', name: 'Marty McFly' },
+		{ id: '2', name: 'Doc Brown' },
+		{ id: '3', name: 'Biff Tannen' },
+		{ id: '4', name: 'George McFly' },
+		{ id: '5', name: 'Jennifer Parker' },
+		{ id: '6', name: 'Emmett Brown' },
+		{ id: '7', name: 'Einstein' },
+		{ id: '8', name: 'Clara Clayton' },
+		{ id: '9', name: 'Needles' },
+		{ id: '10', name: 'Goldie Wilson' },
+		{ id: '11', name: 'Marvin Berry' },
+		{ id: '12', name: 'Lorraine Baines' },
+		{ id: '13', name: 'Strickland' },
+	];
+
+	public readonly filteredOptions = computed(() => {
+		return this._assignees.filter((assignee) => assignee.name.toLowerCase().includes(this.search().toLowerCase()));
+	});
+}
+
 /**
  * The `itemToString` function transforms an item object into a display string. For example, it can
  * resolve an `id` value to its corresponding `name` for display.
  */
 export const ObjectsItemToString = meta.story({
 	name: 'Objects (itemToString)',
-	render: () => {
-		const search = signal('');
-		const _model = signal<{ assignee: string }>({ assignee: '8' });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.assignee, { message: 'Please select an assignee' });
-				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		const filteredOptions = computed(() => {
-				return _assignees.filter((assignee) => assignee.name.toLowerCase().includes(search().toLowerCase()));
-			});
-		return {
-			props: {
-				itemToString: (assigneeId: string) =>
-						this._assignees.find((assignee) => assignee.id === assigneeId)?.name ?? '',
-				search,
-				_model,
-				form,
-				filteredOptions,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<div hlmFieldGroup>
-							<div hlmField>
-								<label hlmFieldLabel>Assign reviewer</label>
-								<hlm-combobox [(search)]="search" [formField]="form.assignee" [itemToString]="itemToString">
-									<hlm-combobox-input placeholder="e.g. Einstein" />
-									<hlm-combobox-content *hlmComboboxPortal>
-										<hlm-combobox-empty>No items found.</hlm-combobox-empty>
-										<div hlmComboboxList>
-											@for (assignee of filteredOptions(); track $index) {
-												<hlm-combobox-item [value]="assignee.id">{{ assignee.name }}</hlm-combobox-item>
-											}
-										</div>
-									</hlm-combobox-content>
-								</hlm-combobox>
-							</div>
-							<div hlmField orientation="horizontal">
-								<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
-							</div>
-						</div>
-					</form>
-				</div>
-			`,
-		};
-	},
+	decorators: [moduleMetadata({ imports: [ComboboxItemToStringPreview] })],
+	render: () => ({
+		template: `
+			<spartan-combobox-item-to-string-preview />
+		`,
+	}),
 });
 
 export const WithClearButton = meta.story({
@@ -1194,183 +1216,569 @@ export const PopupCustom = meta.story({
 	}),
 });
 
+// It uses `resource()`, which only a component can: the story draws the example as the component it is in spartan's docs.
+interface DirectoryUser {
+	id: string;
+	name: string;
+	username: string;
+	email: string;
+	title: string;
+}
+
+@Component({
+	selector: 'spartan-combobox-async-preview',
+	imports: [HlmComboboxImports, HlmSpinnerImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	template: `
+		<hlm-combobox [(search)]="search" [itemToString]="itemToString">
+			<hlm-combobox-input placeholder="Assign reviewer" showClear />
+			<hlm-combobox-content *hlmComboboxPortal>
+				@if (showStatus()) {
+					<hlm-combobox-status>
+						@if (users.error(); as error) {
+							{{ error }}
+						} @else if (users.isLoading()) {
+							<hlm-spinner />
+							Loading...
+						} @else if (search().length === 0) {
+							Type to search users.
+						} @else {
+							No matches for "{{ search() }}".
+						}
+					</hlm-combobox-status>
+				}
+				<div hlmComboboxList>
+					@if (users.hasValue()) {
+						@for (user of users.value(); track user.id) {
+							<hlm-combobox-item [value]="user">{{ user.name }}</hlm-combobox-item>
+						}
+					}
+				</div>
+			</hlm-combobox-content>
+		</hlm-combobox>
+	`,
+})
+class ComboboxAsyncPreview {
+	public search = signal('');
+
+	public itemToString = (user: DirectoryUser) => user.name;
+
+	public users = resource({
+		defaultValue: [],
+		params: () => ({ search: this.search() }),
+		loader: async ({ params }) => {
+			const search = params.search;
+
+			if (search.length === 0) {
+				return [];
+			}
+
+			return await this.searchUsers(search, (item, query) => item.toLowerCase().includes(query.toLowerCase()));
+		},
+	});
+
+	public showStatus = computed(() => this.users.error() || this.users.isLoading() || this.users.value().length === 0);
+
+	async searchUsers(query: string, filter: (item: string, query: string) => boolean): Promise<DirectoryUser[]> {
+		// Simulate network delay
+		await new Promise((resolve) => {
+			setTimeout(resolve, Math.random() * 500 + 100);
+		});
+
+		// Simulate occasional network errors (1% chance)
+		if (Math.random() < 0.01 || query === 'will_error') {
+			throw new Error('Network error.');
+		}
+
+		return this._allUsers.filter((user) => {
+			return (
+				filter(user.name, query) ||
+				filter(user.username, query) ||
+				filter(user.email, query) ||
+				filter(user.title, query)
+			);
+		});
+	}
+
+	private readonly _allUsers: DirectoryUser[] = [
+		{
+			id: 'leslie-alexander',
+			name: 'Leslie Alexander',
+			username: 'leslie',
+			email: 'leslie.alexander@example.com',
+			title: 'Product Manager',
+		},
+		{
+			id: 'kathryn-murphy',
+			name: 'Kathryn Murphy',
+			username: 'kathryn',
+			email: 'kathryn.murphy@example.com',
+			title: 'Marketing Lead',
+		},
+		{
+			id: 'courtney-henry',
+			name: 'Courtney Henry',
+			username: 'courtney',
+			email: 'courtney.henry@example.com',
+			title: 'Design Systems',
+		},
+		{
+			id: 'michael-foster',
+			name: 'Michael Foster',
+			username: 'michael',
+			email: 'michael.foster@example.com',
+			title: 'Engineering Manager',
+		},
+		{
+			id: 'lindsay-walton',
+			name: 'Lindsay Walton',
+			username: 'lindsay',
+			email: 'lindsay.walton@example.com',
+			title: 'Product Designer',
+		},
+		{
+			id: 'tom-cook',
+			name: 'Tom Cook',
+			username: 'tom',
+			email: 'tom.cook@example.com',
+			title: 'Frontend Engineer',
+		},
+		{
+			id: 'whitney-francis',
+			name: 'Whitney Francis',
+			username: 'whitney',
+			email: 'whitney.francis@example.com',
+			title: 'Customer Success',
+		},
+		{
+			id: 'jacob-jones',
+			name: 'Jacob Jones',
+			username: 'jacob',
+			email: 'jacob.jones@example.com',
+			title: 'Security Engineer',
+		},
+		{
+			id: 'arlene-mccoy',
+			name: 'Arlene McCoy',
+			username: 'arlene',
+			email: 'arlene.mccoy@example.com',
+			title: 'Data Analyst',
+		},
+		{
+			id: 'marvin-mckinney',
+			name: 'Marvin McKinney',
+			username: 'marvin',
+			email: 'marvin.mckinney@example.com',
+			title: 'QA Specialist',
+		},
+		{
+			id: 'eleanor-pena',
+			name: 'Eleanor Pena',
+			username: 'eleanor',
+			email: 'eleanor.pena@example.com',
+			title: 'Operations',
+		},
+		{
+			id: 'jerome-bell',
+			name: 'Jerome Bell',
+			username: 'jerome',
+			email: 'jerome.bell@example.com',
+			title: 'DevOps Engineer',
+		},
+	];
+}
+
+export const AsyncSearchSingle = meta.story({
+	name: 'Async search (single)',
+	decorators: [moduleMetadata({ imports: [ComboboxAsyncPreview] })],
+	render: () => ({
+		template: `
+			<spartan-combobox-async-preview />
+		`,
+	}),
+});
+
+// It uses `resource()`, which only a component can: the story draws the example as the component it is in spartan's docs.
+interface DirectoryUser {
+	id: string;
+	name: string;
+	username: string;
+	email: string;
+	title: string;
+}
+
+@Component({
+	selector: 'spartan-combobox-async-multiple-preview',
+	imports: [HlmComboboxImports, HlmSpinnerImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	template: `
+		<hlm-combobox-multiple [(search)]="search" [itemToString]="itemToString">
+			<hlm-combobox-chips class="max-w-xs">
+				<ng-template hlmComboboxValues let-values>
+					@for (value of values; track $index) {
+						<hlm-combobox-chip [value]="value">{{ value.name }}</hlm-combobox-chip>
+					}
+				</ng-template>
+
+				<input hlmComboboxChipInput />
+			</hlm-combobox-chips>
+			<hlm-combobox-content *hlmComboboxPortal>
+				@if (showStatus()) {
+					<hlm-combobox-status>
+						@if (users.error(); as error) {
+							{{ error }}
+						} @else if (users.isLoading()) {
+							<hlm-spinner />
+							Loading...
+						} @else if (search().length === 0) {
+							Type to search users.
+						} @else {
+							No matches for "{{ search() }}".
+						}
+					</hlm-combobox-status>
+				}
+				<div hlmComboboxList>
+					@if (users.hasValue()) {
+						@for (user of users.value(); track user.id) {
+							<hlm-combobox-item [value]="user">{{ user.name }}</hlm-combobox-item>
+						}
+					}
+				</div>
+			</hlm-combobox-content>
+		</hlm-combobox-multiple>
+	`,
+})
+class ComboboxAsyncMultiplePreview {
+	public search = signal('');
+
+	public itemToString = (user: DirectoryUser) => user.name;
+
+	public users = resource({
+		defaultValue: [],
+		params: () => ({ search: this.search() }),
+		loader: async ({ params }) => {
+			const search = params.search;
+
+			if (search.length === 0) {
+				return [];
+			}
+
+			return await this.searchUsers(search, (item, query) => item.toLowerCase().includes(query.toLowerCase()));
+		},
+	});
+
+	public showStatus = computed(() => this.users.error() || this.users.isLoading() || this.users.value().length === 0);
+
+	async searchUsers(query: string, filter: (item: string, query: string) => boolean): Promise<DirectoryUser[]> {
+		// Simulate network delay
+		await new Promise((resolve) => {
+			setTimeout(resolve, Math.random() * 500 + 100);
+		});
+
+		// Simulate occasional network errors (1% chance)
+		if (Math.random() < 0.01 || query === 'will_error') {
+			throw new Error('Network error.');
+		}
+
+		return this._allUsers.filter((user) => {
+			return (
+				filter(user.name, query) ||
+				filter(user.username, query) ||
+				filter(user.email, query) ||
+				filter(user.title, query)
+			);
+		});
+	}
+
+	private readonly _allUsers: DirectoryUser[] = [
+		{
+			id: 'leslie-alexander',
+			name: 'Leslie Alexander',
+			username: 'leslie',
+			email: 'leslie.alexander@example.com',
+			title: 'Product Manager',
+		},
+		{
+			id: 'kathryn-murphy',
+			name: 'Kathryn Murphy',
+			username: 'kathryn',
+			email: 'kathryn.murphy@example.com',
+			title: 'Marketing Lead',
+		},
+		{
+			id: 'courtney-henry',
+			name: 'Courtney Henry',
+			username: 'courtney',
+			email: 'courtney.henry@example.com',
+			title: 'Design Systems',
+		},
+		{
+			id: 'michael-foster',
+			name: 'Michael Foster',
+			username: 'michael',
+			email: 'michael.foster@example.com',
+			title: 'Engineering Manager',
+		},
+		{
+			id: 'lindsay-walton',
+			name: 'Lindsay Walton',
+			username: 'lindsay',
+			email: 'lindsay.walton@example.com',
+			title: 'Product Designer',
+		},
+		{
+			id: 'tom-cook',
+			name: 'Tom Cook',
+			username: 'tom',
+			email: 'tom.cook@example.com',
+			title: 'Frontend Engineer',
+		},
+		{
+			id: 'whitney-francis',
+			name: 'Whitney Francis',
+			username: 'whitney',
+			email: 'whitney.francis@example.com',
+			title: 'Customer Success',
+		},
+		{
+			id: 'jacob-jones',
+			name: 'Jacob Jones',
+			username: 'jacob',
+			email: 'jacob.jones@example.com',
+			title: 'Security Engineer',
+		},
+		{
+			id: 'arlene-mccoy',
+			name: 'Arlene McCoy',
+			username: 'arlene',
+			email: 'arlene.mccoy@example.com',
+			title: 'Data Analyst',
+		},
+		{
+			id: 'marvin-mckinney',
+			name: 'Marvin McKinney',
+			username: 'marvin',
+			email: 'marvin.mckinney@example.com',
+			title: 'QA Specialist',
+		},
+		{
+			id: 'eleanor-pena',
+			name: 'Eleanor Pena',
+			username: 'eleanor',
+			email: 'eleanor.pena@example.com',
+			title: 'Operations',
+		},
+		{
+			id: 'jerome-bell',
+			name: 'Jerome Bell',
+			username: 'jerome',
+			email: 'jerome.bell@example.com',
+			title: 'DevOps Engineer',
+		},
+	];
+}
+
+export const AsyncSearchMultiple = meta.story({
+	name: 'Async search (multiple)',
+	decorators: [moduleMetadata({ imports: [ComboboxAsyncMultiplePreview] })],
+	render: () => ({
+		template: `
+			<spartan-combobox-async-multiple-preview />
+		`,
+	}),
+});
+
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-combobox-form-preview',
+	imports: [HlmComboboxImports, FormRoot, FormField, HlmButton, HlmFieldImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { class: 'w-full max-w-xs' },
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label hlmFieldLabel for="framework">Select a framework</label>
+					<hlm-combobox [formField]="form.framework">
+						<hlm-combobox-input inputId="framework" placeholder="e.g. Analog" />
+						<hlm-combobox-content *hlmComboboxPortal>
+							<hlm-combobox-empty>No items found.</hlm-combobox-empty>
+							<div hlmComboboxList>
+								@for (framework of frameworks; track $index) {
+									<hlm-combobox-item [value]="framework">{{ framework }}</hlm-combobox-item>
+								}
+							</div>
+						</hlm-combobox-content>
+					</hlm-combobox>
+				</hlm-field>
+				<hlm-field orientation="horizontal">
+					<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class ComboboxFormPreview {
+	protected readonly _model = signal<{ framework: string | null }>({ framework: null });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.framework, { message: 'Please select a framework' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
+				},
+			},
+		},
+	);
+
+	public frameworks = ['Analog', 'Angular', 'Next.js', 'SvelteKit', 'Nuxt.js', 'Remix', 'Astro'];
+}
+
 export const FormSingle = meta.story({
 	name: 'Form (single)',
-	render: () => {
-		const _model = signal<{ framework: string | null }>({ framework: null });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.framework, { message: 'Please select a framework' });
-				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				_model,
-				form,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label hlmFieldLabel for="framework">Select a framework</label>
-								<hlm-combobox [formField]="form.framework">
-									<hlm-combobox-input inputId="framework" placeholder="e.g. Analog" />
-									<hlm-combobox-content *hlmComboboxPortal>
-										<hlm-combobox-empty>No items found.</hlm-combobox-empty>
-										<div hlmComboboxList>
-											<hlm-combobox-item value="Analog">Analog</hlm-combobox-item>
-											<hlm-combobox-item value="Angular">Angular</hlm-combobox-item>
-											<hlm-combobox-item value="Next.js">Next.js</hlm-combobox-item>
-											<hlm-combobox-item value="SvelteKit">SvelteKit</hlm-combobox-item>
-											<hlm-combobox-item value="Nuxt.js">Nuxt.js</hlm-combobox-item>
-											<hlm-combobox-item value="Remix">Remix</hlm-combobox-item>
-											<hlm-combobox-item value="Astro">Astro</hlm-combobox-item>
-										</div>
-									</hlm-combobox-content>
-								</hlm-combobox>
-							</hlm-field>
-							<hlm-field orientation="horizontal">
-								<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+	decorators: [moduleMetadata({ imports: [ComboboxFormPreview] })],
+	render: () => ({
+		template: `
+			<spartan-combobox-form-preview />
+		`,
+	}),
 });
+
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-combobox-form-popover-preview',
+	imports: [HlmComboboxImports, FormRoot, FormField, HlmButton, HlmFieldImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { class: 'w-full max-w-xs' },
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label hlmFieldLabel for="framework">Select a framework</label>
+					<hlm-combobox [formField]="form.framework">
+						<hlm-combobox-trigger buttonId="countries" class="w-64 justify-between font-normal">
+							<hlm-combobox-value placeholder="Select a country" />
+						</hlm-combobox-trigger>
+						<hlm-combobox-content *hlmComboboxPortal>
+							<hlm-combobox-input showTrigger="false" placeholder="Search" showClear />
+							<hlm-combobox-empty>No items found.</hlm-combobox-empty>
+							<div hlmComboboxList>
+								@for (framework of frameworks; track $index) {
+									<hlm-combobox-item [value]="framework">{{ framework }}</hlm-combobox-item>
+								}
+							</div>
+						</hlm-combobox-content>
+					</hlm-combobox>
+				</hlm-field>
+				<hlm-field orientation="horizontal">
+					<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class ComboboxFormPopoverPreview {
+	protected readonly _model = signal<{ framework: string | null }>({ framework: null });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.framework, { message: 'Please select a framework' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
+				},
+			},
+		},
+	);
+
+	public frameworks = ['Analog', 'Angular', 'Next.js', 'SvelteKit', 'Nuxt.js', 'Remix', 'Astro'];
+}
 
 export const FormPopover = meta.story({
 	name: 'Form (popover)',
-	render: () => {
-		const _model = signal<{ framework: string | null }>({ framework: null });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.framework, { message: 'Please select a framework' });
-				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				_model,
-				form,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label hlmFieldLabel for="framework">Select a framework</label>
-								<hlm-combobox [formField]="form.framework">
-									<hlm-combobox-trigger buttonId="countries" class="w-64 justify-between font-normal">
-										<hlm-combobox-value placeholder="Select a country" />
-									</hlm-combobox-trigger>
-									<hlm-combobox-content *hlmComboboxPortal>
-										<hlm-combobox-input showTrigger="false" placeholder="Search" showClear />
-										<hlm-combobox-empty>No items found.</hlm-combobox-empty>
-										<div hlmComboboxList>
-											<hlm-combobox-item value="Analog">Analog</hlm-combobox-item>
-											<hlm-combobox-item value="Angular">Angular</hlm-combobox-item>
-											<hlm-combobox-item value="Next.js">Next.js</hlm-combobox-item>
-											<hlm-combobox-item value="SvelteKit">SvelteKit</hlm-combobox-item>
-											<hlm-combobox-item value="Nuxt.js">Nuxt.js</hlm-combobox-item>
-											<hlm-combobox-item value="Remix">Remix</hlm-combobox-item>
-											<hlm-combobox-item value="Astro">Astro</hlm-combobox-item>
-										</div>
-									</hlm-combobox-content>
-								</hlm-combobox>
-							</hlm-field>
-							<hlm-field orientation="horizontal">
-								<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+	decorators: [moduleMetadata({ imports: [ComboboxFormPopoverPreview] })],
+	render: () => ({
+		template: `
+			<spartan-combobox-form-popover-preview />
+		`,
+	}),
 });
+
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-combobox-form-multiple-preview',
+	imports: [HlmComboboxImports, FormRoot, FormField, HlmButton, HlmFieldImports],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { class: 'w-full max-w-xs' },
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label hlmFieldLabel for="frameworks">Select frameworks</label>
+					<hlm-combobox-multiple [formField]="form.framework">
+						<hlm-combobox-chips class="max-w-xs">
+							<ng-template hlmComboboxValues let-values>
+								@for (value of values; track $index) {
+									<hlm-combobox-chip [value]="value">{{ value }}</hlm-combobox-chip>
+								}
+							</ng-template>
+
+							<input hlmComboboxChipInput id="frameworks" />
+						</hlm-combobox-chips>
+						<hlm-combobox-content *hlmComboboxPortal>
+							<hlm-combobox-empty>No items found.</hlm-combobox-empty>
+							<div hlmComboboxList>
+								@for (framework of frameworks; track $index) {
+									<hlm-combobox-item [value]="framework">{{ framework }}</hlm-combobox-item>
+								}
+							</div>
+						</hlm-combobox-content>
+					</hlm-combobox-multiple>
+				</hlm-field>
+				<hlm-field orientation="horizontal">
+					<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class ComboboxFormMultiplePreview {
+	protected readonly _model = signal<{ framework: string[] }>({ framework: ['Analog'] });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.framework, { message: 'Please select at least one framework' });
+			minLength(schemaPath.framework, 1, { message: 'Please select at least one framework' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
+				},
+			},
+		},
+	);
+
+	public frameworks = ['Analog', 'Angular', 'Next.js', 'SvelteKit', 'Nuxt.js', 'Remix', 'Astro'];
+}
 
 export const FormMultiple = meta.story({
 	name: 'Form (multiple)',
-	render: () => {
-		const _model = signal<{ framework: string[] }>({ framework: ['Analog'] });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.framework, { message: 'Please select at least one framework' });
-					minLength(schemaPath.framework, 1, { message: 'Please select at least one framework' });
-				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				frameworks: ['Analog', 'Angular', 'Next.js', 'SvelteKit', 'Nuxt.js', 'Remix', 'Astro'],
-				_model,
-				form,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label hlmFieldLabel for="frameworks">Select frameworks</label>
-								<hlm-combobox-multiple [formField]="form.framework">
-									<hlm-combobox-chips class="max-w-xs">
-										<ng-template hlmComboboxValues let-values>
-											@for (value of values; track $index) {
-												<hlm-combobox-chip [value]="value">{{ value }}</hlm-combobox-chip>
-											}
-										</ng-template>
-
-										<input hlmComboboxChipInput id="frameworks" />
-									</hlm-combobox-chips>
-									<hlm-combobox-content *hlmComboboxPortal>
-										<hlm-combobox-empty>No items found.</hlm-combobox-empty>
-										<div hlmComboboxList>
-											<hlm-combobox-item value="Analog">Analog</hlm-combobox-item>
-											<hlm-combobox-item value="Angular">Angular</hlm-combobox-item>
-											<hlm-combobox-item value="Next.js">Next.js</hlm-combobox-item>
-											<hlm-combobox-item value="SvelteKit">SvelteKit</hlm-combobox-item>
-											<hlm-combobox-item value="Nuxt.js">Nuxt.js</hlm-combobox-item>
-											<hlm-combobox-item value="Remix">Remix</hlm-combobox-item>
-											<hlm-combobox-item value="Astro">Astro</hlm-combobox-item>
-										</div>
-									</hlm-combobox-content>
-								</hlm-combobox-multiple>
-							</hlm-field>
-							<hlm-field orientation="horizontal">
-								<button type="submit" hlmBtn [disabled]="form().submitting()">Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+	decorators: [moduleMetadata({ imports: [ComboboxFormMultiplePreview] })],
+	render: () => ({
+		template: `
+			<spartan-combobox-form-multiple-preview />
+		`,
+	}),
 });

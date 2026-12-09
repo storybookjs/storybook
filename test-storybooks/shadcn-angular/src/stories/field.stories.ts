@@ -29,7 +29,7 @@ import preview from '../../.storybook/preview';
  */
 const meta = preview.meta({
 	title: 'Components/Field',
-	component: HlmFieldGroup,
+	component: HlmField,
 	decorators: [
 		moduleMetadata({
 			imports: [
@@ -203,56 +203,51 @@ export const Textarea = meta.story({
 });
 
 export const Select = meta.story({
-	render: () => ({
-		props: {
-			itemToString: (value: string) => this.departments.find((d) => d.value === value)?.label ?? '',
-		},
-		template: `
-			<div class="w-full max-w-md">
-				<fieldset hlmFieldSet>
-					<div hlmFieldGroup>
-						<div hlmField>
-							<label hlmFieldLabel for="field-select-department">Department</label>
-							<hlm-select [itemToString]="itemToString">
-								<hlm-select-trigger class="w-full" buttonId="field-select-department">
-									<hlm-select-value placeholder="Choose a department" />
-								</hlm-select-trigger>
-								<hlm-select-content *hlmSelectPortal>
-									<hlm-select-group>
-										<hlm-select-item value="engineering">
-											Engineering
-										</hlm-select-item>
-										<hlm-select-item value="design">
-											Design
-										</hlm-select-item>
-										<hlm-select-item value="marketing">
-											Marketing
-										</hlm-select-item>
-										<hlm-select-item value="sales">
-											Sales
-										</hlm-select-item>
-										<hlm-select-item value="support">
-											Customer Support
-										</hlm-select-item>
-										<hlm-select-item value="hr">
-											Human Resources
-										</hlm-select-item>
-										<hlm-select-item value="finance">
-											Finance
-										</hlm-select-item>
-										<hlm-select-item value="operations">
-											Operations
-										</hlm-select-item>
-									</hlm-select-group>
-								</hlm-select-content>
-							</hlm-select>
-							<p hlmFieldDescription>Select your department or area of work.</p>
+	render: () => {
+		const departments = [
+			{ value: 'engineering', label: 'Engineering' },
+			{ value: 'design', label: 'Design' },
+			{ value: 'marketing', label: 'Marketing' },
+			{ value: 'sales', label: 'Sales' },
+			{ value: 'support', label: 'Customer Support' },
+			{ value: 'hr', label: 'Human Resources' },
+			{ value: 'finance', label: 'Finance' },
+			{ value: 'operations', label: 'Operations' },
+		];
+		const itemToString = (value: string) => departments.find((d) => d.value === value)?.label ?? '';
+		return {
+			props: {
+				departments,
+				itemToString,
+			},
+			template: `
+				<div class="w-full max-w-md">
+					<fieldset hlmFieldSet>
+						<div hlmFieldGroup>
+							<div hlmField>
+								<label hlmFieldLabel for="field-select-department">Department</label>
+								<hlm-select [itemToString]="itemToString">
+									<hlm-select-trigger class="w-full" buttonId="field-select-department">
+										<hlm-select-value placeholder="Choose a department" />
+									</hlm-select-trigger>
+									<hlm-select-content *hlmSelectPortal>
+										<hlm-select-group>
+											@for (department of departments; track department.value) {
+												<hlm-select-item [value]="department.value">
+													{{ department.label }}
+												</hlm-select-item>
+											}
+										</hlm-select-group>
+									</hlm-select-content>
+								</hlm-select>
+								<p hlmFieldDescription>Select your department or area of work.</p>
+							</div>
 						</div>
-					</div>
-				</fieldset>
-			</div>
-		`,
-	}),
+					</fieldset>
+				</div>
+			`,
+		};
+	},
 });
 
 export const NativeSelect = meta.story({

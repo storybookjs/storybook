@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -13,16 +13,7 @@ const meta = preview.meta({
 	title: 'Components/Textarea',
 	component: HlmTextarea,
 	decorators: [
-		moduleMetadata({
-			imports: [
-				HlmTextareaImports,
-				HlmFieldImports,
-				HlmButtonImports,
-				HlmLabelImports,
-				FormRoot,
-				FormField,
-			],
-		}),
+		moduleMetadata({ imports: [HlmTextareaImports, HlmFieldImports, HlmButtonImports] }),
 	],
 });
 
@@ -94,56 +85,63 @@ export const Button = meta.story({
 	}),
 });
 
-export const Form = meta.story({
-	render: () => {
-		const _model = signal({
-				bio: '',
-			});
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.bio, { message: 'Bio is required' });
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-textarea-form',
+	imports: [HlmTextareaImports, HlmLabelImports, HlmButtonImports, HlmFieldImports, FormRoot, FormField],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { class: 'min-w-xs sm:min-w-sm' },
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label hlmFieldLabel for="username">Bio</label>
+					<textarea
+						hlmTextarea
+						class="w-80"
+						id="username"
+						placeholder="Tell us a little bit about yourself"
+						[formField]="form.bio"
+					></textarea>
+					<p hlmFieldDescription>
+						You can
+						<span>&#64;mention</span>
+						other users and organizations.
+					</p>
+				</hlm-field>
+				<hlm-field orientation="horizontal">
+					<button hlmBtn type="submit">Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class TextareaFormPreview {
+	protected readonly _model = signal({
+		bio: '',
+	});
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.bio, { message: 'Bio is required' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
 				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				_model,
-				form,
 			},
-			template: `
-				<div class="min-w-xs sm:min-w-sm">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label hlmFieldLabel for="username">Bio</label>
-								<textarea
-									hlmTextarea
-									class="w-80"
-									id="username"
-									placeholder="Tell us a little bit about yourself"
-									[formField]="form.bio"
-								></textarea>
-								<p hlmFieldDescription>
-									You can
-									<span>&#64;mention</span>
-									other users and organizations.
-								</p>
-							</hlm-field>
-							<hlm-field orientation="horizontal">
-								<button hlmBtn type="submit">Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+		},
+	);
+}
+
+export const Form = meta.story({
+	decorators: [moduleMetadata({ imports: [TextareaFormPreview] })],
+	render: () => ({
+		template: `
+			<spartan-textarea-form />
+		`,
+	}),
 });

@@ -6,8 +6,10 @@
   "type": "module",
   "scripts": {
     "build-storybook": "storybook build",
+    "check-texts": "node scripts/check-texts.ts",
     "smoke": "node scripts/smoke-stories.ts",
-    "storybook": "storybook dev --port 6012"
+    "storybook": "storybook dev --port 6012",
+    "type-in-stories": "node scripts/type-in-stories.ts"
   },
   "resolutions": {
     "@storybook/addon-docs": "file:../../code/addons/docs",

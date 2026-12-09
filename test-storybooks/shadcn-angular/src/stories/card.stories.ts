@@ -106,29 +106,45 @@ export const Size = meta.story({
 export const Spacing = meta.story({
 	render: () => {
 		const spacing = signal('4');
+		const spacingOptions = [
+			{
+				className: '[--card-spacing:--spacing(4)]',
+				label: '16px',
+				value: '4',
+			},
+			{
+				className: '[--card-spacing:--spacing(5)]',
+				label: '20px',
+				value: '5',
+			},
+			{
+				className: '[--card-spacing:--spacing(6)]',
+				label: '24px',
+				value: '6',
+			},
+			{
+				className: '[--card-spacing:--spacing(8)]',
+				label: '32px',
+				value: '8',
+			},
+		];
 		const spacingClass = computed(
-				() => spacingOptions.find((option) => option.value === spacing())?.className,
-			);
+			() => spacingOptions.find((option) => option.value === spacing())?.className,
+		);
 		return {
 			props: {
 				spacing,
+				spacingOptions,
 				spacingClass,
 			},
 			template: `
 				<div class="w-full max-w-md grid gap-4">
 					<hlm-toggle-group type="single" size="sm" variant="outline" spacing="2" [(value)]="spacing">
-						<button hlmToggleGroupItem value="4" aria-label="Toggle 16px">
-							16px
-						</button>
-						<button hlmToggleGroupItem value="5" aria-label="Toggle 20px">
-							20px
-						</button>
-						<button hlmToggleGroupItem value="6" aria-label="Toggle 24px">
-							24px
-						</button>
-						<button hlmToggleGroupItem value="8" aria-label="Toggle 32px">
-							32px
-						</button>
+						@for (space of spacingOptions; track $index) {
+							<button hlmToggleGroupItem [value]="space.value" [aria-label]="'Toggle ' + space.label">
+								{{ space.label }}
+							</button>
+						}
 					</hlm-toggle-group>
 
 					<hlm-card class="w-full max-w-sm" [class]="spacingClass()">

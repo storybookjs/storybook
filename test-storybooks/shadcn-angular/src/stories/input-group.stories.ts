@@ -1,5 +1,5 @@
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
-import { computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { FormField, FormRoot, email, form, required } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -55,8 +55,6 @@ const meta = preview.meta({
 				HlmLabelImports,
 				HlmButtonGroupImports,
 				CdkTextareaAutosize,
-				FormRoot,
-				FormField,
 			],
 			providers: [
 				provideIcons({ lucideCheck,
@@ -178,8 +176,8 @@ export const Button = meta.story({
 		const _isCopied = signal(false);
 		const _isFavorite = signal(false);
 		const _favoriteClass = computed(() =>
-				_isFavorite() ? '[&>svg]:fill-blue-600 [&>svg]:stroke-blue-600' : '',
-			);
+			_isFavorite() ? '[&>svg]:fill-blue-600 [&>svg]:stroke-blue-600' : '',
+		);
 		return {
 			props: {
 				_isCopied,
@@ -539,66 +537,74 @@ export const CustomInput = meta.story({
 	}),
 });
 
-export const Form = meta.story({
-	render: () => {
-		const _model = signal({
-				email: '',
-			});
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.email, { message: 'Email is required' });
-					email(schemaPath.email, { message: 'Enter a valid email address' });
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-input-group-form-preview',
+	imports: [FormRoot, FormField, HlmInputGroupImports, HlmLabelImports, HlmTooltipImports, NgIcon],
+	providers: [provideIcons({ lucideInfo })],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { class: 'grid w-full max-w-sm gap-6' },
+	template: `
+		<form [formRoot]="form">
+			<hlm-input-group>
+				<input hlmInputGroupInput id="email-form" placeholder="spartan-ng@github.com" [formField]="form.email" />
+				<hlm-input-group-addon align="block-start">
+					<label for="email-form" class="text-foreground" hlmLabel>Email</label>
+					<button
+						hlmInputGroupButton
+						[hlmTooltip]="tooltip"
+						variant="ghost"
+						aria-label="Help"
+						class="ml-auto rounded-full"
+						size="icon-xs"
+					>
+						<ng-icon name="lucideInfo" />
+					</button>
+					<ng-template #tooltip>We'll use this to send you notifications</ng-template>
+				</hlm-input-group-addon>
+				<hlm-input-group-addon align="block-end">
+					<button
+						hlmInputGroupButton
+						class="ml-auto"
+						size="sm"
+						variant="default"
+						type="submit"
+						[disabled]="form().submitting()"
+					>
+						Submit
+					</button>
+				</hlm-input-group-addon>
+			</hlm-input-group>
+		</form>
+	`,
+})
+class InputGroupFormPreview {
+	protected readonly _model = signal({
+		email: '',
+	});
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.email, { message: 'Email is required' });
+			email(schemaPath.email, { message: 'Enter a valid email address' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
 				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				_model,
-				form,
 			},
-			template: `
-				<div class="grid w-full max-w-sm gap-6">
-					<form [formRoot]="form">
-						<hlm-input-group>
-							<input hlmInputGroupInput id="email-form" placeholder="spartan-ng@github.com" [formField]="form.email" />
-							<hlm-input-group-addon align="block-start">
-								<label for="email-form" class="text-foreground" hlmLabel>Email</label>
-								<button
-									hlmInputGroupButton
-									[hlmTooltip]="tooltip"
-									variant="ghost"
-									aria-label="Help"
-									class="ml-auto rounded-full"
-									size="icon-xs"
-								>
-									<ng-icon name="lucideInfo" />
-								</button>
-								<ng-template #tooltip>We'll use this to send you notifications</ng-template>
-							</hlm-input-group-addon>
-							<hlm-input-group-addon align="block-end">
-								<button
-									hlmInputGroupButton
-									class="ml-auto"
-									size="sm"
-									variant="default"
-									type="submit"
-									[disabled]="form().submitting()"
-								>
-									Submit
-								</button>
-							</hlm-input-group-addon>
-						</hlm-input-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+		},
+	);
+}
+
+export const Form = meta.story({
+	decorators: [moduleMetadata({ imports: [InputGroupFormPreview] })],
+	render: () => ({
+		template: `
+			<spartan-input-group-form-preview />
+		`,
+	}),
 });

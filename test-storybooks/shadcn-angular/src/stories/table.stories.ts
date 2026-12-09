@@ -3,7 +3,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideMoreHorizontal } from '@ng-icons/lucide';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
-import { HlmTableContainer, HlmTableImports } from '@spartan-ng/helm/table';
+import { HlmTable, HlmTableImports } from '@spartan-ng/helm/table';
 import { moduleMetadata } from '@storybook/angular-vite';
 
 import preview from '../../.storybook/preview';
@@ -11,7 +11,7 @@ import preview from '../../.storybook/preview';
 /** Apply responsive styles to a native HTML table. */
 const meta = preview.meta({
 	title: 'Components/Table',
-	component: HlmTableContainer,
+	component: HlmTable,
 	decorators: [
 		moduleMetadata({
 			imports: [HlmTableImports, SlicePipe, HlmButtonImports, HlmDropdownMenuImports, NgIcon],

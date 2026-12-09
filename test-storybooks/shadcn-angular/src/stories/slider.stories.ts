@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -13,9 +13,7 @@ const meta = preview.meta({
 	title: 'Components/Slider',
 	component: HlmSlider,
 	decorators: [
-		moduleMetadata({
-			imports: [HlmSliderImports, HlmLabel, FormRoot, FormField, HlmButtonImports, HlmFieldImports],
-		}),
+		moduleMetadata({ imports: [HlmSliderImports, HlmLabel] }),
 	],
 });
 
@@ -145,44 +143,50 @@ export const DraggableRangeOnly = meta.story({
 	}),
 });
 
-export const Form = meta.story({
-	render: () => {
-		const _model = signal<{ volume: number[] }>({ volume: [25] });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.volume, { message: 'Volume is required' });
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-slider-form',
+	imports: [HlmSliderImports, FormRoot, FormField, HlmButtonImports, HlmFieldImports],
+	host: { class: 'w-full max-w-xs' },
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label hlmFieldLabel for="volume">Volume</label>
+					<hlm-slider id="volume" [formField]="form.volume" />
+					<p hlmFieldDescription>Set your speaker volume.</p>
+				</hlm-field>
+				<hlm-field orientation="horizontal">
+					<button hlmBtn type="submit">Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class SliderForm {
+	protected readonly _model = signal<{ volume: number[] }>({ volume: [25] });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.volume, { message: 'Volume is required' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
 				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				_model,
-				form,
 			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label hlmFieldLabel for="volume">Volume</label>
-								<hlm-slider id="volume" [formField]="form.volume" />
-								<p hlmFieldDescription>Set your speaker volume.</p>
-							</hlm-field>
-							<hlm-field orientation="horizontal">
-								<button hlmBtn type="submit">Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
-	},
+		},
+	);
+}
+
+export const Form = meta.story({
+	decorators: [moduleMetadata({ imports: [SliderForm] })],
+	render: () => ({
+		template: `
+			<spartan-slider-form />
+		`,
+	}),
 });

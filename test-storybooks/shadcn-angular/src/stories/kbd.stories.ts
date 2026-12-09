@@ -2,7 +2,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideSearch } from '@ng-icons/lucide';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
-import { HlmKbdGroup, HlmKbdImports } from '@spartan-ng/helm/kbd';
+import { HlmKbd, HlmKbdImports } from '@spartan-ng/helm/kbd';
 import { moduleMetadata } from '@storybook/angular-vite';
 
 import preview from '../../.storybook/preview';
@@ -10,7 +10,7 @@ import preview from '../../.storybook/preview';
 /** Used to display textual user input from keyboard. */
 const meta = preview.meta({
 	title: 'Components/Kbd',
-	component: HlmKbdGroup,
+	component: HlmKbd,
 	decorators: [
 		moduleMetadata({
 			imports: [HlmKbdImports, HlmButtonImports, HlmInputGroupImports, NgIcon],

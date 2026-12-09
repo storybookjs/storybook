@@ -11,7 +11,7 @@ import {
 	lucideTable,
 	lucideX,
 } from '@ng-icons/lucide';
-import { HlmAttachmentGroup, HlmAttachmentImports } from '@spartan-ng/helm/attachment';
+import { HlmAttachment, HlmAttachmentImports } from '@spartan-ng/helm/attachment';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { moduleMetadata } from '@storybook/angular-vite';
@@ -21,7 +21,7 @@ import preview from '../../.storybook/preview';
 /** Displays file and image attachments with media, metadata, upload state, and actions. */
 const meta = preview.meta({
 	title: 'Components/Attachment',
-	component: HlmAttachmentGroup,
+	component: HlmAttachment,
 	decorators: [
 		moduleMetadata({
 			imports: [HlmAttachmentImports, HlmSpinner, NgIcon, HlmDialogImports],

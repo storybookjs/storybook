@@ -440,6 +440,8 @@ export const Stateful = meta.story({
 			statusBar: signal(true),
 			activityBar: signal(false),
 			panel: signal(false),
+			panelPositions: ['Top', 'Bottom', 'Right', 'Left'] as const,
+			selectedPosition: 'Bottom',
 			reset() {
 				this.statusBar.set(false);
 				this.panel.set(false);
@@ -482,22 +484,12 @@ export const Stateful = meta.story({
 					<hlm-dropdown-menu-label>Panel Position</hlm-dropdown-menu-label>
 
 					<hlm-dropdown-menu-group>
-						<button hlmDropdownMenuRadio [checked]="false" (triggered)="'Bottom' = 'Top'">
-							<hlm-dropdown-menu-radio-indicator />
-							<span>Top</span>
-						</button>
-						<button hlmDropdownMenuRadio [checked]="true" (triggered)="'Bottom' = 'Bottom'">
-							<hlm-dropdown-menu-radio-indicator />
-							<span>Bottom</span>
-						</button>
-						<button hlmDropdownMenuRadio [checked]="false" (triggered)="'Bottom' = 'Right'">
-							<hlm-dropdown-menu-radio-indicator />
-							<span>Right</span>
-						</button>
-						<button hlmDropdownMenuRadio [checked]="false" (triggered)="'Bottom' = 'Left'">
-							<hlm-dropdown-menu-radio-indicator />
-							<span>Left</span>
-						</button>
+						@for (size of panelPositions; track size) {
+							<button hlmDropdownMenuRadio [checked]="size === selectedPosition" (triggered)="selectedPosition = size">
+								<hlm-dropdown-menu-radio-indicator />
+								<span>{{ size }}</span>
+							</button>
+						}
 					</hlm-dropdown-menu-group>
 
 					<hlm-dropdown-menu-separator />
@@ -519,6 +511,8 @@ export const PassingContextToMenu = meta.story({
 			statusBar: signal(true),
 			activityBar: signal(false),
 			panel: signal(false),
+			panelPositions: ['Top', 'Bottom', 'Right', 'Left'] as const,
+			selectedPosition: 'Bottom',
 			reset() {
 				this.statusBar.set(false);
 				this.panel.set(false);
@@ -573,22 +567,12 @@ export const PassingContextToMenu = meta.story({
 					<hlm-dropdown-menu-label>Panel Position</hlm-dropdown-menu-label>
 
 					<hlm-dropdown-menu-group>
-						<button hlmDropdownMenuRadio [checked]="false" (triggered)="'Bottom' = 'Top'">
-							<hlm-dropdown-menu-radio-indicator />
-							<span>Top</span>
-						</button>
-						<button hlmDropdownMenuRadio [checked]="true" (triggered)="'Bottom' = 'Bottom'">
-							<hlm-dropdown-menu-radio-indicator />
-							<span>Bottom</span>
-						</button>
-						<button hlmDropdownMenuRadio [checked]="false" (triggered)="'Bottom' = 'Right'">
-							<hlm-dropdown-menu-radio-indicator />
-							<span>Right</span>
-						</button>
-						<button hlmDropdownMenuRadio [checked]="false" (triggered)="'Bottom' = 'Left'">
-							<hlm-dropdown-menu-radio-indicator />
-							<span>Left</span>
-						</button>
+						@for (size of panelPositions; track size) {
+							<button hlmDropdownMenuRadio [checked]="size === selectedPosition" (triggered)="selectedPosition = size">
+								<hlm-dropdown-menu-radio-indicator />
+								<span>{{ size }}</span>
+							</button>
+						}
 					</hlm-dropdown-menu-group>
 
 					<hlm-dropdown-menu-separator />

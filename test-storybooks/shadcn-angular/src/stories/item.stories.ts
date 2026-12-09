@@ -316,7 +316,7 @@ export const Group = meta.story({
 						<hlm-item-media>
 							<hlm-avatar>
 								<img hlmAvatarImage src="https://github.com/spartan-ng.png" alt="spartan-ng" class="grayscale" />
-								<span hlmAvatarFallback>{{ person.username.charAt(0).toUpperCase() }}</span>
+								<span hlmAvatarFallback>S</span>
 							</hlm-avatar>
 						</hlm-item-media>
 
@@ -335,7 +335,7 @@ export const Group = meta.story({
 						<hlm-item-media>
 							<hlm-avatar>
 								<img hlmAvatarImage src="https://github.com/maxleiter.png" alt="maxleiter" class="grayscale" />
-								<span hlmAvatarFallback>{{ person.username.charAt(0).toUpperCase() }}</span>
+								<span hlmAvatarFallback>M</span>
 							</hlm-avatar>
 						</hlm-item-media>
 
@@ -354,7 +354,7 @@ export const Group = meta.story({
 						<hlm-item-media>
 							<hlm-avatar>
 								<img hlmAvatarImage src="https://github.com/evilrabbit.png" alt="evilrabbit" class="grayscale" />
-								<span hlmAvatarFallback>{{ person.username.charAt(0).toUpperCase() }}</span>
+								<span hlmAvatarFallback>E</span>
 							</hlm-avatar>
 						</hlm-item-media>
 
@@ -479,7 +479,7 @@ export const Dropdown = meta.story({
 									<hlm-avatar class="size-6.5">
 										<img hlmAvatarImage src="https://github.com/spartan-ng.png" alt="spartan-ng" class="grayscale" />
 										<span hlmAvatarFallback>
-											{{ person.username.charAt(0).toUpperCase() }}
+											S
 										</span>
 									</hlm-avatar>
 								</hlm-item-media>
@@ -495,7 +495,7 @@ export const Dropdown = meta.story({
 									<hlm-avatar class="size-6.5">
 										<img hlmAvatarImage src="https://github.com/maxleiter.png" alt="maxleiter" class="grayscale" />
 										<span hlmAvatarFallback>
-											{{ person.username.charAt(0).toUpperCase() }}
+											M
 										</span>
 									</hlm-avatar>
 								</hlm-item-media>
@@ -511,7 +511,7 @@ export const Dropdown = meta.story({
 									<hlm-avatar class="size-6.5">
 										<img hlmAvatarImage src="https://github.com/evilrabbit.png" alt="evilrabbit" class="grayscale" />
 										<span hlmAvatarFallback>
-											{{ person.username.charAt(0).toUpperCase() }}
+											E
 										</span>
 									</hlm-avatar>
 								</hlm-item-media>

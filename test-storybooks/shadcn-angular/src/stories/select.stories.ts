@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCitrus } from '@ng-icons/lucide';
@@ -15,35 +15,44 @@ const meta = preview.meta({
 	component: HlmSelect,
 	decorators: [
 		moduleMetadata({
-			imports: [HlmSelectImports, HlmFieldImports, NgIcon, HlmButtonImports, FormRoot, FormField],
+			imports: [HlmSelectImports, HlmFieldImports, NgIcon],
 			providers: [provideIcons({ lucideCitrus })],
 		}),
 	],
 });
 
 export const Demo = meta.story({
-	render: () => ({
-		props: {
-			itemToString: (value: string) => this.items.find((item) => item.value === value)?.label || '',
-		},
-		template: `
-			<hlm-select [itemToString]="itemToString">
-				<hlm-select-trigger class="w-56">
-					<hlm-select-value placeholder="Select a fruit" />
-				</hlm-select-trigger>
-				<hlm-select-content *hlmSelectPortal>
-					<hlm-select-group>
-						<hlm-select-label>Fruits</hlm-select-label>
-						<hlm-select-item value="apple">Apple</hlm-select-item>
-						<hlm-select-item value="banana">Banana</hlm-select-item>
-						<hlm-select-item value="blueberry">Blueberry</hlm-select-item>
-						<hlm-select-item value="grapes">Grapes</hlm-select-item>
-						<hlm-select-item value="pineapple">Pineapple</hlm-select-item>
-					</hlm-select-group>
-				</hlm-select-content>
-			</hlm-select>
-		`,
-	}),
+	render: () => {
+		const items = [
+			{ label: 'Apple', value: 'apple' },
+			{ label: 'Banana', value: 'banana' },
+			{ label: 'Blueberry', value: 'blueberry' },
+			{ label: 'Grapes', value: 'grapes' },
+			{ label: 'Pineapple', value: 'pineapple' },
+		];
+		const itemToString = (value: string) => items.find((item) => item.value === value)?.label || '';
+		return {
+			props: {
+				items,
+				itemToString,
+			},
+			template: `
+				<hlm-select [itemToString]="itemToString">
+					<hlm-select-trigger class="w-56">
+						<hlm-select-value placeholder="Select a fruit" />
+					</hlm-select-trigger>
+					<hlm-select-content *hlmSelectPortal>
+						<hlm-select-group>
+							<hlm-select-label>Fruits</hlm-select-label>
+							@for (item of items; track item.value) {
+								<hlm-select-item [value]="item.value">{{ item.label }}</hlm-select-item>
+							}
+						</hlm-select-group>
+					</hlm-select-content>
+				</hlm-select>
+			`,
+		};
+	},
 });
 
 export const Groups = meta.story({
@@ -106,63 +115,87 @@ export const Multiple = meta.story({
 });
 
 export const Scrollable = meta.story({
-	render: () => ({
-		props: {
-			itemToString: (value: string) =>
-					this.timezones.flatMap((group) => group.options).find((option) => option.value === value)?.label || '',
-		},
-		template: `
-			<hlm-select [itemToString]="itemToString">
-				<hlm-select-trigger class="w-80">
-					<hlm-select-value placeholder="Select a time zone" />
-				</hlm-select-trigger>
-				<hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-					<hlm-select-group>
-						<hlm-select-label>North America</hlm-select-label>
-						<hlm-select-item value="est">Eastern Standard Time</hlm-select-item>
-						<hlm-select-item value="cst">Central Standard Time</hlm-select-item>
-						<hlm-select-item value="mst">Mountain Standard Time</hlm-select-item>
-						<hlm-select-item value="pst">Pacific Standard Time</hlm-select-item>
-						<hlm-select-item value="akst">Alaska Standard Time</hlm-select-item>
-						<hlm-select-item value="hst">Hawaii Standard Time</hlm-select-item>
-					</hlm-select-group>
-					<hlm-select-group>
-						<hlm-select-label>Europe &amp; Africa</hlm-select-label>
-						<hlm-select-item value="gmt">Greenwich Mean Time</hlm-select-item>
-						<hlm-select-item value="cet">Central European Time</hlm-select-item>
-						<hlm-select-item value="eet">Eastern European Time</hlm-select-item>
-						<hlm-select-item value="west">Western European Summer Time</hlm-select-item>
-						<hlm-select-item value="cat">Central Africa Time</hlm-select-item>
-						<hlm-select-item value="eat">East Africa Time</hlm-select-item>
-					</hlm-select-group>
-					<hlm-select-group>
-						<hlm-select-label>Asia</hlm-select-label>
-						<hlm-select-item value="msk">Moscow Time</hlm-select-item>
-						<hlm-select-item value="ist">India Standard Time</hlm-select-item>
-						<hlm-select-item value="cst_china">China Standard Time</hlm-select-item>
-						<hlm-select-item value="jst">Japan Standard Time</hlm-select-item>
-						<hlm-select-item value="kst">Korea Standard Time</hlm-select-item>
-						<hlm-select-item value="ist_indonesia">Indonesia Central Standard Time</hlm-select-item>
-					</hlm-select-group>
-					<hlm-select-group>
-						<hlm-select-label>Australia &amp; Pacific</hlm-select-label>
-						<hlm-select-item value="awst">Australian Western Standard Time</hlm-select-item>
-						<hlm-select-item value="acst">Australian Central Standard Time</hlm-select-item>
-						<hlm-select-item value="aest">Australian Eastern Standard Time</hlm-select-item>
-						<hlm-select-item value="nzst">New Zealand Standard Time</hlm-select-item>
-						<hlm-select-item value="fjt">Fiji Time</hlm-select-item>
-					</hlm-select-group>
-					<hlm-select-group>
-						<hlm-select-label>South America</hlm-select-label>
-						<hlm-select-item value="art">Argentina Time</hlm-select-item>
-						<hlm-select-item value="bot">Bolivia Time</hlm-select-item>
-						<hlm-select-item value="brt">Brasilia Time</hlm-select-item>
-						<hlm-select-item value="clt">Chile Standard Time</hlm-select-item>
-					</hlm-select-group>
-				</hlm-select-content>
-			</hlm-select>
-		`,
-	}),
+	render: () => {
+		const timezones = [
+			{
+				group: 'North America',
+				options: [
+					{ label: 'Eastern Standard Time', value: 'est' },
+					{ label: 'Central Standard Time', value: 'cst' },
+					{ label: 'Mountain Standard Time', value: 'mst' },
+					{ label: 'Pacific Standard Time', value: 'pst' },
+					{ label: 'Alaska Standard Time', value: 'akst' },
+					{ label: 'Hawaii Standard Time', value: 'hst' },
+				],
+			},
+			{
+				group: 'Europe & Africa',
+				options: [
+					{ label: 'Greenwich Mean Time', value: 'gmt' },
+					{ label: 'Central European Time', value: 'cet' },
+					{ label: 'Eastern European Time', value: 'eet' },
+					{ label: 'Western European Summer Time', value: 'west' },
+					{ label: 'Central Africa Time', value: 'cat' },
+					{ label: 'East Africa Time', value: 'eat' },
+				],
+			},
+			{
+				group: 'Asia',
+				options: [
+					{ label: 'Moscow Time', value: 'msk' },
+					{ label: 'India Standard Time', value: 'ist' },
+					{ label: 'China Standard Time', value: 'cst_china' },
+					{ label: 'Japan Standard Time', value: 'jst' },
+					{ label: 'Korea Standard Time', value: 'kst' },
+					{ label: 'Indonesia Central Standard Time', value: 'ist_indonesia' },
+				],
+			},
+			{
+				group: 'Australia & Pacific',
+				options: [
+					{ label: 'Australian Western Standard Time', value: 'awst' },
+					{ label: 'Australian Central Standard Time', value: 'acst' },
+					{ label: 'Australian Eastern Standard Time', value: 'aest' },
+					{ label: 'New Zealand Standard Time', value: 'nzst' },
+					{ label: 'Fiji Time', value: 'fjt' },
+				],
+			},
+			{
+				group: 'South America',
+				options: [
+					{ label: 'Argentina Time', value: 'art' },
+					{ label: 'Bolivia Time', value: 'bot' },
+					{ label: 'Brasilia Time', value: 'brt' },
+					{ label: 'Chile Standard Time', value: 'clt' },
+				],
+			},
+		];
+		const itemToString = (value: string) =>
+			timezones.flatMap((group) => group.options).find((option) => option.value === value)?.label || '';
+		return {
+			props: {
+				timezones,
+				itemToString,
+			},
+			template: `
+				<hlm-select [itemToString]="itemToString">
+					<hlm-select-trigger class="w-80">
+						<hlm-select-value placeholder="Select a time zone" />
+					</hlm-select-trigger>
+					<hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
+						@for (timezone of timezones; track $index) {
+							<hlm-select-group>
+								<hlm-select-label>{{ timezone.group }}</hlm-select-label>
+								@for (option of timezone.options; track $index) {
+									<hlm-select-item [value]="option.value">{{ option.label }}</hlm-select-item>
+								}
+							</hlm-select-group>
+						}
+					</hlm-select-content>
+				</hlm-select>
+			`,
+		};
+	},
 });
 
 export const Disabled = meta.story({
@@ -294,58 +327,72 @@ export const Placeholder = meta.story({
 	}),
 });
 
-export const Form = meta.story({
-	render: () => {
-		const _model = signal<{ fruit: string | null }>({ fruit: null });
-		const form = form(
-				_model,
-				(schemaPath) => {
-					required(schemaPath.fruit, { message: 'Please select a fruit' });
-				},
-				{
-					submission: {
-						action: async () => {
-							const model = _model();
-							console.log(model);
-						},
-					},
-				},
-			);
-		return {
-			props: {
-				itemToString: (value: string) => this.items.find((item) => item.value === value)?.label || '',
-				_model,
-				form,
-			},
-			template: `
-				<div class="w-full max-w-xs">
-					<form [formRoot]="form">
-						<hlm-field-group>
-							<hlm-field>
-								<label hlmFieldLabel for="fruit">Fruit</label>
-								<hlm-select [formField]="form.fruit" [itemToString]="itemToString">
-									<hlm-select-trigger buttonId="fruit" class="w-56">
-										<hlm-select-value placeholder="Select a fruit" />
-									</hlm-select-trigger>
-									<hlm-select-content *hlmSelectPortal>
-										<hlm-select-group>
-											<hlm-select-label>Fruits</hlm-select-label>
-											<hlm-select-item value="apple">Apple</hlm-select-item>
-											<hlm-select-item value="banana">Banana</hlm-select-item>
-											<hlm-select-item value="blueberry">Blueberry</hlm-select-item>
-											<hlm-select-item value="grapes">Grapes</hlm-select-item>
-											<hlm-select-item value="pineapple">Pineapple</hlm-select-item>
-										</hlm-select-group>
-									</hlm-select-content>
-								</hlm-select>
-							</hlm-field>
-							<hlm-field orientation="horizontal">
-								<button type="submit" hlmBtn>Submit</button>
-							</hlm-field>
-						</hlm-field-group>
-					</form>
-				</div>
-			`,
-		};
+// Its signal form is made in an injection context, which the props of a story are not in: the story draws the example as the component it is in spartan's docs.
+@Component({
+	selector: 'spartan-select-form-preview',
+	imports: [HlmFieldImports, HlmSelectImports, HlmButtonImports, FormRoot, FormField],
+	host: {
+		class: 'w-full max-w-xs',
 	},
+	template: `
+		<form [formRoot]="form">
+			<hlm-field-group>
+				<hlm-field>
+					<label hlmFieldLabel for="fruit">Fruit</label>
+					<hlm-select [formField]="form.fruit" [itemToString]="itemToString">
+						<hlm-select-trigger buttonId="fruit" class="w-56">
+							<hlm-select-value placeholder="Select a fruit" />
+						</hlm-select-trigger>
+						<hlm-select-content *hlmSelectPortal>
+							<hlm-select-group>
+								<hlm-select-label>Fruits</hlm-select-label>
+								@for (item of items; track item.value) {
+									<hlm-select-item [value]="item.value">{{ item.label }}</hlm-select-item>
+								}
+							</hlm-select-group>
+						</hlm-select-content>
+					</hlm-select>
+				</hlm-field>
+				<hlm-field orientation="horizontal">
+					<button type="submit" hlmBtn>Submit</button>
+				</hlm-field>
+			</hlm-field-group>
+		</form>
+	`,
+})
+class SelectFormPreview {
+	protected readonly _model = signal<{ fruit: string | null }>({ fruit: null });
+
+	public readonly form = form(
+		this._model,
+		(schemaPath) => {
+			required(schemaPath.fruit, { message: 'Please select a fruit' });
+		},
+		{
+			submission: {
+				action: async () => {
+					const model = this._model();
+					console.log(model);
+				},
+			},
+		},
+	);
+
+	public readonly items = [
+		{ label: 'Apple', value: 'apple' },
+		{ label: 'Banana', value: 'banana' },
+		{ label: 'Blueberry', value: 'blueberry' },
+		{ label: 'Grapes', value: 'grapes' },
+		{ label: 'Pineapple', value: 'pineapple' },
+	];
+	public readonly itemToString = (value: string) => this.items.find((item) => item.value === value)?.label || '';
+}
+
+export const Form = meta.story({
+	decorators: [moduleMetadata({ imports: [SelectFormPreview] })],
+	render: () => ({
+		template: `
+			<spartan-select-form-preview />
+		`,
+	}),
 });

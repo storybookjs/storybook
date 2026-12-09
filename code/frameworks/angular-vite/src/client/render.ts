@@ -37,7 +37,11 @@ export async function renderToCanvas(
   const { declarations = [], imports = [] } = story.moduleMetadata ?? {};
   const valued =
     typed && typeof story.template === 'string'
-      ? templateValues(story.template, [component, ...declarations.flat(), ...imports.flat()])
+      ? templateValues(story.template, [
+          component,
+          ...declarations.flat(Infinity),
+          ...imports.flat(Infinity),
+        ])
       : undefined;
 
   await renderer

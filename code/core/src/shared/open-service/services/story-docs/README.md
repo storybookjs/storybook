@@ -198,7 +198,9 @@ parsers CodeMirror colours it with, and loads them with the first call; the dial
   of what it filled itself. Once the manager reads the args again, the preview takes the emit back
   with one that carries no markup.
 - **Docs blocks:** the code under a story (`<Canvas>`) and `<Source>` fill in the preview.
-- **Server:** tools can fill with `liveSnippet` too. Its `.loaded()` loads the story docs first,
+- **Server:** `liveSnippet` fills there as well, with the same printer, and nothing calls it yet.
+  It fills only the markup: no runtime fills the whole snippet with its imports any more, as the
+  story docs no longer carry the `template` of it. Its `.loaded()` loads the story docs first,
   which on the server extracts them on every call; to fill more than once, load them once with
   `storyDocs.loaded` and then call `liveSnippet.get`.
 

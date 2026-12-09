@@ -309,17 +309,18 @@ export const WideWhereItFits: Story = {
 };
 
 /**
- * Where the code is a few columns too wide for its place, it is still shown as it is written, and
- * its longest line scrolls: the place is nearer its width than its narrow form's.
+ * Where the code is a few columns too wide for its place, as an 80-column line is on a laptop's
+ * docs page, it is still shown as it is written, and that line scrolls: the place is nearer its
+ * width than its narrow form's.
  */
 export const WideWhereItScrollsALittle: Story = {
   args: {
-    code: `<ToggleGroup aria-label="Align the text" defaultValue={['center', 'left', 'right']}>
+    code: `<ToggleGroup aria-label="Align the paragraph" defaultValue={['center', 'left']}>
   <ToggleGroupItem value="left">Left</ToggleGroupItem>
 </ToggleGroup>`,
     narrow: WideWhereItFits.args!.narrow,
   },
-  decorators: [(Story) => <div style={{ width: 520 }}>{Story()}</div>],
+  decorators: [(Story) => <div style={{ width: 540 }}>{Story()}</div>],
   play: async ({ args, canvas }) => {
     const code = canvas.getByRole('textbox');
     await expect(code).toHaveProperty('innerText', args.code);

@@ -4050,17 +4050,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lezer/sass@npm:^1.1.0":
-  version: 1.1.0
-  resolution: "@lezer/sass@npm:1.1.0"
-  dependencies:
-    "@lezer/common": "npm:^1.2.0"
-    "@lezer/highlight": "npm:^1.0.0"
-    "@lezer/lr": "npm:^1.0.0"
-  checksum: 10c0/1b40310ad861b183fb525b1bcdfa27e2bd06e8ad913df4c044be4bfcda5bc5ddbb1d1b3675016bd7792ceaa934548ceb3dc9ad3d3d57b72a31babfe389ab9bab
-  languageName: node
-  linkType: hard
-
 "@lit-labs/react@npm:^2.0.0":
   version: 2.1.3
   resolution: "@lit-labs/react@npm:2.1.3"
@@ -28335,7 +28324,6 @@ __metadata:
     "@lezer/javascript": "npm:^1.5.7"
     "@lezer/json": "npm:^1.0.3"
     "@lezer/markdown": "npm:^1.8.3"
-    "@lezer/sass": "npm:^1.1.0"
     "@ngard/tiny-isequal": "npm:^1.1.0"
     "@polka/compression": "npm:^1.0.0-next.28"
     "@preact/signals-core": "npm:^1.14.2"

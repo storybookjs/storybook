@@ -181,6 +181,35 @@ describe('the markup of a story', () => {
     );
   });
 
+  it('follows the args in its formatted forms as it reads, for markup that stands in a template literal', () => {
+    const code = '  template: `<x />`,';
+    const hole = { kind: 'attr', arg: 'label', text: '', space: ' ' };
+    const template: SnippetTemplate = ['  template: `<x', hole, ' />`,'];
+    const form: SnippetTemplate = ['<x', hole, ' />'];
+    const stories = {
+      [storyId]: {
+        id: storyId,
+        name: 'Primary',
+        snippet: code,
+        template,
+        markupRange: { start: 13, end: 18, templateLiteral: true as const },
+        formatted: { wide: form, narrow: form },
+      },
+    };
+    // The renderer escapes a value for the template literal it prints it into.
+    const escaping = (_: unknown, value: unknown) => `label="${String(value).replace('`', '\\`')}"`;
+
+    const live = selectLiveSnippetForStory(
+      { ...payload, stories },
+      storyId,
+      { args: { label: 'a`b' } },
+      escaping
+    );
+
+    expect(code.slice(13, 18)).toBe('<x />');
+    expect([live.markup, live.narrow]).toEqual(['<x label="a`b" />', '<x label="a`b" />']);
+  });
+
   it('is undefined for a story without a snippet', () => {
     expect(selectMarkupForStory(declared, 'button--missing')).toBeUndefined();
   });

@@ -24,6 +24,8 @@ type Edit = {
   draw: (context: object, cache: unknown[]) => unknown;
   // The cache of `v-once` and `v-memo`, by place in the template: the edit's own, on each canvas.
   cache: unknown[];
+  // The tags of the edit that only a component can answer to, with their line.
+  tags: { name: string; line: number }[];
   onError: (error: unknown) => void;
 };
 
@@ -178,7 +180,7 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
     const shown = drawn.get(context.canvasElement) ?? shallowRef<Edit>();
     drawn.set(context.canvasElement, shown);
     if (shown.value?.draw !== draw) {
-      shown.value = { draw: draw as Edit['draw'], cache: [], onError };
+      shown.value = { draw: draw as Edit['draw'], cache: [], tags, onError };
     }
 
     // The template's component, which the story keeps while it is typed in. An edit that throws
@@ -194,7 +196,7 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
         (context: object) => {
           try {
             const app = getCurrentInstance()?.appContext.app;
-            const unknown = tags.find(
+            const unknown = shown.value!.tags.find(
               ({ name }) => !(name in template.components!) && !app?.component(name)
             );
             if (unknown) {

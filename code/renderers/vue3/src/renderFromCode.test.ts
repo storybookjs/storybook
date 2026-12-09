@@ -332,6 +332,7 @@ describe('renderFromCode', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
+    await draw(compile('<div>\n  <Button label="a" />\n</div>'));
     await draw(compile('<div>\n  <Button label="a" />\n  <NoSuchThing />\n</div>'));
 
     expect(onError).toHaveBeenCalledWith(

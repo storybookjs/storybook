@@ -671,8 +671,8 @@ export const SaysTheLineOfWhatIsMissing: Story = {
 
 /**
  * What is given on draws the story in a frame, whose play function may take the focus to open a
- * menu, and pulling the focus away before the story settled can close the menu again: the editor
- * leaves the focus there until the story settled, and takes it back then, so the next key is typed
+ * menu, and pulling the focus away before the story has settled can close the menu again: the editor
+ * leaves the focus there until the story has settled, and takes it back then, so the next key is typed
  * in the code. Afterwards, a reader who goes into the story keeps the focus there.
  */
 export const TakesBackTheFocusOnceTheStorySettled: Story = {
@@ -703,8 +703,8 @@ export const TakesBackTheFocusOnceTheStorySettled: Story = {
     const frame = canvasElement.querySelector('iframe')!;
     await userEvent.type(editor, ' ');
     await waitFor(() => expect(args.onChange).toHaveBeenCalled());
+    await waitFor(() => expect(document.activeElement).toBe(frame));
     await new Promise((resolve) => setTimeout(resolve, 100));
-
     await expect(document.activeElement).toBe(frame);
 
     // Settled, as the preview says once the render is done.

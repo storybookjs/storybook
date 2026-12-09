@@ -327,9 +327,9 @@ export interface StoryCodeProps {
   onReset?: () => void;
   /**
    * Whether the story's play function runs in the frame the story is drawn in, as it does again
-   * once typed code draws the story afresh, or what it opened still settles. It may take the
-   * focus to open what the story shows, and pulling the focus away before the story settled can
-   * close it again, so the editor takes it back once this is false again.
+   * once typed code draws the story afresh, or what it opened still settles. The play function may
+   * take the focus to open what the story shows, and pulling the focus away before the story has
+   * settled can close it again, so the editor takes it back once this is false again.
    */
   holdsFocus?: boolean;
   /**
@@ -386,7 +386,7 @@ export const StoryCode = ({
   // The line of an element the code it holds closes by another name than it opened with.
   const [misnamed, setMisnamed] = useState<number>();
   const latest = useRef({ onChange, onCaret, components });
-  // The focus the story's play function takes into its frame is taken back once the story settled.
+  // The focus the story's play function takes into its frame is taken back once the story has settled.
   const holding = useRef(holdsFocus);
   const taken = useRef(false);
   useLayoutEffect(() => {

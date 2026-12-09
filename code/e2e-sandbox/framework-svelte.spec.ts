@@ -1,7 +1,7 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import process from 'process';
 
-import { SbPage } from './util.ts';
+import { SbPage, editorOf } from './util.ts';
 
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
 const templateName = process.env.STORYBOOK_TEMPLATE_NAME;
@@ -25,8 +25,7 @@ test.describe('Svelte', () => {
 
   test.describe('Typing in the markup of a story', () => {
     const typeCode = async (page: Page, code: Locator, typed: string) => {
-      const editor = code.locator('.cm-content');
-      await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout: 30000 });
+      const editor = await editorOf(code);
       await editor.click();
       await page.keyboard.press('ControlOrMeta+a');
       // Put in as a whole: a key that types `>` has the editor close the tag.
@@ -77,7 +76,7 @@ test.describe('Svelte', () => {
       await expect(sbPage.previewRoot().getByRole('button', { name: 'Set here: 0' })).toBeVisible();
       await expect(code).toHaveText('<Button text="Set here" />', { useInnerText: true });
 
-      await code.locator('.cm-content').click();
+      await (await editorOf(code)).click();
       await page.keyboard.press('ControlOrMeta+End');
       await page.keyboard.press('Enter');
       await page.keyboard.type('<');

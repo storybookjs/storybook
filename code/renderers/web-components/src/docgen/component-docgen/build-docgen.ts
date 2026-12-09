@@ -19,6 +19,7 @@ export interface WebComponentsDocgenOptions {
   manifestPaths: string[];
   /** Also searched for element registrations when generating from sources. */
   previewFilePath?: string;
+  tsconfig?: string;
 }
 
 export type WebComponentsDocgenPayload = DocgenPayload & {

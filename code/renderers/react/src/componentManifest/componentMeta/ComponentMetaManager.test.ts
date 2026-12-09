@@ -154,6 +154,61 @@ describe('multi-project management', () => {
     expect(fromButton).toBe(fromCard);
   });
 
+  it(
+    'extracts a story that the docgen tsconfig does not list with the docgen tsconfig',
+    { timeout: 30_000 },
+    () => {
+      tempDir = createTempDir();
+      // The app resolves `#size` to a union, the docgen tsconfig to a stub; the stories live outside
+      // the folder the docgen tsconfig includes.
+      const files = writeFiles(tempDir, {
+        'tsconfig.json': tsconfigJSON({
+          compilerOptions: {
+            jsx: 'react-jsx',
+            strict: true,
+            moduleResolution: 'bundler',
+            module: 'ESNext',
+            paths: { '#size': ['./src/size.ts'] },
+          },
+        }),
+        'tsconfig.docgen.json': JSON.stringify({
+          extends: './tsconfig.json',
+          compilerOptions: { paths: { '#size': ['./stub/size.ts'] } },
+          include: ['src/components'],
+        }),
+        'src/size.ts': `export type Size = 'small' | 'large';`,
+        'stub/size.ts': `export type Size = string;`,
+        'src/components/Button.tsx': dedent`
+          import React from 'react';
+          import type { Size } from '#size';
+          export const Button = (_props: { size: Size }) => <button />;
+        `,
+        'stories/Button.stories.tsx': dedent`
+          import { Button } from '../src/components/Button';
+          export default { component: Button };
+        `,
+      });
+      manager = new ComponentMetaManager(typescript, undefined, {
+        tsconfig: path.join(tempDir, 'tsconfig.docgen.json'),
+      });
+      const ref: StoryRef = {
+        storyPath: files['stories/Button.stories.tsx'],
+        component: {
+          componentName: 'Button',
+          importName: 'Button',
+          path: files['src/components/Button.tsx'],
+          isPackage: false,
+        },
+      };
+
+      manager.batchExtract([ref]);
+
+      expect(ref.component?.reactComponentMeta?.props?.size?.type).toMatchObject({
+        name: 'string',
+      });
+    }
+  );
+
   it('falls back to inferred project when no tsconfig found', { timeout: 30_000 }, () => {
     tempDir = createTempDir();
 

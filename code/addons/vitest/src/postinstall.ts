@@ -5,7 +5,11 @@ import os from 'node:os';
 import { AddonVitestService, refreshAgentInstructions } from 'storybook/internal/cli';
 import {
   JsPackageManagerFactory,
+  extractFrameworkPackageName,
   formatFileContent,
+  frameworkPackages,
+  frameworkToBuilder,
+  getConfigInfo,
   getProjectRoot,
   getStorybookInfo,
   versions,
@@ -14,6 +18,7 @@ import {
   type ESTree as E,
   SourceEditor,
   parseModule,
+  readConfig,
   restoreLineEndings,
   walk,
 } from 'storybook/internal/csf-tools';
@@ -24,7 +29,7 @@ import {
   AddonVitestPostinstallError,
   AddonVitestPostinstallPrerequisiteCheckError,
 } from 'storybook/internal/server-errors';
-import { SupportedFramework } from 'storybook/internal/types';
+import { type SupportedBuilder, SupportedFramework } from 'storybook/internal/types';
 
 import * as find from 'empathic/find';
 import { dirname, relative, resolve } from 'pathe';
@@ -55,6 +60,33 @@ const STORYBOOK_TEST_PLUGIN_SOURCE = `${ADDON_NAME}/vitest-plugin`;
 export const getTemplateConfigDir = (configFilePath: string, configDir: string): string =>
   relative(dirname(configFilePath), configDir);
 
+type FrameworkAndBuilder = { framework?: SupportedFramework; builder?: SupportedBuilder };
+
+const readStaticFrameworkPackage = async (configDir: string) => {
+  const { mainConfigPath } = getConfigInfo(configDir);
+  if (!mainConfigPath) {
+    return undefined;
+  }
+  try {
+    return (await readConfig(mainConfigPath)).getNameFromPath(['framework']);
+  } catch {
+    return undefined;
+  }
+};
+
+export const getFrameworkAndBuilder = async (configDir: string): Promise<FrameworkAndBuilder> => {
+  const frameworkPackage = await readStaticFrameworkPackage(configDir);
+  const framework =
+    frameworkPackage && frameworkPackages[extractFrameworkPackageName(frameworkPackage)];
+  if (framework) {
+    return { framework, builder: frameworkToBuilder[framework] };
+  }
+  const { framework: evaluated, builder } = await getStorybookInfo(configDir, undefined, {
+    skipCache: true,
+  });
+  return { framework: evaluated, builder };
+};
+
 export default async function postInstall(options: PostinstallOptions) {
   const errors: InstanceType<typeof StorybookError>[] = [];
   const { logger, prompt } = options;
@@ -73,13 +105,8 @@ export default async function postInstall(options: PostinstallOptions) {
 
   const addonVitestService = new AddonVitestService(packageManager);
 
-  // Skip the module cache: an automigration (e.g. angular-to-angular-vite) may have rewritten the
-  // main config earlier in this same process, and the cached version would still report the old
-  // framework/builder — causing the prerequisite check below to fail incorrectly.
-  const info = await getStorybookInfo(options.configDir, undefined, { skipCache: true });
-  // only install these dependencies if they are not already installed
+  const info = await getFrameworkAndBuilder(options.configDir);
 
-  // Use AddonVitestService for compatibility validation
   const compatibilityResult = await addonVitestService.validateCompatibility({
     framework: info.framework,
     builder: info.builder,

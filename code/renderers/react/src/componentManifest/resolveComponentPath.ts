@@ -29,7 +29,7 @@ export function matchPath(id: string, importerPath?: string) {
   return id;
 }
 
-// A paths value such as `${configDir}/src/*` can miss the file while the key still names the alias.
+// `matchPath` returns the original specifier when the mapped file is missing.
 export function matchesTsconfigPathKey(id: string, importerPath?: string): boolean {
   importerPath ??= process.cwd();
   const tsconfig = getTsConfig(importerPath);

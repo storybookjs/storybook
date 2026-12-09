@@ -328,6 +328,28 @@ describe('selectPathTriggeredJobs', () => {
     ]);
   });
 
+  it('adds the agent tooling job for a change to one of its projects or to what they use in scripts', () => {
+    for (const file of [
+      'agent-eval/lib/usage.ts',
+      'ecosystem-qa/run.ts',
+      'scripts/eval/eval.ts',
+      'scripts/check/check-package.ts',
+      'scripts/utils/gh.ts',
+      'scripts/utils/esmain.ts',
+      '.github/workflows/ecosystem-qa.yml',
+      'code/core/src/core-server/utils/ghost-stories/get-candidates.ts',
+      'code/core/src/shared/utils/ai-prompts.ts',
+    ]) {
+      expect(triggeredIds(file)).toEqual(['agent-tooling']);
+    }
+  });
+
+  it('leaves the agent tooling job out for the rest of scripts', () => {
+    for (const file of ['scripts/release/version.ts', 'scripts/tasks/compile.ts']) {
+      expect(triggeredIds(file)).not.toContain('agent-tooling');
+    }
+  });
+
   it('adds the internal Storybook E2E and story tests for a manager change', () => {
     expect(triggeredIds('code/core/src/manager/App.tsx')).toEqual([
       'internal-storybook-e2e',
@@ -345,7 +367,7 @@ describe('defineAffectedLintAndFormat', () => {
         .implementation('focus') as {
         steps: { run?: { name: string; command: string } }[];
       }
-    ).steps.flatMap(({ run }) => (run && /Format|Lint/.test(run.name) ? [run] : []));
+    ).steps.flatMap(({ run }) => (run && /Format|Lint|Docs/.test(run.name) ? [run] : []));
 
   it('checks only the changed files, linting each directory with paths relative to it', () => {
     expect(
@@ -367,6 +389,7 @@ describe('defineAffectedLintAndFormat', () => {
         working_directory: 'scripts',
         environment: { FILES: 'ci/focus.ts' },
       }),
+      { name: 'Docs check', command: 'yarn docs:check' },
     ]);
   });
 
@@ -385,13 +408,24 @@ describe('defineAffectedLintAndFormat', () => {
   it('skips linting when no changed file is under code/ or scripts/', () => {
     expect(runSteps('docs/index.mdx').map(({ name }) => name)).toEqual([
       'Format check changed files',
+      'Docs check',
     ]);
+  });
+
+  it('runs the docs check for a docs checker change but not for a code change', () => {
+    expect(runSteps('scripts/docs/utils.ts')).toContainEqual({
+      name: 'Docs check',
+      command: 'yarn docs:check',
+    });
+    expect(runSteps('code/core/src/manager/App.tsx').map(({ name }) => name)).not.toContain(
+      'Docs check'
+    );
   });
 
   it.each([
     ['.oxfmtrc.json', ['Format check', 'Lint changed code files']],
     ['code/.oxlintrc.json', ['Format check changed files', 'Lint code JS', 'Lint scripts']],
-    ['yarn.lock', ['Format check', 'Lint code JS', 'Lint scripts']],
+    ['yarn.lock', ['Format check', 'Lint code JS', 'Lint scripts', 'Docs check']],
   ])('checks everything it covers when %s changed', (configFile, stepNames) => {
     expect(runSteps('code/core/src/manager/App.tsx', configFile).map(({ name }) => name)).toEqual(
       stepNames

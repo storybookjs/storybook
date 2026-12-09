@@ -26,6 +26,177 @@
       "warning": "No static snippet: `importedLabel` could not be resolved statically.",
     },
     "webcomponentsstorydocs-csf-shapes--listener": {
+      "formatted": {
+        "narrow": [
+          {
+            "arg": "panel-part",
+            "kind": "style",
+            "selector": "csf-shapes::part(panel)",
+            "text": "",
+          },
+          {
+            "arg": "active-state",
+            "kind": "style",
+            "selector": "csf-shapes:state(active)",
+            "text": "",
+          },
+          "<csf-shapes",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "mode": "field",
+            "space": " ",
+            "text": " label="Meta"",
+          },
+          {
+            "arg": "count",
+            "kind": "attr",
+            "mode": "field",
+            "space": " ",
+            "text": "",
+          },
+          {
+            "arg": "disabled",
+            "kind": "attr",
+            "mode": "field",
+            "space": " ",
+            "text": "",
+          },
+          {
+            "kind": "cssattr",
+            "properties": [
+              {
+                "arg": "--csf-shapes-accent",
+                "property": "--csf-shapes-accent",
+              },
+            ],
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          ">",
+          {
+            "arg": "default-slot",
+            "kind": "slot",
+            "name": "default",
+            "text": "",
+          },
+          {
+            "arg": "actions-slot",
+            "kind": "slot",
+            "name": "actions",
+            "text": "",
+          },
+          "</csf-shapes>
+<script>
+  {
+    const host =
+      document.currentScript
+        .previousElementSibling;
+    host.addEventListener(
+      "shape-change",
+      () => {},
+    );
+  }
+</script>",
+          {
+            "kind": "props",
+            "properties": [
+              {
+                "arg": "items",
+                "name": "items",
+                "tag": "csf-shapes",
+              },
+            ],
+            "space": "
+",
+            "spread": true,
+            "text": "",
+          },
+        ],
+        "wide": [
+          {
+            "arg": "panel-part",
+            "kind": "style",
+            "selector": "csf-shapes::part(panel)",
+            "text": "",
+          },
+          {
+            "arg": "active-state",
+            "kind": "style",
+            "selector": "csf-shapes:state(active)",
+            "text": "",
+          },
+          "<csf-shapes",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "mode": "field",
+            "space": " ",
+            "text": " label="Meta"",
+          },
+          {
+            "arg": "count",
+            "kind": "attr",
+            "mode": "field",
+            "space": " ",
+            "text": "",
+          },
+          {
+            "arg": "disabled",
+            "kind": "attr",
+            "mode": "field",
+            "space": " ",
+            "text": "",
+          },
+          {
+            "kind": "cssattr",
+            "properties": [
+              {
+                "arg": "--csf-shapes-accent",
+                "property": "--csf-shapes-accent",
+              },
+            ],
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          ">",
+          {
+            "arg": "default-slot",
+            "kind": "slot",
+            "name": "default",
+            "text": "",
+          },
+          {
+            "arg": "actions-slot",
+            "kind": "slot",
+            "name": "actions",
+            "text": "",
+          },
+          "</csf-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.addEventListener("shape-change", () => {});
+  }
+</script>",
+          {
+            "kind": "props",
+            "properties": [
+              {
+                "arg": "items",
+                "name": "items",
+                "tag": "csf-shapes",
+              },
+            ],
+            "space": "
+",
+            "spread": true,
+            "text": "",
+          },
+        ],
+      },
       "id": "webcomponentsstorydocs-csf-shapes--listener",
       "name": "Listener",
       "snippet": "<csf-shapes label="Meta"></csf-shapes>
@@ -58,6 +229,11 @@
 <csf-shapes⟦attr label mode="field" ~" "⟫ label="Meta"⟧ style="⟦css --csf-shapes-accent⟫--csf-shapes-accent: teal;⟧"⟦attr count mode="field" ~" "⟫⟧⟦attr disabled mode="field" ~" "⟫⟧>⟦slot default-slot name="default"⟫⟧⟦slot actions-slot name="actions"⟫⟧</csf-shapes>⟦props * properties=[{"arg":"items","name":"items","tag":"csf-shapes"}] ~"\n"⟫⟧",
     },
     "webcomponentsstorydocs-csf-shapes--render-fallback": {
+      "formatted": {
+        "wide": [
+          "document.createElement("csf-shapes")",
+        ],
+      },
       "id": "webcomponentsstorydocs-csf-shapes--render-fallback",
       "name": "Render Fallback",
       "snippet": "document.createElement('csf-shapes')",
@@ -76,6 +252,89 @@
 </csf-shapes>⟦props * properties=[{"arg":"items","name":"items","tag":"csf-shapes"}] ~"\n"⟫⟧",
     },
     "webcomponentsstorydocs-csf-shapes--spread-args": {
+      "formatted": {
+        "narrow": [
+          {
+            "arg": "panel-part",
+            "kind": "style",
+            "selector": "csf-shapes::part(panel)",
+            "text": "",
+          },
+          {
+            "arg": "active-state",
+            "kind": "style",
+            "selector": "csf-shapes:state(active)",
+            "text": "",
+          },
+          "<csf-shapes",
+          {
+            "arg": "label",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  label="Shared"",
+          },
+          {
+            "arg": "count",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  count="2"",
+          },
+          {
+            "arg": "disabled",
+            "kind": "attr",
+            "mode": "field",
+            "space": " ",
+            "text": "",
+          },
+          {
+            "kind": "cssattr",
+            "properties": [
+              {
+                "arg": "--csf-shapes-accent",
+                "property": "--csf-shapes-accent",
+              },
+            ],
+            "space": " ",
+            "spread": true,
+            "text": "",
+          },
+          "
+>",
+          {
+            "arg": "default-slot",
+            "kind": "slot",
+            "name": "default",
+            "text": "",
+          },
+          {
+            "arg": "actions-slot",
+            "kind": "slot",
+            "name": "actions",
+            "text": "",
+          },
+          "</csf-shapes>",
+          {
+            "kind": "props",
+            "properties": [
+              {
+                "arg": "items",
+                "name": "items",
+                "tag": "csf-shapes",
+              },
+            ],
+            "space": "
+",
+            "spread": true,
+            "text": "",
+          },
+        ],
+      },
       "id": "webcomponentsstorydocs-csf-shapes--spread-args",
       "name": "Spread Args",
       "snippet": "<csf-shapes label="Shared" count="2"></csf-shapes>",

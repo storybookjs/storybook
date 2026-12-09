@@ -1,4 +1,9 @@
-import { getComponentIdFromEntry, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import {
+  type CodeLanguageName,
+  getComponentIdFromEntry,
+  getStoryImportPathFromEntry,
+  withFormattedCode,
+} from 'storybook/internal/common';
 import { storyNameFromExport } from 'storybook/internal/csf';
 import type {
   CsfFile,
@@ -47,6 +52,8 @@ export interface BuildStoryDocsContext {
 // the preview fills with the args as the controls change them.
 type SnippetResult = {
   snippet?: string;
+  // The language of the snippet's code, where this provider printed it.
+  language?: CodeLanguageName;
   template?: HtmlSnippetTemplate;
   markupRange?: StoryDoc['markupRange'];
   warning?: string;
@@ -81,6 +88,7 @@ export async function buildStoryDocsPayload(
     return buildPayload(
       input,
       storyImportPath,
+      storyFilePath,
       csf,
       snippetFactory(csf, storyFilePath, () => ({ warning: NO_COMPONENT_WARNING })),
       titleName
@@ -105,21 +113,27 @@ export async function buildStoryDocsPayload(
         })
   );
 
-  return buildPayload(input, storyImportPath, csf, snippetFor, docgenPayload.name);
+  return buildPayload(input, storyImportPath, storyFilePath, csf, snippetFor, docgenPayload.name);
 }
 
-const buildPayload = (
+const buildPayload = async (
   input: StoryDocsProviderInput,
   storyImportPath: string,
+  storyFilePath: string,
   csf: CsfFile,
   snippetFor: (exportName: string) => SnippetResult,
   name: string
-): StoryDocsPayload => {
+): Promise<StoryDocsPayload> => {
   const stories = Object.fromEntries(
-    Object.entries(csf._stories).map(([exportName, story]) => [
-      story.id,
-      buildStoryDoc(exportName, story, csf, snippetFor),
-    ])
+    await Promise.all(
+      Object.entries(csf._stories).map(async ([exportName, story]) => {
+        const { doc, language } = buildStoryDoc(exportName, story, csf, snippetFor);
+        return [
+          story.id,
+          language ? await withFormattedCode(doc, storyFilePath, language) : doc,
+        ] as const;
+      })
+    )
   );
 
   return {
@@ -184,16 +198,18 @@ const buildStoryDoc = (
   story: CsfFile['_stories'][string],
   csf: CsfFile,
   snippetFor: (exportName: string) => SnippetResult
-): StoryDoc => {
+): { doc: StoryDoc; language?: CodeLanguageName } => {
   try {
-    return baseStoryDoc(csf, exportName, story, snippetFor(exportName));
+    const result = snippetFor(exportName);
+    return { doc: baseStoryDoc(csf, exportName, story, result), language: result.language };
   } catch (e) {
     const err = e instanceof Error ? e : undefined;
-    return {
+    const doc = {
       id: story.id,
       name: story.name ?? storyNameFromExport(exportName),
       error: { name: err?.name ?? 'Error', message: err?.message ?? String(e) },
     };
+    return { doc };
   }
 };
 
@@ -213,14 +229,19 @@ const snippetFactory = (
         // The render function's own code, with the args it reads filled in.
         const code = render.node.body && renderSnippet(render.node, exportName, resolved.args);
         if (code) {
-          return code;
+          // A JavaScript expression, whose lit templates Prettier writes as the html they hold.
+          return { ...code, language: 'tsx' };
         }
         warnings.push(unresolvedWarning([oneLineTextOf(render.node)]));
       } else if (render.kind === 'unresolved') {
         warnings.push(unresolvedWarning(unresolvedRenderSource(render, resolved)));
       }
       const args = argsSnippetOf(resolved, render.kind !== 'missing');
-      return { ...args, ...joinWarnings([...warnings, args.warning]) };
+      return {
+        ...args,
+        ...(args.snippet !== undefined && { language: 'html' as const }),
+        ...joinWarnings([...warnings, args.warning]),
+      };
     });
 };
 

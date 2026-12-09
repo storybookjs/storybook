@@ -4,6 +4,44 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-demo-wc-card--back": {
+      "formatted": {
+        "narrow": [
+          "html`
+  <demo-wc-card
+    .backSide=${",
+          {
+            "arg": "backSide",
+            "kind": "code",
+            "text": "true",
+          },
+          "}
+    .header=${",
+          {
+            "arg": "header",
+            "kind": "code",
+            "text": "undefined",
+          },
+          "}
+    .rows=${",
+          {
+            "arg": "rows",
+            "kind": "code",
+            "text": "[]",
+          },
+          "}
+    ><span slot="prefix"
+      >${",
+          {
+            "arg": "prefix",
+            "kind": "code",
+            "text": "undefined",
+          },
+          "}</span
+    >A simple card</demo-wc-card
+  >
+`",
+        ],
+      },
       "id": "webcomponentsfixtures-demo-wc-card--back",
       "name": "Back",
       "snippet": "html`
@@ -18,6 +56,44 @@
 `",
     },
     "webcomponentsfixtures-demo-wc-card--front": {
+      "formatted": {
+        "narrow": [
+          "html`
+  <demo-wc-card
+    .backSide=${",
+          {
+            "arg": "backSide",
+            "kind": "code",
+            "text": "false",
+          },
+          "}
+    .header=${",
+          {
+            "arg": "header",
+            "kind": "code",
+            "text": "undefined",
+          },
+          "}
+    .rows=${",
+          {
+            "arg": "rows",
+            "kind": "code",
+            "text": "[]",
+          },
+          "}
+    ><span slot="prefix"
+      >${",
+          {
+            "arg": "prefix",
+            "kind": "code",
+            "text": "undefined",
+          },
+          "}</span
+    >A simple card</demo-wc-card
+  >
+`",
+        ],
+      },
       "id": "webcomponentsfixtures-demo-wc-card--front",
       "name": "Front",
       "snippet": "html`
@@ -32,6 +108,75 @@
 `",
     },
     "webcomponentsfixtures-demo-wc-card--prefix": {
+      "formatted": {
+        "narrow": [
+          "html`
+  <demo-wc-card
+    .backSide=${",
+          {
+            "arg": "backSide",
+            "kind": "code",
+            "text": "false",
+          },
+          "}
+    .header=${",
+          {
+            "arg": "header",
+            "kind": "code",
+            "text": ""my header"",
+          },
+          "}
+    .rows=${",
+          {
+            "arg": "rows",
+            "kind": "code",
+            "text": "[]",
+          },
+          "}
+    ><span slot="prefix"
+      >${",
+          {
+            "arg": "prefix",
+            "kind": "code",
+            "text": ""prefix:"",
+          },
+          "}</span
+    >A simple card</demo-wc-card
+  >
+`",
+        ],
+        "wide": [
+          "html`
+  <demo-wc-card .backSide=${",
+          {
+            "arg": "backSide",
+            "kind": "code",
+            "text": "false",
+          },
+          "} .header=${",
+          {
+            "arg": "header",
+            "kind": "code",
+            "text": ""my header"",
+          },
+          "} .rows=${",
+          {
+            "arg": "rows",
+            "kind": "code",
+            "text": "[]",
+          },
+          "}
+    ><span slot="prefix">${",
+          {
+            "arg": "prefix",
+            "kind": "code",
+            "text": ""prefix:"",
+          },
+          "}</span>A simple card</demo-wc-card
+  >
+`",
+        ],
+      },
       "id": "webcomponentsfixtures-demo-wc-card--prefix",
       "name": "Prefix",
       "snippet": "html`

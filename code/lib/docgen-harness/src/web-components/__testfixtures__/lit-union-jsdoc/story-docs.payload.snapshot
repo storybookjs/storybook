@@ -4,18 +4,120 @@
   "path": "__PATH__",
   "stories": {
     "webcomponentsfixtures-lit-union-jsdoc--args-default-render": {
+      "formatted": {
+        "wide": [
+          "<lit-union-jsdoc",
+          {
+            "arg": "variant",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  variant="ghost"",
+          },
+          {
+            "arg": "oldLabel",
+            "kind": "attr",
+            "mode": "field",
+            "name": "old-label",
+            "space": "
+  ",
+            "text": "
+  old-label="Legacy"",
+          },
+          {
+            "arg": "label",
+            "kind": "attr",
+            "mode": "field",
+            "space": "
+  ",
+            "text": "
+  label="Default render"",
+          },
+          "
+></lit-union-jsdoc>",
+        ],
+      },
       "id": "webcomponentsfixtures-lit-union-jsdoc--args-default-render",
       "name": "Args Default Render",
       "snippet": "<lit-union-jsdoc variant="ghost" old-label="Legacy" label="Default render"></lit-union-jsdoc>",
       "template": "<lit-union-jsdoc⟦attr variant mode="field" ~" "⟫ variant="ghost"⟧⟦attr oldLabel name="old-label" mode="field" ~" "⟫ old-label="Legacy"⟧⟦attr label mode="field" ~" "⟫ label="Default render"⟧></lit-union-jsdoc>",
     },
     "webcomponentsfixtures-lit-union-jsdoc--dom-node": {
+      "formatted": {
+        "narrow": [
+          "() => {
+  const el = document.createElement(
+    "lit-union-jsdoc",
+  );
+  el.setAttribute(
+    "variant",
+    String(",
+          {
+            "arg": "variant",
+            "kind": "code",
+            "text": ""secondary"",
+          },
+          "),
+  );
+  el.setAttribute(
+    "old-label",
+    String(",
+          {
+            "arg": "oldLabel",
+            "kind": "code",
+            "text": ""Old"",
+          },
+          "),
+  );
+  el.setAttribute(
+    "label",
+    String(",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Current"",
+          },
+          "),
+  );
+  return el;
+}",
+        ],
+        "wide": [
+          "() => {
+  const el = document.createElement("lit-union-jsdoc");
+  el.setAttribute("variant", String(",
+          {
+            "arg": "variant",
+            "kind": "code",
+            "text": ""secondary"",
+          },
+          "));
+  el.setAttribute("old-label", String(",
+          {
+            "arg": "oldLabel",
+            "kind": "code",
+            "text": ""Old"",
+          },
+          "));
+  el.setAttribute("label", String(",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Current"",
+          },
+          "));
+  return el;
+}",
+        ],
+      },
       "id": "webcomponentsfixtures-lit-union-jsdoc--dom-node",
       "markup": "() => {
-  const el = document.createElement('lit-union-jsdoc');
-  el.setAttribute('variant', String('secondary'));
-  el.setAttribute('old-label', String('Old'));
-  el.setAttribute('label', String('Current'));
+  const el = document.createElement("lit-union-jsdoc");
+  el.setAttribute("variant", String("secondary"));
+  el.setAttribute("old-label", String("Old"));
+  el.setAttribute("label", String("Current"));
   return el;
 }",
       "name": "Dom Node",
@@ -35,6 +137,33 @@
 };",
     },
     "webcomponentsfixtures-lit-union-jsdoc--lit-template": {
+      "formatted": {
+        "wide": [
+          "html`<lit-union-jsdoc
+  variant=${",
+          {
+            "arg": "variant",
+            "kind": "code",
+            "text": ""secondary"",
+          },
+          "}
+  old-label=${",
+          {
+            "arg": "oldLabel",
+            "kind": "code",
+            "text": ""Old"",
+          },
+          "}
+  label=${",
+          {
+            "arg": "label",
+            "kind": "code",
+            "text": ""Current"",
+          },
+          "}
+></lit-union-jsdoc>`",
+        ],
+      },
       "id": "webcomponentsfixtures-lit-union-jsdoc--lit-template",
       "name": "Lit Template",
       "snippet": "html`<lit-union-jsdoc

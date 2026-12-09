@@ -156,7 +156,7 @@ describe('useStoryCode', () => {
       };
       const preview = {
         storyCode: vi.fn(async () => undefined),
-        storyCodeNames: vi.fn(async () => ['Button', 'Menu', 'helper']),
+        storyCodeNames: vi.fn(async () => ['Button', 'Menu', 'MenuItem', 'helper']),
       } as unknown as Preview;
       const { result } = renderHook(() =>
         useStoryCode(storyId, () => preview, new Channel({}), true, service as never)
@@ -191,15 +191,17 @@ describe('useStoryCode', () => {
         attribute: (prop) => ({ prop }),
         printAttribute: (prop, value) => `${prop}="${value}"`,
         printChildren: String,
-        // `<menu-item>` and `<menu>` find `MenuItem` and `Menu` too.
-        names: (tag) => [
-          tag,
-          tag.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase()),
-        ],
+        // `<menu-item>` finds `MenuItem` too; a tag of one word is an element of HTML.
+        names: (tag) =>
+          tag.includes('-')
+            ? [tag, tag.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase())]
+            : [],
       } satisfies CodeDialect);
       const { components } = setup({});
 
-      expect(await components().names(['menu', 'div', 'my-element'])).toEqual(['menu']);
+      expect(await components().names(['menu-item', 'menu', 'div', 'my-element'])).toEqual([
+        'menu-item',
+      ]);
     });
 
     it('names every custom element the service knows, which no code needs to hand out', async () => {

@@ -75,7 +75,7 @@ const useProjects = (...projects: CollectProjectsSuccessResult[]) =>
   vi.mocked(getProjects).mockResolvedValue({
     allProjects: projects,
     selectedProjects: projects,
-    unreadProjects: 0,
+    unreadConfigDirs: [],
   });
 
 beforeEach(() => {
@@ -196,7 +196,7 @@ describe('upgrade: refreshing the skills', () => {
     vi.mocked(getProjects).mockResolvedValue({
       allProjects: projects,
       selectedProjects: projects,
-      unreadProjects: 1,
+      unreadConfigDirs: ['/repo/b/.storybook'],
     });
 
     await upgrade(baseOptions);

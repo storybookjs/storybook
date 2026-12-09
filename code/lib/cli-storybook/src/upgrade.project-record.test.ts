@@ -92,7 +92,7 @@ beforeEach(() => {
   vi.mocked(getProjects).mockResolvedValue({
     allProjects: projects,
     selectedProjects: projects,
-    unreadProjects: 0,
+    unreadConfigDirs: [],
   });
   automigrationsEndWith({});
   vi.mocked(runMultiProjectDoctor).mockResolvedValue({});
@@ -200,7 +200,7 @@ it('records each project by its own package.json update', async () => {
   vi.mocked(getProjects).mockResolvedValue({
     allProjects: projects,
     selectedProjects: projects,
-    unreadProjects: 0,
+    unreadConfigDirs: [],
   });
   vi.mocked(upgradeStorybookDependencies)
     .mockResolvedValueOnce(undefined)
@@ -214,6 +214,69 @@ it('records each project by its own package.json update', async () => {
     record: { schema: 1, projectVersion: '10.3.0' },
     checksumMatch: true,
   });
+});
+
+it('records the version a skipped Storybook started from when a package.json it shares changes', async () => {
+  const packageJsonPath = join(root, 'package.json');
+  writeFileSync(packageJsonPath, '{"devDependencies":{"storybook":"10.3.0"}}');
+  const upgraded = project();
+  upgraded.packageManager.packageJsonPaths = [packageJsonPath];
+  const unreadConfigDir = join(root, 'apps', 'unread', '.storybook');
+  const unselected = {
+    ...project(join(root, 'apps', 'unselected', '.storybook')),
+    packageManager: upgraded.packageManager,
+  } as CollectProjectsSuccessResult;
+  for (const dir of [unreadConfigDir, unselected.configDir]) {
+    mkdirSync(dir, { recursive: true });
+  }
+  vi.spyOn(JsPackageManagerFactory, 'getPackageManager').mockImplementation(
+    ({ configDir: dir } = {}) =>
+      (dir === unreadConfigDir
+        ? {
+            packageJsonPaths: [packageJsonPath],
+            getModulePackageJSON: async () => ({ version: '10.2.0' }),
+          }
+        : upgraded.packageManager) as JsPackageManager
+  );
+  vi.mocked(getProjects).mockResolvedValue({
+    allProjects: [upgraded, unselected],
+    selectedProjects: [upgraded],
+    unreadConfigDirs: [unreadConfigDir],
+  });
+  vi.mocked(upgradeStorybookDependencies).mockImplementationOnce(async () => {
+    writeFileSync(packageJsonPath, '{"devDependencies":{"storybook":"11.0.0"}}');
+  });
+
+  await runUpgrade();
+
+  expect(await readRecord()).toEqual({ schema: 1, projectVersion: '11.0.0' });
+  expect(await readProjectRecord(unreadConfigDir)).toMatchObject({
+    record: { schema: 1, projectVersion: '10.2.0' },
+  });
+  expect(await readProjectRecord(unselected.configDir)).toMatchObject({
+    record: { schema: 1, projectVersion: '10.3.0' },
+  });
+});
+
+it('writes nothing for a skipped Storybook whose package.json does not change', async () => {
+  const ownPackageJson = join(root, 'apps', 'unselected', 'package.json');
+  const unselected = {
+    ...project(join(root, 'apps', 'unselected', '.storybook')),
+    packageManager: { ...project().packageManager, packageJsonPaths: [ownPackageJson] },
+  } as CollectProjectsSuccessResult;
+  mkdirSync(unselected.configDir, { recursive: true });
+  writeFileSync(ownPackageJson, '{"devDependencies":{"storybook":"10.3.0"}}');
+  const upgraded = project();
+  vi.mocked(getProjects).mockResolvedValue({
+    allProjects: [upgraded, unselected],
+    selectedProjects: [upgraded],
+    unreadConfigDirs: [],
+  });
+
+  await runUpgrade();
+
+  expect(await readRecord()).toEqual({ schema: 1, projectVersion: '11.0.0' });
+  expect(await readProjectRecord(unselected.configDir)).toEqual({ status: 'missing' });
 });
 
 it('records the new version when the automigrations are skipped', async () => {

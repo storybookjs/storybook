@@ -1,4 +1,4 @@
-import type { RenderFromCode } from 'storybook/internal/types';
+import type { ArgsStoryFn, RenderFromCode } from 'storybook/internal/types';
 
 import { parseTemplate } from '@angular/compiler';
 import { APP_BOOTSTRAP_LISTENER, ErrorHandler } from '@angular/core';
@@ -6,6 +6,8 @@ import { APP_BOOTSTRAP_LISTENER, ErrorHandler } from '@angular/core';
 import type { AngularRenderer } from './types.ts';
 
 export const errorsOfTypedTemplates = new WeakSet<object>();
+
+export const typedRenders = new WeakSet<object>();
 
 // Draws a story from a typed template, with everything else its render returns. The template can
 // also name a value of the story's file.
@@ -24,7 +26,7 @@ export const renderFromCode: RenderFromCode<AngularRenderer> = (
       new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(template)
     )
   );
-  return (args, context) => {
+  const typed: ArgsStoryFn<AngularRenderer> = (args, context) => {
     const story = render(args, context);
     // Once Angular has drawn the template, an error may come from a click or from the rest of the
     // page, as Angular's global error listeners report those to the same handler.
@@ -52,4 +54,6 @@ export const renderFromCode: RenderFromCode<AngularRenderer> = (
       },
     };
   };
+  typedRenders.add(typed);
+  return typed;
 };

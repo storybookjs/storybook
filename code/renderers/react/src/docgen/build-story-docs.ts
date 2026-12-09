@@ -1,4 +1,8 @@
-import type { StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
+import type {
+  PrintedStoryDoc,
+  StoryDocsPayload,
+  StoryDocsProviderInput,
+} from 'storybook/internal/types';
 
 import { getStoryImportPathFromEntry, withFormattedCode } from 'storybook/internal/common';
 import path from 'pathe';
@@ -22,7 +26,7 @@ export interface BuildStoryDocsContext {
 export async function buildStoryDocsPayload(
   input: StoryDocsProviderInput,
   context: BuildStoryDocsContext
-): Promise<StoryDocsPayload | undefined> {
+): Promise<StoryDocsPayload<PrintedStoryDoc> | undefined> {
   const storyFilePath = getStoryImportPathFromEntry(input.entry);
   if (!storyFilePath) {
     return undefined;

@@ -5,45 +5,13 @@
   "stories": {
     "forms-prop-slot-collision--primary": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<PropSlotCollision",
-          {
-            "arg": "default",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  default="fallback text"",
-          },
-          {
-            "arg": "icon",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  icon="pi pi-check"",
-          },
-          {
-            "except": [
-              "icon",
-              "default",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-prop-slot-collision--primary",
-      "markup": "<PropSlotCollision default="fallback text" icon="pi pi-check" />",
+      "markup": "<PropSlotCollision⟦attr default ~" "⟫ default="fallback text"⟧⟦attr icon ~" "⟫ icon="pi pi-check"⟧⟦props * except=["icon","default"] separator=" " ~" "⟫⟧ />",
       "name": "Primary",
+      "narrow": "<PropSlotCollision⟦attr default ~"\n  "⟫
+  default="fallback text"⟧⟦attr icon ~"\n  "⟫
+  icon="pi pi-check"⟧⟦props * except=["icon","default"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import PropSlotCollision from './PropSlotCollision.vue';
 </script>

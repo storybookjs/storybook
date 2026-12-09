@@ -5,6 +5,12 @@
   "stories": {
     "webcomponentsfixtures-stencil-props--args-default-render": {
       "id": "webcomponentsfixtures-stencil-props--args-default-render",
+      "markup": "<stencil-props⟦attr value mode="field" ~"\n  "⟫
+  value="1"⟧⟦attr max mode="field" ~"\n  "⟫
+  max="5"⟧⟦attr variant mode="field" ~"\n  "⟫
+  variant="full"⟧⟦attr labelText name="aria-label-text" mode="field" ~"\n  "⟫
+  aria-label-text="Default rating"⟧⟦attr labels mode="field" ~"\n  "⟫⟧
+></stencil-props>⟦props * properties=[{"arg":"hovered","name":"hovered","tag":"stencil-props"}] ~"\n"⟫⟧",
       "name": "Args Default Render",
       "snippet": "<stencil-props
   value="1"
@@ -20,94 +26,32 @@
 ></stencil-props>⟦props * properties=[{"arg":"hovered","name":"hovered","tag":"stencil-props"}] ~"\n"⟫⟧",
     },
     "webcomponentsfixtures-stencil-props--dom-node": {
-      "formatted": {
-        "narrow": [
-          "() => {
-  const el = document.createElement(
-    "stencil-props",
-  );
-  el.setAttribute("value", String(",
-          {
-            "arg": "value",
-            "kind": "code",
-            "text": "3",
-          },
-          "));
-  el.setAttribute("max", String(",
-          {
-            "arg": "max",
-            "kind": "code",
-            "text": "5",
-          },
-          "));
-  el.setAttribute(
-    "variant",
-    String(",
-          {
-            "arg": "variant",
-            "kind": "code",
-            "text": ""compact"",
-          },
-          "),
-  );
-  el.setAttribute(
-    "aria-label-text",
-    String(",
-          {
-            "arg": "labelText",
-            "kind": "code",
-            "text": ""Rating"",
-          },
-          "),
-  );
-  return el;
-}",
-        ],
-        "wide": [
-          "() => {
-  const el = document.createElement("stencil-props");
-  el.setAttribute("value", String(",
-          {
-            "arg": "value",
-            "kind": "code",
-            "text": "3",
-          },
-          "));
-  el.setAttribute("max", String(",
-          {
-            "arg": "max",
-            "kind": "code",
-            "text": "5",
-          },
-          "));
-  el.setAttribute("variant", String(",
-          {
-            "arg": "variant",
-            "kind": "code",
-            "text": ""compact"",
-          },
-          "));
-  el.setAttribute("aria-label-text", String(",
-          {
-            "arg": "labelText",
-            "kind": "code",
-            "text": ""Rating"",
-          },
-          "));
-  return el;
-}",
-        ],
-      },
       "id": "webcomponentsfixtures-stencil-props--dom-node",
       "markup": "() => {
   const el = document.createElement("stencil-props");
-  el.setAttribute("value", String(3));
-  el.setAttribute("max", String(5));
-  el.setAttribute("variant", String("compact"));
-  el.setAttribute("aria-label-text", String("Rating"));
+  el.setAttribute("value", String(⟦code value⟫3⟧));
+  el.setAttribute("max", String(⟦code max⟫5⟧));
+  el.setAttribute("variant", String(⟦code variant⟫"compact"⟧));
+  el.setAttribute("aria-label-text", String(⟦code labelText⟫"Rating"⟧));
   return el;
 }",
       "name": "Dom Node",
+      "narrow": "() => {
+  const el = document.createElement(
+    "stencil-props",
+  );
+  el.setAttribute("value", String(⟦code value⟫3⟧));
+  el.setAttribute("max", String(⟦code max⟫5⟧));
+  el.setAttribute(
+    "variant",
+    String(⟦code variant⟫"compact"⟧),
+  );
+  el.setAttribute(
+    "aria-label-text",
+    String(⟦code labelText⟫"Rating"⟧),
+  );
+  return el;
+}",
       "snippet": "const DomNode = () => {
   const el = document.createElement('stencil-props');
   el.setAttribute('value', String(3));
@@ -126,41 +70,13 @@
 };",
     },
     "webcomponentsfixtures-stencil-props--lit-template": {
-      "formatted": {
-        "wide": [
-          "html`<stencil-props
-  value=${",
-          {
-            "arg": "value",
-            "kind": "code",
-            "text": "3",
-          },
-          "}
-  max=${",
-          {
-            "arg": "max",
-            "kind": "code",
-            "text": "5",
-          },
-          "}
-  variant=${",
-          {
-            "arg": "variant",
-            "kind": "code",
-            "text": ""compact"",
-          },
-          "}
-  aria-label-text=${",
-          {
-            "arg": "labelText",
-            "kind": "code",
-            "text": ""Rating"",
-          },
-          "}
-></stencil-props>`",
-        ],
-      },
       "id": "webcomponentsfixtures-stencil-props--lit-template",
+      "markup": "html`<stencil-props
+  value=${⟦code value⟫3⟧}
+  max=${⟦code max⟫5⟧}
+  variant=${⟦code variant⟫"compact"⟧}
+  aria-label-text=${⟦code labelText⟫"Rating"⟧}
+></stencil-props>`",
       "name": "Lit Template",
       "snippet": "html`<stencil-props
   value=${3}

@@ -10,6 +10,7 @@ import type {
   ComponentManifest,
   ComponentSubcomponentManifest,
   IndexEntry,
+  PrintedStoryDoc,
   StoryDocsPayload,
 } from 'storybook/internal/types';
 
@@ -278,7 +279,7 @@ export function buildStoryDocsFromResolved({
   filterStoryIds?: ReadonlySet<string>;
   // Whether each story gets the `template` the preview fills with its args.
   withTemplate?: boolean;
-}): StoryDocsPayload {
+}): StoryDocsPayload<PrintedStoryDoc> {
   const id = getComponentIdFromEntry(entry);
   const title = entry.title.split('/').at(-1)!.replace(/\s+/g, '');
 

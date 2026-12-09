@@ -5,80 +5,17 @@
   "stories": {
     "forms-template-meta-render--primary": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<section class="preview">
-  <MetaRenderButton",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": "
-    ",
-            "text": "
-    label="Primary"",
-          },
-          {
-            "arg": "variant",
-            "kind": "attr",
-            "space": "
-    ",
-            "text": "
-    variant="primary"",
-          },
-          {
-            "except": [
-              "label",
-              "variant",
-            ],
-            "kind": "props",
-            "separator": "
-    ",
-            "space": "
-    ",
-            "spread": true,
-            "text": "",
-          },
-          "
-  />
-</section>",
-        ],
-        "wide": [
-          "<section class="preview">
-  <MetaRenderButton",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": " ",
-            "text": " label="Primary"",
-          },
-          {
-            "arg": "variant",
-            "kind": "attr",
-            "space": " ",
-            "text": " variant="primary"",
-          },
-          {
-            "except": [
-              "label",
-              "variant",
-            ],
-            "kind": "props",
-            "separator": "
-    ",
-            "space": "
-    ",
-            "spread": true,
-            "text": "",
-          },
-          " />
-</section>",
-        ],
-      },
       "id": "forms-template-meta-render--primary",
       "markup": "<section class="preview">
-  <MetaRenderButton label="Primary" variant="primary" />
+  <MetaRenderButton⟦attr label ~" "⟫ label="Primary"⟧⟦attr variant ~" "⟫ variant="primary"⟧⟦props * except=["label","variant"] separator="\n    " ~"\n    "⟫⟧ />
 </section>",
       "name": "Primary",
+      "narrow": "<section class="preview">
+  <MetaRenderButton⟦attr label ~"\n    "⟫
+    label="Primary"⟧⟦attr variant ~"\n    "⟫
+    variant="primary"⟧⟦props * except=["label","variant"] separator="\n    " ~"\n    "⟫⟧
+  />
+</section>",
       "snippet": "<script lang="ts" setup>
 import MetaRenderButton from './MetaRenderButton.vue';
 </script>
@@ -103,80 +40,17 @@ import MetaRenderButton from './MetaRenderButton.vue';
     },
     "forms-template-meta-render--secondary": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<section class="preview">
-  <MetaRenderButton",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": "
-    ",
-            "text": "
-    label="Secondary"",
-          },
-          {
-            "arg": "variant",
-            "kind": "attr",
-            "space": "
-    ",
-            "text": "
-    variant="secondary"",
-          },
-          {
-            "except": [
-              "label",
-              "variant",
-            ],
-            "kind": "props",
-            "separator": "
-    ",
-            "space": "
-    ",
-            "spread": true,
-            "text": "",
-          },
-          "
-  />
-</section>",
-        ],
-        "wide": [
-          "<section class="preview">
-  <MetaRenderButton",
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": " ",
-            "text": " label="Secondary"",
-          },
-          {
-            "arg": "variant",
-            "kind": "attr",
-            "space": " ",
-            "text": " variant="secondary"",
-          },
-          {
-            "except": [
-              "label",
-              "variant",
-            ],
-            "kind": "props",
-            "separator": "
-    ",
-            "space": "
-    ",
-            "spread": true,
-            "text": "",
-          },
-          " />
-</section>",
-        ],
-      },
       "id": "forms-template-meta-render--secondary",
       "markup": "<section class="preview">
-  <MetaRenderButton label="Secondary" variant="secondary" />
+  <MetaRenderButton⟦attr label ~" "⟫ label="Secondary"⟧⟦attr variant ~" "⟫ variant="secondary"⟧⟦props * except=["label","variant"] separator="\n    " ~"\n    "⟫⟧ />
 </section>",
       "name": "Secondary",
+      "narrow": "<section class="preview">
+  <MetaRenderButton⟦attr label ~"\n    "⟫
+    label="Secondary"⟧⟦attr variant ~"\n    "⟫
+    variant="secondary"⟧⟦props * except=["label","variant"] separator="\n    " ~"\n    "⟫⟧
+  />
+</section>",
       "snippet": "<script lang="ts" setup>
 import MetaRenderButton from './MetaRenderButton.vue';
 </script>

@@ -161,12 +161,13 @@ export const SaysWhatItHoldsBeforeItsEditor: Story = {
   },
 };
 
+// The characters of the code that can be seen under the tools: a character the code scrolled out
+// of its box is not seen.
 const charactersUnderTools = (canvasElement: HTMLElement) => {
   const tools = canvasElement.querySelector('[aria-label="Code tools"]')!.getBoundingClientRect();
-  const walker = document.createTreeWalker(
-    canvasElement.querySelector('pre, .cm-content')!,
-    NodeFilter.SHOW_TEXT
-  );
+  const code = canvasElement.querySelector('pre, .cm-content')!;
+  const seen = (code.closest('.cm-scroller') ?? code).getBoundingClientRect();
+  const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
   let under = '';
   for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
     for (let at = 0; at < text.data.length; at++) {
@@ -174,9 +175,12 @@ const charactersUnderTools = (canvasElement: HTMLElement) => {
       letter.setStart(text, at);
       letter.setEnd(text, at + 1);
       const box = letter.getBoundingClientRect();
+      const left = Math.max(box.left, seen.left);
+      const right = Math.min(box.right, seen.right);
       const overlaps =
-        box.right > tools.left &&
-        box.left < tools.right &&
+        right > tools.left &&
+        left < tools.right &&
+        left < right &&
         box.bottom > tools.top &&
         box.top < tools.bottom;
       under += overlaps ? text.data[at].trim() : '';
@@ -186,8 +190,8 @@ const charactersUnderTools = (canvasElement: HTMLElement) => {
 };
 
 /**
- * The tools in the code's corner never stand over its text: a first line that would reach under
- * them starts below them, as code to type in and as its editor, as a phone shows it.
+ * The tools never stand over the code's text: they have a column of their own beside it, as code
+ * to type in and as its editor, as a phone shows it.
  */
 export const ToolsNeverCoverTheCode: Story = {
   args: {
@@ -204,9 +208,9 @@ export const ToolsNeverCoverTheCode: Story = {
   },
 };
 
-/** Code without tools starts at the top, however long its first line. */
-export const WithoutToolsAtTheTop: Story = {
-  args: { ...ToolsNeverCoverTheCode.args, copyable: false },
+/** The code starts at the top, however long its first line: nothing stands above it. */
+export const AtTheTop: Story = {
+  args: ToolsNeverCoverTheCode.args,
   decorators: ToolsNeverCoverTheCode.decorators,
   play: async ({ canvasElement }) => {
     const shown = canvasElement.querySelector('pre')!;
@@ -214,7 +218,17 @@ export const WithoutToolsAtTheTop: Story = {
   },
 };
 
-/** A first line typed so long it would reach under the tools moves the code below them. */
+/** Code without tools has all of the width of its place. */
+export const WithoutTools: Story = {
+  args: { ...ToolsNeverCoverTheCode.args, copyable: false },
+  decorators: ToolsNeverCoverTheCode.decorators,
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvasElement.querySelector('pre')!.offsetWidth).toBe(320);
+    await expect(canvas.queryByRole('group', { name: 'Code tools' })).toBeNull();
+  },
+};
+
+/** A first line typed so long it would reach under the tools scrolls beside them. */
 export const TypedUnderTheTools: Story = {
   args: { code: '<Card>\n  <CardHeader />\n</Card>', onChange: fn() },
   decorators: [(Story) => <div style={{ width: 320 }}>{Story()}</div>],
@@ -715,56 +729,6 @@ export const SaysTheLineOfWhatIsMissing: Story = {
     await expect(await canvas.findByRole('alert')).toHaveTextContent(
       'This does not compile: see line 3.'
     );
-  },
-};
-
-/**
- * What is given on draws the story in a frame, whose play function may take the focus to open a
- * menu, and pulling the focus away before the story has settled can close the menu again: the
- * editor leaves the focus there until the story has settled, and takes it back then, so the next
- * key is typed in the code. Afterwards, a reader who goes into the story keeps the focus there.
- */
-export const TakesBackTheFocusOnceTheStorySettled: Story = {
-  args: { code: '<Button />', onChange: fn() },
-  render: function Render(args) {
-    const frame = React.useRef<HTMLIFrameElement>(null);
-    const [playing, setPlaying] = React.useState(false);
-    return (
-      <>
-        <StoryCode
-          {...args}
-          holdsFocus={playing}
-          onChange={(code) => {
-            args.onChange?.(code);
-            setPlaying(true);
-            setTimeout(() => frame.current?.contentDocument?.querySelector('button')?.focus(), 20);
-          }}
-        />
-        <button type="button" onClick={() => setPlaying(false)}>
-          Settled
-        </button>
-        <iframe ref={frame} title="story" srcDoc="<button>Open</button>" />
-      </>
-    );
-  },
-  play: async ({ args, canvas, canvasElement }) => {
-    const editor = await editorOf(canvasElement);
-    const frame = canvasElement.querySelector('iframe')!;
-    await userEvent.type(editor, ' ');
-    await waitFor(() => expect(args.onChange).toHaveBeenCalled());
-    await waitFor(() => expect(document.activeElement).toBe(frame));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    await expect(document.activeElement).toBe(frame);
-
-    // Settled, as the preview says once the render is done.
-    canvas.getByRole('button', { name: 'Settled' }).click();
-    await waitFor(() => expect(document.activeElement).toBe(editor));
-    await userEvent.keyboard('x');
-    await waitFor(() => expect(editor.textContent).toContain('x'));
-
-    frame.contentDocument!.querySelector('button')!.focus();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await expect(document.activeElement).toBe(frame);
   },
 };
 

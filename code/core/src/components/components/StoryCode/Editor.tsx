@@ -1,5 +1,5 @@
 import type { MutableRefObject } from 'react';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 
 import type { EditorView } from '@codemirror/view';
 
@@ -10,46 +10,16 @@ import { styled } from 'storybook/theming/emotion';
 import type { CodeComponents } from './code-completion.ts';
 import type { Intent } from './DrawnCode.tsx';
 import type { LoadedEditor } from './grammars.ts';
-import { CodeError, belowTools, columns, shownLines } from './layout.ts';
+import { CodeError, shownLines } from './layout.ts';
 
 // Half-typed code is an error most of the time, so it is not given on before the keys are still.
 const TYPING_MS = 200;
 
 // The editor scrolls in its own scroller, which keeps the caret in view as it is typed.
-const Host = styled.div<{ first: number; tools: number; capped: boolean }>(
-  ({ first, tools, capped }) => ({
-    ...belowTools(first, tools),
-    '.cm-editor': shownLines(capped),
-  })
-);
-
-/**
- * The story's play function may take the focus into the frame the story is drawn in, to open what
- * the story shows, and pulling it back before the story has settled can close that again. So the
- * focus the editor loses to a frame while `holdsFocus` is taken back once it is false again, if the
- * frame still has it. Returns what hears the editor lose the focus.
- */
-function useTakeBack(view: MutableRefObject<EditorView | undefined>, holdsFocus: boolean) {
-  const holding = useRef(holdsFocus);
-  const taken = useRef(false);
-  useLayoutEffect(() => {
-    holding.current = holdsFocus;
-  });
-  useEffect(() => {
-    if (!holdsFocus && taken.current) {
-      taken.current = false;
-      if (document.activeElement?.tagName === 'IFRAME') {
-        view.current?.focus();
-      }
-    }
-  }, [view, holdsFocus]);
-  return () =>
-    setTimeout(() => {
-      if (holding.current && document.activeElement?.tagName === 'IFRAME') {
-        taken.current = true;
-      }
-    });
-}
+const Host = styled.div<{ capped: boolean }>(({ capped }) => ({
+  minWidth: 0,
+  '.cm-editor': shownLines(capped),
+}));
 
 /**
  * The code in its CodeMirror editor, from the code `shown` and how someone asked for it, `intent`.
@@ -65,12 +35,10 @@ export function Editor({
   code,
   narrow,
   label,
-  tools,
   capped,
   onChange,
   onCaret,
   components,
-  holdsFocus,
   error,
   view,
 }: {
@@ -80,12 +48,10 @@ export function Editor({
   code: string;
   narrow: string | undefined;
   label: string;
-  tools: number;
   capped: boolean;
   onChange: (code: string) => void;
   onCaret?: (code: string, at: number | undefined) => void;
   components?: CodeComponents;
-  holdsFocus: boolean;
   error?: string;
   view: MutableRefObject<EditorView | undefined>;
 }) {
@@ -99,11 +65,7 @@ export function Editor({
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The line of an element the code closes by another name than it opened it with.
   const [misnamed, setMisnamed] = useState<number>();
-  // The columns of its first line. The code moves below the tools at most once while it is typed
-  // in, and never back up under the caret.
-  const [first, setFirst] = useState(() => columns(shown.split('\n', 1)[0]));
   const starting = useRef(intent);
-  const lost = useTakeBack(view, holdsFocus);
 
   // In a layout effect, so the editor takes the place of the code that stood there in one paint.
   useLayoutEffect(() => {
@@ -111,7 +73,6 @@ export function Editor({
     starting.current = undefined;
     held.current = shown;
     const typed = (doc: string) => {
-      setFirst((was) => Math.max(was, columns(doc.split('\n', 1)[0])));
       clearTimeout(typing.current);
       if (doc !== held.current) {
         typing.current = setTimeout(() => {
@@ -188,7 +149,7 @@ export function Editor({
 
   return (
     <>
-      <Host ref={host} first={first} tools={tools} capped={capped} onBlur={lost} />
+      <Host ref={host} capped={capped} />
       {said && <CodeError role="alert">{said}</CodeError>}
     </>
   );

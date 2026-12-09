@@ -5,45 +5,13 @@
   "stories": {
     "forms-define-props-runtime-array--props-as-written": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<RuntimeArrayProps",
-          {
-            "arg": "appearance",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  appearance="primary"",
-          },
-          {
-            "arg": "label",
-            "kind": "attr",
-            "space": "
-  ",
-            "text": "
-  label="Go"",
-          },
-          {
-            "except": [
-              "appearance",
-              "label",
-            ],
-            "kind": "props",
-            "separator": "
-  ",
-            "space": "
-  ",
-            "spread": true,
-            "text": "",
-          },
-          "
-/>",
-        ],
-      },
       "id": "forms-define-props-runtime-array--props-as-written",
-      "markup": "<RuntimeArrayProps appearance="primary" label="Go" />",
+      "markup": "<RuntimeArrayProps⟦attr appearance ~" "⟫ appearance="primary"⟧⟦attr label ~" "⟫ label="Go"⟧⟦props * except=["appearance","label"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<RuntimeArrayProps⟦attr appearance ~"\n  "⟫
+  appearance="primary"⟧⟦attr label ~"\n  "⟫
+  label="Go"⟧⟦props * except=["appearance","label"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import RuntimeArrayProps from './RuntimeArrayProps.vue';
 </script>

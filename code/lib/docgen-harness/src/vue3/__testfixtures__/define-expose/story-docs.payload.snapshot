@@ -6,7 +6,7 @@
     "forms-define-expose--props-as-written": {
       "description": undefined,
       "id": "forms-define-expose--props-as-written",
-      "markup": "<DefineExpose label="Increment" />",
+      "markup": "<DefineExpose⟦attr label ~" "⟫ label="Increment"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
       "snippet": "<script lang="ts" setup>
 import DefineExpose from './DefineExpose.vue';

@@ -6,7 +6,7 @@ import { styled } from 'storybook/theming/emotion';
 import { type Grammar, editors, highlights, typedIn } from './grammars.ts';
 import { type Held, own } from './held-keys.ts';
 import type { Piece } from './highlight.ts';
-import { CODE_INSET, LINE_HEIGHT, belowTools, columns, shownLines } from './layout.ts';
+import { CODE_INSET, LINE_HEIGHT, shownLines } from './layout.ts';
 
 /**
  * What someone did that asked for the editor: where they put the caret, and the keys and text that
@@ -97,26 +97,23 @@ function useLoaded<Key, Value>(
   return value;
 }
 
-const Lines = styled.pre<{ first: number; tools: number; capped: boolean }>(
-  ({ first, tools, capped }) => ({
-    margin: 0,
-    padding: `var(--sb-story-code-top, ${CODE_INSET}px) 0 ${CODE_INSET}px`,
-    font: 'inherit',
-    color: 'inherit',
-    background: 'none',
-    // A line that does not fit scrolls, also on a page whose own style wraps a `pre`.
-    whiteSpace: 'pre',
-    overflowX: 'auto',
-    '> span': {
-      display: 'block',
-      width: 'fit-content',
-      padding: `0 ${CODE_INSET}px`,
-      minHeight: LINE_HEIGHT,
-    },
-    ...belowTools(first, tools),
-    ...shownLines(capped),
-  })
-);
+const Lines = styled.pre<{ capped: boolean }>(({ capped }) => ({
+  margin: 0,
+  padding: `${CODE_INSET}px 0`,
+  font: 'inherit',
+  color: 'inherit',
+  background: 'none',
+  // A line that does not fit scrolls, also on a page whose own style wraps a `pre`.
+  whiteSpace: 'pre',
+  overflowX: 'auto',
+  '> span': {
+    display: 'block',
+    width: 'fit-content',
+    padding: `0 ${CODE_INSET}px`,
+    minHeight: LINE_HEIGHT,
+  },
+  ...shownLines(capped),
+}));
 
 /**
  * The code as it stands before its editor: a block a line, in the editor's colours, with the same
@@ -132,7 +129,6 @@ export function DrawnCode({
   grammar,
   typable,
   label,
-  tools,
   capped,
   place,
   onCaret,
@@ -142,7 +138,6 @@ export function DrawnCode({
   grammar: Grammar | undefined;
   typable: boolean;
   label: string;
-  tools: number;
   capped: boolean;
   place: RefObject<HTMLElement | null>;
   onCaret?: (code: string, at: undefined) => void;
@@ -257,8 +252,6 @@ export function DrawnCode({
   return (
     <Lines
       ref={lines}
-      first={columns(code.split('\n', 1)[0])}
-      tools={tools}
       capped={capped}
       role="textbox"
       aria-readonly={!typable}

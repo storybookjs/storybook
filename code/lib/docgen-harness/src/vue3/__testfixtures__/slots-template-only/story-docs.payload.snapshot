@@ -12,102 +12,18 @@
     },
     "forms-slots-template-only--string-child": {
       "description": undefined,
-      "formatted": {
-        "narrow": [
-          "<TemplateOnlySlots",
-          {
-            "except": [
-              "default",
-              "header",
-              "item",
-            ],
-            "kind": "props",
-            "separator": " ",
-            "space": " ",
-            "spread": true,
-            "text": "",
-          },
-          ">
-  ",
-          {
-            "arg": "default",
-            "kind": "text",
-            "slot": true,
-            "text": "Plain text content",
-          },
-          "
-  <template #header>
-    ",
-          {
-            "arg": "header",
-            "kind": "text",
-            "slot": true,
-            "text": "Header text",
-          },
-          "
-  </template>",
-          {
-            "indent": "    ",
-            "kind": "slots",
-            "slots": [
-              "item",
-            ],
-            "spread": true,
-            "text": "",
-          },
-          "
-</TemplateOnlySlots>",
-        ],
-        "wide": [
-          "<TemplateOnlySlots",
-          {
-            "except": [
-              "default",
-              "header",
-              "item",
-            ],
-            "kind": "props",
-            "separator": " ",
-            "space": " ",
-            "spread": true,
-            "text": "",
-          },
-          ">
-  ",
-          {
-            "arg": "default",
-            "kind": "text",
-            "slot": true,
-            "text": "Plain text content",
-          },
-          "
-  <template #header> ",
-          {
-            "arg": "header",
-            "kind": "text",
-            "slot": true,
-            "text": "Header text",
-          },
-          " </template>",
-          {
-            "indent": "    ",
-            "kind": "slots",
-            "slots": [
-              "item",
-            ],
-            "spread": true,
-            "text": "",
-          },
-          "
-</TemplateOnlySlots>",
-        ],
-      },
       "id": "forms-slots-template-only--string-child",
-      "markup": "<TemplateOnlySlots>
-  Plain text content
-  <template #header> Header text </template>
+      "markup": "<TemplateOnlySlots⟦props * except=["default","header","item"] separator=" " ~" "⟫⟧>
+  ⟦text default slot=true⟫Plain text content⟧
+  <template #header> ⟦text header slot=true⟫Header text⟧ </template>⟦slots * slots=["item"] indent="    "⟫⟧
 </TemplateOnlySlots>",
       "name": "String Child",
+      "narrow": "<TemplateOnlySlots⟦props * except=["default","header","item"] separator=" " ~" "⟫⟧>
+  ⟦text default slot=true⟫Plain text content⟧
+  <template #header>
+    ⟦text header slot=true⟫Header text⟧
+  </template>⟦slots * slots=["item"] indent="    "⟫⟧
+</TemplateOnlySlots>",
       "snippet": "<script lang="ts" setup>
 import TemplateOnlySlots from './TemplateOnlySlots.vue';
 </script>

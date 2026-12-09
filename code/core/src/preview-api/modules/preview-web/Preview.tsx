@@ -53,7 +53,6 @@ import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
 import { StoryRender } from './render/StoryRender.ts';
-import { getCodeDialect } from '../../../code-element/dialect.ts';
 import { storyCodeReadOnly } from './storyCode.ts';
 
 const STORY_INDEX_PATH = './index.json';
@@ -69,9 +68,6 @@ type StoryCode<TRenderer extends Renderer> = {
   story: PreparedStory<TRenderer>;
   code: string;
   error?: { message: string };
-  // What drew the story before the render of typed code that draws it now; `undefined` is its
-  // file's.
-  renderBefore?: ArgsStoryFn<TRenderer>;
 };
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -470,7 +466,7 @@ export class Preview<TRenderer extends Renderer> {
     } catch {
       return undefined;
     }
-    const { renderFromCode } = csfFile.projectAnnotations ?? store.projectAnnotations;
+    const { renderFromCode, render } = csfFile.projectAnnotations ?? store.projectAnnotations;
     const readOnly = storyCodeReadOnly({
       story,
       csfFile,
@@ -478,17 +474,12 @@ export class Preview<TRenderer extends Renderer> {
       onDocsPage: this.showsDocs,
       blockedByCsp: this.storyCodeBlockedByCsp,
     });
-    // A story without a render of its own is drawn by the project's, which takes its args too.
-    const { render } = csfFile.projectAnnotations ?? store.projectAnnotations;
-    const drawnWithArgs =
-      !!getCodeDialect()?.drawnByRender &&
-      story.originalStoryFn !== render &&
-      !!story.parameters.__isArgsStory;
-    return { store, csfFile, story, renderFromCode, readOnly, drawnWithArgs };
+    const ownRender = story.originalStoryFn !== render;
+    return { store, csfFile, story, renderFromCode, readOnly, ownRender };
   }
 
   /**
-   * The code last typed for a story, why it does not draw the story, and why the story's code
+   * The code last typed for a story, why it does not draw the story, and whether the story's code
    * cannot be edited. Nothing for a story this preview does not have. A story whose code cannot be
    * edited here is drawn as its file has it, also when code was typed for it elsewhere in this tab.
    */
@@ -500,8 +491,8 @@ export class Preview<TRenderer extends Renderer> {
         storyId,
         ...(!loaded.readOnly &&
           typed?.story === loaded.story && { code: typed.code, error: typed.error }),
-        readOnly: loaded.readOnly,
-        ...(loaded.drawnWithArgs && { drawnWithArgs: true as const }),
+        ...(loaded.readOnly && { readOnly: true as const }),
+        ...(loaded.ownRender && { ownRender: true as const }),
       }
     );
   }
@@ -540,25 +531,24 @@ export class Preview<TRenderer extends Renderer> {
       return this.emitStoryCodeUpdated(storyId);
     }
 
-    const before = this.storyCodes.get(storyId);
-    const typed: StoryCode<TRenderer> = {
-      story,
-      code,
-      renderBefore: before?.story === story ? before.renderBefore : undefined,
-    };
+    try {
+      new Function('');
+    } catch {
+      // The page's Content Security Policy forbids running typed code.
+      this.storyCodeBlockedByCsp = true;
+      return this.emitStoryCodeUpdated(storyId);
+    }
+
+    const typed: StoryCode<TRenderer> = { story, code };
     this.storyCodes.set(storyId, typed);
     const isLastTyped = () => this.storyCodes.get(storyId) === typed;
 
-    let render: ArgsStoryFn<TRenderer> | undefined;
+    // The render of this code once it draws the story, and the render that drew it before.
+    const drawn: { render?: ArgsStoryFn<TRenderer>; before?: ArgsStoryFn<TRenderer> } = {};
     const onError = (error: unknown, said = `This does not render: ${messageOf(error)}`) => {
-      const lastTyped = this.storyCodes.get(storyId);
-      if (render && store.getRenderFromCode(story) === render) {
-        store.setRenderFromCode(story, lastTyped?.renderBefore);
-        delete lastTyped?.renderBefore;
+      if (drawn.render && store.getRenderFromCode(story) === drawn.render) {
+        store.setRenderFromCode(story, drawn.before);
         this.rerenderStory(storyId);
-      } else if (render && lastTyped?.renderBefore === render) {
-        // Code typed while this was drawn would go back to it.
-        lastTyped.renderBefore = typed.renderBefore;
       }
       if (isLastTyped() && !typed.error) {
         typed.error = { message: said };
@@ -566,6 +556,7 @@ export class Preview<TRenderer extends Renderer> {
       }
     };
 
+    let render;
     try {
       render = await renderFromCode(code, {
         scope: csfFile.moduleScope(),
@@ -584,17 +575,13 @@ export class Preview<TRenderer extends Renderer> {
             : STORY_CODE_DOES_NOT_COMPILE
         );
       }
-      if (!(error instanceof EvalError)) {
-        return onError(error);
-      }
-      this.storyCodeBlockedByCsp = true;
-      this.storyCodes.delete(storyId);
-      return this.emitStoryCodeUpdated(storyId);
+      return onError(error);
     }
     if (!isLastTyped()) {
       return;
     }
-    typed.renderBefore = store.getRenderFromCode(story);
+    drawn.before = store.getRenderFromCode(story);
+    drawn.render = render;
     store.setRenderFromCode(story, render);
     // Said now, not once the story is redrawn: a redraw is over only after the story's animations.
     this.emitStoryCodeUpdated(storyId);

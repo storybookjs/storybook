@@ -4,22 +4,12 @@
   "path": "__PATH__",
   "stories": {
     "storydocs-local-component--primary": {
-      "formatted": {
-        "narrow": [
-          "<sb-local-component
-  [heading]="",
-          {
-            "arg": "heading",
-            "kind": "bind",
-            "text": "'Declared here'",
-          },
-          ""
-/>",
-        ],
-      },
       "id": "storydocs-local-component--primary",
-      "markup": "<sb-local-component [heading]="'Declared here'" />",
+      "markup": "<sb-local-component [heading]="⟦bind heading⟫'Declared here'⟧" />",
       "name": "Primary",
+      "narrow": "<sb-local-component
+  [heading]="⟦bind heading⟫'Declared here'⟧"
+/>",
       "snippet": "import { Component } from '@angular/core';
 
 @Component({

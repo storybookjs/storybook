@@ -19,11 +19,8 @@ export { renderToCanvas } from './renderToCanvas.tsx';
 export { mount } from './mount.ts';
 export { applyDecorators } from './applyDecorators.ts';
 
-export const renderFromCode: RenderFromCode<ReactRenderer> = async (code, options) => {
-  // Throws where a Content Security Policy forbids eval, before the compiler is downloaded.
-  new Function('');
-  return (await import('./renderFromCode.tsx')).renderFromCode(code, options);
-};
+export const renderFromCode: RenderFromCode<ReactRenderer> = async (code, options) =>
+  (await import('./renderFromCode.tsx')).renderFromCode(code, options);
 
 export const decorators: Decorator[] = [
   (story, context) => {

@@ -20,15 +20,17 @@ import type { CodeComponents } from './code-completion.ts';
 import { DrawnCode, type Intent } from './DrawnCode.tsx';
 import { Editor } from './Editor.tsx';
 import { editors, grammarOf, typedIn } from './grammars.ts';
-import { CODE_INSET, CodeError, SHOWN_LINES, TOOLS_INSET, columns } from './layout.ts';
+import { CODE_INSET, CodeError, SHOWN_LINES, TOOL_SIZE, TOOLS_INSET, columns } from './layout.ts';
 
 const COPIED_MS = 2000;
 
+// The code, with its tools in a column of their own beside it, so they never stand over the code,
+// however long its lines and wherever it scrolls to.
 const Wrapper = styled.div(({ theme }) => ({
   position: 'relative',
-  // The code asks how wide its place is in characters, to start below the tools where its first
-  // line would reach under them.
-  containerType: 'inline-size',
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto',
+  alignItems: 'start',
   colorScheme: theme.base,
   color: lightDark(CODE_COLOUR),
   background: lightDark(CODE_BACKGROUND),
@@ -49,12 +51,9 @@ const Wrapper = styled.div(({ theme }) => ({
 }));
 
 const Tools = styled.div({
-  position: 'absolute',
-  top: TOOLS_INSET,
-  right: TOOLS_INSET,
   display: 'flex',
-  borderRadius: 6,
-  background: lightDark(CODE_BACKGROUND),
+  flexDirection: 'column',
+  padding: `${TOOLS_INSET}px ${TOOLS_INSET}px ${TOOLS_INSET}px 0`,
 });
 
 /**
@@ -63,7 +62,12 @@ const Tools = styled.div({
  * scrolls rather than the code losing half of its width. A character of a monospace font is about
  * 0.6em wide.
  */
-function useNarrowPlace(place: RefObject<HTMLElement | null>, code: string, narrow?: string) {
+function useNarrowPlace(
+  place: RefObject<HTMLElement | null>,
+  room: number,
+  code: string,
+  narrow?: string
+) {
   const [placeColumns, setPlaceColumns] = useState(Infinity);
   useLayoutEffect(() => {
     const element = place.current!;
@@ -71,7 +75,7 @@ function useNarrowPlace(place: RefObject<HTMLElement | null>, code: string, narr
       // A place that is hidden has no width to fit the code in.
       if (element.clientWidth) {
         const character = 0.6 * parseFloat(getComputedStyle(element).fontSize);
-        setPlaceColumns((element.clientWidth - 2 * CODE_INSET) / character);
+        setPlaceColumns((element.clientWidth - room) / character);
       }
     };
     // Before the first paint, so the form for the width of the place is the one first painted.
@@ -79,7 +83,7 @@ function useNarrowPlace(place: RefObject<HTMLElement | null>, code: string, narr
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [place]);
+  }, [place, room]);
   if (narrow === undefined) {
     return false;
   }
@@ -133,13 +137,6 @@ export interface StoryCodeProps {
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
   /**
-   * Whether the story's play function runs in the frame the story is drawn in, as it does again
-   * once typed code draws the story afresh, or what it opened still settles. The play function may
-   * take the focus to open what the story shows, and pulling the focus away before the story has
-   * settled can close it again, so the editor takes it back once this is false again.
-   */
-  holdsFocus?: boolean;
-  /**
    * Why the code as it was typed does not draw the story. Stands under the code, with the line
    * its editor cannot read for code of more than one line that does not compile.
    */
@@ -165,15 +162,15 @@ export const StoryCode = ({
   onCaret,
   components,
   onReset,
-  holdsFocus = false,
   error,
   className,
 }: StoryCodeProps) => {
   const grammar = grammarOf(language);
+  // Code that is typed in can be empty, and is still there.
+  const awaited = code === '' && !onChange && !onReset;
   const typable = Boolean(onChange) && typedIn(grammar);
   const place = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | undefined>(undefined);
-  const narrowPlace = useNarrowPlace(place, code, narrow);
   // Once the editor is there: how someone asked for it, and the form of the code it opened with,
   // which it keeps whatever the width of its place, so a resize never replaces what is typed.
   const [opened, setOpened] = useState<{ intent?: Intent; narrow: boolean }>();
@@ -181,14 +178,18 @@ export const StoryCode = ({
     setOpened(undefined);
   }
   const editor = opened && typedIn(grammar) ? editors.get(grammar) : undefined;
+  // Code that is still to come has no tools yet.
+  const tooled = !awaited && (copyable || Boolean(tools) || Boolean(onReset) || collapsible);
+  const narrowPlace = useNarrowPlace(
+    place,
+    2 * CODE_INSET + (tooled ? TOOL_SIZE + TOOLS_INSET : 0),
+    code,
+    narrow
+  );
   const shown = (opened ? opened.narrow : narrowPlace) && narrow !== undefined ? narrow : code;
   // Code longer than its place shows can be shown whole, and folded back.
   const [expanded, setExpanded] = useState(false);
   const long = collapsible && shown.split('\n').length > SHOWN_LINES;
-  const toolCount =
-    Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset)) + Number(long);
-  // Code that is typed in can be empty, and is still there.
-  const awaited = code === '' && !onChange && !onReset;
 
   const [copied, setCopied] = useState(false);
   // The narrow form is copied as the code is written where there is room for it.
@@ -219,12 +220,10 @@ export const StoryCode = ({
           code={code}
           narrow={narrow}
           label={ariaLabel}
-          tools={toolCount}
           capped={long && !expanded}
           onChange={onChange}
           onCaret={onCaret}
           components={components}
-          holdsFocus={holdsFocus}
           error={error}
           view={view}
         />
@@ -235,7 +234,6 @@ export const StoryCode = ({
             grammar={grammar}
             typable={typable}
             label={ariaLabel}
-            tools={toolCount}
             capped={long && !expanded}
             place={place}
             onCaret={onCaret}
@@ -244,7 +242,7 @@ export const StoryCode = ({
           {error && <CodeError role="alert">{error}</CodeError>}
         </>
       )}
-      {!awaited && (
+      {tooled && (
         <Tools role="group" aria-label="Code tools">
           {tools}
           {onReset && (

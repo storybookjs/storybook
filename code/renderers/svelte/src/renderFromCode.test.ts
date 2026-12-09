@@ -46,6 +46,17 @@ describe('renderFromCode', () => {
     expect(canvas.querySelector('button')?.textContent?.trim()).toBe('Typed');
   });
 
+  it("takes over from the file's render in its canvas, and gives it back", async () => {
+    const file: ArgsStoryFn<SvelteRenderer> = (args) => ({ Component: Button, props: args });
+    const canvas = await draw(file, { label: 'From the file' });
+
+    await draw(compile('<Button label="Typed" />', { Button }), {}, canvas);
+    expect(canvas.querySelector('button')?.textContent?.trim()).toBe('Typed');
+
+    await draw(file, { label: 'From the file' }, canvas);
+    expect(canvas.querySelector('button')?.textContent?.trim()).toBe('From the file');
+  });
+
   it('follows the args when they change', async () => {
     const render = compile('<Button {...args} /><p>{args.label}</p>', { Button });
     const canvas = await draw(render, { label: 'First' });

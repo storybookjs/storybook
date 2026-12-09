@@ -55,9 +55,8 @@ const compile = (code: string, render: Render = defaultRender) =>
 let canvas: HTMLElement;
 let teardown: () => void;
 
-// The preview draws a story afresh where typed code takes over from the file's render, or gives it
-// back, and draws it in place from one edit to the next.
-const draw = async (render: Render, args: Record<string, unknown> = {}, afresh = false) => {
+// Draws the story as the preview does: in place, by the render of its file or of typed code.
+const draw = async (render: Render, args: Record<string, unknown> = {}) => {
   const storyContext = {
     id: 'button--default',
     canvasElement: canvas,
@@ -71,7 +70,7 @@ const draw = async (render: Render, args: Record<string, unknown> = {}, afresh =
       id: storyContext.id,
       storyContext,
       storyFn: () => render(storyContext.args, storyContext),
-      forceRemount: afresh,
+      forceRemount: false,
       showMain: () => {},
       showException,
     } as unknown as RenderContext<VueRenderer>,
@@ -100,12 +99,13 @@ describe('renderFromCode', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('draws in place of a story that its component and args draw', async () => {
+  it('draws in place of a story that its component and args draw, and draws that again', async () => {
     expect(await draw(defaultRender, { label: 'From args' })).toBe('<button>From args</button>');
 
-    expect(await draw(compile('<Button label="Typed" />'), { label: 'From args' }, true)).toBe(
+    expect(await draw(compile('<Button label="Typed" />'), { label: 'From args' })).toBe(
       '<button>Typed</button>'
     );
+    expect(await draw(defaultRender, { label: 'From args' })).toBe('<button>From args</button>');
   });
 
   it('names the args of the story, and writes one a `v-model` binds', async () => {
@@ -198,19 +198,6 @@ describe('renderFromCode', () => {
 
   it('throws for an expression that is no JavaScript', () => {
     expect(() => compile('<Button :label="1 +" />')).toThrow(SyntaxError);
-  });
-
-  it('throws an EvalError where the page forbids eval, also for code that does not compile', () => {
-    vi.stubGlobal(
-      'Function',
-      class {
-        constructor() {
-          throw new EvalError('Refused to evaluate a string as JavaScript');
-        }
-      }
-    );
-
-    expect(() => compile('<Button label="a"')).toThrow(EvalError);
   });
 
   it('reports code that throws when it is drawn, in place of showing an exception', async () => {

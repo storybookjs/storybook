@@ -104,6 +104,115 @@ test.describe('Svelte', () => {
 
       await expect(root.getByRole('button', { name: 'Typed: 0' }).first()).toBeVisible();
     });
+
+    test('an edit of only a value keeps what the story holds: what is open, typed, focused and scrolled', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory(
+        'stories/renderers/svelte/svelte-csf/templating',
+        'static-template'
+      );
+      const code = sbPage.panelContent().getByTestId('story-code');
+      const root = sbPage.previewRoot();
+      await typeCode(
+        page,
+        code,
+        [
+          '<details data-testid="details"><summary>More</summary>Inside</details>',
+          '<input data-testid="name" placeholder="Name" />',
+          '<div data-testid="scroller" style="height: 40px; overflow: auto"><p style="height: 400px">Long</p></div>',
+        ].join('\n')
+      );
+      const name = root.getByTestId('name');
+      const scroller = root.getByTestId('scroller');
+      await root.getByText('More').click();
+      await name.fill('Ada');
+      await scroller.evaluate((element) => (element.scrollTop = 100));
+
+      // Type inside the placeholder, after `Name`.
+      await code.getByText('placeholder').click();
+      await page.keyboard.press('End');
+      for (let i = 0; i < '" />'.length; i++) {
+        await page.keyboard.press('ArrowLeft');
+      }
+      await page.keyboard.type(' here');
+
+      await expect(name).toHaveAttribute('placeholder', 'Name here');
+      await expect(root.getByTestId('details')).toHaveAttribute('open');
+      await expect(name).toHaveValue('Ada');
+      expect(await scroller.evaluate((element) => element.scrollTop)).toBe(100);
+
+      // Typing takes the focus to the code, so an edit that comes while the story has it keeps it.
+      await name.focus();
+      await name.evaluate((element) => {
+        const preview = (element.ownerDocument.defaultView as any).__STORYBOOK_PREVIEW__;
+        const storyId = 'stories-renderers-svelte-svelte-csf-templating--static-template';
+        return preview
+          .storyCode({ storyId })
+          .then(({ code }: { code: string }) =>
+            preview.updateStoryCode({ storyId, code: code.replace('Name here', 'Your name') })
+          );
+      });
+      await expect(name).toHaveAttribute('placeholder', 'Your name');
+      await expect(name).toBeFocused();
+    });
+
+    test('a control that writes a value into the code keeps the state of the story', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory(
+        'stories/renderers/svelte/decorators',
+        'with-default-red-border'
+      );
+      const panel = sbPage.panelContent();
+      const code = panel.getByTestId('story-code');
+      const root = sbPage.previewRoot();
+      await typeCode(page, code, '<Button text="Typed" />');
+      await root.getByRole('button', { name: 'Typed: 0' }).click();
+      await root.getByRole('button', { name: 'Typed: 1' }).click();
+
+      await expect(panel.locator('thead th:first-of-type')).toHaveText('<Button>');
+      await panel.locator('textarea[name=text]').fill('Set here');
+
+      await expect(code).toHaveText('<Button text="Set here" />', { useInnerText: true });
+      await expect(root.getByRole('button', { name: 'Set here: 2' })).toBeVisible();
+    });
+
+    test('an edit that changes the markup draws it afresh', async ({ page }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory(
+        'stories/renderers/svelte/decorators',
+        'with-default-red-border'
+      );
+      const code = sbPage.panelContent().getByTestId('story-code');
+      const root = sbPage.previewRoot();
+      await typeCode(page, code, '<Button text="Typed" />');
+      await root.getByRole('button', { name: 'Typed: 0' }).click();
+
+      await typeCode(page, code, '<Button text="Typed" />\n<Button text="Second" />');
+
+      await expect(root.getByRole('button', { name: 'Typed: 0' })).toBeVisible();
+      await expect(root.getByRole('button', { name: 'Second: 0' })).toBeVisible();
+    });
+
+    test('two stories of a docs page each keep their own values', async ({ page }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory('stories/renderers/svelte/decorators', 'docs');
+      const root = sbPage.previewRoot();
+      const codes = root.getByTestId('story-code');
+
+      // The first story of the page is drawn twice, at the top too, so these are the next two.
+      const story = (id: string) =>
+        root.locator(`#story--stories-renderers-svelte-decorators--${id}-inner`);
+      await typeCode(page, codes.nth(2), '<Button text="One" />');
+      await typeCode(page, codes.nth(3), '<Button text="Two" />');
+      await typeCode(page, codes.nth(2), '<Button text="Uno" />');
+
+      await expect(story('with-bare-blue-border').getByRole('button')).toHaveText('Uno: 0');
+      await expect(story('with-prepared-blue-border').getByRole('button')).toHaveText('Two: 0');
+    });
   });
 
   // State passed to args stays reactive: it updates the story while the story's args have the

@@ -97,12 +97,6 @@ describe('renderFromCode', () => {
       expect(() => compile('html`<p>${missing}</p>`')).toThrow(ReferenceError);
     });
 
-    it('throws an EvalError that the code throws as an Error, not as a refused eval', () => {
-      expect(() => compile('(() => { throw new EvalError("own") })()')).toThrow(
-        expect.objectContaining({ name: 'Error', message: 'EvalError: own' })
-      );
-    });
-
     it('hands what a render function throws to onError and keeps what the canvas shows', () => {
       draw(compile('html`<p>Before</p>`'));
       const shown = canvas.firstChild;

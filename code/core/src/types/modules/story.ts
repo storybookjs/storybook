@@ -46,8 +46,7 @@ export type RenderToCanvas<TRenderer extends Renderer> = (
  *
  * It throws, or rejects, with a `SyntaxError` when `code` does not compile, which names as
  * `codeLine` the line of `code` it fails on, counted from 1, where its compiler knows it; without
- * one the editor of the code reads which line. It throws with an `EvalError` only when the page's
- * Content Security Policy forbids running it. The render it returns catches what drawing `code`
+ * one the editor of the code reads which line. The render it returns catches what drawing `code`
  * throws and hands it to `onError`: the preview then draws the story by the render it had before.
  */
 export type RenderFromCode<TRenderer extends Renderer> = (

@@ -329,13 +329,6 @@ export interface StoryCodeProps {
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
   /**
-   * Whether the story's play function runs in the frame the story is drawn in, as it does again
-   * once typed code draws the story afresh, or what it opened still settles. The play function may
-   * take the focus to open what the story shows, and pulling the focus away before the story has
-   * settled can close it again, so the editor takes it back once this is false again.
-   */
-  holdsFocus?: boolean;
-  /**
    * Why the code as it was typed does not draw the story. Stands under the code, with the line
    * its editor cannot read for code of more than one line that does not compile.
    */
@@ -360,7 +353,6 @@ export const StoryCode = ({
   onCaret,
   components,
   onReset,
-  holdsFocus = false,
   error,
   className,
 }: StoryCodeProps) => {
@@ -394,22 +386,9 @@ export const StoryCode = ({
   // The line of an element the code it holds closes by another name than it opened with.
   const [misnamed, setMisnamed] = useState<number>();
   const latest = useRef({ onChange, onCaret, components });
-  // The focus the story's play function takes into its frame is taken back once the story has
-  // settled.
-  const holding = useRef(holdsFocus);
-  const taken = useRef(false);
   useLayoutEffect(() => {
     latest.current = { onChange, onCaret, components };
-    holding.current = holdsFocus;
   });
-  useEffect(() => {
-    if (!holdsFocus && taken.current) {
-      taken.current = false;
-      if (document.activeElement?.tagName === 'IFRAME') {
-        view.current?.focus();
-      }
-    }
-  }, [holdsFocus]);
 
   // A character's width, from a drawn line of plain ASCII text: CodeMirror's `defaultCharacterWidth`
   // is a placeholder until it first measures. The place is measured only while the editor holds the
@@ -575,15 +554,7 @@ export const StoryCode = ({
     intent.current = undefined;
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
-    const takeBack = () =>
-      setTimeout(() => {
-        if (holding.current && document.activeElement?.tagName === 'IFRAME') {
-          taken.current = true;
-        }
-      });
-    mounted.contentDOM.addEventListener('blur', takeBack);
     return () => {
-      mounted.contentDOM.removeEventListener('blur', takeBack);
       clearTimeout(typing.current);
       mounted.destroy();
       view.current = undefined;

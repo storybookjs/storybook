@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   STORY_CODE_UPDATED,
   STORY_PREPARED,
-  STORY_RENDER_PHASE_CHANGED,
   type StoryCodeState,
 } from 'storybook/internal/core-events';
 import type { StoryId } from 'storybook/internal/types';
@@ -18,9 +17,6 @@ type Preview = typeof __STORYBOOK_PREVIEW__ | undefined;
 
 // A valid custom element name, as html allows one, in ASCII: a lowercase letter, then a hyphen.
 const CUSTOM_ELEMENT = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
-
-// The phases that end a story's render.
-const DONE = ['finished', 'aborted'];
 
 /** The preview of the page itself, which a docs page is drawn in. */
 export const pagePreview = (): Preview => globalThis.__STORYBOOK_PREVIEW__;
@@ -112,7 +108,6 @@ export function useStoryCode(
   service?: StoryComponentsService
 ) {
   const [said, setSaid] = useState<StoryCodeState>();
-  const [playing, setPlaying] = useState(false);
   // Counts the reads, and what this tab told the preview since: an answer to a read started before
   // the last of them may say the code typed before the last key, and is not news.
   const asking = useRef(0);
@@ -132,43 +127,13 @@ export function useStoryCode(
         .catch(() => undefined)
         .then((code) => !left && read === asking.current && setSaid(code));
     };
-    // From its play until the render that played is done: what a play opens may take the focus
-    // once its animation, which the render waits for, has run. An edit meanwhile starts a render of
-    // its own beside it, which is done sooner, so the renders under way are counted.
-    let underWay = 0;
-    const phaseChanged = ({
-      storyId: id,
-      newPhase,
-      remount,
-    }: {
-      storyId?: StoryId;
-      newPhase?: string;
-      remount?: boolean;
-    }) => {
-      if (id !== storyId) {
-        return;
-      }
-      if (newPhase === 'playing') {
-        underWay = 1;
-      } else if (underWay > 0 && newPhase === 'loading') {
-        // A render that draws the story afresh replaces the ones under way, also the one that
-        // played, which then says nothing more.
-        underWay = remount ? 1 : underWay + 1;
-      } else if (underWay > 0 && DONE.includes(newPhase ?? '')) {
-        underWay -= 1;
-      }
-      setPlaying(underWay > 0);
-    };
     channel.on(STORY_CODE_UPDATED, readAgain);
     channel.on(STORY_PREPARED, readAgain);
-    channel.on(STORY_RENDER_PHASE_CHANGED, phaseChanged);
     readAgain();
     return () => {
       left = true;
-      setPlaying(false);
       channel.off(STORY_CODE_UPDATED, readAgain);
       channel.off(STORY_PREPARED, readAgain);
-      channel.off(STORY_RENDER_PHASE_CHANGED, phaseChanged);
     };
   }, [storyId, preview, channel, asked]);
 
@@ -191,11 +156,6 @@ export function useStoryCode(
     /** Typed code draws the story in place of its file's render, which is what takes the args. */
     edited,
     components: service && storyCodeComponents(storyId, preview, service),
-    /**
-     * Whether the story's play function runs, or what it opened still settles: it runs again once
-     * typed code draws the story afresh, and may take the focus to open what the story shows.
-     */
-    playing,
     update: (code: string) => tell((there) => there.updateStoryCode({ storyId, code })),
     reset,
     /** A reset of the story's args that puts back the code typed for it too. */

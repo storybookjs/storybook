@@ -109,7 +109,7 @@ function useEmittedSnippet(storyId: StoryId, refId: string | undefined): Emitted
 function StoryDocsView({
   story,
   service,
-  storyCode: { said, edited, components, update, reset, playing },
+  storyCode: { said, edited, components, update, reset },
   resets,
 }: StoryDocsProps & { service?: ServiceDocs }) {
   const parameter = useParameter<DocsParameter>(PARAM_KEY, {}) ?? {};
@@ -165,7 +165,6 @@ function StoryDocsView({
           onCaret={onCaret}
           components={components}
           onReset={resets && edited ? reset : undefined}
-          holdsFocus={playing}
           error={said?.error?.message}
           // The story's source as written is JavaScript, whatever its markup is written in.
           language={

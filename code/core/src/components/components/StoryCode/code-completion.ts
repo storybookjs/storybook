@@ -76,7 +76,9 @@ export const completions =
       return { from, options: named(await known.names(), 'class'), validFor: /^[\w.-]*$/ };
     }
     const { element, prop } = place;
+    // By the tag, or else by the name of the component the tag finds, such as `MyPage` for `my-page`.
     const argTypes = async () =>
+      (await known.props(element.name)) ??
       (await known.props(language.component(element.name, await known.names()) ?? element.name)) ??
       {};
     if (place.writes === 'text') {

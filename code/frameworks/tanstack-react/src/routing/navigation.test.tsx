@@ -92,6 +92,40 @@ describe('story router navigation', () => {
     });
   });
 
+  it.each([
+    {
+      name: 'navigate to /about -> resolves, recorded once and /posts retained',
+      to: '/about',
+    },
+    {
+      name: 'navigate to /posts/missing -> resolves, recorded once and /posts retained',
+      to: '/posts/missing',
+    },
+  ])(
+    '$name',
+    async ({ to }) => {
+      const root = createRootRoute();
+      const posts = createRoute({ path: '/posts', getParentRoute: () => root });
+      const about = createRoute({ path: '/about', getParentRoute: () => root });
+      root.addChildren([posts, about]);
+      const router = createStoryRouter({
+        Story: () => <p>Posts story</p>,
+        context: fakeContext(posts, { path: '/posts' }),
+      });
+      await router.load();
+      render(<RouterProvider router={router} />);
+      await screen.findByText('Posts story');
+
+      await expect(router.navigate({ to })).resolves.toBeUndefined();
+
+      expect(onNavigate).toHaveBeenCalledTimes(1);
+      expect(onNavigate).toHaveBeenCalledWith({ to, from: '/posts' });
+      expect(router.state.location.pathname).toBe('/posts');
+      expect(router.state.location.href).toBe('/posts');
+    },
+    1000
+  );
+
   it('useNavigate from /users/1 to /users/2 -> recorded and params updated', async () => {
     const root = createRootRoute();
     const user = createRoute({ path: '/users/$userId', getParentRoute: () => root });
@@ -159,6 +193,80 @@ describe('story router navigation', () => {
 describe('story router navigation without rendering', () => {
   beforeEach(() => {
     onNavigate.mockClear();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it.each([
+    {
+      name: 'navigate to /posts?page=2 -> resolves, recorded once and search updated',
+      options: { to: '/posts', search: { page: 2 } },
+      to: '/posts?page=2',
+      expectedHref: '/posts?page=2',
+      mount: true,
+    },
+  ])('$name', async ({ options, to, expectedHref, mount }) => {
+    const root = createRootRoute();
+    const posts = createRoute({
+      path: '/posts',
+      getParentRoute: () => root,
+      validateSearch: (search: Record<string, unknown>) => ({
+        page: (search.page as number) ?? undefined,
+      }),
+    });
+    const about = createRoute({ path: '/about', getParentRoute: () => root });
+    root.addChildren([posts, about]);
+    const router = createStoryRouter({
+      Story: () => null,
+      context: fakeContext(posts, { path: '/posts' }),
+    });
+    await router.load();
+    if (mount) {
+      render(<RouterProvider router={router} />);
+    }
+
+    await act(async () => {
+      await expect(router.navigate(options)).resolves.toBeUndefined();
+    });
+
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onNavigate).toHaveBeenCalledWith({ to, from: '/posts' });
+    expect(router.state.location.pathname).toBe('/posts');
+    expect(router.state.location.href).toBe(expectedHref);
+  });
+
+  it('navigate to /posts?page=9 -> beforeLoad redirect followed to /login', async () => {
+    const root = createRootRoute();
+    const posts = createRoute({
+      path: '/posts',
+      getParentRoute: () => root,
+      validateSearch: (search: Record<string, unknown>) => ({
+        page: (search.page as number) ?? undefined,
+      }),
+      beforeLoad: ({ search }) => {
+        if (search.page === 9) {
+          throw redirect({ to: '/login' });
+        }
+      },
+    });
+    const login = createRoute({ path: '/login', getParentRoute: () => root });
+    root.addChildren([posts, login]);
+    const router = createStoryRouter({
+      Story: () => null,
+      context: fakeContext(posts, { path: '/posts' }),
+    });
+    await router.load();
+    render(<RouterProvider router={router} />);
+
+    await act(async () => {
+      await router.navigate({ to: '/posts', search: { page: 9 } });
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
   });
 
   it.each([

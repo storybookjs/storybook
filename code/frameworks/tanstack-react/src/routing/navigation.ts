@@ -26,19 +26,36 @@ export function keepNavigationOnStoryRoute(router: Router<AnyRootRoute>): void {
       });
       return Promise.resolve();
     }
+    // Redirects thrown from beforeLoad or a loader ignore blockers.
+    if (options.ignoreBlocker) {
+      return navigate(options);
+    }
+    const next = router.buildLocation(options as Parameters<typeof router.buildLocation>[0]);
+    // A navigation blocked in history never settles, so intercept it in navigate too.
+    if (leavesStoryRoute(router, router.latestLocation.pathname, next.pathname)) {
+      onNavigate({ to: next.href, from: router.latestLocation.href });
+      return Promise.resolve();
+    }
     return navigate(options);
   };
 
-  // Redirects thrown from beforeLoad or a loader ignore blockers, so they still go through
   router.history.block({
     enableBeforeUnload: false,
     blockerFn: ({ currentLocation, nextLocation }) => {
       onNavigate({ to: nextLocation.href, from: currentLocation.href });
-      const nextId = completeRouteId(router, nextLocation.pathname);
-      const currentId = completeRouteId(router, currentLocation.pathname);
-      return nextId === undefined || nextId !== currentId;
+      return leavesStoryRoute(router, currentLocation.pathname, nextLocation.pathname);
     },
   });
+}
+
+function leavesStoryRoute(
+  router: Router<AnyRootRoute>,
+  currentPathname: string,
+  nextPathname: string
+): boolean {
+  const nextId = completeRouteId(router, nextPathname);
+  const currentId = completeRouteId(router, currentPathname);
+  return nextId === undefined || nextId !== currentId;
 }
 
 function completeRouteId(router: Router<AnyRootRoute>, pathname: string): string | undefined {

@@ -209,6 +209,7 @@ const Card = styled(TablePositionWrapper)(({ theme }) => ({
       '> *': { display: 'none' },
     },
     'table.docblock-argstable': { tableLayout: 'fixed' },
+    'table.docblock-argstable :is(th, td)': { boxSizing: 'border-box' },
     'table.docblock-argstable thead th:first-of-type, table.docblock-argstable td:first-of-type': {
       width: '40%',
       overflowWrap: 'anywhere',
@@ -219,10 +220,10 @@ const Card = styled(TablePositionWrapper)(({ theme }) => ({
       minWidth: 0,
     },
     // What stands beside a control, as the button that edits an object as text, goes under it, a
-    // tree of an object breaks, and a set of fields is no wider than its column.
+    // tree of an object breaks, and the fields of a set, as a date and its time, go under another.
     'td:last-of-type > div': { flexWrap: 'wrap' },
     '.rejt-tree': { minWidth: 0, overflowWrap: 'anywhere' },
-    'td fieldset': { minInlineSize: 0 },
+    'td fieldset': { minInlineSize: 0, flexWrap: 'wrap' },
   },
 }));
 

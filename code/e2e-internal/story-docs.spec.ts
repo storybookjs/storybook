@@ -663,6 +663,7 @@ test.describe('story-docs open service', () => {
     for (const docsPath of [
       '/docs/addons-docs-blocks-blocks-controls--docs',
       '/docs/addons-docs-blocks-controls-object--docs',
+      '/docs/addons-docs-blocks-controls-date--docs',
     ]) {
       test(`have rows as wide as the card on ${docsPath}`, async ({ page }) => {
         await gotoStory(page, docsPath);
@@ -672,8 +673,10 @@ test.describe('story-docs open service', () => {
           .locator('.docblock-argstable-card')
           .evaluateAll((cards) =>
             cards.flatMap((card) => {
-              const right = card.querySelector('table')!.getBoundingClientRect().right;
-              const short = [...card.querySelectorAll('tr')]
+              const table = card.querySelector('table')!;
+              const right = table.getBoundingClientRect().right;
+              // The table's own rows, not those of a table in a description.
+              const short = [...table.querySelectorAll(':scope > thead > tr, :scope > tbody > tr')]
                 .filter((row) => {
                   const shown = [...row.children].filter(
                     (cell) => getComputedStyle(cell).visibility !== 'hidden'

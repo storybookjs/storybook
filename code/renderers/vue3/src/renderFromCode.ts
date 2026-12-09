@@ -6,6 +6,7 @@ import {
   type InjectionKey,
   type ShallowRef,
   compile,
+  getCurrentInstance,
   h,
   inject,
   isReactive,
@@ -63,19 +64,110 @@ function bail<Node>(node: Node): Node {
   return node;
 }
 
+// The tags of a template that can only be components, with their line: a custom element's name
+// has no capital, and Vue's own components resolve themselves. A tag with a dot reads the setup.
+const BUILT_IN = new Set([
+  'Component',
+  'KeepAlive',
+  'Suspense',
+  'Teleport',
+  'Transition',
+  'TransitionGroup',
+]);
+function componentTags(template: string) {
+  const uncommented = template.replace(/<!--[\s\S]*?-->/g, (comment) =>
+    comment.replace(/[^\n]/g, ' ')
+  );
+  return [...uncommented.matchAll(/<([A-Z][\w-]*)(?=[\s/>])/g)]
+    .filter(([, name]) => !BUILT_IN.has(name))
+    .map(({ 1: name, index }) => ({ name, line: template.slice(0, index).split('\n').length }));
+}
+
+// The line of the first expression of a template that is no JavaScript, as Vue checks one in
+// development: a value, the statements of a listener, the parameters of a slot, a `v-for`.
+function lineOfInvalidExpression(template: string): number | undefined {
+  const invalid = (code: string) => {
+    try {
+      new Function(code);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  const check = (expression: string, kind: string) => {
+    if (kind === 'for') {
+      const [, alias = '', list = ''] =
+        /^([\s\S]*?)\s+(?:in|of)\s+([\s\S]*)$/.exec(expression) ?? [];
+      return invalid(`return (${list})`) || invalid(`(${alias.replace(/^\(|\)$/g, '')}) => {}`);
+    }
+    if (kind === 'slot') {
+      return invalid(`(${expression}) => {}`);
+    }
+    return invalid(`return (${expression})`) && (kind !== 'on' || invalid(expression));
+  };
+  type Expression = { content: string; loc: { start: { line: number } } };
+  type Node = {
+    type: number;
+    content?: Expression;
+    props?: { type: number; name: string; exp?: Expression }[];
+    branches?: { condition?: Expression }[];
+    source?: Expression;
+  };
+  let line: number | undefined;
+  try {
+    compile(template, {
+      // A node of the template as Vue reads it, with the expressions it holds: an interpolation
+      // (5), an element (1) with directives (7), and what `v-if` (9) and `v-for` (11) make of one.
+      nodeTransforms: [
+        (node) => {
+          const { type, content, props = [], branches = [], source } = node as unknown as Node;
+          const expressions: (readonly [Expression | undefined, string])[] = [
+            ...(type === 5 ? [[content, 'text'] as const] : []),
+            ...props
+              .filter((prop) => prop.type === 7)
+              .map((prop) => [prop.exp, prop.name] as const),
+            ...branches.map((branch) => [branch.condition, 'if'] as const),
+            ...(type === 11 ? [[source, 'text'] as const] : []),
+          ];
+          const found = expressions.find(
+            ([expression, kind]) => expression?.content && check(expression.content, kind)
+          );
+          if (found) {
+            line = found[0]!.loc.start.line;
+            throw found;
+          }
+        },
+      ],
+    });
+  } catch {}
+  return line;
+}
+
 // What the story's setup returned, and its args, for the template of each edit to name.
 const STORY: InjectionKey<object> = Symbol('story');
 
 export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, render, onError }) => {
   // Vue reads a template that starts with `#` as the selector of an element.
-  const draw = compile(code.replace(/^#/, '&#35;'), {
-    onError: ({ message, loc }) => {
-      throw Object.assign(
-        new SyntaxError(loc ? `${message} (${loc.start.line}:${loc.start.column})` : message),
-        { codeLine: loc?.start.line }
-      );
-    },
-  });
+  const source = code.replace(/^#/, '&#35;');
+  let draw;
+  try {
+    draw = compile(source, {
+      onError: ({ message, loc }) => {
+        throw Object.assign(
+          new SyntaxError(loc ? `${message} (${loc.start.line}:${loc.start.column})` : message),
+          { codeLine: loc?.start.line }
+        );
+      },
+    });
+  } catch (error) {
+    // Vue's compiler in a browser checks no expression, so an expression that is no JavaScript
+    // fails the whole render it makes, which names no line.
+    if (error instanceof SyntaxError && !('codeLine' in error)) {
+      Object.assign(error, { codeLine: lineOfInvalidExpression(source) });
+    }
+    throw error;
+  }
+  const tags = componentTags(source);
 
   // Vue keeps a name that starts with `$` or `_` to itself, and warns for one a setup returns.
   const names = Object.fromEntries(Object.entries(scope).filter(([name]) => !/^[$_]/.test(name)));
@@ -101,6 +193,15 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
       render: Object.assign(
         (context: object) => {
           try {
+            const app = getCurrentInstance()?.appContext.app;
+            const unknown = tags.find(
+              ({ name }) => !(name in template.components!) && !app?.component(name)
+            );
+            if (unknown) {
+              throw new Error(
+                `\`<${unknown.name}>\` on line ${unknown.line} is no component this story knows.`
+              );
+            }
             last = bail(shown.value!.draw(context, shown.value!.cache));
           } catch (error) {
             if (last === undefined) {

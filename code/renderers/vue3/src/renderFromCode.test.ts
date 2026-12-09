@@ -318,6 +318,39 @@ describe('renderFromCode', () => {
     expect(() => compile('<Button :label="1 +" />')).toThrow(SyntaxError);
   });
 
+  it.each([
+    ['<div>\n  <p>{{ GREETING + }}</p>\n</div>', 2],
+    ['<div>\n  <Button label="a" />\n  <Button :label="GREETING +" />\n</div>', 3],
+    ['<div>\n  <p v-for="n in [1, 2" :key="n">{{ n }}</p>\n</div>', 2],
+    ['<div @click="go(); stop()">\n  <p>{{ GREETING. }}</p>\n</div>', 2],
+    ['<div>\n  <p v-if="GREETING ===">a</p>\n</div>', 2],
+  ])('names the line of the expression that is no JavaScript: %s', (code, line) => {
+    expect(() => compile(code)).toThrow(expect.objectContaining({ codeLine: line }));
+  });
+
+  it("reports a component's tag that the story knows no component by, with its line", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await draw(compile('<div>\n  <Button label="a" />\n  <NoSuchThing />\n</div>'));
+
+    expect(onError).toHaveBeenCalledWith(
+      new Error('`<NoSuchThing>` on line 3 is no component this story knows.')
+    );
+  });
+
+  it('knows the tags of the components the story registers, and leaves a custom element be', async () => {
+    const html = await draw(
+      compile(
+        '<div><OnlyOfTheStory label="a" /><my-element /><Transition><b>b</b></Transition></div>',
+        ownTemplate
+      )
+    );
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(html).toBe('<div><button>a</button><my-element></my-element><b>b</b></div>');
+  });
+
   it('reports code that throws when it is drawn, in place of showing an exception', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 

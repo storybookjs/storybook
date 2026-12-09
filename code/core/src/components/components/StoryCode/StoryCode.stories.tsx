@@ -154,6 +154,72 @@ export const SaysWhatItHoldsBeforeItsEditor: Story = {
   },
 };
 
+const charactersUnderTools = (canvasElement: HTMLElement) => {
+  const tools = canvasElement.querySelector('[aria-label="Code tools"]')!.getBoundingClientRect();
+  const walker = document.createTreeWalker(
+    canvasElement.querySelector('pre, .cm-content')!,
+    NodeFilter.SHOW_TEXT
+  );
+  let under = '';
+  for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+    for (let at = 0; at < text.data.length; at++) {
+      const letter = document.createRange();
+      letter.setStart(text, at);
+      letter.setEnd(text, at + 1);
+      const box = letter.getBoundingClientRect();
+      const overlaps =
+        box.right > tools.left &&
+        box.left < tools.right &&
+        box.bottom > tools.top &&
+        box.top < tools.bottom;
+      under += overlaps ? text.data[at].trim() : '';
+    }
+  }
+  return under;
+};
+
+/**
+ * The tools in the code's corner never stand over its text: a first line that would reach under
+ * them starts below them, as code to type in and as its editor, as a phone shows it.
+ */
+export const ToolsNeverCoverTheCode: Story = {
+  args: {
+    code: '<Card className="w-full max-w-sm mx-auto">\n  <CardHeader />\n</Card>',
+    onChange: fn(),
+  },
+  decorators: [(Story) => <div style={{ width: 320 }}>{Story()}</div>],
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[class^="sb-code-"]')).not.toBeNull());
+    await expect(charactersUnderTools(canvasElement)).toBe('');
+
+    await editorOf(canvasElement);
+    await expect(charactersUnderTools(canvasElement)).toBe('');
+  },
+};
+
+/** Code without tools starts at the top, however long its first line. */
+export const WithoutToolsAtTheTop: Story = {
+  args: { ...ToolsNeverCoverTheCode.args, copyable: false },
+  decorators: ToolsNeverCoverTheCode.decorators,
+  play: async ({ canvasElement }) => {
+    const shown = canvasElement.querySelector('pre')!;
+    await expect(getComputedStyle(shown).paddingTop).toBe('16px');
+  },
+};
+
+/** A first line typed so long it would reach under the tools moves the code below them. */
+export const TypedUnderTheTools: Story = {
+  args: { code: '<Card>\n  <CardHeader />\n</Card>', onChange: fn() },
+  decorators: [(Story) => <div style={{ width: 320 }}>{Story()}</div>],
+  play: async ({ canvasElement }) => {
+    await editorOf(canvasElement);
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}{End}{ArrowLeft}');
+    await userEvent.keyboard(' aria-describedby-is-long-enough-to-reach');
+    await waitFor(() => expect(canvasElement.querySelector('.cm-line')).toHaveTextContent('reach'));
+    await expect(charactersUnderTools(canvasElement)).toBe('');
+  },
+};
+
 /**
  * The code that stands there before the editor has loaded has the colours of the editor: both read
  * the kinds of the code with the same parser and the same highlighter.

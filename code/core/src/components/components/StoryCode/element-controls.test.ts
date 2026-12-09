@@ -208,6 +208,63 @@ describe('elementRows', () => {
     expect(rows.children).toMatchObject({ control: { type: 'text' } });
   });
 
+  it("keeps the story's arg control of a prop of its component that it cannot write", () => {
+    const card = controlledElement(jsx, { code, at: 3, takesArgs: false });
+    if (typeof card !== 'object') {
+      throw new Error('The code has a Card');
+    }
+    const { rows, args, kept } = elementRows({
+      element: { ...card, props: { ...card.props, icon: { code: '<Star />' } } },
+      argTypes: {
+        title: { name: 'title', type: { name: 'string' } },
+        icon: { name: 'icon', type: { name: 'other', value: 'ReactNode' } },
+        footer: { name: 'footer', type: { name: 'string' } },
+      },
+      first: [],
+      storyId: 'card--default',
+      parameters: {},
+      inferRows,
+      content: 'children',
+      gives: (prop) => prop !== 'footer',
+      storyArgs: { icon: 'star', footer: 'Fine print' },
+    });
+    // One the tag writes as code, and one no tag gives.
+    expect(kept).toEqual(['icon', 'footer']);
+    expect(args).toMatchObject({ title: 'One', icon: 'star', footer: 'Fine print' });
+    expect(rows.footer.control).not.toEqual({ disable: true });
+    // Elements between the tags, where the component documents no `children`.
+    expect(rows.children.control).toEqual({ disable: true });
+  });
+
+  it('reads the text of an attribute as the number its prop takes', () => {
+    const { args } = elementRows({
+      element: {
+        name: 'my-counter',
+        at: 0,
+        props: { count: { value: '3' }, label: { value: '3' } },
+      },
+      argTypes: { count: { name: 'count', type: { name: 'number' } } },
+      first: [],
+      storyId: 'counter--default',
+      parameters: {},
+      inferRows,
+      content: 'children',
+      textNumbers: true,
+    });
+    expect(args).toEqual({ count: 3, label: '3' });
+    expect(
+      elementRows({
+        element: { name: 'my-counter', at: 0, props: { count: { value: '3' } } },
+        argTypes: { count: { name: 'count', type: { name: 'number' } } },
+        first: [],
+        storyId: 'counter--default',
+        parameters: {},
+        inferRows,
+        content: 'children',
+      }).args.count
+    ).toBe('3');
+  });
+
   it('gives a control to a story that takes no args', () => {
     expect(
       elementRows({
@@ -266,16 +323,20 @@ describe('elementControls', () => {
     at?: number;
     first?: string[];
     takesArgs?: boolean;
+    argTypes?: Record<string, { name: string }>;
+    language?: typeof jsx;
     names?: string[];
     fetched?: { name: string; argTypes: ArgTypes };
+    fresh?: string;
   }) => {
     const update = vi.fn();
+    const updateArgs = vi.fn();
     const reset = vi.fn();
     const onWrite = vi.fn();
-    const controls = elementControls(jsx, {
+    const controls = elementControls(input.language ?? jsx, {
       storyId: 'button--default',
       code: input.code ?? input.typed ?? fresh,
-      fresh: [fresh],
+      fresh: [input.fresh ?? fresh],
       at: input.at,
       first: input.first,
       storyCode: {
@@ -288,15 +349,17 @@ describe('elementControls', () => {
         resetWith: () => () => {},
       },
       story: {
-        component: { name: 'Button', argTypes: {} },
+        component: { name: 'Button', argTypes: input.argTypes ?? {} },
         parameters: { __isArgsStory: input.takesArgs ?? false },
         inferRows,
+        args: { tooltip: 'Help' },
+        updateArgs,
       },
       names: input.names,
       fetched: input.fetched,
       onWrite,
     });
-    return { controls, update, reset, onWrite };
+    return { controls, update, reset, onWrite, updateArgs };
   };
   const element = (controls: ReturnType<typeof read>['controls']) => {
     if (!('name' in controls)) {
@@ -310,6 +373,30 @@ describe('elementControls', () => {
     element(controls).updateArgs({ size: 'lg' });
     expect(update).toHaveBeenCalledWith('<Button size={"lg"}>Go</Button>');
     expect(reset).not.toHaveBeenCalled();
+  });
+
+  it('sets on a story that takes args what no tag gives, until the code is edited', () => {
+    const argTypes = { tooltip: { name: 'tooltip' } };
+    const language = { ...jsx, gives: (prop: string) => prop !== 'tooltip' };
+    const { controls, update, updateArgs } = read({ argTypes, language, takesArgs: true });
+    expect(element(controls).args.tooltip).toBe('Help');
+    element(controls).updateArgs({ tooltip: 'More', size: 'lg' });
+    expect(updateArgs).toHaveBeenCalledExactlyOnceWith({ tooltip: 'More' });
+    expect(update).toHaveBeenCalledWith('<Button size={"lg"}>Go</Button>');
+
+    const typed = read({ argTypes, language, takesArgs: true, typed: fresh });
+    expect(element(typed.controls).rows.tooltip.control).toEqual({ disable: true });
+    // A render that reads no args would ignore what the control sets.
+    const withoutArgs = read({ argTypes, language });
+    expect(element(withoutArgs.controls).rows.tooltip.control).toEqual({ disable: true });
+    // A write the preview has not answered yet.
+    const writing = read({
+      argTypes,
+      language,
+      takesArgs: true,
+      code: '<Button size={"lg"}>Go</Button>',
+    });
+    expect(element(writing.controls).rows.tooltip.control).toEqual({ disable: true });
   });
 
   it('writes every prop of one change into the code at once', () => {
@@ -374,6 +461,22 @@ describe('elementControls', () => {
     expect(rows({ names: ['Card'], fetched })).toContain('tone');
     expect(rows({ names: ['Card'], fetched: { ...fetched, name: 'Menu' } })).not.toContain('tone');
     expect(rows({ names: undefined, fetched })).not.toContain('tone');
+  });
+
+  it('keeps no arg control for an element of another component, which has no args', () => {
+    const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
+    const fetched = { name: 'Card', argTypes: { tone: { name: 'tone' } } };
+    const language = { ...jsx, gives: (prop: string) => prop !== 'tone' };
+    const { controls } = read({
+      code: nested,
+      fresh: nested,
+      at: 1,
+      names: ['Card'],
+      fetched,
+      language,
+      takesArgs: true,
+    });
+    expect(element(controls).rows.tone.control).toEqual({ disable: true });
   });
 
   it('leaves the args on for a function that takes them, also once it is typed', () => {

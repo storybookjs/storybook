@@ -402,6 +402,10 @@ export const StoryCode = ({
   const [crowded, setCrowded] = useState(false);
   useLayoutEffect(() => {
     measure.current = () => {
+      // A place that is hidden has no width to fit the code in.
+      if (!place.current!.clientWidth) {
+        return;
+      }
       if ((view.current?.state.doc.toString() ?? shown) === shown) {
         setNarrowPlace(place.current!.clientWidth < NARROW_PX);
       }
@@ -416,7 +420,8 @@ export const StoryCode = ({
       const reach = line
         ? range.getBoundingClientRect().width
         : editing!.state.doc.line(1).length * editing!.defaultCharacterWidth;
-      const room = toolsBox.current ? toolsBox.current.offsetLeft - TOOLS_INSET : Infinity;
+      const box = toolsBox.current;
+      const room = box?.offsetWidth ? box.offsetLeft - TOOLS_INSET : Infinity;
       setCrowded((was) => (editing && was) || CODE_INSET + reach > room);
     };
   });
@@ -424,7 +429,7 @@ export const StoryCode = ({
     let left = false;
     const observer = new ResizeObserver(() => measure.current());
     observer.observe(place.current!);
-    // Type that loads later is another width.
+    // A web font that loads later draws the code at another width.
     document.fonts?.ready.then(() => !left && measure.current());
     return () => {
       left = true;
@@ -542,7 +547,6 @@ export const StoryCode = ({
     intent.current = undefined;
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
-    measure.current();
     const takeBack = () =>
       setTimeout(() => {
         if (holding.current && document.activeElement?.tagName === 'IFRAME') {
@@ -581,7 +585,7 @@ export const StoryCode = ({
 
   // In a layout effect, so the form for the width of the place is the one first painted.
   const toolCount = Number(copyable) + Number(Boolean(tools)) + Number(Boolean(onReset));
-  useLayoutEffect(() => measure.current(), [shown, toolCount]);
+  useLayoutEffect(() => measure.current(), [shown, toolCount, editor]);
 
   useEffect(() => {
     if (!copied) {

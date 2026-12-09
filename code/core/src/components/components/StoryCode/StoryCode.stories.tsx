@@ -197,6 +197,16 @@ export const ToolsNeverCoverTheCode: Story = {
   },
 };
 
+/** Code without tools starts at the top, however long its first line. */
+export const WithoutToolsAtTheTop: Story = {
+  args: { ...ToolsNeverCoverTheCode.args, copyable: false },
+  decorators: ToolsNeverCoverTheCode.decorators,
+  play: async ({ canvasElement }) => {
+    const shown = canvasElement.querySelector('pre')!;
+    await expect(getComputedStyle(shown).paddingTop).toBe('16px');
+  },
+};
+
 /** A first line typed so long it would reach under the tools moves the code below them. */
 export const TypedUnderTheTools: Story = {
   args: { code: '<Card>\n  <CardHeader />\n</Card>', onChange: fn() },

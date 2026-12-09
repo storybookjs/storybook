@@ -27,15 +27,15 @@ function parse(selectorList: string): Selector[] {
     } else if (name) {
       if (dot) {
         if (dot === '.') {
-          current.classes.push(name.toLowerCase());
+          current.classes.push(name);
         } else {
-          current.attributes.push(['id', name.toLowerCase()]);
+          current.attributes.push(['id', name]);
         }
       } else {
         current.tag = name;
       }
     } else if (attribute) {
-      current.attributes.push([attribute.replaceAll('\\', ''), value?.toLowerCase()]);
+      current.attributes.push([attribute.replaceAll('\\', ''), value]);
     } else if (close && outer) {
       current = outer;
       outer = undefined;
@@ -68,21 +68,25 @@ function matches(
   attributes: Map<string, string>
 ): boolean {
   const has = ([name, value]: [string, string?]) =>
-    attributes.has(name) && (!value || attributes.get(name) === value);
+    attributes.has(name) && (!value || attributes.get(name) === value.toLowerCase());
   const classes = (attributes.get('class') ?? '').split(/\s+/);
   return (
     (selector.tag === undefined || selector.tag === element.name) &&
     selector.attributes.every(has) &&
-    selector.classes.every((name) => classes.includes(name)) &&
+    selector.classes.every((name) => classes.includes(name.toLowerCase())) &&
     !selector.not.some((not) => matches(not, element, attributes))
   );
 }
 
-// Whether `element` matches the CSS selector `selectorList`, as Angular matches a directive.
-export const matchesSelector = (element: CodeElement, selectorList: string) => {
+// The first selector of `selectorList` that `element` matches, as Angular matches a directive.
+const matched = (element: CodeElement, selectorList: string) => {
   const attributes = attributesOf(element);
-  return parse(selectorList).some((selector) => matches(selector, element, attributes));
+  return parse(selectorList).find((selector) => matches(selector, element, attributes));
 };
+
+// Whether `element` matches the CSS selector `selectorList`, as Angular matches a directive.
+export const matchesSelector = (element: CodeElement, selectorList: string) =>
+  matched(element, selectorList) !== undefined;
 
 // A tag that opens with `tag` and what `selector` names: its attributes and classes.
 const opening = (tag: string, { attributes, classes }: Selector) =>
@@ -95,15 +99,15 @@ const opening = (tag: string, { attributes, classes }: Selector) =>
 // What a tag opens with to match `selectorList`: the tag, attributes and classes of its first
 // selector that names a tag. `undefined` for a list of attribute selectors only.
 export function openingOf(selectorList: string): string | undefined {
-  const selector = parse(selectorList).find(({ tag }) => tag !== undefined);
-  return selector && opening(selector.tag!, selector);
+  const selector = parse(selectorList).find(
+    (one): one is Selector & { tag: string } => one.tag !== undefined
+  );
+  return selector && opening(selector.tag, selector);
 }
 
 // How a head names `element`: by its tag and what of it the first selector of `selectorList` that
-// it matches names, as `button hlmBtn` for `button[hlmBtn]`. Another directive's attributes are not
-// named, as the rows are not its props.
+// it matches names, as `button hlmBtn` for `button[hlmBtn]`.
 export function headOf(element: CodeElement, selectorList: string): string | undefined {
-  const attributes = attributesOf(element);
-  const selector = parse(selectorList).find((one) => matches(one, element, attributes));
+  const selector = matched(element, selectorList);
   return selector && opening(element.name, selector);
 }

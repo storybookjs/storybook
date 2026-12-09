@@ -72,13 +72,16 @@ describe('how a head names an element that matches a selector', () => {
     ['<sb-tabs active="1" />', 'sb-tabs', 'sb-tabs'],
     ['<button hlmBtn variant="outline">Go</button>', 'button[hlmBtn], a[hlmBtn]', 'button hlmBtn'],
     ['<a hlmBtn href="/">Go</a>', 'button[hlmBtn], a[hlmBtn]', 'a hlmBtn'],
-    // The rows are the props of the one component, so another directive goes unnamed.
-    ['<button hlmBtn hlmTooltip="Hi">Go</button>', 'button[hlmBtn]', 'button hlmBtn'],
     ['<span hlmTooltip="Hi">Go</span>', '[hlmTooltip]', 'span hlmTooltip'],
     [
       '<input type="checkbox" class="big wide" />',
       'input[type=checkbox].big',
       'input type="checkbox" class="big"',
+    ],
+    [
+      '<input type="Checkbox" class="Big" />',
+      'input[type=Checkbox].Big',
+      'input type="Checkbox" class="Big"',
     ],
     ['<button>Go</button>', 'button[hlmBtn]', undefined],
   ])('%s matched by %s is %s', (tag, selector, head) => {

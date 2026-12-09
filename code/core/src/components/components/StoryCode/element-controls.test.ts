@@ -459,6 +459,7 @@ describe('elementControls', () => {
     expect(element(read({ language, typed: nested, at: 1, names: ['Card'] }).controls).name).toBe(
       'Card:Card'
     );
+    expect(element(read({ language, typed: nested, at: 1 }).controls).name).toBe('Card:undefined');
     expect(element(read({ typed: nested, at: 1, names: ['Card'] }).controls).name).toBe('Card');
   });
 

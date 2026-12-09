@@ -63,9 +63,8 @@ const Tools = styled.div({
 
 /**
  * Whether the narrow form of the code suits its place better than the code as it is written: where
- * the code does not fit, the place is nearer the narrow form's width. A line a few columns too long
- * scrolls rather than the code losing half of its width. A character of a monospace font is about
- * 0.6em wide.
+ * the code does not fit its place and the narrow form is narrower. A character of a monospace font
+ * is about 0.6em wide.
  */
 function useNarrowPlace(
   place: RefObject<HTMLElement | null>,
@@ -98,7 +97,7 @@ function useNarrowPlace(
   }
   const wide = columns(code);
   const slim = columns(narrow);
-  return slim < wide && placeColumns < (wide + slim) / 2;
+  return slim < wide && wide > placeColumns;
 }
 
 export interface StoryCodeProps {
@@ -109,7 +108,7 @@ export interface StoryCodeProps {
   code: string;
   /**
    * `code` written for a narrow place, which shows it in its place while it is not typed in, when
-   * `code` does not fit there and the place is nearer this one's width. `code` is what is copied.
+   * `code` does not fit there and this one is narrower. `code` is what is copied.
    */
   narrow?: string;
   /**

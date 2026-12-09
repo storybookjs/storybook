@@ -308,6 +308,45 @@ describe('useElementControls', () => {
     expect(drawn.every((controls) => 'step' in (controls as { rows: object }).rows)).toBe(true);
   });
 
+  it('keeps the rows of the code that last read whole while a quote is open, key by key', async () => {
+    const button = '<Button size={"sm"}>Go</Button>';
+    const rendered = page('button--typed', [{ code: button }], storyCodeOf(), {
+      ...story,
+      component: { name: 'Button', argTypes: {} },
+    });
+    await named(rendered, 'Button');
+    const typed = ' label="hi"';
+    let whole = Object.keys(elementOf(rendered).rows);
+    for (let length = 1; length <= typed.length; length++) {
+      const text = button.slice(0, 7) + typed.slice(0, length) + button.slice(7);
+      act(() => rendered.result.current.carets[0](text, 7 + length));
+      const { rows, args } = elementOf(rendered);
+      // No row says markup that an open quote swallowed.
+      expect(
+        Object.values(args).filter((value) => /[<>"]/.test(String(value))),
+        text
+      ).toStrictEqual([]);
+      if (/="[^"]*$/.test(typed.slice(0, length))) {
+        expect(Object.keys(rows), text).toStrictEqual(whole);
+      } else {
+        whole = Object.keys(rows);
+      }
+    }
+    expect(elementOf(rendered).args).toMatchObject({ label: 'hi', size: 'sm' });
+  });
+
+  it('writes nothing from the controls of code that does not read whole when it is first read', async () => {
+    const half = '<Button label=" size={"sm"}>Go</Button>';
+    const storyCode = storyCodeOf(half);
+    const rendered = page('button--half', [{ code: half }], storyCode, {
+      ...story,
+      component: { name: 'Button', argTypes: {} },
+    });
+    await named(rendered, 'Button');
+    act(() => elementOf(rendered).updateArgs({ size: 'lg' }));
+    expect(storyCode.update).not.toHaveBeenCalled();
+  });
+
   it('keeps no rows of the story it was of before', async () => {
     const service = {
       queries: {

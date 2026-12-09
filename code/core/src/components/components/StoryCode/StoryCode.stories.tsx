@@ -133,6 +133,28 @@ export const OpensTheKeyboardAtATap: Story = {
 };
 
 /**
+ * Until its editor is there, code to type in says what it holds whenever that changes, as its
+ * editor does: the controls of a story read the code from there.
+ */
+export const SaysWhatItHoldsBeforeItsEditor: Story = {
+  args: { onChange: fn(), onCaret: fn() },
+  render: function Render(args) {
+    const [code, setCode] = React.useState(args.code);
+    return (
+      <>
+        <StoryCode {...args} code={code} />
+        <button onClick={() => setCode('<Button />')}>Change the code</button>
+      </>
+    );
+  },
+  play: async ({ args, canvas, canvasElement }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Change the code' }));
+    await waitFor(() => expect(args.onCaret).toHaveBeenLastCalledWith('<Button />', undefined));
+    await expect(canvasElement.querySelector('.cm-content')).toBeNull();
+  },
+};
+
+/**
  * The code that stands there before the editor has loaded has the colours of the editor: both read
  * the kinds of the code with the same parser and the same highlighter.
  */

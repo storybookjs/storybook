@@ -36,8 +36,6 @@ export const Demo: Story = {
       ListItem,
     },
     setup() {
-      // eslint-disable-next-line import/no-named-default
-
       return { navigationMenuTriggerStyle }
     },
     template: `

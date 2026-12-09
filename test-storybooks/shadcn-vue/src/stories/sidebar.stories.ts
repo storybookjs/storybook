@@ -239,11 +239,6 @@ export const YourFirstSidebar: Story = {
       SidebarProvider,
       SidebarTrigger,
     },
-    setup() {
-      // Menu items.
-
-      return {}
-    },
     template: `
       <SidebarProvider>
         <Sidebar>

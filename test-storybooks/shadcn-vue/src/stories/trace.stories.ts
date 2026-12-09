@@ -75,8 +75,6 @@ export const Demo: Story = {
 
     return {
       components: {
-        DefineThinkingLine,
-        ThinkingLine,
         ArrowUpRightIcon,
         CircleAlertIcon,
         CircleCheckIcon,
@@ -96,6 +94,8 @@ export const Demo: Story = {
         TraceIcon,
         TraceLine,
         TraceTitle,
+        DefineThinkingLine,
+        ThinkingLine,
       },
       setup() {
         interface TextPart {
@@ -1400,8 +1400,6 @@ export const Reasoning: Story = {
 
     return {
       components: {
-        DefineThinkingLine,
-        ThinkingLine,
         BrainIcon,
         Bubble,
         BubbleContent,
@@ -1415,6 +1413,8 @@ export const Reasoning: Story = {
         TraceIcon,
         TraceLine,
         TraceTitle,
+        DefineThinkingLine,
+        ThinkingLine,
       },
       setup() {
         interface Part {
@@ -1737,16 +1737,7 @@ export const Tool: Story = {
         return status.value === 'streaming' && message === messages.value.at(-1)
       }
 
-      return {
-        messages,
-        busy,
-        nextMessage,
-        sendMessage,
-        reset,
-        getMessageText,
-        groupParts,
-        isLive,
-      }
+      return { messages, busy, nextMessage, sendMessage, reset, getMessageText, groupParts, isLive }
     },
     template: `
       <div class="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">

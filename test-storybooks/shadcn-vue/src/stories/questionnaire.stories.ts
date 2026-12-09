@@ -73,6 +73,28 @@ export const Demo: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        {
+          choices: [{ value: 'tool-calls' }, { value: 'approvals' }, { value: 'handoffs' }],
+          name: 'direction',
+          required: true,
+        },
+        {
+          choices: [
+            { value: 'progress' },
+            { value: 'decisions' },
+            { value: 'risks' },
+            { value: 'next-step' },
+          ],
+          name: 'signals',
+        },
+        {
+          choices: [{ value: 'now' }, { value: 'next-cycle' }, { value: 'backlog' }],
+          name: 'timing',
+          required: true,
+        },
+      ] as const
+
       function handleSubmit(event: Event) {
         event.preventDefault()
 
@@ -84,33 +106,13 @@ export const Demo: Story = {
         })
       }
 
-      return { handleSubmit }
+      return { items, handleSubmit }
     },
     template: `
       <Questionnaire
         class="mx-auto max-w-md"
         default-item="direction"
-        :items="[
-          {
-            choices: [{ value: 'tool-calls' }, { value: 'approvals' }, { value: 'handoffs' }],
-            name: 'direction',
-            required: true,
-          },
-          {
-            choices: [
-              { value: 'progress' },
-              { value: 'decisions' },
-              { value: 'risks' },
-              { value: 'next-step' },
-            ],
-            name: 'signals',
-          },
-          {
-            choices: [{ value: 'now' }, { value: 'next-cycle' }, { value: 'backlog' }],
-            name: 'timing',
-            required: true,
-          },
-        ]"
+        :items="items"
         shortcuts="letters"
         @submit="handleSubmit"
       >
@@ -226,6 +228,19 @@ export const MultipleSelection: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        {
+          choices: [
+            { value: 'source' },
+            { value: 'tests' },
+            { value: 'docs' },
+            { value: 'history' },
+          ],
+          name: 'context',
+          required: true,
+        },
+      ] as const
+
       function handleSubmit(event: Event) {
         event.preventDefault()
 
@@ -236,23 +251,12 @@ export const MultipleSelection: Story = {
         })
       }
 
-      return { handleSubmit }
+      return { items, handleSubmit }
     },
     template: `
       <Questionnaire
         class="mx-auto max-w-md"
-        :items="[
-          {
-            choices: [
-              { value: 'source' },
-              { value: 'tests' },
-              { value: 'docs' },
-              { value: 'history' },
-            ],
-            name: 'context',
-            required: true,
-          },
-        ]"
+        :items="items"
         shortcuts="letters"
         @submit="handleSubmit"
       >
@@ -307,6 +311,14 @@ export const FreeformAnswer: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        {
+          choices: [{ value: 'incremental' }, { value: 'module' }, { value: 'rewrite' }],
+          name: 'approach',
+          required: true,
+        },
+      ] as const
+
       function handleSubmit(event: Event) {
         event.preventDefault()
 
@@ -317,18 +329,12 @@ export const FreeformAnswer: Story = {
         })
       }
 
-      return { handleSubmit }
+      return { items, handleSubmit }
     },
     template: `
       <Questionnaire
         class="mx-auto max-w-md"
-        :items="[
-          {
-            choices: [{ value: 'incremental' }, { value: 'module' }, { value: 'rewrite' }],
-            name: 'approach',
-            required: true,
-          },
-        ]"
+        :items="items"
         shortcuts="letters"
         @submit="handleSubmit"
       >
@@ -388,6 +394,12 @@ export const ExplicitSkip: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        { name: 'task', required: true },
+        { name: 'constraints' },
+        { name: 'review', required: true },
+      ] as const
+
       const constraintStatus = ref<QuestionnaireItemStatus>('unanswered')
 
       function handleSubmit(event: Event) {
@@ -402,17 +414,13 @@ export const ExplicitSkip: Story = {
         })
       }
 
-      return { constraintStatus, handleSubmit }
+      return { items, constraintStatus, handleSubmit }
     },
     template: `
       <Questionnaire
         class="mx-auto max-w-md"
         default-item="task"
-        :items="[
-          { name: 'task', required: true },
-          { name: 'constraints' },
-          { name: 'review', required: true },
-        ]"
+        :items="items"
         @submit="handleSubmit"
       >
         <QuestionnaireProgress />
@@ -516,6 +524,14 @@ export const Shortcuts: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        {
+          choices: [{ value: 'inspect' }, { value: 'tests' }, { value: 'patch' }],
+          name: 'action',
+          required: true,
+        },
+      ] as const
+
       const mode = ref<'letters' | 'numbers' | 'none'>('letters')
 
       const shortcuts = computed<QuestionnaireShortcutMode | undefined>(() =>
@@ -532,7 +548,7 @@ export const Shortcuts: Story = {
         })
       }
 
-      return { mode, shortcuts, handleSubmit }
+      return { items, mode, shortcuts, handleSubmit }
     },
     template: `
       <div class="relative mx-auto flex h-full w-full max-w-md flex-col">
@@ -550,13 +566,7 @@ export const Shortcuts: Story = {
 
         <Questionnaire
           class="mt-auto"
-          :items="[
-            {
-              choices: [{ value: 'inspect' }, { value: 'tests' }, { value: 'patch' }],
-              name: 'action',
-              required: true,
-            },
-          ]"
+          :items="items"
           :shortcuts="shortcuts"
           @submit="handleSubmit"
         >
@@ -628,6 +638,11 @@ export const CustomValidation: Story = {
     setup() {
       type ItemName = 'detail' | 'audience'
 
+      const items = [
+        { name: 'detail', required: true },
+        { name: 'audience', required: true },
+      ] as const
+
       const questionnaireSchema = z
         .object({
           detail: z.enum(['summary', 'complete']),
@@ -685,13 +700,13 @@ export const CustomValidation: Story = {
         }
       }
 
-      return { item, errors, clearError, handleSubmit }
+      return { items, item, errors, clearError, handleSubmit }
     },
     template: `
       <Questionnaire
         v-model:item="item"
         class="mx-auto max-w-md"
-        :items="[{ name: 'detail', required: true }, { name: 'audience', required: true }]"
+        :items="items"
         @submit="handleSubmit"
       >
         <Card class="w-full">
@@ -793,6 +808,12 @@ export const Controlled: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        { name: 'scope', required: true },
+        { name: 'checks', required: true },
+        { name: 'output', required: true },
+      ] as const
+
       const itemLabels: Record<string, string> = {
         scope: 'Change scope',
         checks: 'Verification',
@@ -812,7 +833,7 @@ export const Controlled: Story = {
         })
       }
 
-      return { item, label, handleSubmit }
+      return { items, item, label, handleSubmit }
     },
     template: `
       <div class="relative mx-auto flex h-full w-full max-w-md flex-col">
@@ -823,11 +844,7 @@ export const Controlled: Story = {
         <Questionnaire
           v-model:item="item"
           class="mt-auto"
-          :items="[
-            { name: 'scope', required: true },
-            { name: 'checks', required: true },
-            { name: 'output', required: true },
-          ]"
+          :items="items"
           @submit="handleSubmit"
         >
           <QuestionnaireProgress />
@@ -925,6 +942,12 @@ export const Resume: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        { name: 'change', required: true },
+        { name: 'verification', required: true },
+        { name: 'notes' },
+      ] as const
+
       function handleSubmit(event: Event) {
         event.preventDefault()
 
@@ -936,17 +959,13 @@ export const Resume: Story = {
         })
       }
 
-      return { handleSubmit, toast }
+      return { items, handleSubmit, toast }
     },
     template: `
       <Questionnaire
         class="mx-auto max-w-md"
         default-item="verification"
-        :items="[
-          { name: 'change', required: true },
-          { name: 'verification', required: true },
-          { name: 'notes' },
-        ]"
+        :items="items"
         @reset="toast('Saved answers restored')"
         @submit="handleSubmit"
       >
@@ -1170,6 +1189,11 @@ export const NavigationState: Story = {
     setup() {
       type ItemName = 'permission' | 'verification'
 
+      const items = [
+        { name: 'permission', required: true },
+        { name: 'verification', required: true },
+      ] as const
+
       const item = ref<ItemName>('permission')
       const statuses = ref<Record<ItemName, QuestionnaireItemStatus>>({
         permission: 'unanswered',
@@ -1192,16 +1216,13 @@ export const NavigationState: Story = {
         })
       }
 
-      return { item, unanswered, setStatus, handleSubmit }
+      return { items, item, unanswered, setStatus, handleSubmit }
     },
     template: `
       <Questionnaire
         v-model:item="item"
         class="mx-auto max-w-md"
-        :items="[
-          { name: 'permission', required: true },
-          { name: 'verification', required: true },
-        ]"
+        :items="items"
         @submit="handleSubmit"
       >
         <QuestionnaireProgress />
@@ -1287,6 +1308,13 @@ export const CustomProgress: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        { name: 'scope', required: true },
+        { name: 'strategy', required: true },
+        { name: 'tests', required: true },
+        { name: 'delivery', required: true },
+      ] as const
+
       function handleSubmit(event: Event) {
         event.preventDefault()
 
@@ -1297,18 +1325,13 @@ export const CustomProgress: Story = {
         })
       }
 
-      return { handleSubmit }
+      return { items, handleSubmit }
     },
     template: `
       <Questionnaire
         class="mx-auto max-w-md"
         default-item="scope"
-        :items="[
-          { name: 'scope', required: true },
-          { name: 'strategy', required: true },
-          { name: 'tests', required: true },
-          { name: 'delivery', required: true },
-        ]"
+        :items="items"
         @submit="handleSubmit"
       >
         <QuestionnaireProgress v-slot="{ current, total }" class="w-full">
@@ -1426,6 +1449,15 @@ export const AnimatedItems: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        { name: 'task', required: true },
+        { name: 'review', required: true },
+        { name: 'delivery', required: true },
+      ] as const
+
+      const itemClass =
+        'data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none'
+
       function handleSubmit(event: Event) {
         event.preventDefault()
 
@@ -1436,22 +1468,18 @@ export const AnimatedItems: Story = {
         })
       }
 
-      return { handleSubmit }
+      return { items, itemClass, handleSubmit }
     },
     template: `
       <Questionnaire
         class="mx-auto max-w-md"
         default-item="task"
-        :items="[
-          { name: 'task', required: true },
-          { name: 'review', required: true },
-          { name: 'delivery', required: true },
-        ]"
+        :items="items"
         @submit="handleSubmit"
       >
         <QuestionnaireProgress />
 
-        <QuestionnaireItem class="data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none" name="task" required>
+        <QuestionnaireItem :class="itemClass" name="task" required>
           <QuestionnaireTitle>
             What should the agent do?
           </QuestionnaireTitle>
@@ -1472,7 +1500,7 @@ export const AnimatedItems: Story = {
           <QuestionnaireError />
         </QuestionnaireItem>
 
-        <QuestionnaireItem class="data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none" name="review" required>
+        <QuestionnaireItem :class="itemClass" name="review" required>
           <QuestionnaireTitle>
             How should the work be reviewed?
           </QuestionnaireTitle>
@@ -1493,7 +1521,7 @@ export const AnimatedItems: Story = {
           <QuestionnaireError />
         </QuestionnaireItem>
 
-        <QuestionnaireItem class="data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none" name="delivery" required>
+        <QuestionnaireItem :class="itemClass" name="delivery" required>
           <QuestionnaireTitle>
             How should the result be delivered?
           </QuestionnaireTitle>
@@ -1563,6 +1591,19 @@ export const CardExample: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        {
+          choices: [{ value: 'fix' }, { value: 'refactor' }, { value: 'docs' }],
+          name: 'task',
+          required: true,
+        },
+        {
+          choices: [{ value: 'summary' }, { value: 'files' }, { value: 'review' }],
+          name: 'output',
+          required: true,
+        },
+      ] as const
+
       function handleSubmit(event: Event) {
         event.preventDefault()
 
@@ -1573,24 +1614,13 @@ export const CardExample: Story = {
         })
       }
 
-      return { handleSubmit }
+      return { items, handleSubmit }
     },
     template: `
       <Questionnaire
         class="mx-auto max-w-md"
         default-item="task"
-        :items="[
-          {
-            choices: [{ value: 'fix' }, { value: 'refactor' }, { value: 'docs' }],
-            name: 'task',
-            required: true,
-          },
-          {
-            choices: [{ value: 'summary' }, { value: 'files' }, { value: 'review' }],
-            name: 'output',
-            required: true,
-          },
-        ]"
+        :items="items"
         shortcuts="numbers"
         @submit="handleSubmit"
       >
@@ -1701,6 +1731,11 @@ export const DialogExample: Story = {
       QuestionnaireTitle,
     },
     setup() {
+      const items = [
+        { name: 'scope', required: true },
+        { name: 'tests', required: true },
+      ] as const
+
       const open = ref(false)
 
       function handleSubmit(event: Event) {
@@ -1714,7 +1749,7 @@ export const DialogExample: Story = {
         })
       }
 
-      return { open, handleSubmit }
+      return { items, open, handleSubmit }
     },
     template: `
       <Dialog v-model:open="open">
@@ -1724,7 +1759,7 @@ export const DialogExample: Story = {
           </Button>
         </DialogTrigger>
         <DialogContent>
-          <Questionnaire default-item="scope" :items="[{ name: 'scope', required: true }, { name: 'tests', required: true }]" @submit="handleSubmit">
+          <Questionnaire default-item="scope" :items="items" @submit="handleSubmit">
             <QuestionnaireItem name="scope" required>
               <DialogHeader>
                 <QuestionnaireProgress />

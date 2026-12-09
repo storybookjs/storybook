@@ -3,6 +3,7 @@ import { VisAxis, VisGroupedBar, VisXYContainer } from '@unovis/vue'
 import { computed, ref } from 'vue'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
+  type ChartConfig,
   ChartContainer,
   ChartCrosshair,
   ChartLegendContent,
@@ -139,7 +140,20 @@ export const Demo: Story = {
         { date: new Date('2024-06-30'), desktop: 446, mobile: 400 },
       ]
 
-      type Data = (typeof chartData)[number]
+      const chartConfig = {
+        views: {
+          label: 'Page Views',
+          color: undefined,
+        },
+        desktop: {
+          label: 'Desktop',
+          color: 'var(--chart-2)',
+        },
+        mobile: {
+          label: 'Mobile',
+          color: 'var(--chart-1)',
+        },
+      } satisfies ChartConfig
 
       const activeChart = ref('desktop')
       const total = computed(() => ({
@@ -147,7 +161,7 @@ export const Demo: Story = {
         mobile: chartData.reduce((acc, curr) => acc + curr.mobile, 0),
       }))
 
-      return { chartData, activeChart, total, ChartTooltipContent, componentToString }
+      return { chartData, chartConfig, activeChart, total, ChartTooltipContent, componentToString }
     },
     template: `
       <Card class="py-4 sm:py-0">
@@ -162,7 +176,7 @@ export const Demo: Story = {
             <button
               :data-active="activeChart === 'desktop'"
               class="data-[active=true]:bg-muted/50 flex flex-1 flex-col justify-center gap-1 border-t px-6 py-4 text-left even:border-l sm:border-t-0 sm:border-l sm:px-8 sm:py-6"
-              @click="'desktop'"
+              @click="activeChart = 'desktop'"
             >
               <span class="text-muted-foreground text-xs">
                 Desktop
@@ -174,7 +188,7 @@ export const Demo: Story = {
             <button
               :data-active="activeChart === 'mobile'"
               class="data-[active=true]:bg-muted/50 flex flex-1 flex-col justify-center gap-1 border-t px-6 py-4 text-left even:border-l sm:border-t-0 sm:border-l sm:px-8 sm:py-6"
-              @click="'mobile'"
+              @click="activeChart = 'mobile'"
             >
               <span class="text-muted-foreground text-xs">
                 Mobile
@@ -186,30 +200,32 @@ export const Demo: Story = {
           </div>
         </CardHeader>
         <CardContent class="px-2 sm:p-6">
-          <ChartContainer :config="{
-            views: { label: 'Page Views', color: undefined },
-            desktop: { label: 'Desktop', color: 'var(--chart-2)' },
-            mobile: { label: 'Mobile', color: 'var(--chart-1)' },
-          }" class="aspect-auto h-[250px] w-full" cursor>
+          <ChartContainer :config="chartConfig" class="aspect-auto h-[250px] w-full" cursor>
             <VisXYContainer
               :data="chartData"
               :margin="{ left: -24 }"
               :y-domain="[0, undefined]"
             >
               <VisGroupedBar
-                :x="d => d.date"
-                :y="d => d[activeChart]"
-                :color="{ views: { label: 'Page Views', color: undefined }, desktop: { label: 'Desktop', color: 'var(--chart-2)' }, mobile: { label: 'Mobile', color: 'var(--chart-1)' } }[activeChart].color"
+                :x="(d) => d.date"
+                :y="(d) => d[activeChart]"
+                :color="chartConfig[activeChart].color"
                 :bar-padding="0.1"
                 :rounded-corners="false"
               />
               <VisAxis
                 type="x"
-                :x="d => d.date"
+                :x="(d) => d.date"
                 :tick-line="false"
                 :domain-line="false"
                 :grid-line="false"
-                :tick-format="d => { const date = new Date(d); return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }"
+                :tick-format="(d) => {
+                  const date = new Date(d)
+                  return date.toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                  })
+                }"
               />
               <VisAxis
                 type="y"
@@ -219,7 +235,15 @@ export const Demo: Story = {
               />
               <ChartTooltip />
               <ChartCrosshair
-                :template="componentToString({ views: { label: 'Page Views', color: undefined }, desktop: { label: 'Desktop', color: 'var(--chart-2)' }, mobile: { label: 'Mobile', color: 'var(--chart-1)' } }, ChartTooltipContent, { labelFormatter(d) { return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); } })"
+                :template="componentToString(chartConfig, ChartTooltipContent, {
+                  labelFormatter(d) {
+                    return new Date(d).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })
+                  },
+                })"
                 color="#0000"
               />
             </VisXYContainer>
@@ -283,19 +307,25 @@ export const YourFirstChart: Story = {
         { date: new Date('2024-06-01'), desktop: 214, mobile: 140 },
       ]
 
-      type Data = (typeof chartData)[number]
+      const chartConfig = {
+        desktop: {
+          label: 'Desktop',
+          color: '#2563eb',
+        },
+        mobile: {
+          label: 'Mobile',
+          color: '#60a5fa',
+        },
+      } satisfies ChartConfig
 
-      return { chartData }
+      return { chartData, chartConfig }
     },
     template: `
-      <ChartContainer :config="{
-        desktop: { label: 'Desktop', color: '#2563eb' },
-        mobile: { label: 'Mobile', color: '#60a5fa' },
-      }" class="min-h-[200px] w-full">
+      <ChartContainer :config="chartConfig" class="min-h-[200px] w-full">
         <VisXYContainer :data="chartData">
           <VisGroupedBar
-            :x="d => d.date"
-            :y="[d => d.desktop, d => d.mobile]"
+            :x="(d) => d.date"
+            :y="[(d) => d.desktop, (d) => d.mobile]"
             :color="['#2563eb', '#60a5fa']"
             :rounded-corners="4"
             bar-padding="0.1"
@@ -357,19 +387,25 @@ export const AddAnAxis: Story = {
         { date: new Date('2024-06-01'), desktop: 214, mobile: 140 },
       ]
 
-      type Data = (typeof chartData)[number]
+      const chartConfig = {
+        desktop: {
+          label: 'Desktop',
+          color: '#2563eb',
+        },
+        mobile: {
+          label: 'Mobile',
+          color: '#60a5fa',
+        },
+      } satisfies ChartConfig
 
-      return { chartData }
+      return { chartData, chartConfig }
     },
     template: `
-      <ChartContainer :config="{
-        desktop: { label: 'Desktop', color: '#2563eb' },
-        mobile: { label: 'Mobile', color: '#60a5fa' },
-      }" class="min-h-[200px] w-full">
+      <ChartContainer :config="chartConfig" class="min-h-[200px] w-full">
         <VisXYContainer :data="chartData">
           <VisGroupedBar
-            :x="d => d.date"
-            :y="[d => d.desktop, d => d.mobile]"
+            :x="(d) => d.date"
+            :y="[(d) => d.desktop, (d) => d.mobile]"
             :color="['#2563eb', '#60a5fa']"
             :rounded-corners="4"
             bar-padding="0.1"
@@ -377,16 +413,21 @@ export const AddAnAxis: Story = {
           />
           <VisAxis
             type="x"
-            :x="d => d.date"
+            :x="(d) => d.date"
             :tick-line="false"
             :domain-line="false"
             :grid-line="false"
-            :tick-format="d => { const date = new Date(d); return date.toLocaleDateString('en-US', { month: 'short' }); }"
+            :tick-format="(d) => {
+              const date = new Date(d)
+              return date.toLocaleDateString('en-US', {
+                month: 'short',
+              })
+            }"
             :tick-values="chartData.map(d => d.date)"
           />
           <VisAxis
             type="y"
-            :tick-format="d => ''"
+            :tick-format="(d) => ''"
             :tick-line="false"
             :domain-line="false"
             :grid-line="true"
@@ -435,19 +476,25 @@ export const AddTooltip: Story = {
         { date: new Date('2024-06-01'), desktop: 214, mobile: 140 },
       ]
 
-      type Data = (typeof chartData)[number]
+      const chartConfig = {
+        desktop: {
+          label: 'Desktop',
+          color: '#2563eb',
+        },
+        mobile: {
+          label: 'Mobile',
+          color: '#60a5fa',
+        },
+      } satisfies ChartConfig
 
-      return { chartData, ChartTooltipContent, componentToString }
+      return { chartData, chartConfig, ChartTooltipContent, componentToString }
     },
     template: `
-      <ChartContainer :config="{
-        desktop: { label: 'Desktop', color: '#2563eb' },
-        mobile: { label: 'Mobile', color: '#60a5fa' },
-      }" class="min-h-[200px] w-full">
+      <ChartContainer :config="chartConfig" class="min-h-[200px] w-full">
         <VisXYContainer :data="chartData">
           <VisGroupedBar
-            :x="d => d.date"
-            :y="[d => d.desktop, d => d.mobile]"
+            :x="(d) => d.date"
+            :y="[(d) => d.desktop, (d) => d.mobile]"
             :color="['#2563eb', '#60a5fa']"
             :rounded-corners="4"
             bar-padding="0.1"
@@ -455,23 +502,34 @@ export const AddTooltip: Story = {
           />
           <VisAxis
             type="x"
-            :x="d => d.date"
+            :x="(d) => d.date"
             :tick-line="false"
             :domain-line="false"
             :grid-line="false"
-            :tick-format="d => { const date = new Date(d); return date.toLocaleDateString('en-US', { month: 'short' }); }"
+            :tick-format="(d) => {
+              const date = new Date(d)
+              return date.toLocaleDateString('en-US', {
+                month: 'short',
+              })
+            }"
             :tick-values="chartData.map(d => d.date)"
           />
           <VisAxis
             type="y"
-            :tick-format="d => ''"
+            :tick-format="(d) => ''"
             :tick-line="false"
             :domain-line="false"
             :grid-line="true"
           />
           <ChartTooltip />
           <ChartCrosshair
-            :template="componentToString({ desktop: { label: 'Desktop', color: '#2563eb' }, mobile: { label: 'Mobile', color: '#60a5fa' } }, ChartTooltipContent, { labelFormatter(d) { return new Date(d).toLocaleDateString('en-US', { month: 'long' }); } })"
+            :template="componentToString(chartConfig, ChartTooltipContent, {
+              labelFormatter(d) {
+                return new Date(d).toLocaleDateString('en-US', {
+                  month: 'long',
+                })
+              },
+            })"
             :color="['#2563eb', '#60a5fa']"
           />
         </VisXYContainer>
@@ -526,19 +584,25 @@ export const AddLegend: Story = {
         { date: new Date('2024-06-01'), desktop: 214, mobile: 140 },
       ]
 
-      type Data = (typeof chartData)[number]
+      const chartConfig = {
+        desktop: {
+          label: 'Desktop',
+          color: '#2563eb',
+        },
+        mobile: {
+          label: 'Mobile',
+          color: '#60a5fa',
+        },
+      } satisfies ChartConfig
 
-      return { chartData, ChartTooltipContent, componentToString }
+      return { chartData, chartConfig, ChartTooltipContent, componentToString }
     },
     template: `
-      <ChartContainer :config="{
-        desktop: { label: 'Desktop', color: '#2563eb' },
-        mobile: { label: 'Mobile', color: '#60a5fa' },
-      }" class="min-h-[200px] w-full">
+      <ChartContainer :config="chartConfig" class="min-h-[200px] w-full">
         <VisXYContainer :data="chartData">
           <VisGroupedBar
-            :x="d => d.date"
-            :y="[d => d.desktop, d => d.mobile]"
+            :x="(d) => d.date"
+            :y="[(d) => d.desktop, (d) => d.mobile]"
             :color="['#2563eb', '#60a5fa']"
             :rounded-corners="4"
             bar-padding="0.1"
@@ -546,23 +610,34 @@ export const AddLegend: Story = {
           />
           <VisAxis
             type="x"
-            :x="d => d.date"
+            :x="(d) => d.date"
             :tick-line="false"
             :domain-line="false"
             :grid-line="false"
-            :tick-format="d => { const date = new Date(d); return date.toLocaleDateString('en-US', { month: 'short' }); }"
+            :tick-format="(d) => {
+              const date = new Date(d)
+              return date.toLocaleDateString('en-US', {
+                month: 'short',
+              })
+            }"
             :tick-values="chartData.map(d => d.date)"
           />
           <VisAxis
             type="y"
-            :tick-format="d => ''"
+            :tick-format="(d) => ''"
             :tick-line="false"
             :domain-line="false"
             :grid-line="true"
           />
           <ChartTooltip />
           <ChartCrosshair
-            :template="componentToString({ desktop: { label: 'Desktop', color: '#2563eb' }, mobile: { label: 'Mobile', color: '#60a5fa' } }, ChartTooltipContent, { labelFormatter(d) { return new Date(d).toLocaleDateString('en-US', { month: 'long' }); } })"
+            :template="componentToString(chartConfig, ChartTooltipContent, {
+              labelFormatter(d) {
+                return new Date(d).toLocaleDateString('en-US', {
+                  month: 'long',
+                })
+              },
+            })"
             :color="['#2563eb', '#60a5fa']"
           />
         </VisXYContainer>

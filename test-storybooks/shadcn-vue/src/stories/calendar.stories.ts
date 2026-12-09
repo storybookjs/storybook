@@ -354,6 +354,7 @@ export const CalendarSystems: Story = {
 
       return {
         date,
+        calendars,
         locale,
         calendar,
         preferredCalendars,
@@ -458,7 +459,7 @@ export const CalendarSystems: Story = {
         <Select v-model="calendar" class="w-full">
           <SelectTrigger class="w-full">
             <SelectValue placeholder="Select a calendar">
-              {{ [{ key: 'gregory', name: 'Gregorian' }, { key: 'japanese', name: 'Japanese' }, { key: 'buddhist', name: 'Buddhist' }, { key: 'roc', name: 'Taiwan' }, { key: 'persian', name: 'Persian' }, { key: 'indian', name: 'Indian' }, { key: 'islamic-umalqura', name: 'Islamic (Umm al-Qura)' }, { key: 'islamic-civil', name: 'Islamic Civil' }, { key: 'islamic-tbla', name: 'Islamic Tabular' }, { key: 'hebrew', name: 'Hebrew' }, { key: 'coptic', name: 'Coptic' }, { key: 'ethiopic', name: 'Ethiopic' }, { key: 'ethioaa', name: 'Ethiopic (Amete Alem)' }].find(c => c.key === calendar)?.name }}
+              {{ calendars.find(c => c.key === calendar)?.name }}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>

@@ -212,7 +212,7 @@ Packages: +14
 Progress: resolved 412, reused 398, downloaded 14, added 14, done
 Done in 2.8s using pnpm v10.18.0`
 
-      return { output }
+      return { command, output }
     },
     template: `
       <div class="w-full max-w-md">
@@ -223,7 +223,7 @@ Done in 2.8s using pnpm v10.18.0`
               Terminal
             </CodeBlockTitle>
             <CodeBlockActions>
-              <CodeBlockCopyButton value="pnpm add ai @ai-sdk/vue zod" />
+              <CodeBlockCopyButton :value="command" />
             </CodeBlockActions>
           </CodeBlockHeader>
           <CodeBlockContent>{{ output }}</CodeBlockContent>
@@ -445,14 +445,19 @@ export const StartLine: Story = {
 export const Wrap: Story = {
   render: () => ({
     components: { CodeBlock, CodeBlockContent },
+    setup() {
+      const output = `Error: The model "anthropic/claude-sonnet-4.5" returned an error: Request too large. The prompt is 212,431 tokens and the context window is 200,000 tokens. Remove some messages or summarize the conversation and try again.`
+
+      return { output }
+    },
     template: `
       <div class="flex w-full max-w-md flex-col gap-4">
         <CodeBlock>
-          <CodeBlockContent>Error: The model "anthropic/claude-sonnet-4.5" returned an error: Request too large. The prompt is 212,431 tokens and the context window is 200,000 tokens. Remove some messages or summarize the conversation and try again.</CodeBlockContent>
+          <CodeBlockContent>{{ output }}</CodeBlockContent>
         </CodeBlock>
         <CodeBlock>
           <CodeBlockContent wrap>
-            Error: The model "anthropic/claude-sonnet-4.5" returned an error: Request too large. The prompt is 212,431 tokens and the context window is 200,000 tokens. Remove some messages or summarize the conversation and try again.
+            {{ output }}
           </CodeBlockContent>
         </CodeBlock>
       </div>`,
@@ -476,7 +481,9 @@ export const HighlightedLines: Story = {
   },
 })`
 
-      return { code }
+      const highlighted = [2, 3]
+
+      return { code, highlighted }
     },
     template: `
       <div class="w-full max-w-md">
@@ -485,7 +492,7 @@ export const HighlightedLines: Story = {
             <CodeBlockLine
               v-for="(line, index) in code.split('\\n')"
               :key="index"
-              :variant="[2, 3].includes(index) ? 'highlighted' : 'default'"
+              :variant="highlighted.includes(index) ? 'highlighted' : 'default'"
             >
               {{ line }}
             </CodeBlockLine>

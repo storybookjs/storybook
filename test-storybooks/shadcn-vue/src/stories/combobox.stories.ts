@@ -751,7 +751,9 @@ export const WithListbox: Story = {
               <CommandGroup>
                 <CommandItem
                   value="next.js"
-                  @select="ev => { selectFramework(ev.detail.value); }"
+                  @select="(ev) => {
+                    selectFramework(ev.detail.value)
+                  }"
                 >
                   Next.js
                   <CheckIcon
@@ -760,7 +762,9 @@ export const WithListbox: Story = {
                 </CommandItem>
                 <CommandItem
                   value="sveltekit"
-                  @select="ev => { selectFramework(ev.detail.value); }"
+                  @select="(ev) => {
+                    selectFramework(ev.detail.value)
+                  }"
                 >
                   SvelteKit
                   <CheckIcon
@@ -769,7 +773,9 @@ export const WithListbox: Story = {
                 </CommandItem>
                 <CommandItem
                   value="nuxt.js"
-                  @select="ev => { selectFramework(ev.detail.value); }"
+                  @select="(ev) => {
+                    selectFramework(ev.detail.value)
+                  }"
                 >
                   Nuxt.js
                   <CheckIcon
@@ -778,7 +784,9 @@ export const WithListbox: Story = {
                 </CommandItem>
                 <CommandItem
                   value="remix"
-                  @select="ev => { selectFramework(ev.detail.value); }"
+                  @select="(ev) => {
+                    selectFramework(ev.detail.value)
+                  }"
                 >
                   Remix
                   <CheckIcon
@@ -787,7 +795,9 @@ export const WithListbox: Story = {
                 </CommandItem>
                 <CommandItem
                   value="astro"
-                  @select="ev => { selectFramework(ev.detail.value); }"
+                  @select="(ev) => {
+                    selectFramework(ev.detail.value)
+                  }"
                 >
                   Astro
                   <CheckIcon

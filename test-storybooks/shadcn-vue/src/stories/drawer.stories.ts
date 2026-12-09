@@ -280,12 +280,6 @@ export const Sides: Story = {
       DrawerTitle,
       DrawerTrigger,
     },
-    setup() {
-      // The drawer sits at the edge it dismisses toward: a drawer on the
-      // `top` edge swipes `up` to close, one on the `bottom` edge swipes `down`.
-
-      return {}
-    },
     template: `
       <div class="flex flex-wrap gap-2">
         <Drawer swipe-direction="up">

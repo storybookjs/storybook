@@ -255,7 +255,7 @@ export const FormIntegration: Story = {
               </FieldLabel>
               <NativeSelect
                 id="form-native-select-country"
-                v-bind="componentField"
+                v-bind="(componentField)"
                 :aria-invalid="!!errors.length"
               >
                 <NativeSelectOption value="">

@@ -128,7 +128,10 @@ export const WithDialog: Story = {
         </DialogTrigger>
         <DialogContent
           class="sm:max-w-md"
-          @interact-outside="event => { const target = event.target; if (target?.closest('[data-sonner-toaster]')) return event.preventDefault(); }"
+          @interact-outside="event => {
+            const target = event.target;
+            if (target?.closest('[data-sonner-toaster]')) return event.preventDefault()
+          }"
         >
           <DialogHeader>
             <DialogTitle>Vue Sonner Toast</DialogTitle>

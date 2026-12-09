@@ -64,8 +64,6 @@ export const Demo: Story = {
 
     return {
       components: {
-        DefineTemplate,
-        ReuseTemplate,
         ChevronDown,
         MoreHorizontal,
         FlexRender,
@@ -84,6 +82,7 @@ export const Demo: Story = {
         TableHead,
         TableHeader,
         TableRow,
+        DefineTemplate,
       },
       setup() {
         interface Payment {

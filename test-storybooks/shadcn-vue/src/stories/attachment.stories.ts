@@ -7,7 +7,6 @@ import {
   FileSearchIcon,
   FileTextIcon,
   FileWarningIcon,
-  type LucideIcon,
   RefreshCwIcon,
   TableIcon,
   XIcon,
@@ -387,16 +386,6 @@ export const Group: Story = {
       AttachmentGroup,
       AttachmentMedia,
       AttachmentTitle,
-    },
-    setup() {
-      interface Item {
-        name: string
-        meta: string
-        icon?: LucideIcon
-        src?: string
-      }
-
-      return {}
     },
     template: `
       <div class="mx-auto w-full max-w-sm py-12">

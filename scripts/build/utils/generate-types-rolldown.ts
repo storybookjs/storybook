@@ -87,6 +87,48 @@ function createTextAssetStubPlugin(): Plugin {
   };
 }
 
+const RUNTIME_HELPERS = new Set(['__exportAll', '__reExport']);
+const RE_NAMED_BINDINGS = /\b(import|export)\s*(type\s*)?\{([^}]*)\}(\s*from\s*["'][^"']+["'])?;?/g;
+
+/**
+ * rolldown-plugin-dts (before 0.30.3) leaves the names of rolldown's runtime helpers in a
+ * declaration chunk when the runtime shares that chunk with declarations: it drops the helper's code
+ * but keeps `export { __exportAll as X }`, and its importers keep `import { X as __exportAll }`. tsc
+ * then fails on the chunk with "Cannot find name '__exportAll'". Declarations never use the helpers,
+ * so this takes their names out of every import and export list.
+ */
+export function dropRuntimeHelperBindings(code: string): string {
+  return code.replace(RE_NAMED_BINDINGS, (statement, keyword, typeOnly = '', list, from = '') => {
+    const specifiers = list
+      .split(',')
+      .map((specifier: string) => specifier.trim())
+      .filter(Boolean);
+    const kept = specifiers.filter(
+      (specifier: string) =>
+        !specifier.split(/\s+as\s+/).some((name) => RUNTIME_HELPERS.has(name.trim()))
+    );
+    if (kept.length === specifiers.length) {
+      return statement;
+    }
+    if (kept.length === 0) {
+      return '';
+    }
+    return `${keyword} ${typeOnly}{ ${kept.join(', ')} }${from};`;
+  });
+}
+
+function createRuntimeHelperBindingsPlugin(): Plugin {
+  return {
+    name: 'drop-runtime-helper-bindings',
+    renderChunk(code, chunk) {
+      if (!RE_DTS_IMPORTER.test(chunk.fileName) || !/__exportAll|__reExport/.test(code)) {
+        return null;
+      }
+      return dropRuntimeHelperBindings(code);
+    },
+  };
+}
+
 /**
  * rolldown-plugin-dts only bundles ES module declarations, but some dependencies whose types are
  * inlined ship CommonJS-style ones: `declare namespace X { ... }`, merged with a `declare const X`,
@@ -535,6 +577,8 @@ export async function generateTypesFiles(
             emitDtsOnly: true,
             resolver: resolver === 'tsc' ? 'tsc' : 'oxc',
           }),
+          // After dts, whose renderChunk writes the declarations this cleans.
+          createRuntimeHelperBindingsPlugin(),
         ],
         logLevel: 'warn',
       });

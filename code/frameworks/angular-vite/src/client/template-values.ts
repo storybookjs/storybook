@@ -37,14 +37,14 @@ const SPACE =
 const WHITESPACE = new RegExp(`${SPACE}+`, 'g');
 const EDGES = new RegExp(`^${SPACE}+|${SPACE}+$`, 'g');
 
-// Attributes that stay as written: Angular merges a class and a style with those of directives,
-// which read them as written when they are made, and forms directives match a `type` by its text.
-const WRITTEN = new Set(['class', 'style', 'type', 'ngProjectAs']);
+// Attributes that stay as written: Angular merges a class with those of directives, which read it
+// as written when they are made; forms directives match a `type` by its text.
+const WRITTEN = new Set(['class', 'type', 'ngProjectAs']);
 
-// Where Angular sanitizes or refuses an attribute that is bound, as a link, an iframe's `src`, or
-// its `allow`; a written one it trusts.
+// Whether Angular sanitizes or refuses an attribute that is bound, as a link, a style, an iframe's
+// `src`, or its `allow`; a written one it trusts.
 const schema = new DomElementSchemaRegistry();
-const trusted = (tag: string, name: string) =>
+const checked = (tag: string, name: string) =>
   schema.securityContext(tag, name, true) !== core.SecurityContext.NONE;
 
 // Angular's flags in a `CssSelectorList`: what follows a flag with `NOT` is a `:not` of a tag, of
@@ -81,6 +81,10 @@ const cssSelectors = (list: unknown[][]) => {
       } else {
         return undefined;
       }
+    }
+    // As Angular reads a selector of `:not`s only.
+    if (!tag && !selector.attrs.length && !selector.classNames.length) {
+      selector.setElement('*');
     }
     return selector;
   });
@@ -127,7 +131,9 @@ export function templateValues(
   template: string,
   classes: readonly unknown[]
 ): { template: string; skeleton: string; values: Record<string, unknown> } | undefined {
-  const { nodes, errors } = parseTemplate(template, '', { preserveWhitespaces: true });
+  const { nodes, errors } = parseTemplate(template, '', {
+    preserveWhitespaces: true,
+  });
   if (errors?.length) {
     return undefined;
   }
@@ -137,20 +143,28 @@ export function templateValues(
   const selecting = new Set<string>();
   let known = true;
   for (const declarable of classes.filter(Boolean).flatMap(exported)) {
-    const compiled = getCompiledSelectorsInputs(declarable);
-    const selectors = compiled ? cssSelectors(compiled.selectors) : [];
-    known &&= selectors.length > 0 || Boolean((declarable as { ɵpipe?: unknown } | null)?.ɵpipe);
-    for (const selector of selectors) {
-      const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
-      attributesOf(selector).forEach((name) => selecting.add(name));
-      matcher.addSelectables([selector], { inputs: new Set(compiled!.inputs), named });
-    }
-    // What a component projects its content by.
-    const projecting = (declarable as { ɵcmp?: { ngContentSelectors?: string[] } } | null)?.ɵcmp;
-    for (const projected of projecting?.ngContentSelectors ?? []) {
-      CssSelector.parse(projected)
-        .flatMap(attributesOf)
-        .forEach((name) => selecting.add(name));
+    try {
+      const compiled = getCompiledSelectorsInputs(declarable);
+      const selectors = compiled ? cssSelectors(compiled.selectors) : [];
+      known &&= selectors.length > 0 || Boolean((declarable as { ɵpipe?: unknown }).ɵpipe);
+      for (const selector of selectors) {
+        const named = new Set(selector.attrs.filter((_, index) => index % 2 === 0));
+        attributesOf(selector).forEach((name) => selecting.add(name));
+        matcher.addSelectables([selector], {
+          inputs: new Set(compiled!.inputs),
+          named,
+        });
+      }
+      // What a component projects its content by.
+      const projecting = (declarable as { ɵcmp?: { ngContentSelectors?: string[] } }).ɵcmp;
+      for (const projected of projecting?.ngContentSelectors ?? []) {
+        CssSelector.parse(projected)
+          .flatMap(attributesOf)
+          .forEach((name) => selecting.add(name));
+      }
+    } catch {
+      // A declarable Angular cannot read leaves unknown what its attributes are.
+      known = false;
     }
   }
 
@@ -217,8 +231,8 @@ export function templateValues(
           !bound.has(name) &&
           !selecting.has(name) &&
           !WRITTEN.has(name) &&
-          !/^on|:/i.test(name) &&
-          !trusted(element.name, name) &&
+          !/^on|:|^animate\./i.test(name) &&
+          !checked(element.name, name) &&
           !i18n
         ) {
           const { start, end } = sourceSpan;
@@ -272,5 +286,9 @@ export function templateValues(
       skeleton += before + read(`__sbValue${index}`);
       at = end;
     });
-  return { template: drawn + template.slice(at), skeleton: skeleton + template.slice(at), values };
+  return {
+    template: drawn + template.slice(at),
+    skeleton: skeleton + template.slice(at),
+    values,
+  };
 }

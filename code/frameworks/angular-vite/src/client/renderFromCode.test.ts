@@ -45,7 +45,11 @@ const fileRender: ArgsStoryFn<AngularRenderer> = (args) => ({
 });
 
 const typed = (code: string, scope = {}, onError = vi.fn()) =>
-  renderFromCode(code, { scope, render: fileRender, onError }) as ArgsStoryFn<AngularRenderer>;
+  renderFromCode(code, {
+    scope,
+    render: fileRender,
+    onError,
+  }) as ArgsStoryFn<AngularRenderer>;
 
 const errorHandlerOf = (story: AngularRenderer['storyResult']) =>
   story.applicationConfig?.providers?.find(
@@ -93,7 +97,11 @@ describe('renderFromCode', () => {
           storyFn: () => render({ label: 'own' }, context),
           showMain: () => {},
           forceRemount: false,
-          storyContext: { component: BadgeComponent, id: 'typed-story', originalStoryFn: render },
+          storyContext: {
+            component: BadgeComponent,
+            id: 'typed-story',
+            originalStoryFn: render,
+          },
         } as unknown as RenderContext<AngularRenderer>,
         root
       );
@@ -118,13 +126,21 @@ describe('renderFromCode', () => {
       moduleMetadata: { imports: [BadgeComponent] },
     });
     const drawCode = (code: string) => {
-      const render = renderFromCode(code, { scope: {}, render: own, onError: vi.fn() });
+      const render = renderFromCode(code, {
+        scope: {},
+        render: own,
+        onError: vi.fn(),
+      });
       return renderToCanvas(
         {
           storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
           showMain: () => {},
           forceRemount: false,
-          storyContext: { component: BadgeComponent, id: 'typed-story', originalStoryFn: render },
+          storyContext: {
+            component: BadgeComponent,
+            id: 'typed-story',
+            originalStoryFn: render,
+          },
         } as unknown as RenderContext<AngularRenderer>,
         root
       );
@@ -146,7 +162,11 @@ describe('renderFromCode', () => {
   it("draws an edit of an element's own attribute, or of text with a character reference, into the running app", async () => {
     const own: ArgsStoryFn<AngularRenderer> = (args) => ({ props: args });
     const drawCode = (code: string) => {
-      const render = renderFromCode(code, { scope: {}, render: own, onError: vi.fn() });
+      const render = renderFromCode(code, {
+        scope: {},
+        render: own,
+        onError: vi.fn(),
+      });
       return renderToCanvas(
         {
           storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
@@ -168,19 +188,53 @@ describe('renderFromCode', () => {
     expect(root.querySelector('p')?.textContent).toBe('Billing & Subscription');
   });
 
+  it('draws an edit of an attribute a CommonModule directive matches by', async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args) => ({ props: args });
+    const drawCode = (code: string) => {
+      const render = renderFromCode(code, {
+        scope: {},
+        render: own,
+        onError: vi.fn(),
+      });
+      return renderToCanvas(
+        {
+          storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { id: 'typed-story', originalStoryFn: render },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+    };
+
+    await drawCode('<p ngClass="big">Hi</p>');
+    expect(root.querySelector('p')?.className).toBe('big');
+
+    await drawCode('<p ngClass="small">Hi</p>');
+    expect(root.querySelector('p')?.className).toBe('small');
+  });
+
   it('keeps on the element an attribute that gives an input, as the file draws it', async () => {
     const own: ArgsStoryFn<AngularRenderer> = (args) => ({
       props: args,
       moduleMetadata: { imports: [TagComponent] },
     });
     const drawCode = (code: string) => {
-      const render = renderFromCode(code, { scope: {}, render: own, onError: vi.fn() });
+      const render = renderFromCode(code, {
+        scope: {},
+        render: own,
+        onError: vi.fn(),
+      });
       return renderToCanvas(
         {
           storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
           showMain: () => {},
           forceRemount: false,
-          storyContext: { component: TagComponent, id: 'typed-story', originalStoryFn: render },
+          storyContext: {
+            component: TagComponent,
+            id: 'typed-story',
+            originalStoryFn: render,
+          },
         } as unknown as RenderContext<AngularRenderer>,
         root
       );
@@ -217,7 +271,11 @@ describe('renderFromCode', () => {
         storyFn: () => fileRender({}, context),
         showMain: () => {},
         forceRemount: false,
-        storyContext: { component: BadgeComponent, id: 'own-story', originalStoryFn: fileRender },
+        storyContext: {
+          component: BadgeComponent,
+          id: 'own-story',
+          originalStoryFn: fileRender,
+        },
       } as unknown as RenderContext<AngularRenderer>,
       root
     );

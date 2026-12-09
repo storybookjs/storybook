@@ -5,7 +5,11 @@ import { describe, expect, it } from 'vitest';
 
 import { templateValues } from './template-values.ts';
 
-@Component({ selector: 'sb-button', standalone: true, template: '<ng-content />' })
+@Component({
+  selector: 'sb-button',
+  standalone: true,
+  template: '<ng-content />',
+})
 class ButtonComponent {
   @Input() label = '';
   @Input() size = 'medium';
@@ -17,7 +21,11 @@ class InputComponent {
   @Input() type = 'text';
 }
 
-@Component({ selector: 'sb-card', standalone: true, template: '<ng-content />' })
+@Component({
+  selector: 'sb-card',
+  standalone: true,
+  template: '<ng-content />',
+})
 class CardComponent {
   @Input() id = '';
   @Input() class = '';
@@ -154,7 +162,7 @@ describe('templateValues', () => {
   });
 
   it("reads an element's own attributes, but not those Angular merges, matches or does not bind", () => {
-    const template = `<input placeholder="Name" aria-label="Name" type="text" class="big" style="color: red" onclick="go()" [attr.lang]="'en'" />`;
+    const template = `<input placeholder="Name" aria-label="Name" type="text" class="big" style="color: red" onclick="go()" animate.leave="fade" [attr.lang]="'en'" />`;
 
     expect(templateValues(template, [])).toEqual({
       template: template
@@ -179,7 +187,7 @@ describe('templateValues', () => {
   });
 
   it('reads text with the characters its references stand for, but not one at an edge', () => {
-    const template = `<p>Billing &amp; Subscription</p><p>&nbsp;Hi</p><p>a&ngsp;b</p>`;
+    const template = `<p>Billing &amp; Subscription</p><p>&nbsp;Hi</p><p>a&ngsp;b</p><p>&#32;Hi</p>`;
 
     expect(templateValues(template, [])).toEqual({
       template: template.replace('Billing &amp; Subscription', '{{ __sbValue0 }}'),
@@ -247,7 +255,27 @@ describe('templateValues', () => {
   ])('keeps every attribute as written beside %s, whose inputs it cannot know', (_, odd) => {
     const template = `<button variant="ghost" title="Hint"></button>`;
 
-    expect(templateValues(template, [odd])).toEqual({ template, skeleton: template, values: {} });
+    expect(templateValues(template, [odd])).toEqual({
+      template,
+      skeleton: template,
+      values: {},
+    });
+  });
+
+  it("keeps an element's own attributes as written beside a component whose projection cannot be read", () => {
+    class Unprojected {
+      static ɵcmp = {
+        selectors: [['button']],
+        inputs: { variant: 'variant' },
+        get ngContentSelectors(): unknown {
+          throw new Error('not compiled');
+        },
+      };
+    }
+
+    expect(
+      templateValues(`<button variant="ghost" title="Hint"></button>`, [Unprojected])?.skeleton
+    ).toBe(`<button [variant]="__sbValue0" [attr.variant]="__sbValue1" title="Hint"></button>`);
   });
 
   it('matches a selector with a :not as Angular does', () => {
@@ -255,6 +283,34 @@ describe('templateValues', () => {
 
     expect(templateValues(template, [FancyDirective])?.skeleton).toBe(
       `<p sbFancy [level]="__sbValue0" [attr.level]="__sbValue1"></p><p class="plain" sbFancy [attr.level]="__sbValue2"></p>`
+    );
+  });
+
+  it('keeps as written what a :not names, and matches by the tag it names', () => {
+    @Directive({
+      selector: '[sbQuiet]:not([tone=quiet]):not(span)',
+      standalone: true,
+    })
+    class QuietDirective {
+      @Input() level = '';
+    }
+    const template = `<p sbQuiet level="1" tone="loud"></p><span sbQuiet level="2"></span>`;
+
+    expect(templateValues(template, [QuietDirective])?.skeleton).toBe(
+      `<p sbQuiet [level]="__sbValue0" [attr.level]="__sbValue1" tone="loud"></p><span sbQuiet [attr.level]="__sbValue2"></span>`
+    );
+  });
+
+  it('matches a selector of :nots only on every other element', () => {
+    @Directive({ selector: ':not(span)', standalone: true })
+    class EverywhereDirective {
+      @Input() hue = '';
+    }
+
+    expect(
+      templateValues(`<p hue="red"></p><span hue="blue"></span>`, [EverywhereDirective])?.skeleton
+    ).toBe(
+      `<p [hue]="__sbValue0" [attr.hue]="__sbValue1"></p><span [attr.hue]="__sbValue2"></span>`
     );
   });
 

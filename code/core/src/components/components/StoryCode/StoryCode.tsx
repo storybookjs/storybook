@@ -18,7 +18,6 @@ import {
 } from './code-colours.ts';
 import type { CodeComponents } from './code-completion.ts';
 import { DrawnCode, type Intent } from './DrawnCode.tsx';
-import { Editor } from './Editor.tsx';
 import { editors, grammarOf, typedIn } from './grammars.ts';
 import { CODE_INSET, CodeError, SHOWN_LINES, TOOL_SIZE, TOOLS_INSET, columns } from './layout.ts';
 
@@ -213,7 +212,7 @@ export const StoryCode = ({
       data-testid="story-code"
     >
       {editor && onChange ? (
-        <Editor
+        <editor.Editor
           editor={editor}
           intent={opened?.intent}
           shown={shown}

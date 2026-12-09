@@ -982,13 +982,13 @@ export const Collapsible: Story = {
   args: { code: long, collapsible: true, onChange: fn() },
   play: async ({ canvas, canvasElement }) => {
     const shown = shownOf(canvasElement);
-    await expect(shown.clientHeight).toBe(16 + 8 * 22 + 16);
+    await expect(shown.clientHeight).toBe(16 + 6 * 22 + 16);
     await expect(shown.scrollHeight).toBeGreaterThan(shown.clientHeight);
 
     await userEvent.click(canvas.getByRole('button', { name: 'Expand code' }));
     await expect(shown.scrollHeight).toBe(shown.clientHeight);
     await userEvent.click(canvas.getByRole('button', { name: 'Collapse code' }));
-    await expect(shown.clientHeight).toBe(16 + 8 * 22 + 16);
+    await expect(shown.clientHeight).toBe(16 + 6 * 22 + 16);
   },
 };
 

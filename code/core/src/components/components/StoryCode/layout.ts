@@ -5,7 +5,7 @@ export const TOOL_SIZE = 28;
 export const TOOLS_INSET = 12;
 export const LINE_HEIGHT = 22;
 // Longer code scrolls, so what stands under it, as a story's controls, stays in view.
-export const SHOWN_LINES = 8;
+export const SHOWN_LINES = 6;
 
 // The columns of the longest line of `code`, a tab as wide as it is drawn.
 export const columns = (code: string) =>

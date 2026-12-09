@@ -86,8 +86,11 @@ function loader<Key, Value>(load: (key: Key) => Promise<Value>) {
 export const highlights = loader((grammar: Grammar) => GRAMMARS[grammar].highlight());
 
 // The editor, with all that typing in a grammar needs, so its first key acts as every later one.
+// The component that draws it comes with it: a page nobody types on loads neither.
 export const editors = loader(async (grammar: TypedGrammar) => {
-  const editor = await import('./code-mirror.ts');
-  return { ...editor, prepared: await editor.prepare(grammar) };
+  const [editor, { Editor }] = await Promise.all([
+    import('./code-mirror.ts'),
+    import('./Editor.tsx'),
+  ]);
+  return { ...editor, Editor, prepared: await editor.prepare(grammar) };
 });
-export type LoadedEditor = Awaited<ReturnType<typeof editors.load>>;

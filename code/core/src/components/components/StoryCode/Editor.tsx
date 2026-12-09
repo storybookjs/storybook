@@ -9,8 +9,11 @@ import { styled } from 'storybook/theming/emotion';
 
 import type { CodeComponents } from './code-completion.ts';
 import type { Intent } from './DrawnCode.tsx';
-import type { LoadedEditor } from './grammars.ts';
 import { CodeError, shownLines } from './layout.ts';
+
+// CodeMirror, with what typing in the code's grammar needs.
+type CodeMirror = typeof import('./code-mirror.ts');
+type Prepared = CodeMirror & { prepared: Awaited<ReturnType<CodeMirror['prepare']>> };
 
 // Half-typed code is an error most of the time, so it is not given on before the keys are still.
 const TYPING_MS = 200;
@@ -42,7 +45,7 @@ export function Editor({
   error,
   view,
 }: {
-  editor: LoadedEditor;
+  editor: Prepared;
   intent: Intent | undefined;
   shown: string;
   code: string;

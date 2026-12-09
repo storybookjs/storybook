@@ -336,23 +336,30 @@ export const WideWhereItFits: Story = {
   },
 };
 
+// An Angular template, as Prettier writes it 80 and 30 columns wide: its widest line is 71
+// columns, and its narrow form's 20, where a style breaks into a line a declaration.
+const angular = `<div style="display: flex; padding: 4px 8px"><span>Save it</span></div>`;
+const angularNarrow = `<div
+  style="
+    display: flex;
+    padding: 4px 8px
+  "
+>
+  <span>
+    Save it
+  </span>
+</div>`;
+
 /**
- * Where the code is a few columns too wide for its place, as an 80-column line is on a laptop's
- * docs page, it is still shown as it is written, and that line scrolls: the place is nearer its
- * width than its narrow form's.
+ * Where the code does not fit its place and its narrow form is narrower, the narrow form is shown,
+ * however much narrower it is: a phone's Controls panel, about 46 columns wide, shows a 71-column
+ * template in its 20-column form.
  */
-export const WideWhereItScrollsALittle: Story = {
-  args: {
-    code: `<ToggleGroup aria-label="Align the paragraph" defaultValue={['center', 'left']}>
-  <ToggleGroupItem value="left">Left</ToggleGroupItem>
-</ToggleGroup>`,
-    narrow: WideWhereItFits.args!.narrow,
-  },
-  decorators: [(Story) => <div style={{ width: 540 }}>{Story()}</div>],
-  play: async ({ args, canvas }) => {
-    const code = canvas.getByRole('textbox');
-    await expect(code).toHaveProperty('innerText', args.code);
-    await expect(code.scrollWidth).toBeGreaterThan(code.clientWidth);
+export const NarrowWhereTheWideDoesNotFit: Story = {
+  args: { code: angular, narrow: angularNarrow, language: 'html' },
+  decorators: [(Story) => <div style={{ width: 390 }}>{Story()}</div>],
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('textbox')).toHaveProperty('innerText', angularNarrow);
   },
 };
 

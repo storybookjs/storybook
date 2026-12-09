@@ -102,6 +102,52 @@ describe('renderFromCode', () => {
     expect(root.textContent).toBe('own');
   });
 
+  it('draws an edit of a value of typed code into the running app, and a new structure afresh', async () => {
+    const own: ArgsStoryFn<AngularRenderer> = (args) => ({
+      props: args,
+      moduleMetadata: { imports: [BadgeComponent] },
+    });
+    const drawCode = (code: string) => {
+      const render = renderFromCode(code, { scope: {}, render: own, onError: vi.fn() });
+      return renderToCanvas(
+        {
+          storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
+          showMain: () => {},
+          forceRemount: false,
+          storyContext: { component: BadgeComponent, id: 'typed-story', originalStoryFn: render },
+        } as unknown as RenderContext<AngularRenderer>,
+        root
+      );
+    };
+
+    await drawCode('<sb-badge label="one" />');
+    const drawn = root.querySelector('sb-badge');
+    await drawCode('<sb-badge label="two" />');
+
+    expect(root.textContent).toBe('two');
+    expect(root.querySelector('sb-badge')).toBe(drawn);
+
+    await drawCode('<sb-badge label="two" /><i>!</i>');
+
+    expect(root.textContent).toBe('two!');
+    expect(root.querySelector('sb-badge')).not.toBe(drawn);
+  });
+
+  it("draws a story's own template as written", async () => {
+    await renderToCanvas(
+      {
+        storyFn: () => fileRender({}, context),
+        showMain: () => {},
+        forceRemount: false,
+        storyContext: { component: BadgeComponent, id: 'own-story', originalStoryFn: fileRender },
+      } as unknown as RenderContext<AngularRenderer>,
+      root
+    );
+
+    // Its attribute is not made a binding, so the element still has it.
+    expect(root.querySelector('sb-badge')?.getAttribute('label')).toBe('file');
+  });
+
   it('gives the template the values of the story file that it names', async () => {
     const render = typed('<sb-badge [label]="greeting | shout" />', {
       greeting: 'hi',

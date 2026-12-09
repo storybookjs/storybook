@@ -33,6 +33,18 @@ const declaringMember = (member: string) => `
 const MODERN_ARGUMENTS = `ButtonComponent, 'my-button', never, {}, {}, never, never, true`;
 
 describe('a component compiled into a .d.ts declaration', () => {
+  it.each([
+    ['never', false],
+    ['[]', false],
+    ["['*', 'header']", true],
+  ])('reads whether it projects content from `ngContentSelectors` %s', (selectors, projects) => {
+    const meta = analyzeDeclaration(
+      declaring(`ButtonComponent, 'my-button', never, {}, {}, never, ${selectors}, true`)
+    );
+
+    expect(meta.components[0].projectsContent).toBe(projects);
+  });
+
   it.each([true, false])('reads the selector and `standalone: %s` from `ɵcmp`', (standalone) => {
     const meta = analyzeDeclaration(`
       import * as i0 from '@angular/core';

@@ -657,6 +657,49 @@ test.describe('story-docs open service', () => {
       const overflow = await card.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(overflow).toBe(0);
     });
+
+    // Every row spans the card, a section's as the rows of its props, and nothing scrolls out of
+    // it: an object's tree and its button included.
+    for (const docsPath of [
+      '/docs/addons-docs-blocks-blocks-controls--docs',
+      '/docs/addons-docs-blocks-controls-object--docs',
+      '/docs/addons-docs-blocks-controls-date--docs',
+    ]) {
+      test(`have rows as wide as the card on ${docsPath}`, async ({ page }) => {
+        await gotoStory(page, docsPath);
+        const rows = previewFrame(page).locator('.docblock-argstable-card tbody tr');
+        await expect(rows.first()).toBeVisible({ timeout: PREVIEW_STORY_TIMEOUT });
+        const wrong = await previewFrame(page)
+          .locator('.docblock-argstable-card')
+          .evaluateAll((cards) =>
+            cards.flatMap((card) => {
+              const table = card.querySelector('table')!;
+              const right = table.getBoundingClientRect().right;
+              // The table's own rows, not those of a table in a description.
+              const short = [...table.querySelectorAll(':scope > thead > tr, :scope > tbody > tr')]
+                .filter((row) => {
+                  const shown = [...row.children].filter(
+                    (cell) => getComputedStyle(cell).visibility !== 'hidden'
+                  );
+                  const end = Math.max(...shown.map((cell) => cell.getBoundingClientRect().right));
+                  return end < right - 1;
+                })
+                .map((row) => `short: ${row.textContent?.trim().slice(0, 40)}`);
+              const scrolls = card.scrollWidth > card.clientWidth ? ['scrolls'] : [];
+              // The columns that give way take none of the card's width.
+              const wide = [...card.querySelectorAll('thead th')]
+                .filter(
+                  (head) =>
+                    getComputedStyle(head).visibility === 'hidden' &&
+                    head.getBoundingClientRect().width > 0
+                )
+                .map((head) => `wide: ${head.textContent?.trim()}`);
+              return [...short, ...scrolls, ...wide];
+            })
+          );
+        expect(wrong).toStrictEqual([]);
+      });
+    }
   });
 
   // The table of the element the caret is in changes once when the caret goes to another: its rows

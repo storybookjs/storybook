@@ -552,3 +552,59 @@ describe('the language of a renderer', () => {
     expect(language?.elementAt('<A b={3} />', 1)?.props).toEqual({ b: { value: 3 } });
   });
 });
+
+describe('code that reads whole', () => {
+  const typed = ' title="hi"';
+  it.each([
+    ['JSX', jsx, '<Card label="H" />', 5],
+    ['a template', slotted, '<my-card label="H"></my-card>', 8],
+  ] as const)(
+    'reads %s whole at every key of an attribute, except while its quote is open',
+    (_, language, code, at) => {
+      for (let length = 1; length <= typed.length; length++) {
+        const text = code.slice(0, at) + typed.slice(0, length) + code.slice(at);
+        const open = /="[^"]*$/.test(typed.slice(0, length));
+        expect(language.reads(text), text).toBe(!open && !typed.slice(0, length).endsWith('='));
+        if (language.reads(text)) {
+          // What the code says while it reads whole is never markup that an open quote swallowed.
+          const values = Object.values(language.elementAt(text, 1)!.props).flatMap((prop) =>
+            'value' in prop ? [String(prop.value)] : []
+          );
+          expect(
+            values.filter((value) => /[<>"]/.test(value)),
+            text
+          ).toStrictEqual([]);
+        }
+      }
+    }
+  );
+});
+
+describe('code of each kind that reads whole', () => {
+  it.each([
+    [
+      'JSX',
+      jsx,
+      '() => (\n  <Card title={"One"} {...args}>\n    <Button onClick={() => go()}>Go</Button>\n  </Card>\n)',
+    ],
+    [
+      'Vue',
+      slotted,
+      '<my-card :count="3" @click="go" v-if="shown"><template #header>Hi</template></my-card>',
+    ],
+    [
+      'Angular',
+      html,
+      '<button mat-button (click)="go()" [disabled]="busy" *ngIf="shown">Go</button>',
+    ],
+    [
+      'Svelte',
+      template,
+      '{#if shown}<Button bind:value={value} onclick={() => go()}>Go</Button>{/if}',
+    ],
+    ['a mustache template', mustache, '<p class="{{tone}}">{{label}}</p>'],
+    ['JSX with comments', jsx, '<Button>\n  {/* a note */}\n  {// a line\n  }\n  {}Go\n</Button>'],
+  ] as const)('reads valid %s whole', (_, language, code) => {
+    expect(language.reads(code)).toBe(true);
+  });
+});

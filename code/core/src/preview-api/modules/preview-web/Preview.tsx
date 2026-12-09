@@ -519,7 +519,7 @@ export class Preview<TRenderer extends Renderer> {
    *
    * `STORY_CODE_UPDATED` is emitted once the code compiled. Code that does not compile, or that
    * throws when it is drawn, is kept with its `error`, and the story is drawn as it was before
-   * that code.
+   * that code, or as its renderer says it still draws it.
    */
   async updateStoryCode({ storyId, code }: StoryCodePayload & { code: string }): Promise<void> {
     const loaded = await this.loadStoryForCode(storyId);
@@ -545,8 +545,13 @@ export class Preview<TRenderer extends Renderer> {
 
     // The render of this code once it draws the story, and the render that drew it before.
     const drawn: { render?: ArgsStoryFn<TRenderer>; before?: ArgsStoryFn<TRenderer> } = {};
-    const onError = (error: unknown, said = `This does not render: ${messageOf(error)}`) => {
-      if (drawn.render && store.getRenderFromCode(story) === drawn.render) {
+    const onError = (
+      error: unknown,
+      said = `This does not render: ${messageOf(error)}`,
+      drawing = false
+    ) => {
+      // A renderer that still draws the story itself is left to draw it.
+      if (!drawing && drawn.render && store.getRenderFromCode(story) === drawn.render) {
         store.setRenderFromCode(story, drawn.before);
         this.rerenderStory(storyId);
       }
@@ -561,7 +566,7 @@ export class Preview<TRenderer extends Renderer> {
       render = await renderFromCode(code, {
         scope: csfFile.moduleScope(),
         render: story.originalStoryFn,
-        onError,
+        onError: (error, { drawing } = {}) => onError(error, undefined, drawing),
       });
     } catch (error) {
       if (error instanceof SyntaxError) {

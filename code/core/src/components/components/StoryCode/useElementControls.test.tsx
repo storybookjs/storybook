@@ -200,7 +200,8 @@ describe('useElementControls', () => {
       };
     });
     await named(rendered, 'Card');
-    expect(names.size).toBe(0);
+    // The names are asked for wherever the controls are of the code, before a caret is anywhere.
+    expect(names.size).toBe(1);
 
     act(() => rendered.result.current.carets[0](code, inButton));
     say({ Card: 'card', Button: 'one' });
@@ -255,10 +256,110 @@ describe('useElementControls', () => {
     expect(Object.keys(elementOf(rendered).rows)).toContain('kind');
   });
 
+  it("has all the props of a story's first element from its first rows, where the meta names no component", async () => {
+    type Listener = (result: { data?: unknown; isPending: boolean }) => void;
+    let props: Listener | undefined;
+    const service = {
+      queries: {
+        storyComponents: {
+          subscribe: (_: unknown, listener: Listener) => {
+            listener({ data: { components: { Slider: 'slider' } }, isPending: false });
+            return () => {};
+          },
+        },
+        storyComponent: {
+          subscribe: (_: unknown, listener: Listener) => ((props = listener), () => {}),
+        },
+      },
+    };
+    const slider = '<Slider type="single" max={10} />';
+    const shown: unknown[] = [];
+    const rendered = renderHook(() => {
+      useCodeCaret('slider--demo', slider);
+      const controls = useElementControls('slider--demo', storyCodeOf(), {
+        inferRows,
+        code: slider,
+        components: service as never,
+      });
+      shown.push(controls);
+      return controls;
+    });
+    await waitFor(() => expect(props).toBeDefined());
+    act(() =>
+      props!({
+        data: {
+          argTypes: {
+            type: { name: 'type', options: ['single', 'multiple'] },
+            max: { name: 'max', type: { name: 'number' } },
+            step: { name: 'step', type: { name: 'number' } },
+          },
+        },
+        isPending: false,
+      })
+    );
+    await waitFor(() => expect(rendered.result.current).toMatchObject({ name: 'Slider' }));
+    const { rows } = rendered.result.current as { rows: Record<string, { control?: unknown }> };
+    expect(Object.keys(rows)).toEqual(expect.arrayContaining(['type', 'max', 'step']));
+    expect(rows.type.control).toMatchObject({ type: 'radio' });
+    // No rows of its tag alone came before them.
+    const drawn = shown.filter(
+      (controls) => controls && typeof controls === 'object' && 'name' in controls
+    );
+    expect(drawn.every((controls) => 'step' in (controls as { rows: object }).rows)).toBe(true);
+  });
+
+  it('keeps the rows of the code that last read whole while a quote is open, key by key', async () => {
+    const button = '<Button size={"sm"}>Go</Button>';
+    const rendered = page('button--typed', [{ code: button }], storyCodeOf(), {
+      ...story,
+      component: { name: 'Button', argTypes: {} },
+    });
+    await named(rendered, 'Button');
+    const typed = ' label="hi"';
+    let whole = Object.keys(elementOf(rendered).rows);
+    for (let length = 1; length <= typed.length; length++) {
+      const text = button.slice(0, 7) + typed.slice(0, length) + button.slice(7);
+      act(() => rendered.result.current.carets[0](text, 7 + length));
+      const { rows, args } = elementOf(rendered);
+      // No row says markup that an open quote swallowed.
+      expect(
+        Object.values(args).filter((value) => /[<>"]/.test(String(value))),
+        text
+      ).toStrictEqual([]);
+      if (/="[^"]*$/.test(typed.slice(0, length))) {
+        expect(Object.keys(rows), text).toStrictEqual(whole);
+      } else {
+        whole = Object.keys(rows);
+      }
+    }
+    expect(elementOf(rendered).args).toMatchObject({ label: 'hi', size: 'sm' });
+  });
+
+  it('writes nothing from the controls of code that does not read whole when it is first read', async () => {
+    const half = '<Button label=" size={"sm"}>Go</Button>';
+    const storyCode = storyCodeOf(half);
+    const rendered = page('button--half', [{ code: half }], storyCode, {
+      ...story,
+      component: { name: 'Button', argTypes: {} },
+    });
+    await named(rendered, 'Button');
+    act(() => elementOf(rendered).updateArgs({ size: 'lg' }));
+    expect(storyCode.update).not.toHaveBeenCalled();
+  });
+
   it('keeps no rows of the story it was of before', async () => {
     const service = {
       queries: {
-        storyComponents: { subscribe: () => () => {} },
+        storyComponents: {
+          // The files name no component: an element's rows are what its tag writes.
+          subscribe: (
+            _: unknown,
+            listener: (state: { data: unknown; isPending: boolean }) => void
+          ) => {
+            listener({ data: { components: {} }, isPending: false });
+            return () => {};
+          },
+        },
         storyComponent: { subscribe: () => () => {} },
       },
     };

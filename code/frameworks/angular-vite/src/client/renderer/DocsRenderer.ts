@@ -10,6 +10,7 @@ export class DocsRenderer extends AbstractRenderer {
     storyId: string;
     storyFnAngular: StoryFnAngularReturnType;
     forced: boolean;
+    typed?: boolean;
     component: any;
     parameters: Parameters;
     targetDOMNode: HTMLElement;
@@ -35,7 +36,9 @@ export class DocsRenderer extends AbstractRenderer {
       await DocsRenderer.resetApplications();
     });
 
-    await super.render({ ...options, forced: false });
+    // A story whose code was typed in keeps its app where only its props changed, as on its own
+    // page. Any other story is drawn afresh on every change, as a docs page always drew it.
+    await super.render({ ...options, forced: options.forced && options.typed === true });
   }
 
   async beforeFullRender(domNode?: HTMLElement): Promise<void> {

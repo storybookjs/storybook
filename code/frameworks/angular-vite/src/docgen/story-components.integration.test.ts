@@ -66,6 +66,12 @@ describe.each(['compiler', 'native'] as const)('with the %s API of TypeScript', 
         },
         "sb-button": {
           "argTypes": {
+            "children": {
+              "name": "children",
+              "table": {
+                "disable": true,
+              },
+            },
             "label": {
               "description": undefined,
               "name": "label",
@@ -102,8 +108,7 @@ describe.each(['compiler', 'native'] as const)('with the %s API of TypeScript', 
                 },
               },
               "type": {
-                "name": "other",
-                "value": "void",
+                "name": "function",
               },
             },
             "label": {

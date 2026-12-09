@@ -6,6 +6,9 @@
   "type": "module",
   "scripts": {
     "build-storybook": "storybook build",
+    "check-docs": "node scripts/check-docs.ts",
+    "round-trip": "node scripts/round-trip-stories.ts",
+    "smoke": "node scripts/smoke-stories.ts",
     "storybook": "storybook dev --port 6014"
   },
   "resolutions": {
@@ -44,7 +47,6 @@
     "playwright": "1.58.2",
     "prettier": "^3.10.1",
     "prettier-plugin-svelte": "^3.4.0",
-    "prettier-plugin-tailwindcss": "^0.8.1",
     "runed": "^0.37.1",
     "shadcn-svelte": "^1.8.2",
     "shiki": "^3.20.0",

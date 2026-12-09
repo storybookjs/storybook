@@ -71,6 +71,17 @@ describe('completions in a template', () => {
     ]);
   });
 
+  it('gives the names the tags of the code open with, for what is offered after `<`', async () => {
+    const names = vi.fn(async (rendered: string[]) => rendered);
+    const code = '<my-card><arrow-icon /><';
+    const result = await completions(language, () => ({ names, props: async () => undefined }))(
+      new CompletionContext(EditorState.create({ doc: code }), code.length, true)
+    );
+
+    expect(names).toHaveBeenCalledWith(['my-card', 'arrow-icon']);
+    expect(result?.options.map(({ label }) => label)).toEqual(['my-card', 'arrow-icon']);
+  });
+
   it('asks for the props of the element at the caret, and not for the names', async () => {
     const names = vi.fn(async () => ['MyButton']);
     const props = vi.fn(async () => ({}));

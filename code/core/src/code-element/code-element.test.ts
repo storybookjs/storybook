@@ -381,6 +381,18 @@ describe('code in markup', () => {
   });
 });
 
+describe('the names the tags of the code open with', () => {
+  it('are each name once, in the order the code writes them, without a fragment', () => {
+    expect(
+      jsx.tagNames('<Card><Button /><>x</><Menu.Item>a</Menu.Item><Button label="b" /></Card>')
+    ).toEqual(['Card', 'Button', 'Menu.Item']);
+    expect(template.tagNames('<my-card><button>a</button></my-card>')).toEqual([
+      'my-card',
+      'button',
+    ]);
+  });
+});
+
 describe('the place that is being written', () => {
   const written = (language: typeof jsx, code: string) => {
     const place = language.placeAt(...at(code));

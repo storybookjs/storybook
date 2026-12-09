@@ -246,6 +246,17 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
       } while (cursor.next());
       return undefined;
     },
+    tagNames(code) {
+      const names = new Set<string>();
+      const cursor = syntax.parse(code).cursor();
+      do {
+        const name = isTag(cursor.node) ? nameOf(cursor.node, code) : undefined;
+        if (name !== undefined) {
+          names.add(name);
+        }
+      } while (cursor.next());
+      return [...names];
+    },
     withProp(code, at, prop, value) {
       const tag = tagAt(code, at);
       // A tag that is still being typed has no `>` yet, and nothing is written into it.
@@ -314,5 +325,6 @@ export function createLanguage(syntax: Syntax, dialect: CodeDialect): CodeLangua
     content: between,
     component: (element, names) => componentOf(element, names, dialect),
     gives: (prop, argType) => dialect.gives?.(prop, argType) ?? true,
+    textNumbers: Boolean(dialect.textNumbers),
   };
 }

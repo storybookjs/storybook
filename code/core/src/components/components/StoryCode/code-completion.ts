@@ -17,8 +17,8 @@ import { isEvent } from './element-controls.ts';
 
 /** What the code of a story can name, for its editor to offer while it is typed in. */
 export interface CodeComponents {
-  /** What a tag of the code can open with. */
-  names: () => Promise<string[]>;
+  /** What a tag of the code can open with, given the names its tags already open with. */
+  names: (rendered: string[]) => Promise<string[]>;
   /** The props of the component an element draws, or `undefined` where it draws none known. */
   props: (element: CodeElement) => Promise<StrictArgTypes | undefined>;
 }
@@ -77,7 +77,8 @@ export const completions =
     }
     const { from } = place;
     if (place.writes === 'tag') {
-      return { from, options: named(await known.names(), 'class'), validFor: /^[\w.-]*$/ };
+      const rendered = language.tagNames(state.doc.toString());
+      return { from, options: named(await known.names(rendered), 'class'), validFor: /^[\w.-]*$/ };
     }
     const { element, prop } = place;
     const argTypes = async () => (await known.props(element)) ?? {};

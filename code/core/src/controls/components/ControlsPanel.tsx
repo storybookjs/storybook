@@ -137,6 +137,8 @@ function ControlsPanelTable({
           parameters: storyData.parameters,
           components: storyComponentsService,
           inferRows: mergeServiceArgTypes,
+          args,
+          updateArgs,
         }
   );
   const element = 'name' in controls ? controls : undefined;

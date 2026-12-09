@@ -53,186 +53,189 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Demo: Story = {
-  render: () => ({
-    components: {
-      ChevronDown,
-      MoreHorizontal,
-      FlexRender,
-      Button,
-      DropdownMenu,
-      DropdownMenuCheckboxItem,
-      DropdownMenuContent,
-      DropdownMenuItem,
-      DropdownMenuLabel,
-      DropdownMenuSeparator,
-      DropdownMenuTrigger,
-      Input,
-      Table,
-      TableBody,
-      TableCell,
-      TableHead,
-      TableHeader,
-      TableRow,
-    },
-    setup() {
-      interface Payment {
+  render: () => {
+    const [DefineTemplate, ReuseTemplate] = createReusableTemplate<{
+      payment: {
         id: string;
-        amount: number;
-        status: 'pending' | 'processing' | 'success' | 'failed';
-        email: string;
-      }
+      };
+      onExpand: () => void;
+    }>();
 
-      const data: Payment[] = [
-        {
-          id: 'm5gr84i9',
-          amount: 316,
-          status: 'success',
-          email: 'ken99@yahoo.com',
-        },
-        {
-          id: '3u1reuv4',
-          amount: 242,
-          status: 'success',
-          email: 'Abe45@gmail.com',
-        },
-        {
-          id: 'derv1ws0',
-          amount: 837,
-          status: 'processing',
-          email: 'Monserrat44@gmail.com',
-        },
-        {
-          id: '5kma53ae',
-          amount: 874,
-          status: 'success',
-          email: 'Silas22@gmail.com',
-        },
-        {
-          id: 'bhqecj4p',
-          amount: 721,
-          status: 'failed',
-          email: 'carmella@hotmail.com',
-        },
-      ];
-
-      const [DefineTemplate, ReuseTemplate] = createReusableTemplate<{
-        payment: {
+    return {
+      components: {
+        DefineTemplate,
+        ReuseTemplate,
+        ChevronDown,
+        MoreHorizontal,
+        FlexRender,
+        Button,
+        DropdownMenu,
+        DropdownMenuCheckboxItem,
+        DropdownMenuContent,
+        DropdownMenuItem,
+        DropdownMenuLabel,
+        DropdownMenuSeparator,
+        DropdownMenuTrigger,
+        Input,
+        Table,
+        TableBody,
+        TableCell,
+        TableHead,
+        TableHeader,
+        TableRow,
+      },
+      setup() {
+        interface Payment {
           id: string;
-        };
-        onExpand: () => void;
-      }>();
+          amount: number;
+          status: 'pending' | 'processing' | 'success' | 'failed';
+          email: string;
+        }
 
-      // New in v9: declare the features this table uses — anything you don't
-      // register is tree-shaken out of the bundle.
-      const features = tableFeatures({
-        columnFilteringFeature,
-        columnVisibilityFeature,
-        rowExpandingFeature,
-        rowPaginationFeature,
-        rowSelectionFeature,
-        rowSortingFeature,
-        expandedRowModel: createExpandedRowModel(),
-        filteredRowModel: createFilteredRowModel(),
-        paginatedRowModel: createPaginatedRowModel(),
-        sortedRowModel: createSortedRowModel(),
-        filterFns: { includesString: filterFn_includesString },
-        sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
-      });
-
-      const columnHelper = createColumnHelper<typeof features, Payment>();
-
-      const columns = columnHelper.columns([
-        columnHelper.display({
-          id: 'select',
-          header: ({ table }) =>
-            h(Checkbox, {
-              modelValue:
-                table.getIsAllPageRowsSelected() ||
-                (table.getIsSomePageRowsSelected() && 'indeterminate'),
-              'onUpdate:modelValue': (value: boolean | 'indeterminate') =>
-                table.toggleAllPageRowsSelected(!!value),
-              ariaLabel: 'Select all',
-            }),
-          cell: ({ row }) =>
-            h(Checkbox, {
-              modelValue: row.getIsSelected(),
-              'onUpdate:modelValue': (value: boolean | 'indeterminate') =>
-                row.toggleSelected(!!value),
-              ariaLabel: 'Select row',
-            }),
-          enableSorting: false,
-          enableHiding: false,
-        }),
-        columnHelper.accessor('status', {
-          header: 'Status',
-          cell: ({ row }) => h('div', { class: 'capitalize' }, row.getValue('status')),
-        }),
-        columnHelper.accessor('email', {
-          header: ({ column }) => {
-            return h(
-              Button,
-              {
-                variant: 'ghost',
-                onClick: () => column.toggleSorting(column.getIsSorted() === 'asc'),
-              },
-              () => ['Email', h(ArrowUpDown, { class: 'ml-2 h-4 w-4' })]
-            );
+        const data: Payment[] = [
+          {
+            id: 'm5gr84i9',
+            amount: 316,
+            status: 'success',
+            email: 'ken99@yahoo.com',
           },
-          cell: ({ row }) => h('div', { class: 'lowercase' }, row.getValue('email')),
-        }),
-        columnHelper.accessor('amount', {
-          header: () => h('div', { class: 'text-right' }, 'Amount'),
-          cell: ({ row }) => {
-            const amount = Number.parseFloat(row.getValue('amount'));
-
-            // Format the amount as a dollar amount
-            const formatted = new Intl.NumberFormat('en-US', {
-              style: 'currency',
-              currency: 'USD',
-            }).format(amount);
-
-            return h('div', { class: 'text-right font-medium' }, formatted);
+          {
+            id: '3u1reuv4',
+            amount: 242,
+            status: 'success',
+            email: 'Abe45@gmail.com',
           },
-        }),
-        columnHelper.display({
-          id: 'actions',
-          enableHiding: false,
-          cell: ({ row }) => {
-            const payment = row.original;
-
-            return h(ReuseTemplate, {
-              payment,
-              onExpand: () => row.toggleExpanded(),
-            });
+          {
+            id: 'derv1ws0',
+            amount: 837,
+            status: 'processing',
+            email: 'Monserrat44@gmail.com',
           },
-        }),
-      ]);
-
-      // Keep row selection outside the table so the rest of the app can read or update it.
-      const rowSelection = ref<RowSelectionState>({});
-
-      const table = useTable({
-        features,
-        data,
-        columns,
-        state: {
-          get rowSelection() {
-            return rowSelection.value;
+          {
+            id: '5kma53ae',
+            amount: 874,
+            status: 'success',
+            email: 'Silas22@gmail.com',
           },
-        },
-        onRowSelectionChange: (updater) => {
-          rowSelection.value =
-            typeof updater === 'function' ? updater(rowSelection.value) : updater;
-        },
-      });
+          {
+            id: 'bhqecj4p',
+            amount: 721,
+            status: 'failed',
+            email: 'carmella@hotmail.com',
+          },
+        ];
 
-      function copy(id: string) {
-        navigator.clipboard.writeText(id);
-      }
+        // New in v9: declare the features this table uses — anything you don't
+        // register is tree-shaken out of the bundle.
+        const features = tableFeatures({
+          columnFilteringFeature,
+          columnVisibilityFeature,
+          rowExpandingFeature,
+          rowPaginationFeature,
+          rowSelectionFeature,
+          rowSortingFeature,
+          expandedRowModel: createExpandedRowModel(),
+          filteredRowModel: createFilteredRowModel(),
+          paginatedRowModel: createPaginatedRowModel(),
+          sortedRowModel: createSortedRowModel(),
+          filterFns: { includesString: filterFn_includesString },
+          sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
+        });
 
-      return { columns, table, copy };
-    },
-    template: `
+        const columnHelper = createColumnHelper<typeof features, Payment>();
+
+        const columns = columnHelper.columns([
+          columnHelper.display({
+            id: 'select',
+            header: ({ table }) =>
+              h(Checkbox, {
+                modelValue:
+                  table.getIsAllPageRowsSelected() ||
+                  (table.getIsSomePageRowsSelected() && 'indeterminate'),
+                'onUpdate:modelValue': (value: boolean | 'indeterminate') =>
+                  table.toggleAllPageRowsSelected(!!value),
+                ariaLabel: 'Select all',
+              }),
+            cell: ({ row }) =>
+              h(Checkbox, {
+                modelValue: row.getIsSelected(),
+                'onUpdate:modelValue': (value: boolean | 'indeterminate') =>
+                  row.toggleSelected(!!value),
+                ariaLabel: 'Select row',
+              }),
+            enableSorting: false,
+            enableHiding: false,
+          }),
+          columnHelper.accessor('status', {
+            header: 'Status',
+            cell: ({ row }) => h('div', { class: 'capitalize' }, row.getValue('status')),
+          }),
+          columnHelper.accessor('email', {
+            header: ({ column }) => {
+              return h(
+                Button,
+                {
+                  variant: 'ghost',
+                  onClick: () => column.toggleSorting(column.getIsSorted() === 'asc'),
+                },
+                () => ['Email', h(ArrowUpDown, { class: 'ml-2 h-4 w-4' })]
+              );
+            },
+            cell: ({ row }) => h('div', { class: 'lowercase' }, row.getValue('email')),
+          }),
+          columnHelper.accessor('amount', {
+            header: () => h('div', { class: 'text-right' }, 'Amount'),
+            cell: ({ row }) => {
+              const amount = Number.parseFloat(row.getValue('amount'));
+
+              // Format the amount as a dollar amount
+              const formatted = new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: 'USD',
+              }).format(amount);
+
+              return h('div', { class: 'text-right font-medium' }, formatted);
+            },
+          }),
+          columnHelper.display({
+            id: 'actions',
+            enableHiding: false,
+            cell: ({ row }) => {
+              const payment = row.original;
+
+              return h(ReuseTemplate, {
+                payment,
+                onExpand: () => row.toggleExpanded(),
+              });
+            },
+          }),
+        ]);
+
+        // Keep row selection outside the table so the rest of the app can read or update it.
+        const rowSelection = ref<RowSelectionState>({});
+
+        const table = useTable({
+          features,
+          data,
+          columns,
+          state: {
+            get rowSelection() {
+              return rowSelection.value;
+            },
+          },
+          onRowSelectionChange: (updater) => {
+            rowSelection.value =
+              typeof updater === 'function' ? updater(rowSelection.value) : updater;
+          },
+        });
+
+        function copy(id: string) {
+          navigator.clipboard.writeText(id);
+        }
+
+        return { columns, table, copy };
+      },
+      template: `
       <DefineTemplate v-slot="{ payment }">
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
@@ -343,5 +346,6 @@ export const Demo: Story = {
           </div>
         </div>
       </div>`,
-  }),
+    };
+  },
 };

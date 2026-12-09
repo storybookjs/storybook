@@ -70,228 +70,231 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Demo: Story = {
-  render: () => ({
-    components: {
-      ArrowUpRightIcon,
-      CircleAlertIcon,
-      CircleCheckIcon,
-      GlobeIcon,
-      LoaderCircleIcon,
-      Bubble,
-      BubbleContent,
-      Button,
-      CodeBlock,
-      CodeBlockContent,
-      Message,
-      MessageContent,
-      Trace,
-      TraceCollapsible,
-      TraceCollapsibleContent,
-      TraceCollapsibleTrigger,
-      TraceIcon,
-      TraceLine,
-      TraceTitle,
-    },
-    setup() {
-      interface TextPart {
-        type: 'text';
-        text: string;
-      }
+  render: () => {
+    const [DefineThinkingLine, ThinkingLine] = createReusableTemplate<{ running: boolean }>();
 
-      interface ReasoningPart {
-        type: 'reasoning';
-        text: string;
-        state: 'streaming' | 'done';
-      }
-
-      interface ToolPart {
-        type: 'tool-runCommand';
-        toolCallId: string;
-        input: { command: string };
-        state: 'input-available' | 'output-available' | 'output-error';
-        output?: { stdout: string };
-        errorText?: string;
-      }
-
-      interface SourcePart {
-        type: 'source-url';
-        url: string;
-        title?: string;
-      }
-
-      type Part = TextPart | ReasoningPart | ToolPart | SourcePart;
-
-      interface ChatMessage {
-        id: string;
-        role: 'user' | 'assistant';
-        parts: Part[];
-      }
-
-      const question = 'Why does pnpm install fail in CI?';
-      const reasoning =
-        'CI installs with a frozen lockfile, so the install stops when package.json and pnpm-lock.yaml disagree. I should check what the last commit changed, then reproduce the install.';
-      const tools = [
-        { command: 'pnpm --version', delayMs: 700, stdout: '10.18.0' },
-        {
-          command: 'git diff --stat HEAD~1 -- package.json pnpm-lock.yaml',
-          delayMs: 900,
-          stdout: ' package.json | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)',
-        },
-        {
-          command: 'pnpm install --frozen-lockfile',
-          delayMs: 1200,
-          error:
-            'ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" because pnpm-lock.yaml is not up to date with package.json',
-        },
-      ];
-      const sources = [
-        {
-          url: 'https://pnpm.io/cli/install#--frozen-lockfile',
-          title: 'pnpm install | pnpm.io',
-        },
-        {
-          url: 'https://pnpm.io/continuous-integration',
-          title: 'Continuous Integration | pnpm.io',
-        },
-      ];
-      const answer =
-        'The last commit bumped a version in package.json without updating pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally and commit the lockfile.';
-
-      // The finished conversation, shown before the first replay.
-      const transcript: ChatMessage[] = [
-        { id: 'user-0', role: 'user', parts: [{ type: 'text', text: question }] },
-        {
-          id: 'assistant-0',
-          role: 'assistant',
-          parts: [
-            { type: 'reasoning', text: reasoning, state: 'done' },
-            ...tools.map(
-              (tool, index): ToolPart => ({
-                type: 'tool-runCommand',
-                toolCallId: `call-0-${index}`,
-                input: { command: tool.command },
-                ...(tool.error
-                  ? { state: 'output-error' as const, errorText: tool.error }
-                  : { state: 'output-available' as const, output: { stdout: tool.stdout! } }),
-              })
-            ),
-            ...sources.map((source): SourcePart => ({ type: 'source-url', ...source })),
-            { type: 'text', text: answer },
-          ],
-        },
-      ];
-
-      const messages = ref<ChatMessage[]>(transcript);
-      const status = ref<'ready' | 'streaming'>('ready');
-      const open = ref<Record<string, boolean | undefined>>({});
-
-      const [DefineThinkingLine, ThinkingLine] = createReusableTemplate<{ running: boolean }>();
-
-      const busy = computed(() => status.value === 'streaming');
-
-      // Simulated streaming. Swap for `new Chat()` from `@ai-sdk/vue` in your app.
-      let runId = 0;
-
-      // Invalidate the running script on unmount so pending steps bail out.
-      tryOnScopeDispose(() => {
-        runId++;
-      });
-
-      async function stream(
-        part: TextPart | ReasoningPart,
-        text: string,
-        delayMs: number,
-        id: number
-      ) {
-        for (const chunk of text.split(/(?<= )/)) {
-          await promiseTimeout(delayMs);
-          if (id !== runId) return false;
-          part.text += chunk;
+    return {
+      components: {
+        DefineThinkingLine,
+        ThinkingLine,
+        ArrowUpRightIcon,
+        CircleAlertIcon,
+        CircleCheckIcon,
+        GlobeIcon,
+        LoaderCircleIcon,
+        Bubble,
+        BubbleContent,
+        Button,
+        CodeBlock,
+        CodeBlockContent,
+        Message,
+        MessageContent,
+        Trace,
+        TraceCollapsible,
+        TraceCollapsibleContent,
+        TraceCollapsibleTrigger,
+        TraceIcon,
+        TraceLine,
+        TraceTitle,
+      },
+      setup() {
+        interface TextPart {
+          type: 'text';
+          text: string;
         }
-        return true;
-      }
 
-      async function replay() {
-        const id = ++runId;
-        open.value = {};
-        messages.value = [
-          { id: `user-${id}`, role: 'user', parts: [{ type: 'text', text: question }] },
-          { id: `assistant-${id}`, role: 'assistant', parts: [] },
+        interface ReasoningPart {
+          type: 'reasoning';
+          text: string;
+          state: 'streaming' | 'done';
+        }
+
+        interface ToolPart {
+          type: 'tool-runCommand';
+          toolCallId: string;
+          input: { command: string };
+          state: 'input-available' | 'output-available' | 'output-error';
+          output?: { stdout: string };
+          errorText?: string;
+        }
+
+        interface SourcePart {
+          type: 'source-url';
+          url: string;
+          title?: string;
+        }
+
+        type Part = TextPart | ReasoningPart | ToolPart | SourcePart;
+
+        interface ChatMessage {
+          id: string;
+          role: 'user' | 'assistant';
+          parts: Part[];
+        }
+
+        const question = 'Why does pnpm install fail in CI?';
+        const reasoning =
+          'CI installs with a frozen lockfile, so the install stops when package.json and pnpm-lock.yaml disagree. I should check what the last commit changed, then reproduce the install.';
+        const tools = [
+          { command: 'pnpm --version', delayMs: 700, stdout: '10.18.0' },
+          {
+            command: 'git diff --stat HEAD~1 -- package.json pnpm-lock.yaml',
+            delayMs: 900,
+            stdout: ' package.json | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)',
+          },
+          {
+            command: 'pnpm install --frozen-lockfile',
+            delayMs: 1200,
+            error:
+              'ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" because pnpm-lock.yaml is not up to date with package.json',
+          },
         ];
-        const message = messages.value.at(-1)!;
-        status.value = 'streaming';
+        const sources = [
+          {
+            url: 'https://pnpm.io/cli/install#--frozen-lockfile',
+            title: 'pnpm install | pnpm.io',
+          },
+          {
+            url: 'https://pnpm.io/continuous-integration',
+            title: 'Continuous Integration | pnpm.io',
+          },
+        ];
+        const answer =
+          'The last commit bumped a version in package.json without updating pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally and commit the lockfile.';
 
-        message.parts.push({ type: 'reasoning', text: '', state: 'streaming' });
-        const thinking = message.parts.at(-1) as ReasoningPart;
-        if (!(await stream(thinking, reasoning, 40, id))) return;
-        thinking.state = 'done';
+        // The finished conversation, shown before the first replay.
+        const transcript: ChatMessage[] = [
+          { id: 'user-0', role: 'user', parts: [{ type: 'text', text: question }] },
+          {
+            id: 'assistant-0',
+            role: 'assistant',
+            parts: [
+              { type: 'reasoning', text: reasoning, state: 'done' },
+              ...tools.map(
+                (tool, index): ToolPart => ({
+                  type: 'tool-runCommand',
+                  toolCallId: `call-0-${index}`,
+                  input: { command: tool.command },
+                  ...(tool.error
+                    ? { state: 'output-error' as const, errorText: tool.error }
+                    : { state: 'output-available' as const, output: { stdout: tool.stdout! } }),
+                })
+              ),
+              ...sources.map((source): SourcePart => ({ type: 'source-url', ...source })),
+              { type: 'text', text: answer },
+            ],
+          },
+        ];
 
-        for (const [index, tool] of tools.entries()) {
-          message.parts.push({
-            type: 'tool-runCommand',
-            toolCallId: `call-${id}-${index}`,
-            input: { command: tool.command },
-            state: 'input-available',
-          });
-          const part = message.parts.at(-1) as ToolPart;
-          await promiseTimeout(tool.delayMs);
-          if (id !== runId) return;
-          if (tool.error) {
-            part.state = 'output-error';
-            part.errorText = tool.error;
-          } else {
-            part.state = 'output-available';
-            part.output = { stdout: tool.stdout! };
+        const messages = ref<ChatMessage[]>(transcript);
+        const status = ref<'ready' | 'streaming'>('ready');
+        const open = ref<Record<string, boolean | undefined>>({});
+
+        const busy = computed(() => status.value === 'streaming');
+
+        // Simulated streaming. Swap for `new Chat()` from `@ai-sdk/vue` in your app.
+        let runId = 0;
+
+        // Invalidate the running script on unmount so pending steps bail out.
+        tryOnScopeDispose(() => {
+          runId++;
+        });
+
+        async function stream(
+          part: TextPart | ReasoningPart,
+          text: string,
+          delayMs: number,
+          id: number
+        ) {
+          for (const chunk of text.split(/(?<= )/)) {
+            await promiseTimeout(delayMs);
+            if (id !== runId) return false;
+            part.text += chunk;
           }
+          return true;
         }
 
-        for (const source of sources) message.parts.push({ type: 'source-url', ...source });
+        async function replay() {
+          const id = ++runId;
+          open.value = {};
+          messages.value = [
+            { id: `user-${id}`, role: 'user', parts: [{ type: 'text', text: question }] },
+            { id: `assistant-${id}`, role: 'assistant', parts: [] },
+          ];
+          const message = messages.value.at(-1)!;
+          status.value = 'streaming';
 
-        await promiseTimeout(1000);
-        if (id !== runId) return;
+          message.parts.push({ type: 'reasoning', text: '', state: 'streaming' });
+          const thinking = message.parts.at(-1) as ReasoningPart;
+          if (!(await stream(thinking, reasoning, 40, id))) return;
+          thinking.state = 'done';
 
-        message.parts.push({ type: 'text', text: '' });
-        if (!(await stream(message.parts.at(-1) as TextPart, answer, 20, id))) return;
+          for (const [index, tool] of tools.entries()) {
+            message.parts.push({
+              type: 'tool-runCommand',
+              toolCallId: `call-${id}-${index}`,
+              input: { command: tool.command },
+              state: 'input-available',
+            });
+            const part = message.parts.at(-1) as ToolPart;
+            await promiseTimeout(tool.delayMs);
+            if (id !== runId) return;
+            if (tool.error) {
+              part.state = 'output-error';
+              part.errorText = tool.error;
+            } else {
+              part.state = 'output-available';
+              part.output = { stdout: tool.stdout! };
+            }
+          }
 
-        status.value = 'ready';
-      }
+          for (const source of sources) message.parts.push({ type: 'source-url', ...source });
 
-      function getMessageText(message: ChatMessage) {
-        return message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
-      }
+          await promiseTimeout(1000);
+          if (id !== runId) return;
 
-      function getRows(message: ChatMessage) {
-        return message.parts.filter(
-          (part): part is ReasoningPart | ToolPart =>
-            part.type === 'reasoning' || part.type === 'tool-runCommand'
-        );
-      }
+          message.parts.push({ type: 'text', text: '' });
+          if (!(await stream(message.parts.at(-1) as TextPart, answer, 20, id))) return;
 
-      function getSources(message: ChatMessage) {
-        return message.parts.filter((part): part is SourcePart => part.type === 'source-url');
-      }
+          status.value = 'ready';
+        }
 
-      function getHostname(url: string) {
-        return new URL(url).hostname;
-      }
+        function getMessageText(message: ChatMessage) {
+          return message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
+        }
 
-      function isStreaming(message: ChatMessage) {
-        return busy.value && message === messages.value.at(-1);
-      }
+        function getRows(message: ChatMessage) {
+          return message.parts.filter(
+            (part): part is ReasoningPart | ToolPart =>
+              part.type === 'reasoning' || part.type === 'tool-runCommand'
+          );
+        }
 
-      return {
-        messages,
-        open,
-        busy,
-        replay,
-        getMessageText,
-        getRows,
-        getSources,
-        getHostname,
-        isStreaming,
-      };
-    },
-    template: `
+        function getSources(message: ChatMessage) {
+          return message.parts.filter((part): part is SourcePart => part.type === 'source-url');
+        }
+
+        function getHostname(url: string) {
+          return new URL(url).hostname;
+        }
+
+        function isStreaming(message: ChatMessage) {
+          return busy.value && message === messages.value.at(-1);
+        }
+
+        return {
+          messages,
+          open,
+          busy,
+          replay,
+          getMessageText,
+          getRows,
+          getSources,
+          getHostname,
+          isStreaming,
+        };
+      },
+      template: `
       <DefineThinkingLine v-slot="{ running }">
         <TraceLine :status="running ? 'running' : undefined">
           <TraceIcon>
@@ -436,7 +439,8 @@ export const Demo: Story = {
           Replay
         </Button>
       </div>`,
-  }),
+    };
+  },
 };
 
 /**
@@ -1391,137 +1395,140 @@ export const WholeTurn: Story = {
  * See [Reasoning](/docs/ai-elements/reasoning) for more examples.
  */
 export const Reasoning: Story = {
-  render: () => ({
-    components: {
-      BrainIcon,
-      Bubble,
-      BubbleContent,
-      Button,
-      Message,
-      MessageContent,
-      Trace,
-      TraceCollapsible,
-      TraceCollapsibleContent,
-      TraceCollapsibleTrigger,
-      TraceIcon,
-      TraceLine,
-      TraceTitle,
-    },
-    setup() {
-      interface Part {
-        type: 'reasoning' | 'text';
-        text: string;
-        state: 'streaming' | 'done';
-      }
+  render: () => {
+    const [DefineThinkingLine, ThinkingLine] = createReusableTemplate<{ running: boolean }>();
 
-      interface ChatMessage {
-        id: string;
-        role: 'user' | 'assistant';
-        parts: Part[];
-      }
-
-      const question = 'Why is the checkout deploy so slow?';
-      const reasoning =
-        'The build log shows install and compile finish in under a minute. Image optimization takes almost four, and it reruns on every deploy because the cache key includes the commit hash.';
-      const answer =
-        'Image optimization is the bottleneck. Key its cache on the lockfile and the image directory instead of the commit hash.';
-
-      const messages = ref<ChatMessage[]>([]);
-      const status = ref<'ready' | 'streaming'>('ready');
-      const open = ref<Record<string, boolean | undefined>>({});
-
-      const [DefineThinkingLine, ThinkingLine] = createReusableTemplate<{ running: boolean }>();
-
-      const busy = computed(() => status.value === 'streaming');
-      const nextMessage = computed(() => (messages.value.length === 0 ? question : undefined));
-
-      // Simulated streaming. Swap for `new Chat()` from `@ai-sdk/vue` in your app.
-      let runId = 0;
-
-      // Invalidate the running script on unmount so pending steps bail out.
-      tryOnScopeDispose(() => {
-        runId++;
-      });
-
-      async function stream(part: Part, text: string, delayMs: number, id: number) {
-        for (const chunk of text.split(/(?<= )/)) {
-          await promiseTimeout(delayMs);
-          if (id !== runId) return false;
-          part.text += chunk;
+    return {
+      components: {
+        DefineThinkingLine,
+        ThinkingLine,
+        BrainIcon,
+        Bubble,
+        BubbleContent,
+        Button,
+        Message,
+        MessageContent,
+        Trace,
+        TraceCollapsible,
+        TraceCollapsibleContent,
+        TraceCollapsibleTrigger,
+        TraceIcon,
+        TraceLine,
+        TraceTitle,
+      },
+      setup() {
+        interface Part {
+          type: 'reasoning' | 'text';
+          text: string;
+          state: 'streaming' | 'done';
         }
-        part.state = 'done';
-        return true;
-      }
 
-      async function sendMessage(text: string) {
-        const id = ++runId;
-        messages.value.push({
-          id: `user-${id}`,
-          role: 'user',
-          parts: [{ type: 'text', text, state: 'done' }],
+        interface ChatMessage {
+          id: string;
+          role: 'user' | 'assistant';
+          parts: Part[];
+        }
+
+        const question = 'Why is the checkout deploy so slow?';
+        const reasoning =
+          'The build log shows install and compile finish in under a minute. Image optimization takes almost four, and it reruns on every deploy because the cache key includes the commit hash.';
+        const answer =
+          'Image optimization is the bottleneck. Key its cache on the lockfile and the image directory instead of the commit hash.';
+
+        const messages = ref<ChatMessage[]>([]);
+        const status = ref<'ready' | 'streaming'>('ready');
+        const open = ref<Record<string, boolean | undefined>>({});
+
+        const busy = computed(() => status.value === 'streaming');
+        const nextMessage = computed(() => (messages.value.length === 0 ? question : undefined));
+
+        // Simulated streaming. Swap for `new Chat()` from `@ai-sdk/vue` in your app.
+        let runId = 0;
+
+        // Invalidate the running script on unmount so pending steps bail out.
+        tryOnScopeDispose(() => {
+          runId++;
         });
-        messages.value.push({ id: `assistant-${id}`, role: 'assistant', parts: [] });
-        const message = messages.value.at(-1)!;
-        status.value = 'streaming';
 
-        message.parts.push({ type: 'reasoning', text: '', state: 'streaming' });
-        if (!(await stream(message.parts.at(-1)!, reasoning, 60, id))) return;
-        await promiseTimeout(400);
-        if (id !== runId) return;
-        message.parts.push({ type: 'text', text: '', state: 'streaming' });
-        if (!(await stream(message.parts.at(-1)!, answer, 20, id))) return;
-
-        status.value = 'ready';
-      }
-
-      function reset() {
-        runId++;
-        messages.value = [];
-        open.value = {};
-        status.value = 'ready';
-      }
-
-      function getMessageText(message: ChatMessage) {
-        return message.parts
-          .filter((part) => part.type === 'text')
-          .map((part) => part.text)
-          .join('');
-      }
-
-      function groupParts(parts: Part[]) {
-        const runs: { trace: boolean; parts: Part[] }[] = [];
-
-        for (const part of parts) {
-          const trace = part.type === 'reasoning';
-
-          if (!trace && part.type !== 'text') continue;
-
-          const last = runs.at(-1);
-
-          if (last?.trace === trace) last.parts.push(part);
-          else runs.push({ trace, parts: [part] });
+        async function stream(part: Part, text: string, delayMs: number, id: number) {
+          for (const chunk of text.split(/(?<= )/)) {
+            await promiseTimeout(delayMs);
+            if (id !== runId) return false;
+            part.text += chunk;
+          }
+          part.state = 'done';
+          return true;
         }
 
-        return runs;
-      }
+        async function sendMessage(text: string) {
+          const id = ++runId;
+          messages.value.push({
+            id: `user-${id}`,
+            role: 'user',
+            parts: [{ type: 'text', text, state: 'done' }],
+          });
+          messages.value.push({ id: `assistant-${id}`, role: 'assistant', parts: [] });
+          const message = messages.value.at(-1)!;
+          status.value = 'streaming';
 
-      function isLive(message: ChatMessage) {
-        return status.value === 'streaming' && message === messages.value.at(-1);
-      }
+          message.parts.push({ type: 'reasoning', text: '', state: 'streaming' });
+          if (!(await stream(message.parts.at(-1)!, reasoning, 60, id))) return;
+          await promiseTimeout(400);
+          if (id !== runId) return;
+          message.parts.push({ type: 'text', text: '', state: 'streaming' });
+          if (!(await stream(message.parts.at(-1)!, answer, 20, id))) return;
 
-      return {
-        messages,
-        open,
-        busy,
-        nextMessage,
-        sendMessage,
-        reset,
-        getMessageText,
-        groupParts,
-        isLive,
-      };
-    },
-    template: `
+          status.value = 'ready';
+        }
+
+        function reset() {
+          runId++;
+          messages.value = [];
+          open.value = {};
+          status.value = 'ready';
+        }
+
+        function getMessageText(message: ChatMessage) {
+          return message.parts
+            .filter((part) => part.type === 'text')
+            .map((part) => part.text)
+            .join('');
+        }
+
+        function groupParts(parts: Part[]) {
+          const runs: { trace: boolean; parts: Part[] }[] = [];
+
+          for (const part of parts) {
+            const trace = part.type === 'reasoning';
+
+            if (!trace && part.type !== 'text') continue;
+
+            const last = runs.at(-1);
+
+            if (last?.trace === trace) last.parts.push(part);
+            else runs.push({ trace, parts: [part] });
+          }
+
+          return runs;
+        }
+
+        function isLive(message: ChatMessage) {
+          return status.value === 'streaming' && message === messages.value.at(-1);
+        }
+
+        return {
+          messages,
+          open,
+          busy,
+          nextMessage,
+          sendMessage,
+          reset,
+          getMessageText,
+          groupParts,
+          isLive,
+        };
+      },
+      template: `
       <DefineThinkingLine v-slot="{ running }">
         <TraceLine :status="running ? 'running' : undefined">
           <TraceIcon>
@@ -1585,7 +1592,8 @@ export const Reasoning: Story = {
           {{ nextMessage ? 'Send message' : 'Reset' }}
         </Button>
       </div>`,
-  }),
+    };
+  },
 };
 
 /**

@@ -6,7 +6,11 @@
     "forms-prop-slot-name-collision--icon-prop-as-written": {
       "description": undefined,
       "id": "forms-prop-slot-name-collision--icon-prop-as-written",
+      "markup": "<PropSlotNameCollision⟦attr icon ~" "⟫ icon="pi pi-check"⟧⟦props * except=["icon","default"] separator=" " ~" "⟫⟧ ⟦slots * slots=["default"] indent="    " tag="PropSlotNameCollision" closing=" />"⟫/>⟧",
       "name": "Icon Prop As Written",
+      "narrow": "<PropSlotNameCollision⟦attr icon ~"\n  "⟫
+  icon="pi pi-check"⟧⟦props * except=["icon","default"] separator="\n  " ~"\n  "⟫⟧
+⟦slots * slots=["default"] indent="    " tag="PropSlotNameCollision" closing=" />"⟫/>⟧",
       "snippet": "<script lang="ts" setup>
 import PropSlotNameCollision from './PropSlotNameCollision.vue';
 </script>

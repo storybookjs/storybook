@@ -4,11 +4,12 @@ import { logger } from 'storybook/internal/client-logger';
 import {
   type ArgChanges,
   type PrintHole,
+  type SnippetTemplate,
   fillTemplate,
+  stripHoles,
 } from '../../../../docs-tools/snippetTemplate.ts';
 import type { Args } from 'storybook/internal/types';
 
-import { prependImportToSnippet, selectSnippetForStory, selectWarningForStory } from './snippet.ts';
 import type { StoryDocsPayload } from './types.ts';
 
 // Story ids whose renderer failed; filling runs on every args change, so each warns once.
@@ -24,8 +25,9 @@ export type StoryArgs = { unmappedArgs: Args; initialArgs: Args };
  * snippets.
  */
 export const storyArgsChanged = ({ args, unset = [] }: ArgChanges) =>
-  Boolean(globalThis.FEATURES?.experimentalLiveServerSnippets) &&
-  (Object.keys(args).length > 0 || unset.length > 0);
+  liveSnippets() && (Object.keys(args).length > 0 || unset.length > 0);
+
+const liveSnippets = () => Boolean(globalThis.FEATURES?.experimentalLiveServerSnippets);
 
 // Whether the manager reads the args the preview renders with. The channel drops a function and
 // the entries of a Map or Set, also inside an object or array, so the manager cannot see one the
@@ -78,47 +80,66 @@ function restoreSentInstances(value: unknown, seen = new Set<object>()): unknown
   );
 }
 
-// Resolves the display snippet for one story with its args filled into its template. While the
-// story still has the args it is written with, it is the static snippet. Either comes with the
-// story's `warning`. Once the args changed, a snippet that cannot follow them is the static one with
-// a warning that says so, naming the arg where it can.
+// Resolves how one story is drawn, as the Storybook UI shows it: its `markup`, and its `narrow`
+// markup for a place without room for 80 columns where that differs, with the args filled into
+// their holes. While the story still has the args it is written with, it is the static markup.
+// Either comes with the story's `warning`. Once the args changed, markup that cannot follow them is
+// the static one with a warning that says so, naming the arg where it can. `live` says the markup
+// is a template filled with these args: it follows them.
 export function selectLiveSnippetForStory(
   payload: StoryDocsPayload | undefined,
   storyId: string,
   changes: ArgChanges,
   printHole: PrintHole | undefined
-): { snippet?: string; warning?: string } {
-  const staticSnippet = (reason?: string) => ({
-    snippet: selectSnippetForStory(payload, storyId),
-    warning:
-      [selectWarningForStory(payload, storyId), reason].filter(Boolean).join(' ') || undefined,
-  });
-  if (!storyArgsChanged(changes)) {
-    return staticSnippet();
-  }
+): { markup?: string; narrow?: string; warning?: string; live?: true; partial?: true } {
   const story = payload?.stories[storyId];
-  const stale = story?.snippet === undefined ? undefined : NOT_FOLLOWING;
-  const template = story?.template;
+  const markup = story?.markup ?? story?.snippet;
+  const narrow = story?.narrow;
+  const written = (reason?: string) => ({
+    markup: markup === undefined ? undefined : read(markup),
+    ...(narrow !== undefined && { narrow: read(narrow) }),
+    warning: [story?.warning, reason].filter(Boolean).join(' ') || undefined,
+  });
+  const template = typeof markup === 'string' ? undefined : markup;
+  if (!storyArgsChanged(changes)) {
+    return {
+      ...written(),
+      ...(liveSnippets() && template && LIVE),
+      ...(story?.partial && PARTIAL),
+    };
+  }
+  if (markup === undefined) {
+    return written();
+  }
   if (template === undefined || printHole === undefined) {
-    return staticSnippet(stale);
+    return written(NOT_FOLLOWING);
   }
   const restored = { ...changes, args: restoreSentInstances(changes.args) as Args };
+  const fill = (code: string | SnippetTemplate) =>
+    typeof code === 'string' ? code : fillTemplate(code, restored, printHole);
   try {
     return {
-      snippet: prependImportToSnippet(payload?.import, fillTemplate(template, restored, printHole)),
+      markup: fill(template),
+      ...(narrow !== undefined && { narrow: fill(narrow) }),
       warning: story?.warning,
+      ...LIVE,
+      ...(story?.partial && PARTIAL),
     };
   } catch (error) {
     // By name: a renderer may bundle its own copy of the error class.
     if (error instanceof Error && error.name === 'UnprintableArgError') {
-      return staticSnippet(error.message);
+      return written(error.message);
     }
     if (!storiesWarnedAbout.has(storyId)) {
       storiesWarnedAbout.add(storyId);
       logger.warn(`Could not fill the snippet of ${storyId} with its args: ${String(error)}`);
     }
-    return staticSnippet(stale);
+    return written(NOT_FOLLOWING);
   }
 }
 
+const read = (code: string | SnippetTemplate) =>
+  typeof code === 'string' ? code : stripHoles(code);
 const NOT_FOLLOWING = 'The snippet does not follow the changed args.';
+const LIVE = { live: true } as const;
+const PARTIAL = { partial: true } as const;

@@ -1,5 +1,11 @@
 {
   "argTypes": {
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
+      }
+    },
     "chips": {
       "name": "chips",
       "table": {
@@ -25,8 +31,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "removeChipClick": {
@@ -40,8 +45,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     }
   },

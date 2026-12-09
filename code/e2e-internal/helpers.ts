@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Internal Storybook UI can take a while to compile the first preview story on cold start. */
 export const PREVIEW_STORY_TIMEOUT = 30_000;
@@ -11,8 +11,8 @@ export async function waitForPreviewReady(page: Page): Promise<void> {
 }
 
 /**
- * Drops the snippets the preview sends the manager, from the next page load on, so the Code panel
- * shows only what the manager fills itself.
+ * Drops the snippets the preview sends the manager, from the next page load on, so a story page
+ * shows only the code the manager fills itself.
  */
 export async function dropPreviewSnippets(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -34,4 +34,15 @@ export async function dropPreviewSnippets(page: Page): Promise<void> {
         options as AddEventListenerOptions
       )) as typeof window.addEventListener;
   });
+}
+
+// The editor of a story's `code`, which takes the place of the code once someone clicks in it.
+export async function editorOf(code: Locator, timeout = PREVIEW_STORY_TIMEOUT): Promise<Locator> {
+  const editor = code.locator('.cm-content');
+  await expect(code.locator('pre[tabindex], .cm-content')).toBeVisible({ timeout });
+  if ((await editor.count()) === 0) {
+    await code.locator('pre[tabindex]').click();
+  }
+  await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout });
+  return editor;
 }

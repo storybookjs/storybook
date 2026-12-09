@@ -6,7 +6,12 @@
     "forms-setup-renamed-args--primary": {
       "description": undefined,
       "id": "forms-setup-renamed-args--primary",
+      "markup": "<SetupRenamedArgs⟦attr label ~" "⟫ label="Renamed"⟧ :title="title" />",
       "name": "Primary",
+      "narrow": "<SetupRenamedArgs⟦attr label ~"\n  "⟫
+  label="Renamed"⟧
+  :title="title"
+/>",
       "snippet": "<script lang="ts" setup>
 import SetupRenamedArgs from './SetupRenamedArgs.vue';
 

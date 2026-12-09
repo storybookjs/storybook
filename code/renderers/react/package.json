@@ -28,6 +28,7 @@
     },
     "./entry-preview": "./dist/entry-preview.js",
     "./entry-preview-argtypes": "./dist/entry-preview-argtypes.js",
+    "./entry-preview-code": "./dist/entry-preview-code.js",
     "./entry-preview-docs": "./dist/entry-preview-docs.js",
     "./entry-preview-rsc": "./dist/entry-preview-rsc.js",
     "./internal/builder-docgen": {
@@ -76,6 +77,7 @@
     "react-docgen-typescript": "^2.2.2",
     "react-element-to-jsx-string": "patch:react-element-to-jsx-string@npm%3A@7rulnik/react-element-to-jsx-string@15.0.1#~/.yarn/patches/@7rulnik-react-element-to-jsx-string-npm-15.0.1-e53b67c4b3.patch",
     "require-from-string": "^2.0.2",
+    "sucrase": "^3.35.1",
     "ts-dedent": "^2.2.0",
     "type-fest": "^5.6.0",
     "typescript-native": "npm:typescript@7.1.0-beta"

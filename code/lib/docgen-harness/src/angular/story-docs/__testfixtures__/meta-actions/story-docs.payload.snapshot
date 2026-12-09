@@ -5,7 +5,12 @@
   "stories": {
     "storydocs-meta-actions--imported-label": {
       "id": "storydocs-meta-actions--imported-label",
+      "markup": "<sb-meta-actions [label]="⟦bind label⟫SHARED_LABEL⟧"⟦prop primary ~" "⟫⟧ (onClick)="onClick($event)" />",
       "name": "Imported Label",
+      "narrow": "<sb-meta-actions
+  [label]="⟦bind label⟫SHARED_LABEL⟧"⟦prop primary ~"\n  "⟫⟧
+  (onClick)="onClick($event)"
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { MetaActionsComponent } from './meta-actions.component.ts';
 
@@ -32,6 +37,11 @@ export class DemoComponent {
     },
     "storydocs-meta-actions--primary": {
       "id": "storydocs-meta-actions--primary",
+      "markup": "<sb-meta-actions
+  [primary]="⟦bind primary⟫true⟧"
+  [label]="⟦bind label⟫'Button'⟧"
+  (onClick)="onClick($event)"
+/>",
       "name": "Primary",
       "snippet": "import { Component } from '@angular/core';
 import { MetaActionsComponent } from './meta-actions.component.ts';

@@ -1,24 +1,18 @@
-import type { FC, PropsWithChildren, ReactElement, ReactNode } from 'react';
-import React, { Children, useCallback, useContext, useMemo, useState } from 'react';
+import type { ComponentProps, FC, PropsWithChildren, ReactElement, ReactNode } from 'react';
+import React, { Children, useContext, useMemo, useState } from 'react';
 
-import { logger } from 'storybook/internal/client-logger';
 import type { ActionItem } from 'storybook/internal/components';
-import { Bar, Button, ToggleButton, Zoom } from 'storybook/internal/components';
+import { Bar, Button, StoryCode, Zoom } from 'storybook/internal/components';
 
-import { CopyIcon, MarkupIcon } from '@storybook/icons';
-
-import { useId } from 'react-aria/useId';
-import { darken } from 'polished';
 import { styled } from 'storybook/theming/emotion';
+import { dedent } from 'ts-dedent';
 
 import type { SourceProps } from '.';
-import { Source } from '.';
 import { DocsContext } from '../blocks/DocsContext';
 import { getStoryId } from '../blocks/Story';
 import { getBlockBackgroundStyle } from './BlockBackgroundStyles';
-import { SnippetWarning } from './SnippetWarning';
 import { StorySkeleton } from './Story';
-import { TRAILING_INSET, Toolbar } from './Toolbar';
+import { Toolbar } from './Toolbar';
 import { ZoomContext } from './ZoomContext';
 
 export type PreviewProps = PropsWithChildren<{
@@ -28,7 +22,24 @@ export type PreviewProps = PropsWithChildren<{
   isColumn?: boolean;
   columns?: number;
   withSource?: SourceProps;
-  isExpanded?: boolean;
+  /**
+   * Lets a reader type in the code of `withSource`; see `StoryCode`. `code` is the code typed for
+   * the story, shown in place of the code of `withSource`, and absent while nothing is typed.
+   */
+  codeEditing?: Partial<
+    Pick<
+      ComponentProps<typeof StoryCode>,
+      | 'code'
+      | 'narrow'
+      | 'ariaLabel'
+      | 'onChange'
+      | 'onCaret'
+      | 'components'
+      | 'onReset'
+      | 'error'
+      | 'collapsible'
+    >
+  >;
   withToolbar?: boolean;
   className?: string;
   additionalActions?: ActionItem[];
@@ -92,26 +103,8 @@ const ActionBar = styled(Bar)({
   background: 'transparent',
 });
 
-const TrailingSnippetWarning = styled(SnippetWarning)({
-  marginInlineStart: 'auto',
-  marginInlineEnd: TRAILING_INSET,
-});
-
-const StyledSource = styled(Source)(({ theme }) => ({
-  margin: 0,
-  borderTopLeftRadius: 0,
-  borderTopRightRadius: 0,
-  borderBottomLeftRadius: theme.appBorderRadius,
-  borderBottomRightRadius: theme.appBorderRadius,
-  border: 'none',
-
-  background:
-    theme.base === 'light' ? 'rgba(0, 0, 0, 0.85)' : darken(0.05, theme.background.content),
-  color: theme.color.lightest,
-  button: {
-    background:
-      theme.base === 'light' ? 'rgba(0, 0, 0, 0.85)' : darken(0.05, theme.background.content),
-  },
+const Code = styled(StoryCode)(({ theme }) => ({
+  borderTop: `1px solid ${theme.appBorderColor}`,
 }));
 
 const PreviewContainer = styled.div<PreviewProps>(
@@ -145,11 +138,9 @@ const PositionedToolbar = styled(Toolbar)({
   height: 40,
 });
 
-const COPIED_LABEL_ANIMATION_DURATION = 2000;
-
 /**
- * A preview component for showing one or more component `Story` items. The preview also shows the
- * source for the component as a drop-down.
+ * A preview component for showing one or more component `Story` items, with the code of the story
+ * under it.
  */
 export const Preview: FC<PreviewProps> = ({
   isLoading,
@@ -157,8 +148,8 @@ export const Preview: FC<PreviewProps> = ({
   columns,
   children,
   withSource,
+  codeEditing: { code: typedCode, ...codeEditing } = {},
   withToolbar = false,
-  isExpanded = false,
   additionalActions,
   className,
   layout = 'padded',
@@ -166,40 +157,16 @@ export const Preview: FC<PreviewProps> = ({
   onReloadStory,
   ...props
 }) => {
-  const [expanded, setExpanded] = useState(isExpanded);
-  const [copied, setCopied] = useState<string | null>(null);
   const [scale, setScale] = useState(1);
   const additionalActionItems = useMemo(
     () => (additionalActions ? [...additionalActions] : []),
     [additionalActions]
   );
-  const sourceId = useId();
   const previewClasses = [className].concat(['sbdocs', 'sbdocs-preview', 'sb-unstyled']);
 
   const context = useContext(DocsContext);
 
-  const copyToClipboard = useCallback(async (text: string) => {
-    const { createCopyToClipboardFunction } = await import('storybook/internal/components');
-    await createCopyToClipboardFunction()(text);
-  }, []);
-
-  const handleCopyCode = useCallback(async () => {
-    try {
-      await copyToClipboard(withSource?.code ?? '');
-      setCopied('Copied!');
-    } catch (err) {
-      logger.error(err);
-      setCopied('Copy error!');
-    }
-
-    globalThis.window.setTimeout(() => setCopied(null), COPIED_LABEL_ANIMATION_DURATION);
-  }, [copyToClipboard, withSource?.code]);
-
   const childProps = getChildProps(children);
-
-  const { warning: sourceWarning, ...sourceProps } = withSource ?? {};
-  const hasSourceError = !!(withSource && withSource.error);
-  const hasValidSource = !!(withSource && !withSource.error);
 
   return (
     <>
@@ -235,47 +202,26 @@ export const Preview: FC<PreviewProps> = ({
             </Zoom.Element>
           </ChildrenContainer>
         </ZoomContext.Provider>
-        {hasValidSource && expanded && (
-          <div id={sourceId}>
-            <StyledSource {...sourceProps} dark copyable={false} />
-          </div>
-        )}
+        {withSource &&
+          !withSource.error &&
+          (withSource.code || withSource.isLoading || typedCode !== undefined) && (
+            <Code
+              code={
+                typedCode ??
+                (withSource.format === false
+                  ? (withSource.code ?? '')
+                  : dedent(withSource.code ?? ''))
+              }
+              language={withSource.language}
+              {...codeEditing}
+            />
+          )}
       </PreviewContainer>
-      {(withSource || additionalActionItems.length > 0) && (
+      {additionalActionItems.length > 0 && (
         <ActionBar
           className="sbdocs sbdocs-preview-actions"
           innerStyle={{ paddingInline: FOCUS_RING_INSET }}
         >
-          {hasSourceError && (
-            <Button
-              lang="en"
-              ariaLabel={false}
-              disabled
-              variant="ghost"
-              className="docblock-code-toggle docblock-code-toggle--disabled"
-            >
-              <MarkupIcon /> No code available
-            </Button>
-          )}
-          {hasValidSource && (
-            <>
-              <ToggleButton
-                lang="en"
-                ariaLabel={false}
-                pressed={expanded}
-                aria-expanded={expanded}
-                aria-controls={sourceId}
-                onClick={() => setExpanded(!expanded)}
-                variant="ghost"
-                className={`docblock-code-toggle${expanded ? ' docblock-code-toggle--expanded' : ''}`}
-              >
-                <MarkupIcon /> {expanded ? 'Hide code' : 'Show code'}
-              </ToggleButton>
-              <Button lang="en" ariaLabel={false} variant="ghost" onClick={handleCopyCode}>
-                <CopyIcon /> {copied ?? 'Copy code'}
-              </Button>
-            </>
-          )}
           {additionalActionItems.map(
             ({ title, ariaLabel, className, onClick, disabled }, index: number) => (
               <Button
@@ -290,7 +236,6 @@ export const Preview: FC<PreviewProps> = ({
               </Button>
             )
           )}
-          {hasValidSource && <TrailingSnippetWarning warning={sourceWarning} />}
         </ActionBar>
       )}
     </>

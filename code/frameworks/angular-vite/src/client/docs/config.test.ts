@@ -17,13 +17,12 @@ afterEach(() => {
 });
 
 describe('docs source parameters', () => {
-  it('labels the snippet TypeScript when the docgen server produces it', async () => {
-    expect((await configWithFeatures({ docgenServer: true })).language).toBe('ts');
-  });
-
-  it.each(featureOffCases)('labels the runtime template HTML when %s', async (_name, features) => {
-    expect((await configWithFeatures(features)).language).toBe('html');
-  });
+  it.each([['the docgen server produces it', { docgenServer: true }], ...featureOffCases])(
+    'labels the story template HTML when %s',
+    async (_name, features) => {
+      expect((await configWithFeatures(features)).language).toBe('html');
+    }
+  );
 });
 
 describe('docs decorators', () => {

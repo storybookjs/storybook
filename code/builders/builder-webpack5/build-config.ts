@@ -23,6 +23,11 @@ const config: BuildEntries = {
         dts: false,
       },
       {
+        exportEntries: ['./loaders/module-scope-loader'],
+        entryPoint: './src/loaders/module-scope-loader.ts',
+        dts: false,
+      },
+      {
         exportEntries: ['./loaders/storybook-mock-transform-loader'],
         entryPoint: './src/loaders/storybook-mock-transform-loader.ts',
         dts: false,

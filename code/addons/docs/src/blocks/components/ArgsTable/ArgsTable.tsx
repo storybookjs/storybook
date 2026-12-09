@@ -24,7 +24,8 @@ export const TableWrapper = styled.table<{
   inAddonPanel?: boolean;
   inTabPanel?: boolean;
   isLoading?: boolean;
-}>(({ theme, compact, inAddonPanel, inTabPanel }) => ({
+  titled?: boolean;
+}>(({ theme, compact, inAddonPanel, inTabPanel, titled }) => ({
   '&&': {
     // Resets for cascading/system styles
     borderSpacing: 0,
@@ -91,6 +92,7 @@ export const TableWrapper = styled.table<{
       paddingTop: 10,
       paddingBottom: 10,
       paddingInline: 15,
+      ...(titled ? { background: theme.background.app } : null),
     },
 
     td: {
@@ -181,6 +183,50 @@ const TablePositionWrapper = styled.div({
   position: 'relative',
 });
 
+// A table that is a card of its own, its head inside it. Where it stands under the story whose
+// controls it holds, the page joins the two into one card.
+const Card = styled(TablePositionWrapper)(({ theme }) => ({
+  margin: '25px 0 40px',
+  border: `1px solid ${theme.appBorderColor}`,
+  borderRadius: theme.appBorderRadius,
+  background: theme.background.content,
+  overflowX: 'auto',
+  boxShadow:
+    theme.base === 'light' ? '0px 1px 3px rgba(0, 0, 0, 0.10)' : '0px 1px 3px rgba(0, 0, 0, 0.20)',
+  containerType: 'inline-size',
+  // On a phone the name and its control are what stay; the description and default give way to
+  // nothing, keeping their columns, so a cell that spans them, as a section's, spans the card. The
+  // columns have the card's width between them: a control is as wide as its column, and a name too
+  // long for its column breaks, so neither leaves the card.
+  '@container (max-width: 599px)': {
+    // The table's own rules double their class; these double the card's, which outweighs them.
+    '&& :is(th, td):is(:nth-of-type(2), :nth-of-type(3)):not([colspan])': {
+      width: 0,
+      padding: 0,
+      border: 0,
+      fontSize: 0,
+      visibility: 'hidden',
+      '> *': { display: 'none' },
+    },
+    'table.docblock-argstable': { tableLayout: 'fixed' },
+    'table.docblock-argstable :is(th, td)': { boxSizing: 'border-box' },
+    'table.docblock-argstable thead th:first-of-type, table.docblock-argstable td:first-of-type': {
+      width: '40%',
+      overflowWrap: 'anywhere',
+    },
+    'table.docblock-argstable thead th:last-of-type': { width: '60%' },
+    'td :is(input, textarea, select)': {
+      width: '100%',
+      minWidth: 0,
+    },
+    // What stands beside a control, as the button that edits an object as text, goes under it, a
+    // tree of an object breaks, and the fields of a set, as a date and its time, go under another.
+    'td:last-of-type > div': { flexWrap: 'wrap' },
+    '.rejt-tree': { minWidth: 0, overflowWrap: 'anywhere' },
+    'td fieldset': { minInlineSize: 0, flexWrap: 'wrap' },
+  },
+}));
+
 const ButtonPositionWrapper = styled.div({
   position: 'absolute',
   right: 22,
@@ -190,6 +236,17 @@ const ButtonPositionWrapper = styled.div({
 const StyledButton = styled(Button)({
   margin: '-4px -12px -4px 0',
 });
+
+const ElementName = styled.code(({ theme }) => ({
+  color: theme.color.defaultText,
+  fontFamily: theme.typography.fonts.mono,
+  fontSize: 12,
+  fontWeight: 'normal',
+}));
+
+const CodeEditedNote = styled.td(({ theme }) => ({
+  color: theme.textMutedColor,
+}));
 
 export enum ArgsTableError {
   NO_COMPONENT = 'No component found.',
@@ -212,6 +269,17 @@ export interface ArgsTableOptionProps {
   children?: React.ReactNode;
   updateArgs?: (args: Args) => void;
   resetArgs?: (argNames?: string[]) => void;
+  /** The story's code was typed in, which the reset puts back with the args, and says so. */
+  codeEdited?: boolean;
+  /**
+   * The story is drawn by code typed for it that takes no args and has no element to set: the
+   * controls are read-only and the table says so.
+   */
+  off?: boolean;
+  /** The element of the story's code that the rows are the props of, which the table names. */
+  element?: string;
+  /** A card of its own, which a page joins to the story whose code it controls. */
+  card?: boolean;
   compact?: boolean;
   inAddonPanel?: boolean;
   inTabPanel?: boolean;
@@ -338,6 +406,10 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
   const {
     updateArgs,
     resetArgs,
+    codeEdited,
+    off,
+    element,
+    card,
     compact,
     inAddonPanel,
     inTabPanel,
@@ -388,11 +460,19 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
   if (isLoading) {
     return <Skeleton />;
   }
+  const shown = pickBy(
+    rows || {},
+    (row) => !row?.table?.disable && safeIncludeConditionalArg(row, args || {}, globals || {})
+  );
   const groups: Sections = groupRows(
-    pickBy(
-      rows || {},
-      (row) => !row?.table?.disable && safeIncludeConditionalArg(row, args || {}, globals || {})
-    ),
+    off
+      ? Object.fromEntries(
+          Object.entries(shown).map(([key, row]) => [
+            key,
+            { ...row, table: { ...row?.table, readonly: true } },
+          ])
+        )
+      : shown,
     sort
   );
 
@@ -401,8 +481,36 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
   const hasNoSections = Object.entries(groups.sections).length === 0;
   const hasNoUngroupedSubsections = Object.entries(groups.ungroupedSubsections).length === 0;
 
+  const reset = updateArgs && !isLoading && resetArgs && (
+    <StyledButton
+      variant="ghost"
+      padding="small"
+      onClick={handleResetClick}
+      disabled={isResetting}
+      ariaLabel={
+        isResetting
+          ? 'Resetting controls...'
+          : codeEdited
+            ? 'Reset code and controls'
+            : 'Reset controls'
+      }
+      lang="en"
+    >
+      <UndoIcon />
+    </StyledButton>
+  );
+
   if (hasNoUngrouped && hasNoSections && hasNoUngroupedSubsections) {
-    return <Empty inAddonPanel={inAddonPanel} />;
+    const empty = <Empty inAddonPanel={inAddonPanel} />;
+    // A story without controls can still have code to put back.
+    return codeEdited && reset ? (
+      <TablePositionWrapper>
+        <ButtonPositionWrapper>{reset}</ButtonPositionWrapper>
+        {empty}
+      </TablePositionWrapper>
+    ) : (
+      empty
+    );
   }
 
   let colSpan = 1;
@@ -425,33 +533,27 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
     controlsId,
   };
 
+  // In the addon panel the panel is the card already.
+  const inCard = Boolean(card) && !inAddonPanel;
+  const Position = inCard ? Card : TablePositionWrapper;
   return (
     <ResetWrapper>
-      <TablePositionWrapper>
-        {updateArgs && !isLoading && resetArgs && (
-          <ButtonPositionWrapper>
-            <StyledButton
-              variant="ghost"
-              padding="small"
-              onClick={handleResetClick}
-              disabled={isResetting}
-              ariaLabel={isResetting ? 'Resetting controls...' : 'Reset controls'}
-              lang="en"
-            >
-              <UndoIcon />
-            </StyledButton>
-          </ButtonPositionWrapper>
-        )}
+      <Position className={inCard ? 'docblock-argstable-card' : undefined}>
+        {reset && <ButtonPositionWrapper>{reset}</ButtonPositionWrapper>}
 
         <TableWrapper
-          {...{ compact, inAddonPanel, inTabPanel }}
+          {...{ compact, inTabPanel }}
+          // Inside its card, the table draws no card of its own.
+          inAddonPanel={inAddonPanel || inCard}
+          titled={inCard || Boolean(element)}
           className="docblock-argstable sb-unstyled"
           lang="en"
         >
           <thead className="docblock-argstable-head">
             <tr>
               <th>
-                <span>Name</span>
+                {/* The rows are the props of the element, which the head names. */}
+                {element ? <ElementName>{`<${element}>`}</ElementName> : <span>Name</span>}
               </th>
               {compact ? null : (
                 <th>
@@ -471,6 +573,13 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
             </tr>
           </thead>
           <tbody className="docblock-argstable-body">
+            {off && updateArgs && Object.values(shown).some((row) => row?.control) && (
+              <tr>
+                <CodeEditedNote colSpan={colSpan}>
+                  The edited code sets the props now. Reset to use the controls again.
+                </CodeEditedNote>
+              </tr>
+            )}
             {groups.ungrouped.map((row) => (
               <ArgRow
                 key={row.key}
@@ -527,7 +636,7 @@ export const ArgsTable: FC<ArgsTableProps> = (props) => {
             ))}
           </tbody>
         </TableWrapper>
-      </TablePositionWrapper>
+      </Position>
     </ResetWrapper>
   );
 };

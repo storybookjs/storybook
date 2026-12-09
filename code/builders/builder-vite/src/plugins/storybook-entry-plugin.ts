@@ -4,6 +4,7 @@ import type { Plugin } from 'vite';
 
 import { codeGeneratorPlugin } from './code-generator-plugin.ts';
 import { injectExportOrderPlugin } from './inject-export-order-plugin.ts';
+import { moduleScopePlugin } from './module-scope-plugin.ts';
 import { stripStoryHMRBoundary } from './strip-story-hmr-boundaries.ts';
 
 /**
@@ -14,6 +15,8 @@ export async function storybookEntryPlugin(options: Options): Promise<Plugin[]> 
   return [
     // Pre-enforcement: handles virtual module resolution and loading (must run first)
     codeGeneratorPlugin(options),
+    // Post-enforcement: hands the preview the names a story file has at its top
+    moduleScopePlugin(options),
     // Post-enforcement: injects __namedExportsOrder after TypeScript transpilation
     await injectExportOrderPlugin(),
     // Post-enforcement: removes import.meta.hot.accept() from story files

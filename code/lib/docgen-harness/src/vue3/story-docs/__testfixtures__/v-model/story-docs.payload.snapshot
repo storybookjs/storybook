@@ -6,7 +6,12 @@
     "forms-v-model--primary": {
       "description": undefined,
       "id": "forms-v-model--primary",
+      "markup": "<ModelToggle v-model:checked="checked" v-model="modelValue"⟦props * except=["modelValue","checked"] separator=" " ~" "⟫⟧ />",
       "name": "Primary",
+      "narrow": "<ModelToggle
+  v-model:checked="checked"
+  v-model="modelValue"⟦props * except=["modelValue","checked"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";
 import ModelToggle from './ModelToggle.vue';

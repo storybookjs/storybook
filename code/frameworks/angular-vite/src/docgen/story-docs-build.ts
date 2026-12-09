@@ -1,4 +1,8 @@
-import { getComponentIdFromEntry, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import {
+  getComponentIdFromEntry,
+  getStoryImportPathFromEntry,
+  withFormattedCode,
+} from 'storybook/internal/common';
 import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
 import type {
   CsfFile,
@@ -20,7 +24,11 @@ import {
   unwrapExpression,
 } from 'storybook/internal/csf-tools';
 import type { SnippetTemplate } from 'storybook/internal/docs-tools';
-import type { StoryDoc, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
+import type {
+  PrintedStoryDoc,
+  StoryDocsPayload,
+  StoryDocsProviderInput,
+} from 'storybook/internal/types';
 
 import { resolve } from 'node:path';
 
@@ -63,7 +71,7 @@ export interface BuildStoryDocsContext {
 export const buildStoryDocsPayload = async (
   input: StoryDocsProviderInput,
   context: BuildStoryDocsContext
-): Promise<StoryDocsPayload | undefined> => {
+): Promise<StoryDocsPayload<PrintedStoryDoc> | undefined> => {
   const storyImportPath = getStoryImportPathFromEntry(input.entry);
   if (!storyImportPath) {
     return undefined;
@@ -111,10 +119,14 @@ export const buildStoryDocsPayload = async (
 
   const stories = Object.fromEntries(
     await Promise.all(
-      Object.entries(csf._stories).map(
-        async ([exportName, story]) =>
-          [story.id, await buildStoryDoc(exportName, story, deps)] as const
-      )
+      Object.entries(csf._stories).map(async ([exportName, story]) => {
+        const doc = await buildStoryDoc(exportName, story, deps);
+        // The code of a story is the template of the component its snippet prints.
+        return [
+          story.id,
+          doc.markupRange ? await withFormattedCode(doc, storyFilePath, 'angular') : doc,
+        ] as const;
+      })
     )
   );
 
@@ -170,7 +182,7 @@ const buildStoryDoc = async (
   exportName: string,
   story: CsfFile['_stories'][string],
   deps: StoryDocDeps
-): Promise<StoryDoc> => {
+): Promise<PrintedStoryDoc> => {
   const { csf } = deps;
   const name = story.name ?? storyNameFromExport(exportName);
   try {
@@ -184,6 +196,7 @@ const buildStoryDoc = async (
       id: story.id,
       name,
       ...(rendered === undefined ? {} : { snippet: rendered.snippet }),
+      ...(rendered?.markupRange === undefined ? {} : { markupRange: rendered.markupRange }),
       ...(rendered?.warning === undefined ? {} : { warning: rendered.warning }),
       ...(rendered?.template === undefined ? {} : { template: rendered.template }),
       ...(description ? { description } : {}),
@@ -429,7 +442,7 @@ const withWarnings = (
   const warning = [...new Set([rendered.warning, ...parts])]
     .filter((part) => part !== undefined)
     .join('\n');
-  return warning === '' ? rendered : { snippet: rendered.snippet, warning };
+  return warning === '' ? rendered : { ...rendered, warning };
 };
 
 const templateAnalysisWarning = (analysis: StoryTemplateAnalysis): string | undefined =>

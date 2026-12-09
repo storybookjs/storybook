@@ -1,6 +1,10 @@
-import type { StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
+import type {
+  PrintedStoryDoc,
+  StoryDocsPayload,
+  StoryDocsProviderInput,
+} from 'storybook/internal/types';
 
-import { getStoryImportPathFromEntry } from 'storybook/internal/common';
+import { getStoryImportPathFromEntry, withFormattedCode } from 'storybook/internal/common';
 import path from 'pathe';
 
 import { buildStoryDocsFromResolved } from '../componentManifest/buildReactComponentDocgen.ts';
@@ -22,7 +26,7 @@ export interface BuildStoryDocsContext {
 export async function buildStoryDocsPayload(
   input: StoryDocsProviderInput,
   context: BuildStoryDocsContext
-): Promise<StoryDocsPayload | undefined> {
+): Promise<StoryDocsPayload<PrintedStoryDoc> | undefined> {
   const storyFilePath = getStoryImportPathFromEntry(input.entry);
   if (!storyFilePath) {
     return undefined;
@@ -46,7 +50,7 @@ export async function buildStoryDocsPayload(
 
   const { csf, componentName, component, allComponents } = resolved;
 
-  return buildStoryDocsFromResolved({
+  const payload = buildStoryDocsFromResolved({
     entry: input.entry,
     storyPath,
     storyFilePath,
@@ -56,4 +60,10 @@ export async function buildStoryDocsPayload(
     allComponents,
     withTemplate: true,
   });
+  const stories = await Promise.all(
+    Object.entries(payload.stories).map(
+      async ([id, story]) => [id, await withFormattedCode(story, storyPath, 'tsx')] as const
+    )
+  );
+  return { ...payload, stories: Object.fromEntries(stories) };
 }

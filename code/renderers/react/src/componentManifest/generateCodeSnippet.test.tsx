@@ -9,11 +9,12 @@ import {
   stripHoles,
 } from 'storybook/internal/docs-tools';
 import type { Args } from 'storybook/internal/types';
+import { readMarkup } from 'storybook/internal/common';
 
 import { dedent } from 'ts-dedent';
 
 import { printHole } from '../docs/print-hole.ts';
-import { getCodeSnippet } from './generateCodeSnippet.ts';
+import { getCodeSnippet, markupRangeOf } from './generateCodeSnippet.ts';
 
 const load = (code: string) =>
   loadCsf(code, {
@@ -1700,6 +1701,63 @@ describe('an element too long for one line', () => {
     `);
   });
 
+  it('keeps content that is no element on the line of a tag with at most one attribute', () => {
+    const code = withCSF3(
+      `export const WithAFairlyLongStoryNameThatFillsItsLine = { args: { label: 'Go' } };`
+    );
+    expect(snippetOf(code, 'WithAFairlyLongStoryNameThatFillsItsLine')).toMatchInlineSnapshot(`
+      "const WithAFairlyLongStoryNameThatFillsItsLine = () => (
+        <Button label="Go">Click me</Button>
+      );"
+    `);
+  });
+
+  it('breaks a tag whose only attribute is an expression too long for its line', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: { items: ['first item', 'second item', 'third item', 'fourth item', 'fifth'] },
+      };
+    `);
+    expect(snippetOf(code)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button
+          items={['first item', 'second item', 'third item', 'fourth item', 'fifth']}
+        >
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
+  it('prints JSX over several lines as an attribute on lines of its own', () => {
+    const code = withCSF3(dedent`
+      export const S = {
+        args: {
+          footer: (
+            <a href="/docs">
+              <Icon /> See the docs
+            </a>
+          ),
+          icon: <Icon />,
+        },
+      };
+    `);
+    expect(snippetOf(code)).toMatchInlineSnapshot(`
+      "const S = () => (
+        <Button
+          footer={
+            <a href="/docs">
+              <Icon /> See the docs
+            </a>
+          }
+          icon={<Icon />}
+        >
+          Click me
+        </Button>
+      );"
+    `);
+  });
+
   it('keeps the attributes on the opening tag while it fits, and moves the content below', () => {
     const code = withCSF3(
       `export const WithAFairlyLongStoryName = { args: { size: 'large', label: 'Go' } };`
@@ -1840,5 +1898,259 @@ describe('an element too long for one line', () => {
   it('leaves no empty line where a control clears the content', () => {
     const { children: _, ...args } = initialArgs;
     expect(fill(story, initialArgs, args)).toBe(snippetOf(story).replace('\n    Click me', ''));
+  });
+});
+
+describe('the markup of a story', () => {
+  const markupOf = (story: string) => {
+    const csf = load(withCSF3(story));
+    const { snippet } = getCodeSnippet(csf, Object.keys(csf._storyExports)[0], 'Button');
+    const range = markupRangeOf(snippet);
+    return range && readMarkup(snippet.slice(range.start, range.end), snippet, range);
+  };
+
+  it('is the JSX of a story that is drawn from its args', () => {
+    expect(markupOf(`export const Primary = { args: { primary: true } };`)).toBe(
+      '<Button primary>Click me</Button>'
+    );
+  });
+
+  it('is the JSX on lines of its own, without the parentheses around it', () => {
+    const markup = markupOf(dedent`
+      export const Long = {
+        args: { label: 'A label that is long enough', title: 'A title that is long enough too' },
+      };
+    `);
+    expect(markup).toMatchInlineSnapshot(`
+      "<Button
+        label="A label that is long enough"
+        title="A title that is long enough too"
+      >
+        Click me
+      </Button>"
+    `);
+  });
+
+  it('is the JSX a render function returns as its body', () => {
+    expect(
+      markupOf(`export const Wrapped = { render: (args) => <div><Button {...args} /></div> };`)
+    ).toBe('<div><Button>Click me</Button></div>');
+  });
+
+  it('is the function of a story with statements before its JSX', () => {
+    const markup = markupOf(dedent`
+      export const Counter = {
+        render: () => {
+          const [count, setCount] = useState(0);
+          return <Button onClick={() => setCount(count + 1)}>{count}</Button>;
+        },
+      };
+    `);
+    expect(markup).toMatchInlineSnapshot(`
+      "() => {
+        const [count, setCount] = useState(0);
+        return <Button onClick={() => setCount(count + 1)}>{count}</Button>;
+      }"
+    `);
+  });
+
+  // What a story shows is run again once it is edited, so no name it reads may go unbound.
+  it.each([
+    [
+      'a name taken out of the args',
+      '({ pressed, ...args }) => {\n  const [on] = useState(pressed);\n  return <Button {...args} pressed={on} />;\n}',
+      '({ pressed, ...args }) => {',
+    ],
+    [
+      'the context',
+      '(args, context) => <Button {...args}>{context.name}</Button>',
+      '(args, context) => <Button',
+    ],
+    [
+      'a name taken out of the context',
+      '(args, { loaded }) => <Button {...args} label={loaded.label} />',
+      '(args, { loaded }) => <Button',
+    ],
+    [
+      'a name taken out of the args under another name',
+      '({ label: text, ...args }) => <Button {...args}>{text}</Button>',
+      '({ label: text, ...args }) => <Button',
+    ],
+    [
+      'a name taken out of the args as the name of a tag',
+      '({ icon: Icon, ...args }) => <Button {...args}><Icon /></Button>',
+      '({ icon: Icon, ...args }) => <Button',
+    ],
+    [
+      'a name taken out of the context as the name of a tag',
+      '(args, { component: Comp }) => <div><Button {...args} /><Comp /></div>',
+      '(args, { component: Comp }) => <div>',
+    ],
+    [
+      'a parameter of any name, in a block',
+      '(args, f) => {\n  return <Button {...args}>{f.name}</Button>;\n}',
+      '(args, f) => {',
+    ],
+    [
+      'the context as the object of a tag',
+      '(args, context) => <context.Provider><Button {...args} /></context.Provider>',
+      '(args, context) => <context.Provider>',
+    ],
+  ])('keeps the parameters of a function that still reads %s', (_, render, start) => {
+    const markup = markupOf(`export const Reads = { args: { size: 'large' }, render: ${render} };`);
+    expect(markup).toContain('size="large"');
+    expect(markup?.startsWith(start)).toBe(true);
+  });
+
+  it('keeps the parameters of a method that still reads a name taken out of them', () => {
+    const markup = markupOf(dedent`
+      export const Reads = {
+        args: { size: 'large' },
+        render({ storyExport, ...args }, { loaded }) {
+          const resolved = loaded.docsContext.resolveOf(storyExport);
+          return <Button {...args} story={resolved.story} />;
+        },
+      };
+    `);
+    expect(markup).toMatchInlineSnapshot(`
+      "({ storyExport, ...args }, { loaded }) => {
+        const resolved = loaded.docsContext.resolveOf(storyExport);
+        return <Button size="large" story={resolved.story}>Click me</Button>;
+      }"
+    `);
+  });
+
+  it('drops the parameters of a function that reads none of the names they bind any more', () => {
+    expect(
+      markupOf(
+        `export const Drops = { args: { size: 'large' }, render: (args, context) => <Button {...args} /> };`
+      )
+    ).toBe('<Button size="large">Click me</Button>');
+  });
+
+  it.each([
+    [
+      'a name only a default of a parameter reads too',
+      '({ size = SIZES.md, ...args }) => <Button {...args} kind={SIZES.lg} />',
+    ],
+    [
+      'a name of its own that is also the name of a parameter',
+      '(args, context) => <Button {...args} format={(context) => context.id} />',
+    ],
+  ])('drops the parameters of a function that reads %s', (_, render) => {
+    const markup = markupOf(`export const Drops = { args: { size: 'large' }, render: ${render} };`);
+    expect(markup).toContain('size="large"');
+    expect(markup).toMatch(/^(<|\(\) =>)/);
+  });
+
+  it('is the function of a story that still reads its args', () => {
+    expect(
+      markupOf(`export const Reads = { render: (args) => <Button {...args.nested} /> };`)
+    ).toBe('(args) => <Button {...args.nested} />');
+  });
+
+  it('is the JSX of a function that only returns it, in a block or as a declaration', () => {
+    const markup = markupOf(dedent`
+      export const Variants = {
+        render: () => {
+          return (
+            <div>
+              <Button variant="solid" />
+              <Button variant="ghost" />
+            </div>
+          );
+        },
+      };
+    `);
+    expect(markup).toMatchInlineSnapshot(`
+      "<div>
+        <Button variant="solid" />
+        <Button variant="ghost" />
+      </div>"
+    `);
+    expect(markupOf(`export function Declared() { return <Button />; }`)).toBe('<Button />');
+  });
+
+  it('is the JSX of a block whose only comment is in that JSX', () => {
+    expect(
+      markupOf(
+        `export const Noted = { render: () => { return <div>{/* note */}<Button /></div>; } };`
+      )
+    ).toBe('<div>{/* note */}<Button /></div>');
+  });
+
+  // The CSF factories shorthand: the story is its function.
+  const factoryMarkupOf = (story: string) => {
+    const csf = load(withCSF4(story));
+    const { snippet } = getCodeSnippet(csf, Object.keys(csf._storyExports)[0], 'Button');
+    const range = markupRangeOf(snippet);
+    return range && readMarkup(snippet.slice(range.start, range.end), snippet, range);
+  };
+
+  it.each([
+    ['an arrow', `export const Fn = meta.story(() => <Button variant="ghost" />);`],
+    [
+      'an arrow with a block',
+      `export const Fn = meta.story(() => {\n  return (\n    <Button variant="ghost" />\n  );\n});`,
+    ],
+    [
+      'a function',
+      `export const Fn = meta.story(function () { return <Button variant="ghost" />; });`,
+    ],
+    [
+      'a named function',
+      `export const Fn = meta.story(function Fn() { return <Button variant="ghost" />; });`,
+    ],
+  ])('is the JSX of a story that is %s which only returns it', (_, story) => {
+    expect(factoryMarkupOf(story)).toBe('<Button variant="ghost" />');
+  });
+
+  it('is the function of an arrow that says more than its JSX in a comment', () => {
+    expect(
+      markupOf(`export const Noted = { render: () => /* dark only */ <Button variant="ghost" /> };`)
+    ).toBe('() => /* dark only */ <Button variant="ghost" />');
+  });
+
+  it('is the function of a block that says more than its JSX in a comment', () => {
+    const markup = markupOf(dedent`
+      export const Noted = {
+        render: () => {
+          // The ghost variant needs a dark background.
+          return <Button variant="ghost" />;
+        },
+      };
+    `);
+    expect(markup).toMatchInlineSnapshot(`
+      "() => {
+        // The ghost variant needs a dark background.
+        return <Button variant="ghost" />;
+      }"
+    `);
+  });
+
+  it('is the function of JSX on lines of its own with a string over more than one line', () => {
+    const markup = markupOf(
+      [
+        'export const Poem = {',
+        '  render: () => (',
+        '    <Button>',
+        '      {`one',
+        '    two`}',
+        '    </Button>',
+        '  ),',
+        '};',
+      ].join('\n')
+    );
+    expect(markup).toBe(
+      ['() => (', '  <Button>', '    {`one', '    two`}', '  </Button>', ')'].join('\n')
+    );
+  });
+
+  it('is the whole snippet of a function declaration with statements before its JSX', () => {
+    expect(
+      markupOf(
+        `export function Declared() { const label = 'Go'; return <Button>{label}</Button>; }`
+      )
+    ).toBeUndefined();
   });
 });

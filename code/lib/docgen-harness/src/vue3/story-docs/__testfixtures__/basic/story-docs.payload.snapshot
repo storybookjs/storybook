@@ -6,6 +6,7 @@
     "forms-basic--primary": {
       "description": "Primary button description.",
       "id": "forms-basic--primary",
+      "markup": "<BasicButton⟦attr label ~" "⟫ label="Submit"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Primary",
       "snippet": "<script lang="ts" setup>
 import BasicButton from './BasicButton.vue';

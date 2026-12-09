@@ -64,6 +64,56 @@ export const GraphQLWithFormatting: Story = {
   },
 };
 
+export const Bash: Story = {
+  args: {
+    code: `# Add Storybook to a project
+npx storybook@latest init --type react
+export STORYBOOK_DISABLE_TELEMETRY="$CI"`,
+    language: 'bash',
+    format: false,
+  },
+};
+
+export const JSONFile: Story = {
+  args: {
+    code: `{
+  "name": "my-design-system",
+  "private": true,
+  "scripts": { "storybook": "storybook dev -p 6006" },
+  "workspaces": ["packages/*"],
+  "version": 1
+}`,
+    language: 'json',
+    format: false,
+  },
+};
+
+export const YAML: Story = {
+  args: {
+    code: `name: Chromatic
+on: push
+jobs:
+  chromatic:
+    runs-on: ubuntu-latest # any runner
+    steps:
+      - uses: actions/checkout@v4`,
+    language: 'yml',
+    format: false,
+  },
+};
+
+export const Markdown: Story = {
+  args: {
+    code: `# Button
+
+Use \`<Button>\` for **actions**. See [the docs](https://storybook.js.org).
+
+> A link is not a button.`,
+    language: 'md',
+    format: false,
+  },
+};
+
 export const NoStory: Story = {
   args: {
     error: SourceError.NO_STORY,
@@ -90,25 +140,4 @@ export const JSXSmallViewport: Story = {
       <Source {...args} />
     </div>
   ),
-};
-
-/**
- * A snippet the provider flagged as an incomplete example. The caveat sits top-right, clear of the
- * copy action bar in the bottom-right corner.
- */
-export const IncompleteSnippet: Story = {
-  args: {
-    code: `import { Component } from '@angular/core';
-
-@Component({
-  selector: 'app-demo',
-  imports: [LocalComponent],
-  template: \`<sb-local-component [heading]="'Declared here'"></sb-local-component>\`,
-})
-export class DemoComponent {}`,
-    language: 'typescript',
-    format: false,
-    warning:
-      'LocalComponent is declared in the story file, so the snippet references it without importing it.',
-  },
 };

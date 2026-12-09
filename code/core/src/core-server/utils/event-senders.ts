@@ -35,6 +35,7 @@ export const CORE_EVENT_SENDERS: Record<events, EventSender> = {
   [events.UPDATE_STORY_ARGS]: 'any',
   [events.STORY_ARGS_UPDATED]: 'preview',
   [events.RESET_STORY_ARGS]: 'any',
+  [events.STORY_CODE_UPDATED]: 'preview',
   [events.SET_FILTER]: 'manager',
   [events.SET_GLOBALS]: 'preview',
   [events.UPDATE_GLOBALS]: 'any',

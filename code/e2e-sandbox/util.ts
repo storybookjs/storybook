@@ -1,6 +1,8 @@
 /* eslint-disable local-rules/no-uncategorized-errors */
 import { toId } from 'storybook/internal/csf';
 
+// Types only: the portable-stories test storybooks import this file, and a value import of
+// `@playwright/test` here loads a second Playwright next to theirs (see `editor.ts`).
 import type { Expect, Page } from '@playwright/test';
 
 import { allTemplates } from '../lib/cli-storybook/src/sandbox-templates.ts';
@@ -405,8 +407,8 @@ export const hasOnboardingFeature = (templateName: string) =>
   );
 
 /**
- * Drops the snippets the preview sends the manager, from the next page load on, so the Code panel
- * shows only what the manager fills itself.
+ * Drops the snippets the preview sends the manager, from the next page load on, so a story page
+ * shows only the code the manager fills itself.
  */
 export async function dropPreviewSnippets(page: Page): Promise<void> {
   await page.addInitScript(() => {

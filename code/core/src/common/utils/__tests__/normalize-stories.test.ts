@@ -9,6 +9,7 @@ import {
   getDirectoryFromWorkingDir,
   normalizeStories,
   normalizeStoriesEntry,
+  storiesMatcher,
 } from '../normalize-stories.ts';
 
 expect.addSnapshotSerializer({
@@ -315,5 +316,30 @@ describe('getDirectoryFromWorkingDir', () => {
 describe('normalizeStories', () => {
   it('should throw InvalidStoriesEntryError for empty entries', () => {
     expect(() => normalizeStories([], options)).toThrow(InvalidStoriesEntryError);
+  });
+});
+
+describe('storiesMatcher', () => {
+  const options = { configDir: '/path/to/project/.storybook', workingDir: '/path/to/project' };
+  const isStoryFile = storiesMatcher(
+    normalizeStories(['../src/**/*.story.tsx', '../../lib'], options),
+    options.workingDir
+  );
+
+  it.each([
+    '/path/to/project/src/Button.story.tsx',
+    '/path/to/project/src/deep/Button.story.tsx',
+    '/path/to/lib/Input.stories.ts',
+    '/path/to/lib/Input.mdx',
+  ])('takes in %s, which a specifier matches', (file) => {
+    expect(isStoryFile(file)).toBe(true);
+  });
+
+  it.each([
+    '/path/to/project/src/Button.stories.tsx',
+    '/path/to/project/other/Button.story.tsx',
+    '/path/to/lib/Input.ts',
+  ])('leaves out %s, which no specifier matches', (file) => {
+    expect(isStoryFile(file)).toBe(false);
   });
 });

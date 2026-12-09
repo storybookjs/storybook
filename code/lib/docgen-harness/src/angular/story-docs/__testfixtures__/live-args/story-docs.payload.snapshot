@@ -5,7 +5,11 @@
   "stories": {
     "storydocs-live-args--computed-props": {
       "id": "storydocs-live-args--computed-props",
+      "markup": "<sb-live-args [label]="describe()"></sb-live-args>",
       "name": "Computed Props",
+      "narrow": "<sb-live-args
+  [label]="describe()"
+></sb-live-args>",
       "snippet": "import { Component } from '@angular/core';
 import { LiveArgsComponent } from './live-args.component.ts';
 
@@ -28,7 +32,12 @@ export class DemoComponent {}",
     },
     "storydocs-live-args--imported-control": {
       "id": "storydocs-live-args--imported-control",
+      "markup": "<sb-live-args [control]="⟦bind control⟫SHARED_CONTROL⟧"⟦prop formatter ~" "⟫⟧⟦prop label ~" "⟫⟧ (pressed)="pressed($event)" />",
       "name": "Imported Control",
+      "narrow": "<sb-live-args
+  [control]="⟦bind control⟫SHARED_CONTROL⟧"⟦prop formatter ~"\n  "⟫⟧⟦prop label ~"\n  "⟫⟧
+  (pressed)="pressed($event)"
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { LiveArgsComponent } from './live-args.component.ts';
 
@@ -55,7 +64,13 @@ export class DemoComponent {
     },
     "storydocs-live-args--imported-formatter": {
       "id": "storydocs-live-args--imported-formatter",
+      "markup": "<sb-live-args [label]="⟦bind label⟫'Go'⟧" [formatter]="⟦bind formatter⟫shout⟧"⟦prop control ~" "⟫⟧ (pressed)="pressed($event)" />",
       "name": "Imported Formatter",
+      "narrow": "<sb-live-args
+  [label]="⟦bind label⟫'Go'⟧"
+  [formatter]="⟦bind formatter⟫shout⟧"⟦prop control ~"\n  "⟫⟧
+  (pressed)="pressed($event)"
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { LiveArgsComponent } from './live-args.component.ts';
 
@@ -82,7 +97,12 @@ export class DemoComponent {
     },
     "storydocs-live-args--null-label": {
       "id": "storydocs-live-args--null-label",
+      "markup": "<sb-live-args [label]="⟦bind label⟫null⟧"⟦prop control ~" "⟫⟧⟦prop formatter ~" "⟫⟧ (pressed)="pressed($event)" />",
       "name": "Null Label",
+      "narrow": "<sb-live-args
+  [label]="⟦bind label⟫null⟧"⟦prop control ~"\n  "⟫⟧⟦prop formatter ~"\n  "⟫⟧
+  (pressed)="pressed($event)"
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { LiveArgsComponent } from './live-args.component.ts';
 
@@ -108,7 +128,12 @@ export class DemoComponent {
     },
     "storydocs-live-args--own-markup-function": {
       "id": "storydocs-live-args--own-markup-function",
+      "markup": "<sb-live-args [label]="label" [formatter]="formatter"></sb-live-args>",
       "name": "Own Markup Function",
+      "narrow": "<sb-live-args
+  [label]="label"
+  [formatter]="formatter"
+></sb-live-args>",
       "snippet": "import { Component } from '@angular/core';
 import { LiveArgsComponent } from './live-args.component.ts';
 

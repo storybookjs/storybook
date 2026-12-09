@@ -6,7 +6,12 @@
     "forms-cross-file-imported-interface--props-as-written": {
       "description": undefined,
       "id": "forms-cross-file-imported-interface--props-as-written",
+      "markup": "<ImportedInterfaceProps⟦attr count ~" "⟫ :count="2"⟧⟦attr label ~" "⟫ label="Imported"⟧⟦props * except=["label","count"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<ImportedInterfaceProps⟦attr count ~"\n  "⟫
+  :count="2"⟧⟦attr label ~"\n  "⟫
+  label="Imported"⟧⟦props * except=["label","count"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import ImportedInterfaceProps from './ImportedInterfaceProps.vue';
 </script>

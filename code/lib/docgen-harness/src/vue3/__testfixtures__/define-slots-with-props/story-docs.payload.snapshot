@@ -6,7 +6,12 @@
     "forms-define-slots-with-props--props-as-written": {
       "description": undefined,
       "id": "forms-define-slots-with-props--props-as-written",
+      "markup": "<DefineSlotsWithProps⟦attr disabled ~" "⟫ disabled⟧⟦attr label ~" "⟫ label="Save"⟧⟦props * except=["label","disabled","default","icon"] separator=" " ~" "⟫⟧ ⟦slots * slots=["default","icon"] indent="    " tag="DefineSlotsWithProps" closing=" />"⟫/>⟧",
       "name": "Props As Written",
+      "narrow": "<DefineSlotsWithProps⟦attr disabled ~"\n  "⟫
+  disabled⟧⟦attr label ~"\n  "⟫
+  label="Save"⟧⟦props * except=["label","disabled","default","icon"] separator="\n  " ~"\n  "⟫⟧
+⟦slots * slots=["default","icon"] indent="    " tag="DefineSlotsWithProps" closing=" />"⟫/>⟧",
       "snippet": "<script lang="ts" setup>
 import DefineSlotsWithProps from './DefineSlotsWithProps.vue';
 </script>

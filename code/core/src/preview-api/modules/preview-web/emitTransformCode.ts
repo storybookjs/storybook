@@ -15,8 +15,8 @@ type Transformer =
 export async function emitTransformCode(
   source: string | undefined,
   context: ReducedStoryContext,
-  warning?: string,
-  previewOnly = false
+  previewOnly = false,
+  format?: false
 ) {
   const transform = context.parameters?.docs?.source?.transform as Transformer;
   const { id, unmappedArgs } = context;
@@ -26,11 +26,12 @@ export async function emitTransformCode(
 
   // Note: The snippet payload emitted via SNIPPET_RENDERED is already transformed. `previewOnly`
   // tells the manager, which cannot run `transform` and may not hold the same args, to show it.
+  // `format: false` says the code reads as it is, so nothing takes the indent off its lines.
   addons.getChannel().emit(SNIPPET_RENDERED, {
     id,
     source: result,
     args: unmappedArgs,
-    warning,
     previewOnly: previewOnly || Boolean(transform),
+    ...(format === false && { format }),
   });
 }

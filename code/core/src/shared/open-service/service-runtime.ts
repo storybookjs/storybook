@@ -90,13 +90,8 @@ export type ServiceRuntime<
   ): void;
 };
 
-/**
- * Resolves which serialized static-state file should back a query input.
- *
- * The returned value is a logical slash-separated store key scoped under the service id, not a raw
- * filesystem path.
- */
-function normalizeStaticStoragePath(serviceId: ServiceId, name: string, rawPath: string): string {
+// The logical slash-separated store key of a static file, scoped under the service id.
+export function toStaticStorePath(serviceId: ServiceId, name: string, rawPath: string): string {
   const segments = rawPath
     .replaceAll('\\', '/')
     .split('/')
@@ -108,20 +103,18 @@ function normalizeStaticStoragePath(serviceId: ServiceId, name: string, rawPath:
     throw new OpenServiceInvalidStaticPathError({ serviceId, name, path: rawPath });
   }
 
-  return segments.join('/');
+  // Scope every snapshot under the service id so two services cannot collide on disk.
+  return `${serviceId}/${segments.join('/')}`;
 }
 
+/** Resolves which serialized static-state file should back a query input, as a store key. */
 export function resolveStaticPath(
   serviceId: ServiceId,
   name: string,
   queryDef: { staticPath: (input: unknown) => string },
   input: unknown
 ): string {
-  const rawPath = queryDef.staticPath(input);
-  const relativePath = normalizeStaticStoragePath(serviceId, name, rawPath);
-
-  // Scope every snapshot under the service id so two services cannot collide on disk.
-  return `${serviceId}/${relativePath}`;
+  return toStaticStorePath(serviceId, name, queryDef.staticPath(input));
 }
 
 /**

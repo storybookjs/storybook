@@ -10,26 +10,55 @@ import { argsReachManager } from './live-snippet.ts';
 
 export { shouldSkipStoryDocsEmit };
 
-// The first render of each version of a story loads its component's story docs; the server keeps
+// The first emit of each version of a story loads its component's story docs; the server keeps
 // them current after that. Keyed on the story's parameters, which an args change keeps and a hot
 // update replaces.
 const loads = new WeakMap<object, Promise<unknown>>();
 
 // The latest emit of each story. Each emit waits for the one before it, so with an async
-// `transform` the Code panel, which shows the last one, ends on the newest args. None is skipped:
-// a docs page renders a story with its current and its initial args, and looks each one up.
+// `transform` the story page, which shows the last one, ends on the newest args.
 const emits = new Map<string, Promise<unknown>>();
 
+// The stories whose last emit stands in for the service's markup on the story page.
+const overridden = new Set<string>();
+
+const notEmitted = (storyId: string) => (error: unknown) =>
+  logger.debug(`Story docs snippet for ${storyId} not emitted: ${String(error)}`);
+
 /**
- * Preview `beforeEach` hook that emits a story-docs snippet to the manager Code panel via
- * {@link emitTransformCode}. It runs again on every args change, which fills the story's template
- * with the new args.
+ * Preview `beforeEach` hook of a story page. The docs page and the story page ask the story-docs
+ * service how a story is drawn themselves, so most stories emit nothing. The hook emits a story's
+ * markup via {@link emitTransformCode} only where the preview alone can make it: with a
+ * `parameters.docs.source.transform`, with args the channel cannot carry to the manager, and in a
+ * preview another Storybook composes, whose manager has no service of this one to ask. That emit
+ * stands in for the service's markup on the story page.
  */
 export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallback | void {
-  if (!globalThis.FEATURES?.docgenServer) {
+  if (
+    !globalThis.FEATURES?.docgenServer ||
+    // A docs page runs the `transform` itself, and reads the args where they are.
+    context.viewMode === 'docs' ||
+    shouldSkipStoryDocsEmit(context.parameters)
+  ) {
     return;
   }
-  if (shouldSkipStoryDocsEmit(context.parameters)) {
+
+  const storyId = context.id;
+  const storyArgs = { unmappedArgs: context.unmappedArgs, initialArgs: context.initialArgs };
+  const argsLost = !argsReachManager(storyArgs);
+  // The manager of another Storybook loads this preview with the id it gave it.
+  const composed = new URLSearchParams(globalThis.location?.search).has('refId');
+  if (!argsLost && !composed && !context.parameters?.docs?.source?.transform) {
+    // The manager reads the args again: an emit without markup takes back the one that stood in.
+    // One that is still on its way says only when it is done whether it stood in.
+    const pending = emits.get(storyId);
+    if (pending || overridden.has(storyId)) {
+      void Promise.resolve(pending)
+        .then(() =>
+          overridden.delete(storyId) ? emitTransformCode(undefined, context) : undefined
+        )
+        .catch(notEmitted(storyId));
+    }
     return;
   }
 
@@ -44,57 +73,40 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
     return;
   }
 
-  const storyId = context.id;
-  const componentId = storyId.split('--')[0]!;
   let cancelled = false;
-
-  // Do not await story-docs I/O here — story render should start immediately. Cleanup flips
-  // `cancelled` so a slow load cannot emit after the story is torn down, then returns the chain
-  // so navigation waits for in-flight work to settle.
-  const query = service.queries.storyDocs;
   let load = loads.get(context.parameters);
   if (!load) {
-    load = query.loaded({ id: componentId, scope: 'all' });
+    load = service.queries.storyDocs.loaded({ id: storyId.split('--')[0]!, scope: 'all' });
     loads.set(context.parameters, load);
     // A failed load is tried again on the next render.
     load.catch(() => loads.delete(context.parameters));
   }
-  const previous = emits.get(storyId);
-  const codePanelSnippetPromise: Promise<unknown> = Promise.all([load, previous])
+  // Nothing here is awaited: the story renders at once, and leaving it does not wait for a
+  // `transform`. The emit is a nicety, so it never rejects into the story's play function.
+  const emit: Promise<unknown> = Promise.all([load, emits.get(storyId)])
     .then(() => {
-      if (cancelled) {
-        return;
-      }
-      const { snippet, warning } = service.queries.liveSnippet.get({
+      const { markup } = service.queries.liveSnippet.get({
         storyId,
-        ...argChanges({ unmappedArgs: context.unmappedArgs, initialArgs: context.initialArgs }),
+        ...argChanges(storyArgs),
       });
-      const source = snippet ?? context.parameters?.docs?.source?.originalSource;
-      if (source === undefined) {
+      // Without markup, the story page shows the story's source as written by itself.
+      if (cancelled || markup === undefined) {
         return;
       }
-
-      return emitTransformCode(
-        source,
-        context,
-        snippet === undefined && warning ? `${warning} Showing the story source instead.` : warning,
-        !argsReachManager({ unmappedArgs: context.unmappedArgs, initialArgs: context.initialArgs })
-      );
+      overridden.add(storyId);
+      // A provider prints its markup as it reads by itself, so nothing formats it.
+      return emitTransformCode(markup, context, argsLost, false);
     })
-    // The snippet is a Code panel nicety; a failed load must not surface as an unhandled rejection
-    // that fails the story's play function.
-    .catch((error: unknown) => {
-      logger.debug(`Story docs snippet for ${storyId} unavailable: ${String(error)}`);
-    });
-  emits.set(storyId, codePanelSnippetPromise);
-  void codePanelSnippetPromise.finally(() => {
-    if (emits.get(storyId) === codePanelSnippetPromise) {
+    .catch(notEmitted(storyId));
+  emits.set(storyId, emit);
+  void emit.finally(() => {
+    if (emits.get(storyId) === emit) {
       emits.delete(storyId);
     }
   });
 
+  // A slow load does not emit after the story is torn down.
   return () => {
     cancelled = true;
-    return codePanelSnippetPromise;
   };
 }

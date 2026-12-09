@@ -6,7 +6,12 @@
     "storydocs-csf1-legacy--bound": {
       "description": "Bound from a shared template.",
       "id": "storydocs-csf1-legacy--bound",
+      "markup": "<sb-csf1-legacy [label]="⟦bind label⟫'Bound'⟧" [count]="⟦bind count⟫2⟧" />",
       "name": "Bound",
+      "narrow": "<sb-csf1-legacy
+  [label]="⟦bind label⟫'Bound'⟧"
+  [count]="⟦bind count⟫2⟧"
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { CsfOneLegacyComponent } from './csf1-legacy.component.ts';
 

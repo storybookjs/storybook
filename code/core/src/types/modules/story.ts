@@ -40,11 +40,37 @@ export type RenderToCanvas<TRenderer extends Renderer> = (
   element: TRenderer['canvasElement']
 ) => MaybePromise<void | TeardownRenderToCanvas>;
 
+/**
+ * Turns the code typed for a story into the render that draws it. A renderer brings it as the
+ * `renderFromCode` annotation; a story of a renderer without one cannot be edited.
+ *
+ * It throws, or rejects, with a `SyntaxError` when `code` does not compile, which names as
+ * `codeLine` the line of `code` it fails on, counted from 1, where its compiler knows it; without
+ * one the editor of the code reads which line. What drawing the render it returns throws, the
+ * renderer hands to `onError`: the preview then draws the story by the render it had before, but
+ * where the renderer says it still draws the story itself, by an edit before or as the story's
+ * file draws it (`{ drawing: true }`).
+ */
+export type RenderFromCode<TRenderer extends Renderer> = (
+  code: string,
+  options: {
+    /** The values the story's file hands out, by the names `code` can use. */
+    scope: Record<string, unknown>;
+    /**
+     * The render of the story's file. A renderer whose story returns its markup with other things
+     * keeps those things when `code` is only the markup.
+     */
+    render: ArgsStoryFn<TRenderer>;
+    onError: (error: unknown, options?: { drawing?: boolean }) => void;
+  }
+) => MaybePromise<ArgsStoryFn<TRenderer>>;
+
 export interface ProjectAnnotations<
   TRenderer extends Renderer,
 > extends BaseProjectAnnotations<TRenderer> {
   testingLibraryRender?: (...args: never[]) => { unmount: () => void };
   renderToCanvas?: RenderToCanvas<TRenderer>;
+  renderFromCode?: RenderFromCode<TRenderer>;
 }
 
 type NamedExportsOrDefault<TExport> = TExport | { default: TExport };
@@ -94,6 +120,11 @@ export type CSFFile<TRenderer extends Renderer = Renderer> = {
   stories: Record<StoryId, NormalizedStoryAnnotations<TRenderer>>;
   projectAnnotations?: NormalizedProjectAnnotations<TRenderer>;
   moduleExports: ModuleExports;
+  /**
+   * Returns the values the story file has at its top, what it imports and what it declares, by the
+   * names its author wrote. Absent when the file's builder could not hand them out.
+   */
+  moduleScope?: () => Record<string, unknown>;
 };
 
 export type PreparedStory<TRenderer extends Renderer = Renderer> =

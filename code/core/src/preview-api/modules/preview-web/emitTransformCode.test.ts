@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 const emitted = async (context: Context, previewOnly?: boolean) => {
-  await emitTransformCode('<Button />', context, undefined, previewOnly);
+  await emitTransformCode('<Button />', context, previewOnly);
   return emit.mock.calls[0];
 };
 
@@ -41,6 +41,13 @@ describe('emitTransformCode', () => {
       SNIPPET_RENDERED,
       expect.objectContaining({ source: '<Button />', previewOnly: true }),
     ]);
+  });
+
+  it('says of code that reads as it is that nothing formats it', async () => {
+    const context = { id: 'button--primary', unmappedArgs: {}, parameters: {} } as Context;
+    await emitTransformCode('<Button />', context, false, false);
+
+    expect(emit).toHaveBeenCalledWith(SNIPPET_RENDERED, expect.objectContaining({ format: false }));
   });
 
   it('does not mark a snippet the manager can fill as well', async () => {

@@ -11,13 +11,15 @@ import {
   toExtractionError,
 } from '../extraction-service.server.ts';
 import { type StoryDocsServiceState, storyDocsServiceDef } from './definition.ts';
-import {
-  isSnippetTemplate,
-  prependToTemplate,
-  stripHoles,
-} from '../../../../docs-tools/snippetTemplate.ts';
+import { isSnippetTemplate, stripHoles } from '../../../../docs-tools/snippetTemplate.ts';
 import { importPrefix } from './snippet.ts';
-import type { StoryDoc, StoryDocsById, StoryDocsPayload, StoryDocsProvider } from './types.ts';
+import type {
+  PrintedStoryDoc,
+  StoryDoc,
+  StoryDocsById,
+  StoryDocsPayload,
+  StoryDocsProvider,
+} from './types.ts';
 
 export type RegisterStoryDocsServiceOptions = {
   /**
@@ -31,31 +33,44 @@ export type RegisterStoryDocsServiceOptions = {
    */
   storyDocsProvider: StoryDocsProvider['extract'];
   /**
-   * `features.experimentalLiveServerSnippets`. Without it the story docs carry no templates, so
-   * agents and the components manifest read what they read before live snippets.
+   * `features.experimentalLiveServerSnippets`. Without it the story docs carry no templates: a
+   * story's code follows no args.
    */
   liveSnippets?: boolean;
 };
 
 type FileResult = PromiseSettledResult<StoryDocsPayload | undefined>;
 
-// Drops a template the preview cannot fill: one without a template's shape, or one that does not
-// print the story's snippet while no arg changes. Without live snippets, drops every template.
-function withoutUnfillableTemplate(story: StoryDoc, liveSnippets: boolean): StoryDoc {
-  const { template, ...doc } = story;
-  const fillable =
-    template === undefined ||
-    (liveSnippets && isSnippetTemplate(template) && stripHoles(template) === story.snippet);
-  return fillable ? story : doc;
+// A story as the Storybook UI reads it: its `markup` and `narrow` as code, or as a template it fills
+// with the args. A provider's `template` and `markupRange` are how it printed them, and stay with it.
+// Without live snippets every template is its code, so the story's code follows no args; nor does
+// one without a template's shape.
+function withReadableCode(story: PrintedStoryDoc, liveSnippets: boolean): StoryDoc {
+  const { template: _template, markupRange: _markupRange, markup, narrow, ...doc } = story;
+  const code = (form: unknown) =>
+    typeof form === 'string'
+      ? form
+      : !isSnippetTemplate(form)
+        ? undefined
+        : liveSnippets
+          ? form
+          : stripHoles(form);
+  const [shown, narrowShown] = [code(markup), code(narrow)];
+  return shown === undefined
+    ? doc
+    : { ...doc, markup: shown, ...(narrowShown !== undefined && { narrow: narrowShown }) };
 }
 
-const withoutUnfillableTemplates = (payload: StoryDocsPayload | undefined, liveSnippets: boolean) =>
+const withReadableStoryCode = (
+  payload: StoryDocsPayload<PrintedStoryDoc> | undefined,
+  liveSnippets: boolean
+): StoryDocsPayload | undefined =>
   payload && {
     ...payload,
     stories: Object.fromEntries(
       Object.entries(payload.stories).map(([id, story]) => [
         id,
-        withoutUnfillableTemplate(story, liveSnippets),
+        withReadableCode(story, liveSnippets),
       ])
     ),
   };
@@ -65,15 +80,11 @@ function storyDocFromFile(entry: IndexEntry, result: FileResult): StoryDoc | und
     return { id: entry.id, name: entry.name, error: toExtractionError(result.reason) };
   }
   const story = result.value?.stories[entry.id];
-  if (story?.snippet === undefined) {
-    return story;
-  }
   const prefix = importPrefix(result.value?.import);
-  return {
-    ...story,
-    snippet: prefix + story.snippet,
-    ...(story.template !== undefined && { template: prependToTemplate(prefix, story.template) }),
-  };
+  // The markup of a story stays without the import block of its file.
+  return story?.snippet !== undefined && prefix
+    ? { ...story, snippet: prefix + story.snippet, markup: story.markup ?? story.snippet }
+    : story;
 }
 
 // CSF files that share a title share a component id, but `entry` stands for only one of them.
@@ -83,12 +94,12 @@ function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSn
       ...new Map(storyEntries.map((storyEntry) => [storyEntry.importPath, storyEntry])).values(),
     ];
     if (fileEntries.length < 2) {
-      return withoutUnfillableTemplates(await provider({ entry }), liveSnippets);
+      return withReadableStoryCode(await provider({ entry }), liveSnippets);
     }
 
     const results = await Promise.allSettled(
       fileEntries.map(async (fileEntry) =>
-        withoutUnfillableTemplates(await provider({ entry: fileEntry }), liveSnippets)
+        withReadableStoryCode(await provider({ entry: fileEntry }), liveSnippets)
       )
     );
     const resultByFile = Object.fromEntries(
@@ -148,16 +159,18 @@ export function registerStoryDocsService(options: RegisterStoryDocsServiceOption
   return registerExtractionService(storyDocsServiceDef, {
     getIndex: options.getIndex,
     provider: withStoriesFromEveryFile(options.storyDocsProvider, Boolean(options.liveSnippets)),
-    buildErrorPayload: ({ id, entry, error }) => ({
-      id,
-      name: entry.title,
-      path: getStoryImportPathFromEntry(entry) ?? entry.importPath,
-      stories: {},
-      error,
-    }),
     queryName: 'storyDocs',
     extractCommand: 'extractStoryDocs',
-    extractAllCommand: 'extractAllStoryDocs',
+    extractAll: {
+      command: 'extractAllStoryDocs',
+      buildErrorPayload: ({ id, entry, error }) => ({
+        id,
+        name: entry.title,
+        path: getStoryImportPathFromEntry(entry) ?? entry.importPath,
+        stories: {},
+        error,
+      }),
+    },
     toQueryInput: (id) => ({ id, scope: 'all' as const }),
     writeComponent,
     storySignature: (entry) => `${entry.id} manifest=${isManifestEntry(entry)}`,

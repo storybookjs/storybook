@@ -6,7 +6,12 @@
     "forms-template-v-model-expansion--primary": {
       "description": undefined,
       "id": "forms-template-v-model-expansion--primary",
+      "markup": "<TemplateVModelExpansion⟦attr label ~" "⟫ label="Message"⟧ v-model="modelValue"⟦props * except=["modelValue","label"] separator=" " ~" "⟫⟧ />",
       "name": "Primary",
+      "narrow": "<TemplateVModelExpansion⟦attr label ~"\n  "⟫
+  label="Message"⟧
+  v-model="modelValue"⟦props * except=["modelValue","label"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";
 import TemplateVModelExpansion from './TemplateVModelExpansion.vue';

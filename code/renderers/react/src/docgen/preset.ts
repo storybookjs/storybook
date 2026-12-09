@@ -24,6 +24,7 @@ export const experimental_docgenProvider = async (
   const descriptor: DocgenProviderDescriptor<ReactDocgenOptions> = {
     moduleSpecifier: fileURLToPath(import.meta.resolve('@storybook/react/internal/docgen-worker')),
     options: await getDocgenTypeScriptOptions(options),
+    storyComponents: true,
   };
   return [...existing, descriptor];
 };

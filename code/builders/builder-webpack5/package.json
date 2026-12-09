@@ -33,6 +33,7 @@
       "default": "./dist/index.js"
     },
     "./loaders/export-order-loader": "./dist/loaders/export-order-loader.js",
+    "./loaders/module-scope-loader": "./dist/loaders/module-scope-loader.js",
     "./loaders/storybook-mock-transform-loader": "./dist/loaders/storybook-mock-transform-loader.js",
     "./loaders/webpack-automock-loader": "./dist/loaders/webpack-automock-loader.js",
     "./package.json": "./package.json",

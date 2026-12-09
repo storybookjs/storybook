@@ -1,6 +1,8 @@
 // Wraps a story's template in the host component a reader would have to write to run it, so the
 // snippet is copy-pasteable on its own. Server-side only: the preview renderer still emits the bare
 // template, which is what the legacy runtime generator produced.
+import type { MarkupRange } from 'storybook/internal/types';
+
 import { escapeTemplateLiteral, indentLines, isValidIdentifier } from '../snippet-values.ts';
 
 const HOST_SELECTOR = 'app-demo';
@@ -30,6 +32,8 @@ export interface HostComponentSnippetInput {
 
 export interface HostComponentSnippet {
   snippet: string;
+  /** Where the snippet holds the story's template; see `PrintedStoryDoc.markupRange`. */
+  markupRange?: MarkupRange;
   /** Why the snippet does not compile as written; see `StoryDoc.warning`. */
   warning?: string;
 }
@@ -135,16 +139,22 @@ export const buildHostComponentSnippet = ({
   ];
   const body = members.length > 0 ? `{\n${members.join('\n')}\n}` : '{}';
 
-  const snippet = [
+  const head = [
     imports.join('\n'),
     '',
     '@Component({',
     `  selector: '${HOST_SELECTOR}',`,
     `  imports: [${declared}],`,
-    `  template: \`${embedTemplate(escapeTemplateLiteral(template))}\`,`,
-    '})',
-    `export class ${HOST_CLASS} ${body}`,
+    '  template: `',
   ].join('\n');
+  const embedded = embedTemplate(escapeTemplateLiteral(template));
+  const snippet = [`${head}${embedded}\`,`, '})', `export class ${HOST_CLASS} ${body}`].join('\n');
+  // From the code of the template's first line, which a template on lines of its own indents.
+  const markupRange = {
+    start: head.length + /^\s*/.exec(embedded)![0].length,
+    end: head.length + embedded.length,
+    templateLiteral: true,
+  };
 
   const warning = importabilityWarning({
     componentName,
@@ -155,7 +165,7 @@ export const buildHostComponentSnippet = ({
     moduleNames,
   });
 
-  return warning === undefined ? { snippet } : { snippet, warning };
+  return warning === undefined ? { snippet, markupRange } : { snippet, markupRange, warning };
 };
 
 const TEMPLATE_LITERAL = /^ {2}template: `([\s\S]*)`,$/m;

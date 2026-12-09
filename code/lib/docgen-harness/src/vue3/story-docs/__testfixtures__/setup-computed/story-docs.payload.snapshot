@@ -6,7 +6,12 @@
     "forms-setup-computed--primary": {
       "description": undefined,
       "id": "forms-setup-computed--primary",
+      "markup": "<SetupComputed⟦attr label ~" "⟫ label="Ready"⟧ :hint="upper" />",
       "name": "Primary",
+      "narrow": "<SetupComputed⟦attr label ~"\n  "⟫
+  label="Ready"⟧
+  :hint="upper"
+/>",
       "snippet": "<script lang="ts" setup>
 import { computed } from "vue";
 import SetupComputed from './SetupComputed.vue';

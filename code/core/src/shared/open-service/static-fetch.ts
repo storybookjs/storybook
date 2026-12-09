@@ -40,7 +40,7 @@ export function createBrowserStaticLoader(): StaticLoader | undefined {
     return undefined;
   }
 
-  return async (logicalPath, context) => {
+  const fetchSnapshot: StaticLoader = async (logicalPath, context) => {
     const url = `${STATIC_SERVICES_PREFIX}${logicalPath}`;
     let res: Response;
 
@@ -79,5 +79,17 @@ export function createBrowserStaticLoader(): StaticLoader | undefined {
       url,
       received: snapshot,
     });
+  };
+
+  // The loads of the subscribers that start together, such as the blocks of a docs page, each ask
+  // for the snapshot: they share one request. Its error names the load that asked first.
+  const requests = new Map<string, Promise<Record<string, unknown>>>();
+  return (logicalPath, context) => {
+    let request = requests.get(logicalPath);
+    if (!request) {
+      request = fetchSnapshot(logicalPath, context).finally(() => requests.delete(logicalPath));
+      requests.set(logicalPath, request);
+    }
+    return request;
   };
 }

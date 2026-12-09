@@ -6,7 +6,11 @@
     "forms-args-references--identifier-arg": {
       "description": undefined,
       "id": "forms-args-references--identifier-arg",
+      "markup": "<ArgsReferencesButton⟦attr label ~" "⟫ label="Declared label"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Identifier Arg",
+      "narrow": "<ArgsReferencesButton⟦attr label ~"\n  "⟫
+  label="Declared label"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import ArgsReferencesButton from './ArgsReferencesButton.vue';
 </script>
@@ -26,7 +30,11 @@ import ArgsReferencesButton from './ArgsReferencesButton.vue';
     "forms-args-references--spread-object-arg": {
       "description": undefined,
       "id": "forms-args-references--spread-object-arg",
+      "markup": "<ArgsReferencesButton :options="options"⟦props * except=["options"] separator=" " ~" "⟫⟧ />",
       "name": "Spread Object Arg",
+      "narrow": "<ArgsReferencesButton
+  :options="options"⟦props * except=["options"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import ArgsReferencesButton from './ArgsReferencesButton.vue';
 

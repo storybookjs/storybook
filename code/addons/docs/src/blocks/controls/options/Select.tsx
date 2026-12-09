@@ -27,8 +27,10 @@ const styleResets: CSSObject = {
 const OptionsSelect = styled.select(styleResets, ({ theme }) => ({
   boxSizing: 'border-box',
   position: 'relative',
-  padding: '6px 10px',
+  // The end of the text stays clear of the chevron that stands over it.
+  padding: '6px 30px 6px 10px',
   width: '100%',
+  textOverflow: 'ellipsis',
 
   color: theme.input.color || 'inherit',
   background: theme.input.background,

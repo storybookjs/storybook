@@ -6,7 +6,13 @@
     "forms-setup-ref-plus-handler--primary": {
       "description": undefined,
       "id": "forms-setup-ref-plus-handler--primary",
+      "markup": "<SetupRefPlusHandler⟦attr label ~" "⟫ label="Count"⟧ :count="count" @increment="increment" />",
       "name": "Primary",
+      "narrow": "<SetupRefPlusHandler⟦attr label ~"\n  "⟫
+  label="Count"⟧
+  :count="count"
+  @increment="increment"
+/>",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";
 import SetupRefPlusHandler from './SetupRefPlusHandler.vue';

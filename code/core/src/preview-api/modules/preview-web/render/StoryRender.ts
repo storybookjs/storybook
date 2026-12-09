@@ -27,6 +27,7 @@ import type {
 
 import type { UserEventObject } from 'storybook/test';
 
+import type { HooksContext } from '../../addons/index.ts';
 import { type StoryStore, hideArgTypes } from '../../store/index.ts';
 import type { Render, RenderType } from './Render.ts';
 import { PREPARE_ABORTED } from './Render.ts';
@@ -71,6 +72,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   private canvasElement?: TRenderer['canvasElement'];
 
   private notYetRendered = true;
+
+  private drawnBy?: PreparedStory<TRenderer>['originalStoryFn'];
 
   private rerenderEnqueued = false;
 
@@ -242,6 +245,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         canvas: {} as Canvas,
         userEvent: {} as UserEventObject,
         renderToCanvas: async () => {
+          // Another render than the one that drew the story last, made of code typed for it or the
+          // file's again, calls other hooks. Forgotten only now: while this render loaded, the
+          // drawing on screen could still call the render before, with its hooks.
+          if (this.drawnBy && this.drawnBy !== context.originalStoryFn) {
+            (context.hooks as HooksContext<TRenderer>).forget(story.undecoratedStoryFn);
+          }
           const teardown = await this.renderToScreen(renderContext, canvasElement);
           this.teardownRender = teardown || (() => {});
           mounted = true;
@@ -309,6 +318,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       }
 
       this.notYetRendered = false;
+      this.drawnBy = context.originalStoryFn;
 
       if (abortSignal.aborted) {
         return;
@@ -363,7 +373,10 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             this.channel.emit(PLAY_FUNCTION_THREW_EXCEPTION, serializeError(error));
           });
 
-          if (this.story.parameters.throwPlayFunctionExceptions !== false) {
+          // Played on typed code, as after a remount, it fails in the Interactions panel and leaves
+          // the story drawn: the code may no longer have what it plays with.
+          const drawnByFile = context.originalStoryFn === story.originalStoryFn;
+          if (this.story.parameters.throwPlayFunctionExceptions !== false && drawnByFile) {
             throw error;
           }
           console.error(error);

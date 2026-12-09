@@ -5,13 +5,48 @@
   "stories": {
     "webcomponentsfixtures-vanilla-basic--args-default-render": {
       "id": "webcomponentsfixtures-vanilla-basic--args-default-render",
+      "markup": "<vanilla-basic⟦attr label mode="render" ~" "⟫ label="Default vanilla"⟧⟦attr count mode="render" ~" "⟫ count="1"⟧⟦attr disabled mode="render" ~" "⟫⟧⟦attr legacy-label mode="render" ~" "⟫⟧></vanilla-basic>",
       "name": "Args Default Render",
+      "narrow": "<vanilla-basic⟦attr label mode="render" ~"\n  "⟫
+  label="Default vanilla"⟧⟦attr count mode="render" ~"\n  "⟫
+  count="1"⟧⟦attr disabled mode="render" ~"\n  "⟫⟧⟦attr legacy-label mode="render" ~"\n  "⟫⟧
+></vanilla-basic>",
       "snippet": "<vanilla-basic label="Default vanilla" count="1"></vanilla-basic>",
       "template": "<vanilla-basic⟦attr label mode="render" ~" "⟫ label="Default vanilla"⟧⟦attr count mode="render" ~" "⟫ count="1"⟧⟦attr disabled mode="render" ~" "⟫⟧⟦attr legacy-label mode="render" ~" "⟫⟧></vanilla-basic>",
     },
     "webcomponentsfixtures-vanilla-basic--dom-node": {
       "id": "webcomponentsfixtures-vanilla-basic--dom-node",
+      "markup": "() => {
+  const el = document.createElement("vanilla-basic");
+  el.setAttribute("label", String(⟦code label⟫"Vanilla"⟧));
+  el.setAttribute("count", String(⟦code count⟫4⟧));
+  if (⟦code disabled⟫true⟧) {
+    el.setAttribute("disabled", "");
+  }
+  return el;
+}",
       "name": "Dom Node",
+      "narrow": "() => {
+  const el =
+    document.createElement(
+      "vanilla-basic",
+    );
+  el.setAttribute(
+    "label",
+    String(⟦code label⟫"Vanilla"⟧),
+  );
+  el.setAttribute(
+    "count",
+    String(⟦code count⟫4⟧),
+  );
+  if (⟦code disabled⟫true⟧) {
+    el.setAttribute(
+      "disabled",
+      "",
+    );
+  }
+  return el;
+}",
       "snippet": "const DomNode = () => {
   const el = document.createElement('vanilla-basic');
   el.setAttribute('label', String('Vanilla'));
@@ -33,6 +68,11 @@
     },
     "webcomponentsfixtures-vanilla-basic--lit-template": {
       "id": "webcomponentsfixtures-vanilla-basic--lit-template",
+      "markup": "html`<vanilla-basic
+  label=${⟦code label⟫"Vanilla"⟧}
+  count=${⟦code count⟫4⟧}
+  ?disabled=${⟦code disabled⟫true⟧}
+></vanilla-basic>`",
       "name": "Lit Template",
       "snippet": "html`<vanilla-basic
   label=${'Vanilla'}

@@ -5,13 +5,44 @@
   "stories": {
     "webcomponentsfixtures-lit-union-jsdoc--args-default-render": {
       "id": "webcomponentsfixtures-lit-union-jsdoc--args-default-render",
+      "markup": "<lit-union-jsdoc⟦attr variant mode="field" ~"\n  "⟫
+  variant="ghost"⟧⟦attr oldLabel name="old-label" mode="field" ~"\n  "⟫
+  old-label="Legacy"⟧⟦attr label mode="field" ~"\n  "⟫
+  label="Default render"⟧
+></lit-union-jsdoc>",
       "name": "Args Default Render",
       "snippet": "<lit-union-jsdoc variant="ghost" old-label="Legacy" label="Default render"></lit-union-jsdoc>",
       "template": "<lit-union-jsdoc⟦attr variant mode="field" ~" "⟫ variant="ghost"⟧⟦attr oldLabel name="old-label" mode="field" ~" "⟫ old-label="Legacy"⟧⟦attr label mode="field" ~" "⟫ label="Default render"⟧></lit-union-jsdoc>",
     },
     "webcomponentsfixtures-lit-union-jsdoc--dom-node": {
       "id": "webcomponentsfixtures-lit-union-jsdoc--dom-node",
+      "markup": "() => {
+  const el = document.createElement("lit-union-jsdoc");
+  el.setAttribute("variant", String(⟦code variant⟫"secondary"⟧));
+  el.setAttribute("old-label", String(⟦code oldLabel⟫"Old"⟧));
+  el.setAttribute("label", String(⟦code label⟫"Current"⟧));
+  return el;
+}",
       "name": "Dom Node",
+      "narrow": "() => {
+  const el =
+    document.createElement(
+      "lit-union-jsdoc",
+    );
+  el.setAttribute(
+    "variant",
+    String(⟦code variant⟫"secondary"⟧),
+  );
+  el.setAttribute(
+    "old-label",
+    String(⟦code oldLabel⟫"Old"⟧),
+  );
+  el.setAttribute(
+    "label",
+    String(⟦code label⟫"Current"⟧),
+  );
+  return el;
+}",
       "snippet": "const DomNode = () => {
   const el = document.createElement('lit-union-jsdoc');
   el.setAttribute('variant', String('secondary'));
@@ -29,6 +60,11 @@
     },
     "webcomponentsfixtures-lit-union-jsdoc--lit-template": {
       "id": "webcomponentsfixtures-lit-union-jsdoc--lit-template",
+      "markup": "html`<lit-union-jsdoc
+  variant=${⟦code variant⟫"secondary"⟧}
+  old-label=${⟦code oldLabel⟫"Old"⟧}
+  label=${⟦code label⟫"Current"⟧}
+></lit-union-jsdoc>`",
       "name": "Lit Template",
       "snippet": "html`<lit-union-jsdoc
   variant=${'secondary'}

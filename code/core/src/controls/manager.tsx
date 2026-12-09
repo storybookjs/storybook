@@ -16,6 +16,7 @@ import { addons, experimental_requestResponse, getService, types } from 'storybo
 import { color } from 'storybook/theming/emotion';
 
 import { ControlsPanel } from './components/ControlsPanel.tsx';
+import { hasStoryCode } from './components/StoryDocs.tsx';
 import { Title } from './components/Title.tsx';
 import { ADDON_ID, PARAM_KEY } from './constants.ts';
 import { trySelectStory } from '../manager/utils/trySelectStory.ts';
@@ -120,7 +121,9 @@ export default addons.register(ADDON_ID, (api) => {
     addons.add(ADDON_ID, {
       title: Title,
       type: types.PANEL,
-      paramKey: PARAM_KEY,
+      // With its controls disabled, the panel stays for the story's code, when it has any.
+      disabled: (parameters) =>
+        Boolean(parameters?.[PARAM_KEY]?.disable) && !hasStoryCode(parameters?.docs),
       render: ({ active }) => {
         if (!active || !api.getCurrentStoryData()) {
           return null;
@@ -131,6 +134,17 @@ export default addons.register(ADDON_ID, (api) => {
               saveStory={saveStory}
               createStory={createStory}
               docgenService={docgenService}
+              // Read here, once every addon has registered: `core/story-docs` may register later.
+              storyDocsService={
+                globalThis.FEATURES?.docgenServer
+                  ? getService('core/story-docs', { internal: true })
+                  : undefined
+              }
+              storyComponentsService={
+                globalThis.FEATURES?.docgenServer
+                  ? getService('core/story-components', { internal: true })
+                  : undefined
+              }
             />
           </AddonPanel>
         );

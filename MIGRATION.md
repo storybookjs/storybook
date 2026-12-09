@@ -1,5 +1,9 @@
 <h1>Migration</h1>
 
+- [From version 11.0.x to 11.1.0](#from-version-110x-to-1110)
+  - [The Code panel is now part of the Controls panel](#the-code-panel-is-now-part-of-the-controls-panel)
+  - [The `Source` block follows the docs theme and no longer uses Prism](#the-source-block-follows-the-docs-theme-and-no-longer-uses-prism)
+  - [A preview only hears the window that frames it](#a-preview-only-hears-the-window-that-frames-it)
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
   - [ESLint plugin: `meta-inline-properties` replaced by `static-csf-properties`](#eslint-plugin-meta-inline-properties-replaced-by-static-csf-properties)
@@ -650,6 +654,50 @@
   - [Webpack upgrade](#webpack-upgrade)
   - [Packages renaming](#packages-renaming)
   - [Deprecated embedded addons](#deprecated-embedded-addons)
+
+## From version 11.0.x to 11.1.0
+
+### The Code panel is now part of the Controls panel
+
+A story's code no longer has a panel of its own. It stands in the Controls panel of its story page, above the controls, and under the story on a docs page, where it is always open: the "Show code" button is gone.
+
+- `parameters.docs.codePanel: false` leaves the code out of the Controls panel, as it hid the Code panel before.
+- `sourceState: 'hidden'` on a `Canvas` block, or as `parameters.docs.canvas.sourceState`, now shows the code like `'shown'`. Use `'none'` to leave it out.
+- The panel id `storybook/docs/panel` is gone, so a URL with `addonPanel=storybook/docs/panel`, or an addon that selects that panel, opens the first panel instead. `@storybook/addon-docs` no longer has a `manager` entry.
+- A story with `parameters.controls.disable` keeps the Controls panel for its code, without the controls. `features.controls: false` removes the panel, and the code on the story page with it.
+- For React, the code is only how the story is drawn: its JSX, without the imports and the `const Primary = () =>` around it. A `Source` block of a story (`<Source of={Primary} />`) shows that code too.
+- `parameters.docs.source.transform` receives the code as it is shown. For a React story that is an expression, which a transform that formats with Prettier writes as a statement: take the `;` it adds off again, as in the [example](https://storybook.js.org/docs/api/doc-blocks/doc-block-source#transform).
+- The code follows the theme, so `parameters.docs.source.dark` only applies to a `Source` block.
+- With `features.docgenServer`, the code stands in the Controls panel of a project without `@storybook/addon-docs` too. The panel keeps the title "Controls", also for a story that has code and no controls.
+- Gone with the old UI: the "Show code", "Copy code" and "No code available" buttons of the bar under a story, with their `.docblock-code-toggle`, `.docblock-code-toggle--expanded` and `.docblock-code-toggle--disabled` classes. The code now has a copy button in its corner.
+- `storybook/internal/docs-tools` no longer exports `PANEL_ID` and `shouldWaitForServiceSnippet`.
+
+### The `Source` block follows the docs theme and no longer uses Prism
+
+The `Source` doc block shows its code in the same view and colours as the code under a story.
+
+- It follows the theme of the docs page. Before, a `Source` block without `dark` was always light, so on a dark docs theme every such block is now dark. `dark={false}` no longer forces light: to keep a block light, wrap it in a `ThemeProvider` with a light theme.
+- JavaScript, TypeScript, JSX, HTML, JSON, CSS, SCSS, Markdown, YAML and shell code are coloured. GraphQL is shown as plain text, and so is a language registered with `SyntaxHighlighter.registerLanguage`: that registration no longer reaches the `Source` block.
+- The block keeps its `docblock-source` class. Its `language-<language>` class is now on the block itself instead of on a `div` inside Prism's `pre.prismjs`, and that `pre.prismjs` and Prism's `.token` elements are gone, so styles that target them no longer apply.
+
+### A preview only hears the window that frames it
+
+The code of a story can now be typed in, and the story is drawn from what is typed. The code it starts from comes over the channel between the manager and its preview, so who may speak on that channel is narrower now, in `storybook dev` and in a built Storybook alike, with or without `features.docgenServer`:
+
+- A preview only accepts channel messages from the window that frames it (the manager, or a page that composes or embeds it) and from its own iframes on its own origin (not an opaque origin such as `file://`), such as a docs story with `inline: false`.
+- The manager talks with its own preview iframe, both ways, only on the origin of that iframe's `src`. A composed Storybook's iframe keeps any origin in a built Storybook.
+- The manager knows a composed Storybook by the iframe its messages come from, not by the `refId` they carry.
+
+These cases stop working:
+
+- **Tooling that posts `storybook-channel` messages to a top-level `iframe.html`**, for example a page that opened it with `window.open`. Nothing frames such a preview, so it takes no message. Drive the preview from inside its page instead (as test runners do with `page.evaluate`), or frame `iframe.html` and post from the framing page.
+- **A page that posts into the preview of a Storybook it embeds whole**, for example to sync a theme with `UPDATE_GLOBALS`, or any other window that is neither the preview's parent nor one of its own frames. The preview's parent is then the manager, not that page. To start the embedded Storybook with given globals, put them in its address (`&globals=theme:dark`); this applies when the page loads, not later. To change them while it runs, embed `iframe.html` directly and post from that page.
+- **A built Storybook embedded in a sandbox without `allow-same-origin`.** Its pages are on an opaque origin, so the manager and its preview no longer hear each other at all. Add `allow-same-origin` to the sandbox.
+- **A built Storybook whose `iframe.html` redirects to another origin** while the manager stays on its own. Serve `iframe.html` from the manager's origin, or open the manager on the origin that serves `iframe.html`.
+
+A page can still frame your Storybook and post to the window it frames. The control against a framing page is on the host: send a `Content-Security-Policy` with `frame-ancestors` that lists the pages allowed to embed your Storybook.
+
+`security.insecureIframeMessaging` takes messages from any window again, as before. With it, the code of a story can no longer be typed in.
 
 ## From version 10.x to 11.0.0
 

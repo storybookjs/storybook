@@ -6,7 +6,11 @@
     "forms-runtime-multi-constructor--props-as-written": {
       "description": undefined,
       "id": "forms-runtime-multi-constructor--props-as-written",
+      "markup": "<RuntimeMultiConstructor⟦attr width ~" "⟫ :width="200"⟧⟦props * except=["width"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<RuntimeMultiConstructor⟦attr width ~"\n  "⟫
+  :width="200"⟧⟦props * except=["width"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import RuntimeMultiConstructor from './RuntimeMultiConstructor.vue';
 </script>

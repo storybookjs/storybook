@@ -251,6 +251,10 @@ const config: BuildEntries = {
         entryPoint: './src/docs-tools/snippets.ts',
       },
       {
+        exportEntries: ['./internal/code-element'],
+        entryPoint: './src/code-element/index.ts',
+      },
+      {
         exportEntries: ['./internal/core-events'],
         entryPoint: './src/core-events/index.ts',
       },

@@ -406,7 +406,7 @@ export const Primary = {
         { props: new Set(), events: new Set(), slots: new Set(['default']) },
         "import ChildButton from './ChildButton.vue';\nimport MyButton from './MyButton.vue';"
       )
-    ).toEqual({
+    ).toMatchObject({
       snippet: `<script lang="ts" setup>
 import ChildButton from './ChildButton.vue';
 import MyButton from './MyButton.vue';

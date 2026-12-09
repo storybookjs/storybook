@@ -4,6 +4,7 @@ import { basename, dirname, relative, resolve } from 'node:path';
 import { InvalidStoriesEntryError } from 'storybook/internal/server-errors';
 import type { NormalizedStoriesSpecifier, StoriesEntry } from 'storybook/internal/types';
 
+import * as pathe from 'pathe';
 import * as pico from 'picomatch';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
@@ -112,3 +113,19 @@ export const normalizeStories = (entries: StoriesEntry[], options: NormalizeOpti
 
   return entries.map((entry) => normalizeStoriesEntry(entry, options));
 };
+
+/** The path the story index knows a file by, from its absolute path: `./src/Button.stories.tsx`. */
+export const storyImportPath = (workingDir: string, file: string) => {
+  const relativePath = pathe.relative(workingDir, file);
+  return relativePath.startsWith('../') ? relativePath : `./${relativePath}`;
+};
+
+/**
+ * Returns whether a file, by its absolute path, is one the `stories` specifiers take in, as the
+ * story index does.
+ */
+export const storiesMatcher =
+  (specifiers: NormalizedStoriesSpecifier[], workingDir: string) => (file: string) =>
+    specifiers.some(({ importPathMatcher }) =>
+      importPathMatcher.test(storyImportPath(workingDir, file))
+    );

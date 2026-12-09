@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { framedPreview, useElementControls, useStoryCode } from 'storybook/internal/components';
 import { STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
 import type { ArgTypes, DocgenPayload, StoryId } from 'storybook/internal/types';
 
@@ -15,7 +16,11 @@ import {
   useStorybookApi,
   useStorybookState,
 } from 'storybook/manager-api';
-import type { DocgenService } from 'storybook/open-service';
+import type {
+  DocgenService,
+  StoryComponentsService,
+  StoryDocsService,
+} from 'storybook/open-service';
 import { styled } from 'storybook/theming/emotion';
 
 import {
@@ -25,6 +30,7 @@ import {
 import type { PresetColor } from '../../../../addons/docs/src/blocks/controls/types.ts';
 import { PARAM_KEY } from '../constants.ts';
 import { SaveStory } from './SaveStory.tsx';
+import { StoryDocs } from './StoryDocs.tsx';
 
 // Remove undefined values (top-level only)
 const clean = (obj: { [key: string]: any }) =>
@@ -52,6 +58,7 @@ const AddonWrapper = styled.div<{ showSaveFromUI: boolean }>(({ showSaveFromUI, 
 }));
 
 interface ControlsParameters {
+  disable?: boolean;
   sort?: SortType;
   expanded?: boolean;
   presetColors?: PresetColor[];
@@ -62,6 +69,8 @@ interface ControlsPanelProps {
   saveStory: () => Promise<unknown>;
   createStory: (storyName: string) => Promise<unknown>;
   docgenService?: DocgenService;
+  storyDocsService?: StoryDocsService;
+  storyComponentsService?: StoryComponentsService;
 }
 
 function applyPresetColors(rows: ArgTypes, presetColors: PresetColor[] | undefined) {
@@ -79,15 +88,20 @@ function applyPresetColors(rows: ArgTypes, presetColors: PresetColor[] | undefin
   return withPresetColors;
 }
 
+// `componentName` is what the story's code calls the component that `rows` are the props of.
 function ControlsPanelTable({
   rows,
+  componentName,
   isLoading,
   saveStory,
   createStory,
-}: ControlsPanelProps & { rows: ArgTypes; isLoading: boolean }) {
+  storyDocsService,
+  storyComponentsService,
+}: ControlsPanelProps & { rows: ArgTypes; componentName?: string; isLoading: boolean }) {
   const [args, updateArgs, resetArgs, initialArgs] = useArgs();
   const [globals] = useGlobals();
   const {
+    disable,
     expanded,
     sort,
     presetColors,
@@ -97,8 +111,42 @@ function ControlsPanelTable({
   const api = useStorybookApi();
   const storyData = api.getCurrentStoryData();
 
-  const hasControls = hasAnyControl(rows);
-  const withPresetColors = applyPresetColors(rows, presetColors);
+  // Code is asked of the preview only where it is live, the only code that can be typed in. What
+  // the service answered for another story says nothing of this one.
+  const [heard, setHeard] = useState<{ storyId: StoryId; markup?: string }>();
+  const onLive = useCallback(
+    (live: boolean, markup: string | undefined) =>
+      setHeard({ storyId: storyData.id, ...(live && { markup }) }),
+    [storyData.id]
+  );
+  const answered = heard?.storyId === storyData.id;
+  const liveCode = answered ? heard.markup : undefined;
+  // A story of a composed Storybook has its code in that Storybook's preview, and may share an id
+  // with a story of this one.
+  const storyCode = useStoryCode(
+    storyData.id,
+    framedPreview,
+    api,
+    liveCode !== undefined && !storyData.refId,
+    storyComponentsService
+  );
+  const controls = useElementControls(
+    storyData.id,
+    storyCode,
+    disable
+      ? undefined
+      : {
+          component:
+            componentName === undefined ? undefined : { name: componentName, argTypes: rows },
+          parameters: storyData.parameters,
+          code: storyData.refId ? undefined : liveCode,
+          components: storyComponentsService,
+          inferRows: mergeServiceArgTypes,
+        }
+  );
+  const element = 'name' in controls ? controls : undefined;
+  const shownRows = element?.rows ?? rows;
+  const hasControls = hasAnyControl(shownRows);
 
   const hasUpdatedArgs = useMemo(
     () => !!args && !!initialArgs && !deepEqual(clean(args), clean(initialArgs)),
@@ -106,6 +154,7 @@ function ControlsPanelTable({
   );
 
   const showSaveFromUI =
+    !disable &&
     hasControls &&
     storyData.type === 'story' &&
     storyData.subtype !== 'test' &&
@@ -115,18 +164,44 @@ function ControlsPanelTable({
 
   return (
     <AddonWrapper showSaveFromUI={showSaveFromUI}>
-      <ArgsTable
-        key={path} // resets state when switching stories
-        compact={!expanded && hasControls}
-        rows={withPresetColors}
-        args={args}
-        globals={globals}
-        updateArgs={updateArgs}
-        resetArgs={resetArgs}
-        inAddonPanel
-        sort={sort}
-        isLoading={isLoading}
-      />
+      {storyData.type === 'story' && (
+        <StoryDocs
+          key={`docs:${storyData.id}`}
+          story={storyData}
+          service={storyDocsService}
+          storyCode={storyCode}
+          onLive={onLive}
+          resets={disable}
+        />
+      )}
+      {!disable && (
+        <ArgsTable
+          key={path} // resets state when switching stories
+          compact={!expanded && hasControls}
+          rows={applyPresetColors(shownRows, presetColors)}
+          args={element?.args ?? args}
+          globals={globals}
+          updateArgs={element?.updateArgs ?? updateArgs}
+          resetArgs={storyCode.resetWith(resetArgs)}
+          codeEdited={storyCode.edited}
+          off={'off' in controls && controls.off}
+          element={element?.name}
+          inAddonPanel
+          // What the tag writes comes first, in the order it writes it.
+          sort={element ? 'none' : sort}
+          // The controls of an element are drawn once they are read, so no other rows come first:
+          // a story without args has them from the start, once the service gave its code.
+          isLoading={
+            isLoading ||
+            ('loading' in controls && controls.loading) ||
+            (Boolean(storyDocsService) &&
+              storyData.type === 'story' &&
+              !storyData.refId &&
+              !storyData.parameters?.__isArgsStory &&
+              !answered)
+          }
+        />
+      )}
       {showSaveFromUI && <SaveStory {...{ resetArgs, saveStory, createStory }} />}
     </AddonWrapper>
   );
@@ -275,6 +350,7 @@ function ServiceControlsPanel({
       <ControlsPanelTable
         {...props}
         rows={rows}
+        componentName={docgenPayload?.codeName ?? docgenPayload?.name}
         isLoading={!isStoryPrepared || (isDocgenLoading && !hasAnyControl(rows))}
       />
     </>

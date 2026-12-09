@@ -23,6 +23,7 @@ import type {
 import { extractArgTypesFromData } from '@storybook/angular-cm';
 import { buildApiDescription } from './api-description.ts';
 import { type ResolvedStorySubcomponent, resolveStoryComponents } from './resolve-component.ts';
+import { tableArgTypes } from './table-arg-types.ts';
 
 // Structured-cloned onto the worker thread, so every field must be plain JSON data.
 export interface AngularDocgenOptions {
@@ -251,7 +252,7 @@ const extractClassDocgen = (
         });
 
   return {
-    argTypes,
+    argTypes: tableArgTypes(argTypes, meta.entry),
     apiDescription: buildApiDescription(apiArgTypes, meta.entry.name),
     angularComponentMeta: metaToSnippetMeta(meta),
   };
@@ -414,9 +415,12 @@ export const buildDocgenPayload = (
     ])
   );
 
+  const { selector } = docgen.angularComponentMeta;
   return {
     ...docs,
     ...docgen,
+    // A template calls the component by its selector.
+    ...(selector ? { codeName: selector } : {}),
     renderer: 'angular',
     ...(subcomponents.length > 0 ? { subcomponents: subcomponentEntries } : {}),
   };

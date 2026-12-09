@@ -1,6 +1,7 @@
 import { docgenServiceDef } from './services/docgen/definition.ts';
 import { moduleGraphServiceDef } from './services/module-graph/definition.ts';
 import { reviewServiceDef } from './services/review/definition.ts';
+import { storyComponentsServiceDef } from './services/story-components/definition.ts';
 import { storyDocsServiceDef } from './services/story-docs/definition.ts';
 import type {
   AnyServiceDefinition,
@@ -26,11 +27,21 @@ import type {
  *
  * Stateful services shared across realms appear in each matching list so their state can synchronize.
  */
-export const managerCoreServiceDefs = [docgenServiceDef, storyDocsServiceDef, reviewServiceDef];
-export const previewCoreServiceDefs = [docgenServiceDef, storyDocsServiceDef];
+export const managerCoreServiceDefs = [
+  docgenServiceDef,
+  storyDocsServiceDef,
+  storyComponentsServiceDef,
+  reviewServiceDef,
+];
+export const previewCoreServiceDefs = [
+  docgenServiceDef,
+  storyDocsServiceDef,
+  storyComponentsServiceDef,
+];
 export const serverCoreServiceDefs = [
   docgenServiceDef,
   storyDocsServiceDef,
+  storyComponentsServiceDef,
   moduleGraphServiceDef,
   reviewServiceDef,
 ];

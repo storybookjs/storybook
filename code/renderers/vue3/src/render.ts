@@ -40,12 +40,16 @@ const runSetupFunctions = async (
   }
 };
 
+/** The renders made of code typed for a story. */
+export const typedRenders = new WeakSet<object>();
+
 const map = new Map<
   VueRenderer['canvasElement'] | StoryID,
   {
     vueApp: ReturnType<typeof createApp>;
     reactiveArgs: Args;
     reactiveGlobals: Globals;
+    typed: boolean;
   }
 >();
 
@@ -57,9 +61,12 @@ export async function renderToCanvas(
   showMain();
 
   const existingApp = map.get(canvasElement);
+  // The app keeps the root it was made with, so a swap between the story's own render and code
+  // typed for it makes another app.
+  const typed = typedRenders.has(storyContext.originalStoryFn);
 
   // if the story is already rendered and we are not forcing a remount, we just update the reactive args
-  if (existingApp && !forceRemount) {
+  if (existingApp && !forceRemount && existingApp.typed === typed) {
     // normally storyFn should be call once only in setup function,but because the nature of react and how storybook rendering the decorators
     // we need to call here to run the decorators again
     // i may wrap each decorator in memoized function to avoid calling it if the args are not changed
@@ -73,7 +80,7 @@ export async function renderToCanvas(
     };
   }
 
-  if (existingApp && forceRemount) {
+  if (existingApp) {
     teardown(existingApp.vueApp, canvasElement);
   }
 
@@ -88,6 +95,7 @@ export async function renderToCanvas(
         vueApp,
         reactiveArgs: reactive(args),
         reactiveGlobals: storyContext.globals,
+        typed,
       };
       map.set(canvasElement, appState);
       return () => {

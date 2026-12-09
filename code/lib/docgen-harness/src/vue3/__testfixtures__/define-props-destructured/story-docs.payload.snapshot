@@ -6,7 +6,12 @@
     "forms-define-props-destructured--props-as-written": {
       "description": undefined,
       "id": "forms-define-props-destructured--props-as-written",
+      "markup": "<DestructuredProps⟦attr label ~" "⟫ label="Sized"⟧⟦attr size ~" "⟫ size="large"⟧⟦props * except=["label","size"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<DestructuredProps⟦attr label ~"\n  "⟫
+  label="Sized"⟧⟦attr size ~"\n  "⟫
+  size="large"⟧⟦props * except=["label","size"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import DestructuredProps from './DestructuredProps.vue';
 </script>

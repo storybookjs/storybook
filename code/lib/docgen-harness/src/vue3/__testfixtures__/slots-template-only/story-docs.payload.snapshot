@@ -13,7 +13,17 @@
     "forms-slots-template-only--string-child": {
       "description": undefined,
       "id": "forms-slots-template-only--string-child",
+      "markup": "<TemplateOnlySlots⟦props * except=["default","header","item"] separator=" " ~" "⟫⟧>
+  ⟦text default slot=true⟫Plain text content⟧
+  <template #header> ⟦text header slot=true⟫Header text⟧ </template>⟦slots * slots=["item"] indent="    "⟫⟧
+</TemplateOnlySlots>",
       "name": "String Child",
+      "narrow": "<TemplateOnlySlots⟦props * except=["default","header","item"] separator=" " ~" "⟫⟧>
+  ⟦text default slot=true⟫Plain text content⟧
+  <template #header>
+    ⟦text header slot=true⟫Header text⟧
+  </template>⟦slots * slots=["item"] indent="    "⟫⟧
+</TemplateOnlySlots>",
       "snippet": "<script lang="ts" setup>
 import TemplateOnlySlots from './TemplateOnlySlots.vue';
 </script>

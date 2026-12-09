@@ -6,7 +6,12 @@
     "forms-define-props-runtime-array--props-as-written": {
       "description": undefined,
       "id": "forms-define-props-runtime-array--props-as-written",
+      "markup": "<RuntimeArrayProps⟦attr appearance ~" "⟫ appearance="primary"⟧⟦attr label ~" "⟫ label="Go"⟧⟦props * except=["appearance","label"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<RuntimeArrayProps⟦attr appearance ~"\n  "⟫
+  appearance="primary"⟧⟦attr label ~"\n  "⟫
+  label="Go"⟧⟦props * except=["appearance","label"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import RuntimeArrayProps from './RuntimeArrayProps.vue';
 </script>

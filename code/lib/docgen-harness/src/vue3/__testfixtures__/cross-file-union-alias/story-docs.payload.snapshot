@@ -6,7 +6,12 @@
     "forms-cross-file-union-alias--props-as-written": {
       "description": undefined,
       "id": "forms-cross-file-union-alias--props-as-written",
+      "markup": "<CrossFileUnionAlias⟦attr size ~" "⟫ size="small"⟧⟦attr variant ~" "⟫ variant="danger"⟧⟦props * except=["variant","size","default"] separator=" " ~" "⟫⟧ ⟦slots * slots=["default"] indent="    " tag="CrossFileUnionAlias" closing=" />"⟫/>⟧",
       "name": "Props As Written",
+      "narrow": "<CrossFileUnionAlias⟦attr size ~"\n  "⟫
+  size="small"⟧⟦attr variant ~"\n  "⟫
+  variant="danger"⟧⟦props * except=["variant","size","default"] separator="\n  " ~"\n  "⟫⟧
+⟦slots * slots=["default"] indent="    " tag="CrossFileUnionAlias" closing=" />"⟫/>⟧",
       "snippet": "<script lang="ts" setup>
 import CrossFileUnionAlias from './CrossFileUnionAlias.vue';
 </script>

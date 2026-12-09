@@ -5,7 +5,12 @@
   "stories": {
     "storydocs-non-standalone-module--primary": {
       "id": "storydocs-non-standalone-module--primary",
+      "markup": "<sb-legacy-button [label]="⟦bind label⟫'Legacy'⟧" (pressed)="pressed($event)" />",
       "name": "Primary",
+      "narrow": "<sb-legacy-button
+  [label]="⟦bind label⟫'Legacy'⟧"
+  (pressed)="pressed($event)"
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { LegacyButtonModule } from './non-standalone-module.component.ts';
 

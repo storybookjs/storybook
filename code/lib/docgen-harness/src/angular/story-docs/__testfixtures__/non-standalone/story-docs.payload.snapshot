@@ -5,7 +5,12 @@
   "stories": {
     "storydocs-non-standalone--primary": {
       "id": "storydocs-non-standalone--primary",
+      "markup": "<sb-non-standalone [label]="⟦bind label⟫'Legacy'⟧" (pressed)="pressed($event)" />",
       "name": "Primary",
+      "narrow": "<sb-non-standalone
+  [label]="⟦bind label⟫'Legacy'⟧"
+  (pressed)="pressed($event)"
+/>",
       "snippet": "import { Component } from '@angular/core';
 
 @Component({

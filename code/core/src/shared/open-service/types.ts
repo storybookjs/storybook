@@ -331,6 +331,17 @@ export type CommandCtx<
 };
 
 /**
+ * Splits the state that one static input loaded into files, by path relative to the service's
+ * output folder, so that a part of the state that inputs share is written once. Must include
+ * `staticPath(input)`, which the browser fetches; a part it leaves out is not written. Left out,
+ * the whole state goes to `staticPath(input)`.
+ */
+export type RegisteredStaticFiles<TState> = BivariantCallback<
+  [state: TState, input: unknown],
+  Record<string, unknown>
+>;
+
+/**
  * Declarative definition for one query.
  *
  * Queries validate caller input synchronously, run a synchronous read-only handler, and validate
@@ -418,6 +429,7 @@ export type AnyQueryDefinition<TState> = {
   output: AnySchema;
   staticPath?: BivariantCallback<[input: unknown], string>;
   staticInputs?: RegisteredStaticInputs<TState>;
+  staticFiles?: RegisteredStaticFiles<TState>;
   handler?: BivariantCallback<[input: unknown, ctx: QueryCtx<TState>], unknown>;
   load?: BivariantCallback<[input: unknown, ctx: LoadCtx<TState>], void | Promise<void>>;
 };
@@ -524,6 +536,7 @@ export type RuntimeService = ServiceInstance<unknown, Queries<unknown>, Commands
 export type ServiceQueryRegistration<TState> = {
   /** Static build inputs that may depend on registry or other server context. */
   staticInputs?: RegisteredStaticInputs<TState>;
+  staticFiles?: RegisteredStaticFiles<TState>;
 };
 
 export type ServiceCommandRegistration<

@@ -72,7 +72,7 @@ Determines if the snippet is rendered in dark mode.
 
 <Callout variant="info" icon="💡">
 
-Light mode is only supported when the `Source` block is rendered independently. When rendered as part of a [`Canvas` block](./doc-block-canvas.mdx)—like it is in [autodocs](../../writing-docs/autodocs.mdx)—it will always use dark mode.
+This applies when the `Source` block is rendered independently. The code under a story of a [`Canvas` block](./doc-block-canvas.mdx)—like it is in [autodocs](../../writing-docs/autodocs.mdx)—follows the theme of the docs page.
 
 </Callout>
 
@@ -121,6 +121,8 @@ If both [`code`](#code) and `transform` are specified, `transform` will be ignor
 
 This example shows how to use Prettier to format all source code snippets in your documentation. The transform function is applied globally through the preview configuration, ensuring consistent code formatting across all stories.
 
+The transform receives the code as it is shown. For a React story that is its JSX, an expression, which Prettier writes as a statement: the example takes the `;` it adds off again.
+
 ### `type`
 
 Type: `'auto' | 'code' | 'dynamic'`
@@ -129,7 +131,7 @@ Default: `parameters.docs.source.type` or `'auto'`
 
 Specifies how the source code is rendered.
 
-- **auto**: Same as **dynamic**, if the story's `render` function accepts args inputs and **dynamic** is supported by the framework in use; otherwise same as **code**
+- **auto**: Same as **dynamic**, if the framework in use can say how the story is drawn; otherwise same as **code**
 - **code**: Renders the value of [`code` prop](#code), otherwise renders static story source
 - **dynamic**: Renders the story source with dynamically updated arg values
 

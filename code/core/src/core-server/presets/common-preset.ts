@@ -15,6 +15,7 @@ import {
   normalizeStories,
   optionalEnvToBoolean,
   removeAddon as removeAddonBase,
+  storiesMatcher,
 } from 'storybook/internal/common';
 import { StoryIndexGenerator } from 'storybook/internal/core-server';
 import { loadCsf } from 'storybook/internal/csf-tools';
@@ -42,6 +43,10 @@ import {
   registerReviewService,
   subscribeReviewToModuleGraphChanges,
 } from '../../shared/open-service/services/review/server.ts';
+import {
+  registerStoryComponentsService,
+  subscribeStoryComponentsToModuleGraphChanges,
+} from '../../shared/open-service/services/story-components/server.ts';
 import {
   registerStoryDocsService,
   subscribeStoryDocsToModuleGraphChanges,
@@ -352,9 +357,9 @@ async function getPrintHoleModule(options: Options): Promise<string | undefined>
     : undefined;
 }
 
-// The manager fills the Code panel itself, so it needs the renderer's hole printer too. The manager
-// is built once from its entries and cannot import a module later, which is why the printer module
-// is one of them.
+// The manager fills the code of a story page itself, so it needs the renderer's hole printer too.
+// The manager is built once from its entries and cannot import a module later, which is why the
+// printer module is one of them.
 export const managerEntries = async (existing: any, options: Options) => {
   const printHoleModule = await getPrintHoleModule(options);
   return [
@@ -437,12 +442,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
         getStoriesMatcher: async () => {
           const { specifiers, options: indexOptions } =
             await options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
-          const workingDir = realpathSync.native(indexOptions.workingDir);
-          return (file) => {
-            const relativePath = pathe.relative(workingDir, file);
-            const importPath = relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
-            return specifiers.some(({ importPathMatcher }) => importPathMatcher.test(importPath));
-          };
+          return storiesMatcher(specifiers, realpathSync.native(indexOptions.workingDir));
         },
       },
     })
@@ -469,10 +469,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
       docgenDescriptors.length > 0 ? createDocgenWorkerClient(docgenDescriptors) : undefined;
 
     if (docgenWorker) {
-      registerDocgenService({
-        getIndex,
-        docgenProvider: (input) => docgenWorker.extract(input.entry, input.detail),
-      });
+      registerDocgenService({ getIndex, docgenProvider: docgenWorker.extract });
       devServerSubscriptions.push(() =>
         subscribeDocgenToModuleGraphChanges({
           channel: options.channel,
@@ -480,10 +477,21 @@ export const services = async (_value: void, options: Options): Promise<void> =>
           workingDir: process.cwd(),
         })
       );
+      if (docgenDescriptors.some((descriptor) => descriptor.storyComponents)) {
+        registerStoryComponentsService({ getIndex, docgenProvider: docgenWorker.extract });
+        devServerSubscriptions.push(() =>
+          subscribeStoryComponentsToModuleGraphChanges({
+            channel: options.channel,
+            getIndex,
+            workingDir: process.cwd(),
+          })
+        );
+      }
     }
 
-    // The server's `liveSnippet` query fills snippets for agents and tools, so it needs the
-    // renderer's hole printer too. Importing the module the manager bundles registers it here.
+    // The server's `liveSnippet` query fills a story's markup as the manager and the preview do, so
+    // it needs the renderer's hole printer too. Importing the module the manager bundles registers
+    // it here.
     const printHoleModule = features.experimentalLiveServerSnippets
       ? storyDocsProvider.printHole
       : undefined;

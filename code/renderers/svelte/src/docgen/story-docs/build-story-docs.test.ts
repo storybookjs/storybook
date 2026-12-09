@@ -35,6 +35,21 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe('the markup of a story', () => {
+  it('is the snippet without the script that imports what it draws', async () => {
+    vol.fromJSON({
+      [entry.importPath]: `import Button from './Button.svelte';
+export default { title: 'Example', component: Button };
+export const Default = { args: { label: 'Save' } };`,
+    });
+    const story = (await buildStoryDocsPayload({ entry }))?.stories['example--default'];
+    expect(story?.snippet).toContain('<script');
+    expect(story?.snippet?.slice(story.markupRange?.start, story.markupRange?.end)).toBe(
+      '<Button label="Save" />'
+    );
+  });
+});
+
 describe('story-docs payload', () => {
   it('prints a statically resolved raw snippet inline and imports its nested component', async () => {
     vol.fromJSON({

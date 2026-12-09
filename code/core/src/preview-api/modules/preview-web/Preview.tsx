@@ -15,8 +15,12 @@ import {
   type ResponseData,
   SET_GLOBALS,
   STORY_ARGS_UPDATED,
+  STORY_CODE_DOES_NOT_COMPILE,
+  STORY_CODE_UPDATED,
   STORY_HOT_UPDATED,
   STORY_INDEX_INVALIDATED,
+  type StoryCodePayload,
+  type StoryCodeState,
   UPDATE_GLOBALS,
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
@@ -29,6 +33,7 @@ import {
 } from 'storybook/internal/preview-errors';
 import type {
   Args,
+  ArgsStoryFn,
   Globals,
   GlobalsUpdatedPayload,
   ModuleImportFn,
@@ -48,6 +53,7 @@ import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
 import { StoryRender } from './render/StoryRender.ts';
+import { storyCodeReadOnly } from './storyCode.ts';
 
 const STORY_INDEX_PATH = './index.json';
 
@@ -56,6 +62,15 @@ const STORY_INDEX_PATH = './index.json';
 const { fetch } = globalThis;
 
 export type MaybePromise<T> = Promise<T> | T;
+
+// The code last typed for a story, and the prepared story it was typed for.
+type StoryCode<TRenderer extends Renderer> = {
+  story: PreparedStory<TRenderer>;
+  code: string;
+  error?: { message: string };
+};
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class Preview<TRenderer extends Renderer> {
   protected storyStoreValue?: StoryStore<TRenderer>;
@@ -71,6 +86,10 @@ export class Preview<TRenderer extends Renderer> {
   private projectAnnotationsBeforeInitialization?: ProjectAnnotations<TRenderer>;
 
   private beforeAllCleanup?: CleanupCallback | void;
+
+  private storyCodes = new Map<StoryId, StoryCode<TRenderer>>();
+
+  private storyCodeBlockedByCsp = false;
 
   protected storeInitializationPromise: Promise<void>;
 
@@ -265,6 +284,7 @@ export class Preview<TRenderer extends Renderer> {
 
     this.storyStoreValue.setProjectAnnotations(projectAnnotations);
     this.emitGlobals();
+    await this.dropStaleStoryCodes();
   }
 
   async onStoryIndexChanged() {
@@ -305,6 +325,7 @@ export class Preview<TRenderer extends Renderer> {
       throw new CalledPreviewMethodBeforeInitializationError({ methodName: 'onStoriesChanged' });
     }
     await this.storyStoreValue.onStoriesChanged({ importFn, storyIndex });
+    await this.dropStaleStoryCodes();
   }
 
   async onUpdateGlobals({
@@ -427,6 +448,175 @@ export class Preview<TRenderer extends Renderer> {
 
   async onStoryHotUpdated() {
     await Promise.all(this.storyRenders.map((r) => r.cancelPlayFunction()));
+  }
+
+  // Whether this preview shows a docs page, which draws a story inline or in an iframe of its own.
+  protected get showsDocs() {
+    return false;
+  }
+
+  // Nothing for a story this preview does not have, such as one of a composed Storybook.
+  private async loadStoryForCode(storyId: StoryId) {
+    await this.storeInitializationPromise;
+    const store = this.storyStoreValue!;
+    let csfFile, story;
+    try {
+      csfFile = await store.loadCSFFileByStoryId(storyId);
+      story = store.storyFromCSFFile({ storyId, csfFile });
+    } catch {
+      return undefined;
+    }
+    const { renderFromCode, render } = csfFile.projectAnnotations ?? store.projectAnnotations;
+    const readOnly = storyCodeReadOnly({
+      story,
+      csfFile,
+      renderFromCode,
+      onDocsPage: this.showsDocs,
+      blockedByCsp: this.storyCodeBlockedByCsp,
+    });
+    const ownRender = story.originalStoryFn !== render;
+    return { store, csfFile, story, renderFromCode, readOnly, ownRender };
+  }
+
+  /**
+   * The code last typed for a story, why it does not draw the story, and whether the story's code
+   * cannot be edited. Nothing for a story this preview does not have. A story whose code cannot be
+   * edited here is drawn as its file has it, also when code was typed for it elsewhere in this tab.
+   */
+  async storyCode({ storyId }: StoryCodePayload): Promise<StoryCodeState | undefined> {
+    const loaded = await this.loadStoryForCode(storyId);
+    const typed = this.storyCodes.get(storyId);
+    return (
+      loaded && {
+        storyId,
+        ...(!loaded.readOnly &&
+          typed?.story === loaded.story && { code: typed.code, error: typed.error }),
+        ...(loaded.readOnly && { readOnly: true as const }),
+        ...(loaded.ownRender && { ownRender: true as const }),
+      }
+    );
+  }
+
+  /** The names a story's file hands out, which is all of the file that typed code can name. */
+  async storyCodeNames({ storyId }: StoryCodePayload): Promise<string[]> {
+    const loaded = await this.loadStoryForCode(storyId);
+    return Object.keys(loaded?.csfFile.moduleScope?.() ?? {});
+  }
+
+  // Only that it changed: typed code is not for whoever hears the channel.
+  private emitStoryCodeUpdated(storyId: StoryId) {
+    this.channel.emit(STORY_CODE_UPDATED, { storyId } satisfies StoryCodePayload);
+  }
+
+  private async rerenderStory(storyId: StoryId) {
+    await Promise.all(this.storyRenders.filter((r) => r.id === storyId).map((r) => r.rerender()));
+  }
+
+  /**
+   * Draws a story from the code typed for it, wherever this preview draws that story. Typed code
+   * runs in this page with the power of a story file, so this is called, on this page's origin,
+   * and never reached by an event.
+   *
+   * `STORY_CODE_UPDATED` is emitted once the code compiled. Code that does not compile, or that
+   * throws when it is drawn, is kept with its `error`, and the story is drawn as it was before
+   * that code, or as its renderer says it still draws it.
+   */
+  async updateStoryCode({ storyId, code }: StoryCodePayload & { code: string }): Promise<void> {
+    const loaded = await this.loadStoryForCode(storyId);
+    if (!loaded) {
+      return;
+    }
+    const { store, csfFile, story, renderFromCode, readOnly } = loaded;
+    if (readOnly || !renderFromCode || !csfFile.moduleScope) {
+      return this.emitStoryCodeUpdated(storyId);
+    }
+
+    try {
+      new Function('');
+    } catch {
+      // The page's Content Security Policy forbids running typed code.
+      this.storyCodeBlockedByCsp = true;
+      return this.emitStoryCodeUpdated(storyId);
+    }
+
+    const typed: StoryCode<TRenderer> = { story, code };
+    this.storyCodes.set(storyId, typed);
+    const isLastTyped = () => this.storyCodes.get(storyId) === typed;
+
+    // The render of this code once it draws the story, and the render that drew it before.
+    const drawn: { render?: ArgsStoryFn<TRenderer>; before?: ArgsStoryFn<TRenderer> } = {};
+    const onError = (
+      error: unknown,
+      said = `This does not render: ${messageOf(error)}`,
+      drawing = false
+    ) => {
+      // A renderer that still draws the story itself is left to draw it.
+      if (!drawing && drawn.render && store.getRenderFromCode(story) === drawn.render) {
+        store.setRenderFromCode(story, drawn.before);
+        this.rerenderStory(storyId);
+      }
+      if (isLastTyped() && !typed.error) {
+        typed.error = { message: said };
+        this.emitStoryCodeUpdated(storyId);
+      }
+    };
+
+    let render;
+    try {
+      render = await renderFromCode(code, {
+        scope: csfFile.moduleScope(),
+        render: story.originalStoryFn,
+        onError: (error, { drawing } = {}) => onError(error, undefined, drawing),
+      });
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        // A renderer that knows the line says it; else the editor of the code finds it. Not `line`,
+        // which Safari gives every error: the line of the script that made it.
+        const { codeLine } = error as SyntaxError & { codeLine?: number };
+        return onError(
+          error,
+          codeLine && code.includes('\n')
+            ? `This does not compile: see line ${codeLine}.`
+            : STORY_CODE_DOES_NOT_COMPILE
+        );
+      }
+      return onError(error);
+    }
+    if (!isLastTyped()) {
+      return;
+    }
+    drawn.before = store.getRenderFromCode(story);
+    drawn.render = render;
+    store.setRenderFromCode(story, render);
+    // Said now, not once the story is redrawn: a redraw is over only after the story's animations.
+    this.emitStoryCodeUpdated(storyId);
+    await this.rerenderStory(storyId);
+  }
+
+  /** Draws a story as its file has it again. */
+  async resetStoryCode({ storyId }: StoryCodePayload): Promise<void> {
+    const loaded = await this.loadStoryForCode(storyId);
+    if (!loaded) {
+      return;
+    }
+    this.storyCodes.delete(storyId);
+    this.emitStoryCodeUpdated(storyId);
+    if (loaded.store.getRenderFromCode(loaded.story)) {
+      loaded.store.setRenderFromCode(loaded.story, undefined);
+      await this.rerenderStory(storyId);
+    }
+  }
+
+  // A story prepared again, after its file or the preview config changed, is drawn as its file
+  // has it, so what was typed for the story it replaced is no longer its code.
+  private async dropStaleStoryCodes() {
+    for (const [storyId, typed] of this.storyCodes) {
+      const loaded = await this.loadStoryForCode(storyId);
+      if (loaded?.story !== typed.story && this.storyCodes.get(storyId) === typed) {
+        this.storyCodes.delete(storyId);
+        this.emitStoryCodeUpdated(storyId);
+      }
+    }
   }
 
   // Used by docs to render a story to a given element

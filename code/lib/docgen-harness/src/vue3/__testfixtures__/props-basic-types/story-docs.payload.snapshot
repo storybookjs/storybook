@@ -6,7 +6,13 @@
     "forms-props-basic-types--props-as-written": {
       "description": undefined,
       "id": "forms-props-basic-types--props-as-written",
+      "markup": "<PropsBasicTypes⟦attr count ~" "⟫ :count="2"⟧⟦attr enabled ~" "⟫ enabled⟧⟦attr label ~" "⟫ label="Hello"⟧⟦props * except=["label","count","enabled"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
+      "narrow": "<PropsBasicTypes⟦attr count ~"\n  "⟫
+  :count="2"⟧⟦attr enabled ~"\n  "⟫
+  enabled⟧⟦attr label ~"\n  "⟫
+  label="Hello"⟧⟦props * except=["label","count","enabled"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import PropsBasicTypes from './PropsBasicTypes.vue';
 </script>
@@ -26,6 +32,14 @@ import PropsBasicTypes from './PropsBasicTypes.vue';
     "forms-props-basic-types--unrepresentable-args": {
       "description": undefined,
       "id": "forms-props-basic-types--unrepresentable-args",
+      "markup": "<PropsBasicTypes
+  :big="big"
+  :config="config"
+  :formatter="formatter"⟦attr label ~"\n  "⟫
+  label="Formatted"⟧
+  :tags="tags"
+  :token="token"⟦props * except=["label","tags","config","formatter","token","big"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "name": "Unrepresentable Args",
       "snippet": "<script lang="ts" setup>
 import PropsBasicTypes from './PropsBasicTypes.vue';

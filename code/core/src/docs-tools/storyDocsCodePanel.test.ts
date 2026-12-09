@@ -1,5 +1,5 @@
 import { SourceType } from './shared.ts';
-import { shouldSkipStoryDocsEmit, shouldWaitForServiceSnippet } from './storyDocsCodePanel.ts';
+import { shouldSkipStoryDocsEmit } from './storyDocsCodePanel.ts';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,39 +9,24 @@ describe('storyDocsCodePanel', () => {
   });
 
   describe('shouldSkipStoryDocsEmit', () => {
-    it('skips non-args stories', () => {
-      expect(shouldSkipStoryDocsEmit({ __isArgsStory: false })).toBe(true);
+    it('leaves a story to the service, whether it takes args or not', () => {
+      expect(shouldSkipStoryDocsEmit({})).toBe(false);
+    });
+
+    it.each([
+      { docs: { source: { code: '<button>Example</button>' } } },
+      { docs: { source: { type: SourceType.CODE } } },
+    ])('skips a story whose author chose its code: %j', (parameters) => {
+      expect(shouldSkipStoryDocsEmit(parameters)).toBe(true);
     });
 
     it('skips portable stories even when the source would otherwise render dynamically', () => {
       expect(
         shouldSkipStoryDocsEmit({
-          __isArgsStory: true,
           __isPortableStory: true,
           docs: { source: { type: SourceType.DYNAMIC } },
         })
       ).toBe(true);
-    });
-  });
-
-  describe('shouldWaitForServiceSnippet', () => {
-    it('is false when docgenServer is disabled', () => {
-      vi.stubGlobal('FEATURES', { docgenServer: false });
-      expect(shouldWaitForServiceSnippet(undefined, false)).toBe(false);
-    });
-
-    it('waits while the story is not prepared yet (emit decision unknown)', () => {
-      // Parameters lack `__isArgsStory` until the story is prepared; falling back to raw CSF here
-      // is what causes the flicker, so we must keep waiting.
-      expect(shouldWaitForServiceSnippet(undefined, false)).toBe(true);
-    });
-
-    it('waits for prepared args stories that will receive a snippet', () => {
-      expect(shouldWaitForServiceSnippet({ __isArgsStory: true }, true)).toBe(true);
-    });
-
-    it('does not wait for prepared stories that skip the service snippet', () => {
-      expect(shouldWaitForServiceSnippet({ __isArgsStory: false }, true)).toBe(false);
     });
   });
 });

@@ -39,6 +39,8 @@ export function processCSFFile<TRenderer extends Renderer>(
   title: ComponentTitle
 ): CSFFile<TRenderer> {
   const { default: defaultExport, __namedExportsOrder, ...namedExports } = moduleExports;
+  // What the builder handed out of the file's names, which it puts beside the file's exports.
+  const moduleScope = globalThis.__STORYBOOK_MODULE_SCOPES__?.[importPath];
 
   const factoryStory = Object.values(namedExports).find((it) => isStory<TRenderer>(it));
   if (factoryStory) {
@@ -46,7 +48,7 @@ export function processCSFFile<TRenderer extends Renderer>(
       normalizeComponentAnnotations<TRenderer>(factoryStory.meta.input, title, importPath);
     checkDisallowedParameters(meta.parameters);
 
-    const csfFile: CSFFile<TRenderer> = { meta, stories: {}, moduleExports };
+    const csfFile: CSFFile<TRenderer> = { meta, stories: {}, moduleExports, moduleScope };
 
     Object.keys(namedExports).forEach((key) => {
       if (isExportStory(key, meta) && isStory<TRenderer>(namedExports[key])) {
@@ -85,7 +87,7 @@ export function processCSFFile<TRenderer extends Renderer>(
   );
   checkDisallowedParameters(meta.parameters);
 
-  const csfFile: CSFFile<TRenderer> = { meta, stories: {}, moduleExports };
+  const csfFile: CSFFile<TRenderer> = { meta, stories: {}, moduleExports, moduleScope };
 
   Object.keys(namedExports).forEach((key) => {
     if (isExportStory(key, meta)) {

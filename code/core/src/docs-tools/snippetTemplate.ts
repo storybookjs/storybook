@@ -232,6 +232,40 @@ export const prependToTemplate = <Place extends HolePlace>(
       ? [code + template[0], ...template.slice(1)]
       : [code, ...template];
 
+/**
+ * The part of a template that prints the snippet from `start` to `end`, or `undefined` when one of
+ * the two stands inside a hole, which prints whole or not at all. A hole that prints no text is part
+ * of it from `start` up to and including `end`.
+ */
+export const sliceTemplate = <Place extends HolePlace>(
+  template: SnippetTemplate<Place>,
+  start: number,
+  end: number
+): SnippetTemplate<Place> | undefined => {
+  const result: SnippetTemplate<Place> = [];
+  let segmentEnd = 0;
+  for (const segment of template) {
+    const text = isHole(segment) ? segment.text : segment;
+    const segmentStart = segmentEnd;
+    segmentEnd += text.length;
+    const outside =
+      text === ''
+        ? segmentStart < start || segmentStart > end
+        : segmentEnd <= start || segmentStart >= end;
+    if (outside) {
+      continue;
+    }
+    if (!isHole(segment)) {
+      result.push(text.slice(Math.max(start - segmentStart, 0), end - segmentStart));
+    } else if (segmentStart >= start && segmentEnd <= end) {
+      result.push(segment);
+    } else {
+      return undefined;
+    }
+  }
+  return result;
+};
+
 /** Whether `value` has the shape of a {@link SnippetTemplate}, as a provider must return it. */
 export const isSnippetTemplate = (value: unknown): value is SnippetTemplate =>
   Array.isArray(value) &&

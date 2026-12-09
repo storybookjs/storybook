@@ -12,10 +12,12 @@ const preview = definePreview({
           const prettierPluginBabel = await import('prettier/plugins/babel');
           const prettierPluginEstree = await import('prettier/plugins/estree');
 
-          return prettier.format(source, {
+          const formatted = await prettier.format(source, {
             parser: 'babel',
             plugins: [prettierPluginBabel, prettierPluginEstree],
           });
+          // The code of a story is an expression, which Prettier writes as a statement.
+          return formatted.replace(/;\s*$/, '');
         },
       },
     },
@@ -39,10 +41,12 @@ const preview = definePreview({
           const prettierPluginBabel = await import('prettier/plugins/babel');
           const prettierPluginEstree = await import('prettier/plugins/estree');
 
-          return prettier.format(source, {
+          const formatted = await prettier.format(source, {
             parser: 'babel',
             plugins: [prettierPluginBabel, prettierPluginEstree],
           });
+          // The code of a story is an expression, which Prettier writes as a statement.
+          return formatted.replace(/;\s*$/, '');
         },
       },
     },
@@ -196,10 +200,12 @@ const preview: Preview = {
           const prettierPluginBabel = await import('prettier/plugins/babel');
           const prettierPluginEstree = await import('prettier/plugins/estree');
 
-          return prettier.format(source, {
+          const formatted = await prettier.format(source, {
             parser: 'babel',
             plugins: [prettierPluginBabel, prettierPluginEstree],
           });
+          // The code of a React story is an expression, which Prettier writes as a statement.
+          return formatted.replace(/;\s*$/, '');
         },
       },
     },
@@ -220,10 +226,12 @@ export default {
           const prettierPluginBabel = await import('prettier/plugins/babel');
           const prettierPluginEstree = await import('prettier/plugins/estree');
 
-          return prettier.format(source, {
+          const formatted = await prettier.format(source, {
             parser: 'babel',
             plugins: [prettierPluginBabel, prettierPluginEstree],
           });
+          // The code of a React story is an expression, which Prettier writes as a statement.
+          return formatted.replace(/;\s*$/, '');
         },
       },
     },

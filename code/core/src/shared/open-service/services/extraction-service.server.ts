@@ -15,6 +15,7 @@ import { getService, registerService } from '../server.ts';
 import type {
   CommandCtx,
   InferSchemaInput,
+  InferSchemaOutput,
   Commands,
   Queries,
   ServiceDefinition,
@@ -80,33 +81,45 @@ export type RegisterExtractionServiceOptions<
   /** Resolves to the same object until the index changes, and to a new one when it does. */
   getIndex: () => Promise<StoryIndex>;
   provider: ExtractionProvider<TPayload>;
-  /**
-   * Builds the payload stored for a component whose provider threw during the fan-out.
-   *
-   * Supplied per service because the payload shapes differ and both are validated against their
-   * service's output schema.
-   */
-  buildErrorPayload: (input: { id: string; entry: IndexEntry; error: ExtractionError }) => TPayload;
   /** Query whose `staticInputs` enumerate the eligible component ids. */
   queryName: TQueryName;
   /** Command that extracts and stores one component's payload. Keyed against the service's commands. */
   extractCommand: keyof TCommands & string;
-  /** Command that extracts every component in the story index. Keyed against the service's commands. */
-  extractAllCommand: keyof TCommands & string;
+  /** For a service that extracts every component in the story index at once. */
+  extractAll?: {
+    /** Command that does so. Keyed against the service's commands. */
+    command: keyof TCommands & string;
+    /**
+     * Builds the payload stored for a component whose provider threw during the fan-out.
+     *
+     * Supplied per service because the payload shapes differ and both are validated against their
+     * service's output schema.
+     */
+    buildErrorPayload: (input: {
+      id: string;
+      entry: IndexEntry;
+      error: ExtractionError;
+    }) => TPayload;
+  };
   toQueryInput: (id: string) => InferSchemaInput<TQueries[TQueryName]['input']>;
   /** The detail of a stored payload, for a service that extracts at more than one. */
-  detailOf?: (payload: TPayload) => ExtractionDetail;
+  detailOf?: (payload: TState['components'][string]) => ExtractionDetail;
   /**
    * Whether the extract-all command leaves a stored payload as it is when it is asked for `detail`.
    * By default it extracts every component again.
    */
-  reuseStored?: (stored: TPayload, detail: ExtractionDetail) => boolean;
+  reuseStored?: (stored: TState['components'][string], detail: ExtractionDetail) => boolean;
   writeComponent?: (
     state: TState,
     key: string,
     extracted: { payload: TPayload; input: ExtractionInput } | undefined
   ) => void;
   storySignature?: (entry: IndexEntry) => string;
+  /** The static files of one component id, for a service whose component ids share state. */
+  staticFiles?: (
+    state: TState,
+    input: InferSchemaOutput<TQueries[TQueryName]['input']>
+  ) => Record<string, unknown>;
   // Handlers for the service's commands other than the two extraction ones.
   commands?: ServiceRegistrationOptions<TState, TQueries, TCommands>['commands'];
 };
@@ -284,11 +297,12 @@ const getStorySignatureByComponent = (
   );
 
 /**
- * Registers one component-id-keyed extraction service (`core/docgen` or `core/story-docs`).
+ * Registers one component-id-keyed extraction service (`core/docgen`, `core/story-docs` or
+ * `core/story-components`).
  *
- * Both services share the same wiring: a `staticInputs` enumeration over the eligible component
- * entries, an `extract` command that runs the provider chain and stores the payload,
- * and an `extractAll` command that fans out over the index. The per-component pick and the
+ * The services share the same wiring: a `staticInputs` enumeration over the eligible component
+ * entries, an `extract` command that runs the provider chain and stores the payload, and for most
+ * an `extractAll` command that fans out over the index. The per-component pick and the
  * `staticInputs` enumeration both use {@link selectComponentEntriesByComponentId} so a component id
  * always resolves to the same index entry.
  */
@@ -297,17 +311,18 @@ export function registerExtractionService<
   TQueries extends Queries<TState>,
   TCommands extends Commands<TState>,
   TQueryName extends keyof TQueries & string,
+  // What the provider extracts, for a service that stores it in another shape.
+  TPayload = TState['components'][string],
 >(
   definition: ServiceDefinition<TState, TQueries, TCommands>,
-  options: RegisterExtractionServiceOptions<TState, TQueries, TCommands, TQueryName>
+  options: RegisterExtractionServiceOptions<TState, TQueries, TCommands, TQueryName, TPayload>
 ) {
   const {
     getIndex,
     provider,
-    buildErrorPayload,
     queryName,
     extractCommand,
-    extractAllCommand,
+    extractAll,
     toQueryInput,
     detailOf = () => 'full',
     reuseStored = () => false,
@@ -329,8 +344,9 @@ export function registerExtractionService<
     `Extraction service "${definition.id}" has no query named "${queryName}".`
   );
   invariant(
-    extractCommand in definition.commands && extractAllCommand in definition.commands,
-    `Extraction service "${definition.id}" is missing command "${extractCommand}" or "${extractAllCommand}".`
+    extractCommand in definition.commands &&
+      (!extractAll || extractAll.command in definition.commands),
+    `Extraction service "${definition.id}" is missing command "${[extractCommand, extractAll?.command].filter(Boolean).join('" or "')}".`
   );
 
   const idsToExtractAgain = new Map<string, ExtractionDetail>();
@@ -375,7 +391,7 @@ export function registerExtractionService<
   const writePayload = (
     state: TState,
     id: string,
-    extracted: { payload: TState['components'][string]; input: ExtractionInput } | undefined
+    extracted: { payload: TPayload; input: ExtractionInput } | undefined
   ): void => {
     writeComponent(state, toComponentStateKey(id), extracted);
   };
@@ -428,7 +444,8 @@ export function registerExtractionService<
     inputs: ReadonlyMap<string, ExtractionInput>,
     detail: ExtractionDetail,
     ctx: CommandCtx<TState>,
-    isLatestRun: (id: string) => boolean
+    isLatestRun: (id: string) => boolean,
+    buildErrorPayload: NonNullable<typeof extractAll>['buildErrorPayload']
   ) => {
     const results = await Promise.all(
       Array.from(inputs, async ([id, input]) => {
@@ -469,6 +486,7 @@ export function registerExtractionService<
           const inputs = await resolveInputs();
           return Array.from(inputs.keys(), toQueryInput);
         },
+        ...(options.staticFiles && { staticFiles: options.staticFiles }),
       },
     },
     commands: {
@@ -491,41 +509,51 @@ export function registerExtractionService<
           return extraction;
         },
       },
-      [extractAllCommand]: {
-        handler: async (
-          input: { detail?: ExtractionDetail } | undefined,
-          ctx: CommandCtx<TState>
-        ) => {
-          const detail = input?.detail ?? 'full';
-          const allInputs = await resolveInputs();
-          const reusedIds = new Set(
-            Array.from(allInputs.keys()).filter((id) => {
-              const stored = ctx.self.state.components[toComponentStateKey(id)];
-              return (
-                stored !== undefined &&
-                !idsToExtractAgain.has(id) &&
-                reuseStored(stored as TState['components'][string], detail)
-              );
-            })
-          );
-          const inputs = new Map(Array.from(allInputs).filter(([id]) => !reusedIds.has(id)));
-          // The runs that a reused payload still waits for: a refresh writes before the caller reads.
-          const latestRuns = latestRunsByState.get(ctx.self.state);
-          const refreshes = Array.from(reusedIds).flatMap((id) => {
-            const latest = latestRuns?.get(id);
-            return [latest?.any.settled, latest?.full?.settled];
-          });
-          const runs = new Map(Array.from(inputs.keys(), (id) => [id, startRun(ctx, id, detail)]));
-          try {
-            await Promise.all([
-              extractAllComponents(inputs, detail, ctx, (id) => runs.get(id)?.isLatest() === true),
-              ...refreshes,
-            ]);
-          } finally {
-            await Promise.all(Array.from(runs.values(), (run) => run.settle()));
-          }
+      ...(extractAll && {
+        [extractAll.command]: {
+          handler: async (
+            input: { detail?: ExtractionDetail } | undefined,
+            ctx: CommandCtx<TState>
+          ) => {
+            const detail = input?.detail ?? 'full';
+            const allInputs = await resolveInputs();
+            const reusedIds = new Set(
+              Array.from(allInputs.keys()).filter((id) => {
+                const stored = ctx.self.state.components[toComponentStateKey(id)];
+                return (
+                  stored !== undefined &&
+                  !idsToExtractAgain.has(id) &&
+                  reuseStored(stored as TState['components'][string], detail)
+                );
+              })
+            );
+            const inputs = new Map(Array.from(allInputs).filter(([id]) => !reusedIds.has(id)));
+            // The runs that a reused payload still waits for: a refresh writes before the caller reads.
+            const latestRuns = latestRunsByState.get(ctx.self.state);
+            const refreshes = Array.from(reusedIds).flatMap((id) => {
+              const latest = latestRuns?.get(id);
+              return [latest?.any.settled, latest?.full?.settled];
+            });
+            const runs = new Map(
+              Array.from(inputs.keys(), (id) => [id, startRun(ctx, id, detail)])
+            );
+            try {
+              await Promise.all([
+                extractAllComponents(
+                  inputs,
+                  detail,
+                  ctx,
+                  (id) => runs.get(id)?.isLatest() === true,
+                  extractAll.buildErrorPayload
+                ),
+                ...refreshes,
+              ]);
+            } finally {
+              await Promise.all(Array.from(runs.values(), (run) => run.settle()));
+            }
+          },
         },
-      },
+      }),
     },
   } as unknown as ServiceRegistrationOptions<TState, TQueries, TCommands>);
   // A second registration returns the first instance, whose commands write the first set.

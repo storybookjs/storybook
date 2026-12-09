@@ -6,7 +6,15 @@
     "forms-render-function--args-member": {
       "description": undefined,
       "id": "forms-render-function--args-member",
+      "markup": "<div>
+  <RenderFunctionButton⟦attr label ~" "⟫ label="From args"⟧ />
+</div>",
       "name": "Args Member",
+      "narrow": "<div>
+  <RenderFunctionButton⟦attr label ~"\n    "⟫
+    label="From args"⟧
+  />
+</div>",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
@@ -30,7 +38,18 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--args-on-wrapper-and-component": {
       "description": undefined,
       "id": "forms-render-function--args-on-wrapper-and-component",
+      "markup": "<section⟦attr class ~" "⟫ class="toolbar"⟧⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["class","label"] separator=" " ~" "⟫⟧>
+  <RenderFunctionButton⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />
+</section>",
       "name": "Args On Wrapper And Component",
+      "narrow": "<section⟦attr class ~"\n  "⟫
+  class="toolbar"⟧⟦attr label ~"\n  "⟫
+  label="Confirm"⟧⟦props * except=["class","label"] separator="\n  " ~"\n  "⟫⟧
+>
+  <RenderFunctionButton⟦attr label ~"\n    "⟫
+    label="Confirm"⟧⟦props * except=["label"] separator="\n    " ~"\n    "⟫⟧
+  />
+</section>",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
@@ -54,7 +73,21 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--nested": {
       "description": undefined,
       "id": "forms-render-function--nested",
+      "markup": "<section class="toolbar">
+  <h2>Actions</h2>
+  <RenderFunctionButton⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />
+  <RenderFunctionButton label="Cancel" />
+</section>",
       "name": "Nested",
+      "narrow": "<section class="toolbar">
+  <h2>Actions</h2>
+  <RenderFunctionButton⟦attr label ~"\n    "⟫
+    label="Confirm"⟧⟦props * except=["label"] separator="\n    " ~"\n    "⟫⟧
+  />
+  <RenderFunctionButton
+    label="Cancel"
+  />
+</section>",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
@@ -82,7 +115,11 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--primary": {
       "description": undefined,
       "id": "forms-render-function--primary",
+      "markup": "<RenderFunctionButton⟦attr label ~" "⟫ label="Render"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Primary",
+      "narrow": "<RenderFunctionButton⟦attr label ~"\n  "⟫
+  label="Render"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
+/>",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
@@ -102,7 +139,21 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--slot-children": {
       "description": undefined,
       "id": "forms-render-function--slot-children",
+      "markup": "<RenderFunctionButton⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧>
+  <span>Extra</span>
+  <template #footer>
+    <strong>Note</strong>
+  </template>
+</RenderFunctionButton>",
       "name": "Slot Children",
+      "narrow": "<RenderFunctionButton⟦attr label ~"\n  "⟫
+  label="Confirm"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
+>
+  <span>Extra</span>
+  <template #footer>
+    <strong>Note</strong>
+  </template>
+</RenderFunctionButton>",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
@@ -132,7 +183,11 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
     "forms-render-function--spread-override": {
       "description": undefined,
       "id": "forms-render-function--spread-override",
+      "markup": "<RenderFunctionButton⟦props * except=["label"] separator=" " ~" "⟫⟧ label="Overridden" />",
       "name": "Spread Override",
+      "narrow": "<RenderFunctionButton⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
+  label="Overridden"
+/>",
       "snippet": "<script lang="ts" setup>
 import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>

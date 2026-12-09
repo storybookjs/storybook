@@ -775,13 +775,21 @@ function serializeType(
       (t) => !(t.getFlags() & typescript.TypeFlags.Undefined)
     );
 
+    const nonNullishTypes = nonUndefinedTypes.filter(
+      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
+    );
+    // An optional prop's `null` means what leaving it out means, as in cva's `VariantProps`
+    // (`"sm" | "lg" | null | undefined`), so it is no option of an enum or a boolean. A required
+    // prop's `null` is.
+    const optionTypes = isRequired ? nonUndefinedTypes : nonNullishTypes;
+
     // `boolean` is modeled as the union `true | false`. For optional props the implicit
     // `| undefined` keeps this a union, so `typeToString` would yield `boolean | undefined`
     // (mapped to `other` downstream). Collapse the boolean-literal pair back to `boolean`.
-    const booleanLiterals = nonUndefinedTypes.filter(
+    const booleanLiterals = optionTypes.filter(
       (t) => t.getFlags() & typescript.TypeFlags.BooleanLiteral
     );
-    if (booleanLiterals.length === 2 && booleanLiterals.length === nonUndefinedTypes.length) {
+    if (booleanLiterals.length === 2 && booleanLiterals.length === optionTypes.length) {
       return { name: 'boolean' };
     }
 
@@ -792,7 +800,7 @@ function serializeType(
       const index = declaredLiterals.indexOf(member.value as string | number);
       return index === -1 ? declaredLiterals.length : index;
     };
-    const literalMembers = nonUndefinedTypes
+    const literalMembers = optionTypes
       .filter(isLiteralType)
       .toSorted(
         (a, b) =>
@@ -801,7 +809,7 @@ function serializeType(
           compareNumericOrByCodeUnit(a.value, b.value)
       );
 
-    if (literalMembers.length > 0 && literalMembers.length === nonUndefinedTypes.length) {
+    if (literalMembers.length > 0 && literalMembers.length === optionTypes.length) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
       return {
         name: 'enum',
@@ -831,9 +839,6 @@ function serializeType(
 
     // A nullable array keeps TypeScript's name, but its array member still supplies the element
     // type so the args table can offer the array control.
-    const nonNullishTypes = nonUndefinedTypes.filter(
-      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
-    );
     if (nonNullishTypes.length === 1 && isArrayType(nonNullishTypes[0])) {
       return {
         name: checker.typeToString(type),

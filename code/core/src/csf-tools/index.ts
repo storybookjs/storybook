@@ -22,6 +22,7 @@ export {
 export * from './ConfigFile.ts';
 export * from './jsdoc.ts';
 export * from './enrichCsf.ts';
+export { moduleScopeRegistration } from './module-scope.ts';
 export { vitestTransform } from './vitest-plugin/transformer.ts';
 export { componentTransform } from './vitest-plugin/component-transformer.ts';
 export * from './story-shape/index.ts';
@@ -45,7 +46,13 @@ export {
 } from './estree/ast.ts';
 export { SourceEditor, type GeneratedMap, type SourceEdits } from './estree/editor.ts';
 export type { ImportBindings } from './estree/imports.ts';
-export { generateUid, type Binding, type ScopeInfo } from './estree/scope.ts';
+export {
+  analyzeScopes,
+  generateUid,
+  patternIdentifiers,
+  type Binding,
+  type ScopeInfo,
+} from './estree/scope.ts';
 export {
   appendStatement,
   appendToList,

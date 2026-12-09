@@ -132,8 +132,13 @@ const firstStory = async (
     }
   );
   expect(result).toBeDefined();
-  // The template is next's snippet with holes; these cases are about the snippet.
-  const { template: _template, ...story } = Object.values(result!.stories)[0];
+  // The template and the markup are the snippet with holes; these cases are about the snippet.
+  const {
+    template: _template,
+    markup: _markup,
+    narrow: _narrow,
+    ...story
+  } = Object.values(result!.stories)[0];
   return story;
 };
 
@@ -144,9 +149,41 @@ const firstTemplate = async (source: string) => {
     { entry: { ...entry, importPath: storyPath } },
     { getDocgenPayload: getDocgenPayload(), resolvePath: (path) => path }
   );
-  const { snippet, template, warning } = Object.values(result!.stories)[0];
-  return { snippet, template, warning };
+  const { snippet, template, warning, partial } = Object.values(result!.stories)[0];
+  return { snippet, template, warning, partial };
 };
+
+describe('the markup of a story', () => {
+  const markupOf = ({ snippet, markupRange }: Awaited<ReturnType<typeof firstStory>>) =>
+    snippet?.slice(markupRange?.start, markupRange?.end);
+
+  it('is the function of a render with statements, without the name it is declared as', async () => {
+    const story = await firstStory(`
+      import { html } from 'lit';
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = {
+        args: { label: 'Go' },
+        render: (args) => {
+          const label = args.label;
+          return html\`<test-element label=\${label}></test-element>\`;
+        },
+      };
+    `);
+    expect(markupOf(story)).toBe(`() => {
+  const label = 'Go';
+  return html\`<test-element label=\${label}></test-element>\`;
+}`);
+  });
+
+  it('is the whole snippet of a story that is drawn from its args', async () => {
+    const story = await firstStory(`
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = { args: { count: 2, disabled: true } };
+    `);
+    expect(story.markupRange).toBeUndefined();
+    expect(story.snippet).toMatch(/^<test-element/);
+  });
+});
 
 describe('buildStoryDocsPayload', () => {
   it.each([
@@ -246,6 +283,7 @@ describe('buildStoryDocsPayload', () => {
   const tag = html\`<b>\${label}</b>\`;
   return html\`<test-element label=\${label} count=\${n} .heading=\${heading}>\${tag}</test-element>\`;
 };`,
+        markupRange: { start: 16, end: 265 },
       },
     },
     {
@@ -538,6 +576,7 @@ describe('buildStoryDocsPayload', () => {
       name: 'Primary',
       snippet: '<test-element label="Meta"></test-element>',
       warning: 'Incomplete snippet: properties without an attribute: `items`.',
+      partial: true,
     });
   });
 
@@ -626,11 +665,11 @@ describe('buildStoryDocsPayload', () => {
     `);
   });
 
-  it('warns when meta.component is missing', async () => {
+  it('warns when meta.component is missing and the story has no render of its own', async () => {
     await expect(
       firstStory(
         `
-          export default { title: 'Example/TestElement', render: (args) => \`<p>\${args.label}</p>\` };
+          export default { title: 'Example/TestElement' };
           export const Primary = { args: { label: 'Page' } };
         `,
         { docgen: undefined }
@@ -639,6 +678,23 @@ describe('buildStoryDocsPayload', () => {
       id: 'example-testelement--primary',
       name: 'Primary',
       warning: 'No static snippet: `meta.component` is not set.',
+    });
+  });
+
+  it('prints the code of a render function without meta.component', async () => {
+    await expect(
+      firstStory(
+        `
+          import { html } from 'lit';
+          export default { title: 'Example/TestElement' };
+          export const Primary = { render: () => html\`<x-card><x-button>Go</x-button></x-card>\` };
+        `,
+        { docgen: undefined }
+      )
+    ).resolves.toEqual({
+      id: 'example-testelement--primary',
+      name: 'Primary',
+      snippet: 'html`<x-card><x-button>Go</x-button></x-card>`',
     });
   });
 
@@ -766,27 +822,40 @@ describe('the template', () => {
     );
   });
 
-  it('shows an arg the server cannot read once a control changes it', async () => {
-    const { snippet, template } = await firstTemplate(`
+  it('keeps the template of html that leaves out a value the story sets, and says it is partial', async () => {
+    for (const args of [
+      // A value the server cannot read, a property without an attribute, and an undeclared arg
+      // that Storybook's render draws by its key.
+      `{ label: makeLabel(), count: 2 }`,
+      `{ label: 'Go', items: ['a'] }`,
+      `{ label: 'Go', '--undeclared': 'red' }`,
+    ]) {
+      const { template, partial } = await firstTemplate(`
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: ${args} };
+      `);
+      expect(template).toBeDefined();
+      expect(partial).toBe(true);
+    }
+  });
+
+  it('is whole without a listener or an arg the element does not declare', async () => {
+    const { partial, warning } = await firstTemplate(`
       export default { title: 'Example/TestElement', component: 'test-element' };
-      export const Primary = { args: { label: makeLabel(), count: 2 } };
+      export const Primary = { args: { label: 'Go', onNope: () => {}, nope: 2 } };
     `);
-    expect(snippet).toBe('<test-element count="2"></test-element>');
-    const initialArgs = { label: 'Made', count: 2 };
-    expect(fill(template, initialArgs, {})).toBe(snippet);
-    expect(fill(template, initialArgs, { label: 'Changed' })).toBe(
-      '<test-element count="2" label="Changed"></test-element>'
-    );
+    expect(warning).toContain('Incomplete snippet');
+    expect(partial).toBeUndefined();
   });
 
   it('sets a property without an attribute a control changes in a script', async () => {
     const { snippet, template } = await firstTemplate(`
       export default { title: 'Example/TestElement', component: 'test-element' };
-      export const Primary = { args: { label: 'Go', items: ['a'] } };
+      export const Primary = { args: { label: 'Go' } };
     `);
     expect(snippet).toBe('<test-element label="Go"></test-element>');
-    expect(fill(template, { label: 'Go', items: ['a'] }, {})).toBe(snippet);
-    expect(fill(template, { label: 'Go', items: ['a'] }, { items: ['a', '</script>'] })).toBe(
+    expect(fill(template, { label: 'Go' }, {})).toBe(snippet);
+    expect(fill(template, { label: 'Go' }, { items: ['a', '</script>'] })).toBe(
       [
         '<test-element label="Go"></test-element>',
         '<script>',
@@ -794,7 +863,7 @@ describe('the template', () => {
         '</script>',
       ].join('\n')
     );
-    expect(fill(template, { label: 'Go', items: ['a'] }, { items: undefined })).toBe(snippet);
+    expect(fill(template, { label: 'Go' }, { items: undefined })).toBe(snippet);
   });
 
   it("prints the render's lit code with the args it reads filled in", async () => {
@@ -873,16 +942,6 @@ describe('the template', () => {
         '};',
       ].join('\n')
     );
-  });
-
-  it('cannot follow an undeclared arg whose key names a category', async () => {
-    const { template } = await firstTemplate(`
-      export default { title: 'Example/TestElement', component: 'test-element' };
-      export const Primary = { args: { label: 'Go', '--undeclared': 'red' } };
-    `);
-    expect(() =>
-      fill(template, { label: 'Go', '--undeclared': 'red' }, { '--undeclared': 'blue' })
-    ).toThrow('The snippet cannot show the current value of the `--undeclared` arg.');
   });
 
   it('wraps a value an arrow returns or a minus reads in parentheses, so any value keeps its meaning', async () => {

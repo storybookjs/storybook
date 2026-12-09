@@ -104,6 +104,118 @@ async function formatWithEditorConfig(
 }
 
 /**
+ * The languages a story's code is written in, as {@link formatCode} writes them: `tsx` for one
+ * JavaScript or TypeScript expression or declaration with JSX, and the templates of Angular and
+ * Vue, html, and Svelte markup, which needs the project's `prettier-plugin-svelte`.
+ */
+export type CodeLanguageName = 'tsx' | 'angular' | 'vue' | 'html' | 'svelte';
+
+// The parser of each language, the Prettier plugin it needs beyond Prettier's own, and the
+// extension of its files, whose overrides in the project's config apply to it in place of those of
+// the story file's own extension.
+const PARSERS: Record<CodeLanguageName, { parser: string; plugin?: string; extension?: string }> = {
+  tsx: { parser: 'babel-ts' },
+  angular: { parser: 'angular', extension: '.html' },
+  vue: { parser: 'vue', extension: '.vue' },
+  html: { parser: 'html', extension: '.html' },
+  svelte: { parser: 'svelte', plugin: 'prettier-plugin-svelte', extension: '.svelte' },
+};
+
+// The plugin as the project installed it, next to `filePath`.
+function resolvePlugin(filePath: string, name: string) {
+  try {
+    return createRequire(resolve(filePath)).resolve(name);
+  } catch {
+    return undefined;
+  }
+}
+
+// Code in `language`, as the Prettier of the project of `filePath` writes it `printWidth` columns
+// wide, with the project's Prettier config or its EditorConfig. `undefined` where the project has no
+// Prettier, or not the plugin of the language, or Prettier cannot read the code.
+export async function formatCode(
+  filePath: string,
+  code: string,
+  printWidth: number,
+  language: CodeLanguageName = 'tsx'
+): Promise<string | undefined> {
+  try {
+    const prettier = await getProjectPrettier(filePath);
+    if (!prettier) {
+      return undefined;
+    }
+    const { parser, plugin, extension } = PARSERS[language];
+    const configPath = extension ? filePath.replace(/(\.[^./\\]+)?$/, extension) : filePath;
+    const config = await prettier.resolveConfig(configPath, { editorconfig: true });
+    const plugins: unknown[] = config?.plugins ?? [];
+    const installed = plugin && resolvePlugin(filePath, plugin);
+    // A config that gives the plugin by its path, or as the plugin itself, has it in place.
+    const given = plugins.some(
+      (named) => named === installed || parser in ((named as { parsers?: object })?.parsers ?? {})
+    );
+    const options = {
+      ...config,
+      parser,
+      printWidth,
+      // Shown in the browser, which reads lines by `\n`, as code by itself.
+      endOfLine: 'lf',
+      insertPragma: false,
+      // The plugin as the project installed it, whether its config names it or not, in its place:
+      // of the plugins that read a language, Prettier takes the last.
+      ...(installed &&
+        !given && {
+          plugins: plugins.includes(plugin)
+            ? plugins.map((named) => (named === plugin ? installed : named))
+            : [...plugins, installed],
+        }),
+    };
+    if (language === 'vue') {
+      return await formatVueTemplate(prettier, code, options);
+    }
+    const written = (await prettier.format(code, options)).trim();
+    // An expression is written as a statement: with a semicolon after it, or before it.
+    return language === 'tsx' ? written.replace(/^;/, '').replace(/;$/, '') : written;
+  } catch {
+    return undefined;
+  }
+}
+
+// What stands inside a Vue `<template>`, which Prettier reads only as a block of a component: it is
+// written in one, one indent wider, and taken out of it again. Not code whose lines Prettier keeps
+// as they are: in a `<pre>` or a `<textarea>`, in the value of a plain attribute of more than one
+// line, or in a template string of more than one line. Taking the indent out would change them.
+async function formatVueTemplate(
+  prettier: Prettier,
+  code: string,
+  options: { printWidth: number; useTabs?: boolean; tabWidth?: number }
+) {
+  // A bound attribute (`:name`, `@name`, `v-name`) holds an expression, which Prettier writes anew.
+  const plainValues = code.matchAll(/(?<=\s)(?!v-)[\w-]+\s*=\s*("[^"]*"|'[^']*')/g);
+  const expressions = code.matchAll(/=\s*("[^"]*"|'[^']*')|\{\{[\s\S]*?\}\}/g);
+  const keepsLines =
+    /<(pre|textarea)[\s/>]/i.test(code) ||
+    [...plainValues].some(([, value]) => value.includes('\n')) ||
+    [...expressions].some(([text]) => /`[^`]*\n/.test(text));
+  if (keepsLines) {
+    return undefined;
+  }
+  const tabWidth = options.tabWidth ?? 2;
+  const indent = options.useTabs ? '\t' : ' '.repeat(tabWidth);
+  const written = await prettier.format(`<template>\n${code}\n</template>\n`, {
+    ...options,
+    printWidth: options.printWidth + tabWidth,
+  });
+  const lines = written.trim().split('\n');
+  if (lines[0] !== '<template>' || lines.at(-1) !== '</template>') {
+    return undefined;
+  }
+  return lines
+    .slice(1, -1)
+    .map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line))
+    .join('\n');
+}
+
+/**
  * Format an edit of an existing file the way the project formats it: with the Prettier the project
  * installed and its Prettier config. Without such a config the content is returned as is, since
  * Prettier's defaults would restyle the whole file.

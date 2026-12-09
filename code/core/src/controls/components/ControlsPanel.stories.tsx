@@ -1,12 +1,19 @@
 import React from 'react';
 
-import { STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
+import {
+  STORY_CODE_UPDATED,
+  STORY_FINISHED,
+  STORY_PREPARED,
+  type StoryCodeState,
+} from 'storybook/internal/core-events';
 
+import { forgetCaret } from 'storybook/internal/components';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { ManagerContext } from 'storybook/manager-api';
-import { expect, fn, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
+import { SNIPPET_RENDERED } from '../../docs-tools/shared.ts';
 import { buildQueryState } from '../../shared/open-service/query-state.ts';
 import type { QueryState } from '../../shared/open-service/types.ts';
 import { ControlsPanel } from './ControlsPanel.tsx';
@@ -97,8 +104,12 @@ function createApiChannel() {
       listeners.get(type)?.delete(cb);
     }).mockName('api::off'),
     emit: fn((type: string, ...args: any[]) => {
-      listeners.get(type)?.forEach((cb) => cb(...args));
+      listeners.get(type)?.forEach((cb) => cb.apply({ type, args }, args));
     }).mockName('api::emit'),
+    /** As the manager hears an event from the frame of the composed Storybook `refId`. */
+    emitFrom: (refId: string, type: string, ...args: any[]) => {
+      listeners.get(type)?.forEach((cb) => cb.apply({ type, args, refId }, args));
+    },
   };
 }
 
@@ -167,6 +178,8 @@ const docgenService: any = { queries: { docgen: serviceGetDocgen } };
 const meta = {
   component: ControlsPanel,
   args: { saveStory: fn(), createStory: fn() },
+  // A caret put in a story's code is the page's, and the stories share one; each starts untouched.
+  beforeEach: () => forgetCaret(serviceStoryData.id),
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={managerContext}>{storyFn()}</ManagerContext.Provider>
@@ -494,5 +507,638 @@ export const SaveBarDoesNotCoverLastControl: Story = {
 
     // The last control's bottom must clear the top of the save bar.
     await expect(lastRowRect.bottom).toBeLessThanOrEqual(barRect.top + 1);
+  },
+};
+
+const describedStoryData = { ...serviceStoryData, name: 'Primary' };
+const describedDocs = {
+  description: { story: 'One of the group is `pressed` at a time.' },
+  source: { originalSource: '{ args: { variant: "primary" } }' },
+};
+const describedChannel = createApiChannel();
+const describedManagerContext: any = {
+  ...serviceManagerContext,
+  api: {
+    ...serviceManagerContext.api,
+    ...describedChannel,
+    getCurrentStoryData: fn(() => describedStoryData).mockName('api::getCurrentStoryData'),
+    getCurrentParameter: fn((key: string) => (key === 'docs' ? describedDocs : {})).mockName(
+      'api::getCurrentParameter'
+    ),
+  },
+};
+const withDescribedStory: Story['decorators'] = [
+  (storyFn) => (
+    <ManagerContext.Provider value={describedManagerContext}>{storyFn()}</ManagerContext.Provider>
+  ),
+];
+
+// A `core/story-docs` service that has the story docs of the described story.
+const storyDocsPayload = {
+  id: 'example-button',
+  name: 'Button',
+  path: './Button.stories.tsx',
+  stories: { [describedStoryData.id]: { id: describedStoryData.id, name: 'Primary' } },
+};
+const liveSnippet = { markup: '<Button variant="primary" />' };
+const storyDocsService: any = {
+  queries: {
+    storyDocs: { get: fn(() => storyDocsPayload), loaded: fn(async () => storyDocsPayload) },
+    liveSnippet: {
+      get: fn(() => liveSnippet),
+      subscribe: fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
+        callback(
+          buildQueryState(liveSnippet, { status: 'success', error: undefined, loadStatus: 'idle' })
+        );
+        return fn();
+      }),
+    },
+  },
+};
+
+/** The first panel of a story page: what the story's file says of it, its code, its controls. */
+export const DescriptionAndCodeAboveControls: Story = {
+  args: { storyDocsService },
+  decorators: withDescribedStory,
+  play: async ({ canvas }) => {
+    const description = await canvas.findByTestId('story-description');
+    const code = await canvas.findByTestId('story-code');
+    const controls = await canvas.findByText('variant');
+
+    await expect(description).toHaveTextContent('One of the group is pressed at a time.');
+    await expect(code).toHaveTextContent('<Button variant="primary" />');
+    await expect(description.compareDocumentPosition(code)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await expect(code.compareDocumentPosition(controls)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await expect(canvas.getByRole('button', { name: 'Copy code' })).toBeVisible();
+  },
+};
+
+/**
+ * Where no service reads the stories, the code is what the story's renderer emits while it
+ * renders, and the story's source as written until then.
+ */
+export const CodeEmittedByTheRenderer: Story = {
+  decorators: withDescribedStory,
+  play: async ({ canvas }) => {
+    const code = await canvas.findByTestId('story-code');
+    await expect(code).toHaveTextContent('{ args: { variant: "primary" } }');
+
+    describedChannel.emit(SNIPPET_RENDERED, {
+      id: describedStoryData.id,
+      source: '<Button variant="primary">Emitted</Button>',
+    });
+    await waitFor(() => expect(code).toHaveTextContent('Emitted'));
+
+    describedChannel.emit(SNIPPET_RENDERED, { id: 'another--story', source: '<Other />' });
+    await expect(code).toHaveTextContent('Emitted');
+
+    // A composed Storybook speaks only for its own stories.
+    describedChannel.emitFrom('composed', SNIPPET_RENDERED, { source: '<Planted />' });
+    await expect(code).toHaveTextContent('Emitted');
+  },
+};
+
+/**
+ * A snippet only the preview can make, as with a `docs.source.transform`, takes the place of the
+ * service's when it comes. The code does not wait for it: the story may never render.
+ */
+export const CodeOnlyThePreviewHas: Story = {
+  args: { storyDocsService },
+  decorators: withDescribedStory,
+  play: async ({ canvas }) => {
+    const code = await canvas.findByTestId('story-code');
+    await expect(code).toHaveTextContent('<Button variant="primary" />');
+    describedChannel.emit(SNIPPET_RENDERED, {
+      id: describedStoryData.id,
+      source: '<Button variant="primary" /> // transformed',
+      previewOnly: true,
+    });
+    await waitFor(() => expect(code).toHaveTextContent('// transformed'));
+  },
+};
+
+// A `core/story-docs` service that is still to answer, and then has no markup of the story.
+let answer = () => {};
+const answeringService: any = {
+  queries: {
+    storyDocs: {
+      get: fn(() => undefined),
+      loaded: fn(() => new Promise<void>((resolve) => (answer = resolve))),
+    },
+    liveSnippet: {
+      get: fn(() => ({})),
+      subscribe: fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
+        callback(buildQueryState({}, { status: 'success', error: undefined, loadStatus: 'idle' }));
+        return fn();
+      }),
+    },
+  },
+};
+
+/**
+ * The code waits for the service to answer and for nothing the story does: its place is kept
+ * until then, and a service without markup of the story leaves its source as written.
+ */
+export const CodeWaitsOnlyForTheService: Story = {
+  args: { storyDocsService: answeringService },
+  decorators: withDescribedStory,
+  play: async ({ canvas }) => {
+    const code = await canvas.findByTestId('story-code');
+    await expect(code).toHaveTextContent(/^$/);
+
+    answer();
+    await waitFor(() => expect(code).toHaveTextContent('{ args: { variant: "primary" } }'));
+  },
+};
+
+const dynamicContext: any = {
+  ...describedManagerContext,
+  api: {
+    ...describedManagerContext.api,
+    getCurrentParameter: fn((key: string) =>
+      key === 'docs'
+        ? { ...describedDocs, source: { ...describedDocs.source, type: 'dynamic' } }
+        : {}
+    ).mockName('api::getCurrentParameter'),
+  },
+};
+
+/**
+ * A story that asks for its snippet, as every story of a renderer that prints its HTML does, shows
+ * its source as written once the service has no markup of it: the renderer prints nothing where the
+ * service reads how stories are drawn, so the code waits for nothing more.
+ */
+export const CodeOfAStoryThatAsksForItsSnippet: Story = {
+  args: { storyDocsService: answeringService },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={dynamicContext}>{storyFn()}</ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const code = await canvas.findByTestId('story-code');
+    answer();
+    await waitFor(() => expect(code).toHaveTextContent('{ args: { variant: "primary" } }'));
+    await expect(code).not.toHaveAttribute('aria-busy');
+  },
+};
+
+const withoutCodeContext: any = {
+  ...describedManagerContext,
+  api: {
+    ...describedManagerContext.api,
+    getCurrentParameter: fn((key: string) =>
+      key === 'docs' ? { ...describedDocs, codePanel: false } : {}
+    ).mockName('api::getCurrentParameter'),
+  },
+};
+
+/** `parameters.docs.codePanel: false` leaves the code out of the panel. */
+export const CodeLeftOut: Story = {
+  args: { storyDocsService },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={withoutCodeContext}>{storyFn()}</ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId('story-description')).toBeVisible();
+    await expect(await canvas.findByText('variant')).toBeInTheDocument();
+    await expect(canvas.queryByTestId('story-code')).not.toBeInTheDocument();
+  },
+};
+
+const controlsDisabledContext: any = {
+  ...describedManagerContext,
+  api: {
+    ...describedManagerContext.api,
+    getCurrentParameter: fn((key: string) =>
+      key === 'docs' ? describedDocs : key === 'controls' ? { disable: true } : {}
+    ).mockName('api::getCurrentParameter'),
+  },
+};
+
+/** `parameters.controls.disable` takes the controls out of the panel, and leaves the code. */
+export const ControlsDisabled: Story = {
+  args: { storyDocsService },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={controlsDisabledContext}>{storyFn()}</ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByTestId('story-code')).toHaveTextContent(
+      '<Button variant="primary" />'
+    );
+    await expect(canvasElement.querySelector('.docblock-argstable')).toBeNull();
+  },
+};
+
+const refDocs = { source: { originalSource: '{ render: () => <Button /> }' } };
+const refStoryContext: any = {
+  ...managerContext,
+  api: {
+    ...managerContext.api,
+    getCurrentStoryData: fn(() => ({ ...storyData, name: 'Primary', prepared: true })).mockName(
+      'api::getCurrentStoryData'
+    ),
+    getCurrentParameter: fn((key: string) => (key === 'docs' ? refDocs : {})).mockName(
+      'api::getCurrentParameter'
+    ),
+  },
+};
+
+/**
+ * A story of a composed Storybook has its story docs in that Storybook, so it never waits for this
+ * Storybook's service: until its renderer emits a snippet, its code is its source as written.
+ */
+export const RefStoryCode: Story = {
+  args: { storyDocsService },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={refStoryContext}>{storyFn()}</ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId('story-code')).toHaveTextContent(
+      '{ render: () => <Button /> }'
+    );
+    await expect(storyDocsService.queries.liveSnippet.subscribe).not.toHaveBeenCalled();
+  },
+  beforeEach: () => {
+    storyDocsService.queries.liveSnippet.subscribe.mockClear();
+  },
+};
+
+// A `core/story-docs` service whose `markup` of the described story is live: it follows the args.
+const liveServiceOf = (markup: string): any => {
+  const liveMarkup = { markup, live: true };
+  return {
+    queries: {
+      ...storyDocsService.queries,
+      liveSnippet: {
+        get: fn(() => liveMarkup),
+        subscribe: fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
+          callback(
+            buildQueryState(liveMarkup, { status: 'success', error: undefined, loadStatus: 'idle' })
+          );
+          return fn();
+        }),
+      },
+    },
+  };
+};
+const liveStoryDocsService = liveServiceOf(liveSnippet.markup);
+const storyId = describedStoryData.id;
+
+// The preview that the manager frames, as far as the code of a story goes. The panel reads and
+// tells it through the frame, so the stories give it a frame of its own.
+let saidByPreview: StoryCodeState | undefined;
+const framedPreview = {
+  storyCode: fn(async () => saidByPreview).mockName('preview::storyCode'),
+  updateStoryCode: fn(async () => {}).mockName('preview::updateStoryCode'),
+  resetStoryCode: fn(async () => {}).mockName('preview::resetStoryCode'),
+};
+const previewSays = (said: Omit<StoryCodeState, 'storyId'>) => () => {
+  saidByPreview = { storyId, ...said };
+  describedChannel.emit.mockClear();
+  Object.values(framedPreview).forEach((method) => method.mockClear());
+};
+const withFramedPreview: Story['decorators'] = [
+  (storyFn) => (
+    <ManagerContext.Provider value={describedManagerContext}>
+      <iframe
+        id="storybook-preview-iframe"
+        title="preview"
+        hidden
+        ref={(frame) => {
+          if (frame?.contentWindow) {
+            Object.assign(frame.contentWindow, { __STORYBOOK_PREVIEW__: framedPreview });
+          }
+        }}
+      />
+      {storyFn()}
+    </ManagerContext.Provider>
+  ),
+];
+// Someone clicks in the code once it can be typed in, and the editor takes its place.
+const editorOf = (canvasElement: HTMLElement) =>
+  waitFor(() => {
+    const content = canvasElement.querySelector<HTMLElement>('.cm-content[contenteditable=true]');
+    if (!content) {
+      // A click puts the focus in the code.
+      const shown = canvasElement.querySelector<HTMLElement>(
+        '[data-testid="story-code"] pre[tabindex]'
+      );
+      shown?.focus();
+      shown?.click();
+      throw new Error('The editor is not there, or not as it should be');
+    }
+    return content;
+  });
+
+// Code that cannot be typed in says so.
+const onlyShown = async (canvasElement: HTMLElement) => {
+  const code = await within(canvasElement).findByTestId('story-code');
+  await expect(code).toHaveTextContent('<Button variant="primary" />');
+  await expect(within(code).getByRole('textbox')).toHaveAttribute('aria-readonly', 'true');
+};
+
+/**
+ * Code that is how the story is drawn is an editor once the story's preview says it can be edited.
+ * What is typed is given to that preview through its frame, never over the channel.
+ */
+export const TypedCodeGoesToThePreview: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvasElement }) => {
+    await userEvent.type(await editorOf(canvasElement), '/* typed */ ');
+
+    await waitFor(() =>
+      expect(framedPreview.updateStoryCode).toHaveBeenCalledWith({
+        storyId,
+        code: '/* typed */ <Button variant="primary" />',
+      })
+    );
+    await expect(describedChannel.emit).not.toHaveBeenCalled();
+  },
+};
+
+const clearArgsApi = () => {
+  describedManagerContext.api.updateStoryArgs.mockClear();
+  describedManagerContext.api.resetStoryArgs.mockClear();
+};
+// The controls of an element come once the story's code and the reader of it are there.
+const tableTitle = (canvasElement: HTMLElement) =>
+  waitFor(
+    () => {
+      const title = canvasElement.querySelector('thead th:first-of-type code');
+      if (!title) {
+        throw new Error('The controls are not of an element');
+      }
+      return title;
+    },
+    { timeout: 5000 }
+  );
+
+/**
+ * A story drawn by its args has their controls until someone puts the caret in its code. Then they
+ * are of one of its elements, the first that is the story's component. A control shows what the
+ * tag says, and setting it writes into the code, through the preview's frame. It sets no arg.
+ */
+export const ControlsOfAnElement: Story = {
+  args: { storyDocsService: liveStoryDocsService, docgenService },
+  decorators: withFramedPreview,
+  beforeEach: () => {
+    previewSays({})();
+    clearArgsApi();
+  },
+  play: async ({ canvas, canvasElement }) => {
+    // In dev the props of the component come once the story has finished.
+    describedChannel.emit(STORY_FINISHED, { storyId });
+    describedChannel.emit.mockClear();
+
+    // The story's args have the controls until someone puts the caret in its code.
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
+    await expect(canvasElement.querySelector('thead th:first-of-type')).toHaveTextContent('Name');
+
+    await editorOf(canvasElement);
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
+
+    await userEvent.click(canvas.getByRole('radio', { name: 'secondary' }));
+    await waitFor(() =>
+      expect(framedPreview.updateStoryCode).toHaveBeenCalledWith({
+        storyId,
+        code: '<Button variant="secondary" />',
+      })
+    );
+    await expect(describedManagerContext.api.updateStoryArgs).not.toHaveBeenCalled();
+    await expect(describedChannel.emit).not.toHaveBeenCalled();
+  },
+};
+
+// A `core/story-components` service that knows the `Icon` the story's file can name.
+const answers = (data: unknown) =>
+  fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
+    callback(buildQueryState(data, { status: 'success', error: undefined, loadStatus: 'idle' }));
+    return fn();
+  });
+const storyComponentsService: any = {
+  queries: {
+    storyComponents: {
+      subscribe: answers({ id: 'example-button', components: { Icon: 'icon-key' } }),
+    },
+    storyComponent: {
+      subscribe: answers({ argTypes: { size: { name: 'size', type: { name: 'number' } } } }),
+    },
+  },
+};
+
+/**
+ * With the caret in an element, the controls are of that one, whatever it is. The props of a
+ * component that is not the story's own come from what the story's file can name.
+ */
+export const ControlsOfTheElementAtTheCaret: Story = {
+  args: {
+    storyDocsService: liveServiceOf('<Button variant="primary"><Icon name="add" /></Button>'),
+    docgenService,
+    storyComponentsService,
+  },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvas, canvasElement }) => {
+    describedChannel.emit(STORY_FINISHED, { storyId });
+    const editor = await editorOf(canvasElement);
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
+
+    await userEvent.click(editor);
+    getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
+
+    await waitFor(() =>
+      expect(canvasElement.querySelector('thead th:first-of-type code')).toHaveTextContent('<Icon>')
+    );
+    await expect(canvasElement.querySelector('textarea[name=name]')).toHaveValue('add');
+    await expect(await canvas.findByRole('button', { name: 'Set number' })).toBeVisible();
+    await expect(storyComponentsService.queries.storyComponents.subscribe).toHaveBeenCalledWith(
+      { id: 'example-button' },
+      expect.any(Function)
+    );
+  },
+};
+
+/**
+ * A control writes into the code as it is now, also one that sets its first value with a button,
+ * such as "Set number", after another control wrote into the code.
+ */
+export const ControlsWriteIntoTheCodeAsItIsNow: Story = {
+  args: ControlsOfTheElementAtTheCaret.args,
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvas, canvasElement }) => {
+    describedChannel.emit(STORY_FINISHED, { storyId });
+    const editor = await editorOf(canvasElement);
+    await userEvent.click(editor);
+    getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
+    await waitFor(() =>
+      expect(canvasElement.querySelector('thead th:first-of-type code')).toHaveTextContent('<Icon>')
+    );
+
+    await userEvent.type(canvasElement.querySelector('textarea[name=name]')!, 'ed');
+    await userEvent.click(await canvas.findByRole('button', { name: 'Set number' }));
+
+    await waitFor(() =>
+      expect(framedPreview.updateStoryCode).toHaveBeenLastCalledWith({
+        storyId,
+        code: '<Button variant="primary"><Icon name="added" size={0} /></Button>',
+      })
+    );
+  },
+};
+
+/**
+ * Code that was typed has the controls of its elements too. The code has no reset of its own
+ * here: the one of the controls puts back the code with the args, and says so.
+ */
+export const EditedCode: Story = {
+  args: { storyDocsService: liveStoryDocsService, docgenService },
+  decorators: withFramedPreview,
+  beforeEach: () => {
+    previewSays({ code: '<Button variant="primary">Typed</Button>' })();
+    clearArgsApi();
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const code = await canvas.findByTestId('story-code');
+    describedChannel.emit(STORY_FINISHED, { storyId });
+
+    await waitFor(() => expect(code).toHaveTextContent('<Button variant="primary">Typed</Button>'));
+    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
+    await waitFor(() =>
+      expect(canvasElement.querySelector('textarea[name=children]')).toHaveValue('Typed')
+    );
+    await expect(canvas.queryByRole('button', { name: 'Reset code' })).not.toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Reset code and controls' }));
+    await expect(describedManagerContext.api.resetStoryArgs).toHaveBeenCalled();
+    await expect(framedPreview.resetStoryCode).toHaveBeenCalledWith({ storyId });
+  },
+};
+
+const functionOfArgs = '(args) => <Button {...args} />';
+
+/**
+ * A function that takes the story's args has the controls of those, also once it was typed in:
+ * the typed function gets the args.
+ */
+export const TypedFunctionOfTheArgs: Story = {
+  args: { storyDocsService: liveServiceOf(functionOfArgs), docgenService },
+  decorators: withFramedPreview,
+  beforeEach: () => {
+    previewSays({ code: `${functionOfArgs} /* typed */` })();
+    clearArgsApi();
+  },
+  play: async ({ canvas, canvasElement }) => {
+    describedChannel.emit(STORY_FINISHED, { storyId });
+
+    await userEvent.click(await canvas.findByRole('radio', { name: 'secondary' }));
+
+    await expect(describedManagerContext.api.updateStoryArgs).toHaveBeenCalledWith(
+      describedStoryData,
+      { variant: 'secondary' }
+    );
+    await expect(
+      canvasElement.querySelector('thead th:first-of-type code')
+    ).not.toBeInTheDocument();
+    await expect(framedPreview.updateStoryCode).not.toHaveBeenCalled();
+  },
+};
+
+/**
+ * Typed code that takes no args and has no element either leaves the controls nothing to set:
+ * they are read-only and say so.
+ */
+export const TypedCodeWithoutAnElement: Story = {
+  args: { storyDocsService: liveStoryDocsService, docgenService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({ code: "'Only text'" }),
+  play: async ({ canvas }) => {
+    describedChannel.emit(STORY_FINISHED, { storyId });
+
+    await expect(
+      await canvas.findByText(
+        'The edited code sets the props now. Reset to use the controls again.'
+      )
+    ).toBeVisible();
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeDisabled();
+  },
+};
+
+/** Why typed code does not draw the story stands under the code. */
+export const TypedCodeWithAnError: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({
+    code: '<Button variant= />',
+    error: { message: 'This does not compile.' },
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('This does not compile.');
+  },
+};
+
+/**
+ * An event only says when to read the preview again. What it says is the code is not believed: a
+ * frame that went to another origin can post one, and the next key would send that code on.
+ */
+export const CodeAnEventSaysIsNotBelieved: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    describedChannel.emit(STORY_CODE_UPDATED, { storyId, code: '<Planted />' });
+    await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    await expect(editor).toHaveTextContent('<Button variant="primary" />');
+  },
+};
+
+/** Where the preview says the story cannot be edited, its code is only shown. */
+export const CodeThePreviewDoesNotEdit: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({ readOnly: true }),
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(framedPreview.storyCode).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    await onlyShown(canvasElement);
+  },
+};
+
+/** Code that is not live, as it is without live snippets, is only shown. */
+export const CodeThatIsNotLive: Story = {
+  args: { storyDocsService },
+  decorators: withFramedPreview,
+  beforeEach: previewSays({}),
+  play: async ({ canvasElement }) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    await onlyShown(canvasElement);
+    // Nothing is asked of the preview where nothing can be typed in.
+    await expect(framedPreview.storyCode).not.toHaveBeenCalled();
+  },
+};
+
+/** Without a preview in the frame, as when a link took the frame elsewhere, nothing is edited. */
+export const CodeWithoutAPreviewToEditIn: Story = {
+  args: { storyDocsService: liveStoryDocsService },
+  decorators: withDescribedStory,
+  play: async ({ canvasElement }) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    await onlyShown(canvasElement);
   },
 };

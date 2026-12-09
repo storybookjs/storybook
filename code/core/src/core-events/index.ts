@@ -49,6 +49,9 @@ enum events {
   STORY_ARGS_UPDATED = 'storyArgsUpdated',
   // Reset either a single arg of a story all args of a story
   RESET_STORY_ARGS = 'resetStoryArgs',
+  // Read a story's code from its preview again: what is typed for it, or whether it can be edited,
+  // may have changed
+  STORY_CODE_UPDATED = 'storyCodeUpdated',
   // Emitted after a filter is set
   SET_FILTER = 'setFilter',
   // Emitted by the preview at startup once it knows the initial set of globals+globalTypes
@@ -141,6 +144,7 @@ export const {
   STORIES_EXPAND_ALL,
   SIDEBAR_OPEN_CONTEXT_MENU,
   STORY_ARGS_UPDATED,
+  STORY_CODE_UPDATED,
   STORY_CHANGED,
   STORY_ERRORED,
   STORY_INDEX_INVALIDATED,
@@ -178,6 +182,7 @@ export const {
 } = events;
 
 export * from './data/argtypes-info.ts';
+export * from './data/story-code.ts';
 export * from './data/request-response.ts';
 export * from './data/save-story.ts';
 export * from './data/whats-new.ts';

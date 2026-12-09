@@ -321,4 +321,37 @@ describe('connectRuntimeToChannel request policy', () => {
     expect(emitted(SERVICE_SYNC_REPLY)).toEqual([reply]);
     expect(emitted(SERVICE_SYNC_REQUEST)).toHaveLength(1);
   });
+
+  // The manager names the `refId` of a message from a composed Storybook's frame.
+  it('takes no state from a Storybook the manager composes, and answers it nothing', () => {
+    const { channel, state, emitted } = connect({ relay: true });
+    vi.advanceTimersByTime(1000);
+    channel.emit.mockClear();
+    const fromComposed = (type: string, payload: unknown) =>
+      channel
+        .listeners(type)
+        ?.forEach((listener) =>
+          listener.apply({ type, from: 'ref', args: [payload], refId: 'design-system' }, [payload])
+        );
+
+    fromComposed(SERVICE_ENTRY, entry('ref', 1, '/planted'));
+    fromComposed(SERVICE_SYNC_REPLY, {
+      serviceId: SERVICE_ID,
+      runtimeId: 'ref',
+      frontier: { vector: { ref: 1 }, clock: 1 },
+      state: { planted: 1 },
+    });
+    fromComposed(SERVICE_SYNC_REQUEST, {
+      serviceId: SERVICE_ID,
+      runtimeId: 'ref',
+      frontier: { vector: {}, clock: 0 },
+    });
+
+    expect(state).toEqual({});
+    expect(channel.emit).not.toHaveBeenCalled();
+
+    channel.emitExternal(SERVICE_ENTRY, entry('own', 1, '/own'));
+    expect(state).toEqual({ own: 1 });
+    expect(emitted(SERVICE_ENTRY)).toHaveLength(1);
+  });
 });

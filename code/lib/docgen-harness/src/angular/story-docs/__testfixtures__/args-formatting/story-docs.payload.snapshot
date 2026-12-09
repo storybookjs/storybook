@@ -5,7 +5,28 @@
   "stories": {
     "storydocs-args-formatting--every-value-shape": {
       "id": "storydocs-args-formatting--every-value-shape",
+      "markup": "<sb-args-formatting
+  [label]="⟦bind label⟫undefined⟧"
+  [kind]="⟦bind kind⟫'secondary'⟧"
+  [offset]="⟦bind offset⟫-4⟧"
+  [data]="⟦bind data⟫{ id: 7, nested: { deep: true } }⟧"
+  [tags]="⟦bind tags⟫['a', 'b']⟧"
+  [greeting]="⟦bind greeting⟫'hello'⟧"
+  [formatter]="formatter"
+/>",
       "name": "Every Value Shape",
+      "narrow": "<sb-args-formatting
+  [label]="⟦bind label⟫undefined⟧"
+  [kind]="⟦bind kind⟫'secondary'⟧"
+  [offset]="⟦bind offset⟫-4⟧"
+  [data]="⟦bind data⟫{
+    id: 7,
+    nested: { deep: true },
+  }⟧"
+  [tags]="⟦bind tags⟫['a', 'b']⟧"
+  [greeting]="⟦bind greeting⟫'hello'⟧"
+  [formatter]="formatter"
+/>",
       "snippet": "import { Component } from '@angular/core';
 import { ArgsFormattingComponent } from './args-formatting.component.ts';
 

@@ -2,9 +2,12 @@
 import React, { useCallback, useContext } from 'react';
 import type { FC } from 'react';
 
+import { pagePreview, useCodeCaret, useStoryCode } from 'storybook/internal/components';
 import { FORCE_REMOUNT } from 'storybook/internal/core-events';
 import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
 import type { ModuleExport, ModuleExports } from 'storybook/internal/types';
+
+import { getService } from 'storybook/preview-api';
 
 import type { Layout, PreviewProps as PurePreviewProps } from '../components';
 import { Preview as PurePreview } from '../components';
@@ -15,6 +18,7 @@ import { SourceContext } from './SourceContainer';
 import type { StoryProps } from './Story';
 import { Story } from './Story';
 import { useOf } from './useOf';
+import { useServiceStorySource } from './use-service-story-docs.ts';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 
 type CanvasProps = Pick<PurePreviewProps, 'withToolbar' | 'additionalActions' | 'className'> & {
@@ -42,11 +46,10 @@ type CanvasProps = Pick<PurePreviewProps, 'withToolbar' | 'additionalActions' | 
    */
   meta?: ModuleExports;
   /**
-   * Specify the initial state of the source panel hidden: the source panel is hidden by default
-   * shown: the source panel is shown by default none: the source panel is not available and the
-   * button to show it is hidden
+   * Whether the story's code stands under it. `none` leaves it out; `hidden` and `shown` both show
+   * it, as the code is always open.
    *
-   * @default 'hidden'
+   * @default 'shown'
    */
   sourceState?: 'hidden' | 'shown' | 'none';
   /**
@@ -72,14 +75,34 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
   }
 
   const { story } = useOf(of || 'story', ['story']);
-  const sourceProps = useSourceProps({ ...source, ...(of && { of }) }, docsContext, sourceContext);
+  // Asked of the service on the docgen server, so the code does not wait for the story to render.
+  const service = useServiceStorySource(story, docsContext, source?.__forceInitialArgs);
+  const sourceProps = useSourceProps(
+    { ...source, ...(of && { of }) },
+    docsContext,
+    sourceContext,
+    service.markup,
+    service.loading
+  );
+  // Code that is how the story is drawn can be typed in, where the preview says so.
+  const asked = service.live && sourceProps.code === service.markup;
+  const { said, edited, components, update, reset } = useStoryCode(
+    story.id,
+    pagePreview,
+    docsContext.channel,
+    asked,
+    asked ? getService('core/story-components', { internal: true }) : undefined
+  );
+
+  const sourceState = props.sourceState ?? story.parameters.docs?.canvas?.sourceState;
+  const editable = said && !said.readOnly && sourceState !== 'none';
+  const onCaret = useCodeCaret(story.id, editable ? service.markup : undefined, service.narrow);
 
   const layout =
     props.layout ?? story.parameters.layout ?? story.parameters.docs?.canvas?.layout ?? 'padded';
   const withToolbar = props.withToolbar ?? story.parameters.docs?.canvas?.withToolbar ?? false;
   const additionalActions =
     props.additionalActions ?? story.parameters.docs?.canvas?.additionalActions;
-  const sourceState = props.sourceState ?? story.parameters.docs?.canvas?.sourceState ?? 'hidden';
   const className = props.className ?? story.parameters.docs?.canvas?.className;
   // By default, stories will be iframed, but most frameworks support inline rendering and override that in a docs entry file
   const inline = props.story?.inline ?? story.parameters?.docs?.story?.inline ?? false;
@@ -91,7 +114,25 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
   return (
     <PurePreview
       withSource={sourceState === 'none' ? undefined : sourceProps}
-      isExpanded={sourceState === 'shown'}
+      codeEditing={{
+        code: said?.code,
+        narrow:
+          said?.code === undefined && sourceProps.code === service.markup
+            ? service.narrow
+            : undefined,
+        ariaLabel: `Code of ${story.name}`,
+        // Code typed back to how the story is drawn is no edit.
+        onChange: editable
+          ? (typed) =>
+              typed === service.markup || typed === service.narrow ? reset() : update(typed)
+          : undefined,
+        onCaret,
+        components,
+        onReset: edited ? reset : undefined,
+        error: said?.error?.message,
+        // The primary story's code has the controls right under it.
+        collapsible: Boolean(props.story?.__primary),
+      }}
       withToolbar={withToolbar}
       additionalActions={additionalActions}
       className={className}

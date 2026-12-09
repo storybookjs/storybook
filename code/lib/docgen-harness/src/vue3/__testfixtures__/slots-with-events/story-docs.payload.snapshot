@@ -6,7 +6,19 @@
     "forms-slots-with-events--string-child": {
       "description": undefined,
       "id": "forms-slots-with-events--string-child",
+      "markup": "<SlotsWithEvents⟦attr title ~" "⟫ title="Notice"⟧⟦props * except=["title","leading","default"] separator=" " ~" "⟫⟧>
+  ⟦text default slot=true⟫Body text⟧
+  <template #leading> ⟦text leading slot=true⟫!⟧ </template>
+</SlotsWithEvents>",
       "name": "String Child",
+      "narrow": "<SlotsWithEvents⟦attr title ~"\n  "⟫
+  title="Notice"⟧⟦props * except=["title","leading","default"] separator="\n  " ~"\n  "⟫⟧
+>
+  ⟦text default slot=true⟫Body text⟧
+  <template #leading>
+    ⟦text leading slot=true⟫!⟧
+  </template>
+</SlotsWithEvents>",
       "snippet": "<script lang="ts" setup>
 import SlotsWithEvents from './SlotsWithEvents.vue';
 </script>

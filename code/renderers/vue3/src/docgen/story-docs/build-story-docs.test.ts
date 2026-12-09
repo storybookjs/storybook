@@ -740,7 +740,7 @@ export const Primary = {
       undefined,
       EVENTS
     );
-    expect(story?.snippet ?? '').not.toContain('fn()');
+    expect(story?.snippet).toBeUndefined();
   });
 
   it('leaves out an arg whose name no template can say', async () => {

@@ -60,9 +60,18 @@ export function pauseAnimations(atEnd = true): CleanupCallback {
   addEventListener('transitionrun', pauseAllAnimations);
   pauseAllAnimations();
 
+  // `transitionrun` fires a frame late, so a style change in between would be read mid-transition.
+  let disableTransitions: HTMLStyleElement | undefined;
+  if (atEnd && globalThis.document.head) {
+    disableTransitions = globalThis.document.createElement('style');
+    disableTransitions.textContent = '*, *::before, *::after { transition: none !important; }';
+    globalThis.document.head.appendChild(disableTransitions);
+  }
+
   return () => {
     removeEventListener('animationstart', pauseAllAnimations);
     removeEventListener('transitionrun', pauseAllAnimations);
+    disableTransitions?.remove();
 
     while (previousStates.length > 0) {
       const { animation, playState, currentTime } = previousStates.pop()!;

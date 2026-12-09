@@ -254,6 +254,26 @@ describe('pauseAnimations', () => {
     expect(transition.play).toHaveBeenCalledTimes(1);
     expect(transition.playState).toBe('running');
   });
+
+  test('disables CSS transitions until cleanup', () => {
+    const hasDisableStyle = () =>
+      [...document.head.querySelectorAll('style')].some((style) =>
+        style.textContent?.includes('transition: none !important')
+      );
+
+    restore = pauseAnimations();
+    expect(hasDisableStyle()).toBe(true);
+
+    restore();
+    restore = () => {};
+    expect(hasDisableStyle()).toBe(false);
+  });
+
+  test('keeps CSS transitions enabled when pausing at the start', () => {
+    restore = pauseAnimations(false);
+
+    expect(document.head.querySelector('style')).toBeNull();
+  });
 });
 
 describe('waitForAnimations', () => {

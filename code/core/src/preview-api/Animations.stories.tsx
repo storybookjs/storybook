@@ -2,7 +2,7 @@ import type React from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { within } from 'storybook/test';
+import { expect, within } from 'storybook/test';
 import { keyframes, styled } from 'storybook/theming/emotion';
 
 const fadeIn = keyframes`
@@ -131,5 +131,28 @@ export const Transition: Story = {
     const canvas = within(canvasElement);
     const [button] = await canvas.findAllByRole('button');
     button.focus();
+  },
+};
+
+const FadingButton = styled.button({
+  background: 'mediumblue',
+  color: 'white',
+  padding: '10px 20px',
+  border: 'none',
+  transition: 'opacity 150ms linear',
+  '&:disabled': {
+    opacity: 0.5,
+  },
+});
+
+/** A button leaving its disabled state after the play function must not be checked mid-transition. */
+export const TransitionAfterPlay: Story = {
+  args: {
+    children: <FadingButton disabled>Save</FadingButton>,
+  },
+  afterEach: async ({ canvasElement }) => {
+    const button = canvasElement.querySelector('button')!;
+    button.disabled = false;
+    expect(getComputedStyle(button).opacity).toBe('1');
   },
 };

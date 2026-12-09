@@ -1,7 +1,6 @@
 import * as React from 'react';
 
 import { Tag } from 'storybook/internal/preview-api';
-import type { RenderFromCode } from 'storybook/internal/types';
 
 import { configure } from 'storybook/test';
 
@@ -12,15 +11,11 @@ import {
   setReactActEnvironment,
 } from './act-compat.ts';
 import type { Decorator } from './public-types.ts';
-import type { ReactRenderer } from './types.ts';
 
 export { render } from './render.tsx';
 export { renderToCanvas } from './renderToCanvas.tsx';
 export { mount } from './mount.ts';
 export { applyDecorators } from './applyDecorators.ts';
-
-export const renderFromCode: RenderFromCode<ReactRenderer> = async (code, options) =>
-  (await import('./renderFromCode.tsx')).renderFromCode(code, options);
 
 export const decorators: Decorator[] = [
   (story, context) => {

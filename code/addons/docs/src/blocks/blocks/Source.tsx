@@ -1,7 +1,11 @@
 import type { ComponentProps, FC } from 'react';
 import React, { useContext, useMemo } from 'react';
 
-import { SourceType, sourceInsteadWarning } from 'storybook/internal/docs-tools';
+import {
+  SourceType,
+  getSourceSnippetRuntime,
+  sourceInsteadWarning,
+} from 'storybook/internal/docs-tools';
 import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
 import type { Args, ModuleExport, PreparedStory, StoryId } from 'storybook/internal/types';
 
@@ -92,10 +96,11 @@ const useCode = ({
   // written does not stand in for it meanwhile: the code would change under the reader.
   const awaitsService = type !== SourceType.CODE && !staticSnippet && serviceLoading;
   const useSnippet =
-    // if user has explicitly set this as dynamic, use snippet
-    type === SourceType.DYNAMIC ||
     // if something says how the story is drawn
-    (type === SourceType.AUTO && (staticSnippet || awaitsService));
+    (type !== SourceType.CODE && (staticSnippet || awaitsService)) ||
+    // a story that asks for its snippet waits for the preview to print it, where the preview
+    // prints snippets; where the server reads them, the story as written stands in for none
+    (type === SourceType.DYNAMIC && getSourceSnippetRuntime() === 'preview');
 
   const sourceKind: 'service' | 'emitted' | 'original' = useSnippet
     ? serviceSnippet

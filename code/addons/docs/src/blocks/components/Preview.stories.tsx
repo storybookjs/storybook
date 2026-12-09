@@ -39,7 +39,9 @@ export const WithCode = {
     </Preview>
   ),
   play: async ({ canvas }: { canvas: Canvas }) => {
-    await expect(await canvas.findByTestId('story-code')).toHaveTextContent('<MyComponent />');
+    await expect(await canvas.findByTestId('story-code')).toHaveTextContent(
+      '<SomeOtherComponent funcProp={(a) => a.id} />'
+    );
     await expect(canvas.getByRole('button', { name: 'Copy code' })).toBeVisible();
   },
 };

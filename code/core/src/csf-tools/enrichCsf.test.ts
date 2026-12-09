@@ -654,6 +654,22 @@ describe('enrichCsf', () => {
         Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
+
+    it('JSDoc of a CSF factories meta', async () => {
+      const code = dedent`
+        import preview from '#.storybook/preview';
+        /** The most basic button */
+        const meta = preview.meta({ title: 'Button' });
+        export const Basic = meta.story(() => <Button />);
+      `;
+      expect(await enrich(code, code)).toMatchInlineSnapshot(`
+        import preview from '#.storybook/preview';
+        /** The most basic button */
+        const meta = preview.meta({ title: 'Button', parameters: { docs: { description: { component: "The most basic button" } } } });
+        export const Basic = meta.story(() => <Button />);
+        Basic.input.parameters = { ...Basic.input.parameters, docs: { ...Basic.input.parameters?.docs, source: { originalSource: "meta.story(() => <Button />)", ...Basic.input.parameters?.docs?.source } } };
+      `);
+    });
   });
 
   describe('options', () => {

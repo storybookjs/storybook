@@ -409,12 +409,26 @@ describe('useSourceProps, where the server reads how a story is drawn', () => {
     expect(result.current.code).toBe('<button>Go</button>');
   });
 
-  it('shows no code for a story that asks for its snippet, once the service has no markup', () => {
+  it('shows the source as written of a story that asks for its snippet, once the service has no markup', () => {
     const { result } = renderHook(() =>
       useSourceProps({}, storyOf({ type: SourceType.DYNAMIC }), noEmit, '', undefined, false)
     );
-    expect(result.current.code).toBe('');
+    expect(result.current.code).toBe(written);
     expect(result.current.isLoading).toBeUndefined();
+  });
+
+  it('shows what the renderer emitted for a story that asks for its snippet', () => {
+    const { result } = renderHook(() =>
+      useSourceProps(
+        {},
+        storyOf({ type: SourceType.DYNAMIC }),
+        emits('<my-button></my-button>'),
+        '',
+        undefined,
+        false
+      )
+    );
+    expect(result.current.code).toBe('<my-button></my-button>');
   });
 
   it('does not wait for the code of a story whose source as written is asked for', () => {

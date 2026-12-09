@@ -1,11 +1,11 @@
-import { cp, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { DOCGEN_TS_API, loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
+import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 
 import { AngularComponentMetaManager } from './manager.ts';
 import type { AngularComponentMetaResult } from './types.ts';
@@ -287,46 +287,61 @@ describe('AngularComponentMetaManager', () => {
     );
   });
 
-  // TypeScript 6's LanguageService keeps a failed module resolution until the importer changes.
-  it.skipIf(DOCGEN_TS_API !== 'native')(
-    'resolves an import whose file is created later, through its change event',
-    async () => {
-      const componentPath = await makeScratchCopy('sb-acm-late-import-');
-      const dir = dirname(componentPath);
-      await writeFile(
-        join(dir, 'tsconfig.json'),
-        JSON.stringify({
-          compilerOptions: { experimentalDecorators: true, moduleResolution: 'bundler', types: [] },
-          files: ['host.component.ts'],
-        })
-      );
-      const hostPath = normalize(join(dir, 'host.component.ts'));
-      await writeFile(
-        hostPath,
-        [
-          "import { Component, Input } from '@angular/core';",
-          "import { LATER } from './later';",
-          '',
-          "@Component({ selector: 'sb-host', template: '' })",
-          'export class HostComponent {',
-          '  @Input() value = LATER;',
-          '}',
-          '',
-        ].join('\n')
-      );
-      const typeOfValue = () =>
-        inputsOf(manager.extractComponentMeta(hostPath, { exportName: 'HostComponent' })).find(
-          (input) => input.name === 'value'
-        )?.type;
-      expect(typeOfValue()).toBe('any');
+  it('resolves an import whose file is created after the first extraction, without a change event', async () => {
+    const componentPath = await makeScratchCopy('sb-acm-late-import-');
+    const dir = dirname(componentPath);
+    await writeFile(
+      join(dir, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: { experimentalDecorators: true, moduleResolution: 'bundler', types: [] },
+        files: ['host.component.ts'],
+      })
+    );
+    const hostPath = normalize(join(dir, 'host.component.ts'));
+    await writeFile(
+      hostPath,
+      [
+        "import { Component, Input } from '@angular/core';",
+        "import { LATER } from './later';",
+        '',
+        "@Component({ selector: 'sb-host', template: '' })",
+        'export class HostComponent {',
+        '  @Input() value = LATER;',
+        '}',
+        '',
+      ].join('\n')
+    );
+    const typeOfValue = () =>
+      inputsOf(manager.extractComponentMeta(hostPath, { exportName: 'HostComponent' })).find(
+        (input) => input.name === 'value'
+      )?.type;
+    expect(typeOfValue()).toBe('any');
 
-      const laterPath = normalize(join(dir, 'later.ts'));
-      await writeFile(laterPath, "export const LATER: string = 'later';\n");
-      manager.onFilesChanged([{ filePath: laterPath, type: 'created' }]);
+    const laterPath = normalize(join(dir, 'later.ts'));
+    await writeFile(laterPath, "export const LATER: string = 'later';\n");
 
-      expect(typeOfValue()).toBe('string');
-    }
-  );
+    expect(typeOfValue()).toBe('string');
+  });
+
+  it('sees a base class outside the tsconfig deleted, then created again, without change events', async () => {
+    const componentPath = await makeScratchCopy('sb-acm-recreated-');
+    const sharedPath = normalize(join(dirname(componentPath), '..', 'shared', 'base.ts'));
+    await mkdir(dirname(sharedPath));
+    const base = await readFile(join(dirname(componentPath), 'base-toggle.ts'), 'utf8');
+    await writeFile(sharedPath, base);
+    await editFile(componentPath, "'./base-toggle.ts'", "'../shared/base.ts'");
+    const inputNames = () =>
+      inputsOf(manager.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' })).map(
+        (input) => input.name
+      );
+    expect(inputNames()).toContain('disabled');
+
+    await rm(sharedPath);
+    expect(inputNames()).not.toContain('disabled');
+    await writeFile(sharedPath, base.replace('@Input() disabled', '@Input() muted'));
+
+    expect(inputNames()).toContain('muted');
+  });
 
   it('picks up an on-disk change through ensureFresh without a change event', async () => {
     const componentPath = await makeScratchCopy('sb-acm-fresh-');

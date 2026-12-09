@@ -10,6 +10,11 @@ import {
 } from 'storybook/internal/component-meta';
 
 import ts from 'typescript';
+import {
+  createCompilerDocgenTypeScript,
+  importClosure,
+  retryImportsOfCreatedFiles,
+} from '@storybook/component-meta-typescript';
 
 import {
   type Docgen,
@@ -19,11 +24,15 @@ import {
   assertCompilerApi,
   createDocgenCache,
   createDocgenProgram,
+  diskFileName,
   extractDocgen,
   inferredCommandLine,
   parseSvelteConfig,
+  svelteFileExists,
   virtualFileName,
 } from '../svelte2tsx/generate-docgen.ts';
+
+const docgenTypeScript = createCompilerDocgenTypeScript(ts);
 
 // The root set is the config's `.svelte` files plus the svelte2tsx shim, not only the requested ones:
 // types a component reads from another component, such as the events it forwards, resolve only when
@@ -36,6 +45,7 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   private resolutionsStale = false;
   // Requested components the config does not include.
   private extraRoots: string[] = [];
+  private readonly refusedImports = new Set<string>();
 
   private commandLine: SvelteCommandLine;
   private readonly cache: DocgenCache;
@@ -103,23 +113,63 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   }
 
   docgen(componentPath: string, options: DocgenOptions): Docgen {
+    const fileName = virtualFileName(slash(componentPath));
     this.ensureFiles([componentPath]);
-    this.ensureFresh(componentPath);
-    const program = this.getProgram();
-    return extractDocgen(
-      program,
-      program.getTypeChecker(),
-      virtualFileName(componentPath),
-      options
-    );
+    this.ensureFresh([fileName]);
+    let program = this.getProgram();
+    // Types can live in any file the component imports. A file created for an import that failed
+    // can bring more files into reach, so look up to three times.
+    for (let pass = 0; pass < 3; pass++) {
+      const sourceFile = program.getSourceFile(fileName);
+      const closure = importClosure(
+        docgenTypeScript,
+        program.getTypeChecker(),
+        sourceFile ? [sourceFile] : []
+      );
+      if (!this.ensureFresh(closure) && !this.retryCreated(program, closure)) {
+        break;
+      }
+      program = this.getProgram();
+    }
+    return extractDocgen(program, program.getTypeChecker(), fileName, options);
   }
 
-  // Catches a save the watcher has not reported yet: its events arrive debounced.
-  private ensureFresh(componentPath: string): void {
-    const cached = this.cache.filenameToModifiedTime[virtualFileName(slash(componentPath))];
-    if (cached?.getTime() !== statMtime(componentPath)) {
-      this.stale = true;
+  // Compares the files on disk with what the program read, so no file event has to arrive first.
+  private ensureFresh(fileNames: string[]): boolean {
+    for (const fileName of fileNames) {
+      const cached = this.cache.filenameToModifiedTime[fileName];
+      if (cached?.getTime() !== statMtime(diskFileName(fileName))) {
+        this.stale = true;
+      }
     }
+    return this.stale;
+  }
+
+  private retryCreated(program: ts.Program, closure: string[]): boolean {
+    return retryImportsOfCreatedFiles(
+      docgenTypeScript,
+      program.getTypeChecker(),
+      closure.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
+      {
+        resolve: (specifier, file) =>
+          ts.resolveModuleName(
+            specifier.text,
+            file.fileName,
+            program.getCompilerOptions(),
+            { fileExists: svelteFileExists, readFile: ts.sys.readFile },
+            undefined,
+            undefined,
+            program.getModeForUsageLocation(file, specifier)
+          ).resolvedModule?.resolvedFileName,
+        inProgram: (fileName) => !!this.getProgram().getSourceFile(fileName),
+        // The old program would keep the import that failed.
+        retry: () => {
+          this.resolutionsStale = true;
+          this.stale = true;
+        },
+        refused: this.refusedImports,
+      }
+    );
   }
 
   private getProgram(): ts.Program {

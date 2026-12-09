@@ -12,12 +12,18 @@ import {
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
   importClosure,
+  retryImportsOfCreatedFiles,
 } from '@storybook/component-meta-typescript';
 
 import { type ComponentNames, debugExtraction, extractComponent } from './extract-component.ts';
 import type { AngularComponentMetaResult } from './types.ts';
 
 export type FsFileSnapshots = FileSnapshotCache<ts.IScriptSnapshot>;
+
+// TypeScript reads `hasInvalidatedResolutions` from the host, but its public type leaves it out.
+type LanguageServiceHost = ts.LanguageServiceHost & {
+  hasInvalidatedResolutions(fileName: string): boolean;
+};
 
 // The host is hand-written instead of Volar's because Angular components are plain TS files,
 // needing no language plugins or script-id mapping.
@@ -28,6 +34,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
   protected readonly service: ts.LanguageService;
   protected readonly files: ProjectFileTracker<ts.IScriptSnapshot>;
   private readonly docgenTypeScript: DocgenTypeScript;
+  private readonly refusedImports = new Set<string>();
 
   constructor(
     private typescript: typeof ts,
@@ -48,7 +55,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     );
     const { sys } = typescript;
     // No `getProjectReferences`: honoring it drops a referenced project's files from this program.
-    const host: ts.LanguageServiceHost = {
+    const host: LanguageServiceHost = {
       getCompilationSettings: () => this.commandLine.options,
       // TS only re-reads script names, versions and snapshots when this string moves.
       getProjectVersion: () => this.files.getProjectVersion(),
@@ -69,6 +76,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       getDirectories: (directoryName) => sys.getDirectories(directoryName),
       readDirectory: (dirName, extensions, exclude, include, depth) =>
         sys.readDirectory(dirName, extensions, exclude, include, depth),
+      hasInvalidatedResolutions: (fileName) => this.files.hasInvalidatedResolutions(fileName),
     };
     this.service = typescript.createLanguageService(host, this.documentRegistry);
   }
@@ -97,17 +105,19 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     }
 
     // Sweeping every cached snapshot instead costs one stat per project file per component.
-    if (
-      this.files.ensureFresh(
-        importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile])
-      )
-    ) {
+    let closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile]);
+    let changed = this.files.ensureFresh(closure);
+    // After the edits, retry imports that failed but find a file now. A created file can bring more
+    // files into reach, so retry twice.
+    for (let pass = 0; pass < 3 && (changed || this.retryCreated(program, closure)); pass++) {
       program = this.service.getProgram();
       sourceFile = program?.getSourceFile(fileName);
       if (!program || !sourceFile) {
         this.debug(`${fileName} left the program while being refreshed`);
         return undefined;
       }
+      closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile]);
+      changed = false;
     }
 
     return extractComponent(
@@ -116,6 +126,29 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       sourceFile,
       names,
       (message) => this.debug(message)
+    );
+  }
+
+  private retryCreated(program: ts.Program, closure: string[]): boolean {
+    return retryImportsOfCreatedFiles(
+      this.docgenTypeScript,
+      program.getTypeChecker(),
+      closure.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
+      {
+        resolve: (specifier, file) =>
+          this.typescript.resolveModuleName(
+            specifier.text,
+            file.fileName,
+            this.commandLine.options,
+            this.typescript.sys,
+            undefined,
+            undefined,
+            program.getModeForUsageLocation(file, specifier)
+          ).resolvedModule?.resolvedFileName,
+        inProgram: (fileName) => !!this.service.getProgram()?.getSourceFile(fileName),
+        retry: (importers) => this.files.invalidateResolutions(importers),
+        refused: this.refusedImports,
+      }
     );
   }
 

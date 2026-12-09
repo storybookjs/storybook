@@ -1,15 +1,22 @@
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IndexEntry } from 'storybook/internal/types';
 
 import ts from 'typescript';
-import type { ComponentMetaChecker } from 'vue-component-meta';
+import { type ComponentMetaChecker, createChecker } from 'vue-component-meta';
 
 import { buildDocgenPayload } from '../build-docgen.ts';
 import { VueComponentMetaManager, VueComponentMetaProject } from './vue-project-manager.ts';
+
+// Passed through, so that a test can count the checkers a request builds.
+vi.mock('vue-component-meta', async (importOriginal) => {
+  const original = await importOriginal<typeof import('vue-component-meta')>();
+  return { ...original, createChecker: vi.fn(original.createChecker) };
+});
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), '../__testfixtures__');
 const referencesDir = join(fixturesDir, 'references');
@@ -314,5 +321,136 @@ describe('VueComponentMetaManager', () => {
     project.getCommandLine();
     expect(getCommandLine).toHaveBeenCalledOnce();
     expect(checker.updateFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+// No file events here: every request has to find the changes on disk by itself.
+describe('VueComponentMetaManager checks the files a component imports on each request', () => {
+  let dir: string;
+  let manager: VueComponentMetaManager;
+  let tick = 0;
+  // Distinct mtimes, so that the edits register within one second.
+  const write = (name: string, content: string) => {
+    const path = join(dir, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+    const time = new Date(Date.now() + ++tick * 1000);
+    utimesSync(path, time, time);
+    return path.replace(/\\/g, '/');
+  };
+  const remove = (name: string) => rmSync(join(dir, name));
+  const propNames = (path: string) =>
+    manager
+      .getCheckerForFile(path)
+      .getComponentMeta(path)
+      .props.filter((prop) => !prop.global)
+      .map((prop) => prop.name)
+      .sort();
+  const buttonFrom = (specifier: string) =>
+    `<script setup lang="ts">\nimport type { Props } from '${specifier}';\ndefineProps<Props>();\n</script>\n<template><button /></template>\n`;
+  const edited = 'export interface Props { label: string; size: string }\n';
+
+  beforeEach(() => {
+    // Inside the package, so that `vue` resolves. `shared` is outside the tsconfig's `include`, so
+    // its files are in the program only because the component imports them.
+    dir = mkdtempSync(join(fixturesDir, '.fresh-'));
+    write(
+      'tsconfig.json',
+      JSON.stringify({
+        compilerOptions: { strict: true, moduleResolution: 'bundler' },
+        include: ['src'],
+      })
+    );
+    write('shared/types.ts', 'export interface Props { label: string }\n');
+    manager = new VueComponentMetaManager(ts);
+  });
+
+  afterEach(() => {
+    manager.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('sees an edit to a type file', () => {
+    const button = write('src/Button.vue', buttonFrom('../shared/types'));
+    expect(propNames(button)).toEqual(['label']);
+
+    write('shared/types.ts', edited);
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
+  it('sees a type file deleted, then created again after a docs request', () => {
+    const button = write('src/Button.vue', buttonFrom('../shared/types'));
+    expect(propNames(button)).toEqual(['label']);
+
+    remove('shared/types.ts');
+    expect(propNames(button)).toEqual([]);
+    write('shared/types.ts', edited);
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
+  it('builds one new checker for a type file created after the first docs request', () => {
+    const button = write('src/Button.vue', buttonFrom('../shared/props'));
+    expect(propNames(button)).toEqual([]);
+    vi.mocked(createChecker).mockClear();
+
+    write('shared/props.ts', edited);
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+    expect(createChecker).toHaveBeenCalledOnce();
+  });
+
+  it('sees a type file edited while no import reached it', () => {
+    const button = write('src/Button.vue', buttonFrom('../shared/types'));
+    expect(propNames(button)).toEqual(['label']);
+    write('src/Button.vue', buttonFrom('../shared/other'));
+    expect(propNames(button)).toEqual([]);
+
+    write('shared/types.ts', edited);
+    write('src/Button.vue', buttonFrom('../shared/types'));
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
+  it('sees a .vue file that holds the props deleted, then created again', () => {
+    const base = (props: string) =>
+      `<script lang="ts">\nexport interface Props { ${props} }\n</script>\n<template><i /></template>\n`;
+    write('shared/Base.vue', base('label: string'));
+    const button = write('src/Button.vue', buttonFrom('../shared/Base.vue'));
+    expect(propNames(button)).toEqual(['label']);
+
+    remove('shared/Base.vue');
+    expect(propNames(button)).toEqual([]);
+    write('shared/Base.vue', base('label: string; size: string'));
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
+  it('sees an edit to a type file of a component that is only in the program on request', () => {
+    const card = write('shared/Card.vue', buttonFrom('./types'));
+    expect(propNames(card)).toEqual(['label']);
+
+    write('shared/types.ts', edited);
+
+    expect(propNames(card)).toEqual(['label', 'size']);
+  });
+
+  it('builds one new checker for a burst of deleted files', () => {
+    write('shared/a.ts', 'export interface A { a: string }\n');
+    write('shared/b.ts', 'export interface B { b: string }\n');
+    write(
+      'shared/types.ts',
+      "import type { A } from './a';\nimport type { B } from './b';\nexport interface Props extends A, B { label: string }\n"
+    );
+    const button = write('src/Button.vue', buttonFrom('../shared/types'));
+    expect(propNames(button)).toEqual(['a', 'b', 'label']);
+    vi.mocked(createChecker).mockClear();
+
+    remove('shared/a.ts');
+    remove('shared/b.ts');
+
+    expect(propNames(button)).toEqual(['label']);
+    expect(createChecker).toHaveBeenCalledOnce();
   });
 });

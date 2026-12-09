@@ -18,7 +18,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import { getProjectRoot, slash } from 'storybook/internal/common';
+import { getProjectRoot, isInNodeModules, slash } from 'storybook/internal/common';
 import {
   ComponentMetaManager,
   type ComponentMetaProjectBase,
@@ -29,6 +29,12 @@ import {
 import { createParsedCommandLine, getAllExtensions } from '@vue/language-core';
 import type ts from 'typescript';
 import { type ComponentMetaChecker, createChecker, createCheckerByJson } from 'vue-component-meta';
+import {
+  type DocgenTypeScript,
+  createCompilerDocgenTypeScript,
+  importClosure,
+  retryImportsOfCreatedFiles,
+} from '@storybook/component-meta-typescript';
 
 import { CHECKER_OPTIONS } from './component-meta.ts';
 
@@ -50,18 +56,21 @@ const INFERRED_COMPILER_OPTIONS = {
 /** One `vue-component-meta` checker per matched tsconfig. */
 export class VueComponentMetaProject implements ComponentMetaProjectBase {
   /**
-   * Modification time of the text the checker last read, per absolute path — only for files this
-   * project has been asked to keep fresh. The checker's snapshot cache never re-reads on its own,
-   * so without this an extraction racing an editor save would serve stale docgen forever.
+   * Modification time of the text the checker holds, per file its programs have held. A file is
+   * recorded when it first shows up in a program; one modified while that program was built counts
+   * as unknown, so the next request reads it again.
    */
-  private readonly mtimes = new Map<string, number>();
+  private readonly mtimes = new Map<string, number | undefined>();
   private readonly pendingCreatedFiles = new Set<string>();
+  private readonly refusedImports = new Set<string>();
+  private lastProgram: ts.Program | undefined;
 
   constructor(
-    public readonly checker: ComponentMetaChecker,
+    public checker: ComponentMetaChecker,
     private commandLine: ts.ParsedCommandLine,
     public readonly configFileName: string | undefined,
-    private getCommandLineFn?: () => ts.ParsedCommandLine
+    private getCommandLineFn?: () => ts.ParsedCommandLine,
+    private readonly factory?: CheckerFactory
   ) {}
 
   getCommandLine(): ts.ParsedCommandLine {
@@ -96,7 +105,22 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 
   hasSourceFile(fileName: string): boolean {
-    return !!this.checker.getProgram()?.getSourceFile(slash(fileName));
+    return !!this.program()?.getSourceFile(slash(fileName));
+  }
+
+  private program(): ts.Program | undefined {
+    const startedAt = Date.now();
+    const program = this.checker.getProgram();
+    if (program && program !== this.lastProgram) {
+      this.lastProgram = program;
+      for (const { fileName } of program.getSourceFiles()) {
+        if (!this.mtimes.has(fileName) && !isInNodeModules(fileName)) {
+          const mtime = statMtime(fileName);
+          this.mtimes.set(fileName, mtime !== undefined && mtime < startedAt ? mtime : NaN);
+        }
+      }
+    }
+    return program;
   }
 
   /** Push files the program does not know yet into the checker (inferred-project inclusion). */
@@ -114,35 +138,74 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 
   /**
-   * Re-read the given files when their mtime moved since the checker last saw them. The targeted
-   * counterpart of the manager's watch layer, covering the race where an extraction lands before
-   * the debounced fs.watch event (same role as the React project's `ensureFresh`).
+   * Compare the files `componentPath` imports, directly or through each other, with the disk, so no
+   * file event has to arrive first. An edit goes to the checker as text. A deleted file, or a file
+   * created for an import that failed, needs a new checker: the old one keeps the text of every
+   * file it read and every import it could not resolve.
    */
-  ensureFresh(fileNames: string[]): void {
-    for (const fileName of fileNames) {
-      const normalized = slash(fileName);
-      const mtime = statMtime(normalized);
-      if (mtime === undefined) {
-        continue;
+  ensureFresh(componentPath: string): void {
+    if (!this.factory) {
+      return;
+    }
+    const { docgenTypeScript } = this.factory;
+    const fileName = slash(componentPath);
+    // A file created for an import that failed can bring more files into reach, so look three times.
+    for (let pass = 0; pass < 3; pass++) {
+      const program = this.program();
+      if (!program) {
+        return;
       }
-
-      const previous = this.mtimes.get(normalized);
-      if (previous === undefined) {
-        // First sighting: the checker reads the file itself on first access, so the snapshot is
-        // current as of now. Record the mtime so the next edit registers as a change.
-        this.mtimes.set(normalized, mtime);
-        continue;
+      const sourceFile = program.getSourceFile(fileName);
+      const closure = importClosure(
+        docgenTypeScript,
+        program.getTypeChecker(),
+        sourceFile ? [sourceFile] : []
+      );
+      let edited = false;
+      let deleted = false;
+      for (const file of closure) {
+        const mtime = statMtime(file);
+        if (mtime === this.mtimes.get(file)) {
+          continue;
+        }
+        const text = tryReadFile(file);
+        if (text === undefined) {
+          deleted = true;
+          break;
+        }
+        this.checker.updateFile(file, text);
+        this.mtimes.set(file, mtime);
+        edited = true;
       }
-      if (previous === mtime) {
-        continue;
-      }
-
-      const text = tryReadFile(normalized);
-      if (text !== undefined) {
-        this.checker.updateFile(normalized, text);
-        this.mtimes.set(normalized, statMtime(normalized) ?? mtime);
+      if (deleted) {
+        this.recreate(fileName);
+      } else if (!edited && !this.retryCreated(program, closure, fileName)) {
+        return;
       }
     }
+  }
+
+  private retryCreated(program: ts.Program, closure: string[], componentPath: string): boolean {
+    const { typescript, docgenTypeScript } = this.factory!;
+    return retryImportsOfCreatedFiles(
+      docgenTypeScript,
+      program.getTypeChecker(),
+      closure.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
+      {
+        resolve: (specifier, file) =>
+          resolveOnDisk(typescript, specifier.text, file.fileName, program.getCompilerOptions()),
+        inProgram: (fileName) => this.hasSourceFile(fileName),
+        retry: () => this.recreate(componentPath),
+        refused: this.refusedImports,
+      }
+    );
+  }
+
+  private recreate(componentPath: string): void {
+    this.checker = this.factory!.createChecker();
+    this.mtimes.clear();
+    this.lastProgram = undefined;
+    this.ensureFiles([componentPath]);
   }
 
   onFilesChanged(changes: FileChange[]): void {
@@ -154,7 +217,6 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         if (this.hasSourceFile(fileName)) {
           this.checker.deleteFile(fileName);
         }
-        this.mtimes.delete(fileName);
         continue;
       }
 
@@ -196,9 +258,28 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 }
 
+/** What a project needs to check its files against the disk and start over with a new checker. */
+interface CheckerFactory {
+  typescript: typeof ts;
+  docgenTypeScript: DocgenTypeScript;
+  createChecker: () => ComponentMetaChecker;
+}
+
 function createVueProjectFactory(
   typescript: typeof ts
 ): ComponentMetaProjectFactory<VueComponentMetaProject, ts.ParsedCommandLine> {
+  const docgenTypeScript = createCompilerDocgenTypeScript(typescript);
+  const factoryOf = (createChecker: () => ComponentMetaChecker) => ({
+    typescript,
+    docgenTypeScript,
+    createChecker,
+  });
+  const createInferredChecker = () =>
+    createCheckerByJson(
+      getProjectRoot(),
+      { compilerOptions: INFERRED_COMPILER_OPTIONS, include: [] },
+      CHECKER_OPTIONS
+    );
   return {
     /**
      * Mirrors vue-component-meta's own config loading
@@ -242,17 +323,16 @@ function createVueProjectFactory(
         createChecker(tsconfig, CHECKER_OPTIONS),
         commandLine,
         tsconfig,
-        getCommandLine
+        getCommandLine,
+        factoryOf(() => createChecker(tsconfig, CHECKER_OPTIONS))
       ),
     createInferredProject: () =>
       new VueComponentMetaProject(
-        createCheckerByJson(
-          getProjectRoot(),
-          { compilerOptions: INFERRED_COMPILER_OPTIONS, include: [] },
-          CHECKER_OPTIONS
-        ),
+        createInferredChecker(),
         { options: {}, fileNames: [], errors: [] },
-        undefined
+        undefined,
+        undefined,
+        factoryOf(createInferredChecker)
       ),
   };
 }
@@ -277,7 +357,7 @@ export class VueComponentMetaManager extends ComponentMetaManager<
   getCheckerForFile(componentPath: string): ComponentMetaChecker {
     const project = this.getProjectForFile(componentPath);
     project.ensureFiles([componentPath]);
-    project.ensureFresh([componentPath]);
+    project.ensureFresh(componentPath);
     return project.checker;
   }
 
@@ -293,6 +373,26 @@ function tryReadFile(fileName: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Resolve an import against the disk as it is now. TypeScript looks for `./Button.vue` as
+ * `./Button.d.vue.ts`, which the checker maps to the `.vue` file itself.
+ */
+function resolveOnDisk(
+  typescript: typeof ts,
+  specifier: string,
+  fromFile: string,
+  options: ts.CompilerOptions
+): string | undefined {
+  const sourceOf = (fileName: string) => fileName.replace(/\.d(\.[^./]+)\.ts$/, '$1');
+  const host = {
+    fileExists: (fileName: string) =>
+      typescript.sys.fileExists(fileName) || typescript.sys.fileExists(sourceOf(fileName)),
+    readFile: typescript.sys.readFile,
+  };
+  const resolved = typescript.resolveModuleName(specifier, fromFile, options, host).resolvedModule;
+  return resolved && sourceOf(resolved.resolvedFileName);
 }
 
 function statMtime(fileName: string): number | undefined {

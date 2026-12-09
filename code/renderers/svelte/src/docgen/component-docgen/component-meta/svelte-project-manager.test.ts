@@ -14,7 +14,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'pathe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createDocgenProgram } from '../svelte2tsx/generate-docgen.ts';
 import { SvelteComponentMetaManager } from './svelte-project-manager.ts';
+
+// Passed through, so that a test can count the programs a request builds.
+vi.mock('../svelte2tsx/generate-docgen.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../svelte2tsx/generate-docgen.ts')>();
+  return { ...original, createDocgenProgram: vi.fn(original.createDocgenProgram) };
+});
 
 const require = createRequire(import.meta.url);
 
@@ -203,6 +210,83 @@ describe('SvelteComponentMetaManager', () => {
     const componentMetaManager = new SvelteComponentMetaManager();
 
     expect(propNames(componentMetaManager, join(root, 'src/Button.svelte'))).toEqual(['label']);
+  });
+});
+
+// No file events here: every request has to find the changes on disk by itself. `shared` is outside
+// the tsconfig's `include`, so its files are in the program only because a component imports them.
+describe('SvelteComponentMetaManager checks the files a component imports on each request', () => {
+  const importing = (specifier: string) =>
+    `<script lang="ts">\n  import type { Props } from '${specifier}';\n  let { ...rest }: Props = $props();\n</script>\n`;
+  const edited = 'export interface Props { label: string; size: string }\n';
+  const setUp = (files: Record<string, string> = {}) => {
+    const root = project({
+      'tsconfig.json': TSCONFIG,
+      'shared/types.ts': 'export interface Props { label: string }\n',
+      'src/Button.svelte': importing('../shared/types'),
+      ...files,
+    });
+    return {
+      root,
+      manager: new SvelteComponentMetaManager(),
+      button: join(root, 'src/Button.svelte'),
+    };
+  };
+
+  it('sees an edit to a type file', () => {
+    const { root, manager, button } = setUp();
+    expect(propNames(manager, button)).toEqual(['label']);
+
+    write(join(root, 'shared/types.ts'), edited);
+
+    expect(propNames(manager, button)).toEqual(['label', 'size']);
+  });
+
+  it('sees a type file deleted, then created again after a docs request', () => {
+    const { root, manager, button } = setUp();
+    expect(propNames(manager, button)).toEqual(['label']);
+
+    unlinkSync(join(root, 'shared/types.ts'));
+    expect(propNames(manager, button)).toEqual([]);
+    write(join(root, 'shared/types.ts'), edited);
+
+    expect(propNames(manager, button)).toEqual(['label', 'size']);
+  });
+
+  it('sees a type file created after the first docs request', () => {
+    const { root, manager, button } = setUp({ 'src/Button.svelte': importing('../shared/props') });
+    expect(propNames(manager, button)).toEqual([]);
+
+    write(join(root, 'shared/props.ts'), edited);
+
+    expect(propNames(manager, button)).toEqual(['label', 'size']);
+  });
+
+  it('sees an edit to a type file of a component that is only in the program on request', () => {
+    const { root, manager } = setUp({ 'shared/Card.svelte': importing('./types') });
+    const card = join(root, 'shared/Card.svelte');
+    expect(propNames(manager, card)).toEqual(['label']);
+
+    write(join(root, 'shared/types.ts'), edited);
+
+    expect(propNames(manager, card)).toEqual(['label', 'size']);
+  });
+
+  it('builds one program for a burst of deleted files', () => {
+    const { root, manager, button } = setUp({
+      'shared/a.ts': 'export interface A { a: string }\n',
+      'shared/b.ts': 'export interface B { b: string }\n',
+      'shared/types.ts':
+        "import type { A } from './a';\nimport type { B } from './b';\nexport interface Props extends A, B { label: string }\n",
+    });
+    expect(propNames(manager, button).sort()).toEqual(['a', 'b', 'label']);
+    vi.mocked(createDocgenProgram).mockClear();
+
+    unlinkSync(join(root, 'shared/a.ts'));
+    unlinkSync(join(root, 'shared/b.ts'));
+
+    expect(propNames(manager, button)).toEqual(['label']);
+    expect(createDocgenProgram).toHaveBeenCalledOnce();
   });
 });
 

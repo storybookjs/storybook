@@ -106,19 +106,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
   }
 
-  // `remount` says the render draws the story afresh, in place of the renders under way.
-  private async runPhase(
-    signal: AbortSignal,
-    phase: RenderPhase,
-    phaseFn?: () => Promise<void>,
-    { remount }: { remount?: boolean } = {}
-  ) {
+  private async runPhase(signal: AbortSignal, phase: RenderPhase, phaseFn?: () => Promise<void>) {
     this.phase = phase;
     this.channel.emit(STORY_RENDER_PHASE_CHANGED, {
       newPhase: this.phase,
       renderId: this.renderId,
       storyId: this.id,
-      ...(remount && { remount }),
     });
     if (phaseFn) {
       await phaseFn();
@@ -224,23 +217,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       runStep,
     } = story;
 
-    // A render made of typed code shares no component state with the render of the file, so a
-    // swap between them draws the story afresh, as a remount does, and plays it again: a play
-    // function may open what the story shows, such as a menu.
-    const storyContext = this.storyContext();
-    const drawnBy = storyContext.originalStoryFn;
-    const drawnByFile = (render: typeof drawnBy | undefined) => render === story.originalStoryFn;
-    const remounts =
-      forceRemount || (!this.notYetRendered && drawnByFile(drawnBy) !== drawnByFile(this.drawnBy));
-
-    if (remounts && !initial) {
+    if (forceRemount && !initial) {
       // NOTE: we don't check the cancel actually worked here, so the previous
       // render could conceivably still be running after this call.
       // We might want to change that in the future.
       this.cancelRender();
       this.abortController = new AbortController();
-      // The render before is replaced, its play with it, which may never get to say it is done.
-      this.disableKeyListeners = false;
     }
 
     // We need a stable reference to the signal -- if a re-mount happens the
@@ -253,7 +235,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
     try {
       const context: StoryContextWithArgTypes<TRenderer> = {
-        ...storyContext,
+        ...this.storyContext(),
         viewMode: this.viewMode,
         abortSignal,
         canvasElement,
@@ -266,7 +248,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           // Another render than the one that drew the story last, made of code typed for it or the
           // file's again, calls other hooks. Forgotten only now: while this render loaded, the
           // drawing on screen could still call the render before, with its hooks.
-          if (this.drawnBy && this.drawnBy !== drawnBy) {
+          if (this.drawnBy && this.drawnBy !== context.originalStoryFn) {
             (context.hooks as HooksContext<TRenderer>).forget(story.undecoratedStoryFn);
           }
           const teardown = await this.renderToScreen(renderContext, canvasElement);
@@ -311,19 +293,14 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           this.phase = 'errored';
           return this.callbacks.showException(error);
         },
-        forceRemount: remounts || this.notYetRendered,
+        forceRemount: forceRemount || this.notYetRendered,
         storyContext: context,
         storyFn: () => unboundStoryFn(context),
         unboundStoryFn,
       };
-      await this.runPhase(
-        abortSignal,
-        'loading',
-        async () => {
-          context.loaded = await applyLoaders(hookContext);
-        },
-        { remount: remounts }
-      );
+      await this.runPhase(abortSignal, 'loading', async () => {
+        context.loaded = await applyLoaders(hookContext);
+      });
 
       if (abortSignal.aborted) {
         return;
@@ -341,7 +318,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       }
 
       this.notYetRendered = false;
-      this.drawnBy = drawnBy;
+      this.drawnBy = context.originalStoryFn;
 
       if (abortSignal.aborted) {
         return;
@@ -363,17 +340,10 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       };
 
       // The phase should be 'rendering' but it might be set to 'aborted' by another render cycle
-      if (this.renderOptions.autoplay && remounts && playFunction && this.phase !== 'errored') {
+      if (this.renderOptions.autoplay && forceRemount && playFunction && this.phase !== 'errored') {
         window?.addEventListener?.('error', onError);
         window?.addEventListener?.('unhandledrejection', onUnhandledRejection);
-        const stopListening = () => {
-          window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
-          window?.removeEventListener?.('error', onError);
-        };
         this.disableKeyListeners = true;
-        // A play cannot be stopped: once a remount replaced this render, it runs to its end, but
-        // reports nothing into the render that replaced it.
-        const superseded = () => abortSignal !== this.abortController.signal;
         try {
           if (!isMountDestructured) {
             context.mount = async () => {
@@ -383,9 +353,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           } else {
             // when mount is used the playing phase will start later, right after mount is called in the play function
             await playFunction(hookContext);
-          }
-          if (superseded()) {
-            return;
           }
 
           if (!mounted) {
@@ -399,9 +366,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             await this.runPhase(abortSignal, 'played');
           }
         } catch (error) {
-          if (superseded()) {
-            return;
-          }
           // Remove the loading screen, even if there was an error before rendering
           this.callbacks.showStoryDuringRender?.();
 
@@ -409,14 +373,13 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             this.channel.emit(PLAY_FUNCTION_THREW_EXCEPTION, serializeError(error));
           });
 
-          // Played on typed code, it fails in the Interactions panel and leaves the story drawn: the
-          // code may no longer have what it plays with.
-          if (this.story.parameters.throwPlayFunctionExceptions !== false && drawnByFile(drawnBy)) {
+          // Played on typed code, as after a remount, it fails in the Interactions panel and leaves
+          // the story drawn: the code may no longer have what it plays with.
+          const drawnByFile = context.originalStoryFn === story.originalStoryFn;
+          if (this.story.parameters.throwPlayFunctionExceptions !== false && drawnByFile) {
             throw error;
           }
           console.error(error);
-        } finally {
-          stopListening();
         }
         if (!ignoreUnhandledErrors && unhandledErrors.size > 0) {
           this.channel.emit(
@@ -425,6 +388,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           );
         }
         this.disableKeyListeners = false;
+        window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
+        window?.removeEventListener?.('error', onError);
 
         if (abortSignal.aborted) {
           return;

@@ -8,15 +8,43 @@ import type { ReactRenderer, StoryContext } from './types.ts';
 
 const { FRAMEWORK_OPTIONS } = globalThis;
 
-class ErrorBoundary extends ReactComponent<{
+/** The renders made of code typed for a story, by what they hand an error of that code to. */
+export const typedRenders = new WeakMap<object, (error: unknown) => void>();
+
+type ErrorBoundaryProps = {
   showException: (err: Error) => void;
   showMain: () => void;
+  // The render that draws the story: its file's, or one of code typed for it.
+  render: unknown;
   children?: React.ReactNode;
-}> {
-  state = { hasError: false };
+};
+
+type ErrorBoundaryState = {
+  hasError: boolean;
+  render: unknown;
+  mount: number;
+  // Whether the render was drawn afresh once since it took over.
+  retried: boolean;
+};
+
+class ErrorBoundary extends ReactComponent<ErrorBoundaryProps, ErrorBoundaryState> {
+  state: ErrorBoundaryState = {
+    hasError: false,
+    render: this.props.render,
+    mount: 0,
+    retried: false,
+  };
+
+  // What was drawn last, and by which render.
+  private drawn?: { render: unknown; children: React.ReactNode };
 
   static getDerivedStateFromError() {
     return { hasError: true };
+  }
+
+  // Another render, of code typed for the story or its file's again, is drawn.
+  static getDerivedStateFromProps({ render }: ErrorBoundaryProps, state: ErrorBoundaryState) {
+    return render === state.render ? null : { render, hasError: false, retried: false };
   }
 
   componentDidMount() {
@@ -25,19 +53,48 @@ class ErrorBoundary extends ReactComponent<{
     if (!hasError) {
       showMain();
     }
+    this.keepDrawn();
+  }
+
+  componentDidUpdate() {
+    this.keepDrawn();
   }
 
   componentDidCatch(err: Error) {
-    const { showException } = this.props;
-    // message partially duplicates stack, strip it
-    showException(err);
+    const { render, showException } = this.props;
+    const { retried } = this.state;
+    // Another render is drawn in place of the one before, as an edit of its file is, and keeps
+    // what stays the same. One that calls other hooks cannot be: it is drawn afresh once.
+    if (this.drawn && this.drawn.render !== render && !retried) {
+      this.setState(({ mount }) => ({ hasError: false, mount: mount + 1, retried: true }));
+      return;
+    }
+    const onError = typedRenders.get(render as object);
+    if (onError) {
+      onError(err);
+    } else {
+      // message partially duplicates stack, strip it
+      showException(err);
+    }
   }
 
-  render() {
+  private keepDrawn() {
+    const { render, children } = this.props;
     const { hasError } = this.state;
-    const { children } = this.props;
+    if (!hasError) {
+      this.drawn = { render, children };
+    }
+  }
 
-    return hasError ? null : children;
+  // Typed code that throws shows what was drawn before, drawn afresh as React draws what a boundary
+  // holds after an error, until the preview draws the story by the render before.
+  render() {
+    const { hasError, mount } = this.state;
+    const { render, children } = this.props;
+    const typed = typedRenders.has(render as object);
+    return (
+      <Fragment key={mount}>{!hasError ? children : typed ? this.drawn?.children : null}</Fragment>
+    );
   }
 }
 
@@ -102,6 +159,7 @@ export async function renderToCanvas(
       key={`${storyContext.id}-${remountCounts.get(canvasElement) ?? 0}`}
       showMain={showMain}
       showException={showException}
+      render={storyContext.originalStoryFn}
     >
       <Story {...storyContext} />
     </ErrorBoundary>

@@ -146,8 +146,8 @@ export type CodeDialect = (
   opens?(name: string): string | undefined;
   /**
    * Typed code is markup that the story's own render returns and draws with the args it takes,
-   * which markup cannot say: an Angular template. The preview says when it does
-   * (`StoryCodeState.drawnWithArgs`), and the args then keep their controls.
+   * which markup cannot say: an Angular template. Where the story has a render of its own
+   * (`StoryCodeState.ownRender`) that takes args, the args then keep their controls.
    */
   drawnByRender?: true;
   /**

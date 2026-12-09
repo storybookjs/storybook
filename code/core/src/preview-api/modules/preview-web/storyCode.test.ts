@@ -6,7 +6,6 @@ import {
   PLAY_FUNCTION_THREW_EXCEPTION,
   SET_CURRENT_STORY,
   STORY_CODE_UPDATED,
-  STORY_RENDER_PHASE_CHANGED,
   STORY_FINISHED,
   STORY_THREW_EXCEPTION,
   UPDATE_STORY_ARGS,
@@ -173,19 +172,21 @@ describe('code typed for a story', () => {
     expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
   });
 
-  it('draws the story afresh at the first edit and at a reset, and in place between two edits', async () => {
+  // A play function may open what the story shows, such as a menu: drawn in place, it stays open.
+  it('draws the story in place at every edit and at a reset, and plays it only when it opens', async () => {
     const preview = await createPreview();
-    const afresh = () => renderToCanvas.mock.calls.at(-1)![0].forceRemount;
+    expect(play).toHaveBeenCalledTimes(1);
+    const draws = renderToCanvas.mock.calls.length;
 
     await preview.updateStoryCode({ storyId, code: '<Button />' });
-    expect(afresh()).toBe(true);
-
     await preview.updateStoryCode({ storyId, code: '<Button primary />' });
-    expect(afresh()).toBe(false);
-
     await preview.resetStoryCode({ storyId });
+    await settled();
+
     expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
-    expect(afresh()).toBe(true);
+    const forced = renderToCanvas.mock.calls.slice(draws).map(([{ forceRemount }]) => forceRemount);
+    expect(forced).toEqual([false, false, false]);
+    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it('draws a story whose render calls hooks of Storybook from typed code, and back', async () => {
@@ -273,109 +274,17 @@ describe('code typed for a story', () => {
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button second />, Hello))');
   });
 
-  // A play function may open what the story shows, such as a menu: drawn afresh, the story is
-  // opened again.
-  it('plays the story again when typed code first draws it and when it is reset, not between', async () => {
-    const preview = await createPreview();
-    expect(play).toHaveBeenCalledTimes(1);
-
-    await preview.updateStoryCode({ storyId, code: '<Button />' });
-    await settled();
-    expect(play).toHaveBeenCalledTimes(2);
-
-    await preview.updateStoryCode({ storyId, code: '<Button second />' });
-    await settled();
-    expect(play).toHaveBeenCalledTimes(2);
-
-    await preview.resetStoryCode({ storyId });
-    await settled();
-    expect(play).toHaveBeenCalledTimes(3);
-  });
-
-  // So the manager knows that renders still under way are replaced.
-  it('says when a render draws the story afresh', async () => {
-    const preview = await createPreview();
-    const from = emit.mock.calls.length;
-    const loading = () =>
-      emit.mock.calls
-        .slice(from)
-        .filter(
-          ([type, payload]) =>
-            type === STORY_RENDER_PHASE_CHANGED && (payload as any).newPhase === 'loading'
-        )
-        .map(([, payload]) => (payload as any).remount);
-
-    await preview.updateStoryCode({ storyId, code: '<Button />' });
-    await settled();
-    await preview.updateStoryCode({ storyId, code: '<Button second />' });
-    await settled();
-
-    expect(loading()).toEqual([true, undefined]);
-  });
-
-  // A play cannot be stopped: the one before runs to its end, but says nothing into the new run.
-  it('lets a play still running report nothing once the story is drawn afresh again', async () => {
-    const preview = await createPreview();
-    const gate = () => {
-      let open = () => {};
-      play.mockImplementationOnce(() => new Promise<void>((resolve) => (open = resolve)));
-      return () => open();
-    };
-    const releaseFirst = gate();
-    const updating = preview.updateStoryCode({ storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-    const releaseSecond = gate();
-    const resetting = preview.resetStoryCode({ storyId });
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
-    emit.mockClear();
-    const phases = () =>
-      emit.mock.calls
-        .filter(([type]) => type === STORY_RENDER_PHASE_CHANGED)
-        .map(([, payload]) => (payload as any).newPhase);
-
-    releaseFirst();
-    await updating;
-    expect(phases()).toEqual([]);
-
-    releaseSecond();
-    await resetting;
-    await vi.waitFor(() => expect(phases()).toContain('finished'));
-    expect(phases().filter((phase) => phase === 'played')).toHaveLength(1);
-    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
-  });
-
-  it('lets a play that fails once the story was drawn afresh again say nothing', async () => {
+  it('keeps the story drawn from typed code when its play function fails after a remount', async () => {
     const parameters = { throwPlayFunctionExceptions: true };
     const preview = await createPreview({
       exports: storyExports({ Primary: { args: { label: 'Hello' }, play, parameters } }),
     });
-    let fail = () => {};
-    play.mockImplementationOnce(
-      () => new Promise<void>((_, reject) => (fail = () => reject(new Error('Gone'))))
-    );
-    const updating = preview.updateStoryCode({ storyId, code: '<Button />' });
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-    await preview.resetStoryCode({ storyId });
-    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
-    emit.mockClear();
-
-    fail();
-    await updating;
-
-    expect(emit).not.toHaveBeenCalledWith(PLAY_FUNCTION_THREW_EXCEPTION, expect.anything());
-    expect(emit).not.toHaveBeenCalledWith(STORY_THREW_EXCEPTION, expect.anything());
-    expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
-  });
-
-  it('keeps the story drawn from typed code when its play function then fails', async () => {
-    const parameters = { throwPlayFunctionExceptions: true };
-    const preview = await createPreview({
-      exports: storyExports({ Primary: { args: { label: 'Hello' }, play, parameters } }),
-    });
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await settled();
     play.mockRejectedValueOnce(new Error('Unable to find a menu button'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    await preview.storyRenders[0]!.remount();
     await settled();
 
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
@@ -487,24 +396,6 @@ describe('code typed for a story', () => {
     expect(drawn.get('story-canvas')).toBe('decorated(file(Hello))');
   });
 
-  // Only where a project has play functions throw: by default they fail in the Interactions panel.
-  it('shows a play function that fails on the render of the file again, also after a reset', async () => {
-    const parameters = { throwPlayFunctionExceptions: true };
-    const preview = await createPreview({
-      exports: storyExports({ Primary: { args: { label: 'Hello' }, play, parameters } }),
-    });
-    await preview.updateStoryCode({ storyId, code: '<Button />' });
-    await settled();
-    play.mockRejectedValueOnce(new Error('Unable to find a menu button'));
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    await preview.resetStoryCode({ storyId });
-
-    await vi.waitFor(() =>
-      expect(emit).toHaveBeenCalledWith(STORY_THREW_EXCEPTION, expect.anything())
-    );
-  });
-
   it('says the names the file of a story hands out, and none for a story it does not have', async () => {
     const preview = await createPreview();
 
@@ -546,34 +437,16 @@ describe('code typed for a story', () => {
   });
 });
 
-describe('the args of typed code', () => {
-  const withArgs = storyExports({
-    Primary: { args: { label: 'Hi' }, render: (args: object) => args },
-  });
-  // As the renderer's dialect registers itself in the preview.
-  const drawnByRender = () =>
-    vi.stubGlobal(Symbol.for('storybook/code-element/dialect') as unknown as string, {
-      drawnByRender: true,
+describe('the render of a story', () => {
+  it("is said where it is its own, not the project's", async () => {
+    const own = storyExports({
+      Primary: { args: { label: 'Hi' }, render: (args: object) => args },
     });
-
-  it("are drawn with typed markup by the story's own render that takes them", async () => {
-    drawnByRender();
-    const preview = await createPreview({ exports: withArgs });
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId, drawnWithArgs: true });
-  });
-
-  it('are not where the dialect draws typed code itself', async () => {
-    const preview = await createPreview({ exports: withArgs });
-    expect(await preview.storyCode({ storyId })).toEqual({ storyId });
-  });
-
-  it('are not where the renderer draws the story, or its own render takes none', async () => {
-    drawnByRender();
-    expect(await (await createPreview()).storyCode({ storyId })).toEqual({ storyId });
-    const without = storyExports({ Primary: { render: () => 'none' } });
-    expect(await (await createPreview({ exports: without })).storyCode({ storyId })).toEqual({
+    expect(await (await createPreview({ exports: own })).storyCode({ storyId })).toEqual({
       storyId,
+      ownRender: true,
     });
+    expect(await (await createPreview()).storyCode({ storyId })).toEqual({ storyId });
   });
 });
 
@@ -628,14 +501,19 @@ describe('a story whose code cannot be edited', () => {
 
   it('says the Content Security Policy forbids typed code, from the first try on', async () => {
     const preview = await createPreview();
-    renderFromCode.mockRejectedValueOnce(new EvalError('unsafe-eval is not allowed'));
+    vi.stubGlobal(
+      'Function',
+      class {
+        constructor() {
+          throw new EvalError('unsafe-eval is not allowed');
+        }
+      }
+    );
 
     await preview.updateStoryCode({ storyId, code: '<Button />' });
     expect(await preview.storyCode({ storyId })).toEqual({ storyId, readOnly: true });
     expect(storyCodeEvents()).toHaveLength(1);
-
-    await preview.updateStoryCode({ storyId, code: '<Button />' });
-    expect(renderFromCode).toHaveBeenCalledTimes(1);
+    expect(renderFromCode).not.toHaveBeenCalled();
   });
 });
 

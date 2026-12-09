@@ -711,56 +711,6 @@ export const SaysTheLineOfWhatIsMissing: Story = {
   },
 };
 
-/**
- * What is given on draws the story in a frame, whose play function may take the focus to open a
- * menu, and pulling the focus away before the story has settled can close the menu again: the
- * editor leaves the focus there until the story has settled, and takes it back then, so the next
- * key is typed in the code. Afterwards, a reader who goes into the story keeps the focus there.
- */
-export const TakesBackTheFocusOnceTheStorySettled: Story = {
-  args: { code: '<Button />', onChange: fn() },
-  render: function Render(args) {
-    const frame = React.useRef<HTMLIFrameElement>(null);
-    const [playing, setPlaying] = React.useState(false);
-    return (
-      <>
-        <StoryCode
-          {...args}
-          holdsFocus={playing}
-          onChange={(code) => {
-            args.onChange?.(code);
-            setPlaying(true);
-            setTimeout(() => frame.current?.contentDocument?.querySelector('button')?.focus(), 20);
-          }}
-        />
-        <button type="button" onClick={() => setPlaying(false)}>
-          Settled
-        </button>
-        <iframe ref={frame} title="story" srcDoc="<button>Open</button>" />
-      </>
-    );
-  },
-  play: async ({ args, canvas, canvasElement }) => {
-    const editor = await editorOf(canvasElement);
-    const frame = canvasElement.querySelector('iframe')!;
-    await userEvent.type(editor, ' ');
-    await waitFor(() => expect(args.onChange).toHaveBeenCalled());
-    await waitFor(() => expect(document.activeElement).toBe(frame));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    await expect(document.activeElement).toBe(frame);
-
-    // Settled, as the preview says once the render is done.
-    canvas.getByRole('button', { name: 'Settled' }).click();
-    await waitFor(() => expect(document.activeElement).toBe(editor));
-    await userEvent.keyboard('x');
-    await waitFor(() => expect(editor.textContent).toContain('x'));
-
-    frame.contentDocument!.querySelector('button')!.focus();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await expect(document.activeElement).toBe(frame);
-  },
-};
-
 const buttonProps = {
   label: { name: 'label', type: { name: 'string', required: true } },
   variant: {

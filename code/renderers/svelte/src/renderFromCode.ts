@@ -59,20 +59,18 @@ export const renderFromCode = ((code, { scope, onError }) => {
   // The names the markup writes as a tag: a component's starts with a capital.
   const tags = new Set(code.match(/(?<=<)[A-Z][\w$]*/g));
   // The module stands in a block, so what it declares at its top can have a name of the story file.
-  let Markup: SvelteRenderer['component'];
-  try {
-    Markup = new Function('$', ...names, `'use strict';\n{\n${body}\nreturn ${componentName};\n}`)(
-      $,
-      ...names.map((name) =>
-        tags.has(name) && typeof scope[name] === 'function'
-          ? namingSpies(scope[name] as (...args: unknown[]) => unknown)
-          : scope[name]
-      )
-    );
-  } catch (error) {
-    // The stub in `entry-preview` has run code already, so this is not the Content Security Policy.
-    throw error instanceof EvalError ? new Error(String(error)) : error;
-  }
+  const Markup: SvelteRenderer['component'] = new Function(
+    '$',
+    ...names,
+    `'use strict';\n{\n${body}\nreturn ${componentName};\n}`
+  )(
+    $,
+    ...names.map((name) =>
+      tags.has(name) && typeof scope[name] === 'function'
+        ? namingSpies(scope[name] as (...args: unknown[]) => unknown)
+        : scope[name]
+    )
+  );
 
   return (args) => ({
     Component: TypedMarkup as SvelteRenderer['component'],

@@ -69,6 +69,10 @@ export function defineEmptyInitFeatures() {
             name: 'Storybook init from empty directory (Linux NPM)',
             working_directory: '/tmp',
             command: [
+              // Init installs Playwright's browser with its system packages through apt. The image's
+              // package lists name versions the Ubuntu archive may have replaced since, which then
+              // fail to download, so fetch the current lists first.
+              `sudo apt-get update -qq`,
               `mkdir empty-react-vite-ts`,
               `cd empty-react-vite-ts`,
               `npm set registry http://localhost:6001`,

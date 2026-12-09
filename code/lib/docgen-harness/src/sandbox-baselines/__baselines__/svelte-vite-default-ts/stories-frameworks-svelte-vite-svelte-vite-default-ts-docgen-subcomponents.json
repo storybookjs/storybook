@@ -413,7 +413,7 @@
   },
   "id": "stories-frameworks-svelte-vite-svelte-vite-default-ts-docgen-subcomponents",
   "jsDocTags": {},
-  "name": "Ts",
+  "name": "Parts.Ts",
   "path": "./src/stories/frameworks/svelte-vite_svelte-vite-default-ts/docgen/subcomponents.stories.ts",
   "subcomponents": {
     "Jsdoc": {

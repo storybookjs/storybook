@@ -11,17 +11,27 @@ const onClick = {
 };
 
 describe('tableArgTypes', () => {
-  it('types an output as the handler it is, which no control writes', () => {
-    expect(tableArgTypes({ label, onClick }, {})).toEqual({
+  it('types an output and a method as the functions they are, which no control writes', () => {
+    const reset = {
+      name: 'reset',
+      type: { name: 'other' as const, value: 'void' },
+      table: { category: 'methods' },
+    };
+
+    expect(tableArgTypes({ label, onClick, reset }, {})).toEqual({
       label,
       onClick: { ...onClick, type: { name: 'function' } },
+      reset: { ...reset, type: { name: 'function' } },
     });
   });
 
   it('gives no row to the attributes its selector names, nor to content it does not draw', () => {
     const rows = tableArgTypes(
       { label },
-      { selector: 'button[sbAction], a[sbAction][tone=quiet]', projectsContent: false }
+      {
+        selector: 'button[sbAction]:not([disabled]), a[sbAction][tone=quiet]',
+        projectsContent: false,
+      }
     );
 
     expect(rows).toEqual({

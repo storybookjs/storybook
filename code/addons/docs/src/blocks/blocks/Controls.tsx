@@ -115,7 +115,9 @@ const ControlsTables: FC<ControlsTablesProps> = ({
   const card = Boolean(storyCode.said && !storyCode.said.readOnly);
 
   if (Object.keys(subcomponentRows).length === 0) {
-    if (!(Object.keys(filteredMainRows).length > 0 || Object.keys(args).length > 0)) {
+    // A row the table hides is no control either.
+    const shown = Object.values(filteredMainRows).filter((row) => !row?.table?.disable);
+    if (!(shown.length > 0 || Object.keys(args).length > 0)) {
       return null;
     }
 

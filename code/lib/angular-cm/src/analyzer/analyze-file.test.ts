@@ -19,11 +19,11 @@
  * The same behaviours are additionally pinned against Compodoc's output over a shared fixture corpus
  * in `@storybook/docgen-harness`; this file is about the analyzer on its own terms.
  */
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type {
   AngularClassMeta,
@@ -342,6 +342,7 @@ describe('standalone', () => {
 describe('what stands between the tags of a component', () => {
   it('is drawn where its template, in the decorator or in its file, has an <ng-content>', () => {
     const dir = mkdtempSync(join(tmpdir(), 'angular-cm-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     writeFileSync(join(dir, 'card.html'), '<div><ng-content select="header" /></div>');
     writeFileSync(join(dir, 'plain.html'), '<div>{{ label }}</div>');
     const meta = analyze(`
@@ -353,10 +354,10 @@ describe('what stands between the tags of a component', () => {
       @Component({ selector: 'sb-label', template: '<b>{{ label }}</b>' })
       export class LabelComponent {}
 
-      @Component({ selector: 'sb-card', templateUrl: '${join(dir, 'card.html')}' })
+      @Component({ selector: 'sb-card', templateUrl: ${JSON.stringify(join(dir, 'card.html'))} })
       export class CardComponent {}
 
-      @Component({ selector: 'sb-plain', templateUrl: '${join(dir, 'plain.html')}' })
+      @Component({ selector: 'sb-plain', templateUrl: ${JSON.stringify(join(dir, 'plain.html'))} })
       export class PlainComponent {}
 
       @Component({ selector: 'sb-missing', templateUrl: './missing.html' })

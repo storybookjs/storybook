@@ -218,6 +218,21 @@ describe('selectLiveSnippetForStory', () => {
     });
   });
 
+  it('says that a partial snippet is partial, whether it follows the args or not yet', () => {
+    const partial: StoryDocsPayload = {
+      ...payloadWithWarning,
+      stories: { [storyId]: { ...payloadWithWarning.stories[storyId]!, partial: true } },
+    };
+    expect(selectLiveSnippetForStory(partial, storyId, changed, printHole)).toMatchObject({
+      live: true,
+      partial: true,
+    });
+    expect(selectLiveSnippetForStory(partial, storyId, { args: {} }, printHole)).toMatchObject({
+      live: true,
+      partial: true,
+    });
+  });
+
   it('selects the static snippet with a warning that it does not follow without a hole printer or a template', () => {
     const stale = `${warning} The snippet does not follow the changed args.`;
     expect(selectLiveSnippetForStory(payloadWithWarning, storyId, changed, undefined)).toEqual({

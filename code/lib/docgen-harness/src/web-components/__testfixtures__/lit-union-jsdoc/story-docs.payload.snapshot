@@ -11,6 +11,13 @@
     },
     "webcomponentsfixtures-lit-union-jsdoc--dom-node": {
       "id": "webcomponentsfixtures-lit-union-jsdoc--dom-node",
+      "markup": "() => {
+  const el = document.createElement('lit-union-jsdoc');
+  el.setAttribute('variant', String('secondary'));
+  el.setAttribute('old-label', String('Old'));
+  el.setAttribute('label', String('Current'));
+  return el;
+}",
       "name": "Dom Node",
       "snippet": "const DomNode = () => {
   const el = document.createElement('lit-union-jsdoc');

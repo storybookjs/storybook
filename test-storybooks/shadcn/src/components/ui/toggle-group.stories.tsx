@@ -12,12 +12,12 @@ import { useState } from "react"
 
 import preview from "#.storybook/preview"
 
+/** A set of two-state buttons that can be toggled on or off. */
 const meta = preview.meta({
   title: "Components/Toggle Group",
   component: ToggleGroup,
 })
 
-/** With `multiple`, any number of the group is pressed at a time. */
 export const Demo = meta.story(() => (
   <ToggleGroup variant="outline" multiple>
     <ToggleGroupItem value="bold" aria-label="Toggle bold">
@@ -32,7 +32,7 @@ export const Demo = meta.story(() => (
   </ToggleGroup>
 ))
 
-/** One of the group is pressed at a time. */
+/** Use `variant="outline"` for an outline style. */
 export const Outline = meta.story(() => (
   <ToggleGroup variant="outline" defaultValue={["all"]}>
     <ToggleGroupItem value="all" aria-label="Toggle all">
@@ -44,6 +44,7 @@ export const Outline = meta.story(() => (
   </ToggleGroup>
 ))
 
+/** Use the `size` prop to change the size of the toggle group. */
 export const Sizes = meta.story(() => (
   <div className="flex flex-col gap-4">
     <ToggleGroup size="sm" defaultValue={["top"]} variant="outline">
@@ -77,7 +78,7 @@ export const Sizes = meta.story(() => (
   </div>
 ))
 
-/** `spacing` is the room between the items, in steps of the spacing scale. */
+/** Use `spacing` to add spacing between toggle group items. */
 export const Spacing = meta.story(() => (
   <ToggleGroup size="sm" defaultValue={["top"]} variant="outline" spacing={2}>
     <ToggleGroupItem value="top" aria-label="Toggle top">
@@ -95,6 +96,7 @@ export const Spacing = meta.story(() => (
   </ToggleGroup>
 ))
 
+/** Use `orientation="vertical"` for vertical toggle groups. */
 export const Vertical = meta.story(() => (
   <ToggleGroup
     multiple
@@ -128,6 +130,7 @@ export const Disabled = meta.story(() => (
   </ToggleGroup>
 ))
 
+/** A custom toggle group example. */
 export const FontWeightSelector = meta.story(() => {
   const [fontWeight, setFontWeight] = useState("normal")
   return (
@@ -184,6 +187,7 @@ export const FontWeightSelector = meta.story(() => {
   )
 })
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <ToggleGroup variant="outline" defaultValue={["list"]} dir="rtl">
     <ToggleGroupItem value="list" aria-label="قائمة">

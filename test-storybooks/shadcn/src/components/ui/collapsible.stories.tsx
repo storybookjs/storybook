@@ -27,12 +27,12 @@ import { useState } from "react"
 
 import preview from "#.storybook/preview"
 
+/** An interactive component which expands/collapses a panel. */
 const meta = preview.meta({
   title: "Components/Collapsible",
   component: Collapsible,
 })
 
-/** The trigger shows and hides the content; what is outside it stays. */
 export const Demo = meta.story(() => {
   const [isOpen, setIsOpen] = useState(false)
 
@@ -91,7 +91,7 @@ export const Basic = meta.story(() => (
   </Card>
 ))
 
-/** Whether it is open is the caller's: it is held in state, and the trigger's icon follows it. */
+/** Use a trigger button to reveal additional settings. */
 export const Settings = meta.story(() => {
   const [isOpen, setIsOpen] = useState(false)
 
@@ -144,7 +144,7 @@ export const Settings = meta.story(() => {
   )
 })
 
-/** Collapsibles nest: a file tree is a collapsible per folder. */
+/** Use nested collapsibles to build a file tree. In a conversation, this is the [File Tree](/docs/ai-elements/base/file-tree) pattern. */
 export const FileTree = meta.story(() => (
   <Card className="mx-auto w-full max-w-[16rem] gap-2" size="sm">
     <CardHeader>
@@ -484,6 +484,7 @@ export const FileTree = meta.story(() => (
   </Card>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => {
   const [isOpen, setIsOpen] = useState(false)
 

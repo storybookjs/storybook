@@ -27,6 +27,7 @@ import { DayPicker } from "react-day-picker/persian"
 
 import preview from "#.storybook/preview"
 
+/** A calendar component that allows users to select a date or a range of dates. */
 const meta = preview.meta({ title: "Components/Calendar", component: Calendar })
 
 export const Demo = meta.story(() => {
@@ -238,7 +239,7 @@ function CalendarHijriCalendarDayButton({
   )
 }
 
-/** The Persian (Hijri, Jalali) calendar: the calendar built on the `DayPicker` of `react-day-picker/persian`. */
+/** To use the Persian calendar, edit `components/ui/calendar.tsx` and replace `react-day-picker` with `react-day-picker/persian`. */
 export const Hijri = meta.story(() => {
   const vazirmatn = Vazirmatn({ subsets: ["arabic"] })
 
@@ -259,12 +260,12 @@ export const Hijri = meta.story(() => {
   )
 })
 
-/** `className="rounded-lg border"` styles the calendar. */
+/** A basic calendar component. We used `className="rounded-lg border"` to style the calendar. */
 export const Basic = meta.story(() => (
   <Calendar mode="single" className="rounded-lg border" />
 ))
 
-/** `mode="range"` selects a range of dates. */
+/** Use the `mode="range"` prop to enable range selection. */
 export const CalendarRange = meta.story(() => {
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 0, 12),
@@ -283,7 +284,7 @@ export const CalendarRange = meta.story(() => {
   )
 })
 
-/** `captionLayout="dropdown"` shows month and year dropdowns. */
+/** Use `captionLayout="dropdown"` to show month and year dropdowns. */
 export const Caption = meta.story(() => (
   <Calendar
     mode="single"
@@ -292,7 +293,6 @@ export const Caption = meta.story(() => (
   />
 ))
 
-/** Buttons pick a date, and move the calendar to its month. */
 export const Presets = meta.story(() => {
   const [date, setDate] = React.useState<Date | undefined>(
     new Date(new Date().getFullYear(), 1, 12)
@@ -390,7 +390,6 @@ export const Presets = meta.story(() => {
   )
 })
 
-/** A date and a start and end time. */
 export const Time = meta.story(() => {
   const [date, setDate] = React.useState<Date | undefined>(
     new Date(new Date().getFullYear(), new Date().getMonth(), 12)
@@ -444,7 +443,6 @@ export const Time = meta.story(() => {
   )
 })
 
-/** Booked dates are disabled, and struck through by a modifier. */
 export const BookedDates = meta.story(() => {
   const [date, setDate] = React.useState<Date | undefined>(
     new Date(new Date().getFullYear(), 0, 6)
@@ -477,7 +475,6 @@ export const BookedDates = meta.story(() => {
   )
 })
 
-/** Each day shows a price: `components.DayButton` draws the days. */
 export const CustomDays = meta.story(() => {
   const [range, setRange] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 11, 8),
@@ -519,7 +516,7 @@ export const CustomDays = meta.story(() => {
   )
 })
 
-/** `showWeekNumber` shows the week numbers. */
+/** Use `showWeekNumber` to show week numbers. */
 export const WeekNumbers = meta.story(() => {
   const [date, setDate] = React.useState<Date | undefined>(
     new Date(new Date().getFullYear(), 0, 12)
@@ -540,6 +537,11 @@ export const WeekNumbers = meta.story(() => {
   )
 })
 
+/**
+ * To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl).
+ *
+ * See also the [Hijri Guide](#persian--hijri--jalali-calendar) for enabling the Persian / Hijri / Jalali calendar.
+ */
 export const Rtl = meta.story(() => {
   const [date, setDate] = React.useState<Date | undefined>(new Date())
 

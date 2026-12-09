@@ -35,12 +35,9 @@ import { toast } from "sonner"
 
 import preview from "#.storybook/preview"
 
+/** A drawer component for React. */
 const meta = preview.meta({ title: "Components/Drawer", component: Drawer })
 
-/**
- * Open and the chosen time are the caller's: confirming closes the drawer and says the time. It
- * comes from the bottom on a phone, with a swipe handle, and from the right elsewhere.
- */
 export const Demo = meta.story(() => {
   const [open, setOpen] = React.useState(false)
   const [deliveryTime, setDeliveryTime] = React.useState("asap")
@@ -161,7 +158,11 @@ export const Demo = meta.story(() => {
   )
 })
 
-/** `swipeDirection` is the side the drawer comes from: `up`, `right`, `down` or `left`. */
+/**
+ * Use the `swipeDirection` prop to set the side of the drawer.
+ *
+ * Available options are `up`, `right`, `down`, and `left`.
+ */
 export const Sides = meta.story(() => (
   <Drawer swipeDirection="left">
     <DrawerTrigger render={<Button variant="secondary" />}>
@@ -182,7 +183,7 @@ export const Sides = meta.story(() => (
   </Drawer>
 ))
 
-/** `showSwipeHandle` shows a handle to swipe the drawer away with. */
+/** Use `showSwipeHandle` on `Drawer` to render a swipe handle. */
 export const SwipeHandle = meta.story(() => (
   <Drawer showSwipeHandle>
     <DrawerTrigger render={<Button variant="secondary" />}>
@@ -203,7 +204,7 @@ export const SwipeHandle = meta.story(() => (
   </Drawer>
 ))
 
-/** A drawer opens another from inside it; the ones below stay, stacked behind. */
+/** Open drawers from inside another drawer. Parent drawers stay mounted and stack behind the frontmost drawer. */
 export const Nested = meta.story(() => {
   const isMobile = useIsMobile()
   return (
@@ -304,10 +305,7 @@ export const Nested = meta.story(() => {
   )
 })
 
-/**
- * `modal={false}` leaves the rest of the page usable, and `disablePointerDismissal` keeps the
- * drawer open on a press outside it.
- */
+/** Set `modal={false}` to allow interaction with the rest of the page while the drawer is open. Combine with `disablePointerDismissal` to prevent the drawer from closing on outside presses. Use `modal="trap-focus"` to keep focus inside the drawer while leaving scroll and pointer interaction unrestricted. */
 export const NonModal = meta.story(() => (
   <Drawer modal={false} disablePointerDismissal swipeDirection="right">
     <DrawerTrigger render={<Button variant="outline" />}>
@@ -327,7 +325,11 @@ export const NonModal = meta.story(() => (
   </Drawer>
 ))
 
-/** `snapPoints` are the heights the drawer snaps to: a length, or a fraction of the screen. */
+/**
+ * Use `snapPoints` to snap a drawer to preset heights. Numbers between `0` and `1` represent fractions of the viewport. Numbers greater than `1` are treated as pixel values. String values support `px` and `rem` units. Snap points apply to vertical drawers.
+ *
+ * Track the active snap point with the controlled `snapPoint` and `onSnapPointChange` props. At the full snap point, the drawer gets a `data-expanded` attribute you can style with the `data-expanded:` variant.
+ */
 export const SnapPoints = meta.story(() => (
   <Drawer snapPoints={["31rem", 1]} showSwipeHandle>
     <DrawerTrigger render={<Button variant="outline" />}>
@@ -351,7 +353,7 @@ export const SnapPoints = meta.story(() => (
   </Drawer>
 ))
 
-/** A dialog on a large screen, and a drawer on a small one, with the same form. */
+/** You can combine the `Dialog` and `Drawer` components to create a responsive dialog. This renders a `Dialog` component on desktop and a `Drawer` on mobile. */
 export const DrawerDialog = meta.story(() => {
   const [open, setOpen] = React.useState(false)
   const isDesktop = useMediaQuery("(min-width: 768px)")

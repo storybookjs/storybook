@@ -46,6 +46,7 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** Command menu for search and quick actions. */
 const meta = preview.meta({ title: "Components/Command", component: Command })
 
 export const Demo = meta.story(() => (
@@ -89,7 +90,7 @@ export const Demo = meta.story(() => (
   </Command>
 ))
 
-/** In a dialog, whose `open` state is the caller's. */
+/** A simple command menu in a dialog. */
 export const Basic = meta.story(() => {
   const [open, setOpen] = React.useState(false)
 
@@ -152,6 +153,7 @@ export const Shortcuts = meta.story(() => {
   )
 })
 
+/** A command menu with groups, icons and separators. */
 export const Groups = meta.story(() => {
   const [open, setOpen] = React.useState(false)
 
@@ -204,6 +206,7 @@ export const Groups = meta.story(() => {
   )
 })
 
+/** Scrollable command menu with multiple items. */
 export const Scrollable = meta.story(() => {
   const [open, setOpen] = React.useState(false)
 
@@ -345,6 +348,7 @@ export const Scrollable = meta.story(() => {
   )
 })
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Command className="max-w-sm rounded-lg border" dir="rtl">
     <CommandInput placeholder="اكتب أمرًا أو ابحث..." dir="rtl" />

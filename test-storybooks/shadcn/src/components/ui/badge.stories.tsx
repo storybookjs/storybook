@@ -4,6 +4,7 @@ import { ArrowUpRightIcon, BadgeCheck, BookmarkIcon } from "lucide-react"
 
 import preview from "#.storybook/preview"
 
+/** Displays a badge or a component that looks like a badge. */
 const meta = preview.meta({ title: "Components/Badge", component: Badge })
 
 export const Demo = meta.story(() => (
@@ -15,6 +16,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
+/** Use the `variant` prop to change the variant of the badge. */
 export const Variants = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Badge>Default</Badge>
@@ -25,7 +27,7 @@ export const Variants = meta.story(() => (
   </div>
 ))
 
-/** `data-icon="inline-start"` or `"inline-end"` puts the icon before or after the text. */
+/** You can render an icon inside the badge. Use `data-icon="inline-start"` to render the icon on the left and `data-icon="inline-end"` to render the icon on the right. */
 export const Icon = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Badge variant="secondary">
@@ -39,7 +41,7 @@ export const Icon = meta.story(() => (
   </div>
 ))
 
-/** A spinner takes the place of an icon, with the same `data-icon`. */
+/** You can render a spinner inside the badge. Remember to add the `data-icon="inline-start"` or `data-icon="inline-end"` prop to the spinner. */
 export const BadgeSpinner = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Badge variant="destructive">
@@ -53,14 +55,14 @@ export const BadgeSpinner = meta.story(() => (
   </div>
 ))
 
-/** `render` makes the badge a link. */
+/** Use the `render` prop to render a link as a badge. */
 export const Link = meta.story(() => (
   <Badge render={<a href="#link" />}>
     Open Link <ArrowUpRightIcon data-icon="inline-end" />
   </Badge>
 ))
 
-/** Colors of your own are classes on the badge. */
+/** You can customize the colors of a badge by adding custom classes such as `bg-green-50 dark:bg-green-800` to the `Badge` component. */
 export const Colors = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Badge className="bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
@@ -81,6 +83,7 @@ export const Colors = meta.story(() => (
   </div>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="flex w-full flex-wrap justify-center gap-2" dir="rtl">
     <Badge>شارة</Badge>

@@ -12,6 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 
 import preview from "#.storybook/preview"
 
+/** A set of checkable buttons—known as radio buttons—where no more than one of the buttons can be checked at a time. */
 const meta = preview.meta({
   title: "Components/Radio Group",
   component: RadioGroup,
@@ -34,6 +35,7 @@ export const Demo = meta.story(() => (
   </RadioGroup>
 ))
 
+/** Radio group items with a description using the `Field` component. */
 export const Description = meta.story(() => (
   <RadioGroup defaultValue="comfortable" className="w-fit">
     <Field orientation="horizontal">
@@ -62,7 +64,7 @@ export const Description = meta.story(() => (
   </RadioGroup>
 ))
 
-/** A `FieldLabel` around the whole `Field` makes each card one thing to click. */
+/** Use `FieldLabel` to wrap the entire `Field` for a clickable card-style selection. */
 export const ChoiceCard = meta.story(() => (
   <RadioGroup defaultValue="plus" className="max-w-sm">
     <FieldLabel htmlFor="plus-plan">
@@ -95,7 +97,7 @@ export const ChoiceCard = meta.story(() => (
   </RadioGroup>
 ))
 
-/** A `FieldSet` with a `FieldLegend` and a `FieldDescription` names the group. */
+/** Use `FieldSet` and `FieldLegend` to group radio items with a label and description. */
 export const Fieldset = meta.story(() => (
   <FieldSet className="w-full max-w-xs">
     <FieldLegend variant="label">Subscription Plan</FieldLegend>
@@ -125,7 +127,7 @@ export const Fieldset = meta.story(() => (
   </FieldSet>
 ))
 
-/** `disabled` on an item disables that one option; `data-disabled` on its `Field` styles its label. */
+/** Use the `disabled` prop on `RadioGroup` to disable all items. */
 export const Disabled = meta.story(() => (
   <RadioGroup defaultValue="option2" className="w-fit">
     <Field orientation="horizontal" data-disabled>
@@ -149,7 +151,7 @@ export const Disabled = meta.story(() => (
   </RadioGroup>
 ))
 
-/** `aria-invalid` marks the items invalid; `data-invalid` on each `Field` styles the rest. */
+/** Use `aria-invalid` on `RadioGroupItem` and `data-invalid` on `Field` to show validation errors. */
 export const Invalid = meta.story(() => (
   <FieldSet className="w-full max-w-xs">
     <FieldLegend variant="label">Notification Preferences</FieldLegend>
@@ -179,6 +181,7 @@ export const Invalid = meta.story(() => (
   </FieldSet>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <RadioGroup defaultValue="comfortable" className="w-fit" dir="rtl">
     <Field orientation="horizontal">

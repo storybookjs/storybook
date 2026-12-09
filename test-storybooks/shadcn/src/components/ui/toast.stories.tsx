@@ -3,9 +3,9 @@ import { Toast, toast } from "@/components/ui/toast"
 
 import preview from "#.storybook/preview"
 
+/** A succinct message that is displayed temporarily. */
 const meta = preview.meta({ title: "Components/Toast", component: Toast })
 
-/** A toast is called, not placed: the button adds one, and its action closes it. */
 export const Demo = meta.story(() => (
   <Button
     variant="outline"
@@ -26,7 +26,10 @@ export const Demo = meta.story(() => (
   </Button>
 ))
 
-/** The `type` gives the toast its status icon. */
+/**
+ * Set the `type` option to render a status icon. The built-in renderer recognizes
+ * `success`, `info`, `warning`, `error`, and `loading`.
+ */
 export const Types = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Button
@@ -83,7 +86,10 @@ export const Types = meta.story(() => (
   </div>
 ))
 
-/** One toast follows a task through loading, success and error. */
+/**
+ * Use `toast.promise` to update one toast as an asynchronous task moves through
+ * loading, success, and error states.
+ */
 export const ToastPromise = meta.story(() => (
   <Button
     variant="outline"

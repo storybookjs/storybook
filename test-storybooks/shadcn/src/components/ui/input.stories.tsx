@@ -26,6 +26,7 @@ import { InfoIcon } from "lucide-react"
 
 import preview from "#.storybook/preview"
 
+/** A text input component for forms and user data entry with built-in styling and accessibility features. */
 const meta = preview.meta({ title: "Components/Input", component: Input })
 
 export const Demo = meta.story(() => (
@@ -40,7 +41,10 @@ export const Demo = meta.story(() => (
 
 export const Basic = meta.story(() => <Input placeholder="Enter text" />)
 
-/** `Field`, `FieldLabel` and `FieldDescription` give the input a label and a description. */
+/**
+ * Use `Field`, `FieldLabel`, and `FieldDescription` to create an input with a
+ * label and description.
+ */
 export const InputField = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="input-field-username">Username</FieldLabel>
@@ -55,7 +59,7 @@ export const InputField = meta.story(() => (
   </Field>
 ))
 
-/** A `FieldGroup` stacks several fields into a form. */
+/** Use `FieldGroup` to show multiple `Field` blocks and to build forms. */
 export const Fieldgroup = meta.story(() => (
   <FieldGroup>
     <Field>
@@ -82,7 +86,7 @@ export const Fieldgroup = meta.story(() => (
   </FieldGroup>
 ))
 
-/** `disabled` disables the input; `data-disabled` on the `Field` styles its label. */
+/** Use the `disabled` prop to disable the input. To style the disabled state, add the `data-disabled` attribute to the `Field` component. */
 export const Disabled = meta.story(() => (
   <Field data-disabled>
     <FieldLabel htmlFor="input-demo-disabled">Email</FieldLabel>
@@ -91,7 +95,7 @@ export const Disabled = meta.story(() => (
   </Field>
 ))
 
-/** `aria-invalid` marks the input invalid; `data-invalid` on the `Field` styles the rest. */
+/** Use the `aria-invalid` prop to mark the input as invalid. To style the invalid state, add the `data-invalid` attribute to the `Field` component. */
 export const Invalid = meta.story(() => (
   <Field data-invalid>
     <FieldLabel htmlFor="input-invalid">Invalid Input</FieldLabel>
@@ -100,6 +104,7 @@ export const Invalid = meta.story(() => (
   </Field>
 ))
 
+/** Use the `type="file"` prop to create a file input. */
 export const InputFile = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="picture">Picture</FieldLabel>
@@ -108,7 +113,10 @@ export const InputFile = meta.story(() => (
   </Field>
 ))
 
-/** A horizontal `Field` puts the input and its button on one line. */
+/**
+ * Use `Field` with `orientation="horizontal"` to create an inline input.
+ * Pair with `Button` to create a search input with a button.
+ */
 export const Inline = meta.story(() => (
   <Field orientation="horizontal">
     <Input type="search" placeholder="Search..." />
@@ -116,6 +124,7 @@ export const Inline = meta.story(() => (
   </Field>
 ))
 
+/** Use a grid layout to place multiple inputs side by side. */
 export const Grid = meta.story(() => (
   <FieldGroup className="grid max-w-sm grid-cols-2">
     <Field>
@@ -129,6 +138,7 @@ export const Grid = meta.story(() => (
   </FieldGroup>
 ))
 
+/** Use the `required` attribute to indicate required inputs. */
 export const Required = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="input-required">
@@ -139,6 +149,7 @@ export const Required = meta.story(() => (
   </Field>
 ))
 
+/** Use `Badge` in the label to highlight a recommended field. */
 export const InputBadge = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="input-badge">
@@ -155,7 +166,7 @@ export const InputBadge = meta.story(() => (
   </Field>
 ))
 
-/** Icons, text or buttons inside the input come from an `InputGroup`. */
+/** To add icons, text, or buttons inside an input, use the `InputGroup` component. See the [Input Group](/docs/components/input-group) component for more examples. */
 export const InputInputGroup = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="input-group-url">Website URL</FieldLabel>
@@ -171,7 +182,7 @@ export const InputInputGroup = meta.story(() => (
   </Field>
 ))
 
-/** A `ButtonGroup` joins the input to a button. */
+/** To add buttons to an input, use the `ButtonGroup` component. See the [Button Group](/docs/components/button-group) component for more examples. */
 export const InputButtonGroup = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="input-button-group">Search</FieldLabel>
@@ -182,6 +193,7 @@ export const InputButtonGroup = meta.story(() => (
   </Field>
 ))
 
+/** A full form example with multiple inputs, a select, and a button. */
 export const Form = meta.story(() => (
   <form className="w-full max-w-sm">
     <FieldGroup>
@@ -238,6 +250,7 @@ export const Form = meta.story(() => (
   </form>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Field dir="rtl">
     <FieldLabel htmlFor="input-rtl-api-key">مفتاح API</FieldLabel>

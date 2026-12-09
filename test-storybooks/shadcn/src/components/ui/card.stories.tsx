@@ -17,6 +17,7 @@ import { useState } from "react"
 
 import preview from "#.storybook/preview"
 
+/** Displays a card with header, content, and footer. */
 const meta = preview.meta({ title: "Components/Card", component: Card })
 
 export const Demo = meta.story(() => (
@@ -68,7 +69,7 @@ export const Demo = meta.story(() => (
   </Card>
 ))
 
-/** A small card has less room between and around its parts. */
+/** Use the `size="sm"` prop to set the size of the card to small. The small size variant uses smaller spacing. */
 export const Small = meta.story(() => (
   <Card size="sm" className="mx-auto w-full max-w-xs">
     <CardHeader>
@@ -104,7 +105,7 @@ export const Small = meta.story(() => (
   </Card>
 ))
 
-/** The `--card-spacing` variable sets the room between the parts and around them. */
+/** In addition to the `size` prop, you can use the `--card-spacing` CSS variable to control the spacing between sections and the inset of card parts. */
 export const Spacing = meta.story(() => {
   const [spacing, setSpacing] = useState("[--card-spacing:--spacing(4)]")
 
@@ -184,7 +185,7 @@ export const Spacing = meta.story(() => {
   )
 })
 
-/** Content goes edge to edge with negative margins of `--card-spacing`. */
+/** Use negative margins with `-mx-(--card-spacing)` to make content go edge to edge while keeping it aligned with the card inset. When the edge-to-edge content sits above a footer, use `-mb-(--card-spacing)` on `CardContent` to remove the section gap. */
 export const EdgeToEdge = meta.story(() => (
   <Card className="mx-auto w-full max-w-sm">
     <CardHeader>
@@ -221,7 +222,7 @@ export const EdgeToEdge = meta.story(() => (
   </Card>
 ))
 
-/** An image before the header. */
+/** Add an image before the card header to create a card with an image. */
 export const CardImage = meta.story(() => (
   <Card className="relative mx-auto w-full max-w-sm pt-0">
     <div className="absolute inset-0 z-30 aspect-video bg-black/35" />
@@ -245,6 +246,7 @@ export const CardImage = meta.story(() => (
   </Card>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Card className="w-full max-w-sm" dir="rtl">
     <CardHeader>

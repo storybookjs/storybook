@@ -10,9 +10,9 @@ import { AppWindowIcon, CodeIcon } from "lucide-react"
 
 import preview from "#.storybook/preview"
 
+/** A set of layered sections of content—known as tab panels—that are displayed one at a time. */
 const meta = preview.meta({ title: "Components/Tabs", component: Tabs })
 
-/** A tab is chosen by a click; the arrow keys move between the tabs. */
 export const Demo = meta.story(() => (
   <Tabs defaultValue="overview" className="w-[400px]">
     <TabsList>
@@ -80,7 +80,7 @@ export const Demo = meta.story(() => (
   </Tabs>
 ))
 
-/** `variant="line"` on the list: a line under the chosen tab. */
+/** Use the `variant="line"` prop on `TabsList` for a line style. */
 export const Line = meta.story(() => (
   <Tabs defaultValue="overview">
     <TabsList variant="line">
@@ -91,7 +91,7 @@ export const Line = meta.story(() => (
   </Tabs>
 ))
 
-/** Tabs one under the other. */
+/** Use `orientation="vertical"` for vertical tabs. */
 export const Vertical = meta.story(() => (
   <Tabs defaultValue="account" orientation="vertical">
     <TabsList>
@@ -102,7 +102,6 @@ export const Vertical = meta.story(() => (
   </Tabs>
 ))
 
-/** A disabled tab cannot be chosen. */
 export const Disabled = meta.story(() => (
   <Tabs defaultValue="home">
     <TabsList>
@@ -129,6 +128,7 @@ export const Icons = meta.story(() => (
   </Tabs>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Tabs defaultValue="overview" className="w-full max-w-sm" dir="rtl">
     <TabsList dir="rtl">

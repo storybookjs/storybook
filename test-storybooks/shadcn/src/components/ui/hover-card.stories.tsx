@@ -7,12 +7,12 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** For sighted users to preview content available behind a link. */
 const meta = preview.meta({
   title: "Components/Hover Card",
   component: HoverCard,
 })
 
-/** `delay` and `closeDelay` on the trigger say when the card opens and closes. */
 export const Demo = meta.story(() => (
   <HoverCard>
     <HoverCardTrigger
@@ -97,7 +97,7 @@ export const Sides = meta.story(() => (
   </div>
 ))
 
-/** Logical sides follow the text: `inline-start` is on the right here. */
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="grid gap-4">
     <div className="flex flex-wrap justify-center gap-2">

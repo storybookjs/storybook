@@ -4,12 +4,12 @@ import Image from "next/image"
 
 import preview from "#.storybook/preview"
 
+/** Augments native scroll functionality for custom, cross-browser styling. */
 const meta = preview.meta({
   title: "Components/Scroll Area",
   component: ScrollArea,
 })
 
-/** What does not fit in the area scrolls, with a scrollbar of the area's own look. */
 export const Demo = meta.story(() => (
   <ScrollArea className="h-72 w-48 rounded-md border">
     <div className="p-4">
@@ -118,7 +118,7 @@ export const Demo = meta.story(() => (
   </ScrollArea>
 ))
 
-/** A horizontal `ScrollBar` scrolls the area sideways. */
+/** Use `ScrollBar` with `orientation="horizontal"` for horizontal scrolling. */
 export const HorizontalDemo = meta.story(() => (
   <ScrollArea className="w-96 rounded-md border whitespace-nowrap">
     <div className="flex w-max space-x-4 p-4">
@@ -174,6 +174,7 @@ export const HorizontalDemo = meta.story(() => (
   </ScrollArea>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <ScrollArea className="h-72 w-48 rounded-md border" dir="rtl">
     <div className="p-4">

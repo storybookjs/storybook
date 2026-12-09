@@ -20,12 +20,12 @@ import Link from "next/link"
 
 import preview from "#.storybook/preview"
 
+/** Displays the path to the current resource using a hierarchy of links. */
 const meta = preview.meta({
   title: "Components/Breadcrumb",
   component: Breadcrumb,
 })
 
-/** The ellipsis opens a menu of the pages it stands for. */
 export const Demo = meta.story(() => (
   <Breadcrumb>
     <BreadcrumbList>
@@ -62,6 +62,7 @@ export const Demo = meta.story(() => (
   </Breadcrumb>
 ))
 
+/** A basic breadcrumb with a home link and a components link. */
 export const Basic = meta.story(() => (
   <Breadcrumb>
     <BreadcrumbList>
@@ -80,7 +81,7 @@ export const Basic = meta.story(() => (
   </Breadcrumb>
 ))
 
-/** A separator of your own is its children. */
+/** Use a custom component as `children` for `<BreadcrumbSeparator />` to create a custom separator. */
 export const Separator = meta.story(() => (
   <Breadcrumb>
     <BreadcrumbList>
@@ -105,7 +106,7 @@ export const Separator = meta.story(() => (
   </Breadcrumb>
 ))
 
-/** An item can be a dropdown menu of the pages beside it. */
+/** You can compose `<BreadcrumbItem />` with a `<DropdownMenu />` to create a dropdown in the breadcrumb. */
 export const Dropdown = meta.story(() => (
   <Breadcrumb>
     <BreadcrumbList>
@@ -142,7 +143,7 @@ export const Dropdown = meta.story(() => (
   </Breadcrumb>
 ))
 
-/** `BreadcrumbEllipsis` stands for the items left out of a long path. */
+/** We provide a `<BreadcrumbEllipsis />` component to show a collapsed state when the breadcrumb is too long. */
 export const Ellipsis = meta.story(() => (
   <Breadcrumb>
     <BreadcrumbList>
@@ -167,7 +168,7 @@ export const Ellipsis = meta.story(() => (
   </Breadcrumb>
 ))
 
-/** `render` on `BreadcrumbLink` uses your router's link component. */
+/** To use a custom link component from your routing library, you can use the `render` prop on `<BreadcrumbLink />`. */
 export const BreadcrumbLinkDemo = meta.story(() => (
   <Breadcrumb>
     <BreadcrumbList>
@@ -190,6 +191,7 @@ export const BreadcrumbLinkDemo = meta.story(() => (
   </Breadcrumb>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Breadcrumb dir="rtl">
     <BreadcrumbList>

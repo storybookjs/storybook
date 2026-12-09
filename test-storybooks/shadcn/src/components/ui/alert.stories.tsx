@@ -14,6 +14,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** Displays a callout for user attention. */
 const meta = preview.meta({ title: "Components/Alert", component: Alert })
 
 export const Demo = meta.story(() => (
@@ -37,7 +38,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** An icon, a title and a description. */
+/** A basic alert with an icon, title and description. */
 export const Basic = meta.story(() => (
   <Alert className="max-w-md">
     <CheckCircle2Icon />
@@ -49,6 +50,7 @@ export const Basic = meta.story(() => (
   </Alert>
 ))
 
+/** Use `variant="destructive"` to create a destructive alert. */
 export const Destructive = meta.story(() => (
   <Alert variant="destructive" className="max-w-md">
     <AlertCircleIcon />
@@ -60,7 +62,7 @@ export const Destructive = meta.story(() => (
   </Alert>
 ))
 
-/** `AlertAction` holds a button or another action, at the alert's end. */
+/** Use `AlertAction` to add a button or other action element to the alert. */
 export const Action = meta.story(() => (
   <Alert className="max-w-md">
     <AlertTitle>Dark mode is now available</AlertTitle>
@@ -75,7 +77,7 @@ export const Action = meta.story(() => (
   </Alert>
 ))
 
-/** Colors of your own are classes on the alert. */
+/** You can customize the alert colors by adding custom classes such as `bg-amber-50 dark:bg-amber-950` to the `Alert` component. */
 export const Colors = meta.story(() => (
   <Alert className="max-w-md border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-50">
     <AlertTriangleIcon />
@@ -87,6 +89,7 @@ export const Colors = meta.story(() => (
   </Alert>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="grid w-full max-w-md items-start gap-4" dir="rtl">
     <Alert>

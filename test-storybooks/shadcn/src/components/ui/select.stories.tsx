@@ -21,9 +21,9 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** Displays a list of options for the user to pick from—triggered by a button. */
 const meta = preview.meta({ title: "Components/Select", component: Select })
 
-/** `items` names each value for `SelectValue`, also before the list opens. */
 export const Demo = meta.story(() => (
   <Select
     items={[
@@ -52,7 +52,7 @@ export const Demo = meta.story(() => (
   </Select>
 ))
 
-/** By default the list opens with the chosen item over the trigger. */
+/** Use `alignItemWithTrigger` on `SelectContent` to control whether the selected item aligns with the trigger. When `true` (default), the popup positions so the selected item appears over the trigger. When `false`, the popup aligns to the trigger edge. */
 export const AlignItem = meta.story(() => {
   const [alignItemWithTrigger, setAlignItemWithTrigger] = React.useState(true)
 
@@ -102,6 +102,7 @@ export const AlignItem = meta.story(() => {
   )
 })
 
+/** Use `SelectGroup`, `SelectLabel`, and `SelectSeparator` to organize items. */
 export const Groups = meta.story(() => (
   <Select
     items={[
@@ -135,6 +136,7 @@ export const Groups = meta.story(() => (
   </Select>
 ))
 
+/** A select with many items that scrolls. */
 export const Scrollable = meta.story(() => (
   <Select
     items={[
@@ -250,6 +252,7 @@ export const Disabled = meta.story(() => (
   </Select>
 ))
 
+/** Add the `data-invalid` attribute to the `Field` component and the `aria-invalid` attribute to the `SelectTrigger` component to show an error state. */
 export const Invalid = meta.story(() => (
   <Field data-invalid className="w-full max-w-48">
     <FieldLabel>Fruit</FieldLabel>
@@ -277,6 +280,7 @@ export const Invalid = meta.story(() => (
   </Field>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => {
   const [selectedFruit, setSelectedFruit] = React.useState<string | null>(null)
 

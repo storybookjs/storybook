@@ -15,9 +15,9 @@ import { Label } from "@/components/ui/label"
 
 import preview from "#.storybook/preview"
 
+/** A window overlaid on either the primary window or another dialog window, rendering the content underneath inert. */
 const meta = preview.meta({ title: "Components/Dialog", component: Dialog })
 
-/** A form in a dialog: its fields, and the buttons that close it or save it. */
 export const Demo = meta.story(() => (
   <Dialog>
     <form>
@@ -52,7 +52,7 @@ export const Demo = meta.story(() => (
   </Dialog>
 ))
 
-/** Your own button closes the dialog, in its footer. */
+/** Replace the default close control with your own button. */
 export const CloseButton = meta.story(() => (
   <Dialog>
     <DialogTrigger render={<Button variant="outline" />}>Share</DialogTrigger>
@@ -82,7 +82,7 @@ export const CloseButton = meta.story(() => (
   </Dialog>
 ))
 
-/** `showCloseButton={false}` leaves out the close button in the corner. */
+/** Use `showCloseButton={false}` to hide the close button. */
 export const NoCloseButton = meta.story(() => (
   <Dialog>
     <DialogTrigger render={<Button variant="outline" />}>
@@ -99,7 +99,7 @@ export const NoCloseButton = meta.story(() => (
   </Dialog>
 ))
 
-/** The footer stays in view while the content scrolls. */
+/** Keep actions visible while the content scrolls. */
 export const StickyFooter = meta.story(() => (
   <Dialog>
     <DialogTrigger render={<Button variant="outline" />}>
@@ -212,7 +212,7 @@ export const StickyFooter = meta.story(() => (
   </Dialog>
 ))
 
-/** Long content scrolls, and the header stays in view. */
+/** Long content can scroll while the header stays in view. */
 export const ScrollableContent = meta.story(() => (
   <Dialog>
     <DialogTrigger render={<Button variant="outline" />}>
@@ -321,6 +321,7 @@ export const ScrollableContent = meta.story(() => (
   </Dialog>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Dialog>
     <form>

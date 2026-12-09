@@ -4,6 +4,7 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** An input where the user selects a value from within a given range. */
 const meta = preview.meta({ title: "Components/Slider", component: Slider })
 
 export const Demo = meta.story(() => (
@@ -15,7 +16,7 @@ export const Demo = meta.story(() => (
   />
 ))
 
-/** Two values are a range, with a thumb at each end. */
+/** Use an array with two values for a range slider. */
 export const SliderRange = meta.story(() => (
   <Slider
     defaultValue={[25, 50]}
@@ -25,7 +26,7 @@ export const SliderRange = meta.story(() => (
   />
 ))
 
-/** Each value in the array is a thumb of its own. */
+/** Use an array with multiple values for multiple thumbs. */
 export const Multiple = meta.story(() => (
   <Slider
     defaultValue={[10, 20, 70]}
@@ -35,6 +36,7 @@ export const Multiple = meta.story(() => (
   />
 ))
 
+/** Use `orientation="vertical"` for a vertical slider. */
 export const Vertical = meta.story(() => (
   <div className="mx-auto flex w-full max-w-xs items-center justify-center gap-6">
     <Slider
@@ -54,7 +56,6 @@ export const Vertical = meta.story(() => (
   </div>
 ))
 
-/** The value is the caller's: it is held in state, and the slider says when it changes. */
 export const Controlled = meta.story(() => {
   const [value, setValue] = React.useState([0.3, 0.7])
 
@@ -78,6 +79,7 @@ export const Controlled = meta.story(() => {
   )
 })
 
+/** Use the `disabled` prop to disable the slider. */
 export const Disabled = meta.story(() => (
   <Slider
     defaultValue={[50]}
@@ -88,6 +90,7 @@ export const Disabled = meta.story(() => (
   />
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Slider
     defaultValue={[75]}

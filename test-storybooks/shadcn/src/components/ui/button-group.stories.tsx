@@ -72,6 +72,7 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** A container that groups related buttons together with consistent styling. */
 const meta = preview.meta({
   title: "Components/Button Group",
   component: ButtonGroup,
@@ -163,7 +164,7 @@ export const Demo = meta.story(() => {
   )
 })
 
-/** The `orientation` prop lays the group out vertically. */
+/** Set the `orientation` prop to change the button group layout. */
 export const Orientation = meta.story(() => (
   <ButtonGroup
     orientation="vertical"
@@ -179,7 +180,7 @@ export const Orientation = meta.story(() => (
   </ButtonGroup>
 ))
 
-/** Each button has its own `size`. */
+/** Control the size of buttons using the `size` prop on individual buttons. */
 export const Size = meta.story(() => (
   <div className="flex flex-col items-start gap-8">
     <ButtonGroup>
@@ -221,7 +222,7 @@ export const Size = meta.story(() => (
   </div>
 ))
 
-/** Button groups in a button group have room between them. */
+/** Nest `<ButtonGroup>` components to create button groups with spacing. */
 export const Nested = meta.story(() => (
   <ButtonGroup>
     <ButtonGroup>
@@ -243,7 +244,11 @@ export const Nested = meta.story(() => (
   </ButtonGroup>
 ))
 
-/** Outline buttons have a border of their own; other variants need a `ButtonGroupSeparator`. */
+/**
+ * The `ButtonGroupSeparator` component visually divides buttons within a group.
+ *
+ * Buttons with variant `outline` do not need a separator since they have a border. For other variants, a separator is recommended to improve the visual hierarchy.
+ */
 export const Separator = meta.story(() => (
   <ButtonGroup>
     <Button variant="secondary" size="sm">
@@ -256,7 +261,7 @@ export const Separator = meta.story(() => (
   </ButtonGroup>
 ))
 
-/** Two buttons and a separator make a split button. */
+/** Create a split button group by adding two buttons separated by a `ButtonGroupSeparator`. */
 export const Split = meta.story(() => (
   <ButtonGroup>
     <Button variant="secondary">Button</Button>
@@ -267,6 +272,7 @@ export const Split = meta.story(() => (
   </ButtonGroup>
 ))
 
+/** Wrap an `Input` component with buttons. */
 export const ButtonGroupInput = meta.story(() => (
   <ButtonGroup>
     <Input placeholder="Search..." />
@@ -276,7 +282,7 @@ export const ButtonGroupInput = meta.story(() => (
   </ButtonGroup>
 ))
 
-/** An `InputGroup` in the group, for richer inputs. */
+/** Wrap an `InputGroup` component to create complex input layouts. */
 export const ButtonGroupInputGroup = meta.story(() => {
   const [voiceEnabled, setVoiceEnabled] = React.useState(false)
 
@@ -319,7 +325,7 @@ export const ButtonGroupInputGroup = meta.story(() => {
   )
 })
 
-/** A split button whose second half opens a `DropdownMenu`. */
+/** Create a split button group with a `DropdownMenu` component. */
 export const Dropdown = meta.story(() => (
   <ButtonGroup>
     <Button variant="outline">Follow</Button>
@@ -368,6 +374,7 @@ export const Dropdown = meta.story(() => (
   </ButtonGroup>
 ))
 
+/** Pair with a `Select` component. */
 export const ButtonGroupSelect = meta.story(() => {
   const [currency, setCurrency] = React.useState("$")
 
@@ -409,7 +416,7 @@ export const ButtonGroupSelect = meta.story(() => {
   )
 })
 
-/** A split button whose second half opens a `Popover`. */
+/** Use with a `Popover` component. */
 export const ButtonGroupPopover = meta.story(() => (
   <ButtonGroup>
     <Button variant="outline">
@@ -448,6 +455,7 @@ export const ButtonGroupPopover = meta.story(() => (
   </ButtonGroup>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => {
   const [label, setLabel] = React.useState("personal")
 

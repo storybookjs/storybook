@@ -8,9 +8,9 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** Displays an indicator showing the completion progress of a task, typically displayed as a progress bar. */
 const meta = preview.meta({ title: "Components/Progress", component: Progress })
 
-/** The bar moves when its value does: here from 13 to 66 after half a second. */
 export const Demo = meta.story(() => {
   const [progress, setProgress] = React.useState(13)
 
@@ -22,7 +22,7 @@ export const Demo = meta.story(() => {
   return <Progress value={progress} className="w-[60%]" />
 })
 
-/** A label and the value, shown above the bar. */
+/** Use `ProgressLabel` and `ProgressValue` to add a label and value display. */
 export const Label = meta.story(() => (
   <Progress value={56} className="w-full max-w-sm">
     <ProgressLabel>Upload progress</ProgressLabel>
@@ -30,7 +30,7 @@ export const Label = meta.story(() => (
   </Progress>
 ))
 
-/** The value is the caller's: a slider sets it. */
+/** A progress bar that can be controlled by a slider. */
 export const Controlled = meta.story(() => {
   const [value, setValue] = React.useState(50)
 
@@ -48,6 +48,7 @@ export const Controlled = meta.story(() => {
   )
 })
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Progress value={56} className="w-full max-w-sm" dir="rtl">
     <ProgressLabel>تقدم الرفع</ProgressLabel>

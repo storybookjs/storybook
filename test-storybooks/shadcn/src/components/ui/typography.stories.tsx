@@ -1,8 +1,12 @@
 import preview from "#.storybook/preview"
 
+/**
+ * Styles for headings, paragraphs, lists, etc.
+ *
+ * We do not ship any typography styles by default. This page is an example of how you can use utility classes to style your text.
+ */
 const meta = preview.meta({ title: "Components/Typography" })
 
-/** Shadcn ships no typography styles: utility classes style the text. */
 export const Demo = meta.story(() => (
   <div>
     <h1 className="scroll-m-20 text-4xl font-extrabold tracking-tight text-balance">
@@ -234,6 +238,7 @@ export const Muted = meta.story(() => (
   <p className="text-sm text-muted-foreground">Enter your email address.</p>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div dir="rtl">
     <h1 className="scroll-m-20 text-4xl font-extrabold tracking-tight text-balance">

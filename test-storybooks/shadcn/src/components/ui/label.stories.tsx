@@ -3,9 +3,9 @@ import { Label } from "@/components/ui/label"
 
 import preview from "#.storybook/preview"
 
+/** Renders an accessible label associated with controls. */
 const meta = preview.meta({ title: "Components/Label", component: Label })
 
-/** A label names the control its `htmlFor` points to: clicking it checks the box. */
 export const Demo = meta.story(() => (
   <div className="flex gap-2">
     <Checkbox id="terms" />
@@ -13,6 +13,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="flex gap-2" dir="rtl">
     <Checkbox id="terms-rtl" dir="rtl" />

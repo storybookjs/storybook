@@ -15,12 +15,12 @@ import { BluetoothIcon, CircleFadingPlusIcon, Trash2Icon } from "lucide-react"
 
 import preview from "#.storybook/preview"
 
+/** A modal dialog that interrupts the user with important content and expects a response. */
 const meta = preview.meta({
   title: "Components/Alert Dialog",
   component: AlertDialog,
 })
 
-/** It asks to confirm, and only Cancel or the action close it. */
 export const Demo = meta.story(() => (
   <AlertDialog>
     <AlertDialogTrigger render={<Button variant="outline" />}>
@@ -42,6 +42,7 @@ export const Demo = meta.story(() => (
   </AlertDialog>
 ))
 
+/** A basic alert dialog with a title, description, and cancel and continue buttons. */
 export const Basic = meta.story(() => (
   <AlertDialog>
     <AlertDialogTrigger
@@ -63,7 +64,7 @@ export const Basic = meta.story(() => (
   </AlertDialog>
 ))
 
-/** `size="sm"` on the content makes it smaller. */
+/** Use the `size="sm"` prop to make the alert dialog smaller. */
 export const Small = meta.story(() => (
   <AlertDialog>
     <AlertDialogTrigger
@@ -84,7 +85,7 @@ export const Small = meta.story(() => (
   </AlertDialog>
 ))
 
-/** `AlertDialogMedia` holds an icon or an image above the title. */
+/** Use the `AlertDialogMedia` component to add a media element such as an icon or image to the alert dialog. */
 export const Media = meta.story(() => (
   <AlertDialog>
     <AlertDialogTrigger
@@ -108,6 +109,7 @@ export const Media = meta.story(() => (
   </AlertDialog>
 ))
 
+/** Use the `size="sm"` prop to make the alert dialog smaller and the `AlertDialogMedia` component to add a media element such as an icon or image to the alert dialog. */
 export const SmallMedia = meta.story(() => (
   <AlertDialog>
     <AlertDialogTrigger
@@ -131,7 +133,7 @@ export const SmallMedia = meta.story(() => (
   </AlertDialog>
 ))
 
-/** `variant="destructive"` on the action, for one that cannot be undone. */
+/** Use the `AlertDialogAction` component to add a destructive action button to the alert dialog. */
 export const Destructive = meta.story(() => (
   <AlertDialog>
     <AlertDialogTrigger
@@ -156,7 +158,7 @@ export const Destructive = meta.story(() => (
   </AlertDialog>
 ))
 
-/** The content is in a portal, out of the wrapper: it says its direction itself. */
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="flex gap-4" dir="rtl">
     <AlertDialog>

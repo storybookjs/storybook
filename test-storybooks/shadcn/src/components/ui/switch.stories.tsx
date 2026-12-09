@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch"
 
 import preview from "#.storybook/preview"
 
+/** A control that allows the user to toggle between checked and not checked. */
 const meta = preview.meta({ title: "Components/Switch", component: Switch })
 
 export const Demo = meta.story(() => (
@@ -32,7 +33,7 @@ export const Description = meta.story(() => (
   </Field>
 ))
 
-/** A `FieldLabel` around the whole `Field` makes the card one thing to click. */
+/** Card-style selection where `FieldLabel` wraps the entire `Field` for a clickable card pattern. */
 export const ChoiceCard = meta.story(() => (
   <FieldGroup className="w-full max-w-sm">
     <FieldLabel htmlFor="switch-share">
@@ -61,7 +62,7 @@ export const ChoiceCard = meta.story(() => (
   </FieldGroup>
 ))
 
-/** `disabled` disables the switch; `data-disabled` on the `Field` styles its label. */
+/** Add the `disabled` prop to the `Switch` component to disable the switch. Add the `data-disabled` prop to the `Field` component for styling. */
 export const Disabled = meta.story(() => (
   <Field orientation="horizontal" data-disabled className="w-fit">
     <Switch id="switch-disabled-unchecked" disabled />
@@ -69,7 +70,7 @@ export const Disabled = meta.story(() => (
   </Field>
 ))
 
-/** `aria-invalid` marks the switch invalid; `data-invalid` on the `Field` styles the rest. */
+/** Add the `aria-invalid` prop to the `Switch` component to indicate an invalid state. Add the `data-invalid` prop to the `Field` component for styling. */
 export const Invalid = meta.story(() => (
   <Field orientation="horizontal" className="max-w-sm" data-invalid>
     <FieldContent>
@@ -84,6 +85,7 @@ export const Invalid = meta.story(() => (
   </Field>
 ))
 
+/** Use the `size` prop to change the size of the switch. */
 export const Sizes = meta.story(() => (
   <FieldGroup className="w-full max-w-[10rem]">
     <Field orientation="horizontal">
@@ -97,6 +99,7 @@ export const Sizes = meta.story(() => (
   </FieldGroup>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Field orientation="horizontal" className="max-w-sm" dir="rtl">
     <FieldContent>

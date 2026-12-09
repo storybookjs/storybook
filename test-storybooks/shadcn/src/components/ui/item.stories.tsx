@@ -31,6 +31,7 @@ import Image from "next/image"
 
 import preview from "#.storybook/preview"
 
+/** A versatile component for displaying content with media, title, description, and actions. */
 const meta = preview.meta({ title: "Components/Item", component: Item })
 
 export const Demo = meta.story(() => (
@@ -62,7 +63,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** The `variant` prop sets the visual style. */
+/** Use the `variant` prop to change the visual style of the item. */
 export const Variant = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-6">
     <Item>
@@ -99,7 +100,7 @@ export const Variant = meta.story(() => (
   </div>
 ))
 
-/** The `size` prop: `default`, `sm` or `xs`. */
+/** Use the `size` prop to change the size of the item. Available sizes are `default`, `sm`, and `xs`. */
 export const Size = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-6">
     <Item variant="outline">
@@ -132,7 +133,7 @@ export const Size = meta.story(() => (
   </div>
 ))
 
-/** `ItemMedia` with `variant="icon"` shows an icon. */
+/** Use `ItemMedia` with `variant="icon"` to display an icon. */
 export const Icon = meta.story(() => (
   <div className="flex w-full max-w-lg flex-col gap-6">
     <Item variant="outline">
@@ -154,7 +155,7 @@ export const Icon = meta.story(() => (
   </div>
 ))
 
-/** `ItemMedia` holds an avatar too. */
+/** You can use `ItemMedia` with `variant="avatar"` to display an avatar. */
 export const ItemAvatar = meta.story(() => (
   <div className="flex w-full max-w-lg flex-col gap-6">
     <Item variant="outline">
@@ -217,7 +218,7 @@ export const ItemAvatar = meta.story(() => (
   </div>
 ))
 
-/** `ItemMedia` with `variant="image"` shows an image. */
+/** Use `ItemMedia` with `variant="image"` to display an image. */
 export const ItemImage = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-6">
     <ItemGroup className="gap-4">
@@ -288,7 +289,7 @@ export const ItemImage = meta.story(() => (
   </div>
 ))
 
-/** `ItemGroup` groups related items. */
+/** Use `ItemGroup` to group related items together. */
 export const Group = meta.story(() => (
   <ItemGroup className="max-w-sm">
     <Item variant="outline">
@@ -354,7 +355,7 @@ export const Group = meta.story(() => (
   </ItemGroup>
 ))
 
-/** `ItemHeader` goes above the item's content. */
+/** Use `ItemHeader` to add a header above the item content. */
 export const Header = meta.story(() => (
   <div className="flex w-full max-w-xl flex-col gap-6">
     <ItemGroup className="grid grid-cols-3 gap-4">
@@ -407,7 +408,7 @@ export const Header = meta.story(() => (
   </div>
 ))
 
-/** The `render` prop makes the item a link; the link gets the hover and focus states. */
+/** Use the `render` prop to render the item as a link. The hover and focus states will be applied to the anchor element. */
 export const Link = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-4">
     <Item render={<a href="#" />}>
@@ -438,7 +439,6 @@ export const Link = meta.story(() => (
   </div>
 ))
 
-/** Items in a `DropdownMenu`. */
 export const Dropdown = meta.story(() => (
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="outline" />}>
@@ -508,6 +508,7 @@ export const Dropdown = meta.story(() => (
   </DropdownMenu>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-6" dir="rtl">
     <Item variant="outline" dir="rtl">

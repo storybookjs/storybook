@@ -6,12 +6,12 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** Accessible resizable panel groups and layouts with keyboard support. */
 const meta = preview.meta({
   title: "Components/Resizable",
   component: ResizableHandle,
 })
 
-/** Drag a handle to share the room between the panels; groups nest. */
 export const Demo = meta.story(() => (
   <ResizablePanelGroup
     orientation="horizontal"
@@ -41,6 +41,7 @@ export const Demo = meta.story(() => (
   </ResizablePanelGroup>
 ))
 
+/** Use `orientation="vertical"` for vertical resizing. */
 export const Vertical = meta.story(() => (
   <ResizablePanelGroup
     orientation="vertical"
@@ -60,7 +61,7 @@ export const Vertical = meta.story(() => (
   </ResizablePanelGroup>
 ))
 
-/** `withHandle` shows a grip on the handle. */
+/** Use the `withHandle` prop on `ResizableHandle` to show a visible handle. */
 export const Handle = meta.story(() => (
   <ResizablePanelGroup
     orientation="horizontal"
@@ -80,6 +81,7 @@ export const Handle = meta.story(() => (
   </ResizablePanelGroup>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <ResizablePanelGroup
     orientation="horizontal"

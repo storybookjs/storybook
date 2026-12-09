@@ -19,6 +19,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** Pagination with page navigation, next and previous links. */
 const meta = preview.meta({
   title: "Components/Pagination",
   component: Pagination,
@@ -51,7 +52,7 @@ export const Demo = meta.story(() => (
   </Pagination>
 ))
 
-/** Only the page numbers. */
+/** A simple pagination with only page numbers. */
 export const Simple = meta.story(() => (
   <Pagination>
     <PaginationContent>
@@ -76,7 +77,7 @@ export const Simple = meta.story(() => (
   </Pagination>
 ))
 
-/** Only Previous and Next, as a data table has them beside its rows per page. */
+/** Use just the previous and next buttons without page numbers. This is useful for data tables with a rows per page selector. */
 export const IconsOnly = meta.story(() => (
   <div className="flex items-center justify-between gap-4">
     <Field orientation="horizontal" className="w-fit">
@@ -108,7 +109,7 @@ export const IconsOnly = meta.story(() => (
   </div>
 ))
 
-/** `text` on Previous and Next says them in the page's language. */
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Pagination dir="rtl">
     <PaginationContent>

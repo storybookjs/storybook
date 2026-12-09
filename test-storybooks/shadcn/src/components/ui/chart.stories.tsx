@@ -17,12 +17,16 @@ import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 
 import preview from "#.storybook/preview"
 
+/**
+ * Beautiful charts. Built using Recharts. Copy and paste into your apps.
+ *
+ * **Updated:** The `chart` component now uses Recharts v3. If you're upgrading existing chart code, see [Updating to Recharts v3](#updating-to-recharts-v3).
+ */
 const meta = preview.meta({
   title: "Components/Chart",
   component: ChartContainer,
 })
 
-/** Which series the chart shows is held in state: the header's buttons switch it. */
 export const Demo = meta.story(() => {
   const [activeChart, setActiveChart] = React.useState<"desktop" | "mobile">(
     "desktop"
@@ -154,7 +158,19 @@ export const Demo = meta.story(() => {
   )
 })
 
-/** Data and config are apart: `dataKey` reads the data, and the config gives each key its label and color. The container needs a `min-h-*` to be responsive. */
+/**
+ * Let's build your first chart. We'll build a bar chart, add a grid, axis, tooltip and legend.
+ *
+ * The following data represents the number of desktop and mobile users for each month.
+ *
+ * **Note:** Your data can be in any shape. You are not limited to the shape of the data below. Use the `dataKey` prop to map your data to the chart.
+ *
+ * The chart config holds configuration for the chart. This is where you place human-readable strings, such as labels, icons and color tokens for theming.
+ *
+ * You can now build your chart using Recharts components.
+ *
+ * **Important:** Remember to set a `min-h-[VALUE]` on the `ChartContainer` component. This is required for the chart to be responsive.
+ */
 export const Example = meta.story(() => (
   <ChartContainer
     config={{
@@ -186,6 +202,7 @@ export const Example = meta.story(() => (
   </ChartContainer>
 ))
 
+/** Let's add a grid to the chart. */
 export const ExampleGrid = meta.story(() => (
   <ChartContainer
     config={{
@@ -218,6 +235,7 @@ export const ExampleGrid = meta.story(() => (
   </ChartContainer>
 ))
 
+/** To add an x-axis to the chart, we'll use the `XAxis` component. */
 export const ExampleAxis = meta.story(() => (
   <ChartContainer
     config={{
@@ -257,7 +275,11 @@ export const ExampleAxis = meta.story(() => (
   </ChartContainer>
 ))
 
-/** Hover a bar to see its tooltip. */
+/**
+ * So far we've only used components from Recharts. They look great out of the box thanks to some customization in the `chart` component.
+ *
+ * To add a tooltip, we'll use the custom `ChartTooltip` and `ChartTooltipContent` components from `chart`.
+ */
 export const ExampleTooltip = meta.story(() => (
   <ChartContainer
     config={{
@@ -298,6 +320,7 @@ export const ExampleTooltip = meta.story(() => (
   </ChartContainer>
 ))
 
+/** We'll do the same for the legend. We'll use the `ChartLegend` and `ChartLegendContent` components from `chart`. */
 export const ExampleLegend = meta.story(() => (
   <ChartContainer
     config={{
@@ -339,6 +362,7 @@ export const ExampleLegend = meta.story(() => (
   </ChartContainer>
 ))
 
+/** A chart tooltip contains a label, name, indicator and value. You can use a combination of these to customize your tooltip. */
 export const Tooltip = meta.story(() => (
   <div className="grid aspect-video w-full max-w-md justify-center text-foreground md:grid-cols-2 [&>div]:relative [&>div]:flex [&>div]:h-[137px] [&>div]:w-[224px] [&>div]:items-center [&>div]:justify-center [&>div]:p-4">
     <div>
@@ -553,6 +577,7 @@ export const Tooltip = meta.story(() => (
   </div>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <ChartContainer
     config={{

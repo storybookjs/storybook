@@ -55,12 +55,12 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** Displays a menu to the user — such as a set of actions or functions — triggered by a button. */
 const meta = preview.meta({
   title: "Components/Dropdown Menu",
   component: DropdownMenu,
 })
 
-/** Choosing an item closes the menu again. */
 export const Demo = meta.story(() => (
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="outline" />}>
@@ -118,6 +118,7 @@ export const Demo = meta.story(() => (
   </DropdownMenu>
 ))
 
+/** A basic dropdown menu with labels and separators. */
 export const Basic = meta.story(() => (
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="outline" />}>
@@ -138,6 +139,7 @@ export const Basic = meta.story(() => (
   </DropdownMenu>
 ))
 
+/** Use `DropdownMenuSub` to nest secondary actions. */
 export const Submenu = meta.story(() => (
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="outline" />}>
@@ -177,6 +179,7 @@ export const Submenu = meta.story(() => (
   </DropdownMenu>
 ))
 
+/** Add `DropdownMenuShortcut` to show keyboard hints. */
 export const Shortcuts = meta.story(() => (
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="outline" />}>
@@ -207,6 +210,7 @@ export const Shortcuts = meta.story(() => (
   </DropdownMenu>
 ))
 
+/** Combine icons with labels for quick scanning. */
 export const Icons = meta.story(() => (
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="outline" />}>
@@ -234,7 +238,7 @@ export const Icons = meta.story(() => (
   </DropdownMenu>
 ))
 
-/** The menu stays open while its checkbox items are chosen. */
+/** Use `DropdownMenuCheckboxItem` for toggles. */
 export const Checkboxes = meta.story(() => {
   const [showStatusBar, setShowStatusBar] = React.useState(true)
   const [showActivityBar, setShowActivityBar] = React.useState(false)
@@ -273,6 +277,7 @@ export const Checkboxes = meta.story(() => {
   )
 })
 
+/** Add icons to checkbox items. */
 export const CheckboxesIcons = meta.story(() => {
   const [notifications, setNotifications] = React.useState({
     email: true,
@@ -321,6 +326,7 @@ export const CheckboxesIcons = meta.story(() => {
   )
 })
 
+/** Use `DropdownMenuRadioGroup` for exclusive choices. */
 export const RadioGroup = meta.story(() => {
   const [position, setPosition] = React.useState("bottom")
 
@@ -343,6 +349,7 @@ export const RadioGroup = meta.story(() => {
   )
 })
 
+/** Show radio options with icons. */
 export const RadioIcons = meta.story(() => {
   const [paymentMethod, setPaymentMethod] = React.useState("card")
 
@@ -377,7 +384,7 @@ export const RadioIcons = meta.story(() => {
   )
 })
 
-/** For an action that cannot be undone. */
+/** Use `variant="destructive"` for irreversible actions. */
 export const Destructive = meta.story(() => (
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="outline" />}>
@@ -405,6 +412,7 @@ export const Destructive = meta.story(() => (
   </DropdownMenu>
 ))
 
+/** An account switcher dropdown triggered by an avatar. */
 export const DropdownMenuAvatar = meta.story(() => (
   <DropdownMenu>
     <DropdownMenuTrigger
@@ -439,6 +447,7 @@ export const DropdownMenuAvatar = meta.story(() => (
   </DropdownMenu>
 ))
 
+/** A richer example combining groups, icons, and submenus. */
 export const Complex = meta.story(() => {
   const [notifications, setNotifications] = React.useState({
     email: true,
@@ -679,6 +688,7 @@ export const Complex = meta.story(() => {
   )
 })
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => {
   const [showStatusBar, setShowStatusBar] = React.useState(true)
   const [showActivityBar, setShowActivityBar] = React.useState(false)

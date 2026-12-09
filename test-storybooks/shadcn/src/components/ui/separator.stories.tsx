@@ -2,6 +2,7 @@ import { Separator } from "@/components/ui/separator"
 
 import preview from "#.storybook/preview"
 
+/** Visually or semantically separates content. */
 const meta = preview.meta({
   title: "Components/Separator",
   component: Separator,
@@ -23,6 +24,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
+/** Use `orientation="vertical"` for a vertical separator. */
 export const Vertical = meta.story(() => (
   <div className="flex h-5 items-center gap-4 text-sm">
     <div>Blog</div>
@@ -53,7 +55,7 @@ export const Menu = meta.story(() => (
   </div>
 ))
 
-/** Horizontal separators between the rows of a list. */
+/** Horizontal separators between list items. */
 export const List = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-2 text-sm">
     <dl className="flex items-center justify-between">
@@ -73,6 +75,7 @@ export const List = meta.story(() => (
   </div>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="flex max-w-sm flex-col gap-4 text-sm" dir="rtl">
     <div className="flex flex-col gap-1.5">

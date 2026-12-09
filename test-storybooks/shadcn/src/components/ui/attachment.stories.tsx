@@ -33,6 +33,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** Displays a file or image attachment with media, metadata, upload state, and actions. */
 const meta = preview.meta({
   title: "Components/Attachment",
   component: Attachment,
@@ -109,7 +110,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** An image goes in `AttachmentMedia variant="image"`, and a vertical attachment stacks it above the name. */
+/** Set `variant="image"` on `AttachmentMedia` and render an `<img>` inside it. Use `orientation="vertical"` to stack the media above the content. */
 export const AttachmentImage = meta.story(() => (
   <div className="mx-auto w-full max-w-sm py-12">
     <AttachmentGroup className="w-full">
@@ -198,7 +199,7 @@ export const AttachmentImage = meta.story(() => (
   </div>
 ))
 
-/** `uploading` and `processing` shimmer the title, and `error` turns destructive. */
+/** Set `state` to reflect the upload lifecycle. `uploading` and `processing` shimmer the title, and `error` switches to a destructive treatment. */
 export const States = meta.story(() => (
   <div className="mx-auto flex w-full max-w-sm flex-col gap-2 py-12">
     <Attachment state="idle" className="w-full">
@@ -277,6 +278,7 @@ export const States = meta.story(() => (
   </div>
 ))
 
+/** Use `size` to switch between `default`, `sm`, and `xs`. */
 export const Sizes = meta.story(() => (
   <div className="mx-auto flex w-full max-w-sm flex-col gap-3 py-12">
     <Attachment size="default" className="w-full">
@@ -308,7 +310,7 @@ export const Sizes = meta.story(() => (
   </div>
 ))
 
-/** A group lays attachments out in a row that scrolls, snaps and fades at its edge. */
+/** Wrap attachments in `AttachmentGroup` to lay them out in a horizontally scrollable, snapping row with an edge fade. */
 export const Group = meta.story(() => (
   <div className="mx-auto w-full max-w-sm py-12">
     <AttachmentGroup className="w-full">
@@ -375,7 +377,7 @@ export const Group = meta.story(() => (
   </div>
 ))
 
-/** The trigger fills the card and opens the dialog; the actions above it stay clickable. */
+/** Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fills the card behind the actions, so the actions stay clickable. */
 export const Trigger = meta.story(() => (
   <div className="mx-auto w-full max-w-sm py-12">
     <Dialog>

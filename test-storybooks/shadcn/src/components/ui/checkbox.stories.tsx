@@ -22,6 +22,7 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** A control that allows the user to toggle between checked and not checked. */
 const meta = preview.meta({ title: "Components/Checkbox", component: Checkbox })
 
 export const Demo = meta.story(() => (
@@ -59,7 +60,10 @@ export const Demo = meta.story(() => (
   </FieldGroup>
 ))
 
-/** `aria-invalid` marks the checkbox invalid; `data-invalid` on the `Field` styles its label. */
+/**
+ * Set `aria-invalid` on the checkbox and `data-invalid` on the field wrapper to
+ * show the invalid styles.
+ */
 export const Invalid = meta.story(() => (
   <FieldGroup className="mx-auto w-56">
     <Field orientation="horizontal" data-invalid>
@@ -75,6 +79,7 @@ export const Invalid = meta.story(() => (
   </FieldGroup>
 ))
 
+/** Pair the checkbox with `Field` and `FieldLabel` for proper layout and labeling. */
 export const Basic = meta.story(() => (
   <FieldGroup className="mx-auto w-56">
     <Field orientation="horizontal">
@@ -86,6 +91,7 @@ export const Basic = meta.story(() => (
   </FieldGroup>
 ))
 
+/** Use `FieldContent` and `FieldDescription` for helper text. */
 export const Description = meta.story(() => (
   <FieldGroup className="mx-auto w-72">
     <Field orientation="horizontal">
@@ -106,7 +112,7 @@ export const Description = meta.story(() => (
   </FieldGroup>
 ))
 
-/** `disabled` disables the checkbox; `data-disabled` on the `Field` styles its label. */
+/** Use the `disabled` prop to prevent interaction and add the `data-disabled` attribute to the `<Field>` component for disabled styles. */
 export const Disabled = meta.story(() => (
   <FieldGroup className="mx-auto w-56">
     <Field orientation="horizontal" data-disabled>
@@ -122,7 +128,7 @@ export const Disabled = meta.story(() => (
   </FieldGroup>
 ))
 
-/** A `FieldSet` with a `FieldLegend` groups the checkboxes under one question. */
+/** Use multiple fields to create a checkbox list. */
 export const Group = meta.story(() => (
   <FieldSet>
     <FieldLegend variant="label">Show these items on the desktop:</FieldLegend>
@@ -184,7 +190,6 @@ export const Group = meta.story(() => (
   </FieldSet>
 ))
 
-/** The selected rows are held in state, and the checkbox in the header selects them all. */
 export const CheckboxTable = meta.story(() => {
   const [selectedRows, setSelectedRows] = React.useState<Set<string>>(
     new Set(["1"])
@@ -303,6 +308,7 @@ export const CheckboxTable = meta.story(() => {
   )
 })
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <FieldGroup className="max-w-sm" dir="rtl">
     <Field orientation="horizontal">

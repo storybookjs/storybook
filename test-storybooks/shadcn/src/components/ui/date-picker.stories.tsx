@@ -23,9 +23,9 @@ import { arSA as arSADayPicker } from "react-day-picker/locale"
 
 import preview from "#.storybook/preview"
 
+/** A date picker component with range and presets. */
 const meta = preview.meta({ title: "Components/Date Picker" })
 
-/** A `Popover` with a `Calendar` in it, under a button that shows the date. */
 export const Demo = meta.story(() => {
   const [date, setDate] = React.useState<Date>()
 
@@ -55,6 +55,7 @@ export const Demo = meta.story(() => {
   )
 })
 
+/** A basic date picker component. */
 export const Basic = meta.story(() => {
   const [date, setDate] = React.useState<Date>()
 
@@ -86,7 +87,7 @@ export const Basic = meta.story(() => {
   )
 })
 
-/** Picks a range of dates. */
+/** A date picker component for selecting a range of dates. */
 export const DatePickerRange = meta.story(() => {
   const [date, setDate] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 0, 20),
@@ -134,7 +135,7 @@ export const DatePickerRange = meta.story(() => {
   )
 })
 
-/** A date of birth: the dropdowns pick the month and year, and picking a day closes the popover. */
+/** A date picker component for selecting a date of birth. This component includes a dropdown caption layout for date and month selection. */
 export const Dob = meta.story(() => {
   const [open, setOpen] = React.useState(false)
   const [date, setDate] = React.useState<Date | undefined>(undefined)
@@ -171,7 +172,7 @@ export const Dob = meta.story(() => {
   )
 })
 
-/** The date is typed in the input, or picked in the calendar. */
+/** A date picker component with an input field for selecting a date. */
 export const DatePickerInput = meta.story(() => {
   const [open, setOpen] = React.useState(false)
   const [date, setDate] = React.useState<Date | undefined>(
@@ -255,7 +256,7 @@ export const DatePickerInput = meta.story(() => {
   )
 })
 
-/** A date, and a time in an input next to it. */
+/** A date picker component with a time input field for selecting a time. */
 export const Time = meta.story(() => {
   const [open, setOpen] = React.useState(false)
   const [date, setDate] = React.useState<Date | undefined>(undefined)
@@ -305,7 +306,7 @@ export const Time = meta.story(() => {
   )
 })
 
-/** `chrono-node` reads the date from words like "In 2 days". */
+/** This component uses the `chrono-node` library to parse natural language dates. */
 export const NaturalLanguage = meta.story(() => {
   const [open, setOpen] = React.useState(false)
   const [value, setValue] = React.useState("In 2 days")
@@ -391,6 +392,7 @@ export const NaturalLanguage = meta.story(() => {
   )
 })
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => {
   const [date, setDate] = React.useState<Date>()
 

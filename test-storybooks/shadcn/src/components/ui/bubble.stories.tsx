@@ -26,9 +26,9 @@ import { toast } from "sonner"
 
 import preview from "#.storybook/preview"
 
+/** Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content. */
 const meta = preview.meta({ title: "Components/Bubble", component: Bubble })
 
-/** A conversation of bubbles: on both sides, grouped, and with reactions. */
 export const Demo = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Bubble align="end">
@@ -69,7 +69,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** A bubble sizes to its content, up to 80% of the row. A ghost bubble has no frame and takes the whole row. */
+/** Use `variant` to change the visual treatment of the bubble. */
 export const Variants = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-12 py-12">
     <Bubble>
@@ -114,7 +114,7 @@ Ghost bubbles are full width and can take the full width of the container.
   </div>
 ))
 
-/** In a chat, align the Message around the bubble rather than the bubble itself. */
+/** Use `align` on `Bubble` to align the bubble to the start or end of the conversation. */
 export const Alignment = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Bubble variant="muted">
@@ -130,7 +130,7 @@ export const Alignment = meta.story(() => (
   </div>
 ))
 
-/** Consecutive bubbles from one sender. Each bubble takes the align, not the group. */
+/** Use `BubbleGroup` to group consecutive bubbles from the same sender. Note the `align` prop should be set on the `Bubble` component itself, not the `BubbleGroup` component. */
 export const GroupDemo = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Bubble variant="muted">
@@ -159,7 +159,7 @@ export const GroupDemo = meta.story(() => (
   </div>
 ))
 
-/** The render prop of BubbleContent makes a bubble a real button or link. */
+/** You can turn a bubble into a link or button by using the `render` prop on `BubbleContent`. */
 export const LinkButton = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-8 py-12">
     <Bubble variant="muted">
@@ -203,7 +203,7 @@ export const LinkButton = meta.story(() => (
   </div>
 ))
 
-/** Reactions overlap the edge of the bubble, so its rows need room between them. side and align place them. */
+/** Use `BubbleReactions` for bubble reactions. You can use it to display reactions or quick action buttons. Use `side` and `align` to position the row — `side="top"` anchors it to the upper edge. Reactions overlap the bubble edge, so leave vertical space between rows — the examples below use a larger `gap` for this reason. */
 export const Reactions = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-12 py-12">
     <Bubble variant="muted" align="end">
@@ -262,7 +262,7 @@ export const Reactions = meta.story(() => (
   </div>
 ))
 
-/** Long content in a Collapsible: the rest of it shows on demand. */
+/** Long bubble content can be composed with [`Collapsible`](/docs/components/collapsible) to allow for a show more or show less interaction. Use the `CollapsibleTrigger` component to trigger the collapsible content. */
 export const BubbleCollapsible = meta.story(() => {
   const [open, setOpen] = React.useState(false)
 
@@ -309,7 +309,7 @@ I checked the dialog, menu, and drawer paths because each one renders focusable 
   )
 })
 
-/** A tooltip on the bubble tells when it was read. */
+/** Wrap a bubble in a [`Tooltip`](/docs/components/tooltip) to reveal metadata on hover, such as when a message was read. */
 export const BubbleTooltip = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-4 py-12">
     <Bubble variant="secondary">
@@ -329,7 +329,7 @@ export const BubbleTooltip = meta.story(() => (
   </div>
 ))
 
-/** A popover holds the whole error of a failed command. */
+/** Pair a bubble with a [`Popover`](/docs/components/popover) to surface more information on demand, such as the full error message for a failed action. */
 export const BubblePopover = meta.story(() => (
   <div className="flex w-full max-w-sm flex-col gap-4 py-12">
     <Bubble align="end">

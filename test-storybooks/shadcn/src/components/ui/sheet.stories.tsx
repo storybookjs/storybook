@@ -15,6 +15,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** Extends the Dialog component to display content that complements the main content of the screen. */
 const meta = preview.meta({ title: "Components/Sheet", component: Sheet })
 
 export const Demo = meta.story(() => (
@@ -45,7 +46,7 @@ export const Demo = meta.story(() => (
   </Sheet>
 ))
 
-/** `side` on `SheetContent` is the edge of the screen the sheet comes from. */
+/** Use the `side` prop on `SheetContent` to set the edge of the screen where the sheet appears. Values are `top`, `right`, `bottom`, or `left`. */
 export const Side = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Sheet>
@@ -507,7 +508,7 @@ export const Side = meta.story(() => (
   </div>
 ))
 
-/** Without its close button: it closes from outside, or with Escape. */
+/** Use `showCloseButton={false}` on `SheetContent` to hide the close button. */
 export const NoCloseButton = meta.story(() => (
   <Sheet>
     <SheetTrigger render={<Button variant="outline" />}>
@@ -525,7 +526,7 @@ export const NoCloseButton = meta.story(() => (
   </Sheet>
 ))
 
-/** In a right-to-left page the sheet comes from the left. */
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Sheet>
     <SheetTrigger render={<Button variant="outline" />}>فتح</SheetTrigger>

@@ -42,6 +42,7 @@ import { z } from "zod"
 
 import preview from "#.storybook/preview"
 
+/** A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions. */
 const meta = preview.meta({
   title: "Components/Questionnaire",
   component: Questionnaire,
@@ -202,6 +203,7 @@ export const Demo = meta.story(() => (
   </Questionnaire>
 ))
 
+/** Use `multiple` for an item that accepts more than one fixed answer. */
 export const Multiple = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
@@ -256,6 +258,7 @@ export const Multiple = meta.story(() => (
   </Questionnaire>
 ))
 
+/** Compose `QuestionnaireInput` with fixed choices when the user can provide another answer. */
 export const Freeform = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
@@ -312,6 +315,7 @@ export const Freeform = meta.story(() => (
   </Questionnaire>
 ))
 
+/** Add `QuestionnaireSkip` when an optional item may be intentionally left unanswered. */
 export const Skip = meta.story(() => {
   const [constraintStatus, setConstraintStatus] =
     React.useState<QuestionnaireItemStatus>("unanswered")
@@ -418,6 +422,7 @@ export const Skip = meta.story(() => {
   )
 })
 
+/** Assign a letter or number key to each answer with `shortcuts`. */
 export const Shortcuts = meta.story(() => {
   const [shortcuts, setShortcuts] =
     React.useState<React.ComponentProps<typeof Questionnaire>["shortcuts"]>(
@@ -495,6 +500,7 @@ export const Shortcuts = meta.story(() => {
   )
 })
 
+/** Combine controlled navigation with an external schema such as Zod to return to an invalid item and present its error. */
 export const Validation = meta.story(() => {
   const [item, setItem] = React.useState("detail")
   const [errors, setErrors] = React.useState<
@@ -692,6 +698,7 @@ export const Validation = meta.story(() => {
   )
 })
 
+/** Control the active item from host state, such as returning to an invalid step. */
 export const Controlled = meta.story(() => {
   const [item, setItem] = React.useState("scope")
 
@@ -800,6 +807,7 @@ export const Controlled = meta.story(() => {
   )
 })
 
+/** Restore a saved active item and default answers, then reset changes back to that saved state. */
 export const Resume = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
@@ -886,6 +894,7 @@ export const Resume = meta.story(() => (
   </Questionnaire>
 ))
 
+/** Disable items that do not apply to the user's earlier answers. */
 export const Conditional = meta.story(() => {
   const [runtime, setRuntime] = React.useState("local")
   const items = React.useMemo(
@@ -987,6 +996,7 @@ export const Conditional = meta.story(() => {
   )
 })
 
+/** Read item status to opt into disabled navigation and custom action styling. */
 export const NavigationState = meta.story(() => {
   const [item, setItem] = React.useState<"permission" | "verification">(
     "permission"
@@ -1083,6 +1093,7 @@ export const NavigationState = meta.story(() => {
   )
 })
 
+/** Use the Progress render state to build a custom progress indicator. */
 export const Progress = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
@@ -1190,6 +1201,7 @@ export const Progress = meta.story(() => (
   </Questionnaire>
 ))
 
+/** Animate the active item while keeping progress and navigation stationary. */
 export const Animated = meta.story(() => (
   <Questionnaire
     className="mx-auto max-w-md"
@@ -1290,6 +1302,7 @@ export const Animated = meta.story(() => (
   </Questionnaire>
 ))
 
+/** Compose Questionnaire with Card slots while keeping the question title and description semantic. */
 export const QuestionnaireCard = meta.story(() => {
   const taskTitleId = React.useId()
   const outputTitleId = React.useId()
@@ -1398,6 +1411,7 @@ export const QuestionnaireCard = meta.story(() => {
   )
 })
 
+/** Compose Questionnaire inside a Dialog while keeping cancellation and dismissal host-owned. */
 export const QuestionnaireDialog = meta.story(() => {
   const [open, setOpen] = React.useState(false)
 

@@ -11,6 +11,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** Displays a button or a component that looks like a button. */
 const meta = preview.meta({ title: "Components/Button", component: Button })
 
 export const Demo = meta.story(() => (
@@ -22,6 +23,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
+/** Use the `size` prop to change the size of the button. */
 export const Size = meta.story(() => (
   <div className="flex flex-col items-start gap-8 sm:flex-row">
     <div className="flex items-start gap-2">
@@ -81,7 +83,7 @@ export const Icon = meta.story(() => (
   </Button>
 ))
 
-/** `data-icon="inline-start"` or `"inline-end"` on the icon gives it the right room. */
+/** Remember to add the `data-icon="inline-start"` or `data-icon="inline-end"` attribute to the icon for the correct spacing. */
 export const WithIcon = meta.story(() => (
   <div className="flex gap-2">
     <Button variant="outline">
@@ -94,7 +96,7 @@ export const WithIcon = meta.story(() => (
   </div>
 ))
 
-/** `rounded-full` rounds the button. */
+/** Use the `rounded-full` class to make the button rounded. */
 export const Rounded = meta.story(() => (
   <div className="flex gap-2">
     <Button className="rounded-full">Get Started</Button>
@@ -104,7 +106,7 @@ export const Rounded = meta.story(() => (
   </div>
 ))
 
-/** A spinner shows that the button is busy; it takes a `data-icon` as an icon does. */
+/** Render a `<Spinner />` component inside the button to show a loading state. Remember to add the `data-icon="inline-start"` or `data-icon="inline-end"` attribute to the spinner for the correct spacing. */
 export const ButtonSpinner = meta.story(() => (
   <div className="flex gap-2">
     <Button variant="outline" disabled>
@@ -119,8 +121,9 @@ export const ButtonSpinner = meta.story(() => (
 ))
 
 /**
- * A link that looks like a button: `buttonVariants` on an `<a>`. `Button` with `render={<a />}`
- * would make it a button to a screen reader.
+ * You can use the `buttonVariants` helper to make a link look like a button.
+ *
+ * **Do not use `<Button render={<a />} nativeButton={false} />` for links.** The Base UI `Button` component always applies `role="button"`, which overrides the semantic link role on `<a>` elements. Use `buttonVariants` with a plain `<a>` tag instead.
  */
 export const Render = meta.story(() => (
   <a href="#" className={buttonVariants({ variant: "secondary", size: "sm" })}>
@@ -128,7 +131,7 @@ export const Render = meta.story(() => (
   </a>
 ))
 
-/** An arrow that points the way of the text turns with it: `rtl:rotate-180`. */
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="flex flex-wrap items-center gap-2 md:flex-row" dir="rtl">
     <Button variant="outline">زر</Button>

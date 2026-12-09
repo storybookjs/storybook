@@ -43,6 +43,7 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** Powerful table and datagrids built using TanStack Table. */
 const meta = preview.meta({ title: "Components/Data Table" })
 
 export const Demo = meta.story(() => {
@@ -330,6 +331,7 @@ export const Demo = meta.story(() => {
   )
 })
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => {
   const features = tableFeatures({
     columnFilteringFeature,

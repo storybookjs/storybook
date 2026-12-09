@@ -24,6 +24,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** Use the Empty component to display an empty state. */
 const meta = preview.meta({ title: "Components/Empty", component: Empty })
 
 export const Demo = meta.story(() => (
@@ -54,7 +55,7 @@ export const Demo = meta.story(() => (
   </Empty>
 ))
 
-/** A dashed border around the empty state is a class. */
+/** Use the `border` utility class to create an outline empty state. */
 export const Outline = meta.story(() => (
   <Empty className="border border-dashed">
     <EmptyHeader>
@@ -74,7 +75,7 @@ export const Outline = meta.story(() => (
   </Empty>
 ))
 
-/** A background is a `bg-*` class. */
+/** Use the `bg-*` and `bg-gradient-*` utilities to add a background to the empty state. */
 export const Background = meta.story(() => (
   <Empty className="h-full bg-muted/30">
     <EmptyHeader>
@@ -95,7 +96,7 @@ export const Background = meta.story(() => (
   </Empty>
 ))
 
-/** An avatar as the media. */
+/** Use the `EmptyMedia` component to display an avatar in the empty state. */
 export const EmptyAvatar = meta.story(() => (
   <Empty>
     <EmptyHeader>
@@ -120,7 +121,7 @@ export const EmptyAvatar = meta.story(() => (
   </Empty>
 ))
 
-/** A group of avatars as the media. */
+/** Use the `EmptyMedia` component to display an avatar group in the empty state. */
 export const AvatarGroup = meta.story(() => (
   <Empty>
     <EmptyHeader>
@@ -160,7 +161,7 @@ export const AvatarGroup = meta.story(() => (
   </Empty>
 ))
 
-/** A search field in the content. */
+/** You can add an `InputGroup` component to the `EmptyContent` component. */
 export const EmptyInputGroup = meta.story(() => (
   <Empty>
     <EmptyHeader>
@@ -187,6 +188,7 @@ export const EmptyInputGroup = meta.story(() => (
   </Empty>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Empty dir="rtl">
     <EmptyHeader>

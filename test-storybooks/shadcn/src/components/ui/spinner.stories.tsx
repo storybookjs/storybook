@@ -21,6 +21,7 @@ import { ArrowUpIcon, LoaderIcon } from "lucide-react"
 
 import preview from "#.storybook/preview"
 
+/** An indicator that can be used to show a loading state. */
 const meta = preview.meta({ title: "Components/Spinner", component: Spinner })
 
 export const Demo = meta.story(() => (
@@ -39,7 +40,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** Any icon can spin: this one is lucide's `LoaderIcon`, with the role and label of a spinner. */
+/** You can replace the default spinner icon with any other icon by editing the `Spinner` component. */
 export const Custom = meta.story(() => (
   <div className="flex items-center gap-4">
     <LoaderIcon
@@ -50,7 +51,7 @@ export const Custom = meta.story(() => (
   </div>
 ))
 
-/** The `size-*` classes set its size. */
+/** Use the `size-*` utility class to change the size of the spinner. */
 export const Size = meta.story(() => (
   <div className="flex items-center gap-6">
     <Spinner className="size-3" />
@@ -60,7 +61,7 @@ export const Size = meta.story(() => (
   </div>
 ))
 
-/** Before the label with `data-icon="inline-start"`, after it with `data-icon="inline-end"`. */
+/** Add a spinner to a button to indicate a loading state. Place the `<Spinner />` before the label with `data-icon="inline-start"` for a start position, or after the label with `data-icon="inline-end"` for an end position. */
 export const SpinnerButton = meta.story(() => (
   <div className="flex flex-col items-center gap-4">
     <Button disabled size="sm">
@@ -78,7 +79,7 @@ export const SpinnerButton = meta.story(() => (
   </div>
 ))
 
-/** In a badge, placed with `data-icon` as in a button. */
+/** Add a spinner to a badge to indicate a loading state. Place the `<Spinner />` before the label with `data-icon="inline-start"` for a start position, or after the label with `data-icon="inline-end"` for an end position. */
 export const SpinnerBadge = meta.story(() => (
   <div className="flex items-center gap-4 [--radius:1.2rem]">
     <Badge>
@@ -136,6 +137,7 @@ export const SpinnerEmpty = meta.story(() => (
   </Empty>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div
     className="flex w-full max-w-xs flex-col gap-4 [--radius:1rem]"

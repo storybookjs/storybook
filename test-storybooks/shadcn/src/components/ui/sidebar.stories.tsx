@@ -62,9 +62,9 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** A composable, themeable and customizable sidebar component. */
 const meta = preview.meta({ title: "Components/Sidebar", component: Sidebar })
 
-/** An app's sidebar: a team switcher, collapsible navigation, projects and the user. */
 export const Demo = meta.story(() => {
   const isMobile = useIsMobile()
   const [activeTeam, setActiveTeam] = React.useState({

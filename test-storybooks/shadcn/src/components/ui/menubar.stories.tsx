@@ -26,6 +26,7 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands. */
 const meta = preview.meta({ title: "Components/Menubar", component: Menubar })
 
 export const Demo = meta.story(() => (
@@ -146,7 +147,7 @@ export const Demo = meta.story(() => (
   </Menubar>
 ))
 
-/** The menu stays open while its checkbox items are chosen. */
+/** Use `MenubarCheckboxItem` for toggleable options. */
 export const Checkbox = meta.story(() => (
   <Menubar className="w-72">
     <MenubarMenu>
@@ -174,6 +175,7 @@ export const Checkbox = meta.story(() => (
   </Menubar>
 ))
 
+/** Use `MenubarRadioGroup` and `MenubarRadioItem` for single-select options. */
 export const Radio = meta.story(() => {
   const [user, setUser] = React.useState("benoit")
   const [theme, setTheme] = React.useState("system")
@@ -207,6 +209,7 @@ export const Radio = meta.story(() => {
   )
 })
 
+/** Use `MenubarSub`, `MenubarSubTrigger`, and `MenubarSubContent` for nested menus. */
 export const Submenu = meta.story(() => (
   <Menubar className="w-72">
     <MenubarMenu>
@@ -296,6 +299,7 @@ export const Icons = meta.story(() => (
   </Menubar>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => {
   const [profile, setProfile] = React.useState("benoit")
 

@@ -20,6 +20,7 @@ import { MoreHorizontalIcon } from "lucide-react"
 
 import preview from "#.storybook/preview"
 
+/** A responsive table component. */
 const meta = preview.meta({ title: "Components/Table", component: Table })
 
 export const Demo = meta.story(() => (
@@ -86,7 +87,7 @@ export const Demo = meta.story(() => (
   </Table>
 ))
 
-/** A `TableFooter` sums the table up under its rows. */
+/** Use the `<TableFooter />` component to add a footer to the table. */
 export const Footer = meta.story(() => (
   <Table>
     <TableCaption>A list of your recent invoices.</TableCaption>
@@ -127,7 +128,7 @@ export const Footer = meta.story(() => (
   </Table>
 ))
 
-/** Each row has its actions in a `DropdownMenu`. */
+/** A table showing actions for each row using a `<DropdownMenu />` component. */
 export const Actions = meta.story(() => (
   <Table>
     <TableHeader>
@@ -202,6 +203,7 @@ export const Actions = meta.story(() => (
   </Table>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Table dir="rtl">
     <TableCaption>قائمة بفواتيرك الأخيرة.</TableCaption>

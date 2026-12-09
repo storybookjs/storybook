@@ -3,12 +3,12 @@ import Image from "next/image"
 
 import preview from "#.storybook/preview"
 
+/** Displays content within a desired ratio. */
 const meta = preview.meta({
   title: "Components/Aspect Ratio",
   component: AspectRatio,
 })
 
-/** The box keeps its ratio at any width; the image fills it. */
 export const Demo = meta.story(() => (
   <AspectRatio ratio={16 / 9} className="w-full max-w-sm rounded-lg bg-muted">
     <Image
@@ -20,6 +20,7 @@ export const Demo = meta.story(() => (
   </AspectRatio>
 ))
 
+/** A square aspect ratio component using the `ratio={1 / 1}` prop. This is useful for displaying images in a square format. */
 export const Square = meta.story(() => (
   <AspectRatio
     ratio={1 / 1}
@@ -34,6 +35,7 @@ export const Square = meta.story(() => (
   </AspectRatio>
 ))
 
+/** A portrait aspect ratio component using the `ratio={9 / 16}` prop. This is useful for displaying images in a portrait format. */
 export const Portrait = meta.story(() => (
   <AspectRatio
     ratio={9 / 16}
@@ -48,6 +50,7 @@ export const Portrait = meta.story(() => (
   </AspectRatio>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <figure className="w-full max-w-sm" dir="rtl">
     <AspectRatio ratio={16 / 9} className="rounded-lg bg-muted">

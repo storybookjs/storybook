@@ -15,6 +15,7 @@ import { SearchIcon } from "lucide-react"
 
 import preview from "#.storybook/preview"
 
+/** Used to display textual user input from keyboard. */
 const meta = preview.meta({ title: "Components/Kbd", component: Kbd })
 
 export const Demo = meta.story(() => (
@@ -33,7 +34,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** `KbdGroup` keeps keys together, here in running text. */
+/** Use the `KbdGroup` component to group keyboard keys together. */
 export const Group = meta.story(() => (
   <div className="flex flex-col items-center gap-4">
     <p className="text-sm text-muted-foreground">
@@ -47,7 +48,7 @@ export const Group = meta.story(() => (
   </div>
 ))
 
-/** A key in a button, at its end as an icon would be. */
+/** Use the `Kbd` component inside a `Button` component to display a keyboard key inside a button. */
 export const KbdButton = meta.story(() => (
   <Button variant="outline">
     Accept{" "}
@@ -57,7 +58,7 @@ export const KbdButton = meta.story(() => (
   </Button>
 ))
 
-/** The keys of each button's shortcut in its tooltip. */
+/** You can use the `Kbd` component inside a `Tooltip` component to display a tooltip with a keyboard key. */
 export const KbdTooltip = meta.story(() => (
   <div className="flex flex-wrap gap-4">
     <ButtonGroup>
@@ -85,7 +86,7 @@ export const KbdTooltip = meta.story(() => (
   </div>
 ))
 
-/** Keys in an input group's addon. */
+/** You can use the `Kbd` component inside a `InputGroupAddon` component to display a keyboard key inside an input group. */
 export const KbdInputGroup = meta.story(() => (
   <div className="flex w-full max-w-xs flex-col gap-6">
     <InputGroup>
@@ -101,6 +102,7 @@ export const KbdInputGroup = meta.story(() => (
   </div>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="flex flex-col items-center gap-4" dir="rtl">
     <KbdGroup>

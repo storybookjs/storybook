@@ -28,6 +28,7 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** Combine labels, controls, and help text to compose accessible form fields and grouped inputs. */
 const meta = preview.meta({ title: "Components/Field", component: Field })
 
 export const Demo = meta.story(() => (
@@ -260,7 +261,6 @@ export const FieldSelect = meta.story(() => (
   </Field>
 ))
 
-/** The range is held in state, and the description shows it as the thumbs move. */
 export const FieldSlider = meta.story(() => {
   const [value, setValue] = React.useState([200, 800])
 
@@ -409,7 +409,7 @@ export const FieldSwitch = meta.story(() => (
   </Field>
 ))
 
-/** A `FieldLabel` around a `Field` makes the whole card one thing to click. */
+/** Wrap `Field` components inside `FieldLabel` to create selectable field groups. This works with `RadioItem`, `Checkbox` and `Switch` components. */
 export const ChoiceCard = meta.story(() => (
   <FieldGroup className="w-full max-w-xs">
     <FieldSet>
@@ -445,7 +445,7 @@ export const ChoiceCard = meta.story(() => (
   </FieldGroup>
 ))
 
-/** A `FieldGroup` stacks the fields, and a `FieldSeparator` divides them. */
+/** Stack `Field` components with `FieldGroup`. Add `FieldSeparator` to divide them. */
 export const Group = meta.story(() => (
   <FieldGroup className="w-full max-w-xs">
     <FieldSet>
@@ -488,6 +488,7 @@ export const Group = meta.story(() => (
   </FieldGroup>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="w-full max-w-md py-6" dir="rtl">
     <form>
@@ -647,7 +648,11 @@ export const Rtl = meta.story(() => (
   </div>
 ))
 
-/** `orientation="responsive"` puts the label beside the control once its container is wide enough. */
+/**
+ * - **Vertical fields:** Default orientation stacks label, control, and helper text—ideal for mobile-first layouts.
+ * - **Horizontal fields:** Set `orientation="horizontal"` on `Field` to align the label and control side-by-side. Pair with `FieldContent` to keep descriptions aligned.
+ * - **Responsive fields:** Set `orientation="responsive"` for automatic column layouts inside container-aware parents. Apply `@container/field-group` classes on `FieldGroup` to switch orientations at specific breakpoints.
+ */
 export const Responsive = meta.story(() => (
   <div className="w-full max-w-lg">
     <form>

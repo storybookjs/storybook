@@ -30,9 +30,9 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** Autocomplete input with a list of suggestions. */
 const meta = preview.meta({ title: "Components/Combobox", component: Combobox })
 
-/** The combobox filters its `items` as you type, and draws each one that matches. */
 export const Demo = meta.story(() => (
   <Combobox items={["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]}>
     <ComboboxInput placeholder="Select a framework" />
@@ -49,6 +49,7 @@ export const Demo = meta.story(() => (
   </Combobox>
 ))
 
+/** A simple combobox with a list of frameworks. */
 export const Basic = meta.story(() => (
   <Combobox items={["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]}>
     <ComboboxInput placeholder="Select a framework" />
@@ -65,7 +66,7 @@ export const Basic = meta.story(() => (
   </Combobox>
 ))
 
-/** `multiple` lets more than one be chosen, each shown as a chip in `ComboboxChips`. */
+/** A combobox with multiple selection using `multiple` and `ComboboxChips`. */
 export const Multiple = meta.story(() => {
   const anchor = useComboboxAnchor()
 
@@ -102,7 +103,7 @@ export const Multiple = meta.story(() => {
   )
 })
 
-/** `showClear` adds a button that clears the value. */
+/** Use the `showClear` prop to show a clear button. */
 export const Clear = meta.story(() => (
   <Combobox
     items={["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]}
@@ -122,7 +123,7 @@ export const Clear = meta.story(() => (
   </Combobox>
 ))
 
-/** Items in groups: each group is a `ComboboxGroup` with its own `items`, and a `ComboboxSeparator` divides them. */
+/** Use `ComboboxGroup` and `ComboboxSeparator` to group items. */
 export const Groups = meta.story(() => (
   <Combobox
     items={[
@@ -183,7 +184,7 @@ export const Groups = meta.story(() => (
   </Combobox>
 ))
 
-/** A `ComboboxItem` can hold any component; `itemToStringValue` says what text an item is searched by. */
+/** You can render a custom component inside `ComboboxItem`. */
 export const Custom = meta.story(() => (
   <Combobox
     items={[
@@ -287,7 +288,7 @@ export const Custom = meta.story(() => (
   </Combobox>
 ))
 
-/** `aria-invalid` marks the combobox invalid. */
+/** Use the `aria-invalid` prop to make the combobox invalid. */
 export const Invalid = meta.story(() => (
   <Combobox items={["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]}>
     <ComboboxInput placeholder="Select a framework" aria-invalid="true" />
@@ -304,6 +305,7 @@ export const Invalid = meta.story(() => (
   </Combobox>
 ))
 
+/** Use the `disabled` prop to disable the combobox. */
 export const Disabled = meta.story(() => (
   <Combobox items={["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]}>
     <ComboboxInput placeholder="Select a framework" disabled />
@@ -320,7 +322,7 @@ export const Disabled = meta.story(() => (
   </Combobox>
 ))
 
-/** `autoHighlight` highlights the first item that matches what is typed. */
+/** Use the `autoHighlight` prop to automatically highlight the first item on filter. */
 export const AutoHighlight = meta.story(() => (
   <Combobox
     items={["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]}
@@ -340,7 +342,7 @@ export const AutoHighlight = meta.story(() => (
   </Combobox>
 ))
 
-/** A button opens the combobox, with the `ComboboxInput` inside the `ComboboxContent`. */
+/** You can trigger the combobox from a button or any other component by using the `render` prop. Move the `ComboboxInput` inside the `ComboboxContent`. */
 export const Popup = meta.story(() => (
   <>
     <Combobox
@@ -454,7 +456,7 @@ export const Popup = meta.story(() => (
   </>
 ))
 
-/** An `InputGroupAddon` inside the `ComboboxInput` adds an icon to it. */
+/** You can add an addon to the combobox by using the `InputGroupAddon` component inside the `ComboboxInput`. */
 export const InputGroup = meta.story(() => (
   <Combobox
     items={[
@@ -518,6 +520,7 @@ export const InputGroup = meta.story(() => (
   </Combobox>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => {
   const anchor = useComboboxAnchor()
 

@@ -14,6 +14,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** A vertically stacked set of interactive headings that each reveal a section of content. */
 const meta = preview.meta({
   title: "Components/Accordion",
   component: Accordion,
@@ -45,7 +46,7 @@ export const Demo = meta.story(() => (
   </Accordion>
 ))
 
-/** One item is open at a time; here the first, to begin with. */
+/** A basic accordion that shows one item at a time. The first item is open by default. */
 export const Basic = meta.story(() => (
   <Accordion defaultValue={["item-1"]} className="max-w-lg">
     <AccordionItem value="item-1">
@@ -73,7 +74,7 @@ export const Basic = meta.story(() => (
   </Accordion>
 ))
 
-/** With `multiple`, more than one item can be open. */
+/** Use the `multiple` prop to allow multiple items to be open at the same time. */
 export const Multiple = meta.story(() => (
   <Accordion multiple className="max-w-lg" defaultValue={["notifications"]}>
     <AccordionItem value="notifications">
@@ -103,7 +104,7 @@ export const Multiple = meta.story(() => (
   </Accordion>
 ))
 
-/** `disabled` on an item: it cannot be opened. */
+/** Use the `disabled` prop on `AccordionItem` to disable individual items. */
 export const Disabled = meta.story(() => (
   <Accordion className="w-full">
     <AccordionItem value="item-1">
@@ -131,7 +132,7 @@ export const Disabled = meta.story(() => (
   </Accordion>
 ))
 
-/** `border` on the accordion and `border-b last:border-b-0` on its items. */
+/** Add `border` to the `Accordion` and `border-b last:border-b-0` to the `AccordionItem` to add borders to the items. */
 export const Borders = meta.story(() => (
   <Accordion className="max-w-lg rounded-lg border" defaultValue={["billing"]}>
     <AccordionItem value="billing" className="border-b px-4 last:border-b-0">
@@ -208,6 +209,7 @@ export const AccordionCard = meta.story(() => (
   </Card>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Accordion defaultValue={["item-1"]} className="max-w-md">
     <AccordionItem value="item-1">

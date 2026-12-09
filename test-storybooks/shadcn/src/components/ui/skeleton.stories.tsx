@@ -3,6 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 
 import preview from "#.storybook/preview"
 
+/** Use to show a placeholder while content is loading. */
 const meta = preview.meta({ title: "Components/Skeleton", component: Skeleton })
 
 export const Demo = meta.story(() => (
@@ -89,6 +90,7 @@ export const Table = meta.story(() => (
   </div>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="flex items-center gap-4" dir="rtl">
     <Skeleton className="h-12 w-12 rounded-full" />

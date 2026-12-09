@@ -9,9 +9,9 @@ import { SaveIcon } from "lucide-react"
 
 import preview from "#.storybook/preview"
 
+/** A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it. */
 const meta = preview.meta({ title: "Components/Tooltip", component: Tooltip })
 
-/** Shown a moment after the pointer is on its trigger, or at once on focus. */
 export const Demo = meta.story(() => (
   <Tooltip>
     <TooltipTrigger render={<Button variant="outline" />}>Hover</TooltipTrigger>
@@ -21,6 +21,7 @@ export const Demo = meta.story(() => (
   </Tooltip>
 ))
 
+/** Use the `side` prop to change the position of the tooltip. */
 export const Sides = meta.story(() => (
   <div className="flex flex-wrap gap-2">
     <Tooltip>
@@ -77,7 +78,7 @@ export const Keyboard = meta.story(() => (
   </Tooltip>
 ))
 
-/** A disabled button takes no pointer: a span around it is the trigger. */
+/** Show a tooltip on a disabled button by wrapping it with a span. */
 export const Disabled = meta.story(() => (
   <>
     <Tooltip>
@@ -93,7 +94,7 @@ export const Disabled = meta.story(() => (
   </>
 ))
 
-/** Logical sides follow the text: `inline-start` is on the right here. */
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="grid gap-4">
     <div className="flex flex-wrap justify-center gap-2">

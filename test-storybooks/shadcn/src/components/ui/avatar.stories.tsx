@@ -19,6 +19,7 @@ import { PlusIcon } from "lucide-react"
 
 import preview from "#.storybook/preview"
 
+/** An image element with a fallback for representing the user. */
 const meta = preview.meta({ title: "Components/Avatar", component: Avatar })
 
 export const Demo = meta.story(() => (
@@ -57,7 +58,7 @@ export const Demo = meta.story(() => (
   </div>
 ))
 
-/** An image, and the fallback shown while it loads or when it cannot. */
+/** A basic avatar component with an image and a fallback. */
 export const Basic = meta.story(() => (
   <Avatar>
     <AvatarImage
@@ -69,7 +70,7 @@ export const Basic = meta.story(() => (
   </Avatar>
 ))
 
-/** `AvatarBadge` sits at the avatar's bottom right; its color is a class. */
+/** Use the `AvatarBadge` component to add a badge to the avatar. The badge is positioned at the bottom right of the avatar. */
 export const Badge = meta.story(() => (
   <Avatar>
     <AvatarImage src="https://github.com/shadcn.png" alt="@shadcn" />
@@ -78,7 +79,7 @@ export const Badge = meta.story(() => (
   </Avatar>
 ))
 
-/** An icon in the badge. */
+/** You can also use an icon inside `<AvatarBadge>`. */
 export const BadgeIcon = meta.story(() => (
   <Avatar className="grayscale">
     <AvatarImage src="https://github.com/pranathip.png" alt="@pranathip" />
@@ -89,6 +90,7 @@ export const BadgeIcon = meta.story(() => (
   </Avatar>
 ))
 
+/** Use the `AvatarGroup` component to add a group of avatars. */
 export const Group = meta.story(() => (
   <AvatarGroup className="grayscale">
     <Avatar>
@@ -106,7 +108,7 @@ export const Group = meta.story(() => (
   </AvatarGroup>
 ))
 
-/** `AvatarGroupCount` says how many more there are. */
+/** Use `<AvatarGroupCount>` to add a count to the group. */
 export const GroupCount = meta.story(() => (
   <AvatarGroup className="grayscale">
     <Avatar>
@@ -125,7 +127,7 @@ export const GroupCount = meta.story(() => (
   </AvatarGroup>
 ))
 
-/** An icon in the count. */
+/** You can also use an icon inside `<AvatarGroupCount>`. */
 export const GroupCountIcon = meta.story(() => (
   <AvatarGroup className="grayscale">
     <Avatar>
@@ -146,6 +148,7 @@ export const GroupCountIcon = meta.story(() => (
   </AvatarGroup>
 ))
 
+/** Use the `size` prop to change the size of the avatar. */
 export const Size = meta.story(() => (
   <div className="flex flex-wrap items-center gap-2 grayscale">
     <Avatar size="sm">
@@ -163,7 +166,7 @@ export const Size = meta.story(() => (
   </div>
 ))
 
-/** The avatar as the trigger of a dropdown menu. */
+/** You can use the `Avatar` component as a trigger for a dropdown menu. */
 export const Dropdown = meta.story(() => (
   <DropdownMenu>
     <DropdownMenuTrigger
@@ -188,6 +191,7 @@ export const Dropdown = meta.story(() => (
   </DropdownMenu>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div
     className="flex flex-row flex-wrap items-center gap-6 md:gap-12"

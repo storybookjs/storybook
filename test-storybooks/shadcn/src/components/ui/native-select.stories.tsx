@@ -6,6 +6,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** A styled native HTML select element with consistent design system integration. */
 const meta = preview.meta({
   title: "Components/Native Select",
   component: NativeSelect,
@@ -21,6 +22,7 @@ export const Demo = meta.story(() => (
   </NativeSelect>
 ))
 
+/** Use `NativeSelectOptGroup` to organize options into categories. */
 export const Groups = meta.story(() => (
   <NativeSelect>
     <NativeSelectOption value="">Select department</NativeSelectOption>
@@ -50,6 +52,7 @@ export const Groups = meta.story(() => (
   </NativeSelect>
 ))
 
+/** Add the `disabled` prop to the `NativeSelect` component to disable the select. */
 export const Disabled = meta.story(() => (
   <NativeSelect disabled>
     <NativeSelectOption value="">Disabled</NativeSelectOption>
@@ -59,6 +62,7 @@ export const Disabled = meta.story(() => (
   </NativeSelect>
 ))
 
+/** Use `aria-invalid` to show validation errors and the `data-invalid` attribute to the `Field` component for styling. */
 export const Invalid = meta.story(() => (
   <NativeSelect aria-invalid="true">
     <NativeSelectOption value="">Error state</NativeSelectOption>
@@ -68,6 +72,7 @@ export const Invalid = meta.story(() => (
   </NativeSelect>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <NativeSelect dir="rtl">
     <NativeSelectOption value="">اختر الحالة</NativeSelectOption>

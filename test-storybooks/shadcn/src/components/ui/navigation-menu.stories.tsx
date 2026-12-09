@@ -16,6 +16,7 @@ import Link from "next/link"
 
 import preview from "#.storybook/preview"
 
+/** A collection of links for navigating websites. */
 const meta = preview.meta({
   title: "Components/Navigation Menu",
   component: NavigationMenu,
@@ -193,6 +194,7 @@ export const Demo = meta.story(() => (
   </NavigationMenu>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <NavigationMenu dir="rtl" align="end">
     <NavigationMenuList>

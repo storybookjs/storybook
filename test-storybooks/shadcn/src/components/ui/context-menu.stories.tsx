@@ -29,12 +29,12 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** Displays a menu of actions triggered by a right click. */
 const meta = preview.meta({
   title: "Components/Context Menu",
   component: ContextMenu,
 })
 
-/** Opens where the pointer is, on a right click or a long press. */
 export const Demo = meta.story(() => (
   <ContextMenu>
     <ContextMenuTrigger className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm">
@@ -97,6 +97,7 @@ export const Demo = meta.story(() => (
   </ContextMenu>
 ))
 
+/** A simple context menu with a few actions. */
 export const Basic = meta.story(() => (
   <ContextMenu>
     <ContextMenuTrigger className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm">
@@ -115,6 +116,7 @@ export const Basic = meta.story(() => (
   </ContextMenu>
 ))
 
+/** Use `ContextMenuSub` to nest secondary actions. */
 export const Submenu = meta.story(() => (
   <ContextMenu>
     <ContextMenuTrigger className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm">
@@ -156,6 +158,7 @@ export const Submenu = meta.story(() => (
   </ContextMenu>
 ))
 
+/** Add `ContextMenuShortcut` to show keyboard hints. */
 export const Shortcuts = meta.story(() => (
   <ContextMenu>
     <ContextMenuTrigger className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm">
@@ -194,6 +197,7 @@ export const Shortcuts = meta.story(() => (
   </ContextMenu>
 ))
 
+/** Group related actions and separate them with dividers. */
 export const Groups = meta.story(() => (
   <ContextMenu>
     <ContextMenuTrigger className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm">
@@ -256,6 +260,7 @@ export const Groups = meta.story(() => (
   </ContextMenu>
 ))
 
+/** Combine icons with labels for quick scanning. */
 export const Icons = meta.story(() => (
   <ContextMenu>
     <ContextMenuTrigger className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm">
@@ -290,7 +295,7 @@ export const Icons = meta.story(() => (
   </ContextMenu>
 ))
 
-/** The menu stays open while its checkbox items are chosen. */
+/** Use `ContextMenuCheckboxItem` for toggles. */
 export const Checkboxes = meta.story(() => (
   <ContextMenu>
     <ContextMenuTrigger className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm">
@@ -313,6 +318,7 @@ export const Checkboxes = meta.story(() => (
   </ContextMenu>
 ))
 
+/** Use `ContextMenuRadioItem` for exclusive choices. */
 export const Radio = meta.story(() => {
   const [user, setUser] = React.useState("pedro")
   const [theme, setTheme] = React.useState("light")
@@ -351,6 +357,7 @@ export const Radio = meta.story(() => {
   )
 })
 
+/** Use `variant="destructive"` to style the menu item as destructive. */
 export const Destructive = meta.story(() => (
   <ContextMenu>
     <ContextMenuTrigger className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm">
@@ -381,7 +388,7 @@ export const Destructive = meta.story(() => (
   </ContextMenu>
 ))
 
-/** `side` says where the menu opens from the pointer. */
+/** Control submenu placement with side and align props. */
 export const Sides = meta.story(() => (
   <div className="grid w-full max-w-sm grid-cols-2 gap-4">
     <ContextMenu>
@@ -455,6 +462,7 @@ export const Sides = meta.story(() => (
   </div>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => {
   const [people, setPeople] = React.useState("pedro")
 

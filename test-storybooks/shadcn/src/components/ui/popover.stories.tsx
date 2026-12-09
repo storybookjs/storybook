@@ -13,6 +13,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** Displays rich content in a portal, triggered by a button. */
 const meta = preview.meta({ title: "Components/Popover", component: Popover })
 
 export const Demo = meta.story(() => (
@@ -59,6 +60,7 @@ export const Demo = meta.story(() => (
   </Popover>
 ))
 
+/** A simple popover with a header, title, and description. */
 export const Basic = meta.story(() => (
   <Popover>
     <PopoverTrigger render={<Button variant="outline" className="w-fit" />}>
@@ -75,6 +77,7 @@ export const Basic = meta.story(() => (
   </Popover>
 ))
 
+/** Use the `align` prop on `PopoverContent` to control the horizontal alignment. */
 export const Alignments = meta.story(() => (
   <div className="flex gap-6">
     <Popover>
@@ -104,6 +107,7 @@ export const Alignments = meta.story(() => (
   </div>
 ))
 
+/** A popover with form fields inside. */
 export const Form = meta.story(() => (
   <Popover>
     <PopoverTrigger render={<Button variant="outline" />}>
@@ -134,7 +138,7 @@ export const Form = meta.story(() => (
   </Popover>
 ))
 
-/** Logical sides follow the text: `inline-start` is on the right here. */
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="grid gap-4">
     <div className="flex flex-wrap justify-center gap-2">

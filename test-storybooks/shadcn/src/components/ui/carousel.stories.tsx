@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react"
 
 import preview from "#.storybook/preview"
 
+/** A carousel with motion and swipe built using Embla. */
 const meta = preview.meta({ title: "Components/Carousel", component: Carousel })
 
 export const Demo = meta.story(() => (
@@ -68,7 +69,7 @@ export const Demo = meta.story(() => (
   </Carousel>
 ))
 
-/** The `basis` class on an item is its size: here half, and a third on large screens. */
+/** To set the size of the items, you can use the `basis` utility class on the `<CarouselItem />`. */
 export const Size = meta.story(() => (
   <Carousel
     opts={{ align: "start" }}
@@ -126,7 +127,7 @@ export const Size = meta.story(() => (
   </Carousel>
 ))
 
-/** Room between the items: `pl-*` on each item, and as much `-ml-*` on the content. */
+/** To set the spacing between the items, we use a `pl-[VALUE]` utility on the `<CarouselItem />` and a negative `-ml-[VALUE]` on the `<CarouselContent />`. */
 export const Spacing = meta.story(() => (
   <Carousel className="w-full max-w-[12rem] sm:max-w-xs md:max-w-sm">
     <CarouselContent className="-ml-1">
@@ -181,6 +182,7 @@ export const Spacing = meta.story(() => (
   </Carousel>
 ))
 
+/** Use the `orientation` prop to set the orientation of the carousel. */
 export const Orientation = meta.story(() => (
   <Carousel
     opts={{ align: "start" }}
@@ -239,7 +241,7 @@ export const Orientation = meta.story(() => (
   </Carousel>
 ))
 
-/** `setApi` hands over the carousel's API: here it says which slide is shown. */
+/** Use a state and the `setApi` prop to get an instance of the carousel API. */
 export const Api = meta.story(() => {
   const [api, setApi] = useState<CarouselApi>()
   const [current, setCurrent] = useState(0)
@@ -306,7 +308,7 @@ export const Api = meta.story(() => {
   )
 })
 
-/** `plugins` adds Embla plugins: Autoplay here, which stops while the pointer is on it. */
+/** You can use the `plugins` prop to add plugins to the carousel. */
 export const CarouselPlugin = meta.story(() => {
   const plugin = useRef(Autoplay({ delay: 2000, stopOnInteraction: true }))
   return (
@@ -369,7 +371,7 @@ export const CarouselPlugin = meta.story(() => {
   )
 })
 
-/** Embla is told the direction too: `opts={{ direction: "rtl" }}`. */
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Carousel
     dir="rtl"

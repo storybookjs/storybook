@@ -41,6 +41,7 @@ import {
 
 import preview from "#.storybook/preview"
 
+/** Displays code, terminal output and diffs with an optional header, line numbers and a copy button. */
 const meta = preview.meta({
   title: "Components/Code Block",
   component: CodeBlock,
@@ -118,7 +119,7 @@ export async function POST(request: Request) {
   )
 })
 
-/** A string child renders as one text node, so it stays cheap while output streams. */
+/** Pass a string to `CodeBlockContent`. It renders as one text node, so it stays cheap while output streams. */
 export const Basic = meta.story(() => (
   <div className="w-full max-w-md">
     <CodeBlock>
@@ -138,7 +139,7 @@ Route (app)                Size  First Load JS
   </div>
 ))
 
-/** `CodeBlockCopyButton` copies its `value`, here the command without its output. */
+/** `CodeBlockHeader` holds a `CodeBlockTitle` and `CodeBlockActions`. `CodeBlockCopyButton` copies its `value`. */
 export const Header = meta.story(() => (
   <div className="w-full max-w-md">
     <CodeBlock>
@@ -161,7 +162,7 @@ Done in 2.8s using pnpm v10.18.0`}
   </div>
 ))
 
-/** The wrap toggle keeps its state in the story and passes it to `wrap`. */
+/** `CodeBlockActions` holds any number of buttons. For a wrap toggle, keep the state yourself and pass it to `wrap`. */
 export const Actions = meta.story(() => {
   const [wrap, setWrap] = React.useState(true)
 
@@ -232,7 +233,7 @@ apps/web/components/message-list.tsx
   )
 })
 
-/** Without a header the actions float at the top end, and show on hover or focus. */
+/** Without a header, put `CodeBlockActions` directly inside `CodeBlock`. The actions float at the top end and stay hidden until the block is hovered or focused. They always show on touch screens. */
 export const FloatingActions = meta.story(() => {
   return (
     <div className="w-full max-w-md">
@@ -260,7 +261,7 @@ Done in 2.8s using pnpm v10.18.0`}</CodeBlockContent>
   )
 })
 
-/** A string child is split into lines, and the numbers are left out of a selection. */
+/** Add `lineNumbers` to `CodeBlockContent`. A string child is split into lines, and the numbers are not copied with a selection. */
 export const LineNumbers = meta.story(() => (
   <div className="w-full max-w-md">
     <CodeBlock>
@@ -278,7 +279,7 @@ export const LineNumbers = meta.story(() => (
   </div>
 ))
 
-/** Lines are numbered from `startLine`, for a snippet from the middle of a file. */
+/** Set `startLine` to number lines from a given line, for a snippet from the middle of a file. The gutter grows to fit the widest number. */
 export const StartLine = meta.story(() => {
   const code = `  if (!session) {
     redirect("/login")
@@ -310,7 +311,7 @@ export const StartLine = meta.story(() => {
   )
 })
 
-/** Long lines scroll, unless the content has `wrap`. */
+/** Long lines scroll by default. Add `wrap` to wrap them, which suits tool output and error messages. To let the reader toggle it, see [Actions](#actions). */
 export const Wrap = meta.story(() => (
   <div className="flex w-full max-w-md flex-col gap-4">
     <CodeBlock>
@@ -324,6 +325,7 @@ export const Wrap = meta.story(() => (
   </div>
 ))
 
+/** Render each line as a `CodeBlockLine` and set `variant="highlighted"` on the lines to call out. */
 export const HighlightedLines = meta.story(() => (
   <div className="w-full max-w-md">
     <CodeBlock>
@@ -350,7 +352,7 @@ export const HighlightedLines = meta.story(() => (
   </div>
 ))
 
-/** An `added` or `removed` line gets a + or − marker, which a selection leaves out. */
+/** Set `variant="added"` or `variant="removed"` on a `CodeBlockLine`. Each one adds a `+` or `−` marker. */
 export const Diff = meta.story(() => (
   <div className="w-full max-w-md">
     <CodeBlock>
@@ -385,7 +387,7 @@ export const Diff = meta.story(() => (
   </div>
 ))
 
-/** A `max-h-*` class caps the height, and the content scrolls inside the block. */
+/** Cap the height with a `max-h-*` class on `CodeBlockContent`. The content scrolls inside the block. */
 export const Height = meta.story(() => {
   return (
     <div className="w-full max-w-md">
@@ -484,7 +486,7 @@ export const Height = meta.story(() => {
   )
 })
 
-/** Capped while collapsed, with a button in the footer to show the rest. */
+/** `CodeBlockFooter` is a slot below the content. For Show More, cap the content while it is collapsed and put a ghost `xs` `Button` in the footer. */
 export const ShowMore = meta.story(() => {
   const code = `"use client"
 
@@ -562,7 +564,7 @@ export function Chat() {
   )
 })
 
-/** Expanded, the cap is raised instead of removed, so a long block still scrolls. */
+/** To keep a long block from taking over the page, raise the cap instead of removing it. The expanded content scrolls, and the edges fade as you scroll. */
 export const ShowMoreScroll = meta.story(() => {
   const code = `"use client"
 
@@ -642,7 +644,7 @@ export function Chat() {
   )
 })
 
-/** `sm` is for tool output: tighter padding and `text-xs` text. */
+/** Use `size="sm"` for tool and [Trace](#trace) output. It has tighter padding and `text-xs` text. */
 export const Size = meta.story(() => {
   return (
     <div className="flex w-full max-w-md flex-col gap-4">
@@ -686,7 +688,7 @@ Done in 2.8s using pnpm v10.18.0`}</CodeBlockContent>
   )
 })
 
-/** For errors and failed output. */
+/** Use `variant="destructive"` for errors and failed output. */
 export const Destructive = meta.story(() => {
   return (
     <div className="w-full max-w-md">
@@ -711,7 +713,7 @@ export const Destructive = meta.story(() => {
   )
 })
 
-/** In a trace, a small block that wraps and scrolls inside the row. */
+/** Put a `CodeBlock` with `size="sm"` in `TraceCollapsibleContent` for tool and terminal output. Add `wrap` and a `max-h-64` class to `CodeBlockContent` so long output wraps and scrolls inside the trace. The block sets its own text color, so `TraceCollapsibleContent` does not mute it. */
 export const CodeBlockTrace = meta.story(() => (
   <div className="w-full max-w-md">
     <Trace>
@@ -755,6 +757,7 @@ Error: listen EADDRINUSE: address already in use :::3000
   </div>
 ))
 
+/** Show several files with [Tabs](/docs/components/base/tabs), one `CodeBlock` in each `TabsContent`. */
 export const CodeBlockTabs = meta.story(() => {
   const route = `import { streamText } from "ai"
 
@@ -833,6 +836,7 @@ export function Chat() {
   )
 })
 
+/** Put a `CodeBlock` between paragraphs inside a [Message](/docs/components/base/message). */
 export const Chat = meta.story(() => {
   const code = `import { streamText } from "ai"
 
@@ -881,7 +885,7 @@ export async function POST(request: Request) {
   )
 })
 
-/** Inside a `typeset` container it keeps its own styles, with a paragraph's space above. */
+/** A `CodeBlock` inside a [`typeset`](/docs/typeset) container keeps its own styles and gets the same space above as a paragraph. */
 export const Typeset = meta.story(() => {
   const code = `import { streamText } from "ai"
 
@@ -925,7 +929,7 @@ export async function POST(request: Request) {
   )
 })
 
-/** Code always reads left to right; the header follows the page. */
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). Code always reads left to right. The header follows the page direction. */
 export const Rtl = meta.story(() => {
   const code = `pnpm add ai @ai-sdk/react zod
 pnpm dev`
@@ -954,7 +958,7 @@ pnpm dev`
   )
 })
 
-/** `useHighlightedCode` returns one node per line, each for a `CodeBlockLine`. */
+/** `useHighlightedCode` highlights with [Shiki](https://shiki.style) and returns one React node per line for `CodeBlockLine`. */
 export const Highlighting = meta.story(() => {
   const code = `{
   "location": "San Francisco",
@@ -981,7 +985,7 @@ export const Highlighting = meta.story(() => {
   )
 })
 
-/** Each language loads on first use, and one that is not in the list renders as plain text. */
+/** Each language loads the first time it is used. Edit the list in `lib/highlighter.tsx`. A language that is not in the list renders as plain text. */
 export const Languages = meta.story(() => {
   const css = useHighlightedCode(
     `@import "tailwindcss";
@@ -1037,7 +1041,7 @@ export const Languages = meta.story(() => {
   )
 })
 
-/** With `"ansi"` as the language, the terminal's colors show instead of escape codes. */
+/** Pass `"ansi"` as the language to render the colors in terminal output. Without it, escape codes show as text. */
 export const Ansi = meta.story(() => {
   const output = `$ pnpm test
 \x1b[32m✓\x1b[39m src/format.test.ts \x1b[2m(4 tests)\x1b[22m
@@ -1072,7 +1076,7 @@ Tests  \x1b[31m1 failed\x1b[39m | \x1b[32m13 passed\x1b[39m (14)`
   )
 })
 
-/** As code streams in, the hook highlights only the new lines, and the copy button waits for the end. */
+/** While the code streams, the hook tokenizes only the new lines, starting where the last line left off. Lines that did not change keep the same nodes, so React skips them. */
 export const Streaming = meta.story(() => {
   const debounce = `export function useDebounce<T>(value: T, delay = 300) {
   const [debounced, setDebounced] = React.useState(value)
@@ -1317,7 +1321,7 @@ function MarkdownCode({
   )
 }
 
-/** Streamdown routes fenced code to a code block, whose copy button waits for the closing fence. */
+/** Render the message with [Streamdown](https://streamdown.ai) and route fenced code to a `CodeBlock` with `components.code`. Streamdown sets `data-block` on fenced code only, so inline code stays inline. */
 export const Markdown = meta.story(() => {
   const chat = createChat()
     .user("How do I debounce a search input in React?")

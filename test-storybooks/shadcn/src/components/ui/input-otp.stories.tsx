@@ -20,6 +20,7 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** Accessible one-time password component with copy-paste functionality. */
 const meta = preview.meta({
   title: "Components/Input OTP",
   component: InputOTP,
@@ -38,7 +39,7 @@ export const Demo = meta.story(() => (
   </InputOTP>
 ))
 
-/** `pattern` says which characters a slot takes. */
+/** Use the `pattern` prop to define a custom pattern for the OTP input. */
 export const Pattern = meta.story(() => (
   <Field className="w-fit">
     <FieldLabel htmlFor="digits-only">Digits Only</FieldLabel>
@@ -55,7 +56,7 @@ export const Pattern = meta.story(() => (
   </Field>
 ))
 
-/** An `InputOTPSeparator` between groups of slots. */
+/** Use the `<InputOTPSeparator />` component to add a separator between input groups. */
 export const Separator = meta.story(() => (
   <InputOTP maxLength={6}>
     <InputOTPGroup>
@@ -75,6 +76,7 @@ export const Separator = meta.story(() => (
   </InputOTP>
 ))
 
+/** Use the `disabled` prop to disable the input. */
 export const Disabled = meta.story(() => (
   <InputOTP id="disabled" maxLength={6} disabled value="123456">
     <InputOTPGroup>
@@ -91,7 +93,7 @@ export const Disabled = meta.story(() => (
   </InputOTP>
 ))
 
-/** The value is the caller's: it is held in state, and the input says when it changes. */
+/** Use the `value` and `onChange` props to control the input value. */
 export const Controlled = meta.story(() => {
   const [value, setValue] = React.useState("")
 
@@ -122,7 +124,7 @@ export const Controlled = meta.story(() => {
   )
 })
 
-/** `aria-invalid` on the slots shows the code is wrong. */
+/** Use `aria-invalid` on the slots to show an error state. */
 export const Invalid = meta.story(() => {
   const [value, setValue] = React.useState("000000")
 
@@ -146,7 +148,7 @@ export const Invalid = meta.story(() => {
   )
 })
 
-/** A PIN code: four slots, and `pattern` takes digits only. */
+/** A common pattern for PIN codes. This uses the `pattern={REGEXP_ONLY_DIGITS}` prop. */
 export const FourDigits = meta.story(() => (
   <InputOTP maxLength={4} pattern={REGEXP_ONLY_DIGITS}>
     <InputOTPGroup>
@@ -158,7 +160,7 @@ export const FourDigits = meta.story(() => (
   </InputOTP>
 ))
 
-/** `REGEXP_ONLY_DIGITS_AND_CHARS` takes letters as well as digits. */
+/** Use `REGEXP_ONLY_DIGITS_AND_CHARS` to accept both letters and numbers. */
 export const Alphanumeric = meta.story(() => (
   <InputOTP maxLength={6} pattern={REGEXP_ONLY_DIGITS_AND_CHARS}>
     <InputOTPGroup>
@@ -230,6 +232,7 @@ export const Form = meta.story(() => (
   </Card>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Field className="mx-auto max-w-xs">
     <FieldLabel htmlFor="input-otp-rtl">رمز التحقق</FieldLabel>

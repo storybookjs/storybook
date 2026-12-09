@@ -58,9 +58,9 @@ import * as React from "react"
 
 import preview from "#.storybook/preview"
 
+/** The building block for reasoning, tool calls, sources and more. */
 const meta = preview.meta({ title: "Components/Trace", component: Trace })
 
-/** A turn of an agent: what it thought, the commands it ran, the sources it used, and then its answer. */
 export const Demo = meta.story(() => {
   const chat = createChat<
     UIMessage<
@@ -360,7 +360,7 @@ export const Demo = meta.story(() => {
   )
 })
 
-/** A line on its own, for a step with no detail to show. */
+/** Use a `TraceLine` on its own for a step with no detail to show. It reads as plain text. */
 export const Static = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceLine>
@@ -372,7 +372,7 @@ export const Static = meta.story(() => (
   </Trace>
 ))
 
-/** A step that is running, has failed, or has not started yet. */
+/** Set `status` on `TraceLine` when a step is running, has failed or hasn't started yet. */
 export const Status = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceLine>
@@ -402,7 +402,7 @@ export const Status = meta.story(() => (
   </Trace>
 ))
 
-/** Secondary text after the title, such as a diff stat, a duration or a count. It does not truncate. */
+/** Put secondary text such as a diff stat, a duration or a count in a `TraceDescription` after the `TraceTitle`. It does not truncate. */
 export const Description = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceLine>
@@ -431,7 +431,7 @@ export const Description = meta.story(() => (
   </Trace>
 ))
 
-/** The line is the trigger, and the detail shows when it expands. */
+/** Wrap the line in a `TraceCollapsible` to show more detail when it expands. Put the `TraceLine` inside `TraceCollapsibleTrigger` and the detail in `TraceCollapsibleContent`. */
 export const Collapsible = meta.story(() => (
   <div className="w-full max-w-sm">
     <TraceCollapsible>
@@ -454,7 +454,7 @@ export const Collapsible = meta.story(() => (
   </div>
 ))
 
-/** Rows start closed: `defaultOpen` starts one open, and `open` with `onOpenChange` controls one. */
+/** Rows start closed. Use `defaultOpen` on `TraceCollapsible` to start open, or `open` with `onOpenChange` to control a row. */
 export const Open = meta.story(() => {
   const [open, setOpen] = React.useState(false)
 
@@ -501,7 +501,7 @@ export const Open = meta.story(() => {
   )
 })
 
-/** A line wrapped in an anchor. A new tab gets an arrow-up-right icon and an sr-only note. */
+/** Wrap the `TraceLine` in an anchor. For a new tab, use an arrow-up-right icon and sr-only "(opens in a new tab)". */
 export const Link = meta.story(() => (
   <Trace className="max-w-sm">
     <a href="#link">
@@ -536,7 +536,7 @@ export const Link = meta.story(() => (
   </Trace>
 ))
 
-/** The line is the dialog's trigger, and the dialog owns its open state, Escape and focus return. */
+/** Wrap the `TraceLine` in the dialog's trigger. The dialog owns its open state, Escape and focus return. */
 export const TraceDialog = meta.story(() => (
   <Trace className="max-w-sm">
     <Dialog>
@@ -619,7 +619,7 @@ export const TraceDialog = meta.story(() => (
   </Trace>
 ))
 
-/** The same shape as the dialog. */
+/** The same shape as the dialog. Drawer and Popover work the same way. */
 export const TraceSheet = meta.story(() => (
   <Trace className="max-w-sm">
     <Sheet>
@@ -652,7 +652,7 @@ export const TraceSheet = meta.story(() => (
   </Trace>
 ))
 
-/** Rows next to each other sit in one `Trace`. */
+/** Put rows that sit next to each other in a `Trace`. It also styles any trigger or link that wraps a `TraceLine`. */
 export const Group = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceLine>
@@ -750,7 +750,7 @@ export const Sources = meta.story(() => (
   </div>
 ))
 
-/** A chain of thought: a collapsible row with the steps inside, its status and title set from theirs. */
+/** A chain of thought is a collapsible row with step rows inside. Set the parent's status and title from its children. */
 export const Steps = meta.story(() => (
   <div className="w-full max-w-sm">
     <TraceCollapsible defaultOpen>
@@ -809,7 +809,7 @@ export const Steps = meta.story(() => (
   </div>
 ))
 
-/** A line per changed file, saying what changed, with the line counts. Each file opens its diff in a sheet. */
+/** A commit is a collapsible row with a line for each changed file. Say what changed in the title, Added, Edited or Deleted, and put the line counts in the description. Each file opens its diff in a [Sheet](#sheet). */
 export const Commit = meta.story(() => (
   <Trace className="max-w-sm">
     <TraceCollapsible defaultOpen>
@@ -1008,7 +1008,7 @@ export const Turn = meta.story(() => (
   </div>
 ))
 
-/** A reasoning part from the AI SDK: a line until its first text, open while it streams, and the reader's click wins. */
+/** Render a `reasoning` part from the AI SDK. The row is a `TraceLine` until the first text arrives. See [Open State](#open-state). */
 export const Thinking = meta.story(() => {
   const chat = createChat()
     .user("Why is the checkout deploy so slow?")
@@ -1133,7 +1133,7 @@ export const Thinking = meta.story(() => {
   )
 })
 
-/** Tool parts from the AI SDK: a line while the tool runs, and a row with its output when it is done. */
+/** Render tool parts from the AI SDK. Map the tool part as in [Tool](/docs/ai-elements/base/tool#states). */
 export const ToolCalls = meta.story(() => {
   const chat = createChat()
     .user("Which package managers are installed?")

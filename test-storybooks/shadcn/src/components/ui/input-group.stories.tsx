@@ -56,6 +56,7 @@ import TextareaAutosize from "react-textarea-autosize"
 
 import preview from "#.storybook/preview"
 
+/** Add addons, buttons, and helper content to inputs. */
 const meta = preview.meta({
   title: "Components/Input Group",
   component: InputGroup,
@@ -71,7 +72,7 @@ export const Demo = meta.story(() => (
   </InputGroup>
 ))
 
-/** `align="inline-start"` puts the addon before the input; it is the default. */
+/** Use `align="inline-start"` to position the addon at the start of the input. This is the default. */
 export const InlineStart = meta.story(() => (
   <Field className="max-w-sm">
     <FieldLabel htmlFor="inline-start-input">Input</FieldLabel>
@@ -85,7 +86,7 @@ export const InlineStart = meta.story(() => (
   </Field>
 ))
 
-/** `align="inline-end"` puts the addon after the input. */
+/** Use `align="inline-end"` to position the addon at the end of the input. */
 export const InlineEnd = meta.story(() => (
   <Field className="max-w-sm">
     <FieldLabel htmlFor="inline-end-input">Input</FieldLabel>
@@ -103,7 +104,7 @@ export const InlineEnd = meta.story(() => (
   </Field>
 ))
 
-/** `align="block-start"` puts the addon above the input. */
+/** Use `align="block-start"` to position the addon above the input. */
 export const BlockStart = meta.story(() => (
   <FieldGroup className="max-w-sm">
     <Field>
@@ -138,7 +139,7 @@ export const BlockStart = meta.story(() => (
   </FieldGroup>
 ))
 
-/** `align="block-end"` puts the addon below the input. */
+/** Use `align="block-end"` to position the addon below the input. */
 export const BlockEnd = meta.story(() => (
   <FieldGroup className="max-w-sm">
     <Field>
@@ -240,7 +241,6 @@ export const InputGroupTextDemo = meta.story(() => (
   </div>
 ))
 
-/** Whether the star is a favorite is held in state, and the copy button shows a check once copied. */
 export const Button = meta.story(() => {
   const { copyToClipboard, isCopied } = useCopyToClipboard()
   const [isFavorite, setIsFavorite] = React.useState(false)
@@ -431,7 +431,11 @@ export const Textarea = meta.story(() => (
   </div>
 ))
 
-/** A custom input takes part in the group's focus state with `data-slot="input-group-control"`. */
+/**
+ * Add the `data-slot="input-group-control"` attribute to your custom input for automatic focus state handling.
+ *
+ * Here's an example of a custom resizable textarea from a third-party library.
+ */
 export const Custom = meta.story(() => (
   <div className="grid w-full max-w-sm gap-6">
     <InputGroup>
@@ -449,6 +453,7 @@ export const Custom = meta.story(() => (
   </div>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <div className="grid w-full max-w-sm gap-6">
     <InputGroup className="max-w-xs">

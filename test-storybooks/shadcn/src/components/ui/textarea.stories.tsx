@@ -4,13 +4,14 @@ import { Textarea } from "@/components/ui/textarea"
 
 import preview from "#.storybook/preview"
 
+/** Displays a form textarea or a component that looks like a textarea. */
 const meta = preview.meta({ title: "Components/Textarea", component: Textarea })
 
 export const Demo = meta.story(() => (
   <Textarea placeholder="Type your message here." />
 ))
 
-/** In a `Field`, with a `FieldLabel` and a `FieldDescription`. */
+/** Use `Field`, `FieldLabel`, and `FieldDescription` to create a textarea with a label and description. */
 export const TextareaField = meta.story(() => (
   <Field>
     <FieldLabel htmlFor="textarea-message">Message</FieldLabel>
@@ -19,7 +20,7 @@ export const TextareaField = meta.story(() => (
   </Field>
 ))
 
-/** `disabled` disables the textarea; `data-disabled` on the `Field` styles its label. */
+/** Use the `disabled` prop to disable the textarea. To style the disabled state, add the `data-disabled` attribute to the `Field` component. */
 export const Disabled = meta.story(() => (
   <Field data-disabled>
     <FieldLabel htmlFor="textarea-disabled">Message</FieldLabel>
@@ -31,7 +32,7 @@ export const Disabled = meta.story(() => (
   </Field>
 ))
 
-/** `aria-invalid` marks the textarea invalid; `data-invalid` on the `Field` styles the rest. */
+/** Use the `aria-invalid` prop to mark the textarea as invalid. To style the invalid state, add the `data-invalid` attribute to the `Field` component. */
 export const Invalid = meta.story(() => (
   <Field data-invalid>
     <FieldLabel htmlFor="textarea-invalid">Message</FieldLabel>
@@ -44,6 +45,7 @@ export const Invalid = meta.story(() => (
   </Field>
 ))
 
+/** Pair with `Button` to create a textarea with a submit button. */
 export const TextareaButton = meta.story(() => (
   <div className="grid w-full gap-2">
     <Textarea placeholder="Type your message here." />
@@ -51,6 +53,7 @@ export const TextareaButton = meta.story(() => (
   </div>
 ))
 
+/** To enable RTL support in shadcn/ui, see the [RTL configuration guide](/docs/rtl). */
 export const Rtl = meta.story(() => (
   <Field className="w-full max-w-xs" dir="rtl">
     <FieldLabel htmlFor="feedback" dir="rtl">

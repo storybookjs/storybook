@@ -32,7 +32,8 @@ type Story = StoryObj<typeof meta>;
 type ItemStories = typeof itemStories & { [key: string]: any };
 
 const items = Array.from(Object.keys(itemStories as ItemStories))
-  .filter((key) => !['default', '__namedExportsOrder'].includes(key))
+  // A story file also hands out `__moduleScope`, the names typed code can use.
+  .filter((key) => !['default', '__namedExportsOrder', '__moduleScope'].includes(key))
   .map((key) => (itemStories as ItemStories)[key].args.notification);
 
 export const Single: Story = {

@@ -15,11 +15,13 @@ import {
   defineAffectedCheck,
   defineAffectedLintAndFormat,
   defineAffectedUnitTests,
+  defineAffectedUnitTests_windows,
   internalStorybookBuildE2e,
   internalStorybookE2e,
   storybookChromatic,
   testsStories_linux,
   testsUnit_linux,
+  testUnit_windows,
 } from './common-jobs.ts';
 import { defineEmptyInitFeatures, defineEmptyInitFlow } from './init-empty.ts';
 import { defineSandboxFlow, sandboxesNoOpJob } from './sandboxes.ts';
@@ -233,10 +235,26 @@ export const PATH_TRIGGERED_JOBS: readonly {
   { job: testsStories_linux, paths: INTERNAL_STORYBOOK_PATHS },
 ];
 
+const touches = (changedFiles: readonly string[], paths: readonly string[]) =>
+  changedFiles.some((file) => isGlobalInput(file) || paths.some((path) => file.startsWith(path)));
+
 export const selectPathTriggeredJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] =>
-  PATH_TRIGGERED_JOBS.filter(({ paths }) =>
-    changedFiles.some((file) => isGlobalInput(file) || paths.some((path) => file.startsWith(path)))
-  ).map(({ job }) => job);
+  PATH_TRIGGERED_JOBS.filter(({ paths }) => touches(changedFiles, paths)).map(({ job }) => job);
+
+const runsFullUnitSuite = (changedFiles: readonly string[]) =>
+  changedFiles.some((file) => isGlobalInput(file) || isTestFixture(file));
+
+// A diff runs unit tests on Windows only when it touches code that has them.
+const WINDOWS_TEST_PATHS = ['code/', 'scripts/', 'ecosystem-qa/'];
+
+const selectWindowsJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] =>
+  touches(changedFiles, WINDOWS_TEST_PATHS)
+    ? [
+        runsFullUnitSuite(changedFiles)
+          ? testUnit_windows
+          : defineAffectedUnitTests_windows(changedFiles),
+      ]
+    : [];
 
 export function getChangedFiles(baseRef: string): string[] {
   return execFileSync('git', ['diff', '--name-only', `${baseRef}...HEAD`, '--'], {
@@ -259,9 +277,8 @@ export function getFocusJobs(changedFiles: readonly string[]): JobOrNoOpJob[] {
   return [
     build_linux,
     defineAffectedCheck(changedFiles),
-    changedFiles.some((file) => isGlobalInput(file) || isTestFixture(file))
-      ? testsUnit_linux
-      : defineAffectedUnitTests(changedFiles),
+    runsFullUnitSuite(changedFiles) ? testsUnit_linux : defineAffectedUnitTests(changedFiles),
+    ...selectWindowsJobs(changedFiles),
     defineAffectedLintAndFormat(changedFiles),
     // The internal Storybook loads stories from across `code`, and TurboSnap snapshots only those the diff affects.
     storybookChromatic,

@@ -416,3 +416,82 @@ export const OtherLanguages: Story = {
     }
   },
 };
+
+/**
+ * An element closed by another name than it was opened with does not compile, though Sucrase would
+ * draw it as it was opened: it is said under the code, and not given on.
+ */
+export const SaysATagClosedByAnotherName: Story = {
+  args: { code: '<div>\n  <Button />\n</div>', onChange: fn() },
+  play: async ({ args, canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const line = editor.querySelectorAll('.cm-line')[2]!;
+    await userEvent.click(line);
+    getSelection()!.collapse(line, line.childNodes.length);
+    await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}dvi>');
+
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This does not compile: see line 3.'
+    );
+    await expect(args.onChange).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}div>');
+
+    await waitFor(() => expect(args.onChange).toHaveBeenCalledWith(args.code));
+    await expect(canvas.queryByRole('alert')).toBeNull();
+  },
+};
+
+/** What is missing at the end of a line is said on that line, not on the line where it shows. */
+export const SaysTheLineOfWhatIsMissing: Story = {
+  args: { code: '<div>\n  <Button>\n    <ArrowUpIcon />\n  </Button>\n</div>' },
+  render: function Render(args) {
+    const [error, setError] = React.useState<string>();
+    return (
+      <StoryCode {...args} onChange={() => setError('This does not compile.')} error={error} />
+    );
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    const line = editor.querySelectorAll('.cm-line')[2]!;
+    await userEvent.click(line);
+    getSelection()!.collapse(line, line.childNodes.length);
+    await userEvent.keyboard('{Backspace}{Backspace}{Backspace}');
+
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This does not compile: see line 3.'
+    );
+  },
+};
+
+/**
+ * What is given on draws the story in a frame, whose play function may take the focus to open a
+ * menu: the editor takes it back, so the next key is typed in the code.
+ */
+export const TakesBackTheFocusAFrameTakes: Story = {
+  args: { code: '<Button />', onChange: fn() },
+  render: function Render(args) {
+    const frame = React.useRef<HTMLIFrameElement>(null);
+    return (
+      <>
+        <StoryCode
+          {...args}
+          onChange={(code) => {
+            args.onChange?.(code);
+            frame.current?.contentDocument?.querySelector('button')?.focus();
+          }}
+        />
+        <iframe ref={frame} title="story" srcDoc="<button>Open</button>" />
+      </>
+    );
+  },
+  play: async ({ args, canvasElement }) => {
+    const editor = await editorOf(canvasElement);
+    await userEvent.type(editor, ' ');
+    await waitFor(() => expect(args.onChange).toHaveBeenCalled());
+
+    await waitFor(() => expect(document.activeElement).toBe(editor));
+    await userEvent.keyboard('x');
+    await waitFor(() => expect(editor.textContent).toContain('x'));
+  },
+};

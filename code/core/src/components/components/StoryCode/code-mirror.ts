@@ -7,6 +7,7 @@ import {
 } from '@codemirror/language';
 import { Compartment, EditorState, type Extension, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import type { SyntaxNode } from '@lezer/common';
 
 import { highlighter } from './highlight.ts';
 
@@ -87,12 +88,42 @@ export function mount(
 }
 
 // The line of the first place the editor's parser cannot read, or nothing when it reads all of it.
+// The parser notices that something is missing only at the next token, which may stand on a later
+// line, so what is missing is said on the line of the code before it.
 export function mistakeLine(view: EditorView): number | undefined {
   const { state } = view;
   let at: number | undefined;
   (ensureSyntaxTree(state, state.doc.length, 100) ?? syntaxTree(state)).iterate({
     enter: (node) => {
       if (at === undefined && node.type.isError) {
+        at = node.from === node.to ? state.sliceDoc(0, node.from).trimEnd().length : node.from;
+      }
+      return at === undefined;
+    },
+  });
+  return at === undefined ? undefined : state.doc.lineAt(at).number;
+}
+
+// The name of a JSX tag, or nothing for a fragment's.
+const tagName = (state: EditorState, tag: SyntaxNode | null) => {
+  const name = ['JSXBuiltin', 'JSXIdentifier', 'JSXMemberExpression', 'JSXNamespacedName']
+    .map((type) => tag?.getChild(type))
+    .find(Boolean);
+  return name ? state.sliceDoc(name.from, name.to).replace(/\s/g, '') : '';
+};
+
+// The line of the first JSX element that is closed by another name than it was opened with, which
+// the editor's parser reads, and Sucrase draws as it was opened.
+export function misnamedTagLine(view: EditorView): number | undefined {
+  const { state } = view;
+  let at: number | undefined;
+  (ensureSyntaxTree(state, state.doc.length, 100) ?? syntaxTree(state)).iterate({
+    enter: (node) => {
+      if (
+        at === undefined &&
+        node.name === 'JSXCloseTag' &&
+        tagName(state, node.node) !== tagName(state, node.node.parent?.firstChild ?? null)
+      ) {
         at = node.from;
       }
       return at === undefined;

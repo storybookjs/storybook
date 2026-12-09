@@ -37,6 +37,7 @@ interface Editor {
   ) => EditorView;
   replace: (view: EditorView, doc: string) => void;
   mistakeLine: (view: EditorView) => number | undefined;
+  misnamedTagLine: (view: EditorView) => number | undefined;
 }
 
 // A load that failed is tried again by the next one that asks.
@@ -125,7 +126,7 @@ const loadHighlight = once(async (grammar: Grammar) => {
 });
 
 const loadEditor = once(async (grammar: TypedGrammar) => {
-  const [{ languageOf, mount, replace, mistakeLine }, parser] = await Promise.all([
+  const [{ languageOf, mount, replace, mistakeLine, misnamedTagLine }, parser] = await Promise.all([
     import('./code-mirror.ts'),
     loadParser(grammar),
   ]);
@@ -135,6 +136,7 @@ const loadEditor = once(async (grammar: TypedGrammar) => {
       mount(parent, { doc, language, label, onChange, onCaret }),
     replace,
     mistakeLine,
+    misnamedTagLine,
   });
 });
 
@@ -146,6 +148,8 @@ const TOOLS_INSET = 12;
 const COPIED_MS = 2000;
 // Half-typed code is an error most of the time, so it is not given on before the keys are still.
 const TYPING_MS = 200;
+// How long after code is given on the editor takes back the focus from the frame it is drawn in.
+const TAKE_BACK_MS = 3000;
 
 const Wrapper = styled.div<{ tools: number }>(({ theme, tools }) => ({
   position: 'relative',
@@ -286,6 +290,8 @@ export const StoryCode = ({
   // news to it, from another editor of the story, a reset, or a place that changed width.
   const held = useRef(shown);
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The line of an element the code it holds closes by another name than it opened with.
+  const [misnamed, setMisnamed] = useState<number>();
   const latest = useRef({ onChange, onCaret });
   useLayoutEffect(() => {
     latest.current = { onChange, onCaret };
@@ -361,14 +367,21 @@ export const StoryCode = ({
       return undefined;
     }
     held.current = shown;
+    let given = 0;
     const typed = (doc: string) => {
       clearTimeout(typing.current);
       if (doc !== held.current) {
         typing.current = setTimeout(() => {
           held.current = doc;
-          latest.current.onChange?.(doc);
-          // What the keys gave on is what is drawn, also where a control wrote in between.
-          latest.current.onCaret?.(doc, undefined);
+          // Sucrase draws such an element as it was opened, so it is not given on.
+          const line = view.current && editor.misnamedTagLine(view.current);
+          setMisnamed(line || undefined);
+          if (!line) {
+            given = Date.now();
+            latest.current.onChange?.(doc);
+            // What the keys gave on is what is drawn, also where a control wrote in between.
+            latest.current.onCaret?.(doc, undefined);
+          }
         }, TYPING_MS);
       }
     };
@@ -377,7 +390,17 @@ export const StoryCode = ({
     );
     latest.current.onCaret?.(shown, undefined);
     view.current = mounted;
+    // What is given on draws the story in a frame, whose play function may take the focus to open
+    // what the story shows: the editor takes it back while it is typed in.
+    const takeBack = () =>
+      setTimeout(() => {
+        if (Date.now() - given < TAKE_BACK_MS && document.activeElement?.tagName === 'IFRAME') {
+          mounted.focus();
+        }
+      });
+    mounted.contentDOM.addEventListener('blur', takeBack);
     return () => {
+      mounted.contentDOM.removeEventListener('blur', takeBack);
       clearTimeout(typing.current);
       mounted.destroy();
       view.current = undefined;
@@ -390,6 +413,7 @@ export const StoryCode = ({
   useLayoutEffect(() => {
     if (view.current && shown !== held.current) {
       clearTimeout(typing.current);
+      setMisnamed(undefined);
       held.current = shown;
       editor?.replace(view.current, shown);
     }
@@ -415,12 +439,18 @@ export const StoryCode = ({
   );
 
   // Code of more than one line that does not compile says on which line, as its editor reads it.
+  // An element closed by another name than it was opened with does not compile either.
+  const doesNotCompile = misnamed !== undefined || error === STORY_CODE_DOES_NOT_COMPILE;
   const mistake =
-    error === STORY_CODE_DOES_NOT_COMPILE &&
+    doesNotCompile &&
     view.current &&
     view.current.state.doc.lines > 1 &&
-    editor?.mistakeLine(view.current);
-  const said = mistake ? `This does not compile: see line ${mistake}.` : error;
+    (misnamed ?? editor?.mistakeLine(view.current));
+  const said = mistake
+    ? `This does not compile: see line ${mistake}.`
+    : misnamed !== undefined
+      ? STORY_CODE_DOES_NOT_COMPILE
+      : error;
 
   // The narrow form is copied as the code is written where there is room for it.
   const copy = () => {

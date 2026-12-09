@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { createServerArgTypes } from './create-server-arg-types.ts';
 
-it('gives no control to a prop that holds an element of the page, and an object control to another object', () => {
+it('gives no row to a prop that holds an element of the page, and an object control to another object', () => {
   const argTypes = createServerArgTypes({
     props: [
       {
@@ -28,9 +28,10 @@ it('gives no control to a prop that holds an element of the page, and an object 
     ],
   });
 
-  expect(argTypes.ref.control).toBe(false);
-  expect(argTypes.anchor.control).toBe(false);
-  expect(argTypes.form.control).toBe(false);
+  for (const name of ['ref', 'anchor', 'form']) {
+    expect([argTypes[name].control, argTypes[name].table?.disable]).toEqual([false, true]);
+  }
+  expect(argTypes.user.table?.disable).toBeUndefined();
   expect(argTypes.user.control).toEqual({ type: 'object' });
   expect(argTypes.row.control).toEqual({ type: 'object' });
 });

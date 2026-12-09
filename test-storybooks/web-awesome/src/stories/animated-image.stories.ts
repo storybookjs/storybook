@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Animated images display GIFs and WEBPs with controls to play and pause them on demand. Use them when you
  * want motion but need to give users control over when it plays.
+ *
+ * > **Info:** This component uses `<canvas>` to draw freeze frames, so images are subject to [cross-origin restrictions](https://developer.mozilla.org/en-US/docs/Web/HTML/CORS_enabled_image).
  */
 const meta = preview.meta({
   title: 'Components/Animated Image',

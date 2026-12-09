@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Breadcrumbs display a trail of links that show users where they are in a site's hierarchy. They help users
  * understand the current location and navigate back to parent pages.
+ *
+ * Breadcrumbs are usually placed before a page's main content with the current page shown last to indicate the user's position in the navigation.
  */
 const meta = preview.meta({
   title: 'Components/Breadcrumb',

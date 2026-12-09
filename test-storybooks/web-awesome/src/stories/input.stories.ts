@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Inputs collect single-line data from the user, such as text, numbers, email addresses, and passwords. They
  * support labels, hints, validation, and prefix or suffix slots.
+ *
+ * > **Info:** This component works with standard `<form>` elements. See [form controls](https://webawesome.com/docs/form-controls) for form submission and client-side validation.
  */
 const meta = preview.meta({
   title: 'Components/Input',
@@ -118,10 +120,8 @@ export const StartEndDecorations = meta.story(() => `
 /**
  * Use [CSS parts](#css-parts) to customize the way form controls are drawn. This example uses CSS grid to position the label to the left of the control, but the possible orientations are nearly endless. The same technique works for inputs, textareas, radio groups, and similar form controls. The label part is a flex container, so align it with `justify-content` rather than `text-align`.
  *
- * :::info
- * **Labels sit at the end of their column so every one is the same distance from its field.**
- * Start-aligned labels leave a different-sized gap on each row, which makes it harder to see which label belongs to which field.
- * :::
+ * > **Info:** **Labels sit at the end of their column so every one is the same distance from its field.**
+ * > Start-aligned labels leave a different-sized gap on each row, which makes it harder to see which label belongs to which field.
  */
 export const CustomizingLabelPosition = meta.story(() => `
 <div class="label-on-left">

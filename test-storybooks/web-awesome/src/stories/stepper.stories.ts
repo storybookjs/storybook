@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Steppers visually guide users through a process step by step, breaking content into clear, logical
  * stages. Use them for checkout flows, multi-step setup, onboarding, or just to show the status of a process.
+ *
+ * Set the `active` attribute to the name of the current [`<wa-step>`](https://webawesome.com/docs/components/step). A stepper is a display, not a form control, and by default its steps aren't directly interactive. Pair it with your own Next/Back buttons (see [Navigating Declaratively](#navigating-declaratively)) or call its methods directly to move between steps as the user progresses. Add the `clickable` attribute (see [Clickable](#clickable)) to let people click a step, or focus it and press Enter/Space, to jump straight to it.
  */
 const meta = preview.meta({
   title: 'Components/Stepper',

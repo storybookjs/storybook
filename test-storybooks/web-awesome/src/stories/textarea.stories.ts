@@ -2,6 +2,8 @@ import preview from '../../.storybook/preview';
 
 /**
  * Textareas collect multi-line text input from the user, with optional resizing and character counting.
+ *
+ * > **Info:** This component works with standard `<form>` elements. See [form controls](https://webawesome.com/docs/form-controls) for form submission and client-side validation.
  */
 const meta = preview.meta({
   title: 'Components/Textarea',

@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * QR codes encode a URL or other short text into a scannable image, rendered client-side using the Canvas API.
  * Use them to share links, contact info, or Wi-Fi credentials that visitors can scan with a phone.
+ *
+ * QR codes are useful for providing small pieces of information to users who can quickly scan them with a smartphone. Most smartphones have built-in QR code scanners, so pointing the camera at a QR code will decode it and allow the user to visit a website, dial a phone number, read a message, etc.
  */
 const meta = preview.meta({
   title: 'Components/QR Code',

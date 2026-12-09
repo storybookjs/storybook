@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Popovers display contextual content and interactive elements in a floating panel anchored to a trigger. Use
  * them for rich tooltips, menus, or any content that appears on demand without navigating away.
+ *
+ * Unlike [tooltips](https://webawesome.com/docs/components/tooltip), popovers can contain links, buttons, and form controls. They appear without an overlay and close when you click outside or press [[Escape]]. Only one popover can be open at a time.
  */
 const meta = preview.meta({
   title: 'Components/Popover',

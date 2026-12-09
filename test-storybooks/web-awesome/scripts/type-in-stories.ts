@@ -128,7 +128,13 @@ await Promise.all(
 				const frame = await until(async () => !!page.frame({ url: /iframe\.html/ }), 15_000).then(() => page.frame({ url: /iframe\.html/ })!);
 				result.rendered = await frame
 					.waitForFunction(
-						() => [...document.querySelectorAll('#storybook-root *')].some((e) => e.getBoundingClientRect().width > 1),
+						() =>
+							(function sized(root: ParentNode): boolean {
+								return [...root.querySelectorAll('*')].some((element) => {
+									const { width, height } = element.getBoundingClientRect();
+									return (width > 0 && height > 0) || (!!element.shadowRoot && sized(element.shadowRoot));
+								});
+							})(document.querySelector('#storybook-root')!),
 						undefined,
 						{ timeout: 20_000 },
 					)

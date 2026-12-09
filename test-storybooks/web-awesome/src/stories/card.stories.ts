@@ -167,9 +167,7 @@ export const Appearance = meta.story(() => `
 /**
  * Set the `orientation` attribute to `horizontal` to create a card with a horizontal, side-by-side layout. Make sure to set a width or maximum width for the media slot. Horizontal cards do not currently contain the header and footer slots.
  *
- * :::info
- * The `actions` slot is only available for the horizontal orientation.
- * :::
+ * > **Info:** The `actions` slot is only available for the horizontal orientation.
  */
 export const Orientation = meta.story(() => `
 <div class="wa-grid">

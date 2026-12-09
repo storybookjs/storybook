@@ -3,6 +3,13 @@ import preview from '../../.storybook/preview';
 /**
  * Relative times display a date as a localized phrase relative to now, such as "3 hours ago" or "in 2 days".
  * The phrase updates automatically as time passes and respects the user's locale.
+ *
+ * Localization is handled by the browser's [`Intl.RelativeTimeFormat` API](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat). No language packs are required.
+ *
+ * The `date` attribute determines when the date/time is calculated from. It must be a string that [`Date.parse()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse) can interpret or a [`Date`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date) object set via JavaScript.
+ *
+ * > **Info:** <strong>Always use ISO 8601 date strings.</strong><br />
+ * > Ambiguous formats like `03/04/2020` can be read as March 4 or April 3 depending on the user's browser and locale. A valid [ISO 8601 date time string](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse#Date_Time_String_Format) parses the same for every client.
  */
 const meta = preview.meta({
   title: 'Components/Relative Time',

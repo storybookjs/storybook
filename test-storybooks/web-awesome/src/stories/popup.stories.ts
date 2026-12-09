@@ -3,6 +3,16 @@ import preview from '../../.storybook/preview';
 /**
  * Popups declaratively anchor one element to another and keep them positioned together as the page scrolls or
  * resizes. Primarily a low-level building block for popovers, dropdowns, and tooltips.
+ *
+ * This component's name is inspired by [`<popup>`](https://github.com/MicrosoftEdge/MSEdgeExplainers/blob/main/Popup/explainer.md). It uses [Floating UI](https://floating-ui.com/) under the hood to provide a well-tested, lightweight, and fully declarative positioning utility for tooltips, dropdowns, and more.
+ *
+ * Popup doesn't provide any styles — just positioning! The popup's preferred placement, distance, and skidding (offset) can be configured using attributes. An arrow that points to the anchor can be shown and customized to your liking. Additional positioning options are available and described in more detail below.
+ *
+ * > **Warning:** <strong>Popup is a low-level positioning utility, not an accessible component.</strong><br />
+ * > Don't use it as a [tooltip](https://webawesome.com/docs/components/tooltip) or similar — it doesn't facilitate an accessible experience. Almost every correct use builds it into another component rather than placing `<wa-popup>` directly in your HTML.
+ *
+ * > **Info:** <strong>Don't style a popup's anchor with `display: contents`.</strong><br />
+ * > The coordinates won't be eligible for calculation. If the anchor is a `<slot>`, popup uses the first assigned element as the anchor, so components can pass anchors through via composition.
  */
 const meta = preview.meta({
   title: 'Components/Popup',

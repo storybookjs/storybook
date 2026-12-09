@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Color pickers let users choose a color from a visual palette or by entering a value. They support HEX, RGB,
  * HSL, and HSV formats with optional alpha channel and swatch presets.
+ *
+ * > **Info:** This component works with standard `<form>` elements. See [form controls](https://webawesome.com/docs/form-controls) for form submission and client-side validation.
  */
 const meta = preview.meta({
   title: 'Components/Color Picker',
@@ -103,9 +105,7 @@ export const Swatches = meta.story(() => `
 `);
 
 /**
- * :::info
- * To give swatches accessible names, set the `swatches` property in JavaScript to an array of `{ color, label }` objects — each `label` becomes that swatch's accessible name instead of the raw color value. (Their appearance is identical, so this isn't a live example.)
- * :::
+ * > **Info:** To give swatches accessible names, set the `swatches` property in JavaScript to an array of `{ color, label }` objects — each `label` becomes that swatch's accessible name instead of the raw color value. (Their appearance is identical, so this isn't a live example.)
  *
  * ```js
  * const picker = document.querySelector('wa-color-picker');

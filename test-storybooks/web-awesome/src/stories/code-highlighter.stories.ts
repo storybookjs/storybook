@@ -3,6 +3,9 @@ import preview from '../../.storybook/preview';
 /**
  * Code highlighters display syntax-highlighted code with a copy button. Use them for code samples, install
  * commands, and configuration snippets.
+ *
+ * > **Warning:** <strong>Highlighting requires the CSS Custom Highlight API.</strong><br />
+ * > It's available in Chrome 105+, Safari 17.2+, and Firefox 140+. Older browsers show the code as plain, unstyled text.
  */
 const meta = preview.meta({
   title: 'Components/Code Highlighter',

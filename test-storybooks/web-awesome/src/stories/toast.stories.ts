@@ -2,6 +2,19 @@ import preview from '../../.storybook/preview';
 
 /**
  * Toasts display brief, non-blocking notifications that appear temporarily above the page content.
+ *
+ * > **New:** <strong>Now Available in Web Awesome Core</strong><br />
+ * > Toast moved over from Pro in [**3.11.0**](https://webawesome.com/docs/resources/changelog#unreleased). On an earlier Core version? Upgrade to use it.
+ *
+ * Adding a single `<wa-toast>` element to the page gives you the ability to dispatch notifications at any time. Toast notifications appear in a stack that renders in the [top layer](https://developer.mozilla.org/en-US/docs/Glossary/Top_layer), showing above everything else on the page.
+ *
+ * You can put the `<wa-toast>` element anywhere in the DOM, as long as it's somewhere inside the `<body>`. In most apps, a single toast element is optimal.
+ *
+ * > **Warning:** <strong>Toasts carry unique accessibility challenges.</strong><br />
+ * > [Read the accessibility considerations](#accessibility-considerations) before using them — thoughtful implementation can mitigate the issues.
+ *
+ * > **Info:** <strong>Overlapping toasts on this page are intentional, not a bug.</strong><br />
+ * > This page has many `<wa-toast>` elements to show off the component — most apps need only one.
  */
 const meta = preview.meta({
   title: 'Components/Toast',

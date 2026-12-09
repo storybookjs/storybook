@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Tab groups organize related content into a single container that displays one panel at a time, with tabs for
  * switching between them.
+ *
+ * Tab groups make use of [tabs](https://webawesome.com/docs/components/tab) and [tab panels](https://webawesome.com/docs/components/tab-panel). Each panel should have a name that's unique within the tab group, and tabs should have a `panel` attribute that points to the respective panel's name.
  */
 const meta = preview.meta({
   title: 'Components/Tab Group',

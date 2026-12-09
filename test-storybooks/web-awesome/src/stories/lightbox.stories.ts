@@ -3,6 +3,18 @@ import preview from '../../.storybook/preview';
 /**
  * Lightboxes show images and videos in a full-screen viewer that opens from their thumbnails. Use them for
  * photo galleries, product images, or any media that deserves a closer look.
+ *
+ * Wrap each thumbnail in a [`<wa-lightbox-item>`](https://webawesome.com/docs/components/lightbox-item) and set the item's `src` attribute
+ * to the full-size image. Click a thumbnail to open the lightbox at that item. Swipe or use the arrow keys to move
+ * between items, click or pinch to zoom, and pull up or down or press [[Escape]] to close. On touch screens, tap the
+ * image to hide the controls and tap again to bring them back.
+ *
+ * Use the `label` attribute to describe the lightbox's contents to assistive devices.
+ *
+ * The lightbox itself is a plain block element, so you can lay out the thumbnails any way you like.
+ *
+ * > **Info:** <strong>Each thumbnail is a link to its full-size image.</strong><br />
+ * > Items still work before the component loads, and you can open one in a new tab like any other link.
  */
 const meta = preview.meta({
   title: 'Components/Lightbox',
@@ -1031,10 +1043,8 @@ export const ToolbarActions = meta.story(() => `
  * Check `event.detail.source` to see which element asked to close. This example keeps the lightbox open unless the close
  * button is clicked.
  *
- * :::warning
- * <strong>Always leave a way to close the lightbox.</strong><br />
- * It covers the whole screen, so a handler that cancels every request leaves people stuck with no way back to the page.
- * :::
+ * > **Warning:** <strong>Always leave a way to close the lightbox.</strong><br />
+ * > It covers the whole screen, so a handler that cancels every request leaves people stuck with no way back to the page.
  */
 export const PreventingTheLightboxFromClosing = meta.story(() => `
 <wa-lightbox class="wa-grid lightbox-prevent" label="Landscape photos">

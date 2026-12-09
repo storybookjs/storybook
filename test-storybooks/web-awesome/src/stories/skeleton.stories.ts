@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Skeletons show placeholder shapes where content will appear once it finishes loading, reducing perceived
  * wait time and preventing layout shift.
+ *
+ * A single skeleton stands in for one line or shape. Because layouts vary endlessly, you'll usually combine several to mirror the content that's loading. If you reach for the same arrangement often, wrap it in a template that renders the skeletons with your spacing and styles.
  */
 const meta = preview.meta({
   title: 'Components/Skeleton',

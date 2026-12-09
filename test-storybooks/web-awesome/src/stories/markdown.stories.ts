@@ -4,6 +4,11 @@ import preview from '../../.storybook/preview';
  * Markdown elements render markdown content as HTML directly in the browser, with no server-side build step.
  *
  * The markdown component turns raw markdown into rendered HTML using the [Marked](https://marked.js.org/) library. Indentation is handled automatically. You can nest your markdown at any depth to match the surrounding HTML structure and the common leading whitespace will be stripped before parsing.
+ *
+ *
+ * > **Info:** **This component isn't suited for SEO-critical content.** Content renders client-side, so crawlers won't see it and it won't appear before JavaScript loads. It's best for prototypes, dashboards, and admin panels — not landing pages or blog posts.
+ *
+ * > **Warning:** **Do not use this component with unsanitized user input.** Markdown is parsed as-is without sanitization, so rendering untrusted content can lead to XSS vulnerabilities.
  */
 const meta = preview.meta({
   title: 'Components/Markdown',

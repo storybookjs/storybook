@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * OTP inputs collect one-time passcodes, PINs, and other fixed-length codes, one character per segment.
  * Use them for SMS verification, two-factor authentication, and invite codes.
+ *
+ * > **Info:** This component works with standard `<form>` elements. See [form controls](https://webawesome.com/docs/form-controls) for form submission and client-side validation.
  */
 const meta = preview.meta({
   title: 'Components/OTP Input',

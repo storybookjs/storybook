@@ -3,6 +3,8 @@ import preview from '../../.storybook/preview';
 /**
  * Tag inputs collect a list of short values, such as keywords, email addresses, or labels, as removable tags.
  * Users add a tag by typing and pressing Enter or a delimiter, and each tag is submitted as its own form value.
+ *
+ * > **Info:** This component works with standard `<form>` elements. See [form controls](https://webawesome.com/docs/form-controls) for form submission and client-side validation.
  */
 const meta = preview.meta({
   title: 'Components/Tag Input',

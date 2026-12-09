@@ -54,21 +54,25 @@ describe('withFormattedCode', () => {
     ]);
   });
 
-  it('writes no trailing comma into an Angular expression, which the template does not have', async () => {
-    const code = `<button [hlmDropdownMenuTriggerData]="{ $implicit: { data: 'Context Window Full', more: 'and more' } }">Open</button>`;
-    const story = {
-      id: 'menu--context',
-      name: 'Context',
-      snippet: code,
-      markupRange: { start: 0, end: code.length },
-      template: [code],
+  it('writes a trailing comma into an Angular expression only where the template has one', async () => {
+    const shown = async (code: string) => {
+      const story = {
+        id: 'menu--context',
+        name: 'Context',
+        snippet: code,
+        markupRange: { start: 0, end: code.length },
+        template: [code],
+      };
+      return (await withFormattedCode(story, storyFile(), 'angular')).markup;
     };
+    const long = `$implicit: { data: 'Context Window Full', more: 'and a little more text' }`;
 
-    const { markup, narrow } = await withFormattedCode(story, storyFile(), 'angular');
+    const written = (comma: string) =>
+      `<button\n  [data]="{\n    ${long}${comma}\n  }"\n>\n  Open\n</button>`;
 
-    expect(String(markup)).toContain('\n');
-    expect(String(markup)).not.toMatch(/,\s*}/);
-    expect(String(narrow)).not.toMatch(/,\s*}/);
+    expect(await shown(`<button [data]="{ ${long} }">Open</button>`)).toEqual([written('')]);
+    // As Prettier writes a template it formats, in a component's decorator.
+    expect(await shown(written(','))).toEqual([written(',')]);
   });
 
   it('writes markup that stands on lines of its own without their indent, and fills as it reads', async () => {

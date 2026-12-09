@@ -95,7 +95,7 @@ test.describe('Svelte', () => {
     });
   });
 
-  test('State passed to Svelte CSF args updates the story until the controls change or reset', async ({
+  test('State passed to Svelte CSF args updates the story until a control writes into its code, and again after a reset', async ({
     page,
   }) => {
     const sbPage = new SbPage(page, expect);
@@ -113,19 +113,28 @@ test.describe('Svelte', () => {
     await expect(count).toHaveText('Count: 1');
 
     await sbPage.viewAddonPanel('Controls');
-    const countControl = sbPage.panelContent().locator('#control-count');
+    const panel = sbPage.panelContent();
+    const code = panel.getByTestId('story-code');
+    const countControl = panel.locator('#control-count');
+    await expect(panel.locator('caption')).toHaveText('Props of <Counter>', { timeout: 30000 });
     await expect(countControl).toHaveValue('1');
 
     await countControl.fill('10');
     await expect(count).toHaveText('Count: 10');
+    await expect(code).toHaveText('<Counter count={10} onIncrement={onIncrement} />', {
+      useInnerText: true,
+    });
 
     await increment.click();
-    await expect(count).toHaveText('Count: 2');
-    await expect(countControl).toHaveValue('2');
+    await expect(count).toHaveText('Count: 10');
 
-    await sbPage.panelContent().locator('[aria-label="Reset controls"]').click();
-    await expect(count).toHaveText('Count: 0');
-    await expect(countControl).toHaveValue('0');
+    await panel.getByRole('button', { name: 'Reset code and controls' }).click();
+    await expect(panel.getByRole('button', { name: 'Reset controls', exact: true })).toBeVisible();
+    await expect(count).not.toHaveText('Count: 10');
+
+    await increment.click();
+    await expect(count).toHaveText('Count: 3');
+    await expect(countControl).toHaveValue('3');
   });
 
   test.describe('SvelteKit', () => {

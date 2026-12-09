@@ -10,12 +10,16 @@ const SCRIPT = fileURLToPath(new URL('../tools/harness-drift.sh', import.meta.ur
 const WORKFLOW = new URL('../../.github/workflows/ecosystem-qa.yml', import.meta.url);
 
 describe('harness-drift.sh', () => {
-  it('compares the paths that start the workflow for a pull request', () => {
-    const workflow = z
-      .object({ on: z.object({ pull_request: z.object({ paths: z.array(z.string()) }) }) })
-      .parse(parse(readFileSync(WORKFLOW, 'utf8')));
-    const compared = execFileSync(SCRIPT, ['--paths'], { encoding: 'utf8' }).trim().split('\n');
+  // Windows cannot exec a shell script, so the runner only executes the drift check on POSIX.
+  it.skipIf(process.platform === 'win32')(
+    'compares the paths that start the workflow for a pull request',
+    () => {
+      const workflow = z
+        .object({ on: z.object({ pull_request: z.object({ paths: z.array(z.string()) }) }) })
+        .parse(parse(readFileSync(WORKFLOW, 'utf8')));
+      const compared = execFileSync(SCRIPT, ['--paths'], { encoding: 'utf8' }).trim().split('\n');
 
-    expect(compared.toSorted()).toEqual(workflow.on.pull_request.paths.toSorted());
-  });
+      expect(compared.toSorted()).toEqual(workflow.on.pull_request.paths.toSorted());
+    }
+  );
 });

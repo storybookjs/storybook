@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
@@ -9,11 +10,13 @@ import { parsePlan } from './plan-parse.ts';
 import type { PlanDraft } from './plan-schema.ts';
 import { Window } from './window.ts';
 
-const COMMAND = new URL('../qa-plan.ts', import.meta.url).pathname;
+const COMMAND = fileURLToPath(new URL('../qa-plan.ts', import.meta.url));
 const FIXTURE = readFileSync(new URL('./plan.fixture.md', import.meta.url));
 
 // Node hands a child a socket for its input, which Linux cannot open as /dev/stdin, so cat turns
-// it into a pipe.
+// it into a pipe. Windows has neither sh nor /dev/stdin, so every command test below is POSIX-only.
+const describeOnPosix = describe.skipIf(process.platform === 'win32');
+
 const qaPlan = (args: string[], input?: Buffer) =>
   spawnSync('sh', ['-c', 'cat | "$0" "$@"', process.execPath, COMMAND, ...args], {
     input: input ?? Buffer.alloc(0),
@@ -25,7 +28,7 @@ const withByte = (byte: number) => {
   return Buffer.concat([FIXTURE.subarray(0, at), Buffer.of(byte), FIXTURE.subarray(at)]);
 };
 
-describe('qa-plan.ts check', () => {
+describeOnPosix('qa-plan.ts check', () => {
   it.each([0xfe, 0xff])('refuses the byte %d in a code span, which is no ASCII', (byte) => {
     const { status, stderr } = qaPlan(['check', '/dev/stdin'], withByte(byte));
 
@@ -50,8 +53,8 @@ describe('qa-plan.ts check', () => {
   });
 });
 
-describe('qa-plan.ts draft', () => {
-  const WINDOW = new URL('./plan.fixture.window.json', import.meta.url).pathname;
+describeOnPosix('qa-plan.ts draft', () => {
+  const WINDOW = fileURLToPath(new URL('./plan.fixture.window.json', import.meta.url));
   const rendered = FIXTURE.toString('utf8').replace(
     '| Entries per run | 2 |',
     '| Entries per run | 4 |'
@@ -74,9 +77,9 @@ describe('qa-plan.ts draft', () => {
   });
 });
 
-describe('qa-plan.ts manual', () => {
-  const PLAN = new URL('./plan.fixture.md', import.meta.url).pathname;
-  const WINDOW = new URL('./plan.fixture.window.json', import.meta.url).pathname;
+describeOnPosix('qa-plan.ts manual', () => {
+  const PLAN = fileURLToPath(new URL('./plan.fixture.md', import.meta.url));
+  const WINDOW = fileURLToPath(new URL('./plan.fixture.window.json', import.meta.url));
 
   it('prints the checklist of a plan that passes check with its window', () => {
     const { status, stdout } = qaPlan(['manual', '/dev/stdin', '--window', WINDOW], FIXTURE);
@@ -114,9 +117,9 @@ describe('qa-plan.ts manual', () => {
   });
 });
 
-describe('qa-plan.ts diff', () => {
-  const PLAN = new URL('./plan.fixture.md', import.meta.url).pathname;
-  const WINDOW = new URL('./plan.fixture.window.json', import.meta.url).pathname;
+describeOnPosix('qa-plan.ts diff', () => {
+  const PLAN = fileURLToPath(new URL('./plan.fixture.md', import.meta.url));
+  const WINDOW = fileURLToPath(new URL('./plan.fixture.window.json', import.meta.url));
   const window = Window.parse(JSON.parse(readFileSync(WINDOW, 'utf8')));
   const rendered = (change: (draft: PlanDraft) => void) => {
     const draft = draftOfPlan(parsePlan(FIXTURE.toString('utf8')));
@@ -258,9 +261,9 @@ describe('qa-plan.ts diff', () => {
   });
 });
 
-describe('qa-plan.ts ledger', () => {
+describeOnPosix('qa-plan.ts ledger', () => {
   it('prints a row for each PR of the window, also one that the plan does not name', () => {
-    const window = new URL('./plan.fixture.window.json', import.meta.url).pathname;
+    const window = fileURLToPath(new URL('./plan.fixture.window.json', import.meta.url));
     const { status, stdout } = qaPlan(['ledger', '/dev/stdin', '--window', window], FIXTURE);
 
     expect(status).toBe(0);

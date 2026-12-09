@@ -94,7 +94,9 @@ describe('free-port', () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(`Port ${port} is free.`);
     expect(await answers(port)).toBe(false);
-  });
+    // The tool settles the port for a second, and finding the listeners starts a PowerShell on
+    // Windows, which cold-starts slowly on CI.
+  }, 15_000);
 
   it('exits non-zero with one line of reason when the port is taken again', async () => {
     const port = await freePort();

@@ -761,7 +761,8 @@ function serializeType(
   type: ts.Type,
   isRequired: boolean,
   depth = 0,
-  declaredTypeNode?: ts.TypeNode
+  declaredTypeNode?: ts.TypeNode,
+  offerNull = true
 ): PropItemType {
   if (depth > MAX_SERIALIZATION_DEPTH) {
     return { name: checker.typeToString(type) };
@@ -781,15 +782,16 @@ function serializeType(
     const booleanLiterals = nonUndefinedTypes.filter(
       (t) => t.getFlags() & typescript.TypeFlags.BooleanLiteral
     );
-    if (booleanLiterals.length === 2 && booleanLiterals.length === nonUndefinedTypes.length) {
+    const nonNullishTypes = nonUndefinedTypes.filter(
+      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
+    );
+    const withNull = offerNull && nonNullishTypes.length < nonUndefinedTypes.length;
+    const isBoolean = booleanLiterals.length === 2 && nonNullishTypes.length === 2;
+    if (isBoolean && !withNull) {
       return { name: 'boolean' };
     }
     // A switch cannot reach `null`, so a nullable boolean offers all three values.
-    if (
-      booleanLiterals.length === 2 &&
-      nonUndefinedTypes.length === 3 &&
-      nonUndefinedTypes.some((t) => t.getFlags() & typescript.TypeFlags.Null)
-    ) {
+    if (isBoolean) {
       return {
         name: 'enum',
         raw: 'boolean | null',
@@ -812,15 +814,11 @@ function serializeType(
           compareEnumMembers(typescript, a, b) ||
           compareNumericOrByCodeUnit(a.value, b.value)
       );
-    const hasNull = nonUndefinedTypes.some((t) => t.getFlags() & typescript.TypeFlags.Null);
 
     // `null` is offered last, as it is usually declared, whatever order the checker met it in.
-    if (
-      literalMembers.length > 0 &&
-      literalMembers.length + (hasNull ? 1 : 0) === nonUndefinedTypes.length
-    ) {
+    if (literalMembers.length > 0 && literalMembers.length === nonNullishTypes.length) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
-      const nullParts = hasNull ? ['null'] : [];
+      const nullParts = withNull ? ['null'] : [];
       return {
         name: 'enum',
         raw: [...rawParts, ...nullParts].join(' | '),
@@ -849,9 +847,6 @@ function serializeType(
 
     // A nullable array keeps TypeScript's name, but its array member still supplies the element
     // type so the args table can offer the array control.
-    const nonNullishTypes = nonUndefinedTypes.filter(
-      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
-    );
     if (nonNullishTypes.length === 1 && isArrayType(nonNullishTypes[0])) {
       return {
         name: checker.typeToString(type),
@@ -862,7 +857,15 @@ function serializeType(
 
   const constraint = type.getConstraint?.();
   if (constraint && constraint !== type) {
-    return serializeType(typescript, checker, constraint, isRequired, depth + 1);
+    return serializeType(
+      typescript,
+      checker,
+      constraint,
+      isRequired,
+      depth + 1,
+      undefined,
+      offerNull
+    );
   }
 
   return serializeLeaf(typescript, checker, type, depth);
@@ -892,15 +895,8 @@ function serializeElement(
   depth: number
 ): PropItemType {
   const [element] = checker.getTypeArguments(arrayType);
-  const serialized = serializeType(typescript, checker, element, true, depth + 1);
-  if (serialized.name !== 'enum' || !serialized.value) {
-    return serialized;
-  }
   // A multi-select cannot hold `null`, so an element offers only its literals.
-  const value = serialized.value.filter((member) => member.value !== 'null');
-  return value.every((member) => member.value === 'true' || member.value === 'false')
-    ? { name: 'boolean' }
-    : { ...serialized, value };
+  return serializeType(typescript, checker, element, true, depth + 1, undefined, false);
 }
 
 // ---------------------------------------------------------------------------

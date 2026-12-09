@@ -29,26 +29,16 @@ const UNKNOWN_ARRAY_ELEMENT_TYPE = { name: 'other', value: '' } as const;
 const MAX_ARRAY_DEPTH = 8;
 
 export function parseTypeText(text: string | undefined, depth = 0): ParsedTypeText | undefined {
-  const collapsed = collapseWhitespace(text ?? '');
-  const members = normalizeMembers(collapsed);
+  const members = normalizeMembers(collapseWhitespace(text ?? ''));
 
   if (members.length === 0) {
     return undefined;
   }
 
-  // `null` is offered last at the top level only: an array element option would be odd.
-  const nullable = depth === 0 && flattenMembers(collapsed).includes('null');
   const literalMembers = members.map(parseLiteral);
   const literalValues = literalMembers.filter((literal) => literal !== undefined);
   if (literalValues.length === members.length) {
-    return { type: { name: 'enum', value: nullable ? [...literalValues, null] : literalValues } };
-  }
-  // A switch cannot reach `null`, so a nullable boolean offers all three values.
-  const isBoolean =
-    members.every((member) => ['boolean', 'true', 'false'].includes(member)) &&
-    (members.includes('boolean') || (members.includes('true') && members.includes('false')));
-  if (nullable && isBoolean) {
-    return { type: { name: 'enum', value: [true, false, null] } };
+    return { type: { name: 'enum', value: literalValues } };
   }
   if (literalValues.length > 0 && members.includes('string')) {
     return { type: { name: 'string' } };

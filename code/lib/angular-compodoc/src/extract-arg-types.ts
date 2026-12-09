@@ -194,9 +194,6 @@ const selectableUnionMembers = (type: string): string[] =>
     .map((member) => member.trim())
     .filter((member) => member !== 'undefined' && member !== 'null');
 
-const isNullableUnion = (type: string): boolean =>
-  type.split('|').some((member) => member.trim() === 'null');
-
 const hasEnumValue = (child: EnumTypeChild): child is EnumTypeChild & { value: string | number } =>
   Boolean(child.value);
 
@@ -231,9 +228,7 @@ const extractEnumValues = (
     return null;
   }
   try {
-    const values = selectable.map((value) => JSON.parse(value));
-    // `null` is offered last, as it is usually declared.
-    return modern && isNullableUnion(compodocType) ? [...values, null] : values;
+    return selectable.map((value) => JSON.parse(value));
   } catch (e) {
     return null;
   }
@@ -290,10 +285,6 @@ export const extractType = (
       // enum candidate loses the control entirely.
       if (modern && typeof resolvedType === 'string' && resolvedType.indexOf('|') !== -1) {
         const members = [...new Set(selectableUnionMembers(resolvedType))];
-        // A switch cannot reach `null`, so a nullable boolean offers all three values.
-        if (members.length === 1 && members[0] === 'boolean' && isNullableUnion(resolvedType)) {
-          return { name: 'enum', value: [true, false, null] };
-        }
         if (members.length === 1 && ['string', 'boolean', 'number'].includes(members[0])) {
           return { name: members[0] as 'string' | 'boolean' | 'number' };
         }

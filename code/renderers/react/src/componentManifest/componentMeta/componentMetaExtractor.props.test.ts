@@ -402,7 +402,7 @@ describe('prop extraction', () => {
           name: '("a" | "b" | null)[]',
           element: {
             name: 'enum',
-            raw: '"a" | "b" | null',
+            raw: '"a" | "b"',
             value: [{ value: '"a"' }, { value: '"b"' }],
           },
         },

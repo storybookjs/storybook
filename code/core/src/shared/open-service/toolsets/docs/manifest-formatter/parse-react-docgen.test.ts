@@ -516,7 +516,10 @@ describe.each([
     expect(result.props.variant!.type).toBe(raw);
   });
 
-  test('keeps the declared type of a nullable boolean', () => {
+  test.each([
+    { name: 'an inline union', raw: 'boolean | null', members: ['true', 'false', 'null'] },
+    { name: 'a named alias', raw: 'Enabled', members: ['null', 'false', 'true'] },
+  ])('spells a nullable boolean from $name as boolean | null', ({ raw, members }) => {
     const result = parseComponentDocLike({
       displayName: 'Button',
       filePath: 'src/Button.tsx',
@@ -526,11 +529,7 @@ describe.each([
         active: {
           name: 'active',
           description: '',
-          type: {
-            name: 'enum',
-            raw: 'boolean | null',
-            value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
-          },
+          type: { name: 'enum', raw, value: members.map((value) => ({ value })) },
           defaultValue: null,
           required: false,
         },

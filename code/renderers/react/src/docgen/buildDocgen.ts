@@ -1,4 +1,5 @@
 import type { DocgenPropType } from 'storybook/internal/docs-tools';
+import { joinEnumMembers } from 'storybook/internal/docs-tools';
 import type {
   DocgenPayload,
   DocgenProviderInput,
@@ -62,14 +63,6 @@ function isReactAttribute(prop: ComponentDoc['props'][string]) {
   );
 }
 
-function isBooleanEnum(value: PropItemType['value']): boolean {
-  return (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every((member) => ['true', 'false', 'null'].includes(member?.value))
-  );
-}
-
 // The shared conversion reads `string[]` as `other`; it needs `array` with the element as `value`.
 function toDocgenType({ element, ...type }: PropItemType): DocgenPropType {
   return element ? { name: 'array', raw: type.name, value: toDocgenType(element) } : type;
@@ -104,9 +97,10 @@ export function extractArgTypesFromComponentMeta(
     if (prop.type.element && table) {
       table.type = { summary: prop.type.name };
     }
+    const members = prop.type.value?.map((member) => member.value) ?? [];
     // Enum summaries join the values, which would spell a nullable boolean `true | false | null`.
-    if (prop.type.raw && isBooleanEnum(prop.type.value) && table) {
-      table.type = { ...table.type, summary: prop.type.raw };
+    if (members.includes('true') && members.includes('false') && table) {
+      table.type = { ...table.type, summary: joinEnumMembers(members) };
     }
   }
   return argTypes;

@@ -15,6 +15,21 @@ expect.addSnapshotSerializer({
   test: (val) => typeof val !== 'string',
 });
 
+describe('react-docgen-typescript enums', () => {
+  it.each([
+    {
+      name: 'a nullable literal union',
+      input: ['null', '"sm"', '"md"'],
+      expected: ['sm', 'md', null],
+    },
+    { name: 'a nullable boolean', input: ['null', 'false', 'true'], expected: [false, true, null] },
+  ])('offers null last for $name', ({ input, expected }) => {
+    expect(
+      convert({ type: { name: 'enum', value: input.map((value) => ({ value })) } } as any)
+    ).toEqual({ name: 'enum', value: expected });
+  });
+});
+
 describe('storybook type system', () => {
   describe('TypeScript', () => {
     it('scalars', () => {

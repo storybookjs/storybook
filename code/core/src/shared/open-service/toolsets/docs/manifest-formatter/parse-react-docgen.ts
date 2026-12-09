@@ -5,6 +5,8 @@
  * actually read rather than those packages' own types.
  */
 
+import { joinEnumMembers } from '../../../../../docs-tools/argTypes/utils.ts';
+
 export type ParsedDocgen = {
   tags?: Record<string, string[]>;
   props: Record<
@@ -72,10 +74,8 @@ const docgenTypeString = (propType?: {
   value?: { value: string }[];
 }): string | undefined => {
   const members = (propType?.value ?? []).map((member) => member.value);
-  // Joined boolean members would spell `boolean | null` as `true | false | null`.
-  const booleanMembers = members.every((member) => ['true', 'false', 'null'].includes(member));
-  if (members.length > 0 && !(booleanMembers && propType?.raw)) {
-    return members.join(' | ');
+  if (members.length > 0) {
+    return joinEnumMembers(members);
   }
   return propType?.raw ?? propType?.name;
 };

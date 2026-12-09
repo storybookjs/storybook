@@ -17,7 +17,8 @@ import {
 /** Accessible one-time password component with copy paste functionality. */
 const meta = {
   title: 'Components/Input OTP',
-} satisfies Meta;
+  component: InputOTP,
+} satisfies Meta<typeof InputOTP>;
 
 export default meta;
 

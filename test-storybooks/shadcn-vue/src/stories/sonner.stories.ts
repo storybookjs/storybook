@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { Toaster } from '@/components/ui/sonner';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +14,8 @@ import {
 /** An opinionated toast component for Vue. */
 const meta = {
   title: 'Components/Sonner',
-} satisfies Meta;
+  component: Toaster,
+} satisfies Meta<typeof Toaster>;
 
 export default meta;
 

@@ -32,7 +32,8 @@ import { Input } from '@/components/ui/input';
  */
 const meta = {
   title: 'Components/Form',
-} satisfies Meta;
+  component: FormItem,
+} satisfies Meta<typeof FormItem>;
 
 export default meta;
 

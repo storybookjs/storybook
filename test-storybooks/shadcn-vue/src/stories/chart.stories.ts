@@ -22,7 +22,8 @@ import {
  */
 const meta = {
   title: 'Components/Chart',
-} satisfies Meta;
+  component: ChartContainer,
+} satisfies Meta<typeof ChartContainer>;
 
 export default meta;
 

@@ -4,7 +4,8 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/componen
 /** Accessible resizable panel groups and layouts with keyboard support. */
 const meta = {
   title: 'Components/Resizable',
-} satisfies Meta;
+  component: ResizablePanelGroup,
+} satisfies Meta<typeof ResizablePanelGroup>;
 
 export default meta;
 

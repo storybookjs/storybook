@@ -46,7 +46,8 @@ import {
 /** Powerful table and datagrids built using TanStack Table. */
 const meta = {
   title: 'Components/Data Table',
-} satisfies Meta;
+  component: Table,
+} satisfies Meta<typeof Table>;
 
 export default meta;
 

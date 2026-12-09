@@ -10,7 +10,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 /** A date picker component with range and presets. */
 const meta = {
   title: 'Components/Date Picker',
-} satisfies Meta;
+  component: Calendar,
+} satisfies Meta<typeof Calendar>;
 
 export default meta;
 

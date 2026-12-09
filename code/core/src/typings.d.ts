@@ -38,6 +38,8 @@ declare var __STORYBOOK_ADDONS_MANAGER: any;
 declare var __STORYBOOK_ADDONS_PREVIEW: import('./preview-api/modules/addons/main').AddonStore;
 declare var __STORYBOOK_PREVIEW__: import('./preview-api/modules/preview-web/PreviewWeb').PreviewWeb<any>;
 declare var __STORYBOOK_STORY_STORE__: any;
+// The names of each story file a builder hands out for typed code, by the file's importPath.
+declare var __STORYBOOK_MODULE_SCOPES__: Record<string, () => Record<string, unknown>> | undefined;
 declare var __STORYBOOK_TEST_SPY_LISTENERS__: Set<any>;
 declare var __STORYBOOK_ACTIONS__: any;
 declare var __STORYBOOK_VITEST_MOCKER__: any;

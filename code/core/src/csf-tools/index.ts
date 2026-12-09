@@ -22,7 +22,7 @@ export {
 export * from './ConfigFile.ts';
 export * from './jsdoc.ts';
 export * from './enrichCsf.ts';
-export { moduleScopeExport } from './module-scope.ts';
+export { moduleScopeRegistration } from './module-scope.ts';
 export { vitestTransform } from './vitest-plugin/transformer.ts';
 export { componentTransform } from './vitest-plugin/component-transformer.ts';
 export * from './story-shape/index.ts';

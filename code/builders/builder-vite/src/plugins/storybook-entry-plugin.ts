@@ -15,7 +15,7 @@ export async function storybookEntryPlugin(options: Options): Promise<Plugin[]> 
   return [
     // Pre-enforcement: handles virtual module resolution and loading (must run first)
     codeGeneratorPlugin(options),
-    // Post-enforcement: adds __moduleScope, the names a story file has at its top
+    // Post-enforcement: hands the preview the names a story file has at its top
     moduleScopePlugin(options),
     // Post-enforcement: injects __namedExportsOrder after TypeScript transpilation
     await injectExportOrderPlugin(),

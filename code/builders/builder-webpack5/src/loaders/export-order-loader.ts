@@ -24,7 +24,7 @@ export default async function loader(
         const parseResult = await parseEs(source);
         const namedExportsOrder = (parseResult[1] || [])
           .map((e) => source.substring(e.s, e.e))
-          .filter((e) => e !== 'default' && e !== '__moduleScope');
+          .filter((e) => e !== 'default');
 
         assert(
           namedExportsOrder.length > 0,

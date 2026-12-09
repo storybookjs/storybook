@@ -3,9 +3,9 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { moduleScopeExport } from './module-scope.ts';
+import { moduleScopeRegistration } from './module-scope.ts';
 
-describe('moduleScopeExport', () => {
+describe('moduleScopeRegistration', () => {
   it('hands out every name at the top of the file: what it imports and what it declares', () => {
     const code = `import { fn } from 'storybook/test';
 import React, { useState } from 'react';
@@ -20,8 +20,8 @@ export default function Named() {}
 export const Primary = meta.story({ render: () => { const inner = useState(); return inner; } });
 `;
 
-    expect(moduleScopeExport(code, code)).toMatchInlineSnapshot(
-      `"export const __moduleScope = () => ({ fn, React, useState, preview, Knob, SIZES, first, second, rest, meta, helper, Model, Named, Primary });"`
+    expect(moduleScopeRegistration(code, code, './Button.stories.ts')).toMatchInlineSnapshot(
+      `"(globalThis.__STORYBOOK_MODULE_SCOPES__ ||= {})["./Button.stories.ts"] = () => ({ fn, React, useState, preview, Knob, SIZES, first, second, rest, meta, helper, Model, Named, Primary });"`
     );
   });
 
@@ -43,8 +43,8 @@ var _c;
 export const Primary = { render: () => _jsx(Button, { ...args }) };
 `;
 
-    expect(moduleScopeExport(code, source, 'Button.stories.tsx')).toMatchInlineSnapshot(
-      `"export const __moduleScope = () => ({ Button, args, Primary, Size });"`
+    expect(moduleScopeRegistration(code, source, './Button.stories.tsx')).toMatchInlineSnapshot(
+      `"(globalThis.__STORYBOOK_MODULE_SCOPES__ ||= {})["./Button.stories.tsx"] = () => ({ Button, args, Primary, Size });"`
     );
   });
 
@@ -60,8 +60,8 @@ import * as unused from './unused';
 export const Primary = { component: Button };
 `;
 
-    expect(moduleScopeExport(code, source, 'Button.stories.tsx')).toMatchInlineSnapshot(
-      `"export const __moduleScope = () => ({ Button, Primary });"`
+    expect(moduleScopeRegistration(code, source, './Button.stories.tsx')).toMatchInlineSnapshot(
+      `"(globalThis.__STORYBOOK_MODULE_SCOPES__ ||= {})["./Button.stories.tsx"] = () => ({ Button, Primary });"`
     );
   });
 
@@ -74,8 +74,8 @@ import * as icons from './icons';
 export const Primary = { args: { icon: icons.Plus, more: icons.Minus }, render: () => jsx(icons.Plus, {}) };
 `;
 
-    expect(moduleScopeExport(code, source, 'Button.stories.tsx')).toMatchInlineSnapshot(
-      `"export const __moduleScope = () => ({ icons: {Plus: icons.Plus, Minus: icons.Minus}, Primary });"`
+    expect(moduleScopeRegistration(code, source, './Button.stories.tsx')).toMatchInlineSnapshot(
+      `"(globalThis.__STORYBOOK_MODULE_SCOPES__ ||= {})["./Button.stories.tsx"] = () => ({ icons: {Plus: icons.Plus, Minus: icons.Minus}, Primary });"`
     );
   });
 
@@ -86,7 +86,7 @@ export const Primary = { args: { icon: icons.Plus, more: icons.Minus }, render: 
   ])('hands out a namespace whole when it is %s', (_, usage) => {
     const code = `import * as icons from './icons';\n${usage}`;
 
-    expect(moduleScopeExport(code, code)).toContain('({ icons');
+    expect(moduleScopeRegistration(code, code, './Button.stories.ts')).toContain('({ icons');
   });
 
   it('does not take a shadowing local for the namespace', () => {
@@ -94,26 +94,29 @@ export const Primary = { args: { icon: icons.Plus, more: icons.Minus }, render: 
 export const Primary = { render: (icons) => icons, args: { icon: icons.Plus } };
 `;
 
-    expect(moduleScopeExport(code, code)).toContain('icons: {Plus: icons.Plus}');
+    expect(moduleScopeRegistration(code, code, './Button.stories.ts')).toContain(
+      'icons: {Plus: icons.Plus}'
+    );
   });
 
-  it('adds a module that runs, and hands out the bindings the file itself uses', async () => {
+  it('hands out the bindings the file itself uses, beside its exports and not among them', async () => {
     const code = `import * as os from 'node:os';
 import path from 'node:path';
 let count = 0;
 export const increment = () => ++count;
 export const all = [os.tmpdir(), path.sep];
 `;
-    const url = `data:text/javascript,${encodeURIComponent(`${code}\n${moduleScopeExport(code, code)}`)}`;
-    const { __moduleScope, increment } = await import(/* @vite-ignore */ url);
+    const url = `data:text/javascript,${encodeURIComponent(`${code}\n${moduleScopeRegistration(code, code, './Button.stories.ts')}`)}`;
+    const exports = await import(/* @vite-ignore */ url);
 
-    increment();
+    exports.increment();
 
-    expect(__moduleScope()).toEqual({
+    expect(Object.keys(exports)).toEqual(['all', 'increment']);
+    expect(globalThis.__STORYBOOK_MODULE_SCOPES__?.['./Button.stories.ts']?.()).toEqual({
       os: { tmpdir },
       path,
       count: 1,
-      increment,
+      increment: exports.increment,
       all: [tmpdir(), path.sep],
     });
   });
@@ -125,12 +128,7 @@ export const all = [os.tmpdir(), path.sep];
       `import { Button } from './Button';\nexport const Primary = { component: Button };`,
     ],
     ['a file that does not parse', 'export const Primary = {', 'export const Primary = {'],
-    [
-      'a file that already uses the name',
-      'export const Primary = {};\nexport const __moduleScope = () => ({});',
-      'export const Primary = {};\nexport const __moduleScope = () => ({});',
-    ],
   ])('adds nothing to %s', (_, code, source) => {
-    expect(moduleScopeExport(code, source)).toBeUndefined();
+    expect(moduleScopeRegistration(code, source, './Button.stories.ts')).toBeUndefined();
   });
 });

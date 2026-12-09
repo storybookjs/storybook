@@ -94,13 +94,22 @@ export class TypeIndex {
       return `${operator} ${this.render(typeNode.type)}`;
     }
     if (ts.isIndexedAccessTypeNode(typeNode)) {
-      return `${this.render(typeNode.objectType)}[${this.render(typeNode.indexType)}]`;
+      // A type indexed out of another (cva's `ButtonVariants['variant']`) names nothing a reader of
+      // the text can resolve, so it is written as the checker resolves it, if it can.
+      const type = this.checker.getTypeAtLocation(typeNode);
+      return type.flags & ts.TypeFlags.Any
+        ? `${this.render(typeNode.objectType)}[${this.render(typeNode.indexType)}]`
+        : this.renderCheckerType(type, typeNode);
     }
     if (ts.isTypeReferenceNode(typeNode)) {
       const name = typeNode.typeName.getText();
       const symbol = this.checker.getSymbolAtLocation(typeNode.typeName);
       if (symbol) {
         this.addFromSymbol(symbol, name);
+      }
+      const writtenOut = symbol && this.declaredPrimitives(this.aliased(symbol), typeNode);
+      if (writtenOut) {
+        return writtenOut;
       }
       const args = typeNode.typeArguments?.length
         ? `<${typeNode.typeArguments.map((arg) => this.render(arg)).join(', ')}>`
@@ -113,6 +122,10 @@ export class TypeIndex {
   /** Render a checker type without losing aliases or truncating its spelling. */
   renderCheckerType(type: tsModule.Type, node: tsModule.Node): string {
     this.addFromType(type);
+    const writtenOut = type.aliasSymbol && this.declaredPrimitives(type.aliasSymbol, node);
+    if (writtenOut) {
+      return writtenOut;
+    }
     return stripImportQualifiers(
       this.checker.typeToString(type, node, this.ts.TypeFormatFlags.NoTruncation)
     );
@@ -270,11 +283,49 @@ export class TypeIndex {
    * the declaration's own name.
    */
   private addFromSymbol(symbol: tsModule.Symbol, referencedAs?: string): void {
-    const target =
-      symbol.flags & this.ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
-    for (const declaration of target.declarations ?? []) {
+    for (const declaration of this.aliased(symbol).declarations ?? []) {
       this.addDeclaration(declaration, referencedAs);
     }
+  }
+
+  private aliased(symbol: tsModule.Symbol): tsModule.Symbol {
+    return symbol.flags & this.ts.SymbolFlags.Alias
+      ? this.checker.getAliasedSymbol(symbol)
+      : symbol;
+  }
+
+  /**
+   * A union of primitives that only a declaration file names, as cdk's `BooleanInput`, written out:
+   * {@link addDeclaration} files no alias of a declaration file, so its name resolves to nothing.
+   */
+  private declaredPrimitives(alias: tsModule.Symbol, node: tsModule.Node): string | undefined {
+    const { checker, ts } = this;
+    const declarations = alias.declarations ?? [];
+    const declared =
+      declarations.length > 0 &&
+      declarations.every(
+        (declaration) =>
+          ts.isTypeAliasDeclaration(declaration) &&
+          !declaration.typeParameters &&
+          declaration.getSourceFile().isDeclarationFile
+      );
+    const type = declared ? checker.getDeclaredTypeOfSymbol(alias) : undefined;
+    const primitive =
+      ts.TypeFlags.String |
+      ts.TypeFlags.Number |
+      ts.TypeFlags.StringLiteral |
+      ts.TypeFlags.NumberLiteral |
+      ts.TypeFlags.BooleanLiteral |
+      ts.TypeFlags.Undefined |
+      ts.TypeFlags.Null;
+    // InTypeAlias stops the printer from answering with the alias's own name.
+    return type?.isUnion() && type.types.every((member) => member.flags & primitive)
+      ? checker.typeToString(
+          type,
+          node,
+          ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias
+        )
+      : undefined;
   }
 
   private addEnum(declaration: tsModule.EnumDeclaration, name: string): void {

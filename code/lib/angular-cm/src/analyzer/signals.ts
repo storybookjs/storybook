@@ -85,14 +85,8 @@ export const buildSignalEntry = (
     writeTypeArgument.kind !== ts.SyntaxKind.AnyKeyword
       ? writeTypeArgument
       : call.typeArguments?.[0];
-  // A type indexed out of another (cva's `ButtonVariants['variant']`) names nothing a reader of the
-  // text can resolve, so it is written as the checker resolves it.
-  const explicitType =
-    explicitTypeArgument && ts.isIndexedAccessTypeNode(explicitTypeArgument)
-      ? ctx.types.renderValueType(ctx.checker.getTypeAtLocation(explicitTypeArgument), member)
-      : explicitTypeArgument && ctx.types.render(explicitTypeArgument);
   const type =
-    explicitType ??
+    (explicitTypeArgument ? ctx.types.render(explicitTypeArgument) : undefined) ??
     signalValueTypeFromChecker(ctx, member) ??
     (valueArgument ? literalTypeName(ctx, valueArgument) : undefined);
   return {
@@ -179,14 +173,9 @@ export const signalValueTypeFromType = (
   let valueType = typeArguments[0];
   if (symbolName === 'InputSignalWithTransform') {
     // An `unknown`/`any` write type (booleanAttribute-style coercions) names nothing a control can
-    // offer, so the read type stands in for it, as it does for a write type that also takes the
-    // boolean the input reads (cdk's `BooleanInput`): that is what a control writes.
+    // offer, so the read type stands in for it.
     const writeType = typeArguments[1];
-    if (
-      writeType &&
-      !(writeType.flags & (ts.TypeFlags.Unknown | ts.TypeFlags.Any)) &&
-      !alsoTakesBoolean(ts, writeType, valueType)
-    ) {
+    if (writeType && !(writeType.flags & (ts.TypeFlags.Unknown | ts.TypeFlags.Any))) {
       valueType = writeType;
     }
   }
@@ -195,18 +184,6 @@ export const signalValueTypeFromType = (
   }
   return ctx.types.renderValueType(valueType, node);
 };
-
-const membersOf = (type: ts.Type): readonly ts.Type[] => (type.isUnion() ? type.types : [type]);
-
-// Whether `write` takes the boolean an input reads, as cdk's `BooleanInput` does.
-const alsoTakesBoolean = (
-  ts: AnalyzerContext['ts'],
-  write: ts.Type,
-  read: ts.Type | undefined
-): boolean =>
-  read !== undefined &&
-  membersOf(read).every((member) => member.flags & ts.TypeFlags.BooleanLiteral) &&
-  membersOf(write).some((member) => member.flags & ts.TypeFlags.BooleanLiteral);
 
 const literalTypeName = (ctx: AnalyzerContext, expression: ts.Expression): string | undefined => {
   const { ts } = ctx;

@@ -77,9 +77,9 @@ describe('input transforms', () => {
     expect(argTypes.size.type).toEqual({ name: 'enum', value: checkerOrder(['sm', 'md']) });
   });
 
-  it('reads the variants of cva, which may be null, as an enum and a boolean', () => {
+  it('reads the variants of cva as an enum and a boolean, also for a decorator input', () => {
     const meta = analyze(`
-      import { Component, input } from '@angular/core';
+      import { Component, Input, input } from '@angular/core';
 
       const variants = {
         variant: { default: '', outline: '' },
@@ -94,6 +94,7 @@ describe('input transforms', () => {
       export class ButtonComponent {
         variant = input<ButtonVariants['variant']>('default');
         inset = input<ButtonVariants['inset']>(false);
+        @Input() tone: ButtonVariants['variant'] = 'default';
       }
     `);
     const component = soleComponent(meta);
@@ -107,25 +108,35 @@ describe('input transforms', () => {
       value: checkerOrder(['default', 'outline']),
     });
     expect(argTypes.inset.type).toEqual({ name: 'boolean' });
+    expect(argTypes.tone.type).toEqual(argTypes.variant.type);
   });
 
-  it('offers a boolean for an input that reads a boolean and also takes the text of an attribute', () => {
-    const meta = analyze(`
-      import { Component, booleanAttribute, input } from '@angular/core';
-
-      type BooleanInput = string | boolean | null | undefined;
+  it("offers a boolean and a number for inputs that take cdk's coercion types", () => {
+    const meta = analyze(
+      `
+      import { Component, booleanAttribute, input, numberAttribute } from '@angular/core';
+      import { BooleanInput, NumberInput } from './coercion';
 
       @Component({ selector: 'sb-toggle', template: '' })
       export class ToggleComponent {
         disabled = input<boolean, BooleanInput>(false, { transform: booleanAttribute });
+        delay = input<number, NumberInput>(0, { transform: numberAttribute });
       }
-    `);
+    `,
+      {
+        'coercion.d.ts': `
+          export type BooleanInput = string | boolean | null | undefined;
+          export type NumberInput = string | number | null | undefined;
+        `,
+      }
+    );
     const argTypes = extractArgTypesFromData(soleComponent(meta), {
       metadataJson: meta,
       ...ANALYZER_EXTRACT_OPTIONS,
     });
 
     expect(argTypes.disabled.type).toEqual({ name: 'boolean' });
+    expect(argTypes.delay.type).toEqual({ name: 'number' });
   });
 
   it('offers a boolean for a host directive input that reads a boolean and takes an imported coercion type', () => {

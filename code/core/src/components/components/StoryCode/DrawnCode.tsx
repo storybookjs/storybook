@@ -146,6 +146,7 @@ export function DrawnCode({
   const highlight = useLoaded(highlights, grammar);
   const lines = useRef<HTMLPreElement>(null);
   const intent = useRef<Intent>(undefined);
+  const handed = useRef<Intent>(undefined);
   const [asked, setAsked] = useState(false);
   if (asked && !typable) {
     setAsked(false);
@@ -157,7 +158,9 @@ export function DrawnCode({
 
   // Until the editor is there, the code says what it holds whenever that changes, as the editor
   // would.
-  useLayoutEffect(() => latest.current.onCaret?.(code, undefined), [code]);
+  useLayoutEffect(() => {
+    latest.current.onCaret?.(code, undefined);
+  }, [code]);
 
   useEffect(() => {
     if (!asked || !typedIn(grammar)) {
@@ -169,24 +172,33 @@ export function DrawnCode({
         if (left) {
           return;
         }
-        const wanted = intent.current!;
-        intent.current = undefined;
+        const wanted = intent.current;
+        // Asked for in a grammar the code is no longer in.
+        if (!wanted) {
+          setAsked(false);
+          return;
+        }
         const { scrollTop, scrollLeft } = lines.current!;
-        const scroll = { top: scrollTop, left: scrollLeft };
-        // Unless the focus has left the code meanwhile.
+        wanted.scroll = { top: scrollTop, left: scrollLeft };
+        // Unless the focus has left the code meanwhile. Keys that come until the editor is there
+        // still wait in what is handed over.
         const active = document.activeElement;
         if (active === wanted.stand || active === lines.current) {
-          latest.current.onEditor({ ...wanted, scroll });
+          handed.current = wanted;
+          latest.current.onEditor(wanted);
         } else {
           wanted.stand?.remove();
-          latest.current.onEditor({ focus: false, early: [], scroll });
+          intent.current = undefined;
+          latest.current.onEditor({ focus: false, early: [], scroll: wanted.scroll });
         }
       },
       () => !left && setAsked(false)
     );
     return () => {
       left = true;
-      intent.current?.stand?.remove();
+      if (intent.current !== handed.current) {
+        intent.current?.stand?.remove();
+      }
       intent.current = undefined;
     };
   }, [asked, grammar]);

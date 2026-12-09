@@ -190,9 +190,9 @@ export function misnamedTagLine(view: EditorView): number | undefined {
 }
 
 // Puts `doc` in the editor. Only what differs is changed, so the rest of the code stays as drawn,
-// and the caret in view of the editor, without moving the page. A change of the code is a step of
-// the editor's history, as one typed in it is, so a value that a control wrote is taken back by
-// undo; the same code in another form is not.
+// and the caret in view of the editor, without moving the page: a control writes in the element the
+// caret is in. A change of the code is a step of the editor's history, as one typed in it is, so a
+// value that a control wrote is taken back by undo; the same code in another form is not.
 export function replace(view: EditorView, doc: string, changed: boolean) {
   const held = view.state.doc.toString();
   if (held === doc) {

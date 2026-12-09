@@ -489,7 +489,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
       }
     }
 
-    // The server's `liveSnippet` query fills snippets for agents and tools, so it needs the
+    // The server's `liveSnippet` query fills a story's markup for tools, so it needs the
     // renderer's hole printer too. Importing the module the manager bundles registers it here.
     const printHoleModule = features.experimentalLiveServerSnippets
       ? storyDocsProvider.printHole

@@ -88,6 +88,27 @@ describe('withFormattedCode', () => {
     expect(markup).toBe('<Button label="hi" />');
   });
 
+  it('follows the args where Prettier cannot read the code, also through a hole of only spaces', async () => {
+    const template = ['<div><span>', { kind: 'text', arg: 'label', text: ' ' }, '</div>'];
+    const story = { id: 'a--b', name: 'B', snippet: '<div><span> </div>', template };
+    const { markup } = await withFormattedCode(story, storyFile(), 'angular');
+    expect(markup).toEqual(template);
+  });
+
+  it('makes all of the snippet the markup where its range cuts through a hole', async () => {
+    const snippet = 'const Primary = () => <Button label="Hi" />;';
+    const hole = { kind: 'attr', arg: 'label', text: 'label="Hi"' };
+    const story = {
+      id: 'button--primary',
+      name: 'Primary',
+      snippet,
+      markupRange: { start: snippet.indexOf('="Hi"'), end: snippet.length - 1 },
+      template: ['const Primary = () => <Button ', hole, ' />;'],
+    };
+    const { markup } = await withFormattedCode(story, storyFile(), 'tsx');
+    expect(markup).toEqual(['const Primary = () => <Button ', hole, ' />']);
+  });
+
   it('shows the code of a story as it is printed where Prettier cannot read it', async () => {
     const story = { id: 'button--broken', name: 'Broken', snippet: '<div><span></div>' };
     await expect(withFormattedCode(story, storyFile(), 'angular')).resolves.toEqual({

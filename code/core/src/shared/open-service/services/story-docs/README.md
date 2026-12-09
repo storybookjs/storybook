@@ -25,13 +25,13 @@ Agents and the components manifest keep reading the snippet.
 
 A provider prints a story as a `PrintedStoryDoc`: its `snippet`, the `template` of it (see
 [Live snippets](#live-snippets)) and its `markupRange`, the `start` and `end` offset of the markup
-in the snippet. Without a range, all of the snippet is markup. `withFormattedCode` of
-`storybook/internal/common` then writes the story's `markup`, and its `narrow` markup where that
-differs: the part of the snippet in the range as it reads by itself, as the project's Prettier
-writes it 80 and 40 columns wide, with the holes of the template that stand in that part. Where the
-story has no template whose holes it can keep, they are code. The service sends `markup` and
-`narrow`, and leaves out the `template` and the `markupRange`: the client only fills holes. Core
-never parses a snippet.
+in the snippet. Without a range, or with one that cuts through a hole, all of the snippet is
+markup. `withFormattedCode` of `storybook/internal/common` then writes the story's `markup`, and
+its `narrow` markup where that differs: the part of the snippet in the range as it reads by
+itself, as the project's Prettier writes it 80 and 40 columns wide, with the holes of the template
+that stand in that part. Where the story has no template whose holes it can keep, they are code.
+The service sends `markup` and `narrow`, and leaves out the `template` and the `markupRange`: the
+client only fills holes. Core never parses a snippet.
 
 As it reads by itself, the markup has every line after its first without the indent of the line it
 starts on, which is what a provider that indents its markup added to the lines of its code. Core
@@ -55,7 +55,7 @@ keeps its markup without the import block the service puts before its snippet.
 
 ## Live snippets
 
-The goal: after you change a control, the snippet shows code you can copy into your project, and
+The goal: after you change a control, the story's code shows how it is drawn with those args, and
 it reads like code you would write. It does not have to be perfect; it has to be logical.
 
 Live snippets are on by default; `features.experimentalLiveServerSnippets: false` opts out. While
@@ -104,8 +104,8 @@ never reads a place's fields but its `kind`:
   print unless that is empty; `withHoleSpace` moves the whitespace before the holes a provider
   names into them, so a cleared attribute leaves no gap.
 - A renderer throws an `UnprintableArgError` for a value it cannot print, and the static snippet
-  is shown with a warning that names the arg. Once the args change, a story with no template
-  shows its static snippet with a warning that it does not follow them.
+  is shown with a warning that names the arg. Once the args change, a story whose markup is code
+  shows its static markup with a warning that it does not follow them.
 
 `stripHoles(template)`, every segment joined with each hole's `text`, is the snippet. A template
 that does not print its snippet gives no holes to the markup, and the service sends markup without
@@ -134,7 +134,7 @@ story's is while live snippets are off, has static markup only, and no `live`.
 
 That is what the Storybook UI reads to make a story's code an editor. Where the code it shows is
 the service's markup and that markup is live, the code can be typed in, unless the story's preview
-names a reason against it (`useStoryCode` of `storybook/internal/components`). Everywhere else the
+says it cannot (`useStoryCode` of `storybook/internal/components`). Everywhere else the
 same code is only shown: without the docgen server, without live snippets, for a renderer without
 a provider and for a story of a composed Storybook. A renderer makes its code an editor by bringing
 a `template` here and a `renderFromCode` annotation to the preview.

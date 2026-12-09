@@ -27,29 +27,28 @@ export async function withFormattedCode(
   if (snippet === undefined) {
     return story;
   }
-  const range = markupRange ?? { start: 0, end: snippet.length };
-  const markup = readMarkup(snippet.slice(range.start, range.end), snippet, range);
   // A template that does not print the snippet would not fill as it.
-  const sliced =
-    template && stripHoles(template) === snippet
-      ? sliceTemplate(template, range.start, range.end)
-      : undefined;
-  // Each hole holds what it prints as the markup reads, out of its template literal.
-  const holes =
-    sliced && range.templateLiteral
-      ? sliced.map((segment) =>
-          typeof segment === 'string'
-            ? unescapeTemplateLiteral(segment)
-            : { ...segment, text: unescapeTemplateLiteral(segment.text) }
-        )
-      : sliced;
+  const fills = template !== undefined && stripHoles(template) === snippet;
+  // A range that cuts through a hole leaves all of the snippet to be the markup, which follows.
+  const range =
+    markupRange && !(fills && !sliceTemplate(template, markupRange.start, markupRange.end))
+      ? markupRange
+      : { start: 0, end: snippet.length };
+  const read = reader(snippet, range);
+  const markup = read(snippet.slice(range.start, range.end));
+  // The holes as the markup reads, each around what it prints there.
+  const holes = fills
+    ? sliceTemplate(template, range.start, range.end)?.map((segment) =>
+        typeof segment === 'string' ? read(segment) : { ...segment, text: read(segment.text) }
+      )
+    : undefined;
   const written = (code: string) => (holes ? formattedTemplate(holes, code) : code);
   const codes = await Promise.all(
     [WIDE, NARROW].map((width) => formatCode(filePath, markup, width, language))
   );
   const [wide, narrow] = codes.map((code) => (code === undefined ? undefined : written(code)));
   if (wide === undefined || narrow === undefined) {
-    return { ...story, markup: written(markup) ?? markup };
+    return { ...story, markup: written(markup) ?? holes ?? markup };
   }
   return { ...story, markup: wide, ...(codes[1] !== codes[0] && { narrow }) };
 }
@@ -60,13 +59,17 @@ export async function withFormattedCode(
  * markup added to the lines of its code. A line of a multi-line string loses that indent too, so a
  * provider names a range only where that changes no string.
  */
-export function readMarkup(markup: string, snippet: string, range: MarkupRange): string {
+export const readMarkup = (markup: string, snippet: string, range: MarkupRange): string =>
+  reader(snippet, range)(markup);
+
+// Reads code of the part of `snippet` in `range` as it reads by itself; see `readMarkup`.
+function reader(snippet: string, range: MarkupRange) {
   const lineStart = snippet.lastIndexOf('\n', range.start - 1) + 1;
   const indent = /^[ \t]*/.exec(snippet.slice(lineStart, range.start))![0].length;
-  const dedented =
-    indent === 0 ? markup : markup.replace(new RegExp(`\\n[ \\t]{1,${indent}}`, 'g'), '\n');
-  return range.templateLiteral ? unescapeTemplateLiteral(dedented) : dedented;
+  const lineIndent = indent > 0 && new RegExp(`\\n[ \\t]{1,${indent}}`, 'g');
+  return (code: string) => {
+    const dedented = lineIndent ? code.replace(lineIndent, '\n') : code;
+    // Out of a template literal, without the escapes of `\\`, `` ` `` and `${`.
+    return range.templateLiteral ? dedented.replace(/\\(\\|`|\$\{)/g, '$1') : dedented;
+  };
 }
-
-/** Code out of a template literal, as it reads: without the escapes of `\\`, `` ` `` and `${`. */
-const unescapeTemplateLiteral = (code: string) => code.replace(/\\(\\|`|\$\{)/g, '$1');

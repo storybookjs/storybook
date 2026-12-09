@@ -41,8 +41,9 @@ function endOfCode(text: string, from: number): number | undefined {
   return undefined;
 }
 
-// JavaScript, with all but the text of its template literals masked: a comment, a string or other
-// code that writes a tag is no markup. A mask keeps the length and the lines of what it masks.
+// JavaScript, with all but the text of its template literals masked: a comment, a string, a regular
+// expression or other code that writes a tag is no markup, nor is a template inside a `${}`. A mask
+// keeps the length and the lines of what it masks.
 function templatesOf(code: string): string {
   const blank = (from: number, to: number) => code.slice(from, to).replace(/[^\n]/g, '_');
   let masked = '';
@@ -64,9 +65,20 @@ function templatesOf(code: string): string {
         end += code[end] === '\\' ? 2 : 1;
       }
       end++;
-    } else if (code.startsWith('//', at) || code.startsWith('/*', at)) {
-      const close = code[at + 1] === '/' ? code.indexOf('\n', at) : code.indexOf('*/', at + 2) + 2;
-      end = close <= 0 ? code.length : close;
+    } else if (code.startsWith('//', at)) {
+      const close = code.indexOf('\n', at);
+      end = close === -1 ? code.length : close;
+    } else if (code.startsWith('/*', at)) {
+      const close = code.indexOf('*/', at + 2);
+      end = close === -1 ? code.length : close + 2;
+    } else if (code[at] === '/' && /(^|[(,=:[!&|?{};])\s*$/.test(code.slice(0, at))) {
+      // A regular expression, where a value starts: what it holds is no quote or comment.
+      let inClass = false;
+      while (end < code.length && code[end] !== '\n' && (inClass || code[end] !== '/')) {
+        inClass = code[end] === '[' ? true : code[end] === ']' ? false : inClass;
+        end += code[end] === '\\' ? 2 : 1;
+      }
+      end++;
     }
     masked += blank(at, Math.min(end, code.length));
     at = end;

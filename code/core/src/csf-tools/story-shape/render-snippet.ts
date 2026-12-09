@@ -99,7 +99,9 @@ export function renderSnippet<Place extends HolePlace = never>(
       : body.type === 'TemplateLiteral' &&
           /^\s*</.test(body.quasis[0].value.raw) &&
           // Markup is read without the escapes of `\\`, `` ` `` and `${`, and with no other.
-          body.quasis.every((quasi) => !/\\(?![\\`$])/.test(quasi.value.raw)) &&
+          body.quasis.every(
+            (quasi) => !quasi.value.raw.replace(/\\(?:[\\`]|\$\{)/g, '').includes('\\')
+          ) &&
           body.expressions.every((expression) =>
             edits.some((each) => each.read.node === expression && each.inLiteral)
           )

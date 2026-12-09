@@ -109,6 +109,16 @@ describe('buildStoryDocsPayload', () => {
       export const Primary = {};
     `);
     expect(fill(escaped.markup, {}, {})).toBe('`<p>caf\\u00e9</p>`');
+    const dollar = await firstStory(`
+      export default { render: () => \`<p>\\$5 C:\\\\new</p>\` };
+      export const Primary = {};
+    `);
+    expect(fill(dollar.markup, {}, {})).toBe('`<p>\\$5 C:\\\\new</p>`');
+    const backslash = await firstStory(`
+      export default { render: () => \`<p>C:\\\\new \\\`x\\\`</p>\` };
+      export const Primary = {};
+    `);
+    expect(fill(backslash.markup, {}, {})).toBe('<p>C:\\new `x`</p>');
   });
 
   it('shows the code of a template literal that holds the args as a whole', async () => {

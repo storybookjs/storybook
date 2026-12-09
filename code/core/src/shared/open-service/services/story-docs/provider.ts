@@ -42,13 +42,11 @@ export function createWorkerGatedStoryDocsProvider({
   printHole,
 }: WorkerGatedStoryDocsProviderOptions): StoryDocsProviderPreset {
   return async (nextStoryDocs, options): Promise<StoryDocsProvider> => {
-    const descriptors = await options.presets.apply<DocgenProviderDescriptor[]>(
-      'experimental_docgenProvider',
-      []
-    );
     if (
       docgenWorker !== undefined &&
-      !descriptors.some((descriptor) => descriptor.moduleSpecifier === docgenWorker)
+      !(
+        await options.presets.apply<DocgenProviderDescriptor[]>('experimental_docgenProvider', [])
+      ).some((descriptor) => descriptor.moduleSpecifier === docgenWorker)
     ) {
       return nextStoryDocs;
     }

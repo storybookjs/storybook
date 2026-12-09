@@ -415,6 +415,12 @@ describe('JavaScript that holds its markup in template literals', () => {
     });
     // Markup is read as it is.
     expect(script.tagNames('<p>// <b>x</b></p>')).toEqual(['p', 'b']);
+    // A comment being typed, and a regular expression that holds a quote, a backtick or `//`.
+    expect(script.tagNames('() => /* ')).toEqual([]);
+    expect(script.tagNames('a /* <i>x</i>')).toEqual([]);
+    expect(
+      script.tagNames("s.replace(/'/g, '') + s.replace(/`|\\/\\//, '') + html`<b>x</b>`")
+    ).toEqual(['b']);
   });
 });
 

@@ -19,6 +19,12 @@ const Field = defineComponent({
   emits: ['update:modelValue'],
   template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" />`,
 });
+// A component that holds whether it is open, as a menu or a dialog does.
+const Toggle = defineComponent({
+  setup: () => ({ open: ref(false) }),
+  template: `<button @click="open = !open">{{ open ? 'open' : 'closed' }}</button>`,
+});
+const Card = defineComponent({ template: `<div class="card"><slot /></div>` });
 const Broken = defineComponent({
   render() {
     throw new Error('Broken cannot be drawn');
@@ -30,6 +36,8 @@ const scope = {
   Button,
   Field,
   Broken,
+  Toggle,
+  Card,
   GREETING: 'Hello',
   meta: { component: Button },
   _: {},
@@ -163,6 +171,70 @@ describe('renderFromCode', () => {
     await nextTick();
 
     expect(await draw(compile('<p>{{ count }}</p>', ownTemplate))).toBe('<p>1</p>');
+  });
+
+  it('keeps what the components of the template hold from one edit to the next', async () => {
+    await draw(compile('<div><Toggle /></div>'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<div class="a"><Toggle /></div>'))).toBe(
+      '<div class="a"><button>open</button></div>'
+    );
+    expect(await draw(compile('<div class="b"><p v-if="true">If</p><Toggle /></div>'))).toBe(
+      '<div class="b"><p>If</p><button>open</button></div>'
+    );
+    expect(
+      await draw(compile('<div class="b"><i v-for="n in 2" :key="n">{{ n }}</i><Toggle /></div>'))
+    ).toBe('<div class="b"><i>1</i><i>2</i><button>open</button></div>');
+    // Another element in its place is another element, also to Vue.
+    expect(await draw(compile('<section><Toggle /></section>'))).toBe(
+      '<section><button>closed</button></section>'
+    );
+  });
+
+  it('keeps what a component in a slot holds, and draws what the slot holds besides', async () => {
+    await draw(compile('<Card><b>One</b><Toggle /></Card>'));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<Card><i>Two</i><Toggle /></Card>'))).toBe(
+      '<div class="card"><i>Two</i><button>open</button></div>'
+    );
+  });
+
+  it('draws what an edit changes of an element that also binds a value', async () => {
+    await draw(compile('<p class="a" :title="GREETING">One</p>'));
+
+    expect(await draw(compile('<p class="b" :title="GREETING">Two</p>'))).toBe(
+      '<p class="b" title="Hello">Two</p>'
+    );
+  });
+
+  it('draws what an edit changes in a slot', async () => {
+    await draw(compile('<Card><p v-if="GREETING">A</p><b :title="GREETING">B</b></Card>'));
+
+    expect(
+      await draw(compile('<Card><b title="x" :id="GREETING">C</b><p v-if="GREETING">D</p></Card>'))
+    ).toBe('<div class="card"><b title="x" id="Hello">C</b><p>D</p></div>');
+  });
+
+  it('draws what an edit puts in a `v-once`', async () => {
+    await draw(compile('<p v-once>One</p>'));
+
+    expect(await draw(compile('<p v-once>Two</p>'))).toBe('<p>Two</p>');
+  });
+
+  it("keeps the data of a story's own component from one edit to the next", async () => {
+    const counter: Render = () => ({
+      data: () => ({ count: 0 }),
+      template: '<button @click="count++">{{ count }}</button>',
+    });
+    await draw(compile('<button @click="count++">{{ count }}</button>', counter));
+    canvas.querySelector('button')!.click();
+    await nextTick();
+
+    expect(await draw(compile('<p>{{ count }}</p>', counter))).toBe('<p>1</p>');
   });
 
   it('reports what the edit drawn now throws to that edit', async () => {

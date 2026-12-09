@@ -38,7 +38,7 @@
       "control": {
         "disable": true
       },
-      "description": "",
+      "description": "Test description foo",
       "name": "foo",
       "table": {
         "category": "events",

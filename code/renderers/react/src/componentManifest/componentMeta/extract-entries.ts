@@ -2,7 +2,8 @@
 // on its type argument until a call site instantiates it. The story's JSX gives a resolved call
 // signature, so it is tried first, and a story with no JSX falls back to the component's own
 // export. Nothing else needs the use site - forwardRef, memo, styled() and HOC wrappers all resolve
-// the same either way, and a type parameter that only shapes prop types stays as declared.
+// the same either way, and a type parameter that only shapes prop types keeps the component's own
+// signature (`value: T`), whatever the story infers for it.
 //
 // The first matching JSX element wins, so for a polymorphic component rendered as different
 // elements across stories, the documented props are the ones the earliest story pins.

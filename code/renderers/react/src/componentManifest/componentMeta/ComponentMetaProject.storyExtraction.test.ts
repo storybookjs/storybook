@@ -95,6 +95,14 @@ describe('prop extraction via story JSX', () => {
       props: { value: 'string' },
     },
     {
+      story: 'picks one of two signatures that share a declaration',
+      component: `import React from 'react';
+        type Pick = React.FC<{ multiple: true; value: string[] }> & React.FC<{ multiple?: false; value: string }>;
+        export const Select = (() => null) as unknown as Pick;`,
+      jsx: `<Select value="a" />`,
+      props: { multiple: 'false', value: 'string' },
+    },
+    {
       story: 'picks the variant of a polymorphic component',
       component: `type Variants = { link: { href: string }; button: { onPress: () => void } };
         export function Select<K extends keyof Variants = 'button'>(props: { as?: K } & Variants[K]) { return null; }`,

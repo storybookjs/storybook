@@ -421,13 +421,13 @@ export function resolvePropsFromStoryFile(
 
     // The element picks the signature, and its type arguments are one story's inference. The
     // component's own signature is documented, unless the type arguments decide which props exist.
+    // Two signatures can share a declaration (`FC<A> & FC<B>`), and then the picked one is unknown.
     const componentType = checker.getTypeAtLocation(node.tagName);
-    const own =
-      sig.declaration &&
-      [...componentType.getCallSignatures(), ...componentType.getConstructSignatures()].find(
-        (candidate) => candidate.declaration === sig.declaration
-      );
-    const [ownParam] = own?.getParameters() ?? [];
+    const own = [
+      ...componentType.getCallSignatures(),
+      ...componentType.getConstructSignatures(),
+    ].filter((candidate) => sig.declaration && candidate.declaration === sig.declaration);
+    const [ownParam] = own.length === 1 ? own[0].getParameters() : [];
     const declared = ownParam && checker.getTypeOfSymbolAtLocation(ownParam, node);
     return declared && isEqual(propNames(declared), propNames(inferred)) ? declared : inferred;
   }

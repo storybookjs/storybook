@@ -5,6 +5,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { keyframes, styled } from 'storybook/theming/emotion';
 
+import { isTestEnvironment } from './modules/preview-web/render/animation-utils.ts';
+
 const fadeIn = keyframes`
   from {
     opacity: 0;
@@ -134,9 +136,6 @@ export const Transition: Story = {
   },
 };
 
-// Animations are only paused in Vitest browser mode; elsewhere afterEach runs while they play.
-const isVitestBrowser = () => '__vitest_browser__' in globalThis;
-
 const FadeInBox = styled.div({
   animation: `${fadeIn} 3s linear`,
 });
@@ -150,7 +149,8 @@ export const AnimationAfterPlay: Story = {
     chromatic: { disableSnapshot: true },
   },
   afterEach: async ({ canvasElement }) => {
-    if (!isVitestBrowser()) {
+    // Animations are only paused in Vitest browser mode; elsewhere an animation started here would still be running.
+    if (!isTestEnvironment()) {
       return;
     }
     const box = canvasElement.querySelector<HTMLElement>('[hidden]')!;
@@ -172,7 +172,7 @@ const FadingButton = styled.button({
   },
 });
 
-/** A button leaving its disabled state after the play function must not be checked mid-transition. */
+/** A transition started in `afterEach` (after the play phase) must not be observed mid-transition. */
 export const TransitionAfterPlay: Story = {
   args: {
     children: <FadingButton disabled>Save</FadingButton>,
@@ -181,10 +181,11 @@ export const TransitionAfterPlay: Story = {
     chromatic: { disableSnapshot: true },
   },
   afterEach: async ({ canvasElement }) => {
-    if (!isVitestBrowser()) {
+    // Transitions are only made instant in Vitest browser mode; elsewhere a transition started here would still be running.
+    if (!isTestEnvironment()) {
       return;
     }
-    const button = canvasElement.querySelector('button')!;
+    const button = within(canvasElement).getByRole<HTMLButtonElement>('button');
     button.disabled = false;
     expect(getComputedStyle(button).opacity).toBe('1');
   },

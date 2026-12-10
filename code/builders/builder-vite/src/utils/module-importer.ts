@@ -25,18 +25,17 @@ export async function getModuleImporter(options: Options): Promise<string | unde
 
 // The export is checked on use, so a module without `importModule` gives an error Storybook shows,
 // not a blank page
-export function genModuleImporter(moduleImporter: string): { import: string; function: string } {
-  return {
-    import: genImport(moduleImporter, { name: '*', as: 'moduleImporter' }),
-    function: dedent`
-      function importModule(importPath, importFn) {
-        if (typeof moduleImporter.importModule !== 'function') {
-          throw new Error(${JSON.stringify(
-            `The module importer ${moduleImporter} does not export an importModule function`
-          )});
-        }
-        return moduleImporter.importModule(importPath, importFn);
+export function genModuleImporter(moduleImporter: string): string {
+  return dedent`
+    ${genImport(moduleImporter, { name: '*', as: 'moduleImporter' })}
+
+    function importModule(importPath, importFn) {
+      if (typeof moduleImporter.importModule !== 'function') {
+        throw new Error(${JSON.stringify(
+          `The module importer ${moduleImporter} does not export an importModule function`
+        )});
       }
-    `,
-  };
+      return moduleImporter.importModule(importPath, importFn);
+    }
+  `;
 }

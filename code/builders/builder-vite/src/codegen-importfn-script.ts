@@ -40,12 +40,8 @@ export function generateImportFnScriptCode(index: StoryIndex, moduleImporter?: s
     `;
   }
 
-  const importer = genModuleImporter(moduleImporter);
-
   return dedent`
-    ${importer.import}
-
-    ${importer.function}
+    ${genModuleImporter(moduleImporter)}
 
     ${importers}
 

@@ -71,13 +71,12 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
     return `await importModule(${importPath}, async () => ${moduleAt(index, variable)})`;
   };
   // First, so the importer's module evaluates before the preview file and the preview annotations
-  const importerImport = importer ? `${importer.import}\n` : '';
-  const importerFunction = importer ? `\n\n${importer.function}` : '';
+  const importerPrelude = importer ? `${importer}\n\n` : '';
   const maybeAsync = importer ? 'async ' : '';
 
   if (options.isCsf4 && previewFile) {
     return dedent`
-      ${importerImport}${previewFile.import}${importerFunction}
+      ${importerPrelude}${previewFile.import}
 
       export ${maybeAsync}function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
         const preview = ${loadPreviewFile(previewFile, 0)};
@@ -102,9 +101,9 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   }
 
   return dedent`
-    ${importerImport}import { composeConfigs } from 'storybook/preview-api';
+    ${importerPrelude}import { composeConfigs } from 'storybook/preview-api';
 
-    ${modules.map((module) => module.import).join('\n')}${importerFunction}
+    ${modules.map((module) => module.import).join('\n')}
 
     export ${maybeAsync}function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
       const configs = ${genArrayFromRaw(configs, '  ')};

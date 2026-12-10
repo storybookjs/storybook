@@ -101,6 +101,7 @@ type NodeTransform = NonNullable<
 type Tag = { name: string; line: number };
 // What a template holds that only a component can answer to, and the first mistake in it that a
 // production build of Vue's compiler leaves unsaid: it checks less than its development build.
+// The line of its first expression that is no JavaScript names where a render that fails is wrong.
 type Read = { tags: Tag[]; mistake?: { message: string; line: number }; badExpression?: number };
 
 // Whether code is JavaScript, as a value, as the names a slot or a `v-for` gives, or statements.
@@ -262,8 +263,8 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
     const own: ComponentOptions = typeof story === 'function' || isVNode(story) ? {} : story;
     const shown = drawn.get(context.canvasElement) ?? shallowRef<Edit>();
     drawn.set(context.canvasElement, shown);
-    // Each edit by the `onError` of its own: Vue compiles code typed again into the same `draw`.
-    if (shown.value?.onError !== onError) {
+    // An edit is known by its `onError` too: Vue compiles code typed again into the same `draw`.
+    if (shown.value?.draw !== draw || shown.value.onError !== onError) {
       shown.value = { draw: draw as Edit['draw'], cache: [], tags, onError };
     }
 

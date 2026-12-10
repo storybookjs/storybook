@@ -57,9 +57,8 @@ const ownTemplate: Render = () => ({
 
 const onError = vi.fn();
 const showException = vi.fn();
-// As the preview asks, with an `onError` of each edit's own.
 const compile = (code: string, render: Render = defaultRender) =>
-  renderFromCode(code, { scope, render, onError: (...said) => onError(...said) }) as Render;
+  renderFromCode(code, { scope, render, onError }) as Render;
 
 let canvas: HTMLElement;
 let teardown: () => void;
@@ -231,7 +230,6 @@ describe('renderFromCode', () => {
   });
 
   it('keeps the drawing and what its components hold where an edit throws while it is drawn', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     await draw(compile('<div><Toggle /></div>'));
     canvas.querySelector('button')!.click();
     await nextTick();
@@ -255,9 +253,6 @@ describe('renderFromCode', () => {
   });
 
   it('draws the story as its file does where the first edit throws, and keeps it for the next', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-
     expect(await draw(compile('<NoSuchThing />', ownTemplate))).toBe('<button>0</button>');
     expect(onError).toHaveBeenCalledWith(expect.any(Error), { drawing: true });
     canvas.querySelector('button')!.click();
@@ -283,7 +278,6 @@ describe('renderFromCode', () => {
   });
 
   it('reports what the edit drawn now throws, also where its code was typed before', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     const code = '<p>{{ label.toUpperCase() }}</p>';
     const before = vi.fn();
     const now = vi.fn();
@@ -292,9 +286,7 @@ describe('renderFromCode', () => {
 
     await draw(typed(before), { label: 'a' });
     // The same code again, as after an edit between them that did not compile.
-    const again = typed(now);
-    await draw(again, { label: 'b' });
-    await draw(again, {});
+    await draw(typed(now), {});
 
     expect(before).not.toHaveBeenCalled();
     expect(now).toHaveBeenCalled();
@@ -339,7 +331,6 @@ describe('renderFromCode', () => {
   });
 
   it('reports what the edit drawn now throws to that edit', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     const before = vi.fn();
     await draw(
       renderFromCode('<Button label="one" />', {
@@ -385,6 +376,10 @@ describe('renderFromCode', () => {
     ['<div>\n  <p @click="if (GREETING) go()">a</p>\n</div>', 2],
     ['<div>\n  <p @click=" ">a</p>\n  <p>{{ GREETING + }}</p>\n</div>', 3],
     [
+      '<Card>\n  <template #header="{ a = 1 }">{{ a }}</template>\n  <p>{{ GREETING + }}</p>\n</Card>',
+      3,
+    ],
+    [
       '<div>\n  <p v-on="{ \'click\': () => { go(); stop() } }">a</p>\n  <p>{{ GREETING + }}</p>\n</div>',
       3,
     ],
@@ -429,9 +424,6 @@ describe('renderFromCode', () => {
   });
 
   it("reports a component's tag that the story knows no component by, with its line", async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-
     await draw(compile('<div>\n  <Button label="a" />\n</div>'));
     await draw(compile('<div>\n  <Button label="a" />\n  <NoSuchThing />\n</div>'));
 
@@ -442,9 +434,6 @@ describe('renderFromCode', () => {
   });
 
   it('reports a tag with a dot, which a template compiled in a browser reads as one name', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-
     await draw(compile('<div>\n  <Button label="a" />\n</div>'));
     await draw(compile('<div>\n  <Button label="a" />\n  <GREETING.length />\n</div>'));
 
@@ -481,8 +470,6 @@ describe('renderFromCode', () => {
   });
 
   it('reports code that throws when it is drawn, in place of showing an exception', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
     const html = await draw(compile('<Broken />'));
 
     expect(html).toBe('<!---->');
@@ -491,7 +478,6 @@ describe('renderFromCode', () => {
   });
 
   it("reports what a hook of the story's own setup throws for what the edit wrote", async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     const focused: Render = () => ({
       setup() {
         const input = ref<HTMLInputElement>();
@@ -508,7 +494,6 @@ describe('renderFromCode', () => {
   });
 
   it('reports what an event handler of typed code throws', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     await draw(compile('<Button label="Throw" @press="GREETING.missing()" />'));
 
     canvas.querySelector('button')!.click();

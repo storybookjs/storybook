@@ -103,8 +103,6 @@ type AstNode = { type?: string; start: number; end: number; value?: unknown };
 // that starts inside a string or the text of an attribute keeps its own: its spaces are part of
 // that value.
 function markupOf(originalCode: string, nodes: SvelteAST.Fragment['nodes'], indent = '') {
-  const start = nodes[0].start;
-  const code = originalCode.slice(start, nodes[nodes.length - 1].end);
   const values: AstNode[] = [];
   const seen = new Set<object>();
   const walk = (value: unknown) => {
@@ -125,33 +123,26 @@ function markupOf(originalCode: string, nodes: SvelteAST.Fragment['nodes'], inde
   };
   walk(nodes);
 
-  let at = start;
-  const lines = code.split('\n').map((text) => {
-    const line = { text, inValue: values.some((value) => value.start < at && at < value.end) };
-    at += text.length + 1;
-    return line;
-  });
+  let at = nodes[0].start;
+  const lines = originalCode
+    .slice(at, nodes[nodes.length - 1].end)
+    .split('\n')
+    .map((text) => {
+      const kept = values.some(({ start, end }) => start < at && at < end);
+      at += text.length + 1;
+      return { text, kept };
+    });
   // The first line starts where the markup does, as on the line of `<Story>`, so has no indentation.
   const shared = Math.min(
     ...lines
       .slice(1)
-      .filter(({ text, inValue }) => !inValue && text.trim())
+      .filter(({ text, kept }) => !kept && text.trim())
       .map(({ text }) => text.length - text.trimStart().length)
   );
-  const shown = lines.map(({ text, inValue }, index) => ({
-    inValue,
-    text: inValue
-      ? text
-      : index === 0
-        ? text.trimStart()
-        : text.slice(Math.min(shared, text.length)),
-  }));
-  const blank = ({ text }: { text: string }) => !text.trim();
-  while (shown.length > 0 && blank(shown[0])) {
-    shown.shift();
-  }
-  while (shown.length > 0 && blank(shown[shown.length - 1])) {
-    shown.pop();
-  }
-  return shown.map(({ text, inValue }) => (inValue || !text ? text : indent + text)).join('\n');
+  return lines
+    .map(({ text, kept }, index) =>
+      kept ? text : text.trim() ? indent + (index ? text.slice(shared) : text.trimStart()) : ''
+    )
+    .join('\n')
+    .replace(/^\n+|\n+$/g, '');
 }

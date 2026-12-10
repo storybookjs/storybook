@@ -11,22 +11,22 @@
 <script>
   import { untrack } from 'svelte';
 
-  const { Markup, args, holes, spreads, onError } = $props();
+  const { Markup, args, holes, onError } = $props();
 
   const cells = [];
   const values = new Proxy([], { get: (_, index) => cells[index]?.value });
   const fill = () =>
     untrack(() =>
-      holes.forEach((value, index) => {
+      holes.forEach((hole, index) => {
         const cell = (cells[index] ??= new Hole());
-        if (spreads.includes(index)) {
+        if ('props' in hole) {
           const { record } = cell;
           for (const key of Object.keys(record)) {
-            if (!(key in value)) {
+            if (!(key in hole.props)) {
               delete record[key];
             }
           }
-          for (const [key, prop] of Object.entries(value)) {
+          for (const [key, prop] of Object.entries(hole.props)) {
             if (!Object.is(record[key], prop)) {
               record[key] = prop;
             }
@@ -35,11 +35,11 @@
             cell.value = record;
           }
         } else if (
-          typeof value === 'object' && value
-            ? JSON.stringify(value) !== JSON.stringify(cell.value)
-            : !Object.is(value, cell.value)
+          typeof hole.value === 'object' && hole.value
+            ? JSON.stringify(hole.value) !== JSON.stringify(cell.value)
+            : !Object.is(hole.value, cell.value)
         ) {
-          cell.value = value;
+          cell.value = hole.value;
         }
       })
     );
@@ -50,7 +50,7 @@
   // A boundary that caught an error draws nothing again until it is reset, so the next draw resets it.
   let reset;
   $effect.pre(() => {
-    void [args, holes, spreads];
+    void [args, holes];
     fill();
     Drawn = Markup;
     const again = reset;

@@ -34,11 +34,8 @@ const namingSpies = (component: (...args: unknown[]) => unknown) =>
 const HOLES = '__sbHoles';
 
 type Node = { type: string; start: number; end: number; [key: string]: any };
-
-// The props a component is given as values, which its tag spreads.
-class Props {
-  constructor(readonly record: Record<string, unknown>) {}
-}
+// What a hole holds: a value, or the props a component is given as values, which its tag spreads.
+type Hole = { value: unknown } | { props: Record<string, unknown> };
 const NOT_A_VALUE = Symbol('not a value');
 
 // The value of an expression that is a value written out, such as `3`, `false`, `'sm'` or `{ a: 1 }`.
@@ -96,14 +93,13 @@ function holesOf(code: string) {
     return undefined;
   }
   // What the skeleton writes for a part of the code, by the hole it reads, if it reads one.
-  const edits: { start: number; end: number; write: (read: string) => string; hole?: unknown }[] =
-    [];
+  const edits: { start: number; end: number; write: (read: string) => string; hole?: Hole }[] = [];
   const hole = (
     start: number,
     end: number,
     value: unknown,
     write = (read: string) => `{${read}}`
-  ) => edits.push({ start, end, write, hole: value });
+  ) => edits.push({ start, end, write, hole: { value } });
   const text = (node: Node, verbatim: boolean) => {
     if (node.raw.includes('&') || !node.raw.trim()) {
       return;
@@ -180,7 +176,7 @@ function holesOf(code: string) {
     });
     if (node.type === 'Component') {
       const at = spread < 0 ? node.start + 1 + node.name.length : attributes[spread].end;
-      hole(at, at, new Props(props), (read) => ` {...${read}}`);
+      edits.push({ start: at, end: at, write: (read) => ` {...${read}}`, hole: { props } });
     }
     const inside = verbatim || /^(pre|textarea)$/.test(node.name ?? '');
     // The markup a node holds, whether an element's, a block's or a branch of it.
@@ -201,10 +197,8 @@ function holesOf(code: string) {
 
   // The holes are numbered as they stand in the code.
   edits.sort((a, b) => a.start - b.start || a.end - b.end);
-  const values: unknown[] = [];
-  const reads = edits.map((edit) =>
-    'hole' in edit ? `${HOLES}[${values.push(edit.hole) - 1}]` : ''
-  );
+  const values: Hole[] = [];
+  const reads = edits.map(({ hole }) => (hole ? `${HOLES}[${values.push(hole) - 1}]` : ''));
   let skeleton = code;
   for (let index = edits.length - 1; index >= 0; index--) {
     const { start, end, write } = edits[index];
@@ -310,7 +304,7 @@ export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope
   // from holes is compiled as it is, and so is every mistake told.
   const split = holesOf(code);
   let Markup: SvelteRenderer['component'] | undefined;
-  let holes: unknown[] = [];
+  let holes: Hole[] = [];
   try {
     if (split) {
       Markup = componentOf(split.skeleton);
@@ -332,12 +326,6 @@ export const renderFromCode = ((code, { scope: { __instanceScript = '', ...scope
 
   return (args) => ({
     Component: TypedMarkup as SvelteRenderer['component'],
-    props: {
-      Markup,
-      args,
-      holes: holes.map((value) => (value instanceof Props ? value.record : value)),
-      spreads: holes.flatMap((value, index) => (value instanceof Props ? [index] : [])),
-      onError,
-    },
+    props: { Markup, args, holes, onError },
   });
 }) satisfies RenderFromCode<SvelteRenderer>;

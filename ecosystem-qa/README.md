@@ -439,6 +439,68 @@ To split a wrong merge, or to collect when the model is unavailable, paste a `gr
 Two requests over the same findings can group a borderline pair differently, so the dispatch that a dry run prints to file its findings carries the `groups.json` that its collect used, also when the model made it.
 The filing then groups exactly as the dry run you reviewed, unless that document is too large to pass, as [Dry mode](#dry-mode) describes.
 
+### Write a plan from the Actions page
+
+The workflow `Ecosystem QA: write the plan` writes the plan of a release line without a local checkout and opens it as a PR against `qa/plans`.
+Start it on `next` with `line`, such as `11.1`, and leave `version` empty for the newest prerelease of the line, or give another prerelease of it, such as `11.1.0-beta.2`.
+The first step that reads the inputs refuses a line that is not a major and a minor, a version of another line, a run on another branch than `next`, and a line that `qa/plans` has a plan for, before the image is built or the agent starts.
+To change a plan that exists, use the `qa-plan-iterate` skill.
+
+```text
+dispatch: line, version
+  │
+  ▼
+write job       environment ecosystem-qa, contents: read
+  │             write-plan.ts: Claude Code in the Docker sandbox behind the key proxy,
+  │             skill steps 1 to 6, check
+  │  artifact qa-plan: <line>.md, <line>.window.json, draft.json, check.txt
+  ▼
+open-pr job     no environment, no model, contents: read
+  │             installs the harness: plan-artifact.ts, check on qa/plans
+  │  artifact qa-plan-pr: <line>.md, <line>.window.json, check.txt
+  ▼
+push-pr job     no environment, no model, contents: write, pull-requests: write
+  │             installs nothing, runs no code of the repository: file check, commit, push
+  ▼
+PR against qa/plans: Ecosystem QA: Plan for Storybook <line>, labels build, qa:skip
+```
+
+The `write` job checks out `next` with every branch and tag, builds the sandbox image, and runs `write-plan.ts`, which runs Claude Code with the `qa-plan` skill in the Docker sandbox.
+The agent reads the PRs of the window and searches GitHub for repos, which is text from outside, so it runs as a sweep agent does: the provider key comes on standard input and stays in the key proxy, and the runner ends the run when the sandbox or the agent's variables hold it.
+The sandbox gets the checkout with its installed `ecosystem-qa` read-only, an empty output folder, and the job token as `GH_TOKEN`, with `contents: read` and nothing else.
+The repository and the catalog repos are public, so that token reads nothing a visitor of GitHub cannot read, and it writes nothing.
+The prompt is `prompts/write-plan.md`: steps 1 to 6 of the skill, with its section "Without a person", and the plan, its window, and `draft.json` in the output folder.
+After the agent, the host takes only those three names from the output folder, each a regular file of at most 4 MiB without a credential, and runs `qa-plan.ts check` on its own copies.
+A plan that fails `check`, or that is of another line or version, ends the job red with the output of `check` in the Step Summary, and the job uploads nothing.
+Otherwise it uploads the three files and the output of `check` as the artifact `qa-plan`.
+The agent is stopped after 240 minutes.
+
+The `open-pr` job runs no model, and its token can only read.
+`plan-artifact.ts` refuses the artifact unless it holds exactly `<line>.md`, `<line>.window.json`, `draft.json`, and `check.txt`, each a regular file of at most 4 MiB without a credential.
+The job checks out `qa/plans`, refuses a line that has a plan there, copies the plan and its window to `ecosystem-qa/plans/`, and runs `check` again with the catalog of `qa/plans`, which is the one the sweep runs with.
+It uploads the two plan files and the output of that `check` as the artifact `qa-plan-pr`.
+This job installs the harness twice, with install scripts on, and an install script can change what later steps of its job run, so it holds no token that can write.
+
+The `push-pr` job holds the only token that can write, and installs nothing and runs no code of the repository.
+It checks out `qa/plans` without credentials and refuses the artifact `qa-plan-pr` unless it holds exactly `<line>.md`, `<line>.window.json`, and `check.txt`, each a regular file of at most 4 MiB.
+It commits the two plan files on the branch `qa-plan/<line>-<run id>`, pushes that branch, and opens the PR with the title `Ecosystem QA: Plan for Storybook <line>` and the labels `build` and `qa:skip`.
+A re-run of a run that opened its PR already ends there.
+The job writes the commit message, the branch name, and the PR body: a link to the run and the output of `check` with its counts, in a fence longer than any run of backticks in it, and no text of the agent.
+It never pushes to `qa/plans` and never merges.
+The job token can open a PR only once a maintainer turns on "Allow GitHub Actions to create and approve pull requests" in the Actions settings of the repository.
+
+To try the first two jobs without an agent, hand over the fixture plan of 11.0 and check it as the `open-pr` job does:
+
+```sh
+ECOSYSTEM_QA_FAKE=1 node ecosystem-qa/write-plan.ts --fake --line 11.0 --out /tmp/qa-plan
+node ecosystem-qa/plan-artifact.ts --line 11.0 /tmp/qa-plan
+```
+
+The job token is the identity of the push and of the PR, so GitHub starts no workflow of the PR, the smoke check included, until a maintainer selects "Approve workflows to run" on it.
+The reviewer does that in the same review.
+Then the review is the one of every plan PR: the smoke check passes, `qa/plans` is not behind `next`, and each entry, manual check, and reason of no QA holds.
+Read first what the agent says it was unsure about, at the end of the job log of the `write` job, which also shows each step the agent took and what the run cost.
+
 ### Sweep a plan from `qa/plans`
 
 A plan that is merged into the branch `qa/plans` starts its sweep, and each batch starts the next one once its numbers are in the tracking discussion.

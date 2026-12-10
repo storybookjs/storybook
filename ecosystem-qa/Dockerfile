@@ -5,7 +5,8 @@ FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
 
 ARG PLAYWRIGHT_VERSION
 
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential curl git jq \
+# The plan agent reads GitHub with gh and a token that can only read; no sweep agent gets a token.
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential curl gh git jq \
   && rm -rf /var/lib/apt/lists/*
 
 # The base image's Node is older than what current projects' dependencies accept.

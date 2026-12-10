@@ -5,7 +5,6 @@ import type {
   ManifestClassField,
   ManifestDeclaration,
 } from '../component-docgen/manifest/types.ts';
-import { eventActionName } from '../component-docgen/arg-types/event-action-name.ts';
 
 export type ArgBinding =
   | { kind: 'attribute'; name: string; viaField: boolean; defaultValue?: string }
@@ -14,7 +13,7 @@ export type ArgBinding =
   | { kind: 'slot'; name: string }
   | { kind: 'cssPart'; name: string }
   | { kind: 'cssState'; name: string }
-  | { event?: string; kind: 'listener' }
+  | { kind: 'listener' }
   | { kind: 'method' }
   | { kind: 'unknown' };
 
@@ -26,10 +25,8 @@ export function classifyArg(
 ): ArgBinding {
   const row = argTypes[key];
   if (row) {
-    const event =
-      row.table?.category === 'events' ? (row.name ?? key) : eventForArg(key, declaration);
     if (isFunction || row.action) {
-      return { event, kind: 'listener' };
+      return { kind: 'listener' };
     }
 
     const name = row.name ?? key;
@@ -51,7 +48,7 @@ export function classifyArg(
           : { kind: 'property', name };
       }
       case 'events':
-        return { event: name, kind: 'listener' };
+        return { kind: 'listener' };
       case 'methods':
         return { kind: 'method' };
       case 'slots':
@@ -66,9 +63,7 @@ export function classifyArg(
         break;
     }
   }
-  return isFunction
-    ? { event: eventForArg(key, declaration), kind: 'listener' }
-    : { kind: 'unknown' };
+  return isFunction ? { kind: 'listener' } : { kind: 'unknown' };
 }
 
 export const fieldDefault = (
@@ -124,13 +119,4 @@ const attributeDefault = (
     attribute?.fieldName ??
     (attributeViaField(attributeName, declaration) ? attributeName : undefined);
   return (fieldName ? fieldDefault(fieldName, declaration) : undefined) ?? attribute?.default;
-};
-
-const eventForArg = (key: string, declaration: ManifestDeclaration): string | undefined => {
-  const matches =
-    declaration.events?.filter(
-      // A hand-written manifest may hold an event without a name.
-      (event) => event.name && (key === event.name || key === eventActionName(event.name))
-    ) ?? [];
-  return matches.length === 1 ? matches[0].name : undefined;
 };

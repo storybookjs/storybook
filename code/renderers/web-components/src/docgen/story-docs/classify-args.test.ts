@@ -67,18 +67,18 @@ describe('classifyArg', () => {
     {
       key: 'shape-change-event',
       isFunction: false,
-      expected: { event: 'shape-change', kind: 'listener' },
+      expected: { kind: 'listener' },
     },
     { key: 'onShapeChange', isFunction: false, expected: { kind: 'unknown' } },
     {
       key: 'onShapeChange',
       isFunction: true,
-      expected: { event: 'shape-change', kind: 'listener' },
+      expected: { kind: 'listener' },
     },
     {
       key: 'shape-change',
       isFunction: true,
-      expected: { event: 'shape-change', kind: 'listener' },
+      expected: { kind: 'listener' },
     },
     { key: 'anything', isFunction: true, expected: { kind: 'listener' } },
     { key: 'refresh-method', isFunction: false, expected: { kind: 'method' } },
@@ -105,16 +105,5 @@ describe('classifyArg', () => {
     { key: 'nope', isFunction: false, expected: { kind: 'unknown' } },
   ])('$key', ({ key, isFunction, expected }) => {
     expect(classifyArg(key, isFunction, argTypes, declaration)).toEqual(expected);
-  });
-
-  it('reads past a manifest event without a name', () => {
-    const nameless = {
-      ...declaration,
-      events: [{} as (typeof declaration.events)[number], ...declaration.events],
-    };
-    expect(classifyArg('onShapeChange', true, argTypes, nameless)).toEqual({
-      event: 'shape-change',
-      kind: 'listener',
-    });
   });
 });

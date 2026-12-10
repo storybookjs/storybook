@@ -153,7 +153,7 @@ export function Editor({
     failed &&
     saidOf(
       failed,
-      view.current?.state.doc.toString() ?? '',
+      view.current?.state.doc.toString() ?? shown,
       'compiles' in failed && (failed.line || (view.current && editor.mistakeLine(view.current)))
     );
 

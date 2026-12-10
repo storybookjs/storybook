@@ -567,11 +567,10 @@ export class Preview<TRenderer extends Renderer> {
         onError,
       });
     } catch (error) {
-      // Not `line`, which Safari gives every error: the line of the script that made it.
-      const { codeLine } = error as { codeLine?: number };
       return fail(
         error instanceof SyntaxError
-          ? { compiles: false, line: codeLine }
+          ? // Not `line`, which Safari gives every error: the line of the script that made it.
+            { compiles: false, line: (error as SyntaxError & { codeLine?: number }).codeLine }
           : { message: messageOf(error) }
       );
     }

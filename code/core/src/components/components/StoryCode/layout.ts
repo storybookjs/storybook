@@ -30,7 +30,6 @@ export const shownLines = (capped: boolean) =>
     ? { maxHeight: 2 * CODE_INSET + SHOWN_LINES * LINE_HEIGHT, overflowY: 'auto' as const }
     : {};
 
-// Why the code as it was typed does not draw the story, under the code and its tools.
 /** What stands under `code` that does not draw its story, with the `line` it does not compile on. */
 export const saidOf = (
   error: StoryCodeError,
@@ -41,6 +40,7 @@ export const saidOf = (
     ? `This does not render: ${error.message}`
     : `This does not compile${line && code.includes('\n') ? `: see line ${line}` : ''}.`;
 
+// Why the code as it was typed does not draw the story, under the code and its tools.
 export const CodeError = styled.p(({ theme }) => ({
   gridColumn: '1 / -1',
   margin: 0,

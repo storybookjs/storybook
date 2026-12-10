@@ -127,7 +127,7 @@ export async function renderToCanvas(
     showMain,
     showException,
     forceRemount,
-    typedCode,
+    typedRender,
   }: RenderContext<ReactRenderer>,
   canvasElement: ReactRenderer['canvasElement']
 ) {
@@ -160,7 +160,7 @@ export async function renderToCanvas(
       showMain={showMain}
       showException={showException}
       render={storyContext.originalStoryFn}
-      onError={typedCode?.onError}
+      onError={typedRender?.onError}
     >
       <Story {...storyContext} />
     </ErrorBoundary>

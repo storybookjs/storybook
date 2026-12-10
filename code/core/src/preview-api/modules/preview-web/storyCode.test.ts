@@ -153,6 +153,16 @@ describe('code typed for a story', () => {
     expect(renders).toEqual([render, render]);
   });
 
+  it('tells the renderer which typed code draws the story, until it is reset', async () => {
+    const preview = await createPreview();
+
+    await preview.updateStoryCode({ storyId, code: '<Button />' });
+    expect(renderToCanvas.mock.lastCall?.[0].typedRender?.onError).toEqual(expect.any(Function));
+
+    await preview.resetStoryCode({ storyId });
+    expect(renderToCanvas.mock.lastCall?.[0].typedRender).toBeUndefined();
+  });
+
   it('says only which story has other code, never the code', async () => {
     const preview = await createPreview();
 

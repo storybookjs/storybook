@@ -47,7 +47,7 @@ export type RenderToCanvas<TRenderer extends Renderer> = (
  * It throws, or rejects, with a `SyntaxError` when `code` does not compile, which names as
  * `codeLine` the line of `code` it fails on, counted from 1, where its compiler knows it; without
  * one the editor of the code reads which line. What drawing the render it returns throws, the
- * renderer hands to `onError`, from here or from the render context's `typedCode`, wherever it
+ * renderer hands to `onError`, from here or from the render context's `typedRender`, wherever it
  * catches it: the preview then draws the story by the render it had before, but where the renderer
  * says it still draws the story itself, by an edit before or as the story's file draws it
  * (`{ drawing: true }`).
@@ -69,7 +69,7 @@ export type RenderFromCode<TRenderer extends Renderer> = (
 /** The render `renderFromCode` made of code typed for a story, and what drawing it throws goes to. */
 export type TypedRender<TRenderer extends Renderer = Renderer> = {
   render: ArgsStoryFn<TRenderer>;
-  onError: (error: unknown) => void;
+  onError: (error: unknown, options?: { drawing?: boolean }) => void;
 };
 
 export interface ProjectAnnotations<
@@ -178,7 +178,7 @@ export declare type RenderContext<TRenderer extends Renderer = Renderer> = Story
   showException: (err: Error) => void;
   forceRemount: boolean;
   /** Present while code typed for the story draws it, by `storyContext.originalStoryFn`. */
-  typedCode?: TypedRender<TRenderer>;
+  typedRender?: TypedRender<TRenderer>;
   storyContext: StoryContextWithArgTypes<TRenderer>;
   storyFn: PartialStoryFn<TRenderer>;
   unboundStoryFn: LegacyStoryFn<TRenderer>;

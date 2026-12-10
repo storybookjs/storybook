@@ -671,16 +671,26 @@ export const RefusesDroppedText: Story = {
   },
 };
 
-/** Why the code as it was typed does not draw the story stands under it. */
+/** Why the code as it was typed does not draw the story stands under it, without a line for one. */
 export const WithError: Story = {
   args: {
     code: '<Button label= />',
     onChange: fn(),
     onReset: fn(),
-    error: { compiles: false },
+    error: { compiles: false, line: 1 },
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('alert')).toHaveTextContent('This does not compile.');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/^This does not compile\.$/);
+  },
+};
+
+/** Under code of more than one line stands the line its renderer says it does not compile on. */
+export const SaysTheLineTheRendererNames: Story = {
+  args: { code: '<div>\n  <Button label= />\n</div>', error: { compiles: false, line: 2 } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This does not compile: see line 2.'
+    );
   },
 };
 

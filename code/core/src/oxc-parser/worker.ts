@@ -1,6 +1,6 @@
 /**
  * Worker-thread entry point that parses a single file with `oxc-parser` and returns its
- * import edges. The worker is spawned by {@link ./worker-pool.ts} and delegates to the
+ * import edges and re-exports. The worker is spawned by {@link ./worker-pool.ts} and delegates to the
  * same {@link oxcParse} implementation used on the main thread — the only difference is
  * that the CPU work runs off the event loop so dev-server traffic stays responsive.
  */
@@ -21,7 +21,7 @@ interface RequestMessage {
 interface ResponseMessage {
   id: number;
   ok: boolean;
-  edges?: unknown;
+  parsed?: unknown;
   message?: string;
   name?: string;
 }
@@ -30,8 +30,8 @@ const port = parentPort;
 
 port.on('message', async (msg: RequestMessage) => {
   try {
-    const edges = await oxcParse(msg.filePath, msg.source);
-    const response: ResponseMessage = { id: msg.id, ok: true, edges };
+    const parsed = await oxcParse(msg.filePath, msg.source);
+    const response: ResponseMessage = { id: msg.id, ok: true, parsed };
     port.postMessage(response);
   } catch (error) {
     const err = error as { message?: string; name?: string } | undefined;

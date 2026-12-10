@@ -1,12 +1,13 @@
 // Tests the eager forward-walk performed by DependencyGraphBuilder.
 // We stub readFile + ChangeDetectionResolverFactory, and drive the walker via a real
-// ParserRegistry that dispatches to an in-memory test parser — no oxc binary needed.
+// ParserRegistry that dispatches to an in-memory test parser — no oxc parsing needed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readFile } from 'node:fs/promises';
 
 import { logger } from 'storybook/internal/node-logger';
 
+import { mdxImportParser, oxcImportParser } from '../parser-registry/builtins.ts';
 import { ParserRegistry } from '../parser-registry/parser-registry.ts';
 import type { ImportEdge, ImportParser } from '../parser-registry/types.ts';
 import { DependencyGraphBuilder } from './dependency-graph-builder.ts';
@@ -25,18 +26,18 @@ interface FakeWorld {
 }
 
 /**
- * Builds a real ParserRegistry with a single test parser that claims the full set of
- * walkable JS/TS/MDX extensions. The parser returns per-file precomputed edges from the
- * FakeWorld, standing in for oxc/mdx parsing in these unit tests.
+ * Builds a real ParserRegistry with a single test parser that claims the extensions of the
+ * built-in parsers. The parser returns per-file precomputed edges from the FakeWorld,
+ * standing in for oxc/mdx parsing in these unit tests.
  */
 function makeFakeRegistry(world: FakeWorld): ParserRegistry {
   const testParser: ImportParser = {
-    extensions: ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mdx'],
+    extensions: [...oxcImportParser.extensions, ...mdxImportParser.extensions],
     parse: vi.fn(async ({ filePath }) => world.edges.get(filePath) ?? []),
   };
   return new ParserRegistry({
-    defaultParsers: [testParser],
-    pluginParsers: [],
+    defaultParsers: [],
+    pluginParsers: [testParser],
   });
 }
 
@@ -156,6 +157,38 @@ describe('DependencyGraphBuilder', () => {
     const { reverseIndex } = await builder.build([story]);
 
     expect(reverseIndex.lookup(sibling).get(story)).toBe(1);
+  });
+
+  it.each([
+    { specifier: './Button.mjs', component: '/repo/src/Button.mts' },
+    { specifier: './Button.cjs', component: '/repo/src/Button.cts' },
+  ])('walks into $component reached through $specifier', async ({ specifier, component }) => {
+    const story = '/repo/src/Button.stories.tsx';
+    const helper = '/repo/src/helper.ts';
+    const world: FakeWorld = {
+      files: new Set([story, component, helper]),
+      edges: new Map([
+        [story, [{ specifier, kind: 'static', importedNames: null }]],
+        [component, [{ specifier: './helper.ts', kind: 'static', importedNames: null }]],
+        [helper, []],
+      ]),
+      resolutions: new Map([
+        [`${story}::${specifier}`, component],
+        [`${component}::./helper.ts`, helper],
+      ]),
+    };
+    setupFsReadOk(world);
+    const builder = new DependencyGraphBuilder({
+      registry: makeFakeRegistry(world),
+      resolver: makeFakeResolver(world),
+      workspaceRoots: new Set(),
+      projectRoot: '/repo',
+    });
+
+    const { reverseIndex } = await builder.build([story]);
+
+    expect(reverseIndex.lookup(component).get(story)).toBe(1);
+    expect(reverseIndex.lookup(helper).get(story)).toBe(2);
   });
 
   it('walks into a workspace package (resolved into a workspaceRoot)', async () => {

@@ -1,6 +1,6 @@
 // `ImportEdge` lives in the oxc-parser sub-package because it is the oxc-parser's
 // output type, not a registry-specific concept.
-import type { ImportEdge } from 'storybook/internal/oxc-parser';
+import type { ImportEdge, ParsedModule } from 'storybook/internal/oxc-parser';
 
 export type { ImportEdge };
 
@@ -35,4 +35,10 @@ export interface ImportParser {
    */
   extensions: readonly string[];
   parse(args: ParseFileArgs, ctx: ImportParserContext): Promise<ImportEdge[]>;
+}
+
+// A built-in parser: also returns the re-exports it read, so the barrel follower does not parse
+// the file again.
+export interface ModuleParser extends ImportParser {
+  parseModule(args: ParseFileArgs): Promise<ParsedModule>;
 }

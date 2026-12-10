@@ -6,8 +6,8 @@ import { decoratorObjectArg, getDecorators, objectProperty, unwrap } from './dec
 // The component and directive classes that the templates of the context's file can name: what the
 // file imports, and the classes it declares. Storybook compiles a story's template with what the
 // story's `moduleMetadata` imports and declares, which the file imports or declares, or imports in
-// an object of metadata, in whatever form it writes that metadata. A class it imports for anything else is in scope too: an element
-// its selector matches gets its controls, though Angular draws that element without it.
+// an object of metadata. A class it imports for anything else is in scope too: an element its
+// selector matches gets its controls, though Angular draws that element without it.
 //
 // A component or directive brings itself, an NgModule what it exports, and an array what it lists.
 // Only a class of a source file counts: a compiled library keeps no decorator to read a directive
@@ -26,12 +26,14 @@ export function templateScope(ctx: AnalyzerContext): ts.ClassDeclaration[] {
     } else if (ts.isObjectLiteralExpression(target)) {
       // Module metadata kept in an object of another file.
       for (const property of target.properties) {
-        if (ts.isPropertyAssignment(property)) {
-          visitExpression(property.initializer);
-        } else if (ts.isShorthandPropertyAssignment(property)) {
-          visitExpression(property.name);
-        } else if (ts.isSpreadAssignment(property)) {
+        if (ts.isSpreadAssignment(property)) {
           visitExpression(property.expression);
+        }
+      }
+      for (const key of ['imports', 'declarations']) {
+        const listed = objectProperty(ctx, target, key);
+        if (listed) {
+          visitExpression(listed);
         }
       }
     } else if (ts.isIdentifier(target) || ts.isPropertyAccessExpression(target)) {

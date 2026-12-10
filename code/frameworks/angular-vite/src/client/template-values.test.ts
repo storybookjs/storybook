@@ -30,6 +30,7 @@ class ActionComponent {
 @Directive({ selector: '[sbTone]', standalone: true })
 class ToneDirective {
   @Input() tone = '';
+  @Input() class = '';
 }
 
 @Directive({
@@ -98,7 +99,7 @@ describe('templateValues', () => {
   });
 
   it('keeps as written an input that names a property of the element, Angular binds to it too, or as no attribute', () => {
-    const template = `<sb-button id="main" class="wide" style="x" only="x" size="a" i18n-size /><button sbAction disabled></button><ng-container sbTone tone="x" />`;
+    const template = `<sb-button id="main" class="wide" style="x" only="x" size="a" i18n-size /><button sbAction disabled></button><ng-container sbTone tone="x" class="a" />`;
 
     expect(
       templateValues(template, [ButtonComponent, ActionComponent, ToneDirective])?.template

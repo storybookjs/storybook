@@ -73,13 +73,14 @@ describe('the template scope of a story file', () => {
         {
           'default.ts': `export { TabsComponent as default } from './ui.ts';`,
           'shared.ts': `
-            import { TabComponent, TooltipDirective } from './ui.ts';
+            import { TabComponent, TabInternalsComponent, TooltipDirective } from './ui.ts';
             const declarations = [TooltipDirective];
-            export const shared = { imports: [TabComponent], declarations, ...{ providers: [] } };
+            const routes = [{ path: '', component: TabInternalsComponent }];
+            export const shared = { imports: [TabComponent], ...{ declarations }, providers: [routes] };
           `,
         }
       )
-    ).toEqual(['sb-tabs', 'sb-tab', '[sbTooltip]']);
+    ).toEqual(['sb-tabs', '[sbTooltip]', 'sb-tab']);
   });
 
   it('holds what the file declares itself, exported or not', () => {

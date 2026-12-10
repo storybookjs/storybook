@@ -1506,8 +1506,8 @@ function getBulkSourceExclusions(
       return [];
     }
     // A module augmentation (e.g. Next.js adding `tw` to React's HTMLAttributes) declares a single
-    // prop in its own file, so the interface it extends is counted alongside the file. The symbol
-    // identifies that interface: a library often names its props type like the one it wraps.
+    // prop in its own file, so the interface it augments is counted alongside the file. The symbol
+    // identifies that interface: two packages can each declare one with the same name.
     const parent = getParentDeclaration(typescript, prop);
     return [{ prop, source, parent: parent && checker.getSymbolAtLocation(parent.name) }];
   });

@@ -6,6 +6,7 @@ import {
   readDeclarationDocs,
   resolveFileOrUndefined,
   supportedExtensions,
+  isInNodeModules,
 } from 'storybook/internal/common';
 import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
 import {
@@ -38,7 +39,7 @@ import {
   readExportDocs,
 } from './getComponentImports.ts';
 import { findExactComponentMatch } from './subcomponents.ts';
-import { cachedReadTextFileSync, isInNodeModules } from './utils.ts';
+import { cachedReadTextFileSync } from './utils.ts';
 
 export type ParsedCsf = ReturnType<ReturnType<typeof loadCsf>['parse']>;
 

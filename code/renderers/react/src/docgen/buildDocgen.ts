@@ -11,6 +11,7 @@ import {
   type DocgenResult,
   getComponentIdFromEntry,
   getStoryImportPathFromEntry,
+  isInNodeModules,
 } from 'storybook/internal/common';
 import { extractComponentDescription } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
@@ -40,7 +41,6 @@ import {
   resolveStoryComponents,
   resolveStoryFileComponents,
 } from '../componentManifest/resolveComponents.ts';
-import { isInNodeModules } from '../componentManifest/utils.ts';
 import { extractArgTypes } from '../extractArgTypes.ts';
 
 export interface BuildDocgenContext {

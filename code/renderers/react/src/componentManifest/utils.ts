@@ -201,8 +201,6 @@ export const cachedReadTextFileSync = (filePath: string): string => {
 
 export const cachedFindUp = cached(find.up, { name: 'findUp' });
 
-export const isInNodeModules = (filePath: string) => /(^|[\\/])node_modules[\\/]/.test(filePath);
-
 /** Preserve `resolveImport` overloads at call sites after wrapping it in the generic cache helper. */
 export const cachedResolveImport: typeof resolveImport = cached(resolveImport, {
   name: 'resolveImport',

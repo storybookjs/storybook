@@ -462,10 +462,11 @@ export class ComponentMetaManager<
   // ---------------------------------------------------------------------------
 
   /**
-   * Start docgen's own file watcher, where that is cheap: see {@link watchingIsCheap}. The docs are
-   * current without it, because every request compares what it reads with the disk. The watcher
-   * prepares the program before the next request and notices a changed tsconfig. `always` is for a
-   * renderer without that comparison, and for the tests of the watcher.
+   * Start docgen's own file watcher, where that is cheap: see {@link watchingIsCheap}. Without it,
+   * every request still compares the files it imports with the disk. The watcher updates the program
+   * before the next request, and notices a changed tsconfig and a file only its `include` reaches.
+   * `always` is for a renderer that needs the watcher to see created files, and for the tests of the
+   * watcher.
    */
   startWatching({ always = false } = {}): void {
     if (this.watching || !(always || watchingIsCheap())) {

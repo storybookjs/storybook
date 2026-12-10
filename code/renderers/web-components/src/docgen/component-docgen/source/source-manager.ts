@@ -88,7 +88,8 @@ export class SourceManager implements TagResolver {
   private getManager(): GeneratorManager {
     if (!this.manager) {
       this.manager = new GeneratorManager(this.typescript, this.generator, this.tsconfig);
-      // This renderer does not compare what a request reads with the disk, so it needs the watcher.
+      // At request time this renderer sees an edited file, but not a created one, so it needs the
+      // watcher.
       this.manager.startWatching({ always: true });
     }
     return this.manager;

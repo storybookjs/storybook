@@ -19,6 +19,11 @@ export interface FileChange {
  */
 export interface ProjectCommandLine {
   fileNames: string[];
+  /**
+   * The files the program is built from; the rest joins through imports. The manager picks them from
+   * `fileNames` on every command line it hands to a configured project. An inferred project has none.
+   */
+  rootFileNames?: string[];
   projectReferences?: readonly { path: string }[];
 }
 
@@ -33,9 +38,6 @@ export interface ComponentMetaFileSystem {
     directoryExists(path: string): boolean;
   };
 }
-
-// Picks the files a program is built from out of the files its tsconfig includes.
-export type ProgramRoots = (fileNames: readonly string[]) => string[];
 
 /** The `stories` entries of the main config: their matchers' sources, relative to `workingDir`. */
 export interface StoryFilePatterns {
@@ -99,16 +101,8 @@ export interface ComponentMetaProjectFactory<
   CL extends ProjectCommandLine = ProjectCommandLine,
 > {
   parseCommandLine(tsconfig: string): CL;
-  /**
-   * The program is built from the files `rootsOf` picks from `commandLine` and from the files docgen
-   * asks for; the rest joins through imports.
-   */
-  createConfiguredProject(
-    commandLine: CL,
-    tsconfig: string,
-    getCommandLine: () => CL,
-    rootsOf: ProgramRoots
-  ): P;
+  /** The program is built from `commandLine.rootFileNames` and from the files docgen asks for. */
+  createConfiguredProject(commandLine: CL, tsconfig: string, getCommandLine: () => CL): P;
   /** Project for files no discovered tsconfig covers; owns its own default compiler options. */
   createInferredProject(): P;
   /**

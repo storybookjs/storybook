@@ -309,31 +309,28 @@ describe('ComponentMetaManager docgen tsconfig', () => {
   const docgenTsconfig = '/project/.storybook/tsconfig.docgen.json';
   const componentsTsconfig = '/project/tsconfig.components.json';
 
-  type CommandLine = { fileNames: string[]; projectReferences?: { path: string }[] };
+  type CommandLine = {
+    fileNames: string[];
+    rootFileNames?: string[];
+    projectReferences?: { path: string }[];
+  };
 
   const setup = (
     commandLines: Record<string, CommandLine>,
     options?: { programFiles?: string[]; parseMissingAsEmpty?: boolean }
   ) => {
-    const createConfiguredProject = vi.fn(
-      (
-        commandLine: CommandLine,
-        tsconfig: string,
-        _getCommandLine?: unknown,
-        rootsOf?: (fileNames: string[]) => string[]
-      ) => ({
-        tsconfig,
-        roots: rootsOf?.(['/project/src/Button.stories.tsx', '/project/src/Button.tsx']),
-        getCommandLine: () => commandLine,
-        hasSourceFile: (fileName: string) =>
-          commandLine.fileNames.includes(fileName) ||
-          (tsconfig === docgenTsconfig && !!options?.programFiles?.includes(fileName)),
-        ensureFiles: vi.fn(),
-        onFilesChanged: vi.fn(),
-        getSourceFilePaths: vi.fn(() => []),
-        dispose: vi.fn(),
-      })
-    );
+    const createConfiguredProject = vi.fn((commandLine: CommandLine, tsconfig: string) => ({
+      tsconfig,
+      roots: commandLine.rootFileNames,
+      getCommandLine: () => commandLine,
+      hasSourceFile: (fileName: string) =>
+        commandLine.fileNames.includes(fileName) ||
+        (tsconfig === docgenTsconfig && !!options?.programFiles?.includes(fileName)),
+      ensureFiles: vi.fn(),
+      onFilesChanged: vi.fn(),
+      getSourceFilePaths: vi.fn(() => []),
+      dispose: vi.fn(),
+    }));
     return (tsconfig?: string, programOptions?: { programRoots?: 'full'; previewFile?: string }) =>
       new ComponentMetaManager(
         {
@@ -453,14 +450,13 @@ describe('ComponentMetaManager docgen tsconfig', () => {
   ])(
     'with tsconfig %s and programRoots %s, uses %s and roots on %j',
     (tsconfigOption, programRoots, tsconfig, roots) => {
-      const createManager = setup({
-        [appTsconfig]: appCommandLine,
-        [docgenTsconfig]: appCommandLine,
-      });
+      const component = '/project/src/Button.tsx';
+      const commandLine = { fileNames: ['/project/src/Button.stories.tsx', component] };
+      const createManager = setup({ [appTsconfig]: commandLine, [docgenTsconfig]: commandLine });
 
       expect(
         createManager(tsconfigOption, { programRoots, previewFile: preview }).getProjectForFile(
-          button
+          component
         )
       ).toMatchObject({
         tsconfig,

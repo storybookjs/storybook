@@ -32,7 +32,6 @@ import type {
   DocgenProgramOptions,
   FileChange,
   ProjectCommandLine,
-  ProgramRoots,
   StoryFilePatterns,
 } from './types.ts';
 
@@ -70,7 +69,7 @@ export class ComponentMetaManager<
   private readonly heapRecycleThresholdBytes: number;
 
   private readonly docgenTsconfig: string | undefined;
-  private readonly rootsOf: ProgramRoots;
+  private readonly rootsOf: (fileNames: string[]) => string[];
   private readonly preview: string[];
 
   /**
@@ -414,13 +413,11 @@ export class ComponentMetaManager<
     let project = this.configProjects.get(tsconfig);
     if (!project) {
       try {
-        const getCommandLine = () => this.factory.parseCommandLine(tsconfig);
-        project = this.factory.createConfiguredProject(
-          getCommandLine(),
-          tsconfig,
-          getCommandLine,
-          this.rootsOf
-        );
+        const getCommandLine = () => {
+          const commandLine = this.factory.parseCommandLine(tsconfig);
+          return { ...commandLine, rootFileNames: this.rootsOf(commandLine.fileNames) };
+        };
+        project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
         this.configProjects.set(tsconfig, project);
 
         // Auto-watch the project's directories if watching is active.

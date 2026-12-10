@@ -6,7 +6,6 @@
 import {
   type FileChange,
   type FileSnapshotCache,
-  type ProgramRoots,
   ProgramBackedProject,
   ProjectFileTracker,
 } from 'storybook/internal/component-meta';
@@ -56,8 +55,7 @@ export class ComponentMetaProject
      * SourceFiles. The snapshot cache above dedupes the file *reads*, not the ASTs: without a shared
      * registry each LanguageService re-parses lib.d.ts, React's types and node_modules from scratch.
      */
-    private documentRegistry?: ts.DocumentRegistry,
-    rootsOf?: ProgramRoots
+    private documentRegistry?: ts.DocumentRegistry
   ) {
     super();
     this.docgenTypeScript = createCompilerDocgenTypeScript(typescript);
@@ -66,8 +64,7 @@ export class ComponentMetaProject
       commandLine,
       fsFileSnapshots,
       (text) => typescript.ScriptSnapshot.fromString(text),
-      getCommandLineFn,
-      rootsOf
+      getCommandLineFn
     );
 
     // Adapted from the language construction in @volar/kit's createChecker.

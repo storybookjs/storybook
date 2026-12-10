@@ -10,7 +10,6 @@ export type {
   ComponentMetaProjectFactory,
   DocgenProgramOptions,
   FileChange,
-  ProgramRoots,
   ProjectCommandLine,
   StoryFilePatterns,
 } from './types.ts';

@@ -25,7 +25,7 @@ import {
   type ComponentMetaProjectFactory,
   type DocgenProgramOptions,
   type FileChange,
-  type ProgramRoots,
+  type ProjectCommandLine,
 } from 'storybook/internal/component-meta';
 
 import { createParsedCommandLine, getAllExtensions } from '@vue/language-core';
@@ -49,6 +49,8 @@ const INFERRED_COMPILER_OPTIONS = {
   jsx: 'preserve',
 };
 
+type VueCommandLine = ts.ParsedCommandLine & Pick<ProjectCommandLine, 'rootFileNames'>;
+
 /** One `vue-component-meta` checker per matched tsconfig. */
 export class VueComponentMetaProject implements ComponentMetaProjectBase {
   /**
@@ -68,13 +70,12 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
 
   constructor(
     public readonly checker: ComponentMetaChecker,
-    private commandLine: ts.ParsedCommandLine,
+    private commandLine: VueCommandLine,
     public readonly configFileName: string | undefined,
-    private getCommandLineFn?: () => ts.ParsedCommandLine,
-    private readonly rootsOf: ProgramRoots = (fileNames) => [...fileNames]
+    private getCommandLineFn?: () => VueCommandLine
   ) {}
 
-  getCommandLine(): ts.ParsedCommandLine {
+  getCommandLine(): VueCommandLine {
     this.replayPendingCreatedFiles();
     return this.commandLine;
   }
@@ -93,7 +94,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     }
 
     this.commandLine = commandLine;
-    const rootFiles = new Set(this.rootsOf(commandLine.fileNames));
+    const rootFiles = new Set(commandLine.rootFileNames ?? commandLine.fileNames);
     for (const fileName of pendingCreatedFiles) {
       if (!rootFiles.has(fileName)) {
         continue;
@@ -239,7 +240,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
 
 function createVueProjectFactory(
   typescript: typeof ts
-): ComponentMetaProjectFactory<VueComponentMetaProject, ts.ParsedCommandLine> {
+): ComponentMetaProjectFactory<VueComponentMetaProject, VueCommandLine> {
   return {
     /**
      * Mirrors vue-component-meta's own config loading
@@ -278,14 +279,14 @@ function createVueProjectFactory(
         fileNames: fileNames.map(slash),
       };
     },
-    createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootsOf) =>
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
       new VueComponentMetaProject(
         // The tsconfig's options, with only these files.
         createCheckerByJson(
           dirname(tsconfig),
           {
             extends: tsconfig,
-            files: rootsOf(commandLine.fileNames),
+            files: commandLine.rootFileNames,
             include: [],
             references: commandLine.projectReferences?.map(({ path }) => ({ path })),
           },
@@ -293,8 +294,7 @@ function createVueProjectFactory(
         ),
         commandLine,
         tsconfig,
-        getCommandLine,
-        rootsOf
+        getCommandLine
       ),
     createInferredProject: () =>
       new VueComponentMetaProject(
@@ -311,7 +311,7 @@ function createVueProjectFactory(
 
 export class VueComponentMetaManager extends ComponentMetaManager<
   VueComponentMetaProject,
-  ts.ParsedCommandLine
+  VueCommandLine
 > {
   constructor(
     public readonly typeScriptModule: typeof ts,

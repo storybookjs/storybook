@@ -1,5 +1,3 @@
-import type { ProgramRoots } from 'storybook/internal/component-meta';
-
 import type { API, RawCompilerOptions } from 'typescript-native/sync';
 
 import type { ComponentMetaBackend } from '../component-meta-backend.ts';
@@ -15,8 +13,7 @@ type NativeProjectClass<Project extends NativeProject> = new (
   typescript: NativeDocgenTypeScript,
   commandLine: NativeCommandLine,
   configFileName: string | undefined,
-  getCommandLine?: () => NativeCommandLine,
-  rootsOf?: ProgramRoots
+  getCommandLine?: () => NativeCommandLine
 ) => Project;
 
 export function createNativeBackend<Project extends NativeProject>(
@@ -37,8 +34,8 @@ export function createNativeBackend<Project extends NativeProject>(
           projectReferences,
         };
       },
-      createConfiguredProject: (commandLine, tsconfig, getCommandLine, rootsOf) =>
-        new ProjectClass(api, typescript, commandLine, tsconfig, getCommandLine, rootsOf),
+      createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+        new ProjectClass(api, typescript, commandLine, tsconfig, getCommandLine),
       createInferredProject: () =>
         new ProjectClass(api, typescript, { fileNames: [], options: inferredOptions }, undefined),
       dispose: () => api.close(),

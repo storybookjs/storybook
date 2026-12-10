@@ -7,7 +7,7 @@ import {
   type ComponentMetaProjectFactory,
   type DocgenProgramOptions,
   type FileChange,
-  type ProgramRoots,
+  type ProjectCommandLine,
   filterSourceFilePaths,
 } from 'storybook/internal/component-meta';
 
@@ -17,7 +17,7 @@ import {
   type Docgen,
   type DocgenCache,
   type DocgenOptions,
-  type SvelteCommandLine,
+  type SvelteCommandLine as ParsedSvelteCommandLine,
   assertCompilerApi,
   createDocgenCache,
   createDocgenProgram,
@@ -27,6 +27,8 @@ import {
   shimFileName,
   virtualFileName,
 } from '../svelte2tsx/generate-docgen.ts';
+
+type SvelteCommandLine = ParsedSvelteCommandLine & Pick<ProjectCommandLine, 'rootFileNames'>;
 
 export class SvelteDocgenProject implements ComponentMetaProjectBase {
   private program: ts.Program | undefined;
@@ -44,18 +46,17 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   constructor(
     commandLine: SvelteCommandLine,
     cache: DocgenCache,
-    getCommandLineFn?: () => SvelteCommandLine,
-    // Configured projects only; the inferred project is built from the shim and requested files.
-    private readonly rootsOf?: ProgramRoots
+    getCommandLineFn?: () => SvelteCommandLine
   ) {
     this.commandLine = commandLine;
     this.cache = cache;
     this.getCommandLineFn = getCommandLineFn;
   }
 
+  // The inferred project has no `rootFileNames`: it is built from the shim and requested files.
   private rootNames(): string[] {
-    const { fileNames } = this.commandLine;
-    return [...(this.rootsOf?.(fileNames) ?? []).map(virtualFileName), shimFileName(true)];
+    const { rootFileNames = [] } = this.commandLine;
+    return [...rootFileNames.map(virtualFileName), shimFileName(true)];
   }
 
   // Re-read after a file is created or deleted, because the component-meta manager matches files
@@ -166,8 +167,8 @@ function createSvelteProjectFactory(
 ): ComponentMetaProjectFactory<SvelteDocgenProject, SvelteCommandLine> {
   return {
     parseCommandLine: (tsconfig) => parseSvelteConfig(tsconfig),
-    createConfiguredProject: (commandLine, _tsconfig, getCommandLine, rootsOf) =>
-      new SvelteDocgenProject(commandLine, cache, getCommandLine, rootsOf),
+    createConfiguredProject: (commandLine, _tsconfig, getCommandLine) =>
+      new SvelteDocgenProject(commandLine, cache, getCommandLine),
     createInferredProject: () => new SvelteDocgenProject(inferredCommandLine(), cache),
     recycle: () => Object.assign(cache, createDocgenCache()),
     dispose: () => Object.assign(cache, createDocgenCache()),

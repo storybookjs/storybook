@@ -1,7 +1,9 @@
 import { isInNodeModules, slash } from '../shared/utils/paths.ts';
-import type { FileChange, ProgramRoots, ProjectFileSystem } from './types.ts';
+import type { FileChange, ProjectCommandLine, ProjectFileSystem } from './types.ts';
 
 export type FileSnapshotCache<Snapshot> = Map<string, [number | undefined, Snapshot | undefined]>;
+
+type RootedFiles = Pick<ProjectCommandLine, 'fileNames' | 'rootFileNames'>;
 
 /** Normalize program file paths and drop node_modules, for the manager's directory watching. */
 export function filterSourceFilePaths(fileNames: readonly string[]): string[] {
@@ -26,11 +28,10 @@ export class ProjectFileTracker<Snapshot> {
 
   constructor(
     private readonly fs: ProjectFileSystem,
-    private readonly commandLine: { fileNames: string[] },
+    private readonly commandLine: RootedFiles,
     private readonly snapshots: FileSnapshotCache<Snapshot>,
     private readonly createSnapshot: (text: string) => Snapshot,
-    private readonly getCommandLineFn?: () => { fileNames: string[] },
-    private readonly rootsOf: ProgramRoots = (fileNames) => [...fileNames]
+    private readonly getCommandLineFn?: () => RootedFiles
   ) {}
 
   // Files docgen asked for that the program did not hold. They stay roots, also when the tsconfig's
@@ -58,7 +59,8 @@ export class ProjectFileTracker<Snapshot> {
   }
 
   private roots(): string[] {
-    return [...new Set([...this.rootsOf(this.commandLine.fileNames), ...this.ensured])];
+    const { rootFileNames = this.commandLine.fileNames } = this.commandLine;
+    return [...new Set([...rootFileNames, ...this.ensured])];
   }
 
   getScriptVersion(fileName: string): string {
@@ -167,9 +169,11 @@ export class ProjectFileTracker<Snapshot> {
     if (!this.getCommandLineFn) {
       return;
     }
-    const newFileNames = this.getCommandLineFn().fileNames.map(slash);
+    const { fileNames, rootFileNames } = this.getCommandLineFn();
+    const newFileNames = fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
       this.commandLine.fileNames = newFileNames;
+      this.commandLine.rootFileNames = rootFileNames?.map(slash);
       this.projectVersion++;
     }
   }

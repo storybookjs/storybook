@@ -1,7 +1,6 @@
 import {
   type ComponentMetaProjectBase,
   type FileChange,
-  type ProgramRoots,
   type ProjectCommandLine,
   filterSourceFilePaths,
 } from 'storybook/internal/component-meta';
@@ -45,10 +44,9 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     protected readonly typescript: NativeDocgenTypeScript,
     private commandLine: NativeCommandLine,
     readonly configFileName: string | undefined,
-    private readonly getCommandLineFn?: () => NativeCommandLine,
-    private readonly rootsOf: ProgramRoots = (fileNames) => [...fileNames]
+    private readonly getCommandLineFn?: () => NativeCommandLine
   ) {
-    this.rootFiles = new Set(this.rootsOf(commandLine.fileNames));
+    this.rootFiles = new Set(commandLine.rootFileNames ?? commandLine.fileNames);
     this.snapshot = api.createSnapshot({
       createPrograms: [this.programParams(this.rootFiles, commandLine)],
     });
@@ -163,7 +161,10 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     let rootFiles = this.rootFiles;
     if ((created.length > 0 || deleted.length > 0) && this.getCommandLineFn) {
       commandLine = this.getCommandLineFn();
-      rootFiles = new Set([...this.rootFiles, ...this.rootsOf(commandLine.fileNames)]);
+      rootFiles = new Set([
+        ...this.rootFiles,
+        ...(commandLine.rootFileNames ?? commandLine.fileNames),
+      ]);
       for (const fileName of deleted) {
         rootFiles.delete(fileName);
       }

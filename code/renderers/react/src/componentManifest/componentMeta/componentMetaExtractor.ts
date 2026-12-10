@@ -621,27 +621,27 @@ function getPropSourceFile(prop: ts.Symbol): string | undefined {
   return declarations[0].getSourceFile().fileName;
 }
 
-function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
-  const declarations = prop.getDeclarations();
-  if (!declarations?.length) {
-    return undefined;
-  }
-
+function getParentDeclaration(
+  typescript: DocgenTypeScript,
+  prop: ts.Symbol
+): ts.InterfaceDeclaration | ts.TypeAliasDeclaration | undefined {
   // Walk up the AST from the property's parent to find the enclosing named type.
   // Props declared in type literals inside intersections (e.g. `type T = { prop: X } & Base`)
   // have the chain: PropertySignature → TypeLiteralNode → IntersectionTypeNode → TypeAliasDeclaration
-  let node: ts.Node | undefined = declarations[0].parent;
+  let node: ts.Node | undefined = prop.getDeclarations()?.[0]?.parent;
   while (node) {
     if (typescript.isInterfaceDeclaration(node) || typescript.isTypeAliasDeclaration(node)) {
-      return {
-        name: node.name.getText(),
-        fileName: node.getSourceFile().fileName,
-      };
+      return node;
     }
     node = node.parent;
   }
 
   return undefined;
+}
+
+function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
+  const parent = getParentDeclaration(typescript, prop);
+  return parent && { name: parent.name.getText(), fileName: parent.getSourceFile().fileName };
 }
 
 function getAllDeclarationParents(
@@ -1497,6 +1497,7 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
  */
 function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
   properties: ts.Symbol[]
 ): Set<string> {
   const bulkCandidates = properties.flatMap((prop) => {
@@ -1505,12 +1506,14 @@ function getBulkSourceExclusions(
       return [];
     }
     // A module augmentation (e.g. Next.js adding `tw` to React's HTMLAttributes) declares a single
-    // prop in its own file, so the interface it extends is counted alongside the file.
-    return [{ prop, source, parent: getParentType(typescript, prop)?.name }];
+    // prop in its own file, so the interface it augments is counted alongside the file. The symbol
+    // identifies that interface: two packages can each declare one with the same name.
+    const parent = getParentDeclaration(typescript, prop);
+    return [{ prop, source, parent: parent && checker.getSymbolAtLocation(parent.name) }];
   });
 
-  const countBy = (keys: (string | undefined)[]) => {
-    const counts = new Map<string, number>();
+  const countBy = <Key>(keys: (Key | undefined)[]) => {
+    const counts = new Map<Key, number>();
     for (const key of keys) {
       if (key) {
         counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -1520,7 +1523,7 @@ function getBulkSourceExclusions(
   };
   const sourceCount = countBy(bulkCandidates.map(({ source }) => source));
   const parentCount = countBy(bulkCandidates.map(({ parent }) => parent));
-  const isBulk = (counts: Map<string, number>, key: string | undefined) =>
+  const isBulk = <Key>(counts: Map<Key, number>, key: Key | undefined) =>
     !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
 
   return new Set(
@@ -1673,7 +1676,7 @@ export function serializeComponentDoc(
     allProperties = propsType.getApparentProperties();
   }
   allProperties = orderByDeclaration(allProperties);
-  const excluded = getBulkSourceExclusions(typescript, allProperties);
+  const excluded = getBulkSourceExclusions(typescript, checker, allProperties);
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.
   const implementation = followVariableReferences(typescript, checker, resolved);

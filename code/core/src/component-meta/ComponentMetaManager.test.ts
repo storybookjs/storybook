@@ -114,6 +114,53 @@ describe('ComponentMetaManager file watching', () => {
   });
 });
 
+describe('ComponentMetaManager watching what a tsconfig includes', () => {
+  let root: string;
+  let manager: ComponentMetaManager<ReturnType<typeof createProject>> | undefined;
+
+  afterEach(() => {
+    manager?.dispose();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  // With 'auto', a program holds only what the stories reach, so a folder the tsconfig includes can
+  // be outside the program until a story there is created.
+  it('reports a file created in an included folder outside the tsconfig directory that the program does not reach', async () => {
+    root = mkdtempSync(join(tmpdir(), 'component-meta-include-watch-'));
+    const appFile = join(root, 'app', 'src', 'App.ts');
+    const packageFile = join(root, 'packages', 'ui', 'src', 'Card.ts');
+    const story = join(root, 'packages', 'ui', 'src', 'Card.stories.ts');
+    mkdirSync(join(root, 'app', 'src'), { recursive: true });
+    mkdirSync(join(root, 'packages', 'ui', 'src'), { recursive: true });
+    writeFileSync(join(root, 'app', 'tsconfig.json'), '{}');
+    writeFileSync(join(root, 'packages', 'ui', 'package.json'), '{}');
+    writeFileSync(appFile, 'export {};');
+    writeFileSync(packageFile, 'export {};');
+    const project = {
+      ...createProject(appFile),
+      getCommandLine: () => ({ fileNames: [appFile, packageFile] }),
+    };
+    manager = new ComponentMetaManager(
+      { sys: { fileExists: existsSync, directoryExists: existsSync } },
+      {
+        parseCommandLine: () => project.getCommandLine(),
+        createConfiguredProject: () => project,
+        createInferredProject: () => createProject(appFile),
+      }
+    );
+    manager.startWatching();
+    manager.getProjectForFile(appFile);
+
+    writeFileSync(story, 'export default {};');
+
+    await vi.waitFor(
+      () =>
+        expect(project.onFilesChanged).toHaveBeenCalledWith([{ filePath: story, type: 'created' }]),
+      { timeout: 5000 }
+    );
+  });
+});
+
 describe('ComponentMetaManager docgen tsconfig watching', () => {
   let root: string;
   let docgenDir: string;

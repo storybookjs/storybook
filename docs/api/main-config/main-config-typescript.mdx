@@ -132,7 +132,7 @@ With `'auto'`, a prop can be missing from Controls and the docs, or its type can
 - Move the declaration to a `.d.ts` file that the tsconfig includes. A `.d.ts` file inside `node_modules` does not count, even when the tsconfig lists it in `files` or `include`.
 - Set `'full'`.
 
-With `'auto'`, a component that no tsconfig includes is read with a tsconfig only when that tsconfig's stories, its `.d.ts` files or the preview file reach it. When only other files import it, such as app code, it is read without a tsconfig, and an import through the tsconfig's `paths` does not resolve. For React, the same goes for a story that no tsconfig includes, for example one that the tsconfig excludes and a test imports. To fix it, add the folder to the `include` of the tsconfig.
+Docgen reads each component and story with the tsconfig that includes it, so keep them in a tsconfig's `include`.
 
 With `'auto'`, a tsconfig without a `jsx` option also loses a `.tsx` file that a component imports, as `tsc` does; set `jsx` in the tsconfig.
 

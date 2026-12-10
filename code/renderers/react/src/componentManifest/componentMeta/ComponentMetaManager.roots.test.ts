@@ -41,14 +41,10 @@ describe('ComponentMetaManager program roots', () => {
     }
   });
 
-  // `tsconfig` and `previewFile` name files of `files`.
+  // `previewFile` names a file of `files`.
   const setup = (
     files: Record<string, string | undefined>,
-    {
-      programRoots,
-      tsconfig,
-      previewFile,
-    }: { programRoots?: 'full'; tsconfig?: string; previewFile?: string } = {}
+    { programRoots, previewFile }: { programRoots?: 'full'; previewFile?: string } = {}
   ) => {
     tempDir = createTempDir();
     const all = {
@@ -65,7 +61,6 @@ describe('ComponentMetaManager program roots', () => {
     );
     manager = new ComponentMetaManager(typescript, undefined, {
       programRoots,
-      tsconfig: tsconfig && paths[tsconfig],
       previewFile: previewFile && paths[previewFile],
     });
     return manager.getProjectForFile(paths['src/Button.tsx']);
@@ -124,7 +119,7 @@ describe('ComponentMetaManager program roots', () => {
   );
 
   it(
-    'builds the program once for a batch of stories that no tsconfig includes',
+    'builds the program once for a batch of stories in a project without a tsconfig',
     { timeout: 30_000 },
     () => {
       setup({
@@ -259,21 +254,17 @@ describe('ComponentMetaManager program roots', () => {
   );
 
   it(
-    'keeps the program as it was when a file that nothing imports is created',
+    'keeps a component docgen asked for in the program when a file outside the include is created',
     { timeout: 30_000 },
     () => {
-      // A component outside the docgen tsconfig joins its program when docgen asks for it.
-      const project = setup(
-        {
-          'src/Button.stories.tsx': undefined,
-          'tsconfig.docgen.json': tsconfigJSON({ include: ['types'] }),
-          'types/env.d.ts': `export {};`,
-        },
-        { tsconfig: 'tsconfig.docgen.json' }
-      );
+      // No story imports the component, so docgen adds it to the program when it asks for it.
+      const project = setup({
+        'tsconfig.json': tsconfigJSON({ include: ['src'] }),
+        'src/Button.stories.tsx': undefined,
+      });
       expect(extract()).toEqual(['label']);
-      const { 'src/unused.ts': unused } = writeFiles(tempDir!, {
-        'src/unused.ts': `export const unused = 1;`,
+      const { 'scripts/unused.ts': unused } = writeFiles(tempDir!, {
+        'scripts/unused.ts': `export const unused = 1;`,
       });
       manager!.onFilesChanged([{ filePath: unused, type: 'created' }]);
 

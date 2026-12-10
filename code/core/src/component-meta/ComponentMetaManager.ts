@@ -507,27 +507,20 @@ export class ComponentMetaManager<
   }
 
   /**
-   * Watch directories that contain source files from all TS programs. This covers monorepo setups
-   * where stories import components via path aliases (e.g. apps/storybook/ imports from
-   * packages/ui/ via tsconfig paths).
+   * Watch directories that contain source files from all TS programs, and the files their tsconfigs
+   * include. This covers monorepo setups where stories import components via path aliases (e.g.
+   * apps/storybook/ imports from packages/ui/ via tsconfig paths), and a folder a tsconfig includes
+   * that its program does not reach yet, because no story there exists.
    */
   private watchProgramSourceDirs(singleProject?: P): void {
     const dirs = new Set<string>();
-
-    if (singleProject) {
-      for (const filePath of singleProject.getSourceFilePaths()) {
+    const projects = singleProject
+      ? [singleProject]
+      : [...this.configProjects.values(), ...(this.inferredProject ? [this.inferredProject] : [])];
+    for (const project of projects) {
+      const included = project.getCommandLine().fileNames.filter((file) => !isInNodeModules(file));
+      for (const filePath of [...project.getSourceFilePaths(), ...included]) {
         dirs.add(path.dirname(filePath));
-      }
-    } else {
-      for (const project of this.configProjects.values()) {
-        for (const filePath of project.getSourceFilePaths()) {
-          dirs.add(path.dirname(filePath));
-        }
-      }
-      if (this.inferredProject) {
-        for (const filePath of this.inferredProject.getSourceFilePaths()) {
-          dirs.add(path.dirname(filePath));
-        }
       }
     }
 

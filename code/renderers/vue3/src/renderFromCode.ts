@@ -317,7 +317,8 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
     const own: ComponentOptions = typeof story === 'function' || isVNode(story) ? {} : story;
     const shown = drawn.get(context.canvasElement) ?? shallowRef<Edit>();
     drawn.set(context.canvasElement, shown);
-    if (shown.value?.draw !== draw) {
+    // Each edit by the `onError` of its own: Vue compiles code typed again into the same `draw`.
+    if (shown.value?.onError !== onError) {
       shown.value = { draw: draw as Edit['draw'], cache: [], tags, onError };
     }
 

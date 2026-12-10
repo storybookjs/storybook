@@ -57,8 +57,9 @@ const ownTemplate: Render = () => ({
 
 const onError = vi.fn();
 const showException = vi.fn();
+// As the preview asks, with an `onError` of each edit's own.
 const compile = (code: string, render: Render = defaultRender) =>
-  renderFromCode(code, { scope, render, onError }) as Render;
+  renderFromCode(code, { scope, render, onError: (...said) => onError(...said) }) as Render;
 
 let canvas: HTMLElement;
 let teardown: () => void;
@@ -279,6 +280,24 @@ describe('renderFromCode', () => {
     expect(await draw(compile('<Toggle v-for="i in 2" :key="i" />\nafter'))).toBe(
       '<button>open</button><button>open</button> after'
     );
+  });
+
+  it('reports what the edit drawn now throws, also where its code was typed before', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const code = '<p>{{ label.toUpperCase() }}</p>';
+    const before = vi.fn();
+    const now = vi.fn();
+    const typed = (onError: () => void) =>
+      renderFromCode(code, { scope, render: defaultRender, onError }) as Render;
+
+    await draw(typed(before), { label: 'a' });
+    // The same code again, as after an edit between them that did not compile.
+    const again = typed(now);
+    await draw(again, { label: 'b' });
+    await draw(again, {});
+
+    expect(before).not.toHaveBeenCalled();
+    expect(now).toHaveBeenCalled();
   });
 
   it('draws an edit on each canvas with a cache of its own', async () => {

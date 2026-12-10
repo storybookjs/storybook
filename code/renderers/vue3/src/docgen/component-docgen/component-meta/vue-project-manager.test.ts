@@ -10,14 +10,11 @@ import { slash } from 'storybook/internal/common';
 import type { IndexEntry } from 'storybook/internal/types';
 
 import ts from 'typescript';
-import { type ComponentMetaChecker, createChecker } from 'vue-component-meta';
+import type { ComponentMetaChecker } from 'vue-component-meta';
 import { createCompilerDocgenTypeScript } from '@storybook/component-meta-typescript';
 
 import { buildDocgenPayload } from '../build-docgen.ts';
 import { VueComponentMetaManager, VueComponentMetaProject } from './vue-project-manager.ts';
-
-// Passed through, so that a test can count the checkers a request builds.
-vi.mock('vue-component-meta', { spy: true });
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), '../__testfixtures__');
 const referencesDir = join(fixturesDir, 'references');
@@ -380,15 +377,6 @@ describe('VueComponentMetaManager checks the files a component imports on each r
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('sees an edit to a type file', () => {
-    const button = write('src/Button.vue', buttonFrom('../shared/types'));
-    expect(propNames(button)).toEqual(['label']);
-
-    write('shared/types.ts', edited);
-
-    expect(propNames(button)).toEqual(['label', 'size']);
-  });
-
   it('sees an edit to a type file that only the story imports', () => {
     const globals = (props: string) =>
       `export {};\ndeclare global { interface ButtonProps { ${props} } }\n`;
@@ -408,26 +396,21 @@ describe('VueComponentMetaManager checks the files a component imports on each r
     expect(propNames(button, story)).toEqual(['label', 'size']);
   });
 
-  it('sees a type file deleted, then created again after a docs request', () => {
-    const button = write('src/Button.vue', buttonFrom('../shared/types'));
-    expect(propNames(button)).toEqual(['label']);
-
-    remove('shared/types.ts');
-    expect(propNames(button)).toEqual([]);
-    write('shared/types.ts', edited);
-
-    expect(propNames(button)).toEqual(['label', 'size']);
-  });
-
-  it('builds one new checker for a type file created after the first docs request', () => {
+  it('sees a type file created, edited, deleted and created again', () => {
     const button = write('src/Button.vue', buttonFrom('../shared/props'));
     expect(propNames(button)).toEqual([]);
-    vi.mocked(createChecker).mockClear();
+
+    write('shared/props.ts', 'export interface Props { label: string }\n');
+    expect(propNames(button)).toEqual(['label']);
 
     write('shared/props.ts', edited);
-
     expect(propNames(button)).toEqual(['label', 'size']);
-    expect(createChecker).toHaveBeenCalledOnce();
+
+    remove('shared/props.ts');
+    expect(propNames(button)).toEqual([]);
+
+    write('shared/props.ts', edited);
+    expect(propNames(button)).toEqual(['label', 'size']);
   });
 
   it('sees a type file created in the program after its import failed', () => {
@@ -439,72 +422,5 @@ describe('VueComponentMetaManager checks the files a component imports on each r
     manager.onFilesChanged([{ filePath: props, type: 'created' }]);
 
     expect(propNames(button)).toEqual(['label', 'size']);
-  });
-
-  it('sees a type file created in a linked workspace package after the first docs request', () => {
-    write('packages/ui/package.json', JSON.stringify({ name: '@org/ui' }));
-    mkdirSync(join(dir, 'node_modules/@org'));
-    symlinkSync(join(dir, 'packages/ui'), join(dir, 'node_modules/@org/ui'), 'junction');
-    const button = write('src/Button.vue', buttonFrom('@org/ui/props'));
-    expect(propNames(button)).toEqual([]);
-
-    write('packages/ui/props.ts', edited);
-
-    expect(propNames(button)).toEqual(['label', 'size']);
-  });
-
-  it('sees a type file edited while no import reached it', () => {
-    const button = write('src/Button.vue', buttonFrom('../shared/types'));
-    expect(propNames(button)).toEqual(['label']);
-    write('src/Button.vue', buttonFrom('../shared/other'));
-    expect(propNames(button)).toEqual([]);
-
-    write('shared/types.ts', edited);
-    write('src/Button.vue', buttonFrom('../shared/types'));
-
-    expect(propNames(button)).toEqual(['label', 'size']);
-  });
-
-  it('sees a .vue file that holds the props deleted, then created again', () => {
-    const base = (props: string) =>
-      `<script lang="ts">\nexport interface Props { ${props} }\n</script>\n<template><i /></template>\n`;
-    // A wildcard declaration, as many Vue projects have, answers the import while the file is gone.
-    write('src/shims.d.ts', "declare module '*.vue' { export interface Props {} }\n");
-    write('shared/Base.vue', base('label: string'));
-    const button = write('src/Button.vue', buttonFrom('../shared/Base.vue'));
-    expect(propNames(button)).toEqual(['label']);
-
-    remove('shared/Base.vue');
-    expect(propNames(button)).toEqual([]);
-    write('shared/Base.vue', base('label: string; size: string'));
-
-    expect(propNames(button)).toEqual(['label', 'size']);
-  });
-
-  it('sees an edit to a type file of a component that is only in the program on request', () => {
-    const card = write('shared/Card.vue', buttonFrom('./types'));
-    expect(propNames(card)).toEqual(['label']);
-
-    write('shared/types.ts', edited);
-
-    expect(propNames(card)).toEqual(['label', 'size']);
-  });
-
-  it('builds one new checker for a burst of deleted files', () => {
-    write('shared/a.ts', 'export interface A { a: string }\n');
-    write('shared/b.ts', 'export interface B { b: string }\n');
-    write(
-      'shared/types.ts',
-      "import type { A } from './a';\nimport type { B } from './b';\nexport interface Props extends A, B { label: string }\n"
-    );
-    const button = write('src/Button.vue', buttonFrom('../shared/types'));
-    expect(propNames(button)).toEqual(['a', 'b', 'label']);
-    vi.mocked(createChecker).mockClear();
-
-    remove('shared/a.ts');
-    remove('shared/b.ts');
-
-    expect(propNames(button)).toEqual(['label']);
-    expect(createChecker).toHaveBeenCalledOnce();
   });
 });

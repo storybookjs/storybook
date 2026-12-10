@@ -110,7 +110,7 @@ const docgenOfButton = (files: Record<string, string>, sizeImport: string) => {
 };
 
 it(
-  'reads a type from a file created after the first request, reached through another file',
+  'reads a type from a file created, edited, deleted and created again, reached through another file',
   { timeout: 30_000 },
   async () => {
     const { file, sizeType } = docgenOfButton(
@@ -120,20 +120,10 @@ it(
     expect(await sizeType()).toMatchObject(sizeUnresolved);
 
     writeFileSync(file('size.ts'), size);
-
     expect(await sizeType()).toMatchObject(sizeEnum);
-  }
-);
 
-it(
-  'reads a type from a file that is created, deleted and created again',
-  { timeout: 30_000 },
-  async () => {
-    const { file, sizeType } = docgenOfButton({}, './size');
-    expect(await sizeType()).toMatchObject(sizeUnresolved);
-
-    writeFileSync(file('size.ts'), size);
-    expect(await sizeType()).toMatchObject(sizeEnum);
+    writeFileSync(file('size.ts'), "export type Size = 'small' | 'medium' | 'large';");
+    expect(await sizeType()).toMatchObject({ name: 'enum', value: ['small', 'medium', 'large'] });
 
     rmSync(file('size.ts'));
     expect(await sizeType()).toMatchObject(sizeUnresolved);
@@ -160,30 +150,5 @@ it(
     writeFileSync(file('size.ts'), size);
 
     expect(await sizeType()).toMatchObject(sizeEnum);
-  }
-);
-
-it('drops a type whose file was deleted after the first request', { timeout: 30_000 }, async () => {
-  const { file, sizeType } = docgenOfButton({ 'size.ts': size }, './size');
-  expect(await sizeType()).toMatchObject(sizeEnum);
-
-  rmSync(file('size.ts'));
-
-  expect(await sizeType()).toMatchObject(sizeUnresolved);
-});
-
-it(
-  'reads an edit of a file the component reaches only through another file',
-  { timeout: 30_000 },
-  async () => {
-    const { file, sizeType } = docgenOfButton(
-      { 'types.ts': "export type { Size } from './size';", 'size.ts': size },
-      './types'
-    );
-    expect(await sizeType()).toMatchObject(sizeEnum);
-
-    writeFileSync(file('size.ts'), "export type Size = 'small' | 'medium' | 'large';");
-
-    expect(await sizeType()).toMatchObject({ name: 'enum', value: ['small', 'medium', 'large'] });
   }
 );

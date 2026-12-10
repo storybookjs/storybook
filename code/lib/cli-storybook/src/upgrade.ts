@@ -194,7 +194,7 @@ function getUpgradeResults(
 }
 
 /** Logs the results of the upgrade process, including project categorization and diagnostic messages */
-function logUpgradeResults(
+export function logUpgradeResults(
   projectResults: Record<string, AutomigrationResult>,
   detectedAutomigrations: AutomigrationCheckResult[],
   doctorResults: Record<string, ProjectDoctorResults>
@@ -245,7 +245,6 @@ function logUpgradeResults(
   }
 
   const automigrationLinks = detectedAutomigrations
-    .filter((am) => am.fix.link)
     .filter((am) =>
       Object.entries(projectResults).some(
         ([_, resultData]) =>
@@ -254,7 +253,8 @@ function logUpgradeResults(
           resultData.automigrationStatuses[am.fix.id] === FixStatus.CHECK_FAILED
       )
     )
-    .map((am) => `• ${createHyperlink(am.fix.id, am.fix.link!)}`);
+    // A fix without a link has nothing to learn more about, so it gets no entry.
+    .flatMap((am) => (am.fix.link ? [`• ${createHyperlink(am.fix.id, am.fix.link)}`] : []));
 
   if (automigrationLinks.length > 0) {
     const automigrationLinksMessage = [

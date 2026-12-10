@@ -153,6 +153,37 @@ describe('nullable literal-union inputs', () => {
   });
 });
 
+describe('class inputs', () => {
+  // As spartan declares one, to merge it with the classes of its variants.
+  const classInput = (type: string) => {
+    const component = componentIn(`
+      import { Component, input } from '@angular/core';
+
+      type ClassValue = ClassValue[] | Record<string, unknown> | string | number | null | boolean | undefined;
+
+      @Component({ selector: 'sb-probe', template: '' })
+      export class ProbeComponent {
+        readonly userClass = input<${type}>(undefined, { alias: 'class' });
+      }
+    `);
+    return extractArgTypesFromData(component, { metadataJson: undefined, propsTable: 'all' }).class;
+  };
+
+  it('offers a class the component declares as text, and keeps its type in the summary', () => {
+    expect(classInput('ClassValue')).toMatchObject({
+      type: { name: 'string' },
+      table: { type: { summary: 'ClassValue' } },
+    });
+  });
+
+  it('offers a class of a set of names as the set', () => {
+    expect(classInput("'compact' | 'wide'").type).toEqual({
+      name: 'enum',
+      value: ['compact', 'wide'],
+    });
+  });
+});
+
 const shownDefault = (classBody: string, topLevel = '') => {
   const component = componentIn(`
     import { Component, Input, computed } from '@angular/core';

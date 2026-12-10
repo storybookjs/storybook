@@ -508,10 +508,16 @@ export const extractArgTypesFromData = (
           ? { type: { name: 'other', value: 'void' } as SBType }
           : extractType(item, defaultValue, metadataJson, componentData.file, context);
 
+      // A `class` is written as a string, whatever else its type lets it be (spartan's
+      // `input<ClassValue>('', { alias: 'class' })`), but for a set of class names to choose from.
+      const offeredType: SBType =
+        section === 'inputs' && item.name === 'class' && declaredType.name !== 'enum'
+          ? { name: 'string' }
+          : declaredType;
       const type: SBType =
         section === 'inputs' && !isMethod(item) && isRequired(item)
-          ? { ...declaredType, required: true }
-          : declaredType;
+          ? { ...offeredType, required: true }
+          : offeredType;
 
       const action = section === 'outputs' ? { action: item.name } : {};
 

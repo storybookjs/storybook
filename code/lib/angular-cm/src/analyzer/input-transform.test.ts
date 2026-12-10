@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { extractArgTypesFromData } from '../extract-arg-types.ts';
 import {
   analyzeInline as analyze,
+  analyzeStrict,
   byName,
   checkerOrder,
   checkerUnion,
@@ -75,6 +76,156 @@ describe('input transforms', () => {
       ...ANALYZER_EXTRACT_OPTIONS,
     });
     expect(argTypes.size.type).toEqual({ name: 'enum', value: checkerOrder(['sm', 'md']) });
+  });
+
+  it('reads the variants of cva as enums that offer null last, also for a decorator input', () => {
+    // Strict, as `ng new` sets a project up: without `strictNullChecks` the checker drops `null`.
+    const meta = analyzeStrict(
+      `
+      import { Component, Input, input } from '@angular/core';
+      import { cva, type VariantProps } from './cva';
+
+      const buttonVariants = cva('', {
+        variants: {
+          variant: { default: '', outline: '' },
+          inset: { true: '', false: '' },
+        },
+      });
+      type ButtonVariants = VariantProps<typeof buttonVariants>;
+
+      @Component({ selector: 'sb-button', template: '' })
+      export class ButtonComponent {
+        variant = input<ButtonVariants['variant']>('default');
+        inset = input<ButtonVariants['inset']>(false);
+        @Input() tone: ButtonVariants['variant'] = 'default';
+      }
+    `,
+      {
+        // class-variance-authority's own declarations, with `ClassValue` for clsx's.
+        'cva.d.ts': `
+          type ClassValue = string | null | undefined;
+          type ClassProp = { class: ClassValue; className?: never } | { class?: never; className: ClassValue } | { class?: never; className?: never };
+          type OmitUndefined<T> = T extends undefined ? never : T;
+          type StringToBoolean<T> = T extends "true" | "false" ? boolean : T;
+          export type VariantProps<Component extends (...args: any) => any> = Omit<OmitUndefined<Parameters<Component>[0]>, "class" | "className">;
+          type ConfigSchema = Record<string, Record<string, ClassValue>>;
+          type ConfigVariants<T extends ConfigSchema> = { [Variant in keyof T]?: StringToBoolean<keyof T[Variant]> | null | undefined };
+          type Config<T> = T extends ConfigSchema ? { variants?: T; defaultVariants?: ConfigVariants<T> } : never;
+          type Props<T> = T extends ConfigSchema ? ConfigVariants<T> & ClassProp : ClassProp;
+          export declare const cva: <T>(base?: ClassValue, config?: Config<T>) => (props?: Props<T>) => string;
+        `,
+      }
+    );
+    const argTypes = extractArgTypesFromData(soleComponent(meta), {
+      metadataJson: meta,
+      ...ANALYZER_EXTRACT_OPTIONS,
+    });
+
+    // In cva `null` turns a variant off, where leaving it out falls back to its default.
+    expect(argTypes.variant.type).toEqual({
+      name: 'enum',
+      value: [...checkerOrder(['default', 'outline']), null],
+    });
+    expect(argTypes.inset.type).toEqual({ name: 'enum', value: [true, false, null] });
+    expect(argTypes.tone.type).toEqual(argTypes.variant.type);
+  });
+
+  it('writes a union out within the brackets the source needs, and leaves what it cannot resolve', () => {
+    const meta = analyze(
+      `
+      import { Component, Input } from '@angular/core';
+      import { BooleanInput, Variant, Tones } from './types';
+
+      type Sizes = { size: 'sm' | 'lg' };
+
+      @Component({ selector: 'sb-list', template: '' })
+      export class ListComponent {
+        @Input() flags: BooleanInput[] = [];
+        @Input() sizes: Sizes['size'][] = [];
+        @Input() unknown: Missing['x'];
+        @Input() variant: Variant = 'primary';
+        @Input() tones: Tones = undefined;
+      }
+    `,
+      {
+        'types.d.ts': `
+          export type BooleanInput = string | boolean;
+          export declare const Variant: { readonly Primary: 'primary'; readonly Ghost: 'ghost' };
+          export type Variant = (typeof Variant)[keyof typeof Variant];
+          declare enum Tone { Warm = 'warm', Cold = 'cold' }
+          export type Tones = Tone.Warm | Tone.Cold | undefined;
+        `,
+      }
+    );
+    const summary = (name: string) =>
+      soleComponent(meta).inputsClass.find((input) => input.name === name)?.type;
+
+    expect(summary('flags')).toMatch(/^\((string \| boolean|boolean \| string)\)\[\]$/);
+    expect(summary('sizes')).toMatch(/^\("sm" \| "lg"|"lg" \| "sm"\)\[\]$/);
+    expect(summary('unknown')).toBe('Missing["x"]');
+    expect(summary('variant')).toMatch(/^("primary" \| "ghost"|"ghost" \| "primary")$/);
+    expect(summary('tones')).toBe('Tones');
+  });
+
+  it("offers a boolean and a number for inputs that take cdk's coercion types", () => {
+    const meta = analyze(
+      `
+      import { Component, booleanAttribute, input, numberAttribute } from '@angular/core';
+      import { BooleanInput, NumberInput } from './coercion';
+
+      @Component({ selector: 'sb-toggle', template: '' })
+      export class ToggleComponent {
+        disabled = input<boolean, BooleanInput>(false, { transform: booleanAttribute });
+        delay = input<number, NumberInput>(0, { transform: numberAttribute });
+      }
+    `,
+      {
+        'coercion.d.ts': `
+          export type BooleanInput = string | boolean | null | undefined;
+          export type NumberInput = string | number | null | undefined;
+        `,
+      }
+    );
+    const argTypes = extractArgTypesFromData(soleComponent(meta), {
+      metadataJson: meta,
+      ...ANALYZER_EXTRACT_OPTIONS,
+    });
+
+    expect(argTypes.disabled.type).toEqual({ name: 'boolean' });
+    expect(argTypes.delay.type).toEqual({ name: 'number' });
+  });
+
+  it('offers a boolean for a host directive input that reads a boolean and takes an imported coercion type', () => {
+    const meta = analyze(
+      `
+      import { Component } from '@angular/core';
+      import { BrnButton } from './brn-button';
+
+      @Component({
+        selector: 'sb-button',
+        template: '',
+        hostDirectives: [{ directive: BrnButton, inputs: ['disabled'] }],
+      })
+      export class ButtonComponent {}
+    `,
+      {
+        'coercion.d.ts': `export type BooleanInput = string | boolean | null | undefined;`,
+        'brn-button.d.ts': `
+          import * as i0 from '@angular/core';
+          import { BooleanInput } from './coercion';
+          export declare class BrnButton {
+            readonly disabled: i0.InputSignalWithTransform<boolean, BooleanInput>;
+            static ɵdir: i0.ɵɵDirectiveDeclaration<BrnButton, "button[brnButton]", never, { "disabled": { "alias": "disabled"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
+          }
+        `,
+      }
+    );
+    const argTypes = extractArgTypesFromData(soleComponent(meta), {
+      metadataJson: meta,
+      ...ANALYZER_EXTRACT_OPTIONS,
+    });
+
+    expect(argTypes.disabled.type).toEqual({ name: 'boolean' });
   });
 
   it('keeps the value argument type when the transform accepts unknown', () => {

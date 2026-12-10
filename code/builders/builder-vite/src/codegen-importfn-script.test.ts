@@ -97,7 +97,7 @@ describe('generateImportFnScriptCode', () => {
   });
 });
 
-describe('generateImportFnScriptCode with module importers', () => {
+describe('generateImportFnScriptCode with a module importer', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -119,14 +119,14 @@ describe('generateImportFnScriptCode with module importers', () => {
   it('imports every file through the importModule function of the importer', async () => {
     vi.spyOn(process, 'cwd').mockReturnValue('/absolute/path');
 
-    expect(generateImportFnScriptCode(index, ['/absolute/importer.js'])).toMatchInlineSnapshot(`
-      "import * as moduleImporter_0 from "/absolute/importer.js";
+    expect(generateImportFnScriptCode(index, '/absolute/importer.js')).toMatchInlineSnapshot(`
+      "import * as moduleImporter from "/absolute/importer.js";
 
-      function importModuleOf(moduleImporter, specifier) {
+      function importModule(importPath, importFn) {
         if (typeof moduleImporter.importModule !== 'function') {
-          throw new Error(\`The module importer \${specifier} does not export an importModule function\`);
+          throw new Error("The module importer /absolute/importer.js does not export an importModule function");
         }
-        return moduleImporter.importModule;
+        return moduleImporter.importModule(importPath, importFn);
       }
 
       const importers = {
@@ -141,7 +141,7 @@ describe('generateImportFnScriptCode with module importers', () => {
       }
 
       export async function importFn(path) {
-        return await importModuleOf(moduleImporter_0, "/absolute/importer.js")(path, importFromBuild);
+        return await importModule(path, importFromBuild);
       }"
     `);
   });
@@ -157,7 +157,7 @@ describe('generateImportFnScriptCode with module importers', () => {
       }) satisfies ImportModule,
     }));
 
-    const code = generateImportFnScriptCode(index, ['/virtual/returns-module/importer.js']);
+    const code = generateImportFnScriptCode(index, '/virtual/returns-module/importer.js');
     cwd.mockRestore();
 
     const { importFn } = await importGeneratedCode(code);
@@ -178,7 +178,7 @@ describe('generateImportFnScriptCode with module importers', () => {
     }));
 
     const { importFn } = await importGeneratedCode(
-      generateImportFnScriptCode({ v: 5, entries: {} }, ['/virtual/runtime-file/importer.js'])
+      generateImportFnScriptCode({ v: 5, entries: {} }, '/virtual/runtime-file/importer.js')
     );
 
     expect(await importFn('./archives/Login.stories.json')).toEqual({
@@ -187,99 +187,25 @@ describe('generateImportFnScriptCode with module importers', () => {
     });
   });
 
-  it('asks the last importer first, and each importer passes on to the one before it', async () => {
-    vi.spyOn(process, 'cwd').mockReturnValue('/absolute/path');
+  it('rejects in importFn with a clear error for a path the build has not', async () => {
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/unknown-path');
+    vi.doMock('/virtual/unknown-path/Button.stories.js', () => ({ Primary: {} }));
+    vi.doMock('/virtual/unknown-path/importer.js', () => ({
+      importModule: ((importPath, importFn) =>
+        importFn(importPath).catch((error) => ({ error: error.message }))) satisfies ImportModule,
+    }));
 
-    expect(generateImportFnScriptCode(index, ['/framework/importer.js', '/project/importer.js']))
-      .toMatchInlineSnapshot(`
-        "import * as moduleImporter_0 from "/framework/importer.js";
-        import * as moduleImporter_1 from "/project/importer.js";
-
-        function importModuleOf(moduleImporter, specifier) {
-          if (typeof moduleImporter.importModule !== 'function') {
-            throw new Error(\`The module importer \${specifier} does not export an importModule function\`);
-          }
-          return moduleImporter.importModule;
-        }
-
-        const importers = {
-          "./Button.stories.js": () => import("/absolute/path/Button.stories.js")
-        };
-
-        async function importFromBuild(path) {
-          if (!Object.hasOwn(importers, path)) {
-            throw new Error(\`The Storybook build has no file \${path}\`);
-          }
-          return importers[path]();
-        }
-
-        export async function importFn(path) {
-          return await importModuleOf(moduleImporter_1, "/project/importer.js")(path, async (path) => importModuleOf(moduleImporter_0, "/framework/importer.js")(path, importFromBuild));
-        }"
-      `);
-  });
-
-  it('runs the chain from the last importer down to the build', async () => {
-    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/chain');
-    const calls: string[] = [];
-    const importer =
-      (name: string): ImportModule =>
-      async (importPath, importFn) => {
-        calls.push(`${name} ${importPath}`);
-        return { ...(await importFn(importPath)), [name]: true };
-      };
-    vi.doMock('/virtual/chain/Button.stories.js', () => ({ Primary: {} }));
-    vi.doMock('/virtual/chain/framework.js', () => ({ importModule: importer('framework') }));
-    vi.doMock('/virtual/chain/project.js', () => ({ importModule: importer('project') }));
-
-    const code = generateImportFnScriptCode(index, [
-      '/virtual/chain/framework.js',
-      '/virtual/chain/project.js',
-    ]);
+    const code = generateImportFnScriptCode(index, '/virtual/unknown-path/importer.js');
     cwd.mockRestore();
 
     const { importFn } = await importGeneratedCode(code);
 
-    expect(await importFn('./Button.stories.js')).toEqual({
-      Primary: {},
-      framework: true,
-      project: true,
-    });
-    expect(calls).toEqual(['project ./Button.stories.js', 'framework ./Button.stories.js']);
-  });
-
-  it('gives each importer a promise, and a clear rejection for a path the build has not', async () => {
-    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/plain-object');
-    vi.doMock('/virtual/plain-object/Button.stories.js', () => ({ Primary: {} }));
-    vi.doMock('/virtual/plain-object/framework.js', () => ({
-      // Returns a plain object, not a promise
-      importModule: ((importPath, importFn) =>
-        importPath.endsWith('.json')
-          ? importFn(importPath)
-          : { framework: true }) satisfies ImportModule,
-    }));
-    vi.doMock('/virtual/plain-object/project.js', () => ({
-      importModule: ((importPath, importFn) =>
-        importFn(importPath)
-          .then((module) => ({ ...module, project: true }))
-          .catch((error) => ({ error: error.message }))) satisfies ImportModule,
-    }));
-
-    const code = generateImportFnScriptCode(index, [
-      '/virtual/plain-object/framework.js',
-      '/virtual/plain-object/project.js',
-    ]);
-    cwd.mockRestore();
-
-    const { importFn } = await importGeneratedCode(code);
-
-    expect(await importFn('./Button.stories.js')).toEqual({ framework: true, project: true });
     expect(await importFn('./Login.stories.json')).toEqual({
       error: 'The Storybook build has no file ./Login.stories.json',
     });
   });
 
-  it('rejects the import with a clear error when an importer has no importModule export', async () => {
+  it('rejects the import with a clear error when the importer has no importModule export', async () => {
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/missing-export');
     vi.doMock('/virtual/missing-export/Button.stories.js', () => ({ Primary: {} }));
     // A real module reads a missing export as undefined, while a mock throws on an export its
@@ -289,7 +215,7 @@ describe('generateImportFnScriptCode with module importers', () => {
       importModule: undefined,
     }));
 
-    const code = generateImportFnScriptCode(index, ['/virtual/missing-export/importer.js']);
+    const code = generateImportFnScriptCode(index, '/virtual/missing-export/importer.js');
     cwd.mockRestore();
 
     const { importFn } = await importGeneratedCode(code);

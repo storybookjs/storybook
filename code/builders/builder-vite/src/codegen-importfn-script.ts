@@ -5,10 +5,7 @@ import { join, normalize } from 'pathe';
 import { dedent } from 'ts-dedent';
 
 import { toImportPath } from './utils/import-path.ts';
-import {
-  genImportThroughModuleImporters,
-  genModuleImporterImports,
-} from './utils/module-importer.ts';
+import { genModuleImporter } from './utils/module-importer.ts';
 import { getUniqueImportPaths } from './utils/unique-import-paths.ts';
 
 /**
@@ -18,10 +15,7 @@ import { getUniqueImportPaths } from './utils/unique-import-paths.ts';
  * function, `importFn(path)`, which resolves a path to an import function and this is called by
  * Storybook to fetch a story dynamically when needed.
  */
-export function generateImportFnScriptCode(
-  index: StoryIndex,
-  moduleImporters: string[] = []
-): string {
+export function generateImportFnScriptCode(index: StoryIndex, moduleImporter?: string): string {
   const objectEntries: [path: string, importStatement: string][] = getUniqueImportPaths(index).map(
     (importPath) => {
       if (importPath.startsWith('virtual:')) {
@@ -36,7 +30,7 @@ export function generateImportFnScriptCode(
 
   const importers = `const importers = ${genObjectFromRawEntries(objectEntries)};`;
 
-  if (moduleImporters.length === 0) {
+  if (moduleImporter === undefined) {
     return dedent`
       ${importers}
 
@@ -46,8 +40,12 @@ export function generateImportFnScriptCode(
     `;
   }
 
+  const importer = genModuleImporter(moduleImporter);
+
   return dedent`
-    ${genModuleImporterImports(moduleImporters)}
+    ${importer.import}
+
+    ${importer.function}
 
     ${importers}
 
@@ -59,7 +57,7 @@ export function generateImportFnScriptCode(
     }
 
     export async function importFn(path) {
-      return await ${genImportThroughModuleImporters(moduleImporters, 'path', 'importFromBuild')};
+      return await importModule(path, importFromBuild);
     }
   `;
 }

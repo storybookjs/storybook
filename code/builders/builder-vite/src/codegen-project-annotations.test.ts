@@ -64,32 +64,41 @@ describe('generateProjectAnnotationsCodeFromPreviews', () => {
       }"
     `);
   });
+
+  it('skips an undefined preview annotation of a preset', () => {
+    const code = generateProjectAnnotationsCodeFromPreviews({
+      ...options,
+      previewAnnotations: ['/project/addon/preview.js', undefined],
+      isCsf4: false,
+    });
+
+    expect(code).toBe(generateProjectAnnotationsCodeFromPreviews({ ...options, isCsf4: false }));
+  });
 });
 
-describe('generateProjectAnnotationsCodeFromPreviews with module importers', () => {
+describe('generateProjectAnnotationsCodeFromPreviews with a module importer', () => {
   it('loads a CSF Next preview file through the importModule function of the importer', () => {
     vi.spyOn(process, 'cwd').mockReturnValue('/project');
 
     const code = generateProjectAnnotationsCodeFromPreviews({
       ...options,
       isCsf4: true,
-      moduleImporters: ['/project/importer.js'],
+      moduleImporter: '/project/importer.js',
     });
 
     expect(code).toMatchInlineSnapshot(`
-      "import * as preview_2178760794 from "/project/.storybook/preview.ts";
+      "import * as moduleImporter from "/project/importer.js";
+      import * as preview_2178760794 from "/project/.storybook/preview.ts";
 
-      import * as moduleImporter_0 from "/project/importer.js";
-
-      function importModuleOf(moduleImporter, specifier) {
+      function importModule(importPath, importFn) {
         if (typeof moduleImporter.importModule !== 'function') {
-          throw new Error(\`The module importer \${specifier} does not export an importModule function\`);
+          throw new Error("The module importer /project/importer.js does not export an importModule function");
         }
-        return moduleImporter.importModule;
+        return moduleImporter.importModule(importPath, importFn);
       }
 
       export async function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
-        const preview = await importModuleOf(moduleImporter_0, "/project/importer.js")("./.storybook/preview.ts", async (path) => path === "./.storybook/preview.ts" ? hmrPreviewAnnotationModules[0] ?? preview_2178760794 : Promise.reject(new Error(\`The preview file's importFn can't import \${path}\`)));
+        const preview = await importModule("./.storybook/preview.ts", async (path) => path === "./.storybook/preview.ts" ? hmrPreviewAnnotationModules[0] ?? preview_2178760794 : Promise.reject(new Error(\`The preview file's importFn can't import \${path}\`)));
         return preview.default.composed;
       }
 
@@ -111,27 +120,26 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
       generateProjectAnnotationsCodeFromPreviews({
         ...options,
         isCsf4: false,
-        moduleImporters: ['/project/importer.js'],
+        moduleImporter: '/project/importer.js',
       })
     ).toMatchInlineSnapshot(`
-      "import { composeConfigs } from 'storybook/preview-api';
+      "import * as moduleImporter from "/project/importer.js";
+      import { composeConfigs } from 'storybook/preview-api';
 
       import * as preview_3900539004 from "/project/addon/preview.js";
       import * as preview_2178760794 from "/project/.storybook/preview.ts";
 
-      import * as moduleImporter_0 from "/project/importer.js";
-
-      function importModuleOf(moduleImporter, specifier) {
+      function importModule(importPath, importFn) {
         if (typeof moduleImporter.importModule !== 'function') {
-          throw new Error(\`The module importer \${specifier} does not export an importModule function\`);
+          throw new Error("The module importer /project/importer.js does not export an importModule function");
         }
-        return moduleImporter.importModule;
+        return moduleImporter.importModule(importPath, importFn);
       }
 
       export async function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
         const configs = [
           hmrPreviewAnnotationModules[0] ?? preview_3900539004,
-          await importModuleOf(moduleImporter_0, "/project/importer.js")("./.storybook/preview.ts", async (path) => path === "./.storybook/preview.ts" ? hmrPreviewAnnotationModules[1] ?? preview_2178760794 : Promise.reject(new Error(\`The preview file's importFn can't import \${path}\`)))
+          await importModule("./.storybook/preview.ts", async (path) => path === "./.storybook/preview.ts" ? hmrPreviewAnnotationModules[1] ?? preview_2178760794 : Promise.reject(new Error(\`The preview file's importFn can't import \${path}\`)))
         ];
         return composeConfigs(configs);
       }
@@ -153,10 +161,48 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
     expect(
       generateProjectAnnotationsCodeFromPreviews({
         ...withoutPreviewFile,
-        moduleImporters: ['/project/importer.js'],
+        moduleImporter: '/project/importer.js',
       })
     ).toBe(generateProjectAnnotationsCodeFromPreviews(withoutPreviewFile));
   });
+
+  it.each([{ isCsf4: true }, { isCsf4: false }])(
+    'evaluates the module importer before the preview file and the preview annotations (isCsf4: $isCsf4)',
+    async ({ isCsf4 }) => {
+      const projectRoot = `/virtual/evaluation-order-${isCsf4}`;
+      const evaluated: string[] = [];
+      vi.doMock(`${projectRoot}/importer.js`, () => {
+        evaluated.push('importer');
+        return {
+          importModule: ((importPath, importFn) => importFn(importPath)) satisfies ImportModule,
+        };
+      });
+      vi.doMock(`${projectRoot}/addon-preview.js`, () => {
+        evaluated.push('addon');
+        return {};
+      });
+      vi.doMock(`${projectRoot}/preview.js`, () => {
+        evaluated.push('preview');
+        return { default: { composed: {} } };
+      });
+
+      const cwd = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+      const code = generateProjectAnnotationsCodeFromPreviews({
+        previewAnnotations: [`${projectRoot}/addon-preview.js`],
+        previewFile: `${projectRoot}/preview.js`,
+        projectRoot,
+        frameworkName: 'frameworkName',
+        isCsf4,
+        moduleImporter: `${projectRoot}/importer.js`,
+      });
+      cwd.mockRestore();
+
+      await importGeneratedCode(code);
+
+      expect(evaluated[0]).toBe('importer');
+      expect(evaluated).toContain('preview');
+    }
+  );
 
   it('getProjectAnnotations reads the module importModule returns, also for an HMR module', async () => {
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/hmr');
@@ -174,7 +220,7 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
       projectRoot: '/virtual/hmr',
       frameworkName: 'frameworkName',
       isCsf4: true,
-      moduleImporters: ['/virtual/hmr/importer.js'],
+      moduleImporter: '/virtual/hmr/importer.js',
     });
     cwd.mockRestore();
 
@@ -191,32 +237,38 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
     });
   });
 
-  it('imports the preview file through the chain, the last importer first', async () => {
-    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/chain');
-    const importer =
-      (name: string): ImportModule =>
-      async (importPath, importFn) => {
+  it('composes a CSF 3 preview file that importModule returns with the other preview annotations', async () => {
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/csf3');
+    vi.doMock('/virtual/csf3/addon-preview.js', () => ({}));
+    vi.doMock('/virtual/csf3/preview.js', () => ({ parameters: { from: 'file' } }));
+    vi.doMock('/virtual/csf3/importer.js', () => ({
+      importModule: (async (importPath, importFn) => {
         const preview = await importFn(importPath);
-        return { default: { composed: { order: [...preview.default.composed.order, name] } } };
-      };
-    vi.doMock('/virtual/chain/preview.js', () => ({ default: { composed: { order: ['file'] } } }));
-    vi.doMock('/virtual/chain/framework.js', () => ({ importModule: importer('framework') }));
-    vi.doMock('/virtual/chain/project.js', () => ({ importModule: importer('project') }));
+        return { parameters: { ...preview.parameters, importPath } };
+      }) satisfies ImportModule,
+    }));
 
     const code = generateProjectAnnotationsCodeFromPreviews({
-      previewAnnotations: [],
-      previewFile: '/virtual/chain/preview.js',
-      projectRoot: '/virtual/chain',
+      previewAnnotations: ['/virtual/csf3/addon-preview.js'],
+      previewFile: '/virtual/csf3/preview.js',
+      projectRoot: '/virtual/csf3',
       frameworkName: 'frameworkName',
-      isCsf4: true,
-      moduleImporters: ['/virtual/chain/framework.js', '/virtual/chain/project.js'],
+      isCsf4: false,
+      moduleImporter: '/virtual/csf3/importer.js',
     });
     cwd.mockRestore();
 
     const { getProjectAnnotations } = await importGeneratedCode(code);
 
-    // The project's importer is asked first, so it sees what the framework's made of the file
-    expect(await getProjectAnnotations()).toEqual({ order: ['file', 'framework', 'project'] });
+    // composeConfigs reads exports a mocked module doesn't define, so the addon's module is given
+    // as an HMR update would give it, and the preview file is the one of the first import
+    const annotations = await getProjectAnnotations([{ parameters: { addon: true } }]);
+
+    expect(annotations.parameters).toEqual({
+      addon: true,
+      from: 'file',
+      importPath: './preview.js',
+    });
   });
 
   it("rejects a path other than the preview file in the preview file's importFn", async () => {
@@ -232,7 +284,7 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
       projectRoot: '/virtual/other-path',
       frameworkName: 'frameworkName',
       isCsf4: true,
-      moduleImporters: ['/virtual/other-path/importer.js'],
+      moduleImporter: '/virtual/other-path/importer.js',
     });
     cwd.mockRestore();
 
@@ -241,15 +293,5 @@ describe('generateProjectAnnotationsCodeFromPreviews with module importers', () 
     await expect(getProjectAnnotations()).rejects.toThrow(
       "The preview file's importFn can't import ./elsewhere.js"
     );
-  });
-
-  it('skips an undefined preview annotation of a preset', () => {
-    const code = generateProjectAnnotationsCodeFromPreviews({
-      ...options,
-      previewAnnotations: ['/project/addon/preview.js', undefined],
-      isCsf4: false,
-    });
-
-    expect(code).toBe(generateProjectAnnotationsCodeFromPreviews({ ...options, isCsf4: false }));
   });
 });

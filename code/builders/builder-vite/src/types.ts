@@ -17,23 +17,19 @@ export type ViteFinal = (
 export type StorybookConfigVite = {
   viteFinal?: ViteFinal;
   /**
-   * Import every story file and the project's preview file through these modules. Each exports
-   * `importModule`, typed as `ImportModule` from `storybook/internal/types`. Entries are absolute
-   * paths, `file:` URLs or package specifiers.
+   * Import every story file and the project's preview file through this module. It exports
+   * `importModule`, typed as `ImportModule` from `storybook/internal/types`. An absolute path.
    *
-   * Entries add up across presets. The last entry is asked first, and its `importFn` asks the entry
-   * before it. In Addon Vitest only the preview file goes through them.
+   * The last preset that sets it wins. The module evaluates before the preview file. In Addon
+   * Vitest only the preview file goes through it.
    *
    * @example
    *
    * ```ts
-   * export const internal_moduleImporters = (entries: string[] = []) => [
-   *   ...entries,
-   *   fileURLToPath(import.meta.resolve('./importer.js')),
-   * ];
+   * export const internal_moduleImporter = fileURLToPath(import.meta.resolve('./importer.js'));
    * ```
    */
-  internal_moduleImporters?: PresetValue<string[]>;
+  internal_moduleImporter?: PresetValue<string>;
 };
 
 export type BuilderOptions = {

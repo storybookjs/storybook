@@ -7,11 +7,7 @@ import { filename } from 'pathe/utils';
 import { dedent } from 'ts-dedent';
 
 import { toImportPath } from './utils/import-path.ts';
-import {
-  genImportThroughModuleImporters,
-  genModuleImporterImports,
-  getModuleImporters,
-} from './utils/module-importer.ts';
+import { genModuleImporter, getModuleImporter } from './utils/module-importer.ts';
 import { processPreviewAnnotation } from './utils/process-preview-annotation.ts';
 
 /** Generates the code for the `PROJECT_ANNOTATIONS_FILE` virtual module. */
@@ -28,7 +24,7 @@ export async function generateProjectAnnotationsCode(options: Options, projectRo
     [],
     options
   );
-  const moduleImporters = await getModuleImporters(options);
+  const moduleImporter = await getModuleImporter(options);
 
   return generateProjectAnnotationsCodeFromPreviews({
     previewAnnotations,
@@ -36,7 +32,7 @@ export async function generateProjectAnnotationsCode(options: Options, projectRo
     projectRoot,
     frameworkName,
     isCsf4,
-    moduleImporters,
+    moduleImporter,
   });
 }
 
@@ -46,10 +42,10 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   projectRoot: string;
   frameworkName: string;
   isCsf4: boolean;
-  // Only the project's preview file is imported through these
-  moduleImporters?: string[];
+  // Only the project's preview file is imported through it
+  moduleImporter?: string;
 }) {
-  const { projectRoot, moduleImporters = [] } = options;
+  const { projectRoot } = options;
 
   const toModule = (previewAnnotation: PreviewAnnotation) => {
     const url = processPreviewAnnotation(previewAnnotation, projectRoot);
@@ -60,26 +56,31 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   // A preset may leave an undefined entry
   const annotations = options.previewAnnotations.filter((path) => path !== undefined).map(toModule);
   const previewFile = options.previewFile ? toModule(options.previewFile) : undefined;
-  const hasImporters = moduleImporters.length > 0 && previewFile !== undefined;
+  const importer =
+    options.moduleImporter !== undefined && previewFile !== undefined
+      ? genModuleImporter(options.moduleImporter)
+      : undefined;
 
   const moduleAt = (index: number, variable: string) =>
     `hmrPreviewAnnotationModules[${index}] ?? ${variable}`;
   const loadPreviewFile = ({ url, variable }: ReturnType<typeof toModule>, index: number) => {
-    if (!hasImporters) {
+    if (!importer) {
       return moduleAt(index, variable);
     }
     const importPath = JSON.stringify(toImportPath(url));
     const importFn =
       `async (path) => path === ${importPath} ? ${moduleAt(index, variable)} : ` +
       `Promise.reject(new Error(\`The preview file's importFn can't import \${path}\`))`;
-    return `await ${genImportThroughModuleImporters(moduleImporters, importPath, importFn)}`;
+    return `await importModule(${importPath}, ${importFn})`;
   };
-  const importerImports = hasImporters ? `\n\n${genModuleImporterImports(moduleImporters)}` : '';
-  const maybeAsync = hasImporters ? 'async ' : '';
+  // First, so the importer's module evaluates before the preview file and the preview annotations
+  const importerImport = importer ? `${importer.import}\n` : '';
+  const importerFunction = importer ? `\n\n${importer.function}` : '';
+  const maybeAsync = importer ? 'async ' : '';
 
   if (options.isCsf4 && previewFile) {
     return dedent`
-      ${previewFile.import}${importerImports}
+      ${importerImport}${previewFile.import}${importerFunction}
 
       export ${maybeAsync}function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
         const preview = ${loadPreviewFile(previewFile, 0)};
@@ -104,9 +105,9 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   }
 
   return dedent`
-    import { composeConfigs } from 'storybook/preview-api';
+    ${importerImport}import { composeConfigs } from 'storybook/preview-api';
 
-    ${modules.map((module) => module.import).join('\n')}${importerImports}
+    ${modules.map((module) => module.import).join('\n')}${importerFunction}
 
     export ${maybeAsync}function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
       const configs = ${genArrayFromRaw(configs, '  ')};

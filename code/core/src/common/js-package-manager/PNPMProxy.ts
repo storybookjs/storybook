@@ -7,6 +7,7 @@ import {
   MinimumReleaseAgeHandledError,
 } from 'storybook/internal/server-errors';
 
+import detectIndent from 'detect-indent';
 import * as find from 'empathic/find';
 // eslint-disable-next-line depend/ban-dependencies
 import type { ResultPromise } from 'execa';
@@ -386,7 +387,13 @@ export class PNPMProxy extends JsPackageManager {
       return null;
     }
     try {
-      const doc = parseDocument(readFileSync(path, 'utf8'));
+      const source = readFileSync(path, 'utf8');
+      // `toString()` lays the whole file out again, so it has to use the indent the file came with.
+      // YAML indents with spaces only; a tab can only come from a comment line.
+      const { type, amount } = detectIndent(source);
+      const doc = parseDocument(source, {
+        toStringDefaults: { indent: type === 'space' ? amount : 2 },
+      });
       if (doc.errors.length > 0) {
         throw doc.errors[0];
       }

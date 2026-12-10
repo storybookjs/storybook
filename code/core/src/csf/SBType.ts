@@ -22,8 +22,8 @@ export type SBObjectType = SBBaseType & {
 };
 export type SBEnumType = SBBaseType & {
   name: 'enum';
-  // `null` appears for TS unions that include `null`, e.g. `'a' | 'b' | null`
-  value: (string | number | null)[];
+  /** Includes `null` for nullable unions such as `'a' | 'b' | null`, and booleans for `boolean | null`. */
+  value: (string | number | boolean | null)[];
 };
 export type SBIntersectionType = SBBaseType & {
   name: 'intersection';
